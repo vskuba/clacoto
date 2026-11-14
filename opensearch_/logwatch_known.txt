@@ -1,0 +1,16 @@
+card-bin|Call to undefined method
+card-bin|Can not persist or load data
+acme-aggregate-psp|Check of transaction status
+acme-aggregate-psp|Undefined array key
+acme-aggregate-psp|Deprecated:
+acme-aggregate-psp|RequestException
+acme-aggregate-psp|CONNECT tunnel
+acme_admin_api_gateway|nil pointer dereference
+acme-api-gateway|NotFoundHttpException
+acme-api-gateway|No routes found
+acme-api-gateway|InvalidKeyProvided
+acme-deposit|Jaeger tracing error
+acme-aggregate-psp|Payment transaction compatible exception
+acme-aggregate-psp|page not found
+acme-apm-service|page not found
+acme-aggregate-psp|ValidationException
