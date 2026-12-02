@@ -1,8 +1,9 @@
 # Atlassian Cloud — Jira и Confluence из терминала
 
-> Задача, JQL-поиск, комментарий (`jira_/jira_api.py`); страница, дерево,
-> выгрузка пространства, CQL (`confluence_/confluence_api.py`). Один сайт,
-> один токен, один запросчик — `jira_api_request(..., product=…)`.
+> Задача, JQL-поиск, комментарий, ветки задачи из панели «Development»
+> (`jira_/jira_api.py`); страница, дерево, выгрузка пространства, CQL
+> (`confluence_/confluence_api.py`). Один сайт, один токен, один запросчик —
+> `jira_api_request(..., product=…)`.
 
 ## Ключи
 
@@ -18,6 +19,8 @@
 
 ```bash
 python -m jira_.jira_api issue TASK-1637
+python -m jira_.jira_api branches TASK-1632 --owner AcmeCorp --prefix acme-
+python -m jira_.jira_api branches TASK-1632 --gaps  # дошло до dev/staging, но ещё не в master
 python -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
 python -m jira_.jira_api comment KEY-1 'текст'            # публикация — только по просьбе
 python -m jira_.jira_api prod-pushed TASK-1 TASK-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
@@ -45,3 +48,10 @@ python -m confluence_.confluence_api search 'space = CAS AND text ~ "payout"'
   пропускать, а не читать напрямую (ad-hoc скрипт падал KeyError'ом); иначе репортёр,
   если он не владелец токена. У одного ключа из релиза QA не нашёлся — не опубликован
   ни один, перезапуск с `--mention <accountId>`.
+- **Ветки задачи (`branches`) —dev-status API, а не поля задачи**: id из
+  `rest/api/3/issue/<key>?fields=summary`, дальше `rest/dev-status/latest/issue/summary`
+  и `…/detail`. `applicationType` **не** «GitHub» — его берёт из summary
+  (`pullrequest.byInstanceType`), у Acme это `oAuth-com.github.integration.production`,
+  а с plain «GitHub» панель пустая. Ветка могла дойти до dev/staging служебным PR'ом
+  `<name>-dev`/`<name>-staging` — он считается той же веткой задачи (TASK-1632);
+  `--gaps` ищет то, что слили в dev/staging, но ещё не в master.
