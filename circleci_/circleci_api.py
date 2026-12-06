@@ -113,6 +113,9 @@ def circleci_api_token() -> str:
 def circleci_api_slug(repo_dir: str = '.') -> str:
     """Слаг проекта `gh/org/repo` из git-remote текущего каталога.
 
+    Ищут словами: какой это репозиторий; какой репозиторий в circleci; из
+    какого репозитория этот каталог; слаг репозитория `gh/org/repo`.
+
     Raises:
         RuntimeError: каталог не git или remote без github.com.
     """

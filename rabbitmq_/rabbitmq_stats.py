@@ -55,6 +55,9 @@ RABBITMQ_STATS_COUNTERS = ('publish', 'get', 'deliver', 'ack', 'redeliver')
 def rabbitmq_stats_queues(env: str, vhost: str, queues=(), conf: dict | None = None) -> list:
     """Строки статистики очередей vhost (см. `rabbitmq_stats_row`).
 
+    Ищут словами: статистика очередей vhost; глубина очереди rabbitmq;
+    сколько сообщений в очередях.
+
     Args:
         env: среда из конфига (`prod`/`stage`/`dev`).
         vhost: виртуальный хост.

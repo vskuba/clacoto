@@ -127,6 +127,9 @@ def rabbitmq_fleet_scan(envs: str = 'prod,stage,dev', vhosts: str = '',
                         conf: dict | None = None) -> list:
     """Обход envs × vhosts: что под паттерном и кто без консьюмеров.
 
+    Ищут словами: наблюдение за консьюмерами очередей; кто читает очереди;
+    очереди без консьюмеров.
+
     Args:
         envs: список сред через запятую.
         vhosts: vhost через запятую; пусто — все vhost каждой среды.
