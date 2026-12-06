@@ -74,6 +74,9 @@ def circleci_blame_latest(slug: str = '', branch: str = 'dev') -> dict:
 def circleci_blame_failure(slug: str, job_number: int, name: str = '') -> dict:
     """Причина провала джобы из живого лога.
 
+    Ищут словами: почему упала джоба; на чём упал пайплайн ветки; провал до
+    строки лога.
+
     Returns:
         `{'cause': строка, 'evidence': [строки], 'from_log': bool}`; при
         недоступном логе `cause` — догадка по длительности, `from_log=False`.

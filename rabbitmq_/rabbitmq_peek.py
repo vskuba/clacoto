@@ -44,6 +44,9 @@ def rabbitmq_peek(env: str, vhost: str, queue: str, count: int = 1,
                   conf: dict | None = None) -> list:
     """Head очереди словами: [{'payload','routing_key','exchange','deaths'}].
 
+    Ищут словами: заглянуть в голову очереди; посмотреть, что в начале
+    очереди, ничего не снимая с брокера.
+
     Args:
         env: среда из конфига (`prod`/`stage`/`dev`).
         vhost: виртуальный хост.
