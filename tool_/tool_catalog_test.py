@@ -1,15 +1,20 @@
-"""Тесты `tool_catalog`: метка `[CLI]` считается по функции, а не по модулю.
+"""Тесты `tool_catalog`: метка `[CLI]` считается по функции, а не по модулю, и
+строки «Ищут словами» в докстрингах набраны без опечатки.
 
-Фикстуры — временные деревья; живой репозиторий затрагивается одним контрактным
-тестом: он держит формулировку дефекта, из-за которого метка и переделана.
+Фикстуры — временные деревья; живой репозиторий затрагивается двумя контрактными
+тестами: они держат формулировку дефектов, из-за которых метка переделана, а
+строки поиска — проверяются (06.12.2026 — «Ищут словами» с опечаткой в
+`acme-service-ai`: шесть таких строк молча выпадали из выдачи).
 """
+import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
 from tool_.tool_catalog import (TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
-                                tool_catalog_cli_mark, tool_catalog_subcommand)
+                                tool_catalog_cli_mark, tool_catalog_search_typos,
+                                tool_catalog_subcommand)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -141,6 +146,107 @@ def test_cli_mark_names_own_command_else_vocabulary():
     helper = {'cli': True, 'subs': wide, 'where': 'p_/p_mod.py', 'name': 'p_mod_go'}
     assert tool_catalog_cli_mark(helper) == \
         '  [CLI: ' + ', '.join(wide[:TOOL_CATALOG_SUBS_SHOWN]) + f' +2]'
+
+
+@pytest.fixture
+def search_tree(tmp_path):
+    """Два корня проверки строк поиска: `bad` — с опечатками в маркере, `clean` — без."""
+    base = tmp_path / 'slt'
+    _write(base / 'bad/ns_/ns_module.py', '''
+        """Модуль с маркером в докстринге модуля.
+
+        Ищут словом: собрать пачку
+        """
+    ''')
+    _write(base / 'bad/ns_/ns_typo.py', '''
+        def ns_typo_word(x):
+            """Разложить пачку.
+
+            Ищут словом: разложить пачку
+            """
+            return x
+
+        def ns_typo_dash(x):
+            """Положить в карман.
+
+            Ищут словами - положить в карман
+            """
+            return x
+
+        def ns_typo_lower(x):
+            """Достать из кармана.
+
+            ищут словами: достать из кармана
+            """
+            return x
+
+        def ns_typo_upper(x):
+            """Переложить карман.
+
+            ИЩУТ СЛОВАМИ: переложить карман
+            """
+            return x
+    ''')
+    _write(base / 'clean/ns_/ns_ok.py', '''
+        """Модуль с верным маркером — не находка.
+
+        Ищут словами: собрать пачку; разложить пачку
+        """
+
+        def ns_ok_go(x):
+            """Собрать пачку.
+
+            Ищут словами: собрать пачку
+            """
+            return x
+    ''')
+    _write(base / 'clean/ns_/ns_prose.py', '''
+        def ns_prose_scan(x):
+            """Сканировать длинные заголовки.
+
+            ищут дольше всего: только длинные заголовки.
+            Ищутся поломки разбора — их чинят руками.
+            # Ищут словами - так пишет маркер в комментарии, не в докстринге
+            """
+            return x
+    ''')
+    return base
+
+
+def test_search_typos_flags_every_near_shape(search_tree):
+    """Каждая форма опечатки — находка с точным адресом: «словом», дефис, строчная, ПРОПИСНАЯ."""
+    rows = tool_catalog_search_typos(search_tree / 'bad')
+    assert len(rows) == 5
+    assert {r['where'] for r in rows} == {'ns_/ns_module.py', 'ns_/ns_typo.py'}
+    for row in rows:  # адрес указывает ровно на битую строку исходника
+        source = (search_tree / 'bad' / row['where']).read_text(encoding='utf-8')
+        assert row['text'] in source.splitlines()[row['line'] - 1]
+    assert any('Ищут словами -' in r['text'] for r in rows)
+
+
+def test_search_typos_silent_on_clean_and_prose(search_tree):
+    """Верный маркер — не находка; проза, начинающаяся с «ищут», и решётка — тоже."""
+    assert tool_catalog_search_typos(search_tree / 'clean') == []
+
+
+def test_search_typos_cli_exit_code(search_tree, monkeypatch, capsys):
+    """`--typos ROOT`: 1 — когда есть строки, которые поиск не увидит, 0 — когда чисто."""
+    import tool_.tool_catalog as cat
+    monkeypatch.setattr(sys, 'argv', ['tool_catalog', '--typos', str(search_tree / 'bad')])
+    assert cat._main() == 1
+    assert 'ns_/ns_typo.py' in capsys.readouterr().out
+    monkeypatch.setattr(sys, 'argv', ['tool_catalog', '--typos', str(search_tree / 'clean')])
+    assert cat._main() == 0
+
+
+def test_repo_search_lines_are_clean():
+    """Живой репозиторий: ни одной строки «Ищут словами», набранной так, что поиск её не увидит.
+
+    Держит дефект 06.12.2026: «Ищут словом:» и «Ищут словами -» в
+    `acme-service-ai` ранжировщик читал как прозу — инструменты молча
+    выпадали из выдачи, а докстринг выглядел описанным.
+    """
+    assert tool_catalog_search_typos(REPO) == []
 
 
 def _write(path, body):

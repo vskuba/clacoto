@@ -38,6 +38,15 @@ TOOL_CATALOG_TOPIC_ROW = re.compile(r'^\|\s*`([\w./-]+\.md)`\s*\|\s*(.+?)\s*\|\s
 # В выдаче строка не показывается: она индексируется `tool_find` под большим весом.
 TOOL_CATALOG_SEARCH_ROW = re.compile(r'^\s*Ищут словами:\s*(.+?)\s*\.?\s*$')
 
+# Строка, **похожая** на поисковую, но поиск её не увидит: «Ищут словам:»,
+# «Ищут словами -», «ищут словами:». Строгий шаблон выше ловит только верную
+# строку; этот — «около»: по нему находки считает `tool_catalog_search_typos`.
+# Чтобы проза («ищут дольше всего:», «Ищутся поломки…») не стала находкой, после
+# глагола обязано стоять либо «слов» (в любом падеже и регистре), либо знак
+# препинания сразу: «Ищут:», «Ищутся —».
+TOOL_CATALOG_SEARCH_NEAR = re.compile(
+    r'^[ \t]*ищ[еуы][мт]?(?:ся)?[ \t]*(?:[:;]|[-–—]|\bслов)', re.IGNORECASE)
+
 # Подкоманд, показываемых у находки, чьё имя не совпало ни с одной: дальше — «+N».
 TOOL_CATALOG_SUBS_SHOWN = 6
 
@@ -123,6 +132,73 @@ def tool_catalog_cli_mark(record: dict) -> str:
         (f' +{extra}' if extra > 0 else '') + ']'
 
 
+def tool_catalog_search_typos(root=None) -> list[dict]:
+    """Опечатки в строках «Ищут словами:»: строка похожа на маркер, но не индексируется.
+
+    Проверяет докстринги под корнем: строка начинается как маркер — с глагола
+    («ищут», «ищется» — любой регистр) и дальше либо «слов…» в любом падеже, либо
+    знак препинания сразу, — но под `TOOL_CATALOG_SEARCH_ROW` не попадает:
+    набрано «Ищут словом:», «Ищут словами -» или со строчной буквы. Ранжировщик
+    такую строку индексирует как прозу, и инструмент перестаёт находиться своими
+    же словами — молча, без единой ошибки в коде.
+
+    Ищут словами: опечатка в строке «Ищут словами»; поисковая строка не находит
+    инструмент; проверить докстринги проекта на строки поиска
+
+    Args:
+        root: корень репозитория — py_modules или `src` проекта; пусто — тот,
+            где лежит этот файл.
+
+    Returns:
+        list[dict]: находки с полями `where` (путь от корня), `line` (номер
+        строки в файле), `text` (сама строка) и `hint`.
+
+    ⚠ Проза, начинающаяся с «ищут» как с обычного слова («ищут дольше всего:»,
+    «Ищутся поломки разбора»), находкой **не считается**: после глагола должен
+    идти корень «слов» или знак препинания сразу. Строка-маркер с верным
+    написанием не находится никогда — за верность отвечает `TOOL_CATALOG_SEARCH_ROW`.
+
+    ⚠ Смотрит только докстринги и только синтаксическим деревом: файл, который
+    `ast.parse` не смог, проходит мимо, а строка в комментарии — не маркер.
+    """
+    base = Path(root) if root else TOOL_CATALOG_ROOT
+    out = []
+
+    for path in file_walk(base, ('.py',)):
+        if not path.is_file():  # symlink на /dev/zero или fifo: чтение не кончается
+            continue
+        try:
+            source = path.read_text(encoding='utf-8')
+            tree = ast.parse(source)
+        except (SyntaxError, UnicodeDecodeError, OSError, MemoryError):
+            continue
+
+        lines = source.splitlines()
+        where = path.relative_to(base).as_posix()
+
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Module, ast.FunctionDef,
+                                     ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            # Докстринг — строковый литерал первым выражением тела; его `lineno`
+            # указывает на открывающие кавычки, поэтому номер каждой строки
+            # берётся из исходника, а не из значения литерала.
+            if not (node.body and isinstance(node.body[0], ast.Expr)
+                    and isinstance(getattr(node.body[0], 'value', None), ast.Constant)
+                    and isinstance(node.body[0].value.value, str)):
+                continue
+            doc = node.body[0].value
+            for number in range(doc.lineno, (doc.end_lineno or doc.lineno) + 1):
+                line = lines[number - 1] if 0 < number <= len(lines) else ''
+                if (TOOL_CATALOG_SEARCH_NEAR.match(line)
+                        and not TOOL_CATALOG_SEARCH_ROW.match(line)):
+                    out.append({'where': where, 'line': number,
+                                'text': line.strip()[:100],
+                                'hint': 'исправь на «Ищут словами: фразы; через точку с запятой»'})
+
+    return out
+
+
 def _functions(base: Path) -> list[dict]:
     """Публичные функции уровня модуля со всех `*.py` под корнем."""
     out = []
@@ -200,8 +276,8 @@ def _topics(base: Path) -> list[dict]:
     return out
 
 
-def _main() -> None:
-    """CLI: `python -m tool_.tool_catalog [--kind func|topic] [--json]`."""
+def _main() -> int:
+    """CLI: `python -m tool_.tool_catalog [--kind func|topic] [--json] [--typos ROOT]`."""
     import argparse
     import json
 
@@ -215,7 +291,19 @@ def _main() -> None:
     ap.add_argument('--cli', action='store_true',
                     help='только то, что исполняет CLI модуля')
     ap.add_argument('--json', action='store_true', help='машинный вывод')
+    ap.add_argument('--typos', nargs='?', const='', default=None, metavar='ROOT',
+                    help='не опись, а проверка строк «Ищут словами:» в докстрингах; '
+                         'корень — py_modules или src проекта, без довода — свой; '
+                         'код возврата 1 — есть строки, которые поиск не увидит')
     ns = ap.parse_args()
+
+    if ns.typos is not None:
+        rows = tool_catalog_search_typos(ns.typos or None)
+        for row in rows:
+            print(f"  {row['where']}:{row['line']}  {row['text']}")
+        print(f'\nстрок «Ищут словами», набранных с опечаткой: {len(rows)}' if rows
+              else 'все строки «Ищут словами» набраны верно')
+        return 1 if rows else 0
 
     rows = [r for r in tool_catalog()
             if (not ns.kind or r['kind'] == ns.kind)
@@ -223,13 +311,14 @@ def _main() -> None:
             and (not ns.cli or r['cli'])]
     if ns.json:
         print(json.dumps(rows, ensure_ascii=False))
-        return
+        return 0
     for r in rows:
         mark = '🔧' if r['kind'] == 'func' else '📄'
         print(f"{mark} {r['where']}:{r['name']}{tool_catalog_cli_mark(r)}")
         if r['summary']:
             print(f"      {r['summary']}")
     print(f'\nвсего: {len(rows)}')
+    return 0
 
 
 def _search(doc: str) -> str:
@@ -322,4 +411,4 @@ def _loads(node) -> set[str]:
 
 
 if __name__ == '__main__':
-    _main()
+    raise SystemExit(_main())
