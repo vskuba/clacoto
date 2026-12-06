@@ -61,6 +61,8 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
                      skip_pages=(), forbid=(), print_fn=None, chrome: str | None = None) -> dict:
     """Собрать PDF-отчёт из `src` (каталог с report.html/report.md/sections.json или файл); вернуть сводку.
 
+    Ищут словами: в PDF; собрать PDF-отчёт из папки с артефактами; отчёт в PDF.
+
     Печать — `pdf_print_html` (Skia: вектор, `@page` задаёт CSS), печать
     подменяется `print_fn(html_path, out_pdf)` — тесты живут без chrome.
     Проверки после печати: `pdf_report_check` + sweep запрещённых значений по
@@ -111,6 +113,9 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
 def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
                      min_ink: float = PDF_REPORT_INK_MIN_PCT, skip_pages=()) -> list:
     """Проверить готовый PDF на вранье вёрстки; вернуть список проблем (пусто — чисто).
+
+    Ищут словами: проверить перед публикацией; готов ли PDF к отправке;
+    пустые страницы в PDF; проверить свёрстанный PDF.
 
     Две проверки: доля тёмных пикселей на растере страницы (`ink_pct`) —
     страница ниже `min_ink` **и без картинок** это тот самый orphan после

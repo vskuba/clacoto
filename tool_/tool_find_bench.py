@@ -1,0 +1,121 @@
+"""Замер `tool_find` как регрессия: docs/tool_find.md §6.1, второй замер (06.12.2026).
+
+25 проверок: 18 одиночных запросов с ожидаемым №1 и 3 цепочки с ожидаемым выбором на
+каждый шаг (7 шагов). Шесть последних одиночных запросов — из held-out промера
+(holdout-1.md: O06, W36, O01, O09, O11, W27), тексты дословно из журнала. Ожидаемые
+ответы — настоящие инструменты, поэтому замер идёт по живому репозиторию, как живые
+замеры в конце `tool_find_test.py`. Новый докстринг или строка синонимов обязан держать
+строки зелёными; строка меняется только когда меняется сам ожидаемый инструмент —
+никогда чтобы сделать верным неверный ответ.
+"""
+from tool_.tool_find import TOOL_FIND_WEAK, tool_find
+from tool_.tool_find_steps import tool_find_steps
+
+# Одиночные запросы: запрос и ожидаемый №1. `weak` — ответ допускается слабым:
+# первой находке ниже порога уверенности `TOOL_FIND_WEAK`, конкретного инструмента нет.
+BENCH_FLAT = (
+    ('снять экран телефона', 'adb_capture'),
+    ('хочу залогиниться', 'weak'),
+    ('сравнить два кадра', 'image_diff_zones'),
+    ('снять скриншот телефона', 'adb_capture'),
+    ('разницу между скриншотами', 'image_diff_zones'),
+    ('разовый запрос к базе', 'mysql_remote'),
+    ('обновить подмодуль py_modules', 'project_submodule_bump'),
+    ('закрыть зависшую вкладку браузера', 'browser_cdp_unstick'),
+    ('запрос к базе mysql', 'mysql_remote_sql'),
+    ('снимок страницы', 'browser_capture_shot'),
+    ('ssh на прод', 'ssh_fleet_run'),
+    ('включить экран устройства', 'adb_input_wake'),
+    # held-out (holdout-1.md): промахи промера, закрытые формулировками докстрингов.
+    ('сколько оперативки осталось', 'proc_mem_stat'),
+    ('сколько ошибок за ночь', 'opensearch_logwatch'),
+    ('какой репозиторий', 'circleci_api_slug'),
+    ('проверить отчёт перед публикацией', 'pdf_report_check'),
+    ('посмотреть выкладки', 'circleci_release_deploy_times'),
+    ('завантажити сторінку http get', 'web_peek'),
+)
+
+# Цепочки: запрос и ожидаемый выбор на каждый шаг; порядок шагов важен.
+BENCH_CHAINS = (
+    ('отчёт простым языком, потом в PDF, потом отправить в WhatsApp',
+     ('text_humanize', 'pdf_report_build', 'whatsapp_send')),
+    ('разбудить экран телефона | включить экран устройства; снять скриншот | снимок экрана устройства',
+     ('adb_input_wake', 'adb_capture')),
+    ('подключиться к Chrome по CDP и прочитать страницу',
+     ('browser_cdp_unstick', 'browser_read_page')),
+)
+
+TOOL_FIND_BENCH_TOP = 3  # сколько находок показать на одиночный запрос
+
+
+def tool_find_bench(top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
+    """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`.
+
+    У одиночных строк `expected` — ожидаемый №1 (или `weak` — слабый ответ допустим),
+    `actual` — топ-`top` имён; у цепочек `expected` и `actual` — выбранные инструменты
+    по шагам. `ok` — вердикт строки. Опись корня строится один раз за процесс (кэш
+    `tool_find`), поэтому все строки после первой дешёвы.
+    """
+    rows = [_bench_flat_row(query, want, top) for query, want in BENCH_FLAT]
+    rows += [_bench_chain_row(query, wants) for query, wants in BENCH_CHAINS]
+    return rows
+
+
+def main() -> None:
+    """CLI: `python -m tool_.tool_find_bench` — таблица замера и итог вида `19/19`.
+
+    Код возврата 1, если хоть одна строка не верна: замер пригоден и как проверка перед
+    коммитом правок докстрингов и синонимов.
+    """
+    rows = tool_find_bench()
+    for number, row in enumerate(rows, 1):
+        mark = 'OK ' if row['ok'] else 'BAD'
+        expected = row['expected'] if isinstance(row['expected'], str) else ' → '.join(row['expected'])
+        print(f'{mark} {number:>2}. {row["query"]}')
+        print(f'     эталон: {expected}')
+        print(f'     факт:   {", ".join(row["actual"])}')
+    good = sum(_bench_row_good(row) for row in rows)
+    checks = sum(_bench_row_checks(row) for row in rows)
+    print(f'ИТОГО {good}/{checks}')
+    if good < checks:
+        raise SystemExit(1)
+
+
+# ── детали реализации ──
+
+
+def _bench_flat_row(query: str, want: str, top: int) -> dict:
+    """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым."""
+    hits = tool_find(query)[:top]
+    names = [hit['name'] for hit in hits]
+    if want == 'weak':
+        ok = not hits or hits[0]['coverage'] < TOOL_FIND_WEAK
+    else:
+        ok = bool(names) and names[0] == want
+    return {'query': query, 'expected': want, 'actual': names, 'ok': ok}
+
+
+def _bench_chain_row(query: str, wants: tuple[str, ...]) -> dict:
+    """Одна строка цепочки: выбор на каждом шаге обязан совпасть с эталоном по порядку."""
+    result = tool_find_steps(query)
+    picks = [step['found'][0]['name'] for step in result['steps'] if step['found']]
+    return {'query': query, 'expected': list(wants), 'actual': picks, 'ok': picks == list(wants)}
+
+
+def _bench_row_checks(row: dict) -> int:
+    """Сколько проверок в строке: у одиночной одна, у цепочки — по шагу."""
+    expected = row['expected']
+    return 1 if isinstance(expected, str) else len(expected)
+
+
+def _bench_row_good(row: dict) -> int:
+    """Сколько проверок строки пройдено: цепочка неверна целиком — шаг за шаг, по позициям."""
+    if row['ok']:
+        return _bench_row_checks(row)
+    if isinstance(row['expected'], str):
+        return 0
+    return sum(actual == want for actual, want in zip(row['actual'], row['expected']))
+
+
+if __name__ == '__main__':
+    main()

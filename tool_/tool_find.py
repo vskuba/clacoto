@@ -64,8 +64,9 @@ TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после 
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
 TOOL_FIND_FRAGMENT = 0.45       # кусок в середине: «логин» внутри «залогиниться» — может, случайность
 TOOL_FIND_WEAK = 0.5            # качество совпадения, ниже которого выдача признаётся слабой
+TOOL_FIND_WEAK_WEIGHT = 2.5     # вес верхней находки, при котором слабое покрытие уже не повод сомневаться:
+                                # точное совпадение с именем (вес 5.0) при покрытии TOOL_FIND_WEAK — это уже ответ
 TOOL_FIND_SYNONYM = 0.9         # совпадение словом из синонимной группы — чуть дешевле точного
-TOOL_FIND_TEST_BOOST = 0.5      # доля веса находки-теста, передаваемая функциям её модуля
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
 
 # Себя инструмент из выдачи убирает: «ищи инструмент искалкой инструментов» — не ответ,
@@ -194,7 +195,7 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
                     best[want] = kin
 
     if not tests:
-        _drop_tests(records, rank_of, score, covered)
+        _drop_tests(records, score, covered)
 
     unique = len(set(wanted))
     coverage = {i: sum(best.values()) / unique for i, best in covered.items()}
@@ -216,6 +217,20 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
         out.append(record)
 
     return out
+
+
+def tool_find_weak(found: list[dict]) -> bool:
+    """Выдачу считать слабой: лучшее покрытие ниже `TOOL_FIND_WEAK` и ни одна находка не весит достаточно.
+
+    ⚠ Одно слабое покрытие ещё не приговор: семейные совпадения (несколько функций одной темы,
+    каждая покрывает часть слов запроса) дают покрытие ниже порога, но вес верхней находки при
+    этом не хуже точного совпадения с именем функции на слабом покрытии
+    (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — такая выдача уже ответ, и карта
+    вместо неё только шумит. Порог держится выше, чтобы «хочу залогиниться» (вес 1.6) осталось слабым.
+    """
+    best = max((f['coverage'] for f in found), default=0.0)
+    top = max((f.get('weight', 0.0) for f in found), default=0.0)
+    return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
 
 
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
@@ -296,7 +311,7 @@ def main(argv: list[str] | None = None) -> None:
         print()
         print(tool_find_text(found))
 
-    if best < TOOL_FIND_WEAK:
+    if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'
               f' (качество совпадений {best:.0%}) — выдаче выше верить не стоит:'
               ' слова совпали обрывками, а не целиком.')
@@ -311,7 +326,7 @@ def _log(query: str, found: list[dict]) -> None:
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
     best = max((f.get('coverage', 0.0) for f in found), default=0.0)
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
-                   best=round(best, 2), weak=best < TOOL_FIND_WEAK, repo=Path.cwd().name)
+                   best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
 
 
 def _steps_answer(query: str, roots, tests: bool) -> str | None:
@@ -622,51 +637,24 @@ def _is_test(record: dict) -> bool:
         record['kind'] == 'func' and record['name'].startswith('test_'))
 
 
-def _module_of(record: dict) -> str:
-    """Модуль, к которому относится запись: у теста — проверяемый им файл.
-
-    `browser_cdp_unstick_test.py` проверяет `browser_cdp_unstick.py`, и именно
-    его функции должны получать вес находки-теста.
-    """
-    where = record['where']
-    if where.endswith('_test.py'):
-        return where[:-len('_test') - len('.py')] + '.py'
-
-    return where
-
-
-def _drop_tests(records: list[dict], rank_of: list[int],
-                score: dict[int, float], covered: dict[int, dict]) -> None:
-    """Убрать тесты из выдачи, передав их вес функциям проверяемого модуля.
+def _drop_tests(records: list[dict], score: dict[int, float],
+                covered: dict[int, dict]) -> None:
+    """Убрать тесты из выдачи — без следа в весе проверяемого модуля.
 
     Тест отвечает на вопрос «проверено ли», а не «чем это делают»; его заголовок
     («закрывается только зависшая») описывает проверку тем же языком, каким
-    человек описывает задачу, — и лезет в выдачу впереди самой функции. Вес
-    совпавшего теста уходит функциям его модуля с множителем
-    `TOOL_FIND_TEST_BOOST`, качество покрытия — с тем же множителем.
+    человек описывает задачу, — и лезет в выдачу впереди самой функции.
 
-    От тестов модуля берётся лучшая находка, а не сумма: иначе вес растёт с числом
-    тестов, и подробно покрытый модуль всплывает на любом запросе с общими словами
-    (2026-12-06: сорок тестов `browser_read` подняли `browser_read_squeeze` с 35
-    до 111 на «подключиться по CDP и прочитать страницу»).
+    ⚠ Вес теста функциям модуля не передаётся — намеренно. До 2026-12-06 модуль
+    получал половину веса лучшего своего теста; замер цепочек (§6.1) показал, что
+    это только портит: слова проверки («порядок снимка — порядок на странице»,
+    «capture» в имени теста, «ssh» в тесте `mysql_remote`) поднимали не тот модуль,
+    и с подмешиванием верных было 8 из 19, без него 9 из 19. Модуль находится словами
+    своего докстринга; не находится — правят докстринг, а не тесты.
     """
-    pals: dict[tuple, list[int]] = {}
-    for index, record in enumerate(records):
-        if record['kind'] == 'func' and not _is_test(record):
-            pals.setdefault((rank_of[index], _module_of(record)), []).append(index)
-
-    top: dict[int, float] = {}
     for index in [i for i in score if _is_test(records[i])]:
-        own, cov = score.pop(index), covered.pop(index, {})
-        for target in pals.get((rank_of[index], _module_of(records[index])), ()):
-            top[target] = max(top.get(target, 0.0), own)
-            best = covered.setdefault(target, {})
-            for want, kin in cov.items():
-                if best.get(want, 0.0) < kin * TOOL_FIND_TEST_BOOST:
-                    best[want] = kin * TOOL_FIND_TEST_BOOST
-
-    for target, own in top.items():
-        score[target] = score.get(target, 0.0) + TOOL_FIND_TEST_BOOST * own
+        del score[index]
+        covered.pop(index, None)
 
 
 def _kinship(want: str, token: str, stem_token: str = '') -> float:
