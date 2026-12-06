@@ -414,12 +414,18 @@ PYTHONPATH=. python -m tool_.tool_find_grow --query "переписать кан
    «найти ошибки в логике» в `code_map` тащили карту на «статичная карта osm тайлами
    картинкой» и на наблюдение за ошибками в логах; фразы пиши словами самого модуля, а
    общие слова — только если они правда его описывают (06.12.2026, holdout W28/W19).
+11. **Опечатка в строке «Ищут словами» молча возвращает её в обычную прозу:** «Ищут
+   словом:» и «Ищут словами -» не индексируются, инструмент перестаёт находиться своими
+   словами, хотя докстринг выглядит описанным; ловит их `tool_catalog_search_typos`
+   (`python -m tool_.tool_catalog --typos [ROOT]`, код возврата 1 — есть строки, которые
+   поиск не увидит), и проекту гонять её по своему `src` обязательно.
 
 ## Проверка
 
 ```bash
 PYTHONPATH=. python -m tool_.tool_find "снять экран телефона" --limit 3
 PYTHONPATH=. python -m tool_.tool_find "хочу залогиниться"      # обязан признать слабость
+PYTHONPATH=. python -m tool_.tool_catalog --typos               # строки «Ищут словами» без опечаток
 PYTHONPATH=. python -c "from tool_.tool_catalog import tool_catalog; print(len(tool_catalog()))"
 PYTHONPATH=. python -m pytest tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
 PYTHONPATH=. python -m pytest tool_/tool_find_project_test.py -q  # база проектного поиска
