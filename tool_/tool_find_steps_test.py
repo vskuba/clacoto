@@ -114,6 +114,53 @@ def test_soft_split_rejects_part_weaker_than_whole():
         ['собрать отчёт и отправить в чат']
 
 
+def test_verb_parts_split_below_strong():
+    """Часть, начинающаяся с действия, — задача и при покрытии ниже STRONG, лишь бы не слабая
+    и не хуже целого. Живой промах 06.12.2026 (кассовый дашборд): «войти в дашборд stage,
+    найти транзакцию по uuid, снять скриншот для отчёта» склеивался правилом 0.75, хотя
+    части — три разных действия. Числа — из проектного поиска по модулям дашборда."""
+    query = 'войти в дашборд stage, найти транзакцию по uuid, снять скриншот для отчёта'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.42)],
+        'войти в дашборд stage': [_rec('dashboard_login', coverage=0.55)],
+        'найти транзакцию по uuid': [_rec('dashboard_tx_find', coverage=0.5)],
+        'снять скриншот для отчёта': [_rec('dashboard_report_shot', coverage=0.6)],
+    })
+    assert tool_find_steps_split(query, search=hits) == \
+        ['войти в дашборд stage', 'найти транзакцию по uuid', 'снять скриншот для отчёта']
+
+
+def test_verb_rule_keeps_noun_phrase_whole():
+    """W34 под новым правилом: «проверить процесс сборки и загрузки модели на gx10 по ssh» —
+    один шаг: вторая часть «загрузки…» начинается не с действия (родительный падеж), и рез
+    оторвал бы первый шаг от gx10 и ssh. Даже с сильными частями глагольная лазейка закрыта
+    неглагольным началом второй части."""
+    query = 'проверить процесс сборки и загрузки модели на gx10 по ssh'
+    strong = _search_by({
+        query: [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки': [_rec('b_build', coverage=0.7)],
+        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.65)],
+    })
+    assert tool_find_steps_split(query, search=strong) == [query]
+    live = _search_by({
+        query: [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
+        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.5)],
+    })
+    assert tool_find_steps_split(query, search=live) == [query]
+
+
+def test_verb_parts_stay_whole_when_weak():
+    """Глагол глаголом, а часть ниже TOOL_FIND_WEAK не ищется — рез теряет запрос целиком."""
+    hits = _search_by({
+        'войти в дашборд, найти транзакцию': [_rec('a_whole', coverage=0.2)],
+        'войти в дашборд': [_rec('b_login', coverage=0.3)],
+        'найти транзакцию': [_rec('c_find', coverage=0.45)],
+    })
+    assert tool_find_steps_split('войти в дашборд, найти транзакцию', search=hits) == \
+        ['войти в дашборд, найти транзакцию']
+
+
 def test_leftover_punctuation_is_stripped():
     """Хвосты запятых и точек с запятой с краёв шагов снимаются, пустых шагов нет."""
     steps = tool_find_steps_split('сделать отчёт, потом отправить в чат;', search=_search())

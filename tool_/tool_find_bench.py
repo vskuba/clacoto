@@ -7,6 +7,11 @@
 замеры в конце `tool_find_test.py`. Новый докстринг или строка синонимов обязан держать
 строки зелёными; строка меняется только когда меняется сам ожидаемый инструмент —
 никогда чтобы сделать верным неверный ответ.
+
+Замер не привязан к `py_modules`: проекту достаточно назвать свои строки и свой поиск
+(`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search, ...)`,
+и те же правила держат уже его выдачу. Ожидание шага — то, что находка носит в `name`:
+имя функции общего слоя, а у своей находки местного индекса — имя файла модуля без `.py`.
 """
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find
 from tool_.tool_find_steps import tool_find_steps
@@ -45,19 +50,40 @@ BENCH_CHAINS = (
      ('browser_cdp_unstick', 'browser_read_page')),
 )
 
-TOOL_FIND_BENCH_TOP = 3  # сколько находок показать на одиночный запрос
+TOOL_FIND_BENCH_TOP = 3     # сколько находок показать на одиночный запрос
+TOOL_FIND_BENCH_WEAK = 'weak'   # эталон-метка: вместо инструмента допустим слабый ответ
 
 
-def tool_find_bench(top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
+def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=None,
+                    top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
     """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`.
 
     У одиночных строк `expected` — ожидаемый №1 (или `weak` — слабый ответ допустим),
     `actual` — топ-`top` имён; у цепочек `expected` и `actual` — выбранные инструменты
     по шагам. `ok` — вердикт строки. Опись корня строится один раз за процесс (кэш
     `tool_find`), поэтому все строки после первой дешёвы.
+
+    Аргументы — данные и поиск одного замера; пусто — строки и поиск `py_modules`:
+
+        flat: строки одиночных запросов, (запрос, ожидаемое имя или `weak`);
+        chains: строки цепочек, (запрос, (ожидаемое имя на шаг по порядку));
+        weak: предикат `hits -> bool` для строк со слабым эталоном — когда находки
+            проекта не носят `coverage`, проект считает слабость сам;
+        find: поиск одного запроса `query -> hits` — проекту достаточно `FIND.search`;
+        find_steps: поиск цепочки `query -> {'steps': [...]}` (или None — шаг один);
+            по умолчанию `tool_find_steps` поверх того же `find`.
+
+    ⚠ Имя в эталоне — поле `name` находки: функция общего слоя называется своим
+    именем, своя находка местного индекса — файлом модуля без `.py` (§6).
     """
-    rows = [_bench_flat_row(query, want, top) for query, want in BENCH_FLAT]
-    rows += [_bench_chain_row(query, wants) for query, wants in BENCH_CHAINS]
+    finder = find or tool_find
+    stepper = find_steps or (lambda query: tool_find_steps(query, search=finder))
+    is_weak = weak or _bench_weak_answer
+
+    rows = [_bench_flat_row(query, want, finder, is_weak, top)
+            for query, want in (BENCH_FLAT if flat is None else flat)]
+    rows += [_bench_chain_row(query, wants, stepper)
+             for query, wants in (BENCH_CHAINS if chains is None else chains)]
     return rows
 
 
@@ -84,21 +110,26 @@ def main() -> None:
 # ── детали реализации ──
 
 
-def _bench_flat_row(query: str, want: str, top: int) -> dict:
+def _bench_weak_answer(hits: list[dict]) -> bool:
+    """Слабый ответ общего слоя: находок нет или первое покрытие ниже `TOOL_FIND_WEAK`."""
+    return not hits or hits[0].get('coverage', 0.0) < TOOL_FIND_WEAK
+
+
+def _bench_flat_row(query: str, want: str, finder, is_weak, top: int) -> dict:
     """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым."""
-    hits = tool_find(query)[:top]
+    hits = list(finder(query))[:top]
     names = [hit['name'] for hit in hits]
-    if want == 'weak':
-        ok = not hits or hits[0]['coverage'] < TOOL_FIND_WEAK
+    if want == TOOL_FIND_BENCH_WEAK:
+        ok = is_weak(hits)
     else:
         ok = bool(names) and names[0] == want
     return {'query': query, 'expected': want, 'actual': names, 'ok': ok}
 
 
-def _bench_chain_row(query: str, wants: tuple[str, ...]) -> dict:
+def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
     """Одна строка цепочки: выбор на каждом шаге обязан совпасть с эталоном по порядку."""
-    result = tool_find_steps(query)
-    picks = [step['found'][0]['name'] for step in result['steps'] if step['found']]
+    result = stepper(query)
+    picks = [step['found'][0]['name'] for step in (result or {}).get('steps', []) if step['found']]
     return {'query': query, 'expected': list(wants), 'actual': picks, 'ok': picks == list(wants)}
 
 

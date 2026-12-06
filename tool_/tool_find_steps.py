@@ -45,7 +45,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
-from tool_.tool_find import tool_find, tool_find_weak
+from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 
 TOOL_FIND_STEPS_PER_STEP = 2        # находок на шаг в выдаче
@@ -60,6 +60,11 @@ TOOL_FIND_STEPS_STRONG = 0.75       # покрытие части, при кот
 TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\'
 
 TOOL_FIND_STEPS_WORD = re.compile(r'[a-zа-яё]+')
+
+# Окончание инфинитива: часть, которая начинается с действия, — самостоятельная задача,
+# чем бы она ни была склеена с соседкой. Родительный падеж («сборки», «загрузки») сюда не
+# попадает — это зависимое слово, а не вторая задача.
+TOOL_FIND_STEPS_VERB = re.compile(r'(?:ть|ти|чь)(?:ся|сь)?$')
 
 # Жёсткие разделители режут всегда: они называют последовательность действий,
 # перепутать их с предметом запроса нельзя. «после», «затем» и «далее» — не всегда:
@@ -89,7 +94,11 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     «после этого», «после чего», «а после». Мягкие (запятая, союз «и» / «and») режут
     лишь когда каждая получившаяся часть ищется уверенно: не меньше двух значимых слов
     и лучшее `coverage` не ниже `TOOL_FIND_STEPS_STRONG`, не хуже лучшего у целого кусочка
-    — иначе части остаются склеенными.
+    — иначе части остаются склеенными. Исключение: часть, начинающаяся с глагола
+    (инфинитив), — самостоятельная задача, а не зависимое слово чужой фразы; ей достаточно
+    покрытия `TOOL_FIND_WEAK`, тоже не хуже целого. «Войти в дашборд stage, найти
+    транзакцию по uuid, снять скриншот для отчёта» — три действия и три шага; «процесс
+    сборки и загрузки модели» — вторая часть «загрузки…» не глагол, рез склеен (W34).
 
     Args:
         query: что нужно сделать, возможно несколькими действиями в одну строку.
@@ -118,14 +127,17 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     for piece in hard:
         soft = [item for item in (_tidy(p) for p in TOOL_FIND_STEPS_SOFT.split(piece)) if item]
         if TOOL_FIND_STEPS_VARIANT not in piece and len(soft) > 1:
-            # Резать мягко стоит, только если каждая часть ищется сама по себе уверенно:
-            # не ниже TOOL_FIND_STEPS_STRONG и не хуже целого кусочка. Иначе рез теряет
-            # контекст второй части из первого шага — живой промах: «проверить процесс
-            # сборки и загрузки модели на gx10 по ssh» с частями 0.62/0.50 при целом 0.43
-            # режет первый шаг от gx10 и ssh.
+            # Резать мягко стоит, только если каждая часть ищется сама по себе уверенно
+            # и не хуже целого кусочка. Иначе рез теряет контекст второй части из первого
+            # шага — живой промах: «проверить процесс сборки и загрузки модели на gx10
+            # по ssh» с частями 0.62/0.50 при целом 0.43 режет первый шаг от gx10 и ssh.
+            # Часть, начинающаяся с инфинитива, — действие, а не зависимое слово: живой
+            # промах 06.12.2026 — «войти в дашборд stage, найти транзакцию по uuid, снять
+            # скриншот для отчёта» склеивался именно правилом 0.75, хотя части — три
+            # разных задачи.
             bests = {part: _piece_best(part, probe) for part in soft}
             whole = _piece_best(piece, probe)
-            if all(best >= TOOL_FIND_STEPS_STRONG and best >= whole for best in bests.values()):
+            if all(_piece_searchable(part, best, whole) for part, best in bests.items()):
                 steps += list(bests)
                 continue
         steps.append(piece)
@@ -243,6 +255,22 @@ def _piece_best(piece: str, probe) -> float:
         return 0.0
     return max((r.get('coverage', 0.0) for r in probe(piece, limit=TOOL_FIND_STEPS_PROBE)),
                default=0.0)
+
+
+def _piece_searchable(piece: str, best: float, whole: float) -> bool:
+    """Часть ищется сама по себе: не хуже целого и либо уверенно (не ниже STRONG), либо —
+    когда она начинается с действия, а не с зависимого слова, — не слабо (не ниже TOOL_FIND_WEAK)."""
+    if best < whole:
+        return False
+    if best >= TOOL_FIND_STEPS_STRONG:
+        return True
+    return best >= TOOL_FIND_WEAK and _starts_with_verb(piece)
+
+
+def _starts_with_verb(text: str) -> bool:
+    """Первое слово части — инфинитив: часть называет действие, а не предмет («снять …», не «загрузки …»)."""
+    words = TOOL_FIND_STEPS_WORD.findall(text.lower().replace('ё', 'е'))
+    return bool(words) and TOOL_FIND_STEPS_VERB.search(words[0]) is not None
 
 
 def _words_count(text: str) -> int:
