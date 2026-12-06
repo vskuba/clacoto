@@ -9,7 +9,10 @@ GX10 — локальная модель на vLLM (раньше серверо�
 вовсе — он принимал любое. Отсюда `raw_model`: в тело запроса идёт
 `GX10_<РАЗМЕР>_MODEL`, иначе `GX10_MODEL`, иначе имя из реестра как есть.
 Адрес по-прежнему на каждый размер свой (`GX10_LARGE_API_URL`,
-`GX10_VISION_API_URL`), ключ один — `GX10_API_KEY`.
+`GX10_VISION_API_URL`); ключ тоже сперва свой по размеру
+(`GX10_<РАЗМЕР>_API_KEY`), а без переопределения — общий `GX10_API_KEY`:
+на ферму с vLLM переезжают раньше остальных, и её ключ отличается от ключа
+llama.cpp-серверов, а отвечать с проды обе должны одновременно.
 
 **Размышления переключаются не полем запроса, а аргументом шаблона чата** —
 `chat_template_kwargs.enable_thinking`. Шаблон Qwen под vLLM его понимает:
@@ -24,14 +27,22 @@ GX10 — локальная модель на vLLM (раньше серверо�
 Поэтому смотрим на `thinking` — просьбу шага с учётом запрета, — а не на один
 только запрет, как у соседей.
 
-**Грамматика ответа (GBNF) с переездом уснула, но не мешает.** Поле `grammar`
-в теле запроса — поле llama.cpp; в pydantic-ai поля такого нет, оно едет в
-`extra_body`. vLLM незнакомого поля не отвергает (проверено живьём: ответ 200),
-но и не применяет — молча игнорирует: с грамматикой, разрешающей одно «pong»,
-модель вернула «Pong». Ошибки от этого нет, но и ограничением ответ быть
-перестал; переезд грамматик на серверную схему — отдельная задача. С
-грамматикой дополнительно гасится thinking: reasoning-блок в грамматику не
-влезает, и с размышлениями модель возвращает пустой `content` (замер на ноде).
+**Грамматика ответа (GBNF) едет обоим стекам сразу.** Поля такого в
+pydantic-ai нет, грамматика идёт в `extra_body`, и полей под неё там два:
+`grammar` — поле llama.cpp, `structured_outputs: {'grammar': …}` — поле vLLM.
+Незнакомого поля сервер не отвергает, но и не применяет — каждый живёт своим,
+и в смешанном парке только пара держит грамматику живой на обеих стеках:
+один `grammar` на vLLM означал, что грамматика спит (проверено живьём: с
+грамматикой, разрешающей одно «pong», модель вернула «Pong»). С грамматикой
+дополнительно гасится thinking: reasoning-блок в грамматику не влезает, и с
+размышлениями модель возвращает пустой `content` (замер на ноде).
+
+Рядом с переключателем каждый запрос везёт потолок размышлений —
+`thinking_token_budget` (константа `AI_PROVIDER_GX10_THINKING_BUDGET`). При
+llama.cpp тот же потолок держали серверным флагом `--reasoning-budget 256`,
+под vLLM это поле запроса, своё на каждый запрос. Ключ едет всегда, на обе
+стеки: vLLM им ограничивает внутренний монолог, llama.cpp незнакомое поле
+проходит молча.
 
 Практический повод: с включёнными размышлениями эта модель тратит на внутренний
 монолог весь бюджет ответа и возвращает пустой `content`. По той же причине
@@ -46,21 +57,51 @@ from ai.framework.ai_framework_model import AiFrameworkModel
 from ai.provider.ai_provider import AiProvider
 from config.config import config_get
 
+# Потолок размышлений на запрос: под vLLM — поле `thinking_token_budget`,
+# при llama.cpp та же величина жила серверным флагом `--reasoning-budget 256`.
+# llama.cpp незнакомое поле не заметит, поэтому ключ едет всегда, а не только
+# под vLLM: смешанный парк переживает переезд без разницы в поведении.
+AI_PROVIDER_GX10_THINKING_BUDGET = 256
+
 
 class AiProviderGx10(AiProvider):
+    """
+    Стратегия локальной модели на GX10: vLLM, раньше — llama.cpp.
+
+    Отличия от общего случая — в шапке файла: строгость к имени модели,
+    размышления аргументом шаблона чата с потолком `AI_PROVIDER_GX10_THINKING_BUDGET`
+    на каждый запрос и грамматика, которая едет обоим стекам сразу.
+    """
+
     name = 'gx10'
 
     # Модель крутится на нашей машине (vLLM на GX10) — одна карта на все роли.
     local = True
 
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
+        """
+        Собрать модель: thinking и потолок размышлений — в каждый запрос,
+        грамматику — в оба адресата сразу.
+
+        `thinking_token_budget` везётся всегда: под vLLM это поле запроса,
+        при llama.cpp тот же потолок держали флагом сервера, а незнакомое
+        поле тот проходит молча. С грамматикой thinking гасится: reasoning-блок
+        в грамматику не влезает, и с размышлениями модель возвращает пустой
+        `content` (замер на ноде). Ключ к адресу — сперва свой по размеру
+        (`GX10_<РАЗМЕР>_API_KEY`, как у `gx10/qwen4` на vLLM), без переопределения —
+        общий `GX10_API_KEY`.
+        """
         provider = OpenAIProvider(
             base_url=config_get(f'{self.name.upper()}_{self._size(model_name)}_API_URL'),
-            api_key=config_get(self.name.upper() + '_API_KEY'),
+            api_key=config_get(f'{self.name.upper()}_{self._size(model_name)}_API_KEY')
+                    or config_get(self.name.upper() + '_API_KEY'),
             http_client=self.http_client,
         )
 
-        extra_body: dict = {'chat_template_kwargs': {'enable_thinking': framework_model.thinking}}
+        extra_body: dict = {
+            'chat_template_kwargs': {'enable_thinking': framework_model.thinking},
+            'thinking_token_budget': AI_PROVIDER_GX10_THINKING_BUDGET,
+        }
 
         if framework_model.gbnf_grammar:
             # Грамматика и размышления в одном ответе не живут: thinking-блок в
@@ -68,7 +109,11 @@ class AiProviderGx10(AiProvider):
             # пустой `content` (замер на ноде). Куда идёт грамматика, там thinking
             # гасится — независимо от просьбы шага.
             extra_body['chat_template_kwargs']['enable_thinking'] = False
+            # Один текст — в два поля: `grammar` понимает llama.cpp,
+            # `structured_outputs` — vLLM. Каждый чужое поле проходит молча,
+            # так грамматика работает на обеих стеках смешанного парка.
             extra_body['grammar'] = framework_model.gbnf_grammar
+            extra_body['structured_outputs'] = {'grammar': framework_model.gbnf_grammar}
 
         return OpenAIChatModel(
             self.raw_model(model_name),
@@ -93,10 +138,14 @@ class AiProviderGx10(AiProvider):
         """
         Адрес свой на каждый размер модели — то же правило, что и при сборке.
 
-        Ключ один на все размеры: машина одна, разные только порты.
+        Ключ — тоже сперва по размеру (`GX10_<РАЗМЕР>_API_KEY`), и лишь когда
+        переопределения нет — общий `GX10_API_KEY`: машина раньше была одна и
+        ключ был один, но переехавшая на vLLM ферма заводит свой, и с проды
+        обе должны отвечать разом.
         """
         return (str(config_get(f'{self.name.upper()}_{self._size(model_name)}_API_URL') or ''),
-                str(config_get(self.name.upper() + '_API_KEY') or ''))
+                str(config_get(f'{self.name.upper()}_{self._size(model_name)}_API_KEY')
+                    or config_get(self.name.upper() + '_API_KEY') or ''))
 
     def raw_body_no_thinking(self) -> dict:
         """
