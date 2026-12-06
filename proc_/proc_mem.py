@@ -20,6 +20,9 @@ _PROC_MEM_FIELDS = {'MemTotal': 'mem_total', 'MemAvailable': 'mem_available',
 def proc_mem_stat() -> dict:
     """Сводка памяти машины из `/proc/meminfo`: есть, доступно, занято, своп.
 
+    Ищут словами: сколько оперативки осталось; сколько свободной памяти;
+    сколько памяти на машине; хватит ли памяти на следующую задачу.
+
     Returns:
         {'mem_total': int, 'mem_available': int, 'mem_used': int,
         'swap_total': int, 'swap_free': int} — байты; пустой словарь —

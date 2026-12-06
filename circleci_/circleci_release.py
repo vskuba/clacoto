@@ -227,6 +227,9 @@ def circleci_release_timeline_line(row: dict) -> str:
 def circleci_release_deploy_times(rows: list) -> dict:
     """Времена выкладки из трассы — то, с чем сверяют логи и базу прода.
 
+    Ищут словами: посмотреть выкладки; когда была выкладка; во сколько
+    отработал deploy-prod; время последней выкладки.
+
     Args:
         rows: строки `circleci_release_timeline`.
 

@@ -29,7 +29,7 @@ def test_bench_row(bench, query, expected):
 
 
 def test_bench_covers_all_rows(bench):
-    """Замер отдаёт строку на каждый запрос данных: 12 одиночных и 3 цепочки."""
+    """Замер отдаёт строку на каждый запрос данных: 18 одиночных и 3 цепочки."""
     queries = [row['query'] for row in bench]
     assert queries == [query for query, _ in ALL_ROWS]
     assert all({'query', 'expected', 'actual', 'ok'} <= set(row) for row in bench)

@@ -32,6 +32,9 @@ async def web_peek(url: str, method: str = 'GET', content: str = '',
                    follow_redirects: bool = False, proxy: str = '') -> dict:
     """Один запрос без браузера — весь ответ как есть.
 
+    Ищут словами: завантажити сторінку; загрузить страницу; http get без
+    браузера; сырой ответ сервера.
+
     Args:
         url: адрес (полный; относительный — загляните в `uvicorn_panel_base`).
         method: GET/POST/PUT/DELETE.
