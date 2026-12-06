@@ -82,6 +82,38 @@ def test_comma_cuts_when_pieces_strong():
     assert steps == ['сделать отчёт', 'отправить в чат']
 
 
+def test_soft_split_parts_must_beat_whole_and_be_strong():
+    """Мягкий рез: каждая часть ищется сама по себе уверенно (не ниже TOOL_FIND_STEPS_STRONG)
+    и не хуже целого кусочка. Живой промах: «проверить процесс сборки и загрузки модели на gx10
+    по ssh» — части 0.62/0.50 при целом 0.43 рвут первый шаг от gx10 и ssh; а «подключиться
+    к Chrome по CDP и прочитать страницу» — части 1.0/0.95 при целом 0.78 режутся."""
+    hits = _search_by({
+        'проверить процесс сборки и загрузки модели на gx10 по ssh': [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
+        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.5)],
+        'подключиться к chrome по cdp и прочитать страницу': [_rec('d_whole', coverage=0.78)],
+        'подключиться к chrome по cdp': [_rec('e_cdp', coverage=1.0)],
+        'прочитать страницу': [_rec('f_read', coverage=0.95)],
+    })
+    assert tool_find_steps_split('проверить процесс сборки и загрузки модели на gx10 по ssh',
+                                 search=hits) == \
+        ['проверить процесс сборки и загрузки модели на gx10 по ssh']
+    assert tool_find_steps_split('подключиться к chrome по cdp и прочитать страницу',
+                                 search=hits) == \
+        ['подключиться к chrome по cdp', 'прочитать страницу']
+
+
+def test_soft_split_rejects_part_weaker_than_whole():
+    """Часть уверенная, но хуже целого — рез не берётся: целый запрос ищется лучше, чем половины."""
+    hits = _search_by({
+        'собрать отчёт и отправить в чат': [_rec('a_whole', coverage=0.95)],
+        'собрать отчёт': [_rec('b_part', coverage=0.8)],
+        'отправить в чат': [_rec('c_part', coverage=0.85)],
+    })
+    assert tool_find_steps_split('собрать отчёт и отправить в чат', search=hits) == \
+        ['собрать отчёт и отправить в чат']
+
+
 def test_leftover_punctuation_is_stripped():
     """Хвосты запятых и точек с запятой с краёв шагов снимаются, пустых шагов нет."""
     steps = tool_find_steps_split('сделать отчёт, потом отправить в чат;', search=_search())
@@ -91,9 +123,9 @@ def test_leftover_punctuation_is_stripped():
 # ————— голосование и связанность —————
 
 def test_weak_flag_and_empty_step():
-    """Слабое покрытие шага — `weak`, пустой шаг — тоже `weak` и без находок."""
+    """Слабая выдача шага — покрытие ниже порога и вес ниже 2.5 — `weak`; пустой шаг — тоже `weak`."""
     result = tool_find_steps('шаг один, потом шаг два',
-                             search=_search_by({'шаг один': [_rec('aa_one', coverage=0.2)],
+                             search=_search_by({'шаг один': [_rec('aa_one', coverage=0.2, weight=1.6)],
                                                 'шаг два': []}))
     assert result['steps'][0]['weak'] is True
     assert result['steps'][1]['weak'] is True
@@ -243,11 +275,11 @@ def test_cli_live_repo_gives_chain_of_steps():
 # ————— подставные —————
 
 
-def _rec(name, where='', kind='func', coverage=0.9):
+def _rec(name, where='', kind='func', coverage=0.9, weight=7.0):
     """Запись вида записей `tool_find`: нужные поля, без остального опися."""
     return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
             'summary': '', 'text': '', 'cli': False, 'subs': (),
-            'coverage': coverage, 'weight': 7.0}
+            'coverage': coverage, 'weight': weight}
 
 
 def _search(strong=True):

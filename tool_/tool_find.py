@@ -64,6 +64,8 @@ TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после 
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
 TOOL_FIND_FRAGMENT = 0.45       # кусок в середине: «логин» внутри «залогиниться» — может, случайность
 TOOL_FIND_WEAK = 0.5            # качество совпадения, ниже которого выдача признаётся слабой
+TOOL_FIND_WEAK_WEIGHT = 2.5     # вес верхней находки, при котором слабое покрытие уже не повод сомневаться:
+                                # точное совпадение с именем (вес 5.0) при покрытии TOOL_FIND_WEAK — это уже ответ
 TOOL_FIND_SYNONYM = 0.9         # совпадение словом из синонимной группы — чуть дешевле точного
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
 
@@ -217,6 +219,20 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     return out
 
 
+def tool_find_weak(found: list[dict]) -> bool:
+    """Выдачу считать слабой: лучшее покрытие ниже `TOOL_FIND_WEAK` и ни одна находка не весит достаточно.
+
+    ⚠ Одно слабое покрытие ещё не приговор: семейные совпадения (несколько функций одной темы,
+    каждая покрывает часть слов запроса) дают покрытие ниже порога, но вес верхней находки при
+    этом не хуже точного совпадения с именем функции на слабом покрытии
+    (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — такая выдача уже ответ, и карта
+    вместо неё только шумит. Порог держится выше, чтобы «хочу залогиниться» (вес 1.6) осталось слабым.
+    """
+    best = max((f['coverage'] for f in found), default=0.0)
+    top = max((f.get('weight', 0.0) for f in found), default=0.0)
+    return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
+
+
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
     """Карта библиотеки — куда идти, когда поиск словами не помог.
 
@@ -295,7 +311,7 @@ def main(argv: list[str] | None = None) -> None:
         print()
         print(tool_find_text(found))
 
-    if best < TOOL_FIND_WEAK:
+    if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'
               f' (качество совпадений {best:.0%}) — выдаче выше верить не стоит:'
               ' слова совпали обрывками, а не целиком.')
@@ -310,7 +326,7 @@ def _log(query: str, found: list[dict]) -> None:
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
     best = max((f.get('coverage', 0.0) for f in found), default=0.0)
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
-                   best=round(best, 2), weak=best < TOOL_FIND_WEAK, repo=Path.cwd().name)
+                   best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
 
 
 def _steps_answer(query: str, roots, tests: bool) -> str | None:

@@ -45,7 +45,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
-from tool_.tool_find import TOOL_FIND_WEAK, tool_find
+from tool_.tool_find import tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 
 TOOL_FIND_STEPS_PER_STEP = 2        # находок на шаг в выдаче
@@ -55,6 +55,8 @@ TOOL_FIND_STEPS_CHOICE = 3          # кандидатов шага, между 
 TOOL_FIND_STEPS_AFFINITY = 0.1      # вес связанности соседних шагов (0–10) против голосов
 TOOL_FIND_STEPS_MIN_WORDS = 2       # значимых слов в части: меньше — это не самостоятельная задача
 TOOL_FIND_STEPS_MIN_WORD = 3        # длина слова, короче не считается значимым
+TOOL_FIND_STEPS_STRONG = 0.75       # покрытие части, при котором её поиск признан уверенным:
+                                    # середина между TOOL_FIND_WEAK и полным покрытием
 TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\'
 
 TOOL_FIND_STEPS_WORD = re.compile(r'[a-zа-яё]+')
@@ -86,7 +88,8 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     части: в начале запроса, после запятой или точки с запятой, либо в оборотах
     «после этого», «после чего», «а после». Мягкие (запятая, союз «и» / «and») режут
     лишь когда каждая получившаяся часть ищется уверенно: не меньше двух значимых слов
-    и лучшее `coverage` не ниже `TOOL_FIND_WEAK` — иначе части остаются склеенными.
+    и лучшее `coverage` не ниже `TOOL_FIND_STEPS_STRONG`, не хуже лучшего у целого кусочка
+    — иначе части остаются склеенными.
 
     Args:
         query: что нужно сделать, возможно несколькими действиями в одну строку.
@@ -114,11 +117,18 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
 
     for piece in hard:
         soft = [item for item in (_tidy(p) for p in TOOL_FIND_STEPS_SOFT.split(piece)) if item]
-        if (TOOL_FIND_STEPS_VARIANT not in piece and len(soft) > 1
-                and all(_piece_strong(p, probe) for p in soft)):
-            steps += soft
-        else:
-            steps.append(piece)
+        if TOOL_FIND_STEPS_VARIANT not in piece and len(soft) > 1:
+            # Резать мягко стоит, только если каждая часть ищется сама по себе уверенно:
+            # не ниже TOOL_FIND_STEPS_STRONG и не хуже целого кусочка. Иначе рез теряет
+            # контекст второй части из первого шага — живой промах: «проверить процесс
+            # сборки и загрузки модели на gx10 по ssh» с частями 0.62/0.50 при целом 0.43
+            # режет первый шаг от gx10 и ssh.
+            bests = {part: _piece_best(part, probe) for part in soft}
+            whole = _piece_best(piece, probe)
+            if all(best >= TOOL_FIND_STEPS_STRONG and best >= whole for best in bests.values()):
+                steps += list(bests)
+                continue
+        steps.append(piece)
 
     return steps if len(steps) != 1 else [query.strip()]
 
@@ -142,8 +152,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
         dict: `steps` — список `{'text', 'variants', 'found', 'weak', 'seen', 'moved'}`:
         `found` — находки шага, первой — выбранная в цепочку; `seen` — в скольких
         формулировках она всплыла; `moved` — связанность поменяла первое место шага;
-        `weak` — лучшее `coverage` шага по всем формулировкам ниже `TOOL_FIND_WEAK`
-        либо находок нет вовсе.
+        `weak` — выдача шага слабая по `tool_find_weak` (покрытие ниже `TOOL_FIND_WEAK`
+        и вес верхней находки ниже `TOOL_FIND_WEAK_WEIGHT`) либо находок нет вовсе.
 
     ⚠ Цепочка выбирается перебором топ-`TOOL_FIND_STEPS_CHOICE` каждого шага: на шести
     шагах это 729 сочетаний — мгновенно; к десяткам шагов перебор не масштабируется.
@@ -153,9 +163,9 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     steps = []
     for text in tool_find_steps_split(query, search=probe):
         variants = [v for v in (_tidy(p) for p in text.split(TOOL_FIND_STEPS_VARIANT)) if v] or [text]
-        pool, best = _vote(variants, probe)
+        pool, _ = _vote(variants, probe)
         steps.append({'text': text, 'variants': variants, 'pool': pool,
-                      'weak': not pool or best < TOOL_FIND_WEAK})
+                      'weak': not pool or tool_find_weak([entry['record'] for entry in pool])})
 
     if len(steps) > 1 and any(step['pool'] for step in steps):
         if affinity is None:
@@ -227,13 +237,12 @@ def _tidy(text: str) -> str:
     return text.strip().strip(TOOL_FIND_STEPS_PUNCT).strip()
 
 
-def _piece_strong(piece: str, probe) -> bool:
-    """Часть режется мягким разделителем: два значимых слова и уверенный поиск."""
+def _piece_best(piece: str, probe) -> float:
+    """Лучшее покрытие находок части; 0.0 — если слов мало (не самостоятельная задача) или находок нет."""
     if _words_count(piece) < TOOL_FIND_STEPS_MIN_WORDS:
-        return False
-    best = max((r.get('coverage', 0.0) for r in probe(piece, limit=TOOL_FIND_STEPS_PROBE)),
+        return 0.0
+    return max((r.get('coverage', 0.0) for r in probe(piece, limit=TOOL_FIND_STEPS_PROBE)),
                default=0.0)
-    return best >= TOOL_FIND_WEAK
 
 
 def _words_count(text: str) -> int:
