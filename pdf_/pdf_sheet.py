@@ -23,6 +23,9 @@ def pdf_contact_sheet(pdf_path: str, out_png: str, dpi: int = PDF_SHEET_DPI,
                       pages: list | None = None) -> dict:
     """Страницы PDF сеткой в один PNG; вернуть {'out', 'pages'}.
 
+    Ищут словами: посмотреть весь документ одной картинкой; все страницы pdf
+    на одном листе.
+
     Args:
         pdf_path: документ.
         out_png: куда положить лист.
