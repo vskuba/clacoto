@@ -658,6 +658,8 @@ def jira_api_comment(key: str, text: str, env: dict | None = None,
                      media: dict | None = None) -> dict:
     """Добавить комментарий к задаче; вернёт созданный комментарий (`id`, `self`).
 
+    Ищут словами: написать комментарий в Jira; новый комментарий к задаче; добавить комментарий к тикету.
+
     `media` — {имя файла: media-uuid} для строк `!имя!` в тексте (см. `jira_api_text_adf`);
     собирается `jira_api_attach` + `jira_api_media_id`, CLI делает это сам (`--attach`).
 
