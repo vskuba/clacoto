@@ -79,7 +79,10 @@ _RECIPE_ENTRY = re.compile(r'^\s*℞\s+(\S+)(?:\s+\((.*?)\))?(?:\s+—\s+(.*))?$
 _RECIPE_STEP = re.compile(r'^\s+(\d+)\.\s+(.+?)\s+→\s+(\S+)(.*)$')
 
 # Запрос — в кавычках команды: `bin/cai find "…"` / `python -m tool_.tool_find_steps "…"`.
-_COMMAND_QUERY = re.compile(r'"([^"\n]{4,}?)"')
+_COMMAND_QUERY_ANY = re.compile(r'"([^"\n]{4,}?)"')
+# Сначала — аргумент самого поиска: в составной команде первой может стоять чужая строка в кавычках
+# (`python -c "…"; bin/cai find "…"`), и запросом в заголовок уходил код (2026-12-07).
+_COMMAND_QUERY = re.compile(r'(?:\bfind|tool_find(?:_steps)?)\s+(?:--?\w+\s+)*"([^"\n]{4,}?)"')
 
 
 def claude_hook_recipe_show_text(data: dict) -> str:
@@ -257,7 +260,7 @@ def _message(data, steps, recipes) -> list:
 def _headline(data, steps, recipes) -> str:
     """Что под заголовком: запрос из команды, нет его — тексты шагов, нет их — задача рецепта."""
     command = str(((data or {}).get('tool_input') or {}).get('command') or '')
-    query = _COMMAND_QUERY.search(command)
+    query = _COMMAND_QUERY.search(command) or _COMMAND_QUERY_ANY.search(command)
 
     if query:
         return query.group(1).strip()

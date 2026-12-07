@@ -404,3 +404,11 @@ def test_paint_blue_per_line_and_switch_off(monkeypatch):
     assert painted == f'{mod.RECIPE_SHOW_BLUE}a{mod.RECIPE_SHOW_RESET}\n{mod.RECIPE_SHOW_BLUE}b{mod.RECIPE_SHOW_RESET}'
     monkeypatch.setenv(mod.RECIPE_SHOW_COLOR_ENV, '0')
     assert mod._paint('a\nb') == 'a\nb'
+
+
+def test_headline_prefers_the_search_argument_in_a_compound_command():
+    """Составная команда: заголовок — запрос поиска, а не первая строка в кавычках."""
+    data = {'tool_input': {'command': 'python3 -c "import json; print(1)"; cd x && bin/cai find "снять скриншот, потом PDF"'}}
+    assert gate._headline(data, [], []) == 'снять скриншот, потом PDF'
+    data = {'tool_input': {'command': 'PYTHONPATH=. python -m tool_.tool_find_steps "шаг один | шаг два"'}}
+    assert gate._headline(data, [], []) == 'шаг один | шаг два'
