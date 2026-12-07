@@ -1,11 +1,23 @@
 """
-Хранилище рецептов: чтение, проверка и запись `tool_/recipe/data/<область>.jsonl` под каждый корень.
+Хранилище рецептов: чтение и запись `<корень проекта>/.recipe/<область>.jsonl`.
 
 Рецепт — задача человеческими словами и упорядоченная цепочка функций, которые её
-закрывают. Хранится он в JSONL рядом с тем корнем, чьи функции собирает: подкаталог
-`tool_/recipe/data/` у каждого корня поиска (и у общего слоя `py_modules`, и у
-проектного `src/`). Один файл — одна область: имя файла — namespace-каталог первого
-шага (`web_.jsonl`, `jira_.jsonl`), строка файла — один рецепт.
+закрывают. Хранится он в личной папке `.recipe/` в корню проекта, где идёт поиск или
+сохранение: рецепты — личные (у каждого человека и агента свой стиль задач), в git не
+попадают и в дерево самого `py_modules` не живут (решение Хозяина 12.12.2026). Один
+файл — одна область: имя файла — namespace-каталог первого шага (`web_.jsonl`,
+`jira_.jsonl`), строка файла — один рецепт. Создавая `.recipe/`, код пишет в неё
+`.gitignore` с `'*'` — папка игнорирует сама себя в любом репозитории, чужой
+`.gitignore` проекта не правится никогда.
+
+Корень проекта — MAIN корень git-репозитория той директории, где запущен поиск или
+сохранение: общие для всех сессий, включая агентские worktree-и
+(`<repo>/.claude/worktrees/<имя>/`). `git-common-dir`, лежащий под `<корень>/.git/`
+(обычный checkout, linked worktree, checkout сабмодаля), ведёт к одному корню; внутри
+сабмодаля сначала зовётся `--show-superproject-working-tree` — для проекта с
+`py_modules` сабмодолем корень проектовый (суперпроект), не сабмодоль. Вне git —
+текущий каталог. Разбор кэшируется на процесс; обход — `TOOL_RECIPE_DIR` (абсолютный
+путь самой папки рецептов) для тестов и особых случаев.
 
 Формат строки:
 
@@ -18,17 +30,19 @@
 нарезку (`split`) плюс строка `why_text` словами. Если поиск и так находит цепочку —
 рецепт не сохраняется (проверка при сохранении, обход — `--force` с `force: true`).
 
-Правило размещения (решение Хозяина 08.12.2026): рецепт хотя бы с одной проектной
-функцией лежит только под проектным корнем; в `py_modules` — только цепочки целиком
-из общих функций. Корень выбирается по местоположению функций шагов при сохранении
-(`tool_recipe_place`); запись не под свой корень отклоняется (`tool_recipe_place_check`).
+Правила размещения нет: рецепт проекта лежит в `.recipe/` своего проекта, из каких бы
+функций он ни состоял. Живость функций шагов при выдаче проверяется по корням поиска
+(`tool_recipe_live`). Запись под эксклюзивным `fcntl`-замком файла области: несколько
+сессий дописывают один файл одновременно, дубликат `id` при этом невозможен.
 
-    python -m tool_.recipe.tool_recipe_save --task '…' --step 'текст=path.py:fn'
+     python -m tool_.recipe.tool_recipe_save --task '…' --step 'текст=path.py:fn'
 """
+import fcntl
 import json
+import os
 import re
+import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 
 # Файл запускают и путём (`python3 py_modules/tool_/recipe/tool_recipe_store.py`): тогда
@@ -38,9 +52,9 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tool_.tool_catalog import TOOL_CATALOG_ROOT
-
-TOOL_RECIPE_DATA_DIR = 'tool_/recipe/data'   # каталог рецептов внутри корня, относительный путь
+TOOL_RECIPE_DIR_ENV = 'TOOL_RECIPE_DIR'      # обход: абсолютный путь самой папки рецептов
+TOOL_RECIPE_FOLDER = '.recipe'               # папка рецептов в корню проекта
+TOOL_RECIPE_GITIGNORE = '*\n'                # папка игнорирует сама себя в любом репозитории
 TOOL_RECIPE_FILE_EXT = '.jsonl'              # расширение файла области рецептов
 # Идентификатор рецепта — слаг: буквы (в том числе кириллица), цифры, `-` и `_`.
 TOOL_RECIPE_ID_RE = re.compile(r'^[\w][\w-]*$', re.UNICODE)
@@ -51,6 +65,10 @@ TOOL_RECIPE_ADDED_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 # `hidden_step` — шаг, о котором задача не говорит; `context_choice` — выбор из похожих кандидатов;
 # `order` — порядок шагов неочевиден; `split` — нарезка цепочки нетривиальна.
 TOOL_RECIPE_WHYS = frozenset(('hidden_step', 'context_choice', 'order', 'split'))
+
+# Разбор корня — один git-вызов на процесс: папка `.recipe/` за запуск не переезжает,
+# а тесты чистят кэш вместе со сменой cwd. `None` — ещё не разбирали.
+_ROOT_CACHE: Path | None = None
 
 
 def tool_recipe_split_fn(fn: str) -> tuple[str, str] | None:
@@ -145,21 +163,52 @@ def tool_recipe_area(steps: list) -> str:
     return fn[0].split('/')[0].split('.')[0]
 
 
-def tool_recipe_load(root, warn: bool = True) -> list[dict]:
-    """Прочитать все рецепты корня: каждый `*.jsonl` из `<root>/tool_/recipe/data/`.
+def tool_recipe_root() -> Path:
+    """Корень проекта, в чьей папке `.recipe/` живут рецепты текущего запуска.
 
-    Битая строка или негодный рецепт — не ошибка загрузки: строка уходит в `stderr`
-    (при `warn`) и пропускается, остальные читаются. У каждого рецепта проставляются
-    `_root` (путь корня) и `_area` (имя файла без расширения) — читатели знают,
-    откуда рецепт и под какой корень он записан.
+    Это MAIN корень репозитория текущей директории: у linked worktree-я (агентские
+    `<repo>/.claude/worktrees/<имя>/` и прочие) и у checkout-а сабмодля общий с ним
+    `git-common-dir`, и все они ведут к одному корню — сессии видят одни рецепты.
+    Внутри сабмодля корень берётся у суперпроекта: проект с `py_modules` сабмодолем —
+    это проект, не `py_modules`. Вне git — текущий каталог. Разбор кэшируется на
+    процесс; обход — `TOOL_RECIPE_DIR`.
     """
-    data_dir = Path(root) / TOOL_RECIPE_DATA_DIR
-    if not data_dir.is_dir():
+    global _ROOT_CACHE
+    if _ROOT_CACHE is None:
+        _ROOT_CACHE = _tool_recipe_root_of(Path.cwd())
+    return _ROOT_CACHE
+
+
+def tool_recipe_dir() -> Path:
+    """Папка рецептов текущего запуска: `TOOL_RECIPE_DIR` или `<корень проекта>/.recipe/`.
+
+    Обход по переменной окружения — абсолютный путь самой папки (не корня): тесты и
+    особые случаи указывают её прямо и не зависят от того, в каком git они очутились.
+    """
+    override = os.environ.get(TOOL_RECIPE_DIR_ENV, '').strip()
+    if override:
+        path = Path(override).expanduser()
+        return path if path.is_absolute() else (Path.cwd() / path).resolve()
+    return tool_recipe_root() / TOOL_RECIPE_FOLDER
+
+
+def tool_recipe_load(warn: bool = True) -> list[dict]:
+    """Прочитать рецепты проекта: каждый `*.jsonl` из папки `.recipe/` текущего запуска.
+
+    Чужих корней хранилище не знает: читаются только рецепты своего проекта. Битая
+    строка или негодный рецепт — не ошибка загрузки: строка уходит в `stderr` (при
+    `warn`) и пропускается, остальные читаются. У каждого рецепта проставляются
+    `_root` (корень проекта — владельца папки) и `_area` (имя файла без расширения).
+    """
+    folder = tool_recipe_dir()
+    if not folder.is_dir():
         return []
+    owner = str(tool_recipe_root()) if not os.environ.get(TOOL_RECIPE_DIR_ENV, '').strip() \
+        else str(folder)
 
     recipes = []
-    for path in sorted(data_dir.glob('*' + TOOL_RECIPE_FILE_EXT)):
-        for number, line in enumerate(_read_jsonl(path), 1):
+    for path in sorted(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
+        for number, line in enumerate(_read_jsonl(path.read_text(encoding='utf-8')), 1):
             recipe = line if isinstance(line, dict) else None
             problems = tool_recipe_check(recipe) if recipe is not None \
                 else ['строка не объект JSON']
@@ -168,113 +217,129 @@ def tool_recipe_load(root, warn: bool = True) -> list[dict]:
                     print(f'⚠ Рецепт пропущен ({path.name}:{number}): {problems[0]}',
                           file=sys.stderr)
                 continue
-            recipe = {**recipe, '_root': str(Path(root)), '_area': path.stem}
-            recipes.append(recipe)
+            recipes.append({**recipe, '_root': owner, '_area': path.stem})
     return recipes
 
 
-def tool_recipe_load_roots(roots) -> list[dict]:
-    """Рецепты всех корней одним списком: проектные вперёд, дубликаты по `id` — первый.
+def tool_recipe_save(recipe: dict) -> Path:
+    """Записать рецепт в `<папка рецептов>/<область>.jsonl` новой строкой.
 
-    Порядок `roots` — порядок ранжирования (проектные корни раньше общего слоя): при
-    одинаковых `id` рецептом корня выше в списке считается запись этого корня.
-    """
-    seen: set[str] = set()
-    recipes = []
-    for root in roots:
-        for recipe in tool_recipe_load(root):
-            if recipe['id'] in seen:
-                continue
-            seen.add(recipe['id'])
-            recipes.append(recipe)
-    return recipes
-
-
-def tool_recipe_place(steps: list, roots, shared=None) -> Path | None:
-    """Правило размещения: корень, покрывающий больше всего функций шагов; ничьи — по списку.
-
-    Покрытие шага — файл `where` существует под корнем. При равном покрытии корень,
-    не являющийся общим слоем, побеждает общий слой: рецепт с проектной функцией не
-    оседает в `py_modules`; из двух непохожих корней берётся первый в списке. Ни один
-    корень не покрыл ни одного шага — `None`: сохранять некуда, вызывающий скажет
-    почему.
-    """
-    shared = Path(shared).resolve() if shared else Path(TOOL_CATALOG_ROOT).resolve()
-    best: Path | None = None
-    best_n = 0
-    for root in roots:
-        root = Path(root)
-        covered = sum(1 for step in steps
-                      if tool_recipe_split_fn(step.get('fn', ''))
-                      and (root / tool_recipe_split_fn(step['fn'])[0]).is_file())
-        if covered < best_n:
-            continue  # меньше покрытия — корень не проходит
-        if covered > best_n or (best is not None and best_n == covered
-                                and best.resolve() == shared
-                                and root.resolve() != shared):
-            best, best_n = root, covered  # больше покрытие — или ничья в пользу не-общего
-    return best
-
-
-def tool_recipe_place_check(recipe: dict, root) -> list[str]:
-    """Что помешало бы записать рецепт под `root`: функции шагов, не найденные там.
-
-    Пустой список — рецепт уместен. Для общего слоя это и есть правило размещения:
-    в `py_modules` попадёт только цепочка целиком из общих функций, каждая из
-    которых лежит под этим корнем. Проектный корень может принять рецепт с
-    ненайденной функцией (функция ещё не написана) — список нарушений для него
-    это предупреждение, а не приговор.
-    """
-    problems = []
-    for step in recipe.get('steps', []):
-        fn = tool_recipe_split_fn(step.get('fn', '')) if isinstance(step, dict) else None
-        if fn is None or not (Path(root) / fn[0]).is_file():
-            problems.append(step.get('fn', '?') if isinstance(step, dict) else '?')
-    return problems
-
-
-def tool_recipe_save(recipe: dict, root) -> Path:
-    """Записать рецепт в `<root>/tool_/recipe/data/<область>.jsonl` новой строкой.
-
-    Дубликат `id` в том же файле — `ValueError`: рецепт корень знает по имени, а
-    две записи с одним именем читаются как два разных рецепта и путают поиск.
-    Каталог создаётся; файл дописывается, а не переписывается — история строк
-    остаётся читаемой в git-diff. Возвращает путь записанного файла.
+    Дубликат `id` в том же файле — `ValueError`: рецепт проекта известен по имени, а
+    две записи с одним именем читаются как два разных рецепта и путают поиск. Проверка
+    дубликата и допись идут под эксклюзивным `fcntl`-замком файла области: несколько
+    сессий дописывают область одновременно, и гонки «оба не увидели чужую строку» нет.
+    Каталог создаётся вместе с самоигнорирующим `.gitignore`. Файл дописывается, а не
+    переписывается. Возвращает путь записанного файла.
     """
     problems = tool_recipe_check(recipe)
     if problems:
         raise ValueError('рецепт не годен: ' + '; '.join(problems))
 
-    root = Path(root)
     area = tool_recipe_area(recipe['steps']) or 'recipe'
-    path = root / TOOL_RECIPE_DATA_DIR / f'{area}{TOOL_RECIPE_FILE_EXT}'
-    path.parent.mkdir(parents=True, exist_ok=True)
+    folder = tool_recipe_dir()
+    _tool_recipe_ensure_folder(folder)
+    path = folder / f'{area}{TOOL_RECIPE_FILE_EXT}'
 
-    for existing in _read_jsonl(path):
-        if isinstance(existing, dict) and existing.get('id') == recipe['id']:
-            raise ValueError(f'id «{recipe["id"]}» уже есть в {path.name} — '
-                             'выберите другой или правьте существующий рецепт')
+    # 'a+' — создать при отсутствии и писать в конец; замок на файле области держится
+    # всё время проверки и дописи, пока другой процесс не отпустит — не начнёт.
+    with path.open('a+', encoding='utf-8') as stream:
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        body = _stream_text(stream)
+        for existing in _read_jsonl(body):
+            if isinstance(existing, dict) and existing.get('id') == recipe['id']:
+                raise ValueError(f'id «{recipe["id"]}» уже есть в {path.name} — '
+                                 'выберите другой или правьте существующий рецепт')
 
-    # ⚠ Файл правят и руками: без перевода строки в конце новая запись приклеилась бы
-    # к последней, и строка перестала бы читаться как JSON.
-    lead = '\n' if path.exists() and path.stat().st_size and not path.read_bytes().endswith(b'\n') else ''
-    with path.open('a', encoding='utf-8') as stream:
+        # ⚠ Файл правят и руками: без перевода строки в конце новая запись приклеилась бы
+        # к последней, и строка перестала бы читаться как JSON.
+        lead = '\n' if body and not body.endswith('\n') else ''
+        stream.seek(0, 2)  # конец файла: в 'a+' позиция чтения была не там, где писали бы
         stream.write(lead + json.dumps(recipe, ensure_ascii=False) + '\n')
     return path
 
 
 # ── детали реализации ──
 
-def _read_jsonl(path: Path) -> list:
-    """Строки JSONL файла: пустые и пробельные пропущены, битая JSON-строка — `None`."""
-    if not path.is_file():
-        return []
-    lines = []
-    for line in path.read_text(encoding='utf-8').splitlines():
+def _tool_recipe_root_of(start: Path, depth: int = 0) -> Path:
+    """Main-корень репозитория директории `start`: суперпроект → common-dir → toplevel → cwd.
+
+    Порядок разбора — решение Хозяина: внутри сабмодля сначала `--show-superproject-working-tree`
+    (и полученный путь разбирается так же — вдруг сам оказался worktree-ем), затем
+    `--path-format=absolute --git-common-dir`: любой git-каталог репозитория лежит под
+    `<корень>/.git/` (checkout — сам `.git`, linked worktree и checkout сабмодля —
+    `.git/worktrees/…`, `.git/modules/…`), потому корень — предок последнего компонента
+    `.git` в его пути. Нет common-dir (старый git) — `--show-toplevel`; вне git — сама
+    директория. `depth` — стопка сабмодлей: глубже четырёх сабмодлей не копаем.
+    """
+    if depth >= 4:
+        return start
+    super_ = _tool_recipe_git(['rev-parse', '--show-superproject-working-tree'], start)
+    if super_ and Path(super_).is_dir():
+        return _tool_recipe_root_of(Path(super_), depth + 1)
+    common = _tool_recipe_git(['rev-parse', '--path-format=absolute', '--git-common-dir'], start)
+    if common:
+        main = _tool_recipe_main_root(Path(common))
+        if main is not None:
+            return main
+    top = _tool_recipe_git(['rev-parse', '--show-toplevel'], start)
+    if top:
+        return Path(top)
+    return start
+
+
+def _tool_recipe_main_root(common_dir: Path) -> Path | None:
+    """Корень репозитория по его git-каталогу: предок последнего компонента `.git` в пути.
+
+    `<repo>/.git` и `<repo>/.git/worktrees/<имя>` (linked worktree) и checkout-у
+    сабмодля `<супер>/.git/modules/<имя>` дают один корень — общий для всех рабочих
+    деревьев этого репозитория. Git-каталог, не лежащий под `.git/` (GIT_DIR по пути),
+    корня не даёт: разбор уходит на `--show-toplevel`.
+    """
+    if common_dir.name == '.git':
+        return common_dir.parent
+    for parent in common_dir.parents:
+        if parent.name == '.git':
+            return parent.parent
+    return None
+
+
+def _tool_recipe_git(args: list[str], start: Path) -> str:
+    """Одна команда git в директории `start`: stdout одной строкой; ошибка — пустая строка."""
+    try:
+        done = subprocess.run(['git', *args], cwd=str(start),
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return done.stdout.strip() if done.returncode == 0 else ''
+
+
+def _tool_recipe_ensure_folder(folder: Path) -> None:
+    """Создать папку рецептов и написать в неё `.gitignore` с `'*'`, если его нет.
+
+    Папка игнорирует сама себя — рецепты не попадают в git ни одного репозитория, и
+    трогать `.gitignore` проекта не нужно никогда. Чужой `.gitignore` внутри папки не
+    правится: есть файл — оставляем как есть.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    ignore = folder / '.gitignore'
+    if not ignore.exists():
+        ignore.write_text(TOOL_RECIPE_GITIGNORE, encoding='utf-8')
+
+
+def _stream_text(stream) -> str:
+    """Содержимое файла с текущей позиции чтения до конца (позиция мотается к началу)."""
+    stream.seek(0)
+    return stream.read()
+
+
+def _read_jsonl(body: str) -> list:
+    """Строки JSONL из текста: пустые и пробельные пропущены, битая JSON-строка — `None`."""
+    parsed = []
+    for line in body.splitlines():
         if not line.strip():
             continue
         try:
-            lines.append(json.loads(line))
+            parsed.append(json.loads(line))
         except json.JSONDecodeError:
-            lines.append(None)
-    return lines
+            parsed.append(None)
+    return parsed

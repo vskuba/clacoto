@@ -1,8 +1,8 @@
 """
 Поиск рецептов: лексический и смысловой кандидаты, порядок — реранкером или RRF.
 
-Кандидаты — объединение двух списков (дубликаты по `id` сняты, корень выше в списке
-побеждает):
+Кандидаты — объединение двух списков (дубликаты по `id` сняты) из личной папки
+`.recipe/` текущего проекта:
 
 * **лексика** — покрытие слов запроса в задаче, формулировках и текстах шагов тем же
   токенизатором, родством и синонимами, что и `tool_find` (`_tokens`, `_kinship`,
@@ -40,9 +40,9 @@ if __package__ in (None, ''):
 from tool_.tool_find import _expand, _kinship, _roots, _tokens
 from tool_.recipe.tool_recipe_live import tool_recipe_live
 from tool_.recipe.tool_recipe_store import (
-    TOOL_RECIPE_DATA_DIR,
     TOOL_RECIPE_FILE_EXT,
-    tool_recipe_load_roots,
+    tool_recipe_dir,
+    tool_recipe_load,
 )
 
 TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # выключатель блока рецептов: `TOOL_RECIPE=0` — тишина
@@ -70,7 +70,8 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 
     Args:
         query: задача человеческими словами.
-        roots: корни поиска как у `tool_find` (проектные вперёд); пусто — авто-корни.
+        roots: корни поиска как у `tool_find` — нужны только живости шагов; где лежат
+            рецепты они не решает: читается папка `.recipe/` текущего проекта.
         limit: сколько рецептов вернуть.
         encoder: энкодер `(texts) -> vectors` для смыслового списка; пусто — общий `bge-m3`.
         rerank: вызов реранкера `(query, texts) -> [(index, score)] | None`; пусто — общий.
@@ -80,17 +81,17 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         list[dict]: рецепты с проставленными `_root`/`_area` (от живости — с `dead` у
         шагов), `score` (оценка реранкера или RRF-балл), `via` (`'rerank'` или `'rrf'`)
         и `lists` — в каких списках кандидат. Пустой список — рецептов под запрос нет,
-        блок выключен (`TOOL_RECIPE=0`) или под корнями нет ни одного файла рецептов:
-        тогда выходим сразу, ничего не читаем и не грузим — пустой каталог не платит
-        ни секунды.
+        блок выключен (`TOOL_RECIPE=0`) или в папке `.recipe/` проекта нет ни одного
+        файла: тогда выходим сразу, ничего не читаем и не грузим — пустого случая
+        не касается ни секунды.
     """
     if not tool_recipe_enabled():  # выключатель гасит и поиск, не только печать
         return []
+    if not _tool_recipe_has_data():
+        return []  # рецептов у проекта нет — выходим сразу: ничего не читаем, модель не грузим
     bases, _ = _roots(roots)
-    if not _tool_recipe_has_data([base['base'] for base in bases]):
-        return []  # рецептов под корнями нет — выходим сразу: ничего не читаем, модель не грузим
-    recipes = [tool_recipe_live(recipe)
-               for recipe in tool_recipe_load_roots([base['base'] for base in bases])]
+    recipes = [tool_recipe_live(recipe, roots=[base['base'] for base in bases])
+               for recipe in tool_recipe_load()]
     if not recipes:
         return []
 
@@ -111,17 +112,14 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 
 # ── детали реализации ──
 
-def _tool_recipe_has_data(roots) -> bool:
-    """Есть ли хоть один файл рецептов (`*.jsonl`) в каталогах данных корней.
+def _tool_recipe_has_data() -> bool:
+    """Есть ли хоть один файл рецептов (`*.jsonl`) в папке `.recipe/` текущего проекта.
 
-    Проверка дешёвая (список каталога), а выход из пустого случая — до чтения и до
+    Проверка дешёвая (список одной папки), а выход из пустого случая — до чтения и до
     энкодера: блок не платит ни секунды там, где показывать нечего.
     """
-    for root in roots:
-        data_dir = Path(root) / TOOL_RECIPE_DATA_DIR
-        if data_dir.is_dir() and any(data_dir.glob('*' + TOOL_RECIPE_FILE_EXT)):
-            return True
-    return False
+    folder = tool_recipe_dir()
+    return folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT))
 
 
 def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:

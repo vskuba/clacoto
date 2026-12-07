@@ -3,11 +3,10 @@ CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_sav
 
 Команда собирает рецепт из аргументов, проверяет его (`tool_recipe_check`), сверяется
 с текущим поиском (поиск и так находит цепочку — сохранение шумит: отказ, обход —
-`--force`), выбирает корень по правилу размещения (`tool_recipe_place`: проектным
-корням — приоритет при равном покрытии, общий слой берёт только цепочки целиком из
-общих функций) и пишет строку в `<root>/tool_/recipe/data/<область>.jsonl`. Печатает,
-куда и почему записан рецепт — решение о размещении видно тому, кто сохранял, без
-чтения кода.
+`--force`) и пишет строку в `<корень проекта>/.recipe/<область>.jsonl` — в личную папку
+рецептов проекта, где запущена команда (рецепты личные и в git не попадают, из каких бы
+функций цепочка ни состояла). Печатает, куда записан рецепт, — путь и область видны
+тому, кто сохранял, без чтения кода.
 
     python -m tool_.recipe.tool_recipe_save \
         --task 'сделать скриншот страницы и отправить в телеграм' \
@@ -22,8 +21,8 @@ CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_sav
 не стоит — сверка с поиском идёт до записи.
 
 Коды возврата: 0 — записано; 1 — рецепт не сохранить (поиск и так находит цепочку без
-`--force`, корень не выбран, дубликат `id`, в общем слое чужие функции); 2 — аргументы
-не разобраны (пустая задача, битый `--step`, нет `--why`/`--why-text`).
+`--force`, дубликат `id`); 2 — аргументы не разобраны (пустая задача, битый `--step`,
+нет `--why`/`--why-text`).
 """
 import argparse
 import re
@@ -38,14 +37,11 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tool_.tool_catalog import TOOL_CATALOG_ROOT
 from tool_.tool_find import _kinship, _tokens
 from tool_.recipe.tool_recipe_store import (
     TOOL_RECIPE_WHYS,
     tool_recipe_area,
     tool_recipe_check,
-    tool_recipe_place,
-    tool_recipe_place_check,
     tool_recipe_save,
     tool_recipe_split_fn,
 )
@@ -54,10 +50,10 @@ TOOL_RECIPE_SAVE_SLUG_SPLIT = re.compile(r'[^0-9a-zа-яё_-]+', re.UNICODE)
 
 
 def tool_recipe_save_main(argv=None) -> int:
-    """CLI сохранения рецепта: разбор аргументов, проверка, размещение, запись.
+    """CLI сохранения рецепта: разбор аргументов, проверка, сверка с поиском, запись.
 
     Returns:
-        int: код возврата — 0 записано, 1 не разместить, 2 аргументы не разобраны.
+        int: код возврата — 0 записано, 1 не сохранить, 2 аргументы не разобраны.
     """
     ns = _tool_recipe_parse(argv)
     if ns is None:
@@ -79,32 +75,16 @@ def tool_recipe_save_main(argv=None) -> int:
               ' если дело в описании, поправь докстринг/«Ищут словами»', file=sys.stderr)
         return 1
 
-    root = tool_recipe_place(recipe['steps'], roots)
-    if root is None:
-        print('⚠ Не нашлось корня ни для одного шага — рецепт не разместить;'
-              ' укажите --root с namespace-каталогами функций', file=sys.stderr)
-        return 1
-
-    missing = tool_recipe_place_check(recipe, root)
-    if missing and root.resolve() == Path(TOOL_CATALOG_ROOT).resolve():
-        print(f'⚠ В общем слое чужие функции шагов: {", ".join(missing)} —'
-              ' рецепт с проектной функцией сохраняется под проектным корнем',
-              file=sys.stderr)
-        return 1
-    if missing:
-        print(f'⚠ Функции шагов не найдены под корнем {root} (записываю как есть):'
-              f' {", ".join(missing)}', file=sys.stderr)
-
     try:
-        path = tool_recipe_save(recipe, root)
+        path = tool_recipe_save(recipe)
     except ValueError as exc:
         print(f'⚠ Не записано: {exc}', file=sys.stderr)
         return 1
 
     print(f'Сохранено: {path}')
-    print(f'  почему здесь: все функции шагов лежат под корнем {root};'
+    print(f'  где: личная папка рецептов проекта (в git не попадают);'
           f' область «{tool_recipe_area(recipe["steps"])}» — namespace первого шага;'
-          f' id уникален в корне')
+          f' id уникален в файле области')
     return 0
 
 
@@ -132,7 +112,7 @@ def _tool_recipe_parse(argv) -> argparse.Namespace | None:
     ap.add_argument('--note', default=None, help='необязательная заметка к рецепту')
     ap.add_argument('--id', default=None, help='слаг рецепта; по умолчанию — из задачи')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
-                    help='корень для размещения; по умолчанию — общий слой py_modules')
+                    help='корни для сверки с поиском; по умолчанию — авто-поиск, как у tool_find')
     ap.add_argument('--force', action='store_true',
                     help='сохранить, даже если поиск и так находит цепочку; в записи появится force: true')
     ns = ap.parse_args(argv)
@@ -260,10 +240,14 @@ def _tool_recipe_top3(step_result: dict) -> set[str]:
 
 
 def _tool_recipe_roots(given: list[str]) -> list[Path]:
-    """Корни размещения: указанные в порядке аргументов, общий слой последним; дубликаты сняты."""
+    """Корни сверки с поиском: указанные в порядке аргументов, дубликаты сняты.
+
+    Пустой список — `tool_find` сам берёт авто-корни и общий слой: сверка идёт ровно
+    по той выдаче, которую увидел бы человек без `--root`.
+    """
     roots: list[Path] = []
     seen: set[str] = set()
-    for item in [*given, str(TOOL_CATALOG_ROOT)]:
+    for item in given:
         path = Path(item).resolve()
         if str(path) not in seen:
             seen.add(str(path))
