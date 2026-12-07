@@ -5,7 +5,7 @@
 «сделать отчёт человеческим языком, потом в PDF, потом отправить клиенту в WhatsApp».
 Одним мешком слов такой запрос размазывает ранжирование — слова соседних шагов топят
 нужное (первого шага в выдаче может не оказаться вовсе). Здесь запрос режется на шаги
-(«потом», «→», «->», «;» — всегда; «после», «затем», «далее» — только на границе
+(«потом», «→», «->», «;», «заодно» — всегда; «после», «затем», «далее» — только на границе
 части), и у каждого свой поиск.
 
 Две доводки, обе замерены на трёх цепочках из 13 шагов с известным ответом:
@@ -45,10 +45,17 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
-from tool_.tool_find import tool_find, tool_find_weak
+from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
+from tool_.tool_find_semantic import tool_find_semantic_block
 
-TOOL_FIND_STEPS_PER_STEP = 2        # находок на шаг в выдаче
+TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
+                                    # шаг, переставленный по связи, печатает на одну больше — перенос не теснит свои находки
+# Цепочка — набросок по ближайшему совпадению слов, а не план: агент обязан это видеть
+# (решение Хозяина 07.12.2026: дорогая ошибка — не увидеть инструмент, а не порядок шагов).
+TOOL_FIND_STEPS_CAVEAT = ('  ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам '
+                          'запроса, инструмент шага — ближайшее совпадение, а не обязательно самый '
+                          'подходящий. Прочти докстринг и «ещё:»; не то — ищи шаг отдельно.')
 TOOL_FIND_STEPS_PROBE = 3           # кандидатов при проверке части мягким разделителем
 TOOL_FIND_STEPS_POOL = 5            # находок на одну формулировку для голосования
 TOOL_FIND_STEPS_CHOICE = 3          # кандидатов шага, между которыми выбирает связанность
@@ -61,6 +68,15 @@ TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\'
 
 TOOL_FIND_STEPS_WORD = re.compile(r'[a-zа-яё]+')
 
+# Окончание инфинитива: часть, которая начинается с действия, — самостоятельная задача,
+# чем бы она ни была склеена с соседкой. Родительный падеж («сборки», «загрузки») сюда не
+# попадает — это зависимое слово, а не вторая задача.
+TOOL_FIND_STEPS_VERB = re.compile(r'(?:ть|ти|чь)(?:ся|сь)?$')
+
+# Одинокий союз на краю части после реза: «…, а потом …» даёт «…, а» — буква не слово,
+# но портит метку шага; выметается только с краёв, союзы внутри части не трогается.
+_TIDY_CONJUNCTION = re.compile(r'^(?:а|и|но)\s+|\s+(?:а|и|но)$', re.IGNORECASE)
+
 # Жёсткие разделители режут всегда: они называют последовательность действий,
 # перепутать их с предметом запроса нельзя. «после», «затем» и «далее» — не всегда:
 # внутри части «логи после выкладки» это модификатор слова, а не порядок шагов, и
@@ -72,7 +88,10 @@ TOOL_FIND_STEPS_HARD = re.compile(
     r'|\bа\s+после\b(?:\s+(?:этого|чего))?'
     r'|после\s+(?:этого|чего)\b'
     r'|(?:^|(?<=[,;]))\s*(?:после(?:\s+(?:этого|чего))?|затем|далее)\b'
-    r'|->|→|;|\b(?:потом|then)\b', re.IGNORECASE)
+    r'|->|→|;|\b(?:потом|then)\b'
+    # «заодно», «попутно» — второй запрос, приклеенный к первому: «сделай А, а заодно Б»
+    # — это две задачи, чем бы первая ни была занята.
+    r'|\b(?:заодно|попутно)\b', re.IGNORECASE)
 
 # Мягкие — запятая и союз: режут только когда каждая часть уверенно ищется сама.
 TOOL_FIND_STEPS_SOFT = re.compile(r',|\bи\b|\band\b', re.IGNORECASE)
@@ -83,13 +102,17 @@ TOOL_FIND_STEPS_VARIANT = '|'       # разделитель формулиро�
 def tool_find_steps_split(query: str, search=None) -> list[str]:
     """Разбить запрос на шаги: «сделай А, потом Б» — два отдельных вопроса к поиску.
 
-    Жёсткие разделители («потом», «then», «and then», «→», «->», «;», регистр не важен,
-    только целые слова) режут всегда. «Затем», «далее» и «после» — только на границе
-    части: в начале запроса, после запятой или точки с запятой, либо в оборотах
+    Жёсткие разделители («потом», «then», «and then», «→», «->», «;», «заодно», «попутно»,
+    регистр не важен, только целые слова) режут всегда. «Затем», «далее» и «после» — только
+    на границе части: в начале запроса, после запятой или точки с запятой, либо в оборотах
     «после этого», «после чего», «а после». Мягкие (запятая, союз «и» / «and») режут
     лишь когда каждая получившаяся часть ищется уверенно: не меньше двух значимых слов
     и лучшее `coverage` не ниже `TOOL_FIND_STEPS_STRONG`, не хуже лучшего у целого кусочка
-    — иначе части остаются склеенными.
+    — иначе части остаются склеенными. Исключение: часть, начинающаяся с глагола
+    (инфинитив), — самостоятельная задача, а не зависимое слово чужой фразы; ей достаточно
+    покрытия `TOOL_FIND_WEAK`, тоже не хуже целого. «Войти в дашборд stage, найти
+    транзакцию по uuid, снять скриншот для отчёта» — три действия и три шага; «процесс
+    сборки и загрузки модели» — вторая часть «загрузки…» не глагол, рез склеен (W34).
 
     Args:
         query: что нужно сделать, возможно несколькими действиями в одну строку.
@@ -118,14 +141,17 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     for piece in hard:
         soft = [item for item in (_tidy(p) for p in TOOL_FIND_STEPS_SOFT.split(piece)) if item]
         if TOOL_FIND_STEPS_VARIANT not in piece and len(soft) > 1:
-            # Резать мягко стоит, только если каждая часть ищется сама по себе уверенно:
-            # не ниже TOOL_FIND_STEPS_STRONG и не хуже целого кусочка. Иначе рез теряет
-            # контекст второй части из первого шага — живой промах: «проверить процесс
-            # сборки и загрузки модели на gx10 по ssh» с частями 0.62/0.50 при целом 0.43
-            # режет первый шаг от gx10 и ssh.
+            # Резать мягко стоит, только если каждая часть ищется сама по себе уверенно
+            # и не хуже целого кусочка. Иначе рез теряет контекст второй части из первого
+            # шага — живой промах: «проверить процесс сборки и загрузки модели на gx10
+            # по ssh» с частями 0.62/0.50 при целом 0.43 режет первый шаг от gx10 и ssh.
+            # Часть, начинающаяся с инфинитива, — действие, а не зависимое слово: живой
+            # промах 06.12.2026 — «войти в дашборд stage, найти транзакцию по uuid, снять
+            # скриншот для отчёта» склеивался именно правилом 0.75, хотя части — три
+            # разных задачи.
             bests = {part: _piece_best(part, probe) for part in soft}
             whole = _piece_best(piece, probe)
-            if all(best >= TOOL_FIND_STEPS_STRONG and best >= whole for best in bests.values()):
+            if all(_piece_searchable(part, best, whole) for part, best in bests.items()):
                 steps += list(bests)
                 continue
         steps.append(piece)
@@ -140,7 +166,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     Args:
         query: что нужно сделать; режется на шаги — `tool_find_steps_split`; формулировки
             одного шага — через `|`.
-        per_step: не больше скольких находок на шаг.
+        per_step: не больше скольких находок на шаг; у переставленного по связи шага —
+            на одну больше: перенесённый пик не теснит свои находки шага из выдачи.
         root: корень py_modules; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта — тот же смысл, что `--root` у `tool_find`.
         search: callable `(text, limit=N) -> list[dict]`; по умолчанию `tool_find`
@@ -174,33 +201,46 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
 
     for step in steps:
         pool = step.pop('pool')
-        step['found'] = [entry['record'] for entry in pool][:per_step]
+        # Сдвиг по связи добавляет находку, а не отнимает место в печатном списке: свои
+        # топ-`per_step` шага остаются под перенесённым пиком, исходная верхняя — первое
+        # «ещё». Иначе перенос выталкивал сильную свою находку шага за край выдачи.
+        limit = per_step + (1 if step.get('moved') else 0)
+        step['found'] = [entry['record'] for entry in pool][:limit]
         step['seen'] = pool[0]['seen'] if pool else 0
         step.setdefault('moved', False)
     return {'steps': steps}
 
 
-def tool_find_steps_text(result: dict) -> str:
+def tool_find_steps_text(result: dict, roots=None) -> str:
     """Выдача по шагам тем же текстом, которым её печатает CLI: шаги, голоса, слабые места.
 
     Args:
         result: что вернула `tool_find_steps()`.
+        roots: дополнительные корни проекта — для смыслового добора «по смыслу:»
+            (`tool_find_semantic_block`); пусто — добор берёт только общий слой.
 
     Returns:
-        str: заголовок «Цепочка из N …»; на шаг — строка с выбранной находкой (вес,
+        str: заголовок «Цепочка из N …» и под ним `TOOL_FIND_STEPS_CAVEAT` —
+        честное предупреждение, что цепочка набросок, а не план; на шаг — строка с выбранной находкой (вес,
         метка CLI, «в K/N формулировках»), ниже — строка запуска, если у находки есть
         поле `run` (проектные корни), и «wraps: …», если находка — обёртка найденной
         функции; ещё ниже — «ещё:» на остальные; шаг слабый — «⚠ слабо — спросите
         иначе», пустой — «— не нашлось», выбор по связанности — «↺ по связи с соседними
-        шагами».
+        шагами». Под каждым шагом — блок «по смыслу:» (`tool_find_semantic_block`):
+        до трёх находок эмбеддингов, которых лексическая выдача шага не показала;
+        с проектными корнями блок делится половинами — своими (до трёх) и слоем (до двух).
     """
     steps = result['steps']
-    lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:']
+    lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:', TOOL_FIND_STEPS_CAVEAT]
 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
         if not step['found']:
             lines.append(f'  {number}. «{label}» — не нашлось')
+            block = tool_find_semantic_block((step.get('variants') or [step['text']])[0],
+                                             roots=roots)
+            if block:
+                lines.append(block)
             continue
 
         top = step['found'][0]
@@ -227,14 +267,26 @@ def tool_find_steps_text(result: dict) -> str:
             tail = extra['where'] + (f":{extra['name']}" if extra['kind'] == 'func' else '')
             lines.append(f'       ещё: {tail}')
 
+        # Смысловой добор — после лексической выдачи шага, не переранжируя её: блок
+        # дописывает находки эмбеддингов, которых слова шага не показали.
+        block = tool_find_semantic_block(
+            (step.get('variants') or [step['text']])[0],
+            shown=[hit.get('name', '') for hit in step['found']], roots=roots)
+        if block:
+            lines.append(block)
+
     return '\n'.join(lines)
 
 
 # ── детали реализации ──
 
 def _tidy(text: str) -> str:
-    """Хвосты разделителей с краёв части: пробелы и пунктуация, буквы внутри целы."""
-    return text.strip().strip(TOOL_FIND_STEPS_PUNCT).strip()
+    """Хвосты разделителей с краёв части: пробелы, пунктуация и повисший одиночный
+    союз — «, а потом» режет по «потом», и от «а» остаётся висеть одна буква на краю;
+    сняв союз, снимаем и запятую, за которой он прятался."""
+    text = text.strip().strip(TOOL_FIND_STEPS_PUNCT).strip()
+    text = _TIDY_CONJUNCTION.sub('', text).strip()
+    return text.strip(TOOL_FIND_STEPS_PUNCT).strip()
 
 
 def _piece_best(piece: str, probe) -> float:
@@ -243,6 +295,22 @@ def _piece_best(piece: str, probe) -> float:
         return 0.0
     return max((r.get('coverage', 0.0) for r in probe(piece, limit=TOOL_FIND_STEPS_PROBE)),
                default=0.0)
+
+
+def _piece_searchable(piece: str, best: float, whole: float) -> bool:
+    """Часть ищется сама по себе: не хуже целого и либо уверенно (не ниже STRONG), либо —
+    когда она начинается с действия, а не с зависимого слова, — не слабо (не ниже TOOL_FIND_WEAK)."""
+    if best < whole:
+        return False
+    if best >= TOOL_FIND_STEPS_STRONG:
+        return True
+    return best >= TOOL_FIND_WEAK and _starts_with_verb(piece)
+
+
+def _starts_with_verb(text: str) -> bool:
+    """Первое слово части — инфинитив: часть называет действие, а не предмет («снять …», не «загрузки …»)."""
+    words = TOOL_FIND_STEPS_WORD.findall(text.lower().replace('ё', 'е'))
+    return bool(words) and TOOL_FIND_STEPS_VERB.search(words[0]) is not None
 
 
 def _words_count(text: str) -> int:
@@ -301,6 +369,11 @@ def _choose(steps: list, affinity: dict) -> None:
     best = max((combo for combo in itertools.product(*options) if distinct(combo)), key=total)
     for step, entry in zip(steps, best):
         if entry and step['pool'] and entry is not step['pool'][0]:
+            # remove+insert(0): перенесённая встаёт в пик, исходная верхняя опускается
+            # ровно на первое «ещё» — свои находки шага сдвигаются на позицию, но не
+            # выбрасываются из печатного списка (живой пример: G07.2 «прогнать скрипт
+            # на всех узлах» — пик deploy_precheck, а web_drive_page и ssh_fleet_run
+            # остаются в «ещё»).
             step['pool'].remove(entry)
             step['pool'].insert(0, entry)
             step['moved'] = True
@@ -332,23 +405,30 @@ def _main() -> None:
     ns = ap.parse_args()
 
     result = tool_find_steps(' '.join(ns.query), per_step=ns.per_step, roots=ns.root)
-    print(tool_find_steps_text(result))
+    print(tool_find_steps_text(result, roots=ns.root))
     _log(result)
 
 
 def _log(result: dict) -> None:
     """Каждый шаг — событие `find` журнала `tool_usage`: его видят счётчик поисков и `tool_find_grow`.
 
+    В `shown` — что шаг действительно печатал: пик и строки «ещё:» по порядку (функция — со своим
+    именем), а не только процедируемые модули в `hits`: анализу видно, что агент ВИДЕЛ, а не что
+    осталось после сжатия. Запись от этого не растёт сверх печатного списка.
+
     ⚠ Без этого цепочка невидима журналу: `tool_find` пишет событие только из своего CLI,
     а здесь он зовётся функцией. Запись не бросает.
     """
-    from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
+    from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_func_key, tool_usage_key, tool_usage_log
     for step in result['steps']:
         found = step.get('found', [])
         keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
+        shown = [tool_usage_func_key(f) if f.get('kind') == 'func'
+                 else tool_usage_key(f) or str(f.get('where') or '') for f in found]
         best = max((f.get('coverage', 0.0) for f in found), default=0.0)
         tool_usage_log('find', 'tool_find_steps', query=step['text'], hits=keys, n=len(found),
-                       best=round(best, 2), weak=bool(step.get('weak')), repo=Path.cwd().name)
+                       best=round(best, 2), weak=bool(step.get('weak')), repo=Path.cwd().name,
+                       shown=[s for s in shown if s])
 
 
 if __name__ == '__main__':

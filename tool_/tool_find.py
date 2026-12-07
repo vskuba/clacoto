@@ -41,6 +41,7 @@
 не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
 git или namespace-ов в нём нет.
 """
+import math
 import os
 import re
 import sys
@@ -56,6 +57,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
+from tool_.tool_find_semantic import tool_find_semantic_block
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
@@ -94,10 +96,18 @@ TOOL_FIND_ENDINGS = tuple(sorted((
 TOOL_FIND_CYRILLIC = re.compile(r'[а-яё]')
 
 # Слова, которыми описывают намерение, а не предмет: в описи они не значат ничего.
+# Указательные и личные местоимения — те же связки: «в какой таблице они спрятали»
+# ищет таблицу, а не «они»; журнал показывает, что местоимением ловится мусор.
 TOOL_FIND_STOP = frozenset((
     'как', 'что', 'чем', 'где', 'для', 'это', 'или', 'без', 'над', 'под', 'при',
     'хочу', 'нужно', 'надо', 'мне', 'сделать', 'получить', 'py', 'the', 'and',
+    'они', 'этот', 'эта', 'эти', 'эту', 'этого', 'этом', 'этой', 'этим',
+    'них', 'нее', 'неё', 'него',
 ))
+
+# Потолок множителя редкости (см. `_idf`): редкое слово — признак, частое — фон;
+# выше потолка вклад не растёт, чтобы единственная опечатка в описи не перевешивала имя.
+TOOL_FIND_RARE = 1.5
 
 _ROOTS_SCAN: dict[str, list[dict]] = {}  # опись корня один раз за процесс — см. `_scan`
 
@@ -138,6 +148,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     Синоним, которого нет в таблице («залогиниться» и «вошедший клиент»), встретит
     только карта.
 
+    ⚠ Вклад совпадения весится по редкости слова запроса в описи (`_idf`): частое
+    слово — фон, редкое — признак; множитель один для всех, кто подошёл этому слову.
+
     ⚠ Оценивание общее для всех корней: при равном весе находка проектного корня
     идёт выше находки общего слоя — порядком roots (сначала проектные, слой последний).
     """
@@ -174,9 +187,17 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     score: dict[int, float] = {}
     covered: dict[int, dict] = {}
     stems = {token: _stem(token) for token in vocab}
+    total = len(records)
 
     for want in set(wanted):
         variants = None  # слова синонимной группы; зовутся, только если прямое родство не вышло
+        # Редкость считается один раз на слово запроса — по суммарной частоте всех
+        # его совпадений (форм и синонимов). Множитель одинаков для всех, кто подошёл
+        # этому слову: он решает, сколько весит само слово в запросе, а не какая
+        # из его форм где попала; иначе пары «публиковать/публикация», встречаясь
+        # в двух соседних описях, роняют верный ответ ниже точного совпадения.
+        hits: list[tuple[dict[int, float], float]] = []
+        df_sum = 0
         for token, owners in vocab.items():
             kin = _kinship(want, token, stems[token])
             if not kin:
@@ -188,8 +209,12 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
                         break
             if not kin:
                 continue
+            df_sum += len(owners)
+            hits.append((owners, kin))
+        rarity = _idf(df_sum, total)
+        for owners, kin in hits:
             for index, weight in owners.items():
-                score[index] = score.get(index, 0.0) + weight * kin
+                score[index] = score.get(index, 0.0) + weight * rarity * kin
                 best = covered.setdefault(index, {})
                 if best.get(want, 0.0) < kin:
                     best[want] = kin
@@ -267,7 +292,10 @@ def main(argv: list[str] | None = None) -> None:
 
     Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
     `tool_find_steps`: каждый шаг ищется своим запросом, слова соседних шагов его не
-    топят. `--flat` — один ранжированный список, как было до цепочек.
+    топят. `--flat` — один ранжированный список, как было до цепочек. После выдачи
+    каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
+    эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
+    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`).
     """
     import argparse
 
@@ -311,6 +339,15 @@ def main(argv: list[str] | None = None) -> None:
         print()
         print(tool_find_text(found))
 
+    # Смысловой добор — после лексической выдачи, не переранжируя её: блок «по смыслу:»
+    # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
+    # при пустом списке — тогда цепочка шагов не сработала, а смысл запроса что-то нашёл.
+    block = tool_find_semantic_block(query, shown=[hit.get('name', '') for hit in found],
+                                     roots=ns.root)
+    if block:
+        print()
+        print(block)
+
     if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'
               f' (качество совпадений {best:.0%}) — выдаче выше верить не стоит:'
@@ -351,7 +388,7 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
         _log(step['text'], step['found'])
-    return tool_find_steps_text(result) + '\n\n' + (
+    return tool_find_steps_text(result, roots=roots) + '\n\n' + (
         'Одним ранжированным списком — `--flat`; там слова соседних шагов '
         'смешивают ранжирование.')
 
@@ -655,6 +692,22 @@ def _drop_tests(records: list[dict], score: dict[int, float],
     for index in [i for i in score if _is_test(records[i])]:
         del score[index]
         covered.pop(index, None)
+
+
+def _idf(df: int, total: int) -> float:
+    """Редкость слова запроса: 1 при df ≈ √N, редкое — до `TOOL_FIND_RARE`,
+    слово-паразит, которое есть почти в каждой описи, — вплотную к нулю.
+
+    `df` — суммарная частота слова: сколько записей описи упомянули его любой своей
+    формой или синонимом. Множитель накладывается на все совпадения одного слова
+    запроса разом: он меряет редкость слова, а не удачу формы. Без этого «картинка»
+    из полусотни описий и «сетка» из трёх засчитывались одинаково: на «pdf одной
+    картинкой, страницы сеткой» многословный сосед набирал вес частым словом
+    и обгонял редкое попадание в самый верный ответ.
+    """
+    if total <= 3:
+        return 1.0
+    return min(TOOL_FIND_RARE, math.log(1 + total / (1 + df)) / math.log(1 + total ** 0.5))
 
 
 def _kinship(want: str, token: str, stem_token: str = '') -> float:

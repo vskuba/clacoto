@@ -14,7 +14,8 @@
 путь, `TOOL_USAGE_OFF=1` выключает). Пишутся только имена модулей, коды возврата, секунды и слова
 поискового запроса; **аргументы запусков не пишутся** — в них бывают ключи. Запись не бросает:
 журнал не должен ломать инструмент. Проект поиска вешает запись в `ToolFindProject.search`, запуск —
-обёртка проекта (`bin/cai`).
+обёртка проекта (`bin/cai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
+`CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`) кладёт в окружение команд.
 
     python -m tool_.tool_usage --days 30 --project cai          # сводка из журнала
     python -m tool_.tool_usage --project tool_find               # поиски прямым `tool_find`
@@ -38,6 +39,20 @@ TOOL_USAGE_PROBE_LIMIT = 8
 # Коды «рабочего отказа»: инструмент ответил «нет» (не найдено, публиковать нельзя) или не понял
 # аргументы. Всё прочее ненулевое — падение: 70 (`tool_run`, необработанное исключение), сигналы.
 TOOL_USAGE_DECLINE_RC = (1, 2)
+# Номер сессии в окружение команд кладёт консоль агента: Claude Code — `CLAUDE_CODE_SESSION_ID`,
+# DeepSeek Harness — `DSH_SESSION_ID`. Берётся первая непустая; хук Bash передаёт свой `session_id`
+# полем `session` в `tool_usage_log` — он важнее окружения. Ручной терминал номера не даёт.
+TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
+TOOL_USAGE_SESSION_MAX = 64         # потолок длины номера: uuid с префиксом; мусор журнал не раздует
+
+
+def tool_usage_session_id() -> str:
+    """Номер сессии из окружения команд; пусто — запуск не из консоли агента (ручной терминал)."""
+    for name in TOOL_USAGE_SESSION_ENV:
+        value = str(os.environ.get(name) or '').strip()
+        if value:
+            return value[:TOOL_USAGE_SESSION_MAX]
+    return ''
 
 
 def tool_usage_key(hit: dict) -> str:
@@ -105,9 +120,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     try:
         target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Номер сессии Claude Code, из которой запуск, — его кладёт в окружение команд сам
-        # Claude Code; по нему таблица сессий считает инструменты сессии (`tool_usage_session`).
-        session = os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
+        # Номер сессии, из которой сверок, — из окружения команд (`tool_usage_session_id`): так же
+        # его берут хук Bash и `bin/cai`; по нему таблица сессий считает инструменты сессии
+        # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
+        session = tool_usage_session_id()
         line = json.dumps({'t': int(time.time()), 'kind': kind, 'project': project,
                            **({'session': session} if session else {}), **fields}, ensure_ascii=False)
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)

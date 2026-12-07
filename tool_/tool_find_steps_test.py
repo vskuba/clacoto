@@ -4,12 +4,14 @@
 настоящем репозитории только последний тест — дымовой: CLI режет запрос на шаги
 и не падает.
 """
+import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, _log as tool_find_steps_log,
+                                   tool_find_steps, tool_find_steps_split, tool_find_steps_text)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -114,10 +116,73 @@ def test_soft_split_rejects_part_weaker_than_whole():
         ['собрать отчёт и отправить в чат']
 
 
+def test_verb_parts_split_below_strong():
+    """Часть, начинающаяся с действия, — задача и при покрытии ниже STRONG, лишь бы не слабая
+    и не хуже целого. Живой промах 06.12.2026 (кассовый дашборд): «войти в дашборд stage,
+    найти транзакцию по uuid, снять скриншот для отчёта» склеивался правилом 0.75, хотя
+    части — три разных действия. Числа — из проектного поиска по модулям дашборда."""
+    query = 'войти в дашборд stage, найти транзакцию по uuid, снять скриншот для отчёта'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.42)],
+        'войти в дашборд stage': [_rec('dashboard_login', coverage=0.55)],
+        'найти транзакцию по uuid': [_rec('dashboard_tx_find', coverage=0.5)],
+        'снять скриншот для отчёта': [_rec('dashboard_report_shot', coverage=0.6)],
+    })
+    assert tool_find_steps_split(query, search=hits) == \
+        ['войти в дашборд stage', 'найти транзакцию по uuid', 'снять скриншот для отчёта']
+
+
+def test_verb_rule_keeps_noun_phrase_whole():
+    """W34 под новым правилом: «проверить процесс сборки и загрузки модели на gx10 по ssh» —
+    один шаг: вторая часть «загрузки…» начинается не с действия (родительный падеж), и рез
+    оторвал бы первый шаг от gx10 и ssh. Даже с сильными частями глагольная лазейка закрыта
+    неглагольным началом второй части."""
+    query = 'проверить процесс сборки и загрузки модели на gx10 по ssh'
+    strong = _search_by({
+        query: [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки': [_rec('b_build', coverage=0.7)],
+        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.65)],
+    })
+    assert tool_find_steps_split(query, search=strong) == [query]
+    live = _search_by({
+        query: [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
+        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.5)],
+    })
+    assert tool_find_steps_split(query, search=live) == [query]
+
+
+def test_verb_parts_stay_whole_when_weak():
+    """Глагол глаголом, а часть ниже TOOL_FIND_WEAK не ищется — рез теряет запрос целиком."""
+    hits = _search_by({
+        'войти в дашборд, найти транзакцию': [_rec('a_whole', coverage=0.2)],
+        'войти в дашборд': [_rec('b_login', coverage=0.3)],
+        'найти транзакцию': [_rec('c_find', coverage=0.45)],
+    })
+    assert tool_find_steps_split('войти в дашборд, найти транзакцию', search=hits) == \
+        ['войти в дашборд, найти транзакцию']
+
+
 def test_leftover_punctuation_is_stripped():
     """Хвосты запятых и точек с запятой с краёв шагов снимаются, пустых шагов нет."""
     steps = tool_find_steps_split('сделать отчёт, потом отправить в чат;', search=_search())
     assert steps == ['сделать отчёт', 'отправить в чат']
+
+
+def test_zayodno_and_poputno_split_anywhere():
+    """«заодно» и «попутно» — вторая задача: режут в любом месте, слова своего не оставляют."""
+    for word in ('заодно', 'попутно'):
+        for query in (f'открыть файл, {word} отправить в чат',
+                      f'открыть файл {word} отправить в чат'):
+            steps = tool_find_steps_split(query, search=_search())
+            assert steps == ['открыть файл', 'отправить в чат'], query
+
+
+def test_dangling_conjunction_and_comma_are_stripped():
+    """После «, а потом» на краю шага не висит ни «а», ни запятая за ним."""
+    steps = tool_find_steps_split('собрать spec по транзакциям, а потом публикуй отчёт',
+                                  search=_search())
+    assert steps == ['собрать spec по транзакциям', 'публикуй отчёт']
 
 
 # ————— голосование и связанность —————
@@ -208,6 +273,50 @@ def test_choice_keeps_vote_order_within_one_area():
     assert first['found'][0]['name'] == 'aa_wake' and first['moved'] is False
 
 
+def test_affinity_move_keeps_own_top_in_more():
+    """Сдвиг по связи не выбрасывает свою находку шага из печатного списка: перенесённая —
+    в пик, исходная верхняя — первое «ещё», хвост своих находок остаётся под ними."""
+    result = tool_find_steps(
+        'скинуть файл на прод, потом прогнать скрипт на всех узлах',
+        search=_search_by({
+            'скинуть файл на прод': [_rec('ssh_put', where='deploy_/ssh_put.py')],
+            'прогнать скрипт на всех узлах': [
+                _rec('web_drive_page', where='web_/web_page.py'),
+                _rec('web_unit_run', where='web_/web_unit.py'),
+                _rec('deploy_precheck', where='deploy_/deploy_pre.py'),
+                _rec('project_submodule_bump', where='project_/project_sub.py'),
+                _rec('ssh_fleet_run', where='deploy_/deploy_fleet.py')],
+        }),
+        # deploy_ ↔ web_ связь средняя (5): область deploy_precheck совпадает с областью
+        # ssh_put первого шага (10), и связанность 0.1×10 покрывает его отставание по
+        # голосам — сдвиг происходит, но свои находки шага остаются в «ещё».
+        affinity=_table(deploy___web_=5))
+    second = result['steps'][1]
+    assert second['moved'] is True
+    names = [hit['name'] for hit in second['found']]
+    assert names[0] == 'deploy_precheck'    # перенесённый пик — сверху
+    assert names[1] == 'web_drive_page'     # исходная верхняя шага — первое «ещё», не выброшена
+    assert 'ssh_fleet_run' in names         # хвост своих находок сдвиг не теснит из выдачи
+    assert len(names) == TOOL_FIND_STEPS_PER_STEP + 1
+
+
+def test_affinity_move_own_top_visible_at_per_step_one():
+    """Даже при per_step=1 переставленный по связи шаг печатает две: пик и свою верхнюю."""
+    result = tool_find_steps(
+        'скинуть файл на прод, потом прогнать скрипт на всех узлах',
+        per_step=1,
+        search=_search_by({
+            'скинуть файл на прод': [_rec('ssh_put', where='deploy_/ssh_put.py')],
+            'прогнать скрипт на всех узлах': [
+                _rec('web_drive_page', where='web_/web_page.py'),
+                _rec('deploy_precheck', where='deploy_/deploy_pre.py')],
+        }),
+        affinity=_table(deploy___web_=5))
+    second = result['steps'][1]
+    assert second['moved'] is True
+    assert [hit['name'] for hit in second['found']] == ['deploy_precheck', 'web_drive_page']
+
+
 def test_chain_does_not_take_same_record_for_two_steps():
     """Одна запись — один шаг: связанность своей области максимальна, и без правила
     запись соседнего шага из той же области вставала бы на два шага сразу, хотя у
@@ -258,6 +367,49 @@ def test_text_one_step_grammar():
         {'steps': [{'text': 'просто шаг', 'found': [], 'weak': True}]})
 
 
+# ————— журнал `tool_usage` —————
+
+
+def test_log_lists_shown_pick_and_more_per_step(monkeypatch):
+    """Журнал цепочки: на шаг событие, в `shown` — пик и «ещё:» как печатались, а `hits` — по-прежнему модули."""
+    import tool_.tool_usage as usage_module
+    events = []
+
+    def fake(kind, project, path='', **fields):
+        events.append(dict(kind=kind, project=project, **fields))
+        return True
+
+    monkeypatch.setattr(usage_module, 'tool_usage_log', fake)
+    result = tool_find_steps('разбудить телефон, потом снять экран', affinity=_table(),
+                             search=_search_by({'разбудить телефон': [_rec('wake_now')],
+                                                'снять экран': [_rec('cap_one', where='shot_/capture.py'),
+                                                                _rec('cap_two', where='shot_/capture.py')]}))
+    tool_find_steps_log(result)
+
+    assert [e['project'] for e in events] == ['tool_find_steps'] * 2
+    assert events[0]['shown'] == ['ns_.wake_now:wake_now']
+    assert events[1]['shown'] == ['shot_.capture:cap_one', 'shot_.capture:cap_two']  # пик, потом «ещё:»
+    assert events[1]['hits'] == ['shot_.capture'] and events[1]['n'] == 2            # hits — без сжатия не были
+
+
+def test_log_writes_session_and_respects_off(tmp_path, monkeypatch):
+    """Цепочка настоящим логгером: номер сессии — из окружения консоли, `TOOL_USAGE_OFF` — ни строки."""
+    import tool_.tool_find_steps as steps_module
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
+    monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    result = tool_find_steps('снять экран телефона',
+                             search=_search_by({'снять экран телефона': [_rec('cap_one')]}))
+    steps_module._log(result)
+    events = [json.loads(line) for line in (tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert events[0]['session'] == 'continuous-11111111-2222-3333-4444-555555555555'
+    assert events[0]['shown'] == ['ns_.cap_one:cap_one']
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    steps_module._log(result)
+    assert len(list((tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines())) == 1
+
+
 # ————— живой репозиторий —————
 
 def test_cli_live_repo_gives_chain_of_steps():
@@ -265,7 +417,8 @@ def test_cli_live_repo_gives_chain_of_steps():
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find_steps',
          'сделать отчёт человеческим языком, потом в PDF, потом отправить в WhatsApp'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=180)
+        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},  # иначе подпроцесс пишет в настоящий журнал
+        capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr
     assert 'Цепочка из' in proc.stdout

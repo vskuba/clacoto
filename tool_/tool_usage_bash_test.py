@@ -65,7 +65,8 @@ def test_same_tool_twice_in_one_command_counts_once():
     assert len(tool_usage_bash_runs(command, [ROOT])) == 1
 
 
-def test_log_writes_runs_with_session_of_the_hook(tmp_path):
+def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     journal = tmp_path / 'usage.jsonl'
     data = {'session_id': 's-1', 'cwd': str(tmp_path), 'tool_name': 'Bash',
             'tool_input': {'command': 'python -m code_.code_import a.py'}}

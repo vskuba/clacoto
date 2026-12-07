@@ -1,14 +1,17 @@
-from tool_.tool_usage import tool_usage_log
+from tool_.tool_usage import TOOL_USAGE_SESSION_ENV, tool_usage_log
 from tool_.tool_usage_session import tool_usage_session_counts
 
 
 def test_counts_by_session_from_environment(tmp_path, monkeypatch):
     path = tmp_path / 'u.jsonl'
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    for name in TOOL_USAGE_SESSION_ENV:
+        monkeypatch.delenv(name, raising=False)  # «без сессии — ничья» требует чистого окружения консоли
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's1')
     tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=0, sec=1)
     tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=2, sec=1)
     tool_usage_log('find', 'cai', str(path), query='q', hits=[])
-    monkeypatch.delenv('CLAUDE_CODE_SESSION_ID')
+    monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
     tool_usage_log('run', 'cai', str(path), name='b_.b_y', rc=0, sec=1)  # без сессии — ничья
     path.open('a').write('мусор\n')
     assert tool_usage_session_counts(str(path)) == {

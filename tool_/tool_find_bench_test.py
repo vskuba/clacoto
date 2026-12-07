@@ -4,6 +4,7 @@
 ожидаемые ответы настоящие инструменты. Замер строится один раз за процесс (модульная
 фикстура): опись корня кэшируется на процесс, а повторять поиск на каждую проверку —
 два счёта описи впустую; весь файл укладывается в ~10 с даже без разнесения по воркерам.
+Последние тесты — обобщение: чужие строки и чужой поиск прогоняются теми же правилами.
 """
 import pytest
 
@@ -33,3 +34,68 @@ def test_bench_covers_all_rows(bench):
     queries = [row['query'] for row in bench]
     assert queries == [query for query, _ in ALL_ROWS]
     assert all({'query', 'expected', 'actual', 'ok'} <= set(row) for row in bench)
+
+
+# ————— обобщение: чужие строки и чужой поиск —————
+
+
+def _hit(name, coverage=0.9):
+    """Находка вида записей поиска: имя да покрытие — остального verdictу не надо."""
+    return {'kind': 'func', 'where': f'cai_/{name}.py', 'name': name, 'coverage': coverage}
+
+
+def test_bench_runs_project_rows_through_project_search():
+    """Проектный замер: свои строки и свой поиск — тот же verdict по чужим ответам,
+    и свой предикат слабости: у своих находок местного индекса `coverage` нет."""
+    answers = {'дашборд': [_hit('dashboard_login')], 'тишина': []}
+    rows = tool_find_bench(
+        flat=[('дашборд', 'dashboard_login'), ('тишина', 'weak')],
+        chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))],
+        weak=lambda hits: not hits,
+        find=lambda query, **_: answers.get(query, []),
+        find_steps=lambda query: {'steps': [{'found': [_hit('dashboard_login')]},
+                                           {'found': [_hit('dashboard_tx_find')]}]})
+    assert [row['ok'] for row in rows] == [True, True, True]
+    assert rows[1]['actual'] == []
+
+
+def test_bench_chain_step_passes_when_expected_visible_in_more():
+    """Видимость шага: эталон засчитывается и вторым — pick шага или видимое «ещё»
+    (`TOOL_FIND_STEPS_PER_STEP` находок), порядок пиков точности не добавляет."""
+    def steps(query, **_):
+        return {'steps': [{'found': [_hit('other_first'), _hit('dashboard_login')]},
+                          {'found': [_hit('dashboard_tx_find')]}]}
+
+    rows = tool_find_bench(flat=[], find_steps=steps,
+                           chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))])
+    assert rows[0]['ok'] is True
+    assert rows[0]['actual'] == ['other_first', 'dashboard_tx_find']
+    assert rows[0]['seen'] == [['other_first', 'dashboard_login'], ['dashboard_tx_find']]
+
+
+def test_bench_chain_fails_when_step_missing():
+    """Пропавший шаг невидим и валит строку, даже если каждый показанный шаг верен."""
+    def steps(query, **_):
+        return {'steps': [{'found': [_hit('dashboard_login')]}]}
+
+    rows = tool_find_bench(flat=[], find_steps=steps,
+                           chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))])
+    assert rows[0]['ok'] is False
+    assert rows[0]['actual'] == ['dashboard_login']
+
+
+def test_bench_chain_without_find_steps_searches_pieces_by_finder():
+    """Цепочка без `find_steps`: запрос режется, каждый шаг ищется переданным поиском —
+    проекту достаточно назвать `find`, свой ранжировщик цепочки не обязателен."""
+    seen = []
+
+    def find(query, limit=None, **_):
+        seen.append(query)
+        name = {'снять дашик': 'dashboard_shot', 'слить логи': 'logs_rollout'}.get(query)
+        return [_hit(name)] if name else []
+
+    rows = tool_find_bench(flat=[], find=find,
+                           chains=[('снять дашик, слить логи', ('dashboard_shot', 'logs_rollout'))])
+    assert rows[0]['ok'] is True
+    assert rows[0]['actual'] == ['dashboard_shot', 'logs_rollout']
+    assert 'снять дашик' in seen and 'слить логи' in seen

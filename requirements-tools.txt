@@ -53,3 +53,9 @@ pytest-xdist>=3.6           # сюита параллельно: pytest -n 8
 # Код → схема: code_/map (разбор любого языка)
 tree-sitter>=0.25
 tree-sitter-language-pack>=1.0
+
+# Смысловой добор tool_find (tool_find_semantic: bge-m3 int8 ONNX, 1024d, CPU).
+# Необязательные: нет их или модели в кеше — добор молча пропускается, поиск работает.
+# numpy в ядре и так есть (через opencv/pytest-зависимости); без него добор тоже пропускается.
+# onnxruntime>=1.20
+# tokenizers>=0.20

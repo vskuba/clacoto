@@ -324,6 +324,9 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
                         max_hops: int = 5) -> bool:
     """Перевести задачу в статус `status`: соседний или через промежуточные (регистр имени не важен).
 
+    Ищут словами: перевести тикет в другой статус; перенести задачу в статус;
+    смена статуса задачи через transitions, без тыканья в jira.
+
     Прямой переход ищется в `transitions` текущего статуса; если цели там нет — путь
     строится BFS по рёбрам workflow'а (`workflow/search`, читается один раз, задача
     не двигается), а когда workflow недоступен — жадный ход вперёд по предпочтениям
@@ -657,6 +660,8 @@ def jira_api_search(jql: str, fields: list | None = None, limit: int = 50,
 def jira_api_comment(key: str, text: str, env: dict | None = None,
                      media: dict | None = None) -> dict:
     """Добавить комментарий к задаче; вернёт созданный комментарий (`id`, `self`).
+
+    Ищут словами: написать комментарий в Jira; новый комментарий к задаче; добавить комментарий к тикету.
 
     `media` — {имя файла: media-uuid} для строк `!имя!` в тексте (см. `jira_api_text_adf`);
     собирается `jira_api_attach` + `jira_api_media_id`, CLI делает это сам (`--attach`).
