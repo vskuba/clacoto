@@ -27,6 +27,28 @@ def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
     assert tool_usage_log('run', 'cai', str(tmp_path)) is False  # каталог вместо файла: не бросает
 
 
+def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
+    """Номер сессии несёт та консоль, из которой звали: Claude Code, DeepSeek Harness или payload хука."""
+    from tool_.tool_usage import TOOL_USAGE_SESSION_ENV, tool_usage_session_id
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    for name in TOOL_USAGE_SESSION_ENV:
+        monkeypatch.delenv(name, raising=False)
+    path = tmp_path / 'u.jsonl'
+    assert tool_usage_session_id() == ''
+    tool_usage_log('find', 'tool_find', str(path), query='plain', hits=[])
+    monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
+    tool_usage_log('find', 'tool_find', str(path), query='dsh', hits=[])
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
+    tool_usage_log('run', 'py_modules', str(path), name='x', session='from-hook')
+    events = tool_usage_load(str(path))
+    assert 'session' not in events[0]                                  # ручной терминал — без номера
+    assert events[1]['session'] == 'continuous-11111111-2222-3333-4444-555555555555'
+    assert events[2]['session'] == 'from-hook'                        # payload хука важнее окружения
+    monkeypatch.delenv('CLAUDE_CODE_SESSION_ID')
+    monkeypatch.setenv('DSH_SESSION_ID', 'x' * 200)
+    assert tool_usage_session_id() == 'x' * 64                        # журнал не раздувается
+
+
 def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     path = tmp_path / 'u.jsonl'
