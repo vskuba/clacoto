@@ -292,10 +292,11 @@ def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
     Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает'])
     capsys.readouterr()
 
-    assert [e['query'] for e in events] == ['разовый запрос к базе', 'какой CI собирает']
-    assert events[0]['source'] == 'proj' and events[0]['hits'] == ['db_.db_query']
-    assert events[1]['hits'] == ['ci_.acme_ci_which']
-    assert events[1]['weak'] is False  # шаг закрыт сильно — журнал не должен врать про слабость
+    finds = [e for e in events if e['kind'] == 'find']  # блок рецепта пишет свои события — отсеиваем
+    assert [e['query'] for e in finds] == ['разовый запрос к базе', 'какой CI собирает']
+    assert finds[0]['source'] == 'proj' and finds[0]['hits'] == ['db_.db_query']
+    assert finds[1]['hits'] == ['ci_.acme_ci_which']
+    assert finds[1]['weak'] is False  # шаг закрыт сильно — журнал не должен врать про слабость
 
 
 def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
@@ -312,7 +313,8 @@ def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
     flat = capsys.readouterr().out
 
     assert plain == flat and 'Цепочка' not in plain
-    assert [e['query'] for e in events] == ['разовый запрос к базе'] * 2  # без проб цепочки
+    finds = [e for e in events if e['kind'] == 'find']  # блок рецепта пишет свои события — отсеиваем
+    assert [e['query'] for e in finds] == ['разовый запрос к базе'] * 2  # без проб цепочки
 
 
 def test_cli_flat_flag_keeps_list_for_multi_step_query(project, monkeypatch, capsys):

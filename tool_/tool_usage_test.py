@@ -163,7 +163,8 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
                                                            'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
     monkeypatch.setattr(tf, 'tool_find_text', lambda found: '')
     tf.main()
-    event = tool_usage_load(str(tmp_path / 'u.jsonl'))[0]
+    events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # блок рецепта пишет свои события
+    event = events[0]
     assert event['project'] == 'tool_find' and event['query'] == 'покрасить забор' and event['hits'] == ['z_.z_job']
 
 

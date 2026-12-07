@@ -21,8 +21,9 @@
   одной области, а межобластную («скриншот телефона» → `dsh_board_ask`) уже чинит
   голосование. Не ухудшила ни одного шага; доказательство пользы — на большем наборе.
 
-Хранимых рецептов нет намеренно: цепочка собирается заново на каждый запрос, связанность
-считается из импортов и журнала — устаревать нечему.
+Хранимые рецепты (`tool_/recipe/`) ищутся ДО нарезки на шаги и печатаются отдельным
+блоком сверху: готовая цепочка под задачу — ответ, а цепочка из шагов — набросок.
+Устаревание рецептов держит проверка живости при показе: мёртвый шаг помечен, а не скрыт.
 
     python -m tool_.tool_find_steps "отчёт простым языком, потом в PDF, потом отправить в WhatsApp"
     python -m tool_.tool_find_steps "разбудить экран | включить экран телефона; снять скриншот | снимок экрана устройства"
@@ -48,6 +49,7 @@ from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 from tool_.tool_find_semantic import tool_find_semantic_block
+from tool_.recipe.tool_recipe_block import tool_recipe_block
 
 TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
                                     # шаг, переставленный по связи, печатает на одну больше — перенос не теснит свои находки
@@ -255,16 +257,19 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     return {'steps': steps}
 
 
-def tool_find_steps_text(result: dict, roots=None) -> str:
+def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     """Выдача по шагам тем же текстом, которым её печатает CLI: шаги, голоса, слабые места.
 
     Args:
         result: что вернула `tool_find_steps()`.
         roots: дополнительные корни проекта — для смыслового добора «по смыслу:»
             (`tool_find_semantic_block`); пусто — добор берёт только общий слой.
+        query: исходный запрос целиком — для блока хранимых рецептов сверху
+            (`tool_recipe_block`); пусто — рецепты ищутся по склеенным текстам шагов.
 
     Returns:
-        str: заголовок «Цепочка из N …» и под ним `TOOL_FIND_STEPS_CAVEAT` —
+        str: блок рецептов (`tool_recipe_block`, если нашлись) и под ним заголовок
+        «Цепочка из N …» с `TOOL_FIND_STEPS_CAVEAT` —
         честное предупреждение, что цепочка набросок, а не план; на шаг — строка с выбранной находкой (вес,
         метка CLI, «в K/N формулировках»), ниже — строка запуска, если у находки есть
         поле `run` (проектные корни), и «wraps: …», если находка — обёртка найденной
@@ -275,7 +280,17 @@ def tool_find_steps_text(result: dict, roots=None) -> str:
         с проектными корнями блок делится половинами — своими (до трёх) и слоем (до двух).
     """
     steps = result['steps']
-    lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:', TOOL_FIND_STEPS_CAVEAT]
+    lines = []
+
+    # Блок рецептов — над цепочкой: готовая цепочка под задачу целиком дороже
+    # наброска из шагов. Пустая строка (нет рецептов или выключатель) — ничего не печатается.
+    whole = query or ' '.join(step['text'] for step in steps)
+    block = tool_recipe_block(whole, roots=roots)
+    if block:
+        lines.append(block)
+
+    lines.append(f'Цепочка из {len(steps)} {_count_form(len(steps))}:')
+    lines.append(TOOL_FIND_STEPS_CAVEAT)
 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
