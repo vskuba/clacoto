@@ -32,6 +32,7 @@ python -m jira_.jira_api comment KEY-1 'Отчёт: [^report.pdf]' --append 2563
 python -m jira_.jira_api prod-pushed TASK-1 TASK-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
 python -m jira_.jira_api prod-pushed TASK-1 --dry         # кого упомянет и что опубликует, не публикуя
 python -m jira_.jira_api prod-pushed TASK-1 --mention ID  # кого упомянуть, если QA не нашёлся
+python -m jira_.jira_api transitions TASK-1761             # текущий статус и доступные переходы (имя → цель)
 python -m jira_.jira_api move TASK-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
 #   перевод в статус — соседний или через промежуточные (публикация!)
 python -m confluence_.confluence_api page <ссылка или id>
