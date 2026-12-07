@@ -395,16 +395,23 @@ def _main() -> None:
 def _log(result: dict) -> None:
     """Каждый шаг — событие `find` журнала `tool_usage`: его видят счётчик поисков и `tool_find_grow`.
 
+    В `shown` — что шаг действительно печатал: пик и строки «ещё:» по порядку (функция — со своим
+    именем), а не только процедируемые модули в `hits`: анализу видно, что агент ВИДЕЛ, а не что
+    осталось после сжатия. Запись от этого не растёт сверх печатного списка.
+
     ⚠ Без этого цепочка невидима журналу: `tool_find` пишет событие только из своего CLI,
     а здесь он зовётся функцией. Запись не бросает.
     """
-    from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
+    from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_func_key, tool_usage_key, tool_usage_log
     for step in result['steps']:
         found = step.get('found', [])
         keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
+        shown = [tool_usage_func_key(f) if f.get('kind') == 'func'
+                 else tool_usage_key(f) or str(f.get('where') or '') for f in found]
         best = max((f.get('coverage', 0.0) for f in found), default=0.0)
         tool_usage_log('find', 'tool_find_steps', query=step['text'], hits=keys, n=len(found),
-                       best=round(best, 2), weak=bool(step.get('weak')), repo=Path.cwd().name)
+                       best=round(best, 2), weak=bool(step.get('weak')), repo=Path.cwd().name,
+                       shown=[s for s in shown if s])
 
 
 if __name__ == '__main__':
