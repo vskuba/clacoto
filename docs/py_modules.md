@@ -80,12 +80,46 @@ assert a is b, 'модуль загружен дважды — разное со
 | `ai/framework` | абстракции движка: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
 | `ai/provider` | клиенты провайдеров: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — и реестр `ai_provider_registry_get` |
 | `ai/ai_thread` | `ai_thread_framework_run` — запуск прогона |
+| `ai/ai_llm_rerank` | реранкинг выдачи отдельным LLM-сервисом: `ai_llm_rerank` (sync) и `ai_llm_rerank_async` — пары `(индекс, оценка)` по убыванию релевантности; `None` при выключенном или недоступном сервисе, исключения не бросает; подробности ниже |
 | `ai/vision/ai_vision` | зрение: `ai_vision_describe` (async) и `ai_vision_describe_wait` — «что на картинке» любой моделью из реестра; `ai_vision_normalize` — JPEG без альфы, без него локальные mtmd-серверы отвергают RGBA/WebP-снимки с `400 Failed to load image or audio file`; CLI: `python -m ai.vision.ai_vision describe <файл>` |
 | `ai/ai_face` + `ai/ai_look` + `ai/ai_landmark` + `ai/ai_mask` + `ai/ai_enhance` | лицо пилота: крой и вшивка заплатки эллипсом по точкам с пером (`ai_face_crop/_paste/_score`), замеры кадра и подгонка заплатки (`probe/prompt/fit/sharpen/anchor` — тем же пользуется swap-диспетчер `comfyui_gen`), точки как данные (`ai_landmark`, `ai_landmark_ellipse` — kps/бокс/эллипс одной строкой вместо heredoc), доводка деталей лица без фермы (кроп → Lanczos ×scale → unsharp до резкости кадра → обратно пером; перегенерация выкрученным сэмплингом — `comfyui_gen swap --denoise/--detail`), плотные точки и контур лица по 106 точкам antelopev2 (`ai_landmark_dense` — оболочка по всем точкам плюс лоб: семантика индексов 2d106 не обещана), маска вшивки (`ai_mask_face` — контур МИНУС перекрытия: прядь поперёк щеки и пальцы у подбородка отличаются от брови и губ связностью, они тянутся за границу овала; перо в ПИКСЕЛЯХ, а не долях стороны), центроид пачки как судья вместо одного якоря (`ai_face_centroid` — вместе с потолком `coherence`: выше него не прыгнут и настоящие фотографии персоны); CLI: `python -m ai.ai_landmark <кадр> --dense`, `python -m ai.ai_mask <кадр> --out маска.png --overlay глазами.png`, `python -m ai.ai_enhance <кадр> --out …` |
 | `mcp_` | конфигурация MCP-серверов: `mcp_config_get`, `mcp_config_save`, `mcp_config_tools_json_get` |
 
 Здесь лежит **основа**, а конкретный движок сценариев — в проекте: он знает его таблицы,
 шаги и переменные. Граница проходит по этому же признаку.
+
+#### Реранкер LLM — `ai/ai_llm_rerank`
+
+Клиент standalone-сервиса реранжирования (llama.cpp с `--reranking`, модель типа
+Qwen3-Reranker-0.6B). К Qdrant отношения не имеет: это общий LLM-клиент, который
+любой вызывающий сторона ставит поверх своей выдачи.
+
+| Настройка | Смысл |
+|-----------|-------|
+| `LLM_RERANK_API_URL` | база до `/v1` (например `http://192.0.2.2:8093/v1`); код сам дописывает `/rerank`. Пусто/не задан — реранкинг выключен |
+| `LLM_RERANK_API_KEY` | необязателен; задан — запрос идёт с `Authorization: Bearer <key>` |
+| `LLM_RERANK_TIMEOUT` | общий таймаут запроса в секундах, по умолчанию 3; соединение обрывается за 0.5 c, чтобы недоступный хост в LAN не держал вызывающего |
+
+Контракт (одинаковый у sync- и async-варианта): `ai_llm_rerank(query, texts, top_n=None)`
+возвращает `[(индекс, оценка), …]`, отсортированные по убыванию оценки, не больше `top_n`
+(`None` — все); индексы вне `[0, len(texts))` и дубликаты отбрасываются. Пустой список
+кандидатов — пустой результат без HTTP-вызова. Исключений модуль не бросает никогда.
+
+**Работает без фермы:** настройки не заданы — сразу `None`, вызывающий сохраняет свой
+порядок выдачи; реранкинг тогда необязателен, а не обязателен с откатом.
+
+**Живёт только в LAN** — отсюда даун-маркер: на сетевую ошибку или таймаут пишется
+`~/.cache/ai_llm_rerank/down-<хеш адреса>` (unix-время), и следующие 300 секунд (`AI_LLM_RERANK_DOWN_TTL`)
+вызовы пропускаются молча — вне LAN каждый поиск не ждёт таймаут заново. Отказ вне LAN
+логируется один раз за даун-период через `logger_info` (ожидаемая ситуация, не исключение);
+неожиданный ответ доступного сервера — `logger_exception`. Успешный ответ маркер снимает.
+Проверить включённость: `ai_llm_rerank_enabled()`.
+
+Свой сервис поднимается одной командой (модель — HF `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`):
+
+```bash
+llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8093
+```
 
 ### Обвязка приложения
 
