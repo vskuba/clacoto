@@ -49,6 +49,11 @@ from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 
 TOOL_FIND_STEPS_PER_STEP = 2        # находок на шаг в выдаче
+# Цепочка — набросок по ближайшему совпадению слов, а не план: агент обязан это видеть
+# (решение Хозяина 07.12.2026: дорогая ошибка — не увидеть инструмент, а не порядок шагов).
+TOOL_FIND_STEPS_CAVEAT = ('  ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам '
+                          'запроса, инструмент шага — ближайшее совпадение, а не обязательно самый '
+                          'подходящий. Прочти докстринг и «ещё:»; не то — ищи шаг отдельно.')
 TOOL_FIND_STEPS_PROBE = 3           # кандидатов при проверке части мягким разделителем
 TOOL_FIND_STEPS_POOL = 5            # находок на одну формулировку для голосования
 TOOL_FIND_STEPS_CHOICE = 3          # кандидатов шага, между которыми выбирает связанность
@@ -206,7 +211,8 @@ def tool_find_steps_text(result: dict) -> str:
         result: что вернула `tool_find_steps()`.
 
     Returns:
-        str: заголовок «Цепочка из N …»; на шаг — строка с выбранной находкой (вес,
+        str: заголовок «Цепочка из N …» и под ним `TOOL_FIND_STEPS_CAVEAT` —
+        честное предупреждение, что цепочка набросок, а не план; на шаг — строка с выбранной находкой (вес,
         метка CLI, «в K/N формулировках»), ниже — строка запуска, если у находки есть
         поле `run` (проектные корни), и «wraps: …», если находка — обёртка найденной
         функции; ещё ниже — «ещё:» на остальные; шаг слабый — «⚠ слабо — спросите
@@ -214,7 +220,7 @@ def tool_find_steps_text(result: dict) -> str:
         шагами».
     """
     steps = result['steps']
-    lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:']
+    lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:', TOOL_FIND_STEPS_CAVEAT]
 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
