@@ -24,7 +24,7 @@
     3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` и имена инструментов оранжевые; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — первый инструмент и его `✓` жёлтые, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
+Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; окончательный инструмент шага — зелёным, как его `✓`; инструменты сохранённого рецепта — оранжевым; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — первый инструмент и его `✓` жёлтые, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
 по связи с соседними. Вывод обрезан — что разобралось, то и показано.
 
 Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
@@ -64,6 +64,7 @@ RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # галочка око�
 _ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
 _TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # имя инструмента — оранжевым
 _TOOL_REJECTED = '\ue006'                               # имя, отвергнутое реранкером, — жёлтым
+_TOOL_FINAL = '\ue007'                                  # окончательный инструмент шага — зелёным
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
           _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
 HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
@@ -162,7 +163,7 @@ def _paint(message: str) -> str:
         return _plain(message)
     for mark, (sign, color) in _MARKS.items():
         message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
-    message = (message.replace(_TOOL_REJECTED, RECIPE_SHOW_YELLOW)
+    message = (message.replace(_TOOL_REJECTED, RECIPE_SHOW_YELLOW).replace(_TOOL_FINAL, RECIPE_SHOW_GREEN)
                .replace(_TOOL_OPEN, RECIPE_SHOW_ORANGE).replace(_TOOL_CLOSE, RECIPE_SHOW_BLUE))
     return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
 
@@ -171,12 +172,16 @@ def _plain(message: str) -> str:
     """Метки знаков — обычными символами, без цвета."""
     for mark, (sign, _color) in _MARKS.items():
         message = message.replace(mark, sign)
-    return message.replace(_TOOL_REJECTED, '').replace(_TOOL_OPEN, '').replace(_TOOL_CLOSE, '')
+    for mark in (_TOOL_REJECTED, _TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
+        message = message.replace(mark, '')
+    return message
 
 
-def _tool(name: str, rejected: bool = False) -> str:
-    """Имя инструмента в метках цвета: оранжевым, отвергнутое реранкером — жёлтым; `_plain` — как есть."""
-    return f'{_TOOL_REJECTED if rejected else _TOOL_OPEN}{name}{_TOOL_CLOSE}'
+def _tool(name: str, rejected: bool = False, final: bool = False) -> str:
+    """Имя инструмента в метках цвета: окончательное — зелёным, отвергнутое реранкером — жёлтым,
+    прочее (шаги сохранённого рецепта) — оранжевым; `_plain` — как есть."""
+    mark = _TOOL_REJECTED if rejected else _TOOL_FINAL if final else _TOOL_OPEN
+    return f'{mark}{name}{_TOOL_CLOSE}'
 
 
 def _parse(data) -> tuple:
@@ -271,7 +276,7 @@ def _message(data, steps, recipes) -> list:
         changed = bool(rerank) and (rerank.get('none') or not (
             rerank['same'] or rerank['head'].rsplit(':', 1)[-1] == step['tool']))
         line = (f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» {_ARROW} "
-                f"{_tool(step['tool'], rejected=changed)}")
+                f"{_tool(step['tool'], rejected=changed, final=not changed)}")
         if step['moved']:
             line += ' ↺'
         if rerank and rerank.get('none'):
@@ -280,7 +285,7 @@ def _message(data, steps, recipes) -> list:
             continue
         name = rerank['head'].rsplit(':', 1)[-1] if rerank else step['tool']
         if rerank and not (rerank['same'] or name == step['tool']):
-            line += f" {_CHECK_FIRST} {_ARROW} {_tool(name)}"   # реранкер сменил: первый выбор жёлтым
+            line += f" {_CHECK_FIRST} {_ARROW} {_tool(name, final=True)}"   # реранкер сменил: первый выбор жёлтым
         line += f" {_CHECK_FINAL}"
         if rerank:
             line += f" ({rerank['score']})"
