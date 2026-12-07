@@ -211,6 +211,39 @@ def rabbitmq_queue_purge(host: str = 'rabbitmq', vhost: str = '', queue: str = '
     return (err is None), err
 
 
+def rabbitmq_queue_delete(host: str = 'rabbitmq', vhost: str = '', queue: str = '',
+                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
+                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
+                          scheme: str = 'http', if_unused: bool = True) -> tuple:
+    """Удалить очередь целиком (с привязками и сообщениями): DELETE /api/queues/{vhost}/{queue}.
+
+    «Очередь-сирота без консьюмера копит сообщения и будит алерт каждую ночь» — purge
+    лечит до следующего наполнения, привязка к exchange остаётся; удаление снимает и её.
+    ⚠ Необратимо: сообщения пропадают — снимите копию (`rabbit_ peek`) до вызова.
+
+    Args:
+        host: хост менеджмент-API.
+        vhost: виртуальный хост.
+        queue: имя очереди.
+        user, password: креды.
+        port: порт management-API.
+        timeout: таймаут коннекта, сек.
+        scheme: 'http' (docker-брокер) | 'https' (облачные консоли, порт 443).
+        if_unused: True — брокер откажет, если у очереди есть консьюмер (защита от
+            удаления живой очереди); False — удалить в любом случае.
+
+    Returns:
+        (True, None) либо (False, 'текст ошибки').
+    """
+    if not queue:
+        return False, 'нужен queue (имя очереди)'
+    path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
+    if if_unused:
+        path += '?if-unused=true'
+    _, err = rabbitmq_mgmt_request('DELETE', host, path, user, password, port, timeout, scheme=scheme)
+    return (err is None), err
+
+
 def rabbitmq_queue_depth(host: str = 'rabbitmq', vhost: str = '', queue: str = '',
                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
