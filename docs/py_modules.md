@@ -67,40 +67,11 @@ assert a is b, 'модуль загружен дважды — разное со
 | Модуль | Что даёт |
 |--------|----------|
 | `mysql_` | `mysql_get_db_async` (контекст-менеджер соединения), пул (`mysql_pool_get`/`mysql_pool_close`), `AbstractRepository` — база для репозиториев проекта, дамп и восстановление (`backup_engine`), выгрузка таблиц в SQL (`sql_export`), прогон миграций (`mysql_migration_up`), стартовые данные на пустую базу (`mysql_seed_up` — применяет последний seed-файл; чем проверять пустоту, знает проект и передаёт `probe_table`); разовый запрос мимо приложения — `mysql_host_address` (рабочий адрес: изнутри сети контейнеров и снаружи он разный) и `mysql_query_run` с CLI, а «доехало ли» (обновился ли ряд после прохода) — `mysql_query_await` тем же читающим запросом, см. `project_runtime.md`; разведка схемы этой базы без догадок — `mysql_schema` (`tables`/`columns`/`find`), см. `db_sync.md`; те же вопросы, заданные **проду через ssh** (учётки читаются на той машине) — `mysql_remote` (`sql`/`tables`/`columns`/`find`), см. `mysql_remote.md`. **Три пути доставки SQL и три разных вопроса:** миграции двигают схему и помнят применённое, бэкап переносит состояние целиком, seed кладёт стартовые справочники один раз |
-| `qdrant_` | векторное хранилище: `qdrant_save`, `qdrant_search` (с необязательным реранкингом через `qdrant_rerank`), `qdrant_remove_by` |
+| `qdrant_` | векторное хранилище: `qdrant_save`, `qdrant_search`, `qdrant_remove_by` |
 | `redis_` | соединение с Redis и очередь задач RQ поверх него (`redis_queue.py`) |
 | `sqllite3` | локальная короткая память LLM: `sqllite3_llm_short_memory_*` |
 | `queue_` | очередь в памяти процесса |
 | `state` | `state_get` / `state_set` — общее состояние процесса |
-
-#### Qdrant: переменные окружения
-
-Подключение и реранкинг `qdrant_` читаются из окружения (`config_get`); если переменные
-не заданы, поведение прежнее — клиент смотрит в `qdrant:6333`, реранкинг выключен.
-
-У `qdrant_save` / `qdrant_search` / `qdrant_remove_by` есть `profile` — какой Qdrant.
-**У каждого Qdrant свой префикс настроек.** Пустой профиль — Qdrant проекта (сервис
-compose `qdrant:6333`, без ключа, настроек не читает). `profile='rerank'` — Qdrant фермы
-с реранкером, всё под `QDRANT_RERANK_`:
-
-| Ключ | Умолчание | Что задаёт |
-|------|-----------|------------|
-| `QDRANT_RERANK_HOST` | — (обязателен) | хост Qdrant фермы, например `192.0.2.2`; не задан — ошибка |
-| `QDRANT_RERANK_PORT` | `6333` | порт Qdrant фермы |
-| `QDRANT_RERANK_API_KEY` | — | ключ Qdrant (`api-key`); не задан — без авторизации |
-| `QDRANT_RERANK_HTTPS` | выключен | `1`/`true` — https; с ключом клиент сам включил бы https, поэтому задаётся явно |
-| `QDRANT_RERANK_URL` | — | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — поиск профиля без реранкинга |
-| `QDRANT_RERANK_TIMEOUT` | `3` | сколько секунд ждать ответ reranker-а |
-| `QDRANT_RERANK_POOL` | `20` | сколько кандидатов тянуть под реранкинг (не меньше `limit`) |
-
-⚠ Префикс `QDRANT_` за Qdrant проекта не закреплён настройками клиента намеренно: `QDRANT_PORT`
-в проектах уже занят — это порт **на стороне хоста** (в `.env.local` RhapsodyAi он 6335, его
-читает `tests/conftest.py`), а `config_get` берёт `.env.local` первым: клиент в контейнере ушёл
-бы на `qdrant:6335`. ⚠ Профиль проекта не реранжирует никогда — даже при заданном `QDRANT_RERANK_URL`.
-
-Формат reranker-а — llama.cpp: запрос `{query, documents: [...], top_n}`, ответ
-`{results: [{index, relevance_score}]}`. Любой сбой реранкинга (таймаут, плохой ответ,
-сеть) не ломает поиск: `qdrant_search` отдаёт кандидатов в исходном порядке гибрида.
 
 ### AI-фреймворк
 

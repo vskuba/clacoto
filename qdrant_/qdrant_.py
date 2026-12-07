@@ -12,9 +12,6 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models
 
-from config.config import config_get
-from qdrant_.qdrant_rerank import qdrant_rerank
-
 # Импортируем генераторы fastembed напрямую
 from fastembed import TextEmbedding, SparseTextEmbedding
 
@@ -24,43 +21,22 @@ SPARSE_MODEL = 'Qdrant/bm25'
 
 # Глобальные инстансы для синглтонов
 qdrant_client: AsyncQdrantClient | None = None
-# Клиенты других Qdrant (профиль → клиент); профиль проекта — `qdrant_client` выше
-qdrant_client_profile: dict[str, AsyncQdrantClient] = {}
-
-# Профили Qdrant: у каждого свой префикс настроек. Пустой профиль — Qdrant проекта
-# (сервис compose `qdrant:6333`, без ключа, настроек не читает: префикс `QDRANT_` занят
-# портом хоста `QDRANT_PORT`). `rerank` — Qdrant фермы с реранкером.
-QDRANT_PROFILE_PREFIX = {'rerank': 'QDRANT_RERANK'}
 dense_encoder: TextEmbedding | None = None
 sparse_encoder: SparseTextEmbedding | None = None
 
 
-def _qdrant_db_get_client(profile: str = '') -> AsyncQdrantClient:
+def _qdrant_db_get_client() -> AsyncQdrantClient:
     """
-    Создает и возвращает клиент Qdrant (Singleton на профиль).
-
-    Пустой `profile` — Qdrant проекта: `qdrant:6333`, как всегда. Иначе адрес и ключ —
-    из настроек с префиксом профиля (`QDRANT_PROFILE_PREFIX`), например для `rerank`:
-    `QDRANT_RERANK_HOST`, `QDRANT_RERANK_PORT`, `QDRANT_RERANK_API_KEY`, `QDRANT_RERANK_HTTPS`.
+    Создает и возвращает клиент Qdrant (Singleton).
     """
     global qdrant_client
-    if not profile:
-        if qdrant_client:
-            return qdrant_client
-        qdrant_client = AsyncQdrantClient(host="qdrant", port=6333)
-        if not qdrant_client:
-            raise Exception("Failed to create Qdrant client")
+    if qdrant_client:
         return qdrant_client
 
-    if profile in qdrant_client_profile:
-        return qdrant_client_profile[profile]
-    prefix = _qdrant_db_prefix(profile)
-    host = str(config_get(f'{prefix}_HOST', '') or '').strip()
-    if not host:
-        raise RuntimeError(f"Qdrant профиля '{profile}': не задан {prefix}_HOST")
-    client = AsyncQdrantClient(host=host, port=_qdrant_db_port(prefix), **_qdrant_db_auth(prefix))
-    qdrant_client_profile[profile] = client
-    return client
+    qdrant_client = AsyncQdrantClient(host="qdrant", port=6333)
+    if not qdrant_client:
+        raise Exception("Failed to create Qdrant client")
+    return qdrant_client
 
 
 def _init_encoders():
@@ -74,7 +50,7 @@ def _init_encoders():
         sparse_encoder = SparseTextEmbedding(model_name=SPARSE_MODEL)
 
 
-async def qdrant_save(collection_name: str, metadata: dict, data: list[dict], profile: str = '') -> int:
+async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) -> int:
     """
     Динамическое сохранение данных в Qdrant на основе схемы метаданных со строгой валидацией.
     Использует детерминированные ID на основе MySQL для предотвращения дублирования.
@@ -86,7 +62,7 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict], pr
         f"data='{data}'"
     )
 
-    client: AsyncQdrantClient = _qdrant_db_get_client(profile)
+    client: AsyncQdrantClient = _qdrant_db_get_client()
 
     # Настройка моделей эмбеддингов для высокоуровневого API
     client.set_model(EMBEDDING_MODEL)
@@ -166,8 +142,7 @@ async def qdrant_search(
         collection_name: str,
         metadata: dict,
         metadata_filter: dict[str, Any],
-        limit: int = 5,
-        profile: str = ''
+        limit: int = 5
 ) -> list[models.ScoredPoint]:
     """Гибридный поиск по коллекции — близость по смыслу вместе с совпадением слов.
 
@@ -182,10 +157,6 @@ async def qdrant_search(
         metadata_filter: значения условий; `None` и поля, которых нет в `metadata`,
             пропускаются.
         limit: сколько точек вернуть.
-        profile: какой Qdrant: пусто — проекта (как всегда), `rerank` — фермы
-            (настройки `QDRANT_RERANK_*`, см. `_qdrant_db_get_client`). У профиля `rerank`
-            найденное ещё и пересортировывает reranker из `QDRANT_RERANK_URL` (см.
-            `qdrant_rerank`); URL не задан — без реранкинга, при сбое — порядок гибрида.
 
     Returns:
         list[models.ScoredPoint]: найденное с оценкой; пусто — коллекции нет.
@@ -196,21 +167,16 @@ async def qdrant_search(
 
     ⚠ Тянет `fastembed` и веса моделей, а `HF_HUB_OFFLINE=1` выставляется на импорте
     модуля: если весов нет в кэше, вызов упадёт и скачивать их не пойдёт.
-
-    ⚠ При реранкинге (профиль `rerank`) кандидатов тянется больше — не меньше `limit` и не
-    меньше `QDRANT_RERANK_POOL` (по умолчанию 20), — из них реранкером отбираются
-    лучшие `limit`.
     """
     logger_info(
         f"🔍 Qdrant search: "
         f"collection_name='{collection_name}', "
         f"query_text='{query_text}', "
         f"metadata_filter='{metadata_filter}', "
-        f"limit='{limit}', "
-        f"profile='{profile}'"
+        f"limit='{limit}'"
     )
 
-    client: AsyncQdrantClient = _qdrant_db_get_client(profile)
+    client: AsyncQdrantClient = _qdrant_db_get_client()
 
     if not await client.collection_exists(collection_name):
         return []
@@ -294,11 +260,7 @@ async def qdrant_search(
         f"🔍 Qdrant search, query filter: {query_filter}"
     )
 
-    # 4. Выполняем векторный запрос с точными системными именами векторов.
-    # При включённом реранкинге тянем пул кандидатов шире — см. `_qdrant_search_pool_size`.
-    rerank_enabled = _qdrant_search_rerank_enabled(profile)
-    pool_size = _qdrant_search_pool_size(limit, rerank_enabled)
-
+    # 4. Выполняем векторный запрос с точными системными именами векторов
     response = await client.query_points(
         collection_name=collection_name,
         prefetch=[
@@ -306,7 +268,7 @@ async def qdrant_search(
             models.Prefetch(
                 query=dense_vector,
                 using=dense_vector_name,  # Теперь здесь будет точное имя, например "fast-dense-..."
-                limit=pool_size * 2,
+                limit=limit * 2,
                 filter=query_filter,
                 # Отсекаем всё, что имеет сходство ниже 45-50% (для косинусного расстояния)
                 # score_threshold=0.45
@@ -315,32 +277,25 @@ async def qdrant_search(
             models.Prefetch(
                 query=qdrant_sparse_vector,
                 using=sparse_vector_name,  # Точное имя разреженного вектора
-                limit=pool_size * 2,
+                limit=limit * 2,
                 filter=query_filter,
                 # Отсекаем мусорный BM25 (если ключевое слово вообще не найдено в тексте)
                 # score_threshold=0.1
             )
         ],
         query=models.FusionQuery(fusion=models.Fusion.RRF),  # type: ignore
-        limit=pool_size
+        limit=limit
     )
 
-    points = response.points
-
-    # 5. Необязательный реранкинг: при сбое или выключенном URL — исходный порядок.
-    if rerank_enabled:
-        points = await _qdrant_search_rerank(query_text, points, limit)
-
-    return points
+    return response.points
 
 
-async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter: dict[str, Any],
-                           profile: str = '') -> Any:
+async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter: dict[str, Any]) -> Any:
     """
     Динамическое удаление точек из Qdrant по заданным фильтрам метаданных.
     Все переданные фильтры объединяются через логическое 'И' (must).
     """
-    client: AsyncQdrantClient = _qdrant_db_get_client(profile)
+    client: AsyncQdrantClient = _qdrant_db_get_client()
 
     if not await client.collection_exists(collection_name):
         return None
@@ -393,65 +348,3 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
     )
 
     return response
-
-
-def _qdrant_db_prefix(profile: str) -> str:
-    """Префикс настроек профиля; неизвестный профиль — ошибка, а не тихий Qdrant проекта."""
-    if profile not in QDRANT_PROFILE_PREFIX:
-        raise ValueError(f"Неизвестный профиль Qdrant: '{profile}' (есть: {sorted(QDRANT_PROFILE_PREFIX)})")
-    return QDRANT_PROFILE_PREFIX[profile]
-
-
-def _qdrant_db_port(prefix: str) -> int:
-    """Порт из `<prefix>_PORT`; по умолчанию 6333, мусорное значение откатывается."""
-    try:
-        return int(config_get(f'{prefix}_PORT', '6333'))
-    except (TypeError, ValueError):
-        return 6333
-
-
-def _qdrant_search_rerank_enabled(profile: str) -> bool:
-    """Реранкинг — только у профиля `rerank` и только при заданном `QDRANT_RERANK_URL`."""
-    return profile == 'rerank' and bool(str(config_get('QDRANT_RERANK_URL', '') or '').strip())
-
-
-def _qdrant_search_pool_size(limit: int, rerank_enabled: bool) -> int:
-    """Сколько кандидатов тянуть из гибридного запроса.
-
-    С реранкингом — не меньше `limit` и не меньше `QDRANT_RERANK_POOL` (по умолчанию
-    20); без реранкинга — как прежде, ровно `limit`, лишний запрос не уходит.
-    """
-    if not rerank_enabled:
-        return limit
-    try:
-        pool = int(config_get('QDRANT_RERANK_POOL', '20'))
-    except (TypeError, ValueError):
-        pool = 20
-    return max(limit, pool)
-
-
-async def _qdrant_search_rerank(query_text: str, points: list[models.ScoredPoint],
-                                limit: int) -> list[models.ScoredPoint]:
-    """Пересортировать кандидатов reranker-ом; при сбое вернуть исходный порядок.
-
-    Текст кандидата — поле `document` в payload точки: его высокий API клиента кладёт
-    туда же, куда метаданные, при том же `qdrant_save`.
-    """
-    texts = [str((point.payload or {}).get('document', '')) for point in points]
-    indices = await qdrant_rerank(query_text, texts, limit)
-    if indices is None:
-        return points[:limit]
-    return [points[index] for index in indices]
-
-
-def _qdrant_db_auth(prefix: str) -> dict:
-    """Ключ из `<prefix>_API_KEY`; не задан — пусто.
-
-    ⚠ `qdrant_client` с ключом сам включает https, а сервер на ферме слушает голый
-    http: поэтому `https` задаётся явно — `<prefix>_HTTPS` (`1`/`true`), иначе выключен.
-    """
-    api_key = str(config_get(f'{prefix}_API_KEY', '') or '').strip()
-    if not api_key:
-        return {}
-    https = str(config_get(f'{prefix}_HTTPS', '') or '').strip().lower() in ('1', 'true', 'yes')
-    return {'api_key': api_key, 'https': https}
