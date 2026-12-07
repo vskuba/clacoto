@@ -150,7 +150,7 @@ def _quiet(monkeypatch):
 def client(monkeypatch):
     """Модуль думает, что клиент уже создан синглтоном; на деле — подделка."""
     fake = FakeClient()
-    monkeypatch.setattr(mod, '_qdrant_db_get_client', lambda: fake)
+    monkeypatch.setattr(mod, '_qdrant_db_get_client', lambda profile='': fake)
     return fake
 
 
@@ -171,17 +171,16 @@ def test_import_forces_huggingface_offline():
 
 
 def test_client_is_singleton_built_once(monkeypatch):
-    """`_qdrant_db_get_client` создаёт клиента ровно один раз и переиспользует его;
-    без `QDRANT_CLIENT_HOST`/`QDRANT_CLIENT_PORT` в окружении — прежние дефолты."""
+    """Профиль проекта: клиент один на процесс, `qdrant:6333`, настроек не читает —
+    даже заданные `QDRANT_RERANK_*` его не трогают."""
     built = []
 
     class CountingClient:
         def __init__(self, *args, **kwargs):
             built.append((args, kwargs))
 
-    monkeypatch.delenv('QDRANT_CLIENT_HOST', raising=False)
-    monkeypatch.delenv('QDRANT_CLIENT_PORT', raising=False)
-    monkeypatch.delenv('QDRANT_CLIENT_API_KEY', raising=False)
+    monkeypatch.setenv('QDRANT_RERANK_HOST', '192.0.2.2')
+    monkeypatch.setenv('QDRANT_RERANK_API_KEY', 'secret')
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
     monkeypatch.setattr(mod, 'qdrant_client', None)
     try:
@@ -194,67 +193,59 @@ def test_client_is_singleton_built_once(monkeypatch):
         mod.qdrant_client = None
 
 
-def test_client_host_port_from_env(monkeypatch):
-    """`QDRANT_CLIENT_HOST`/`QDRANT_CLIENT_PORT` доходят до конструктора клиента."""
+def _rerank_profile_client(monkeypatch):
+    """Подменить конструктор и сбросить кэш профилей; вернуть список kwargs вызовов."""
     built = []
 
     class CountingClient:
         def __init__(self, *args, **kwargs):
             built.append(kwargs)
 
-    monkeypatch.setenv('QDRANT_CLIENT_HOST', 'qdrant.local')
-    monkeypatch.setenv('QDRANT_CLIENT_PORT', '7333')
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
-    monkeypatch.setattr(mod, 'qdrant_client', None)
-    try:
-        mod._qdrant_db_get_client()
-        assert built == [{'host': 'qdrant.local', 'port': 7333}]
-    finally:
-        mod.qdrant_client = None
+    monkeypatch.setattr(mod, 'qdrant_client_profile', {})
+    for key in ('HOST', 'PORT', 'API_KEY', 'HTTPS'):
+        monkeypatch.delenv(f'QDRANT_RERANK_{key}', raising=False)
+    return built
 
 
+def test_client_rerank_profile_from_env(monkeypatch):
+    """Профиль `rerank`: адрес, порт и ключ — из `QDRANT_RERANK_*`, https выключен явно
+    (иначе клиент с ключом сам ушёл бы на https к серверу с голым http)."""
+    built = _rerank_profile_client(monkeypatch)
+    monkeypatch.setenv('QDRANT_RERANK_HOST', '192.0.2.2')
+    monkeypatch.setenv('QDRANT_RERANK_PORT', '7333')
+    monkeypatch.setenv('QDRANT_RERANK_API_KEY', 'secret')
+    first = mod._qdrant_db_get_client('rerank')
+    assert mod._qdrant_db_get_client('rerank') is first
+    assert built == [{'host': '192.0.2.2', 'port': 7333, 'api_key': 'secret', 'https': False}]
 
-def test_client_api_key_from_env(monkeypatch):
-    """`QDRANT_CLIENT_API_KEY` доходит до клиента, https выключен явно (иначе клиент
-    с ключом сам ушёл бы на https к серверу с голым http)."""
-    built = []
+    mod.qdrant_client_profile.clear()
+    monkeypatch.setenv('QDRANT_RERANK_HTTPS', 'true')
+    mod._qdrant_db_get_client('rerank')
+    assert built[-1]['https'] is True
 
-    class CountingClient:
-        def __init__(self, *args, **kwargs):
-            built.append(kwargs)
 
-    monkeypatch.delenv('QDRANT_CLIENT_HOST', raising=False)
-    monkeypatch.delenv('QDRANT_CLIENT_PORT', raising=False)
-    monkeypatch.setenv('QDRANT_CLIENT_API_KEY', 'secret')
-    monkeypatch.delenv('QDRANT_CLIENT_HTTPS', raising=False)
-    monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
-    monkeypatch.setattr(mod, 'qdrant_client', None)
-    try:
-        mod._qdrant_db_get_client()
-        assert built == [{'host': 'qdrant', 'port': 6333, 'api_key': 'secret', 'https': False}]
-        mod.qdrant_client = None
-        monkeypatch.setenv('QDRANT_CLIENT_HTTPS', 'true')
-        mod._qdrant_db_get_client()
-        assert built[-1]['https'] is True
-    finally:
-        mod.qdrant_client = None
+def test_client_rerank_profile_no_key_garbage_port(monkeypatch):
+    """Без ключа — без авторизации; мусорный порт откатывается к 6333."""
+    built = _rerank_profile_client(monkeypatch)
+    monkeypatch.setenv('QDRANT_RERANK_HOST', 'farm')
+    monkeypatch.setenv('QDRANT_RERANK_PORT', 'шесть-тысяч')
+    mod._qdrant_db_get_client('rerank')
+    assert built == [{'host': 'farm', 'port': 6333}]
 
-def test_client_port_garbage_falls_back_to_default(monkeypatch):
-    """Мусорное `QDRANT_CLIENT_PORT` не роняет создание клиента — откат к 6333."""
-    built = []
 
-    class CountingClient:
-        def __init__(self, *args, **kwargs):
-            built.append(kwargs)
+def test_client_rerank_profile_requires_host(monkeypatch):
+    """Профиль без `QDRANT_RERANK_HOST` — явная ошибка, а не тихий уход в Qdrant проекта."""
+    _rerank_profile_client(monkeypatch)
+    with pytest.raises(RuntimeError, match='QDRANT_RERANK_HOST'):
+        mod._qdrant_db_get_client('rerank')
 
-    monkeypatch.setenv('QDRANT_CLIENT_PORT', 'шесть-тысяч')
-    monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
-    monkeypatch.setattr(mod, 'qdrant_client', None)
-    try:
-        mod._qdrant_db_get_client()
-        assert built == [{'host': 'qdrant', 'port': 6333}]
-    finally:
-        mod.qdrant_client = None
+
+def test_client_unknown_profile_rejected(monkeypatch):
+    """Опечатка в имени профиля — ошибка."""
+    _rerank_profile_client(monkeypatch)
+    with pytest.raises(ValueError, match='профиль'):
+        mod._qdrant_db_get_client('rerunk')
 
 
 # ————— qdrant_save: payloads и детерминированные id —————
@@ -418,7 +409,8 @@ def test_search_rerank_reorders_and_pools(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
+    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
+                                           profile='rerank'))
 
     kwargs = client.kwargs['query_points']
     assert kwargs['limit'] == 30  # пул из QDRANT_RERANK_POOL, он больше limit
@@ -439,7 +431,8 @@ def test_search_rerank_default_pool(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
+    asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
+                                           profile='rerank'))
 
     assert client.kwargs['query_points']['limit'] == 20
 
@@ -455,7 +448,8 @@ def test_search_rerank_failure_falls_back_to_hybrid_order(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
+    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
+                                           profile='rerank'))
 
     assert result == client.points
 
@@ -471,7 +465,8 @@ def test_search_rerank_failure_trims_pool_to_limit(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
+    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
+                                           profile='rerank'))
 
     assert result == client.points[:5]
 
@@ -488,7 +483,8 @@ def test_search_rerank_unset_url_no_extra_fetch(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
+    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
+                                           profile='rerank'))
 
     assert result == client.points
     assert client.kwargs['query_points']['limit'] == 5
@@ -496,8 +492,9 @@ def test_search_rerank_unset_url_no_extra_fetch(monkeypatch, client):
     assert calls == []
 
 
-def test_search_rerank_false_skips(monkeypatch, client):
-    """`rerank=False` — даже с заданным URL: ни реранкинга, ни расширенного пула."""
+def test_search_project_profile_never_reranks(monkeypatch, client):
+    """Qdrant проекта (пустой профиль) не реранжирует даже с заданным URL: ни
+    реранкинга, ни расширенного пула — поведение прежнее."""
     monkeypatch.setenv('QDRANT_RERANK_URL', 'http://mock/v1/rerank')
     client.points = [_point(0, 'а'), _point(1, 'б')]
     calls = []
@@ -508,8 +505,7 @@ def test_search_rerank_false_skips(monkeypatch, client):
 
     monkeypatch.setattr(mod, 'qdrant_rerank', fake_rerank)
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5,
-                                           rerank=False))
+    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, {}, limit=5))
 
     assert result == client.points
     assert client.kwargs['query_points']['limit'] == 5

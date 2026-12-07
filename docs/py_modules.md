@@ -78,17 +78,25 @@ assert a is b, 'модуль загружен дважды — разное со
 Подключение и реранкинг `qdrant_` читаются из окружения (`config_get`); если переменные
 не заданы, поведение прежнее — клиент смотрит в `qdrant:6333`, реранкинг выключен.
 
+У `qdrant_save` / `qdrant_search` / `qdrant_remove_by` есть `profile` — какой Qdrant.
+**У каждого Qdrant свой префикс настроек.** Пустой профиль — Qdrant проекта (сервис
+compose `qdrant:6333`, без ключа, настроек не читает). `profile='rerank'` — Qdrant фермы
+с реранкером, всё под `QDRANT_RERANK_`:
+
 | Ключ | Умолчание | Что задаёт |
 |------|-----------|------------|
-| `QDRANT_CLIENT_HOST` | `qdrant` | хост сервера Qdrant (имя сервиса compose) |
-| `QDRANT_CLIENT_PORT` | `6333` | порт сервера Qdrant |
-| `QDRANT_CLIENT_API_KEY` | — (не задан) | ключ Qdrant (`api-key`); не задан — без авторизации, как прежде |
-| `QDRANT_CLIENT_HTTPS` | выключен | `1`/`true` — https; с ключом клиент сам включил бы https, поэтому задаётся явно |
-| `QDRANT_RERANK_URL` | — (не задан) | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — `qdrant_search` не реранжирует |
+| `QDRANT_RERANK_HOST` | — (обязателен) | хост Qdrant фермы, например `192.0.2.2`; не задан — ошибка |
+| `QDRANT_RERANK_PORT` | `6333` | порт Qdrant фермы |
+| `QDRANT_RERANK_API_KEY` | — | ключ Qdrant (`api-key`); не задан — без авторизации |
+| `QDRANT_RERANK_HTTPS` | выключен | `1`/`true` — https; с ключом клиент сам включил бы https, поэтому задаётся явно |
+| `QDRANT_RERANK_URL` | — | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — поиск профиля без реранкинга |
 | `QDRANT_RERANK_TIMEOUT` | `3` | сколько секунд ждать ответ reranker-а |
 | `QDRANT_RERANK_POOL` | `20` | сколько кандидатов тянуть под реранкинг (не меньше `limit`) |
 
-⚠ Не `QDRANT_HOST`/`QDRANT_PORT`: `QDRANT_PORT` в проектах уже занят — это порт **на стороне хоста** (в `.env.local` RhapsodyAi он 6335, его читает `tests/conftest.py`), а `config_get` берёт `.env.local` первым: клиент в контейнере ушёл бы на `qdrant:6335`.
+⚠ Префикс `QDRANT_` за Qdrant проекта не закреплён настройками клиента намеренно: `QDRANT_PORT`
+в проектах уже занят — это порт **на стороне хоста** (в `.env.local` RhapsodyAi он 6335, его
+читает `tests/conftest.py`), а `config_get` берёт `.env.local` первым: клиент в контейнере ушёл
+бы на `qdrant:6335`. ⚠ Профиль проекта не реранжирует никогда — даже при заданном `QDRANT_RERANK_URL`.
 
 Формат reranker-а — llama.cpp: запрос `{query, documents: [...], top_n}`, ответ
 `{results: [{index, relevance_score}]}`. Любой сбой реранкинга (таймаут, плохой ответ,
