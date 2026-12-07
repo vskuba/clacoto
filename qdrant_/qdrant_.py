@@ -12,6 +12,9 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models
 
+from config.config import config_get
+from qdrant_.qdrant_rerank import qdrant_rerank
+
 # Импортируем генераторы fastembed напрямую
 from fastembed import TextEmbedding, SparseTextEmbedding
 
@@ -28,12 +31,15 @@ sparse_encoder: SparseTextEmbedding | None = None
 def _qdrant_db_get_client() -> AsyncQdrantClient:
     """
     Создает и возвращает клиент Qdrant (Singleton).
+
+    Хост и порт берутся из окружения (`QDRANT_HOST` и `QDRANT_PORT`, см. `_qdrant_db_host`
+    и `_qdrant_db_port` внизу); если переменные не заданы — поведение прежнее.
     """
     global qdrant_client
     if qdrant_client:
         return qdrant_client
 
-    qdrant_client = AsyncQdrantClient(host="qdrant", port=6333)
+    qdrant_client = AsyncQdrantClient(host=_qdrant_db_host(), port=_qdrant_db_port())
     if not qdrant_client:
         raise Exception("Failed to create Qdrant client")
     return qdrant_client
@@ -142,7 +148,8 @@ async def qdrant_search(
         collection_name: str,
         metadata: dict,
         metadata_filter: dict[str, Any],
-        limit: int = 5
+        limit: int = 5,
+        rerank: bool = True
 ) -> list[models.ScoredPoint]:
     """Гибридный поиск по коллекции — близость по смыслу вместе с совпадением слов.
 
@@ -157,6 +164,9 @@ async def qdrant_search(
         metadata_filter: значения условий; `None` и поля, которых нет в `metadata`,
             пропускаются.
         limit: сколько точек вернуть.
+        rerank: пересортировать найденное reranker-ом из `QDRANT_RERANK_URL` (см.
+            `qdrant_rerank`). Когда URL не задан — поведение прежнее, лишний запрос
+            не уходит; при сбое reranker-а возвращается исходный порядок гибрида.
 
     Returns:
         list[models.ScoredPoint]: найденное с оценкой; пусто — коллекции нет.
@@ -167,13 +177,18 @@ async def qdrant_search(
 
     ⚠ Тянет `fastembed` и веса моделей, а `HF_HUB_OFFLINE=1` выставляется на импорте
     модуля: если весов нет в кэше, вызов упадёт и скачивать их не пойдёт.
+
+    ⚠ При включённом реранкинге кандидатов тянется больше — не меньше `limit` и не
+    меньше `QDRANT_RERANK_POOL` (по умолчанию 20), — из них реранкером отбираются
+    лучшие `limit`.
     """
     logger_info(
         f"🔍 Qdrant search: "
         f"collection_name='{collection_name}', "
         f"query_text='{query_text}', "
         f"metadata_filter='{metadata_filter}', "
-        f"limit='{limit}'"
+        f"limit='{limit}', "
+        f"rerank='{rerank}'"
     )
 
     client: AsyncQdrantClient = _qdrant_db_get_client()
@@ -260,7 +275,11 @@ async def qdrant_search(
         f"🔍 Qdrant search, query filter: {query_filter}"
     )
 
-    # 4. Выполняем векторный запрос с точными системными именами векторов
+    # 4. Выполняем векторный запрос с точными системными именами векторов.
+    # При включённом реранкинге тянем пул кандидатов шире — см. `_qdrant_search_pool_size`.
+    rerank_enabled = _qdrant_search_rerank_enabled(rerank)
+    pool_size = _qdrant_search_pool_size(limit, rerank_enabled)
+
     response = await client.query_points(
         collection_name=collection_name,
         prefetch=[
@@ -268,7 +287,7 @@ async def qdrant_search(
             models.Prefetch(
                 query=dense_vector,
                 using=dense_vector_name,  # Теперь здесь будет точное имя, например "fast-dense-..."
-                limit=limit * 2,
+                limit=pool_size * 2,
                 filter=query_filter,
                 # Отсекаем всё, что имеет сходство ниже 45-50% (для косинусного расстояния)
                 # score_threshold=0.45
@@ -277,17 +296,23 @@ async def qdrant_search(
             models.Prefetch(
                 query=qdrant_sparse_vector,
                 using=sparse_vector_name,  # Точное имя разреженного вектора
-                limit=limit * 2,
+                limit=pool_size * 2,
                 filter=query_filter,
                 # Отсекаем мусорный BM25 (если ключевое слово вообще не найдено в тексте)
                 # score_threshold=0.1
             )
         ],
         query=models.FusionQuery(fusion=models.Fusion.RRF),  # type: ignore
-        limit=limit
+        limit=pool_size
     )
 
-    return response.points
+    points = response.points
+
+    # 5. Необязательный реранкинг: при сбое или выключенном URL — исходный порядок.
+    if rerank_enabled:
+        points = await _qdrant_search_rerank(query_text, points, limit)
+
+    return points
 
 
 async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter: dict[str, Any]) -> Any:
@@ -348,3 +373,50 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
     )
 
     return response
+
+
+def _qdrant_db_host() -> str:
+    """Хост Qdrant из `QDRANT_HOST`; по умолчанию `qdrant` — имя сервиса compose."""
+    return str(config_get('QDRANT_HOST', 'qdrant')).strip() or 'qdrant'
+
+
+def _qdrant_db_port() -> int:
+    """Порт Qdrant из `QDRANT_PORT`; по умолчанию 6333, мусорное значение откатывается."""
+    try:
+        return int(config_get('QDRANT_PORT', '6333'))
+    except (TypeError, ValueError):
+        return 6333
+
+
+def _qdrant_search_rerank_enabled(rerank: bool) -> bool:
+    """Реранкинг включён: вызывающий его просил и `QDRANT_RERANK_URL` задан."""
+    return rerank and bool(config_get('QDRANT_RERANK_URL', '').strip())
+
+
+def _qdrant_search_pool_size(limit: int, rerank_enabled: bool) -> int:
+    """Сколько кандидатов тянуть из гибридного запроса.
+
+    С реранкингом — не меньше `limit` и не меньше `QDRANT_RERANK_POOL` (по умолчанию
+    20); без реранкинга — как прежде, ровно `limit`, лишний запрос не уходит.
+    """
+    if not rerank_enabled:
+        return limit
+    try:
+        pool = int(config_get('QDRANT_RERANK_POOL', '20'))
+    except (TypeError, ValueError):
+        pool = 20
+    return max(limit, pool)
+
+
+async def _qdrant_search_rerank(query_text: str, points: list[models.ScoredPoint],
+                                limit: int) -> list[models.ScoredPoint]:
+    """Пересортировать кандидатов reranker-ом; при сбое вернуть исходный порядок.
+
+    Текст кандидата — поле `document` в payload точки: его высокий API клиента кладёт
+    туда же, куда метаданные, при том же `qdrant_save`.
+    """
+    texts = [str((point.payload or {}).get('document', '')) for point in points]
+    indices = await qdrant_rerank(query_text, texts, limit)
+    if indices is None:
+        return points[:limit]
+    return [points[index] for index in indices]

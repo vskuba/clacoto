@@ -67,11 +67,28 @@ assert a is b, 'модуль загружен дважды — разное со
 | Модуль | Что даёт |
 |--------|----------|
 | `mysql_` | `mysql_get_db_async` (контекст-менеджер соединения), пул (`mysql_pool_get`/`mysql_pool_close`), `AbstractRepository` — база для репозиториев проекта, дамп и восстановление (`backup_engine`), выгрузка таблиц в SQL (`sql_export`), прогон миграций (`mysql_migration_up`), стартовые данные на пустую базу (`mysql_seed_up` — применяет последний seed-файл; чем проверять пустоту, знает проект и передаёт `probe_table`); разовый запрос мимо приложения — `mysql_host_address` (рабочий адрес: изнутри сети контейнеров и снаружи он разный) и `mysql_query_run` с CLI, а «доехало ли» (обновился ли ряд после прохода) — `mysql_query_await` тем же читающим запросом, см. `project_runtime.md`; разведка схемы этой базы без догадок — `mysql_schema` (`tables`/`columns`/`find`), см. `db_sync.md`; те же вопросы, заданные **проду через ssh** (учётки читаются на той машине) — `mysql_remote` (`sql`/`tables`/`columns`/`find`), см. `mysql_remote.md`. **Три пути доставки SQL и три разных вопроса:** миграции двигают схему и помнят применённое, бэкап переносит состояние целиком, seed кладёт стартовые справочники один раз |
-| `qdrant_` | векторное хранилище: `qdrant_save`, `qdrant_search`, `qdrant_remove_by` |
+| `qdrant_` | векторное хранилище: `qdrant_save`, `qdrant_search` (с необязательным реранкингом через `qdrant_rerank`), `qdrant_remove_by` |
 | `redis_` | соединение с Redis и очередь задач RQ поверх него (`redis_queue.py`) |
 | `sqllite3` | локальная короткая память LLM: `sqllite3_llm_short_memory_*` |
 | `queue_` | очередь в памяти процесса |
 | `state` | `state_get` / `state_set` — общее состояние процесса |
+
+#### Qdrant: переменные окружения
+
+Подключение и реранкинг `qdrant_` читаются из окружения (`config_get`); если переменные
+не заданы, поведение прежнее — клиент смотрит в `qdrant:6333`, реранкинг выключен.
+
+| Ключ | Умолчание | Что задаёт |
+|------|-----------|------------|
+| `QDRANT_HOST` | `qdrant` | хост сервера Qdrant (имя сервиса compose) |
+| `QDRANT_PORT` | `6333` | порт сервера Qdrant |
+| `QDRANT_RERANK_URL` | — (не задан) | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — `qdrant_search` не реранжирует |
+| `QDRANT_RERANK_TIMEOUT` | `3` | сколько секунд ждать ответ reranker-а |
+| `QDRANT_RERANK_POOL` | `20` | сколько кандидатов тянуть под реранкинг (не меньше `limit`) |
+
+Формат reranker-а — llama.cpp: запрос `{query, documents: [...], top_n}`, ответ
+`{results: [{index, relevance_score}]}`. Любой сбой реранкинга (таймаут, плохой ответ,
+сеть) не ломает поиск: `qdrant_search` отдаёт кандидатов в исходном порядке гибрида.
 
 ### AI-фреймворк
 
