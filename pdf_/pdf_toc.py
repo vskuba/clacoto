@@ -65,6 +65,38 @@ def pdf_toc_entries(html: str) -> list:
     return out
 
 
+def pdf_toc_find_pages(pdf_path: str, titles: list, skip_pages: tuple = ()) -> dict:
+    """По какой напечатанной странице стоит каждый заголовок: поиск по текстовому слою PDF.
+
+    Тем же поиском пользуется `docx_.docx_toc` — там заголовки ищутся в напечатанном
+    `.docx`, а не в HTML-оглавлении, а механика (сжать текст, отбросить страницу самого
+    оглавления, взять первую встречу) одна.
+
+    Args:
+        pdf_path: PDF, читаемый `pdf_text`-ом.
+        titles: тексты заголовков; поиск по подстроке сжатого текста страницы.
+        skip_pages: страницы, где искать нельзя (дубликаты оглавления), номера с 1.
+
+    Returns:
+        {заголовок: номер страницы с 1 или None}, порядок входа сохранён.
+
+    ⚠ Страница со больше половиной заголовков — это само оглавление, она из поиска
+    исключается; `.docx`, напечатанный LibreOffice-ом, печатает в колонтитуле номер и
+    заголовок страницы, так что короткий заголовок может найтись раньше времени.
+    """
+    from pdf_.pdf_ import pdf_info, pdf_text
+
+    texts = [_condense(pdf_text(pdf_path, i)) for i in range(pdf_info(pdf_path)['pages'])]
+    finds = [_condense(t) for t in titles]
+    # страница, где собралась больше половины строк, — само оглавление
+    hits = [sum(1 for f in finds if f and f in txt) for txt in texts]
+    toc = {i for i, h in enumerate(hits) if h > len(finds) / 2 and h >= 2}
+    skip = set(skip_pages)
+    return {title: next((i + 1 for i, txt in enumerate(texts)
+                         if i + 1 not in skip and i not in toc and f and f in txt), None)
+            for title, f in zip(titles, finds)}
+
+
 def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
                   print_fn=None, chrome: str | None = None,
                   skip_pages: tuple = ()) -> dict:
@@ -94,7 +126,7 @@ def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
     Raises:
         RuntimeError: печать не удалась (из `print_fn`).
     """
-    from pdf_.pdf_ import pdf_info, pdf_print_html, pdf_text
+    from pdf_.pdf_ import pdf_print_html
 
     if rounds < 1:  # иначе цикл пустой, сверки нет — молча напечатанный «?» документ
         raise ValueError(f'rounds={rounds}: нужен хотя бы один раунд печать→сверка')
@@ -105,25 +137,15 @@ def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
     r = 0  # раунды вышли нулём — не бывает, но r в отчёте обязан быть числом
     for r in range(1, rounds + 1):
         do_print(html_path, out_pdf)
-        n = pdf_info(out_pdf)['pages']
-        texts = [_condense(pdf_text(out_pdf, i)) for i in range(n)]
         with open(html_path, encoding='utf-8') as fh:
             html = fh.read()
         entries = pdf_toc_entries(html)
         if not entries:
             raise RuntimeError(f'в {html_path} нет строк оглавления '
                                f'(<span class="pg" data-for=…>)')
-        # страница, где собралась больше половины строк, — само оглавление
-        hits = [sum(1 for e in entries if e['find'] and e['find'] in txt)
-                for txt in texts]
-        toc = {i for i, h in enumerate(hits) if h > len(entries) / 2 and h >= 2}
+        found = pdf_toc_find_pages(out_pdf, [e['find'] for e in entries], skip_pages=skip)
+        pages_found = {e['id']: found[e['find']] for e in entries}
         current = {m.group(2): m.group(3) for m in _SPAN.finditer(html)}
-        pages_found = {}
-        for e in entries:
-            hit = next((i + 1 for i, txt in enumerate(texts)
-                        if i + 1 not in skip and i not in toc
-                        and e['find'] and e['find'] in txt), None)
-            pages_found[e['id']] = hit
         written = {k: (int(current[k]) if current.get(k, '').isdigit() else None)
                    for k in pages_found}
         if written == pages_found:  # PDF напечатан с HTML, где эти номера уже стоят
