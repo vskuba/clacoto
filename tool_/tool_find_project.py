@@ -75,6 +75,10 @@ TOOL_FIND_PROJECT_PREPEND = 3
 # (или одно в имени) — намерение, а не шум. То же число, что держал `cai_find`.
 TOOL_FIND_PROJECT_STRONG = 2.0
 
+# Глубина дозапроса шага ради обёртки (`_wrapped`): в коротком списке обёртка со
+# средним докстрингом не показывается, а связь «проект зовёт через неё» — не слово.
+TOOL_FIND_PROJECT_WRAP_PROBE = 15
+
 # Поле имени в блоке своих находок — та же таблица, что печатает `bin/cai list`.
 TOOL_FIND_PROJECT_WIDTH = 20
 
@@ -188,6 +192,10 @@ class ToolFindProject(ABC):
         ⚠ Общий слой, который не позвался ни на одном шаге, говорит причину один раз в
         `stderr`: цепочка, где все шаги закрыты только своим индексом, без этой строки
         выглядела бы удачным ответом.
+
+        ⚠ Голос формулировок шага расставляет кандидатов по весу, а не половинами:
+        местный модуль, подобранный одним общим словом, не должен первым голосом
+        обгонять слойную функцию, у которой все слова запроса в докстринге.
         """
         failed: list[Exception] = []
 
@@ -195,7 +203,8 @@ class ToolFindProject(ABC):
             mine, shared, error = self._halves(text, limit)
             if error is not None:
                 failed.append(error)
-            return [self._chain_hit(hit) for hit in mine + shared]
+            hits = [self._chain_hit(hit) for hit in mine + shared]
+            return sorted(hits, key=lambda hit: -float(hit.get('weight') or 0.0))
 
         if len(tool_find_steps_split(query, search=probe)) < 2:
             return None
@@ -204,16 +213,19 @@ class ToolFindProject(ABC):
         if failed:
             print(f'⚠ общий поиск не позвался ({failed[0]}) — в цепочке только свои находки',
                   file=sys.stderr)
-        return self._wrapped(result)
+        return self._wrapped(result, probe)
 
-    def _wrapped(self, result: dict) -> dict:
+    def _wrapped(self, result: dict, probe) -> dict:
         """Выбор шага — обёртка проекта: тот инструмент, которым проект и пользуется.
 
         Если выбор шага — функция общего слоя, которую модуль проекта импортирует
         (скан импортов — `tool_find_wraps`, тот же обход, что у связанности), и этот
         модуль рядом в находках, шагом правит он, а обёрнутая функция уходит в пометку
-        `wraps:`. Обёртки нет в находках — выбор не трогаем: значит, в её докстринге нет
-        слов намерения, и выдать вслепую чужой адрес честнее уверенной подсказки не про то.
+        `wraps:`. Обёртки в находках нет — шаг дозапрашивается глубже: связь «проект
+        зовёт этот слойный вызов через свою функцию» сильнее совпадения слов, и раз
+        обёртка есть, шагом правит она, а не чужой адрес. В дозапросе обёртки тоже нет
+        — выбор не трогаем: выдать вслепую адрес, о котором в описи не сказано ни слова,
+        честнее уверенной подсказки не про то.
 
         Слабость шага считается до перестановки и здесь не правится: перестановка — выбор
         формулировки запуска, а не покрытие запроса.
@@ -223,13 +235,26 @@ class ToolFindProject(ABC):
             found = step['found']
             if not wraps or not found:
                 continue
+            deep: list | None = None  # дозапрос формулировки шага — один на шаг
             for hit in found:
                 if hit['kind'] != 'func' or 'run' in hit:  # тема, своя или уже проектная
                     continue
                 way = (wraps.get((hit['where'], hit.get('name', '')))
                        or wraps.get((hit['where'], '*')))
+                if not way:
+                    continue
                 alt = next((a for a in found if a['where'] == way and a is not hit), None)
-                if way and alt:
+                if alt is None:
+                    if deep is None:
+                        deep = probe(step['text'], TOOL_FIND_PROJECT_WRAP_PROBE)
+                    # обёртка — и своя находка модуля (её `kind` — не `func`), и слойная
+                    # запись того же модуля; из функций модуля сперва та, что повторяет
+                    # слово обёрнутого имени (`rabbit_scan` ← `rabbitmq_fleet_scan`), —
+                    # так называет себя обёртка; прочий сосед по модулю берётся на худой конец
+                    cands = [c for c in deep if c.get('where') == way]
+                    alt = next((c for c in cands if _name_words(c, hit)), None) or \
+                        (cands[0] if cands else None)
+                if alt:
                     alt['wraps'] = f"{hit['where']}:{hit['name']}"
                     if alt is not found[0]:
                         step['found'] = [alt] + [x for x in found if x is not alt]
@@ -460,6 +485,13 @@ def tool_find_project_main(cls: type, argv=None) -> None:
 def _score(hit: dict, strong: float) -> float:
     """Вес своей находки; у записи без поля он взят равным порогу: её отобрал сам проект."""
     return float(hit.get('score', strong))
+
+
+def _name_words(hit: dict, wrapped: dict) -> bool:
+    """Имя кандидата повторяет слово обёрнутого имени: обёртку зовут так же, что она зовёт."""
+    mine = {*str(hit.get('name') or '').split('_')} - {''}
+    theirs = {*str(wrapped.get('name') or '').split('_')} - {''}
+    return bool(mine & theirs)
 
 
 def _hit_path(hit: dict, roots) -> str:

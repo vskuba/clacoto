@@ -414,6 +414,65 @@ def test_yo_folds_to_ye_in_query_and_inventory(layer):
     assert hit['coverage'] == 1.0
 
 
+def test_rare_word_outweighs_the_frequent_one(layer):
+    """Редкое слово запроса — признак, частое — фон: вклад совпадения весится редкостью."""
+    for n in range(1, 7):                                  # «картинка» — частое: шесть записей
+        _write(layer / f'q_/q{n}_pix.py', f'''
+            def q{n}_pix(x):
+                """Показать картинку в чате."""
+        ''')
+    _write(layer / 'z_/z_grid.py', '''
+        def z_grid(x):
+            """Показать сетку миниатюр."""                    # «сетка» — одна запись на опись
+    ''')
+
+    hits = tool_find('покажи картинку сеткой', root=layer)
+    assert hits[0]['name'] == 'z_grid'                 # редкое слово вынесло сетку наверх
+
+
+def test_word_rarity_is_one_for_all_its_forms(layer):
+    """Редкость — у слова запроса, а не у формы: записи, подошедшие одному слову
+    разными формами, не расталкиваются частотой этих форм — порядок равных где-то
+    решает алфавит, а не то, какая падежная форма где чаще встретилась."""
+    _write(layer / 'a_/a_form.py', '''
+        def a_form(x):
+            """Картинка в файл."""                       # форма «картинка» — одна запись
+    ''')
+    _write(layer / 'b_/b_form.py', '''
+        def b_form(x):
+            """Картинкой в чат."""                       # форма «картинкой» — частая
+    ''')
+    for n in range(1, 6):
+        _write(layer / f'z_/z{n}_form.py', f'''
+            def z{n}_form(x):
+                """Картинкой в тему."""
+        ''')
+
+    hits = tool_find('картинка', root=layer)
+    a = next(h for h in hits if h['name'] == 'a_form')
+    b = next(h for h in hits if h['name'] == 'b_form')
+    assert a['score'] == pytest.approx(b['score'])     # множитель один на оба совпадения
+    assert hits.index(a) < hits.index(b)               # и равные не переставляет df форм
+
+
+def test_pronoun_is_not_a_search_word(layer):
+    """Местоимение — не слово: по одному «они» опись молчит, и в запросе оно веса не даёт."""
+    _write(layer / 'a_/a_cache.py', '''
+        def a_cache(x):
+            """Они, они, они — просто кэш."""
+    ''')
+    _write(layer / 'b_/b_cache.py', '''
+        def b_cache(x):
+            """Просто кэш."""
+    ''')
+
+    assert tool_find('они', root=layer) == []          # одно местоимение — пустая рука
+    hits = tool_find('кэш они', root=layer)
+    a = next(h for h in hits if h['name'] == 'a_cache')
+    b = next(h for h in hits if h['name'] == 'b_cache')
+    assert a['score'] == pytest.approx(b['score'])     # «они» в докстринге не тянет вверх
+
+
 def test_cli_multi_step_answers_chain(monkeypatch, capsys):
     """Общий CLI — тот же закон, что у проектного входа: многошаговый запрос — цепочка, не мешок слов."""
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')],

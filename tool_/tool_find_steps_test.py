@@ -167,6 +167,22 @@ def test_leftover_punctuation_is_stripped():
     assert steps == ['сделать отчёт', 'отправить в чат']
 
 
+def test_zayodno_and_poputno_split_anywhere():
+    """«заодно» и «попутно» — вторая задача: режут в любом месте, слова своего не оставляют."""
+    for word in ('заодно', 'попутно'):
+        for query in (f'открыть файл, {word} отправить в чат',
+                      f'открыть файл {word} отправить в чат'):
+            steps = tool_find_steps_split(query, search=_search())
+            assert steps == ['открыть файл', 'отправить в чат'], query
+
+
+def test_dangling_conjunction_and_comma_are_stripped():
+    """После «, а потом» на краю шага не висит ни «а», ни запятая за ним."""
+    steps = tool_find_steps_split('собрать spec по транзакциям, а потом публикуй отчёт',
+                                  search=_search())
+    assert steps == ['собрать spec по транзакциям', 'публикуй отчёт']
+
+
 # ————— голосование и связанность —————
 
 def test_weak_flag_and_empty_step():
