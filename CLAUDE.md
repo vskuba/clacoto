@@ -53,6 +53,7 @@ namespace-папок, которые проекты импортируют на�
 | любой `adb_` с координатами и пикселями | `docs/mobile_hardware.md` — px/dp, даунсемплинг, почему координата уехала |
 | `pdf_/` | `docs/pdf_tooling.md` — структурный осмотр, сверка, печать |
 | `pdf_/pdf_report.py` | `docs/pdf_report.md` — PDF-отчёт из папки с артефактами: печать источника, превью и contact sheet, проверки пустых страниц (причина — хвост, свободное место, фигура) и фигур выше тела; `--cover`/`--skip-page`, `--figure-max-height`; ⚠ потолок enforcement-CSS — `min()`: меньшее авторское остаётся |
+| `docx_/` | `docs/docx.md` — `.docx` правят `zipfile` + `minidom`: пакет как zip, секции и поля, номер страницы в колонтитуле, оглавление по напечатанным страницам; ⚠⚠ порядок детей в `w:pPr`/`w:sectPr` задаёт схема (LibreOffice открывает, Word нет), ⚠⚠ расстояние до колонтитула больше половины поля уводит вёрстку |
 | `web_/web_shot.py` | `docs/web_shot.md` — раздача каталога, бюджет времени, inject-js, кроп кадра; там же про `web_probe.py` — JSON-зонд страницы через dump-dom (rect'ы, состояние, посев localStorage) и про страницу панели без бойлерплейта (`web_drive_page`: вход из `.env`, модуль с любыми кавычками, `wait` с базой) |
 | `web_/web_peek.py` | `docs/web_peek.md` — сырой ответ живой страницы без браузера: статус, тело, маркеры |
 | `web_/web_signup.py`, `web_/web_wall.py`, `web_/web_ledger.py`, `mail_/mail_wait.py` | `docs/web_signup_flow.md` — чужая площадка: стена-стоп, регистрация, письмо-подтверждение, один аккаунт на площадку |
@@ -346,6 +347,9 @@ CLI есть у модулей, которыми пользуются «рука
 | `pdf_.pdf_spans` | `get <файл> [--page N]` |
 | `pdf_.pdf_xobject` | `list <файл> [--page N]` |
 | `pdf_.pdf_report` | `build <каталог> [--landscape --out report.pdf --forbid файл --cover --skip-page N]` / `check <файл> [--min-ink 8 --skip-page N --cover --figure-max-height MM]` → PDF + превью + contact sheet + вердикт; пустая страница — с причиной вёрсткой |
+| `docx_.docx_` | `info <файл> [--json]` — секции, поля, части, есть ли поле PAGE |
+| `docx_.docx_page` | `setup <файл> --out ФАЙЛ [--size A4 --margins 20,15,20,25]` / `number <файл> --out ФАЙЛ [--position bottom-right --from-section 2 --start 2 --hide-first]` → часть колонтитула + `.rels` + типы содержимого |
+| `docx_.docx_toc` | `fill <файл> [--out ФАЙЛ --toc-after N --headings РЕ --subs РЕ --first-title Т --first-number N --rounds 2]` → печать LibreOffice-ом, поиск страниц по PDF, вписка; возврат 0 только если сошлось |
 | `font_.font_` | `info`, `coverage`, `compare`, `render`, `ink`, `fit`, `textdiff`, `baseline-top` |
 | `image_.image_` | `measure`, `match`, `audit`, `seam`, `diff`, `rect-seams`, `literals`, `stroke`, `expose`, `contract`, `frac` `[--json]` |
 | `image_.image_scan` | `runs`, `bbox [--tone --tol --rect --alpha-thresh]`, `rows`, `glyph`, `windows`, `diff` |
