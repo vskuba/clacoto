@@ -57,8 +57,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
+from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
-from tool_.tool_find_rerank import tool_find_rerank_line
+from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
@@ -297,9 +298,13 @@ def main(argv: list[str] | None = None) -> None:
     каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
     эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
     слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
-    строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_line`): какое имя из уже
-    найденных лучше всего подходит запросу; добавка, порядок выдачи не переставляет,
-    выключается `TOOL_FIND_RERANK=0` или когда реранкер недоступен.
+    строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
+    `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
+    добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
+    реранкер недоступен. Каждый показанный поиск пишется в журнал
+    `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — оттуда его
+    читает хук `claude_hook_recipe_show` и показывает человеку новые записи; запись молчит
+    при сбое и при `TOOL_USAGE_OFF=1`.
     """
     import argparse
 
@@ -337,9 +342,11 @@ def main(argv: list[str] | None = None) -> None:
 
     # Рецепты — над ранжированным списком: готовая цепочка под задачу дороже списка
     # кандидатов, человек видит сначала ответ. В ветке цепочки блок едет внутри
-    # `tool_find_steps_text` — здесь он печатается только для плоской выдачи.
-    from tool_.recipe.tool_recipe_block import tool_recipe_block
-    block = tool_recipe_block(query, roots=ns.root)
+    # `tool_find_steps_text` — здесь он печатается только для плоской выдачи. Верхняя
+    # находка уходит в журнал поиска как «сохранённый рецепт» — поиск рецептов стоил бы
+    # второго похода к реранкеру, если звать его дважды.
+    from tool_.recipe.tool_recipe_block import tool_recipe_show
+    block, saved = tool_recipe_show(query, roots=ns.root)
     if block:
         print()
         print(block)
@@ -365,10 +372,14 @@ def main(argv: list[str] | None = None) -> None:
 
     # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
     # лишь какое имя лучше всего подходит запросу; когда реранкер выключен или молчит,
-    # строки нет вовсе (`tool_find_rerank_line`).
-    rerank_line = tool_find_rerank_line(query, found, sem_hits)
+    # строки нет вовсе (`tool_find_rerank_text` по выбору `tool_find_rerank_choice`).
+    # Тот же выбор уходит в журнал поиска: сервис реранкера зовётся один раз на запрос.
+    choice = tool_find_rerank_choice(query, found, sem_hits)
+    rerank_line = tool_find_rerank_text(choice)
     if rerank_line:
         print(rerank_line)
+
+    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved)
 
     if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'
@@ -394,7 +405,8 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     Тот же закон, что у проектного входа (`tool_find_project`), — чтобы агент, зовущий
     просто `tool_find`, не получал мешок слов там, где один шаг тонит другой. Журнал —
     по событию на шаг: единым запросом цепочка не искалась, а единой записью выглядела
-    бы неудачным поиском.
+    бы неудачным поиском. Цепочка пишется и в журнал показов (`tool_find_journal_chain`)
+    одним запросом: хук показывает человеку всю цепочку сразу, по шагам её никто не читал.
 
     ⚠ Импорт внутри функции: `tool_find_steps` импортирует `tool_find` на верхнем
     уровне, встречный импорт на верхнем уровне был бы циклом.
@@ -410,9 +422,11 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
         _log(step['text'], step['found'])
-    return tool_find_steps_text(result, roots=roots) + '\n\n' + (
+    answer = tool_find_steps_text(result, roots=roots) + '\n\n' + (
         'Одним ранжированным списком — `--flat`; там слова соседних шагов '
         'смешивают ранжирование.')
+    tool_find_journal_chain(query, result)  # печать дополнила `result` выбором реранкера и рецептом
+    return answer
 
 
 def tool_find_text(found: list[dict]) -> str:

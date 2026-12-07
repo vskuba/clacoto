@@ -1,58 +1,60 @@
 """
-Хук `PostToolUse` на Bash: собранный рецепт поиска инструментов — показать человеку в терминал.
+Хук `PostToolUse` на Bash: новые рецепты поиска — показать человеку в терминал.
 
 Человек видит замысел агента не всегда: `bin/cai find` и `tool_find_steps` запускаются в Bash,
-а его stdout в терминал не попадает. Хук подхватывает вывод сам и, если в нём цепочка
-(«Цепочка из N шагов») или блок сохранённых рецептов («рецепты (…)»), печатает короткий
-пересказ через `systemMessage` — этот поле харнес показывает человеку. Так видно, что рецепт
-собрался, чем оказался по факту и где реранкер спорит с лексикой.
+а их выдача в терминал не попадает. Хук не угадывает по выводу — поиск сам пишет журнал
+(`tool_/tool_find_journal.py`): каждый показанный поиск есть строка JSON в
+`~/.cache/claude_recipe_show/recipes.jsonl`. Хук читает журнал своей сессии и показывает то,
+чего ещё не показывал, двигая после показа курсор `~/.cache/claude_recipe_show/cursor-<сессия>`
+(время последнего показанного рецепта). Нет нового — ни одной строки: хук стоит на каждом
+Bash-вызове и молчит, когда показывать нечего.
 
 Хук — показ, не застава:
 
 * не блокирует и не меняет результат — код возврата всегда `0`, наружу одно `systemMessage`;
 * не падает — любая своя ошибка кончается молчаливой нулевой строкой;
-* быстрый — разбор текста регулярками, без сети, моделей и импорта самого поиска.
+* быстрый — несколько строк журнала, без сети, моделей и импорта самого поиска.
 
-Смотрит на вывод, а не на команду: цепочка печатается и из `bin/cai find`, и из
-`python -m tool_.tool_find_steps`, и из любого иного вызова — важна выдача.
+Вид сообщения (до `RECIPE_SHOW_MAX_RECIPES` рецептов, у каждого до `MESSAGE_MAX_LINES` строк):
 
-Вид сообщения (до ~15 строк, списки «ещё:» и «по смыслу:» в него не входят):
-
-    Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
-    1. «проверить выкладку на проде» → logs_rollout ✓ (1.00)
-    2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (1.00)
-    3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)
+    Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах»
+    1. «проверить выкладку на проде» → logs_rollout ✓ (0.95)
+    2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (0.88)
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; окончательный инструмент шага — зелёным, как его `✓`; инструменты сохранённого рецепта — оранжевым; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — первый инструмент и его `✓` жёлтые, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
-по связи с соседними. Вывод обрезан — что разобралось, то и показано.
+Плоский поиск — один запрос без шагов, одна строка:
 
-Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
-журнал `~/.cache/claude_recipe_show/recipes.jsonl` — для ретроспективы точности поиска,
-когда контекст сессии давно сжат. Поля: `t` (unix-время), `session`, `cwd`, `command`
-(команда Bash, до 300 знаков), `query`, `steps` (`text`, `lexical` — лексический выбор,
-`reranker` и `reranker_score` — или `null`, `affinity_moved`) и `saved_recipe`
-(`title` + `similarity`, или `null`). `TOOL_USAGE_OFF=1` — журнал не пишется; сбой записи
-молчалив. Читать: `claude_hook_recipe_show_load(path=None, session='')`.
+    Поиск: «снять скриншот страницы» → browser_capture_shot ✓ (0.95)
 
-    echo '{"tool_name":"Bash","tool_input":{"command":"bin/cai find \\"…\\""},'
-         '"tool_response":{"stdout":"Цепочка из 2 шагов:…"}}' \\
+Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала
+не рисует. Знаки: `→` оранжевая; окончательный инструмент шага — зелёным, как его `✓`;
+`✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — первый инструмент и его
+`✓` жёлтые, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил
+ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей
+оценкой; `↺` — шаг переставлен по связи с соседними; у сохранённого рецепта показан только
+верхний (заголовок и сходство), его шаги — в самом журнале рецептов. Вывод обрезан — что
+разобралось, то и показано. Цвет гасит `CLAUDE_RECIPE_SHOW_COLOR=0`.
+
+    echo '{"session_id":"abc","tool_name":"Bash"}' \\
         | python3 claude_/hook/claude_hook_recipe_show.py
 """
 import json
 import os
 import re
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
+from tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402
+                                     TOOL_FIND_JOURNAL_KIND_FLAT, tool_find_journal_load)
+from tool_.tool_usage import tool_usage_session_id  # noqa: E402
 
 MESSAGE_MAX_LINES = 15          # человек читает это глазами, не лентой
+RECIPE_SHOW_MAX_RECIPES = 8     # рецепт за раз — строк сообщения много не бывает: дальше счётчик
 
 # Цвет показа: рецепт выделен синим среди серых строк хуков. `CLAUDE_RECIPE_SHOW_COLOR=0` —
-# без ANSI (терминал, что печатает коды буквами); в журнал и в `_text` цвет не попадает.
+# без ANSI (терминал, что печатает коды буквами); в `_text` цвет не попадает.
 RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
@@ -69,93 +71,184 @@ _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW
           _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
 HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
 LABEL_MAX_CHARS = 70            # текст шага в строке сообщения
-TAIL_MAX_BYTES = 200_000        # вывод инструмента может быть огромным — разбор только его начала
-COMMAND_MAX_CHARS = 300         # команда в журнале: длиннее — только хвост, смысл в начале
-
-# Журнал показанных рецептов — одна строка JSON на показ, для ретроспективы точности.
-JOURNAL_PATH = os.path.expanduser('~/.cache/claude_recipe_show/recipes.jsonl')
-
-# Заголовки-приметы: цепочка `tool_find_steps`/`cai find` и блок сохранённых рецептов.
-_CHAIN_HEADER = re.compile(r'^[ \t]*Цепочка из \d+ шаг', re.MULTILINE)
-_RECIPE_HEADER = re.compile(r'^рецепты \((?:реранкер|без реранкера)\):', re.MULTILINE)
-
-# Шаг цепочки: `  1. «текст» → tool  [CLI]  (вес …)  ↺ по связи…` или `  N. «текст» — не нашлось`.
-_STEP_LINE = re.compile(r'^\s+(\d+)\.\s+«(.+?)»\s*(?:→\s*(\S+)|—\s*не нашлось)(.*)$')
-
-# Строка реранкера под шагом: `  лучшее (реранкер): where:name  (оценка 0.93)[  = совпадает…]`.
-_RERANK_LINE = re.compile(r'^\s*лучшее \(реранкер\):\s*(\S+)\s*\(оценка\s+([\d.,]+)\)(.*)$')
-# Реранкер отработал, но ни одному кандидату не поверил: `… нет подходящего инструмента  (лучшая оценка 0.05)`.
-_RERANK_NONE = re.compile(r'^\s*лучшее \(реранкер\):\s*нет подходящего инструмента\s*\(лучшая оценка\s+([\d.,]+)\)')
-RERANK_NONE_TEXT = 'нет подходящего инструмента'
-
-# Рецепт: `  ℞ id  (оценка 0.42) — задача` / `  ℞ id  (lex + sem) — задача`; шаг — `  1. текст → fn`.
-_RECIPE_ENTRY = re.compile(r'^\s*℞\s+(\S+)(?:\s+\((.*?)\))?(?:\s+—\s+(.*))?$')
-_RECIPE_STEP = re.compile(r'^\s+(\d+)\.\s+(.+?)\s+→\s+(\S+)(.*)$')
-
-# Запрос — в кавычках команды: `bin/cai find "…"` / `python -m tool_.tool_find_steps "…"`.
-_COMMAND_QUERY_ANY = re.compile(r'"([^"\n]{4,}?)"')
-# Сначала — аргумент самого поиска: в составной команде первой может стоять чужая строка в кавычках
-# (`python -c "…"; bin/cai find "…"`), и запросом в заголовок уходил код (2026-12-07).
-_COMMAND_QUERY = re.compile(r'(?:\bfind|tool_find(?:_steps)?)\s+(?:--?\w+\s+)*"([^"\n]{4,}?)"')
+RERANK_NONE_TEXT = 'нет подходящего инструмента'       # реранкер не поверил ни одному кандидату
 
 
 def claude_hook_recipe_show_text(data: dict) -> str:
-    """Пересказ рецепта из вывода Bash; пусто — показывать нечего (цепочки и рецептов нет).
+    """Сообщение о новых записях журнала этой сессии; пусто — показывать нечего.
 
     Args:
-        data: разобранный ввод хука — `tool_input.command`, `tool_response`.
+        data: разобранный ввод хука — `session_id` (пусто — сессия из окружения, тот же закон,
+            что у журнала записей).
 
-    Разбор постатейный: обрезанный посредине вывод даёт сообщение из разобранных шагов,
-    а не молчание. Форма `tool_response` зависит от харнеса: Claude Code присылает словарь
-    `{'stdout', 'stderr'}`, мост DSH — сплюснутый текст; обе читаются.
+    Returns:
+        str: сообщение с раскрашенными знаками, ведущей пустой строки нет; `''` — новых
+        записей нет. Курсор не двигает: `_text` — чистый разбор, за показ отвечает
+        `claude_hook_recipe_show_say`.
     """
-    parsed = _parse(data)
+    shown, total = _new_records(data)
 
-    return _plain('\n'.join(_message(data, *parsed))) if parsed else ''
+    return _paint(_message_text(shown, total)) if shown else ''
 
 
 def claude_hook_recipe_show_say(data: dict) -> int:
-    """Напечатать `systemMessage`, есть чему, и вписать показ в журнал; возврат всегда `0`.
+    """Напечатать `systemMessage` о новых записях и двигать курсор; возврат всегда `0`.
 
-    Сбои молчаливы: и разбор, и печать, и журнал — показ не имеет права держать ход.
+    Сбои молчаливы: и чтение журнала, и печать, и курсор — показ не имеет права держать ход.
+    Курсор двигается по показанным рецептам: сверх показа остальное ждут следующий вызов.
     """
     try:
-        parsed = _parse(data)
-    except Exception:                                       # noqa: BLE001 — показ не держит ход
-        return 0
+        session = _session_of(data)
+        shown, total = _new_records(data)
 
-    if parsed:
-        try:
-            print(json.dumps({'systemMessage': '\n' + _paint('\n'.join(_message(data, *parsed)))}))
-        except Exception:                                   # noqa: BLE001 — локаль хука не наша
-            pass
-        _journal_record(data, *parsed)                      # внутри молчит о любых сбоях
+        if shown:
+            try:
+                print(json.dumps({'systemMessage': '\n' + _paint(_message_text(shown, total))}))
+            except Exception:                               # noqa: BLE001 — локаль хука не наша
+                pass
+            _cursor_advance(session, shown)                 # внутри молчит о любых сбоях
+    except Exception:                                       # noqa: BLE001 — показ не держит ход
+        pass
 
     return 0
 
 
-def claude_hook_recipe_show_load(path=None, session='') -> list:
-    """Показанные рецепты из журнала (строки JSON); битые строки мимо, `session` — фильтр."""
-    try:
-        with open(str(path or JOURNAL_PATH), encoding='utf-8') as source:
-            rows = source.read().splitlines()
-    except OSError:
-        return []
-
-    records = []
-
-    for row in rows:
-        try:
-            record = json.loads(row)
-        except ValueError:
-            continue
-        if isinstance(record, dict) and (not session or record.get('session') == session):
-            records.append(record)
-
-    return records
-
-
 # ── детали реализации: ниже публичных (code_rules.md, §3) ──
+
+def _session_of(data) -> str:
+    """Сессия показа: из ввода хука, иначе из окружения — тот же закон, что у журнала записей."""
+    return str((data or {}).get('session_id') or tool_usage_session_id())
+
+
+def _new_records(data) -> tuple:
+    """Новые записи этой сессии: что показываем (не больше `RECIPE_SHOW_MAX_RECIPES`) и сколько их всего."""
+    session = _session_of(data)
+    records = tool_find_journal_load(session=session, since=_cursor_read(session))
+
+    return records[:RECIPE_SHOW_MAX_RECIPES], len(records)
+
+
+def _cursor_read(session: str) -> float:
+    """Время последнего показанного рецепта этой сессии; 0.0 — ещё ничего не показывали."""
+    try:
+        return float(_cursor_path(session).read_text(encoding='utf-8').strip() or 0)
+    except (OSError, ValueError):
+        return 0.0
+
+
+def _cursor_advance(session: str, shown: list) -> None:
+    """Курсор на время последнего показанного рецепта: следующий вызов показывает только более новое."""
+    latest = max(float(record.get('t') or 0) for record in shown)
+
+    try:
+        path = _cursor_path(session)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'{latest!r}\n', encoding='utf-8')
+    except OSError:
+        pass
+
+
+def _cursor_path(session: str):
+    """Файл курсора этой сессии: имя очищено под файловую систему, каталог — как у журнала."""
+    name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
+
+    return TOOL_FIND_JOURNAL_DIR / f'cursor-{name}'
+
+
+def _message_text(shown: list, total: int) -> str:
+    """Сообщение: блоки рецептов через пустую строку, сверх показа — счётчик «… ещё N»."""
+    blocks = [_recipe_lines(record) for record in shown]
+
+    if total > len(shown):
+        blocks.append([f'… ещё {total - len(shown)}'])
+
+    return '\n\n'.join('\n'.join(_cut(block)) for block in blocks if block)
+
+
+def _recipe_lines(record: dict) -> list:
+    """Строки одного рецепта: заголовок и шаг на каждый; плоский поиск — одна строка целиком."""
+    steps = record.get('steps') or []
+    query = _short(record.get('query') or '', HEADER_MAX_CHARS)
+
+    if str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN) == TOOL_FIND_JOURNAL_KIND_FLAT:
+        return [f'Поиск: «{query}» {_step_marks(steps[0] if steps else {})}']
+
+    lines = [f'Рецепт: «{query}»', *_step_lines(steps)]
+    saved = _saved_line(record)
+
+    return lines + ([saved] if saved else [])
+
+
+def _step_lines(steps: list) -> list:
+    """Строка на шаг: номер, текст шага и знаки выбора; шагов нет — строк нет."""
+    lines = []
+
+    for n, step in enumerate(steps, 1):
+        label = _short(step.get('text') or '', LABEL_MAX_CHARS)
+        lines.append(f'{n}. «{label}» {_step_marks(step)}')
+
+    return lines
+
+
+def _step_marks(step: dict) -> str:
+    """Знаки выбора шага: что нашлась лексика, что выбрал реранкер и с какой оценкой.
+
+    Лексический выбор — первый, окончательный инструмент зелёным, если реранкер его не сменил;
+    сменил — первый и его `✓` жёлтые, затем `→` и выбор реранкера с зелёной `✓`. Реранкер не
+    поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента»
+    с лучшей оценкой. `↺` — шаг переставлен по связи с соседними. Ни выбора, ни оценки —
+    «— не нашлось».
+    """
+    lexical = str(step.get('lexical') or '')
+    chosen = str(step.get('reranker') or '')
+    score = _score_of(step, 'reranker_score')
+    tail = f' ({score:.2f})' if score is not None else ''
+
+    if not lexical and not chosen:
+        return '— не нашлось'
+
+    changed = bool(lexical) and bool(chosen) and chosen != lexical
+    line = f'{_ARROW} {_tool(lexical, rejected=changed, final=not changed)}'
+
+    if step.get('affinity_moved'):
+        line += ' ↺'
+    if step.get('reranker_none'):
+        return f'{line} {_CHECK_FIRST} {_ARROW} {RERANK_NONE_TEXT}{tail}'
+    if changed:
+        line += f' {_CHECK_FIRST} {_ARROW} {_tool(chosen, final=True)}'
+
+    return f'{line} {_CHECK_FINAL}{tail}'
+
+
+def _saved_line(record: dict) -> str:
+    """Строка найденного сохранённого рецепта: заголовок и сходство; рецепта нет — строки нет."""
+    saved = record.get('saved_recipe') or {}
+    title = _short(saved.get('title') or '', HEADER_MAX_CHARS)
+
+    if not title:
+        return ''
+
+    score = _score_of(saved, 'similarity')
+
+    return (f'📒 найден сохранённый рецепт: {title}'
+            + (f' (сходство {score:.2f})' if score is not None else ''))
+
+
+def _score_of(record: dict, field: str):
+    """Оценка из поля записи как число (`reranker_score` шага, `similarity` рецепта); нет — None."""
+    try:
+        return float((record or {}).get(field))
+    except (TypeError, ValueError):
+        return None
+
+
+def _cut(lines: list) -> list:
+    """Обрезка до `MESSAGE_MAX_LINES` строк: последнее место — «…», хвост уже никто не читает."""
+    if len(lines) <= MESSAGE_MAX_LINES:
+        return lines
+
+    return lines[:MESSAGE_MAX_LINES - 1] + ['…']
+
 
 def _paint(message: str) -> str:
     """Каждую строку — синим (ANSI сбрасывается в конце строки, чтобы цвет не тёк дальше)."""
@@ -179,146 +272,9 @@ def _plain(message: str) -> str:
 
 def _tool(name: str, rejected: bool = False, final: bool = False) -> str:
     """Имя инструмента в метках цвета: окончательное — зелёным, отвергнутое реранкером — жёлтым,
-    прочее (шаги сохранённого рецепта) — оранжевым; `_plain` — как есть."""
+    прочее — оранжевым; `_plain` — как есть."""
     mark = _TOOL_REJECTED if rejected else _TOOL_FINAL if final else _TOOL_OPEN
     return f'{mark}{name}{_TOOL_CLOSE}'
-
-
-def _parse(data) -> tuple:
-    """Разбор вывода Bash → `(steps, recipes)`; нет ни цепочки, ни рецептов — None."""
-    text = _output_text(data)
-
-    if 'Цепочка из ' not in text and 'рецепты (' not in text:    # дешёвый фильтр: 99% вызовов
-        return None
-
-    chain_at = _CHAIN_HEADER.search(text)
-    head_zone = text[:chain_at.start()] if chain_at else text
-    recipes = _parse_recipes(head_zone) if 'рецепты (' in head_zone else []
-    steps = _parse_chain(text[chain_at.start():]) if chain_at else []
-
-    return (steps, recipes) if chain_at or recipes else None
-
-def _output_text(data) -> str:
-    """Вывод инструмента из ввода хука: словарь `{stdout, stderr}` или сплюснутый текст."""
-    resp = (data or {}).get('tool_response')
-
-    if isinstance(resp, str):
-        return resp[:TAIL_MAX_BYTES]
-
-    if isinstance(resp, dict):
-        parts = [resp.get(key) for key in ('stdout', 'stderr', 'combined', 'output', 'text')]
-
-        return '\n'.join(p for p in parts if isinstance(p, str) and p)[:TAIL_MAX_BYTES]
-
-    return ''
-
-
-def _parse_chain(text: str) -> list:
-    """Шаги цепочки и их строки реранкера: строка реранкера принадлежит последнему шагу."""
-    steps = []
-
-    for line in text.splitlines():
-        step = _STEP_LINE.match(line)
-        if step:
-            steps.append({'n': step.group(1), 'label': step.group(2).strip(),
-                          'tool': step.group(3) or '', 'gone': step.group(3) is None,
-                          'moved': '↺' in step.group(4), 'rerank': None})
-            continue
-
-        none = _RERANK_NONE.match(line)
-        if none and steps and steps[-1]['rerank'] is None:
-            steps[-1]['rerank'] = {'head': '', 'score': none.group(1).replace(',', '.'),
-                                   'same': False, 'none': True}
-            continue
-
-        rr = _RERANK_LINE.match(line)
-        if rr and steps and steps[-1]['rerank'] is None:
-            steps[-1]['rerank'] = {'head': rr.group(1), 'score': rr.group(2).replace(',', '.'),
-                                   'same': 'совпадает' in rr.group(3)}
-
-    return steps
-
-
-def _parse_recipes(zone: str) -> list:
-    """Блок сохранённых рецептов до цепочки: заголовок `рецепты (…)`, entries `℞ …`, шаги под ними."""
-    if not _RECIPE_HEADER.search(zone):
-        return []
-
-    recipes = []
-
-    for line in zone.splitlines():
-        entry = _RECIPE_ENTRY.match(line)
-        if entry:
-            score = str(entry.group(2) or '')
-            recipes.append({'id': entry.group(1),
-                            'score': score[len('оценка '):] if score.startswith('оценка ') else '',
-                            'task': (entry.group(3) or '').strip(), 'steps': []})
-            continue
-
-        step = _RECIPE_STEP.match(line)
-        if step and recipes:
-            recipes[-1]['steps'].append({'n': step.group(1), 'text': step.group(2).strip(),
-                                         'fn': step.group(3), 'dead': 'устарел' in step.group(4)})
-
-    return recipes
-
-
-def _message(data, steps, recipes) -> list:
-    """Строки сообщения: заголовок, шаги цепочки, затем сохранённые рецепты; не больше 15."""
-    lines = [f'Рецепт: «{_short(_headline(data, steps, recipes), HEADER_MAX_CHARS)}»']
-
-    for step in steps:
-        if step['gone']:
-            lines.append(f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» — не нашлось")
-            continue
-
-        rerank = step['rerank']
-        changed = bool(rerank) and (rerank.get('none') or not (
-            rerank['same'] or rerank['head'].rsplit(':', 1)[-1] == step['tool']))
-        line = (f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» {_ARROW} "
-                f"{_tool(step['tool'], rejected=changed, final=not changed)}")
-        if step['moved']:
-            line += ' ↺'
-        if rerank and rerank.get('none'):
-            # Реранкер не поверил ни одному кандидату: первый выбор жёлтым, окончательного нет.
-            lines.append(line + f" {_CHECK_FIRST} {_ARROW} {RERANK_NONE_TEXT} ({rerank['score']})")
-            continue
-        name = rerank['head'].rsplit(':', 1)[-1] if rerank else step['tool']
-        if rerank and not (rerank['same'] or name == step['tool']):
-            line += f" {_CHECK_FIRST} {_ARROW} {_tool(name, final=True)}"   # реранкер сменил: первый выбор жёлтым
-        line += f" {_CHECK_FINAL}"
-        if rerank:
-            line += f" ({rerank['score']})"
-        lines.append(line)
-
-    for recipe in recipes:
-        head = f"📒 найден сохранённый рецепт: {_short(recipe['task'] or recipe['id'], HEADER_MAX_CHARS)}"
-        if recipe['score']:
-            head += f" (сходство {recipe['score']})"
-        lines.append(head)
-
-        for step in recipe['steps']:
-            lines.append(f"  {step['n']}. {_short(step['text'], LABEL_MAX_CHARS)} {_ARROW} {_tool(step['fn'])}"
-                         + (' ⚠ устарел' if step['dead'] else ''))
-
-    if len(lines) > MESSAGE_MAX_LINES:
-        lines = lines[:MESSAGE_MAX_LINES - 1] + ['…']
-
-    return lines
-
-
-def _headline(data, steps, recipes) -> str:
-    """Что под заголовком: запрос из команды, нет его — тексты шагов, нет их — задача рецепта."""
-    command = str(((data or {}).get('tool_input') or {}).get('command') or '')
-    query = _COMMAND_QUERY.search(command) or _COMMAND_QUERY_ANY.search(command)
-
-    if query:
-        return query.group(1).strip()
-
-    if steps:
-        return ' | '.join(step['label'] for step in steps)
-
-    return ' | '.join(recipe['task'] or recipe['id'] for recipe in recipes)
 
 
 def _short(text, limit) -> str:
@@ -326,61 +282,6 @@ def _short(text, limit) -> str:
     text = ' '.join(str(text).split())
 
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
-
-
-def _journal_record(data, steps, recipes) -> None:
-    """Строка журнала показанного рецепта; `TOOL_USAGE_OFF=1` — не пишем, сбои — молчим."""
-    if os.environ.get('TOOL_USAGE_OFF') == '1':
-        return
-
-    try:
-        command = str(((data or {}).get('tool_input') or {}).get('command') or '')
-        saved = _journal_saved(recipes)
-        record = {
-            't': round(time.time(), 3),
-            'session': str((data or {}).get('session_id') or ''),
-            'cwd': str((data or {}).get('cwd') or ''),
-            'command': command[:COMMAND_MAX_CHARS],
-            'query': _headline(data, steps, recipes),
-            'steps': [_journal_step(step) for step in steps],
-            'saved_recipe': saved,
-        }
-        os.makedirs(os.path.dirname(JOURNAL_PATH), exist_ok=True)
-        with open(JOURNAL_PATH, 'a', encoding='utf-8') as sink:
-            sink.write(json.dumps(record, ensure_ascii=False) + '\n')
-    except Exception:                                       # noqa: BLE001 — журнал не держит ход
-        pass
-
-
-def _journal_step(step) -> dict:
-    """Шаг в журнал: лексический выбор, реранкер (имя и оценка или null), сдвиг по связи."""
-    reranker, score = None, None
-
-    if step['rerank']:
-        reranker = step['rerank']['head'].rsplit(':', 1)[-1] or None
-        try:
-            score = float(step['rerank']['score'])
-        except ValueError:
-            pass
-
-    return {'text': step['label'], 'lexical': step['tool'] or None, 'reranker': reranker,
-            'reranker_score': score, 'reranker_none': bool((step['rerank'] or {}).get('none')),
-            'affinity_moved': step['moved']}
-
-
-def _journal_saved(recipes) -> dict:
-    """Верхний сохранённый рецепт в журнал: заголовок и сходство (RRF — без оценки), или None."""
-    if not recipes:
-        return None
-
-    top, similarity = recipes[0], None
-
-    try:
-        similarity = float(top['score'])
-    except ValueError:
-        pass
-
-    return {'title': top['task'] or top['id'], 'similarity': similarity}
 
 
 if __name__ == '__main__':
