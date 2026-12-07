@@ -125,7 +125,7 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8093
 
 | Модуль | Что даёт |
 |--------|----------|
-| `config` | `config_get` — чтение `.env` с умолчанием; `config_env`/`config_setting` — то же про **соседний** checkout, не трогая своё окружение процесса; `config_update_and_save` |
+| `config` | `config_get` — чтение `.env` с умолчанием; файлы `.env`/`.env.local` ищутся в **корне проекта**, к которому py_modules подключён подмодулем, а ключи, которых проект не задал, — запасным слоем из корня самого py_modules (отдельный клон py_modules — сам себе проект); `config_env`/`config_setting` — то же про **соседний** checkout, не трогая своё окружение процесса; `config_update_and_save` |
 | `setting_` | настройки из таблицы: `setting_get`, `setting_set`, `setting_delete` |
 | `logging_` | `logger_info`, `logger_exception` (ошибка с трейсбеком, зовут из-под `except`), инициализация, тела запросов/ответов, сброс trace-id |
 | `event_` | подписка и рассылка: `event_subscribe`, `event_emit` |

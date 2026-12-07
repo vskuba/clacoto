@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from dotenv import dotenv_values, find_dotenv, load_dotenv, set_key
+from dotenv import dotenv_values, find_dotenv, set_key
 
 # Два слоя: `.env` — базовый (на деплое он пересобирается из секрета, поэтому
 # правки в нём недолговечны), `.env.local` — необязательная накладка машины
@@ -22,14 +22,21 @@ from dotenv import dotenv_values, find_dotenv, load_dotenv, set_key
 # он уходил выше корня и находил **чужой** `.env` в домашнем каталоге: свой
 # `.env.local` при этом не читался совсем, а в окружение процесса подмешивался
 # посторонний секрет. Тихо и без единой ошибки в журнале.
-ENV_BASE_DIR = Path(__file__).resolve().parents[2]
+#
+# Слоёв два уровня. Главный — корень проекта, к которому py_modules подключён
+# подмодулем: ключи живут там. Запасной — корень самого py_modules: из него
+# берётся только то, чего проект не задал. Отдельный клон py_modules (его `.git` —
+# каталог, а не файл-ссылка подмодуля) сам себе проект: над ним лежит общая папка
+# клонов (`~/projects`), а не хозяин, и её `.env` читать нельзя. Копия без
+# `.git` (образ контейнера) — по-прежнему корень над py_modules (2026-12-07).
+ENV_MODULES_DIR = Path(__file__).resolve().parents[1]
+ENV_BASE_DIR = (ENV_MODULES_DIR if (ENV_MODULES_DIR / '.git').is_dir()
+                else ENV_MODULES_DIR.parent)
 ENV_PATH = str(ENV_BASE_DIR / '.env')
 ENV_LOCAL_PATH = str(ENV_BASE_DIR / '.env.local')
 
-if os.path.isfile(ENV_PATH):
-    load_dotenv(ENV_PATH)
-if os.path.isfile(ENV_LOCAL_PATH):
-    load_dotenv(ENV_LOCAL_PATH, override=True)
+
+
 
 
 def config_get(key: str, default: str = '') -> Any:
@@ -86,3 +93,26 @@ def config_update_and_save(key: str, value: Any):
     """
     set_key(ENV_PATH or find_dotenv(), key.upper(), value)
     os.environ[key.upper()] = value
+
+
+# ------------------------------------------------------------------- приватные функции
+
+def _config_layers() -> tuple:
+    """Слои `.env` и `.env.local` проекта; ключи, которых проект не задал ни в одном, — из корня py_modules."""
+    def read(root: Path) -> tuple:
+        return tuple({k: v for k, v in dotenv_values(str(root / name)).items() if v is not None}
+                     if (root / name).is_file() else {} for name in ('.env', '.env.local'))
+    base, local = read(ENV_BASE_DIR)
+    if ENV_BASE_DIR != ENV_MODULES_DIR:
+        own = set(base) | set(local)
+        fb_base, fb_local = read(ENV_MODULES_DIR)
+        base = {**{k: v for k, v in fb_base.items() if k not in own}, **base}
+        local = {**{k: v for k, v in fb_local.items() if k not in own}, **local}
+    return base, local
+
+
+# `.env` не перебивает окружение процесса (compose `env_file`), `.env.local` — перебивает.
+_base, _local = _config_layers()
+for _key, _value in _base.items():
+    os.environ.setdefault(_key, _value)
+os.environ.update(_local)
