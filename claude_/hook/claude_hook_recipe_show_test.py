@@ -188,12 +188,9 @@ def test_chain_shows_steps_reranker_confirm_and_differ():
 
     assert lines[0] == ('✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах '
                         'и написать комментарий в Jira»')
-    assert lines[1] == ('1. «проверить выкладку на проде» → logs_rollout  '
-                        '· реранкер: logs_rollout (оценка 1.00) ✓')
-    assert lines[2] == ('2. «посмотреть ошибки в логах» → logs_count ↺  '
-                        '· реранкер: logs_errors (оценка 1.00) ↻')
-    assert lines[3] == ('3. «написать комментарий в Jira» → jira_api_comment  '
-                        '· реранкер: jira_api_comment (оценка 1.00) ✓')
+    assert lines[1] == '1. «проверить выкладку на проде» → logs_rollout ✓ (1.00)'
+    assert lines[2] == '2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (1.00)'
+    assert lines[3] == '3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)'
     assert len(lines) <= 15
     assert 'ещё:' not in said and 'по смыслу:' not in said      # списки альтернатив не повторяем
 
@@ -204,8 +201,8 @@ def test_chain_without_reranker_shows_steps_only():
 
     assert said.splitlines() == [
         '✦ Рецепт: «снять скриншот страницы, потом сделать из него PDF»',
-        '1. «снять скриншот страницы» → browser_capture_shot',
-        '2. «сделать из него PDF» → pdf_report_build',
+        '1. «снять скриншот страницы» → browser_capture_shot ✓',
+        '2. «сделать из него PDF» → pdf_report_build ✓',
     ]
 
 
@@ -219,7 +216,7 @@ def test_saved_recipe_block_shown_with_score_and_steps():
     assert '  1. снять скриншот страницы → web_/web_shot.py:web_shot_capture' in said
     assert ('  2. отправить результат боту → telegram_/telegram_ask.py:telegram_ask_send '
             '⚠ устарел') in said
-    assert '1. «снять скриншот страницы» → browser_capture_shot' in said   # и цепочка под ним
+    assert '1. «снять скриншот страницы» → browser_capture_shot ✓' in said   # и цепочка под ним
 
 
 def test_flat_output_is_silent():
@@ -277,7 +274,7 @@ def test_flattened_response_from_dsh_bridge_is_parsed():
     said = gate.claude_hook_recipe_show_text(
         {'tool_name': 'bash', 'tool_input': {'command': STEPS_COMMAND}, 'tool_response': STEPS_OUTPUT})
 
-    assert said.splitlines()[1] == '1. «снять скриншот страницы» → browser_capture_shot'
+    assert said.splitlines()[1] == '1. «снять скриншот страницы» → browser_capture_shot ✓'
 
 
 def test_malformed_stdin_exits_zero_without_output(tmp_path):
@@ -412,3 +409,13 @@ def test_headline_prefers_the_search_argument_in_a_compound_command():
     assert gate._headline(data, [], []) == 'снять скриншот, потом PDF'
     data = {'tool_input': {'command': 'PYTHONPATH=. python -m tool_.tool_find_steps "шаг один | шаг два"'}}
     assert gate._headline(data, [], []) == 'шаг один | шаг два'
+
+
+def test_paint_colors_arrow_orange_first_check_yellow_final_green(monkeypatch):
+    """Цвет знаков: → оранжевая, сменённый реранкером выбор — жёлтая ✓, окончательный — зелёная ✓."""
+    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
+    painted = gate._paint(f'a {gate._ARROW} b {gate._CHECK_FIRST} {gate._ARROW} c {gate._CHECK_FINAL}')
+    assert f'{gate.RECIPE_SHOW_ORANGE}→{gate.RECIPE_SHOW_BLUE}' in painted
+    assert f'{gate.RECIPE_SHOW_YELLOW}✓{gate.RECIPE_SHOW_BLUE}' in painted
+    assert f'{gate.RECIPE_SHOW_GREEN}✓{gate.RECIPE_SHOW_BLUE}' in painted
+    assert gate._plain(f'b {gate._CHECK_FIRST} {gate._ARROW} c {gate._CHECK_FINAL}') == 'b ✓ → c ✓'

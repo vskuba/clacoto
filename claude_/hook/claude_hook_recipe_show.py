@@ -19,12 +19,12 @@
 Вид сообщения (до ~15 строк, списки «ещё:» и «по смыслу:» в него не входят):
 
     ✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
-    1. «проверить выкладку на проде» → logs_rollout  · реранкер: logs_rollout (оценка 1.00) ✓
-    2. «посмотреть ошибки в логах» → logs_count ↺  · реранкер: logs_errors (оценка 1.00) ↻
-    3. «написать комментарий в Jira» → jira_api_comment  · реранкер: jira_api_comment (оценка 1.00) ✓
+    1. «проверить выкладку на проде» → logs_rollout ✓ (1.00)
+    2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (1.00)
+    3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), значок `✦`: эмодзи шрифт терминала не рисует. Знаки: `✓` — реранкер подтверждает выбор шага, `↻` — зовёт другое, `↺` — шаг переставлен
+Начало — с новой строки (после «PostToolUse:Bash says:»), значок `✦`: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — после первого инструмента `✓` жёлтая, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; `↺` — шаг переставлен
 по связи с соседними. Вывод обрезан — что разобралось, то и показано.
 
 Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
@@ -56,6 +56,14 @@ MESSAGE_MAX_LINES = 15          # человек читает это глаза�
 RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
+RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # стрелка «→»
+RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # галочка первого выбора, сменённого реранкером
+RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # галочка окончательного инструмента шага
+
+# Метки знаков в тексте сообщения: `_paint` красит их, `_plain` — обычные символы.
+_ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
+_MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
+          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
 HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
 LABEL_MAX_CHARS = 70            # текст шага в строке сообщения
 TAIL_MAX_BYTES = 200_000        # вывод инструмента может быть огромным — разбор только его начала
@@ -97,7 +105,7 @@ def claude_hook_recipe_show_text(data: dict) -> str:
     """
     parsed = _parse(data)
 
-    return '\n'.join(_message(data, *parsed)) if parsed else ''
+    return _plain('\n'.join(_message(data, *parsed))) if parsed else ''
 
 
 def claude_hook_recipe_show_say(data: dict) -> int:
@@ -146,8 +154,17 @@ def claude_hook_recipe_show_load(path=None, session='') -> list:
 def _paint(message: str) -> str:
     """Каждую строку — синим (ANSI сбрасывается в конце строки, чтобы цвет не тёк дальше)."""
     if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
-        return message
+        return _plain(message)
+    for mark, (sign, color) in _MARKS.items():
+        message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
     return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
+
+
+def _plain(message: str) -> str:
+    """Метки знаков — обычными символами, без цвета."""
+    for mark, (sign, _color) in _MARKS.items():
+        message = message.replace(mark, sign)
+    return message
 
 
 def _parse(data) -> tuple:
@@ -232,13 +249,16 @@ def _message(data, steps, recipes) -> list:
             lines.append(f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» — не нашлось")
             continue
 
-        line = f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» → {step['tool']}"
+        line = f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» {_ARROW} {step['tool']}"
         if step['moved']:
             line += ' ↺'
-        if step['rerank']:
-            name = step['rerank']['head'].rsplit(':', 1)[-1]
-            same = step['rerank']['same'] or name == step['tool']
-            line += f"  · реранкер: {name} (оценка {step['rerank']['score']}) {'✓' if same else '↻'}"
+        rerank = step['rerank']
+        name = rerank['head'].rsplit(':', 1)[-1] if rerank else step['tool']
+        if rerank and not (rerank['same'] or name == step['tool']):
+            line += f" {_CHECK_FIRST} {_ARROW} {name}"     # реранкер сменил: первый выбор жёлтым
+        line += f" {_CHECK_FINAL}"
+        if rerank:
+            line += f" ({rerank['score']})"
         lines.append(line)
 
     for recipe in recipes:
@@ -248,7 +268,7 @@ def _message(data, steps, recipes) -> list:
         lines.append(head)
 
         for step in recipe['steps']:
-            lines.append(f"  {step['n']}. {_short(step['text'], LABEL_MAX_CHARS)} → {step['fn']}"
+            lines.append(f"  {step['n']}. {_short(step['text'], LABEL_MAX_CHARS)} {_ARROW} {step['fn']}"
                          + (' ⚠ устарел' if step['dead'] else ''))
 
     if len(lines) > MESSAGE_MAX_LINES:
