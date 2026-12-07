@@ -9,7 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, tool_find_steps,
+                                   tool_find_steps_split, tool_find_steps_text)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -269,6 +270,50 @@ def test_choice_keeps_vote_order_within_one_area():
         affinity=_table(aa___bb_=0))
     first = result['steps'][0]
     assert first['found'][0]['name'] == 'aa_wake' and first['moved'] is False
+
+
+def test_affinity_move_keeps_own_top_in_more():
+    """Сдвиг по связи не выбрасывает свою находку шага из печатного списка: перенесённая —
+    в пик, исходная верхняя — первое «ещё», хвост своих находок остаётся под ними."""
+    result = tool_find_steps(
+        'скинуть файл на прод, потом прогнать скрипт на всех узлах',
+        search=_search_by({
+            'скинуть файл на прод': [_rec('ssh_put', where='deploy_/ssh_put.py')],
+            'прогнать скрипт на всех узлах': [
+                _rec('web_drive_page', where='web_/web_page.py'),
+                _rec('web_unit_run', where='web_/web_unit.py'),
+                _rec('deploy_precheck', where='deploy_/deploy_pre.py'),
+                _rec('project_submodule_bump', where='project_/project_sub.py'),
+                _rec('ssh_fleet_run', where='deploy_/deploy_fleet.py')],
+        }),
+        # deploy_ ↔ web_ связь средняя (5): область deploy_precheck совпадает с областью
+        # ssh_put первого шага (10), и связанность 0.1×10 покрывает его отставание по
+        # голосам — сдвиг происходит, но свои находки шага остаются в «ещё».
+        affinity=_table(deploy___web_=5))
+    second = result['steps'][1]
+    assert second['moved'] is True
+    names = [hit['name'] for hit in second['found']]
+    assert names[0] == 'deploy_precheck'    # перенесённый пик — сверху
+    assert names[1] == 'web_drive_page'     # исходная верхняя шага — первое «ещё», не выброшена
+    assert 'ssh_fleet_run' in names         # хвост своих находок сдвиг не теснит из выдачи
+    assert len(names) == TOOL_FIND_STEPS_PER_STEP + 1
+
+
+def test_affinity_move_own_top_visible_at_per_step_one():
+    """Даже при per_step=1 переставленный по связи шаг печатает две: пик и свою верхнюю."""
+    result = tool_find_steps(
+        'скинуть файл на прод, потом прогнать скрипт на всех узлах',
+        per_step=1,
+        search=_search_by({
+            'скинуть файл на прод': [_rec('ssh_put', where='deploy_/ssh_put.py')],
+            'прогнать скрипт на всех узлах': [
+                _rec('web_drive_page', where='web_/web_page.py'),
+                _rec('deploy_precheck', where='deploy_/deploy_pre.py')],
+        }),
+        affinity=_table(deploy___web_=5))
+    second = result['steps'][1]
+    assert second['moved'] is True
+    assert [hit['name'] for hit in second['found']] == ['deploy_precheck', 'web_drive_page']
 
 
 def test_chain_does_not_take_same_record_for_two_steps():
