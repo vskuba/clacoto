@@ -48,7 +48,8 @@ from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 
-TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026)
+TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
+                                    # шаг, переставленный по связи, печатает на одну больше — перенос не теснит свои находки
 # Цепочка — набросок по ближайшему совпадению слов, а не план: агент обязан это видеть
 # (решение Хозяина 07.12.2026: дорогая ошибка — не увидеть инструмент, а не порядок шагов).
 TOOL_FIND_STEPS_CAVEAT = ('  ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам '
@@ -164,7 +165,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     Args:
         query: что нужно сделать; режется на шаги — `tool_find_steps_split`; формулировки
             одного шага — через `|`.
-        per_step: не больше скольких находок на шаг.
+        per_step: не больше скольких находок на шаг; у переставленного по связи шага —
+            на одну больше: перенесённый пик не теснит свои находки шага из выдачи.
         root: корень py_modules; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта — тот же смысл, что `--root` у `tool_find`.
         search: callable `(text, limit=N) -> list[dict]`; по умолчанию `tool_find`
@@ -198,7 +200,11 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
 
     for step in steps:
         pool = step.pop('pool')
-        step['found'] = [entry['record'] for entry in pool][:per_step]
+        # Сдвиг по связи добавляет находку, а не отнимает место в печатном списке: свои
+        # топ-`per_step` шага остаются под перенесённым пиком, исходная верхняя — первое
+        # «ещё». Иначе перенос выталкивал сильную свою находку шага за край выдачи.
+        limit = per_step + (1 if step.get('moved') else 0)
+        step['found'] = [entry['record'] for entry in pool][:limit]
         step['seen'] = pool[0]['seen'] if pool else 0
         step.setdefault('moved', False)
     return {'steps': steps}
@@ -346,6 +352,11 @@ def _choose(steps: list, affinity: dict) -> None:
     best = max((combo for combo in itertools.product(*options) if distinct(combo)), key=total)
     for step, entry in zip(steps, best):
         if entry and step['pool'] and entry is not step['pool'][0]:
+            # remove+insert(0): перенесённая встаёт в пик, исходная верхняя опускается
+            # ровно на первое «ещё» — свои находки шага сдвигаются на позицию, но не
+            # выбрасываются из печатного списка (живой пример: G07.2 «прогнать скрипт
+            # на всех узлах» — пик deploy_precheck, а web_drive_page и ssh_fleet_run
+            # остаются в «ещё»).
             step['pool'].remove(entry)
             step['pool'].insert(0, entry)
             step['moved'] = True

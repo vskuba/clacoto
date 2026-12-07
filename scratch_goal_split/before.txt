@@ -1,0 +1,173 @@
+{
+ "goals": 18,
+ "steps": 38,
+ "methods": {
+  "chain_pick": {
+   "step_vis": "24/38",
+   "goal_all": "9/18"
+  },
+  "chain_shown": {
+   "step_vis": "31/38",
+   "goal_all": "13/18"
+  },
+  "chain_deep": {
+   "step_vis": "32/38",
+   "goal_all": "13/18"
+  },
+  "flat_step": {
+   "step_vis": "32/38",
+   "goal_all": "13/18"
+  },
+  "flat_human": {
+   "step_vis": "33/38",
+   "goal_all": "13/18"
+  },
+  "whole": {
+   "step_vis": "32/38",
+   "goal_all": "12/18"
+  },
+  "shown_flat": {
+   "step_vis": "32/38",
+   "goal_all": "13/18"
+  }
+ },
+ "count_ok": "15/18",
+ "over": 1,
+ "under": 2
+}
+
+G01 [3] отчёт простым языком, потом в PDF, потом отправить в WhatsApp
+   1. «отчёт простым языком» → шаг 1 «отчёт простым языком»
+      ждём text_humanize: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «собрать отчёт в PDF» → шаг 2 «в PDF»
+      ждём pdf_report_build: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   3. «отправить в WhatsApp» → шаг 3 «отправить в WhatsApp»
+      ждём whatsapp_send: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=- shown_flat=+
+      ✗ whole6: text_humanize, whatsapp_report_prepare, pdf_report_build, whatsapp, whatsapp_draft, jira_api_comment_append
+
+G02 [2] разбудить экран телефона; снять скриншот
+   1. «разбудить экран телефона» → шаг 1 «разбудить экран телефона»
+      ждём adb_input_wake: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «снять скриншот телефона» → шаг 2 «снять скриншот»
+      ждём adb_capture: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G03 [2] подключиться к Chrome по CDP и прочитать страницу
+   1. «подключиться к Chrome по CDP» → шаг 1 «подключиться к Chrome по CDP»
+      ждём browser_cdp_unstick: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «прочитать страницу» → шаг 2 «прочитать страницу»
+      ждём browser_read_page: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=- shown_flat=+
+      ✗ whole6: browser_cdp_unstick, browser_cdp_unresponsive, browser_meet_join, adb_cdp_storage, adb_cdp_connect, browser_login_check
+
+G04 [3] проверить логи сервиса после выкладки, потом сколько ошибок за ночь, потом написать комментарий в Jira
+   1. «логи сервиса после выкладки» → шаг 1 «проверить логи сервиса после выкладки»
+      ждём circleci_api_job_log,docker_compose_logs_grep,systemd_journal_tail: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «сколько ошибок за ночь» → шаг 2 «сколько ошибок за ночь»
+      ждём opensearch_logwatch: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   3. «написать комментарий в Jira» → шаг 3 «написать комментарий в Jira»
+      ждём jira_api_comment_append: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G05 [2] напиши лишние импорты, а заодно мёртвые имена, которые никто не читает   ⚑ нарезка 3 ≠ эталон 2
+   1. «лишние импорты» → шаг 1 «напиши лишние импорты»
+      ждём code_import: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «мёртвые имена, которые никто не читает» → шаг 3 «которые никто не читает» (шаг совмещён)
+      ждём code_dead: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G06 [3] записать экран телефона в mp4, потом разобрать запись на кадры, потом собрать обзорный лист
+   1. «записать экран телефона в mp4» → шаг 1 «записать экран телефона в mp4»
+      ждём adb_rec_record: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «разобрать запись на кадры» → шаг 2 «разобрать запись на кадры»
+      ждём adb_rec_frames: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   3. «собрать обзорный лист кадров» → шаг 3 «собрать обзорный лист»
+      ждём adb_rec_sheet: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G07 [2] скинуть файл на прод, потом прогнать скрипт на всех узлах
+   1. «скинуть файл на прод» → шаг 1 «скинуть файл на прод»
+      ждём ssh_put: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=- whole=- shown_flat=-
+      ✗ цепочка: deploy_wait_landed, ssh_fleet_run, ssh_x, mysql_remote_sql
+      ✗ flat6-шаг: deploy_wait_landed, ssh_fleet_run, ssh_x, mysql_remote_sql, mysql_migration_split_merged, claude_gate_code_review_edits
+      ✗ flat6-чел: deploy_wait_landed, ssh_fleet_run, ssh_x, mysql_remote_sql, mysql_migration_split_merged, claude_gate_code_review_edits
+      ✗ whole6: ssh_fleet_run, ssh_x, web_drive_page, html_scan_globals, web_unit_run, comfyui_gen_batch
+   2. «прогнать скрипт на всех узлах» → шаг 2 «прогнать скрипт на всех узлах»
+      ждём ssh_fleet_run: chain_pick=- chain_shown=- chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+      ✗ цепочка: deploy_precheck, web_drive_page, web_unit_run, project_submodule_bump
+
+G08 [2] узнать сколько памяти осталось и какие процессы самые тяжёлые   ⚑ нарезка 1 ≠ эталон 2
+   1. «сколько памяти осталось» → шаг 1 «узнать сколько памяти осталось и какие процессы самые тяжёлые»
+      ждём proc_mem_stat: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «самые тяжёлые процессы» → шаг 1 «узнать сколько памяти осталось и какие процессы самые тяжёлые» (шаг совмещён)
+      ждём proc_top_mem: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G09 [2] отрендерить страницу сайта в png, потом разобрать что на картинке надписано
+   1. «отрендерить страницу сайта в png» → шаг 1 «отрендерить страницу сайта в png»
+      ждём web_shot_capture: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «что написано на картинке» → шаг 2 «разобрать что на картинке надписано»
+      ждём ai_vision_describe,ai_vision_json: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=- whole=- shown_flat=+
+      ✗ flat6-чел: jira_api_comment_append, jira_api_issue_describe, jira_api_issue_create, font_pick, pdf_contact_sheet, jira_api_comment
+      ✗ whole6: pdf_contact_sheet, code_map, pdf_render, web_grab, browser_login_check, web_shot_capture
+
+G10 [3] поднять эмулятор, дождаться пока он готов, снять серию кадров при запуске приложения
+   1. «поднять эмулятор» → шаг 1 «поднять эмулятор»
+      ждём adb_emu_up: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=- whole=+ shown_flat=-
+      ✗ цепочка: adb_emu_kill, uvicorn_dev_up, net_serve_up, claude_session_restore_run
+      ✗ flat6-шаг: uvicorn_dev_up, adb_emu_kill, mobile_emulator, net_serve_up, claude_session_restore_run, project_worktree_up
+      ✗ flat6-чел: uvicorn_dev_up, adb_emu_kill, mobile_emulator, net_serve_up, claude_session_restore_run, project_worktree_up
+   2. «дождаться готовности эмулятора» → шаг 2 «дождаться пока он готов»
+      ждём adb_emu_ready,adb_emu_up: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=+ whole=+ shown_flat=-
+      ✗ цепочка: adb_app_wait, mysql_query_await, adb_state_settle, mysql_pool_close
+      ✗ flat6-шаг: mysql_query_await, adb_app_wait, adb_state_settle, mysql_pool_close, dsh_wait_run, adb_input_tap_on
+   3. «серия кадров при запуске приложения» → шаг 3 «снять серию кадров при запуске приложения»
+      ждём adb_burst_launch: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G11 [2] проверить свободен ли порт и дождаться когда сервис его займёт
+   1. «порт свободен» → шаг 1 «проверить свободен ли порт»
+      ждём net_port_free: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «дождаться когда сервис займёт порт» → шаг 2 «дождаться когда сервис его займёт»
+      ждём net_port_wait: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G12 [3] зарегистрироваться на площадке, дождаться письма подтверждения, пройти ссылку из письма   ⚑ нарезка 1 ≠ эталон 3
+   1. «зарегистрироваться на площадке» → шаг 1 «зарегистрироваться на площадке, дождаться письма подтверждения, пройти ссылку из письма»
+      ждём web_signup_try: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=- whole=- shown_flat=-
+      ✗ цепочка: mail_wait_letter, mail_wait_follow, mail_box_letters, mail_box_links
+      ✗ flat6-шаг: mail_wait_letter, web_signup_flow, mail_wait_follow, mail_box_letters, mail_box_links, web_links
+      ✗ flat6-чел: web_signup_flow, web_fill_report, video, browser_scenario_runs, mail_wait_letter, async_loop_task_cancel
+      ✗ whole6: mail_wait_letter, web_signup_flow, mail_wait_follow, mail_box_letters, mail_box_links, web_links
+   2. «дождаться письма подтверждения» → шаг 1 «зарегистрироваться на площадке, дождаться письма подтверждения, пройти ссылку из письма» (шаг совмещён)
+      ждём mail_wait_letter: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   3. «пройти ссылку из письма» → шаг 1 «зарегистрироваться на площадке, дождаться письма подтверждения, пройти ссылку из письма» (шаг совмещён)
+      ждём mail_wait_follow: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G13 [2] собрать PDF-отчёт из папки с артефактами и проверить что нет пустых страниц
+   1. «собрать PDF-отчёт из папки с артефактами» → шаг 1 «собрать PDF-отчёт из папки с артефактами»
+      ждём pdf_report_build: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «проверить пустые страницы в PDF» → шаг 2 «проверить что нет пустых страниц»
+      ждём pdf_report_check: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+G14 [2] найти шрифт которым можно написать этот текст, потом проверить покрытие кириллицы
+   1. «шрифт которым можно написать этот текст» → шаг 1 «найти шрифт которым можно написать этот текст»
+      ждём font_pick: chain_pick=- chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «покрытие кириллицы у шрифта» → шаг 2 «проверить покрытие кириллицы»
+      ждём font_coverage,font_pick_covers: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=- whole=- shown_flat=-
+      ✗ цепочка: image_font, deploy_precheck, tool_typo_cyrillic, i18n_translit_cyr
+      ✗ flat6-шаг: font_pick, deploy_precheck, tool_typo_cyrillic, image_font, i18n_translit_cyr, dictionary_spell_check_ru_ready
+      ✗ flat6-чел: font_pick, image_font, font_tooling, font_pick, i18n_translit_cyr, font_info
+      ✗ whole6: font_pick, font_pick, i18n_translit_cyr, browser_cdp_unresponsive, image_font, deploy_precheck
+
+G15 [2] найти на экране кнопку по надписи, потом нажать по ней
+   1. «найти на экране кнопку по надписи» → шаг 1 «найти на экране кнопку по надписи»
+      ждём adb_ui_find,adb_ui_nodes: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+   2. «нажать по кнопке на экране» → шаг 1 «найти на экране кнопку по надписи» (шаг совмещён)
+      ждём adb_input_tap,adb_input_tap_on: chain_pick=- chain_shown=- chain_deep=- flat_step=- flat_human=+ whole=+ shown_flat=-
+      ✗ цепочка: adb_ui_find, adb_ui_text, adb_doc_save, adb_capture
+      ✗ flat6-шаг: adb_ui_find, adb_ui_text, adb_doc_save, adb_capture, adb_crop_on, browser_cdp_unresponsive
+
+C01 [1] проверить логи сервиса после выкладки
+   1. «логи сервиса после выкладки» → шаг 1 «проверить логи сервиса после выкладки»
+      ждём circleci_api_job_log,docker_compose_logs_grep,systemd_journal_tail: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+C02 [1] проверить что файл не пустышка и голова совпадает с расширением
+   1. «файл не пустышка и голова совпадает с расширением» → шаг 1 «проверить что файл не пустышка и голова совпадает с расширением»
+      ждём file_check: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
+
+C03 [1] снять серию кадров пока приложение стартует с холодного
+   1. «серия кадров пока приложение стартует с холодного» → шаг 1 «снять серию кадров пока приложение стартует с холодного»
+      ждём adb_burst_launch: chain_pick=+ chain_shown=+ chain_deep=+ flat_step=+ flat_human=+ whole=+ shown_flat=+
