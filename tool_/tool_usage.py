@@ -44,6 +44,12 @@ TOOL_USAGE_DECLINE_RC = (1, 2)
 # полем `session` в `tool_usage_log` — он важнее окружения. Ручной терминал номера не даёт.
 TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
 TOOL_USAGE_SESSION_MAX = 64         # потолок длины номера: uuid с префиксом; мусор журнал не раздует
+# Служебные модули самого поиска и диагностики за инструментальные запуски не считаются:
+# диагностика и поиск — не работа инструментами, а одна находка уже учтена в `finds` (поиск
+# пишет журнал сам). Префиксное совпадение: `tool_.tool_usage` накрывает и `tool_.tool_usage_bash`,
+# и `tool_.tool_usage_session`. Пользуются и писатели журнала (хук Bash), и счётчик сессий —
+# старые записи журнала чистятся тем же правилом.
+TOOL_USAGE_SERVICE_PREFIXES = ('tool_.tool_usage', 'tool_.tool_find', 'tool_.tool_recipe', 'tool_.recipe.')
 
 
 def tool_usage_session_id() -> str:

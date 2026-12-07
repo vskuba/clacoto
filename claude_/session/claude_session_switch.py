@@ -72,6 +72,11 @@ CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>t &lt;текст&g
 CLAUDE_SESSION_SWITCH_TOOLS_TOP = 10
 # Значок перед числом запущенных инструментов.
 CLAUDE_SESSION_SWITCH_TOOLS_ICON = '⚒'
+# Ширина колонки инструментов: значок «⚒» (1 клетка) + до 4 цифр запусков + '/' + до 3 цифр поисков.
+CLAUDE_SESSION_SWITCH_TOOLS_WIDTH = 9
+# Сколько запусков/поисков влезает в свою клетку без сжатия; длиннее — как сегодня, «9k+».
+CLAUDE_SESSION_SWITCH_TOOLS_RUNS_MAX = 10000
+CLAUDE_SESSION_SWITCH_TOOLS_FINDS_MAX = 1000
 
 # Подсказка над цифрой мотора — до стольких знаков на задачу субагента: кратко, не промпт.
 CLAUDE_SESSION_SWITCH_AGENT_TIP = 160
@@ -249,11 +254,11 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
             _claude_session_switch_tip_bg(tips, name, row)
         if row.get('goal'):
             _claude_session_switch_tip_goal(tips, name, row['goal'], row.get('wakeup') or {})
-        # Колонка моторов: за названием 56 клеток (цель, состояние, инструменты, токены,
+        # Колонка моторов: за названием 60 клеток (цель, состояние, инструменты, токены,
         # окно, доля) и « bg». Колонку рецептов «℞» сняли 2026-12-07: рецепт теперь
         # показывает сам хук `claude_hook_recipe_show`, счётчик стал лишним.
         _claude_session_switch_tip_agents(tips, name, row['agents'],
-                                          CLAUDE_SESSION_SWITCH_NAME + 56 + (3 if row['kind'] == 'bg' else 0))
+                                          CLAUDE_SESSION_SWITCH_NAME + 60 + (3 if row['kind'] == 'bg' else 0))
         _claude_session_switch_tip_tools(tips, name, row.get('tools') or {})
         # Ссылка — у каждой строки: сессия не в tmux на клик ответит страницей с причиной,
         # а `sessionId` в строке нужен статусной строке, чтобы пометить своё окно.
@@ -302,9 +307,10 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                 f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/close/{orphan['owner']}?hidden=1",
                 _claude_session_switch_cross(f"hidden:{orphan['owner']}" in armed)) + ' '
         # Значка IDE нет — пустые клетки его ширины перед названием.
-        _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 56)
+        _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 60)
         lines.append(f"\x1b[0m {close}        \x1b[38;5;244m {padded} \x1b[0m"
-                     f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m {' ' * 5} "
+                     f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m "
+                     f"{' ' * CLAUDE_SESSION_SWITCH_TOOLS_WIDTH} "
                      f"{' ' * 12} {' ' * 12} {' ' * 4}"
                      f"  {_claude_session_switch_agents(orphan['agents'])}")
     if len(sessions) > rows:
@@ -421,28 +427,37 @@ def _claude_session_switch_tip_bg(tips: list, name: str, row: dict) -> None:
 
 
 def _claude_session_switch_tools(tools: dict) -> str:
-    # Колонка инструментов, 5 клеток между состоянием и токенами: значок «⚒» и сколько
-    # инструментов проекта сессия запустила (журнал `tool_usage`). ⚠ «⚒» (U+2692) — в одну
-    # клетку; 🔧 и 🛠 — эмодзи в две, сбили бы сетку. Ни одного — серый прочерк, без значка.
-    runs = int(tools.get('runs') or 0)
-    if not runs:
-        return '\x1b[90m    –\x1b[0m'
-    # Значок — вплотную к числу через пробел, всё вместе вправо: «  ⚒ 2», «⚒ 123», «⚒1234».
-    count = str(runs) if runs < 10000 else '9k+'
-    text = f'{CLAUDE_SESSION_SWITCH_TOOLS_ICON} {count}' if len(count) < 4 else CLAUDE_SESSION_SWITCH_TOOLS_ICON + count
-    return f'\x1b[38;5;183m{text:>5}\x1b[0m'
+    # Колонка инструментов, 9 клеток между состоянием и токенами: значок «⚒» и «запуски/поиски» —
+    # сколько инструментов проекта сессия запустила и сколько раз поиск её показал (журнал
+    # `tool_usage`). ⚠ «⚒» (U+2692) — в одну клетку; 🔧 и 🛠 — эмодзи в две, сбили бы сетку.
+    # Ни запусков, ни поисков — серый прочерк, без значка. Ширина постоянная — сетка не плывёт.
+    runs = _claude_session_switch_tools_count(int(tools.get('runs') or 0), CLAUDE_SESSION_SWITCH_TOOLS_RUNS_MAX)
+    finds = _claude_session_switch_tools_count(int(tools.get('finds') or 0), CLAUDE_SESSION_SWITCH_TOOLS_FINDS_MAX)
+    if runs == finds == '0':
+        return f'\x1b[90m{"–":>{CLAUDE_SESSION_SWITCH_TOOLS_WIDTH}}\x1b[0m'
+    # Значок — вплотную к числу, всё вместе вправо; запуски — сиреневые (183), косая черта —
+    # часть запусков, поиски — приглушённые сиреневые (103). Длинное число сжато ('9k+').
+    text = f'{CLAUDE_SESSION_SWITCH_TOOLS_ICON}{runs}/{finds}'
+    pad = ' ' * (CLAUDE_SESSION_SWITCH_TOOLS_WIDTH - len(text))
+    return (f'\x1b[38;5;183m{pad}{CLAUDE_SESSION_SWITCH_TOOLS_ICON}{runs}/'
+            f'\x1b[38;5;103m{finds}\x1b[0m')
+
+
+def _claude_session_switch_tools_count(value: int, limit: int) -> str:
+    # Число колонки инструментов: в свою ширину влезает — обычным числом; длиннее — как сегодня: «9k+».
+    return str(value) if value < limit else '9k+'
 
 
 def _claude_session_switch_tip_tools(tips: list, name: str, tools: dict) -> None:
     # Подсказка над колонкой инструментов — только эта сессия: запуски, с ошибкой, поиски,
     # рецепты и топ инструментов по запускам (общую за 7 дней сняли: человеку хватает
-    # своей). Нечего сказать — подсказки нет. Зона — 5 клеток «⚒» сразу за состоянием
-    # (колонку «℞» сняли 2026-12-07).
+    # своей). Нечего сказать — подсказки нет. Зона — 9 клеток «⚒запуски/поиски» сразу за
+    # состоянием (колонку «℞» сняли 2026-12-07).
     if not (tools.get('runs') or tools.get('finds') or tools.get('recipes')):
         return
     start = CLAUDE_SESSION_SWITCH_NAME + 18
     text = '<html>' + _claude_session_switch_tools_block('Эта сессия', tools) + '</html>'
-    tips.append({'shown': name, 'full': text, 'from': start, 'to': start + 5})
+    tips.append({'shown': name, 'full': text, 'from': start, 'to': start + CLAUDE_SESSION_SWITCH_TOOLS_WIDTH})
 
 
 def _claude_session_switch_tools_block(title: str, tools: dict) -> str:

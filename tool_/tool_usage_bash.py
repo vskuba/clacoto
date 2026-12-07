@@ -25,9 +25,10 @@ import re
 import shutil
 from pathlib import Path
 
-from tool_.tool_usage import tool_usage_log
+from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
-# Пишут журнал сами (`bin/cai` — запуск с rc, поиск — `find`), повторно не считаем.
+# Пишут журнал сами (`bin/cai` — запуск с rc, поиск — `find`), повторно не считаем. Служебные
+# модули поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) не считаются запусками и здесь.
 TOOL_USAGE_BASH_SELF = ('tool_.tool_find', 'tool_.tool_usage', 'tool_.tool_usage_bash')
 # Корень общего слоя — проект `py_modules` в журнале.
 TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parent.parent
@@ -62,7 +63,8 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
 
     def add(name, project, via, func=''):
         key = (name, func)
-        if key in seen or name in TOOL_USAGE_BASH_SELF:
+        # Служебный модуль поиска и диагностики — не запуск инструментом: не пишем в журнал.
+        if key in seen or name in TOOL_USAGE_BASH_SELF or name.startswith(TOOL_USAGE_SERVICE_PREFIXES):
             return
         seen.add(key)
         runs.append({'name': name, 'project': project, 'via': via, **({'func': func} if func else {})})

@@ -65,6 +65,14 @@ def test_same_tool_twice_in_one_command_counts_once():
     assert len(tool_usage_bash_runs(command, [ROOT])) == 1
 
 
+def test_service_modules_of_search_are_not_runs():
+    """Служебные модули поиска и диагностики — не запуски и на стороне записи: в журнал
+    остаётся только чужой модуль (`tool_.tool_find` хук и так пропускает — пишет сам)."""
+    command = ('python -m tool_.tool_find "что-то" && python -m tool_.recipe.tool_recipe_store && '
+               'python -m web_.web_shot a.png')
+    assert _keys(tool_usage_bash_runs(command, [ROOT])) == [('web_.web_shot', '', 'cli')]
+
+
 def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     journal = tmp_path / 'usage.jsonl'

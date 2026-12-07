@@ -77,3 +77,20 @@ def test_recipe_records_without_session_are_nobody(tmp_path):
     journal.write_text(_json.dumps({'t': 1, 'kind': 'recipe', 'project': 'cai',
                                     'recipe': 'x', 'root': '/'}) + '\n')
     assert tool_usage_session_counts(str(journal)) == {}
+
+
+def test_service_modules_are_not_runs(tmp_path):
+    """Служебные модули поиска и диагностики — не запуски: диагностика не работа инструментами,
+    а находка уже учтена в `finds` (поиск пишет журнал сам). Старые записи чистятся тем же правилом."""
+    import json as _json
+    from tool_.tool_usage_session import tool_usage_session_counts
+    journal = tmp_path / 'usage.jsonl'
+    rows = [{'t': 1, 'kind': 'run', 'name': name, 'session': 's1', 'project': 'py_modules'}
+            for name in ('tool_.tool_usage', 'tool_.tool_usage_bash', 'tool_.tool_usage_session',
+                         'tool_.tool_find', 'tool_.recipe.tool_recipe_store')] + \
+           [{'t': 1, 'kind': 'run', 'name': 'web_.web_shot', 'session': 's1', 'project': 'py_modules'},
+            {'t': 1, 'kind': 'find', 'query': 'q', 'session': 's1', 'project': 'py_modules'}]
+    journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
+    item = tool_usage_session_counts(str(journal))['s1']
+    assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
+    assert item['tools'] == {'web_.web_shot': 1} and item['projects'] == {'py_modules': {'web_.web_shot': 1}}

@@ -6,6 +6,10 @@
 уносит его в журнал без участия вызывающего. Записи без номера (до этой правки, запуск руками из
 терминала) не считаются ничьими.
 
+Служебные модули самого поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) запусками не
+считаются: диагностика и поиск — не работа инструментами, а находка уже учтена в `finds`.
+Правка чистит и старые записи журнала — считается хвост, а не снимок на момент правки.
+
     python -m tool_.tool_usage_session <sessionId>    # сводка сессии и общая за 7 дней
 """
 import json
@@ -15,7 +19,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from tool_.tool_usage import TOOL_USAGE_FILE
+from tool_.tool_usage import TOOL_USAGE_FILE, TOOL_USAGE_SERVICE_PREFIXES
 
 # Сколько байт хвоста журнала читать: таблица сессий зовёт счёт раз в ~2 с, журнал растёт
 # без конца — старые записи живым сессиям не принадлежат.
@@ -96,6 +100,9 @@ def _tool_usage_session_blank() -> dict:
 def _tool_usage_session_add(item: dict, event: dict) -> None:
     if event.get('kind') == 'run':
         name = str(event.get('name') or '?')
+        # Служебный модуль самого поиска и диагностики — не запуск: поиск уже учтён в `finds`.
+        if name.startswith(TOOL_USAGE_SERVICE_PREFIXES):
+            return
         item['runs'] += 1
         item['failed'] += 1 if event.get('rc') else 0
         item['tools'][name] += 1
