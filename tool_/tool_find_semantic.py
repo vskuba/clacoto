@@ -66,7 +66,17 @@ def tool_find_semantic_block(query: str, shown=(), roots=None,
         описания; пустая строка, когда добор выключен, недоступен или ничего не нашёл:
         печатать вызывающий решает сам, что вернуть.
     """
-    hits = tool_find_semantic_hits(query, shown=shown, roots=roots, limit=limit)
+    return tool_find_semantic_block_text(
+        tool_find_semantic_hits(query, shown=shown, roots=roots, limit=limit))
+
+
+def tool_find_semantic_block_text(hits: list[dict]) -> str:
+    """Печатный блок «по смыслу:» из готовых смысловых находок; пусто — блок не печатать.
+
+    Тот же формат, что у `tool_find_semantic_block`, но без поиска: вызывающий, которому
+    нужны и находки (кандидаты реранкера, например), печатает блок этим хелпером один раз.
+    Пустой список — пустая строка.
+    """
     if not hits:
         return ''
     lines = ['  по смыслу:']
