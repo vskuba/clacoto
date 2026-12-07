@@ -68,6 +68,19 @@ def test_issue_transitions_empty_on_empty_answer(monkeypatch):
     assert jira_api.jira_api_issue_move('T1-1', 'Done', env=ENV) is False
 
 
+def test_issue_transitions_detailed_returns_transition_objects(monkeypatch):
+    """`detailed=True` — полные объекты переходов `{id, name, to, category, screen}`;
+    по умолчанию — строки целевых статусов, старые вызовы не сломаны."""
+    request, _ = _recorder(TRANSITIONS)
+    monkeypatch.setattr(jira_api, 'jira_api_request', request)
+
+    assert jira_api.jira_api_issue_transitions('T1-1', env=ENV, detailed=True) == [
+        {'id': '11', 'name': 'Start Work', 'to': 'In Progress', 'category': '', 'screen': {}},
+        {'id': '31', 'name': 'Done', 'to': 'Done', 'category': '', 'screen': {}},
+    ]
+    assert jira_api.jira_api_issue_transitions('T1-1', env=ENV) == ['In Progress', 'Done']
+
+
 # ── pushed to Prod ─────────────────────────────────────────────────────────────
 
 ME = {'accountId': 'me-1', 'displayName': 'Владелец токена'}
@@ -874,6 +887,42 @@ def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
         jira_api._jira_main()
 
     assert "Won't Fix" in str(err.value) and 'Code Review' in str(err.value)
+    assert [c for c in calls if c[0] == 'POST'] == []
+
+
+def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
+    """CLI `transitions KEY`: шапка с текущим статусом, дальше каждый переход `имя → цель`;
+    команда читает только — задача не двигается."""
+    request, calls, _ = _chain_api('In Progress', CHAIN)
+    monkeypatch.setattr(jira_api, 'jira_api_request', request)
+    monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'transitions', 'TASK-1761'])
+
+    jira_api._jira_main()
+
+    out = capsys.readouterr().out
+    assert 'TASK-1761 · сейчас в «In Progress»' in out
+    for line in ('To Backlog → Backlog', 'Ready for Dev → Ready for Dev',
+                 'Pause → Dev Paused', 'Submit for Review → Code Review'):
+        assert line in out
+    assert [c for c in calls if c[0] == 'POST'] == []
+
+
+def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
+    """Путь к цели только через Backlog — move отказом со списком доступных сейчас статусов."""
+    workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA')])
+    request, calls, _ = _chain_api('In Progress', CHAIN, workflow=workflow)
+    monkeypatch.setattr(jira_api, 'jira_api_request', request)
+    monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'TASK-1761', 'Ready for QA'])
+
+    with pytest.raises(SystemExit) as err:
+        jira_api._jira_main()
+
+    msg = str(err.value)
+    assert 'Ready for QA' in msg  # цель названа
+    for reachable in ('Backlog', 'Ready for Dev', 'Dev Paused', 'Code Review'):
+        assert reachable in msg
     assert [c for c in calls if c[0] == 'POST'] == []
 
 

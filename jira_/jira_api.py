@@ -50,7 +50,8 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
   в «QA Verified», иначе репортёр (если не владелец токена).
 * `jira_api_issue_move` / `jira_api_issue_transitions` — перевод задачи в статус по имени:
   соседний или через промежуточные (BFS по workflow, откатные статусы не пересекает);
-  имена, доступные прямо сейчас, — вторым вызовом.
+  доступные прямо сейчас — вторым вызовом (по умолчанию строки целевых статусов,
+  `detailed=True` — полные объекты переходов); в CLI — подкоманда `transitions`.
 * `jira_api_search` — JQL, свежие сверху.
 * `jira_api_comment` — добавить комментарий (⚠ публикация от имени владельца токена).
 * `jira_api_prod_pushed` — «@QA I pushed to Prod»: командный обряд выкладки (⚠ публикация).
@@ -76,6 +77,7 @@ CLI:
     python -m jira_.jira_api prod-pushed TASK-2193 TASK-2197   # «@QA I pushed to Prod» по всем задачам релиза
     python -m jira_.jira_api prod-pushed TASK-2193 --dry      # кого упомянет и что опубликует, не публикуя
     python -m jira_.jira_api move TASK-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+    python -m jira_.jira_api transitions TASK-1761            # текущий статус и доступные переходы
     python -m jira_.jira_api myself                          # проверка доступа
 
 `--root` — каталог проекта с `.env.local` (по умолчанию текущий).
@@ -313,10 +315,15 @@ def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
             'displayName': reporter.get('displayName') or reporter['accountId']}
 
 
-def jira_api_issue_transitions(key: str, env: dict | None = None) -> list:
-    """Имена статусов, куда задача может перейти прямо сейчас (`…/transitions`, `to.name`)."""
+def jira_api_issue_transitions(key: str, env: dict | None = None, detailed: bool = False) -> list:
+    """Статусы, куда задача может перейти прямо сейчас (`…/transitions`).
+
+    По умолчанию — строки целевых статусов (`to.name`); `detailed=True` — полные
+    объекты переходов `_jira_transitions`: `{id, name, to, category, screen}`.
+    """
     env = env or jira_api_env()
-    return [t['to'] for t in _jira_transitions(jira_api_key(key, env['aliases']), env)]
+    trans = _jira_transitions(jira_api_key(key, env['aliases']), env)
+    return trans if detailed else [t['to'] for t in trans]
 
 
 def jira_api_issue_move(key: str, status: str, env: dict | None = None,
@@ -1295,6 +1302,8 @@ def _jira_main():
     p_branches.add_argument('--prefix', default='', help='префикс имени своих репозиториев, напр. acme-')
     p_branches.add_argument('--gaps', action='store_true',
                             help='только те, что дошли до dev/staging, но ещё не в master')
+    p_trans = sub.add_parser('transitions', help='доступные переходы задачи: текущий статус и куда ведёт каждый')
+    p_trans.add_argument('key')
     p_move = sub.add_parser('move', help='перевести задачу в статус — соседний или через '
                                          'промежуточные (публикация!)')
     p_move.add_argument('key')
@@ -1365,6 +1374,14 @@ def _jira_main():
             if args.gaps:
                 rows = jira_api_release_gaps(rows)
             print(jira_api_branches_table(rows, owner=args.owner, prefix=args.prefix))
+        elif args.cmd == 'transitions':
+            key = jira_api_key(args.key, env['aliases'])
+            print(f"{key} · сейчас в «{_jira_issue_info(key, env)['status']}»")
+            trans = jira_api_issue_transitions(key, env, detailed=True)
+            for t in trans:
+                print(f'  {t["name"]} → {t["to"]}')
+            if not trans:
+                print('  — переходов нет: статус заморожен или не хватает прав')
         elif args.cmd == 'move':
             pairs = [f.split('=', 1) for f in args.field]
             if any(len(p) != 2 for p in pairs):
@@ -1373,9 +1390,10 @@ def _jira_main():
             update = {'worklog': [{'add': {'timeSpent': args.time_spent}}]} if args.time_spent else None
             key = jira_api_key(args.key, env['aliases'])
             if not jira_api_issue_move(key, args.status, env, fields or None, update):
+                avail = jira_api_issue_transitions(key, env)
                 sys.exit(f'jira: {key} — в «{args.status}» не попасть: такого статуса нет в этом '
                          f'workflow или путь отрезан откатными; сейчас можно: '
-                         f'{", ".join(jira_api_issue_transitions(key, env))}')
+                         f'{", ".join(avail) if avail else "—"}')
             print(f'{key} · переведено в «{args.status}»')
     except RuntimeError as err:
         sys.exit(f'jira: {err}')
