@@ -186,7 +186,7 @@ def test_chain_shows_steps_reranker_confirm_and_differ():
     said = gate.claude_hook_recipe_show_text(_data(CAI_COMMAND, CAI_FIND_OUTPUT))
     lines = said.splitlines()
 
-    assert lines[0] == ('✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах '
+    assert lines[0] == ('Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах '
                         'и написать комментарий в Jira»')
     assert lines[1] == '1. «проверить выкладку на проде» → logs_rollout ✓ (1.00)'
     assert lines[2] == '2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (1.00)'
@@ -200,7 +200,7 @@ def test_chain_without_reranker_shows_steps_only():
     said = gate.claude_hook_recipe_show_text(_data(STEPS_COMMAND, STEPS_OUTPUT))
 
     assert said.splitlines() == [
-        '✦ Рецепт: «снять скриншот страницы, потом сделать из него PDF»',
+        'Рецепт: «снять скриншот страницы, потом сделать из него PDF»',
         '1. «снять скриншот страницы» → browser_capture_shot ✓',
         '2. «сделать из него PDF» → pdf_report_build ✓',
     ]
@@ -245,7 +245,7 @@ def test_truncated_output_still_shows_what_was_parsed():
     said = gate.claude_hook_recipe_show_text(_data(CAI_COMMAND, cut))
     lines = said.splitlines()
 
-    assert lines[0].startswith('✦ Рецепт: «проверить выкладку')
+    assert lines[0].startswith('Рецепт: «проверить выкладку')
     assert len(lines) == 2 and lines[1].startswith('1. «проверить выкладку на проде»')
 
 
@@ -254,7 +254,7 @@ def test_headline_falls_back_to_step_texts():
     said = gate.claude_hook_recipe_show_text(
         _data('bin/cai find снять скриншот страницы, потом сделать из него PDF', STEPS_OUTPUT))
 
-    assert said.splitlines()[0] == '✦ Рецепт: «снять скриншот страницы | сделать из него PDF»'
+    assert said.splitlines()[0] == 'Рецепт: «снять скриншот страницы | сделать из него PDF»'
 
 
 def test_message_is_capped_at_fifteen_lines():
@@ -296,7 +296,7 @@ def test_json_envelope_carries_the_message(capsys, monkeypatch):
 
     assert code == 0
     assert payload['systemMessage'].lstrip('\n').splitlines()[0] == (
-        '✦ Рецепт: «снять скриншот страницы, потом сделать из него PDF»')
+        'Рецепт: «снять скриншот страницы, потом сделать из него PDF»')
 
 
 def test_shown_recipe_lands_in_journal(_journal_to_tmp, capsys):
@@ -316,9 +316,9 @@ def test_shown_recipe_lands_in_journal(_journal_to_tmp, capsys):
     assert record['saved_recipe'] is None
     first, second, third = record['steps']
     assert first == {'text': 'проверить выкладку на проде', 'lexical': 'logs_rollout',
-                     'reranker': 'logs_rollout', 'reranker_score': 1.0, 'affinity_moved': False}
+                     'reranker': 'logs_rollout', 'reranker_score': 1.0, 'reranker_none': False, 'affinity_moved': False}
     assert second == {'text': 'посмотреть ошибки в логах', 'lexical': 'logs_count',
-                      'reranker': 'logs_errors', 'reranker_score': 1.0, 'affinity_moved': True}
+                      'reranker': 'logs_errors', 'reranker_score': 1.0, 'reranker_none': False, 'affinity_moved': True}
     assert third['reranker'] == 'jira_api_comment'      # подтверждён — тот же знак ✓ в показе
 
 
@@ -352,7 +352,7 @@ def test_journal_failure_is_silent(_journal_to_tmp, capsys, tmp_path):
     gate.JOURNAL_PATH = str(tmp_path / 'blocker' / 'recipes.jsonl')
 
     assert gate.claude_hook_recipe_show_say(_data(STEPS_COMMAND, STEPS_OUTPUT)) == 0
-    assert '✦ Рецепт:' in json.loads(capsys.readouterr().out)['systemMessage']
+    assert 'Рецепт:' in json.loads(capsys.readouterr().out)['systemMessage']
 
 
 def test_journal_command_is_truncated_to_three_hundred(_journal_to_tmp):
@@ -388,7 +388,7 @@ def test_end_to_end_subprocess_shows_and_journals(tmp_path):
     journal = tmp_path / '.cache' / 'claude_recipe_show' / 'recipes.jsonl'
 
     assert got.returncode == 0
-    assert json.loads(got.stdout.decode())['systemMessage'].startswith('\n✦ Рецепт: «проверить')
+    assert json.loads(got.stdout.decode())['systemMessage'].startswith('\nРецепт: «проверить')
     record = json.loads(journal.read_text(encoding='utf-8'))
     assert record['session'] == 's-1' and len(record['steps']) == 3
 
@@ -419,3 +419,16 @@ def test_paint_colors_arrow_orange_first_check_yellow_final_green(monkeypatch):
     assert f'{gate.RECIPE_SHOW_YELLOW}✓{gate.RECIPE_SHOW_BLUE}' in painted
     assert f'{gate.RECIPE_SHOW_GREEN}✓{gate.RECIPE_SHOW_BLUE}' in painted
     assert gate._plain(f'b {gate._CHECK_FIRST} {gate._ARROW} c {gate._CHECK_FINAL}') == 'b ✓ → c ✓'
+
+
+def test_reranker_found_nothing_is_shown_and_journaled():
+    """Реранкер не выбрал никого: «→ lex ✓ → нет подходящего инструмента (0.05)», в журнале reranker_none."""
+    out = ('Цепочка из 1 шагов:\n'
+           '  1. «найти платёж в базе» → provider_list  [CLI]  (вес 11.6)\n'
+           '  лучшее (реранкер): нет подходящего инструмента  (лучшая оценка 0.05)\n')
+    data = _data('bin/cai find "найти платёж в базе"', out)
+    assert gate.claude_hook_recipe_show_text(data).splitlines()[1] == (
+        '1. «найти платёж в базе» → provider_list ✓ → нет подходящего инструмента (0.05)')
+    steps, _recipes = gate._parse(data)
+    row = gate._journal_step(steps[0])
+    assert row['reranker'] is None and row['reranker_none'] is True and row['reranker_score'] == 0.05

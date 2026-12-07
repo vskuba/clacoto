@@ -49,6 +49,9 @@ TOOL_FIND_RERANK_LEX_TOP = 10
 # Оценка ниже — шум: строка не печатается, чтобы реранкер не подсказывал случайное.
 TOOL_FIND_RERANK_MIN_SCORE = 0.2
 
+# Текст строки реранкера, когда лучшая оценка ниже порога: кандидата не выбрал.
+TOOL_FIND_RERANK_NONE = 'нет подходящего инструмента'
+
 # Сколько шагов цепочки реранкуются одновременно: добавка к латентности — один вызов.
 TOOL_FIND_RERANK_WORKERS = 8
 
@@ -129,7 +132,8 @@ def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
 def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
     """Печатная строка «лучшее (реранкер): …» под выдачей шага; пустая — не печатать.
 
-    Оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` строки не даёт; если лучшее совпало с
+    Оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — строка «нет подходящего инструмента» с лучшей
+    оценкой (реранкер не верит ни одному кандидату); если лучшее совпало с
     первой строкой лексической выдачи, строка помечается `= совпадает с первой строкой`.
     Любой сбой — строка молча пропускается, одна отладочная строка в stderr.
     """
@@ -142,7 +146,9 @@ def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
         return ''
     record, score = best[0]
     if score < TOOL_FIND_RERANK_MIN_SCORE:
-        return ''
+        # Реранкер отработал, но не поверил ни одному кандидату: это тоже ответ — нужного
+        # инструмента среди кандидатов, скорее всего, нет (2026-12-07, по просьбе Хозяина).
+        return f'  лучшее (реранкер): {TOOL_FIND_RERANK_NONE}  (лучшая оценка {score:.2f})'
     where = record.get('where') or ''
     head = f'{where}:{record.get("name", "")}' if where else record.get('name', '')
     line = f'  лучшее (реранкер): {head}  (оценка {score:.2f})'

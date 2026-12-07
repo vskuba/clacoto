@@ -18,13 +18,13 @@
 
 Вид сообщения (до ~15 строк, списки «ещё:» и «по смыслу:» в него не входят):
 
-    ✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
+    Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
     1. «проверить выкладку на проде» → logs_rollout ✓ (1.00)
     2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (1.00)
     3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), значок `✦`: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — после первого инструмента `✓` жёлтая, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; `↺` — шаг переставлен
+Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — после первого инструмента `✓` жёлтая, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
 по связи с соседними. Вывод обрезан — что разобралось, то и показано.
 
 Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
@@ -81,6 +81,9 @@ _STEP_LINE = re.compile(r'^\s+(\d+)\.\s+«(.+?)»\s*(?:→\s*(\S+)|—\s*не н
 
 # Строка реранкера под шагом: `  лучшее (реранкер): where:name  (оценка 0.93)[  = совпадает…]`.
 _RERANK_LINE = re.compile(r'^\s*лучшее \(реранкер\):\s*(\S+)\s*\(оценка\s+([\d.,]+)\)(.*)$')
+# Реранкер отработал, но ни одному кандидату не поверил: `… нет подходящего инструмента  (лучшая оценка 0.05)`.
+_RERANK_NONE = re.compile(r'^\s*лучшее \(реранкер\):\s*нет подходящего инструмента\s*\(лучшая оценка\s+([\d.,]+)\)')
+RERANK_NONE_TEXT = 'нет подходящего инструмента'
 
 # Рецепт: `  ℞ id  (оценка 0.42) — задача` / `  ℞ id  (lex + sem) — задача`; шаг — `  1. текст → fn`.
 _RECIPE_ENTRY = re.compile(r'^\s*℞\s+(\S+)(?:\s+\((.*?)\))?(?:\s+—\s+(.*))?$')
@@ -208,6 +211,12 @@ def _parse_chain(text: str) -> list:
                           'moved': '↺' in step.group(4), 'rerank': None})
             continue
 
+        none = _RERANK_NONE.match(line)
+        if none and steps and steps[-1]['rerank'] is None:
+            steps[-1]['rerank'] = {'head': '', 'score': none.group(1).replace(',', '.'),
+                                   'same': False, 'none': True}
+            continue
+
         rr = _RERANK_LINE.match(line)
         if rr and steps and steps[-1]['rerank'] is None:
             steps[-1]['rerank'] = {'head': rr.group(1), 'score': rr.group(2).replace(',', '.'),
@@ -242,7 +251,7 @@ def _parse_recipes(zone: str) -> list:
 
 def _message(data, steps, recipes) -> list:
     """Строки сообщения: заголовок, шаги цепочки, затем сохранённые рецепты; не больше 15."""
-    lines = [f'✦ Рецепт: «{_short(_headline(data, steps, recipes), HEADER_MAX_CHARS)}»']
+    lines = [f'Рецепт: «{_short(_headline(data, steps, recipes), HEADER_MAX_CHARS)}»']
 
     for step in steps:
         if step['gone']:
@@ -253,6 +262,10 @@ def _message(data, steps, recipes) -> list:
         if step['moved']:
             line += ' ↺'
         rerank = step['rerank']
+        if rerank and rerank.get('none'):
+            # Реранкер не поверил ни одному кандидату: первый выбор жёлтым, окончательного нет.
+            lines.append(line + f" {_CHECK_FIRST} {_ARROW} {RERANK_NONE_TEXT} ({rerank['score']})")
+            continue
         name = rerank['head'].rsplit(':', 1)[-1] if rerank else step['tool']
         if rerank and not (rerank['same'] or name == step['tool']):
             line += f" {_CHECK_FIRST} {_ARROW} {name}"     # реранкер сменил: первый выбор жёлтым
@@ -327,14 +340,15 @@ def _journal_step(step) -> dict:
     reranker, score = None, None
 
     if step['rerank']:
-        reranker = step['rerank']['head'].rsplit(':', 1)[-1]
+        reranker = step['rerank']['head'].rsplit(':', 1)[-1] or None
         try:
             score = float(step['rerank']['score'])
         except ValueError:
             pass
 
     return {'text': step['label'], 'lexical': step['tool'] or None, 'reranker': reranker,
-            'reranker_score': score, 'affinity_moved': step['moved']}
+            'reranker_score': score, 'reranker_none': bool((step['rerank'] or {}).get('none')),
+            'affinity_moved': step['moved']}
 
 
 def _journal_saved(recipes) -> dict:

@@ -108,7 +108,8 @@ def test_line_without_marker_when_best_differs(rerank, monkeypatch):
 
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank',
                         lambda query, texts, top_n=None: [(0, 0.1)])  # шум ниже порога
-    assert tool_find_rerank_line('запрос', lexical, []) == ''
+    assert tool_find_rerank_line('запрос', lexical, []) == (
+        '  лучшее (реранкер): нет подходящего инструмента  (лучшая оценка 0.10)')
 
 
 def test_kill_switch_makes_no_calls(monkeypatch):
