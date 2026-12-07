@@ -57,6 +57,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
+from tool_.tool_find_semantic import tool_find_semantic_block
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
@@ -291,7 +292,10 @@ def main(argv: list[str] | None = None) -> None:
 
     Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
     `tool_find_steps`: каждый шаг ищется своим запросом, слова соседних шагов его не
-    топят. `--flat` — один ранжированный список, как было до цепочек.
+    топят. `--flat` — один ранжированный список, как было до цепочек. После выдачи
+    каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
+    эмбеддингов, которых слова не показали (`tool_find_semantic_block`; выключается
+    `TOOL_FIND_SEMANTIC=0`).
     """
     import argparse
 
@@ -335,6 +339,15 @@ def main(argv: list[str] | None = None) -> None:
         print()
         print(tool_find_text(found))
 
+    # Смысловой добор — после лексической выдачи, не переранжируя её: блок «по смыслу:»
+    # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
+    # при пустом списке — тогда цепочка шагов не сработала, а смысл запроса что-то нашёл.
+    block = tool_find_semantic_block(query, shown=[hit.get('name', '') for hit in found],
+                                     roots=ns.root)
+    if block:
+        print()
+        print(block)
+
     if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'
               f' (качество совпадений {best:.0%}) — выдаче выше верить не стоит:'
@@ -375,7 +388,7 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
         _log(step['text'], step['found'])
-    return tool_find_steps_text(result) + '\n\n' + (
+    return tool_find_steps_text(result, roots=roots) + '\n\n' + (
         'Одним ранжированным списком — `--flat`; там слова соседних шагов '
         'смешивают ранжирование.')
 
