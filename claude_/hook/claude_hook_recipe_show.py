@@ -50,6 +50,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
 
 MESSAGE_MAX_LINES = 15          # человек читает это глазами, не лентой
+
+# Цвет показа: рецепт выделен синим среди серых строк хуков. `CLAUDE_RECIPE_SHOW_COLOR=0` —
+# без ANSI (терминал, что печатает коды буквами); в журнал и в `_text` цвет не попадает.
+RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
+RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
+RECIPE_SHOW_RESET = '\x1b[0m'
 HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
 LABEL_MAX_CHARS = 70            # текст шага в строке сообщения
 TAIL_MAX_BYTES = 200_000        # вывод инструмента может быть огромным — разбор только его начала
@@ -103,7 +109,7 @@ def claude_hook_recipe_show_say(data: dict) -> int:
 
     if parsed:
         try:
-            print(json.dumps({'systemMessage': '\n'.join(_message(data, *parsed))}))
+            print(json.dumps({'systemMessage': _paint('\n'.join(_message(data, *parsed)))}))
         except Exception:                                   # noqa: BLE001 — локаль хука не наша
             pass
         _journal_record(data, *parsed)                      # внутри молчит о любых сбоях
@@ -133,6 +139,13 @@ def claude_hook_recipe_show_load(path=None, session='') -> list:
 
 
 # ── детали реализации: ниже публичных (code_rules.md, §3) ──
+
+def _paint(message: str) -> str:
+    """Каждую строку — синим (ANSI сбрасывается в конце строки, чтобы цвет не тёк дальше)."""
+    if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
+        return message
+    return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
+
 
 def _parse(data) -> tuple:
     """Разбор вывода Bash → `(steps, recipes)`; нет ни цепочки, ни рецептов — None."""

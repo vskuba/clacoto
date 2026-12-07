@@ -287,12 +287,13 @@ def test_malformed_stdin_exits_zero_without_output(tmp_path):
     for raw in (b'{not json', b'', b'[1,2]', b'\x00\xff'):
         got = subprocess.run([sys.executable, os.path.join(hook, 'claude_hook_recipe_show.py')],
                              input=raw, capture_output=True, timeout=10, check=False,
-                             env={**os.environ, 'HOME': str(tmp_path)})
+                             env={**os.environ, 'HOME': str(tmp_path), 'CLAUDE_RECIPE_SHOW_COLOR': '0'})
         assert got.returncode == 0 and got.stdout == b'' and got.stderr == b''
 
 
-def test_json_envelope_carries_the_message(capsys):
+def test_json_envelope_carries_the_message(capsys, monkeypatch):
     """Наружу — одна строка JSON с полем `systemMessage`; код возврата нулевой."""
+    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')
     code = gate.claude_hook_recipe_show_say(_data(STEPS_COMMAND, STEPS_OUTPUT))
     payload = json.loads(capsys.readouterr().out)
 
@@ -386,10 +387,20 @@ def test_end_to_end_subprocess_shows_and_journals(tmp_path):
     got = subprocess.run([sys.executable, hook],
                          input=json.dumps(_data(CAI_COMMAND, CAI_FIND_OUTPUT)).encode(),
                          capture_output=True, timeout=10, check=False,
-                         env={**os.environ, 'HOME': str(tmp_path)})
+                         env={**os.environ, 'HOME': str(tmp_path), 'CLAUDE_RECIPE_SHOW_COLOR': '0'})
     journal = tmp_path / '.cache' / 'claude_recipe_show' / 'recipes.jsonl'
 
     assert got.returncode == 0
     assert json.loads(got.stdout.decode())['systemMessage'].startswith('🧭 Рецепт: «проверить')
     record = json.loads(journal.read_text(encoding='utf-8'))
     assert record['session'] == 's-1' and len(record['steps']) == 3
+
+
+def test_paint_blue_per_line_and_switch_off(monkeypatch):
+    """Показ синий построчно; `CLAUDE_RECIPE_SHOW_COLOR=0` — текст как есть."""
+    from claude_.hook import claude_hook_recipe_show as mod
+    monkeypatch.delenv(mod.RECIPE_SHOW_COLOR_ENV, raising=False)
+    painted = mod._paint('a\nb')
+    assert painted == f'{mod.RECIPE_SHOW_BLUE}a{mod.RECIPE_SHOW_RESET}\n{mod.RECIPE_SHOW_BLUE}b{mod.RECIPE_SHOW_RESET}'
+    monkeypatch.setenv(mod.RECIPE_SHOW_COLOR_ENV, '0')
+    assert mod._paint('a\nb') == 'a\nb'
