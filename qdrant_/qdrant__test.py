@@ -172,15 +172,15 @@ def test_import_forces_huggingface_offline():
 
 def test_client_is_singleton_built_once(monkeypatch):
     """`_qdrant_db_get_client` создаёт клиента ровно один раз и переиспользует его;
-    без `QDRANT_HOST`/`QDRANT_PORT` в окружении — прежние дефолты."""
+    без `QDRANT_CLIENT_HOST`/`QDRANT_CLIENT_PORT` в окружении — прежние дефолты."""
     built = []
 
     class CountingClient:
         def __init__(self, *args, **kwargs):
             built.append((args, kwargs))
 
-    monkeypatch.delenv('QDRANT_HOST', raising=False)
-    monkeypatch.delenv('QDRANT_PORT', raising=False)
+    monkeypatch.delenv('QDRANT_CLIENT_HOST', raising=False)
+    monkeypatch.delenv('QDRANT_CLIENT_PORT', raising=False)
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
     monkeypatch.setattr(mod, 'qdrant_client', None)
     try:
@@ -194,15 +194,15 @@ def test_client_is_singleton_built_once(monkeypatch):
 
 
 def test_client_host_port_from_env(monkeypatch):
-    """`QDRANT_HOST`/`QDRANT_PORT` доходят до конструктора клиента."""
+    """`QDRANT_CLIENT_HOST`/`QDRANT_CLIENT_PORT` доходят до конструктора клиента."""
     built = []
 
     class CountingClient:
         def __init__(self, *args, **kwargs):
             built.append(kwargs)
 
-    monkeypatch.setenv('QDRANT_HOST', 'qdrant.local')
-    monkeypatch.setenv('QDRANT_PORT', '7333')
+    monkeypatch.setenv('QDRANT_CLIENT_HOST', 'qdrant.local')
+    monkeypatch.setenv('QDRANT_CLIENT_PORT', '7333')
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
     monkeypatch.setattr(mod, 'qdrant_client', None)
     try:
@@ -213,14 +213,14 @@ def test_client_host_port_from_env(monkeypatch):
 
 
 def test_client_port_garbage_falls_back_to_default(monkeypatch):
-    """Мусорное `QDRANT_PORT` не роняет создание клиента — откат к 6333."""
+    """Мусорное `QDRANT_CLIENT_PORT` не роняет создание клиента — откат к 6333."""
     built = []
 
     class CountingClient:
         def __init__(self, *args, **kwargs):
             built.append(kwargs)
 
-    monkeypatch.setenv('QDRANT_PORT', 'шесть-тысяч')
+    monkeypatch.setenv('QDRANT_CLIENT_PORT', 'шесть-тысяч')
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
     monkeypatch.setattr(mod, 'qdrant_client', None)
     try:

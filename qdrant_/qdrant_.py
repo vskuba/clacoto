@@ -32,7 +32,7 @@ def _qdrant_db_get_client() -> AsyncQdrantClient:
     """
     Создает и возвращает клиент Qdrant (Singleton).
 
-    Хост и порт берутся из окружения (`QDRANT_HOST` и `QDRANT_PORT`, см. `_qdrant_db_host`
+    Хост и порт берутся из окружения (`QDRANT_CLIENT_HOST` и `QDRANT_CLIENT_PORT`, см. `_qdrant_db_host`
     и `_qdrant_db_port` внизу); если переменные не заданы — поведение прежнее.
     """
     global qdrant_client
@@ -376,14 +376,14 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
 
 
 def _qdrant_db_host() -> str:
-    """Хост Qdrant из `QDRANT_HOST`; по умолчанию `qdrant` — имя сервиса compose."""
-    return str(config_get('QDRANT_HOST', 'qdrant')).strip() or 'qdrant'
+    """Хост Qdrant из `QDRANT_CLIENT_HOST`; по умолчанию `qdrant` — имя сервиса compose."""
+    return str(config_get('QDRANT_CLIENT_HOST', 'qdrant')).strip() or 'qdrant'
 
 
 def _qdrant_db_port() -> int:
-    """Порт Qdrant из `QDRANT_PORT`; по умолчанию 6333, мусорное значение откатывается."""
+    """Порт Qdrant из `QDRANT_CLIENT_PORT`; по умолчанию 6333, мусорное значение откатывается."""
     try:
-        return int(config_get('QDRANT_PORT', '6333'))
+        return int(config_get('QDRANT_CLIENT_PORT', '6333'))
     except (TypeError, ValueError):
         return 6333
 

@@ -80,11 +80,13 @@ assert a is b, 'модуль загружен дважды — разное со
 
 | Ключ | Умолчание | Что задаёт |
 |------|-----------|------------|
-| `QDRANT_HOST` | `qdrant` | хост сервера Qdrant (имя сервиса compose) |
-| `QDRANT_PORT` | `6333` | порт сервера Qdrant |
+| `QDRANT_CLIENT_HOST` | `qdrant` | хост сервера Qdrant (имя сервиса compose) |
+| `QDRANT_CLIENT_PORT` | `6333` | порт сервера Qdrant |
 | `QDRANT_RERANK_URL` | — (не задан) | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — `qdrant_search` не реранжирует |
 | `QDRANT_RERANK_TIMEOUT` | `3` | сколько секунд ждать ответ reranker-а |
 | `QDRANT_RERANK_POOL` | `20` | сколько кандидатов тянуть под реранкинг (не меньше `limit`) |
+
+⚠ Не `QDRANT_HOST`/`QDRANT_PORT`: `QDRANT_PORT` в проектах уже занят — это порт **на стороне хоста** (в `.env.local` RhapsodyAi он 6335, его читает `tests/conftest.py`), а `config_get` берёт `.env.local` первым: клиент в контейнере ушёл бы на `qdrant:6335`.
 
 Формат reranker-а — llama.cpp: запрос `{query, documents: [...], top_n}`, ответ
 `{results: [{index, relevance_score}]}`. Любой сбой реранкинга (таймаут, плохой ответ,
