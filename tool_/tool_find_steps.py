@@ -48,7 +48,7 @@ from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 
-TOOL_FIND_STEPS_PER_STEP = 2        # находок на шаг в выдаче
+TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026)
 # Цепочка — набросок по ближайшему совпадению слов, а не план: агент обязан это видеть
 # (решение Хозяина 07.12.2026: дорогая ошибка — не увидеть инструмент, а не порядок шагов).
 TOOL_FIND_STEPS_CAVEAT = ('  ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам '
