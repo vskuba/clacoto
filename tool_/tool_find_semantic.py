@@ -22,7 +22,12 @@
 
 ⚠ В проектном поиске индекс берёт своё дерево проекта и общий слой, но не вендоренную
 копию `py_modules` отдельным корнем: 1627 юнитов общего слоя утопили бы десятки своих
-(замер прототипа), и свои инструменты проекта стали бы невидимы.
+(замер прототипа), и свои инструменты проекта стали бы невидимы. Замер Acme
+(07.12.2026) показал продолжение той же беды: общий слой в ~9 раз больше своего дерева
+(178 своих функций против ~1600 юнитов слоя), и в общем списке близостей все места
+блока занимал слой — добор не добавил ни одного своего инструмента (прирост 0).
+Поэтому в проектном поиске блок собирается половинами: сперва свои находки (до `TOOL_FIND_SEMANTIC_TOP`),
+затем слой (до `TOOL_FIND_SEMANTIC_SHARED`); поиск по одному слою остаётся как был — топ `TOOL_FIND_SEMANTIC_TOP`.
 """
 import hashlib
 import os
@@ -32,7 +37,8 @@ from pathlib import Path
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 
 TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # выключатель добора: `0` — блок не печатается
-TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» дописывается после лексической выдачи
+TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» после лексической выдачи (в проектном — своих)
+TOOL_FIND_SEMANTIC_SHARED = 2    # находок общего слоя следом за своими: блок проектного поиска делится по слоям
 TOOL_FIND_SEMANTIC_MIN = 0.20    # нижний порог косинуса: ниже — шум, а не смысловая близость
 TOOL_FIND_SEMANTIC_BRIEF = 80    # символов строчки описания в блоке: строка — не абзац
 TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX в кэше HF
@@ -84,7 +90,8 @@ def tool_find_semantic_hits(query: str, shown=(), roots=None,
         shown: имена функций, уже показанных лексикой — из смысловых они исключаются.
         roots: дополнительные корни проекта; общий слой добавляется сам, вендоренная
             копия `py_modules` отдельным корнем не индексируется.
-        limit: сколько находок вернуть.
+        limit: сколько находок вернуть; в проектном поиске — сколько СВОИХ находок идёт
+            первыми, слой дописывается следом (до `TOOL_FIND_SEMANTIC_SHARED`).
         encoder: callable `(texts) -> список векторов` для тестов — подменяет настоящую
             модель bge-m3; пусто — настоящий кодировщик (лениво, один на процесс).
 
@@ -125,7 +132,14 @@ class ToolFindSemanticIndex:
         self._build(roots)
 
     def hits(self, query: str, shown=(), limit: int = TOOL_FIND_SEMANTIC_TOP) -> list[dict]:
-        """Топ-`limit` функций по близости к запросу; имена из `shown` не повторяются."""
+        """Топ-`limit` функций по близости к запросу; имена из `shown` не повторяются.
+
+        Индекс, построенный поверх своего дерева проекта, отдаёт половинами: сперва свои
+        находки (до `limit`, по близости), затем общий слой (до `TOOL_FIND_SEMANTIC_SHARED`):
+        слой многократно больше своего дерева и в общем списке близостей занимает весь
+        блок, из-за чего свои инструменты не попадают в него даже первыми в своём дереве.
+        Индекс одного слоя (плоский `tool_find` без корней) — как был: топ `limit` подряд.
+        """
         if not self._units or not (query or '').strip():
             return []
         np = self._np
@@ -134,13 +148,20 @@ class ToolFindSemanticIndex:
         if norm:
             query_vector = query_vector / norm
         sims = self._matrix @ query_vector
-        ranked = sorted(((float(sims[unit['start']:unit['start'] + unit['count']].max()), unit)
-                         for unit in self._units if unit['record']['name'] not in shown),
-                        key=lambda pair: -pair[0])
-        out = []
-        for score, unit in ranked:
-            if score < TOOL_FIND_SEMANTIC_MIN or len(out) >= limit:
+        own: list[tuple[float, dict]] = []
+        shared: list[tuple[float, dict]] = []
+        for score, unit in sorted(((float(sims[unit['start']:unit['start'] + unit['count']].max()), unit)
+                                   for unit in self._units if unit['record']['name'] not in shown),
+                                  key=lambda pair: -pair[0]):
+            if score < TOOL_FIND_SEMANTIC_MIN:
                 break
+            (shared if unit['shared'] else own).append((score, unit))
+        if own:
+            own, shared = own[:limit], shared[:TOOL_FIND_SEMANTIC_SHARED]
+        else:
+            shared = shared[:limit]     # слой один: прежний топ-`limit` подряд, без половинок
+        out = []
+        for score, unit in own + shared:
             hit = dict(unit['record'])
             hit['coverage'] = round(score, 2)
             hit['root'] = unit['tag']
@@ -154,10 +175,12 @@ class ToolFindSemanticIndex:
         from tool_.tool_find import TOOL_FIND_SELF, _is_test
 
         records = []
+        shared_root = Path(TOOL_CATALOG_ROOT).resolve()   # срез: общий слой против своего дерева
         for item in roots:
             if not item:
                 continue  # пустой корень — пропускаем молча
             base = Path(item)  # корень может прийти строкой или путём
+            is_shared = base.resolve() == shared_root
             try:
                 catalog = tool_catalog(base)
             except Exception:
@@ -167,10 +190,10 @@ class ToolFindSemanticIndex:
                     continue  # вендоренная копия py_modules внутри проекта — своих векторов не получает
                 if (record['kind'] == 'func' and not _is_test(record)
                         and record['where'] != TOOL_FIND_SELF and self._unit_texts(record)):
-                    records.append((record, base.name))
+                    records.append((record, base.name, is_shared))
 
         texts: list[str] = []
-        for record, _ in records:
+        for record, _, _ in records:
             texts += self._unit_texts(record)
 
         keys = [hashlib.sha1(text.encode('utf-8')).hexdigest() for text in texts]
@@ -187,9 +210,10 @@ class ToolFindSemanticIndex:
         self._matrix = matrix / np.where(norms > 0, norms, 1.0)
 
         start = 0
-        for record, tag in records:
+        for record, tag, is_shared in records:
             count = len(self._unit_texts(record))
-            self._units.append({'record': record, 'tag': tag, 'start': start, 'count': count})
+            self._units.append({'record': record, 'tag': tag, 'shared': is_shared,
+                                'start': start, 'count': count})
             start += count
 
         pairs = {}
