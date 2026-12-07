@@ -17,15 +17,16 @@ import tool_.recipe.tool_recipe_search as search
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """Корень с рецептом из двух шагов; каталог общего слоя и кеш смысла — временные."""
+    """Корень с рецептом из двух шагов в `.recipe/`; каталог и кеш смысла — временные."""
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
-    _write(tmp_path / 'tool_/recipe/data/web_.jsonl', json.dumps({
+    _write(tmp_path / '.recipe' / 'web_.jsonl', json.dumps({
         'id': 'скриншот-в-телеграм', 'task': 'сделать скриншот и отправить в телеграм',
         'phrases': ['снять снимок и переслать'],
         'steps': [{'text': 'снять скриншот', 'fn': 'web_/web_shot.py:web_shot_capture'},
                   {'text': 'отправить боту', 'fn': 'telegram_/пропал.py:telegram_ask_send'}],
         'why': 'hidden_step', 'why_text': 'отправка в телеграм скрыта от поиска',
         'note': 'бот получает текст', 'added': '2026-12-07'}, ensure_ascii=False) + '\n')
+    monkeypatch.setenv('TOOL_RECIPE_DIR', str(tmp_path / '.recipe'))
     monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)
     monkeypatch.setattr(search, 'TOOL_RECIPE_SEMANTIC_CACHE', tmp_path / 'recipes.npz')
     return tmp_path
@@ -68,9 +69,9 @@ def test_kill_switch_silence(monkeypatch, tree):
 
 
 def test_no_recipes_empty(monkeypatch, tree):
-    """Рецептов под корнем нет — блок пустая строка, вызывающий код не страдает."""
+    """Папки рецептов нет — блок пустая строка, вызывающий код не страдает."""
     import shutil
-    shutil.rmtree(tree / 'tool_/recipe/data')
+    shutil.rmtree(tree / '.recipe')
     assert block.tool_recipe_block('что угодно', roots=[tree], encoder=_encoder) == ''
 
 
@@ -86,7 +87,8 @@ def test_usage_counter_logs_each_shown_recipe(monkeypatch, tree):
     text = block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder)
     assert text  # рецепт показан — счётчик сработал
     assert calls == [('recipe', 'tool_find',
-                      {'recipe': 'скриншот-в-телеграм', 'root': str(tree)})]  # ровно один вызов на рецепт
+                      {'recipe': 'скриншот-в-телеграм',
+                       'root': str(tree / '.recipe')})]  # ровно один вызов на рецепт; корень — папка рецептов (обход)
 
     def boom(*args, **kwargs):
         raise RuntimeError('журнал не пишется')
@@ -105,7 +107,7 @@ def test_usage_records_land_in_file(monkeypatch, tree, tmp_path):
     recipes = [line for line in lines if line.get('kind') == 'recipe']
     assert len(recipes) == 1  # рецепт один — запись одна
     assert recipes[0]['project'] == 'tool_find' and recipes[0]['recipe'] == 'скриншот-в-телеграм'
-    assert recipes[0]['root'] == str(tree)
+    assert recipes[0]['root'] == str(tree / '.recipe')
 
 
 def test_failure_swallowed_with_one_warning(monkeypatch, tree, capsys):

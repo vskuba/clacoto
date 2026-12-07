@@ -1,11 +1,14 @@
 """Тесты поиска рецептов: лексика, смысл, реранкер с откатом на RRF, выключатель.
 
-Кодировщик поддельный (векторы по ключевым словам) и реранкер подменяется — тесты
-проверяют путь реранкера (`via == 'rerank'`), выключенный реранкер и `None` от него
-(оба — откат на RRF, `via == 'rrf'`), порог оценок и выключатель `TOOL_RECIPE=0` —
-без bge-m3, без сети и без настоящего реранкера.
+Хранилище — папка `.recipe/` проекта (через обход `TOOL_RECIPE_DIR`): из чужих
+каталогов рецепты не читаются. Кодировщик поддельный (векторы по ключевым словам) и
+реранкер подменяется — тесты проверяют путь реранкера (`via == 'rerank'`), выключенный
+реранкер и `None` от него (оба — откат на RRF, `via == 'rrf'`), порог оценок,
+выключатель `TOOL_RECIPE=0` и быстрый путь пустой папки — без bge-m3, без сети и без
+настоящего реранкера.
 """
 import json
+import shutil
 
 import pytest
 
@@ -15,21 +18,22 @@ import tool_.recipe.tool_recipe_search as search
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """Корень с двумя рецептами (общий и проектный namespace); каталог и кеш — временные."""
+    """Корень с живой цепочкой; рецепты — в папке `.recipe/`; кэш смыслов — временный."""
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
     _write(tmp_path / 'telegram_/telegram_ask.py', 'def telegram_ask_send(client, text): pass\n')
-    _write(tmp_path / 'tool_/recipe/data/web_.jsonl', json.dumps({
+    _write(tmp_path / '.recipe' / 'web_.jsonl', json.dumps({
         'id': 'скриншот-в-телеграм', 'task': 'сделать скриншот страницы и отправить в телеграм',
         'phrases': ['снять снимок экрана и переслать боту'],
         'steps': [{'text': 'снять скриншот', 'fn': 'web_/web_shot.py:web_shot_capture'},
                   {'text': 'отправить боту', 'fn': 'telegram_/telegram_ask.py:telegram_ask_send'}],
         'why': 'hidden_step', 'why_text': 'отправка в телеграм скрыта от поиска'},
         ensure_ascii=False) + '\n')
-    _write(tmp_path / 'tool_/recipe/data/mysql_.jsonl', json.dumps({
+    _write(tmp_path / '.recipe' / 'mysql_.jsonl', json.dumps({
         'id': 'запрос-к-mysql', 'task': 'запрос к mysql и выгрузка в файл', 'phrases': [],
         'steps': [{'text': 'выполнить sql', 'fn': 'web_/web_shot.py:web_shot_capture'}],
         'why': 'split', 'why_text': 'запрос и выгрузка — два шага'},
         ensure_ascii=False) + '\n')
+    monkeypatch.setenv('TOOL_RECIPE_DIR', str(tmp_path / '.recipe'))
     monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)  # общий слой — фикстура
     monkeypatch.setattr(search, 'TOOL_RECIPE_SEMANTIC_CACHE', tmp_path / 'recipes.npz')
     return tmp_path
@@ -89,17 +93,15 @@ def test_hits_semantic_encoder_orders(tree):
 
 
 def test_hits_no_recipes(tree):
-    """Каталог рецептов пуст (каталога нет вовсе) — находок нет, исключения нет."""
-    import shutil
-    shutil.rmtree(tree / 'tool_/recipe/data')
+    """Папки рецептов нет вовсе — находок нет, исключения нет: обычное состояние проекта."""
+    shutil.rmtree(tree / '.recipe')
     assert search.tool_recipe_hits('что угодно', roots=[tree], encoder=_fake_encoder) == []
 
 
-def test_empty_data_dir_loads_no_model(monkeypatch, tree):
-    """Каталог данных пуст — поиск возвращает [] сразу: кодировщик не звался, смысл не считался."""
-    import shutil
-    shutil.rmtree(tree / 'tool_/recipe/data')
-    (tree / 'tool_/recipe' / 'data').mkdir(parents=True)  # пустой каталог — рецепты не записаны
+def test_empty_folder_loads_no_model(tree):
+    """Папка рецептов есть, но пуста — поиск возвращает [] сразу: кодировщик не звался."""
+    shutil.rmtree(tree / '.recipe')
+    (tree / '.recipe').mkdir()  # пустая папка — рецепты ещё не сохранены
 
     calls = []
 
@@ -109,6 +111,17 @@ def test_empty_data_dir_loads_no_model(monkeypatch, tree):
 
     assert search.tool_recipe_hits('что угодно', roots=[tree], encoder=counting_encoder) == []
     assert not calls  # быстрый путь: до смысловой ветки и модели дело не дошло
+
+
+def test_reads_only_the_project_folder(tree):
+    """Старое размещение не читается: файл вне `.recipe/` в находках не появляется."""
+    _write(tree / 'tool_' / 'recipe' / 'data' / 'old_.jsonl', json.dumps({
+        'id': 'из-старого-корня', 'task': 'скриншот страницы скриншот страницы', 'phrases': [],
+        'steps': [{'text': 'шаг', 'fn': 'web_/web_shot.py:web_shot_capture'}],
+        'why': 'order', 'why_text': 'порядок важен'}, ensure_ascii=False) + '\n')
+    hits = search.tool_recipe_hits('скриншот страницы', roots=[tree], encoder=_fake_encoder,
+                                   use_rerank=False)
+    assert hits and 'из-старого-корня' not in [hit['id'] for hit in hits]
 
 
 def test_rerank_text_shape():
