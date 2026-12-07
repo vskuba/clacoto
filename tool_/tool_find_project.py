@@ -65,13 +65,14 @@ from tool_.tool_find_affinity import tool_find_wraps
 # свой поиск (чтобы находки местных модулей участвовали в шагах) и дописать своей находке
 # поля, которые цепочка читает (`_chain_record`).
 from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
-from tool_.recipe.tool_recipe_block import tool_recipe_block
+from tool_.recipe.tool_recipe_block import tool_recipe_show
 
 # Смысловой добор («по смыслу:») — общая добавка к выдаче цепочки и плоского списка;
 # корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
 # корнем не индексируется (правило внутри `tool_find_semantic`).
+from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
-from tool_.tool_find_rerank import tool_find_rerank_line
+from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 # Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
 # первыми, и местный индекс, поставивший десяток своих модулей, заглушил бы готовый
@@ -120,6 +121,11 @@ class ToolFindProject(ABC):
     # слой жив). `show()` печатает по списку находок и без этого не знает, каким запросом
     # мерить слабость и стоит ли объяснять пустую выдачу.
     _ask: tuple = ('', None)
+
+    # Лучший рецепт последнего `show()` — для журнала показов: рецепты ищет сам `show()`
+    # и печать, и журнал берут один ответ (второй поиск рецепта стоил бы нового похода к
+    # реранкеру), а `main()` пишет журнал после печати. Пусто — рецептов не было.
+    _saved_recipe: dict | None = None
 
     @abstractmethod
     def roots(self) -> list:
@@ -331,10 +337,10 @@ class ToolFindProject(ABC):
 
         Returns:
             str: заголовок `Корни поиска: …` (свои корни первыми, общий слой последним),
-            ниже — блок хранимых рецептов (если нашлись, `tool_recipe_block`), ниже —
+            ниже — блок хранимых рецептов (если нашлись, `tool_recipe_show`), ниже —
             блок своих находок, ниже — ранжированный список `tool_find`. Слабый
             запрос, как в общем слое, кончается честным предупреждением и картой
-            namespace-ов и тем.
+            namespace-ов и тем. По пути запоминает верхний рецепт в `_saved_recipe`.
         """
         query, failed = self._ask
         mine = [hit for hit in hits if 'kind' not in hit]
@@ -342,8 +348,9 @@ class ToolFindProject(ABC):
         blocks = [_roots_line(_roots(self._roots_all())[0])]
 
         # Рецепты — над ранжированным списком: корни и свои, и общий слой, чтобы
-        # цепочка проекта находилась раньше цепочки общего слоя при равной мере.
-        recipe_block = tool_recipe_block(query, roots=self._roots_all())
+        # цепочка проекта находилась раньше цепочки общего слоя при равной мере. Верхняя
+        # находка остаётся в `_saved_recipe` — журнал показов (`main`) берёт её оттуда.
+        recipe_block, self._saved_recipe = tool_recipe_show(query, roots=self._roots_all())
         if recipe_block:
             blocks.append(recipe_block)
 
@@ -376,9 +383,13 @@ class ToolFindProject(ABC):
         выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — сперва
         до трёх находок своего дерева проекта, затем до двух слойных, которых слова не
         показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
-        строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_line`): какое имя из уже
-        найденных лучше всего подходит запросу; добавка, порядок выдачи не переставляет,
-        выключается `TOOL_FIND_RERANK=0` или когда реранкер недоступен.
+        строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
+        `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
+        добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
+        реранкер недоступен. Каждый показанный поиск пишется в журнал
+        `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — оттуда
+        его читает хук `claude_hook_recipe_show`; запись молчит при сбое и при
+        `TOOL_USAGE_OFF=1`.
         """
         import argparse
 
@@ -415,6 +426,7 @@ class ToolFindProject(ABC):
                 # неудачным поиском. Двойной записи нет: проб цепочки `_halves` не пишет.
                 for step in chain['steps']:
                     self._log(step['text'], step['found'])
+                tool_find_journal_chain(query, chain)  # печать дополнила цепочку данными для журнала
                 return
 
         found = self.search(query, limit=ns.limit)
@@ -433,10 +445,15 @@ class ToolFindProject(ABC):
 
         # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
         # лишь какое имя из уже найденных лучше всего подходит запросу; когда реранкер
-        # выключен или молчит, строки нет вовсе (`tool_find_rerank_line`).
-        rerank_line = tool_find_rerank_line(query, found, sem_hits)
+        # выключен или молчит, строки нет вовсе (`tool_find_rerank_text` по выбору
+        # `tool_find_rerank_choice`). Тот же выбор уходит в журнал поиска: реранкер зовётся
+        # один раз на запрос, рецепт — тот, что напечатала `show()`.
+        choice = tool_find_rerank_choice(query, found, sem_hits)
+        rerank_line = tool_find_rerank_text(choice)
         if rerank_line:
             print(rerank_line)
+
+        tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """Две половины выдачи: свои находки (свои — в смысле «не видимые общим слоем») и общие.

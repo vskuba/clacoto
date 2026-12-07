@@ -48,9 +48,10 @@ if __package__ in (None, ''):
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
+from tool_.tool_find_journal import tool_find_journal_chain
 from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
-from tool_.tool_find_rerank import tool_find_rerank_lines
-from tool_.recipe.tool_recipe_block import tool_recipe_block
+from tool_.tool_find_rerank import tool_find_rerank_choices, tool_find_rerank_text
+from tool_.recipe.tool_recipe_block import tool_recipe_show
 
 TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
                                     # шаг, переставленный по связи, печатает на одну больше — перенос не теснит свои находки
@@ -262,14 +263,17 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     """Выдача по шагам тем же текстом, которым её печатает CLI: шаги, голоса, слабые места.
 
     Args:
-        result: что вернула `tool_find_steps()`.
+        result: что вернула `tool_find_steps()`. По ходу печати дополняется данными для
+            журнала поисков: у каждого шага появляется `rerank` — выбор реранкера этого шага
+            (`tool_find_rerank_choice` или пусто, когда реранкер не работал), а на уровне
+            цепочки — `saved_recipe` — верхняя находка рецептов (`tool_recipe_show` или пусто).
         roots: дополнительные корни проекта — для смыслового добора «по смыслу:»
             (`tool_find_semantic_hits`); пусто — добор берёт только общий слой.
         query: исходный запрос целиком — для блока хранимых рецептов сверху
-            (`tool_recipe_block`); пусто — рецепты ищутся по склеенным текстам шагов.
+            (`tool_recipe_show`); пусто — рецепты ищутся по склеенным текстам шагов.
 
     Returns:
-        str: блок рецептов (`tool_recipe_block`, если нашлись) и под ним заголовок
+        str: блок рецептов (`tool_recipe_show`, если нашлись) и под ним заголовок
         «Цепочка из N …» с `TOOL_FIND_STEPS_CAVEAT` —
         честное предупреждение, что цепочка набросок, а не план; на шаг — строка с выбранной находкой (вес,
         метка CLI, «в K/N формулировках»), ниже — строка запуска, если у находки есть
@@ -279,9 +283,16 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
         шагами». Под каждым шагом — блок «по смыслу:» (`tool_find_semantic_block`):
         до трёх находок эмбеддингов, которых лексическая выдача шага не показала;
         с проектными корнями блок делится половинами — своими (до трёх) и слоем (до двух).
-            Ниже блока шага — строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_lines`):
-            шаги реранкуются параллельно по своему тексту, строка — добавка и выдачу шага
-            не переставляет; когда реранкер выключен или молчит, строки нет вовсе.
+            Ниже блока шага — строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text`
+            по выбору `tool_find_rerank_choices`): шаги реранкуются параллельно по своему
+            тексту, строка — добавка и выдачу шага не переставляет; когда реранкер выключен
+            или молчит, строки нет вовсе.
+
+    ⚠ Печать дополняет `result` данными (`rerank` у шагов, `saved_recipe` на уровне цепочки):
+    журнал поисков (`tool_/tool_find_journal.py`) читает их после печати — выбор реранкера
+    и рецепт зовутся один раз и уходят и в текст, и в запись. Вызывающий, которому нужен
+    только текст, дополнения не замечает; вызывающий, который пишет журнал, зовёт печать
+    прежде записи.
     """
     steps = result['steps']
     lines = []
@@ -289,9 +300,10 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     # Блок рецептов — над цепочкой: готовая цепочка под задачу целиком дороже
     # наброска из шагов. Пустая строка (нет рецептов или выключатель) — ничего не печатается.
     whole = query or ' '.join(step['text'] for step in steps)
-    block = tool_recipe_block(whole, roots=roots)
+    block, saved = tool_recipe_show(whole, roots=roots)
     if block:
         lines.append(block)
+    result['saved_recipe'] = saved  # лучший рецепт — данные для журнала, печать их не показывает
 
     lines.append(f'Цепочка из {len(steps)} {_count_form(len(steps))}:')
     lines.append(TOOL_FIND_STEPS_CAVEAT)
@@ -345,9 +357,15 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
         marks.append(len(lines))
         rerank_items.append((query_text, step.get('found') or [], sem_hits))
 
-    # Строка реранкера — под блоком каждого шага: шаги реранкуются параллельно, строка
-    # добавка и выдачу шага не переставляет; пустая строка — под шагом ничего не печатается.
-    for mark, line in zip(reversed(marks), reversed(tool_find_rerank_lines(rerank_items))):
+    # Строка реранкера — под блоком каждого шага: шаги реранкуются параллельно, выбор —
+    # данные (`tool_find_rerank_choices`), его печать — `tool_find_rerank_text`; строка
+    # добавка и выдачу шага не переставляет; None — под шагом выбора нет и печатать нечего.
+    # Вставка с хвоста: место каждого шага в `marks` уже посчитано, вставка вперёд сдвинула бы
+    # остальные. Выбор шага остаётся в `result` — его читает журнал поисков.
+    choices = tool_find_rerank_choices(rerank_items)
+    for step, choice in zip(steps, choices):
+        step['rerank'] = choice
+    for mark, line in zip(reversed(marks), reversed([tool_find_rerank_text(choice) for choice in choices])):
         if line:
             lines.insert(mark, line)
 
@@ -489,8 +507,10 @@ def _main() -> None:
                     help='каталог проекта, чьи подкаталоги — namespace-ы; повторяемо')
     ns = ap.parse_args()
 
-    result = tool_find_steps(' '.join(ns.query), per_step=ns.per_step, roots=ns.root)
+    query = ' '.join(ns.query)
+    result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root)
     print(tool_find_steps_text(result, roots=ns.root))
+    tool_find_journal_chain(query, result)  # печать уже дополнила `result` данными для журнала
     _log(result)
 
 

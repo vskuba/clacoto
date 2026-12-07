@@ -24,6 +24,10 @@ numpy) не должно ронять сам поиск, поэтому все �
 рецепт считается в счётчике (`tool_usage_log('recipe', …)`), и сбой счёта блок не
 ломает — рецепты показываются независимо от того, удалась ли запись в журнал.
 
+Поиск берёт не только текст блока, но и лучшую находку (журнал записывает её как
+«сохранённый рецепт»): `tool_recipe_show` отдаёт `(текст, находка)` одним вызовом —
+повторный поиск рецептов стоил бы второго похода к реранкеру.
+
     print(tool_recipe_block('сделать скриншот страницы и отправить в телеграм'))
 """
 import sys
@@ -47,6 +51,43 @@ TOOL_RECIPE_DEAD_MARK = '⚠ шаг устарел'                # функц�
 _BLOCK_WARNED = False
 
 
+def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
+                     encoder=None, rerank=None, use_rerank=None) -> tuple:
+    """Рецепты задачи — и текст блока, и лучшая находка: печать и журнал берут одно и то же.
+
+    Args:
+        query: задача человеческими словами.
+        roots: корни поиска как у `tool_find`; пусто — авто-корни.
+        limit: сколько рецептов показать.
+        encoder: энкодер смыслового списка (в тесты); пусто — общий `bge-m3`.
+        rerank: вызов реранкера (в тесты); пусто — общий.
+        use_rerank: ветвь порядка; пусто — решается на месте (`ai_llm_rerank_enabled`).
+
+    Returns:
+        tuple[str, dict]: `(блок, находка)` — блок для печати (заголовок и рецепты с шагами;
+        при выключателе `TOOL_RECIPE=0`, при пустом списке и при любом сбое — пустая строка,
+        сбой — одна строка в stderr) и верхняя находка `tool_recipe_hits` целиком (её заголовок
+        и сходство уходят в журнал поиска как «сохранённый рецепт»); при том же выключателе,
+        пустом списке и сбое — `None` вместо находки.
+
+    ⚠ Порядок рецептов считает реранкер: повторный вызов за той же выдачей — ещё один поход
+    к сервису. Печать и журнал обязаны брать один и тот же ответ, поэтому поиск зовёт этот
+    вызов один раз и берёт оттуда и текст, и находку.
+    """
+    if not tool_recipe_enabled():
+        return '', None
+    try:
+        hits = tool_recipe_hits(query, roots=roots, limit=limit, encoder=encoder,
+                                rerank=rerank, use_rerank=use_rerank)
+        if not hits:
+            return '', None
+        _tool_recipe_log_shown(hits)
+        return '\n'.join(_tool_recipe_lines(hits)), hits[0]
+    except Exception as exc:
+        _tool_recipe_warn(exc)
+        return '', None
+
+
 def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                       encoder=None, rerank=None, use_rerank=None) -> str:
     """Блок рецептов для печати сверху выдачи; пустая строка — показывать нечего.
@@ -62,19 +103,10 @@ def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
     Returns:
         str: заголовок и рецепты с шагами; при выключателе `TOOL_RECIPE=0`, при
         пустом списке и при любом сбое — пустая строка (сбой — одна строка в stderr).
+        Текст и находка — `tool_recipe_show`; блок — только его текст.
     """
-    if not tool_recipe_enabled():
-        return ''
-    try:
-        hits = tool_recipe_hits(query, roots=roots, limit=limit, encoder=encoder,
-                                rerank=rerank, use_rerank=use_rerank)
-        if not hits:
-            return ''
-        _tool_recipe_log_shown(hits)
-        return '\n'.join(_tool_recipe_lines(hits))
-    except Exception as exc:
-        _tool_recipe_warn(exc)
-        return ''
+    return tool_recipe_show(query, roots=roots, limit=limit, encoder=encoder,
+                            rerank=rerank, use_rerank=use_rerank)[0]
 
 
 # ── детали реализации ──

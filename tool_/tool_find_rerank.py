@@ -22,6 +22,11 @@
 строка не печатается; оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — шум, строка не
 печатается; любой сбой — строка молча пропускается (не больше одной отладочной строки
 в stderr). Выключается `TOOL_FIND_RERANK=0`.
+
+Решение и его печать разделены: `tool_find_rerank_choice` отдаёт **данные** выбора
+(`head`, `score`, `none`, `same`), `tool_find_rerank_text` — его **строку**. Печать и
+журнал поисков (`tool_/tool_find_journal.py`) берут один и тот же выбор: сервис реранкера
+зовётся один раз на запрос, второй вызов — ещё один поход по сети (~270 мс).
 """
 import os
 import sys
@@ -129,51 +134,98 @@ def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
     return [(candidates[index], score) for index, score in scored[:limit]]
 
 
-def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
-    """Печатная строка «лучшее (реранкер): …» под выдачей шага; пустая — не печатать.
+def tool_find_rerank_choice(query: str, lexical_hits, semantic_hits=()) -> dict:
+    """Выбор реранкера для одного запроса — данные: печать и журнал берут одно и то же решение.
 
-    Оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — строка «нет подходящего инструмента» с лучшей
-    оценкой (реранкер не верит ни одному кандидату); если лучшее совпало с
-    первой строкой лексической выдачи, строка помечается `= совпадает с первой строкой`.
-    Любой сбой — строка молча пропускается, одна отладочная строка в stderr.
+    Args:
+        query: текст, под который подбирают инструмент (у шага цепочки — текст шага).
+        lexical_hits: лексическая выдача; первая — текущий выбор, с ним сверяют лучшее.
+        semantic_hits: смысловые находки блока «по смыслу:» — тоже кандидаты.
+
+    Returns:
+        dict: `{'head', 'score', 'none', 'same'}` — `head` адрес лучшего `путь:имя` (у записи
+        без пути — одно имя), `score` его оценка, `none` — реранкер не поверил ни одному
+        кандидату (оценка ниже `TOOL_FIND_RERANK_MIN_SCORE`), `same` — лучшее совпало с
+        первой находкой лексики; None — реранкер выключен, кандидатов нет или сервис лежит:
+        тогда выбор остаётся за лексикой и печатать нечего.
+
+    ⚠ Сервис реранкера зовётся один раз на запрос: строка печати и запись журнала обязаны
+    брать один и тот же выбор, повторный вызов — ещё один поход по сети (~270 мс).
     """
     try:
         best = tool_find_rerank_best(query, lexical_hits, semantic_hits, limit=1)
     except Exception as exc:    # строка — добавка; сбой реранкера не трогает выдачу
-        print(f'tool_find: строка реранкера пропущена: {exc}', file=sys.stderr)
-        return ''
+        print(f'tool_find: выбор реранкера пропущен: {exc}', file=sys.stderr)
+        return None
     if not best:
-        return ''
+        return None
     record, score = best[0]
-    if score < TOOL_FIND_RERANK_MIN_SCORE:
+    first = next((hit for hit in lexical_hits or []), None)
+    return {'head': _head_of(record), 'score': float(score),
+            'none': score < TOOL_FIND_RERANK_MIN_SCORE,
+            'same': first is not None and first.get('name') == record.get('name')}
+
+
+def tool_find_rerank_text(choice: dict) -> str:
+    """Печатная строка выбора реранкера «лучшее (реранкер): …»; пустая — печатать нечего.
+
+    Оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — строка «нет подходящего инструмента» с лучшей
+    оценкой (реранкер не верит ни одному кандидату); если лучшее совпало с первой строкой
+    лексической выдачи, строка помечается `= совпадает с первой строкой`: реранкер подтверждает
+    выбор, а не заменяет его.
+    """
+    if not choice:
+        return ''
+    if choice.get('none'):
         # Реранкер отработал, но не поверил ни одному кандидату: это тоже ответ — нужного
         # инструмента среди кандидатов, скорее всего, нет (2026-12-07, по просьбе Хозяина).
-        return f'  лучшее (реранкер): {TOOL_FIND_RERANK_NONE}  (лучшая оценка {score:.2f})'
-    where = record.get('where') or ''
-    head = f'{where}:{record.get("name", "")}' if where else record.get('name', '')
-    line = f'  лучшее (реранкер): {head}  (оценка {score:.2f})'
-    first = next((hit for hit in lexical_hits or []), None)
-    if first is not None and first.get('name') == record.get('name'):
-        line += '  = совпадает с первой строкой'
-    return line
+        return f'  лучшее (реранкер): {TOOL_FIND_RERANK_NONE}  (лучшая оценка {choice["score"]:.2f})'
+    line = f'  лучшее (реранкер): {choice["head"]}  (оценка {choice["score"]:.2f})'
+    return line + '  = совпадает с первой строкой' if choice.get('same') else line
+
+
+def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
+    """Печатная строка «лучшее (реранкер): …» под выдачей шага; пустая — не печатать.
+
+    Выбор — `tool_find_rerank_choice`, его печать — `tool_find_rerank_text`; строка нужна там,
+    где печатают выдачу, и не нужна там, где нужен только выбор (журнал поисков).
+    """
+    return tool_find_rerank_text(tool_find_rerank_choice(query, lexical_hits, semantic_hits))
+
+
+def tool_find_rerank_choices(items) -> list:
+    """Выборы реранкера по элементам `(запрос, лексические находки, смысловые находки)`.
+
+    Шаги цепочки реранкуются параллельно (пул потоков): добавка к латентности цепочки —
+    около одного вызова реранкера, а не сумма по шагам. Длина ответа равна длине входа;
+    None — для этого шага выбора нет (реранкер выключен, кандидатов нет или сбой).
+    """
+    items = list(items)
+    if not items or not tool_find_rerank_enabled():
+        return [None] * len(items)
+
+    def choice_for(item):
+        query, lexical, semantic = item
+        return tool_find_rerank_choice(query, lexical, semantic)
+
+    if len(items) == 1:
+        return [choice_for(items[0])]
+    with ThreadPoolExecutor(max_workers=min(TOOL_FIND_RERANK_WORKERS, len(items))) as pool:
+        return list(pool.map(choice_for, items))
 
 
 def tool_find_rerank_lines(items) -> list[str]:
     """Строки реранкера по элементам `(запрос, лексические находки, смысловые находки)`.
 
-    Шаги цепочки реранкуются параллельно (пул потоков): добавка к латентности цепочки —
-    около одного вызова реранкера, а не сумма по шагам. Длина ответа равна длине входа;
-    пустая строка — строка для этого шага не печатается.
+    Печать выбора (`tool_find_rerank_choices`) под каждый элемент; длина ответа равна длине
+    входа, пустая строка — под этим шагом ничего не печатается.
     """
-    items = list(items)
-    if not items or not tool_find_rerank_enabled():
-        return [''] * len(items)
+    return [tool_find_rerank_text(choice) for choice in tool_find_rerank_choices(items)]
 
-    def line_for(item):
-        query, lexical, semantic = item
-        return tool_find_rerank_line(query, lexical, semantic)
 
-    if len(items) == 1:
-        return [line_for(items[0])]
-    with ThreadPoolExecutor(max_workers=min(TOOL_FIND_RERANK_WORKERS, len(items))) as pool:
-        return list(pool.map(line_for, items))
+# ── детали реализации ──
+
+def _head_of(record: dict) -> str:
+    """Адрес кандидата для печати и журнала: `путь:имя`; у записи без пути — одно имя."""
+    where = record.get('where') or ''
+    return f'{where}:{record.get("name", "")}' if where else record.get('name', '')
