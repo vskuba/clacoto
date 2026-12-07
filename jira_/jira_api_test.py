@@ -1027,3 +1027,20 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
         jira_api._jira_main()
 
     assert gone.value.code == 2 and calls == []
+
+
+def test_text_adf_markdown_table_becomes_adf_table():
+    """`| a | b |` + `|---|---|` → table: шапка tableHeader, ячейки с инлайном, текст вокруг цел."""
+    doc = jira_api.jira_api_text_adf('Итог:\n\n| Service | Tag |\n|---|:-:|\n| deposit | `v3.1.4` |\n| cts |\n\nКонец')
+    kinds = [b['type'] for b in doc['content']]
+    assert kinds == ['paragraph', 'table', 'paragraph']
+    rows = doc['content'][1]['content']
+    assert [c['type'] for c in rows[0]['content']] == ['tableHeader', 'tableHeader']
+    assert rows[1]['content'][1]['content'][0]['content'][0]['marks'] == [{'type': 'code'}]
+    assert len(rows[2]['content']) == 2                      # короткая строка добита пустой ячейкой
+
+
+def test_text_adf_pipe_line_without_rule_stays_text():
+    """Строка с `|` без разделителя шапки — обычный абзац, не таблица."""
+    doc = jira_api.jira_api_text_adf('| не | таблица |')
+    assert doc['content'][0]['type'] == 'paragraph'

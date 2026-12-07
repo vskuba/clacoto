@@ -930,7 +930,8 @@ def jira_api_adf_text(node) -> str:
 
 
 def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None = None) -> dict:
-    """Текст → ADF-документ: абзацы по пустой строке, `- ` — список, ``` — код.
+    """Текст → ADF-документ: абзацы по пустой строке, `- ` — список, ``` — код,
+    markdown-таблица (`| a | b |` + строка `|---|---|`) — таблица, первая строка — шапка.
 
     Строка `!имя!` (имя из `media`) — картинка (`mediaSingle`); внутри строки
     `[~accountid:ID|Имя]` — упоминание (Jira уведомит человека, как при «@Имя» в
@@ -977,6 +978,15 @@ def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None =
             content.append({'type': 'mediaSingle', 'attrs': {'layout': 'align-start'}, 'content': [
                 {'type': 'media', 'attrs': {'type': 'file', 'id': media[line.strip()[1:-1]],
                                             'collection': '', 'alt': line.strip()[1:-1]}}]})
+        elif _jira_table_row(line) and i + 1 < len(lines) and _jira_table_rule(lines[i + 1]):
+            flush()
+            rows = [_jira_table_row(line)]
+            i += 2
+            while i < len(lines) and _jira_table_row(lines[i]):
+                rows.append(_jira_table_row(lines[i]))
+                i += 1
+            content.append(_jira_table(rows, links))
+            continue
         elif re.match(r'^\s*[-*] ', line):
             if para:
                 flush()
@@ -990,6 +1000,32 @@ def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None =
         i += 1
     flush()
     return {'type': 'doc', 'version': 1, 'content': content}
+
+
+def _jira_table_row(line: str) -> list | None:
+    """`| a | b |` → ['a', 'b']; не строка таблицы → None."""
+    s = line.strip()
+    if len(s) < 2 or not (s.startswith('|') and s.endswith('|')):
+        return None
+    return [cell.strip() for cell in s[1:-1].split('|')]
+
+
+def _jira_table_rule(line: str) -> bool:
+    """Разделитель шапки markdown-таблицы: `|---|:--:|`."""
+    cells = _jira_table_row(line)
+    return bool(cells) and all(re.fullmatch(r':?-+:?', c) for c in cells)
+
+
+def _jira_table(rows: list, links: dict | None = None) -> dict:
+    """Строки ячеек → ADF table; первая строка — шапка (tableHeader)."""
+    def cell(kind, text):
+        inline = _jira_inline(text, links) if text else []
+        return {'type': kind, 'content': [{'type': 'paragraph', 'content': inline}]}
+    width = len(rows[0])
+    return {'type': 'table', 'attrs': {'isNumberColumnEnabled': False, 'layout': 'default'},
+            'content': [{'type': 'tableRow', 'content': [
+                cell('tableHeader' if n == 0 else 'tableCell', (row + [''] * width)[k])
+                for k in range(width)]} for n, row in enumerate(rows)]}
 
 
 def _jira_inline(line: str, links: dict | None = None) -> list:

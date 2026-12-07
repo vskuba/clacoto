@@ -163,6 +163,86 @@ def test_verb_parts_stay_whole_when_weak():
         ['войти в дашборд, найти транзакцию']
 
 
+def test_imperative_parts_split_below_strong():
+    """Повелительное — то же действие, что инфинитив: «запусти сборку и проверь логи» — две
+    задачи и при покрытии частей ниже STRONG. Агент пишет задания вторым лицом, и раньше
+    такой запрос не резался вовсе."""
+    query = 'запусти сборку и проверь логи'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'запусти сборку': [_rec('b_build', coverage=0.55)],
+        'проверь логи': [_rec('c_logs', coverage=0.6)],
+    })
+    assert tool_find_steps_split(query, search=hits) == ['запусти сборку', 'проверь логи']
+    # та же лазейка работает на мягком резе по запятой:
+    query = 'прочитай заявку, сверь формулировки в договоре'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'прочитай заявку': [_rec('b_ticket', coverage=0.5)],
+        'сверь формулировки в договоре': [_rec('c_terms', coverage=0.74)],
+    })
+    assert tool_find_steps_split(query, search=hits) == \
+        ['прочитай заявку', 'сверь формулировки в договоре']
+
+
+def test_imperative_reflexive_and_zhdi_split():
+    """Возвратное («зарегистрируйся») и «жди» — тоже повелительное: «…, и жди …» — второй шаг,
+    а не хвост первого; правило смотрит только на первое слово части."""
+    query = 'зарегистрируйся там и жди письмо'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'зарегистрируйся там': [_rec('b_signup', coverage=0.5)],
+        'жди письмо': [_rec('c_mail', coverage=0.55)],
+    })
+    assert tool_find_steps_split(query, search=hits) == ['зарегистрируйся там', 'жди письмо']
+    query = 'открой страницу и подожди надпись'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'открой страницу': [_rec('b_page', coverage=0.6)],
+        'подожди надпись': [_rec('c_wait', coverage=0.55)],
+    })
+    assert tool_find_steps_split(query, search=hits) == ['открой страницу', 'подожди надпись']
+
+
+def test_imperative_rule_keeps_noun_and_adjective_phrases_whole():
+    """Лазейка не должна прорезать падежные и прилагательные начала: «новый пароль и старый
+    логин» — один шаг («-ый» — окончание прилагательного, не повелительного); «сводкой» —
+    творительный падеж, а не «открой»; «правки» — существительное, а не глагол."""
+    query = 'новый пароль и старый логин'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'новый пароль': [_rec('b_pass', coverage=0.6)],
+        'старый логин': [_rec('c_login', coverage=0.62)],
+    })
+    assert tool_find_steps_split(query, search=hits) == [query]
+    query = 'пробей df на серверах разом и сводкой по хостам'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'пробей df на серверах разом': [_rec('b_df', coverage=0.6)],
+        'сводкой по хостам': [_rec('c_summary', coverage=0.7)],
+    })
+    assert tool_find_steps_split(query, search=hits) == [query]
+    query = 'найди лишние строки и правки настроек'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.4)],
+        'найди лишние строки': [_rec('b_lines', coverage=0.6)],
+        'правки настроек': [_rec('c_edits', coverage=0.7)],
+    })
+    assert tool_find_steps_split(query, search=hits) == [query]
+
+
+def test_concessive_tail_stays_with_previous_step():
+    """«…, хоть через …» — уточнение («как угодно»), а не вторая задача: хвост не отрывается,
+    даже когда первая часть теперь узнаётся как действие, а хвост сам по себе силён."""
+    query = 'переведи задачу в Done, хоть через лишние статусы'
+    hits = _search_by({
+        query: [_rec('a_whole', coverage=0.48)],
+        'переведи задачу в Done': [_rec('b_done', coverage=0.71)],
+        'хоть через лишние статусы': [_rec('c_statuses', coverage=0.75)],
+    })
+    assert tool_find_steps_split(query, search=hits) == [query]
+
+
 def test_leftover_punctuation_is_stripped():
     """Хвосты запятых и точек с запятой с краёв шагов снимаются, пустых шагов нет."""
     steps = tool_find_steps_split('сделать отчёт, потом отправить в чат;', search=_search())
