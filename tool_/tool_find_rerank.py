@@ -27,7 +27,18 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from ai.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
+# Клиент реранкера тянет httpx (и через logging_ тоже), а `tool_find` импортируют хуки Claude Code
+# системным python3, где httpx нет: застава выкладки (`tool_instead` → `tool_find`) падала
+# ModuleNotFoundError на каждом Bash (2026-12-07). Нет клиента — реранкер выключен, как
+# при пустом `LLM_RERANK_API_URL`; поиск работает без строки реранкера.
+try:
+    from ai.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
+except ImportError:                                     # интерпретатор без httpx
+    def ai_llm_rerank(query, texts, top_n=None):        # noqa: ARG001 — подпись клиента
+        return None
+
+    def ai_llm_rerank_enabled() -> bool:
+        return False
 
 # Выключатель строки реранкера: '0' — строка не печатается и реранкер не вызывается.
 TOOL_FIND_RERANK_ENV = 'TOOL_FIND_RERANK'

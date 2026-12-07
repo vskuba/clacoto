@@ -18,13 +18,13 @@
 
 Вид сообщения (до ~15 строк, списки «ещё:» и «по смыслу:» в него не входят):
 
-    🧭 Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
+    ✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах и написать комментарий в Jira»
     1. «проверить выкладку на проде» → logs_rollout  · реранкер: logs_rollout (оценка 1.00) ✓
     2. «посмотреть ошибки в логах» → logs_count ↺  · реранкер: logs_errors (оценка 1.00) ↻
     3. «написать комментарий в Jira» → jira_api_comment  · реранкер: jira_api_comment (оценка 1.00) ✓
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Знаки: `✓` — реранкер подтверждает выбор шага, `↻` — зовёт другое, `↺` — шаг переставлен
+Начало — с новой строки (после «PostToolUse:Bash says:»), значок `✦`: эмодзи шрифт терминала не рисует. Знаки: `✓` — реранкер подтверждает выбор шага, `↻` — зовёт другое, `↺` — шаг переставлен
 по связи с соседними. Вывод обрезан — что разобралось, то и показано.
 
 Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
@@ -112,7 +112,7 @@ def claude_hook_recipe_show_say(data: dict) -> int:
 
     if parsed:
         try:
-            print(json.dumps({'systemMessage': _paint('\n'.join(_message(data, *parsed)))}))
+            print(json.dumps({'systemMessage': '\n' + _paint('\n'.join(_message(data, *parsed)))}))
         except Exception:                                   # noqa: BLE001 — локаль хука не наша
             pass
         _journal_record(data, *parsed)                      # внутри молчит о любых сбоях
@@ -225,7 +225,7 @@ def _parse_recipes(zone: str) -> list:
 
 def _message(data, steps, recipes) -> list:
     """Строки сообщения: заголовок, шаги цепочки, затем сохранённые рецепты; не больше 15."""
-    lines = [f'🧭 Рецепт: «{_short(_headline(data, steps, recipes), HEADER_MAX_CHARS)}»']
+    lines = [f'✦ Рецепт: «{_short(_headline(data, steps, recipes), HEADER_MAX_CHARS)}»']
 
     for step in steps:
         if step['gone']:

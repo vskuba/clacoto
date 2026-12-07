@@ -250,3 +250,22 @@ def _shared_hit(name, where, weight=3.0):
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
+
+def test_imports_without_httpx_and_stays_off():
+    """Системный python3 хуков без httpx: модуль импортируется, реранкер выключен."""
+    import subprocess, sys, textwrap
+    code = textwrap.dedent('''
+        import builtins, sys
+        real = builtins.__import__
+        def no_httpx(name, *a, **k):
+            if name == 'httpx' or name.startswith('httpx.'):
+                raise ModuleNotFoundError("No module named 'httpx'")
+            return real(name, *a, **k)
+        builtins.__import__ = no_httpx
+        import tool_.tool_find_rerank as m
+        print(m.tool_find_rerank_enabled(), m.tool_find_rerank_line('q', [{'name': 'a'}]) == '')
+    ''')
+    got = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd='.',
+                         env={'PYTHONPATH': '.', 'PATH': '/usr/bin:/bin', 'HOME': '/tmp'})
+    assert got.returncode == 0, got.stderr[-600:]
+    assert got.stdout.split() == ['False', 'True']

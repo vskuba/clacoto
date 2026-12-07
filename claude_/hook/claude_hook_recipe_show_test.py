@@ -186,7 +186,7 @@ def test_chain_shows_steps_reranker_confirm_and_differ():
     said = gate.claude_hook_recipe_show_text(_data(CAI_COMMAND, CAI_FIND_OUTPUT))
     lines = said.splitlines()
 
-    assert lines[0] == ('🧭 Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах '
+    assert lines[0] == ('✦ Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах '
                         'и написать комментарий в Jira»')
     assert lines[1] == ('1. «проверить выкладку на проде» → logs_rollout  '
                         '· реранкер: logs_rollout (оценка 1.00) ✓')
@@ -203,7 +203,7 @@ def test_chain_without_reranker_shows_steps_only():
     said = gate.claude_hook_recipe_show_text(_data(STEPS_COMMAND, STEPS_OUTPUT))
 
     assert said.splitlines() == [
-        '🧭 Рецепт: «снять скриншот страницы, потом сделать из него PDF»',
+        '✦ Рецепт: «снять скриншот страницы, потом сделать из него PDF»',
         '1. «снять скриншот страницы» → browser_capture_shot',
         '2. «сделать из него PDF» → pdf_report_build',
     ]
@@ -248,7 +248,7 @@ def test_truncated_output_still_shows_what_was_parsed():
     said = gate.claude_hook_recipe_show_text(_data(CAI_COMMAND, cut))
     lines = said.splitlines()
 
-    assert lines[0].startswith('🧭 Рецепт: «проверить выкладку')
+    assert lines[0].startswith('✦ Рецепт: «проверить выкладку')
     assert len(lines) == 2 and lines[1].startswith('1. «проверить выкладку на проде»')
 
 
@@ -257,7 +257,7 @@ def test_headline_falls_back_to_step_texts():
     said = gate.claude_hook_recipe_show_text(
         _data('bin/cai find снять скриншот страницы, потом сделать из него PDF', STEPS_OUTPUT))
 
-    assert said.splitlines()[0] == '🧭 Рецепт: «снять скриншот страницы | сделать из него PDF»'
+    assert said.splitlines()[0] == '✦ Рецепт: «снять скриншот страницы | сделать из него PDF»'
 
 
 def test_message_is_capped_at_fifteen_lines():
@@ -298,8 +298,8 @@ def test_json_envelope_carries_the_message(capsys, monkeypatch):
     payload = json.loads(capsys.readouterr().out)
 
     assert code == 0
-    assert payload['systemMessage'].splitlines()[0] == (
-        '🧭 Рецепт: «снять скриншот страницы, потом сделать из него PDF»')
+    assert payload['systemMessage'].lstrip('\n').splitlines()[0] == (
+        '✦ Рецепт: «снять скриншот страницы, потом сделать из него PDF»')
 
 
 def test_shown_recipe_lands_in_journal(_journal_to_tmp, capsys):
@@ -355,7 +355,7 @@ def test_journal_failure_is_silent(_journal_to_tmp, capsys, tmp_path):
     gate.JOURNAL_PATH = str(tmp_path / 'blocker' / 'recipes.jsonl')
 
     assert gate.claude_hook_recipe_show_say(_data(STEPS_COMMAND, STEPS_OUTPUT)) == 0
-    assert '🧭 Рецепт:' in json.loads(capsys.readouterr().out)['systemMessage']
+    assert '✦ Рецепт:' in json.loads(capsys.readouterr().out)['systemMessage']
 
 
 def test_journal_command_is_truncated_to_three_hundred(_journal_to_tmp):
@@ -391,7 +391,7 @@ def test_end_to_end_subprocess_shows_and_journals(tmp_path):
     journal = tmp_path / '.cache' / 'claude_recipe_show' / 'recipes.jsonl'
 
     assert got.returncode == 0
-    assert json.loads(got.stdout.decode())['systemMessage'].startswith('🧭 Рецепт: «проверить')
+    assert json.loads(got.stdout.decode())['systemMessage'].startswith('\n✦ Рецепт: «проверить')
     record = json.loads(journal.read_text(encoding='utf-8'))
     assert record['session'] == 's-1' and len(record['steps']) == 3
 
