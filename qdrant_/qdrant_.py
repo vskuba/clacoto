@@ -34,12 +34,13 @@ def _qdrant_db_get_client() -> AsyncQdrantClient:
 
     Хост и порт берутся из окружения (`QDRANT_CLIENT_HOST` и `QDRANT_CLIENT_PORT`, см. `_qdrant_db_host`
     и `_qdrant_db_port` внизу); если переменные не заданы — поведение прежнее.
+    Ключ — `QDRANT_CLIENT_API_KEY` (см. `_qdrant_db_auth`).
     """
     global qdrant_client
     if qdrant_client:
         return qdrant_client
 
-    qdrant_client = AsyncQdrantClient(host=_qdrant_db_host(), port=_qdrant_db_port())
+    qdrant_client = AsyncQdrantClient(host=_qdrant_db_host(), port=_qdrant_db_port(), **_qdrant_db_auth())
     if not qdrant_client:
         raise Exception("Failed to create Qdrant client")
     return qdrant_client
@@ -420,3 +421,16 @@ async def _qdrant_search_rerank(query_text: str, points: list[models.ScoredPoint
     if indices is None:
         return points[:limit]
     return [points[index] for index in indices]
+
+
+def _qdrant_db_auth() -> dict:
+    """Ключ Qdrant из `QDRANT_CLIENT_API_KEY`; не задан — пусто, клиент как прежде.
+
+    ⚠ `qdrant_client` с ключом сам включает https, а сервер на ферме слушает голый
+    http: поэтому `https` задаётся явно — `QDRANT_CLIENT_HTTPS` (`1`/`true`), иначе выключен.
+    """
+    api_key = str(config_get('QDRANT_CLIENT_API_KEY', '') or '').strip()
+    if not api_key:
+        return {}
+    https = str(config_get('QDRANT_CLIENT_HTTPS', '') or '').strip().lower() in ('1', 'true', 'yes')
+    return {'api_key': api_key, 'https': https}

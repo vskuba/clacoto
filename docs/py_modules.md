@@ -82,6 +82,8 @@ assert a is b, 'модуль загружен дважды — разное со
 |------|-----------|------------|
 | `QDRANT_CLIENT_HOST` | `qdrant` | хост сервера Qdrant (имя сервиса compose) |
 | `QDRANT_CLIENT_PORT` | `6333` | порт сервера Qdrant |
+| `QDRANT_CLIENT_API_KEY` | — (не задан) | ключ Qdrant (`api-key`); не задан — без авторизации, как прежде |
+| `QDRANT_CLIENT_HTTPS` | выключен | `1`/`true` — https; с ключом клиент сам включил бы https, поэтому задаётся явно |
 | `QDRANT_RERANK_URL` | — (не задан) | адрес reranker-а llama.cpp (`/v1/rerank`), например `http://192.0.2.2:8093/v1/rerank`; пусто — `qdrant_search` не реранжирует |
 | `QDRANT_RERANK_TIMEOUT` | `3` | сколько секунд ждать ответ reranker-а |
 | `QDRANT_RERANK_POOL` | `20` | сколько кандидатов тянуть под реранкинг (не меньше `limit`) |

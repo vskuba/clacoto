@@ -181,6 +181,7 @@ def test_client_is_singleton_built_once(monkeypatch):
 
     monkeypatch.delenv('QDRANT_CLIENT_HOST', raising=False)
     monkeypatch.delenv('QDRANT_CLIENT_PORT', raising=False)
+    monkeypatch.delenv('QDRANT_CLIENT_API_KEY', raising=False)
     monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
     monkeypatch.setattr(mod, 'qdrant_client', None)
     try:
@@ -211,6 +212,32 @@ def test_client_host_port_from_env(monkeypatch):
     finally:
         mod.qdrant_client = None
 
+
+
+def test_client_api_key_from_env(monkeypatch):
+    """`QDRANT_CLIENT_API_KEY` доходит до клиента, https выключен явно (иначе клиент
+    с ключом сам ушёл бы на https к серверу с голым http)."""
+    built = []
+
+    class CountingClient:
+        def __init__(self, *args, **kwargs):
+            built.append(kwargs)
+
+    monkeypatch.delenv('QDRANT_CLIENT_HOST', raising=False)
+    monkeypatch.delenv('QDRANT_CLIENT_PORT', raising=False)
+    monkeypatch.setenv('QDRANT_CLIENT_API_KEY', 'secret')
+    monkeypatch.delenv('QDRANT_CLIENT_HTTPS', raising=False)
+    monkeypatch.setattr(mod, 'AsyncQdrantClient', CountingClient)
+    monkeypatch.setattr(mod, 'qdrant_client', None)
+    try:
+        mod._qdrant_db_get_client()
+        assert built == [{'host': 'qdrant', 'port': 6333, 'api_key': 'secret', 'https': False}]
+        mod.qdrant_client = None
+        monkeypatch.setenv('QDRANT_CLIENT_HTTPS', 'true')
+        mod._qdrant_db_get_client()
+        assert built[-1]['https'] is True
+    finally:
+        mod.qdrant_client = None
 
 def test_client_port_garbage_falls_back_to_default(monkeypatch):
     """Мусорное `QDRANT_CLIENT_PORT` не роняет создание клиента — откат к 6333."""
