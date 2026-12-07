@@ -24,7 +24,7 @@
     3. «написать комментарий в Jira» → jira_api_comment ✓ (1.00)
     📒 найден сохранённый рецепт: … (сходство 0.42)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` оранжевая; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — после первого инструмента `✓` жёлтая, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
+Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала не рисует. Знаки: `→` и имена инструментов оранжевые; `✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — после первого инструмента `✓` жёлтая, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей оценкой; `↺` — шаг переставлен
 по связи с соседними. Вывод обрезан — что разобралось, то и показано.
 
 Показ одноразовый, а анализ нет: каждый показанный рецепт дописывается строкой JSON в
@@ -62,6 +62,7 @@ RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # галочка око�
 
 # Метки знаков в тексте сообщения: `_paint` красит их, `_plain` — обычные символы.
 _ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
+_TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # имя инструмента — оранжевым
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
           _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
 HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
@@ -160,6 +161,7 @@ def _paint(message: str) -> str:
         return _plain(message)
     for mark, (sign, color) in _MARKS.items():
         message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
+    message = message.replace(_TOOL_OPEN, RECIPE_SHOW_ORANGE).replace(_TOOL_CLOSE, RECIPE_SHOW_BLUE)
     return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
 
 
@@ -167,7 +169,12 @@ def _plain(message: str) -> str:
     """Метки знаков — обычными символами, без цвета."""
     for mark, (sign, _color) in _MARKS.items():
         message = message.replace(mark, sign)
-    return message
+    return message.replace(_TOOL_OPEN, '').replace(_TOOL_CLOSE, '')
+
+
+def _tool(name: str) -> str:
+    """Имя инструмента в метках цвета: `_paint` — оранжевым, `_plain` — как есть."""
+    return f'{_TOOL_OPEN}{name}{_TOOL_CLOSE}'
 
 
 def _parse(data) -> tuple:
@@ -258,7 +265,7 @@ def _message(data, steps, recipes) -> list:
             lines.append(f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» — не нашлось")
             continue
 
-        line = f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» {_ARROW} {step['tool']}"
+        line = f"{step['n']}. «{_short(step['label'], LABEL_MAX_CHARS)}» {_ARROW} {_tool(step['tool'])}"
         if step['moved']:
             line += ' ↺'
         rerank = step['rerank']
@@ -268,7 +275,7 @@ def _message(data, steps, recipes) -> list:
             continue
         name = rerank['head'].rsplit(':', 1)[-1] if rerank else step['tool']
         if rerank and not (rerank['same'] or name == step['tool']):
-            line += f" {_CHECK_FIRST} {_ARROW} {name}"     # реранкер сменил: первый выбор жёлтым
+            line += f" {_CHECK_FIRST} {_ARROW} {_tool(name)}"   # реранкер сменил: первый выбор жёлтым
         line += f" {_CHECK_FINAL}"
         if rerank:
             line += f" ({rerank['score']})"
@@ -281,7 +288,7 @@ def _message(data, steps, recipes) -> list:
         lines.append(head)
 
         for step in recipe['steps']:
-            lines.append(f"  {step['n']}. {_short(step['text'], LABEL_MAX_CHARS)} {_ARROW} {step['fn']}"
+            lines.append(f"  {step['n']}. {_short(step['text'], LABEL_MAX_CHARS)} {_ARROW} {_tool(step['fn'])}"
                          + (' ⚠ устарел' if step['dead'] else ''))
 
     if len(lines) > MESSAGE_MAX_LINES:

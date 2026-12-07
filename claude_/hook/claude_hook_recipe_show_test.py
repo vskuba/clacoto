@@ -432,3 +432,11 @@ def test_reranker_found_nothing_is_shown_and_journaled():
     steps, _recipes = gate._parse(data)
     row = gate._journal_step(steps[0])
     assert row['reranker'] is None and row['reranker_none'] is True and row['reranker_score'] == 0.05
+
+
+def test_tool_names_painted_orange(monkeypatch):
+    """Имя инструмента — оранжевым и обратно в синий; без цвета — голое имя."""
+    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
+    assert gate._paint(f'a {gate._tool("db_query")} b') == (
+        f'{gate.RECIPE_SHOW_BLUE}a {gate.RECIPE_SHOW_ORANGE}db_query{gate.RECIPE_SHOW_BLUE} b{gate.RECIPE_SHOW_RESET}')
+    assert gate._plain(f'a {gate._tool("db_query")} b') == 'a db_query b'
