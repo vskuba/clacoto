@@ -4,13 +4,14 @@
 настоящем репозитории только последний тест — дымовой: CLI режет запрос на шаги
 и не падает.
 """
+import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, tool_find_steps,
-                                   tool_find_steps_split, tool_find_steps_text)
+from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, _log as tool_find_steps_log,
+                                   tool_find_steps, tool_find_steps_split, tool_find_steps_text)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -366,6 +367,49 @@ def test_text_one_step_grammar():
         {'steps': [{'text': 'просто шаг', 'found': [], 'weak': True}]})
 
 
+# ————— журнал `tool_usage` —————
+
+
+def test_log_lists_shown_pick_and_more_per_step(monkeypatch):
+    """Журнал цепочки: на шаг событие, в `shown` — пик и «ещё:» как печатались, а `hits` — по-прежнему модули."""
+    import tool_.tool_usage as usage_module
+    events = []
+
+    def fake(kind, project, path='', **fields):
+        events.append(dict(kind=kind, project=project, **fields))
+        return True
+
+    monkeypatch.setattr(usage_module, 'tool_usage_log', fake)
+    result = tool_find_steps('разбудить телефон, потом снять экран', affinity=_table(),
+                             search=_search_by({'разбудить телефон': [_rec('wake_now')],
+                                                'снять экран': [_rec('cap_one', where='shot_/capture.py'),
+                                                                _rec('cap_two', where='shot_/capture.py')]}))
+    tool_find_steps_log(result)
+
+    assert [e['project'] for e in events] == ['tool_find_steps'] * 2
+    assert events[0]['shown'] == ['ns_.wake_now:wake_now']
+    assert events[1]['shown'] == ['shot_.capture:cap_one', 'shot_.capture:cap_two']  # пик, потом «ещё:»
+    assert events[1]['hits'] == ['shot_.capture'] and events[1]['n'] == 2            # hits — без сжатия не были
+
+
+def test_log_writes_session_and_respects_off(tmp_path, monkeypatch):
+    """Цепочка настоящим логгером: номер сессии — из окружения консоли, `TOOL_USAGE_OFF` — ни строки."""
+    import tool_.tool_find_steps as steps_module
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
+    monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    result = tool_find_steps('снять экран телефона',
+                             search=_search_by({'снять экран телефона': [_rec('cap_one')]}))
+    steps_module._log(result)
+    events = [json.loads(line) for line in (tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert events[0]['session'] == 'continuous-11111111-2222-3333-4444-555555555555'
+    assert events[0]['shown'] == ['ns_.cap_one:cap_one']
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    steps_module._log(result)
+    assert len(list((tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines())) == 1
+
+
 # ————— живой репозиторий —————
 
 def test_cli_live_repo_gives_chain_of_steps():
@@ -373,7 +417,8 @@ def test_cli_live_repo_gives_chain_of_steps():
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find_steps',
          'сделать отчёт человеческим языком, потом в PDF, потом отправить в WhatsApp'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=180)
+        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},  # иначе подпроцесс пишет в настоящий журнал
+        capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr
     assert 'Цепочка из' in proc.stdout
