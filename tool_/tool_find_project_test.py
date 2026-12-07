@@ -364,6 +364,82 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
     assert 'Цепочка' not in capsys.readouterr().out               # плоский путь обёрток не знает
 
 
+def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
+    """Кандидаты шага выстроены по весу: своя слабая находка не идёт впереди сильной
+    функции общего слоя только потому, что она своя."""
+    _layer_by(monkeypatch, {'покажи поды на проде':
+                            [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=16.0)],
+                            'сверь дашборд': []})
+    _offline_affinity(monkeypatch)
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=2.7)
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'поды' in query else []
+
+    Local([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    assert '→ logs_rollout' in capsys.readouterr().out  # 16 против 2.7 — слойный сильнее
+
+
+def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
+    """Обёртки нет в коротком списке шага — шаг переспрашивают глубже: её видно в узком
+    дозапросе — выбор меняется на обёртку, даже когда в коротком списке не было её слова."""
+    _write(project / 'dash_/dash_.py', '''
+        def dash_rollout(env):
+            """Открыть экран выката."""
+            from logs_.logs_rollout import logs_rollout
+    ''')
+    deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
+        [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
+        [{**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
+          'run': 'bin/cai dash_.dash_rollout'}]
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ dash_rollout' in out                                  # обёртка нашлась в глубине
+    assert 'wraps: logs_/logs_rollout.py:logs_rollout' in out
+    assert 'запуск: bin/cai dash_.dash_rollout' in out
+
+
+def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsys):
+    """В глубине два кандидата той же обёртки: берут того, чьё имя повторяет слово
+    обёрнутого (`dash_rollout` ← `logs_rollout`), а не просто первого по весу."""
+    _write(project / 'dash_/dash_.py', '''
+        def dash_rollout(env):
+            """Открыть экран выката."""
+            from logs_.logs_rollout import logs_rollout
+
+        def dash_status(env):
+            """Открыть статус проекта."""
+            from logs_.logs_rollout import logs_rollout
+    ''')
+    deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
+        [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
+        [{**_shared('dash_status', 'dash_/dash_.py', weight=0.4),
+          'run': 'bin/cai dash_.dash_status'},
+         {**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
+          'run': 'bin/cai dash_.dash_rollout'}]
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ dash_rollout' in out                                  # имя перекликается — оно и выбор
+
+
 def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, capsys):
     """`tool_find_project_main(класс)` — тот же CLI, что `класс().main()`: проект пишет два слова."""
     calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
