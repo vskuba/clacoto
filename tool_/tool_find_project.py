@@ -70,7 +70,8 @@ from tool_.recipe.tool_recipe_block import tool_recipe_block
 # Смысловой добор («по смыслу:») — общая добавка к выдаче цепочки и плоского списка;
 # корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
 # корнем не индексируется (правило внутри `tool_find_semantic`).
-from tool_.tool_find_semantic import tool_find_semantic_block
+from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_rerank import tool_find_rerank_line
 
 # Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
 # первыми, и местный индекс, поставивший десяток своих модулей, заглушил бы готовый
@@ -374,7 +375,10 @@ class ToolFindProject(ABC):
         не топят. `--flat` — один ранжированный список, как было до цепочек. После
         выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — сперва
         до трёх находок своего дерева проекта, затем до двух слойных, которых слова не
-        показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`).
+        показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
+        строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_line`): какое имя из уже
+        найденных лучше всего подходит запросу; добавка, порядок выдачи не переставляет,
+        выключается `TOOL_FIND_RERANK=0` или когда реранкер недоступен.
         """
         import argparse
 
@@ -419,11 +423,20 @@ class ToolFindProject(ABC):
         # Смысловой добор — после плоской выдачи, не переранжируя её: свои находки
         # проекта и общий слой уже в списке, блок дописывает находки эмбеддингов,
         # которых слова не показали (корни — свои и общий слой, `_roots_all`).
-        block = tool_find_semantic_block(query, shown=[hit.get('name', '') for hit in found],
-                                         roots=self._roots_all())
+        # Находки добора — ещё и кандидаты строки реранкера под выдачей.
+        sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
+                                           roots=self._roots_all())
+        block = tool_find_semantic_block_text(sem_hits)
         if block:
             print()
             print(block)
+
+        # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
+        # лишь какое имя из уже найденных лучше всего подходит запросу; когда реранкер
+        # выключен или молчит, строки нет вовсе (`tool_find_rerank_line`).
+        rerank_line = tool_find_rerank_line(query, found, sem_hits)
+        if rerank_line:
+            print(rerank_line)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """Две половины выдачи: свои находки (свои — в смысле «не видимые общим слоем») и общие.

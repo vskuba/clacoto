@@ -57,7 +57,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
-from tool_.tool_find_semantic import tool_find_semantic_block
+from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_rerank import tool_find_rerank_line
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
@@ -295,7 +296,10 @@ def main(argv: list[str] | None = None) -> None:
     топят. `--flat` — один ранжированный список, как было до цепочек. После выдачи
     каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
     эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
-    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`).
+    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
+    строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_line`): какое имя из уже
+    найденных лучше всего подходит запросу; добавка, порядок выдачи не переставляет,
+    выключается `TOOL_FIND_RERANK=0` или когда реранкер недоступен.
     """
     import argparse
 
@@ -351,11 +355,20 @@ def main(argv: list[str] | None = None) -> None:
     # Смысловой добор — после лексической выдачи, не переранжируя её: блок «по смыслу:»
     # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
     # при пустом списке — тогда цепочка шагов не сработала, а смысл запроса что-то нашёл.
-    block = tool_find_semantic_block(query, shown=[hit.get('name', '') for hit in found],
-                                     roots=ns.root)
+    # Находки добора — ещё и кандидаты строки реранкера под выдачей.
+    sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
+                                       roots=ns.root)
+    block = tool_find_semantic_block_text(sem_hits)
     if block:
         print()
         print(block)
+
+    # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
+    # лишь какое имя лучше всего подходит запросу; когда реранкер выключен или молчит,
+    # строки нет вовсе (`tool_find_rerank_line`).
+    rerank_line = tool_find_rerank_line(query, found, sem_hits)
+    if rerank_line:
+        print(rerank_line)
 
     if tool_find_weak(found):
         print(f'\n⚠ Запрос «{query}» покрыт слабо'

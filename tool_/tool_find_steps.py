@@ -48,7 +48,8 @@ if __package__ in (None, ''):
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
-from tool_.tool_find_semantic import tool_find_semantic_block
+from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_rerank import tool_find_rerank_lines
 from tool_.recipe.tool_recipe_block import tool_recipe_block
 
 TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
@@ -263,7 +264,7 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     Args:
         result: что вернула `tool_find_steps()`.
         roots: дополнительные корни проекта — для смыслового добора «по смыслу:»
-            (`tool_find_semantic_block`); пусто — добор берёт только общий слой.
+            (`tool_find_semantic_hits`); пусто — добор берёт только общий слой.
         query: исходный запрос целиком — для блока хранимых рецептов сверху
             (`tool_recipe_block`); пусто — рецепты ищутся по склеенным текстам шагов.
 
@@ -278,6 +279,9 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
         шагами». Под каждым шагом — блок «по смыслу:» (`tool_find_semantic_block`):
         до трёх находок эмбеддингов, которых лексическая выдача шага не показала;
         с проектными корнями блок делится половинами — своими (до трёх) и слоем (до двух).
+            Ниже блока шага — строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_lines`):
+            шаги реранкуются параллельно по своему тексту, строка — добавка и выдачу шага
+            не переставляет; когда реранкер выключен или молчит, строки нет вовсе.
     """
     steps = result['steps']
     lines = []
@@ -292,47 +296,60 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     lines.append(f'Цепочка из {len(steps)} {_count_form(len(steps))}:')
     lines.append(TOOL_FIND_STEPS_CAVEAT)
 
+    # Строка реранкера каждого шага встаёт после его блока: куда — в `marks`, чем
+    # реранковать — в `rerank_items` (запрос шага — его текст, не вся задача).
+    marks = []
+    rerank_items = []
+
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
+        query_text = (step.get('variants') or [step['text']])[0]
+
         if not step['found']:
             lines.append(f'  {number}. «{label}» — не нашлось')
-            block = tool_find_semantic_block((step.get('variants') or [step['text']])[0],
-                                             roots=roots)
-            if block:
-                lines.append(block)
-            continue
+        else:
+            top = step['found'][0]
+            head = f"  {number}. «{label}» → {top['name']}"
+            if top['kind'] == 'func':
+                head += tool_catalog_cli_mark(top)
+            head += f"  (вес {top.get('weight', 0.0):.1f})"
+            if len(step.get('variants') or []) > 1:
+                head += f"  в {step.get('seen', 0)}/{len(step['variants'])} формулировках"
+            if step.get('moved'):
+                head += '  ↺ по связи с соседними шагами'
+            if step['weak']:
+                head += '  ⚠ слабо — спросите иначе'
+            lines.append(head)
 
-        top = step['found'][0]
-        head = f"  {number}. «{label}» → {top['name']}"
-        if top['kind'] == 'func':
-            head += tool_catalog_cli_mark(top)
-        head += f"  (вес {top.get('weight', 0.0):.1f})"
-        if len(step.get('variants') or []) > 1:
-            head += f"  в {step.get('seen', 0)}/{len(step['variants'])} формулировках"
-        if step.get('moved'):
-            head += '  ↺ по связи с соседними шагами'
-        if step['weak']:
-            head += '  ⚠ слабо — спросите иначе'
-        lines.append(head)
+            # команда запуска — когда она есть: поле `run` носят записи проектных корней,
+            # у общего слоя его нет, а `python -m …` под каждым вторым шагом — шум.
+            if top.get('run'):
+                lines.append(f'       запуск: {top["run"]}')
+            if top.get('wraps'):
+                lines.append(f'       wraps: {top["wraps"]}')
 
-        # команда запуска — когда она есть: поле `run` носят записи проектных корней,
-        # у общего слоя его нет, а `python -m …` под каждым вторым шагом — шум.
-        if top.get('run'):
-            lines.append(f'       запуск: {top["run"]}')
-        if top.get('wraps'):
-            lines.append(f'       wraps: {top["wraps"]}')
-
-        for extra in step['found'][1:]:
-            tail = extra['where'] + (f":{extra['name']}" if extra['kind'] == 'func' else '')
-            lines.append(f'       ещё: {tail}')
+            for extra in step['found'][1:]:
+                tail = extra['where'] + (f":{extra['name']}" if extra['kind'] == 'func' else '')
+                lines.append(f'       ещё: {tail}')
 
         # Смысловой добор — после лексической выдачи шага, не переранжируя её: блок
-        # дописывает находки эмбеддингов, которых слова шага не показали.
-        block = tool_find_semantic_block(
-            (step.get('variants') or [step['text']])[0],
-            shown=[hit.get('name', '') for hit in step['found']], roots=roots)
+        # дописывает находки эмбеддингов, которых слова шага не показали. Находки
+        # остаются и кандидатами строки реранкера под этим шагом.
+        sem_hits = tool_find_semantic_hits(query_text,
+                                           shown=[hit.get('name', '') for hit in step['found']],
+                                           roots=roots)
+        block = tool_find_semantic_block_text(sem_hits)
         if block:
             lines.append(block)
+
+        marks.append(len(lines))
+        rerank_items.append((query_text, step.get('found') or [], sem_hits))
+
+    # Строка реранкера — под блоком каждого шага: шаги реранкуются параллельно, строка
+    # добавка и выдачу шага не переставляет; пустая строка — под шагом ничего не печатается.
+    for mark, line in zip(reversed(marks), reversed(tool_find_rerank_lines(rerank_items))):
+        if line:
+            lines.insert(mark, line)
 
     return '\n'.join(lines)
 
