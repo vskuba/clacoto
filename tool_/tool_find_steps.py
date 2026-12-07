@@ -47,6 +47,7 @@ if __package__ in (None, ''):
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
+from tool_.tool_find_semantic import tool_find_semantic_block
 
 TOOL_FIND_STEPS_PER_STEP = 4        # находок на шаг в выдаче: 2→4 дало +5 п. видимости на dev за одну строку (07.12.2026);
                                     # шаг, переставленный по связи, печатает на одну больше — перенос не теснит свои находки
@@ -210,11 +211,13 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     return {'steps': steps}
 
 
-def tool_find_steps_text(result: dict) -> str:
+def tool_find_steps_text(result: dict, roots=None) -> str:
     """Выдача по шагам тем же текстом, которым её печатает CLI: шаги, голоса, слабые места.
 
     Args:
         result: что вернула `tool_find_steps()`.
+        roots: дополнительные корни проекта — для смыслового добора «по смыслу:»
+            (`tool_find_semantic_block`); пусто — добор берёт только общий слой.
 
     Returns:
         str: заголовок «Цепочка из N …» и под ним `TOOL_FIND_STEPS_CAVEAT` —
@@ -223,7 +226,8 @@ def tool_find_steps_text(result: dict) -> str:
         поле `run` (проектные корни), и «wraps: …», если находка — обёртка найденной
         функции; ещё ниже — «ещё:» на остальные; шаг слабый — «⚠ слабо — спросите
         иначе», пустой — «— не нашлось», выбор по связанности — «↺ по связи с соседними
-        шагами».
+        шагами». Под каждым шагом — блок «по смыслу:» (`tool_find_semantic_block`):
+        до трёх находок эмбеддингов, которых лексическая выдача шага не показала.
     """
     steps = result['steps']
     lines = [f'Цепочка из {len(steps)} {_count_form(len(steps))}:', TOOL_FIND_STEPS_CAVEAT]
@@ -232,6 +236,10 @@ def tool_find_steps_text(result: dict) -> str:
         label = ' | '.join(step.get('variants') or [step['text']])
         if not step['found']:
             lines.append(f'  {number}. «{label}» — не нашлось')
+            block = tool_find_semantic_block((step.get('variants') or [step['text']])[0],
+                                             roots=roots)
+            if block:
+                lines.append(block)
             continue
 
         top = step['found'][0]
@@ -257,6 +265,14 @@ def tool_find_steps_text(result: dict) -> str:
         for extra in step['found'][1:]:
             tail = extra['where'] + (f":{extra['name']}" if extra['kind'] == 'func' else '')
             lines.append(f'       ещё: {tail}')
+
+        # Смысловой добор — после лексической выдачи шага, не переранжируя её: блок
+        # дописывает находки эмбеддингов, которых слова шага не показали.
+        block = tool_find_semantic_block(
+            (step.get('variants') or [step['text']])[0],
+            shown=[hit.get('name', '') for hit in step['found']], roots=roots)
+        if block:
+            lines.append(block)
 
     return '\n'.join(lines)
 
@@ -388,7 +404,7 @@ def _main() -> None:
     ns = ap.parse_args()
 
     result = tool_find_steps(' '.join(ns.query), per_step=ns.per_step, roots=ns.root)
-    print(tool_find_steps_text(result))
+    print(tool_find_steps_text(result, roots=ns.root))
     _log(result)
 
 

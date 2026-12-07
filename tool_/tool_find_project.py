@@ -66,6 +66,11 @@ from tool_.tool_find_affinity import tool_find_wraps
 # поля, которые цепочка читает (`_chain_record`).
 from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
 
+# Смысловой добор («по смыслу:») — общая добавка к выдаче цепочки и плоского списка;
+# корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
+# корнем не индексируется (правило внутри `tool_find_semantic`).
+from tool_.tool_find_semantic import tool_find_semantic_block
+
 # Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
 # первыми, и местный индекс, поставивший десяток своих модулей, заглушил бы готовый
 # инструмент из `py_modules` — то самое, против чего этот поиск и затеян.
@@ -264,13 +269,14 @@ class ToolFindProject(ABC):
     def _chain_text(self, result: dict) -> str:
         """Выдача цепочки: тот же `tool_find_steps_text`, плюс строка корней и упоминание `--flat`.
 
-        Формат шагов — один, общий со слоем (`tool_find_steps_text`), здесь только шапка
-        корней как в `show()` и подсказка под цепочкой: без неё человек, которому нужен
-        обычный список, не узнает, что он всё ещё есть.
+        Формат шагов — один, общий со слоем (`tool_find_steps_text`, он же дописывает
+        под шагом блок «по смыслу:»), здесь только шапка корней как в `show()` и
+        подсказка под цепочкой: без неё человек, которому нужен обычный список, не
+        узнает, что он всё ещё есть.
         """
         return '\n\n'.join([
             _roots_line(_roots(self._roots_all())[0]),
-            tool_find_steps_text(result),
+            tool_find_steps_text(result, roots=self._roots_all()),
             f'Одним ранжированным списком — `{self.entry()} --flat`; там слова соседних '
             'шагов смешивают ранжирование.'])
 
@@ -357,7 +363,10 @@ class ToolFindProject(ABC):
 
         Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
         `tool_find_steps`: каждый шаг ищется своим запросом и слова соседних шагов его
-        не топят. `--flat` — один ранжированный список, как было до цепочек.
+        не топят. `--flat` — один ранжированный список, как было до цепочек. После
+        выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до
+        трёх находок эмбеддингов, которых слова не показали (`tool_find_semantic_block`;
+        выключается `TOOL_FIND_SEMANTIC=0`).
         """
         import argparse
 
@@ -396,7 +405,17 @@ class ToolFindProject(ABC):
                     self._log(step['text'], step['found'])
                 return
 
-        print(self.show(self.search(query, limit=ns.limit)))
+        found = self.search(query, limit=ns.limit)
+        print(self.show(found))
+
+        # Смысловой добор — после плоской выдачи, не переранжируя её: свои находки
+        # проекта и общий слой уже в списке, блок дописывает находки эмбеддингов,
+        # которых слова не показали (корни — свои и общий слой, `_roots_all`).
+        block = tool_find_semantic_block(query, shown=[hit.get('name', '') for hit in found],
+                                         roots=self._roots_all())
+        if block:
+            print()
+            print(block)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """Две половины выдачи: свои находки (свои — в смысле «не видимые общим слоем») и общие.
