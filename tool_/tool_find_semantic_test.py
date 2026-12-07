@@ -129,9 +129,48 @@ def test_broken_root_is_skipped(monkeypatch, tmp_path, tree):
         return real(base)
 
     monkeypatch.setattr(sem, 'tool_catalog', flaky)
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tmp_path / 'no_layer')   # слой пуст: тест о своих корнях
     hits = tool_find_semantic_hits('скриншот экрана', roots=[tree, tmp_path / 'broken'],
                                    limit=2, encoder=_fake_encoder)
     assert [hit['name'] for hit in hits] == ['ui_screen_shot', 'ui_screen_wake']
+
+
+def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
+    """Проектный блок половинами: свои (до `limit`) первыми, независимо от близости; слой — следом, не больше двух.
+
+    Слойные «скриншот»-саммарейи ближе к запросу, чем свои: в общем списке близостей
+    слой занял бы все места блока (замер Acme 07.12.2026 — добор не добавил ни одного
+    своего инструмента). Половинки это лечают: свои видны всегда, когда они есть.
+    """
+    proj = tmp_path / 'proj'
+    _write(proj / 'ui_/ui_screen.py', '''
+        def ui_monitor_shot():
+            """Картинка экрана монитора."""
+    ''')
+    _write(proj / 'db_/db_run.py', '''
+        def db_run(sql):
+            """Выполнить запрос."""
+    ''')
+    layer = tmp_path / 'layer'
+    _write(layer / 'stream_/stream_.py', '''
+        def stream_window():
+            """Скриншот чужого окна."""
+
+        def stream_screen():
+            """Экран в потоке трансляции."""
+
+        def stream_monitor():
+            """Монитор по сети."""
+
+        def stream_noise():
+            """Пустяк не в тему."""
+    ''')
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', layer)   # общий слой — это дерево: тест герметичен
+    monkeypatch.setattr(sem, 'TOOL_FIND_SEMANTIC_CACHE', tmp_path / 'halves.npz')
+    hits = tool_find_semantic_hits('скриншот экрана', roots=[proj], encoder=_fake_encoder)
+    names = [hit['name'] for hit in hits]
+    assert names == ['ui_monitor_shot', 'db_run', 'stream_window', 'stream_screen']
+    assert [hit['root'] for hit in hits] == ['proj', 'proj', 'layer', 'layer']
 
 
 def test_str_root_direct_index(tree):
