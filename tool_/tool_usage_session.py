@@ -1,5 +1,5 @@
 """
-Сколько инструментов запустила сессия Claude Code — счёт журнала `tool_usage` по её номеру.
+Сколько инструментов запустила сессия Claude Code и сколько рецептов ей показали — счёт журнала `tool_usage` по её номеру.
 
 Номер сессии пишет сам `tool_usage_log`: консоль агента кладёт его в окружение команд
 (Claude Code — `CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`), и сверок из сессии
@@ -34,9 +34,10 @@ def tool_usage_session_counts(path: str = '') -> dict:
     словарь, не исключение: счёт — подсказка.
 
     Returns:
-        `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'tools': {'pkg.mod': N},
+        `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
         'projects': {'cai': {'pkg.mod': N}, …, 'py_modules': {…}}}}` — в `projects` общий
-        слой последним.
+        слой последним; `recipes` — сколько рецептов показали сессии (записи `kind='recipe'`,
+        по одной на рецепт в ответе поиска; в `runs`/`finds` они не входят).
     """
     out = {}
     for event in _tool_usage_session_tail(path):
@@ -53,7 +54,7 @@ def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DA
     даже если попадают в `days`. Ошибка чтения — нули, не исключение.
 
     Returns:
-        `{'runs': N, 'finds': N, 'failed': N, 'tools': {'pkg.mod': N}, 'days': days}`.
+        `{'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N}, 'days': days}`.
     """
     since = time.time() - days * 86400
     item = _tool_usage_session_blank()
@@ -89,7 +90,7 @@ def _tool_usage_session_tail(path: str) -> list:
 
 
 def _tool_usage_session_blank() -> dict:
-    return {'runs': 0, 'finds': 0, 'failed': 0, 'tools': Counter(), 'projects': {}}
+    return {'runs': 0, 'finds': 0, 'failed': 0, 'recipes': 0, 'tools': Counter(), 'projects': {}}
 
 
 def _tool_usage_session_add(item: dict, event: dict) -> None:
@@ -103,6 +104,10 @@ def _tool_usage_session_add(item: dict, event: dict) -> None:
         item['projects'].setdefault(str(event.get('project') or '?'), Counter())[name] += 1
     elif event.get('kind') == 'find':
         item['finds'] += 1
+    elif event.get('kind') == 'recipe':
+        # Рецепт, показанный сессии в ответе поиска: по записи на рецепт (показали два — +2).
+        # В `runs`/`finds`/`tools` не входит: колонка «⚒» считает запуски, её счёт не плывёт.
+        item['recipes'] += 1
 
 
 def _tool_usage_session_sorted(item: dict) -> dict:

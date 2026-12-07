@@ -72,6 +72,9 @@ CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>t &lt;текст&g
 CLAUDE_SESSION_SWITCH_TOOLS_TOP = 10
 # Значок перед числом запущенных инструментов.
 CLAUDE_SESSION_SWITCH_TOOLS_ICON = '⚒'
+# Значок перед числом показанных сессии рецептов — та же сетка, что у «⚒». ⚠ «℞» (U+211E) —
+# в одну клетку, как «⚒»; эмодзи в две сбили бы колонки.
+CLAUDE_SESSION_SWITCH_RECIPES_ICON = '℞'
 
 # Подсказка над цифрой мотора — до стольких знаков на задачу субагента: кратко, не промпт.
 CLAUDE_SESSION_SWITCH_AGENT_TIP = 160
@@ -249,10 +252,10 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
             _claude_session_switch_tip_bg(tips, name, row)
         if row.get('goal'):
             _claude_session_switch_tip_goal(tips, name, row['goal'], row.get('wakeup') or {})
-        # Колонка моторов: за названием 56 клеток (цель, состояние, инструменты, токены, окно,
-        # доля) и « bg».
+        # Колонка моторов: за названием 62 клетки (цель, состояние, инструменты, рецепты,
+        # токены, окно, доля) и « bg».
         _claude_session_switch_tip_agents(tips, name, row['agents'],
-                                          CLAUDE_SESSION_SWITCH_NAME + 56 + (3 if row['kind'] == 'bg' else 0))
+                                          CLAUDE_SESSION_SWITCH_NAME + 62 + (3 if row['kind'] == 'bg' else 0))
         _claude_session_switch_tip_tools(tips, name, row.get('tools') or {})
         # Ссылка — у каждой строки: сессия не в tmux на клик ответит страницей с причиной,
         # а `sessionId` в строке нужен статусной строке, чтобы пометить своё окно.
@@ -274,6 +277,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         # Значок IDE — перед названием, состояние — сразу за ним (ширина та же: 3 слева + 2+8+4).
         lines.append(f"\x1b[0m {close}  {radio} {host}\x1b[0m {padded}  {_claude_session_switch_goal(row.get('goal'))}  {_claude_session_switch_state(color, state, question)}\x1b[0m "
                      f"{_claude_session_switch_tools(row.get('tools') or {})} "
+                     f"{_claude_session_switch_recipes(row.get('tools') or {})} "
                      f"{_claude_session_switch_spent(row['tokens_in'], row['tokens_out'])} "
                      f"{_claude_session_switch_spent(row['window_in'], row['window_out'])} "
                      f"{_claude_session_switch_pct(row['window_pct'])}\x1b[90m{bg}\x1b[0m"
@@ -301,9 +305,10 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                 f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/close/{orphan['owner']}?hidden=1",
                 _claude_session_switch_cross(f"hidden:{orphan['owner']}" in armed)) + ' '
         # Значка IDE нет — пустые клетки его ширины перед названием.
-        _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 56)
+        _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 62)
         lines.append(f"\x1b[0m {close}        \x1b[38;5;244m {padded} \x1b[0m"
-                     f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m {' ' * 5} {' ' * 12} {' ' * 12} {' ' * 4}"
+                     f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m {' ' * 5} {' ' * 5} "
+                     f"{' ' * 12} {' ' * 12} {' ' * 4}"
                      f"  {_claude_session_switch_agents(orphan['agents'])}")
     if len(sessions) > rows:
         lines.append(f'\x1b[0m  \x1b[90m… ещё {len(sessions) - rows}\x1b[0m')
@@ -431,15 +436,29 @@ def _claude_session_switch_tools(tools: dict) -> str:
     return f'\x1b[38;5;183m{text:>5}\x1b[0m'
 
 
+def _claude_session_switch_recipes(tools: dict) -> str:
+    # Колонка рецептов, 5 клеток сразу за колонкой инструментов: значок «℞» и сколько
+    # рецептов показали сессии в ответе поиска (журнал `tool_usage`, запись `kind='recipe'` —
+    # по одной на рецепт). Формат — как у «⚒»: ни одного — серый прочерк без значка,
+    # число вправо; значок вплотную к числу через пробел.
+    recipes = int(tools.get('recipes') or 0)
+    if not recipes:
+        return '\x1b[90m    –\x1b[0m'
+    count = str(recipes) if recipes < 10000 else '9k+'
+    text = f'{CLAUDE_SESSION_SWITCH_RECIPES_ICON} {count}' if len(count) < 4 else CLAUDE_SESSION_SWITCH_RECIPES_ICON + count
+    return f'\x1b[38;5;183m{text:>5}\x1b[0m'
+
+
 def _claude_session_switch_tip_tools(tips: list, name: str, tools: dict) -> None:
-    # Подсказка над колонкой инструментов — только эта сессия: запуски, с ошибкой, поиски и
-    # топ инструментов по запускам (общую за 7 дней сняли: человеку хватает своей). Нечего
-    # сказать — подсказки нет. Зона — 5 клеток сразу за состоянием (до NAME+17).
-    if not (tools.get('runs') or tools.get('finds')):
+    # Подсказка над колонками инструментов и рецептов — только эта сессия: запуски, с ошибкой,
+    # поиски, рецепты и топ инструментов по запускам (общую за 7 дней сняли: человеку хватает
+    # своей). Нечего сказать — подсказки нет. Зона — 11 клеток сразу за состоянием: обе
+    # колонки, «⚒» и «℞» (до NAME+28).
+    if not (tools.get('runs') or tools.get('finds') or tools.get('recipes')):
         return
     start = CLAUDE_SESSION_SWITCH_NAME + 18
     text = '<html>' + _claude_session_switch_tools_block('Эта сессия', tools) + '</html>'
-    tips.append({'shown': name, 'full': text, 'from': start, 'to': start + 5})
+    tips.append({'shown': name, 'full': text, 'from': start, 'to': start + 11})
 
 
 def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
@@ -447,7 +466,7 @@ def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
     text = f"<b>{title}</b>: запусков {tools.get('runs') or 0}"
     if tools.get('failed'):
         text += f", с ошибкой {tools['failed']}"
-    text += f", поисков {tools.get('finds') or 0}"
+    text += f", поисков {tools.get('finds') or 0}, рецептов {tools.get('recipes') or 0}"
     # Списки по проектам: инструменты проекта сверху, универсальные (`py_modules`) ниже —
     # порядок задаёт `tool_usage_session`. Старый счёт без `projects` — одним списком.
     groups = tools.get('projects') or {'': tools.get('tools') or {}}
