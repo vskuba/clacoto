@@ -331,6 +331,15 @@ def main(argv: list[str] | None = None) -> None:
             print(chain)
             return
 
+    # Рецепты — над ранжированным списком: готовая цепочка под задачу дороже списка
+    # кандидатов, человек видит сначала ответ. В ветке цепочки блок едет внутри
+    # `tool_find_steps_text` — здесь он печатается только для плоской выдачи.
+    from tool_.recipe.tool_recipe_block import tool_recipe_block
+    block = tool_recipe_block(query, roots=ns.root)
+    if block:
+        print()
+        print(block)
+
     found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
     best = max((f['coverage'] for f in found), default=0.0)
     _log(query, found)

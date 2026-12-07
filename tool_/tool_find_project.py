@@ -65,6 +65,7 @@ from tool_.tool_find_affinity import tool_find_wraps
 # свой поиск (чтобы находки местных модулей участвовали в шагах) и дописать своей находке
 # поля, которые цепочка читает (`_chain_record`).
 from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+from tool_.recipe.tool_recipe_block import tool_recipe_block
 
 # Смысловой добор («по смыслу:») — общая добавка к выдаче цепочки и плоского списка;
 # корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
@@ -266,17 +267,17 @@ class ToolFindProject(ABC):
                     break
         return result
 
-    def _chain_text(self, result: dict) -> str:
+    def _chain_text(self, result: dict, query: str = '') -> str:
         """Выдача цепочки: тот же `tool_find_steps_text`, плюс строка корней и упоминание `--flat`.
 
         Формат шагов — один, общий со слоем (`tool_find_steps_text`, он же дописывает
-        под шагом блок «по смыслу:»), здесь только шапка корней как в `show()` и
-        подсказка под цепочкой: без неё человек, которому нужен обычный список, не
-        узнает, что он всё ещё есть.
+        под шагом блок «по смыслу:» и блок рецептов сверху), здесь только шапка корней
+        как в `show()` и подсказка под цепочкой: без неё человек, которому нужен
+        обычный список, не узнает, что он всё ещё есть.
         """
         return '\n\n'.join([
             _roots_line(_roots(self._roots_all())[0]),
-            tool_find_steps_text(result, roots=self._roots_all()),
+            tool_find_steps_text(result, roots=self._roots_all(), query=query),
             f'Одним ранжированным списком — `{self.entry()} --flat`; там слова соседних '
             'шагов смешивают ранжирование.'])
 
@@ -329,7 +330,8 @@ class ToolFindProject(ABC):
 
         Returns:
             str: заголовок `Корни поиска: …` (свои корни первыми, общий слой последним),
-            ниже — блок своих находок, ниже — ранжированный список `tool_find`. Слабый
+            ниже — блок хранимых рецептов (если нашлись, `tool_recipe_block`), ниже —
+            блок своих находок, ниже — ранжированный список `tool_find`. Слабый
             запрос, как в общем слое, кончается честным предупреждением и картой
             namespace-ов и тем.
         """
@@ -337,6 +339,12 @@ class ToolFindProject(ABC):
         mine = [hit for hit in hits if 'kind' not in hit]
         shared = [hit for hit in hits if 'kind' in hit]
         blocks = [_roots_line(_roots(self._roots_all())[0])]
+
+        # Рецепты — над ранжированным списком: корни и свои, и общий слой, чтобы
+        # цепочка проекта находилась раньше цепочки общего слоя при равной мере.
+        recipe_block = tool_recipe_block(query, roots=self._roots_all())
+        if recipe_block:
+            blocks.append(recipe_block)
 
         if mine or failed is not None:  # о причине молчать нельзя: список выглядит полным
             blocks.append(_local_block(mine, failed))
@@ -397,7 +405,7 @@ class ToolFindProject(ABC):
         if not ns.flat:
             chain = self._chain(query)
             if chain is not None:
-                print(self._chain_text(chain))
+                print(self._chain_text(chain, query))
                 # Журнал — по событию на шаг, как у `tool_find_steps`: единым запросом
                 # цепочка не искалась, а целым запросом в журнале она выглядела бы
                 # неудачным поиском. Двойной записи нет: проб цепочки `_halves` не пишет.
