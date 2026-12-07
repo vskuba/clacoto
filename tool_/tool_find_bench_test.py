@@ -59,6 +59,31 @@ def test_bench_runs_project_rows_through_project_search():
     assert rows[1]['actual'] == []
 
 
+def test_bench_chain_step_passes_when_expected_visible_in_more():
+    """Видимость шага: эталон засчитывается и вторым — pick шага или видимое «ещё»
+    (`TOOL_FIND_STEPS_PER_STEP` находок), порядок пиков точности не добавляет."""
+    def steps(query, **_):
+        return {'steps': [{'found': [_hit('other_first'), _hit('dashboard_login')]},
+                          {'found': [_hit('dashboard_tx_find')]}]}
+
+    rows = tool_find_bench(flat=[], find_steps=steps,
+                           chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))])
+    assert rows[0]['ok'] is True
+    assert rows[0]['actual'] == ['other_first', 'dashboard_tx_find']
+    assert rows[0]['seen'] == [['other_first', 'dashboard_login'], ['dashboard_tx_find']]
+
+
+def test_bench_chain_fails_when_step_missing():
+    """Пропавший шаг невидим и валит строку, даже если каждый показанный шаг верен."""
+    def steps(query, **_):
+        return {'steps': [{'found': [_hit('dashboard_login')]}]}
+
+    rows = tool_find_bench(flat=[], find_steps=steps,
+                           chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))])
+    assert rows[0]['ok'] is False
+    assert rows[0]['actual'] == ['dashboard_login']
+
+
 def test_bench_chain_without_find_steps_searches_pieces_by_finder():
     """Цепочка без `find_steps`: запрос режется, каждый шаг ищется переданным поиском —
     проекту достаточно назвать `find`, свой ранжировщик цепочки не обязателен."""

@@ -14,7 +14,7 @@
 имя функции общего слоя, а у своей находки местного индекса — имя файла модуля без `.py`.
 """
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find
-from tool_.tool_find_steps import tool_find_steps
+from tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
 # Одиночные запросы: запрос и ожидаемый №1. `weak` — ответ допускается слабым:
 # первой находке ниже порога уверенности `TOOL_FIND_WEAK`, конкретного инструмента нет.
@@ -40,7 +40,10 @@ BENCH_FLAT = (
     ('завантажити сторінку http get', 'web_peek'),
 )
 
-# Цепочки: запрос и ожидаемый выбор на каждый шаг; порядок шагов важен.
+# Цепочки: запрос и ожидаемый видимый выбор на каждый шаг; порядок шагов важен.
+# Шаг верен, когда ожидаемый инструмент — pick шага ИЛИ стоит в его «ещё»: что агент
+# видит (первый и ещё `TOOL_FIND_STEPS_PER_STEP`), то и считается; порядок внутри шага
+# точности не добавляет — дорогая ошибка не «второй номер», а «не увидел вовсе».
 BENCH_CHAINS = (
     ('отчёт простым языком, потом в PDF, потом отправить в WhatsApp',
      ('text_humanize', 'pdf_report_build', 'whatsapp_send')),
@@ -59,9 +62,11 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
     """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`.
 
     У одиночных строк `expected` — ожидаемый №1 (или `weak` — слабый ответ допустим),
-    `actual` — топ-`top` имён; у цепочек `expected` и `actual` — выбранные инструменты
-    по шагам. `ok` — вердикт строки. Опись корня строится один раз за процесс (кэш
-    `tool_find`), поэтому все строки после первой дешёвы.
+    `actual` — топ-`top` имён; у цепочек `expected` — ожидаемый выбор по шагам, `actual`
+    — пики шагов, а `ok` шага — видимость: ожидаемое имя равно пику шага или стоит среди
+    видимых «ещё» шага (`TOOL_FIND_STEPS_PER_STEP` находок на шаг). Число шагов сверяется
+    отдельно: пропавший шаг невидим и строку валит. Опись корня строится один раз за
+    процесс (кэш `tool_find`), поэтому все строки после первой дешёвы.
 
     Аргументы — данные и поиск одного замера; пусто — строки и поиск `py_modules`:
 
@@ -127,10 +132,14 @@ def _bench_flat_row(query: str, want: str, finder, is_weak, top: int) -> dict:
 
 
 def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
-    """Одна строка цепочки: выбор на каждом шаге обязан совпасть с эталоном по порядку."""
+    """Одна строка цепочки: шаг верен, когда эталон — пик шага или стоит в его видимых
+    «ещё»; число шагов сверяется отдельно — пропавший шаг агент не увидит вовсе."""
     result = stepper(query)
-    picks = [step['found'][0]['name'] for step in (result or {}).get('steps', []) if step['found']]
-    return {'query': query, 'expected': list(wants), 'actual': picks, 'ok': picks == list(wants)}
+    steps = [step for step in (result or {}).get('steps', []) if step['found']]
+    picks = [step['found'][0]['name'] for step in steps]
+    seen = [[hit['name'] for hit in step['found'][:TOOL_FIND_STEPS_PER_STEP]] for step in steps]
+    ok = len(seen) == len(wants) and all(want in names for want, names in zip(wants, seen))
+    return {'query': query, 'expected': list(wants), 'actual': picks, 'seen': seen, 'ok': ok}
 
 
 def _bench_row_checks(row: dict) -> int:
@@ -140,12 +149,13 @@ def _bench_row_checks(row: dict) -> int:
 
 
 def _bench_row_good(row: dict) -> int:
-    """Сколько проверок строки пройдено: цепочка неверна целиком — шаг за шаг, по позициям."""
+    """Сколько проверок строки пройдено: цепочка неверна целиком — шаг за шаг, по позициям,
+    критерий шага тот же, что у `ok` (пик или видимое «ещё»)."""
     if row['ok']:
         return _bench_row_checks(row)
     if isinstance(row['expected'], str):
         return 0
-    return sum(actual == want for actual, want in zip(row['actual'], row['expected']))
+    return sum(want in names for want, names in zip(row['expected'], row['seen']))
 
 
 if __name__ == '__main__':

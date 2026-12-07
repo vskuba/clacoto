@@ -15,6 +15,7 @@ def test_key_from_hit_variants():
 
 
 def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)  # тест про запись: внешнее выключение не должно мешать
     path = tmp_path / 'sub' / 'u.jsonl'
     assert tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=0, sec=1)
     assert tool_usage_log('find', 'cai', str(path), query='q', hits=['a_.a_x'])
@@ -26,7 +27,8 @@ def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
     assert tool_usage_log('run', 'cai', str(tmp_path)) is False  # каталог вместо файла: не бросает
 
 
-def test_load_skips_garbage_and_filters_project_and_days(tmp_path):
+def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     path = tmp_path / 'u.jsonl'
     old = json.dumps({'t': 1, 'kind': 'run', 'project': 'cai', 'name': 'old'})
     path.write_text(old + '\nnot json\n[1]\n')
@@ -86,6 +88,7 @@ def test_find_project_search_writes_find_event(tmp_path, monkeypatch):
         def local(self, query, limit): return [{'name': 'x', 'where': 'z_/z_x.py', 'summary': 's', 'score': 9}]
 
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     P().search('сделать иксы')
     event = tool_usage_load(str(tmp_path / 'u.jsonl'))[0]
     assert event['kind'] == 'find' and event['project'] == 'zed' and event['query'] == 'сделать иксы'
@@ -132,6 +135,7 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
     import sys
     import tool_.tool_find as tf
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setattr(sys, 'argv', ['tool_find', 'покрасить', 'забор'])
     monkeypatch.setattr(tf, 'tool_find', lambda *a, **k: [{'where': 'z_/z_job.py', 'name': 'z', 'coverage': 1.0,
                                                            'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
@@ -178,6 +182,7 @@ def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):
         def entry(self): return 'bin/zed find'
 
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setattr(base, 'tool_find', lambda *a, **k: [
         {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 0.3}])
     P().search('отправить факс')
