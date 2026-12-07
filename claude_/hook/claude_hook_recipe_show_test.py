@@ -440,3 +440,18 @@ def test_tool_names_painted_orange(monkeypatch):
     assert gate._paint(f'a {gate._tool("db_query")} b') == (
         f'{gate.RECIPE_SHOW_BLUE}a {gate.RECIPE_SHOW_ORANGE}db_query{gate.RECIPE_SHOW_BLUE} b{gate.RECIPE_SHOW_RESET}')
     assert gate._plain(f'a {gate._tool("db_query")} b') == 'a db_query b'
+
+
+def test_rejected_first_tool_is_yellow_confirmed_stays_orange(monkeypatch):
+    """Отвергнутый реранкером первый инструмент — жёлтым; подтверждённый — оранжевым."""
+    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
+    out = ('Цепочка из 2 шагов:\n'
+           '  1. «посмотреть логи» → systemd_journal_tail  [CLI]  (вес 12.2)\n'
+           '  лучшее (реранкер): logs_/logs_.py:logs_hits  (оценка 0.95)\n'
+           '  2. «найти платёж» → db_query  (вес 3)\n'
+           '  лучшее (реранкер): db_/db_query.py:db_query  (оценка 0.90)  = совпадает с первой строкой\n')
+    steps, recipes = gate._parse(_data('bin/cai find "q w e"', out))
+    painted = gate._paint('\n'.join(gate._message(_data('bin/cai find "q w e"', out), steps, recipes)))
+    assert f'{gate.RECIPE_SHOW_YELLOW}systemd_journal_tail{gate.RECIPE_SHOW_BLUE}' in painted
+    assert f'{gate.RECIPE_SHOW_ORANGE}logs_hits{gate.RECIPE_SHOW_BLUE}' in painted
+    assert f'{gate.RECIPE_SHOW_ORANGE}db_query{gate.RECIPE_SHOW_BLUE}' in painted
