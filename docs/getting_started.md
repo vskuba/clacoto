@@ -30,21 +30,22 @@ PYTHONPATH=py_modules python3 -m tool_.tool_find "отправить сообщ�
 Постоянный `PYTHONPATH` в проект обычно прописывают не в шелл, а в точку входа
 инструментов (§3) и в `conftest`/`pytest.ini` — чтобы импорт `tool_` был и у тестов.
 
-## 2. Поиск по своим модулям: `ToolFindProject` + `bin/<имя>`
+## 2. Поиск по своим модулям: `ToolFindProject` + `bin/project_ai`
 
 `tool_find` видит только тот корень, откуда запущен. Чтобы поиск знал и ваши
 модули, в проекте заводится поисковый класс — наследник `ToolFindProject`
-(`tool_/tool_find_project.py`) и короткая точка входа в `bin/`.
+(`tool_/tool_find_project.py`) и точка входа `bin/project_ai` — с общим именем во
+всех проектах.
 
-Всё это разом заводится одной командой: `python -m project_.project_tools init
---name <имя>` разворачивает `bin/<имя>`, поисковый класс, пример инструмента с
+Всё это разом заводится одной командой: `python -m project_.project_tools init`
+разворачивает `bin/project_ai`, поисковый класс, пример инструмента с
 тестом и конфиги; идемпотентно, существующее не трогает. Устройство точки входа,
 её команд и правила `src/` — `docs/project_tools.md`; здесь — что внутри и как
 править руками.
 
 ### 2.1 Класс
 
-Файл `src/<ваше>_/<ваше>_find.py`:
+Файл `src/project_ai_/project_ai_find.py` (путь фиксированный — диспетчер ищет класс там):
 
 ```python
 """Поиск инструментов проекта: общий слой py_modules + свои модули."""
@@ -55,49 +56,56 @@ from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class <Имя>Find(ToolFindProject):
+class ProjectAiFind(ToolFindProject):
     def roots(self):
         return [ROOT / 'src']          # каталог, чьи подкаталоги — namespace-ы
-
-    def entry(self):
-        return f'bin/{<имя>} find'     # как человек зовёт этот поиск — для подсказок
 
     # def local(self, query, limit):  — необязательно: то, что tool_find не индексирует
     #     ...                          (свои реестры, первая строка докстринга)
 
 
 if __name__ == '__main__':
-    tool_find_project_main(<Имя>Find)
+    tool_find_project_main(ProjectAiFind)
 ```
 
-Обязательных методов ровно два — `roots()` и `entry()`. Ранжирование, склейка
-слоёв, откат без общего слоя, `--map` и разбор аргументов — в базе.
+Обязательный метод один — `roots()`: имя входа общее (`bin/project_ai`), называть его
+классу нечего. Ранжирование, склейка слоёв, откат без общего слоя, `--map` и разбор
+аргументов — в базе.
 
 ### 2.2 Точка входа
 
-Файл `bin/<имя>` (не `bin/cai` — имя любое, код слоя имени не знает):
-
-```sh
-#!/bin/sh
-# Точка входа инструментов проекта: PYTHONPATH указывает на свои модули и общий слой.
-cd "$(dirname "$0")/.." || exit 1
-case "$1" in
-    find) shift
-          exec env PYTHONPATH="src:py_modules" python3 -m <ваше>_..<ваше>_find "$@";;
-    *)    exec env PYTHONPATH="src:py_modules" python3 -m tool_.tool_run "$@";;
-esac
-```
-
-`chmod +x bin/<имя>`, и поиск живёт в проекте:
+Файл `bin/project_ai` — один и тот же в каждом проекте, имя проекта в нём ни при чём
+(оно в `PROJECT_AI_NAME`, §7):
 
 ```bash
-bin/<имя> find "разовый запрос к базе"
-bin/<имя> find --map            # карта namespace-ов и тем
+#!/usr/bin/env bash
+# Точка входа инструментов проекта: bin/project_ai <модуль> [args…]
+# Файл одинаков во всех проектах — имя проекта здесь ни при чём, оно в PROJECT_AI_NAME.
+# Короткое имя ищется в src/ как <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
+# Полное `ns_.module` — как есть, тем же именем зовутся и модули py_modules.
+# `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
+# `usage` — статистика запусков. Механика — py_modules: project_/project_tools.py.
+# Интерпретатор: PROJECT_AI_PYTHON, иначе .venv проекта, иначе python3.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="${PROJECT_AI_PYTHON:-}"
+if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
+[ -n "$PY" ] || PY=python3
+export PYTHONPATH="$ROOT/src:$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m project_.project_tools --root "$ROOT" "$@"
 ```
 
-Строка запуска в находках печать берёт тоже отсюда: если рядом с корнем лежит
-единственный запускаемый скрипт (или поисковый класс назвал свою точку входа),
-находка печатается как `bin/<имя> <модуль>`, иначе — `python -m <модуль>`.
+`chmod +x bin/project_ai`, и поиск живёт в проекте:
+
+```bash
+bin/project_ai find "разовый запрос к базе"
+bin/project_ai find --map         # карта namespace-ов и тем
+```
+
+Строка запуска в находках печать берёт тоже отсюда: рядом с корнем ищется сперва
+общее имя `bin/project_ai`, потом — единственный запускаемый скрипт (или поисковый
+класс назвал свою точку входа — для старых проектов), находка печатается как
+`bin/project_ai <модуль>`, иначе — `python -m <модуль>`.
 
 ## 3. Свои инструменты: `src/<ns>_/`
 
@@ -150,7 +158,7 @@ PYTHONPATH="src:py_modules" python3 -m tool_.recipe.tool_recipe_save \
 - **`--force`** — сохранить, даже если сверка с поиском сказала «и так найдётся»;
   иначе такой случай — код возврата 1 без записи.
 
-Показывается рецепт сам: `bin/<имя> find` находит задачу — лучший рецепт
+Показывается рецепт сам: `bin/project_ai find` находит задачу — лучший рецепт
 печатается над находками, мёртвые шаги помечаются, но не скрываются (`tool_/recipe/`).
 
 ## 5. Реранкер: перестановка кандидатов локальной моделью
@@ -238,6 +246,10 @@ TOOL_FIND_ROOTS=<ваш-проект>/src     # разделитель os.pathse
 | `TOOL_FIND_ROOTS` | дополнительные корни поиска, `os.pathsep` |
 | `TOOL_FIND_SEMANTIC` | `0` — гасит смысловой добор (§6) |
 | `TOOL_USAGE_OFF` | `1` — гасит журнал статистики (§8) |
+| `PROJECT_AI_NAME` | имя проекта для журнала и подписей; пусто — имя каталога корня (§2, docs/project_tools.md §7) |
+
+`PROJECT_AI_PYTHON` — не отсюда: его читает сам `bin/project_ai` до запуска Python,
+из окружения шелла, а не из `.env` (§2.2).
 
 ## 8. Журналы и статистика
 
@@ -322,7 +334,7 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
 ```
 
 - `claude_gate_find_first.py` — перед правкой кода и перед командой агент обязан
-  поискать готовое (`tool_find`/`bin/<имя> find`/навык), иначе вызов отменяется
+  поискать готовое (`tool_find`/`bin/project_ai find`/навык), иначе вызов отменяется
   одним показом подсказки. Клапан разового прохода: `CLAUDE_GATE_FIND_FIRST_PASS=1`.
 - `claude_gate_tool_exists_check.py` — в записываемом коде ищет приметы ремесла
   (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с кандидатами;
@@ -349,8 +361,8 @@ echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_
   | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
-CLAUDE_CODE_SESSION_ID=demo bin/<имя> find "<что-нибудь>" >/dev/null
-echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"bin/<имя> find"}}' \
+CLAUDE_CODE_SESSION_ID=demo bin/project_ai find "<что-нибудь>" >/dev/null
+echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"bin/project_ai find"}}' \
   | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
@@ -382,7 +394,7 @@ echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_
 ## py_modules
 
 Прежде чем писать функцию — искать готовое: `PYTHONPATH=py_modules python3 -m
-tool_.tool_find "<что нужно>"` (или `bin/<имя> find`). Не нашлось — писать своё в
+tool_.tool_find "<что нужно>"` (или `bin/project_ai find`). Не нашлось — писать своё в
 `src/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `py_modules/docs/`.
 ```
 
@@ -394,9 +406,10 @@ tool_.tool_find "<что нужно>"` (или `bin/<имя> find`). Не наш
 - **Поиск не видит мои модули** — не тот корень: `roots()` обязан указывать на
   каталог, чьи подкаталоги — namespace-ы (`src`), а не на корень репозитория;
   заголовок «Корни поиска:» показывает, что реально прошло поиск.
-- **Находки есть, а `bin/<имя>` в строке запуска нет** — в `bin/` больше одного
-  скрипта и ни один не помечен как диспетчер (содержимое не ссылается на
-  `tool_`/`-m`) — тогда честное `python -m`; назовите точку входа в `entry()`.
+- **Находки есть, а `bin/project_ai` в строке запуска нет** — в `bin/` нет файла с
+  общим именем: единственный скрипт зовётся сам, а если скриптов несколько и ни один
+  не помечен как диспетчер (содержимое не ссылается на `tool_`/`-m`) — честное
+  `python -m`; в старых проектах точку входа называли `entry()`.
 - **Рецепты не показываются** — они личны (`.recipe/` в git не попадает и с
   другой машины их нет); ищутся по корням — пустые `--root`-ы сверки молча
   пропускаются.

@@ -63,6 +63,8 @@ from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_tex
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
+# Точка входа проекта: общее имя во всех проектах — и в строках запуска, и в подсказках.
+TOOL_FIND_ENTRY = 'bin/project_ai'
 TOOL_FIND_MIN_STEM = 5          # общий кусок, с которого слова считаются роднёй
 TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после снятия окончания
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
@@ -608,7 +610,8 @@ def _run(base: Path, where: str, runner: str = '') -> str:
     """Как запустить найденный модуль: `<bin> <module>` или `python -m <ns>.<module>`.
 
     `runner` — точка входа проекта (первое слово `entry()` поискового класса); без него
-    ищем её сами в `bin` рядом с корнем, а не находим — остаётся `python -m`.
+    ищем её сами в `bin` рядом с корнем — сперва общее имя `bin/project_ai`, — а не
+    находим — остаётся `python -m`.
     """
     module = where[:-3].replace('/', '.') if where.endswith('.py') else where
     runner = runner or _bin_runner(base)
@@ -616,9 +619,12 @@ def _run(base: Path, where: str, runner: str = '') -> str:
 
 
 def _bin_runner(base: Path) -> str:
-    """Точка входа проекта в `bin` рядом с корнем: сначала диспетчер namespace-ов,
-    иначе — единственный запускаемый файл; диспетчеров несколько — молчим (`python -m`)."""
+    """Точка входа проекта в `bin` рядом с корнем: общее имя `bin/project_ai`, затем
+    диспетчер namespace-ов, иначе — единственный запускаемый файл; диспетчеров несколько —
+    молчим (`python -m`)."""
     bin_dir = Path(base).parent / 'bin'
+    if _bin_executable(bin_dir / TOOL_FIND_ENTRY.split('/')[1]):
+        return TOOL_FIND_ENTRY
     try:
         names = sorted(p.name for p in bin_dir.iterdir()
                        if p.is_file() and (os.access(p, os.X_OK) or p.open('rb').read(2) == b'#!'))
@@ -628,6 +634,14 @@ def _bin_runner(base: Path) -> str:
     if len(dispatch) == 1:
         return f'bin/{dispatch[0]}'
     return f'bin/{names[0]}' if len(names) == 1 and not dispatch else ''
+
+
+def _bin_executable(path: Path) -> bool:
+    """Файл есть и он запускаемый (бит `x` или shebang) — кандидат на строку запуска."""
+    try:
+        return path.is_file() and (os.access(path, os.X_OK) or path.open('rb').read(2) == b'#!')
+    except OSError:
+        return False
 
 
 def _bin_dispatches(path: Path) -> bool:

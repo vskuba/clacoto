@@ -1,37 +1,44 @@
 """
-Диспетчер инструментов проекта: `bin/<имя>` над своими `src/<ns>_/` и общим слоем py_modules.
+Диспетчер инструментов проекта: `bin/project_ai` над своими `src/<ns>_/` и общим слоем py_modules.
 
 Проект, подключивший py_modules подмодулем, получает вторую половину инструментов — свои
 модули в `src/`. Запускать их голым `python -m` значит каждый раз вспоминать `PYTHONPATH`,
-а поиск без своих корней видит только слой. Здесь механика одной точки входа — та, что в
-эталонном потребителе разложена по файлам `cai_*` и `bin/cai`, — вычищенная от проектных
-имён и параметризованная именем и корнем:
+а поиск без своих корней видит только слой. Здесь механика одной точки входа. Имя входа
+общее во всех проектах — `bin/project_ai`, файл байт в байт один и тот же: инструкция,
+написанная для одного проекта, подходит любому, а имя проекта берётся не из имени файла.
 
 * `list` — все инструменты `src` с первой строкой докстринга и точной строкой запуска;
-* `find "<что нужно>"` — поиск словами: свой класс-наследник `ToolFindProject`, если он в
-  проекте есть, иначе дефолтный — по `<root>/src` плюс общий слой;
+* `find "<что нужно>"` — поиск словами: класс из `src/project_ai_/project_ai_find.py`,
+  если он в проекте есть, иначе дефолтный — по `<root>/src` плюс общий слой;
 * `usage` — сводка журнала `tool_usage` по этому проекту (что запускают, что не находится);
 * запуск инструмента — коротким именем (`<файл>` → `src/*/<файл>.py`, затем `<файл>_.py`,
   дефис равен подчёркиванию) или полным `ns_.module` (полное работает и для py_modules);
-  у неизвестного имени — `unknown module …; did you mean: …` вместо python-трейсбака;
-* `init` — scaffold точки входа с нуля (шаблоны в `project_/template/`): `bin/<имя>`,
-  поисковый класс, пример инструмента с тестом, `.env.example`, секция `CLAUDE.md`,
-  `conftest.py` для `pytest src`. Идемпотентен: существующее не перезаписывает.
+  у неизвестного имени сначала спрашивается хук `project_ai_resolve` из
+  `src/project_ai_/project_ai_resolve.py` (переименованные инструменты), и лишь потом —
+  `did you mean` по близким именам вместо python-трейсбака;
+* `init` — scaffold точки входа с нуля (шаблоны в `project_/template/`): `bin/project_ai`,
+  `src/project_ai_/` с поисковым классом, пример инструмента с тестом, `.env.example`,
+  секция `CLAUDE.md`, `conftest.py` для `pytest src`. Имени `init` не нужно: всё в scaffold
+  ищет читателя по общему имени. Идемпотентен: существующее не перезаписывает.
+
+Имя проекта — в журнал (`project=`) и в подписи: `PROJECT_AI_NAME` из окружения, причём
+после слоёв `config/config.py`, так что достаточно вписать его в `.env` проекта; по
+умолчанию — имя каталога корня.
 
 Каждый запуск пишется в журнал `tool_usage` (`run` с `rc`, секундами и номером сессии) —
 точка входа не обязана быть python-скриптом ради статистики: журнал ведёт этот модуль, а
 хук Bash (`claude_hook_tool_usage`) такие команды пропускает, чтобы не считать дважды.
 
-    bin/<имя> find "разовый запрос к базе"
-    bin/<имя> <короткое-имя> [args…]            # из bin-скрипта проекта
-    python -m project_.project_tools init --name <имя> [--root .]
-    python -m project_.project_tools --name <имя> --root <корень> <команда|модуль> [args…]
+    bin/project_ai find "разовый запрос к базе"
+    bin/project_ai <короткое-имя> [args…]        # из точки входа проекта
+    python -m project_.project_tools init [--root .]
+    python -m project_.project_tools --root <корень> <команда|модуль> [args…]
 """
 import argparse
 import ast
 import difflib
-import importlib
 import importlib.util
+import os
 import re
 import sys
 import time
@@ -45,6 +52,16 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# Точка входа: одно имя во всех проектах — поэтому и в подсказках, и в bin-шаблоне,
+# и в строках запуска одно и то же, без имени проекта.
+PROJECT_TOOLS_ENTRY = 'bin/project_ai'
+# Инфраструктура проекта в общем именном пространстве: поисковый класс и хук переименований
+# живут здесь и ищутся здесь — диспетчеру не нужно знать имя проекта.
+PROJECT_TOOLS_NS = 'project_ai_'
+PROJECT_TOOLS_FIND_FILE = 'src/project_ai_/project_ai_find.py'
+PROJECT_TOOLS_RESOLVE_FILE = 'src/project_ai_/project_ai_resolve.py'
+# Имя проекта для журнала и подписей; `_PYTHON` — только в шаблоне bin и `.env.example`.
+PROJECT_TOOLS_NAME_ENV = 'PROJECT_AI_NAME'
 # Ширина колонки имён — та же таблица, что печатает база проектного поиска.
 PROJECT_TOOLS_WIDTH = 20
 # Обвязка пакета — не инструмент; тесты живут рядом с модулем и в список не просятся.
@@ -56,8 +73,6 @@ PROJECT_TOOLS_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 PROJECT_TOOLS_FIND_MIN = 3
 PROJECT_TOOLS_FIND_STEM = 3      # общее начало-кусик, с которого слова считаются роднёй
 PROJECT_TOOLS_SUGGEST = 6        # потолок подсказок «did you mean»
-# Ярлык запуска: буква, затем буквы/цифры/`-`/`.`/`_` — годится и в bin-скрипт, и в env.
-PROJECT_TOOLS_NAME_RE = re.compile(r'[A-Za-z][0-9A-Za-z._-]*$')
 
 
 def project_tools_index(root) -> list[dict]:
@@ -108,12 +123,29 @@ def _project_tools_scan(src: str) -> tuple:
     return tuple(records)
 
 
+def project_tools_project(root='.') -> str:
+    """Имя проекта для журнала и подписей: `PROJECT_AI_NAME`, иначе — имя каталога корня.
+
+    Порядок важен: имя читается из окружения **после** слоёв `config/config.py`, который
+    при импорте грузит `.env` и `.env.local` проекта, — вписать имя в `.env` достаточно,
+    задавать его в bin-скрипте негде и незачем. Тот же ярлык пишет `project=` в журнал
+    запусков и поисков, по нему же `usage` фильтрует своё.
+    """
+    name = ''
+    try:
+        from config.config import config_get  # импорт и есть слой: .env + .env.local
+        name = str(config_get(PROJECT_TOOLS_NAME_ENV) or '')
+    except Exception:  # noqa: BLE001 — нет слоя config (или dotenv) — голое окружение
+        name = os.environ.get(PROJECT_TOOLS_NAME_ENV, '')
+    return name.strip() or Path(root).resolve().name
+
+
 def project_tools_tools(root) -> list[dict]:
     """Запускаемые модули `src` — то, что показывает `list` и ищет `find`."""
     return [r for r in project_tools_index(root) if r['runnable'] and not r['broken']]
 
 
-def project_tools_list_text(name: str, root) -> str:
+def project_tools_list_text(root) -> str:
     """Список инструментов проекта: по пакету — заголовок, по модулю — опись и строка запуска.
 
     Совпадающие стебли в двух пакетах редки, но строка запуска тогда берётся полная
@@ -121,7 +153,6 @@ def project_tools_list_text(name: str, root) -> str:
     не скрывается: такой модуль помечен — его не найдёт `find`, и лечится одной строкой.
 
     Args:
-        name: ярлык проекта — из него точка входа `bin/<имя>` в строках запуска.
         root: корень проекта.
     """
     records = [r for r in project_tools_index(root) if r['runnable'] or r['broken']]
@@ -129,8 +160,8 @@ def project_tools_list_text(name: str, root) -> str:
     for record in records:
         stems[record['name']] = stems.get(record['name'], 0) + 1
 
-    entry = f'bin/{name}' if name else 'bin/ПРОЕКТ'
-    lines = [f'инструменты src ({len(records)}); поиск словами — {entry} find "<что нужно>"', '']
+    lines = [f'инструменты src ({len(records)}); поиск словами — '
+             f'{PROJECT_TOOLS_ENTRY} find "<что нужно>"', '']
     package = None
     for record in sorted(records, key=lambda r: (r['package'], r['name'])):
         if record['package'] != package:
@@ -143,7 +174,7 @@ def project_tools_list_text(name: str, root) -> str:
         run = record['module'] if stems[record['name']] > 1 else record['name']
         summary = record['summary'] or '⚠ докстринг пуст — скажи в строку, о чём модуль'
         lines.append(f'  {record["name"]:<{PROJECT_TOOLS_WIDTH}} {summary}')
-        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} запуск: {entry} {run} [args…]')
+        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} запуск: {PROJECT_TOOLS_ENTRY} {run} [args…]')
     return '\n'.join(lines)
 
 
@@ -206,6 +237,9 @@ def project_tools_resolve(name: str, root) -> dict:
         dict: `module` — дот-имя (пусто, если такого нет), `known` — заведомо ли оно,
         `suggest` — близкие имена для неизвестного: короткие и полные имена `src` плюс
         полные имена py_modules (опечатка в слоевом имени тоже подсказывается).
+
+    Хук `project_ai_resolve` здесь ни при чём: он печатает сам и спрашивается диспетчером
+    перед подсказкой, а не всяким, кто зовёт резолвер.
     """
     flat = name.replace('-', '_')
 
@@ -242,7 +276,7 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     Args:
         module: дот-имя (`hello_.hello_world`).
         argv: аргументы модуля.
-        project: ярлык проекта — по нему `usage` фильтрует свой журнал.
+        project: имя проекта (`project_tools_project`) — по нему `usage` фильтрует журнал.
 
     Returns:
         int: код возврата модуля; он же — код возврата точки входа.
@@ -256,7 +290,7 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     return rc
 
 
-def project_tools_usage(name: str, root, days: int = 0, probe: bool = False,
+def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         top: int = 10, path: str = '') -> str:
     """Сводка журнала по проекту: что запускают, что не находится и почему.
 
@@ -266,7 +300,7 @@ def project_tools_usage(name: str, root, days: int = 0, probe: bool = False,
     каждому инструменту, это секунды на каждый.
 
     Args:
-        name: ярлык проекта — по нему фильтр журнала (его пишет точка входа).
+        project: имя проекта (`project_tools_project`) — по нему фильтр журнала.
         root: корень проекта — из него опись инструментов для пробы и «нетронутых».
         days: окно в днях; 0 — всё время.
         probe: проверить находимость каждого инструмента по его описанию.
@@ -277,60 +311,57 @@ def project_tools_usage(name: str, root, days: int = 0, probe: bool = False,
                                   tool_usage_stats)
 
     inventory = [{'module': t['module'], 'summary': t['summary']} for t in project_tools_tools(root)]
-    ranks = tool_usage_probe(inventory, project_tools_find_class(name, root).search) if probe else None
-    events = tool_usage_load(path, days, name)
+    ranks = tool_usage_probe(inventory, project_tools_find_class(root).search) if probe else None
+    events = tool_usage_load(path, days, project)
     if not events and not probe:
-        return f'журнал пуст: запусков и поисков ещё не было (пишется со следующего вызова bin/{name})'
+        return (f'журнал пуст: запусков и поисков ещё не было (пишется с вызова '
+                f'{PROJECT_TOOLS_ENTRY}; искать — {PROJECT_TOOLS_ENTRY} find "<что нужно>")')
     return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory))
 
 
-def project_tools_find_class(name: str, root):
-    """Класс поиска проекта: наследник `ToolFindProject` из `src/<имя>_/<имя>_find.py` или дефолтный.
+def project_tools_find_class(root='.'):
+    """Класс поиска проекта: наследник `ToolFindProject` из `src/project_ai_/project_ai_find.py` или дефолтный.
 
-    Класс ищется по имени, заданному в самом файле (импортированные имена не в счёт), и
-    обязан строиться без аргументов — так его собирает `tool_find_project_main`. Битый или
-    отсутствующий файл — не ошибка: поиск идёт дефолтным классом по `src` плюс общий слой,
-    человек получает рабочий `find`, а не трейсбака.
+    Файл грузится по пути, а не импортируется по имени: имя фиксировано и одинаково во
+    всех проектах, и кэш `sys.modules` не должен подставить класс из чужого корня. Классом
+    считается заданный в самом файле (импортированные имена не в счёт) и строящийся без
+    аргументов — так его собирает `tool_find_project_main`. Битый или отсутствующий файл —
+    не ошибка: поиск идёт дефолтным классом по `src` плюс общий слой, человек получает
+    рабочий `find`, а не трейсбака.
     """
     from tool_.tool_find_project import ToolFindProject
 
-    py = project_tools_python_name(name)
-    try:
-        module = importlib.import_module(f'{py}_.{py}_find')
-    except Exception:  # noqa: BLE001 — своего поискового файла может просто не быть
-        module = None
+    module = _project_tools_load(Path(root) / PROJECT_TOOLS_FIND_FILE,
+                                 f'{PROJECT_TOOLS_NS}project_ai_find')
     if module:
         for value in vars(module).values():
             if (isinstance(value, type) and issubclass(value, ToolFindProject)
                     and value.__module__ == module.__name__ and value is not ToolFindProject):
                 return value()
-    return _project_tools_default_find_cls()(name, root)
+    return _project_tools_default_find_cls()(root)
 
 
 def _project_tools_default_find_cls() -> type:
-    """Дефолтный класс поиска — наследник `ToolFindProject` по `src` плюс общий слой (раз за процесс).
+    """Дефолтный класс поиска — `ToolFindProject` по `src` плюс общий слой (раз за процесс).
 
     Держится отдельно от тела модуля затем, чтобы импорт базы (а с ней описи слоя) не
-    случался при каждом `bin/<имя> list` или запуске инструмента: `find` и `usage` —
-    единственные команды, которым база нужна.
+    случался при каждом `bin/project_ai list` или запуске инструмента: `find` и `usage` —
+    единственные команды, которым база нужна. Имя входа — общее, `bin/project_ai find`,
+    поэтому переопределять `entry()` нечем.
     """
     global _PROJECT_TOOLS_FIND_CLS
     if _PROJECT_TOOLS_FIND_CLS is None:
         from tool_.tool_find_project import ToolFindProject
 
         class ProjectToolsFind(ToolFindProject):
-            """Поиск словами проекта без своего поискового файла: свои корни плюс общий слой."""
+            """Поиск словами проекта без своего поискового файла: `src` плюс общий слой."""
 
-            def __init__(self, name: str = 'project', root='.'):
-                self._name, self._root = name, Path(root)
+            def __init__(self, root='.'):
+                self._root = Path(root)
 
             def roots(self) -> list:
                 """Инструменты проекта — `src`; его подкаталоги и есть namespace-ы описи."""
                 return [self._root / 'src']
-
-            def entry(self) -> str:
-                """Как человек зовёт этот поиск — та же строка в подсказке и в `--map`."""
-                return f'bin/{self._name} find'
 
             def local(self, query: str, limit: int) -> list[dict]:
                 """Находки по докстрингам модулей — то, чего общий слой не индексирует."""
@@ -345,34 +376,35 @@ _PROJECT_TOOLS_FIND_CLS: type | None = None
 
 # ---------------------------------------------------------------------- scaffold
 
-# Файлы scaffold: путь относительно корня (`str.format` от `project_tools_names`) → шаблон
-# из `project_/template/`; `None` — пустая обвязка пакета.
+# Файлы scaffold: путь относительно корня → шаблон из `project_/template/`; `None` — пустая
+# обвязка пакета. Пути фиксированы: точка входа и инфраструктура одинаковы во всех проектах.
 PROJECT_TOOLS_SCAFFOLD = {
-    'bin/{name}': 'bin.sh.tmpl',
-    'src/{py}_/{py}_find.py': 'find.py.tmpl',
-    'src/{py}_/__init__.py': None,
+    'bin/project_ai': 'bin.sh.tmpl',
+    PROJECT_TOOLS_FIND_FILE: 'find.py.tmpl',
+    f'src/{PROJECT_TOOLS_NS}/__init__.py': None,
     'src/hello_/hello_world.py': 'hello_world.py.tmpl',
     'src/hello_/hello_world_test.py': 'hello_world_test.py.tmpl',
     'src/hello_/__init__.py': None,
     '.env.example': 'env.example.tmpl',
     'conftest.py': 'conftest.py.tmpl',
 }
-# Что дописывается в `.gitignore`: локальные ключи и личные рецепты в git не попадают.
-PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/')
+# Что дописывается в `.gitignore`: локальные ключи, личные рецепты и своя venv в git не идут.
+PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv')
 # Маркер секции в `CLAUDE.md` — по нему сверяется идемпотентность правки, а не по имени файла.
 PROJECT_TOOLS_CLAUDE_MARK = '## Инструменты: сначала поиск'
 
 
-def project_tools_init(name: str, root='.') -> list[tuple]:
+def project_tools_init(root='.') -> list[tuple]:
     """Развернуть инструменты проекта: точка входа, поиск, пример, конфиги — не трогая своё.
 
-    Идемпотентен: существующий файл остаётся как есть (`skipped`) — проект мог править его
-    руками. Правятся только дописываемые: `CLAUDE.md` и `.gitignore` получают свою часть,
-    если маркера (секции, строки) в файле ещё нет. `bin/<имя>` получает бит исполнения.
+    Имя не нужно: всё разложенное ищется по общим путям (`bin/project_ai`,
+    `src/project_ai_/`), а имя проекта для журнала берётся из `PROJECT_AI_NAME` или из
+    каталога корня. Идемпотентен: существующий файл остаётся как есть (`skipped`) — проект
+    мог править его руками. Правятся только дописываемые: `CLAUDE.md` и `.gitignore`
+    получают свою часть, если маркера (секции, строки) в файле ещё нет. `bin/project_ai`
+    получает бит исполнения.
 
     Args:
-        name: ярлык проекта — он же имя bin-скрипта; из него имя класса поиска и
-            префикс `<ИМЯ>_PYTHON` для интерпретатора.
         root: корень проекта; по умолчанию текущий каталог.
 
     Returns:
@@ -381,19 +413,17 @@ def project_tools_init(name: str, root='.') -> list[tuple]:
     """
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)     # корня мог ещё не быть — `init` с нуля
-    values = project_tools_names(name)
     report = []
 
-    for path_tpl, template in PROJECT_TOOLS_SCAFFOLD.items():
-        rel = path_tpl.format(**values)
+    for rel, template in PROJECT_TOOLS_SCAFFOLD.items():
         file = root / rel
         if file.exists():
             report.append((rel, 'skipped'))
             continue
         file.parent.mkdir(parents=True, exist_ok=True)
         if template:
-            text = _project_tools_template(template).read_text(encoding='utf-8')
-            file.write_text(project_tools_render(text, values), encoding='utf-8')
+            file.write_text(_project_tools_template(template).read_text(encoding='utf-8'),
+                            encoding='utf-8')
         else:
             file.write_text('', encoding='utf-8')
         if rel.startswith('bin/'):
@@ -407,7 +437,7 @@ def project_tools_init(name: str, root='.') -> list[tuple]:
         if not missing:
             report.append((rel, 'skipped'))
             continue
-        chunk = '\n'.join(_project_tools_appended(rel, missing, values))
+        chunk = '\n'.join(_project_tools_appended(rel, missing))
         file.write_text((have.rstrip('\n') + '\n\n' + chunk + '\n') if have else chunk + '\n',
                         encoding='utf-8')
         report.append((rel, 'appended' if have else 'created'))
@@ -415,119 +445,85 @@ def project_tools_init(name: str, root='.') -> list[tuple]:
     return report
 
 
-def project_tools_render(text: str, values: dict) -> str:
-    """Подставить `{{ключ}}` в текст шаблона; неизвестный ключ остаётся как есть (видно в diff)."""
-    return re.sub(r'\{\{(\w+)\}\}', lambda m: str(values.get(m.group(1), m.group(0))), text)
-
-
-def project_tools_names(name: str) -> dict:
-    """Имя проекта во всех формах шаблонов: `name` (как дано), `py` (идентификатор),
-    `Name` (класс поиска), `NAME` (префикс env-переменной)."""
-    py = project_tools_python_name(name)
-    words = [w for w in re.split(r'[^0-9A-Za-z]+', name) if w]
-    classed = ''.join(w[:1].upper() + w[1:] for w in words) or py or 'Project'
-    return {'name': name, 'py': py, 'Name': classed,
-            'NAME': re.sub(r'[^0-9A-Z]', '_', py.upper()).strip('_') or 'PROJECT'}
-
-
-def project_tools_python_name(name: str) -> str:
-    """Имя в форме python-идентификатора: дефисы и точки — подчёркивание, строчные."""
-    py = re.sub(r'[^0-9a-z]+', '_', str(name).lower()).strip('_')
-    return f'_{py}' if py[:1].isdigit() else py
-
-
-def project_tools_main(argv=None) -> int:
-    """CLI-диспетчер: `--name` и `--root` (их кладёт bin-скрипт), затем команда или имя модуля.
-
-    Args:
-        argv: аргументы после имени модуля; пусто — `sys.argv[1:]`.
-
-    Returns:
-        int: 0 — успех, 2 — имя не нашлось или команда без аргументов; коды запускаемого
-        модуля проходят как есть (поиск отвечает своим `SystemExit` из разбора аргументов).
-    """
-    argv = list(sys.argv[1:] if argv is None else argv)
-    name, root, command, rest = _project_tools_split(argv)
-    root = Path(root).resolve()
-    if not name:
-        name = project_tools_python_name(root.name) or 'project'
-
-    if command in ('-h', '--help', 'help'):
-        print('usage: bin/<имя> <модуль> [args…]  |  list  |  find "<что нужно>"  |  usage  '
-              '|  init --name <имя>', file=sys.stderr)
-        return 0
-    if command == 'init':
-        return _project_tools_init_cmd(name, root, rest)
-    if not command:
-        print('usage: bin/<имя> <модуль> [args…]   (список — list, поиск — find "<что нужно>", '
-              'статистика — usage)', file=sys.stderr)
-        return 2
-    if command == 'list':
-        print(project_tools_list_text(name, root))
-        return 0
-    if command == 'find':
-        code = project_tools_find_class(name, root).main(rest)
-        return int(code or 0)
-    if command == 'usage':
-        return _project_tools_usage_cmd(name, root, rest)
-
-    got = project_tools_resolve(command, root)
-    if not got['module']:
-        suggest = ', '.join(got['suggest']) or 'ничего близкого'
-        print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
-        print(f'  поиск словами: bin/{name} find "{command}"   полный список: bin/{name} list',
-              file=sys.stderr)
-        return 2
-    return project_tools_run(got['module'], rest, name)
-
-
 # -------------------------------------------------------------------- internals
 
 def _project_tools_split(argv: list) -> tuple:
-    """Начало командной строки: `--name`/`--root` (оба вида, `--флаг значение` и `=`) до команды."""
-    name, root, i = '', '.', 0
+    """Начало командной строки: `--root` (оба вида, `--флаг значение` и `=`) до команды."""
+    root, i = '.', 0
     while i < len(argv) and str(argv[i]).startswith('-') and argv[i] != '-':
         key, eq, value = str(argv[i]).partition('=')
-        if key not in ('--name', '--root'):
+        if key != '--root':
             break
         if not eq:
             if i + 1 >= len(argv):
                 raise SystemExit(f'{key}: нужно значение')
             value = argv[i + 1]
             i += 1
-        if key == '--name':
-            name = value
-        else:
-            root = value
+        root = value
         i += 1
     command = str(argv[i]) if i < len(argv) else ''
-    return name, root, command, argv[i + 1:]
+    return root, command, argv[i + 1:]
 
 
-def _project_tools_init_cmd(name: str, root: Path, rest: list) -> int:
-    """`init --name <имя> [--root .]`: свои флаги не спорят с флагами диспетчера."""
-    given = '' if PROJECT_TOOLS_NAME_RE.match(name or '') else name
+def _project_tools_load(file: Path, name: str):
+    """Модуль проекта по пути: фиксированное имя не должно осесть в `sys.modules` из чужого корня.
+
+    Файла нет — None без шума (файл опционален). Ошибка при исполнении — тоже None, но
+    на stderr: сломанный хук или поисковый файл не должны выглядеть как «проект их не
+    завёл».
+    """
+    if not file.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(name, file)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 — чужой код: ронять диспетчер нельзя
+        print(f'⚠ {file.relative_to(file.parents[2]) if len(file.parents) > 2 else file}: {exc}',
+              file=sys.stderr)
+        return None
+    return module
+
+
+def _project_tools_renamed(name: str, root) -> str:
+    """Куда переехал инструмент по хуку `project_ai_resolve(name)` проекта; '' — хук молчит.
+
+    Файл `src/project_ai_/project_ai_resolve.py` опционален (scaffold его не создаёт).
+    Хук спрашивается, только когда имя не разрешилось locally, — перед подсказкой
+    «did you mean». Заметку о переименовании печатает сам хук: диспетчер не знает, что
+    именно проект хочет сказать человеку.
+    """
+    module = _project_tools_load(Path(root) / PROJECT_TOOLS_RESOLVE_FILE,
+                                 f'{PROJECT_TOOLS_NS}project_ai_resolve')
+    hook = getattr(module, 'project_ai_resolve', None) if module else None
+    if not callable(hook):
+        return ''
+    try:
+        return str(hook(name) or '')
+    except Exception as exc:  # noqa: BLE001 — сломанный хук не отменяет подсказки
+        print(f'⚠ project_ai_resolve: {exc}', file=sys.stderr)
+        return ''
+
+
+def _project_tools_init_cmd(root: Path, rest: list) -> int:
+    """`init [--root .]`: свои флаги не спорят с флагами диспетчера; имени нет — оно общее."""
     ap = argparse.ArgumentParser(
         prog='project_tools init',
-        description='Поднять инструменты проекта: bin/<имя>, поисковый класс, пример, '
-                    'конфиги. Идемпотентно: существующее не перезаписывается.')
-    ap.add_argument('--name', default=given or project_tools_python_name(root.name),
-                    help='ярлык проекта — имя bin-скрипта (по умолчанию — имя каталога)')
+        description='Поднять инструменты проекта: точку входа bin/project_ai, поисковый '
+                    'класс, пример, конфиги. Идемпотентно: существующее не перезаписывается.')
     ap.add_argument('--root', default=str(root))
     ns = ap.parse_args(rest)
-    if not PROJECT_TOOLS_NAME_RE.match(str(ns.name or '')):
-        print(f'init: имя проекта {ns.name!r} не годится для bin-скрипта '
-              '(буква, затем буквы/цифры/-/./_)', file=sys.stderr)
-        return 2
     marks = {'created': '+', 'appended': '~', 'skipped': '='}
-    for rel, action in project_tools_init(ns.name, ns.root):
+    for rel, action in project_tools_init(ns.root):
         print(f'{marks[action]} {rel}')
-    print(f'готово: bin/{ns.name} list; проверка — bin/{ns.name} hello_world && pytest src',
+    print(f'готово: bin/project_ai list; проверка — bin/project_ai hello_world && pytest src',
           file=sys.stderr)
     return 0
 
 
-def _project_tools_usage_cmd(name: str, root: Path, rest: list) -> int:
+def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
     """`usage [--days N] [--probe] [--top N] [--file ФАЙЛ]` — флаги поверх `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='Статистика запусков и поисков этого проекта.')
@@ -536,7 +532,7 @@ def _project_tools_usage_cmd(name: str, root: Path, rest: list) -> int:
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--file', default='')
     ns = ap.parse_args(rest)
-    print(project_tools_usage(name, root, ns.days, ns.probe, ns.top, ns.file))
+    print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file))
     return 0
 
 
@@ -545,11 +541,11 @@ def _project_tools_template(name: str) -> Path:
     return Path(__file__).resolve().parent / 'template' / name
 
 
-def _project_tools_appended(rel: str, missing: list, values: dict) -> list:
+def _project_tools_appended(rel: str, missing: list) -> list:
     """Строки дописки: секция `CLAUDE.md` берётся из шаблона, `.gitignore` — просто имена."""
     if rel == 'CLAUDE.md':
         text = _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8')
-        return [project_tools_render(text, values).rstrip('\n')]
+        return [text.rstrip('\n')]
     return list(missing)
 
 
@@ -617,6 +613,58 @@ def _project_tools_spec(module: str):
         return importlib.util.find_spec(module)
     except (ImportError, ValueError, ModuleNotFoundError):
         return None
+
+
+def project_tools_main(argv=None) -> int:
+    """CLI-диспетчер: `--root` (его кладёт bin-скрипт), затем команда или имя модуля.
+
+    Имя проекта диспетчер вычисляет сам (`project_tools_project`) и кладёт в окружение:
+    поисковый класс и запускаемые модулы видели ту же подпись журнала, что и диспетчер.
+
+    Args:
+        argv: аргументы после имени модуля; пусто — `sys.argv[1:]`.
+
+    Returns:
+        int: 0 — успех, 2 — имя не нашлось или команда без аргументов; коды запускаемого
+        модуля проходят как есть (поиск отвечает своим `SystemExit` из разбора аргументов).
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    root, command, rest = _project_tools_split(argv)
+    root = Path(root).resolve()
+    project = project_tools_project(root)
+    os.environ[PROJECT_TOOLS_NAME_ENV] = project
+
+    if command in ('-h', '--help', 'help'):
+        print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]  |  list  |  '
+              f'find "<что нужно>"  |  usage  |  init', file=sys.stderr)
+        return 0
+    if command == 'init':
+        return _project_tools_init_cmd(root, rest)
+    if not command:
+        print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]   (список — list, '
+              'поиск — find "<что нужно>", статистика — usage)', file=sys.stderr)
+        return 2
+    if command == 'list':
+        print(project_tools_list_text(root))
+        return 0
+    if command == 'find':
+        code = project_tools_find_class(root).main(rest)
+        return int(code or 0)
+    if command == 'usage':
+        return _project_tools_usage_cmd(project, root, rest)
+
+    got = project_tools_resolve(command, root)
+    if not got['module']:
+        renamed = _project_tools_renamed(command, root)
+        target = project_tools_resolve(renamed, root)['module'] if renamed else ''
+        if target:
+            return project_tools_run(target, rest, project)
+        suggest = ', '.join(got['suggest']) or 'ничего близкого'
+        print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
+        print(f'  поиск словами: {PROJECT_TOOLS_ENTRY} find "{command}"   '
+              f'полный список: {PROJECT_TOOLS_ENTRY} list', file=sys.stderr)
+        return 2
+    return project_tools_run(got['module'], rest, project)
 
 
 if __name__ == '__main__':

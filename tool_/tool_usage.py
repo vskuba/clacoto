@@ -14,10 +14,10 @@
 путь, `TOOL_USAGE_OFF=1` выключает). Пишутся только имена модулей, коды возврата, секунды и слова
 поискового запроса; **аргументы запусков не пишутся** — в них бывают ключи. Запись не бросает:
 журнал не должен ломать инструмент. Проект поиска вешает запись в `ToolFindProject.search`, запуск —
-обёртка проекта (`bin/cai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
+точка входа проекта (`bin/project_ai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`) кладёт в окружение команд.
 
-    python -m tool_.tool_usage --days 30 --project cai          # сводка из журнала
+    python -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
     python -m tool_.tool_usage --project tool_find               # поиски прямым `tool_find`
     python -m tool_.tool_usage --probe-catalog                   # находимость функций общего слоя
 """
@@ -44,6 +44,9 @@ TOOL_USAGE_DECLINE_RC = (1, 2)
 # полем `session` в `tool_usage_log` — он важнее окружения. Ручной терминал номера не даёт.
 TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
 TOOL_USAGE_SESSION_MAX = 64         # потолок длины номера: uuid с префиксом; мусор журнал не раздует
+# Имя проекта в записях журнала: его пишет диспетчер `project_tools_main` (из
+# `PROJECT_AI_NAME` или из имени каталога корня). Без его значения подпись — имя входа.
+TOOL_USAGE_PROJECT_ENV = 'PROJECT_AI_NAME'
 # Служебные модули самого поиска и диагностики за инструментальные запуски не считаются:
 # диагностика и поиск — не работа инструментами, а одна находка уже учтена в `finds` (поиск
 # пишет журнал сам). Префиксное совпадение: `tool_.tool_usage` накрывает и `tool_.tool_usage_bash`,
@@ -114,7 +117,8 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
             ниже порога доверия поиска), `run` (запуск: `name`, `rc`, `sec`) или `recipe`
             (показанный сессии рецепт: `recipe`, `root`; по одной записи на рецепт — их считает
             колонка «℞», в статистику запусков и поисков они не входят).
-        project: чей журнал (`cai`); по нему статистика фильтрует.
+        project: чей журнал (имя проекта — `PROJECT_AI_NAME` или имя корня); по нему
+            статистика фильтрует.
         path: файл журнала; пусто — `TOOL_USAGE_FILE` из окружения или умолчание.
 
     Returns:
@@ -129,7 +133,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Номер сессии, из которой сверок, — из окружения команд (`tool_usage_session_id`): так же
-        # его берут хук Bash и `bin/cai`; по нему таблица сессий считает инструменты сессии
+        # его берут хук Bash и `bin/project_ai`; по нему таблица сессий считает инструменты сессии
         # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
         session = tool_usage_session_id()
         line = json.dumps({'t': int(time.time()), 'kind': kind, 'project': project,
@@ -292,7 +296,7 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0) -> str:
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='tool_usage', description=__doc__.split('\n')[1])
     ap.add_argument('--days', type=int, default=0, help='за сколько дней; 0 — за всё время')
-    ap.add_argument('--project', default='', help='чей журнал (cai)')
+    ap.add_argument('--project', default='', help='чей журнал (имя проекта)')
     ap.add_argument('--file', default='')
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--probe-catalog', action='store_true',

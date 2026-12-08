@@ -38,19 +38,41 @@ def project(tmp_path):
     return base / 'src'
 
 
-def test_base_requires_roots_and_entry_and_nothing_else():
-    """Обязательных у наследника ровно два слова; всё остальное база даёт сама."""
-    assert ToolFindProject.__abstractmethods__ == frozenset({'roots', 'entry'})
+def test_base_requires_roots_only_and_names_the_common_entry():
+    """Обязательное у наследника одно — `roots()`; имя входа общее для всех проектов."""
+    assert ToolFindProject.__abstractmethods__ == frozenset({'roots'})
 
     with pytest.raises(TypeError):
         ToolFindProject()
 
-    class Half(ToolFindProject):
+    class One(ToolFindProject):
         def roots(self):
             return []
 
-    with pytest.raises(TypeError):
-        Half()
+    assert One().entry() == 'bin/project_ai find'
+
+
+def test_default_runner_is_the_common_entry():
+    """Класс, не переопределивший `entry()`, зовёт найденное `bin/project_ai <module>`."""
+    class Plain(ToolFindProject):
+        def roots(self):
+            return []
+
+    assert Plain()._runner() == 'bin/project_ai'
+
+
+def test_journal_label_prefers_project_name(monkeypatch):
+    """Подпись журнала: `PROJECT_AI_NAME` важнее имени входа — общий bin не скрывает проект."""
+    import tool_.tool_usage as usage
+    logged = []
+    monkeypatch.setattr(usage, 'tool_usage_log', lambda *a, **k: logged.append(a))
+    monkeypatch.setenv('PROJECT_AI_NAME', 'sferum')
+    _Finder([])._log('запрос', [])
+    monkeypatch.delenv('PROJECT_AI_NAME')
+    _Finder([])._log('запрос', [])
+
+    assert logged[0][1] == 'sferum'
+    assert logged[1][1] == 'proj'          # по-старому: basename от `bin/proj find`
 
 
 def test_defaults_are_empty_and_limit_is_shared_one():

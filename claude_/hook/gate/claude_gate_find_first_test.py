@@ -93,6 +93,7 @@ class TestItHoldsUntilSearched:
         assert got['block'] is False
 
     @pytest.mark.parametrize('search', [
+        ('Bash', {'command': 'cd /p && bin/project_ai find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /var/www/app && bin/cai find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),

@@ -108,6 +108,17 @@ def test_run_line_is_python_m_when_bin_ambiguous(project, layer):
     assert hit['run'] == 'python -m ci_.acme_ci_which'
 
 
+def test_run_line_prefers_the_common_entry_name(project, layer):
+    """`bin/project_ai` важнее эвристик: общее имя точки входа узнают без гадания по каталогу."""
+    (project.parent / 'bin/cai').unlink()
+    _write(project.parent / 'bin/project_ai',
+           '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
+    _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
+    hits = tool_find('какой репозиторий', root=layer, roots=[project])
+    hit = next(h for h in hits if h['name'] == 'acme_ci_which')
+    assert hit['run'] == 'bin/project_ai ci_.acme_ci_which'
+
+
 def test_runner_argument_beats_bin_folder(project, layer):
     """Поисковый класс назвал точку входа — берут её, до `bin` дела нет."""
     assert tf_module._run(project, 'ci_/acme_ci_which.py', runner='bin/proj') == \

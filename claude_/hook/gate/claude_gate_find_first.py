@@ -4,7 +4,7 @@
 Работает хуком `PreToolUse` на `Write`/`Edit`/`NotebookEdit`/`Bash`, общим для всех
 проектов. Видит, что ход **пишет код** (файл `.py`/`.sh`/`.sql`/`.js`/…) или **выбирает
 команду к чужой машине** (`ssh`, `docker exec`, `gh run`), и, если за последний час сессия
-не звала `tool_find` (или `bin/<поиск> find` своего проекта, или навык
+не звала `tool_find` (или `bin/project_ai find` своего проекта, или навык
 `py-modules-first`), — отменяет
 вызов, пока поиск не случится.
 
@@ -74,7 +74,8 @@ CLAUDE_GATE_FIND_FIRST_SUFFIXES = ('py', 'sh', 'sql', 'js', 'ts', 'php')
 # Пути-черновики: там нечего искать.
 CLAUDE_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_modules/')
 
-# Чем ищут: CLI общего слоя, поиск проекта (bin-скрипт с подкомандой `find`) и навык.
+# Чем ищут: CLI общего слоя, поиск проекта (bin-скрипт с подкомандой `find` — общее имя
+# `bin/project_ai`, попутно старые `bin/<имя>` и `cai find` из прежних стенограмм) и навык.
 CLAUDE_GATE_FIND_FIRST_SEARCH = re.compile(
     r'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|(?<![\w/-])bin/[\w.+-]+\s+find\b')
 CLAUDE_GATE_FIND_FIRST_SKILLS = ('py-modules-first',)
@@ -166,7 +167,7 @@ def claude_gate_find_first_format(verdict: dict) -> str:
         'сессия не спрашивала поиск инструментов (правило CLAUDE.md, «поисков 0»).',
         '',
         'Спроси словами, что делаешь, — и повтори вызов:',
-        '    cd <проект> && bin/<поиск> find "…"                   # у проекта свой поиск',
+        '    bin/project_ai find "…"                               # поиск своего проекта',
         '    PYTHONPATH=py_modules python -m tool_.tool_find "…"     # иначе — общий слой',
         '    PYTHONPATH=py_modules python -m tool_.tool_find_steps "шаг, потом шаг | иначе"'
         '   # задача из нескольких действий',

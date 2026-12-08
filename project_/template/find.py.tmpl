@@ -1,13 +1,14 @@
 """
-Поиск инструментов {{name}} словами: `bin/{{name}} find "<что нужно>"` — общий слой плюс свои модули.
+Поиск инструментов проекта словами: `bin/project_ai find "<что нужно>"` — общий слой плюс свои модули.
 
 Поиск собран на базе `ToolFindProject` общего слоя: корни `src` этого репозитория уходят в
 `roots`, ранжирование остаётся одним инструментом — `tool_find` вызывается в процессе, не
 подпроцессом. База держит всё остальное: заголовок `Корни поиска:`, откат на местный индекс,
-когда общий слой не позвался, разбор аргументов и `--map`. В этом файле — только то, что
-знает про {{name}} один он: где лежат его инструменты и как их зовёт человек.
+когда общий слой не позвался, разбор аргументов и `--map` — и имя точки входа, общее для
+всех проектов. В этом файле — только то, что знает про этот репозиторий один он: где
+лежат его инструменты.
 
-    bin/{{name}} find "разовый запрос к базе"
+    bin/project_ai find "разовый запрос к базе"
 """
 from pathlib import Path
 
@@ -17,16 +18,12 @@ from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class {{Name}}Find(ToolFindProject):
-    """Поиск словами {{name}}: общий слой py_modules плюс докстринги модулей src."""
+class ProjectAiFind(ToolFindProject):
+    """Поиск словами проекта: общий слой py_modules плюс докстринги модулей src."""
 
     def roots(self) -> list:
         """Инструменты репозитория — `src`; его подкаталоги и есть namespace-ы описи."""
         return [ROOT / 'src']
-
-    def entry(self) -> str:
-        """Как человек зовёт этот поиск — та же строка в подсказке и в `--map`."""
-        return 'bin/{{name}} find'
 
     def local(self, query: str, limit: int) -> list[dict]:
         """Находки по первой строке докстринга модуля — то, чего общий слой не индексирует.
@@ -38,4 +35,4 @@ class {{Name}}Find(ToolFindProject):
 
 
 if __name__ == '__main__':
-    tool_find_project_main({{Name}}Find)
+    tool_find_project_main(ProjectAiFind)

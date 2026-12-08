@@ -31,6 +31,20 @@ def test_bin_cai_and_find_are_skipped_they_log_themselves():
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
 
+def test_bin_project_ai_line_is_skipped_it_logs_itself(tmp_path):
+    """Строка с `bin/project_ai` — вне счёта целиком: диспетчер пишет журнал сам, с rc."""
+    bin_dir = tmp_path / 'proj' / 'bin'
+    bin_dir.mkdir(parents=True)
+    (bin_dir / 'project_ai').write_text('#!/usr/bin/env bash\n'
+                                        'exec python3 -m project_.project_tools --root . "$@"\n')
+    (tmp_path / 'proj' / 'src' / 'db_').mkdir(parents=True)
+    (tmp_path / 'proj' / 'src' / 'db_' / 'db_query.py').write_text('')
+    command = (f'cd {tmp_path}/proj && bin/project_ai db_query prod && '
+               'PYTHONPATH=src python -m db_.db_query x')
+
+    assert tool_usage_bash_runs(command, [ROOT]) == []
+
+
 def test_project_src_module_gets_project_name(tmp_path):
     (tmp_path / 'proj' / 'src' / 'db_').mkdir(parents=True)
     (tmp_path / 'proj' / 'src' / 'db_' / 'db_query.py').write_text('')

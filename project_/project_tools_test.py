@@ -1,24 +1,41 @@
 """`project_tools_test`: разрешение имён, делегирование поиска, журнал, идемпотентность scaffold.
 
 Проект подменный: временный корень с `src/` и symlink `py_modules` на этот репозиторий —
-так проверяется и механика диспетчера, и то, что сгенерированный `bin/<имя>` действительно
-запускается. Общий слой ранжированием не участвует ни в одной проверке: здесь — разрешение
-имён, делегирование и файлы.
+так проверяется и механика диспетчера, и то, что развёрнутый `bin/project_ai` действительно
+запускается. Имя входа общее во всех проектах, поэтому и имя проекта для журнала берётся не
+из входа: по умолчанию — из имени корня, поверх — `PROJECT_AI_NAME`. Общий слой ранжированием
+не участвует ни в одной проверке: здесь — разрешение имён, делегирование и файлы.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from project_.project_tools import (project_tools_find_class, project_tools_find_local,
-                                    project_tools_index, project_tools_init,
-                                    project_tools_list_text, project_tools_main,
-                                    project_tools_names, project_tools_resolve,
-                                    project_tools_run, project_tools_usage)
+from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
+                                    project_tools_find_local, project_tools_index,
+                                    project_tools_init, project_tools_list_text,
+                                    project_tools_main, project_tools_project,
+                                    project_tools_resolve, project_tools_run,
+                                    project_tools_usage)
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _clean_project_name():
+    """`project_tools_main` пишет `PROJECT_AI_NAME` в окружение процесса напрямую.
+
+    `monkeypatch.delenv` ничего не запоминает, когда переменной нет, — и правку диспетчера
+    не отменял бы: тесты травили бы подписью `acme` уже чужие проверки.
+    """
+    old = os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
+    yield
+    os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
+    if old is not None:
+        os.environ[PROJECT_TOOLS_NAME_ENV] = old
 
 
 def _project(tmp_path, name='acme'):
@@ -54,9 +71,21 @@ def _run_root(root, argv, env=None):
     old = list(sys.path)
     sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
     try:
-        return project_tools_main(argv)
+        return project_tools_main(['--root', str(root), *argv])
     finally:
         sys.path[:] = old
+
+
+def test_project_name_is_the_root_dir_by_default(tmp_path):
+    root = _project(tmp_path)
+    assert project_tools_project(root) == 'acme'
+    assert project_tools_project(Path(str(root) + '/..')) == tmp_path.name
+
+
+def test_project_name_env_wins(tmp_path, monkeypatch):
+    root = _project(tmp_path)
+    monkeypatch.setenv(PROJECT_TOOLS_NAME_ENV, 'sferum')
+    assert project_tools_project(root) == 'sferum'
 
 
 def test_resolve_short_full_and_dash(tmp_path):
@@ -77,9 +106,37 @@ def test_resolve_unknown_suggests(tmp_path):
 
 def test_main_unknown_module_is_two(tmp_path, capsys):
     root = _project(tmp_path)
-    assert _run_root(root, ['--name', 'acme', '--root', str(root), 'нет-такого']) == 2
+    assert _run_root(root, ['нет-такого']) == 2
     err = capsys.readouterr().err
-    assert 'did you mean' in err and 'bin/acme find' in err
+    assert 'did you mean' in err and 'bin/project_ai find' in err
+
+
+def test_main_resolve_hook_renames_before_suggesting(tmp_path, capsys):
+    """Хук `project_ai_resolve` называет нового хозяина имени — и запускает его, а не сдаётся."""
+    root = _project(tmp_path)
+    _write(root / 'src' / 'project_ai_' / 'project_ai_resolve.py', '''
+        import sys
+
+
+        def project_ai_resolve(name):
+            """Инструмент переехал: `greet` был им, стал `hello_world`."""
+            if name == 'greet':
+                print('⚠ greet переименован в hello_world', file=sys.stderr)
+                return 'hello_world'
+            return None
+    ''')
+    assert _run_root(root, ['greet', 'Вася']) == 0
+    out = capsys.readouterr()
+    assert 'Привет, Вася!' in out.out and 'переименован' in out.err
+
+
+def test_main_resolve_hook_failure_falls_to_suggest(tmp_path, capsys):
+    """Сломанный хук не роняет диспетчер: заметка в stderr, подсказка — своим ходом."""
+    root = _project(tmp_path)
+    _write(root / 'src' / 'project_ai_' / 'project_ai_resolve.py', 'raise RuntimeError("нет базы")\n')
+    assert _run_root(root, ['hello_worldz']) == 2
+    err = capsys.readouterr().err
+    assert 'project_ai_resolve' in err and 'did you mean' in err
 
 
 def test_main_runs_short_name_and_logs(tmp_path, monkeypatch, capsys):
@@ -87,7 +144,8 @@ def test_main_runs_short_name_and_logs(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('TOOL_USAGE_FILE', str(journal))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     root = _project(tmp_path)
-    rc = _run_root(root, ['--name', 'acme', '--root', str(root), 'hello-world', 'Вася'])
+    rc = _run_root(root, ['hello-world', 'Вася'])
+
     assert rc == 0 and 'Привет, Вася!' in capsys.readouterr().out
     events = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
     run = [e for e in events if e['kind'] == 'run']
@@ -95,11 +153,32 @@ def test_main_runs_short_name_and_logs(tmp_path, monkeypatch, capsys):
     assert run[-1]['rc'] == 0 and run[-1]['sec'] >= 0
 
 
+def test_main_journal_project_follows_env_name(tmp_path, monkeypatch, capsys):
+    """Имя в журнале — `PROJECT_AI_NAME`, а не имя каталога: точка входа от проекта не зависит."""
+    journal = tmp_path / 'usage.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(journal))
+    monkeypatch.setenv(PROJECT_TOOLS_NAME_ENV, 'sferum')
+    root = _project(tmp_path)
+    assert _run_root(root, ['hello_world']) == 0
+    capsys.readouterr()
+    events = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
+
+    assert [e for e in events if e['kind'] == 'run'][-1]['project'] == 'sferum'
+
+
 def test_main_run_captures_output(tmp_path, capsys):
     root = _project(tmp_path)
     # дефис в коротком имени — то же, что подчёркивание
-    assert _run_root(root, ['--name', 'acme', '--root', str(root), 'hello-world']) == 0
+    assert _run_root(root, ['hello-world']) == 0
     assert 'Привет, мир!' in capsys.readouterr().out
+
+
+def test_main_init_rejects_old_name_flag(tmp_path):
+    """Имени у `init` нет: прежний `--name` — ошибка разбора, а не молчаливый игнор."""
+    with pytest.raises(SystemExit) as got:
+        _run_root(tmp_path, ['init', '--name', 'acme'])
+
+    assert got.value.code == 2
 
 
 def test_list_text_marks_broken_and_empty_docstring(tmp_path):
@@ -109,8 +188,8 @@ def test_list_text_marks_broken_and_empty_docstring(tmp_path):
             pass
     ''')
     (root / 'src' / 'misc_' / 'misc_broken.py').write_text('def broken(:\n', encoding='utf-8')
-    text = project_tools_list_text('acme', root)
-    assert 'hello_world' in text and 'запуск: bin/acme hello_world' in text
+    text = project_tools_list_text(root)
+    assert 'hello_world' in text and 'запуск: bin/project_ai hello_world' in text
     assert 'докстринг пуст' in text and 'не разбирается' in text
     assert 'hello_world_test' not in text      # тесты — не инструменты
 
@@ -122,40 +201,64 @@ def test_find_local_ranks_module_docstrings(tmp_path):
     assert project_tools_find_local('сверить сертификат', root=root) == []
 
 
-def test_find_delegates_to_project_class(tmp_path):
+def test_find_class_comes_from_fixed_namespace(tmp_path):
+    """Класс поиска берётся из `src/project_ai_/project_ai_find.py`, имя входа — общее."""
     root = _project(tmp_path)
-    root = root.parent / 'delta'      # имя проекта = имя модуля поиска: delta_.delta_find
-    root.mkdir()
-    (root / 'py_modules').symlink_to(REPO)
-    _write(root / 'src' / 'delta_' / 'delta_find.py', '''
+    _write(root / 'src' / 'project_ai_' / 'project_ai_find.py', '''
         from tool_.tool_find_project import ToolFindProject
 
 
-        class DeltaFind(ToolFindProject):
-            """ПоискDelta: только свои корни, без слоя."""
+        class ProjectAiFind(ToolFindProject):
+            """Поиск подменного проекта: только свои корни, без слоя."""
 
             def roots(self):
                 return []
-
-            def entry(self):
-                return 'bin/delta find'
     ''')
-    old = list(sys.path)
-    sys.path.insert(0, str(root / 'src'))
-    try:
-        finder = project_tools_find_class('delta', root)
-        assert type(finder).__name__ == 'DeltaFind'
-        assert project_tools_find_class('delta', root).entry() == 'bin/delta find'
-    finally:
-        sys.path[:] = old
+    finder = project_tools_find_class(root)
+
+    assert type(finder).__name__ == 'ProjectAiFind'
+    assert finder.entry() == 'bin/project_ai find'
+
+
+def test_find_class_of_one_root_survives_another_root(tmp_path):
+    """Фиксированное имя модуля не должно подмешивать класс из чужого корня через `sys.modules`."""
+    first, second = _project(tmp_path, 'first'), _project(tmp_path, 'second')
+    for root, roots in ((first, "root / 'src'"), (second, '')):
+        _write(root / 'src' / 'project_ai_' / 'project_ai_find.py', f'''
+            from pathlib import Path
+
+            from tool_.tool_find_project import ToolFindProject
+
+            root = Path({str(root)!r})
+
+
+            class ProjectAiFind(ToolFindProject):
+                """Поиск своего корня — корень и назван."""
+
+                def roots(self):
+                    return [{roots}]
+        ''')
+    assert [Path(r).name for r in project_tools_find_class(first).roots()] == ['src']
+    assert project_tools_find_class(second).roots() == []
 
 
 def test_find_class_falls_back_to_default(tmp_path):
     root = _project(tmp_path)
-    finder = project_tools_find_class('zeta-unseen', root)
-    # имя в entry — как дано: точка входа называется ровно так, как её зовут
-    assert finder.entry() == 'bin/zeta-unseen find'
+    finder = project_tools_find_class(root)
+    # имя входа общее: поиск без своего класса зовётся ровно так, как печатают подсказки
+    assert finder.entry() == 'bin/project_ai find'
     assert [Path(r).name for r in finder.roots()] == ['src']
+
+
+def test_find_class_broken_file_falls_back(tmp_path, capsys):
+    """Битый поисковый файл — не трейсбак: заметка и дефолтный поиск по `src`."""
+    root = _project(tmp_path)
+    (root / 'src' / 'project_ai_').mkdir(parents=True)
+    (root / 'src' / 'project_ai_' / 'project_ai_find.py').write_text('def broken(:\n', encoding='utf-8')
+    finder = project_tools_find_class(root)
+
+    assert finder.entry() == 'bin/project_ai find'
+    assert 'project_ai_find' in capsys.readouterr().err
 
 
 def test_usage_filters_own_project(tmp_path):
@@ -169,11 +272,6 @@ def test_usage_filters_own_project(tmp_path):
     assert 'журнал пуст' in project_tools_usage('empty', root, path=str(journal))
 
 
-def test_names_forms():
-    assert project_tools_names('my-tool') == {'name': 'my-tool', 'py': 'my_tool',
-                                             'Name': 'MyTool', 'NAME': 'MY_TOOL'}
-
-
 # ----------------------------------------------------------------- scaffold
 
 
@@ -181,40 +279,48 @@ def test_init_creates_and_is_idempotent(tmp_path):
     root = tmp_path / 'proj'
     root.mkdir()
     (root / 'CLAUDE.md').write_text('\n\n'.join(('# Проект', 'текст')) + '\n', encoding='utf-8')
-    first = dict(project_tools_init('acme', root))
-    assert first['bin/acme'] == 'created' and first['CLAUDE.md'] == 'appended'
-    assert (root / 'bin' / 'acme').stat().st_mode & 0o111        # исполняемый
-    find = (root / 'src' / 'acme_' / 'acme_find.py').read_text(encoding='utf-8')
-    assert 'class AcmeFind(ToolFindProject)' in find and "'bin/acme find'" in find
-    assert '${ACME_PYTHON:-}' in (root / 'bin' / 'acme').read_text(encoding='utf-8')
+    first = dict(project_tools_init(root))
+    assert first['bin/project_ai'] == 'created' and first['CLAUDE.md'] == 'appended'
+    assert (root / 'bin' / 'project_ai').stat().st_mode & 0o111         # исполняемый
+    find = (root / 'src' / 'project_ai_' / 'project_ai_find.py').read_text(encoding='utf-8')
+    assert 'class ProjectAiFind(ToolFindProject)' in find
+    assert first['src/project_ai_/__init__.py'] == 'created'      # обвязка в пакете, не рядом с ним
+    assert (root / 'src' / 'project_ai_' / '__init__.py').exists()
+    assert '${PROJECT_AI_PYTHON:-}' in (root / 'bin' / 'project_ai').read_text(encoding='utf-8')
+    assert 'PROJECT_AI_NAME' in (root / '.env.example').read_text(encoding='utf-8')
+    assert '.venv' in (root / '.gitignore').read_text(encoding='utf-8')
 
-    second = dict(project_tools_init('acme', root))
+    second = dict(project_tools_init(root))
     assert set(second.values()) == {'skipped'}
     assert (root / 'CLAUDE.md').read_text(encoding='utf-8').count('## Инструменты') == 1
     assert (root / '.gitignore').read_text(encoding='utf-8').count('.env.local') == 1
     # своё не перезаписывается: правка человека остаётся
     (root / 'src' / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
-    assert project_tools_init('acme', root)[3][1] == 'skipped'
+    assert dict(project_tools_init(root))['src/hello_/hello_world.py'] == 'skipped'
     assert 'правка' in (root / 'src' / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
 
 
 def test_init_bin_end_to_end(tmp_path):
     root = tmp_path / 'proj'
-    project_tools_init('acme', root)
+    project_tools_init(root)
     (root / 'py_modules').symlink_to(REPO)
     env = {'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
-           'ACME_PYTHON': sys.executable}
+           'PROJECT_AI_PYTHON': sys.executable}
 
     def run(*args):
-        return subprocess.run([str(root / 'bin' / 'acme'), *args], capture_output=True,
+        return subprocess.run([str(root / 'bin' / 'project_ai'), *args], capture_output=True,
                               text=True, env=env, timeout=120)
 
     listing = run('list')
     assert listing.returncode == 0 and 'hello_world' in listing.stdout
+    assert 'запуск: bin/project_ai hello_world' in listing.stdout
     greet = run('hello_world', 'Вася')
     assert greet.returncode == 0 and 'Привет, Вася!' in greet.stdout
     wrong = run('hello_word')
     assert wrong.returncode == 2 and 'did you mean' in wrong.stderr
-    # полный имя слоя работает через тот же bin
+    # полное имя слоя работает через тот же bin
     layer = run('text_.text_cyrillic', 'Привет')
     assert layer.returncode == 0
+    # журнал за подписью имени каталога — имя входа от проекта не зависит
+    usage = run('usage')
+    assert usage.returncode == 0 and 'proj' in usage.stdout

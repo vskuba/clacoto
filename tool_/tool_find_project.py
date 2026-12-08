@@ -2,11 +2,11 @@
 Проектный поиск инструментов словами: общий `tool_find` плюс то, что видит только проект.
 
 Решение Хозяина от 2026-12-02: у каждого проекта может быть свой поиск словами
-(`bin/cai find "<что нужно>"`), он обязан включать общий `tool_find`, а не заменять его
+(`bin/project_ai find "<что нужно>"`), он обязан включать общий `tool_find`, а не заменять его
 местным ранжировщиком, и все такие поиски наследуют **один** абстрактный базовый класс,
 который лежит здесь.
 
-Зачем база. До неё каждый проект собирал механику сам: `acme_find` держал свой индекс по
+Зачем база. До неё каждый проект собирал механику сам: первый держал свой индекс по
 докстрингам **модулей** и звал общий слой `subprocess`-ом (`python -m tool_.tool_find`),
 а второй проект приписал бы к нему третий вариант той же склейки. Здесь общее: делегирование
 `tool_find()` **в процессе** — не через подпроцесс, ранжирование остаётся одним инструментом;
@@ -16,7 +16,7 @@
 человек.
 
 Почему у выдачи две половины. Общий слой ранжирует по докстрингам **функций**, а намерение
-модуля проекта живёт в докстринге **модуля** (первая строка, та же, что в `bin/cai list`).
+модуля проекта живёт в докстринге **модуля** (первая строка, та же, что в `bin/project_ai list`).
 Туда `tool_find` не заглядывает, и поиск, ограниченный одним общим слоем, теряет модуль, о
 котором человек и спрашивает. Поэтому поверх ранжированного списка ставятся свои находки,
 которых в нём нет, — см. `local()`.
@@ -31,8 +31,8 @@
 ⚠⚠ Класс написан заранее, до второго наследника: `docs/code_rules.md` §4.2 зовёт
 абстракцию на третьем повторе, а здесь это **база запланированного семейства** — у каждого
 проекта со своими инструментами будет свой поиск словами, наследующий этот класс, и это
-решение Хозяина от 2026-12-02. Первый наследник — `acme_find` из `acme-service-ai`, за ним
-остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
+решение Хозяина от 2026-12-02. Первый наследник — поисковый класс проекта автора
+(`src/project_ai_/project_ai_find.py`), за ним остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
 репозитории у базы пока лишь тестовая подделка, а живых наследников в чужих репозиториях он
 не видит. Отложить базу до приезда второго значит оставить каждый проект при его половине
 склейки.
@@ -56,8 +56,9 @@ if __package__ in (None, ''):
 # быть тем же текстом, что печатает CLI общего слоя, а не его вторым вариантом (там же и
 # правила: корень с нулём записей в заголовок не попадает). Печать же берётся публичными
 # `tool_find_text`/`tool_find_map_text` — второй реализации формата здесь нет.
-from tool_.tool_find import (TOOL_FIND_LIMIT, TOOL_FIND_WEAK, _roots, _roots_line, _run,
-                             tool_find, tool_find_map, tool_find_map_text, tool_find_text)
+from tool_.tool_find import (TOOL_FIND_ENTRY, TOOL_FIND_LIMIT, TOOL_FIND_WEAK, _roots,
+                             _roots_line, _run, tool_find, tool_find_map, tool_find_map_text,
+                             tool_find_text)
 from tool_.tool_find_affinity import tool_find_wraps
 
 # Цепочка берётся у `tool_find_steps` как есть: нарезка шагов, голосование формулировок и
@@ -87,21 +88,22 @@ TOOL_FIND_PROJECT_STRONG = 2.0
 # средним докстрингом не показывается, а связь «проект зовёт через неё» — не слово.
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
 
-# Поле имени в блоке своих находок — та же таблица, что печатает `bin/cai list`.
+# Поле имени в блоке своих находок — та же таблица, что печатает `bin/project_ai list`.
 TOOL_FIND_PROJECT_WIDTH = 20
 
 
 class ToolFindProject(ABC):
     """Поиск инструментов одного проекта: общий слой + свои корни + свои находки.
 
-    Наследник обязан назвать два метода — `roots()` и `entry()`; по желанию добавляет
-    `local()` (что проект знает такого, чего общий слой не индексирует), `docs()` и
-    `limit`. Ранжирование, заголовок, склейка, откат, карта и разбор аргументов — здесь,
+    Наследник обязан назвать один метод — `roots()`; по желанию добавляет `local()` (что
+    проект знает такого, чего общий слой не индексирует), `docs()` и `limit`. Имя входа
+    общее для всех проектов (`bin/project_ai find`), поэтому `entry()` переопределять
+    нечем. Ранжирование, заголовок, склейка, откат, карта и разбор аргументов — здесь,
     в наследнике их быть не должно.
 
     Имена методов без префикса модуля: правило §1 `code_rules.md` держит имена верхнего
-    уровня, а здесь контекст уже назван классом — `acme_find.roots()` из чужого модуля
-    читается лучше, чем `acme_find.cai_find_roots()`.
+    уровня, а здесь контекст уже назван классом — `ProjectAiFind.roots()` из чужого
+    модуля читается лучше, чем `ProjectAiFind.project_ai_find_roots()`.
 
     Быстрое подключение — `tool_find_project_main`, свой `argparse` наследнику не нужен.
 
@@ -135,9 +137,11 @@ class ToolFindProject(ABC):
         корень репозитория сюда класть не надо, с ним в опись попадут служебные ветки.
         """
 
-    @abstractmethod
     def entry(self) -> str:
-        """Как человек зовёт этот поиск — `bin/cai find`. Нужен в подсказке и в `--map`."""
+        """Как человек зовёт этот поиск: `bin/project_ai find` — имя входа общее во всех
+        проектах. Нужен в подсказке и в `--map`; переопределить стоит лишь проекту,
+        оставшемуся при старом `bin/<имя>`."""
+        return f'{TOOL_FIND_ENTRY} find'
 
     def docs(self) -> list:
         """Каталоги документации проекта сверх `roots()`; по умолчанию их нет.
@@ -319,13 +323,19 @@ class ToolFindProject(ABC):
         return words[0] if words and '/' in words[0] else ''
 
     def _log(self, query: str, hits: list[dict]) -> None:
-        """Запись поиска в журнал статистики (`tool_usage`): запрос и верхние находки-модули."""
-        from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
+        """Запись поиска в журнал статистики (`tool_usage`): запрос и верхние находки-модули.
+
+        Проект журнала — `PROJECT_AI_NAME` (его пишет диспетчер `project_tools_main`), а
+        без него — имя входа: у старого `bin/cai` подписью оставалось `cai`.
+        """
+        from tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
+                                      tool_usage_key, tool_usage_log)
         keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
         # Качество — по общему слою: у своих находок `coverage` нет; сильная своя — уже не слабо.
         best = max((hit.get('coverage', 0.0) for hit in hits if 'kind' in hit), default=0.0)
         own = any('kind' not in hit for hit in hits)
-        tool_usage_log('find', os.path.basename(self.entry().split()[0]), query=query,
+        tool_usage_log('find', os.environ.get(TOOL_USAGE_PROJECT_ENV, '')
+                       or os.path.basename(self.entry().split()[0]), query=query,
                        hits=keys, n=len(hits), best=round(best, 2),
                        weak=best < TOOL_FIND_WEAK and not own)
 
@@ -378,7 +388,8 @@ class ToolFindProject(ABC):
     def main(self, argv=None) -> None:
         """CLI: `<entry> «намерение» [--limit N] [--map] [--flat]` — слова и флаги разбирает база.
 
-        Точка входа проекта: в `bin/cai find` достаточно `tool_find_project_main(AcmeFind)`.
+        Точка входа проекта: в `bin/project_ai find` достаточно
+        `tool_find_project_main(ProjectAiFind)`.
         Без слов подсказка уходит в `stderr` кодом 2 — так поиск не притворяется удавшимся
         списком.
 
@@ -526,16 +537,16 @@ def tool_find_project_main(cls: type, argv=None) -> None:
 
     Проектный файл поиска:
 
-        class AcmeFind(ToolFindProject):
-            def roots(self): return [cai_index_root() / 'src']
-            def entry(self): return 'bin/cai find'
-            def local(self, query, limit): return cai_find_local(query, limit=limit)
+        class ProjectAiFind(ToolFindProject):
+            def roots(self): return [Path(__file__).resolve().parents[2] / 'src']
+            def local(self, query, limit): return project_find_local(query, limit=limit)
 
         if __name__ == '__main__':
-            tool_find_project_main(AcmeFind)
+            tool_find_project_main(ProjectAiFind)
 
-    Ровно то же делает `bin/cai find`, и то же удобно `python -m cai_.acme_find`: разбор
-    аргументов, выдача и код возврата — в базе, здесь только класс.
+    Ровно то же делает `bin/project_ai find`, и то же удобно
+    `python -m project_ai_.project_ai_find`: разбор аргументов, выдача и код возврата —
+    в базе, здесь только класс.
 
     Args:
         cls: наследник `ToolFindProject` — класс, не экземпляр.
@@ -600,7 +611,7 @@ def _unseen(hits: list[dict], shared: list[dict], roots) -> list[dict]:
 
 
 def _local_block(hits: list[dict], failed: Exception | None) -> str:
-    """Блок своих находок над общим списком: та же таблица, что у `bin/cai list`.
+    """Блок своих находок над общим списком: та же таблица, что у `bin/project_ai list`.
 
     Пустой список с причиной — случай отдельный: мёртвый общий слой и молчаливый местный
     индекс. Блок остаётся одной строкой причины, чтобы пустая выдача не выглядела удачным
@@ -622,7 +633,7 @@ def _local_block(hits: list[dict], failed: Exception | None) -> str:
 
 
 if __name__ == '__main__':
-    # База одна не запускается: корней и входа у неё нет, они у класса проекта.
-    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(AcmeFind)`); '
+    # База одна не запускается: корней у неё нет, они у класса проекта.
+    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(ProjectAiFind)`); '
           'поиск без проекта — `python -m tool_.tool_find`', file=sys.stderr)
     raise SystemExit(2)

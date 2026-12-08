@@ -143,7 +143,7 @@ namespace-папок, которые проекты импортируют на�
 | `x402_/x402_serve.py` | `docs/x402_serve.md` — платный 402-челлендж на FastAPI-маршрутах; ⚠ network каноническим id (eip155:84532 — testnet), price строкой |
 | `project_/project_submodule.py` | `docs/project_submodule.md` — указатель py_modules: state и bump без воровства линии |
 | `project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
-| `project_/project_tools.py` | `docs/project_tools.md` — механика точки входа `bin/<имя>` для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, шаблоны в `project_/template/` |
+| `project_/project_tools.py` | `docs/project_tools.md` — механика точки входа `bin/project_ai` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, шаблоны в `project_/template/` |
 | `comfyui_/comfyui_gen.py`, `comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
 
 Полное оглавление — `docs/readme.md`. Четыре файла оттуда к правкам здесь отношения не
@@ -195,7 +195,7 @@ namespace-папок, которые проекты импортируют на�
 ```bash
 PYTHONPATH=. python -m tool_.tool_find "что нужно сделать"   # ← первый ход: функции и темы по намерению
 PYTHONPATH=. python -m tool_.tool_find --map                 # не нашлось словами — карта namespace
-bin/<имя> find "что нужно сделать"                           # из проекта-потребителя — его точка входа: свои из src первыми, слой ниже (docs/project_tools.md)
+bin/project_ai find "что нужно сделать"                      # из проекта-потребителя — его точка входа: свои из src первыми, слой ниже (docs/project_tools.md)
 cat docs/readme.md                              # оглавление тем: строка на файл
 ls                                              # namespace-папки: актуальнее любой таблицы
 grep -rnP '^(async )?def [a-z]' --include=*.py . | grep -v '\.venv\|__pycache__'
@@ -276,7 +276,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `project_.project_run` | `-c` / `-a` / `-m` / `<файл>` / `-` (stdin) |
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
 | `project_.project_test` | `[цели pytest] [--k -k-фильтр] [--m маркер]` → код возврата сюиты |
-| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init --name <имя> [--root]` / `<модуль>` — то же, что делает `bin/<имя>` проекта; `init` разворачивает точку входа с шаблонов идемпотентно |
+| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `<модуль>` — то же, что делает `bin/project_ai` проекта; `init` разворачивает точку входа с шаблонов идемпотентно |
 | `project_.project_probe` | `-a «код» [--service uvicorn --root]` → домен окружением поднятой панели снаружи |
 | `setting_.setting_state` | `read`/`patch`/`clear <ключ> [--defaults '{}'] [--patch '{}']` → состояние JSON |
 | `mysql_.mysql_query` | `address`, `tables`, `columns <таблица>`, `sql '<запрос>' [--write] [--format table\|json\|csv] [--limit N]` |

@@ -255,7 +255,7 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
                              ensure_ascii=False) + '\n')
 
     first = subprocess.run([sys.executable, HOOK], input=json.dumps(
-        {'session_id': SESSION, 'tool_name': 'Bash', 'tool_input': {'command': 'bin/cai find "…"'}}).encode(),
+        {'session_id': SESSION, 'tool_name': 'Bash', 'tool_input': {'command': 'bin/project_ai find "…"'}}).encode(),
         capture_output=True, timeout=30, check=False, env=_hook_env(tmp_path))
     second = subprocess.run([sys.executable, HOOK], input=json.dumps(
         {'session_id': SESSION, 'tool_name': 'Bash'}).encode(), capture_output=True, timeout=30,
