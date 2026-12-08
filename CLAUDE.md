@@ -145,6 +145,7 @@ namespace-папок, которые проекты импортируют на�
 | `project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
 | `project_/project_tools.py` | `docs/project_tools.md` — механика точки входа `bin/project_ai` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, шаблоны в `project_/template/` |
 | `project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
+| `project_/project_report.py`, `project_release.py` | `docs/project_tools.md` §17–18 — отчёт о задаче (spec, проверка, md/PDF, публикация только по `--yes`) и релиз задачи по сервисам (plan/status/run, прод только по `--yes-prod`) |
 | `comfyui_/comfyui_gen.py`, `comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
 
 Полное оглавление — `docs/readme.md`. Четыре файла оттуда к правкам здесь отношения не

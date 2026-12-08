@@ -40,7 +40,7 @@ python -m project_.project_tools init [--root .]  # завести всё это
 src/
   db_/db_query.py         # разовые запросы к базе проекта
   billing_/billing_invoice.py
-  project_ai_/            # инфраструктурное имя: поиск (§6), реестры (§7), проверки и логи (§9–10)
+  project_ai_/            # инфраструктурное имя: поиск (§6), реестры (§7), проверки и логи (§9–10), отчёт и релиз (§17–18)
 ```
 
 Имя функции начинается с namespace файла, имя файла начинается с namespace папки:
@@ -104,6 +104,7 @@ python -m project_.project_tools init [--root .]
 | `src/project_ai_/__init__.py`, `project_ai_find.py` | поисковый класс проекта (§6) |
 | `src/project_ai_/project_ai_env.py`, `project_ai_services.py` | реестры сред и сервисов — примеры закомментированы, раскомментируй и подставь свои (§7) |
 | `src/project_ai_/project_ai_doctor.py`, `project_ai_logs.py` | объявления: проверки доктора и источники логов — примеры закомментированы (§9, §10) |
+| `src/project_ai_/project_ai_report.py`, `project_ai_release.py` | объявления: издатель и правила отчётов, флоу релиза — примеры закомментированы (§17, §18) |
 | `src/hello_/hello_world.py` | пример инструмента: докстринг, `_main`, вызов функции слоя |
 | `src/hello_/hello_world_test.py` | пример теста рядом с модулем |
 | `.env.example` | ключи проекта с комментариями (§7) |
@@ -157,8 +158,10 @@ class ProjectAiFind(ToolFindProject):
 в поиске: реестры, оглавления docs, особые веса — правятся там.
 
 ⚠ «Свои первыми» касается находок, а не весов общего слоя: общая основа (`project_db`,
-`project_logs`) может встать выше своего инструмента того же назначения. Если у проекта
-свой инструмент, а общий у него не заработает (другая схема ключей, свой туннель), —
+`project_logs`, `project_report`, `project_release`) может встать выше своего инструмента
+того же назначения. Если у проекта
+свой инструмент, а общий у него не заработает (другая схема ключей, свой туннель, своя
+площадка отчётов), —
 перечислите общий в `shadowed()`: `return ['project_.project_db']`, и его находки из выдачи
 уйдут. Иначе агент первым возьмёт неработающий.
 
@@ -180,10 +183,11 @@ def project_ai_resolve(name: str) -> str | None:
 подсказка; диспетчер не падает. Файл нужен, когда у проекта было имя, под которым модуль
 помнят люди и cron, — переименование не должно выглядеть поломкой.
 
-Ещё четыре фиксированных файла того же имени — реестры `project_ai_env.py` и
-`project_ai_services.py` (§7) и объявления `project_ai_doctor.py` и `project_ai_logs.py`
-(§9, §10): имена зафиксированы той же причиной, что и поисковый, — инструменты слоя
-подгружают их по пути, не угадывая проект.
+Ещё шесть фиксированных файлов того же имени — реестры `project_ai_env.py` и
+`project_ai_services.py` (§7), объявления `project_ai_doctor.py` и `project_ai_logs.py`
+(§9, §10), `project_ai_report.py` и `project_ai_release.py` (§17, §18): имена зафиксированы
+той же причиной, что и поисковый, — инструменты слоя подгружают их по пути, не угадывая
+проект.
 
 ## 7. Ключи, среды и сервисы
 
@@ -365,6 +369,51 @@ getting_started) читает те же строки журнала, что и `
 - [ ] 3. тест `src/<ns>/<ns>_<дело>_test.py` рядом;
 - [ ] 4. `pytest src` и `bin/project_ai find "<намерение>"` — увидел поиск — принял;
 - [ ] 5. коммит: инструмент, тест, (если тема новая) строка в проектный CLAUDE.md.
+
+## 17. Отчёт о задаче: spec → проверка → md/PDF → публикация
+
+```bash
+bin/project_ai project_.project_report check spec.json
+bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
+bin/project_ai project_.project_report publish spec.json --out out/ --yes
+```
+
+Форма отчёта — `spec.json`: `title`, `task` (ключ задачи — непрозрачная строка), `author`,
+`kind` и `steps`; в шаге — `title`, `text`, `shots` (кадры, пути относительно spec),
+`arrows` (рамки с подписями на кадрах) и `highlights`. `project_report_save` не затирает
+существующий spec — тот же O_EXCL, что у следов прогонов (§8). `check` перечисляет проблемы
+до первого наружного действия: пустые шаги, пропавшие файлы кадров, дважды занятое имя кадра,
+стрелки на чужие кадры и шаги, обязательные для вида отчёта. `render` кладёт `report.md` и
+`shots/` (стрелки рисуются `image_.image_arrow` на копиях — оригиналы не тронуты), PDF печатает
+общий `pdf_.pdf_report`. `publish` — только по `--yes` (наружу отчёт уходит навсегда), сперва
+обязательный `check`; куда публиковать — `ReportPublisher`, который проект объявляет сам в
+`src/project_ai_/project_ai_report.py` (`project_ai_report_publisher()`, правила видов —
+`project_ai_report_rules()`): площадка, ключи, формат комментария — проектную площадку слой
+не угадывает. В слое живёт только переносимый `ReportFolderPublisher` (копия в локальную
+папку, `--folder`) — для обкатки. Каждый `publish` оставляет след в runs (§8).
+
+## 18. Релиз задачи: лестница branch → pr → checks → merge → tag → deploy → verify
+
+```bash
+bin/project_ai project_.project_release plan SHOP-1
+bin/project_ai project_.project_release status SHOP-1 --env stage
+bin/project_ai project_.project_release run SHOP-1 --until merge --apply
+bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --apply
+```
+
+Релиз — задача по всем затронутым сервисам: затронутые — те, у кого на origin есть ветка
+с ключом задачи (`branch_fmt`), а пока веток нет — все из `ServiceRegistry` (§7). Ступени
+идут по порядку, ступенью наружу. Git/GitHub-ступени общие (ветки, PR-ы, чеки, теги —
+`commit_`/`circleci_`, завёрнутые в заменяемый `GithubOps`), а смысл `deploy` и `verify`
+знает только проект: он объявляет подкласс `ReleaseFlow` в
+`src/project_ai_/project_ai_release.py::project_ai_release_flow()` — там же база PR, имя
+ветки, правило тега (`next_tag`, по умолчанию semver + patch) и `deploy_state` для
+идемпотентности. Безопасность — суть: `run` без `--apply` — dry-run, ничего наружу;
+исполнение доходит ровно до `--until` и не дальше; deploy в боевую среду `EnvRegistry` —
+только с `--yes-prod` (флаг флоу `prod_deploy_requires_confirm` по умолчанию True), и охрана
+срабатывает до первого наружного шага, а не на середине лестницы. `status` определяет
+сделанное (ветка на origin, PR влит, чеки зелёные, merge достижим из базы, тег на голове
+базы), повтор эти ступени пропускает. Каждый исполненный шаг оставляет след в runs (§8).
 
 ## ⚠ Грабли
 
