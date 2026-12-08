@@ -172,10 +172,11 @@ def project_setup_settings_files(root='.') -> list:
         root: корень проекта.
 
     Returns:
-        list[Path]: [.claude/settings.json проекта, ~/.claude/settings.json]; файл,
+        list[Path]: [.claude/settings.local.json и .claude/settings.json проекта, ~/.claude/settings.json]; файл,
         которого нет, в списке остаётся — проверка различает «нет файла» и «пусто».
     """
-    return [Path(root) / '.claude' / 'settings.json', Path.home() / '.claude' / 'settings.json']
+    return [Path(root) / '.claude' / 'settings.local.json', Path(root) / '.claude' / 'settings.json',
+            Path.home() / '.claude' / 'settings.json']
 
 
 def project_setup_hook_state(root='.') -> dict:
@@ -193,7 +194,7 @@ def project_setup_hook_state(root='.') -> dict:
         пути хука в командах, порядок регистрации и чужие хуки на результат не влияют.
     """
     where, files = {}, {}
-    for file, label in zip(project_setup_settings_files(root), ('проектном', 'пользовательском')):
+    for file, label in zip(project_setup_settings_files(root), ('проектном локальном', 'проектном', 'пользовательском')):
         if not file.is_file():
             files[str(file)] = 'нет файла'
             continue
@@ -225,7 +226,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
 
     Args:
         root: корень проекта.
-        target: 'project' — `<root>/.claude/settings.json`, 'user' — `~/.claude/settings.json`.
+        target: 'project' — `<root>/.claude/settings.local.json` (не в git), 'user' — `~/.claude/settings.json`.
         settings_file: явный файл вместо выбора по target (для тестов).
         python: интерпретатор в командах хуков; пусто — тот, что исполняет setup.
         modules: каталог py_modules для абсолютных путей хуков.
@@ -243,7 +244,9 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     modules = Path(modules or PROJECT_SETUP_MODULES_DIR)
     python = str(python or sys.executable)
     file = Path(settings_file) if settings_file else (
-        Path(root) / '.claude' / 'settings.json' if target == 'project'
+        # проектный уровень — settings.local.json: в командах абсолютные пути этой машины,
+        # а settings.json проекта обычно коммитят, и у соседа они не совпадут
+        Path(root) / '.claude' / 'settings.local.json' if target == 'project'
         else Path.home() / '.claude' / 'settings.json')
     had = file.is_file()
     data = {}
@@ -360,7 +363,7 @@ def project_setup_main(root, argv=None) -> int:
                     'с командой починки на каждой упавшей строке.')
     ap.add_argument('--claude-hooks', nargs='?', const='project', default='',
                     choices=('project', 'user'),
-                    help='дописать хуки Claude Code: в .claude/settings.json проекта '
+                    help='дописать хуки Claude Code: в .claude/settings.local.json проекта '
                          '(по умолчанию) или в ~/.claude/settings.json')
     ap.add_argument('--force-bin', action='store_true',
                     help='пересоздать bin/project_ai из шаблона (его одного)')
@@ -558,7 +561,7 @@ def _project_setup_hook_check(spec, state) -> DoctorCheck:
     return DoctorCheck(
         name=f'хук: {spec["label"]} ({spec["event"]}{" " + spec["matcher"] if spec["matcher"] else ""})',
         group='claude code', run=run,
-        hint='допишет setup --claude-hooks (в .claude/settings.json проекта; '
+        hint='допишет setup --claude-hooks (в .claude/settings.local.json проекта; '
              '--claude-hooks=user — в ~/.claude/settings.json)')
 
 

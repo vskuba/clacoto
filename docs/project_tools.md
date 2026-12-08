@@ -41,7 +41,7 @@ py_modules/bin/project_ai_setup
 
 | Флаг | Зачем |
 |------|-------|
-| `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в проектный `settings.json`, при `=user` — в `~/.claude/settings.json`; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
+| `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в `.claude/settings.local.json` проекта (не в git: в командах абсолютные пути этой машины), при `=user` — в `~/.claude/settings.json`; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
 | `--force-bin` | перезаписать `bin/project_ai`, если он разошёлся с шаблоном слоя |
 | `--with-rerank` | поставить реранкер в выбранный интерпретатор (`requirements-rerank.txt`, только в venv) и сделать его проверку обязательной |
 | `--json` | для скриптов: `{ok, root, init, hooks, checks}` вместо текста |

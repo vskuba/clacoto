@@ -169,7 +169,7 @@ def test_json_shape(tmp_path):
 
 def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     root = _project(tmp_path)
-    settings = root / '.claude' / 'settings.json'
+    settings = root / '.claude' / 'settings.local.json'
     _write(settings, '''
         {"env": {"MINE": "1"},
          "hooks": {"PreToolUse": [{"matcher": "Bash",
@@ -196,7 +196,7 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
 def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root, ['--claude-hooks'])
-    assert (root / '.claude' / 'settings.json').is_file()
+    assert (root / '.claude' / 'settings.local.json').is_file()
     assert '✅ хук' in text
     # обязательное закрыто, опциональное осталось ➖ — но и факультативные дописаны тоже
     code, text = _capture(root)
@@ -205,17 +205,17 @@ def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):
 
 def test_broken_settings_json_is_not_touched(tmp_path):
     root = _project(tmp_path)
-    _write(root / '.claude' / 'settings.json', '{oops')
+    _write(root / '.claude' / 'settings.local.json', '{oops')
     with pytest.raises(ValueError):
         project_setup_claude_hooks(root, 'project')
-    assert (root / '.claude' / 'settings.json').read_text() == '{oops'
+    assert (root / '.claude' / 'settings.local.json').read_text() == '{oops'
     from contextlib import redirect_stderr
     import io
     err = io.StringIO()
     with redirect_stderr(err):
         _capture(root, ['--claude-hooks'])
     assert 'не записаны' in err.getvalue()   # предупреждение в stderr, чеклист живой
-    assert (root / '.claude' / 'settings.json').read_text() == '{oops'
+    assert (root / '.claude' / 'settings.local.json').read_text() == '{oops'
 
 
 def test_hooks_user_target_registers_home_file(tmp_path, monkeypatch):
