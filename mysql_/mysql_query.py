@@ -98,12 +98,28 @@ def mysql_query_run(sql: str, params: tuple = (), limit: int = 0, root: str = ''
         RuntimeError: база недоступна или отвергла запрос.
     """
     target = mysql_query_target(root, profile)
+    if database:
+        target['database'] = database
+    return mysql_query_exec(sql, target, params, limit)
+
+
+def mysql_query_exec(sql: str, target: dict, params: tuple = (), limit: int = 0) -> dict:
+    """
+    Выполнить запрос по явному адресу: хост, база и учётка приходят готовым словарём.
+
+    Нужен инструментам, у которых адрес не в профиле, а в реестре проекта: они собрали
+    `target` (`host`, `port`, `user`, `password`, `database`, `ssl`, `wireguard`) —
+    дальше туннель, подключение и срез по `limit` те же, что у `mysql_query_run`.
+
+    Raises:
+        RuntimeError: база не пускает или отвергла запрос.
+    """
     with mysql_query_route(target) as (host, port):
         try:
             connection = pymysql.connect(
                 host=host, port=port, user=target['user'], password=target['password'],
-                database=database or target['database'] or None,
-                ssl={'check_hostname': False} if target['ssl'] else None,
+                database=target.get('database') or None,
+                ssl={'check_hostname': False} if target.get('ssl') else None,
                 cursorclass=pymysql.cursors.DictCursor,
                 autocommit=True, connect_timeout=10, read_timeout=120,
             )
