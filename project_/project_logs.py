@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -122,7 +123,11 @@ def project_logs_sources(root: str = '.') -> list[LogSource]:
                                 f'{PROJECT_TOOLS_NS}project_ai_logs')
     if module is None:
         return []
-    return [value for value in vars(module).values() if isinstance(value, LogSource)]
+    # isinstance не годится: под диспетчером модуль живёт в двух копиях (`__main__` и
+    # импорт), и объявленный экземпляр построен копией импорта — сверяем по полям.
+    return [value for value in vars(module).values()
+            if type(value).__name__ == 'LogSource'
+            and {f.name for f in dataclasses.fields(value)} >= {'kind', 'env', 'path'}]
 
 
 def project_logs_curl_cookie(curl_text: str) -> dict:
