@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pdf_.pdf_report import pdf_report_build
+from pdf_.pdf_report import pdf_report_build, pdf_report_summary
 
 REPORT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,13 +31,13 @@ def report_pdf_render(src: str, out: str = '') -> dict:
 
 
 def main(argv=None) -> int:
-    """CLI: markdown → PDF; наружу путь и число страниц."""
+    """CLI: markdown → PDF; наружу путь, проблемы проверки по одной и вердикт."""
     ap = argparse.ArgumentParser(description='Отчёт markdown → PDF')
     ap.add_argument('src')
     ap.add_argument('--out', default='')
     ns = ap.parse_args(argv if argv is not None else sys.argv[1:])
     done = report_pdf_render(ns.src, out=ns.out)
-    print(done['pdf'], done['pages'], 'ok' if done['ok'] else 'проблемы')
+    print(pdf_report_summary(done))
     return 0 if done['ok'] else 1
 
 

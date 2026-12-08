@@ -40,6 +40,7 @@ import argparse
 import html as _html_mod
 import json
 import os
+from urllib.parse import unquote
 import re
 import tempfile
 
@@ -95,7 +96,8 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
     from pdf_.pdf_sheet import pdf_contact_sheet
     pages = pdf_render(out_pdf, work, dpi=PDF_REPORT_PREVIEW_DPI)
     sheet = pdf_contact_sheet(out_pdf, os.path.join(work, 'contact-sheet.png'))['out']
-    issues = pdf_report_check(out_pdf, figure_mm=cap, min_ink=min_ink, skip_pages=skip_pages)
+    issues = _missing_images(html_path) + pdf_report_check(out_pdf, figure_mm=cap, min_ink=min_ink,
+                                                           skip_pages=skip_pages)
     swept = None
     if forbid:
         values, err = data_mask_values(forbid) if isinstance(forbid, str) else (list(forbid), None)
@@ -188,6 +190,55 @@ def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
                                    'height_mm': round(height_mm, 1),
                                    'detail': f'фигура {height_mm:.0f} mm выше тела {cap} mm'})
     return issues
+
+
+def pdf_report_summary(got: dict) -> str:
+    """Что сказать человеку после сборки PDF: где файл, какие проблемы, что делать.
+
+    Ищут словами: итог сборки pdf; почему pdf с ошибкой; список проблем отчёта.
+
+    PDF собирается и при найденных проблемах — файл на месте, а проверка вёрстки
+    говорит, что в нём не так. Без этой сводки обёртки печатали «проблемы» одним
+    словом, и агент минутами искал, собрался ли PDF вообще (замер 2026-12-08).
+
+    Args:
+        got: ответ `pdf_report_build` (или `{'issues', 'sweep', 'ok'}` от проверки).
+
+    Returns:
+        str: многострочный текст — строка про файл, по строке на проблему, вердикт.
+    """
+    lines = []
+    if got.get('pdf'):
+        pages = got.get('pages') or []
+        lines.append(f"PDF собран: {got['pdf']}" + (f' ({len(pages)} стр.)' if pages else ''))
+    for issue in got.get('issues') or []:
+        where = f"страница {issue['page']}" if issue['page'] else 'источник'
+        lines.append(f"⚠ {where}: {issue['kind']} — {issue['detail']}")
+    for hit in (got.get('sweep') or {}).get('hits', []):
+        lines.append(f"⚠ {hit['file']}: запрещённое значение {hit['value']}… x{hit['count']}")
+    problems = len(got.get('issues') or []) + len((got.get('sweep') or {}).get('hits', []))
+    if got.get('ok'):
+        lines.append('PASS: проверка вёрстки чистая')
+    else:
+        lines.append(f'FAIL: проверка нашла проблем: {problems} — PDF лежит, но в отчёт в таком виде '
+                     'не годится: поправь источник и собери заново')
+    return '\n'.join(lines)
+
+
+def _missing_images(html_path: str) -> list[dict]:
+    """Картинки вёрстки, чьих файлов нет: в PDF они пропадут молча, видна лишь пустая страница."""
+    base = os.path.dirname(html_path)
+    with open(html_path, encoding='utf-8') as handle:
+        html_text = handle.read()
+    missing = []
+    for ref in re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', html_text):
+        if re.match(r'^(https?:|data:|file:)', ref):
+            continue
+        path = ref if os.path.isabs(ref) else os.path.join(base, unquote(ref))
+        if not os.path.exists(path):
+            missing.append({'page': 0, 'kind': 'missing-image',
+                            'detail': f'нет файла {ref} — картинка в PDF не попала'})
+    return missing
 
 
 def _next_figure(xos: list, number: int):
@@ -430,7 +481,7 @@ def _cli(argv=None):
     if ns.cmd == 'build':
         got = pdf_report_build(ns.src, ns.out, landscape=ns.landscape, figure_mm=ns.figure_mm,
                                min_ink=ns.min_ink, skip_pages=skip_pages, forbid=forbid)
-        print(f"PDF: {got['pdf']}\nпревью: {os.path.dirname(got['pages'][0]) if got['pages'] else '?'}"
+        print(f"превью: {os.path.dirname(got['pages'][0]) if got['pages'] else '?'}"
               f"\nлист: {got['sheet']}")
     else:
         issues = pdf_report_check(ns.src, figure_mm=ns.figure_mm, min_ink=ns.min_ink,
@@ -446,11 +497,7 @@ def _cli(argv=None):
             hits = swept['hits']
         got = {'issues': issues, 'sweep': {'hits': hits},
                'ok': not issues and not hits}
-    for issue in got['issues']:
-        print(f"FAIL страница {issue['page']}: {issue['kind']} — {issue['detail']}")
-    for hit in (got.get('sweep') or {}).get('hits', []):
-        print(f"FAIL {hit['file']}: значение {hit['value']}… x{hit['count']}")
-    print('PASS' if got['ok'] else 'FAIL: правь вёрстку — см. проблемы выше')
+    print(pdf_report_summary(got))
     raise SystemExit(0 if got['ok'] else 1)
 
 

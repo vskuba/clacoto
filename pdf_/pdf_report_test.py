@@ -225,3 +225,33 @@ def test_empty_page_reason_points_to_the_figure(tmp_path):
     bad = [i for i in got['issues'] if i['kind'] == 'empty-page' and i['page'] == 2][0]
     assert 'следующая фигура' in bad['detail'] and 'не влезла' in bad['detail']
     assert bad['figure_mm'] > 130
+
+
+def test_summary_names_the_file_every_problem_and_the_verdict():
+    """Сводка говорит, что PDF собран, перечисляет проблемы по одной и даёт вердикт."""
+    from pdf_.pdf_report import pdf_report_summary
+
+    bad = {'pdf': 'out/r.pdf', 'pages': ['p1.png', 'p2.png'], 'ok': False,
+           'issues': [{'page': 2, 'kind': 'empty', 'detail': 'картинка не загрузилась'}],
+           'sweep': {'hits': [{'file': 'r.html', 'value': '4111', 'count': 2}]}}
+    text = pdf_report_summary(bad)
+    assert 'PDF собран: out/r.pdf (2 стр.)' in text
+    assert 'страница 2: empty — картинка не загрузилась' in text
+    assert 'r.html' in text and 'проблем: 2' in text and text.splitlines()[-1].startswith('FAIL')
+
+    good = {'pdf': 'out/r.pdf', 'pages': ['p1.png'], 'ok': True, 'issues': [], 'sweep': None}
+    assert pdf_report_summary(good).splitlines() == ['PDF собран: out/r.pdf (1 стр.)',
+                                                     'PASS: проверка вёрстки чистая']
+
+
+def test_missing_image_is_named_by_file(tmp_path):
+    """Картинка вёрстки без файла — проблема с именем файла; есть файл или внешняя ссылка — тихо."""
+    from pdf_.pdf_report import _missing_images
+
+    (tmp_path / 'ok.png').write_bytes(b'png')
+    html = tmp_path / 'report.html'
+    html.write_text('<img src="ok.png"><img src="gone.png"><img src="https://x.example/a.png">',
+                    encoding='utf-8')
+    found = _missing_images(str(html))
+    assert [issue['kind'] for issue in found] == ['missing-image']
+    assert 'gone.png' in found[0]['detail'] and found[0]['page'] == 0

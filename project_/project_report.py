@@ -260,8 +260,10 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
             print('⚠ chrome для печати не найден — pdf не собран, markdown готов',
                   file=sys.stderr)
         else:
-            from pdf_.pdf_report import pdf_report_build
-            got['pdf'] = pdf_report_build(str(out), str(out / 'report.pdf'))['pdf']
+            from pdf_.pdf_report import pdf_report_build, pdf_report_summary
+            built = pdf_report_build(str(out), str(out / 'report.pdf'))
+            got['pdf'], got['pdf_ok'] = built['pdf'], built['ok']
+            got['pdf_summary'] = pdf_report_summary(built)
     return got
 
 
@@ -408,10 +410,14 @@ def _main(argv=None) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
-    print(f'отчёт собран: {rendered["dir"]}'
-          + (f'\npdf: {rendered["pdf"]}' if rendered['pdf'] else ''))
+    print(f'отчёт собран: {rendered["dir"]}')
+    if rendered['pdf']:
+        print(rendered['pdf_summary'])
     if ns.cmd == 'render':
-        return 0
+        return 0 if rendered.get('pdf_ok', True) else 1
+    if not rendered.get('pdf_ok', True):
+        print('не публикую: проверка PDF нашла проблемы — поправь и собери заново', file=sys.stderr)
+        return 1
     if not ns.yes:
         print('не публикую: наружу отчёт уходит только по --yes', file=sys.stderr)
         return 2
