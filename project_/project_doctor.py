@@ -47,7 +47,8 @@ class DoctorCheck:
         name: имя в таблице; подстрока `--only` сравнивается с ним и с `group`.
         run: вызывается без аргументов и возвращает `(ok, detail)`; бросить исключение
             можно — доктор засчитает ❌ с причиной; значений секретов в `detail` быть не
-            должно (фабрики ниже этому учат).
+            должно (фабрики ниже этому учат). `ok=None` — третье состояние: не поломка,
+            а необязательное, ещё не сделанное (➖); на код возврата оно не влияет.
         hint: что делать при ❌; печатается только на упавшей проверке.
         group: секция отчёта — обычно среда (`stage`) или тема (`secrets`).
     """
@@ -85,10 +86,10 @@ def project_doctor_run(checks: list, only: str = '') -> list[dict]:
 
 def project_doctor_text(results: list[dict]) -> str:
     """
-    Отчёт доктора текстом: ✅/❌ по строке на проверку, hint — только под ❌.
+    Отчёт доктора текстом: ✅/❌/➖ по строке на проверку, hint — под всем, что не ✅.
 
     Args:
-        results: отчёт `project_doctor_run`.
+        results: отчёт `project_doctor_run`; `ok is None` — третья строка, ➖.
 
     Returns:
         str: готовые к печати строки с итогом «N ok, M fail» последней.
@@ -98,18 +99,24 @@ def project_doctor_text(results: list[dict]) -> str:
         if row['group'] and row['group'] != last_group:
             lines.append(f'— {row["group"]}')
             last_group = row['group']
-        mark = '✅' if row['ok'] else '❌'
+        mark = '✅' if row['ok'] else '➖' if row['ok'] is None else '❌'
         lines.append(f'{mark} {row["name"]}' + (f' — {row["detail"]}' if row['detail'] else ''))
-        if not row['ok'] and row['hint']:
+        if row['ok'] is not True and row['hint']:
             lines.append(f'   ↳ {row["hint"]}')
     ok = sum(1 for row in results if row['ok'])
-    lines.append(f'итог: {ok} ok, {len(results) - ok} fail')
+    skip = sum(1 for row in results if row['ok'] is None)
+    lines.append(f'итог: {ok} ok, {len(results) - ok - skip} fail'
+                 + (f', {skip} опц.' if skip else ''))
     return '\n'.join(lines)
 
 
 def project_doctor_rc(results: list[dict]) -> int:
-    """Код возврата: 1 — хоть одна проверка упала, иначе 0 (пустой список — 0)."""
-    return 1 if any(not row['ok'] for row in results) else 0
+    """Код возврата: 1 — хоть одна проверка упала, иначе 0 (пустой список — 0).
+
+    Третье состояние (`ok is None`, ➖ — необязательное не сделано) в код не входит:
+    его не за что чинить, иначе каждый optional-блок становился бы падением.
+    """
+    return 1 if any(row['ok'] is False for row in results) else 0
 
 
 # ------------------------------------------------- готовые проверки-фабрики
@@ -298,7 +305,8 @@ def _project_doctor_call(check: DoctorCheck):
     """Один вызов `run` с превращением исключения в пару (False, причина)."""
     try:
         ok, detail = check.run()
-        return bool(ok), str(detail)
+        # `None` — третье состояние: не падение, а «необязательное ещё не сделано» (➖).
+        return (None if ok is None else bool(ok)), str(detail)
     except Exception as exc:  # noqa: BLE001 — битый ключ не должен гасить остальные
         return False, f'{type(exc).__name__}: {exc}'
 
