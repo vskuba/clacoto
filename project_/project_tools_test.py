@@ -104,6 +104,31 @@ def test_resolve_unknown_suggests(tmp_path):
     assert any(s.endswith('text_cyrillic') for s in project_tools_resolve('text.text_cyrilic', root)['suggest'])
 
 
+def test_index_accepts_src_dir_itself(tmp_path):
+    """Опись строится и по корню, и по самому `src` — проекту нечем перекрывать обход."""
+    root = _project(tmp_path)
+    from_root = {r['module'] for r in project_tools_index(root)}
+    from_src = {r['module'] for r in project_tools_index(root / 'src')}
+    assert from_root == from_src == {'hello_.hello_world'}
+
+
+def test_resolve_from_records_touches_no_files(tmp_path):
+    """С описью резолвер живёт по записям: короткое, дефис, суффикс `_`, подсказки — всё без диска."""
+    records = project_tools_index(_project(tmp_path) / 'src')
+    assert project_tools_resolve('hello_world', records=records)['module'] == 'hello_.hello_world'
+    assert project_tools_resolve('hello-world', records=records)['module'] == 'hello_.hello_world'
+    assert 'hello_world' in project_tools_resolve('hello_worldz', records=records)['suggest']
+    assert not project_tools_resolve('shop_.nothing', records=records)['known']
+
+
+def test_resolve_records_short_name_with_trailing_underscore():
+    """Короткое имя ловит и `flat_.py` — тот же трюк, что при файловом поиске."""
+    records = [{'package': 'shop_', 'name': 'money_', 'module': 'shop_.money_',
+                'path': '', 'summary': 'Обменять валюту курса на курс.', 'runnable': True,
+                'broken': False}]
+    assert project_tools_resolve('money', records=records)['module'] == 'shop_.money_'
+
+
 def test_main_unknown_module_is_two(tmp_path, capsys):
     root = _project(tmp_path)
     assert _run_root(root, ['нет-такого']) == 2

@@ -76,7 +76,7 @@ PROJECT_TOOLS_SUGGEST = 6        # потолок подсказок «did you m
 
 
 def project_tools_index(root) -> list[dict]:
-    """Записи про каждый `.py` в `<root>/src/*/` — без импортов, одним `ast`.
+    """Записи про каждый `.py` в `src/*/` — без импортов, одним `ast`; корень или сам `src`.
 
     Опись строится на лету, поэтому не устаревает: добавленный модуль появляется в `list`
     и в поиске в тот же день. Ни отсутствие ключа, ни несовместимая зависимость, ни
@@ -84,7 +84,8 @@ def project_tools_index(root) -> list[dict]:
     файл. Кэшируется по корню на процесс: поиск дёргает индекс на каждый шаг цепочки.
 
     Args:
-        root: корень проекта; обходятся `<root>/src/*/`.
+        root: корень проекта (обходятся `<root>/src/*/`) или сам каталог `src` — опись
+            строится об один и тот же обход, проекту нечем перекрывать себе обход.
 
     Returns:
         list[dict]: `package`, `name`, `module` (`db_.db_query`), `path`, `summary`
@@ -95,7 +96,9 @@ def project_tools_index(root) -> list[dict]:
     ⚠ `broken` — не «модуль плохой», а «файл не разобран»: синтаксис или кодировка.
     Такой модуль помечается прямо в `list`, чтобы молча не исчезнуть из ответа.
     """
-    return list(_project_tools_scan(str((Path(root) / 'src').resolve())))
+    src = Path(root)
+    src = (src / 'src') if (src / 'src').is_dir() else src
+    return list(_project_tools_scan(str(src.resolve())))
 
 
 @lru_cache(maxsize=None)
@@ -224,7 +227,7 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
     return out[:(limit or TOOL_FIND_LIMIT)]
 
 
-def project_tools_resolve(name: str, root) -> dict:
+def project_tools_resolve(name: str, root='.', records=None) -> dict:
     """Что делает точка входа с именем запуска: короткое → `pkg.mod`, неизвестное → подсказки.
 
     Args:
@@ -232,6 +235,9 @@ def project_tools_resolve(name: str, root) -> dict:
             через дефис (`db-query` — то же, что подчёркивание).
         root: корень проекта; короткое ищется файлом в `<root>/src/*/`, полное — файлом
             в `src/` или `py_modules/` проекта, а не найдясь файлом — импортируемостью.
+        records: готовая опись (`project_tools_index` любого корня); с ней файлов не
+            трогается вовсе — короткое ищется по записям, полное дополняется проверкой
+            импортируемости (слоевые модули в проектную опись не входят).
 
     Returns:
         dict: `module` — дот-имя (пусто, если такого нет), `known` — заведомо ли оно,
@@ -242,6 +248,15 @@ def project_tools_resolve(name: str, root) -> dict:
     перед подсказкой, а не всяким, кто зовёт резолвер.
     """
     flat = name.replace('-', '_')
+
+    if records is not None:
+        if '.' in name:
+            known = name in {r['module'] for r in records} or _project_tools_spec(name) is not None
+            return {'module': name if known else '', 'known': known,
+                    'suggest': [] if known else project_tools_suggest(name, records=records)}
+        module = _project_tools_short_records(flat, records)
+        return {'module': module, 'known': bool(module), 'suggest':
+                [] if module else project_tools_suggest(name, records=records)}
 
     if '.' in name:
         known = bool(_project_tools_file(flat, root)) or _project_tools_spec(name) is not None
@@ -254,15 +269,22 @@ def project_tools_resolve(name: str, root) -> dict:
     return {'module': '', 'known': False, 'suggest': project_tools_suggest(name, root)}
 
 
-def project_tools_suggest(name: str, root, n: int = PROJECT_TOOLS_SUGGEST) -> list[str]:
-    """Близкие имена: на что похожа опечатка в запуске (`difflib` по живой описи)."""
+def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
+                          records=None) -> list[str]:
+    """Близкие имена: на что похожа опечатка в запуске (`difflib` по живой описи).
+
+    Без `records` корпус — опись `<root>/src` плюс полные имена py_modules (опечатка в
+    слоевом имени тоже подсказывается); с `records` — только переданная опись, файлов не
+    касается никто.
+    """
     pool = set()
-    for record in project_tools_index(root):
+    for record in project_tools_index(root) if records is None else records:
         pool.add(record['name'])
         pool.add(record['module'])
-    for file in sorted((Path(root) / 'py_modules').glob('*/*.py')):
-        if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
-            pool.add(f'{file.parent.name}.{file.stem}')
+    if records is None:
+        for file in sorted((Path(root) / 'py_modules').glob('*/*.py')):
+            if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
+                pool.add(f'{file.parent.name}.{file.stem}')
     return difflib.get_close_matches(name.replace('-', '_'), sorted(pool), n=n, cutoff=0.6)
 
 
@@ -319,6 +341,34 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory))
 
 
+def project_tools_load(file, name: str):
+    """Модуль проекта по пути: фиксированное имя не должно осесть в `sys.modules` из чужого корня.
+
+    Файла нет — None без шума (файл опционален). Ошибка при исполнении — тоже None, но
+    на stderr: сломанный хук, поисковый файл или реестр не должны выглядеть как «проект
+    их не завёл».
+
+    Args:
+        file: путь к файлу (`src/project_ai_/project_ai_find.py` — путь от корня проекта).
+        name: дот-имя для spec (`project_ai_...`); под ним модуль осядет в системном
+            кэше — поэтому грузящий обязан давать уникальное имя, а не полагаться на путь.
+    """
+    file = Path(file)
+    if not file.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(name, file)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 — чужой код: ронять диспетчер нельзя
+        print(f'⚠ {file.relative_to(file.parents[2]) if len(file.parents) > 2 else file}: {exc}',
+              file=sys.stderr)
+        return None
+    return module
+
+
 def project_tools_find_class(root='.'):
     """Класс поиска проекта: наследник `ToolFindProject` из `src/project_ai_/project_ai_find.py` или дефолтный.
 
@@ -331,8 +381,8 @@ def project_tools_find_class(root='.'):
     """
     from tool_.tool_find_project import ToolFindProject
 
-    module = _project_tools_load(Path(root) / PROJECT_TOOLS_FIND_FILE,
-                                 f'{PROJECT_TOOLS_NS}project_ai_find')
+    module = project_tools_load(Path(root) / PROJECT_TOOLS_FIND_FILE,
+                                f'{PROJECT_TOOLS_NS}project_ai_find')
     if module:
         for value in vars(module).values():
             if (isinstance(value, type) and issubclass(value, ToolFindProject)
@@ -465,28 +515,6 @@ def _project_tools_split(argv: list) -> tuple:
     return root, command, argv[i + 1:]
 
 
-def _project_tools_load(file: Path, name: str):
-    """Модуль проекта по пути: фиксированное имя не должно осесть в `sys.modules` из чужого корня.
-
-    Файла нет — None без шума (файл опционален). Ошибка при исполнении — тоже None, но
-    на stderr: сломанный хук или поисковый файл не должны выглядеть как «проект их не
-    завёл».
-    """
-    if not file.is_file():
-        return None
-    spec = importlib.util.spec_from_file_location(name, file)
-    if spec is None or spec.loader is None:
-        return None
-    module = importlib.util.module_from_spec(spec)
-    try:
-        spec.loader.exec_module(module)
-    except Exception as exc:  # noqa: BLE001 — чужой код: ронять диспетчер нельзя
-        print(f'⚠ {file.relative_to(file.parents[2]) if len(file.parents) > 2 else file}: {exc}',
-              file=sys.stderr)
-        return None
-    return module
-
-
 def _project_tools_renamed(name: str, root) -> str:
     """Куда переехал инструмент по хуку `project_ai_resolve(name)` проекта; '' — хук молчит.
 
@@ -495,8 +523,8 @@ def _project_tools_renamed(name: str, root) -> str:
     «did you mean». Заметку о переименовании печатает сам хук: диспетчер не знает, что
     именно проект хочет сказать человеку.
     """
-    module = _project_tools_load(Path(root) / PROJECT_TOOLS_RESOLVE_FILE,
-                                 f'{PROJECT_TOOLS_NS}project_ai_resolve')
+    module = project_tools_load(Path(root) / PROJECT_TOOLS_RESOLVE_FILE,
+                                f'{PROJECT_TOOLS_NS}project_ai_resolve')
     hook = getattr(module, 'project_ai_resolve', None) if module else None
     if not callable(hook):
         return ''
@@ -595,6 +623,15 @@ def _project_tools_short(flat: str, root) -> str:
         for file in sorted((Path(root) / 'src').glob(f'*/{flat}{suffix}')):
             if file.stem not in PROJECT_TOOLS_SKIP:
                 return f'{file.parent.name}.{file.stem}'
+    return ''
+
+
+def _project_tools_short_records(flat: str, records) -> str:
+    """То же по описи, что `_project_tools_short` по файлам: `flat`, затем `flat_`."""
+    for wanted in (flat, f'{flat}_'):
+        for record in records:
+            if record['name'] == wanted and record['package'] not in PROJECT_TOOLS_SKIP:
+                return record['module']
     return ''
 
 
