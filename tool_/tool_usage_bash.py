@@ -1,8 +1,8 @@
 """
 Запуски инструментов, увиденные в команде Bash агента, — в журнал статистики (`tool_usage`).
 
-Сами пишут в журнал только две точки: `bin/cai` (запуск инструмента проекта с кодом
-возврата) и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
+Сами пишут в журнал только две точки: bin-скрипт проекта, запускающий инструменты с кодом
+возврата (диспетчер вида `bin/<имя>`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
 через `python -m`, импорт в скрипте (`python - <<EOF … from web_.web_shot import …`),
 консольный скрипт (`dsh-board`). 02.12 так из статистики выпали `web_shot`, `code_import`,
 `dsh-board` и `mysql_query` за целую задачу — а статистика нужна по **всем** инструментам.
@@ -14,8 +14,8 @@
 библиотека и сторонние пакеты (`json`, `pytest`, `PIL`) отсеиваются сами, без списков.
 
 ⚠ Код возврата хуку не виден (мост не отдаёт `PostToolUseFailure`), поэтому `rc` у таких
-событий нет — для статистики это «запускали», а не «прошёл». Точный `rc` пишет `bin/cai`;
-его команды и поиск хук пропускает, чтобы не считать дважды.
+событий нет — для статистики это «запускали», а не «прошёл». Точный `rc` пишет bin-скрипт
+проекта; его команды и поиск хук пропускает, чтобы не считать дважды.
 ⚠ Аргументы команды в журнал не попадают — только имя модуля, функции и проект.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python -m code_.code_import a.py"}}' \\
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
-# Пишут журнал сами (`bin/cai` — запуск с rc, поиск — `find`), повторно не считаем. Служебные
+# Пишут журнал сами (bin-скрипт — запуск с rc, поиск — `find`), повторно не считаем. Служебные
 # модули поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) не считаются запусками и здесь.
 TOOL_USAGE_BASH_SELF = ('tool_.tool_find', 'tool_.tool_usage', 'tool_.tool_usage_bash')
 # Корень общего слоя — проект `py_modules` в журнале.
@@ -39,6 +39,7 @@ _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
 _FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)', re.M)
 _IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
 _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
+_BIN_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))bin/([\w.+-]+)')
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -57,8 +58,10 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
         [{'name': 'web_.web_shot', 'project': 'py_modules', 'via': 'cli'|'import'|'script',
           'func': 'web_shot_capture'?}]
     """
-    text = '\n'.join(line for line in _tool_usage_bash_code(str(command)) if 'bin/cai' not in line)
+    text = str(command)
     bases = _tool_usage_bash_bases(roots, _CD.findall(text))
+    text = '\n'.join(line for line in _tool_usage_bash_code(text)
+                     if not _tool_usage_bash_self_bin(line, bases))
     runs, seen = [], set()
 
     def add(name, project, via, func=''):
@@ -137,6 +140,24 @@ def _tool_usage_bash_code(command: str) -> list:
         if marker:
             until, keep = marker.group(1), 'python' in line
     return out
+
+
+def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
+    """Строка зовёт bin-скрипт, который пишет журнал сам: диспетчер namespace-ов проекта."""
+    for name in _BIN_CALL.findall(line):
+        if any(_tool_usage_bash_dispatches(where / 'bin' / name)
+               for root, _ in bases for where in (root, root.parent)):
+            return True
+    return False
+
+
+def _tool_usage_bash_dispatches(path: Path) -> bool:
+    """Файл зовёт инструменты общего слоя или пишет журнал — значит, сам и считает."""
+    try:
+        head = path.read_bytes()[:TOOL_USAGE_BASH_SCRIPT_HEAD]
+    except OSError:
+        return False
+    return b'tool_usage' in head or b'tool_.' in head or b'-m ' in head
 
 
 def _tool_usage_bash_bases(roots: list, cds: list) -> list:

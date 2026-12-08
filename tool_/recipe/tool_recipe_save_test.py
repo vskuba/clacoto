@@ -57,6 +57,10 @@ def test_save_cli_writes_area_file(tree, capsys):
 
 def test_save_cli_phrases_and_area_file(tree):
     """`--phrase` собирается списком; файл области — namespace первого шага."""
+    _write(tree / 'telegram_/telegram_ask.py', '''
+        def telegram_ask_send(text, chat):
+            """Отправить сообщение в телеграм."""
+        ''')
     code = tool_recipe_save_main([
         '--task', 'скинуть скрин страницы боту', '--phrase', 'скриншот в телеграм',
         '--step', 'снять=web_/web_shot.py:web_shot_capture',
@@ -81,8 +85,8 @@ def test_save_cli_explicit_id_creates_area(tree):
     assert len(recipe['added']) == 10 and recipe['added'][4] == '-'  # YYYY-MM-DD
 
 
-def test_save_cli_saves_recipe_of_any_functions(tree, monkeypatch):
-    """Правила размещения нет: шаг без файла в корнях — рецепт всё равно сохраняется."""
+def test_save_cli_refuses_step_missing_everywhere(tree, monkeypatch, capsys):
+    """Шага нет ни в одном корне — отказ кодом 2 и внятная строка; файл не пишется."""
     _patch_probe(monkeypatch, [
         {'text': 'шаг', 'variants': ['шаг'],
          'found': [{'where': 'other_/other.py', 'name': 'other_fn'}]},
@@ -90,8 +94,25 @@ def test_save_cli_saves_recipe_of_any_functions(tree, monkeypatch):
     code = tool_recipe_save_main([
         '--task', 'задача', '--step', 'шаг=b_/b.py:gone_fn',
         '--why', 'split', '--why-text', 'текст', '--root', str(tree)])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert 'Шаг не найден' in err and 'b_/b.py' in err
+    assert not (tree / '.recipe' / 'b_.jsonl').exists()
+
+
+def test_save_cli_normalizes_src_prefixed_step(tree, capsys):
+    """Путь шага с лишним `src/` правится при сохранении — рецепт ложится живым."""
+    src = tree / 'src'
+    _write(src / 'web_/web_shot.py', '''
+        def web_shot_capture(src, out):
+            """Снять скриншот страницы."""
+        ''')
+    code = tool_recipe_save_main(RECIPE_ARGS + ['--step',
+        'снять скриншот=src/web_/web_shot.py:web_shot_capture', '--root', str(src)])
     assert code == 0
-    assert (tree / '.recipe' / 'b_.jsonl').exists()  # живость шага — дело блока, не записи
+    assert 'путь шага поправлен' in capsys.readouterr().err
+    recipe = json.loads((tree / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8'))
+    assert all(s['fn'].startswith('web_/') for s in recipe['steps'])
 
 
 def test_save_cli_duplicate_id_is_error(tree, capsys):

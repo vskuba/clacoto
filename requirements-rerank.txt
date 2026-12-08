@@ -1,0 +1,15 @@
+# Доводка поиска: реранкер `ai/ai_llm_rerank` и смысловой добор `tool_/tool_find_semantic`.
+# Оба необязательные: без них поиск остаётся лексическим и молчит — отсутствие не ломает ничего.
+# В проектном venv обычно не нужна: httpx и python-dotenv уже в requirements-tools.txt.
+# Строка — для голого venv, в котором поднимают только поиск, или отдельной машины с реранкером.
+
+# Реранкер — HTTP-клиент к запущенному llama.cpp (--reranking); адрес в .env проекта:
+#   LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
+httpx>=0.28
+python-dotenv>=1.0            # чтобы LLM_RERANK_API_URL читался из .env проекта
+
+# Смысловой добор (bge-m3 int8 ONNX, CPU, 1024 измерения). Модель в список не входит:
+# её скачивают один раз и добор берёт из кэша huggingface (~/.cache/huggingface/hub),
+# ~560 МБ. numpy есть в ядре (requirements.txt); без него добор тоже пропускается.
+# onnxruntime>=1.20
+# tokenizers>=0.20

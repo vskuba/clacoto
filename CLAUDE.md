@@ -235,7 +235,7 @@ pip install -r requirements-doc.txt      # + документы: pdf_ (pypdf, py
 pip install -r requirements-tools.txt    # всё для инструментов агента (http, mysql, dotenv, pytest…) без torch
 ```
 
-venv самого слоя (`.venv`, его зовут `bin/cai` проектов и хуки) пересоздаётся одной командой:
+venv самого слоя (`.venv`, его зовут bin-точки входа проектов и хуки) пересоздаётся одной командой:
 `python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt`.
 
 Вся сюита слоя — параллельно, 8 процессов (`pytest-xdist`): ~22 с вместо ~70 с на 6200 тестах

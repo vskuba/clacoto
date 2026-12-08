@@ -94,6 +94,7 @@ class TestItHoldsUntilSearched:
 
     @pytest.mark.parametrize('search', [
         ('Bash', {'command': 'cd /var/www/app && bin/cai find "войти на прод"'}, 60),
+        ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),
     ])
     def test_project_search_and_skill_count(self, tmp_path, search):

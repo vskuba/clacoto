@@ -1,0 +1,401 @@
+# С чего начать — py_modules в своём проекте
+
+> Общий слой подключается за минуту, а раскрывается за вечер. Здесь полный путь:
+> подмодуль → поиск по своим модулям → свои инструменты → рецепты → журнал и
+> хуки. Каждая команда в файле прогнана; подставьте свои имена там, где они
+> написаны угловатыми скобками.
+
+## 1. Подключение: submodule
+
+```bash
+cd <ваш-проект>
+git submodule add https://github.com/vskuba/py_modules py_modules
+git commit -m "py_modules submodule"
+```
+
+В клонах с уже подключённым submodule — `git submodule update --init --recursive`.
+
+Работать начинает сразу, без установки: модули — обычные `.py`, зависимости ядра
+(а их для поиска нет вовсе) подхватываются по `PYTHONPATH`.
+
+```bash
+PYTHONPATH=py_modules python3 -m tool_.tool_find "отправить сообщение в telegram"
+```
+
+Это главное свойство слоя: **поиск и большинство инструментов зовутся голым
+`python3`** — ни pip, ни venv не нужны. Тяжёлые половины (`ai_vision`, `pdf_`)
+требуют своих зависимостей и подключаются лениво: без них модуль работает, а
+дорогая функция мягко отказывается (см. `docs/readme.md`, §Зависимости).
+
+Постоянный `PYTHONPATH` в проект обычно прописывают не в шелл, а в точку входа
+инструментов (§3) и в `conftest`/`pytest.ini` — чтобы импорт `tool_` был и у тестов.
+
+## 2. Поиск по своим модулям: `ToolFindProject` + `bin/<имя>`
+
+`tool_find` видит только тот корень, откуда запущен. Чтобы поиск знал и ваши
+модули, в проекте заводится поисковый класс — наследник `ToolFindProject`
+(`tool_/tool_find_project.py`) и короткая точка входа в `bin/`.
+
+### 2.1 Класс
+
+Файл `src/<ваше>_/<ваше>_find.py`:
+
+```python
+"""Поиск инструментов проекта: общий слой py_modules + свои модули."""
+from pathlib import Path
+
+from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class <Имя>Find(ToolFindProject):
+    def roots(self):
+        return [ROOT / 'src']          # каталог, чьи подкаталоги — namespace-ы
+
+    def entry(self):
+        return f'bin/{<имя>} find'     # как человек зовёт этот поиск — для подсказок
+
+    # def local(self, query, limit):  — необязательно: то, что tool_find не индексирует
+    #     ...                          (свои реестры, первая строка докстринга)
+
+
+if __name__ == '__main__':
+    tool_find_project_main(<Имя>Find)
+```
+
+Обязательных методов ровно два — `roots()` и `entry()`. Ранжирование, склейка
+слоёв, откат без общего слоя, `--map` и разбор аргументов — в базе.
+
+### 2.2 Точка входа
+
+Файл `bin/<имя>` (не `bin/cai` — имя любое, код слоя имени не знает):
+
+```sh
+#!/bin/sh
+# Точка входа инструментов проекта: PYTHONPATH указывает на свои модули и общий слой.
+cd "$(dirname "$0")/.." || exit 1
+case "$1" in
+    find) shift
+          exec env PYTHONPATH="src:py_modules" python3 -m <ваше>_..<ваше>_find "$@";;
+    *)    exec env PYTHONPATH="src:py_modules" python3 -m tool_.tool_run "$@";;
+esac
+```
+
+`chmod +x bin/<имя>`, и поиск живёт в проекте:
+
+```bash
+bin/<имя> find "разовый запрос к базе"
+bin/<имя> find --map            # карта namespace-ов и тем
+```
+
+Строка запуска в находках печать берёт тоже отсюда: если рядом с корнем лежит
+единственный запускаемый скрипт (или поисковый класс назвал свою точку входа),
+находка печатается как `bin/<имя> <модуль>`, иначе — `python -m <модуль>`.
+
+## 3. Свои инструменты: `src/<ns>_/`
+
+Инструмент проекта — обычная модуль-функция в namespace-папке с CLI-разбором:
+
+```python
+# src/<ваше>_/hello_.py
+"""Сказать привет человеку; CLI: python -m <ваше>_.hello_ Вася."""
+import sys
+
+
+def hello_greet(name: str) -> str:
+    """Сказать привет человеку по имени."""
+    return f'Привет, {name}!'
+
+
+if __name__ == '__main__':
+    print(hello_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
+```
+
+Правила именования и разложения — `docs/code_rules.md`; докстринг публичной
+функции — единственное, что читает поиск, поэтому «Сказать привет человеку по
+имени» важнее, чем `hello_greet(hello: str) -> str`. Поиск найдёт её со своего
+корня сама, без регистрации; в выдаче будет метка корня и строка запуска.
+
+Полезно помечать модуль для поиска синонимами — строкой `Ищут словами: …` в
+докстринге модуля (`docs/tool_find.md`, §«Ищут словами»).
+
+## 4. Рецепты: сохранённые цепочки шагов
+
+Рецепт — сохранённый ответ на вопрос «чем закрывают такую задачу», когда цепочка
+нетривиальна (порядок, скрытый шаг, выбор контекста). Живут в личной папке
+`.recipe/` вашего проекта, в git не попадают.
+
+```bash
+PYTHONPATH="src:py_modules" python3 -m tool_.recipe.tool_recipe_save \
+    --task 'поздороваться с клиентом и записать в журнал' \
+    --step 'сказать привет=<ваше>_/hello_.py:hello_greet' \
+    --why order --why-text 'запись обязана идти после приветствия'
+```
+
+Правила, которые стоит знать до первого сохранения:
+
+- **Формат `--step`**: `текст шага=путь/до/модуля.py:имя_функции`. Путь —
+  относительно корня поиска (`src/` в префиксе не нужен: лишний `src/` ссылок
+  срезается сам, остальные битые пути — отказ с внятной строкой, а не тихий
+  «мёртвый» шаг).
+- **`--why` обязателен**: `hidden_step`, `context_choice`, `order` или `split` +
+  `--why-text` словами. Цепочку, которую поиск и так находит, хранение не улучшает.
+- **`--force`** — сохранить, даже если сверка с поиском сказала «и так найдётся»;
+  иначе такой случай — код возврата 1 без записи.
+
+Показывается рецепт сам: `bin/<имя> find` находит задачу — лучший рецепт
+печатается над находками, мёртвые шаги помечаются, но не скрываются (`tool_/recipe/`).
+
+## 5. Реранкер: перестановка кандидатов локальной моделью
+
+Лексический поиск поверх порога похожести переставляет кандидатов реранкером —
+standalone-сервисом llama.cpp. Что нужно:
+
+```bash
+pip install -r py_modules/requirements-rerank.txt    # httpx + python-dotenv
+```
+
+Модель — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (скачать один раз), сервер:
+
+```bash
+llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
+```
+
+Адрес — в `.env` проекта (`config/config.py` грузит его сам):
+
+```
+LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
+```
+
+Код дописывает к базе `/rerank`; пусто — реранкинг выключен, поиск лексический.
+Проверка, что всё дошло:
+
+```bash
+PYTHONPATH=py_modules python3 -c "from ai.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
+# True — ключ прочитан, клиент жив (импорт зовёт httpx — запускать после установки выше);
+# в выдаче поиска находки поверх порога помечены reranker-оценками.
+```
+
+⚠ Сервис слушает только на `127.0.0.1`. Когда реранкер недоступен, поиск не
+ждёт таймаута каждый раз: на сетевую ошибку ставится маркер
+`~/.cache/ai_llm_rerank/down-<хеш адреса>` и следующие 300 секунд (`AI_LLM_RERANK_DOWN_TTL`)
+дополнение пропускается молча; успешный ответ снимает маркер.
+
+## 6. Смысловой поиск: добор синонимов
+
+Лексика не ловит «скинуть фотку», когда докстринг говорит «отправить
+изображение». Добор кодирует запрос и опись моделью bge-m3 (int8, ONNX, CPU) и
+добавляет находки, которых лексика не пустила. Что нужно:
+
+```bash
+pip install onnxruntime tokenizers     # модель в pip не входит
+```
+
+Модель — `gpahal/bge-m3-onnx-int8` (~560 МБ), скачивается один раз и берётся из
+кэша huggingface (`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`):
+
+```bash
+hf download gpahal/bge-m3-onnx-int8   # или huggingface-cli download, как удобнее
+```
+
+Проверка — сама выдача поиска: пока добор не включился, первым делом в stderr
+стоит строка `tool_find: смысловой добор пропущен: <причина>`; когда модель и
+пакеты на месте, строки нет, а под находками появляется блок `по смыслу:`.
+
+```bash
+PYTHONPATH=py_modules python3 -m tool_.tool_find "найти похожие картинки" 2>&1 | head -3
+```
+
+Клапан `TOOL_FIND_SEMANTIC=0` — выключить добор, не удаляя модель (полезно при
+разборе «почему поиск стал странным»).
+
+## 7. Конфигурация: `.env` и `.env.local`
+
+Ключи слоя читаются через `config.config_get` (сверху — `.env`, поверх него
+необязательный `.env.local` вашей машины; накладка побеждает всё). Файлы живут в
+**корне проекта**, к которому py_modules подключён подмодулем:
+
+```bash
+# <ваш-проект>/.env.local
+LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
+TOOL_FIND_ROOTS=<ваш-проект>/src     # разделитель os.pathsep
+```
+
+Значения, которые стоит держать в `.env` (пустые — функция выключена или берёт
+умолчание):
+
+| Ключ | Что включает |
+|------|--------------|
+| `LLM_RERANK_API_URL` | реранкер поиска (§5); пусто — выключен |
+| `LLM_RERANK_API_KEY` | bearer-заголовок, если реранкер закрыт |
+| `TOOL_FIND_ROOTS` | дополнительные корни поиска, `os.pathsep` |
+| `TOOL_FIND_SEMANTIC` | `0` — гасит смысловой добор (§6) |
+| `TOOL_USAGE_OFF` | `1` — гасит журнал статистики (§8) |
+
+## 8. Журналы и статистика
+
+Два журнала лежат в `~/.cache` и пишутся молча, ни одного сбоя наружу:
+
+- `~/.cache/tool_usage/usage.jsonl` — запуски инструментов с кодами возврата
+  (`tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` выключает, `TOOL_USAGE_FILE` меняет путь).
+- `~/.cache/claude_recipe_show/recipes.jsonl` — показы поиска; из него хук
+  показывает человеку новые рецепты (§9).
+
+Сводка — одна команда (по умолчанию по имени проекта из git):
+
+```bash
+PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 7
+PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
+```
+
+## 9. Хуки Claude Code: заставы и подсказки
+
+Хуки слоя — обычный stdin/stdout JSON, живут в `claude_/hook/`. Вешаются в
+`~/.claude/settings.json` (глобальный — работает во всех проектах). Пути —
+полные, `python` — **системный**: `.venv` проекта хуку недоступен.
+
+Шаблон (положите нужное; `<дом>` — ваша домашняя, из неё виден py_modules каждого
+проекта — если у вас несколько checkout-ов, берите один, канонический):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py"},
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py"}]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py"},
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_deploy.py"}]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py"},
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py"}]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [{"type": "command",
+                   "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_code_review.py"}]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_name.py"},
+          {"type": "command",
+           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal.py"}]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [{"type": "command",
+                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal_stop.py"}]
+      }
+    ]
+  }
+}
+```
+
+- `claude_gate_find_first.py` — перед правкой кода и перед командой агент обязан
+  поискать готовое (`tool_find`/`bin/<имя> find`/навык), иначе вызов отменяется
+  одним показом подсказки. Клапан разового прохода: `CLAUDE_GATE_FIND_FIRST_PASS=1`.
+- `claude_gate_tool_exists_check.py` — в записываемом коде ищет приметы ремесла
+  (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с кандидатами;
+  второй вызов по тому же файлу проходит. Клапан: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
+- `claude_gate_deploy.py` — выкладка: узнаёт команду выкладки по тексту и не
+  пускает с находками «стоп». Клапан: `CLAUDE_GATE_DEPLOY_PASS=1`.
+- `claude_gate_code_review.py` — партия из 3+ файлов кода: сверь затронутое с
+  `code_rules.md` (правку не отменяет). Клапан: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
+- `claude_hook_recipe_show.py` — показывает человеку рецепты, найденные поиском
+  (из журнала §8, курсор по сессиям).
+- `claude_hook_tool_usage.py` — запуски инструментов из команд агента — в журнал §8.
+- `claude_hook_session_name.py` / `..._goal.py` / `..._goal_stop.py` — префиксы
+  `t `/`g `/`l ` в сообщении: имя сессии и цели сессии (статусная строка).
+
+Заставы — только те, что уместны без знания вашего проекта; остальные (разведка
+через dsh, design-review) — про инфраструктуру автора, включаются по вкусу.
+
+**Проверка хука без Claude Code** — пустить хуке его stdin JSON руками
+(ожидаемый результат — в комментарии):
+
+```bash
+# tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
+echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=py_modules python3 -m <ваше>_.hello_ Вася"}}' \
+  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py
+
+# recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
+CLAUDE_CODE_SESSION_ID=demo bin/<имя> find "<что-нибудь>" >/dev/null
+echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"bin/<имя> find"}}' \
+  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
+
+# find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
+# отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
+NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ src"}}]}}' > /tmp/tr.jsonl
+echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
+  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+
+# tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
+printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
+  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+
+# deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
+echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
+  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+```
+
+Свои пути и имена подставьте. Заставы помнят показанное (память — в
+`~/.cache/claude_gate_*`): второй вызов по тому же файлу проходит.
+Подробнее о договорённости хука (stdin, коды возврата, транскрипт) —
+`docs/claude/hook/readme.md` и `claude_hook.md`.
+
+## 10. CLAUDE.md проекта: «сначала поискать»
+
+Короткий блок в `CLAUDE.md` проекта напоминает агенту о слое до первой строчки кода:
+
+```markdown
+## py_modules
+
+Прежде чем писать функцию — искать готовое: `PYTHONPATH=py_modules python3 -m
+tool_.tool_find "<что нужно>"` (или `bin/<имя> find`). Не нашлось — писать своё в
+`src/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `py_modules/docs/`.
+```
+
+## 11. Частые грабли
+
+- **`ImportError: No module named 'tool_'`** — нет `PYTHONPATH` (в проекте —
+  `py_modules`, со своими модулями `src:py_modules`); из checkout — запускать
+  из его корня.
+- **Поиск не видит мои модули** — не тот корень: `roots()` обязан указывать на
+  каталог, чьи подкаталоги — namespace-ы (`src`), а не на корень репозитория;
+  заголовок «Корни поиска:» показывает, что реально прошло поиск.
+- **Находки есть, а `bin/<имя>` в строке запуска нет** — в `bin/` больше одного
+  скрипта и ни один не помечен как диспетчер (содержимое не ссылается на
+  `tool_`/`-m`) — тогда честное `python -m`; назовите точку входа в `entry()`.
+- **Рецепты не показываются** — они личны (`.recipe/` в git не попадает и с
+  другой машины их нет); ищутся по корням — пустые `--root`-ы сверки молча
+  пропускаются.
+- **Хук молчит** — проверьте путь в `settings.json` (он фиксирует checkout, из
+  которого исполняется застава) и что python в команде — системный, а не `.venv`.
+- **Реранкер молчит при живом сервере** — в `LLM_RERANK_API_URL` забыто `/v1`
+  или сервер слушает не `127.0.0.1`; маркер дауна (§5) чинится ответом сервера
+  или удалением файла из `~/.cache/ai_llm_rerank/`.

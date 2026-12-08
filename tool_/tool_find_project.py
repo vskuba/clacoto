@@ -309,9 +309,14 @@ class ToolFindProject(ABC):
             # обязан показать, её звать (`_run` сам решает, `bin/…` или `python -m …`).
             for base in self._roots_all():
                 if str(base) and Path(base).resolve() in Path(raw).resolve().parents:
-                    record['run'] = _run(Path(base), record['where'])
+                    record['run'] = _run(Path(base), record['where'], self._runner())
                     break
         return record
+
+    def _runner(self) -> str:
+        """Чем звать найденный модуль: первое слово `entry()`, если это путь к программе."""
+        words = (self.entry() or '').split()
+        return words[0] if words and '/' in words[0] else ''
 
     def _log(self, query: str, hits: list[dict]) -> None:
         """Запись поиска в журнал статистики (`tool_usage`): запрос и верхние находки-модули."""

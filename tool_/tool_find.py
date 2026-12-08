@@ -37,7 +37,7 @@
 прошли поиск (`Корни поиска: [acme-service-ai/src], [py_modules]`): слепоту на
 проектный слой видно сразу. Находки помечены меткой корня
 (`[acme-service-ai/src]`) и строкой запуска (`python -m <ns>.<module>`, а при
-`<root>/../bin/cai` — `bin/cai <module>`). Отсутствие или пустота **заданного** корня —
+точке входа в `<root>/../bin` — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
 не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
 git или namespace-ов в нём нет.
 """
@@ -604,12 +604,39 @@ def _tag(base: Path) -> str:
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
-def _run(base: Path, where: str) -> str:
-    """Как запустить найденный модуль: `bin/cai <module>` или `python -m <ns>.<module>`."""
+def _run(base: Path, where: str, runner: str = '') -> str:
+    """Как запустить найденный модуль: `<bin> <module>` или `python -m <ns>.<module>`.
+
+    `runner` — точка входа проекта (первое слово `entry()` поискового класса); без него
+    ищем её сами в `bin` рядом с корнем, а не находим — остаётся `python -m`.
+    """
     module = where[:-3].replace('/', '.') if where.endswith('.py') else where
-    if (base.parent / 'bin' / 'cai').is_file():  # у корня `src` сосед — `bin` проекта
-        return f'bin/cai {module}'
-    return f'python -m {module}'
+    runner = runner or _bin_runner(base)
+    return f'{runner} {module}' if runner else f'python -m {module}'
+
+
+def _bin_runner(base: Path) -> str:
+    """Точка входа проекта в `bin` рядом с корнем: сначала диспетчер namespace-ов,
+    иначе — единственный запускаемый файл; диспетчеров несколько — молчим (`python -m`)."""
+    bin_dir = Path(base).parent / 'bin'
+    try:
+        names = sorted(p.name for p in bin_dir.iterdir()
+                       if p.is_file() and (os.access(p, os.X_OK) or p.open('rb').read(2) == b'#!'))
+    except OSError:
+        return ''
+    dispatch = [name for name in names if _bin_dispatches(bin_dir / name)]
+    if len(dispatch) == 1:
+        return f'bin/{dispatch[0]}'
+    return f'bin/{names[0]}' if len(names) == 1 and not dispatch else ''
+
+
+def _bin_dispatches(path: Path) -> bool:
+    """Файл зовёт namespace-ы py_modules (`tool_…`, запуск `… -m …`) — значит, диспетчер."""
+    try:
+        head = path.read_bytes()[:4096]
+    except OSError:
+        return False
+    return b'tool_' in head or b'-m ' in head
 
 
 def _namespaces(records: list[dict]) -> list[tuple]:

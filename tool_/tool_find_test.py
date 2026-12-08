@@ -81,6 +81,39 @@ def test_run_line_is_python_m_without_bin_cai(project, layer):
     assert hit['run'] == 'python -m ci_.acme_ci_which'
 
 
+def test_run_line_names_any_single_bin_script(project, layer):
+    """Строка запуска не привязана к имени: один запускаемый файл в `bin` — он и есть точка."""
+    (project.parent / 'bin/cai').unlink()
+    _write(project.parent / 'bin/proj', '#!/bin/sh\n')
+    hits = tool_find('какой репозиторий', root=layer, roots=[project])
+    hit = next(h for h in hits if h['name'] == 'acme_ci_which')
+    assert hit['run'] == 'bin/proj ci_.acme_ci_which'
+
+
+def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
+    """Файлов в `bin` несколько: строку запуска даёт тот, что зовёт namespace-ы."""
+    _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
+    _write(project.parent / 'bin/deploy', '#!/bin/sh\nrsync -a build/ server:/srv\n')
+    hits = tool_find('какой репозиторий', root=layer, roots=[project])
+    hit = next(h for h in hits if h['name'] == 'acme_ci_which')
+    assert hit['run'] == 'bin/cai ci_.acme_ci_which'
+
+
+def test_run_line_is_python_m_when_bin_ambiguous(project, layer):
+    """Два диспетчера на namespace-ы — угадываем не можем: `python -m`."""
+    _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
+    _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
+    hits = tool_find('какой репозиторий', root=layer, roots=[project])
+    hit = next(h for h in hits if h['name'] == 'acme_ci_which')
+    assert hit['run'] == 'python -m ci_.acme_ci_which'
+
+
+def test_runner_argument_beats_bin_folder(project, layer):
+    """Поисковый класс назвал точку входа — берут её, до `bin` дела нет."""
+    assert tf_module._run(project, 'ci_/acme_ci_which.py', runner='bin/proj') == \
+        'bin/proj ci_.acme_ci_which'
+
+
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
     """`TOOL_FIND_ROOTS` читается самой функцией: хукам правок не нужно."""
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))

@@ -22,7 +22,8 @@ CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_sav
 
 Коды возврата: 0 — записано; 1 — рецепт не сохранить (поиск и так находит цепочку без
 `--force`, дубликат `id`); 2 — аргументы не разобраны (пустая задача, битый `--step`,
-нет `--why`/`--why-text`).
+нет `--why`/`--why-text`) или ссылка шага не ведёт ни к одному файлу ни в одном корне
+(лишний префикс вида `src/` правляется сам, остальное — сюда; сверка — по `--root`).
 """
 import argparse
 import re
@@ -38,6 +39,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tool_.tool_find import _kinship, _tokens
+from tool_.recipe.tool_recipe_live import tool_recipe_live
 from tool_.recipe.tool_recipe_store import (
     TOOL_RECIPE_WHYS,
     tool_recipe_area,
@@ -67,6 +69,17 @@ def tool_recipe_save_main(argv=None) -> int:
         return 2
 
     roots = _tool_recipe_roots(ns.root)
+
+    # Ссылки шагов сверяются с корнями ДО записи: битый путь с лишним префиксом
+    # правится, найденный однозначно; не найденный вовсе — отказ, а не молчаливый
+    # шаг, который потом всплывёт «мёртвым» на показе.
+    recipe, dead_steps, fixed_notes = _tool_recipe_verify_steps(recipe, roots)
+    for note in fixed_notes:
+        print(note, file=sys.stderr)
+    if dead_steps:
+        for problem in dead_steps:
+            print(f'⚠ Шаг не найден: {problem}', file=sys.stderr)
+        return 2
 
     # Сверка с поиском ДО записи: если текущий поиск и так выводит все функции шагов
     # в топ-3 своих шагов — рецепт лишь повторяет то, что поиск делает сам.
@@ -237,6 +250,42 @@ def _tool_recipe_top3(step_result: dict) -> set[str]:
     """Топ-3 ссылок `where:name` из находок шага — что поиск показывает на этом шаге."""
     return {f"{item.get('where', '')}:{item.get('name', '')}"
             for item in (step_result.get('found') or [])[:3]}
+
+
+def _tool_recipe_verify_steps(recipe: dict, roots) -> tuple[dict, list[str], list[str]]:
+    """Сверить ссылки шагов с корнями: `(рецепт, проблемы, исправленные-заметки)`.
+
+    Шаг жив — идёт как есть; подох из-за лишнего префикса пути (`src/`, `./`) — ссылка
+    правится (живость кандидата решает та же сверка, что и шаги), это заметно в выводе;
+    файла нет нигде — проблема: писать заведомо мёртвый шаг, который потом всплывёт
+    пометкой на показе, незачем.
+    """
+    bases = [Path(root) for root in roots] if roots else None
+    live = tool_recipe_live(recipe, bases)
+    steps, problems, notes = [], [], []
+    for step, marked in zip(recipe['steps'], live['steps']):
+        if not marked['dead']:
+            steps.append(step)
+            continue
+        fixed = _tool_recipe_repoint(step['fn'])
+        if fixed and not tool_recipe_live({**recipe, 'steps': [{**step, 'fn': fixed}]},
+                                         bases)['steps'][0]['dead']:
+            steps.append({**step, 'fn': fixed})
+            notes.append(f'путь шага поправлен: {step["fn"]} → {fixed}')
+        else:
+            where = step['fn']
+            problems.append(f'«{step["text"]}» → {where}: файла нет ни в одном корне; '
+                            'проверь путь или добавь --root проекта')
+    return {**recipe, 'steps': steps}, problems, notes
+
+
+def _tool_recipe_repoint(fn: str) -> str:
+    """Кандидат правки ссылки: снять префикс `src/` (или `./`); живой ли путь — решает сверка."""
+    where, _, name = fn.rpartition(':')
+    for cut in ('src/', './'):
+        if where.startswith(cut):
+            return f'{where[len(cut):]}:{name}'
+    return ''
 
 
 def _tool_recipe_roots(given: list[str]) -> list[Path]:

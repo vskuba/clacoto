@@ -118,7 +118,7 @@ Qwen3-Reranker-0.6B). К Qdrant отношения не имеет: это об�
 Свой сервис поднимается одной командой (модель — HF `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`):
 
 ```bash
-llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8093
+llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
 ### Обвязка приложения
