@@ -277,9 +277,8 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                                             _claude_session_switch_cross(row['sessionId'] in armed),
                                             row['host'], row['pid'], row['job'])
         # «⚑» — перенести сессию в проект **этого** окна: папку подставляет статусная строка
-        # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Эмодзи шириной
-        # ровно в те две клетки между крестиком и радио, что были пробелами: ширина строки и
-        # место названия (от него плагин меряет зоны подсказок `from`/`to`) не двигаются.
+        # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Три клетки между
+        # крестиком и радио; зоны подсказок плагин меряет от начала названия — сдвиг им не мешает.
         pin = _claude_session_switch_link(url.replace('/switch/', '/pin/') + '?to=@PIN_TO@',
                                           _claude_session_switch_pin(row['sessionId'] in armed_pin),
                                           row['host'], row['pid'], row['job'])
@@ -318,7 +317,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                 _claude_session_switch_cross(f"hidden:{orphan['owner']}" in armed)) + ' '
         # Значка IDE нет — пустые клетки его ширины перед названием.
         _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 60)
-        lines.append(f"\x1b[0m {close}        \x1b[38;5;244m {padded} \x1b[0m"
+        lines.append(f"\x1b[0m {close}         \x1b[38;5;244m {padded} \x1b[0m"
                      f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m "
                      f"{' ' * CLAUDE_SESSION_SWITCH_TOOLS_WIDTH} "
                      f"{' ' * 12} {' ' * 12} {' ' * 4}"
@@ -406,10 +405,10 @@ def _claude_session_switch_cross(armed: bool) -> str:
 
 
 def _claude_session_switch_pin(armed: bool) -> str:
-    # « ⚑» — две клетки на месте бывших пробелов между крестиком и радио. ⚠ Не эмодзи 📌:
+    # « ⚑ » — три клетки между крестиком и радио: по пробелу с боков, вплотную сливалось с «○». ⚠ Не эмодзи 📌:
     # терминал IDE (JediTerm, Java2D) цветные эмодзи не рисует — на их месте пустые клетки.
     # Взведённый перенос — на красном фоне, тот же сигнал, что у краснеющего крестика.
-    return ' \x1b[1;97;41m⚑\x1b[0m' if armed else ' \x1b[38;5;244m⚑\x1b[0m'
+    return ' \x1b[1;97;41m⚑\x1b[0m ' if armed else ' \x1b[38;5;244m⚑\x1b[0m '
 
 
 def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 0, job: str = '',

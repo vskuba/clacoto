@@ -83,7 +83,7 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
     monkeypatch.setattr(switch, 'CLAUDE_SESSION_SWITCH_TITLES', str(tmp_path / 'titles.json'))
     lines = [strip_ansi(line) for line in switch.claude_session_switch_table(2).split('\n')]
     row, orphan = lines[0], lines[1]
-    after = 12 + switch.CLAUDE_SESSION_SWITCH_NAME   # клетка сразу за пластиной названия (80 клеток)
+    after = 13 + switch.CLAUDE_SESSION_SWITCH_NAME   # клетка сразу за пластиной названия (80 клеток)
     assert row[12:after].strip() == 'py_modules: Дашборд сессий'   # название — во всю пластину
     assert row[after + 3:after + 7] == '–   '                      # цели нет — прочерк
     assert row[after + 9:after + 17] == 'ждёт    '                 # состояние, 8 клеток
@@ -104,9 +104,9 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
 
 
 def test_pin_cell_two_wide_takes_the_gap_between_cross_and_radio():
-    """« ⚑» — две клетки, ровно те, что были пробелами; ширина строки не плывёт. Не эмодзи:
+    """« ⚑ » — три клетки между крестиком и радио, по пробелу с боков. Не эмодзи:
     терминал IDE их не рисует."""
-    assert strip_ansi(switch._claude_session_switch_pin(False)) == ' ⚑'
+    assert strip_ansi(switch._claude_session_switch_pin(False)) == ' ⚑ '
     # Взведённый перенос — на красном фоне, как краснеющий крестик, — значок тот же.
-    assert strip_ansi(switch._claude_session_switch_pin(True)) == ' ⚑'
+    assert strip_ansi(switch._claude_session_switch_pin(True)) == ' ⚑ '
     assert '\x1b[1;97;41m⚑' in switch._claude_session_switch_pin(True)
