@@ -13,6 +13,10 @@ git submodule add https://github.com/vskuba/py_modules py_modules
 git commit -m "py_modules submodule"
 ```
 
+Развернуть под ключ — одной командой: `py_modules/bin/project_ai_setup` заведёт
+`bin/project_ai` и `src/`, зарегистрирует хуки Claude Code и покажет чеклист, что
+осталось доделать (`docs/project_tools.md`, §0).
+
 Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
 
 ```bash
