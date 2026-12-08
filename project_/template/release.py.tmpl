@@ -1,0 +1,43 @@
+"""
+Релизный флоу проекта: сервисы, среды, имя ветки, правило тега и смысл шагов deploy/verify. Пример закомментирован: раскомментируй и подставь свои имена.
+
+Ступени (`branch → pr → checks → merge → tag → deploy → verify`) и git/GitHub-механика
+общие (`project_release_*`); проект отвечает на два вопроса: как называется ветка
+задачи (`branch_fmt`), когда тег готов (`next_tag`) и что значит «вылить» и
+«убедиться» (`deploy`/`verify`). Прод без `--yes-prod` не выливается никогда.
+
+    bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --apply
+"""
+# from project_.project_env import EnvRegistry
+# from project_.project_release import ReleaseFlow
+# from project_.project_services import ServiceRegistry
+#
+#
+# class ShopFlow(ReleaseFlow):
+#     """Выкладка фиктивного магазина: deploy — деплой-сервис, verify — healthcheck."""
+#
+#     def deploy(self, service: str, env: str) -> str:
+#         # свой шаг наружу: например, docker service update по хосту из EnvRegistry
+#         return f'{service}@{env} принято'
+#
+#     def verify(self, service: str, env: str) -> str:
+#         # проверить, что версия в среде выросла; пусто — не проверено
+#         return ''
+#
+#     def deploy_state(self, service: str, env: str) -> str:
+#         # что уже выложено в среду (тег/версия) — по этому идемпотентный повтор шаг пропустит
+#         return ''
+#
+#
+# def project_ai_release_flow():
+#     return ShopFlow(
+#         services=ServiceRegistry(services={
+#             'orders': {'repo': 'shop-service-orders', 'path': '/srv/shop/orders'},
+#             'pay': {'repo': 'shop-service-pay', 'path': '/srv/shop/pay'},
+#         }),
+#         env_reg=EnvRegistry(envs=('stage', 'prod'), key_prefix='shop'),
+#         base_branch='master',            # база PR
+#         branch_fmt='task/{task}',        # ветка задачи; {task} — ключ задачи
+#         tag_prefix='v',                  # правило версии — next_tag(), по умолчанию semver+patch
+#         default_env='stage',             # deploy требует назвать среду явно (--env)
+#     )
