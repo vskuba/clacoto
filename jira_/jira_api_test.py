@@ -669,7 +669,11 @@ def test_resolve_fields_shapes_value_by_live_schema(monkeypatch):
     assert out['customfield_10385']['type'] == 'doc'
     assert out['resolution'] == {'name': 'Done'}
     assert out['summary'] == 'x'
+RESOLUTIONS = [{'id': '1', 'description': 'Done'}, {'id': '2', 'description': "Won't Fix"},
+               {'id': '3', 'description': 'Cannot Reproduce'}]
 PROJECT_STATUSES = {'ABC': {'10001': {'name': 'Workflow ABC (Task)',
+                                      'statuses': [{'name': s} for s in STATUSES]}},
+                    'CAS': {'10002': {'name': 'Workflow CAS (Bug)',
                                       'statuses': [{'name': s} for s in STATUSES]}}}
 
 
@@ -697,9 +701,10 @@ CHAIN = {
 }
 
 
-def _chain_api(start: str, chain: dict, workflow=None):
-    """Подмена `jira_api_request` для move: переходы зависят от текущего статуса,
-    POST передвигает модель задачи; workflow=None — `workflow/search` 403 (нет scope)."""
+def _chain_api(start: str, chain: dict, workflow=None, project='ABC', itype='10001'):
+    """Подмена `jira_api_request` для move: переходы зависят от текущего статуса (или от
+    параметра `status` — на нём обход планируется до первых POST), POST передвигает модель
+    задачи; workflow=None — `workflow/search` 403 (нет scope)."""
     tid_to_to = {t['id']: t['to']['name'] for ts in chain.values() for t in ts}
     state, calls = {'cur': start}, []
 
@@ -709,13 +714,16 @@ def _chain_api(start: str, chain: dict, workflow=None):
             if method == 'POST':
                 state['cur'] = tid_to_to[body['transition']['id']]
                 return None
-            return {'transitions': [dict(t) for t in chain[state['cur']]]}
+            st = (params or {}).get('status') or state['cur']
+            return {'transitions': [dict(t) for t in chain.get(st, [])]}
         if path.startswith('rest/api/3/issue/'):
             return {'fields': {'status': {'name': state['cur'],
                                           'statusCategory': {'key': 'indeterminate'}},
-                               'project': {'key': 'ABC'}, 'issuetype': {'id': '10001'}}}
+                               'project': {'key': project}, 'issuetype': {'id': itype}}}
         if path == 'rest/api/3/field':
             return FIELDS_META
+        if path == 'rest/api/3/resolution':
+            return RESOLUTIONS
         if path == 'rest/api/3/statuses':
             return PROJECT_STATUSES
         if path == 'rest/api/3/workflow/search':
@@ -735,9 +743,10 @@ def _workflow(from_to: list) -> dict:
                         for f, t in from_to]}]}
 
 
-def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch):
+def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch, capsys):
     """workflow не читается — жадный ход вперёд: In Progress → Code Review →
-    Developer Verification → Ready for QA; ADF-поля завёрнуты, worklog один раз на финале."""
+    Developer Verification → Ready for QA; каждый шаг печатается, ADF-поля завёрнуты,
+    worklog один раз — на шаге с time-полем (финал)."""
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -748,10 +757,14 @@ def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch):
     assert ok is True and state['cur'] == 'Ready for QA'
     posts = [c[2] for c in calls if c[0] == 'POST']
     assert [p['transition']['id'] for p in posts] == ['51', '61', '71']
-    assert all('fields' not in p and 'update' not in p for p in posts[:-1])  # промежуточные — налегке
-    assert posts[-1]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
+    # экран промежуточных шагов неизвестен — им уходят все данные поля (ADF-обёрнутые)
+    assert posts[0]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
+    assert all('update' not in p for p in posts[:-1])  # worklog — один раз, на финале
     assert posts[-1]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
     assert posts[-1]['update'] == {'worklog': [{'add': {'timeSpent': '4h'}}]}
+    out = capsys.readouterr().out  # каждый шаг напечатан
+    assert 'APP-1761: In Progress → Code Review · «Submit for Review»' in out
+    assert 'APP-1761: Developer Verification → Ready for QA · «Send to QA»' in out
 
 
 def test_issue_move_missing_required_fields_names_them(monkeypatch):
@@ -856,6 +869,76 @@ def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     assert jira_api.jira_api_issue_move('APP-1761', "Won't Fix", env=ENV) is False
+    assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
+
+
+# workflow'а Bug из In Progress в Ready for QA — три шага, и на каждом своём экране своё
+# обязательное поле: Request Code Review требует Resolution, Send to QA — Deployment plan,
+# Migrations и Time Spent (реальный путь CAS-2215)
+CAS_CODE_SCREEN = {'resolution': {'required': True, 'name': 'Resolution'}}
+CAS_CHAIN = {
+    'In Progress': [_t('21', 'To Backlog', 'Backlog', 'new'),
+                    _t('22', 'Ready for Dev', 'Ready for Dev', 'new'),
+                    _t('31', 'Request Code Review', 'Code Review', screen=CAS_CODE_SCREEN)],
+    'Code Review': [_t('21', 'To Backlog', 'Backlog', 'new'),
+                    _t('41', 'Request Changes', 'In Progress'),
+                    _t('42', 'Approve Code', 'Developer Verification')],
+    'Developer Verification': [_t('51', 'Send to QA', 'Ready for QA', screen=QA_SCREEN),
+                               _t('52', 'Reject', 'Code Review')],
+    'Ready for QA': [_t('61', 'QA Fail', 'In Progress'), _t('62', 'Verify', 'QA Verified', 'done')],
+}
+
+
+def test_cas_move_walks_three_steps_with_per_step_fields(monkeypatch, capsys):
+    """CAS-2215 (Bug, In Progress → Ready for QA): три шага — Request Code Review (на экране
+    Resolution, значения не задано — дефолт «Done»), Approve Code (экран неизвестен — все поля),
+    Send to QA (Deployment plan, Migrations, Time Spent); worklog — один раз, на шаге с time-полем."""
+    workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
+                          ('Developer Verification', 'Ready for QA'), ('In Progress', 'Backlog'),
+                          ('Backlog', 'Ready for QA')])
+    request, calls, state = _chain_api('In Progress', CAS_CHAIN, workflow=workflow,
+                                       project='CAS', itype='10002')
+    monkeypatch.setattr(jira_api, 'jira_api_request', request)
+
+    ok = jira_api.jira_api_issue_move('CAS-2215', 'Ready for QA', env=ENV,
+                                      fields={'Deployment plan': 'No', 'Migrations': 'No'},
+                                      update={'worklog': [{'add': {'timeSpent': '1h'}}]})
+
+    assert ok is True and state['cur'] == 'Ready for QA'
+    posts = [c[2] for c in calls if c[0] == 'POST']
+    assert [p['transition']['id'] for p in posts] == ['31', '42', '51']
+    # шаг 1: экран требует только Resolution — на него уходит дефолт, поля экрана не видны
+    assert posts[0]['fields'] == {'resolution': {'name': 'Done'}}
+    assert 'update' not in posts[0]  # worklog — не здесь
+    # шаг 2: экран неизвестен — уходят все данные поля
+    assert posts[1]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
+    assert posts[1]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
+    # шаг 3: экран QA — подмножество + worklog здесь и только здесь
+    assert posts[2]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
+    assert posts[2]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
+    assert posts[2]['update'] == {'worklog': [{'add': {'timeSpent': '1h'}}]}
+    out = capsys.readouterr().out  # каждый шаг напечатан, дефолт Resolution отмечен
+    assert 'CAS-2215: In Progress → Code Review · «Request Code Review»' in out
+    assert 'Resolution не задан — взят «Done»' in out
+    assert 'CAS-2215: Developer Verification → Ready for QA · «Send to QA»' in out
+
+
+def test_cas_move_stops_before_any_post_when_later_step_missing_fields(monkeypatch):
+    """Migrations и Time Spent не заданы — все шаги сверены до первого POST: список нехватки
+    по шагам, задача не тронута (ни один переход не сделан наполовину)."""
+    workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
+                          ('Developer Verification', 'Ready for QA')])
+    request, calls, state = _chain_api('In Progress', CAS_CHAIN, workflow=workflow,
+                                       project='CAS', itype='10002')
+    monkeypatch.setattr(jira_api, 'jira_api_request', request)
+
+    with pytest.raises(RuntimeError) as err:
+        jira_api.jira_api_issue_move('CAS-2215', 'Ready for QA', env=ENV,
+                                     fields={'Deployment plan': 'No'})
+
+    msg = str(err.value)
+    assert 'шаг 3: Developer Verification → Ready for QA («Send to QA»)' in msg
+    assert '«Migrations» (customfield_10385)' in msg and '«Time Spent» (timespent)' in msg
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
 
 
