@@ -61,7 +61,7 @@ CLAUDE_SESSION_SWITCH_TITLES = '~/.cache/claude-session-titles.json'
 # висит над спиннером «фон» (`_claude_session_switch_tip_bg`) — его кадры меняются.
 # Слово в колонке цели по её виду: круги без конца (`/loop`) или цель с концом.
 CLAUDE_SESSION_SWITCH_GOAL_WORD = {'loop': 'Loop', 'goal': 'Goal'}
-CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>📌 — Перенести сессию в проект этого окна (два клика).<br>'
+CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>⚑ — Перенести сессию в проект этого окна (два клика).<br>'
                                                       't &lt;текст&gt; — Сменить текст заголовка сессии.<br>'
                                                       'd &lt;задача&gt; — Задача будет выполняться саб-агентом.<br>'
                                                       'l &lt;задача&gt; — Loop: делать кругами без конца.<br>'
@@ -276,7 +276,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         close = _claude_session_switch_link(url.replace('/switch/', '/close/'),
                                             _claude_session_switch_cross(row['sessionId'] in armed),
                                             row['host'], row['pid'], row['job'])
-        # «📌» — перенести сессию в проект **этого** окна: папку подставляет статусная строка
+        # «⚑» — перенести сессию в проект **этого** окна: папку подставляет статусная строка
         # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Эмодзи шириной
         # ровно в те две клетки между крестиком и радио, что были пробелами: ширина строки и
         # место названия (от него плагин меряет зоны подсказок `from`/`to`) не двигаются.
@@ -406,9 +406,10 @@ def _claude_session_switch_cross(armed: bool) -> str:
 
 
 def _claude_session_switch_pin(armed: bool) -> str:
-    # «📌» — эмодзи ровно в две клетки, на место бывших пробелов между крестиком и радио.
+    # « ⚑» — две клетки на месте бывших пробелов между крестиком и радио. ⚠ Не эмодзи 📌:
+    # терминал IDE (JediTerm, Java2D) цветные эмодзи не рисует — на их месте пустые клетки.
     # Взведённый перенос — на красном фоне, тот же сигнал, что у краснеющего крестика.
-    return '\x1b[1;97;41m📌\x1b[0m' if armed else '📌'
+    return ' \x1b[1;97;41m⚑\x1b[0m' if armed else ' \x1b[38;5;244m⚑\x1b[0m'
 
 
 def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 0, job: str = '',
