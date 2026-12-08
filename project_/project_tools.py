@@ -433,6 +433,7 @@ PROJECT_TOOLS_SCAFFOLD = {
     PROJECT_TOOLS_FIND_FILE: 'find.py.tmpl',
     f'src/{PROJECT_TOOLS_NS}/__init__.py': None,
     f'src/{PROJECT_TOOLS_NS}/project_ai_env.py': 'env.py.tmpl',
+    f'src/{PROJECT_TOOLS_NS}/project_ai_services.py': 'services.py.tmpl',
     'src/hello_/hello_world.py': 'hello_world.py.tmpl',
     'src/hello_/hello_world_test.py': 'hello_world_test.py.tmpl',
     'src/hello_/__init__.py': None,

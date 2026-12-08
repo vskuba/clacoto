@@ -1,0 +1,20 @@
+"""
+Сервисы проекта: репозиторий, база, vhost, логи — одно описание на сервис, имя короткое.
+
+Инструменты спрашивают реестр и по любому из имён получают сервис: `project_service` —
+запись целиком (плюс `name` — каноническое имя), `project_service_field` — одно поле.
+Каноническое имя печатают человеку; остальные формы — чтобы по ним находили.
+
+    python3 -c "from project_ai_.project_ai_services import SHOP_SERVICES; \
+from project_.project_services import project_service; print(project_service(SHOP_SERVICES, 'orders_db'))"
+"""
+# from project_.project_services import ServiceRegistry
+#
+# SHOP_SERVICES = ServiceRegistry(
+#     services={
+#         'orders': {'repo': 'shop-service-orders', 'database': 'orders', 'vhost': 'api.shop.example'},
+#         'kassa': {'repo': 'shop-service-kassa', 'database': 'cash', 'vhost': 'pay.shop.example',
+#                   'kind': 'php', 'log_filter': 'kassa'},
+#     },
+#     repo_prefix='shop-service-',                 # 'shop-service-orders' -> 'orders'
+# )
