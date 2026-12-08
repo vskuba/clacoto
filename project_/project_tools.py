@@ -60,6 +60,9 @@ PROJECT_TOOLS_ENTRY = 'bin/project_ai'
 PROJECT_TOOLS_NS = 'project_ai_'
 PROJECT_TOOLS_FIND_FILE = 'src/project_ai_/project_ai_find.py'
 PROJECT_TOOLS_RESOLVE_FILE = 'src/project_ai_/project_ai_resolve.py'
+# Файлы объявлений doctor и logs: те же фиксированные пути, что у find/resolve.
+PROJECT_TOOLS_DOCTOR_FILE = 'src/project_ai_/project_ai_doctor.py'
+PROJECT_TOOLS_LOGS_FILE = 'src/project_ai_/project_ai_logs.py'
 # Имя проекта для журнала и подписей; `_PYTHON` — только в шаблоне bin и `.env.example`.
 PROJECT_TOOLS_NAME_ENV = 'PROJECT_AI_NAME'
 # Ширина колонки имён — та же таблица, что печатает база проектного поиска.
@@ -434,6 +437,8 @@ PROJECT_TOOLS_SCAFFOLD = {
     f'src/{PROJECT_TOOLS_NS}/__init__.py': None,
     f'src/{PROJECT_TOOLS_NS}/project_ai_env.py': 'env.py.tmpl',
     f'src/{PROJECT_TOOLS_NS}/project_ai_services.py': 'services.py.tmpl',
+    PROJECT_TOOLS_DOCTOR_FILE: 'doctor.py.tmpl',
+    PROJECT_TOOLS_LOGS_FILE: 'logs.py.tmpl',
     'src/hello_/hello_world.py': 'hello_world.py.tmpl',
     'src/hello_/hello_world_test.py': 'hello_world_test.py.tmpl',
     'src/hello_/__init__.py': None,

@@ -29,10 +29,9 @@ from pathlib import Path
 
 from project_.project_env import project_env_host, project_env_registry
 from project_.project_keys import project_key
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NS,
+                                    project_tools_load)
 
-# Файл объявления источников — фиксированный путь, как у реестров.
-PROJECT_LOGS_FILE = f'src/{PROJECT_TOOLS_NS}/project_ai_logs.py'
 # Роль хоста Dashboards в EnvRegistry: откуда берут url, когда шаблон не задан.
 PROJECT_LOGS_ROLE = 'opensearch'
 # `1h`, `30m`, `2d`, `45s` — окно поиска для файлов; OpenSearch понимает их сам как `now-…`.
@@ -106,7 +105,7 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
         return _project_logs_os_hits(source, env, service, query, since, limit,
                                      env_reg, root)
     raise ValueError(f"kind {source.kind!r} слой не выполняет: 'command' — точка "
-                     f"расширения, выполнитель объявляет сам файл {PROJECT_LOGS_FILE}")
+                     f"расширения, выполнитель объявляет сам файл {PROJECT_TOOLS_LOGS_FILE}")
 
 
 def project_logs_sources(root: str = '.') -> list[LogSource]:
@@ -119,7 +118,7 @@ def project_logs_sources(root: str = '.') -> list[LogSource]:
     Returns:
         list[LogSource]: экземпляры `LogSource` из пространства имён модуля.
     """
-    module = project_tools_load(Path(root) / PROJECT_LOGS_FILE,
+    module = project_tools_load(Path(root) / PROJECT_TOOLS_LOGS_FILE,
                                 f'{PROJECT_TOOLS_NS}project_ai_logs')
     if module is None:
         return []
@@ -172,7 +171,7 @@ def _project_logs_pick(sources: list, env: str):
             return src
     known = ', '.join(sorted({s.env or 'любая' for s in sources})) or 'пусто'
     raise ValueError(f'источника логов среды {env!r} нет; объявлено: {known} '
-                     f'({PROJECT_LOGS_FILE})')
+                     f'({PROJECT_TOOLS_LOGS_FILE})')
 
 
 def _project_logs_file_hits(source, env, service, query, since, limit) -> list[dict]:

@@ -1,0 +1,29 @@
+"""
+Доктор проекта: жив ли каждый доступ — ключ, хост, база, команда — одной командой. Пример закомментирован: раскомментируй и подставь свои имена.
+
+До релиза доктор отвечает «что дохло» без CI: без этого файла гоняются общие проверки из
+реестра сред (хосты резолвятся, учётка mysql объявлена). Свои проверки — список из
+`DoctorCheck`; объявляющая функция может принять именованный `env` — доктор подставит
+среду из `--env`.
+
+    bin/project_ai project_.project_doctor
+    bin/project_ai project_.project_doctor --env stage --only db
+"""
+# from project_.project_doctor import (project_doctor_command, project_doctor_database,
+#                                      project_doctor_file, project_doctor_host,
+#                                      project_doctor_key)
+# from project_ai_.project_ai_env import SHOP_ENV
+# from project_ai_.project_ai_services import SHOP_SERVICES
+#
+# def project_ai_doctor_checks(env=''):
+#     checks = [                                   # проверка без среды: всегда к месту
+#         project_doctor_command('git'),           # есть ли git в PATH
+#         project_doctor_file('конфиг', '~/.config/shop/config.yaml'),
+#     ]
+#     if env:                                      # средные — только с названной средой
+#         checks += [
+#             project_doctor_host(SHOP_ENV, env, 'api'),        # хост резолвится
+#             project_doctor_key(SHOP_ENV, env, 'api_token'),   # SHOP_STAGE_API_TOKEN в .env
+#             project_doctor_database(SHOP_ENV, SHOP_SERVICES, env=env, service='orders'),
+#         ]
+#     return checks

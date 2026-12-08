@@ -1,0 +1,23 @@
+"""
+Логи проекта: где искать среду — индекс, путь, авторизация, фильтр сервиса. Пример закомментирован: раскомментируй и подставь свои имена.
+
+Поиск (`project_logs_search`) не гадает, где лежат логи: источник берётся по среде,
+OpenSearch делегирует общему `opensearch_` (cookie — по ключу `<PREFIX>_<ENV>_<поле>`
+из `.env.local`), файл читает сам. Фильтр по сервису — тот же, что в `log_filter`
+реестра сервисов; `kind='command'` — точка расширения, исполнителя объявляешь ты сам.
+
+    bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
+"""
+# from project_.project_logs import LogSource
+#
+# SHOP_STAGE_OS = LogSource(                      # индекс Dashboards: opensearch_ сделает всё
+#     kind='opensearch', env='stage',
+#     index_template='shop-{env}-logs-*',
+#     auth_key='cookie',                          # SHOP_STAGE_COOKIE в .env.local
+#     service_filter='serviceName:"{name}"',      # тот же log_filter, что в реестре сервисов
+# )
+# SHOP_FILE = LogSource(                          # файл: читает слой, сети не просит
+#     kind='file', env='dev',
+#     path='/var/log/shop/{name}-{env}.log',
+#     service_filter='{name}',
+# )

@@ -26,10 +26,9 @@ from pathlib import Path
 
 from net_.net_port import NET_PORT_PROBE, net_port_free
 from project_.project_env import project_env_host, project_env_key, project_env_registry
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
+                                    project_tools_load)
 
-# Файл объявления проверок — фиксированный путь, как у реестров.
-PROJECT_DOCTOR_FILE = f'src/{PROJECT_TOOLS_NS}/project_ai_doctor.py'
 # Функция объявления: `project_ai_doctor_checks()` (может принять именованный `env`).
 PROJECT_DOCTOR_LOADS = 'project_ai_doctor_checks'
 # Проба базы: сервер обязан ответить, данные не читаем.
@@ -275,7 +274,7 @@ def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     Returns:
         list[DoctorCheck] либо None — файл не объявлен (ошибку загрузки видно на stderr).
     """
-    module = project_tools_load(Path(root) / PROJECT_DOCTOR_FILE,
+    module = project_tools_load(Path(root) / PROJECT_TOOLS_DOCTOR_FILE,
                                 f'{PROJECT_TOOLS_NS}project_ai_doctor')
     if module is None:
         return None
@@ -318,7 +317,7 @@ def _main(argv=None) -> int:
     if checks is None:
         checks = project_doctor_generic(env=ns.env, root=ns.root)
         if not checks:
-            print(f'проверок нет: объявь {PROJECT_DOCTOR_FILE} '
+            print(f'проверок нет: объявь {PROJECT_TOOLS_DOCTOR_FILE} '
                   f'(project_ai_doctor_checks) или реестр сред', file=sys.stderr)
             return 2
     results = project_doctor_run(checks, only=ns.only)
