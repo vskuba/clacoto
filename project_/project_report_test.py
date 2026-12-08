@@ -101,6 +101,19 @@ def test_check_duplicate_shot_names_and_arrow_target(tmp_path, shots):
     assert any('стрелка' in p for p in problems)
 
 
+def test_check_arrow_without_box(tmp_path, shots):
+    spec = _spec(tmp_path, shots)
+    spec.steps[0].arrows = [{'shot': str(shots / 'login.png'), 'label': 'x'}]
+    assert any('box' in p for p in project_report_check(spec))
+
+
+def test_render_arrow_without_box_raises(tmp_path, shots):
+    spec = _spec(tmp_path, shots)
+    spec.steps[0].arrows = [{'shot': str(shots / 'login.png'), 'label': 'x'}]
+    with pytest.raises(ValueError):
+        project_report_render(spec, str(tmp_path / 'out'), formats=('md',))
+
+
 # -------------------------------------------------------------------- рендер
 
 def test_render_md_copies_shots_and_draws_arrows(tmp_path, shots):

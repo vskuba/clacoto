@@ -198,6 +198,8 @@ def project_report_check(spec, rules=None) -> list[str]:
             if str(arrow.get('shot', '')) not in [str(s) for s in step.shots]:
                 problems.append(f'шаг {number}: стрелка ссылается на кадр {arrow.get("shot")!r}, '
                                 f'которого шаг не показывает')
+            elif not arrow.get('box'):
+                problems.append(f'шаг {number}: у стрелки нет box [x, y, w, h]')
     required = (rules or {}).get(spec.kind) or []
     titles = {step.title.strip().casefold() for step in spec.steps}
     for want in required:
@@ -241,6 +243,9 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
             marks = [m for m in step.arrows if str(m.get('shot', '')) == str(shot)]
             if marks and str(shot) not in rendered_shots:
                 from image_.image_arrow import image_arrows
+                for m in marks:
+                    if not m.get('box'):
+                        raise ValueError(f'у стрелки на кадр {shot!r} нет box [x, y, w, h]')
                 image_arrows(str(copied[str(shot)]),
                              [{'box': list(m['box']), 'label': m.get('label', '')} for m in marks])
                 rendered_shots.add(str(shot))
