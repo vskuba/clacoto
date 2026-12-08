@@ -2,7 +2,9 @@
 
 git здесь настоящий, в `tmp_path`: слияние и съём копии на подставном subprocess не
 проверяются — разойдутся именно те места, где git говорит одно, а код ждёт другого
-(конфликт, автостэш, подмодуль, репозиторий, сам живущий в `git worktree`).
+(конфликт, автостэш, подмодуль, репозиторий, сам живущий в `git worktree`). База копии
+проверяется на checkout'е с bare-remote: дефолтная ветка origin, названный ref, `HEAD`
+и мёртвый remote — каждая строка с настоящим git, без сети.
 """
 import os
 import subprocess
@@ -332,3 +334,122 @@ def test_snapshot_outside_repo_is_empty(tmp_path):
     """Вне git-репозитория сравнивать нечего: пустой dict, git не зовём."""
     assert dsh_worktree_snapshot('') == {}
     assert dsh_worktree_snapshot(str(tmp_path)) == {}
+
+
+# ── база: откуда растёт ветка копии ──
+
+def _remoted(tmp_path) -> tuple:
+    """Чек-аут на чужой фичевой ветке: bare-remote `origin` с дефолтной веткой `master`.
+
+    Так живёт боевой checkout 08.12: он стоит на фичевой ветке, а карточке нужна дефолтная
+    ветка удалённого — копия обязана расти от неё, а не от застался-на-ней HEAD.
+    """
+    repo = _repo(tmp_path)
+    bare = tmp_path / 'bare.git'
+    _git(tmp_path, 'init', '-q', '--bare', str(bare))
+    _git(bare, 'symbolic-ref', 'HEAD', 'refs/heads/master')   # дефолтная ветка bare — master
+    _git(repo, 'remote', 'add', 'origin', str(bare))
+    _git(repo, 'push', '-q', '-u', 'origin', 'master')
+    _git(repo, 'checkout', '-q', '-b', 'feature/unrelated')
+    (repo / 'feature.txt').write_text('feature\n')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'фичевая работа')
+    return repo, bare
+
+
+def test_new_default_base_is_remote_default_not_checkout_branch(tmp_path, git_identity):
+    """Без `base`: ветка копии растёт от дефолтной ветки origin, а не от ветки checkout'а."""
+    repo, bare = _remoted(tmp_path)
+    remote_head = _git(repo, 'rev-parse', 'origin/master').strip()
+
+    tree = dsh_worktree_new(str(repo), 'правка')
+
+    assert tree['base_ref'] == 'origin/master'                # удалённая дефолтная, не фичевая
+    assert tree['origin_branch'] == 'feature/unrelated'       # ветка checkout'а — рядом, для справки
+    assert tree['base_warn'] == ''
+    assert tree['base'] == f"origin/master @ {_git(repo, 'rev-parse', '--short', 'origin/master').strip()}"
+    assert _git(tree['path'], 'rev-parse', 'HEAD').strip() == remote_head   # копия — с неё
+    assert _git(tree['path'], 'rev-parse', '--abbrev-ref', 'HEAD').strip() == tree['branch']
+    assert not os.path.exists(os.path.join(tree['path'], 'feature.txt'))   # фичи checkout'а в копии нет
+    assert os.path.exists(os.path.join(tree['path'], 'f.txt'))
+
+
+def test_new_default_base_follows_origin_head_of_a_clone(tmp_path, git_identity):
+    """Clone знает `refs/remotes/origin/HEAD`: база берётся из него, а не из угаданной ветки."""
+    repo, bare = _remoted(tmp_path)
+    clone = tmp_path / 'clone'
+    _git(tmp_path, 'clone', '-q', str(bare), str(clone))
+    _git(clone, 'checkout', '-q', '-b', 'side')               # clone стоит на своей ветке
+    _git(clone, 'commit', '-q', '--allow-empty', '-m', 'своя работа')
+
+    tree = dsh_worktree_new(str(clone), 'правка')
+
+    assert tree['base_ref'] == 'origin/master'                # symbolic-ref origin/HEAD
+    assert tree['origin_branch'] == 'side'
+
+
+def test_new_explicit_base_ref_and_refusal(tmp_path, git_identity):
+    """`base=REF`: копия растёт от названного ref; ref, которого нет, — отказ, а не тихая подмена."""
+    repo, bare = _remoted(tmp_path)
+    _git(repo, 'tag', 'v1', 'origin/master')
+
+    tree = dsh_worktree_new(str(repo), 'правка', base='v1')
+
+    assert tree['base_ref'] == 'v1'
+    assert tree['base'] == f"v1 @ {_git(repo, 'rev-parse', '--short', 'v1').strip()}"
+    assert _git(tree['path'], 'rev-parse', 'HEAD').strip() == _git(repo, 'rev-parse', 'v1').strip()
+
+    with pytest.raises(DshWorktreeError, match='no-such-ref'):
+        dsh_worktree_new(str(repo), 'правка', base='no-such-ref')
+
+
+def test_new_base_head_keeps_checkout_behaviour(tmp_path, git_identity):
+    """`base=HEAD` — старое поведение: ветка копии растёт от HEAD checkout'а, fetch не нужен."""
+    repo, bare = _remoted(tmp_path)
+
+    tree = dsh_worktree_new(str(repo), 'правка', base='HEAD')
+
+    assert tree['base_ref'] == 'feature/unrelated'            # HEAD checkout'а — фичевая ветка
+    assert tree['base_warn'] == ''
+    assert os.path.exists(os.path.join(tree['path'], 'feature.txt'))   # фичи в копии есть
+
+
+def test_new_fetch_failure_warns_and_falls_back(tmp_path, git_identity):
+    """Мёртвый remote: fetch не удался — задача не падает, копия растёт от HEAD checkout'а, warn сказано."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-q', '-b', 'feature/unrelated')
+    (repo / 'feature.txt').write_text('feature\n')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'фичевая работа')
+    _git(repo, 'remote', 'add', 'origin', str(tmp_path / 'нет-такого.git'))
+
+    tree = dsh_worktree_new(str(repo), 'правка')
+
+    assert tree['base_ref'] == 'feature/unrelated'            # откат на локальную ссылку (HEAD)
+    assert 'fetch' in tree['base_warn']                       # но сказали вслух
+    assert os.path.isdir(tree['path'])
+
+
+def test_new_without_remote_grows_from_current_head(tmp_path, git_identity):
+    """Репозиторий без remote: fetchать нечего, копия растёт от HEAD checkout'а, без предупреждения."""
+    repo = _repo(tmp_path)
+
+    tree = dsh_worktree_new(str(repo), 'правка')
+
+    assert tree['base_ref'] == 'master'
+    assert tree['base_warn'] == ''
+    assert tree['base'].startswith('master @ ')
+
+
+def test_land_of_remote_based_copy_merges_into_checkout_branch(tmp_path, git_identity):
+    """Копия от `origin/master` — land всё равно сливает в ветку checkout'а, откуда карточка."""
+    repo, bare = _remoted(tmp_path)
+    copy = dsh_worktree_new(str(repo), 'правка')['path']
+    with open(os.path.join(copy, 'f.txt'), 'w') as handle:
+        handle.write('B\n')
+
+    dsh_worktree_land(copy, 'работа субагента')
+
+    assert 'B' in (repo / 'f.txt').read_text()                # работа доехала до checkout'а
+    assert _git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').strip() == 'feature/unrelated'
+    assert not os.path.isdir(copy)                            # копия убрана, ветка осталась

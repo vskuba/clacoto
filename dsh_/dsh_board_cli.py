@@ -105,9 +105,12 @@ def _run(args) -> int:
         cwd = args.cwd
         tree = {}
         if args.worktree:
-            tree = dsh_worktree_new(args.cwd, args.title)
+            tree = dsh_worktree_new(args.cwd, args.title, base=args.base_ref or '')
             cwd = tree['path']
-            print(f"копия репозитория: {tree['path']} (ветка {tree['branch']})", file=sys.stderr)
+            print(f"копия репозитория: {tree['path']} (ветка {tree['branch']}, основа {tree['base']})",
+                  file=sys.stderr)
+            if tree.get('base_warn'):
+                print(tree['base_warn'], file=sys.stderr)
         # Карточка копии — в общий технический workspace; путь копии — в метаданных и в шапке.
         session = dsh_board_session_new(cwd, args.title, args.full_access, base=base,
                                         worktree=tree or None)
@@ -403,6 +406,11 @@ def _parser(prog: str) -> argparse.ArgumentParser:
                      help='карточка спрашивает подтверждение прав')
     new.add_argument('--worktree', action='store_true',
                      help='своя копия репозитория (git worktree) на своей ветке — для задач с правкой кода')
+    # dest — base_ref: у главного парсера `--base` уже занят адресом хоста (host:port),
+    # и совпадение имён затёрло бы его значение у подкоманды.
+    new.add_argument('--base', dest='base_ref', default=None, metavar='REF',
+                     help='откуда растёт ветка копии: ref (по умолчанию — дефолтная ветка origin; '
+                          'HEAD — текущий HEAD чек-аута)')
     new.add_argument('--ask', default=None, help='сразу отправить промпт (`-` — stdin)')
     _wait_args(new)
 
@@ -719,7 +727,8 @@ def _wait_line(row: dict) -> str:
 def _fanout_text(rows: list) -> str:
     blocks = []
     for index, row in enumerate(rows, 1):
-        head = f"#{index} {row['session'] or '—'}" + (f" — ветка {row['branch']}" if row.get('branch') else '')
+        head = f"#{index} {row['session'] or '—'}" + (f" — ветка {row['branch']}" if row.get('branch') else '') \
+            + (f" — основа {row['base']}" if row.get('base') else '')
         if row.get('pending'):
             blocks.append(f"{head}  ⏳ ещё работает — не ошибка; ответ придёт сам "
                           f"(`dsh-board wait` / `inbox` / `collect <каталог>`)")

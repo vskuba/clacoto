@@ -1183,7 +1183,9 @@ def dsh_board_fanout(tasks: list, timeout: float = DSH_BOARD_WAIT_TIMEOUT, on_st
 
     Задача — `{text, session}` (готовая карточка) или `{text, cwd, title}` (карточка
     заводится под каталог), с необязательными `images` — пути к картинкам — и `worktree: true`
-    — задача правит код в своей копии репозитория (`dsh_worktree`), в результате путь и ветка; `archive: true` — убрать заведённую карточку в архив после
+    — задача правит код в своей копии репозитория (`dsh_worktree`), в результате путь, ветка
+    и `base` — ref, от которого копия выросла; необязательный `base` самой задачи задаёт этот
+    ref напрямую (`HEAD` — текущий HEAD чек-аута, пусто — дефолтная ветка origin); `archive: true` — убрать заведённую карточку в архив после
     ответа (после неудачи — не трогает: живой круг ещё можно дочитать). Задач больше,
     чем моторов, — лишние ждут своей очереди в боксе, а не в нити. Несколько задач в
     одну карточку лежат в её боксе по порядку и у каждой — свой ответ.
@@ -1218,7 +1220,8 @@ def dsh_board_fanout(tasks: list, timeout: float = DSH_BOARD_WAIT_TIMEOUT, on_st
             answer = _box_answer(session, plan['goal'], plan['mark'], plan['text'],
                                  time.time() + timeout, base=base)
             results[index] = {'session': session, 'answer': answer, 'error': '',
-                              **({'worktree': tree['path'], 'branch': tree['branch']} if tree else {})}
+                              **({'worktree': tree['path'], 'branch': tree['branch'], 'base': tree['base']}
+                                 if tree else {})}
             touched = dsh_board_repo_guard(plan['guard'])
             if touched:
                 results[index]['touched'] = touched     # ⚠ строка уйдёт в строку результата и в журнал
@@ -1254,7 +1257,7 @@ def dsh_board_fanout(tasks: list, timeout: float = DSH_BOARD_WAIT_TIMEOUT, on_st
                 cwd = task['cwd']
                 if task.get('worktree'):
                     # Пишущей задаче — своя копия репо: соседи по fanout не затрут друг друга.
-                    tree = dsh_worktree_new(cwd, task.get('title') or 'задача')
+                    tree = dsh_worktree_new(cwd, task.get('title') or 'задача', base=task.get('base') or '')
                     cwd = tree['path']
                     text = dsh_board_worktree_head(tree) + text + dsh_board_worktree_test_ask(tree)
                 session = dsh_board_session_new(cwd, task.get('title') or 'задача',

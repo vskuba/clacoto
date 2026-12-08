@@ -90,7 +90,7 @@ def test_session_new_without_worktree_keeps_cwd(sandbox):
 def test_cli_new_worktree_prompt_head_and_metadata(sandbox, monkeypatch, capsys):
     """CLI `new --worktree --ask`: шапка с путём копии — в начале промпта, копия — в метаданных."""
     asked = []
-    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda repo, name: _tree())
+    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda repo, name, base='': _tree())
     monkeypatch.setattr(dsh_board_cli, 'dsh_board_ask',
                         lambda session, text, *a, **kw: asked.append(text) or 'ok')
     dsh_board_cli_main(['new', '/repo', 'правка', '--worktree', '--ask', 'починь баг', '--json'])
@@ -98,6 +98,27 @@ def test_cli_new_worktree_prompt_head_and_metadata(sandbox, monkeypatch, capsys)
     assert asked and asked[0].startswith('Your repository copy: ' + COPY)
     assert 'cd ' + COPY in asked[0] and 'do not touch the main repository /repo' in asked[0]
     assert json.loads(sandbox.meta.read_text())['card-1']['path'] == COPY
+
+
+def test_cli_new_worktree_base_reaches_copy_and_report(sandbox, monkeypatch, capsys):
+    """CLI `new --worktree --base REF`: база уходит в `dsh_worktree_new`, а не в адрес хоста.
+
+    Глобальный `--base` (host:port) и подкомандный `--base REF` живут рядом: адрес — хосту,
+    ref — базе копии (иначе подкоманда затёрла бы адрес дефолтом).
+    """
+    seen = []
+
+    def new(repo, name, base=''):
+        seen.append((repo, name, base))
+        return _tree()
+
+    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', new)
+    monkeypatch.setattr(dsh_board_cli, 'dsh_board_ask', lambda *a, **kw: 'ok')
+    assert dsh_board_cli_main(['--base', 'host:9000', 'new', '/repo', 'правка', '--worktree',
+                               '--base', 'HEAD', '--ask', 'починь', '--json']) == 0
+    assert seen == [('/repo', 'правка', 'HEAD')]           # ref дошёл, адрес хоста не затёрт
+    err = capsys.readouterr().err
+    assert 'основа origin/master @ abc1234' in err          # база — в отчёт CLI
 
 
 # ── поиск копии карточкой ──
@@ -416,7 +437,7 @@ def test_repo_guard_spots_head_shift_and_dirt(sandbox, monkeypatch):
 
 def test_fanout_tasks_carry_standing_rules(sandbox, monkeypatch):
     """В промпте каждой задачи: про креды — всем; про «только читать» — тем, у кого нет копии."""
-    monkeypatch.setattr(dsh_board, 'dsh_worktree_new', lambda cwd, title: _tree())
+    monkeypatch.setattr(dsh_board, 'dsh_worktree_new', lambda cwd, title, base='': _tree())
     events = _box(monkeypatch, sandbox, {'первая': 'раз', 'вторая': 'два'})
     rows = dsh_board.dsh_board_fanout([{'cwd': '/p/1', 'text': 'первая'},
                                        {'cwd': '/repo', 'text': 'вторая', 'worktree': True}], timeout=5)
@@ -425,6 +446,24 @@ def test_fanout_tasks_carry_standing_rules(sandbox, monkeypatch):
     assert 'THIS SESSION HAS NO REPOSITORY COPY' in texts[0] and 'NEVER guess' in texts[0]
     # у задачи с копией свой рабочий каталог: читаемость выкладки держит шапка, креды — при ней
     assert 'THIS SESSION HAS NO REPOSITORY COPY' not in texts[1] and 'NEVER guess' in texts[1]
+
+
+def test_fanout_worktree_base_reaches_copy_and_row(sandbox, monkeypatch):
+    """Задача fanout с `base`: ключ уходит в `dsh_worktree_new`, основа — в строку результата."""
+    seen = []
+
+    def new(cwd, title, base=''):
+        seen.append((cwd, title, base))
+        return _tree()
+
+    monkeypatch.setattr(dsh_board, 'dsh_worktree_new', new)
+    _box(monkeypatch, sandbox, {'задача': 'готово'})
+    rows = dsh_board.dsh_board_fanout([{'cwd': '/repo', 'text': 'задача', 'worktree': True,
+                                        'base': 'origin/main'}], timeout=5)
+    assert not any(r['error'] for r in rows)
+    assert seen == [('/repo', 'задача', 'origin/main')]
+    assert rows[0]['worktree'] == COPY and rows[0]['branch'] == 'dsh/pravka'
+    assert rows[0]['base'] == 'origin/master @ abc1234'     # отчёт об основе — в строке
 
 
 def test_fanout_row_warns_about_edits_in_live_checkout(sandbox, monkeypatch):
@@ -443,7 +482,7 @@ def test_cli_new_prompt_carries_rules_both_ways(sandbox, monkeypatch, capsys):
     monkeypatch.setattr(dsh_board_cli, 'dsh_board_ask', lambda session, text, *a, **kw: asked.append(text) or 'ok')
     dsh_board_cli_main(['new', '/repo', 'debug', '--ask', 'найди причину', '--json'])
     assert 'THIS SESSION HAS NO REPOSITORY COPY' in asked[0] and 'NEVER guess' in asked[0]
-    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda repo, name: _tree())
+    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda repo, name, base='': _tree())
     dsh_board_cli_main(['new', '/repo', 'правка', '--worktree', '--ask', 'починь', '--json'])
     assert 'THIS SESSION HAS NO REPOSITORY COPY' not in asked[1] and 'NEVER guess' in asked[1]
 
@@ -507,7 +546,8 @@ def _box(monkeypatch, sandbox, answers):
 
 
 def _tree(path=COPY):
-    return {'path': path, 'branch': 'dsh/pravka', 'root': '/repo'}
+    return {'path': path, 'branch': 'dsh/pravka', 'root': '/repo',
+            'base_ref': 'origin/master', 'base': 'origin/master @ abc1234', 'base_warn': ''}
 
 
 def _dsh_json(path, value):
@@ -1406,7 +1446,7 @@ def test_cli_ask_without_wait_says_box_not_queue(sandbox, monkeypatch, capsys):
 def test_cli_new_ask_wait_ends_with_card_and_branch(sandbox, monkeypatch, capsys):
     """`new --worktree --ask --wait`: ветку копии было видно только в stderr — оркестратору
     она не доходила. Теперь ветка на последней строке, рядом с id карточки."""
-    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda cwd, title: _tree())
+    monkeypatch.setattr(dsh_board_cli, 'dsh_worktree_new', lambda cwd, title, base='': _tree())
     monkeypatch.setattr(dsh_board_cli, 'dsh_board_session_new', lambda *a, **kw: 'card-1')
     monkeypatch.setattr(dsh_board_cli, 'dsh_board_ask', lambda *a, **kw: 'SUMMARY: готово')
     _dsh_json(sandbox.meta, {'card-1': _tree()})

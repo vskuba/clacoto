@@ -7,10 +7,19 @@
 ролей конвейера, — и не попадают в `git status`. `<копия>` — та копия репозитория, откуда
 карточка заведена: не обязательно главная, репозиторий сам может жить в `git worktree`.
 
+Откуда растёт ветка копии (`base`): чек-аут репозитория может стоять на любой ветке —
+08.12.2026 чек-аут aggregate-psp стоял на чужой фичевой ветке, и карточка кода стартовала бы с чужих
+коммитов. Поэтому по умолчанию копия растёт от дефолтной ветки удалённого `origin`
+(после `git fetch`: `origin/HEAD`, иначе `origin/master`, иначе `origin/main`; fetch не
+удался — берём локальную ссылку, задачу не роняем; репозитория без remote нет — текущий
+HEAD чек-аута). `--base REF` — копия от названного ref; `--base HEAD` — старое поведение:
+от текущего HEAD чек-аута. Имя ветки копии (`dsh/<слаг>`) от выбора базы не зависит.
+
 ```python
 from dsh_.dsh_worktree import dsh_worktree_new, dsh_worktree_diff, dsh_worktree_drop
 
-tree = dsh_worktree_new('~/projects/my-app', 'фикс тестов')
+tree = dsh_worktree_new('~/projects/my-app', 'фикс тестов')          # от дефолтной ветки origin
+tree = dsh_worktree_new('~/projects/my-app', 'фикс тестов', base='HEAD')  # от HEAD чек-аута
 # ... субагенту — карточку в tree['path'] (dsh-board new --worktree) ...
 print(dsh_worktree_diff(tree['path']))
 dsh_worktree_drop(tree['path'])          # ветка dsh/… остаётся, пока её не сольют
@@ -35,27 +44,35 @@ class DshWorktreeError(RuntimeError):
     """git отказал: не репозиторий, ветка занята, копия не снимается."""
 
 
-def dsh_worktree_new(repo: str, name: str) -> dict:
-    """Завести копию репозитория на новой ветке от текущего коммита.
+def dsh_worktree_new(repo: str, name: str, base: str = '') -> dict:
+    """Завести копию репозитория на новой ветке от базового ref (`_base_pick`).
 
     Args:
         repo: каталог внутри репозитория (корень найдётся сам).
         name: человеческое имя задачи — из него слаг ветки и каталога.
+        base: откуда растёт ветка копии: ref (`origin/master`, тег, sha), `HEAD` —
+            текущая HEAD чек-аута (старое поведение); пусто — дефолтная ветка origin.
 
     Returns:
-        `{"path", "branch", "root", "origin_branch"}` — каталог копии, её ветка, копия
-        репозитория, из которой карточка вышла (её верхний каталог), и ветка той копии.
+        `{"path", "branch", "root", "origin_branch", "base_ref", "base", "base_warn"}` —
+        каталог копии, её ветка, копия репозитория, из которой карточка вышла (её верхний
+        каталог), ветка той копии, ref и строка отчёта `<ref> @ <sha>`, с которого копия
+        выросла, и предупреждение (пусто, если всё встало как задумано — например, fetch
+        не удался и взята локальная ссылка).
     """
     root = os.path.realpath(_git(os.path.expanduser(repo), 'rev-parse', '--show-toplevel').strip())
     slug = _slug(name)
     branch = f'{DSH_WORKTREE_BRANCH_PREFIX}{slug}'
     origin_branch = _branch_of(root)
     path = os.path.join(root, DSH_WORKTREE_DIR, f'dsh-{slug}')
-    # Стартовую точку называем веткой, а не `HEAD`: тогда в reflog копии остаётся
-    # «branch: Created from <ветка>» — по нему `land` узнаёт, откуда выросла копия, и не уезжает
+    base_ref, base_warn = _base_pick(root, base, origin_branch)
+    # Стартовую точку называем ссылкой, а не `HEAD`: тогда в reflog копии остаётся
+    # «branch: Created from <ссылка>» — по нему `land` узнаёт, откуда выросла копия, и не уезжает
     # в главную копию репозитория (`--git-common-dir` ведёт именно туда).
-    _git(root, 'worktree', 'add', '-b', branch, path, origin_branch or 'HEAD')
-    return {'path': path, 'branch': branch, 'root': root, 'origin_branch': origin_branch}
+    _git(root, 'worktree', 'add', '-b', branch, path, base_ref)
+    sha = _git(root, 'rev-parse', '--short', base_ref).strip()
+    return {'path': path, 'branch': branch, 'root': root, 'origin_branch': origin_branch,
+            'base_ref': base_ref, 'base': f'{base_ref} @ {sha}', 'base_warn': base_warn}
 
 
 def dsh_worktree_diff(path: str, stat_only: bool = False) -> str:
@@ -478,3 +495,56 @@ def _git(cwd: str, *args, check: bool = True) -> str:
     if check and result.returncode != 0:
         raise DshWorktreeError(f'git {" ".join(args[:2])}: {result.stderr.strip()[:300]}')
     return result.stdout
+
+
+def _base_pick(root: str, base: str, origin_branch: str) -> tuple:
+    """(ref, предупреждение) стартовой точки копии — см. докстринг `dsh_worktree_new`.
+
+    Названный `base` (не `HEAD`) берётся как есть; ref, который git не разрешает, — отказ:
+    тихо взятая подмена спрятала бы опечатку в `--base` за чужой базой. `HEAD` и пустой
+    `base` — без якоря: у пустого ещё и fetch origin (сбой fetch — предупреждение, а не
+    падение), у `HEAD` — старое поведение, ветка от текущей HEAD чек-аута.
+    """
+    if base and base != 'HEAD':
+        if not _git(root, 'rev-parse', '--verify', '--quiet', base, check=False).strip():
+            raise DshWorktreeError(f'база {base!r} не разрешается в {root}: назовите существующий ref или HEAD')
+        return base, ''
+    if base == 'HEAD':
+        return origin_branch or 'HEAD', ''              # старое поведение: fetch не нужен
+    warn = _fetch_origin(root)                          # сначала подтянуть ссылки, потом выбирать базу
+    return _remote_default(root) or origin_branch or 'HEAD', warn
+
+
+def _fetch_origin(root: str) -> str:
+    """`git fetch origin` перед выбором дефолтной ветки: сбой — предупреждение, задачу не роняет."""
+    if not _git(root, 'remote', 'get-url', 'origin', check=False).strip():
+        return ''                                       # удалённого нет — и fetchать нечего
+    try:
+        result = subprocess.run(['git', '-C', root, 'fetch', '--quiet', 'origin'],
+                                capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return '⚠ fetch origin не удался — копия растёт от локальной ссылки'
+    if result.returncode != 0:
+        return f'⚠ fetch origin не удался — копия растёт от локальной ссылки: {_git_said(result)}'
+    return ''
+
+
+def _remote_default(root: str) -> str:
+    """Дефолтная ветка origin: `origin/HEAD` через `symbolic-ref`, иначе `origin/master`, `origin/main`.
+
+    Пусто, если ничего из этого не разрешается (нет remote, fetch не прошёл и локальных
+    ссылок origin нет) — тогда копия растёт от HEAD чек-аута. После упавшего fetch берутся
+    локальные (возможно, устаревшие) ссылки: устаревшая база лучше сорванного круга.
+    """
+    head = _git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', check=False).strip()
+    if head and _git(root, 'rev-parse', '--verify', '--quiet', head, check=False).strip():
+        return head.removeprefix('refs/remotes/')
+    for fallback in ('origin/master', 'origin/main'):
+        if _git(root, 'rev-parse', '--verify', '--quiet', fallback, check=False).strip():
+            return fallback
+    return ''
+
+
+def _git_said(result) -> str:
+    """Что git сказал об ошибке: stderr, а при молчании — stdout (обрывается на 300 знаках)."""
+    return (result.stderr or result.stdout or '').strip()[:300] or f'exit {result.returncode}'
