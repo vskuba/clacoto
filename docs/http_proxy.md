@@ -24,7 +24,7 @@
 from http_.http_proxy import (http_proxy_anonymity, http_proxy_direct_ip,
                               http_proxy_parse, http_proxy_url)
 
-mine = (await http_proxy_direct_ip())['ip']        # 93.175.229.252
+mine = (await http_proxy_direct_ip())['ip']        # 198.51.100.20
 url = http_proxy_url('http', '1.2.3.4', 8080)
 got = await http_proxy_anonymity(url, mine)
 # {'ok': True, 'ip': '1.2.3.4', 'anonymity': 'elite', 'leak': '', 'marks': []}
@@ -125,7 +125,7 @@ where = await http_proxy_country(['195.226.213.254', '38.95.88.3'])
 ```
 
 ⚠⚠ Спрашивать надо про **видимый** адрес (`seen_ip` из проверки), а не про
-строку подключения. Поймано живьём: прокси `93.171.218.52` украинский по
+строку подключения. Поймано живьём: прокси `198.51.100.21` украинский по
 адресу, но выходит через `217.175.9.100` — российский. Магазин видит второй.
 
 ⚠ Пачкой, сто за раз: по одному это сто походов, и бесплатная служба отвечает

@@ -53,7 +53,7 @@ def test_doc_is_qualified_name_summary_and_phrases():
 
 def test_doc_without_optional_fields_keeps_just_the_name():
     """У своей находки проекта нет `where` и опися — документ не роняется и не пустеет."""
-    assert tool_find_rerank_doc({'name': 'cai_find'}) == 'cai_find'
+    assert tool_find_rerank_doc({'name': 'acme_find'}) == 'acme_find'
 
 
 def test_candidates_dedup_by_name_and_lexical_top_first():

@@ -16,7 +16,7 @@
 ```python
 from dsh_.dsh_board import dsh_board_session_new, dsh_board_ask
 
-session = dsh_board_session_new('~/projects/BlogAi', 'разбор логов')
+session = dsh_board_session_new('~/projects/my-app', 'разбор логов')
 answer = dsh_board_ask(session, 'найди ошибки в logs/ и предложи фикс', wait=True)
 ```
 
@@ -38,7 +38,7 @@ from dsh_.dsh_board import dsh_board_fanout
 
 results = dsh_board_fanout([
     {'session': session, 'text': 'прогони тесты'},
-    {'cwd': '~/projects/CyberAi', 'title': 'ревью', 'text': '…', 'archive': True},
+    {'cwd': '~/projects/MyApp', 'title': 'ревью', 'text': '…', 'archive': True},
 ])
 # [{'session': …, 'answer': …, 'error': ''}, …] — в порядке задач
 ```
@@ -110,7 +110,7 @@ PYTHONPATH=. python -m dsh_.dsh_board board [--session <session>]
 PYTHONPATH=. python -m dsh_.dsh_board add <session> "сверяй логи" --every 60  # из сессии Claude — метка «ждём ответ», как у `ask` (03.12)
 PYTHONPATH=. python -m dsh_.dsh_board edit <goal> [--text …] [--status paused] [--position 1]
 PYTHONPATH=. python -m dsh_.dsh_board drop <goal>
-PYTHONPATH=. python -m dsh_.dsh_board motors gx10-2/Qwen3.8-Flash-Next 4
+PYTHONPATH=. python -m dsh_.dsh_board motors example.net/Qwen3.8-Flash-Next 4
 PYTHONPATH=. python -m dsh_.dsh_board pause | resume              # рубильник доски
 ```
 

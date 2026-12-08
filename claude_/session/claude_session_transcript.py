@@ -13,7 +13,10 @@ import re
 CLAUDE_SESSION_TRANSCRIPT_ROOT = '~/.claude/projects'
 
 # Где искать папку проекта по слагу каталога транскрипта: обычные корни проектов.
-CLAUDE_SESSION_TRANSCRIPT_HOMES = ('~/projects/*', '/var/www/*', '~/*')
+# Свои у машины — списком через запятую в `CLAUDE_SESSION_TRANSCRIPT_HOMES` в окружении.
+CLAUDE_SESSION_TRANSCRIPT_HOMES = tuple(filter(None, (
+    item.strip() for item in os.environ.get(
+        'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/var/www/*,~/*').split(','))))
 
 
 def claude_session_transcript_path(session_id: str, cwd: str = '') -> str:

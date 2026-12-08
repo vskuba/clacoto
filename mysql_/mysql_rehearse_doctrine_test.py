@@ -155,7 +155,7 @@ def test_full_cycle_counts_and_cleanup(tmp_path, monkeypatch):
     root = _repo(tmp_path)
     state = {'tables': {'payment_provider_info': 0, 'bar': 5}}
     docker_calls, php_calls = _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check="SELECT COUNT(*) FROM payment_provider_info WHERE payment_method LIKE 'RAPYD_%'")
+    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check="SELECT COUNT(*) FROM payment_provider_info WHERE payment_method LIKE 'ACMEPAY_%'")
 
     assert [one['label'] for one in result['phases']] == ['up', 'prev', 'up again']
     assert result['ok'] and result['idempotent']

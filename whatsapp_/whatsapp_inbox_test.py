@@ -11,15 +11,15 @@ def _log(tmp_path, monkeypatch, rows):
 
 
 ROWS = [
-    {'id': '1', 'ts': 100, 'chat': '380000000017@s.whatsapp.net', 'alt': '', 'name': 'Ира', 'fromMe': False, 'text': 'Привет', 'media': None},
-    {'id': '2', 'ts': 200, 'chat': '380000000017@s.whatsapp.net', 'alt': '', 'name': '', 'fromMe': True, 'text': 'Здравствуйте', 'media': None},
+    {'id': '1', 'ts': 100, 'chat': '380671234567@s.whatsapp.net', 'alt': '', 'name': 'Аня', 'fromMe': False, 'text': 'Привет', 'media': None},
+    {'id': '2', 'ts': 200, 'chat': '380671234567@s.whatsapp.net', 'alt': '', 'name': '', 'fromMe': True, 'text': 'Здравствуйте', 'media': None},
     {'id': '3', 'ts': 300, 'chat': '9999@lid', 'alt': '380501112233@s.whatsapp.net', 'name': 'Олег', 'fromMe': False, 'text': 'Счёт', 'media': {'type': 'documentMessage', 'file': 'a.pdf'}},
 ]
 
 
 def test_filter_by_number_and_lid_alt(tmp_path, monkeypatch):
     _log(tmp_path, monkeypatch, ROWS)
-    assert [r['text'] for r in m.whatsapp_inbox_read('+380 96 058 77 17')] == ['Привет', 'Здравствуйте']
+    assert [r['text'] for r in m.whatsapp_inbox_read('+380 67 123 45 67')] == ['Привет', 'Здравствуйте']
     got = m.whatsapp_inbox_read('380501112233')
     assert len(got) == 1 and got[0]['chat'] == '380501112233' and got[0]['media']['type'] == 'documentMessage'
 

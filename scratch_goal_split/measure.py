@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, '~/projects/py_modules/.claude/worktrees/dsh-keep-strong-hit-when-moved-1207-043138-ef63')
+sys.path.insert(0, str(HERE.parent))
 
 from corpus import GOALS  # noqa: E402
 

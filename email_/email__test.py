@@ -47,17 +47,17 @@ def test_cyrillic_goes_through_common_table():
 def test_local_shape_stays_a_clean_address():
     """Любая форма: только `[a-z0-9._-]`, без пустого адреса, без двух разделителей подряд."""
     for seed in range(150):
-        local = email_local('ivan', 'ivanov', random.Random(seed))
+        local = email_local('ivan', 'petrov', random.Random(seed))
         assert local and local == local.lower()
         assert re.fullmatch(r'[a-z0-9]([a-z0-9._-]*[a-z0-9])?', local), local
-        assert not re.search(r'[._-]{2}', local), local            # `v..ivanov` не встречается у людей
+        assert not re.search(r'[._-]{2}', local), local            # `v..petrov` не встречается у людей
         assert len(local) <= mod.EMAIL_LOCAL_MAX, local
 
 
 def test_all_declared_shapes_show_up_and_only_them():
     """За 200 бросков формы покрываются почти все, и ни одна не сворачивает за список."""
-    families = _families('ivan', 'ivanov')
-    seen = _seen_families((email_local('ivan', 'ivanov', random.Random(seed))
+    families = _families('ivan', 'petrov')
+    seen = _seen_families((email_local('ivan', 'petrov', random.Random(seed))
                            for seed in range(200)), families)
     assert len(seen) >= 8, seen   # веса таковы, что за 200 бросков не выпасть бы двум-трём
 
@@ -73,7 +73,7 @@ def test_bare_first_name_always_gets_a_tail():
 def test_bare_shape_from_the_full_list_gets_a_tail_too():
     """Форма `first` из полного списка — тот же случай: признак «совпало с именем», не дорога."""
     for seed in range(200):
-        assert email_local('ivan', 'ivanov', random.Random(seed)) != 'ivan', seed
+        assert email_local('ivan', 'petrov', random.Random(seed)) != 'ivan', seed
 
 
 def test_local_is_truncated_at_the_cap():
@@ -89,14 +89,14 @@ def test_empty_names_give_empty_local():
 
 def test_shape_apply_maps_every_declared_shape():
     """Каждая форма из `EMAIL_SHAPES` собирается по своему шаблону; незнакомая — голое имя."""
-    got = {shape: mod._shape_apply(shape, 'ivan', 'ivanov') for shape, _ in mod.EMAIL_SHAPES}
+    got = {shape: mod._shape_apply(shape, 'ivan', 'petrov') for shape, _ in mod.EMAIL_SHAPES}
     assert got == {
-        'first': 'ivan', 'first.last': 'ivan.ivanov', 'firstlast': 'ivanivanov',
-        'first_last': 'ivan_ivanov', 'flast': 'vivanov', 'f.last': 'v.ivanov',
-        'last.first': 'ivanov.ivan', 'lastfirst': 'ivanovivan', 'first-last': 'ivan-ivanov',
-        'first.l': 'ivan.l', 'lastf': 'ivanovv',
+        'first': 'ivan', 'first.last': 'ivan.petrov', 'firstlast': 'ivanpetrov',
+        'first_last': 'ivan_petrov', 'flast': 'ipetrov', 'f.last': 'i.petrov',
+        'last.first': 'petrov.ivan', 'lastfirst': 'petrovivan', 'first-last': 'ivan-petrov',
+        'first.l': 'ivan.p', 'lastf': 'petrovi',
     }
-    assert mod._shape_apply('who-knows', 'ivan', 'ivanov') == 'ivan'
+    assert mod._shape_apply('who-knows', 'ivan', 'petrov') == 'ivan'
 
 
 def test_forced_tails_drop_only_the_empty_variant():

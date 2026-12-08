@@ -60,7 +60,7 @@ CLI:
         --click 'header [role=combobox] >> nth=0' --click 'li[role=option]:text-is("WC1")' \\
         --page '/wc1/settings/cascading=cascading.png' --out /tmp/shots [--full] \\
         --page-click 'payouts.png|tr:has-text("a54422b0")' \\
-        --mark 'cascading.png|tr:has-text("Nuvei")|Nuvei payout in cascading' \\
+        --mark 'cascading.png|tr:has-text("Payco")|Payco payout in cascading' \\
         --blur 'header .user-email' --blur '03-payouts.png|td:nth-child(3)' \\
         --crop '08-card.png|div.MuiDialog-container' --pii 'cid=\\bcid\\b\\s*\\d+'
 """

@@ -164,8 +164,8 @@ def test_aa_explicit_servers_skip_the_ns_lookup(monkeypatch):
 
 # ————— RDAP: владелец IP и даты домена —————
 
-RDAP_IP = {'name': 'NET-ONE', 'startAddress': '185.104.45.0',
-           'endAddress': '185.104.45.255', 'country': 'nl', 'entities': [
+RDAP_IP = {'name': 'NET-ONE', 'startAddress': '198.51.100.0',
+           'endAddress': '198.51.100.255', 'country': 'nl', 'entities': [
                {'roles': ['owner'], 'vcardArray': ['vcard', [
                    ['kind', {}, 'text', 'org'], ['fn', {}, 'text', 'HOSER BV']]]},
                {'roles': ['abuse'], 'vcardArray': ['vcard', [
@@ -181,11 +181,11 @@ def test_ip_owner_from_rdap_and_ripestast(monkeypatch):
         return {'data': {'asns': [{'asn': 202425, 'holder': 'HOSER BV'}]}}
 
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(script))
-    res = asyncio.run(who.net_who_ip('185.104.45.7'))
+    res = asyncio.run(who.net_who_ip('198.51.100.7'))
     assert res['ok'] is True
     assert res['asn'] == '202425' and res['as_name'] == 'HOSER BV'
     assert res['org'] == 'HOSER BV' and res['abuse'] == 'abuse@hoser.example'
-    assert res['net'] == 'NET-ONE' and res['range'] == '185.104.45.0 - 185.104.45.255'
+    assert res['net'] == 'NET-ONE' and res['range'] == '198.51.100.0 - 198.51.100.255'
     assert res['country'] == 'NL'
 
 
@@ -194,11 +194,11 @@ def test_ip_org_prefers_kind_org_over_maintainer_account(monkeypatch):
     js = dict(RDAP_IP, entities=[{'roles': ['registrar'], 'vcardArray': ['vcard', [
                   ['kind', {}, 'text', 'individual'], ['fn', {}, 'text', 'HOSTINGUA-MNT']]]}])
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(lambda url, params: js))
-    assert asyncio.run(who.net_who_ip('185.104.45.7'))['org'] == 'NET-ONE'   # имя сети
+    assert asyncio.run(who.net_who_ip('198.51.100.7'))['org'] == 'NET-ONE'   # имя сети
 
     js['entities'] = [{'roles': ['registrant'], 'vcardArray': ['vcard',
                     [['kind', {}, 'text', 'individual'], ['fn', {}, 'text', 'Victor']]]}]
-    assert asyncio.run(who.net_who_ip('185.104.45.7'))['org'] == 'Victor'
+    assert asyncio.run(who.net_who_ip('198.51.100.7'))['org'] == 'Victor'
 
 
 def test_ip_survives_ripestast_outage_keeps_rdap(monkeypatch):
@@ -209,7 +209,7 @@ def test_ip_survives_ripestast_outage_keeps_rdap(monkeypatch):
         return RDAP_IP
 
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(script))
-    res = asyncio.run(who.net_who_ip('185.104.45.7'))
+    res = asyncio.run(who.net_who_ip('198.51.100.7'))
     assert res['ok'] is True and res['asn'] == '' and res['org'] == 'HOSER BV'
 
 
@@ -217,7 +217,7 @@ def test_ip_rdap_down_reports_reason(monkeypatch):
     """RDAP лёг — ok False с причиной словами, а не половину полей наугад."""
     monkeypatch.setattr(who.httpx, 'AsyncClient',
                         _client(lambda url, params: httpx.ConnectError('rdap down')))
-    res = asyncio.run(who.net_who_ip('185.104.45.7'))
+    res = asyncio.run(who.net_who_ip('198.51.100.7'))
     assert res['ok'] is False and 'rdap down' in res['error']
 
 

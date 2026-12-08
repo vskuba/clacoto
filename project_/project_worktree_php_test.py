@@ -99,7 +99,7 @@ def test_mounts_filter_and_env_not_in_argv(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
     calls, envs = _fake_docker(monkeypatch, _config(repo), [('OK (1 tests, 1 assertions)\n', 0)])
-    php.project_worktree_php_test(str(repo), str(tree), 'phpunit', filt='Rapyd')
+    php.project_worktree_php_test(str(repo), str(tree), 'phpunit', filt='AcmePay')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
     assert f'{tree}:/usr/src/app' in run                             # код — из копии
     assert f'{repo}/vendor:/usr/src/app/vendor:ro' in run            # gitignored-каталог — из основной ro
@@ -108,7 +108,7 @@ def test_mounts_filter_and_env_not_in_argv(tmp_path, monkeypatch):
     assert f'{repo}/.env' not in ' '.join(run)                      # bind-файлом внутрь копии — нельзя
     assert '--env-file' in run and 'DATABASE_PASSWORD=secret' in envs[0]
     assert not any('secret' in part for part in run)                 # секреты не в командной строке
-    assert run[run.index('--filter') + 1] == 'Rapyd'
+    assert run[run.index('--filter') + 1] == 'AcmePay'
     assert 'bin/phpunit' in run                                      # bin из основной, если в копии нет
 
 
@@ -116,12 +116,12 @@ def test_phpunit_digest_failures_and_sweep(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
     out = ('Tests: 7, Assertions: 20, Errors: 0, Failures: 1\n'
-           "1) App\\Test\\RapydTest::test_wallet\nsome trace\n")
+           "1) App\\Test\\AcmePayTest::test_wallet\nsome trace\n")
     calls, _ = _fake_docker(monkeypatch, _config(repo), [(out, 1)])
-    result = php.project_worktree_php_test(str(repo), str(tree), 'phpunit', filt='Rapyd')
+    result = php.project_worktree_php_test(str(repo), str(tree), 'phpunit', filt='AcmePay')
     assert (result['code'], result['ok'], result['failed'], result['passed']) == (1, False, 1, 6)
-    assert result['failures'] == ["App\\Test\\RapydTest::test_wallet"]
-    assert 'Tests: 7' in result['digest'] and 'Rapyd' in result['digest']
+    assert result['failures'] == ["App\\Test\\AcmePayTest::test_wallet"]
+    assert 'Tests: 7' in result['digest'] and 'AcmePay' in result['digest']
     sweep = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' in ' '.join(a))
     assert '-v' in sweep and f'{tree}:/sweep' in sweep
     shell = sweep[sweep.index('sh') + 2]
@@ -163,15 +163,15 @@ def test_phpcs_skips_when_nothing_changed(tmp_path, monkeypatch):
 def test_behat_name_path_and_digest(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
-    out = ('--- Failed scenarios:\n\n    behat/features/rapyd/w.feature:12\n\n'
+    out = ('--- Failed scenarios:\n\n    behat/features/acmepay/w.feature:12\n\n'
            '2 scenarios (1 passed, 1 failed)\n')
     calls, _ = _fake_docker(monkeypatch, _config(repo), [(out, 1)])
     result = php.project_worktree_php_test(str(repo), str(tree), 'behat',
-                                           filt='Wallet', path='behat/features/rapyd')
+                                           filt='Wallet', path='behat/features/acmepay')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
-    assert run[-1] == 'behat/features/rapyd'
+    assert run[-1] == 'behat/features/acmepay'
     assert run[run.index('--name', run.index('--name') + 1) + 1] == 'Wallet'   # второй — behat'овский
-    assert result['failed'] == 1 and result['failures'] == ['behat/features/rapyd/w.feature:12']
+    assert result['failed'] == 1 and result['failures'] == ['behat/features/acmepay/w.feature:12']
     assert 'behat: 2 сценариев (1 passed, 1 failed)' in result['digest']
 
 

@@ -48,8 +48,8 @@ PYTHONPATH=. python -m osint_.osint_wiki it "Ariete_(azienda)"   # вики-вы
 ```python
 from osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
 
-k = osint_keys_harvest('https://ariete.ua/')          # {'ok', 'found': {тип: [знач.]}}
-k = osint_keys_harvest('https://ariete.ua/', deep=True)  # залезть и в <script src>
+k = osint_keys_harvest('https://example.com/')          # {'ok', 'found': {тип: [знач.]}}
+k = osint_keys_harvest('https://example.com/', deep=True)  # залезть и в <script src>
 ```
 
 Реестр типов (`OSINT_KEYS`) — от recaptcha и карт до GTM/GA, пикселей fb/tiktok/
@@ -69,7 +69,7 @@ shopify/opencart/woocommerce/prestashop/okaycms/tilda).
 ```python
 from osint_.osint_shop import osint_shop_map, osint_shop_models
 
-m = osint_shop_map('https://ariete.shop')   # {'platform','products','titles','collections'}
+m = osint_shop_map('https://example.org')   # {'platform','products','titles','collections'}
 osint_shop_models(m['titles'])              # частотные артикулы: 14960-…, 8K…
 ```
 
@@ -91,7 +91,7 @@ from osint_.osint_twin import osint_twin_probe, osint_twin_group
 p = osint_twin_probe('megasvit.shop', deep=True)   # {'net','robots','favicon',
                                                    #  'notfound','footer','marks'}
 g = osint_twin_group(open('sites.txt').read().split(), deep=True)
-g['clusters']    # [{'members': […], 'via': {'net': '185.104.45.0/24', …}}]
+g['clusters']    # [{'members': […], 'via': {'net': '198.51.100.0/24', …}}]
 ```
 
 `deep=True` дописывает к разметке скрипты того же хоста: у SPA-магазинов

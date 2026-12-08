@@ -17,7 +17,7 @@ PHP-сюита (phpunit / behat / phpcs / psalm) на коде worktree: кон�
 же картинки сметает root-овые артефакты прогона из копии, иначе её не снять.
 
 ```bash
-python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter Rapyd
+python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
 python -m project_.project_worktree test <репо> --worktree <копия> --suite behat --path behat/features/x
 ```
 """

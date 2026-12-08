@@ -10,7 +10,7 @@
 ```python
 from dsh_.dsh_worktree import dsh_worktree_new, dsh_worktree_diff, dsh_worktree_drop
 
-tree = dsh_worktree_new('~/projects/BlogAi', 'фикс тестов')
+tree = dsh_worktree_new('~/projects/my-app', 'фикс тестов')
 # ... субагенту — карточку в tree['path'] (dsh-board new --worktree) ...
 print(dsh_worktree_diff(tree['path']))
 dsh_worktree_drop(tree['path'])          # ветка dsh/… остаётся, пока её не сольют

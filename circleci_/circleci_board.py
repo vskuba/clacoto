@@ -51,6 +51,7 @@ CLI:
 """
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -58,8 +59,9 @@ from circleci_.circleci_api import CircleCiNotFound, circleci_api_latest_jobs
 from commit_.commit_status import commit_status_checks
 from tool_.tool_cli import ToolArgumentParser
 
-# Префикс slug'ов для `--repos`: репы называют коротким именем.
-CIRCLECI_BOARD_PREFIX = 'gh/AcmeCorp/'
+# Префикс slug'ов для `--repos`: репы называют коротким именем. Организация своя
+# у каждой установки — `CIRCLECI_BOARD_PREFIX` в окружении (`gh/<org>/`).
+CIRCLECI_BOARD_PREFIX = os.environ.get('CIRCLECI_BOARD_PREFIX', 'gh/AcmeCorp/')
 
 # С vcs-типа начинается slug CircleCI: `gh/<org>/<repo>` в облаке, `-enterprise`
 # на серверах. Короткое имя репа без префикса — только через `--repos`.

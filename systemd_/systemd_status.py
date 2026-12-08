@@ -34,7 +34,7 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
     Args:
         unit: имя юнита; экземпляр — как есть, с собачкой и угольком
             (`ds-shell@home.service`).
-        host: куда смотреть: цель в формате `ssh_x` (`gx10-2`); пусто —
+        host: куда смотреть: цель в формате `ssh_x` (`example.net`); пусто —
             своя машина.
         user: юнит пользовательского менеджера (`--user`), а не системного.
         timeout: потолок секунд на опрос; исчерпан — `code` = -1.

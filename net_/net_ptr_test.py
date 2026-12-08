@@ -86,24 +86,24 @@ def test_get_network_failure_silences_to_empty(monkeypatch):
 
 def test_sweep_groups_names_into_pools_biggest_first(monkeypatch):
     """by_name — pools по убыванию; map хранит порядок адресов; счётчики сходятся."""
-    table = {'185.104.45.1': 'a.hoster.net', '185.104.45.2': 'a.hoster.net',
-             '185.104.45.3': 'b.hoster.net', '185.104.45.4': '',
-             '185.104.45.5': '', '185.104.45.6': 'b.hoster.net'}
+    table = {'198.51.100.1': 'a.hoster.net', '198.51.100.2': 'a.hoster.net',
+             '198.51.100.3': 'b.hoster.net', '198.51.100.4': '',
+             '198.51.100.5': '', '198.51.100.6': 'b.hoster.net'}
     monkeypatch.setattr(net_ptr, '_net_ptr_answer',
                         lambda name, timeout: table[_first(name)])
 
-    res = net_ptr_sweep(['185.104.45.0/29', '185.104.45.1'], workers=4)
+    res = net_ptr_sweep(['198.51.100.0/29', '198.51.100.1'], workers=4)
     assert res['probed'] == 6 and res['named'] == 4       # .1 повтор из второго targets не сдвоился
     assert res['ok'] is True
-    assert list(res['map'])[:3] == ['185.104.45.1', '185.104.45.2', '185.104.45.3']
+    assert list(res['map'])[:3] == ['198.51.100.1', '198.51.100.2', '198.51.100.3']
     assert list(res['by_name']) == ['a.hoster.net', 'b.hoster.net', '']  # пулы по убыванию
-    assert res['by_name']['a.hoster.net'] == ['185.104.45.1', '185.104.45.2']
+    assert res['by_name']['a.hoster.net'] == ['198.51.100.1', '198.51.100.2']
 
 
 def test_sweep_all_unnamed_is_not_ok(monkeypatch):
     """Квартал без единого реверса — ok False: пустая перепись названа пустой."""
     monkeypatch.setattr(net_ptr, '_net_ptr_answer', lambda name, timeout: '')
-    res = net_ptr_sweep('185.104.45.0/29', workers=4)
+    res = net_ptr_sweep('198.51.100.0/29', workers=4)
     assert res['ok'] is False and res['named'] == 0 and res['probed'] == 6
 
 

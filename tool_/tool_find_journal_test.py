@@ -227,7 +227,7 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
     """Проектный вход пишет журнал сам и на цепочку, и на `--flat`: по записи на показ."""
     _project(Path.cwd())
 
-    class CaiFind(project_module.ToolFindProject):
+    class AcmeFind(project_module.ToolFindProject):
         """Проектный вход теста: корни — временный проект, запуск — как у `bin/cai find`."""
 
         def roots(self) -> list:
@@ -236,8 +236,8 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
         def entry(self) -> str:
             return 'bin/cai find'
 
-    CaiFind().main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
-    CaiFind().main(['разовый', 'запрос', 'к', 'базе', '--flat'])
+    AcmeFind().main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
+    AcmeFind().main(['разовый', 'запрос', 'к', 'базе', '--flat'])
 
     kinds = [record['kind'] for record in journal.tool_find_journal_load()]
 

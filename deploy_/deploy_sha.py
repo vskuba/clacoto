@@ -30,7 +30,7 @@ def deploy_sha_push(directory: str, host: str, *, timeout: float = 60.0) -> dict
 
     Args:
         directory: локальный каталог (плоский или с подпапками).
-        host: домен выкладки (`wt24-intel.surge.sh`).
+        host: домен выкладки (`site.surge.sh`).
         timeout: секунд на fetch каждого файла.
 
     Returns:

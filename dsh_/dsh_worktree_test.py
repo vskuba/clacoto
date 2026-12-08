@@ -65,7 +65,7 @@ def _submoduled(tmp_path, name: str) -> str:
     return copy
 
 
-def _secondary(tmp_path, branch: str = 'task/TASK-1') -> tuple:
+def _secondary(tmp_path, branch: str = 'task/CORE-1') -> tuple:
     """Главная копия репозитория на `mainline` и вторая копия (`git worktree`) на своей ветке.
 
     Так живёт боевой репозиторий: карточку заводят из второстепенной копии (задача на свою
@@ -201,7 +201,7 @@ def test_land_merges_into_the_secondary_copy_it_came_from(tmp_path, git_identity
     repo, other = _secondary(tmp_path)
     tree = dsh_worktree_new(str(other), 'правка')
     copy = tree['path']
-    assert tree['root'] == str(other) and tree['origin_branch'] == 'task/TASK-1'   # родная копия и ветка
+    assert tree['root'] == str(other) and tree['origin_branch'] == 'task/CORE-1'   # родная копия и ветка
     assert copy.startswith(str(other))                                              # копия — внутри неё
     main_head = _git(repo, 'rev-parse', 'HEAD').strip()
     open(os.path.join(copy, 'f.txt'), 'w').write('B\n')
@@ -210,7 +210,7 @@ def test_land_merges_into_the_secondary_copy_it_came_from(tmp_path, git_identity
 
     assert 'B' in (other / 'f.txt').read_text()                             # работа ушла к своим
     assert len(_git(other, 'rev-list', '--parents', '-n', '1', 'HEAD').split()) == 2 + 1  # коммит слияния
-    assert _git(other, 'rev-parse', '--abbrev-ref', 'HEAD').strip() == 'task/TASK-1'      # та же ветка
+    assert _git(other, 'rev-parse', '--abbrev-ref', 'HEAD').strip() == 'task/CORE-1'      # та же ветка
     assert result['merged'] == _git(other, 'rev-parse', '--short', 'HEAD').strip()
     assert (repo / 'f.txt').read_text() == 'A\n'                            # главная — нетронута
     assert _git(repo, 'rev-parse', 'HEAD').strip() == main_head
@@ -227,7 +227,7 @@ def test_land_refuses_when_target_moved_to_another_branch(tmp_path, git_identity
     with pytest.raises(DshWorktreeError) as bad:
         dsh_worktree_land(copy, 'работа субагента')
 
-    assert 'task/TASK-1' in str(bad.value) and 'task/DRIFT' in str(bad.value)   # названы обе
+    assert 'task/CORE-1' in str(bad.value) and 'task/DRIFT' in str(bad.value)   # названы обе
     assert 'B' not in (other / 'f.txt').read_text() and 'B' not in (repo / 'f.txt').read_text()
     assert os.path.isdir(copy) and _git(repo, 'branch', '--list', 'dsh/*').strip()   # всё ждёт разбора
 

@@ -5,7 +5,7 @@
 системы зовёт, какие данные пишет и кто их потом читает, где бросает и где выбрасывает
 результат проверки. Функций на схеме нет: свои вызовы раскрыты, наружу выходят действия.
 
-    PYTHONPATH=py_modules python -m code_.map.code_map processors/Nuvei --out /tmp/nuvei_map
+    PYTHONPATH=py_modules python -m code_.map.code_map processors/Payco --out /tmp/payco_map
     # → index.html (Mermaid + находки), artifact.html (для артефакта claude.ai), model.json, *.mmd;
     #   --png — кадр страницы через web_shot
 

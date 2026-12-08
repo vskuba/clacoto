@@ -6,7 +6,7 @@
 местным ранжировщиком, и все такие поиски наследуют **один** абстрактный базовый класс,
 который лежит здесь.
 
-Зачем база. До неё каждый проект собирал механику сам: `cai_find` держал свой индекс по
+Зачем база. До неё каждый проект собирал механику сам: `acme_find` держал свой индекс по
 докстрингам **модулей** и звал общий слой `subprocess`-ом (`python -m tool_.tool_find`),
 а второй проект приписал бы к нему третий вариант той же склейки. Здесь общее: делегирование
 `tool_find()` **в процессе** — не через подпроцесс, ранжирование остаётся одним инструментом;
@@ -31,7 +31,7 @@
 ⚠⚠ Класс написан заранее, до второго наследника: `docs/code_rules.md` §4.2 зовёт
 абстракцию на третьем повторе, а здесь это **база запланированного семейства** — у каждого
 проекта со своими инструментами будет свой поиск словами, наследующий этот класс, и это
-решение Хозяина от 2026-12-02. Первый наследник — `cai_find` из `acme-service-ai`, за ним
+решение Хозяина от 2026-12-02. Первый наследник — `acme_find` из `acme-service-ai`, за ним
 остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
 репозитории у базы пока лишь тестовая подделка, а живых наследников в чужих репозиториях он
 не видит. Отложить базу до приезда второго значит оставить каждый проект при его половине
@@ -80,7 +80,7 @@ from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_tex
 TOOL_FIND_PROJECT_PREPEND = 3
 
 # Порог, с которого своя находка считается сильной: два полных слова в описи модуля
-# (или одно в имени) — намерение, а не шум. То же число, что держал `cai_find`.
+# (или одно в имени) — намерение, а не шум. То же число, что держал `acme_find`.
 TOOL_FIND_PROJECT_STRONG = 2.0
 
 # Глубина дозапроса шага ради обёртки (`_wrapped`): в коротком списке обёртка со
@@ -100,8 +100,8 @@ class ToolFindProject(ABC):
     в наследнике их быть не должно.
 
     Имена методов без префикса модуля: правило §1 `code_rules.md` держит имена верхнего
-    уровня, а здесь контекст уже назван классом — `cai_find.roots()` из чужого модуля
-    читается лучше, чем `cai_find.cai_find_roots()`.
+    уровня, а здесь контекст уже назван классом — `acme_find.roots()` из чужого модуля
+    читается лучше, чем `acme_find.cai_find_roots()`.
 
     Быстрое подключение — `tool_find_project_main`, свой `argparse` наследнику не нужен.
 
@@ -373,7 +373,7 @@ class ToolFindProject(ABC):
     def main(self, argv=None) -> None:
         """CLI: `<entry> «намерение» [--limit N] [--map] [--flat]` — слова и флаги разбирает база.
 
-        Точка входа проекта: в `bin/cai find` достаточно `tool_find_project_main(CaiFind)`.
+        Точка входа проекта: в `bin/cai find` достаточно `tool_find_project_main(AcmeFind)`.
         Без слов подсказка уходит в `stderr` кодом 2 — так поиск не притворяется удавшимся
         списком.
 
@@ -521,15 +521,15 @@ def tool_find_project_main(cls: type, argv=None) -> None:
 
     Проектный файл поиска:
 
-        class CaiFind(ToolFindProject):
+        class AcmeFind(ToolFindProject):
             def roots(self): return [cai_index_root() / 'src']
             def entry(self): return 'bin/cai find'
             def local(self, query, limit): return cai_find_local(query, limit=limit)
 
         if __name__ == '__main__':
-            tool_find_project_main(CaiFind)
+            tool_find_project_main(AcmeFind)
 
-    Ровно то же делает `bin/cai find`, и то же удобно `python -m cai_.cai_find`: разбор
+    Ровно то же делает `bin/cai find`, и то же удобно `python -m cai_.acme_find`: разбор
     аргументов, выдача и код возврата — в базе, здесь только класс.
 
     Args:
@@ -618,6 +618,6 @@ def _local_block(hits: list[dict], failed: Exception | None) -> str:
 
 if __name__ == '__main__':
     # База одна не запускается: корней и входа у неё нет, они у класса проекта.
-    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(CaiFind)`); '
+    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(AcmeFind)`); '
           'поиск без проекта — `python -m tool_.tool_find`', file=sys.stderr)
     raise SystemExit(2)

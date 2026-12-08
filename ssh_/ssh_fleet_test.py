@@ -15,12 +15,12 @@ def test_answers_are_keyed_by_targets_with_params_shared(monkeypatch):
     monkeypatch.setattr(mod, 'ssh_x', fake_ssh_x)
     script = ['echo one', 'echo two']
 
-    got = mod.ssh_fleet_run(['gx10-2', 7], script, container='stack',
+    got = mod.ssh_fleet_run(['example.net', 7], script, container='stack',
                             args={'TAG': 'v1'}, timeout=42)
 
-    assert set(got) == {'gx10-2', '7'}          # цель-число становится строкой
-    assert got['gx10-2']['output'] == 'gx10-2' and got['7']['output'] == '7'
-    for target in ('gx10-2', '7'):
+    assert set(got) == {'example.net', '7'}          # цель-число становится строкой
+    assert got['example.net']['output'] == 'example.net' and got['7']['output'] == '7'
+    for target in ('example.net', '7'):
         seen_script, seen_kw = calls[target]
         assert seen_script == script
         assert seen_kw == {'container': 'stack', 'args': {'TAG': 'v1'},
@@ -37,7 +37,7 @@ def test_defaults_reach_ssh_x_unchanged(monkeypatch):
 
     monkeypatch.setattr(mod, 'ssh_x', fake_ssh_x)
 
-    mod.ssh_fleet_run(['gx10-2'], 'hostnamectl')
+    mod.ssh_fleet_run(['example.net'], 'hostnamectl')
 
     [(script, kw)] = calls
     assert script == 'hostnamectl'
@@ -49,10 +49,10 @@ def test_duplicate_targets_collapse_to_one_answer(monkeypatch):
     monkeypatch.setattr(mod, 'ssh_x', lambda target, script, **kw:
                         {'code': 0, 'output': target, 'error': ''})
 
-    got = mod.ssh_fleet_run(['gx10-2', 'gx10-2'], 'uptime')
+    got = mod.ssh_fleet_run(['example.net', 'example.net'], 'uptime')
 
-    assert list(got) == ['gx10-2']
-    assert got['gx10-2']['code'] == 0
+    assert list(got) == ['example.net']
+    assert got['example.net']['code'] == 0
 
 
 # ————— спящий хост —————
@@ -66,9 +66,9 @@ def test_dead_host_is_record_not_exception(monkeypatch):
 
     monkeypatch.setattr(mod, 'ssh_x', fake_ssh_x)
 
-    got = mod.ssh_fleet_run(['gx10-2', 'gx10-4'], 'uptime')
+    got = mod.ssh_fleet_run(['example.net', 'gx10-4'], 'uptime')
 
-    assert got['gx10-2'] == {'code': 0, 'output': 'up', 'error': ''}
+    assert got['example.net'] == {'code': 0, 'output': 'up', 'error': ''}
     assert got['gx10-4']['code'] == -1
     assert got['gx10-4']['output'] == ''
     assert 'TimeoutError' in got['gx10-4']['error'] and 'ferma sleeps' in got['gx10-4']['error']

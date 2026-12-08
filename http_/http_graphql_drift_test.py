@@ -56,7 +56,7 @@ input PaymentProviderCurrencyInput {
 }
 '''
 
-# до TASK-1682: поле apm ещё живёт в запросе (git show 045853f^ в e2e-репозитории)
+# до APP-1682: поле apm ещё живёт в запросе (git show 045853f^ в e2e-репозитории)
 APM_QUERY = '''export const createDepositAmountRule = `
 mutation createDepositAmountRule($input: PaymentProviderAmountRuleInput!) {
   createDepositAmountRule(input: $input) {
@@ -85,7 +85,7 @@ mutation createDepositAmountRule($input: PaymentProviderAmountRuleInput!) {
 `;
 '''
 
-# до TASK-1631: input-тип ещё зовётся DepositAmountRuleInput (git show 07896c8^)
+# до APP-1631: input-тип ещё зовётся DepositAmountRuleInput (git show 07896c8^)
 OLD_INPUT_QUERY = '''export const updateDepositAmountRule = `
 mutation updateDepositAmountRule(
   $input: DepositAmountRuleInput!

@@ -946,13 +946,13 @@ def test_cli_ask_without_format_rule_exits_0(sandbox, monkeypatch, capsys):
 
 
 def test_model_freest_picks_model_with_free_motors():
-    """Две модели, у gx10-2 все 4 мотора заняты — задача идёт на gx10-1, а не в очередь."""
+    """Две модели, у example.net все 4 мотора заняты — задача идёт на gx10-1, а не в очередь."""
     from dsh_.dsh_board import dsh_board_model_freest
-    a, b = {'provider': 'gx10-2', 'model': 'Q'}, {'provider': 'gx10-1', 'model': 'Q'}
+    a, b = {'provider': 'example.net', 'model': 'Q'}, {'provider': 'gx10-1', 'model': 'Q'}
     state = {'models': [a, b], 'motors': [{'provider': 'gx10-1', 'model': 'Q', 'motors': 2}],
              'chain': [{'model': a}] * 4}
     assert dsh_board_model_freest(state) == b
-    state['chain'] = [{'model': a}] * 4 + [{'model': b}] * 2      # обе заняты: у gx10-2 0, у gx10-1 0
+    state['chain'] = [{'model': a}] * 4 + [{'model': b}] * 2      # обе заняты: у example.net 0, у gx10-1 0
     assert dsh_board_model_freest(state) == a                       # поровну — первая
     state['chain'] = []
     assert dsh_board_model_freest(state) == a                       # пусто: 4 свободных против 2
@@ -960,7 +960,7 @@ def test_model_freest_picks_model_with_free_motors():
 
 def test_model_of_with_two_models_is_not_none(monkeypatch):
     from dsh_ import dsh_board
-    a, b = {'provider': 'gx10-2', 'model': 'Q'}, {'provider': 'gx10-1', 'model': 'Q'}
+    a, b = {'provider': 'example.net', 'model': 'Q'}, {'provider': 'gx10-1', 'model': 'Q'}
     monkeypatch.setattr(dsh_board, 'dsh_board_state', lambda *a_, **k: {
         'models': [a, b], 'motors': [], 'chain': [{'model': a}] * 4})
     assert dsh_board.dsh_board_model_of('s') == b

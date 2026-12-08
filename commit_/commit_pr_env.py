@@ -7,7 +7,7 @@
 Вручную это два PR на репозиторий, повторы `gh` на сетевых промахах и — когда
 среда разошлась с базой — синк `merge/<base>-into-<среда>`. На синке рядовой
 конфликт — `composer.lock`: у среды и базы разный `content-hash` и блоки пакетов.
-Разбирать его руками опасно: на TASK-1647 (2026-11-30) один из двух конфликтов
+Разбирать его руками опасно: на CORE2-1647 (2026-11-30) один из двух конфликтов
 файла остался с маркерами `<<<<<<<` и уехал в `staging`, сборка среды упала бы.
 
 ## Что здесь
@@ -33,7 +33,7 @@
 
 CLI (из каталога репозитория, на фичевой ветке):
 
-    python3 -m commit_.commit_pr_env --title "TASK-1647 Papaya Pay" --body "…"
+    python3 -m commit_.commit_pr_env --title "CORE-1647 Acme Pay" --body "…"
     python3 -m commit_.commit_pr_env --envs dev            # только dev
     python3 -m commit_.commit_pr_env --no-sync             # конфликт — отказ, без синка
     python3 -m commit_.commit_pr_env --dry                 # план без действий

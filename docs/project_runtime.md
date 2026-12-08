@@ -205,7 +205,7 @@ python <общий слой>/mysql_/mysql_query.py tables --profile dev --databa
 | `docker_compose_logs_grep(service, pattern='', since='10m', tail=80, root='') -> dict` | строки логов сервиса с `--since`, по регэкспу; `docker logs` сваливает оба потока контейнера вперемешку (лог uvicorn — stderr, вывод `exec` — stdout), разделяет их только окно времени |
 
 ⚠ **`ready` не угадывается — у сервиса его может не быть.** Пока он есть (в
-CyberAi это строка uvicorn «Application startup complete»), ждём признак; нет —
+MyApp это строка uvicorn «Application startup complete»), ждём признак; нет —
 ждём `state=running`, а это значит только «процесс жив», а не «воркер работает»:
 упавший на старте после секунды жизни контейнер так и останется running на
 глаза. Для сервисов без готовности — грепать лог после рестарта тем же

@@ -175,9 +175,9 @@ def test_remote_script_carries_same_flags(monkeypatch):
     """С хоста фермы — тот же набор флагов одной строкой; `-f` по-прежнему нет."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output='r1\nr2\n'))
-    out = systemd_journal_tail('svc.service', host='gx10-2', user=True)
+    out = systemd_journal_tail('svc.service', host='example.net', user=True)
     [host, script, kwargs] = seen[0]
-    assert host == 'gx10-2' and kwargs['timeout']
+    assert host == 'example.net' and kwargs['timeout']
     assert script.startswith('journalctl --user -q -u svc.service -n 50 --no-pager -a')
     assert '-f' not in script.split()
     assert out['lines'] == ['r1', 'r2']
@@ -187,7 +187,7 @@ def test_remote_since_is_quoted(monkeypatch):
     """`since` в походной строке экранируется: пробелы не режут аргумент."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen))
-    systemd_journal_tail('svc.service', host='gx10-2', since='1 hour ago')
+    systemd_journal_tail('svc.service', host='example.net', since='1 hour ago')
     assert "--since '1 hour ago'" in seen[0][1]
 
 
@@ -195,7 +195,7 @@ def test_remote_pid_match_without_unit(monkeypatch):
     """На ферме тоже годится выборка по pid: `_PID` в скрипте, `-u` нет."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output='x\n'))
-    out = systemd_journal_tail('', pid=99, host='gx10-2')
+    out = systemd_journal_tail('', pid=99, host='example.net')
     assert '_PID=99' in seen[0][1] and '-u' not in seen[0][1].split()
     assert out['code'] == 0
 
@@ -205,7 +205,7 @@ def test_remote_error_and_code_pass_through(monkeypatch):
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x',
                         _fake_ssh(seen, output='', code=1, error='no access'))
-    out = systemd_journal_tail('other.service', host='gx10-2')
+    out = systemd_journal_tail('other.service', host='example.net')
     assert out['code'] == 1 and out['error'] == 'no access' and out['lines'] == []
 
 
@@ -213,5 +213,5 @@ def test_remote_null_output_becomes_no_lines(monkeypatch):
     """ssh_x отдаёт output=None (пусто) — это пустой хвост, а не падение."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output=None))
-    out = systemd_journal_tail('svc.service', host='gx10-2')
+    out = systemd_journal_tail('svc.service', host='example.net')
     assert out['lines'] == [] and out['code'] == 0

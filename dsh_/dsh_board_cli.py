@@ -364,7 +364,7 @@ def _run(args) -> int:
     if command == 'motors':
         provider, _, model = args.model.partition('/')
         if not provider or not model:
-            raise ValueError('модель пишется как provider/model, например gx10-2/Qwen3.8-Flash-Next')
+            raise ValueError('модель пишется как provider/model, например example.net/Qwen3.8-Flash-Next')
         dsh_board_motors_set(provider, model, args.count, base=base)
         return _print(args, {'provider': provider, 'model': model, 'motors': args.count},
                       lambda v: f"моторов у {v['provider']}/{v['model']}: {v['motors']}")
@@ -546,7 +546,7 @@ def _facets(args) -> dict:
     if args.model:
         provider, _, model = args.model.partition('/')
         if not provider or not model:
-            raise ValueError('--model пишется как provider/model, например gx10-2/Qwen3.8-Flash-Next')
+            raise ValueError('--model пишется как provider/model, например example.net/Qwen3.8-Flash-Next')
         facets['model'] = {'provider': provider, 'model': model}
     return facets
 

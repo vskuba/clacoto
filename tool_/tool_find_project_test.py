@@ -446,7 +446,7 @@ def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, ca
     """`tool_find_project_main(класс)` — тот же CLI, что `класс().main()`: проект пишет два слова."""
     calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
 
-    class CaiFind(ToolFindProject):
+    class AcmeFind(ToolFindProject):
         def roots(self):
             return [project]
 
@@ -456,7 +456,7 @@ def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, ca
         def local(self, query, limit):
             return [_mine('acme_ci_which', project / 'ci_/acme_ci_which.py')][:limit]
 
-    tool_find_project_main(CaiFind, ['какой репозиторий'])
+    tool_find_project_main(AcmeFind, ['какой репозиторий'])
 
     out = capsys.readouterr().out
     assert 'Корни поиска:' in out and 'acme_ci_which' in out

@@ -138,10 +138,10 @@ def test_file_snap_diff_stringifies_numbers_without_false_change(tmp_path):
 def test_file_snap_cli_show_prints_table(tmp_path):
     """Дым CLI: `show` печатает строки таблицы и saved_at, выходит нулем."""
     path = tmp_path / 'snap.json'
-    file_snap_save(str(path), {'ariete': '2015101325'})
+    file_snap_save(str(path), {'widget': '2015101325'})
     proc = subprocess.run([sys.executable, '-m', 'file_.file_snap', 'show', str(path)],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
-    assert 'ariete' in proc.stdout and '2015101325' in proc.stdout
+    assert 'widget' in proc.stdout and '2015101325' in proc.stdout
     assert proc.stdout.rstrip().endswith('err=')

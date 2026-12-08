@@ -27,8 +27,8 @@ def sandbox(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('raw, key', [
-    ('https://www.scam.example/join?ref=1', 'scam.example'),
-    ('scam.example', 'scam.example'),
+    ('https://www.Bounty.example/join?ref=1', 'bounty.example'),
+    ('bounty.example', 'bounty.example'),
     ('-', ''),
     ('', ''),
     ('  Toloka   App ', 'toloka app'),
@@ -38,17 +38,17 @@ def test_key_normalizes_domains(raw, key):
 
 
 def test_check_by_exact_key():
-    memory.claude_session_goal_memory_add('https://scam.example/a', 'fact', 'bounty scam, no payout', 'Scam, Bounty')
-    rows = memory.claude_session_goal_memory_check('www.scam.example')
+    memory.claude_session_goal_memory_add('https://bounty.example/a', 'fact', 'bounty scam, no payout', 'Scam, Bounty')
+    rows = memory.claude_session_goal_memory_check('www.bounty.example')
     assert len(rows) == 1 and rows[0]['tags'] == 'scam,bounty'
     assert memory.claude_session_goal_memory_check('other.com') == []
 
 
 def test_similar_record_merges_and_keeps_goal():
-    first = memory.claude_session_goal_memory_add('scam.example', 'fact', 'bounty scam payout', 'scam', goal='$5')
-    second = memory.claude_session_goal_memory_add('scam.example', 'fact', 'bounty scam, payout never', 'fake')
+    first = memory.claude_session_goal_memory_add('bounty.example', 'fact', 'bounty scam payout', 'scam', goal='$5')
+    second = memory.claude_session_goal_memory_add('bounty.example', 'fact', 'bounty scam, payout never', 'fake')
     assert first['state'] == 'new' and second == {'id': first['id'], 'state': 'merged'}
-    row = memory.claude_session_goal_memory_check('scam.example')[0]
+    row = memory.claude_session_goal_memory_check('bounty.example')[0]
     assert row['goal'] == '$5' and row['tags'] == 'scam,fake' and row['hits'] == 1
     assert row['text'] == 'bounty scam, payout never'
 
@@ -74,10 +74,10 @@ def test_search_kind_filter():
 
 
 def test_key_in_query_lifts_the_record():
-    memory.claude_session_goal_memory_add('scam.example', 'fact', 'scam')
+    memory.claude_session_goal_memory_add('bounty.example', 'fact', 'scam')
     memory.claude_session_goal_memory_add('-', 'lesson', 'scam sites everywhere')
-    found = memory.claude_session_goal_memory_search('is scam.example a scam')
-    assert found[0]['key'] == 'scam.example'
+    found = memory.claude_session_goal_memory_search('is bounty.example a scam')
+    assert found[0]['key'] == 'bounty.example'
 
 
 def test_word_prefix_match_adds_score(sandbox):
@@ -87,10 +87,10 @@ def test_word_prefix_match_adds_score(sandbox):
 
 
 def test_everything_lowercase():
-    memory.claude_session_goal_memory_add('scam.example', 'fact', 'FAKE Bounty  Site', 'SCAM', goal='Earn 5 USD')
-    row = memory.claude_session_goal_memory_check('scam.example')[0]
+    memory.claude_session_goal_memory_add('Bounty.example', 'fact', 'FAKE Bounty  Site', 'SCAM', goal='Earn 5 USD')
+    row = memory.claude_session_goal_memory_check('BOUNTY.EXAMPLE')[0]
     assert (row['text'], row['tags'], row['goal']) == ('fake bounty site', 'scam', 'earn 5 usd')
-    assert memory.claude_session_goal_memory_search('IS scam.example A SCAM')[0]['key'] == 'scam.example'
+    assert memory.claude_session_goal_memory_search('IS BOUNTY.EXAMPLE A SCAM')[0]['key'] == 'bounty.example'
 
 
 @pytest.mark.parametrize('field', ['text', 'tags', 'goal', 'key'])

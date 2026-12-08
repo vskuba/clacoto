@@ -19,9 +19,12 @@ from pathlib import Path
 from tool_.tool_find_semantic import TOOL_FIND_SEMANTIC_ENV, tool_find_semantic_hits
 from tool_.tool_find_steps import tool_find_steps
 
-_DEFAULT_DEV = Path('/tmp/claude/-var-www-acme-service-payment-gateway/'
-                    'c0adac9d-6090-4461-b577-321e76656e7b/scratchpad/goal-blind/blind-dev.json')
-_DEFAULT_ROOTS = {'py_modules': None, 'acme': '/var/www/acme-service-ai'}
+# Эталон DEV-строк и корни проектов — свои у каждой машины: задаются в окружении
+# (`TOOL_FIND_MEASURE_DEV`, `TOOL_FIND_MEASURE_ROOT`), в репозитории пути не живут.
+_DEFAULT_DEV = Path(os.path.expanduser(os.environ.get('TOOL_FIND_MEASURE_DEV',
+                                                      '~/.cache/tool-find/blind-dev.json')))
+_DEFAULT_ROOTS = {'py_modules': None,
+                  'acme': os.environ.get('TOOL_FIND_MEASURE_ROOT', '') or None}
 _MODES = ('lexical', 'semantic')
 
 

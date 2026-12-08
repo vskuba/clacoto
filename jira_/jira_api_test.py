@@ -6,7 +6,7 @@ import pytest
 
 from jira_ import jira_api
 
-ENV = {'url': 'https://site.test', 'email': 'me@test', 'token': 't', 'aliases': {'TIER': 'TIER3'}}
+ENV = {'url': 'https://site.test', 'email': 'me@test', 'token': 't', 'aliases': {'CORE': 'CORE2'}}
 
 TRANSITIONS = {'transitions': [
     {'id': '11', 'name': 'Start Work', 'to': {'name': 'In Progress'}},
@@ -28,11 +28,11 @@ def test_issue_move_posts_transition_id_of_target_name(monkeypatch):
     request, calls = _recorder(TRANSITIONS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_move('TASK-1635', 'Done', env=ENV) is True
+    assert jira_api.jira_api_issue_move('CORE-1635', 'Done', env=ENV) is True
 
-    # ключ прогнан через алиасы: TIER -> TIER3
-    assert calls[0] == ('GET', 'rest/api/3/issue/TASK-1635/transitions', None)
-    assert calls[1] == ('POST', 'rest/api/3/issue/TASK-1635/transitions',
+    # ключ прогнан через алиасы: CORE -> CORE2
+    assert calls[0] == ('GET', 'rest/api/3/issue/CORE2-1635/transitions', None)
+    assert calls[1] == ('POST', 'rest/api/3/issue/CORE2-1635/transitions',
                         {'transition': {'id': '31'}})
 
 
@@ -118,12 +118,12 @@ def test_prod_pushed_mentions_author_of_qa_verified(monkeypatch):
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-2159', env=ENV)
+    got = jira_api.jira_api_prod_pushed('APP-2159', env=ENV)
 
     assert got['qa'] == {'accountId': 'qa-1', 'displayName': 'QA Person'}
     assert got['comment'] == {'id': '777'}
-    assert ('GET', 'rest/api/3/issue/TASK-2159/changelog') in [c[:2] for c in calls]
-    assert calls[-1][:2] == ('POST', 'rest/api/3/issue/TASK-2159/comment')
+    assert ('GET', 'rest/api/3/issue/APP-2159/changelog') in [c[:2] for c in calls]
+    assert calls[-1][:2] == ('POST', 'rest/api/3/issue/APP-2159/comment')
     assert _posted(calls) == {'type': 'paragraph', 'content': [
         {'type': 'mention', 'attrs': {'id': 'qa-1', 'text': '@QA Person'}},
         {'type': 'text', 'text': ' I pushed to Prod'}]}
@@ -141,7 +141,7 @@ def test_prod_pushed_skips_changelog_entries_without_author(monkeypatch):
     request, calls = _prod_api(pages)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-2159', env=ENV)
+    got = jira_api.jira_api_prod_pushed('APP-2159', env=ENV)
 
     assert got['qa'] == {'accountId': 'qa-1', 'displayName': 'QA Person'}
 
@@ -155,7 +155,7 @@ def test_prod_pushed_takes_last_author_across_pages(monkeypatch):
                                 100: {'values': [late], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-2159', env=ENV)
+    got = jira_api.jira_api_prod_pushed('APP-2159', env=ENV)
 
     assert got['qa'] == {'accountId': 'qa-2', 'displayName': 'Поздний QA'}
     assert sum(1 for m, p, _ in calls if p.endswith('/changelog')) == 2
@@ -166,10 +166,10 @@ def test_prod_pushed_falls_back_to_reporter(monkeypatch):
     request, calls = _prod_api({}, reporter={'accountId': 'rep-1', 'displayName': 'Репортёр'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-1635', env=ENV)
+    got = jira_api.jira_api_prod_pushed('CORE-1635', env=ENV)
 
     assert got['qa'] == {'accountId': 'rep-1', 'displayName': 'Репортёр'}
-    assert calls[-1][:2] == ('POST', 'rest/api/3/issue/TASK-1635/comment')
+    assert calls[-1][:2] == ('POST', 'rest/api/3/issue/CORE2-1635/comment')
     assert ('GET', 'rest/api/3/myself', None) in calls
 
 
@@ -178,10 +178,10 @@ def test_issue_qa_none_when_reporter_is_token_owner(monkeypatch):
     request, calls = _prod_api({}, reporter=ME)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_qa('TASK-2193', env=ENV) is None
+    assert jira_api.jira_api_issue_qa('APP-2193', env=ENV) is None
 
     with pytest.raises(RuntimeError) as err:
-        jira_api.jira_api_prod_pushed('TASK-2193', env=ENV)
+        jira_api.jira_api_prod_pushed('APP-2193', env=ENV)
     assert '--mention' in str(err.value)
     assert [c for c in calls if c[0] == 'POST'] == []
 
@@ -191,7 +191,7 @@ def test_prod_pushed_dry_posts_nothing(monkeypatch):
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-2159', env=ENV, dry=True)
+    got = jira_api.jira_api_prod_pushed('APP-2159', env=ENV, dry=True)
 
     assert got['comment'] is None
     assert got['text'] == '[~accountid:qa-1|QA Person] I pushed to Prod'
@@ -203,7 +203,7 @@ def test_prod_pushed_mention_by_account_id_looks_up_name(monkeypatch):
     request, calls = _prod_api({}, user={'accountId': 'u-9', 'displayName': 'Ваня'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    got = jira_api.jira_api_prod_pushed('TASK-2159', mention='u-9', env=ENV)
+    got = jira_api.jira_api_prod_pushed('APP-2159', mention='u-9', env=ENV)
 
     assert got['qa'] == {'accountId': 'u-9', 'displayName': 'Ваня'}
     assert [c for c in calls if c[1].endswith('/changelog')] == []
@@ -215,12 +215,12 @@ def test_cli_prod_pushed_dry_posts_nothing(monkeypatch, capsys):
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'TASK-2193', 'TASK-2197', '--dry'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197', '--dry'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'TASK-2193' in out and 'TASK-2197' in out and '@QA Person I pushed to Prod' in out
+    assert 'APP-2193' in out and 'APP-2197' in out and '@QA Person I pushed to Prod' in out
     assert [c for c in calls if c[0] == 'POST'] == []
 
 
@@ -229,7 +229,7 @@ def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
     request, calls = _prod_api({}, reporter=ME)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'TASK-2193'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'APP-2193'])
 
     code = 0
     try:
@@ -239,7 +239,7 @@ def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
     err = capsys.readouterr().err
 
     assert code not in (None, 0)
-    assert 'TASK-2193' in str(code) and '--mention' in str(code)
+    assert 'APP-2193' in str(code) and '--mention' in str(code)
     assert [c for c in calls if c[0] == 'POST'] == []
 
 
@@ -248,26 +248,26 @@ def test_cli_prod_pushed_mention_fallback_once_per_run(monkeypatch, capsys):
     request, calls = _prod_api({}, reporter=ME, user={'accountId': 'u-9', 'displayName': 'Ваня'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'TASK-2193', 'TASK-2197',
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197',
                                       '--mention', 'u-9'])
 
     jira_api._jira_main()
 
     assert sum(1 for m, p, _ in calls if p == 'rest/api/3/user') == 1
     posts = [c for c in calls if c[0] == 'POST']
-    assert [p for _, p, _ in posts] == ['rest/api/3/issue/TASK-2193/comment',
-                                        'rest/api/3/issue/TASK-2197/comment']
+    assert [p for _, p, _ in posts] == ['rest/api/3/issue/APP-2193/comment',
+                                        'rest/api/3/issue/APP-2197/comment']
 
 
 def test_issue_qa_skips_token_owner_in_changelog(monkeypatch):
-    """Хозяин сам перевёл задачу в «QA Verified» (TASK-2210, 2026-12-02): себя не упоминаем,
+    """Хозяин сам перевёл задачу в «QA Verified» (APP-2210, 2026-12-02): себя не упоминаем,
     берём более ранний перевод другого человека."""
     mine = {'items': [{'field': 'status', 'toString': 'QA Verified',
                        'author': {'accountId': ME['accountId'], 'displayName': 'me'}}]}
     request, _ = _prod_api({0: {'values': [QA_REC, mine], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_qa('TASK-2210', env=ENV) == {'accountId': 'qa-1',
+    assert jira_api.jira_api_issue_qa('APP-2210', env=ENV) == {'accountId': 'qa-1',
                                                                  'displayName': 'QA Person'}
 
 
@@ -306,55 +306,55 @@ def _dev_api(prs=(), branches=(), summary=SUMMARY):
 
 
 def _cas_2097_api():
-    """TASK-2097: в каждом acme-репо ветки `TASK-2097` и `tempStagingS-2097` (эта — в staging)."""
+    """APP-2097: в каждом acme-репо ветки `APP-2097` и `tempStagingS-2097` (эта — в staging)."""
     repos = ['AcmeCorp/acme-checkout', 'AcmeCorp/acme-payment']
     prs = [p for repo in repos for p in (
-        _pr(repo, 'TASK-2097', 'dev', 'MERGED'), _pr(repo, 'TASK-2097', 'master', 'MERGED'),
+        _pr(repo, 'APP-2097', 'dev', 'MERGED'), _pr(repo, 'APP-2097', 'master', 'MERGED'),
         _pr(repo, 'tempStagingS-2097', 'staging', 'MERGED'))]
-    branches = [b for repo in repos for b in ((repo, 'TASK-2097'), (repo, 'tempStagingS-2097'))]
+    branches = [b for repo in repos for b in ((repo, 'APP-2097'), (repo, 'tempStagingS-2097'))]
     return _dev_api(prs=prs, branches=branches)
 
 
-# TASK-1632, сверено живьём 2026-12-02.
-TIER_1632_PRS = [
-    _pr('AcmeCorp/payment-gateway', 'feature/TASK-1632-rapyd-wallets', 'dev', 'MERGED'),
-    _pr('AcmeCorp/payment-gateway', 'feature/TASK-1632-rapyd-wallets', 'staging', 'MERGED'),
-    _pr('AcmeCorp/payment-gateway', 'feature/TASK-1632-rapyd-wallets', 'master', 'MERGED'),
+# CORE2-1632, сверено живьём 2026-12-02.
+CORE_1632_PRS = [
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'dev', 'MERGED'),
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'staging', 'MERGED'),
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
     # acme-service-apm: в dev/staging ушло служебными ветками (прямые PR — DECLINED),
     # в master — прямо из ветки задачи
-    _pr('AcmeCorp/acme-service-apm', 'feature/TASK-1632-rapyd-wallets', 'master', 'MERGED'),
-    _pr('AcmeCorp/acme-service-apm', 'feature/TASK-1632-rapyd-wallets-dev', 'dev', 'DECLINED'),
-    _pr('AcmeCorp/acme-service-apm', 'feature/TASK-1632-rapyd-wallets-staging', 'staging',
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-dev', 'dev', 'DECLINED'),
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-staging', 'staging',
         'DECLINED'),
-    _pr('AcmeCorp/ng-service-wallet', 'TL-22538', 'dev', 'MERGED'),
-    _pr('AcmeCorp/ng-service-wallet', 'TL-22538', 'master', 'MERGED'),  # репо другой команды
+    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'dev', 'MERGED'),
+    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'master', 'MERGED'),  # репо другой команды
 ]
 
 
 def test_issue_branches_folds_service_branches_into_task_branch(monkeypatch):
-    """TASK-1632: строка на пару (репо, ветка); `feature/X-dev`/`-staging` — та же feature/X;
+    """CORE2-1632: строка на пару (репо, ветка); `feature/X-dev`/`-staging` — та же feature/X;
     репо другой команды виден; ключ прогнан через алиасы."""
-    request, calls = _dev_api(prs=TIER_1632_PRS)
+    request, calls = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    rows = jira_api.jira_api_issue_branches('TASK-1632', env=ENV)
+    rows = jira_api.jira_api_issue_branches('CORE-1632', env=ENV)
 
-    assert calls[0] == ('GET', 'rest/api/3/issue/TASK-1632', {'fields': 'summary'})
+    assert calls[0] == ('GET', 'rest/api/3/issue/CORE2-1632', {'fields': 'summary'})
     assert [(r['repo'], r['branch'], r['targets']) for r in rows] == [
-        ('AcmeCorp/acme-service-apm', 'feature/TASK-1632-rapyd-wallets',
+        ('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets',
          {'dev': 'DECLINED', 'staging': 'DECLINED', 'master': 'MERGED'}),
-        ('AcmeCorp/ng-service-wallet', 'TL-22538', {'dev': 'MERGED', 'master': 'MERGED'}),
-        ('AcmeCorp/payment-gateway', 'feature/TASK-1632-rapyd-wallets',
+        ('AcmeCorp/ng-service-wallet', 'OTHER-22538', {'dev': 'MERGED', 'master': 'MERGED'}),
+        ('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets',
          {'dev': 'MERGED', 'staging': 'MERGED', 'master': 'MERGED'})]
 
 
 def test_issue_branches_asks_detail_with_application_type_from_summary(monkeypatch):
     """applicationType берут из summary, не по имени: «GitHub» здесь —
     `oAuth-com.github.integration.production`; detail спрашивают и для PR'ов, и для веток."""
-    request, calls = _dev_api(prs=TIER_1632_PRS)
+    request, calls = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    jira_api.jira_api_issue_branches('TASK-1632', env=ENV)
+    jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
     details = [params for _, path, params in calls if path.endswith('/issue/detail')]
     assert {d['applicationType'] for d in details} == {APP_TYPE}
@@ -416,30 +416,30 @@ def test_issue_branches_keeps_best_status_and_lists_live_prs(monkeypatch):
 
 def test_issue_branches_adds_branch_rows_without_prs(monkeypatch):
     """Данные `branch` добавляют строки без PR'ов — с пустыми `targets`, ветка видна."""
-    request, _ = _dev_api(prs=TIER_1632_PRS[:3],
-                          branches=[('AcmeCorp/acme-service-apm', 'TASK-2097')])
+    request, _ = _dev_api(prs=CORE_1632_PRS[:3],
+                          branches=[('AcmeCorp/acme-service-apm', 'APP-2097')])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    rows = jira_api.jira_api_issue_branches('TASK-1632', env=ENV)
+    rows = jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
     assert [(r['repo'], r['branch'], r['targets']) for r in rows] == [
-        ('AcmeCorp/acme-service-apm', 'TASK-2097', {}),
-        ('AcmeCorp/payment-gateway', 'feature/TASK-1632-rapyd-wallets',
+        ('AcmeCorp/acme-service-apm', 'APP-2097', {}),
+        ('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets',
          {'dev': 'MERGED', 'staging': 'MERGED', 'master': 'MERGED'})]
 
 
 def test_issue_branches_cas2097_task_and_temp_staging_branches(monkeypatch):
-    """TASK-2097: в каждом репо две ветки — задача и авто-tempStaging (→ staging);
+    """APP-2097: в каждом репо две ветки — задача и авто-tempStaging (→ staging);
     не выпущенным считается только tempStaging."""
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    rows = jira_api.jira_api_issue_branches('TASK-2097', env=ENV)
+    rows = jira_api.jira_api_issue_branches('APP-2097', env=ENV)
 
     assert [(r['repo'], r['branch'], r['targets']) for r in rows] == [
-        ('AcmeCorp/acme-checkout', 'TASK-2097', {'dev': 'MERGED', 'master': 'MERGED'}),
+        ('AcmeCorp/acme-checkout', 'APP-2097', {'dev': 'MERGED', 'master': 'MERGED'}),
         ('AcmeCorp/acme-checkout', 'tempStagingS-2097', {'staging': 'MERGED'}),
-        ('AcmeCorp/acme-payment', 'TASK-2097', {'dev': 'MERGED', 'master': 'MERGED'}),
+        ('AcmeCorp/acme-payment', 'APP-2097', {'dev': 'MERGED', 'master': 'MERGED'}),
         ('AcmeCorp/acme-payment', 'tempStagingS-2097', {'staging': 'MERGED'})]
     assert [(g['repo'], g['branch']) for g in jira_api.jira_api_release_gaps(rows)] == [
         ('AcmeCorp/acme-checkout', 'tempStagingS-2097'),
@@ -465,26 +465,26 @@ def test_release_gaps_keeps_only_unreleased_rows():
 
 
 def test_branches_table_marks_foreign_repos_keeping_them_visible(monkeypatch):
-    request, _ = _dev_api(prs=TIER_1632_PRS)
+    request, _ = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
-    rows = jira_api.jira_api_issue_branches('TASK-1632', env=ENV)
+    rows = jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
     lines = jira_api.jira_api_branches_table(rows, owner='AcmeCorp',
                                             prefix='acme-').splitlines()
 
     assert lines[0].split() == ['repo', 'branch', 'dev', 'staging', 'master']
-    assert lines[1].split() == ['acme-service-apm', 'feature/TASK-1632-rapyd-wallets',
+    assert lines[1].split() == ['acme-service-apm', 'feature/CORE-1632-acmepay-wallets',
                                 'DECLINED', 'DECLINED', 'MERGED']
-    assert lines[2].split() == ['ng-service-wallet*', 'TL-22538', 'MERGED', '—', 'MERGED']
-    assert lines[3].split() == ['payment-gateway*', 'feature/TASK-1632-rapyd-wallets',
+    assert lines[2].split() == ['ng-service-wallet*', 'OTHER-22538', 'MERGED', '—', 'MERGED']
+    assert lines[3].split() == ['payment-gateway*', 'feature/CORE-1632-acmepay-wallets',
                                 'MERGED', 'MERGED', 'MERGED']
     assert lines[5].startswith('* —')
 
 
 def test_branches_table_owner_match_marks_nothing(monkeypatch):
-    request, _ = _dev_api(prs=TIER_1632_PRS)
+    request, _ = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
-    rows = jira_api.jira_api_issue_branches('TASK-1632', env=ENV)
+    rows = jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
     table = jira_api.jira_api_branches_table(rows, owner='AcmeCorp')
 
@@ -510,7 +510,7 @@ def test_cli_branches_prints_table_by_repos(monkeypatch, capsys):
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'branches', 'TASK-2097',
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'branches', 'APP-2097',
                                       '--owner', 'AcmeCorp', '--prefix', 'acme-'])
 
     jira_api._jira_main()
@@ -523,13 +523,13 @@ def test_cli_branches_gaps_lists_only_unreleased(monkeypatch, capsys):
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'branches', 'TASK-2097', '--gaps'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'branches', 'APP-2097', '--gaps'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
     assert out.count('tempStagingS-2097') == 2
-    assert 'TASK-2097' not in out
+    assert 'APP-2097' not in out
 
 
 def test_issue_describe_embeds_attachments_as_media(monkeypatch):
@@ -537,9 +537,9 @@ def test_issue_describe_embeds_attachments_as_media(monkeypatch):
     calls = []
     monkeypatch.setattr(jira_api, 'jira_api_attachments_media', lambda key, env=None: {'shot.png': 'uuid-1'})
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda method, path, body=None, env=None, **kw: calls.append((method, path, body)))
-    jira_api.jira_api_issue_describe('TASK-1', 'Error below.\n\n!shot.png!', env=ENV)
+    jira_api.jira_api_issue_describe('APP-1', 'Error below.\n\n!shot.png!', env=ENV)
     method, path, body = calls[0]
-    assert (method, path) == ('PUT', 'rest/api/3/issue/TASK-1')
+    assert (method, path) == ('PUT', 'rest/api/3/issue/APP-1')
     assert '"uuid-1"' in str(body).replace("'", '"') and '!shot.png!' not in str(body)
 
 
@@ -547,20 +547,20 @@ def test_issue_describe_fails_on_missing_attachment(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_attachments_media', lambda key, env=None: {})
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: pytest.fail('не должно писать'))
     with pytest.raises(RuntimeError, match='shot.png'):
-        jira_api.jira_api_issue_describe('TASK-1', '!shot.png!', env=ENV)
+        jira_api.jira_api_issue_describe('APP-1', '!shot.png!', env=ENV)
 
 
 def test_issue_create_with_attach_describes_with_images(monkeypatch):
     order = []
     def request(method, path, body=None, env=None, **kw):
         order.append((method, path))
-        return {'accountId': 'me'} if path.endswith('myself') else {'key': 'TASK-9', 'id': '9'}
+        return {'accountId': 'me'} if path.endswith('myself') else {'key': 'APP-9', 'id': '9'}
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', lambda key, paths, env=None: order.append(('attach', key)))
     monkeypatch.setattr(jira_api, 'jira_api_issue_describe', lambda key, text, env=None: order.append(('describe', key)))
-    created = jira_api.jira_api_issue_create('CAS', 'S', 'text\n\n!a.png!', env=ENV, attach=['/tmp/a.png'])
-    assert created['key'] == 'TASK-9'
-    assert order[-2:] == [('attach', 'TASK-9'), ('describe', 'TASK-9')]
+    created = jira_api.jira_api_issue_create('ABC', 'S', 'text\n\n!a.png!', env=ENV, attach=['/tmp/a.png'])
+    assert created['key'] == 'APP-9'
+    assert order[-2:] == [('attach', 'APP-9'), ('describe', 'APP-9')]
 
 
 def test_adf_text_reads_media_back_as_markup():
@@ -583,13 +583,13 @@ def test_attach_sends_one_request_per_file(monkeypatch, tmp_path):
         calls.append(raw.count(b'filename='))
         return [{'id': str(len(calls))}]
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
-    got = jira_api.jira_api_attach('TASK-1', files, env=ENV)
+    got = jira_api.jira_api_attach('APP-1', files, env=ENV)
     assert calls == [1, 1, 1] and [a['id'] for a in got] == ['1', '2', '3']
 
 
 # ── текст задачи по CLI ───────────────────────────────────────────────────────
 
-ISSUE_TEXT = {'key': 'TASK-1635', 'fields': {
+ISSUE_TEXT = {'key': 'CORE2-1635', 'fields': {
     'summary': 'Отваливается платёж', 'issuetype': {'name': 'Story'},
     'status': {'name': 'In Progress'}, 'assignee': {'displayName': 'Ваня'},
     'reporter': {'displayName': 'Оля'}, 'priority': {'name': 'High'},
@@ -607,12 +607,12 @@ def test_cli_issue_text_prints_task_as_text(monkeypatch, capsys):
     """CLI `issue-text KEY` — читаемый текст: шапка, описание, комментарии; ключ — через алиасы."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue-text', 'TASK-1635'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue-text', 'CORE-1635'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'TASK-1635' in out and '[Story]' in out and 'Отваливается платёж' in out
+    assert 'CORE2-1635' in out and '[Story]' in out and 'Отваливается платёж' in out
     assert '## Описание' in out and 'Шлюз отвечает 502.' in out
     assert '## Комментарии (1)' in out and 'Проверил, работает.' in out
 
@@ -621,7 +621,7 @@ def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
     """`issue_text` вместо `issue-text` — не отказ: вариант с `_` принимается сам."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_text', 'TASK-1635'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_text', 'CORE-1635'])
 
     jira_api._jira_main()
 
@@ -631,7 +631,7 @@ def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
 
 def test_cli_wrong_subcommand_says_did_you_mean(monkeypatch, capsys):
     """Опечатка в подкоманде: отказ кода 2 и подсказка `did you mean: issue-text`."""
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_textx', 'TASK-1635'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_textx', 'CORE-1635'])
 
     with pytest.raises(SystemExit) as gone:
         jira_api._jira_main()
@@ -639,14 +639,14 @@ def test_cli_wrong_subcommand_says_did_you_mean(monkeypatch, capsys):
     assert gone.value.code == 2
     err = capsys.readouterr().err
     assert 'invalid choice' in err and 'did you mean: issue-text' in err
-# ── move через промежуточные статусы (TASK-1761) ────────────────────────────────
+# ── move через промежуточные статусы (APP-1761) ────────────────────────────────
 
 STATUSES = ('Backlog', 'Ready for Dev', 'In Progress', 'Code Review',
             'Developer Verification', 'Ready for QA')
 QA_SCREEN = {'customfield_10207': {'required': True, 'name': 'Deployment plan'},
              'customfield_10385': {'required': True, 'name': 'Migrations'},
              'timespent': {'required': True, 'name': 'Time Spent'}}
-# схемы — как их отдаёт живой `rest/api/3/field` (сверено 2026-12-05 на TASK-2175)
+# схемы — как их отдаёт живой `rest/api/3/field` (сверено 2026-12-05 на APP-2175)
 TEXTAREA = 'com.atlassian.jira.plugin.system.customfieldtypes:textarea'
 FIELDS_META = [
     {'id': 'customfield_10207', 'name': 'Deployment plan',
@@ -669,7 +669,7 @@ def test_resolve_fields_shapes_value_by_live_schema(monkeypatch):
     assert out['customfield_10385']['type'] == 'doc'
     assert out['resolution'] == {'name': 'Done'}
     assert out['summary'] == 'x'
-PROJECT_STATUSES = {'CAS': {'10001': {'name': 'Workflow CAS (Task)',
+PROJECT_STATUSES = {'ABC': {'10001': {'name': 'Workflow ABC (Task)',
                                       'statuses': [{'name': s} for s in STATUSES]}}}
 
 
@@ -713,7 +713,7 @@ def _chain_api(start: str, chain: dict, workflow=None):
         if path.startswith('rest/api/3/issue/'):
             return {'fields': {'status': {'name': state['cur'],
                                           'statusCategory': {'key': 'indeterminate'}},
-                               'project': {'key': 'CAS'}, 'issuetype': {'id': '10001'}}}
+                               'project': {'key': 'ABC'}, 'issuetype': {'id': '10001'}}}
         if path == 'rest/api/3/field':
             return FIELDS_META
         if path == 'rest/api/3/statuses':
@@ -729,7 +729,7 @@ def _chain_api(start: str, chain: dict, workflow=None):
 
 def _workflow(from_to: list) -> dict:
     return {'workflows': [{
-        'name': 'Workflow CAS (Task)', 'projectStatuses': [{'projectKey': 'CAS'}],
+        'name': 'Workflow ABC (Task)', 'projectStatuses': [{'projectKey': 'ABC'}],
         'statuses': [{'id': str(i + 1), 'name': n} for i, n in enumerate(STATUSES)],
         'transitions': [{'type': 'transition', 'name': 't', 'from': [f], 'to': [t]}
                         for f, t in from_to]}]}
@@ -741,7 +741,7 @@ def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch):
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    ok = jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV,
+    ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
                                       fields={'Deployment plan': 'No', 'Migrations': 'No'},
                                       update={'worklog': [{'add': {'timeSpent': '4h'}}]})
 
@@ -761,7 +761,7 @@ def test_issue_move_missing_required_fields_names_them(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     with pytest.raises(RuntimeError) as err:
-        jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV)
+        jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV)
 
     msg = str(err.value)
     assert '«Deployment plan» (customfield_10207)' in msg and '«Migrations» (customfield_10385)' in msg
@@ -776,7 +776,7 @@ def test_issue_move_checks_required_before_first_post(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     with pytest.raises(RuntimeError) as err:
-        jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV)
+        jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV)
 
     assert '«Migrations» (customfield_10385)' in str(err.value)
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'Developer Verification'
@@ -787,7 +787,7 @@ def test_issue_move_time_spent_counts_as_time_field(monkeypatch):
     request, calls, state = _chain_api('Developer Verification', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    ok = jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV,
+    ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
                                       fields={'customfield_10207': 'No', 'customfield_10385': 'No'},
                                       update={'worklog': [{'add': {'timeSpent': '4h'}}]})
 
@@ -802,7 +802,7 @@ def test_issue_move_true_when_already_in_target(monkeypatch):
     request, calls, _ = _chain_api('Ready for QA', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_move('TASK-1761', 'ready for qa', env=ENV) is True
+    assert jira_api.jira_api_issue_move('APP-1761', 'ready for qa', env=ENV) is True
     assert [c for c in calls if c[0] == 'POST'] == []
 
 
@@ -815,7 +815,7 @@ def test_issue_move_bfs_avoids_backward_shortcut(monkeypatch):
     request, calls, state = _chain_api('In Progress', CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    ok = jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV,
+    ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
                                       fields={'Deployment plan': 'No', 'Migrations': 'No'},
                                       update={'worklog': [{'add': {'timeSpent': '4h'}}]})
 
@@ -830,7 +830,7 @@ def test_issue_move_false_when_only_backward_path(monkeypatch):
     request, calls, state = _chain_api('In Progress', CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV) is False
+    assert jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV) is False
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
 
 
@@ -843,7 +843,7 @@ def test_issue_move_greedy_dead_end_says_where_it_stopped(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     with pytest.raises(RuntimeError) as err:
-        jira_api.jira_api_issue_move('TASK-1761', 'Ready for QA', env=ENV)
+        jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV)
 
     assert 'остановлено в «Code Review»' in str(err.value)
     assert 'In Progress → Code Review' in str(err.value) and 'Backlog, Ready for Dev' in str(err.value)
@@ -855,7 +855,7 @@ def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
-    assert jira_api.jira_api_issue_move('TASK-1761', "Won't Fix", env=ENV) is False
+    assert jira_api.jira_api_issue_move('APP-1761', "Won't Fix", env=ENV) is False
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
 
 
@@ -864,14 +864,14 @@ def test_cli_move_sends_fields_and_time_spent(monkeypatch, capsys):
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'TASK-1761', 'Ready for QA',
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'APP-1761', 'Ready for QA',
                                       '--field', 'Deployment plan=No', '--field', 'Migrations=No',
                                       '--time-spent', '4h'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'TASK-1761' in out and 'Ready for QA' in out and state['cur'] == 'Ready for QA'
+    assert 'APP-1761' in out and 'Ready for QA' in out and state['cur'] == 'Ready for QA'
     last = [c[2] for c in calls if c[0] == 'POST'][-1]
     assert last['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
     assert last['update'] == {'worklog': [{'add': {'timeSpent': '4h'}}]}
@@ -881,7 +881,7 @@ def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'TASK-1761', "Won't Fix"])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'APP-1761', "Won't Fix"])
 
     with pytest.raises(SystemExit) as err:
         jira_api._jira_main()
@@ -896,12 +896,12 @@ def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'transitions', 'TASK-1761'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'transitions', 'APP-1761'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'TASK-1761 · сейчас в «In Progress»' in out
+    assert 'APP-1761 · сейчас в «In Progress»' in out
     for line in ('To Backlog → Backlog', 'Ready for Dev → Ready for Dev',
                  'Pause → Dev Paused', 'Submit for Review → Code Review'):
         assert line in out
@@ -914,7 +914,7 @@ def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'TASK-1761', 'Ready for QA'])
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'move', 'APP-1761', 'Ready for QA'])
 
     with pytest.raises(SystemExit) as err:
         jira_api._jira_main()
@@ -966,12 +966,12 @@ def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
 
-    got = jira_api.jira_api_comment_append('TASK-1635', '256359', 'Отчёт: [^report.pdf]',
+    got = jira_api.jira_api_comment_append('CORE-1635', '256359', 'Отчёт: [^report.pdf]',
                                            paths=['/tmp/report.pdf'], env=ENV)
 
     assert got == {'id': '256359'}
-    assert ('ATTACH', 'TASK-1635', ('/tmp/report.pdf',)) in calls  # ключ — через алиасы
-    assert calls[1][:2] == ('GET', 'rest/api/3/issue/TASK-1635/comment/256359')
+    assert ('ATTACH', 'CORE2-1635', ('/tmp/report.pdf',)) in calls  # ключ — через алиасы
+    assert calls[1][:2] == ('GET', 'rest/api/3/issue/CORE2-1635/comment/256359')
     doc = _put_doc(calls)
     assert doc['content'][:2] == COMMENT_BODY['content']  # старое тело не тронуто
     assert doc['content'][2:] == [{'type': 'paragraph', 'content': [
@@ -986,7 +986,7 @@ def test_comment_append_without_paths_edits_body_in_place(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
 
-    jira_api.jira_api_comment_append('TASK-1', '7', 'Раз.\n\nДва.', env=ENV)
+    jira_api.jira_api_comment_append('APP-1', '7', 'Раз.\n\nДва.', env=ENV)
 
     assert [c for c in calls if c[0] == 'ATTACH'] == []
     doc = _put_doc(calls)
@@ -1004,7 +1004,7 @@ def test_comment_append_image_placeholder_uses_fresh_media(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_media_id',
                         lambda att_id, env=None: f'uuid-{att_id}')
 
-    jira_api.jira_api_comment_append('TASK-1', '7', 'После фикса:\n\n!fix.png!',
+    jira_api.jira_api_comment_append('APP-1', '7', 'После фикса:\n\n!fix.png!',
                                      paths=['fix.png'], env=ENV)
 
     doc = _put_doc(calls)
@@ -1020,7 +1020,7 @@ def test_comment_append_missing_placeholder_raises_before_publish(monkeypatch):
                         lambda *a, **kw: pytest.fail(' attach до сверки имён не идёт'))
 
     with pytest.raises(RuntimeError, match='gone.pdf'):
-        jira_api.jira_api_comment_append('TASK-1', '7', '[^gone.pdf]', paths=['other.pdf'], env=ENV)
+        jira_api.jira_api_comment_append('APP-1', '7', '[^gone.pdf]', paths=['other.pdf'], env=ENV)
     assert calls == []
 
 
@@ -1053,14 +1053,14 @@ def test_cli_comment_append_uses_attach_and_puts(monkeypatch, capsys):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'comment', 'TASK-1635',
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'comment', 'CORE-1635',
                                       'Итог: [^report.pdf]', '--append', '256359',
                                       '--attach', '/tmp/report.pdf'])
 
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'комментарий 256359' in out and 'TASK-1635' in out
+    assert 'комментарий 256359' in out and 'CORE2-1635' in out
     assert _put_doc(calls)['content'][-1]['content'][1]['marks'][0]['attrs']['href'] == PDF_URL
 
 
@@ -1069,7 +1069,7 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'comment', 'TASK-1', 'текст',
+    monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'comment', 'APP-1', 'текст',
                                       '--edit', '1', '--append', '2'])
 
     with pytest.raises(SystemExit) as gone:

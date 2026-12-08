@@ -9,7 +9,7 @@
 ```python
 from http_.http_hops import http_hops_trace
 
-r = http_hops_trace('https://www.technica.com.ua/')
+r = http_hops_trace('https://www.example.com/')
 r['hops']     # [{'url': 'https://www…/', 'code': 301, 'location': 'https://…/'}]
 r['final']; r['cross']   # 'to_apex'/'to_www'/'same', 'domain'/'scheme'/''
 ```
@@ -24,7 +24,7 @@ r['summary']  # {'to_apex': n, 'to_www': n, 'same_form': n, 'cross_domain': n, '
 ```
 
 ```bash
-PYTHONPATH=. python -m http_.http_hops https://www.technica.com.ua/ --method HEAD
+PYTHONPATH=. python -m http_.http_hops https://www.example.com/ --method HEAD
 ```
 
 ⚠ HEAD многие отдают 405 там, где GET живой: при пустой цепочке смотри

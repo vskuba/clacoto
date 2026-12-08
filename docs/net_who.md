@@ -9,9 +9,9 @@
 ```python
 from net_.net_who import net_who_dns, net_who_ip, net_who_reg, net_who_aa, net_who_sweep
 
-await net_who_dns('ariete.ua')          # A/AAAA/NS/MX/TXT через DoH
-await net_who_ip('185.104.45.93')       # {'asn': '200000', 'org': '…', 'country': 'UA'}
-await net_who_reg('ariete.ua')          # created/expiry/регретратор (RDAP, запасной whois-43)
+await net_who_dns('example.com')          # A/AAAA/NS/MX/TXT через DoH
+await net_who_ip('198.51.100.93')       # {'asn': '200000', 'org': '…', 'country': 'UA'}
+await net_who_reg('example.com')          # created/expiry/регретратор (RDAP, запасной whois-43)
 ```
 
 ## 2. Авторитетный ответ (`net_who_aa`) — куда зона указывает без посредников
@@ -22,8 +22,8 @@ await net_who_reg('ariete.ua')          # created/expiry/регретратор 
 подписью владельца бренда, не стелс-сквоттинг.
 
 ```python
-r = await net_who_aa('ariete.ua')
-r['servers']['udns1.cscdns.net.']['A']      # ['185.104.45.93'] — сам NS, авторитетно
+r = await net_who_aa('example.com')
+r['servers']['udns1.cscdns.net.']['A']      # ['198.51.100.93'] — сам NS, авторитетно
 r['servers']['udns1.cscdns.net.']['soa']    # серийник зоны (замирание — по нему видно)
 r['diff']                                   # разошёлся ли A с рекурсивным
 ```
@@ -31,9 +31,9 @@ r['diff']                                   # разошёлся ли A с ре�
 ## 3. Пачкой
 
 ```bash
-PYTHONPATH=. python -m net_.net_who dns ariete.ua
-PYTHONPATH=. python -m net_.net_who aa ariete.ua
-PYTHONPATH=. python -m net_.net_who sweep ariete.ua ariete.shop ariete.it   # таблица слоёв
+PYTHONPATH=. python -m net_.net_who dns example.com
+PYTHONPATH=. python -m net_.net_who aa example.com
+PYTHONPATH=. python -m net_.net_who sweep example.com example.org example.net   # таблица слоёв
 ```
 
 ⚠ DoH-ответ разбирается как есть — сырые `name/value` по типу, разбор у

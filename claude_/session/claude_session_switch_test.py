@@ -7,7 +7,7 @@ from claude_.session import claude_session_switch as switch
 
 def _row(**over):
     """Строка сессии с фиксированными значениями для проверки геометрии колонок."""
-    row = {'pid': 42, 'sessionId': 's1', 'title': 'Дашборд сессий', 'cwd': '~/py_modules',
+    row = {'pid': 42, 'sessionId': 's1', 'title': 'Дашборд сессий', 'cwd': '/home/user/py_modules',
            'pane': '', 'host': 'PyCharm', 'job': '', 'visible': True, 'status': 'idle', 'ready': False,
            'agents': [{'motor': 2}], 'question': '', 'goal': {}, 'wakeup': {}, 'shells': [], 'kind': 'idle',
            'tokens_in': 1200, 'tokens_out': 345, 'window_in': 8000, 'window_out': 900, 'window_pct': 42,

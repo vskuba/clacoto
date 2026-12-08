@@ -56,7 +56,8 @@ CLAUDE_SESSION_GOAL_FILE = '~/.cache/claude-session-goals.json'
 # Записи кругов по цели: `<каталог>/<sessionId>.md` — ход работы вне беседы.
 CLAUDE_SESSION_GOAL_NOTES = '~/.cache/claude-goal'
 # Откуда модель зовёт этот модуль: выкачка py_modules, которую читают хуки и статусная строка.
-CLAUDE_SESSION_GOAL_PYPATH = '~/projects/claude-shell/py_modules'
+# Где лежит выкачка — знание машины: `CLAUDE_SESSION_GOAL_PYPATH` в окружении.
+CLAUDE_SESSION_GOAL_PYPATH = os.environ.get('CLAUDE_SESSION_GOAL_PYPATH', '~/projects/py_modules')
 # Итог круга в подсказке — не длиннее.
 CLAUDE_SESSION_GOAL_LAST = 300
 # Предохранитель: с такой доли окна подписки круги цели спят до его сброса — обычной
@@ -336,7 +337,7 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
             f"steps on the same rake twice (`{memory}`):\n"
             f"- READ when building a plan: `search \"<the goal>\"` and per direction — known dead ends and "
             f"lessons shape the plan. Before a step about a site, platform or service: `check <domain>` (exact, "
-            f"`scam.example`); otherwise `search \"<the step>\"`. Before asking the human: `search "
+            f"`bounty.example`); otherwise `search \"<the step>\"`. Before asking the human: `search "
             f"\"<question>\" --kind answer` — maybe already answered. Memory is ENGLISH ONLY, lowercase (texts, tags, "
             f"queries; Cyrillic is rejected) — translate before writing or searching. The score is shown, judge "
             f"relevance yourself.\n"

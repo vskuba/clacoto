@@ -24,7 +24,7 @@ have been fully subnetted» на машине, где мостовых сете�
 
 ```bash
 python -m project_.project_worktree test tests/test_x.py --worktree <копия>
-python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter Rapyd
+python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
 ```
 """
 import argparse

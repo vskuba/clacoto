@@ -263,7 +263,7 @@ DejaVu есть, в `persona_photo_gen` — нет). Признак: у объе
 `device_scale_factor` ≠ 1 умножить на него.
 
 ```bash
-python -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Nuvei в каскаде'
+python -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco в каскаде'
 ```
 
 ## CLI

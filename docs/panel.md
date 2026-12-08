@@ -326,8 +326,8 @@ uvicorn … --proxy-headers --forwarded-allow-ips 127.0.0.1,10.0.0.0/8,172.16.0.
 
 ⚠⚠ Список частных сетей, а не своя подсеть docker. Сеть стека объявляют просто
 `driver: bridge`, и подсеть ей выдаёт docker — **разную на установках**
-(замерено: на машине разработчика `192.168.160.0/20`, на проде
-`172.18.0.0/16`). Жёсткая строка работала бы у разработчика и молча ломала бы
+(замерено: на машине разработчика `192.0.2.0/24`, на проде
+`198.51.100.0/24`). Жёсткая строка работала бы у разработчика и молча ломала бы
 прод, причём ломала в сторону «запереть всех».
 
 ⚠ `*` ставить нельзя: порт слота обычно проброшен на хост, а `X-Forwarded-For`
@@ -366,8 +366,8 @@ uvicorn … --proxy-headers --forwarded-allow-ips 127.0.0.1,10.0.0.0/8,172.16.0.
 ⚠ Подмена адреса на ssh — **точечная**, только для `dashboard`:
 
 ```
-git config --global url."git@github.com:vskuba/dashboard".insteadOf \
-                       "https://github.com/vskuba/dashboard"
+git config --global url."git@github.com:acme/dashboard".insteadOf \
+                       "https://github.com/acme/dashboard"
 ```
 
 Общая подмена `https://github.com/` увела бы по ssh и сам репозиторий проекта,
@@ -379,7 +379,7 @@ git config --global url."git@github.com:vskuba/dashboard".insteadOf \
 ⚠⚠ Проверять доступ локальным `git ls-remote` бесполезно: credential helper
 подставит личный токен владельца, и закрытый репозиторий ответит как открытый.
 Честная проба — без helper'а:
-`git -c credential.helper= ls-remote https://github.com/vskuba/dashboard.git`.
+`git -c credential.helper= ls-remote https://github.com/acme/dashboard.git`.
 
 
 ## 11. ⚠ Статика: раздача общая, файлы — проекта

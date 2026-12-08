@@ -28,7 +28,7 @@ def ssh_put(src: str, target: str, dest: str, *, mode: str = '',
     Args:
         src: локальный файл.
         target: куда — цель в формате `ssh_x`: адрес с флагами и ключом одной
-            строкой (`vskuba@gx10-2`, `-i ~/.ssh/k ключ vskuba@gx10-2`).
+            строкой (`user@example.net`, `-i ~/.ssh/k ключ user@example.net`).
         dest: путь на том хосте; каталог должен существовать.
         mode: права на перенесённый файл (`'0755'`); пусто — как сложился
             перенос.

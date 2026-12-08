@@ -170,7 +170,7 @@ git или в нём нет namespace-ов — молчание, не преду
 Корни проекта (§2) дают описи **функции** проекта, а намерение модуля живёт в первой
 строке его докстринга — той самой, что печатает `bin/cai list`. Общий слой докстринги
 модулей не индексирует, и запрос «разовый запрос к базе» находит `db_/db_query.py:db_query`,
-но теряет модуль `cai_/cai_query.py` с заголовком «Разовый запрос к базе», о котором человек
+но теряет модуль `acme_/cai_query.py` с заголовком «Разовый запрос к базе», о котором человек
 и спрашивал.
 
 Разводить такие ранжировщики по репозиториям нельзя: их было бы по одному на проект, и
@@ -179,8 +179,8 @@ git или в нём нет namespace-ов — молчание, не преду
 лежат его инструменты и как его зовут:
 
 ```python
-# src/cai_/cai_find.py — весь проектный поиск
-class CaiFind(ToolFindProject):
+# src/acme_/acme_find.py — весь проектный поиск
+class AcmeFind(ToolFindProject):
     def roots(self): return [cai_index_root() / 'src']   # уходят в tool_find как roots
     def entry(self): return 'bin/cai find'               # как человек зовёт поиск
 
@@ -188,7 +188,7 @@ class CaiFind(ToolFindProject):
         return cai_find_local(query, limit=limit)        # индекс по докстрингам модулей
 
 if __name__ == '__main__':
-    tool_find_project_main(CaiFind)       # разбор argv, выдача, код возврата — в базе
+    tool_find_project_main(AcmeFind)       # разбор argv, выдача, код возврата — в базе
 ```
 
 `roots()` и `entry()` — единственные обязательные; `docs()` (сверх `roots()` каталоги
@@ -226,16 +226,16 @@ chains, *, find, find_steps)` принимает строки проекта и 
 
 ```python
 # cai_find_bench.py — замер проектного поиска, тот же регрессионный тест
-from cai_.cai_find import CaiFind
+from cai_.acme_find import AcmeFind
 from tool_.tool_find_bench import tool_find_bench
 
-FIND = CaiFind()
+FIND = AcmeFind()
 rows = tool_find_bench(CAI_FLAT, CAI_CHAINS, find=FIND.search)   # строки свои, поиск свой
 ```
 
 ⚠⚠ База появилась **до второго наследника по решению Хозяина от 2026-12-02**: это база
 запланированного семейства — у каждого проекта со своими инструментами будет свой поиск
-словами, наследующий `ToolFindProject`. Первый — `cai_find` из `acme-service-ai`, за ним
+словами, наследующий `ToolFindProject`. Первый — `acme_find` из `acme-service-ai`, за ним
 остальные. Причина, по которой абстракция опередила `code_rules.md` §4.2 (там третий повтор),
 продублирована в докстринге модуля — чтобы правка «лишнего абстрактного класса» не съела её
 до переезда первого проекта; по той же причине `code_overengineering` показывает `single_impl`.

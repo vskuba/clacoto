@@ -10,7 +10,7 @@
 ```python
 from deploy_.deploy_sha import deploy_sha_push
 
-r = deploy_sha_push('.tmp/wt24/site', 'wt24-intel.surge.sh')
+r = deploy_sha_push('.tmp/wt/site', 'site.surge.sh')
 r['ok']        # выложен и все хеши совпали
 r['files']     # [{'file','local','served','match','status'}] по каталогу
 r['pushed']    # хвост вывода surge
@@ -20,7 +20,7 @@ r['pushed']    # хвост вывода surge
 под `npm_config_cache` рядом с каталогом, fetch с `Accept-Encoding`.
 
 ```bash
-PYTHONPATH=. python -m deploy_.deploy_sha .tmp/wt24/site wt24-intel.surge.sh
+PYTHONPATH=. python -m deploy_.deploy_sha .tmp/wt/site site.surge.sh
 ```
 
 ⚠ Surge отдаёт gzip'ом — сравнивается декодированное; голое сравнение

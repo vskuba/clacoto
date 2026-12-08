@@ -113,7 +113,7 @@ https://drive.google.com/drive/folders/1TfgC8S7…?usp=sharing   ссылка
 
 ```
 Dating/
-└── user@example.com/
+└── user1@example.net/
     └── photo/
         ├── intim/
         └── public/     diana.png

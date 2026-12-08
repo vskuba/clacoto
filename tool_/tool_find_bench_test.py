@@ -41,7 +41,7 @@ def test_bench_covers_all_rows(bench):
 
 def _hit(name, coverage=0.9):
     """Находка вида записей поиска: имя да покрытие — остального verdictу не надо."""
-    return {'kind': 'func', 'where': f'cai_/{name}.py', 'name': name, 'coverage': coverage}
+    return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage}
 
 
 def test_bench_runs_project_rows_through_project_search():

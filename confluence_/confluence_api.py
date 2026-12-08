@@ -1,11 +1,11 @@
 """
 Confluence Cloud (REST v2): страница текстом, дерево пространства, выгрузка, поиск CQL.
 
-Родился, чтобы пройти пространство CAS (Acme) целиком и сверить с ним
+Родился, чтобы пройти пространство ABC (Acme) целиком и сверить с ним
 локальную документацию: в браузере 200 страниц не прочитать, а API отдаёт
 тело в storage-формате (XHTML с макросами `ac:`), который глазами не читается.
 
-## Доступ (проверено на example.atlassian.net/wiki, 2026-11)
+## Доступ (проверено на company.atlassian.net/wiki, 2026-11)
 
 Тот же сайт и тот же токен, что у Jira: `JIRA_URL`, `JIRA_EMAIL`,
 `JIRA_API_TOKEN` из `.env.local`, запросы — `jira_api_request(...,
@@ -13,10 +13,10 @@ product='confluence')` (прямой адрес `{JIRA_URL}/wiki/...`, на 401 
 `api.atlassian.com/ex/confluence/{cloudId}`). Классический токен (без
 scopes) Confluence видит сразу; scoped — только с confluence-scopes.
 
-* **Номер в ссылке — это id страницы**: `/wiki/spaces/CAS/pages/1019904001/…`
+* **Номер в ссылке — это id страницы**: `/wiki/spaces/ABC/pages/1019904001/…`
   → `1019904001`; `confluence_api_page_id` вынимает его из ссылки.
 * **Список страниц — `/spaces/{id}/pages`, а id пространства — не ключ**:
-  `CAS` переводится в числовой id запросом `/spaces?keys=CAS`.
+  `ABC` переводится в числовой id запросом `/spaces?keys=ABC`.
 * **Пагинация — `_links.next`** (курсор), относительный путь от сайта.
 * **Тело — `body-format=storage`**: таблицы, макросы кода (`ac:structured-macro
   ac:name="code"`), ссылки на страницы (`ac:link` → `ri:page`). Перевод в
@@ -41,11 +41,11 @@ scopes) Confluence видит сразу; scoped — только с confluence-
 
 CLI:
 
-    python -m confluence_.confluence_api page https://…/wiki/spaces/CAS/pages/1019904001/…
-    python -m confluence_.confluence_api tree CAS
-    python -m confluence_.confluence_api export CAS /tmp/cas
-    python -m confluence_.confluence_api search 'space = CAS AND text ~ "payout"'
-    python -m confluence_.confluence_api publish doc.md --space CAS --parent 1019904001
+    python -m confluence_.confluence_api page https://…/wiki/spaces/ABC/pages/1019904001/…
+    python -m confluence_.confluence_api tree ABC
+    python -m confluence_.confluence_api export ABC /tmp/abc
+    python -m confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
+    python -m confluence_.confluence_api publish doc.md --space ABC --parent 1019904001
     python -m confluence_.confluence_api publish doc.md --page 777 --dry
 
 `--root` — каталог проекта с `.env.local` (по умолчанию текущий).
@@ -78,7 +78,7 @@ def confluence_api_page_id(text: str) -> str:
 
 
 def confluence_api_space(key: str, env: dict | None = None) -> dict:
-    """Пространство по ключу (`CAS`): `id`, `key`, `name`, `homepageId`.
+    """Пространство по ключу (`ABC`): `id`, `key`, `name`, `homepageId`.
 
     Raises:
         RuntimeError: пространства нет или нет прав.

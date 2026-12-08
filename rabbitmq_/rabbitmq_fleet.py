@@ -24,9 +24,9 @@
 ## Конфиг `~/.config/rabbitmq_mgmt.json`
 
     {
-      "prod":  {"host": "rabbitmq.example-gateway.com",      "user": "...", "password": "***"},
-      "stage": {"host": "rabbitmq.stage-example-gateway.com", "user": "...", "password": "***"},
-      "dev":   {"host": "rabbitmq.dev-example-gateway.com",   "user": "...", "password": "***"}
+      "prod":  {"host": "rabbitmq.example.com",      "user": "...", "password": "***"},
+      "stage": {"host": "rabbitmq.stage.example.com", "user": "...", "password": "***"},
+      "dev":   {"host": "rabbitmq.dev.example.com",   "user": "...", "password": "***"}
     }
 
 ⚠ Сертификат консолей внутренний — для https проверка TLS отключена

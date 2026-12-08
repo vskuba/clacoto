@@ -1,6 +1,6 @@
 """Код → схема: разбор на трёх языках, сценарии, передача данных, находки, отрисовка.
 
-Код примеров — маленькая «интеграция» с тем же устройством, что у Nuvei: депозит пишет токен
+Код примеров — маленькая «интеграция» с тем же устройством, что у Payco: депозит пишет токен
 в `extra`, опрос статуса его читает, уведомление выбрасывает результат проверки подписи.
 """
 import pytest
@@ -357,20 +357,20 @@ class ResponseParser {
 
 
 def test_fix8_interpolated_part_of_a_key_stays_visible(tmp_path):
-    """Вставка в строке исчезала, и `\"nuvei_{$suffix}\"` превращался в ключ `nuvei_`."""
+    """Вставка в строке исчезала, и `\"payco_{$suffix}\"` превращался в ключ `payco_`."""
     (tmp_path / 'Api.php').write_text('''<?php
 class Holder {
-    const SUFFIX = "nuvei_{$name}";
+    const SUFFIX = "payco_{$name}";
     public function handle($suffix, $data) {
-        $data["nuvei_{$suffix}"] = 1;
-        return $data['nuvei_session_token'];
+        $data["payco_{$suffix}"] = 1;
+        return $data['payco_session_token'];
     }
 }
 ''')
     facts = code_map_parse([str(tmp_path)])
-    assert facts['consts']['Holder::SUFFIX'] == 'nuvei_{…}'
+    assert facts['consts']['Holder::SUFFIX'] == 'payco_{…}'
     keys = [event['key'] for event in facts['funcs'][0]['events'] if event['kind'] == 'key']
-    assert 'nuvei_{…}' in keys and 'nuvei_session_token' in keys    # не один и тот же ключ
+    assert 'payco_{…}' in keys and 'payco_session_token' in keys    # не один и тот же ключ
 
 
 def test_fix9_get_of_an_http_client_is_a_request_not_a_key_read(tmp_path):

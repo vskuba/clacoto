@@ -13,32 +13,32 @@
 |---|---|
 | `JIRA_URL` | `https://<сайт>.atlassian.net` — общий для Jira и Confluence |
 | `JIRA_EMAIL`, `JIRA_API_TOKEN` | basic auth; токен — id.atlassian.com → Security → API tokens |
-| `JIRA_KEY_ALIASES` | `TIER:TIER3,…` — префикс ключа в ветках → в Jira (знание проекта, в слое его нет) |
+| `JIRA_KEY_ALIASES` | `CORE:CORE2,…` — префикс ключа в ветках → в Jira (знание проекта, в слое его нет) |
 | `JIRA_FORWARD_STATUSES` | `Code Review,Developer Verification,…` — порядок «вперёд» для `move`, когда рёбра workflow не читаются |
 
 ## Команды
 
 ```bash
-python -m jira_.jira_api issue TASK-1637
-python -m jira_.jira_api issue-text TASK-1637        # шапка, описание, комментарии читаемым текстом
-python -m jira_.jira_api branches TASK-1632 --owner AcmeCorp --prefix acme-
-python -m jira_.jira_api branches TASK-1632 --gaps  # дошло до dev/staging, но ещё не в master
+python -m jira_.jira_api issue CORE-1637
+python -m jira_.jira_api issue-text CORE-1637        # шапка, описание, комментарии читаемым текстом
+python -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
+python -m jira_.jira_api branches CORE-1632 --gaps  # дошло до dev/staging, но ещё не в master
 python -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
 python -m jira_.jira_api comment KEY-1 'текст'            # публикация — только по просьбе
 python -m jira_.jira_api comment KEY-1 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf
 #   дописать абзацы в конец комментария 256359, его тело (картинки, списки) не трогая;
 #   `[^файл]` — ссылка на скачивание приложенного файла, `--edit ID` — наоборот,
 #   заменить текст целиком (флаги взаимоисключающие)
-python -m jira_.jira_api prod-pushed TASK-1 TASK-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
-python -m jira_.jira_api prod-pushed TASK-1 --dry         # кого упомянет и что опубликует, не публикуя
-python -m jira_.jira_api prod-pushed TASK-1 --mention ID  # кого упомянуть, если QA не нашёлся
-python -m jira_.jira_api transitions TASK-1761             # текущий статус и доступные переходы (имя → цель)
-python -m jira_.jira_api move TASK-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+python -m jira_.jira_api prod-pushed APP-1 APP-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
+python -m jira_.jira_api prod-pushed APP-1 --dry         # кого упомянет и что опубликует, не публикуя
+python -m jira_.jira_api prod-pushed APP-1 --mention ID  # кого упомянуть, если QA не нашёлся
+python -m jira_.jira_api transitions APP-1761             # текущий статус и доступные переходы (имя → цель)
+python -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
 #   перевод в статус — соседний или через промежуточные (публикация!)
 python -m confluence_.confluence_api page <ссылка или id>
-python -m confluence_.confluence_api tree CAS
-python -m confluence_.confluence_api export CAS /tmp/cas  # <id>.md + index.tsv
-python -m confluence_.confluence_api search 'space = CAS AND text ~ "payout"'
+python -m confluence_.confluence_api tree ABC
+python -m confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
+python -m confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
 ```
 
 ## Грабли
@@ -66,9 +66,9 @@ python -m confluence_.confluence_api search 'space = CAS AND text ~ "payout"'
   и `…/detail`. `applicationType` **не** «GitHub» — его берёт из summary
   (`pullrequest.byInstanceType`), у Acme это `oAuth-com.github.integration.production`,
   а с plain «GitHub» панель пустая. Ветка могла дойти до dev/staging служебным PR'ом
-  `<name>-dev`/`<name>-staging` — он считается той же веткой задачи (TASK-1632);
+  `<name>-dev`/`<name>-staging` — он считается той же веткой задачи (CORE2-1632);
   `--gaps` ищет то, что слили в dev/staging, но ещё не в master.
-- **В нужный статус путь бывает не соседний** (TASK-1761: Task из In Progress в Ready
+- **В нужный статус путь бывает не соседний** (APP-1761: Task из In Progress в Ready
   for QA — только через Code Review → Developer Verification; Bug — прямо). `move`
   строит путь сам: рёбра из `workflow/search` (нужен Read workflow, без него — жадный
   ход вперёд по `JIRA_FORWARD_STATUSES`/категории статуса), откатные статусы (Backlog,

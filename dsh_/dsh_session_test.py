@@ -68,21 +68,21 @@ def test_turn_reply_finds_prompt_beyond_window_of_long_round(journal, monkeypatc
     02.12 так висели `new --wait` двух задач по ~300 событий: ожидание кусками по
     `DSH_BOARD_DEAD_CHECK` звало `turn_reply` заново, и свой промпт искался только в хвосте.
     """
-    journal.events = ([_user(20, 'Разбери Nuvei')] + _steps(21, 680)
+    journal.events = ([_user(20, 'Разбери Payco')] + _steps(21, 680)
                       + [_assistant(701, 'SUMMARY: готово'), _turn(702, 'turn/end', 1, T0)])
     monkeypatch.setattr(dsh_session, 'dsh_session_cursor', lambda *a, **kw: 702)
     monkeypatch.setattr(dsh_session, 'DSH_SESSION_POLL', 0)
-    reply = dsh_session.dsh_session_turn_reply('card-1', 10, 'Разбери Nuvei', timeout=0.5)
+    reply = dsh_session.dsh_session_turn_reply('card-1', 10, 'Разбери Payco', timeout=0.5)
     assert reply is not None and reply['text'] == 'SUMMARY: готово' and reply['seq'] == 702
 
 
 def test_turn_reply_ignores_same_text_before_mark(journal, monkeypatch):
     """Тот же текст раньше засечки — чужой круг: его ответ не наш, ждём свой."""
-    journal.events = ([_user(5, 'Разбери Nuvei')] + _steps(6, 500)
+    journal.events = ([_user(5, 'Разбери Payco')] + _steps(6, 500)
                       + [_assistant(507, 'старый ответ'), _turn(508, 'turn/end', 1, T0)])
     monkeypatch.setattr(dsh_session, 'dsh_session_cursor', lambda *a, **kw: 508)
     monkeypatch.setattr(dsh_session, 'DSH_SESSION_POLL', 0)
-    assert dsh_session.dsh_session_turn_reply('card-1', 508, 'Разбери Nuvei', timeout=0.2) is None
+    assert dsh_session.dsh_session_turn_reply('card-1', 508, 'Разбери Payco', timeout=0.2) is None
 
 
 # ── пара «задача — ответ» ──

@@ -10,10 +10,10 @@ TOC = """Book Title
 
 Contents
 ---
-- [1. Introduction to Papaya Pay API](/191T4S03TUW3_BOSw7V5zg)
+- [1. Introduction to Acme Pay API](/191T4S03TUW3_BOSw7V5zg)
 - [2. Integration Process Flow](/kmlhfCKWR_a6O6YIzgaKEg#flow)
 - [1. Again, same note](/191T4S03TUW3_BOSw7V5zg)
-- [3. Legacy note](https://hackmd.io/@PapayaAsia/integrationdocs/%2Flonglegacy0note1idX)
+- [3. Legacy note](https://hackmd.io/@AcmeAsia/integrationdocs/%2Flonglegacy0note1idX)
 - [Status page](https://status.example.com/hackmd-integrations)
 - [Top](#contents)
 
@@ -31,13 +31,13 @@ def test_toc_keeps_order_dedupes_and_strips_anchors():
     assert [n['note_id'] for n in notes] == [
         '191T4S03TUW3_BOSw7V5zg', 'kmlhfCKWR_a6O6YIzgaKEg',
         '/longlegacy0note1idX']
-    assert notes[0]['title'] == '1. Introduction to Papaya Pay API'
+    assert notes[0]['title'] == '1. Introduction to Acme Pay API'
     assert notes[1]['title'] == '2. Integration Process Flow'
 
 
 def test_book_downloads_rewrites_index_and_concatenates(monkeypatch, tmp_path):
     """Каталог: NN-slug.md по числу заметок, index.md с местными ссылками, all.md с заголовками."""
-    toc_url = 'https://hackmd.io/@PapayaAsia/integrationdocs/download'
+    toc_url = 'https://hackmd.io/@AcmeAsia/integrationdocs/download'
 
     def fake_get(url, timeout, retries=4):
         if url == toc_url:
@@ -47,23 +47,23 @@ def test_book_downloads_rewrites_index_and_concatenates(monkeypatch, tmp_path):
     monkeypatch.setattr(web_hackmd, '_web_hackmd_get', fake_get)
     monkeypatch.setattr(web_hackmd.time, 'sleep', lambda s: None)
 
-    rows = web_hackmd.web_hackmd_book('https://hackmd.io/@PapayaAsia/integrationdocs',
+    rows = web_hackmd.web_hackmd_book('https://hackmd.io/@AcmeAsia/integrationdocs',
                                       str(tmp_path))
 
     assert [r['bytes'] > 0 for r in rows] == [True, True, True]
     assert rows[2]['note_id'] == '/longlegacy0note1idX'
     names = sorted(p.name for p in tmp_path.iterdir())
-    assert names == ['01-1-introduction-to-papaya-pay-api.md',
+    assert names == ['01-1-introduction-to-acme-pay-api.md',
                      '02-2-integration-process-flow.md',
                      '03-3-legacy-note.md', 'all.md', 'index.md']
     index = (tmp_path / 'index.md').read_text()
-    assert '(01-1-introduction-to-papaya-pay-api.md)' in index
+    assert '(01-1-introduction-to-acme-pay-api.md)' in index
     # недубль: обе ссылки на одну заметку ведут в один файл; чужое не тронуто
-    assert index.count('(01-1-introduction-to-papaya-pay-api.md)') == 2
+    assert index.count('(01-1-introduction-to-acme-pay-api.md)') == 2
     assert 'https://status.example.com/hackmd-integrations' in index
     assert '(/bbbbbbbbbbbbbbbbbbbbbb)' in index
     allmd = (tmp_path / 'all.md').read_text()
-    assert allmd.count('# 1. Introduction to Papaya Pay API') == 1
+    assert allmd.count('# 1. Introduction to Acme Pay API') == 1
     assert allmd.count('body of https://hackmd.io/') == 3
 
 

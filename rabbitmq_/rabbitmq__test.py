@@ -34,10 +34,10 @@ def test_https_scheme_disables_tls_check(monkeypatch):
     """Облачная консоль: scheme='https' — контекст без проверки серта, иначе внутренний CA блокирует."""
     seen = _urlopen(monkeypatch)
 
-    mod.rabbitmq_mgmt_request('GET', 'rb.ipay.com', 'overview', port=443, scheme='https')
+    mod.rabbitmq_mgmt_request('GET', 'rb.example.com', 'overview', port=443, scheme='https')
 
     req, _, context = seen[0]
-    assert req.full_url == 'https://rb.ipay.com:443/api/overview'
+    assert req.full_url == 'https://rb.example.com:443/api/overview'
     assert context is not None
 
 

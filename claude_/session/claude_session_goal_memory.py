@@ -9,7 +9,7 @@
 одноразовый, а память ценная. Запись — ключ сущности (домен, площадка; может быть пуст),
 вид, текст, теги, цель-источник, счётчик пользы и **вектор смысла**. Поиск смешанный:
 
-* **ключ** — точная проверка сущности: «scam.example» до любого действия с сайтом;
+* **ключ** — точная проверка сущности: «bounty.example» до любого действия с сайтом;
 * **смысл** — косинус векторов многоязычной модели (та же MiniLM, что в Qdrant RhapsodyAi):
   та же ловушка другими словами и на другом языке находится;
 * **слова** — FTS5, прибавка к баллу при совпадении слов.
@@ -31,9 +31,9 @@
 
 ```bash
 M="python3 -m claude_.session.claude_session_goal_memory"
-$M check  scam.example                       # всё о сущности, точно по ключу
+$M check  bounty.example                       # всё о сущности, точно по ключу
 $M search "bounty platforms registration" [--kind answer] [--limit 5]
-$M add scam.example fact "fake bounty site: no payouts, no point registering" \\
+$M add bounty.example fact "fake bounty site: no payouts, no point registering" \\
        --tags bounty,scam --goal "earn 5 usd"
 $M add - lesson "microtask platforms require kyc: impossible without the human's passport" --tags kyc
 $M forget <номер>     ·     $M recent [--limit 20]
@@ -112,7 +112,7 @@ def claude_session_goal_memory_add(key: str, kind: str, text: str, tags: str = '
 
 
 def claude_session_goal_memory_check(key: str) -> list:
-    """Всё о сущности — точно по ключу (`scam.example`, `https://www.scam.example/join` — одно)."""
+    """Всё о сущности — точно по ключу (`bounty.example`, `https://www.bounty.example/join` — одно)."""
     key = claude_session_goal_memory_key(key)
     if not key:
         return []

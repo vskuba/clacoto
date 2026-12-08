@@ -15,11 +15,11 @@ def test_rsync_argv_and_stripped_answer(monkeypatch):
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(seen, stdout=' ok \n', stderr='\n'))
 
-    got = mod.ssh_put('/tmp/a', 'vskuba@gx10-2', '/srv/a.sh')
+    got = mod.ssh_put('/tmp/a', 'user@example.net', '/srv/a.sh')
 
     assert got == {'code': 0, 'output': 'ok', 'error': ''}
     [(argv, kw)] = seen
-    assert argv == ['rsync', '-a', '--', '/tmp/a', 'vskuba@gx10-2:/srv/a.sh']
+    assert argv == ['rsync', '-a', '--', '/tmp/a', 'user@example.net:/srv/a.sh']
     assert kw['timeout'] == mod.SSH_PUT_TIMEOUT
 
 
@@ -29,7 +29,7 @@ def test_rsync_failure_returned_as_is_without_chmod(monkeypatch):
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(seen, rc=23, stderr='rsync: denied'))
     monkeypatch.setattr(ssh_.ssh_x, 'ssh_x', _never('chmod при мёртвом переносе'))
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', mode='0755')
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='0755')
 
     assert got == {'code': 23, 'output': '', 'error': 'rsync: denied'}
 
@@ -41,12 +41,12 @@ def test_scp_fallback_when_no_rsync(monkeypatch):
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _fallback_scp(seen))
 
-    got = mod.ssh_put('/tmp/a', 'vskuba@gx10-2', '/srv/a.sh')
+    got = mod.ssh_put('/tmp/a', 'user@example.net', '/srv/a.sh')
 
     assert got['code'] == 0
     [(first, _), (second, _)] = seen
     assert first[0] == 'rsync' and second[0] == 'scp'
-    assert second == ['scp', '--', '/tmp/a', 'vskuba@gx10-2:/srv/a.sh']
+    assert second == ['scp', '--', '/tmp/a', 'user@example.net:/srv/a.sh']
 
 
 def test_neither_rsync_nor_scp_is_record(monkeypatch):
@@ -56,7 +56,7 @@ def test_neither_rsync_nor_scp_is_record(monkeypatch):
 
     monkeypatch.setattr(mod.subprocess, 'run', run)
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh')
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh')
 
     assert got['code'] == -1 and got['output'] == ''
     assert 'rsync' in got['error'] and 'scp' in got['error']
@@ -69,7 +69,7 @@ def test_rsync_timeout_is_code_minus_one(monkeypatch):
 
     monkeypatch.setattr(mod.subprocess, 'run', run)
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', timeout=5)
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', timeout=5)
 
     assert got['code'] == -1 and got['output'] == ''
     assert 'rsync' in got['error'] and '5' in got['error']
@@ -80,7 +80,7 @@ def test_scp_timeout_is_code_minus_one(monkeypatch):
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _fallback_timeout(seen))
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', timeout=7)
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', timeout=7)
 
     assert got['code'] == -1 and 'scp' in got['error'] and '7' in got['error']
 
@@ -100,11 +100,11 @@ def test_mode_sets_permissions_in_separate_pass_and_move_answer_wins(monkeypatch
     monkeypatch.setattr(ssh_.ssh_x, 'ssh_x', fake_ssh_x)
     dest = '/srv/a script.sh'
 
-    got = mod.ssh_put('/tmp/a', 'vskuba@gx10-2', dest, mode='0755', timeout=42)
+    got = mod.ssh_put('/tmp/a', 'user@example.net', dest, mode='0755', timeout=42)
 
     assert got['code'] == 0 and seen                      # ответ — перенос, не chmod
     [(target, script, kw)] = calls
-    assert target == 'vskuba@gx10-2'
+    assert target == 'user@example.net'
     assert script == f'chmod 0755 {shlex.quote(dest)}'   # путь с пробелом закавычен
     assert kw['timeout'] == 42
 
@@ -115,7 +115,7 @@ def test_chmod_failure_overshadows_move(monkeypatch):
     monkeypatch.setattr(ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
                         {'code': 1, 'output': '', 'error': 'chmod: Operation not permitted'})
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', mode='644')
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='644')
 
     assert got == {'code': 1, 'output': '', 'error': 'chmod: Operation not permitted'}
 
@@ -125,7 +125,7 @@ def test_no_mode_means_no_chmod_pass(monkeypatch):
     monkeypatch.setattr(mod.subprocess, 'run', _recorder([]))
     monkeypatch.setattr(ssh_.ssh_x, 'ssh_x', _never('chmod без запрошенных прав'))
 
-    got = mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh')
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh')
 
     assert got['code'] == 0
 
@@ -139,11 +139,11 @@ def test_bad_mode_rejected_before_transfer(monkeypatch):
 
     for mode in ('888', '77', 'rwx', '0x1ff', '755 '):
         with pytest.raises(ValueError):
-            mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', mode=mode)
+            mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode=mode)
     assert calls == []
 
     for mode in ('644', '0755', '755', '0644'):
-        mod.ssh_put('/tmp/a', 'gx10-2', '/srv/a.sh', mode=mode)   # формат принимается
+        mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode=mode)   # формат принимается
     assert len(calls) == 4
 
 
@@ -153,7 +153,7 @@ def test_two_hosts_in_target_rejected(monkeypatch):
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(calls))
 
     with pytest.raises(ValueError):
-        mod.ssh_put('/tmp/a', 'gx10-2 gx10-4', '/srv/a.sh')
+        mod.ssh_put('/tmp/a', 'example.net gx10-4', '/srv/a.sh')
     assert calls == []
 
 
@@ -162,7 +162,7 @@ def test_target_with_key_flag_is_not_rejected(monkeypatch):
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(seen))
 
-    got = mod.ssh_put('/tmp/a', '-i ~/.ssh/id vskuba@gx10-2', '/srv/a.sh')
+    got = mod.ssh_put('/tmp/a', '-i ~/.ssh/id user@example.net', '/srv/a.sh')
 
     assert got['code'] == 0 and seen[0][0][0] == 'rsync'
 

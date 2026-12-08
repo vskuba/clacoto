@@ -8,7 +8,7 @@
 
 Факт — словарь с `file` и `line`: схема рисует стрелку, только если за ней есть строка кода.
 
-    PYTHONPATH=py_modules python -m code_.map.code_map_parse processors/Nuvei   # факты JSON
+    PYTHONPATH=py_modules python -m code_.map.code_map_parse processors/Payco   # факты JSON
 """
 import json
 import re
@@ -103,7 +103,7 @@ CODE_MAP_PARSE_COND = 400
 # Безымянные объявления функции: имя носит присваивание, а не сама функция (`const f = () => …`).
 CODE_MAP_PARSE_ANON = ('arrow_function', 'function_expression')
 # Вставки в строку (`{$x}`, `{x}`, `${x}`): в тексте ключа их занимает заглушка `{…}` — иначе
-# `'nuvei_' . $suffix` и `'nuvei_relation'` выглядели бы одним и тем же ключом.
+# `'payco_' . $suffix` и `'payco_relation'` выглядели бы одним и тем же ключом.
 CODE_MAP_PARSE_INTERP = ('interpolation', 'template_substitution', 'variable_name', 'expansion',
                          'shell_expansion', 'escape_braces')
 # Получатель похож на HTTP-клиент, а строка — на адрес чужой системы: `client.get('https://…')`
@@ -447,7 +447,7 @@ class _Walker:
     def _string(self, node) -> str:
         """Текст строки; вставка (`{$x}`, `{x}`, `${x}`) — заглушка, а не пустое место.
 
-        Без заглушки `'nuvei_' . $suffix` и `'nuvei_session_token'` дали бы один ключ `nuvei_`,
+        Без заглушки `'payco_' . $suffix` и `'payco_session_token'` дали бы один ключ `payco_`,
         и модель связала бы несвязанное.
         """
         parts = []

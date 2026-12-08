@@ -154,9 +154,9 @@ def test_remote_script_shows_props_with_instance_name(monkeypatch):
     """На ферме — тот же show одной строкой; экземпляр с собачкой доезжает как есть."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output='ActiveState=active\n'))
-    out = mod.systemd_status_get('ds-shell@home.service', host='gx10-2')
+    out = mod.systemd_status_get('ds-shell@home.service', host='example.net')
     [host, script, kwargs] = seen[0]
-    assert host == 'gx10-2' and kwargs['timeout']
+    assert host == 'example.net' and kwargs['timeout']
     assert script.startswith('systemctl show ds-shell@home.service ')
     assert '--property=NRestarts' in script and '--property=MemoryCurrent' in script
     assert out['state'] == 'active' and out['code'] == 0
@@ -166,7 +166,7 @@ def test_remote_user_flag_before_show(monkeypatch):
     """Пользовательский юнит на ферме: `--user` до `show`."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen))
-    mod.systemd_status_get('svc.service', host='gx10-2', user=True)
+    mod.systemd_status_get('svc.service', host='example.net', user=True)
     assert seen[0][1].startswith('systemctl --user show svc.service ')
 
 
@@ -175,6 +175,6 @@ def test_remote_error_passes_through(monkeypatch):
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x',
                         _fake_ssh(seen, output='', code=255, error='ssh: connect failed'))
-    out = mod.systemd_status_get('svc.service', host='gx10-2')
+    out = mod.systemd_status_get('svc.service', host='example.net')
     assert out['code'] == 255 and out['error'] == 'ssh: connect failed'
     assert out['state'] == 'unknown'

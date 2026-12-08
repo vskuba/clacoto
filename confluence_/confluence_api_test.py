@@ -33,7 +33,7 @@ def test_confluence_api_page_create_posts_storage_under_parent(monkeypatch):
     monkeypatch.setattr(confluence_api, 'jira_api_request',
                         lambda *a, **k: calls.append((a, k)) or {'id': '777'})
 
-    page = confluence_api.confluence_api_page_create('CAS', 234422617, 'T', '<p>x</p>', env={'url': 'https://site.test'})
+    page = confluence_api.confluence_api_page_create('ABC', 234422617, 'T', '<p>x</p>', env={'url': 'https://site.test'})
 
     (method, path), kwargs = calls[0]
     assert (method, path, page['id']) == ('POST', 'wiki/api/v2/pages', '777')
@@ -79,7 +79,7 @@ def test_confluence_api_page_create_sets_full_width_appearance(monkeypatch):
     monkeypatch.setattr(confluence_api, 'jira_api_request',
                         lambda *a, **k: calls.append((a[1], k.get('body'))) or {'id': '777'})
 
-    confluence_api.confluence_api_page_create('CAS', 1, 'T', '<p/>', env={'url': 'https://site.test'},
+    confluence_api.confluence_api_page_create('ABC', 1, 'T', '<p/>', env={'url': 'https://site.test'},
                                               appearance='full-width')
 
     props = [body for path, body in calls if body and path.endswith('/properties')]
@@ -206,7 +206,7 @@ def test_confluence_api_markdown_publish_creates_page_under_parent(monkeypatch, 
     monkeypatch.setattr(confluence_api, 'confluence_api_space', lambda key, env=None: {'id': '42'})
     monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
 
-    result = confluence_api.confluence_api_markdown_publish(str(md_file), space_key='CAS',
+    result = confluence_api.confluence_api_markdown_publish(str(md_file), space_key='ABC',
                                                             parent_id='234422617',
                                                             env={'url': 'https://site.test'})
 
@@ -235,7 +235,7 @@ def test_confluence_api_markdown_publish_updates_page_with_next_version(monkeypa
     monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
 
     result = confluence_api.confluence_api_markdown_publish(
-        'новый текст', page_id='https://site.test/wiki/spaces/CAS/pages/777/Title',
+        'новый текст', page_id='https://site.test/wiki/spaces/ABC/pages/777/Title',
         appearance='', message='обновил', env={'url': 'https://site.test'})
 
     method, path, body = calls[-1]
@@ -250,7 +250,7 @@ def test_confluence_api_markdown_publish_requires_exactly_one_target(monkeypatch
     monkeypatch.setattr(confluence_api, 'jira_api_request',
                         lambda *a, **k: pytest.fail('при ошибке адресата API не трогается'))
 
-    for kwargs in ({}, {'page_id': '777', 'space_key': 'CAS', 'parent_id': '1'}, {'space_key': 'CAS'}):
+    for kwargs in ({}, {'page_id': '777', 'space_key': 'ABC', 'parent_id': '1'}, {'space_key': 'ABC'}):
         with pytest.raises(ValueError):
             confluence_api.confluence_api_markdown_publish('# T\n\nx', env={'url': 'u'}, **kwargs)
 

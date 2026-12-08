@@ -26,7 +26,7 @@
 
 CLI:
 
-    python -m web_.web_hackmd https://hackmd.io/@PapayaAsia/integrationdocs --out /tmp/book
+    python -m web_.web_hackmd https://hackmd.io/@AcmeAsia/integrationdocs --out /tmp/book
 """
 import argparse
 import re

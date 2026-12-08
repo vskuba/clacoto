@@ -154,7 +154,7 @@ def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
         local += _pick(EMAIL_TAIL_SEPARATORS, rand) + tail
 
     # Два разделителя подряд и разделитель по краям адреса не встречаются у
-    # живых ящиков, а собраться могут: `v..ivanov` из пустой фамилии и точки.
+    # живых ящиков, а собраться могут: `v..petrov` из пустой фамилии и точки.
     local = re.sub(r'[._-]{2,}', lambda m: m.group(0)[0], local).strip('._-')
 
     return local[:EMAIL_LOCAL_MAX].strip('._-')

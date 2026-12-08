@@ -18,7 +18,7 @@ net_ptr_get('203.0.113.9')         # '' — реверса нет (fresh allocat
 ```python
 from net_.net_ptr import net_ptr_sweep
 
-r = net_ptr_sweep(['2a06:6440:0:2d00::/120', '185.104.45.0/24'])
+r = net_ptr_sweep(['2001:db8:0:2d00::/120', '198.51.100.0/24'])
 r['probed']; r['named']            # сколько тыкали, сколько с реверсом
 r['by_name']['business-141.default-host.net']   # имя → все его адреса
 ```
@@ -28,7 +28,7 @@ CIDR разворачивается адресами; `cap` (умолчание 
 
 ```bash
 PYTHONPATH=. python -m net_.net_ptr get 157.90.95.176
-PYTHONPATH=. python -m net_.net_ptr sweep 185.104.45.0/24
+PYTHONPATH=. python -m net_.net_ptr sweep 198.51.100.0/24
 ```
 
 ⚠ Соседство в квартале ничего не доказывает: business-N и чужие клиенты

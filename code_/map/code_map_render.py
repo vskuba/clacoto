@@ -241,7 +241,7 @@ def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: d
             if source and other and other != source:
                 edges[(source, other)] += 1
     # Слева направо: кто зовёт — столбцом слева, кого зовут — правее; так шесть входов, зовущих
-    # одну папку, не вытягиваются в строку на весь лист (02.12: корень Nuvei ужался до нечитаемого).
+    # одну папку, не вытягиваются в строку на весь лист (02.12: корень Payco ужался до нечитаемого).
     lines = [_COMPACT, 'flowchart LR']
     for child, files in children.items():
         node = ids.get('c', child)
@@ -352,7 +352,7 @@ def code_map_render_classes(funcs: list, by_id: dict, root: str = '', meta: dict
     for func in funcs:
         groups.setdefault((_rel(func['file'], root), func['cls']), []).append(func)
     # Много классов — только связанные (кто-то зовёт или его зовут): несвязанные встают в один ряд
-    # и уводят лист вбок (02.12: 30 классов Nuvei — три видны, остальные за краем). Они — заметкой.
+    # и уводят лист вбок (02.12: 30 классов Payco — три видны, остальные за краем). Они — заметкой.
     quiet = []
     if len(groups) > CODE_MAP_RENDER_CLASSES:
         linked = _code_map_render_linked(groups, by_id, root)

@@ -11,9 +11,9 @@ import osint_.osint_shop as shop
 from osint_.osint_shop import osint_shop_map, osint_shop_models
 
 ROOT = 'https://shop-a.example'
-PRODUCTS_1 = ('<urlset><url><loc>' + ROOT + '/products/ariete-156</loc>'
+PRODUCTS_1 = ('<urlset><url><loc>' + ROOT + '/products/item-156</loc>'
               '<image:title><![CDATA[Ariete 156]]></image:title></url>'
-              '<url><loc>' + ROOT + '/products/ariete-201</loc>'
+              '<url><loc>' + ROOT + '/products/item-201</loc>'
               '<image:title>Ariete 201</image:title></url></urlset>')
 PRODUCTS_2 = ('<urlset><url><loc>' + ROOT + '/products/tea-99</loc>'
               '<image:title><![CDATA[Ariete 156]]></image:title></url></urlset>')
@@ -52,7 +52,7 @@ def test_map_shopify_index_products_and_titles(monkeypatch):
     assert res['domain'] == 'shop-a.example' and res['platform'] == 'shopify'
     assert res['products'] == 3
     assert res['titles'] == ['Ariete 156', 'Ariete 201']        # дедуп с сохранением порядка
-    assert res['handles'] == ['ariete-156', 'ariete-201', 'tea-99']
+    assert res['handles'] == ['item-156', 'item-201', 'tea-99']
     assert res['sitemaps'] == {
         'products': [ROOT + '/sitemap_products_1.xml', ROOT + '/sitemap_products_2.xml'],
         'collections': [ROOT + '/sitemap_collections_1.xml'],
@@ -71,7 +71,7 @@ def test_map_robots_absent_falls_back_to_default_sitemap(monkeypatch):
     }))
     res = osint_shop_map(ROOT)
     assert res['platform'] == 'opencart'
-    assert res['products'] == 2 and res['handles'] == ['ariete-156', 'ariete-201']
+    assert res['products'] == 2 and res['handles'] == ['item-156', 'item-201']
 
 
 def test_map_direct_named_sitemap_without_index(monkeypatch):

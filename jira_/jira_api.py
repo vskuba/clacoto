@@ -4,7 +4,7 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
 Родился, чтобы агент читал задачи, номера которых ему дают словами, и отвечал
 в них комментарием, не открывая браузер.
 
-## Доступ (проверено на example.atlassian.net, 2026-11)
+## Доступ (проверено на company.atlassian.net, 2026-11)
 
 Ключи — в `.env.local` проекта (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`),
 читаются `config_env`, в `os.environ` не подмешиваются; переменные окружения
@@ -20,16 +20,16 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
   шлюз; `cloudId` берётся без авторизации из `{JIRA_URL}/_edge/tenant_info`.
 * **Нет задачи и нет прав — один и тот же 404** («Issue does not exist or you
   do not have permission to see it»). Прежде чем решить «нет прав», проверь
-  ключ: в git-ветках Acme задачи зовутся `TASK-1635`, а в Jira это
-  `TASK-1635`. `jira_api_key` переводит по `JIRA_KEY_ALIASES` из env
-  (`TIER:TIER3,ABC:ABC2` — знание проекта, в слое его нет).
+  ключ: в git-ветках Acme задачи зовутся `CORE-1635`, а в Jira это
+  `CORE2-1635`. `jira_api_key` переводит по `JIRA_KEY_ALIASES` из env
+  (`CORE:CORE2,ABC:ABC2` — знание проекта, в слое его нет).
 * **Поиск — `POST /rest/api/3/search/jql`**: старый `/rest/api/3/search`
   Atlassian выключил (410). Пагинация — `nextPageToken`, не `startAt`; поля
   надо перечислить явно, иначе вернутся только id.
 * **Описание и комментарии — ADF** (JSON-дерево), не текст. Читаем через
   `jira_api_adf_text`, пишем через `jira_api_text_adf` (абзацы, списки `- `,
   блоки ``` ```, картинки `!имя!`, ссылки `[^файл]` на вложения).
-* **В нужный статус путь бывает не соседний** (TASK-1761: из In Progress в Ready for
+* **В нужный статус путь бывает не соседний** (APP-1761: из In Progress в Ready for
   QA — только через Code Review и Developer Verification). `jira_api_issue_move`
   сам строит путь: рёбра — из `workflow/search` (Read workflow — админский scope,
   без него fallback на жадный ход вперёд), обязательные поля перехода — из
@@ -39,7 +39,7 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
 ## Что здесь есть
 
 * `jira_api_env` — url/email/token и псевдонимы ключей из `.env.local`.
-* `jira_api_key` — ключ из «TASK-1635», ветки `fix/TASK-1635-x`, ссылки.
+* `jira_api_key` — ключ из «CORE-1635», ветки `fix/CORE-1635-x`, ссылки.
 * `jira_api_request` — запрос с выбором прямого адреса или шлюза.
 * `jira_api_issue` / `jira_api_issue_text` — задача сырым JSON / читаемым текстом;
   в CLI — `issue` и `issue-text` (второе — то же без `--json`, но явно текстом).
@@ -64,20 +64,20 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
 
 CLI:
 
-    python -m jira_.jira_api issue TASK-1635                 # описание + комментарии
-    python -m jira_.jira_api issue TASK-1637 --json         # сырой JSON
-    python -m jira_.jira_api issue-text TASK-1637           # то же читаемым текстом, без --json
-    python -m jira_.jira_api branches TASK-1632              # куда ушли ветки задачи
-    python -m jira_.jira_api branches TASK-1632 --owner AcmeCorp --prefix acme- --gaps
+    python -m jira_.jira_api issue CORE-1635                 # описание + комментарии
+    python -m jira_.jira_api issue CORE2-1637 --json         # сырой JSON
+    python -m jira_.jira_api issue-text CORE2-1637           # то же читаемым текстом, без --json
+    python -m jira_.jira_api branches CORE-1632              # куда ушли ветки задачи
+    python -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme- --gaps
     python -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
-    python -m jira_.jira_api comment TASK-1637 'Текст'      # или '-' — текст из stdin
-    python -m jira_.jira_api comment TASK-1637 - --attach a.png b.png   # `!a.png!` в тексте — картинка
-    python -m jira_.jira_api comment TASK-1637 - --edit 256359 --attach c.png  # правка, старые картинки — по имени
-    python -m jira_.jira_api comment TASK-1637 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf  # дописать в конец, тело комментария целое
-    python -m jira_.jira_api prod-pushed TASK-2193 TASK-2197   # «@QA I pushed to Prod» по всем задачам релиза
-    python -m jira_.jira_api prod-pushed TASK-2193 --dry      # кого упомянет и что опубликует, не публикуя
-    python -m jira_.jira_api move TASK-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
-    python -m jira_.jira_api transitions TASK-1761            # текущий статус и доступные переходы
+    python -m jira_.jira_api comment CORE2-1637 'Текст'      # или '-' — текст из stdin
+    python -m jira_.jira_api comment CORE2-1637 - --attach a.png b.png   # `!a.png!` в тексте — картинка
+    python -m jira_.jira_api comment CORE2-1637 - --edit 256359 --attach c.png  # правка, старые картинки — по имени
+    python -m jira_.jira_api comment CORE2-1637 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf  # дописать в конец, тело комментария целое
+    python -m jira_.jira_api prod-pushed APP-2193 APP-2197   # «@QA I pushed to Prod» по всем задачам релиза
+    python -m jira_.jira_api prod-pushed APP-2193 --dry      # кого упомянет и что опубликует, не публикуя
+    python -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+    python -m jira_.jira_api transitions APP-1761            # текущий статус и доступные переходы
     python -m jira_.jira_api myself                          # проверка доступа
 
 `--root` — каталог проекта с `.env.local` (по умолчанию текущий).
@@ -98,11 +98,11 @@ from config.config import config_env
 ISSUE_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'priority', 'issuetype',
                 'created', 'updated', 'description', 'comment', 'labels', 'parent']
 QA_VERIFIED_STATUS = 'QA Verified'
-PROD_PUSHED_TEXT = ' I pushed to Prod'  # командное тело после mention; сверено на TASK-2159, TASK-2193, TASK-2197, TASK-1606
+PROD_PUSHED_TEXT = ' I pushed to Prod'  # командное тело после mention; сверено на APP-2159, APP-2193, APP-2197, CORE2-1606
 BRANCH_STATUS_RANK = {'MERGED': 3, 'OPEN': 2, 'DECLINED': 1}  # «лучший» статус ветки в цель; прочее — как OPEN
-BRANCH_TASK_SUFFIXES = ('-dev', '-staging')  # feature/X-dev — та же задача, что feature/X (проверено на TASK-1632)
+BRANCH_TASK_SUFFIXES = ('-dev', '-staging')  # feature/X-dev — та же задача, что feature/X (проверено на CORE2-1632)
 RELEASE_TARGETS = ('dev', 'staging', 'master')  # колодки таблицы веток и смысл «ещё не выпущено»
-BACKWARD_STATUSES = ('Backlog', 'Ready for Dev', 'Dev Paused', 'Reopened')  # к цели сквозь них не едут (TASK-1761)
+BACKWARD_STATUSES = ('Backlog', 'Ready for Dev', 'Dev Paused', 'Reopened')  # к цели сквозь них не едут (APP-1761)
 CATEGORY_RANK = {'new': 0, 'indeterminate': 1, 'done': 2}  # ход «вперёд» — не откат по категории статуса
 TIME_FIELD_IDS = ('timespent', 'worklog')  # Time Spent на экране перехода отдаётся через update.worklog
 _FIELD_ID_RE = re.compile(r'customfield_\d+|[a-z][a-z0-9]*')  # ключ fields и так уже id поля
@@ -112,7 +112,7 @@ _GATEWAY_CACHE: dict = {}
 def jira_api_env(root: str = '.') -> dict:
     """Доступ к Jira: `url`, `email`, `token`, `aliases`, `forward` — окружение процесса, иначе `.env.local`.
 
-    `aliases` — из `JIRA_KEY_ALIASES` (`TIER:TIER3,…`), пустой словарь, если не задано.
+    `aliases` — из `JIRA_KEY_ALIASES` (`CORE:CORE2,…`), пустой словарь, если не задано.
     `forward` — из `JIRA_FORWARD_STATUSES` (`Code Review,Developer Verification,…`): порядок
     «вперёд» для `jira_api_issue_move`, когда рёбра workflow не читаются; пустой список, если не задано.
 
@@ -134,9 +134,9 @@ def jira_api_env(root: str = '.') -> dict:
 
 
 def jira_api_key(text: str, aliases: dict | None = None) -> str:
-    """Ключ задачи из строки: `TASK-1635`, `fix/TASK-1635-foo`, ссылки `/browse/…`.
+    """Ключ задачи из строки: `CORE-1635`, `fix/CORE-1635-foo`, ссылки `/browse/…`.
 
-    Префиксы из `aliases` переводятся (`{'TIER': 'TIER3'}`: `TASK-1635` → `TASK-1635`).
+    Префиксы из `aliases` переводятся (`{'CORE': 'CORE2'}`: `CORE-1635` → `CORE2-1635`).
 
     Raises:
         ValueError: ключа в строке нет.
@@ -227,7 +227,7 @@ def jira_api_issue_branches(key: str, env: dict | None = None) -> list:
     в `targets` статус MERGED > OPEN > DECLINED, `open_prs` — живые PR'ы строки
     (`{'url', 'source', 'target', 'status'}`). Ветки `<name>-dev`/`<name>-staging`
     того же репозитория — та же ветка задачи (в acme-service-apm dev и staging
-    сливали именно через них, TASK-1632), сворачиваются в строку родительской
+    сливали именно через них, CORE2-1632), сворачиваются в строку родительской
     ветки; ветки из данных `branch` без PR'ов дают строку с пустыми `targets`.
 
     applicationType не захардкожен: какая интеграция подключена — знает summary
@@ -292,7 +292,7 @@ def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
     владелец токена.
 
     ⚠ Владелец токена пропускается и в истории: Хозяин сам переводит статусы своих задач
-    (2026-12-02 TASK-2210 в «QA Verified» перевёл он), и упоминание самого себя — не QA.
+    (2026-12-02 APP-2210 в «QA Verified» перевёл он), и упоминание самого себя — не QA.
 
     История — `rest/api/3/issue/{key}/changelog`, листается сам; у части записей смены
     статуса `author` отсутствует — такая запись пропускается, поиск идёт дальше
@@ -735,7 +735,7 @@ def jira_api_prod_pushed(key: str, mention: dict | str | None = None, env: dict 
     """Опубликовать в задаче «@QA I pushed to Prod» — так команда отмечает выкладку в Прод.
 
     Тело комментария — ровно упоминание QA и текст ` I pushed to Prod`, без точки и без
-    других слов (так в TASK-2159, TASK-2193, TASK-2197, TASK-1606). `mention` —
+    других слов (так в APP-2159, APP-2193, APP-2197, CORE2-1606). `mention` —
     `{accountId, displayName}` или просто accountId (имя доуточнится `rest/api/3/user`);
     без него QA ищется сам — `jira_api_issue_qa`. `dry` — собрать и вернуть, не публикуя.
     Вернёт `{'key', 'qa', 'text', 'comment'}`, на `dry` комментарий — None.
@@ -767,7 +767,7 @@ def jira_api_issue_create(project: str, summary: str, description: str = '',
     `description` — обычный текст (абзацы через пустую строку, разметка `jira_api_text_adf`).
     `attach` — пути картинок: крепятся к задаче, и строки `!имя файла!` описания становятся
     картинками **в самом описании** (`jira_api_issue_describe`) — просто приложенные файлы в
-    описании не видны (TASK-2214, 03.12). `assign_me` — исполнитель = владелец токена;
+    описании не видны (APP-2214, 03.12). `assign_me` — исполнитель = владелец токена;
     `fields` — дополнительные поля как есть (`priority`, `labels`, …).
 
     Ищут словами: завести задачу в jira со скриншотами; баг с картинками в описании.
@@ -892,7 +892,7 @@ def jira_api_attach(key: str, paths: list, env: dict | None = None) -> list:
 
     ⚠ Каждый файл — своим запросом: семь кадров (~800 КБ) одним телом повисли на 5+ минут
     без ответа (таймаут urllib — на чтение сокета, а не на весь запрос), а по одному те же
-    файлы ушли за 1–2 с каждый (TASK-2214, 03.12).
+    файлы ушли за 1–2 с каждый (APP-2214, 03.12).
     """
     env = env or jira_api_env()
     path = f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/attachments"
@@ -1113,7 +1113,7 @@ def _jira_adf_walk(node) -> str:
         return attrs.get('text') or attrs.get('shortName', '')
     # Картинка с именем файла (`alt`) читается как `!имя!` — той же разметкой, что пишет
     # `jira_api_text_adf`: «прочитать описание → дописать → `jira_api_issue_describe`» картинки
-    # не теряет (TASK-2214: две потерялись, пока здесь было «[вложение]»).
+    # не теряет (APP-2214: две потерялись, пока здесь было «[вложение]»).
     if kind == 'media':
         return f"!{attrs['alt']}!" if attrs.get('alt') else '[вложение]'
     if kind in ('mediaSingle', 'mediaGroup') and not node.get('content'):
