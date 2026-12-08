@@ -76,7 +76,13 @@ CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>⚑ — Перен
                                                       '10 с — переносит.<br>'
                                                       'Сессия перезапустится в папке проекта этого окна с той же '
                                                       'историей; Loop/Goal поднимутся сами.<br>'
-                                                      'Работающую сессию не переносит — дождитесь конца хода.</html>'}]
+                                                      '<font color="#5fafff">Голубой</font> — перенести можно, <font color="#ff5f5f">красный</font> — нельзя: '
+                                                      'сессия работает или уже в проекте этого окна.</html>'}]
+
+# Цвет булавки «⚑»: перенести можно — голубой, нельзя — красный. ⚠ Голубой вместе со значком
+# ищет статусная строка (`statusline.sh`), чтобы перекрасить строки своего проекта в красный.
+CLAUDE_SESSION_SWITCH_PIN_OK = '\x1b[38;5;75m'
+CLAUDE_SESSION_SWITCH_PIN_NO = '\x1b[38;5;203m'
 
 # Подсказка над колонкой инструментов — топ из стольких.
 CLAUDE_SESSION_SWITCH_TOOLS_TOP = 10
@@ -288,7 +294,8 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Три клетки между
         # крестиком и радио; зоны подсказок плагин меряет от начала названия — сдвиг им не мешает.
         pin = _claude_session_switch_link(url.replace('/switch/', '/pin/') + '?to=@PIN_TO@',
-                                          _claude_session_switch_pin(row['sessionId'] in armed_pin),
+                                          _claude_session_switch_pin(row['sessionId'] in armed_pin,
+                                                                     row['status'] == 'busy'),
                                           row['host'], row['pid'], row['job'])
         bg = ' bg' if row['kind'] == 'bg' else ''
         host = _claude_session_switch_badge(row['host'])
@@ -412,11 +419,16 @@ def _claude_session_switch_cross(armed: bool) -> str:
     return '\x1b[1;97;41m✖\x1b[0m' if armed else '\x1b[1;38;5;242m✖\x1b[0m'
 
 
-def _claude_session_switch_pin(armed: bool) -> str:
+def _claude_session_switch_pin(armed: bool, busy: bool = False) -> str:
     # « ⚑ » — три клетки между крестиком и радио: по пробелу с боков, вплотную сливалось с «○». ⚠ Не эмодзи 📌:
     # терминал IDE (JediTerm, Java2D) цветные эмодзи не рисует — на их месте пустые клетки.
-    # Взведённый перенос — на красном фоне, тот же сигнал, что у краснеющего крестика.
-    return ' \x1b[1;97;41m⚑\x1b[0m ' if armed else ' \x1b[38;5;244m⚑\x1b[0m '
+    # Цвет — можно ли перенести: голубой — можно, красный — нельзя (сессия работает). Свой
+    # проект окна («уже здесь») таблица не знает — голубой в красный перекрашивает статусная
+    # строка окна по `proj=`, поэтому код голубого с «⚑» — уговор с ней (CLAUDE_SESSION_SWITCH_PIN_OK).
+    # Взведённый перенос — белым на красном фоне, тот же сигнал, что у краснеющего крестика.
+    if armed:
+        return ' \x1b[1;97;41m⚑\x1b[0m '
+    return f' {CLAUDE_SESSION_SWITCH_PIN_NO if busy else CLAUDE_SESSION_SWITCH_PIN_OK}⚑\x1b[0m '
 
 
 def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 0, job: str = '',

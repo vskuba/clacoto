@@ -110,3 +110,6 @@ def test_pin_cell_two_wide_takes_the_gap_between_cross_and_radio():
     # Взведённый перенос — на красном фоне, как краснеющий крестик, — значок тот же.
     assert strip_ansi(switch._claude_session_switch_pin(True)) == ' ⚑ '
     assert '\x1b[1;97;41m⚑' in switch._claude_session_switch_pin(True)
+    # Цвет — можно ли перенести: голубой — можно, красный — сессия работает.
+    assert switch.CLAUDE_SESSION_SWITCH_PIN_OK + '⚑' in switch._claude_session_switch_pin(False)
+    assert switch.CLAUDE_SESSION_SWITCH_PIN_NO + '⚑' in switch._claude_session_switch_pin(False, busy=True)
