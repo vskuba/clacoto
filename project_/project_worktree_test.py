@@ -58,6 +58,9 @@ def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:
         if argv[0] == 'git':
             raise AssertionError('git должен идти через project_git')
         if argv[:2] == ['docker', 'compose']:
+            if '--services' in argv:
+                return subprocess.CompletedProcess(
+                    argv, 0, '\n'.join((config or {}).get('services', {})), '')
             if 'config' in argv:
                 return subprocess.CompletedProcess(argv, 0, json.dumps(config or {}), '')
             is_ps = argv[2:3] == ['ps']
@@ -364,6 +367,41 @@ def test_up_without_running_service_starts_with_up_dash_d(tmp_path, monkeypatch)
     monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
     monkeypatch.setattr(pwt, 'http_pool_client', _http())
     calls, _, _ = _fake(monkeypatch, ps_rows=[], ps_after=[_row()])
+    base = asyncio.run(pwt.project_worktree_up(str(wt)))
+    assert base == 'http://127.0.0.1:8013'
+    up = next(a for a, kw in calls if a[:3] == ['docker', 'compose', 'up'])
+    assert up[3:5] == ['-d', 'uvicorn_task']
+
+
+def test_up_php_project_raises_main_stack_not_uvicorn(tmp_path, monkeypatch):
+    """PHP/Symfony-копия: `uvicorn_task` — чужой сервис; поднимаем стек основной выкладки, ссылки не лепим."""
+    repo, wt = tmp_path / 'app', tmp_path / 'wt'
+    repo.mkdir()
+    wt.mkdir()
+    (repo / 'composer.json').write_text('{}\n', encoding='utf-8')
+    (repo / '.env').write_text('x\n', encoding='utf-8')
+    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    seen = []
+    monkeypatch.setattr(pwt, 'project_worktree_php_up',
+                        lambda root, worktree='': seen.append(root) or 'стек поднят')
+    calls, _, _ = _fake(monkeypatch, config={'services': {'php-fpm': {'image': 'app-php-fpm'}}})
+    answer = asyncio.run(pwt.project_worktree_up(str(wt)))
+    assert answer == 'стек поднят' and seen == [str(repo.resolve())]
+    assert not any(a[:3] == ['docker', 'compose', 'up'] for a, kw in calls)   # uvicorn_task не трогали
+    assert not any('uvicorn_task' in ' '.join(a) for a, kw in calls)
+    assert not (wt / '.env').exists()               # python-ссылки PHP-копии не нужны
+
+
+def test_up_service_present_stays_on_old_path_even_with_composer(tmp_path, monkeypatch):
+    """Composer.json + сервис в compose — прежний путь: PHP-ветка только когда сервиса нет вовсе."""
+    repo, wt = tmp_path / 'app', tmp_path / 'wt'
+    repo.mkdir()
+    wt.mkdir()
+    (repo / 'composer.json').write_text('{}\n', encoding='utf-8')
+    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'http_pool_client', _http())
+    calls, _, _ = _fake(monkeypatch, ps_rows=[], ps_after=[_row()],
+                        config={'services': {'uvicorn_task': {'image': 'app-uvicorn'}}})
     base = asyncio.run(pwt.project_worktree_up(str(wt)))
     assert base == 'http://127.0.0.1:8013'
     up = next(a for a, kw in calls if a[:3] == ['docker', 'compose', 'up'])
