@@ -592,3 +592,20 @@ def _journal(monkeypatch):
 
     monkeypatch.setattr(usage_module, 'tool_usage_log', fake)
     return events
+
+
+def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
+    """Модуль слоя, который проект заменил своим, из выдачи уходит; остальное — как было."""
+    import tool_.tool_find_project as tfp
+
+    hits = [{'where': 'project_/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
+            {'where': 'mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'база'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['project_.project_db']
+
+    mine, shared, failed = Find()._halves('база', 5)
+    assert failed is None and mine == []
+    assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']

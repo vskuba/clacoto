@@ -167,6 +167,16 @@ class ToolFindProject(ABC):
         """
         return []
 
+    def shadowed(self) -> list:
+        """Модули общего слоя, которые проект заменил своими; по умолчанию таких нет.
+
+        Дот-имена (`project_.project_db`): их находки из выдачи убираются. Нужно, когда
+        общая основа есть, но у проекта свой инструмент того же назначения и общий у него
+        не заработает (другая схема ключей, свой туннель) — иначе поиск ставит общий выше
+        своего, и агент зовёт неработающий.
+        """
+        return []
+
     def search(self, query: str, limit=None) -> list[dict]:
         """Найти инструментом проекта: общий слой по своим корням, свои находки первыми.
 
@@ -489,6 +499,9 @@ class ToolFindProject(ABC):
             failed = None
         except Exception as exc:  # слой может быть недоступен вовсе: чужой venv, битый импорт
             shared, failed = [], exc
+
+        hidden = {name.replace('.', '/') + '.py' for name in self.shadowed()}
+        shared = [hit for hit in shared if _hit_path(hit, roots) not in hidden]
 
         hits = self.local(query, cap)
 
