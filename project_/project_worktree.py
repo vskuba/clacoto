@@ -46,7 +46,7 @@ if __package__ in (None, ''):
 
 from http_.http_pool import http_pool_client
 from project_.project_ import project_git
-from project_.project_worktree_php import project_worktree_php_test
+from project_.project_worktree_php import project_worktree_php_test, project_worktree_php_up
 
 # Что обязано быть ссылкой в каталоге задачи: compose монтирует каталог задачи
 # целиком, а симлинки из основной выкладки в него не едут — без них `.env`
@@ -68,7 +68,10 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
     `.git` каталога задачи, не место модуля; оттого сеть берётся готовая, а не
     заводится новая), поднимается с каталогом задачи в `dir_var`, ждёт `/health`
     и отдаёт адрес со своего опубликованного порта — тем же путём сюиты берут
-    `BASE_URL`.
+    `BASE_URL`. PHP-проектам (composer.json, в compose есть php-сервис, а сервиса
+    задачи нет) путь другой: постоянного сервера там не существует — поднимается
+    стек основной выкладки, а сюиту крутит одноразовый контейнер
+    (`project_worktree_php_up`).
 
     Args:
         worktree: каталог задачи; пусто — текущий (обычно его и снимают).
@@ -86,6 +89,10 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
     """
     wt = Path(worktree or Path.cwd()).resolve()
     root = _main_of(wt)
+    if (root / 'composer.json').is_file() and service not in _compose_services(root):
+        # PHP/Symfony-проект: сервиса задачи (python-умолчания) в его compose нет —
+        # ссылки-симлинки копии тоже не нужны, сюита сама всё смонтирует.
+        return project_worktree_php_up(str(root))
     _ensure_links(wt, root, links)
 
     env = {**os.environ, dir_var: str(wt)}
@@ -322,6 +329,13 @@ def _ps(root: Path) -> list:
     return rows
 
 
+def _compose_services(root: Path) -> list:
+    """Имена сервисов compose-проекта из корня `root`; нет compose — пустой список."""
+    done = subprocess.run(['docker', 'compose', 'config', '--services'],
+                          cwd=str(root), capture_output=True, text=True, timeout=60)
+    return (done.stdout or '').split()
+
+
 def _found(rows: list, service: str) -> dict:
     """Поднятая строка ps по подстроке имени сервиса; пусто — сервис не поднят."""
     for row in rows:
@@ -377,9 +391,11 @@ if __name__ == '__main__':
         description='Панель задачи над worktree: поднять и дождаться '
                     'здоровья, снять.')
     ap.add_argument('command', choices=['up', 'down', 'test'],
-                    help='up — поднять над каталогом и вернуть base url; '
+                    help='up — поднять над каталогом и вернуть base url '
+                         '(PHP-проекту — стек основной выкладки); '
                          'down — снять сервис; test — свой сервер и тесты на нём')
-    ap.add_argument('targets', nargs='*', help='test: файлы или каталоги тестов')
+    ap.add_argument('targets', nargs='*', help='test: файлы или каталоги тестов; '
+                    'up: каталог задачи (как и --worktree)')
     ap.add_argument('-k', default='', help='test: фильтр pytest -k')
     ap.add_argument('--worktree', default='', help='каталог задачи; пусто — '
                     'текущий')
@@ -406,8 +422,10 @@ if __name__ == '__main__':
             print(result['output'])
             raise SystemExit(result['code'])
         if ns.command == 'up':
+            wt = ns.worktree or next((one for one in ns.targets
+                                      if one and Path(one).is_dir()), '')
             print(asyncio.run(project_worktree_up(
-                ns.worktree, ns.service, timeout=ns.timeout or 120)))
+                wt, ns.service, timeout=ns.timeout or 120)))
         else:
             print(project_worktree_down(ns.service))
     except (RuntimeError, TimeoutError, ValueError) as err:

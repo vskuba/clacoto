@@ -16,6 +16,13 @@ PHP-сюита (phpunit / behat / phpcs / psalm) на коде worktree: кон�
 переменными того сервиса — и прогнать сюиту. После — одноразовый контейнер той
 же картинки сметает root-овые артефакты прогона из копии, иначе её не снять.
 
+⚠ Compose-проект — **основная** выкладка, даже когда ей передали каталог копии:
+compose помнит проект по каталогу, поэтому из папки копии имя build-only образа
+строится по копии (`<копия>-php-fpm`), а собрана картинка по основной — `docker`
+её не находит, а сети растут от чужого имени. Отсюда же `APP_ENV=test`: иначе
+Symfony читает `.env` основной выкладки с dev-базой вместо `.env.test`, как в
+проверенной вручную команде.
+
 ```bash
 python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
 python -m project_.project_worktree test <репо> --worktree <копия> --suite behat --path behat/features/x
@@ -64,14 +71,21 @@ PROJECT_WORKTREE_PHP_TAKE = ('vendor', 'bin/.phpunit', '.env', 'phpunit.xml', 'b
 # падает на «Permission denied».
 PROJECT_WORKTREE_PHP_ARTIFACTS = ('var', '.phpcs-cache', '.phpunit.cache')
 
+# Сюита всегда в тестовом окружении: по нему Symfony подхватывает `.env.test`
+# (тестовая база) вместо `.env` основной выкладки — как в проверенной вручную
+# команде `APP_ENV=test php -d memory_limit=-1 vendor/bin/behat …`.
+PROJECT_WORKTREE_PHP_ENV = {'APP_ENV': 'test'}
+
 
 def project_worktree_php_test(repo: str = '', worktree: str = '', suite: str = 'phpunit',
                               filt: str = '', path: str = '', timeout: float = 3600) -> dict:
     """Прогнать PHP-сюиту на коде worktree: php-fpm-контейнер над копией, дайджест числами и путь к полному журналу.
 
     Args:
-        repo: основная выкладка PHP-проекта; пусто — основная для `worktree`.
-        worktree: каталог копии; пусто — текущий.
+        repo: основная выкладка PHP-проекта — или сама копия: основная сыщется
+            по `git rev-parse --git-common-dir`, compose-проект берётся от неё.
+            Пусто — основная для `worktree`.
+        worktree: каталог копии; пусто — текущий (если `repo` — копия, её и гоняем).
         suite: `phpunit` (`bin/phpunit [--filter] [path]`), `behat`
                (`vendor/bin/behat [--name] [path]`), `phpcs` по изменённым
                относительно merge-base файлам (`--standard=ruleset.xml`, с
@@ -95,8 +109,8 @@ def project_worktree_php_test(repo: str = '', worktree: str = '', suite: str = '
     ⚠ База общая со стеком основной выкладки: сюита пишет в те же MySQL/Redis,
     что и основной стенд проекта.
     """
-    wt = Path(worktree or Path.cwd()).resolve()
-    root = Path(repo).resolve() if repo else project_main_root(root=str(wt))
+    wt = _checkout_of(worktree, repo)
+    root = project_main_root(root=str(Path(repo).resolve() if repo else wt))
     service, spec, config, error = _php_service(root)
     if error:
         raise ValueError(error)
@@ -114,10 +128,12 @@ def project_worktree_php_test(repo: str = '', worktree: str = '', suite: str = '
             with _php_base(root, base) as extra:
                 runs = [(argv, extra if mark else '') for argv, mark in runs]
                 output, rc = _docker_run(f'wt-php-{token}', image, networks, spec,
-                                         mounts + stage_mount, code_root, pre, runs, timeout, log)
+                                         mounts + stage_mount, code_root, pre, runs, timeout, log,
+                                         PROJECT_WORKTREE_PHP_ENV)
         else:
             output, rc = _docker_run(f'wt-php-{token}', image, networks, spec, mounts + stage_mount,
-                                     code_root, pre, [(argv, '') for argv, _ in runs], timeout, log)
+                                     code_root, pre, [(argv, '') for argv, _ in runs], timeout, log,
+                                     PROJECT_WORKTREE_PHP_ENV)
     _php_sweep(wt, image)
     info = _php_digest(suite, output, rc, filt)
     info.update(suite=suite, log=str(log))
@@ -130,8 +146,10 @@ def project_worktree_php_run(repo: str = '', worktree: str = '', argv: list = No
     """Произвольную команду того же php-контейнера — над кодом worktree; код, хвост вывода и полный журнал.
 
     Args:
-        repo: основная выкладка PHP-проекта; пусто — основная для `worktree`.
-        worktree: каталог копии; пусто — текущий.
+        repo: основная выкладка PHP-проекта — или сама копия: основная сыщется
+            по `git rev-parse --git-common-dir`, compose-проект берётся от неё.
+            Пусто — основная для `worktree`.
+        worktree: каталог копии; пусто — текущий (если `repo` — копия, её и гоняем).
         argv: команда внутри контейнера (рабочий каталог — корень кода); префикс
             `php -d memory_limit=-1` добавляется, если команда начинается с `php`.
         env: добавочные переменные прогона (например `DATABASE_URL`); пишутся в файл
@@ -145,8 +163,8 @@ def project_worktree_php_run(repo: str = '', worktree: str = '', argv: list = No
     ⚠ Та же цена, что у сюиты: `vendor/` и конфиги — на read-only из основной
     выкладки, а root-овые артефакты прогона после сметаются из копии.
     """
-    wt = Path(worktree or Path.cwd()).resolve()
-    root = Path(repo).resolve() if repo else project_main_root(root=str(wt))
+    wt = _checkout_of(worktree, repo)
+    root = project_main_root(root=str(Path(repo).resolve() if repo else wt))
     service, spec, config, error = _php_service(root)
     if error:
         raise ValueError(error)
@@ -165,7 +183,56 @@ def project_worktree_php_run(repo: str = '', worktree: str = '', argv: list = No
     return {'ok': rc == 0, 'code': rc, 'out': output, 'log': str(log)}
 
 
+def project_worktree_php_up(repo: str = '', worktree: str = '', timeout: float = 300) -> str:
+    """PHP-проекту без постоянного сервиса задачи: поднять стек основной выкладки (база, redis) под сюиту.
+
+    Своего сервера здесь нет — контейнер сюиты одноразовый, а инфраструктура
+    общая: mysql/redis поднимаются один раз от compose **основной** выкладки,
+    чтобы сети и образы остались её, а не каталога копии.
+
+    Args:
+        repo: основная выкладка PHP-проекта — или сама копия: основная сыщется
+            по `git rev-parse --git-common-dir`, compose-проект берётся от неё.
+            Пусто — основная для `worktree`.
+        worktree: каталог копии; пусто — текущий.
+        timeout: секунд на подъём.
+
+    Returns:
+        Строка о поднятом стеке — base url тут нечем: сюита — контейнер, не сервер.
+
+    ⚠ Стек общий с основной выкладкой: его же поднимает и основной стенд,
+    повторный `up` — no-op. ⚠ Не PHP-проект (нет php-сервиса в compose) —
+    `ValueError`: пусть поднимают своим `project_worktree_up`.
+    """
+    root = project_main_root(root=str(Path(repo or worktree or Path.cwd()).resolve()))
+    service, spec, config, error = _php_service(root)
+    if error:
+        raise ValueError(error)
+    done = subprocess.run(['docker', 'compose', 'up', '-d'], cwd=str(root),
+                          capture_output=True, text=True, timeout=timeout)
+    if done.returncode != 0:
+        raise ValueError(f'docker compose up в {root} не удался: {(done.stderr or done.stdout)[-300:]}')
+    return (f'стек основной выкладки {root} поднят; сам {service} не нужен: '
+            'сюита идёт одноразовым контейнером над копией')
+
+
 # ── детали реализации ──
+
+def _checkout_of(worktree: str, repo: str) -> Path:
+    """Что гоняем: явная копия; нет её — переданный checkout, если он сам копия; иначе — текущий каталог.
+
+    ⚠ CLI зовёт `test <путь> --suite …`, и путь попадает в `repo`: у молча принятой
+    за основную копии compose-проект, образ и сеть строятся по её каталогу — отсюда
+    и «Unable to find image `<копия>-php-fpm`».
+    """
+    if worktree:
+        return Path(worktree).resolve()
+    if repo:
+        way = Path(repo).resolve()
+        if project_main_root(root=str(way)) != way:
+            return way                     # позиционный путь — копия: гоним её, не cwd
+    return Path.cwd().resolve()
+
 
 def _php_service(root: Path) -> tuple:
     """Сервис compose, который крутит PHP: по слову `php` в образе или имени, предпочитая тот, что монтирует код."""
@@ -326,6 +393,8 @@ def _php_digest(suite: str, output: str, code: int, filt: str = '') -> dict:
             passed = max(int(counts.get('Tests', 0)) - failed - int(counts.get('Skipped', 0)), 0)
             digest = f'phpunit{" " + filt if filt else ""}: ' + ', '.join(
                 f'{k}: {counts[k]}' for k in ('Tests', 'Failures', 'Errors') if k in counts)
+        elif re.search(r'No tests executed', output):
+            digest = f'phpunit{" " + filt if filt else ""}: под фильтр не попал ни один тест'
         else:
             digest = 'phpunit: итог не разобран — смотри журнал'
         failures = re.findall(r'^\d+\) (\S+)', output, re.M)[:20]
