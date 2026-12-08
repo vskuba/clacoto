@@ -30,11 +30,17 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
   `jira_api_adf_text`, пишем через `jira_api_text_adf` (абзацы, списки `- `,
   блоки ``` ```, картинки `!имя!`, ссылки `[^файл]` на вложения).
 * **В нужный статус путь бывает не соседний** (APP-1761: из In Progress в Ready for
-  QA — только через Code Review и Developer Verification). `jira_api_issue_move`
-  сам строит путь: рёбра — из `workflow/search` (Read workflow — админский scope,
-  без него fallback на жадный ход вперёд), обязательные поля перехода — из
-  `transitions?expand=transitions.fields`, без них Jira отвечает `400 Field … is
-  required` уже после частичного прохода.
+  QA — только через Code Review и Developer Verification; CAS-2215: из In Progress
+  в Ready for QA — через Code Review и Developer Verification, и на каждом экране
+  своё обязательное поле). `jira_api_issue_move` сам строит путь: рёбра — из
+  `workflow/search` (Read workflow — админский scope, без него fallback на жадный
+  ход вперёд), обязательные поля перехода — из `transitions?expand=transitions.fields`,
+  без них Jira отвечает `400 Field … is required` уже после частичного прохода.
+  Обход планируется до первого POST: обязательные поля каждого шага сверяются
+  заранее (не хватает — список по шагам, задача не тронута), поля пользователя
+  раскладываются по экранам шагов, worklog — на первый шаг с time-полем (иначе на
+  последний), обязательный Resolution без явного значения — «Done»; каждый шаг
+  печатается (`key: из → куда · «имя перехода»`).
 
 ## Что здесь есть
 
@@ -50,6 +56,8 @@ Jira Cloud REST v3: задача по ключу, поиск по JQL, комм�
   в «QA Verified», иначе репортёр (если не владелец токена).
 * `jira_api_issue_move` / `jira_api_issue_transitions` — перевод задачи в статус по имени:
   соседний или через промежуточные (BFS по workflow, откатные статусы не пересекает);
+  каждый шаг получает подмножество своих полей экрана, worklog — шаг с time-полем,
+  обязательный Resolution по умолчанию — «Done», нехватка поля видна до первого POST;
   доступные прямо сейчас — вторым вызовом (по умолчанию строки целевых статусов,
   `detailed=True` — полные объекты переходов); в CLI — подкоманда `transitions`.
 * `jira_api_search` — JQL, свежие сверху.
@@ -340,15 +348,20 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
     `JIRA_FORWARD_STATUSES` (без них — по категории статуса). Сквозь откатные статусы
     `BACKWARD_STATUSES` не едет, если цель — не один из них; глубина — `max_hops` шагов.
 
-    `fields`/`update` — поля экрана перехода (имя или id поля): перед каждым POST
-    обязательные поля сверяются с метаданными `expand=transitions.fields`, не хватает
-    — `RuntimeError` со списком «Имя» (customfield_…), а не 400 от Jira; простая
-    строка для ADF-текстового поля оборачивается в ADF сама. Time Spent отдаётся через
-    `update={'worklog': [{'add': {'timeSpent': '4h'}}]}` (в CLI — `--time-spent`).
+    `fields`/`update` — поля экрана перехода (имя или id поля): обход планируется до
+    первого POST — обязательные поля каждого шага сверяются с метаданными
+    `expand=transitions.fields` заранее, не хватает — `RuntimeError` со списком по
+    шагам (задача не тронута, ни один переход не сделан); простая строка для
+    ADF-текстового поля оборачивается в ADF сама. Каждый шаг получает только то
+    подмножество полей, что есть на его экране (экран шага неизвестен — все); Time
+    Spent отдаётся через `update={'worklog': [{'add': {'timeSpent': '4h'}}]}` (в CLI —
+    `--time-spent`): worklog встаёт на первый шаг, у которого на экране есть
+    time-поле, иначе на последний, и уходит один раз; обязательный Resolution без
+    явного значения — «Done» (отмечается в печати шага).
 
     False — такого статуса в workflow нет или путь отрезан откатными статусами;
-    промежуточный шаг требует незаданных полей — `RuntimeError`, в нём видно, где
-    задача остановилась (первые шаги уже сделаны).
+    шаг требует незаданных полей — `RuntimeError` со списком «Имя» (customfield_…)
+    по шагам; каждый пройденный шаг печатается (`key: из → куда · «имя перехода»`).
 
     ⚠ Меняет задачу — звать только по прямой просьбе.
     """
@@ -357,7 +370,13 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
     trans = _jira_transitions(issue_key, env)
     hit = _jira_pick(trans, status)
     if hit:
-        _jira_post_transition(issue_key, hit, fields, update, env, True, {})
+        s = _jira_plan_step('', hit, fields, update, env, {}, True)
+        if s['missing']:
+            raise RuntimeError(f'переход «{hit["name"]}» в «{hit["to"]}» требует поля: '
+                               + ', '.join(s['missing']) + '; передай fields/update '
+                               '(в CLI — --field "Имя=значение", --time-spent 4h)')
+        _jira_step_print(issue_key, s)
+        _jira_post_step(issue_key, s, env)
         return True
     info = _jira_issue_info(issue_key, env)
     if info['status'].lower() == status.lower():
@@ -374,10 +393,13 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
     return _jira_greedy(issue_key, info, status, trans, fields, update, env, max_hops)
 
 
-def _jira_transitions(issue_key: str, env: dict) -> list:
-    """Переходы текущего статуса с обязательными полями экрана (`expand=transitions.fields`)."""
+def _jira_transitions(issue_key: str, env: dict, status: str = '') -> list:
+    """Переходы статуса с обязательными полями экрана (`expand=transitions.fields`);
+    `status` — о каком статусе спросить (живой API отвечает только текущим, но параметр
+    ему не вредит; подстановка в тестах отдаёт переходы запрошенного статуса)."""
+    params = {'expand': 'transitions.fields', **({'status': status} if status else {})}
     got = jira_api_request('GET', f'rest/api/3/issue/{issue_key}/transitions',
-                           params={'expand': 'transitions.fields'}, env=env)
+                           params=params, env=env)
     return [{'id': t.get('id'), 'name': t.get('name', ''),
              'to': (t.get('to') or {}).get('name', ''),
              'category': ((t.get('to') or {}).get('statusCategory') or {}).get('key', ''),
@@ -514,25 +536,47 @@ def _jira_bfs_path(cur: str, target: str, edges: list, max_hops: int) -> list | 
 
 def _jira_walk(issue_key: str, cur: str, path: list, trans0: list, fields, update,
                env: dict) -> bool:
-    """Пройти запланированный путь шаг за шагом; обязательные поля сверяются до каждого POST."""
-    walked, trans, state = [cur], trans0, {}
+    """Пройти запланированный путь: сначала все шаги планируются — обязательные поля
+    каждого сверяются до первого POST (не хватает — `RuntimeError` со списком по шагам,
+    задача не тронута); потом шаги выполняются по порядку и печатаются. Экран шага,
+    неизвестный при планировании (живой API отвечает только текущим статусом),
+    проверяется на месте — перед POST этого шага."""
+    state, steps, walked = {}, [], [cur]
     for i, nxt in enumerate(path):
-        if i:
-            trans = _jira_transitions(issue_key, env)
-        t = _jira_pick(trans, nxt)
-        if not t:
-            raise RuntimeError(f'из «{walked[-1]}» не нашлось перехода в «{nxt}» '
-                               f'(пройдено: {" → ".join(walked)})')
-        _jira_post_transition(issue_key, t, fields, update, env, i == len(path) - 1, state,
-                              at=walked[-1])
-        walked.append(t['to'])
+        frm = walked[-1]
+        trans = trans0 if i == 0 else _jira_transitions(issue_key, env, status=frm)
+        t = _jira_pick(trans, nxt) if trans else None
+        steps.append(_jira_plan_step(frm, t, fields, update, env, state, i == len(path) - 1)
+                     if t else {'frm': frm, 'nxt': nxt, 't': None})
+        walked.append(nxt)
+    missing = [(i, s) for i, s in enumerate(steps, 1) if s.get('missing')]
+    if missing:
+        lines = [f'  шаг {i}: {s["frm"]} → {s["t"]["to"]} («{s["t"]["name"]}»): '
+                 + ', '.join(s['missing']) for i, s in missing]
+        raise RuntimeError('не хватает обязательных полей — переходы не начаты, задача не тронута:\n'
+                           + '\n'.join(lines) + '\nпередай --field "Имя=значение" и --time-spent 4h')
+    for i, s in enumerate(steps):
+        if s['t'] is None:  # экран шага был неизвестен при планировании — сверяем перед POST
+            t = _jira_pick(_jira_transitions(issue_key, env), s['nxt'])
+            if not t:
+                raise RuntimeError(f'из «{s["frm"]}» не нашлось перехода в «{s["nxt"]}» '
+                                   f'(план: {cur} → {" → ".join(path)})')
+            s = _jira_plan_step(s['frm'], t, fields, update, env, state, i == len(steps) - 1)
+            if s['missing']:
+                raise RuntimeError(f'переход «{t["name"]}» в «{t["to"]}» требует поля: '
+                                   + ', '.join(s['missing']) + '; передай --field "Имя=значение" '
+                                   f'и --time-spent 4h — остановлено в «{s["frm"]}», шаг не выполнен')
+        _jira_step_print(issue_key, s)
+        _jira_post_step(issue_key, s, env)
     return True
 
 
 def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, update,
                  env: dict, max_hops: int) -> bool:
     """Workflow недоступен — шаг за шагом вперёд: без отката по категории статуса,
-    без откатных статусов и без повторов; предпочтения — `JIRA_FORWARD_STATUSES`."""
+    без откатных статусов и без повторов; предпочтения — `JIRA_FORWARD_STATUSES`.
+    Поля экрана, worklog и Resolution по умолчанию — те же, что в обходе по workflow
+    (`_jira_plan_step`); нехватка обязательного поля видна до POST каждого шага."""
     hint = [s.lower() for s in (env.get('forward') or [])]
     blocked = {s.lower() for s in BACKWARD_STATUSES if s.lower() != target.lower()}
     cur, walked, visited = info['status'], [info['status']], {info['status'].lower()}
@@ -540,19 +584,28 @@ def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, u
     for _ in range(max_hops):
         hit = _jira_pick(trans, target)
         if hit:
-            _jira_post_transition(issue_key, hit, fields, update, env, True, state, at=cur)
+            best, final = hit, True
+        else:
+            options = [t for t in trans if t['to'].lower() not in visited
+                       and t['to'].lower() not in blocked
+                       and CATEGORY_RANK.get(t['category'], 1) >= rank]
+            if not options:
+                raise RuntimeError(f'из «{cur}» хода вперёд нет; остановлено в «{cur}», пройдено: '
+                                   f'{" → ".join(walked)}; куда вообще можно: '
+                                   f'{", ".join(sorted(t["to"] for t in trans)) or "—"}')
+            best, final = min(options, key=lambda t: (hint.index(t['to'].lower())
+                                                      if t['to'].lower() in hint else len(hint),
+                                                      -CATEGORY_RANK.get(t['category'], 1),
+                                                      t['to'].lower())), False
+        s = _jira_plan_step(cur, best, fields, update, env, state, final)
+        if s['missing']:
+            raise RuntimeError(f'переход «{best["name"]}» в «{best["to"]}» требует поля: '
+                               + ', '.join(s['missing']) + '; передай --field "Имя=значение" '
+                               f'и --time-spent 4h — остановлено в «{cur}», шаг не выполнен')
+        _jira_step_print(issue_key, s)
+        _jira_post_step(issue_key, s, env)
+        if final:
             return True
-        options = [t for t in trans if t['to'].lower() not in visited
-                   and t['to'].lower() not in blocked
-                   and CATEGORY_RANK.get(t['category'], 1) >= rank]
-        if not options:
-            raise RuntimeError(f'из «{cur}» хода вперёд нет; остановлено в «{cur}», пройдено: '
-                               f'{" → ".join(walked)}; куда вообще можно: '
-                               f'{", ".join(sorted(t["to"] for t in trans)) or "—"}')
-        best = min(options, key=lambda t: (hint.index(t['to'].lower()) if t['to'].lower() in hint
-                                           else len(hint), -CATEGORY_RANK.get(t['category'], 1),
-                                           t['to'].lower()))
-        _jira_post_transition(issue_key, best, fields, update, env, False, state, at=cur)
         cur, rank = best['to'], CATEGORY_RANK.get(best['category'], 1)
         visited.add(cur.lower())
         walked.append(cur)
@@ -561,31 +614,65 @@ def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, u
                        f'пройдено: {" → ".join(walked)}')
 
 
-def _jira_post_transition(issue_key: str, t: dict, fields: dict | None, update: dict | None,
-                          env: dict, final: bool, state: dict, at: str = '') -> None:
-    """POST перехода: сперва сверка обязательных полей экрана — ошибку даём сами, не 400 от Jira.
-    Промежуточному шагу уходят только обязательные для него поля (worklog — один раз), финалу — все."""
-    required = {fid: m for fid, m in t['screen'].items() if m.get('required')}
-    given = {}
-    if fields:
-        if 'meta' not in state:
-            state['meta'] = _jira_field_meta(env)
-        given = _jira_resolve_fields(fields, state['meta'])
-    sent = {fid: v for fid, v in given.items() if final or fid in required}
+def _jira_plan_step(frm: str, t: dict, fields: dict | None, update: dict | None, env: dict,
+                    state: dict, final: bool) -> dict:
+    """План одного шага обхода: какие поля уходят на экран перехода, чей тут worklog,
+    каких обязательных полей не хватает.
+
+    Экран шага получает подмножество пользовательских полей, что есть на этом экране
+    (экран неизвестен — все). Worklog встаёт на первый шаг с time-полем на экране,
+    иначе на последний, и уходит один раз (`state['update_sent']`). Обязательный
+    Resolution без явного значения — «Done», если он среди допустимых (заметка в
+    `notes` для печати). Поля резолвятся один раз на весь обход (`state['given']`)."""
+    if 'given' not in state:
+        state['given'] = _jira_resolve_fields(fields, _jira_field_meta(env)) if fields else {}
+    screen = t['screen']
+    sent = {fid: v for fid, v in state['given'].items() if not screen or fid in screen}
+    notes = []
+    required = {fid: m for fid, m in screen.items() if m.get('required')}
+    if 'resolution' in required and 'resolution' not in sent \
+            and _jira_resolution_allowed('Done', env, state):
+        sent['resolution'] = {'name': 'Done'}
+        notes.append('Resolution не задан — взят «Done»')
     missing = [f'«{m.get("name") or fid}» ({fid})' for fid, m in required.items()
-               if fid not in given and not (_jira_is_time(fid, m) and _jira_has_worklog(update))]
-    if missing:
-        raise RuntimeError(f'переход «{t["name"]}» в «{t["to"]}» требует поля: ' + ', '.join(missing) +
-                           '; передай fields/update (в CLI — --field "Имя=значение", --time-spent 4h)' +
-                           (f' — остановлено в «{at}»' if at else ''))
-    body = {'transition': {'id': t['id']}}
-    if sent:
-        body['fields'] = sent
-    if update and (final or any(_jira_is_time(fid, m) for fid, m in required.items())) \
-            and not state.get('update_sent'):
-        body['update'] = update
+               if fid not in sent and not (_jira_is_time(fid, m) and _jira_has_worklog(update))]
+    with_update = bool(_jira_has_worklog(update)) and not state.get('update_sent') \
+        and (final or any(_jira_is_time(fid, m) for fid, m in screen.items()))
+    if with_update:
         state['update_sent'] = True
+    return {'frm': frm, 't': t, 'sent': sent, 'update': update if with_update else None,
+            'notes': notes, 'missing': missing}
+
+
+def _jira_step_print(issue_key: str, s: dict) -> None:
+    """Напечатать шаг обхода: из статуса в статус, имя перехода, заметки (дефолты полей)."""
+    t = s['t']
+    arrow = f'{s["frm"]} → ' if s['frm'] else ''
+    print(f'{issue_key}: {arrow}{t["to"]} · «{t["name"]}»'
+          + ('' if not s['notes'] else ' · ' + '; '.join(s['notes'])))
+
+
+def _jira_post_step(issue_key: str, s: dict, env: dict) -> None:
+    """POST спланированного шага: переход, подмножество полей экрана, worklog — если его место здесь."""
+    body = {'transition': {'id': s['t']['id']}}
+    if s['sent']:
+        body['fields'] = s['sent']
+    if s['update']:
+        body['update'] = s['update']
     jira_api_request('POST', f'rest/api/3/issue/{issue_key}/transitions', body=body, env=env)
+
+
+def _jira_resolution_allowed(name: str, env: dict, state: dict) -> bool:
+    """Есть ли `name` среди допустимых Resolution (`rest/api/3/resolution`); список
+    недоступен или пуст — считаем, что есть (лучше перевести, чем заблокировать ход)."""
+    if 'resolutions' not in state:
+        try:
+            got = jira_api_request('GET', 'rest/api/3/resolution', env=env)
+        except RuntimeError:
+            got = None
+        state['resolutions'] = {(r.get('name') or r.get('description') or '').strip().lower()
+                                for r in got or [] if isinstance(r, dict)}
+    return not state['resolutions'] or name.strip().lower() in state['resolutions']
 
 
 def _jira_field_meta(env: dict) -> dict:
@@ -1305,13 +1392,16 @@ def _jira_main():
     p_trans = sub.add_parser('transitions', help='доступные переходы задачи: текущий статус и куда ведёт каждый')
     p_trans.add_argument('key')
     p_move = sub.add_parser('move', help='перевести задачу в статус — соседний или через '
-                                         'промежуточные (публикация!)')
+                                         'промежуточные; обход планируется до первого POST '
+                                         '(публикация!)')
     p_move.add_argument('key')
     p_move.add_argument('status')
     p_move.add_argument('--field', action='append', default=[], metavar='ИМЯ=ЗНАЧЕНИЕ',
-                        help='поле экрана перехода по имени или id; ADF-текстовое оборачивается само')
+                        help='поле экрана перехода по имени или id; ADF-текстовое оборачивается '
+                             'само; каждый шаг получает только поля своего экрана')
     p_move.add_argument('--time-spent', default='', metavar='4h',
-                        help='Time Spent — запись в worklog, там, где поле обязательное')
+                        help='Time Spent — запись в worklog: на первый шаг с time-полем на '
+                             'экране, иначе на последний')
     args = parser.parse_args()
 
     env = jira_api_env(args.root)
