@@ -8,16 +8,16 @@
 
 Вторая засада — текст, нарезанный на прогони: слово «температура» после spell-check
 может лежать в трёх `w:t`, и обычная строковая замена по абзацу его не видит.
-`docx_para_replace` собирает текст абзаца в одну строку, а правку возвращает в первый
+`docx_paragraph_replace` собирает текст абзаца в одну строку, а правку возвращает в первый
 прогон — оформление остаётся там, где было.
 
 ```python
 from docx_.docx_ import docx_load, docx_save, docx_text, docx_body_blocks
-from docx_.docx_para import docx_para_set, docx_para_runs, docx_para_replace
+from docx_.docx_paragraph import docx_paragraph_set, docx_paragraph_runs, docx_paragraph_replace
 
-docx_para_set(p, jc='<w:jc w:val="center"/>', pageBreakBefore=None)
-docx_para_runs(p, bold=True, caps=True)
-docx_para_replace(p, 'дозволяє', 'дає змогу')
+docx_paragraph_set(p, jc='<w:jc w:val="center"/>', pageBreakBefore=None)
+docx_paragraph_runs(p, bold=True, caps=True)
+docx_paragraph_replace(p, 'дозволяє', 'дає змогу')
 ```
 """
 import sys
@@ -48,12 +48,12 @@ RPR_ORDER = ['w:rStyle', 'w:rFonts', 'w:b', 'w:bCs', 'w:i', 'w:iCs', 'w:caps', '
              'w:specVanish', 'w:oMath', 'w:rPrChange']
 
 
-def docx_para_set(p, **props) -> list:
+def docx_paragraph_set(p, **props) -> list:
     """Поставить или снять свойства абзаца, пересобрав `pPr` по порядку схемы.
 
     Ключ — имя элемента без `w:`, значение — XML-строка узла либо None (снять):
 
-        docx_para_set(p, spacing='<w:spacing w:line="360" w:lineRule="auto"/>',
+        docx_paragraph_set(p, spacing='<w:spacing w:line="360" w:lineRule="auto"/>',
                      ind='<w:ind w:firstLine="709"/>', jc='<w:jc w:val="both"/>', numPr=None)
 
     Args:
@@ -86,7 +86,7 @@ def docx_para_set(p, **props) -> list:
     return skipped
 
 
-def docx_para_runs(p, bold=None, italic=None, caps=False) -> int:
+def docx_paragraph_runs(p, bold=None, italic=None, caps=False) -> int:
     """Оформить все прогони абзаца разом — заголовок, полужирный, капслок — и уложить `rPr` по схеме.
 
     Args:
@@ -121,7 +121,7 @@ def docx_para_runs(p, bold=None, italic=None, caps=False) -> int:
     return touched
 
 
-def docx_para_replace(p, old: str, new: str) -> int:
+def docx_paragraph_replace(p, old: str, new: str) -> int:
     """Заменить текст в абзаце, даже когда он нарезан на прогони: оформление держится на первом.
 
     Ищут словами: «поправить формулировку в готовом docx не трогая оформление».
@@ -155,7 +155,7 @@ def docx_para_replace(p, old: str, new: str) -> int:
         done += 1
 
 
-def docx_para_new(dom, text: str, bold: bool = False, size_pt: float = 14,
+def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
                   align: str | None = None, font: str = DOCX_DEFAULT_FONT):
     """Собрать абзац с нуля в документ dom — вставить новый текст в чужую работу.
 
@@ -167,7 +167,7 @@ def docx_para_new(dom, text: str, bold: bool = False, size_pt: float = 14,
         font: гарнитура в ascii/hAnsi/cs.
 
     ⚠ Элемент живёт в `dom`, но в дерево не вставлен — куда ставить, решает
-    `docx_para_insert_after` или `insertBefore`.
+    `docx_paragraph_insert_after` или `insertBefore`.
     """
     rpr = (f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>'
            f'{"<w:b/><w:bCs/>" if bold else ""}<w:sz w:val="{round(size_pt * 2)}"/>'
@@ -177,7 +177,7 @@ def docx_para_new(dom, text: str, bold: bool = False, size_pt: float = 14,
                         f'<w:t xml:space="preserve">{_esc(text)}</w:t></w:r></w:p>')
 
 
-def docx_para_insert_after(anchor, nodes: list) -> list:
+def docx_paragraph_insert_after(anchor, nodes: list) -> list:
     """Вставить блоки сразу за якорем, сохранив порядок списка (полезно после заголовка)."""
     ref = anchor.nextSibling
     for node in nodes:

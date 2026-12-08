@@ -8,7 +8,7 @@ from docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, docx_attr_num, docx_b
                          docx_child, docx_children, docx_children_sort, docx_element, docx_info,
                          docx_load, docx_pack, docx_part, docx_rels_map, docx_save, docx_text,
                          docx_unpack)
-from docx_.docx_para import PPR_ORDER
+from docx_.docx_paragraph import PPR_ORDER
 
 _CT = ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
@@ -114,7 +114,7 @@ def test_docx_children_sort_restores_schema_order(tmp_path):
     ppr.appendChild(docx_element(dom, '<w:jc w:val="center"/>'))
     ppr.insertBefore(docx_element(dom, '<w:spacing w:line="360"/>'), ppr.firstChild)
     assert [c.tagName for c in docx_children(ppr)] == ['w:spacing', 'w:sectPr', 'w:jc']
-    docx_children_sort(ppr, PPR_ORDER)         # порядок схемы из docx_para, не выдуманный
+    docx_children_sort(ppr, PPR_ORDER)         # порядок схемы из docx_paragraph, не выдуманный
     assert [c.tagName for c in docx_children(ppr)] == ['w:spacing', 'w:jc', 'w:sectPr']
 
 

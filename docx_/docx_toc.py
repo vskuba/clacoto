@@ -29,7 +29,7 @@ if __package__ in (None, ''):
 
 from docx_.docx_ import (docx_attr_num, docx_body_blocks, docx_child, docx_element, docx_load,
                          docx_pack, docx_save, docx_text, docx_unpack)
-from docx_.docx_para import docx_para_insert_after
+from docx_.docx_paragraph import docx_paragraph_insert_after
 from tool_.tool_cli import ToolArgumentParser
 
 DOCX_TOC_ROUNDS = 2          # проходов «печать → сверка»; третий — страховка
@@ -166,7 +166,7 @@ def docx_toc_write(dom, entries: list, text_width_twips: int, after, remove: tup
     for node in remove:
         node.parentNode.removeChild(node)
     lines = [docx_element(dom, _line_xml(entry, text_width_twips)) for entry in entries]
-    docx_para_insert_after(after, lines)
+    docx_paragraph_insert_after(after, lines)
     return len(lines)
 
 

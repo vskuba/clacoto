@@ -1,11 +1,11 @@
-"""Тесты `docx_para` — абзацы собираются строкой в minidom, двоичных фикстур нет."""
+"""Тесты `docx_paragraph` — абзацы собираются строкой в minidom, двоичных фикстур нет."""
 from xml.dom import minidom
 
 import pytest
 
 from docx_.docx_ import docx_children, docx_text
-from docx_.docx_para import (docx_para_insert_after, docx_para_new, docx_para_replace,
-                             docx_para_runs, docx_para_set)
+from docx_.docx_paragraph import (docx_paragraph_insert_after, docx_paragraph_new, docx_paragraph_replace,
+                             docx_paragraph_runs, docx_paragraph_set)
 
 _W = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
@@ -24,80 +24,80 @@ def _runs(*texts):
     return ''.join(f'<w:r><w:t>{t}</w:t></w:r>' for t in texts)
 
 
-def test_docx_para_set_puts_props_in_schema_order():
+def test_docx_paragraph_set_puts_props_in_schema_order():
     dom = _dom('<w:p>' + _runs('текст') + '</w:p>')
     p = _para(dom)
-    assert docx_para_set(p, jc='<w:jc w:val="center"/>',
+    assert docx_paragraph_set(p, jc='<w:jc w:val="center"/>',
                          spacing='<w:spacing w:line="360" w:lineRule="auto"/>',
                          ind='<w:ind w:firstLine="709"/>') == []
     tags = [c.tagName for c in docx_children(_para(dom, 0), 'w:pPr')[0].childNodes]
     assert tags == ['w:spacing', 'w:ind', 'w:jc']
 
 
-def test_docx_para_set_none_removes_property():
+def test_docx_paragraph_set_none_removes_property():
     dom = _dom('<w:p><w:pPr><w:numPr/><w:jc w:val="both"/></w:pPr>' + _runs('текст') + '</w:p>')
-    docx_para_set(_para(dom), numPr=None)
+    docx_paragraph_set(_para(dom), numPr=None)
     assert [c.tagName for c in docx_children(_para(dom), 'w:pPr')[0].childNodes] == ['w:jc']
 
 
-def test_docx_para_set_refuses_page_break_after_section_break():
+def test_docx_paragraph_set_refuses_page_break_after_section_break():
     body = ('<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>'
             '<w:p>' + _runs('первый после секции') + '</w:p>')
     dom = _dom(body)
-    assert docx_para_set(_para(dom, 1), pageBreakBefore='<w:pageBreakBefore/>') == \
+    assert docx_paragraph_set(_para(dom, 1), pageBreakBefore='<w:pageBreakBefore/>') == \
         ['pageBreakBefore']
-    assert docx_para_set(_para(dom, 1), jc='<w:jc w:val="center"/>') == []
+    assert docx_paragraph_set(_para(dom, 1), jc='<w:jc w:val="center"/>') == []
     body2 = '<w:p>' + _runs('обычный') + '</w:p>'
-    assert docx_para_set(_para(_dom(body2)), pageBreakBefore='<w:pageBreakBefore/>') == []
+    assert docx_paragraph_set(_para(_dom(body2)), pageBreakBefore='<w:pageBreakBefore/>') == []
 
 
-def test_docx_para_runs_bold_keeps_rpr_order():
+def test_docx_paragraph_runs_bold_keeps_rpr_order():
     dom = _dom('<w:p><w:pPr><w:rPr><w:sz w:val="28"/></w:rPr></w:pPr>'
                '<w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>раз</w:t></w:r>'
                '<w:r><w:t>два</w:t></w:r></w:p>')
-    assert docx_para_runs(_para(dom), bold=True, italic=None) == 2
+    assert docx_paragraph_runs(_para(dom), bold=True, italic=None) == 2
     runs = _para(dom).getElementsByTagName('w:r')
     assert [c.tagName for c in docx_children(runs[0], 'w:rPr')[0].childNodes] == \
         ['w:b', 'w:bCs', 'w:sz']
     assert docx_children(runs[1], 'w:rPr')[0].getElementsByTagName('w:b')
 
 
-def test_docx_para_runs_caps_uppercases_text_not_tag():
+def test_docx_paragraph_runs_caps_uppercases_text_not_tag():
     dom = _dom('<w:p>' + _runs('вступ') + '</w:p>')
-    docx_para_runs(_para(dom), caps=True)
+    docx_paragraph_runs(_para(dom), caps=True)
     p = _para(dom)
     assert docx_text(p) == 'ВСТУП'
     assert not p.getElementsByTagName('w:caps')
 
 
-def test_docx_para_replace_finds_word_split_between_runs():
+def test_docx_paragraph_replace_finds_word_split_between_runs():
     dom = _dom('<w:p>' + _runs('Температура', ' воздуха', ' росла') + '</w:p>')
     p = _para(dom)
-    assert docx_para_replace(p, 'Температура воздуха', 'Прогрев') == 1
+    assert docx_paragraph_replace(p, 'Температура воздуха', 'Прогрев') == 1
     assert docx_text(p) == 'Прогрев росла'
     assert all(t.getAttribute('xml:space') == 'preserve' for t in p.getElementsByTagName('w:t'))
 
 
-def test_docx_para_replace_allows_new_containing_old():
+def test_docx_paragraph_replace_allows_new_containing_old():
     dom = _dom('<w:p>' + _runs('кот и кот') + '</w:p>')
     p = _para(dom)
-    assert docx_para_replace(p, 'кот', 'котёнок') == 2
+    assert docx_paragraph_replace(p, 'кот', 'котёнок') == 2
     assert docx_text(p) == 'котёнок и котёнок'
 
 
-def test_docx_para_replace_reports_misses_without_touching_text():
+def test_docx_paragraph_replace_reports_misses_without_touching_text():
     dom = _dom('<w:p>' + _runs('текст') + '</w:p>')
     p = _para(dom)
-    assert docx_para_replace(p, 'нет такого', 'чем') == 0
+    assert docx_paragraph_replace(p, 'нет такого', 'чем') == 0
     assert docx_text(p) == 'текст'
     with pytest.raises(ValueError):
-        docx_para_replace(p, '', 'чем')
+        docx_paragraph_replace(p, '', 'чем')
 
 
-def test_docx_para_new_and_insert_after():
+def test_docx_paragraph_new_and_insert_after():
     dom = _dom('<w:p>' + _runs('якорь') + '</w:p>')
-    node = docx_para_new(dom, 'Заголовок & таблица', bold=True, size_pt=14, align='center')
-    docx_para_insert_after(_para(dom), [node])
+    node = docx_paragraph_new(dom, 'Заголовок & таблица', bold=True, size_pt=14, align='center')
+    docx_paragraph_insert_after(_para(dom), [node])
     body = dom.getElementsByTagName('w:body')[0]
     blocks = [c for c in docx_children(body) if c.tagName == 'w:p']
     assert len(blocks) == 2 and docx_text(blocks[1]) == 'Заголовок & таблица'
