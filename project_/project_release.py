@@ -314,12 +314,13 @@ class ReleaseFlow:
         return steps
 
     def _is_prod(self, env: str) -> bool:
-        """Боевая ли среда: спрашиваем EnvRegistry; без него — по именам prod/production."""
+        """Боевая ли среда: спрашиваем EnvRegistry; без него — по именам prod/production.
+
+        Среды нет в реестре — отказ, а не «не прод»: опечатка в `--env` не должна
+        снимать с deploy требование `--yes-prod`.
+        """
         if self.env_reg is not None:
-            try:
-                return project_env_is_prod(self.env_reg, env)
-            except ValueError:
-                return False
+            return project_env_is_prod(self.env_reg, env)  # ValueError: неизвестная среда
         return env in ('prod', 'production')
 
     # --------------------------------------------------- ступени (наружу)

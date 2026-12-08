@@ -282,3 +282,14 @@ def test_cli_plan_status_and_gates(tmp_path, monkeypatch, capsys):
 
 if __name__ == '__main__':
     sys.exit(pytest.main([__file__, '-q']))
+
+
+def test_unknown_env_is_refused_not_treated_as_non_prod():
+    """`--env` с опечаткой при реестре сред — отказ до первого действия, а не deploy без --yes-prod."""
+    from project_.project_env import EnvRegistry
+    from project_.project_release import ReleaseFlow
+
+    flow = ReleaseFlow(services=None, env_reg=EnvRegistry(envs=['stage', 'prod'], hosts={}))
+    with pytest.raises(ValueError):
+        flow._is_prod('production')
+    assert flow._is_prod('prod') is True and flow._is_prod('stage') is False
