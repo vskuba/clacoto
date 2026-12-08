@@ -144,6 +144,7 @@ namespace-папок, которые проекты импортируют на�
 | `project_/project_submodule.py` | `docs/project_submodule.md` — указатель py_modules: state и bump без воровства линии |
 | `project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
 | `project_/project_tools.py` | `docs/project_tools.md` — механика точки входа `bin/project_ai` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, шаблоны в `project_/template/` |
+| `project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
 | `comfyui_/comfyui_gen.py`, `comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
 
 Полное оглавление — `docs/readme.md`. Четыре файла оттуда к правкам здесь отношения не
@@ -277,6 +278,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
 | `project_.project_test` | `[цели pytest] [--k -k-фильтр] [--m маркер]` → код возврата сюиты |
 | `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `<модуль>` — то же, что делает `bin/project_ai` проекта; `init` разворачивает точку входа с шаблонов идемпотентно |
+| `project_.project_db` | `"sql" --env СРЕДА --service СЕРВИС [--param V …] [--allow-write] [--save]` → адрес и база из реестров проекта, прод только на чтение; зовётся полным именем |
 | `project_.project_probe` | `-a «код» [--service uvicorn --root]` → домен окружением поднятой панели снаружи |
 | `setting_.setting_state` | `read`/`patch`/`clear <ключ> [--defaults '{}'] [--patch '{}']` → состояние JSON |
 | `mysql_.mysql_query` | `address`, `tables`, `columns <таблица>`, `sql '<запрос>' [--write] [--format table\|json\|csv] [--limit N]` |
