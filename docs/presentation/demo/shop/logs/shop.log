@@ -1,0 +1,8 @@
+2026-12-04 09:12:03 INFO  cart.checkout order=ORD-1006 total=430.25
+2026-12-04 09:12:44 ERROR cart.checkout order=ORD-1008 payment provider timeout
+2026-12-04 09:15:10 INFO  stock.sync ok=128
+2026-12-04 09:21:02 ERROR mail.send order=ORD-1008 smtp connect refused
+2026-12-05 10:02:51 INFO  cart.checkout order=ORD-1009 total=1200.00
+2026-12-05 10:04:19 ERROR stock.reserve order=ORD-1008 item=SKU-77 no stock
+2026-12-05 10:31:00 INFO  cron.reports daily summary built
+2026-12-05 11:47:23 ERROR cart.checkout order=ORD-1010 payment provider timeout

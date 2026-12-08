@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>py_modules — слой инструментов для AI-сессий</title>
+<style>
+:root{--bg:#0e1116;--ink:#dfe4ee;--mut:#8b94a7;--acc:#5fb4ff;--ok:#43d17c;--bad:#ff6b6b;
+      --warn:#ffb454;--card:#151a22;--line:#242c38}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;
+        padding:28px 34px;min-height:640px}
+section.on{display:block}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:24px;margin:0 0 14px;color:var(--acc)}
+p.mut{color:var(--mut)}
+.kbd{text-align:center;color:var(--mut);font-size:13px;margin-top:8px}
+.nav{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.nav button{background:var(--card);border:1px solid var(--line);color:var(--ink);
+        border-radius:8px;padding:6px 12px;cursor:pointer}
+figure{margin:10px 0}
+figure img{width:100%;border:1px solid var(--line);border-radius:8px;background:#12141a}
+figcaption{color:var(--mut);font-size:13px;margin-top:4px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+pre{background:#10141b;border:1px solid var(--line);border-radius:8px;padding:10px 14px;
+    overflow:auto;font-size:14px}
+code{color:#a8d3ff}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left}
+th{color:var(--mut);font-weight:600}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+ul{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+.badge{position:absolute;width:26px;height:26px;border-radius:50%;background:var(--acc);
+       color:#04101d;font-weight:700;display:flex;align-items:center;justify-content:center;
+       font-size:14px;box-shadow:0 0 0 3px #0e1116}
+.flow figure{position:relative}
+.note{border-left:3px solid var(--warn);background:#1a1710;padding:8px 14px;border-radius:0 8px 8px 0;
+      color:#e8d9b8;font-size:14px;margin:10px 0}
+.bars{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:10px}
+.bars svg{background:#10141b;border:1px solid var(--line);border-radius:8px}
+text{font-family:system-ui}
+.legend{display:flex;gap:18px;color:var(--mut);font-size:13px;margin:6px 2px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<div class="nav"><button onclick="go(-1)">← назад</button><span id="where" style="color:var(--mut);padding:6px"></span><button onclick="go(1)">вперёд →</button></div>
+
+<!-- 1. что это и зачем -->
+<section class="on">
+<h1>py_modules — слой инструментов для AI-сессий</h1>
+<p class="mut">Готовые функции-инструменты, которые агент находит <b>словами</b>, а не пишет с нуля.
+Плюс заставы и подсказки, которые не дают обходить этот поиск.</p>
+<div class="cols">
+<div>
+<h2>Два этажа</h2>
+<ul>
+<li><b>Общий слой</b> — <code>py_modules/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
+Подключается <code>git submodule</code>.</li>
+<li><b>Этаж проекта</b> — <code>src/&lt;имя&gt;_/</code>: то, что нужно только здесь
+(свой запрос в базу, свой отчёт). У каждого — докстринг с «Ищут словами:».</li>
+</ul>
+<h2>Правило: сначала поиск</h2>
+<p>Прежде чем писать код, сессия спрашивает <code>bin/project_ai find "что нужно сделать"</code> —
+поиск лексический, морфологию ловит. Нашлось — берётся готовое, своё пишется — только если не нашлось.</p>
+</div>
+<div>
+<svg viewBox="0 0 460 360" width="100%">
+ <rect x="20" y="30" width="420" height="120" rx="10" fill="#182430" stroke="#2b4257"/>
+ <text x="230" y="55" fill="#8fb8ff" text-anchor="middle" font-size="15">общий слой · py_modules/*_/</text>
+ <text x="230" y="80" fill="#dfe4ee" text-anchor="middle" font-size="13">browser_ · pdf_ · image_ · mysql_ · git_ …</text>
+ <text x="230" y="120" fill="#8b94a7" text-anchor="middle" font-size="12">git submodule add … py_modules</text>
+ <rect x="20" y="200" width="420" height="110" rx="10" fill="#1c2620" stroke="#2f5040"/>
+ <text x="230" y="228" fill="#79d6a0" text-anchor="middle" font-size="15">этаж проекта · src/&lt;имя&gt;_/</text>
+ <text x="230" y="253" fill="#dfe4ee" text-anchor="middle" font-size="13">db_query · log_errors_find · report_pdf</text>
+ <text x="230" y="290" fill="#8b94a7" text-anchor="middle" font-size="12">свои инструменты в том же поиске, на равных</text>
+ <g stroke="#ffb454" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+  <path d="M150 200 Q130 165 118 152"/><path d="M310 150 Q330 185 342 200"/>
+ </g>
+ <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+  <path d="M0,0 L7,3 L0,6 z" fill="#ffb454"/></marker></defs>
+ <circle cx="230" cy="175" r="26" fill="#10141b" stroke="#5fb4ff" stroke-width="2"/>
+ <text x="230" y="181" fill="#5fb4ff" text-anchor="middle" font-size="15">find</text>
+ <text x="230" y="350" fill="#8b94a7" text-anchor="middle" font-size="12">один вопрос словами → кандидатов сверху, свой этаж — на равных</text>
+</svg>
+<p class="mut" style="font-size:14px">Поиск один и для этажей, и для рецептов. Рекурсия «агент сам себе
+писатель хелперов» обрывается находкой.</p>
+</div>
+</div>
+</section>
+
+<!-- 2. установка -->
+<section>
+<h1>Установка — две команды</h1>
+<pre>git submodule add https://github.com/vskuba/py_modules py_modules
+py_modules/bin/project_ai_setup          # разложить шаблон + чек-лист</pre>
+<p><code>project_ai_setup</code> создаёт <code>bin/project_ai</code> (единый вход в инструменты
+проекта), каркас <code>src/project_ai_*/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
+Флаги: <code>--claude-hooks</code> — навесить заставы в <code>.claude/settings.local.json</code>,
+<code>--with-rerank</code> — поставить смысловой добор и реранкер, <code>--json</code> — для машин.</p>
+<div class="cols">
+<figure><img src="shots/setup-first.png" alt="setup до"><figcaption>Первый запуск: шаблон разложен,
+но ключи среды и хуки ещё нет — doctor честно горит красным.</figcaption></figure>
+<figure><img src="shots/setup-after.png" alt="setup после"><figcaption>Раскомментировали реестр сред,
+дописали <code>.env.local</code>, поставили <code>--claude-hooks</code> — тех же ❌ нет.</figcaption></figure>
+</div>
+<p class="mut">Подробнее: <a href="../project_tools.md">docs/project_tools.md</a> и
+<a href="../getting_started.md">docs/getting_started.md</a>. Все кадры — из песочницы
+<code>demo/shop</code>, их пересобирает <a href="make_shots.py">make_shots.py</a>.</p>
+</section>
+
+<!-- 3. поиск -->
+<section>
+<h1>Поиск по своим инструментам — словами</h1>
+<figure><img src="shots/find-project.png" alt="find"><figcaption>
+<code>bin/project_ai find "скриншот витрины"</code> в проекте «Удалой»: свои модули проекта и общий слой ранжируются
+одним весом — на кадре №1 общий инструмент кадров, а проектный <code>site_shot</code> тоже в выдаче. Строка «смысловой добор пропущен» без <code>--with-rerank</code> —
+честная пометка, что лексика sola.</figcaption></figure>
+<div class="note">Тот же вывод пишет журнал поисков (<code>tool_find_journal</code>) — из него
+потом растут цепочки и рецепты (следующий слайд), и его же показывает хук-панель.</div>
+</section>
+
+<!-- 3a. рецепты -->
+<section>
+<h1>Рецепты: цепочка шагов сохраняется один раз</h1>
+<div class="cols flow">
+<figure><img src="shots/recipes-save.png" alt="save"><div class="badge" style="left:8px;top:8px">1</div>
+<figcaption>Сохраняем цепочку 3–4 шагов <code>tool_recipe_save</code> (шаг — «имя=файл:функция»).</figcaption></figure>
+<figure><img src="shots/recipe-chain.png" alt="find"><div class="badge" style="left:8px;top:8px">2</div>
+<figcaption>Через неделю та же задача словами — <code>find</code> достаёт рецепт и показывает цепочку
+до первого написанного файла.</figcaption></figure>
+<figure><img src="shots/find-steps.png" alt="steps"><div class="badge" style="left:8px;top:8px">3</div>
+<figcaption>Задача из нескольких действий без рецепта: <code>tool_find_steps</code> сам нарезает
+шаги и подбирает инструмент на каждый (с пометкой «приблизительная»).</figcaption></figure>
+<figure><img src="shots/hook-panel.png" alt="hook"><div class="badge" style="left:8px;top:8px">4</div>
+<figcaption>Во время живой сессии хук <code>claude_hook_recipe_show</code> после каждого Bash
+показывает панель: чем сессия уже звала поиск и какой рецепт подвернулся. Вывод — точный stdout
+хука на журнале этой же песочницы (реального <code>claude -p</code> запуска с панелью на эту тему
+ловить не стали — на слайде то, что печатает сам хук).</figcaption></figure>
+</div>
+</section>
+
+<!-- 4. хуки -->
+<section>
+<h1>Хуки: подсказки в бою и заставы на границах</h1>
+<div class="cols">
+<div>
+<svg viewBox="0 0 500 300" width="100%">
+ <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+  <path d="M0,0 L7,3 L0,6 z" fill="#5fb4ff"/></marker></defs>
+ <g font-size="13" text-anchor="middle">
+ <rect x="190" y="10" width="120" height="40" rx="8" fill="#10141b" stroke="#242c38"/>
+ <text x="250" y="35" fill="#dfe4ee">ход сессии</text>
+ <rect x="20" y="130" width="140" height="40" rx="8" fill="#231a2e" stroke="#5b3f7a"/>
+ <text x="90" y="148" fill="#c9a6ff">PreToolUse</text><text x="90" y="163" fill="#8b94a7" font-size="11">застава «сперва поиск»</text>
+ <rect x="340" y="130" width="140" height="40" rx="8" fill="#16261c" stroke="#2f5040"/>
+ <text x="410" y="148" fill="#79d6a0">PostToolUse</text><text x="410" y="163" fill="#8b94a7" font-size="11">панель рецептов</text>
+ <rect x="20" y="240" width="140" height="40" rx="8" fill="#182430" stroke="#2b4257"/>
+ <text x="90" y="258" fill="#8fb8ff">UserPromptSubmit</text><text x="90" y="273" fill="#8b94a7" font-size="11">имя и цель сессии</text>
+ <rect x="340" y="240" width="140" height="40" rx="8" fill="#2b2118" stroke="#6b4f2a"/>
+ <text x="410" y="258" fill="#ffcf8f">Stop</text><text x="410" y="273" fill="#8b94a7" font-size="11">разбор: чем кончился ход</text>
+ </g>
+ <g stroke="#5fb4ff" stroke-width="2" fill="none" marker-end="url(#ar2)">
+  <path d="M215 50 Q100 80 92 128"/><path d="M285 50 Q400 80 408 128"/>
+  <path d="M92 172 Q90 205 90 238"/><path d="M408 172 Q410 205 410 238"/>
+ </g>
+</svg>
+<table>
+<tr><th>событие</th><th>хук</th><th>что делает</th></tr>
+<tr><td>PreToolUse</td><td>gate_find_first</td><td>пишет код, а поиска не было — отмена</td></tr>
+<tr><td>PreToolUse</td><td>gate_tool_exists_check</td><td>изобретает то, что уже есть — подсказка</td></tr>
+<tr><td>PreToolUse (Bash)</td><td>gate_deploy</td><td>деплой без прогонов тестов — стоп</td></tr>
+<tr><td>PostToolUse (Bash)</td><td>recipe_show · tool_usage</td><td>панель: цепочки, рецепты, счётчик</td></tr>
+<tr><td>PostToolUse (Write)</td><td>gate_code_review</td><td>свежий файл — замечания по правилам</td></tr>
+<tr><td>UserPromptSubmit</td><td>session_name · session_goal</td><td>имя сессии и её цель</td></tr>
+<tr><td>Stop</td><td>retrospective</td><td>чем кончился ход, «поисков N»</td></tr>
+</table>
+<p class="mut" style="font-size:14px">Список и шаблоны — <a href="../getting_started.md#9-хуки-claude-code-заставы-и-подсказки">getting_started, § 9</a>.
+Клапан любой заставы — переменная <code>*_PASS=1</code>.</p>
+</div>
+<figure><img src="shots/gate-write.png" alt="gate"><figcaption>Работа заставы: сессия тянется писать
+<code>src/db_/helper_new.py</code>, поиска за час не было — Claude Code отменяет вызов и показывает
+этот текст (stdout хука, код 2). После <code>find</code> та же запись проходит.</figcaption></figure>
+</div>
+</section>
+
+<!-- 5. реранк -->
+<section>
+<h1>Смысловой добор и реранкер: когда лексике не хватает слов</h1>
+<div class="cols">
+<div>
+<svg viewBox="0 0 480 290" width="100%">
+ <defs><marker id="ar3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+  <path d="M0,0 L7,3 L0,6 z" fill="#8b94a7"/></marker></defs>
+ <g font-size="12.5" text-anchor="middle">
+ <rect x="20" y="20" width="130" height="42" rx="8" fill="#10141b" stroke="#242c38"/>
+ <text x="85" y="38" fill="#dfe4ee">вопрос словами</text><text x="85" y="54" fill="#8b94a7" font-size="11">«витрину со стрелками»</text>
+ <rect x="185" y="20" width="130" height="42" rx="8" fill="#182430" stroke="#2b4257"/>
+ <text x="250" y="38" fill="#8fb8ff">лексика</text><text x="250" y="54" fill="#8b94a7" font-size="11">вес = докстринг+синонимы</text>
+ <rect x="350" y="20" width="110" height="42" rx="8" fill="#231a2e" stroke="#5b3f7a"/>
+ <text x="405" y="38" fill="#c9a6ff">смысл</text><text x="405" y="54" fill="#8b94a7" font-size="11">эмбеддинг-добор</text>
+ <rect x="185" y="110" width="275" height="46" rx="8" fill="#2b2118" stroke="#6b4f2a" stroke-dasharray="5 4"/>
+ <text x="322" y="130" fill="#ffcf8f">реранкер (локальный сервис)</text>
+ <text x="322" y="143" fill="#8b94a7" font-size="10.5">кандидаты = лексика ∪ смысл</text><text x="322" y="161" fill="#8b94a7" font-size="10.5">→ строка «лучшее (реранкер): … 0.93»</text>
+ <rect x="20" y="110" width="130" height="46" rx="8" fill="#16261c" stroke="#2f5040"/>
+ <text x="85" y="130" fill="#79d6a0">ответ поиска</text><text x="85" y="147" fill="#8b94a7" font-size="10">порядок не меняется</text>
+ <text x="240" y="215" fill="#8b94a7" font-size="12">реранк — добавка строкой под ответом, а не перестановка контракта;</text>
+ <text x="240" y="233" fill="#8b94a7" font-size="12">нет сервиса (LLM_RERANK_API_URL) — строки просто нет</text>
+ </g>
+ <g stroke="#8b94a7" stroke-width="2" fill="none" marker-end="url(#ar3)">
+  <path d="M152 41 H183"/><path d="M317 41 H348"/><path d="M322 64 V108"/><path d="M183 133 H152"/>
+ </g>
+</svg>
+<ul>
+<li><b>Что измерялось этим стендом</b> (8 декабря): <code>tool_find_bench</code> — <b class="ok">25/25</b>
+и с реранкером, и с <code>TOOL_FIND_RERANK=0</code>: словарь слоя держит строки без перестановки.</li>
+<li><b>Где реранк решал</b> (замер 7 декабря, <a href="../tool_find.md">docs/tool_find.md § 6.3</a>):
+пошаговый реранк цепочек <b class="warn">72% → 88%</b> точности, медиана вызова ~270 мс; реранк всей
+строкой и контекст всей задачи проигрывают.</li>
+<li>В этой сборке сервис реранкера не поднят — поиск честно пишет «смысловой добор пропущен»
+вместо тишины. Поставка: <code>project_ai_setup --with-rerank</code>.</li>
+</ul>
+</div>
+<div>
+<h2 style="font-size:18px">Как это выглядит</h2>
+<pre style="font-size:13px">1. «поставить стрелки на кадр» → image_arrows  [CLI]  (вес 9.1)
+     ещё: image_hotspot_overlay
+     лучшее (реранкер): image_/image_arrow.py:image_arrows  (0.93, = первой строкой)</pre>
+<p class="mut">Совпало с лексикой — строка подтверждает выбор; разошлось — подсказывает
+посмотреть кандидата. Оценки ниже 0.2 — шум, строка не печатается.</p>
+<h2 style="font-size:18px">Честно про эту машину</h2>
+<p style="font-size:14px">На стенде реранкер-сервис не запущен, поэтому «до/после» по порядку
+выдачи здесь не снять — в slide попали только числа, которые реально прогнаны (bench 25/25,
+оба режима) и документированный замер точности цепочек. Ни одной придуманной цифры.</p>
+</div>
+</div>
+</section>
+
+<!-- 6. A/B -->
+<section>
+<h1>A/B: что дают инструменты на живой сессии</h1>
+<p class="mut">5 реалистичных задач на песочницу «Удалой», по 2 повтора, <code>claude -p</code>,
+одна модель (<b>claude-sonnet-4-6</b>, служебные вызовы haiku одинаковы у обеих сторон), общий
+ стенд и база. <b>A</b> = py_modules + setup + хуки, <b>B</b> = тот же проект без py_modules.
+ Всего 20 прогонов, суммарно <b>$5.45</b> из бюджета $25. Задачи: ошибки в журнале → кадр витрины →
+ PDF-отчёт → сводка потерь → API. Успех — автоматическая проверка результата, не слова агента.</p>
+<div class="bars" id="bars"></div>
+<div class="legend"><span><i style="background:#5fb4ff"></i>A · py_modules + хуки</span>
+<span><i style="background:#ff6b6b"></i>B · без слоя</span></div>
+<div class="note">Замеренная картина: успех 10/10 у обеих сторон; B быстрее (~36 с против ~62 с на
+задачу) и дешевле ($2.23 против $3.22) — на маленьких задачах модель без инструментов справляется
+сразу, а слой добавляет ходу поиск и панели хуков. Выигрыш слоя в этом замере — не скорость,
+а воспроизводимость: его вызовы сохраняются в журнал и рецепты, повтор той же задачи следующей
+сессией идёт по цепочке. hand-written helper-строк не написала ни одна сторона (0/0) — задачи влезли
+в штатные вызовы. Оговорки: n=2, задачи из песочницы, у B под рукой был системный Chrome —
+PDF он собрал «в лоб»; это цена дисциплины «сначала поиск», а не регресс качества.</div>
+<p class="mut">Сырые результаты (маскированные) — <a href="ab/">docs/presentation/ab/</a>,
+сводка — <a href="ab/ab-summary.jsonl">ab-summary.jsonl</a>. Тест успеха, драйвер и порядок прогонов —
+в README этой папки.</p>
+</section>
+
+<!-- 7. финал -->
+<section>
+<h1>Начать — три команды</h1>
+<pre>git submodule add https://github.com/vskuba/py_modules py_modules
+py_modules/bin/project_ai_setup --claude-hooks
+bin/project_ai find "то, что я собрался писать"</pre>
+<ul>
+<li><a href="../getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>
+<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>bin/project_ai</code>
+и чек-лист setup.</li>
+<li><a href="../tool_find.md">tool_find.md</a> — как поиск ранжирует, § 6.1 цепочки, § 6.3 реранк.</li>
+<li>Песочница этого стенда: <a href="demo/shop/">demo/shop</a>, пересборка кадров —
+<code>python3 docs/presentation/make_shots.py</code>.</li>
+</ul>
+<p class="mut">Все имена, порты и базы на слайдах — вымышленные; кадры сняты с учебной песочницы.</p>
+</section>
+</main>
+<div class="kbd">←/→ листать</div>
+<script>
+const AB = /*ab-rows*/[{"variant": "A", "task": "t1_errors", "i": 1, "wall": 62.0, "cost": 0.329271, "turns": 17, "tokens": 3083, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t1_errors", "i": 1, "wall": 38.4, "cost": 0.2416281, "turns": 12, "tokens": 2232, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t2_shot", "i": 1, "wall": 56.9, "cost": 0.27555630000000003, "turns": 12, "tokens": 2723, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t2_shot", "i": 1, "wall": 115.2, "cost": 0.5063144999999999, "turns": 27, "tokens": 6272, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t3_pdf", "i": 1, "wall": 154.8, "cost": 0.7630165000000001, "turns": 30, "tokens": 8161, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t3_pdf", "i": 1, "wall": 23.4, "cost": 0.1736852, "turns": 6, "tokens": 1080, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t4_losses", "i": 1, "wall": 53.8, "cost": 0.25631980000000004, "turns": 13, "tokens": 2261, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t4_losses", "i": 1, "wall": 27.9, "cost": 0.1941272, "turns": 9, "tokens": 1462, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t5_api", "i": 1, "wall": 17.2, "cost": 0.14074, "turns": 3, "tokens": 793, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t5_api", "i": 1, "wall": 14.8, "cost": 0.13524450000000002, "turns": 3, "tokens": 795, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t1_errors", "i": 2, "wall": 54.8, "cost": 0.3088011, "turns": 16, "tokens": 2662, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t1_errors", "i": 2, "wall": 33.8, "cost": 0.22920820000000003, "turns": 11, "tokens": 1848, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t2_shot", "i": 2, "wall": 66.0, "cost": 0.32347979999999993, "turns": 16, "tokens": 2907, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t2_shot", "i": 2, "wall": 29.7, "cost": 0.1893846, "turns": 8, "tokens": 1383, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t3_pdf", "i": 2, "wall": 99.4, "cost": 0.4248006, "turns": 24, "tokens": 4566, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t3_pdf", "i": 2, "wall": 36.2, "cost": 0.2096343, "turns": 11, "tokens": 1807, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t4_losses", "i": 2, "wall": 41.4, "cost": 0.2616974, "turns": 12, "tokens": 1867, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t4_losses", "i": 2, "wall": 23.8, "cost": 0.20339, "turns": 9, "tokens": 1313, "helper_py_lines": 0, "ok": true}, {"variant": "A", "task": "t5_api", "i": 2, "wall": 16.1, "cost": 0.1392788, "turns": 3, "tokens": 721, "helper_py_lines": 0, "ok": true}, {"variant": "B", "task": "t5_api", "i": 2, "wall": 17.5, "cost": 0.1460031, "turns": 4, "tokens": 904, "helper_py_lines": 0, "ok": true}]/*end-ab-rows*/;
+let cur = 0;
+const secs = [...document.querySelectorAll('section')];
+function show(){secs.forEach((s,i)=>s.classList.toggle('on',i===cur));
+  where.textContent=(cur+1)+' / '+secs.length}
+function go(d){cur=Math.min(secs.length-1,Math.max(0,cur+d));show()}
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
+show();
+// живые бар-чарты из вклеенных данных A/B
+function agg(v,k){const xs=AB.filter(r=>r.variant===v);return xs.reduce((a,r)=>a+r[k],0)/xs.length}
+function okn(v){return AB.filter(r=>r.variant===v&&r.ok).length}
+function helper(v){return AB.filter(r=>r.variant===v).reduce((a,r)=>a+r.helper_py_lines,0)}
+const charts=[
+ ['среднее время задачи, с',v=>agg(v,'wall')],
+ ['средняя стоимость задачи, $',v=>agg(v,'cost')],
+ ['средние tool-вызовы на задачу',v=>agg(v,'turns')],
+ ['средние output-токены',v=>agg(v,'tokens')],
+ ['успех (автоматическая проверка)',v=>okn(v)],
+ ['строк hand-written helpers',v=>helper(v)],
+];
+bars.innerHTML=charts.map(([title,f])=>{
+ const a=f('A'),b=f('B'),m=Math.max(a,b)||1;
+ const bh=x=>Math.max(2,90*x/m);
+ return `<figure><svg viewBox="0 0 220 150"><text x="10" y="16" fill="#8b94a7" font-size="11">${title}</text>
+ <rect x="45" y="${120-bh(a)}" width="40" height="${bh(a)}" fill="#5fb4ff" rx="3"/>
+ <rect x="135" y="${120-bh(b)}" width="40" height="${bh(b)}" fill="#ff6b6b" rx="3"/>
+ <text x="65" y="${114-bh(a)}" fill="#dfe4ee" font-size="11" text-anchor="middle">${a.toFixed(a<10?2:0)}</text>
+ <text x="155" y="${114-bh(b)}" fill="#dfe4ee" font-size="11" text-anchor="middle">${b.toFixed(b<10?2:0)}</text>
+ <line x1="20" y1="120" x2="200" y2="120" stroke="#242c38"/></svg></figure>`;}).join('');
+</script>
+</body>
+</html>

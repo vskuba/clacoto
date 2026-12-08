@@ -1,0 +1,9 @@
+.env.local
+.recipe/
+.venv
+.env.local
+out/
+.venv/
+__pycache__/
+*.pyc
+reports/*-out/

@@ -42,6 +42,8 @@ cd py_modules && python3 -m tool_.tool_find "снять скриншот стр�
   диспетчер `project_.project_tools`, `init`, layout `src/<ns>_/`, поиск и журнал.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
+- [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,
+  рецепты, хуки, замеры реранка и A/B на живых headless-сессиях.
 - [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
 - [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.
 
