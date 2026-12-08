@@ -26,6 +26,7 @@ import urllib.parse
 
 from claude_.session.claude_session_backend import claude_session_backend_request
 from claude_.session.claude_session_close import claude_session_close_armed, claude_session_close_click
+from claude_.session.claude_session_pin import claude_session_pin_armed, claude_session_pin_click
 from claude_.session.claude_session_ready import claude_session_ready_seen
 from claude_.session.claude_session_restore import claude_session_restore_snapshot
 from claude_.session.claude_session_goal_plan import claude_session_goal_plan_summary
@@ -60,7 +61,8 @@ CLAUDE_SESSION_SWITCH_TITLES = '~/.cache/claude-session-titles.json'
 # висит над спиннером «фон» (`_claude_session_switch_tip_bg`) — его кадры меняются.
 # Слово в колонке цели по её виду: круги без конца (`/loop`) или цель с концом.
 CLAUDE_SESSION_SWITCH_GOAL_WORD = {'loop': 'Loop', 'goal': 'Goal'}
-CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>t &lt;текст&gt; — Сменить текст заголовка сессии.<br>'
+CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>📌 — Перенести сессию в проект этого окна (два клика).<br>'
+                                                      't &lt;текст&gt; — Сменить текст заголовка сессии.<br>'
                                                       'd &lt;задача&gt; — Задача будет выполняться саб-агентом.<br>'
                                                       'l &lt;задача&gt; — Loop: делать кругами без конца.<br>'
                                                       'g &lt;цель&gt; — Goal: делать кругами до достижения цели.<br>'
@@ -215,6 +217,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
     sessions.sort(key=lambda row: (os.path.basename(row['cwd'].rstrip('/')).lower(),
                                    (row['title'] or CLAUDE_SESSION_SWITCH_UNTITLED).lower()))
     armed = claude_session_close_armed()
+    armed_pin = claude_session_pin_armed()
     lines, tips = [], list(CLAUDE_SESSION_SWITCH_TIPS)
     for row in sessions[:rows]:
         color, state = _CLAUDE_SESSION_SWITCH_LOOK.get(row['status'], _CLAUDE_SESSION_SWITCH_LOOK['idle'])
@@ -273,12 +276,19 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         close = _claude_session_switch_link(url.replace('/switch/', '/close/'),
                                             _claude_session_switch_cross(row['sessionId'] in armed),
                                             row['host'], row['pid'], row['job'])
+        # «📌» — перенести сессию в проект **этого** окна: папку подставляет статусная строка
+        # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Эмодзи шириной
+        # ровно в те две клетки между крестиком и радио, что были пробелами: ширина строки и
+        # место названия (от него плагин меряет зоны подсказок `from`/`to`) не двигаются.
+        pin = _claude_session_switch_link(url.replace('/switch/', '/pin/') + '?to=@PIN_TO@',
+                                          _claude_session_switch_pin(row['sessionId'] in armed_pin),
+                                          row['host'], row['pid'], row['job'])
         bg = ' bg' if row['kind'] == 'bg' else ''
         host = _claude_session_switch_badge(row['host'])
         # Строка начинается невидимым сбросом цвета: Claude Code срезает пробелы в начале
         # строки статуса, и без него отступ пропадал у всех строк, кроме подсвеченной своей.
         # Значок IDE — перед названием, состояние — сразу за ним (ширина та же: 3 слева + 2+8+4).
-        lines.append(f"\x1b[0m {close}  {radio} {host}\x1b[0m {padded}  {_claude_session_switch_goal(row.get('goal'))}  {_claude_session_switch_state(color, state, question)}\x1b[0m "
+        lines.append(f"\x1b[0m {close}{pin}{radio} {host}\x1b[0m {padded}  {_claude_session_switch_goal(row.get('goal'))}  {_claude_session_switch_state(color, state, question)}\x1b[0m "
                      f"{_claude_session_switch_tools(row.get('tools') or {})} "
                      f"{_claude_session_switch_spent(row['tokens_in'], row['tokens_out'])} "
                      f"{_claude_session_switch_spent(row['window_in'], row['window_out'])} "
@@ -321,6 +331,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
 
 def claude_session_switch_serve(port: int = CLAUDE_SESSION_SWITCH_PORT) -> None:
     """Поднять сервер переключения на петле: `GET /switch/<sessionId>`, `GET /new?cwd=…`,
+    `GET /pin/<sessionId>?to=<cwd>` (перенос сессии в проект окна, два клика),
     `GET /backend?pid=<claude>&to=<бэкенд>`."""
     http.server.ThreadingHTTPServer((CLAUDE_SESSION_SWITCH_HOST, port),
                                     _ClaudeSessionSwitchHandler).serve_forever()
@@ -392,6 +403,12 @@ def _claude_session_switch_cross(armed: bool) -> str:
     # «✖» закрытия (жирный — крупнее тонкого ✕): тусклый в покое, белый на красном —
     # взведён, ждёт второго клика.
     return '\x1b[1;97;41m✖\x1b[0m' if armed else '\x1b[1;38;5;242m✖\x1b[0m'
+
+
+def _claude_session_switch_pin(armed: bool) -> str:
+    # «📌» — эмодзи ровно в две клетки, на место бывших пробелов между крестиком и радио.
+    # Взведённый перенос — на красном фоне, тот же сигнал, что у краснеющего крестика.
+    return '\x1b[1;97;41m📌\x1b[0m' if armed else '📌'
 
 
 def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 0, job: str = '',
@@ -688,6 +705,15 @@ class _ClaudeSessionSwitchHandler(http.server.BaseHTTPRequestHandler):
             answer = claude_session_close_click(target[6:], hidden)
             error = '' if answer in ('armed', 'closed') else answer
             target += f' {answer}' if not error else ''
+        elif url.path.startswith('/pin/'):
+            target = 'pin ' + url.path[len('/pin/'):].strip('/')
+            to = (urllib.parse.parse_qs(url.query).get('to') or [''])[0]
+            if not to or to == '@PIN_TO@':
+                error = 'статусная строка не подставила папку проекта'
+            else:
+                answer = claude_session_pin_click(target[4:], to)
+                error = '' if answer in ('armed', 'pinned') else answer
+                target += f' {answer}' if not error else ''
         elif url.path == '/backend':
             # Переключатель бэкенда справа от «+»: `pid` — процесс `claude` нажатого окна.
             query = urllib.parse.parse_qs(url.query)

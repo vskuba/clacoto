@@ -56,14 +56,24 @@ def claude_session_close_click(session_id: str, hidden: bool = False) -> str:
     if hidden:
         failed = [row['pane'] for row in rows if not tmux_pane_kill(row['pane'])]
         return f"tmux не закрыл панели {', '.join(failed)}" if failed else 'closed'
-    row = rows[0]
-    if row['pane']:
-        return 'closed' if tmux_pane_kill(row['pane']) else f"tmux не закрыл панель {row['pane']}"
+    reason = claude_session_close_stop(rows[0])
+    return 'closed' if not reason else reason
+
+
+def claude_session_close_stop(row: dict) -> str:
+    """Завершить процесс живой сессии: панель tmux или SIGTERM процессу `claude`.
+
+    Пусто — процесс завершён (для панели — убита), иначе причина словами. Вкладку IDE не
+    закрывает: claude-shell выходит следом за `claude`, в вкладке остаётся оболочка.
+    Общий порядок остановки — сюда смотрят и кнопка ✖, и перенос сессии (`claude_session_pin`).
+    """
+    if row.get('pane'):
+        return '' if tmux_pane_kill(row['pane']) else f"tmux не закрыл панель {row['pane']}"
     try:
         os.kill(row['pid'], signal.SIGTERM)
     except OSError as error:
         return f"процесс {row['pid']} не остановлен: {error}"
-    return 'closed'
+    return ''
 
 
 def claude_session_close_armed() -> dict:

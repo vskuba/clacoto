@@ -82,7 +82,8 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
     monkeypatch.setattr(switch, 'claude_session_close_armed', lambda: set())
     monkeypatch.setattr(switch, 'CLAUDE_SESSION_SWITCH_TITLES', str(tmp_path / 'titles.json'))
     lines = [strip_ansi(line) for line in switch.claude_session_switch_table(2).split('\n')]
-    row, orphan = lines[0], lines[1]
+    # «📌» — один символ в две клетки: сетка считается в клетках — заменяем на два пробела.
+    row, orphan = lines[0].replace('📌', '  '), lines[1]
     after = 12 + switch.CLAUDE_SESSION_SWITCH_NAME   # клетка сразу за пластиной названия (80 клеток)
     assert row[12:after].strip() == 'py_modules: Дашборд сессий'   # название — во всю пластину
     assert row[after + 3:after + 7] == '–   '                      # цели нет — прочерк
@@ -101,3 +102,12 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
     motor_tip = next(tip for tip in tips if 'Мотор 2' in tip['full'])
     assert (motor_tip['from'], motor_tip['to']) == (switch.CLAUDE_SESSION_SWITCH_NAME + 60,
                                                     switch.CLAUDE_SESSION_SWITCH_NAME + 61)
+
+
+def test_pin_cell_two_wide_takes_the_gap_between_cross_and_radio():
+    """«📌» — эмодзи в две клетки: ровно те, что были пробелами; ширина строки не плывёт."""
+    assert strip_ansi(switch._claude_session_switch_pin(False)) == '📌'
+    # Взведённый перенос — на красном фоне, как краснеющий крестик, — значок тот же.
+    assert strip_ansi(switch._claude_session_switch_pin(True)) == '📌'
+    assert switch._claude_session_switch_pin(True).startswith('\x1b[1;97;41m')
+    assert switch._claude_session_switch_pin(False) == '📌'
