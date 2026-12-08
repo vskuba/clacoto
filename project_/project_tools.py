@@ -442,6 +442,8 @@ PROJECT_TOOLS_SCAFFOLD = {
 PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv')
 # Маркер секции в `CLAUDE.md` — по нему сверяется идемпотентность правки, а не по имени файла.
 PROJECT_TOOLS_CLAUDE_MARK = '## Инструменты: сначала поиск'
+# Строка glue: один namespace — два дома (проектный `src/<ns>/` и слой `py_modules/<ns>/`).
+PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)"
 
 
 def project_tools_init(root='.') -> list[tuple]:
@@ -492,7 +494,51 @@ def project_tools_init(root='.') -> list[tuple]:
                         encoding='utf-8')
         report.append((rel, 'appended' if have else 'created'))
 
+    # Совпавшие namespace-ы: один пакет в проекте и в слое — это glue, а не тихая война PYTHONPATH.
+    for dir in sorted(d for d in (root / 'src').glob('*') if d.is_dir()) if (root / 'src').is_dir() else []:
+        if dir.name.endswith('_'):
+            rel, action = project_tools_init_namespace(root, dir.name)
+            if action != 'skipped':           # в отчёте — только реально тронутые файлы
+                report.append((rel, action))
+
     return report
+
+
+def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
+    """Сшить один namespace проекта и слоя: `pkgutil.extend_path` в `src/<ns>/__init__.py`.
+
+    Когда в проекте есть `src/<ns>/`, а в py_modules — `<ns>/` с тем же именем, импорт
+    `ns_.что_угодно` берёт пакет целиком у победителя `PYTHONPATH`: проект не видит
+    модулей слоя, слой — проектных. Одна строка `extend_path` делает пакет двухдомным,
+    и обе половины остаются импортными. Касается только коллизии: без одинакового
+    имени в слое править нечего.
+
+    Args:
+        root: корень проекта.
+        ns: имя пакета (`db_`); права — как у `init`: своё не перезаписывается.
+
+    Returns:
+        tuple: `(путь относительно корня, 'created' | 'appended' | 'skipped')`;
+        `skipped` — ни коллизии, ни правки не нужно (glue уже в файле).
+    """
+    root = Path(root).resolve()
+    rel = f'src/{ns}/__init__.py'
+    layer = Path(__file__).resolve().parents[1]
+    if not (layer / ns).is_dir():
+        return (rel, 'skipped')           # коллизии нет — править нечего
+    file = root / 'src' / ns
+    if not file.is_dir():
+        return (rel, 'skipped')
+    init = file / '__init__.py'
+    have = init.read_text(encoding='utf-8', errors='replace') if init.is_file() else ''
+    if PROJECT_TOOLS_NS_GLUE in have:
+        return (rel, 'skipped')                       # glue уже на месте
+    if have.strip():
+        init.write_text(have.rstrip('\n') + f'\n\n{PROJECT_TOOLS_NS_GLUE}\n', encoding='utf-8')
+        return (rel, 'appended')                      # чужой код не трогаем, только дописка
+    init.write_text(f'# Тот же пакет, что в py_modules: модули живут в обоих каталогах.\n'
+                    f'{PROJECT_TOOLS_NS_GLUE}\n', encoding='utf-8')
+    return (rel, 'created')
 
 
 # -------------------------------------------------------------------- internals

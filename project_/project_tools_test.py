@@ -16,10 +16,10 @@ import pytest
 
 from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
-                                    project_tools_init, project_tools_list_text,
-                                    project_tools_main, project_tools_project,
-                                    project_tools_resolve, project_tools_run,
-                                    project_tools_usage)
+                                    project_tools_init, project_tools_init_namespace,
+                                    project_tools_list_text, project_tools_main,
+                                    project_tools_project, project_tools_resolve,
+                                    project_tools_run, project_tools_usage)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -323,6 +323,59 @@ def test_init_creates_and_is_idempotent(tmp_path):
     (root / 'src' / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
     assert dict(project_tools_init(root))['src/hello_/hello_world.py'] == 'skipped'
     assert 'правка' in (root / 'src' / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
+
+
+def test_init_namespace_glues_colliding_package(tmp_path):
+    """Namespace совпал со слоем: glue вшит, повторная правка — уже skipped."""
+    root = tmp_path / 'proj'
+    (root / 'src' / 'text_').mkdir(parents=True)
+    assert project_tools_init_namespace(root, 'text_') == ('src/text_/__init__.py', 'created')
+    assert 'extend_path' in (root / 'src' / 'text_' / '__init__.py').read_text(encoding='utf-8')
+    assert project_tools_init_namespace(root, 'text_') == ('src/text_/__init__.py', 'skipped')
+
+
+def test_init_namespace_without_collision_touches_nothing(tmp_path):
+    """Коллизии нет — файла как не было: правка ни при чём."""
+    root = tmp_path / 'proj'
+    (root / 'src' / 'shop_').mkdir(parents=True)
+    assert project_tools_init_namespace(root, 'shop_') == ('src/shop_/__init__.py', 'skipped')
+    assert not (root / 'src' / 'shop_' / '__init__.py').exists()
+
+
+def test_init_namespace_appends_to_filled_init(tmp_path):
+    """В обвязке чужой код — только дописка; содержимое остаётся байт в байт."""
+    root = tmp_path / 'proj'
+    (root / 'src' / 'text_').mkdir(parents=True)
+    (root / 'src' / 'text_' / '__init__.py').write_text('import os\n', encoding='utf-8')
+    assert project_tools_init_namespace(root, 'text_')[1] == 'appended'
+    text = (root / 'src' / 'text_' / '__init__.py').read_text(encoding='utf-8')
+    assert text.startswith('import os\n') and 'extend_path' in text
+
+
+def test_init_scans_existing_namespaces(tmp_path):
+    """`init` сам находит совпавшие пакеты в `src` — искать их руками не нужно."""
+    root = tmp_path / 'proj'
+    (root / 'src' / 'text_').mkdir(parents=True)
+    report = dict(project_tools_init(root))
+    assert report['src/text_/__init__.py'] == 'created'
+    assert 'src/hello_/__init__.py' in report          # hello_ создан scaffold-ом, не glue'ом
+    assert 'extend_path' not in (root / 'src' / 'hello_' / '__init__.py').read_text(encoding='utf-8')
+
+
+def test_namespace_glue_makes_both_halves_importable(tmp_path):
+    """Механика glue: `src` первым — и свои модули, и слоевые импортируются одним пакетом."""
+    root = tmp_path / 'proj'
+    (root / 'src' / 'text_').mkdir(parents=True)
+    (root / 'src' / 'text_' / 'text_own.py').write_text('VALUE = "своё"\n', encoding='utf-8')
+    project_tools_init_namespace(root, 'text_')
+    code = ('import text_.text_own, text_.text_cyrillic;'
+            'print(text_.text_own.VALUE, text_.text_cyrillic.__name__)')
+    done = subprocess.run(
+        [sys.executable, '-c', code],
+        env={'PYTHONPATH': f'{root / "src"}{os.pathsep}{REPO}', 'HOME': str(tmp_path)},
+        capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert 'своё' in done.stdout and 'text_.text_cyrillic' in done.stdout
 
 
 def test_init_bin_end_to_end(tmp_path):
