@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Развернуть инструменты проекта и показать готовность: project_ai_setup [flags…]
+# Работает с голого проекта: сразу после `git submodule add … py_modules`, когда
+# bin/project_ai в проекте ещё нет — PYTHONPATH этот скрипт строит сам.
+# Флаги проходит setup-у: --force-bin, --claude-hooks[=project|user], --with-rerank, --json.
+# Механика — py_modules: project_/project_setup.py (через `project_.project_tools setup`).
+# Интерпретатор: PROJECT_AI_PYTHON, .venv проекта, .venv слоя, python3.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # каталог py_modules
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then ROOT="$(cd "$HERE/.." && pwd)"; fi
+PY="${PROJECT_AI_PYTHON:-}"
+if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
+if [ -z "$PY" ] && [ -x "$HERE/.venv/bin/python" ]; then PY="$HERE/.venv/bin/python"; fi
+[ -n "$PY" ] || PY=python3
+export PYTHONPATH="$ROOT/src:$HERE${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m project_.project_tools --root "$ROOT" setup "$@"

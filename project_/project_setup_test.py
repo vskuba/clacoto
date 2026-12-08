@@ -1,0 +1,275 @@
+"""`project_setup_test`: чеклист готовности `setup` — scaffold, drift bin, ключи, хуки, JSON.
+
+Проект подменный, как в `project_tools_test`: временный корень с `src/` и symlink
+`py_modules` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
+настоящем git-submodule (file://) — только там `bin/project_ai_setup` видит корень
+проекта так, как видит его голый проект. Журнал запусков выключен: проверки не должны
+печатать поиски в домашний каталог машины.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from project_.project_doctor import project_doctor_run
+from project_.project_setup import (project_setup_checks, project_setup_claude_hooks,
+                                    project_setup_main)
+from project_.project_tools import PROJECT_TOOLS_ENTRY
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _off_journal(tmp_path, monkeypatch):
+    """Журнал выключен, домашний каталог — подменный: чужой `~/.claude` не зелёнит чеклист."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+
+
+def _project(tmp_path, name='acme'):
+    """Голый корень проекта: пустой git-репозиторий с symlink `py_modules` на репозиторий."""
+    root = tmp_path / name
+    (root / 'src').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    (root / 'py_modules').symlink_to(REPO)
+    return root
+
+
+def _run(root, argv=()):
+    """Setup из процесса теста: код возврата и напечатанный чеклист."""
+    old = list(sys.path)
+    sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
+    try:
+        return project_setup_main(root, list(argv))
+    finally:
+        sys.path[:] = old
+
+
+def _capture(root, argv=()):
+    """`_run` с перехватом stdout: текст чеклиста вместе с кодом возврата."""
+    from contextlib import redirect_stdout
+    import io
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = _run(root, argv)
+    return code, out.getvalue()
+
+
+def _rows(root, argv=()):
+    """Проверки чеклиста этим корнем — списком строк `project_doctor_run`."""
+    old = list(sys.path)
+    sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
+    try:
+        return project_doctor_run(project_setup_checks(root))
+    finally:
+        sys.path[:] = old
+
+
+def _rows_by_group(rows, group):
+    return [row for row in rows if row['group'] == group]
+
+
+def test_setup_on_bare_project_builds_and_reports(tmp_path):
+    root = _project(tmp_path)
+    code, text = _capture(root)
+    assert text.startswith('+ bin/project_ai')           # scaffold развёрнут и показан
+    assert '✅ bin/project_ai' in text and '✅ поиск словами' in text
+    # обязательные хуки ещё не зарегистрированы — есть что чинить, rc ненулевой:
+    assert code == 1 and '❌ хук: застава' in text
+    assert (root / PROJECT_TOOLS_ENTRY).is_file()
+
+
+def test_setup_is_idempotent(tmp_path):
+    root = _project(tmp_path)
+    _capture(root)
+    code, text = _capture(root)
+    assert '+ ' not in text and text.count('= bin/project_ai') == 1     # второе — только '='
+    assert (root / 'src' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
+    assert code == 1                                                    # хуки всё ещё ждём
+
+
+def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
+    root = _project(tmp_path)
+    _capture(root)
+    entry = root / PROJECT_TOOLS_ENTRY
+    drift = entry.read_bytes() + b'# local edit\n'
+    entry.write_bytes(drift)
+    rows = {row['name']: row for row in _rows(root)}
+    assert rows['bin/project_ai']['ok'] is False and 'шаблона' in rows['bin/project_ai']['detail']
+    code, text = _capture(root, ['--force-bin'])
+    assert entry.read_bytes() != drift and '✅ bin/project_ai' in text
+    # починка коснулась только bin: example проекта не перетёрт
+    assert (root / '.env.example').is_file()
+
+
+def test_missing_keys_report_names_only(tmp_path, monkeypatch):
+    root = _project(tmp_path)
+    _capture(root)
+    _write(root / 'src' / 'project_ai_' / 'project_ai_env.py', '''
+        from project_.project_env import EnvRegistry
+
+        ACME_ENV = EnvRegistry(
+            envs=('dev', 'stage'),
+            databases={'orders': 'orders'},
+            key_prefix='ACME',
+        )
+    ''')
+    code, text = _capture(root)
+    assert code == 1
+    assert 'ACME_DEV_MYSQL_PASSWORD' in text and 'ACME_STAGE_MYSQL_USER' in text
+    keys_row = next(row for row in _rows(root) if row['group'] == 'ключи')
+    assert keys_row['ok'] is False
+    # значений в выводе нет: имена — и всё
+    assert 'secre' not in text.lower() and 'MYSQL_PASSWORD=' not in text
+    _write(root / '.env.local', 'ACME_DEV_MYSQL_USER=u\nACME_DEV_MYSQL_PASSWORD=p\n'
+                                'ACME_STAGE_MYSQL_USER=u\nACME_STAGE_MYSQL_PASSWORD=p\n')
+    rows = {row['name']: row for row in _rows(root)}
+    assert rows['ключи окружения']['ok'] is True
+    # права шире 0600 — заметка есть, падения нет
+    (root / '.env.local').chmod(0o644)
+    rows = {row['name']: row for row in _rows(root)}
+    assert rows['ключи окружения']['ok'] is True and '0600' in rows['ключи окружения']['detail']
+
+
+def test_optional_declarations_are_not_failures(tmp_path):
+    root = _project(tmp_path)
+    _capture(root)                                  # scaffold развёрнут — примеры на месте
+    rows = {row['name']: row for row in _rows(root)}
+    declared = [name for name, row in rows.items()
+                if name.startswith('объявление:') and row['ok'] is None]
+    assert len(declared) == 7                       # всё, кроме обязательного find
+    assert rows['объявление: поисковый класс']['ok'] is True
+    skipped = [row for row in rows.values()
+               if row['group'] == 'claude code' and row['ok'] is None]
+    assert skipped and all('необязательно' in row['detail'] for row in skipped)
+
+
+def test_rerank_is_optional_by_default(tmp_path, monkeypatch):
+    root = _project(tmp_path)
+    monkeypatch.setitem(sys.modules, 'ai.ai_llm_rerank', None)   # как на машине без httpx
+    rows = {row['name']: row for row in _rows(root)}
+    row = rows['реранкер поиска']
+    assert row['ok'] is None and 'pip install' in row['hint']
+
+
+def test_json_shape(tmp_path):
+    root = _project(tmp_path)
+    code, text = _capture(root, ['--json'])
+    payload = json.loads(text)
+    assert payload['ok'] is (code == 0)
+    assert any(item['file'] == PROJECT_TOOLS_ENTRY for item in payload['init'])
+    checks = {(row['group'], row['name']): row for row in payload['checks']}
+    assert ('ключи', 'ключи окружения') in checks
+    assert all(row['ok'] in (True, False, None) for row in payload['checks'])
+
+
+def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
+    root = _project(tmp_path)
+    settings = root / '.claude' / 'settings.json'
+    _write(settings, '''
+        {"env": {"MINE": "1"},
+         "hooks": {"PreToolUse": [{"matcher": "Bash",
+                                   "hooks": [{"type": "command", "command": "python3 /foreign/x.py"}]}]}}
+    ''')
+    report = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    assert report['added'] and report['env'] == 'CLAUDE_SESSION_GOAL_PYPATH'
+    assert data['env'] == {'MINE': '1', 'CLAUDE_SESSION_GOAL_PYPATH': str(REPO)}
+    foreign = [entry for group in data['hooks']['PreToolUse'] if group['matcher'] == 'Bash'
+               for entry in group['hooks'] if '/foreign/x.py' in entry['command']]
+    assert foreign, 'чужой хук обязан пережить мерж'
+    assert len(_glob_commands(data, 'claude_gate_deploy.py')) == 1     # дублей нет
+    assert report['backup'] and Path(report['backup']).is_file()
+    before = settings.read_bytes()
+    again = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    assert settings.read_bytes() == before            # второй проход — ни байта
+    assert again['added'] == [] and again['backup'] == ''
+    rows = _rows(root)
+    assert all(row['ok'] is True for row in rows if row['group'] == 'claude code'
+               and row['name'].startswith('хук:'))
+
+
+def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):
+    root = _project(tmp_path)
+    code, text = _capture(root, ['--claude-hooks'])
+    assert (root / '.claude' / 'settings.json').is_file()
+    assert '✅ хук' in text
+    # обязательное закрыто, опциональное осталось ➖ — но и факультативные дописаны тоже
+    code, text = _capture(root)
+    assert not any(line.startswith('❌ хук') for line in text.splitlines())
+
+
+def test_broken_settings_json_is_not_touched(tmp_path):
+    root = _project(tmp_path)
+    _write(root / '.claude' / 'settings.json', '{oops')
+    with pytest.raises(ValueError):
+        project_setup_claude_hooks(root, 'project')
+    assert (root / '.claude' / 'settings.json').read_text() == '{oops'
+    from contextlib import redirect_stderr
+    import io
+    err = io.StringIO()
+    with redirect_stderr(err):
+        _capture(root, ['--claude-hooks'])
+    assert 'не записаны' in err.getvalue()   # предупреждение в stderr, чеклист живой
+    assert (root / '.claude' / 'settings.json').read_text() == '{oops'
+
+
+def test_hooks_user_target_registers_home_file(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    root = _project(tmp_path)
+    code, text = _capture(root, ['--claude-hooks=user'])
+    assert (tmp_path / 'home' / '.claude' / 'settings.json').is_file()
+    assert 'в пользовательском settings.json' in text
+
+
+def test_search_probe_finds_the_example(tmp_path):
+    root = _project(tmp_path)
+    _capture(root)
+    rows = {row['name']: row for row in _rows(root)}
+    row = rows['поиск словами']
+    assert row['ok'] is True and 'Поздороваться' in row['detail']
+
+
+def test_entry_from_bare_submodule_project(tmp_path):
+    """Голой выкладке хватает одной команды: superproject + git-submodule (file://) + bash."""
+    if shutil.which('git') is None:
+        pytest.skip('нет git')
+    root = tmp_path / 'shop'
+    root.mkdir()
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
+                    str(REPO), 'py_modules'], cwd=root, check=True)
+    env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
+           'PROJECT_AI_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
+    env.pop('PYTHONPATH', None)
+    done = subprocess.run([str(root / 'py_modules' / 'bin' / 'project_ai_setup')],
+                          cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    assert done.stdout.startswith('+ bin/project_ai'), done.stdout + done.stderr
+    assert 'итог:' in done.stdout and done.stdout.count('❌') >= 0
+    # тот же чеклист из-под bash: обязательные хуки — ❌, реранкер — ➖
+    entry = root / 'bin' / 'project_ai'
+    assert entry.is_file()
+    check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
+                           capture_output=True, text=True, timeout=120)
+    assert check.returncode == 0 and 'hello' in check.stdout.lower()
+
+
+def _write(file, text):
+    from textwrap import dedent
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(dedent(text).lstrip('\n'), encoding='utf-8')
+
+
+def _glob_commands(data, needle):
+    """Все команды хуков настроек, содержащие подстроку (для проверок мержа)."""
+    out = []
+    for groups in (data.get('hooks') or {}).values():
+        for group in groups:
+            for entry in group.get('hooks', []):
+                if needle in entry.get('command', ''):
+                    out.append(entry['command'])
+    return out

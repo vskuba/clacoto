@@ -592,6 +592,12 @@ def _project_tools_renamed(name: str, root) -> str:
         return ''
 
 
+def project_tools_init_text(report: list) -> str:
+    """Отчёт scaffold-а текстом: `+` создан, `~` дописан, `=` пропущен — по строке на файл."""
+    marks = {'created': '+', 'appended': '~', 'skipped': '='}
+    return '\n'.join(f'{marks[action]} {rel}' for rel, action in report)
+
+
 def _project_tools_init_cmd(root: Path, rest: list) -> int:
     """`init [--root .]`: свои флаги не спорят с флагами диспетчера; имени нет — оно общее."""
     ap = argparse.ArgumentParser(
@@ -600,12 +606,22 @@ def _project_tools_init_cmd(root: Path, rest: list) -> int:
                     'класс, пример, конфиги. Идемпотентно: существующее не перезаписывается.')
     ap.add_argument('--root', default=str(root))
     ns = ap.parse_args(rest)
-    marks = {'created': '+', 'appended': '~', 'skipped': '='}
-    for rel, action in project_tools_init(ns.root):
-        print(f'{marks[action]} {rel}')
+    print(project_tools_init_text(project_tools_init(ns.root)))
     print(f'готово: bin/project_ai list; проверка — bin/project_ai hello_world && pytest src',
           file=sys.stderr)
     return 0
+
+
+def _project_tools_setup_cmd(root: Path, rest: list) -> int:
+    """`setup`: scaffold плюс чеклист готовности; механика — `project_.project_setup`."""
+    try:
+        from project_.project_setup import project_setup_main
+    except ImportError as exc:  # без dotenv machinery доктора не поднимется — сказать, а не трусбак
+        req = Path(__file__).resolve().parents[1] / 'requirements-tools.txt'
+        print(f'для setup не хватает зависимости ({exc}): '
+              f'{sys.executable} -m pip install -r {req}', file=sys.stderr)
+        return 1
+    return project_setup_main(root, rest)
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
@@ -730,10 +746,12 @@ def project_tools_main(argv=None) -> int:
 
     if command in ('-h', '--help', 'help'):
         print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]  |  list  |  '
-              f'find "<что нужно>"  |  usage  |  init', file=sys.stderr)
+              f'find "<что нужно>"  |  usage  |  init  |  setup', file=sys.stderr)
         return 0
     if command == 'init':
         return _project_tools_init_cmd(root, rest)
+    if command == 'setup':
+        return _project_tools_setup_cmd(root, rest)
     if not command:
         print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]   (список — list, '
               'поиск — find "<что нужно>", статистика — usage)', file=sys.stderr)
