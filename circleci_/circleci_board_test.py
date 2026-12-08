@@ -140,7 +140,9 @@ def test_snapshot_branch_without_pipelines(monkeypatch):
 
 # ── цели ──
 
-def test_targets_from_args_and_cross_product():
+def test_targets_from_args_and_cross_product(monkeypatch):
+    # Префикс — знание машины (`CIRCLECI_BOARD_PREFIX`): тест не зависит от окружения автора.
+    monkeypatch.setattr(board, 'CIRCLECI_BOARD_PREFIX', 'gh/AcmeCorp/')
     assert circleci_board_targets(['gh/org/app:dev']) == [('gh/org/app', 'dev')]
     assert circleci_board_targets([], repos='app,other', branches='dev,staging') == [
         ('gh/AcmeCorp/app', 'dev'), ('gh/AcmeCorp/app', 'staging'),
