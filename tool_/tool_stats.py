@@ -209,6 +209,11 @@ def tool_stats_html(data: dict) -> str:
                                              r['last'], r['context'][:60]) for r in data['misses']])),
         ('По дням', bars),
     ]
+    days_rows = data.get('daily') or []
+    period = ''
+    if days_rows:  # период окна датами: первый и последний день разбивки по дням
+        fmt = lambda s: datetime.strptime(s, '%Y-%m-%d').strftime('%d.%m.%Y')
+        period = f'{fmt(days_rows[0]["date"])} – {fmt(days_rows[-1]["date"])}'
     cards, menu = [], []
     for i, (name, inner) in enumerate(s for s in sections if s[1]):
         sid = f'sec-{i}'  # якорь раздела: меню слева ведёт на карточку
@@ -223,7 +228,7 @@ def tool_stats_html(data: dict) -> str:
     for token, value in (
             ('PROJECT', e(data['project'])), ('DAYS', str(data['days'])),
             ('ROOT', e(data['root'])), ('GENERATED', datetime.now().strftime('%d.%m.%Y %H:%M')),
-            ('KPI_TILES', kpis), ('CARDS', cards), ('MENU', menu),
+            ('KPI_TILES', kpis), ('CARDS', cards), ('MENU', menu), ('PERIOD', period),
             ('FOOTER', 'Источники: журнал поисков и запусков, журнал показов рецептов, '
                        'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
                        'контекст — последнее сообщение человека сессии.')):

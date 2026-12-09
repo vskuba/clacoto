@@ -38,7 +38,9 @@
         padding-left:max(16px,env(safe-area-inset-left,0px));
         padding-right:max(16px,env(safe-area-inset-right,0px))}
   header{margin:0 0 10px}
-  header h1{font-size:1.45em;margin:0 0 4px}
+  header h1{font-size:1.45em;margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}
+  .hdays{font-size:.6em;font-weight:500;color:var(--muted)}
+  .period{margin-left:auto;font-size:.55em;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
   header .meta{color:var(--muted);font-size:.9em;margin:0}
   .proj{color:var(--arw);font-weight:600}
   code{background:var(--head);padding:1px 5px;border-radius:4px;font-size:.92em}
@@ -93,8 +95,8 @@
 <body>
 <div class="page">
   <header>
-    <h1>Статистика использования инструментов на проекте</h1>
-    <p class="meta">за {{DAYS}} дн. · корень: <code>{{ROOT}}</code> · собрано {{GENERATED}} · <span class="proj">{{PROJECT}}</span></p>
+    <h1>Статистика использования инструментов на проекте<span class="hdays">за {{DAYS}} дн.</span><span class="period">{{PERIOD}}</span></h1>
+    <p class="meta">корень: <code>{{ROOT}}</code> · собрано {{GENERATED}} · <span class="proj">{{PROJECT}}</span></p>
   </header>
   <nav class="menu" aria-label="Разделы отчёта">{{MENU}}</nav>
   <div class="kpis">{{KPI_TILES}}</div>

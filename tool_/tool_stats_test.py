@@ -130,6 +130,8 @@ def test_html_layout_template(tmp_path):
     assert 'class="kpi"' in page and '@media print' in page
     assert 'Статистика использования инструментов на проекте' in page
     assert page.count('href="#sec-') == page.count('<section class="card"')  # меню ведёт на каждый раздел
+    import re
+    assert re.search(r'\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}', page)  # период окна в строке заголовка
 
 
 def test_html_escapes_queries(tmp_path):
