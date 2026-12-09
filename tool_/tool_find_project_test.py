@@ -448,6 +448,30 @@ def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
     assert '→ logs_rollout' in capsys.readouterr().out  # 16 против 2.7 — слойный сильнее
 
 
+def test_chain_step_winner_matches_flat_find_when_module_is_lifted(project, monkeypatch, capsys):
+    """Те же слова — тот же победитель: что плоский поиск поднял первым (свой модуль,
+    который слой показал где-то внизу списка), то берёт и шаг — вопреки весу вершины слоя."""
+    _layer_by(monkeypatch, {'разовый запрос к базе':
+                            [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
+                             _shared('db_helper', 'db_/db_query.py', weight=5.0)],
+                            'сверь дашборд': []})
+    _offline_affinity(monkeypatch)
+    mine = _mine('db_query', project / 'db_/db_query.py')
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'дашборд' not in query else []
+
+    finder = Local([project])
+    assert finder.search('разовый запрос к базе')[0]['name'] == 'db_helper'   # поднятая — первой
+
+    finder.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ db_helper' in out                                    # шаг — тот же победитель
+    assert '→ ns_heavy' not in out                                 # решает порядок, не вес
+
+
 def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
     """Обёртки нет в коротком списке шага — шаг переспрашивают глубже: её видно в узком
     дозапросе — выбор меняется на обёртку, даже когда в коротком списке не было её слова."""

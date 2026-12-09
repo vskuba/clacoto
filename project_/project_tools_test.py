@@ -255,6 +255,32 @@ def test_find_local_ranks_module_docstrings(tmp_path):
     assert project_tools_find_local('сверить сертификат', root=root) == []
 
 
+def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
+    """«Ищут словами» участвует в ранжировании: модуль находится по намерению, а не
+    только по первой строке; и покрытие честное — одно слово в длинном запросе не кажется
+    полным закрытием (иначе цепочка на мягких разделителях склеивается)."""
+    root = _project(tmp_path)
+    _write(root / 'src' / 'logs_' / 'logs_errors.py', '''
+        """Ошибки в журнале: строки ERROR и номера заказов в них.
+
+        Ищут словами: разбор журнала заказов; какие заказы падали.
+
+            bin/project_ai logs_errors
+        """
+        import sys
+
+
+        if __name__ == '__main__':
+            print(sys.argv)
+    ''')
+
+    hits = project_tools_find_local('разобрать упавший заказ', root=root)
+
+    assert hits and hits[0]['module'] == 'logs_.logs_errors'
+    assert 'разбор журнала заказов' in hits[0]['search']
+    assert hits[0]['coverage'] < 1.0                       # слово совпало, запрос длиннее
+
+
 def test_find_class_comes_from_fixed_namespace(tmp_path):
     """Класс поиска берётся из `src/project_ai_/project_ai_find.py`, имя входа — общее."""
     root = _project(tmp_path)

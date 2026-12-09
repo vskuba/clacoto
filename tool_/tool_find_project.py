@@ -222,9 +222,10 @@ class ToolFindProject(ABC):
         `stderr`: цепочка, где все шаги закрыты только своим индексом, без этой строки
         выглядела бы удачным ответом.
 
-        ⚠ Голос формулировок шага расставляет кандидатов по весу, а не половинами:
-        местный модуль, подобранный одним общим словом, не должен первым голосом
-        обгонять слойную функцию, у которой все слова запроса в докстринге.
+        ⚠ Порядок кандидатов шага — тот же, что у плоской выдачи: поднятые местным
+        индексом проектные записи идут первыми (на тех же словах их выбирает `search()`),
+        прочие — по весу: местный модуль, подобранный одним общим словом, не должен
+        первым голосом обгонять слойную функцию, у которой все слова запроса в докстринге.
         """
         failed: list[Exception] = []
 
@@ -232,8 +233,7 @@ class ToolFindProject(ABC):
             mine, shared, error = self._halves(text, limit)
             if error is not None:
                 failed.append(error)
-            hits = [self._chain_hit(hit) for hit in mine + shared]
-            return sorted(hits, key=lambda hit: -float(hit.get('weight') or 0.0))
+            return self._chain_merged(mine, shared)
 
         if len(tool_find_steps_split(query, search=probe)) < 2:
             return None
@@ -304,13 +304,45 @@ class ToolFindProject(ABC):
             f'Одним ранжированным списком — `{self.entry()} --flat`; там слова соседних '
             'шагов смешивают ранжирование.'])
 
+    def _chain_merged(self, mine: list[dict], shared: list[dict]) -> list[dict]:
+        """Кандидаты шага в том же порядке, что у плоской выдачи: поднятые — первыми.
+
+        Плоская выдача ставит записи проекта, поднятые местным индексом, над общим
+        списком (`_halves`); цепочка обязана держать тот же порядок — на тех же словах
+        шаг должен выбирать то же, что и запрос вне цепочки, а не видеть проектный
+        инструмент только в «ещё». Не поднятными идут общим строем по весу: у местных
+        находок весом служит местный счёт, не слойный, и одним общим словом они не
+        должны теснить функцию, у которой весь запрос в докстринге.
+        """
+        lifted = [self._chain_hit(hit) for hit in mine if 'kind' in hit]
+        rest = ([self._chain_hit(hit) for hit in mine if 'kind' not in hit]
+                + [self._chain_hit(hit) for hit in shared])
+        return lifted + sorted(rest, key=lambda hit: -float(hit.get('weight') or 0.0))
+
+    def chain_probe(self):
+        """Пошаговый поиск цепочки без журнала: тот же `_halves`, тот же закон порядка.
+
+        Нужен, чтобы цепочка искалась по проектному закону и за пределами `main()`:
+        `bin/project_ai tool_.tool_find_steps` зовёт пробы этим поиском — иначе шагом
+        правил бы чистый общий `tool_find`, и подъём местного индекса не доезжал бы
+        до шага, живя только в плоском списке.
+        """
+        def probe(text: str, limit: int) -> list[dict]:
+            mine, shared, _ = self._halves(text, limit)
+            return self._chain_merged(mine, shared)
+
+        return probe
+
     def _chain_hit(self, hit: dict) -> dict:
         """Своя находка — записью цепочки; запись общего слоя (`kind` есть) возвращается как есть.
 
         Строку шага и признак слабости цепочка строит по полям `kind`/`where`/`coverage`,
         которых у записей местного индекса нет: без `kind` формат шага падает, а шаг,
         закрытый сильным местным модулем, считался бы слабым (в `local()` на поверхность
-        попадают только находки с `score >= strong` — покрытие их принимается полным).
+        попадают только находки с `score >= strong`). Покрытие — своё, если источник его
+        посчитал (`coverage` в записи есть), иначе полное: выдуманная единица склеивала
+        цепочку на мягких разделителях — целый запрос выглядел закрытым целиком, и части
+        не были бы «не хуже целого».
         Копия, а не правка на месте: `show()` различает свои и общие по отсутствию `kind`,
         подменять его в выдаче нельзя.
         """
@@ -318,7 +350,8 @@ class ToolFindProject(ABC):
             return hit
 
         record = {**hit, 'kind': 'module', 'where': _hit_path(hit, self._roots_all()),
-                  'coverage': 1.0, 'weight': _score(hit, self.strong)}
+                  'coverage': float(hit.get('coverage', 1.0)),
+                  'weight': _score(hit, self.strong)}
         raw = hit.get('path') or hit.get('where') or ''
         if raw and record['where'].endswith('.py'):
             # та же строка запуска, что печатает плоский список: шаг, выбравший обёртку,
