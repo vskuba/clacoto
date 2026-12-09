@@ -117,6 +117,20 @@ def test_html_selfcontained(tmp_path):
     assert 'tool_.tool_stats' in page
 
 
+def test_html_layout_template(tmp_path):
+    """Вёрстка берётся из макета в репозитории: файл на месте, токены заполнены, разделы целы."""
+    import os
+    from tool_ import tool_stats as module
+    layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(module.__file__))),
+                          'project_', 'report', 'tool_report.html')
+    assert os.path.isfile(layout), layout
+    page = tool_stats_html(_collect(tmp_path))
+    assert '{{' not in page  # незаполненных токенов не бывает
+    for title in ('Итого', 'Инструменты', 'По дням'):
+        assert f'<h2>{title}</h2>' in page, title
+    assert 'class="kpi"' in page and '@media print' in page
+
+
 def test_html_escapes_queries(tmp_path):
     data = _collect(tmp_path)
     data['weak'].append({'count': 1, 'query': '<script>alert(1)</script>', 'offered': ''})

@@ -1,0 +1,78 @@
+<!doctype html>
+<!--
+  Макет репорта по инструментам проекта. Единственный источник вёрстки:
+  tool_/tool_stats.py читает этот файл и подставляет токены в двойных фигурных скобках.
+  Правки внешнего вида — только здесь; Python собирает лишь строки таблиц и полос.
+  Токены: PROJECT, DAYS, ROOT, GENERATED, KPI_TILES, CARDS, FOOTER.
+  Файл самодостаточный: инлайновый CSS, без JS и внешних адресов; светлая и тёмная
+  темы по prefers-color-scheme; правила печати — для пути HTML→PDF в pdf_.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инструменты — {{PROJECT}} — за {{DAYS}} дн.</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1a1d21; --muted:#5c6470;
+    --line:#dfe3e8; --head:#eef1f4; --accent:#3d6fa8; --bar:#e6e9ed;
+    --tile:#eef9f4; --tile-ink:#175c4c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141519; --card:#1d1f25; --ink:#e8eaed; --muted:#9aa2ad;
+      --line:#343841; --head:#262932; --accent:#7aa7d7; --bar:#262932;
+      --tile:#1d2a26; --tile-ink:#8fd0b8;
+    }
+  }
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;
+       background:var(--bg);color:var(--ink);line-height:1.45}
+  .page{max-width:960px;margin:0 auto;padding:24px 16px 40px}
+  header h1{font-size:1.45em;margin:0 0 4px}
+  header .meta{color:var(--muted);font-size:.9em;margin:0 0 18px}
+  code{background:var(--head);padding:1px 5px;border-radius:4px;font-size:.92em}
+  /* Плитки-показатели: одна строка на широком экране, перенос на узком */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 22px}
+  .kpi{background:var(--tile);color:var(--tile-ink);border:1px solid var(--line);
+       border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:1.35em;line-height:1.2}
+  .kpi span{font-size:.8em;opacity:.85}
+  /* Карточки разделов */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+        padding:14px 16px;margin:0 0 16px}
+  .card h2{font-size:1.05em;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  table{border-collapse:collapse;width:100%;font-size:.9em}
+  th{background:var(--head);text-align:left}
+  td,th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
+  tbody tr:nth-child(even){background:var(--head)}
+  /* Полосы активности по дням */
+  .row{display:flex;align-items:center;gap:8px;margin:3px 0}
+  .day{width:90px;font-size:.85em;color:var(--muted);flex:none}
+  .bar{flex:1;background:var(--bar);border-radius:4px;height:14px;overflow:hidden}
+  .fill{display:block;height:100%;background:var(--accent);border-radius:4px}
+  .num{width:110px;font-size:.85em;color:var(--muted);flex:none;text-align:right}
+  footer{color:var(--muted);font-size:.82em;margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
+  /* Печать (HTML→PDF): светлая тема, карточки без разрывов внутри */
+  @media print{
+    :root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#bbb;--head:#eee;
+          --bar:#ddd;--accent:#33608f;--tile:#eef5f0;--tile-ink:#14503f}
+    body{background:#fff}
+    .page{max-width:none;padding:0}
+    .card{break-inside:avoid;border-color:#bbb}
+    .kpis{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Инструменты — {{PROJECT}} — за {{DAYS}} дн.</h1>
+    <p class="meta">Корень: <code>{{ROOT}}</code> · собрано {{GENERATED}}</p>
+  </header>
+  <div class="kpis">{{KPI_TILES}}</div>
+  {{CARDS}}
+  <footer>{{FOOTER}}</footer>
+</div>
+</body>
+</html>

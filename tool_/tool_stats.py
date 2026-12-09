@@ -150,8 +150,9 @@ def tool_stats_report(data: dict) -> str:
 
 def tool_stats_html(data: dict) -> str:
     """
-    Тот же отчёт как самодостаточная HTML-страница: инлайновый CSS без внешних библиотек,
-    те же таблицы плюс полоски по дням; читаема и на светлом, и на тёмном фоне.
+    Тот же отчёт как самодостаточная HTML-страница по макету `project_/report/tool_report.html`:
+    вёрстка (CSS, шапка, плитки, карточки, печать) живёт в макете, здесь — только начинка.
+    Читается на светлом и на тёмном фоне, печатается в PDF тем же файлом.
 
     Args:
         data: словарь `tool_stats_collect`.
@@ -176,11 +177,19 @@ def tool_stats_html(data: dict) -> str:
         f'{round(100 * (d["searches"] + d["runs"] + d["misses"]) / bars_max)}%"></span></span>'
         f'<span class="num">{d["searches"]}+{d["runs"]}+{d["misses"]}</span></div>'
         for d in data['daily'])
+    kpis = ''.join(f'<div class="kpi"><b>{e(str(value))}</b><span>{e(label)}</span></div>'
+                   for value, label in (
+                       (t['catalog'], 'инструментов в описи'),
+                       (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'использовано'),
+                       (t['searches'], 'поисков'),
+                       (t['runs'], 'запусков'),
+                       (t['recipes_shown'], 'рецептов показано'),
+                       (t['miss_events'], 'не найдено')))
     sections = [
         ('Итого', f'<ul>'
-         f'<li>Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%</li>'
+         f'<li>Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%)</li>'
          f'<li>Поисков: {t["searches"]}; пустых {t["searches_zero"]}, слабых {t["searches_weak"]}, '
-         f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%</li>'
+         f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%)</li>'
          f'<li>Запусков: {t["runs"]}; сессий: {t["sessions"]}</li>'
          f'<li>Рецептов показано: {t["recipes_shown"]}; запусков рецептов: {t["recipes_run"]}</li>'
          f'<li>Не найдено: {t["miss_events"]} событий, {t["miss_groups"]} разных запросов</li></ul>'),
@@ -199,29 +208,22 @@ def tool_stats_html(data: dict) -> str:
                                              r['last'], r['context'][:60]) for r in data['misses']])),
         ('По дням', bars),
     ]
-    body = ''.join(f'<h2>{e(name)}</h2>{html}' for name, html in sections if html)
-    return ('<!doctype html><html lang="ru"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>Инструменты — {e(data["project"])} — за {data["days"]} дн.</title>'
-            '<style>'
-            'body{font-family:system-ui,sans-serif;margin:24px auto;max-width:960px;line-height:1.45;'
-            'color:#1a1a1a;background:#fff}'
-            '@media (prefers-color-scheme: dark){body{color:#e8e8e8;background:#151519}'
-            'th{background:#26262c!important}td,th{border-color:#3a3a42!important}'
-            '.bar{background:#26262c!important}.day{color:#aaa!important}}'
-            'h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.6em;border-bottom:1px solid #ddd;'
-            'padding-bottom:4px}code{background:#f2f2f2;padding:1px 4px;border-radius:3px}'
-            'table{border-collapse:collapse;width:100%;font-size:.92em;margin:.5em 0}'
-            'th{background:#f0f0f2;text-align:left}td,th{border:1px solid #ddd;padding:4px 8px}'
-            '.row{display:flex;align-items:center;gap:8px;margin:2px 0}'
-            '.day{width:90px;font-size:.85em;color:#555;flex:none}'
-            '.bar{flex:1;background:#eee;border-radius:3px;height:14px;overflow:hidden}'
-            '.fill{display:block;height:100%;background:#4a7dbd;border-radius:3px}'
-            '.num{width:90px;font-size:.85em;color:#555;flex:none;text-align:right}'
-            '</style></head><body>'
-            f'<h1>Инструменты — {e(data["project"])} — за {data["days"]} дн.</h1>'
-            f'<p>Корень: <code>{e(data["root"])}</code></p>'
-            f'{body}</body></html>')
+    cards = ''.join(f'<section class="card"><h2>{e(name)}</h2>{inner}</section>'
+                    for name, inner in sections if inner)
+    # Вёрстка живёт только в макете: здесь собираются строки, плитки и карточки-начинка.
+    layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          'project_', 'report', 'tool_report.html')
+    with open(layout, encoding='utf-8') as fh:
+        page = fh.read()
+    for token, value in (
+            ('PROJECT', e(data['project'])), ('DAYS', str(data['days'])),
+            ('ROOT', e(data['root'])), ('GENERATED', datetime.now().strftime('%d.%m.%Y %H:%M')),
+            ('KPI_TILES', kpis), ('CARDS', cards),
+            ('FOOTER', 'Источники: журнал поисков и запусков, журнал показов рецептов, '
+                       'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
+                       'контекст — последнее сообщение человека сессии.')):
+        page = page.replace('{{' + token + '}}', value)
+    return page
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:
