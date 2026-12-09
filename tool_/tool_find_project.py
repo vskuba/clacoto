@@ -58,7 +58,8 @@ if __package__ in (None, ''):
 # `tool_find_text`/`tool_find_map_text` — второй реализации формата здесь нет.
 from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
-                             tool_find_card, tool_find_map, tool_find_map_text, tool_find_text)
+                             tool_find_card, tool_find_map, tool_find_map_text,
+                             tool_find_semantic_needed, tool_find_text)
 from tool_.tool_find_affinity import tool_find_wraps
 
 # Цепочка берётся у `tool_find_steps` как есть: нарезка шагов, голосование формулировок и
@@ -72,7 +73,8 @@ from tool_.recipe.tool_recipe_block import tool_recipe_show
 # корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
 # корнем не индексируется (правило внутри `tool_find_semantic`).
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
-from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
+                                      tool_find_semantic_hits)
 from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 # Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
@@ -288,17 +290,17 @@ class ToolFindProject(ABC):
                     break
         return result
 
-    def _chain_text(self, result: dict, query: str = '') -> str:
+    def _chain_text(self, result: dict, query: str = '', sem: bool = False) -> str:
         """Выдача цепочки: тот же `tool_find_steps_text`, плюс строка корней и упоминание `--flat`.
 
         Формат шагов — один, общий со слоем (`tool_find_steps_text`, он же дописывает
-        под шагом блок «по смыслу:» и блок рецептов сверху), здесь только шапка корней
-        как в `show()` и подсказка под цепочкой: без неё человек, которому нужен
-        обычный список, не узнает, что он всё ещё есть.
+        под шагом блок «по смыслу:» — лениво, `sem` — явный зов — и блок рецептов сверху),
+        здесь только шапка корней как в `show()` и подсказка под цепочкой: без неё
+        человек, которому нужен обычный список, не узнает, что он всё ещё есть.
         """
         return '\n\n'.join([
             _roots_line(_roots(self._roots_all())[0]),
-            tool_find_steps_text(result, roots=self._roots_all(), query=query),
+            tool_find_steps_text(result, roots=self._roots_all(), query=query, sem=sem),
             f'Одним ранжированным списком — `{self.entry()} --flat`; там слова соседних '
             'шагов смешивают ранжирование.'])
 
@@ -401,7 +403,7 @@ class ToolFindProject(ABC):
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> «намерение» [--limit N] [--map] [--flat] [--all]` — слова и флаги разбирает база.
+        """CLI: `<entry> «намерение» [--limit N] [--map] [--flat] [--all] [--sem]` — слова и флаги разбирает база.
 
         Точка входа проекта: в `bin/project_ai find` достаточно
         `tool_find_project_main(ProjectAiFind)`.
@@ -414,7 +416,9 @@ class ToolFindProject(ABC):
         список показывает короткой карточкой, `--all` — целиком. После
         выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — сперва
         до трёх находок своего дерева проекта, затем до двух слойных, которых слова не
-        показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
+        показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Зовётся
+        блок лениво (`tool_find_semantic_needed`): на уверенной лексике — вместо блока одна
+        строка «по смыслу — `--sem`», а `--sem` (как и `--all`) зовёт добор всегда. Ниже блока —
         строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
         `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
         добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
@@ -439,6 +443,9 @@ class ToolFindProject(ABC):
         ap.add_argument('--all', action='store_true',
                         help='показать весь список находок, а не короткую карточку '
                              'верхних (по умолчанию — карточка)')
+        ap.add_argument('--sem', action='store_true',
+                        help='звать смысловой добор, даже когда лексика ответила уверенно '
+                             '(по умолчанию добор зовётся только на слабой выдаче)')
         ns = ap.parse_args(argv)
 
         if ns.map:
@@ -455,7 +462,7 @@ class ToolFindProject(ABC):
         if not ns.flat:
             chain = self._chain(query)
             if chain is not None:
-                print(self._chain_text(chain, query))
+                print(self._chain_text(chain, query, sem=ns.all or ns.sem))
                 # Журнал — по событию на шаг, как у `tool_find_steps`: единым запросом
                 # цепочка не искалась, а целым запросом в журнале она выглядела бы
                 # неудачным поиском. Двойной записи нет: проб цепочки `_halves` не пишет.
@@ -470,13 +477,21 @@ class ToolFindProject(ABC):
         # Смысловой добор — после плоской выдачи, не переранжируя её: свои находки
         # проекта и общий слой уже в списке, блок дописывает находки эмбеддингов,
         # которых слова не показали (корни — свои и общий слой, `_roots_all`).
-        # Находки добора — ещё и кандидаты строки реранкера под выдачей.
-        sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
-                                           roots=self._roots_all())
-        block = tool_find_semantic_block_text(sem_hits)
-        if block:
-            print()
-            print(block)
+        # Находки добора — ещё и кандидаты строки реранкера под выдачей. Зовётся лениво
+        # (`tool_find_semantic_needed`): на уверенной лексике кодировщик не греется —
+        # вместо блока одна строка со ссылкой на флаг (`--sem`, как и `--all`).
+        sem_hits = []
+        if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
+            sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
+                                               roots=self._roots_all())
+            block = tool_find_semantic_block_text(sem_hits)
+            if block:
+                print()
+                print(block)
+        else:
+            hint = tool_find_semantic_hint()
+            if hint:
+                print(hint)
 
         # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
         # лишь какое имя из уже найденных лучше всего подходит запросу; когда реранкер

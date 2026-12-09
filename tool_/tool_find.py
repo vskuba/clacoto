@@ -59,7 +59,8 @@ if __package__ in (None, ''):
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
-from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
+                                      tool_find_semantic_hits)
 from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 TOOL_FIND_LIMIT = 12
@@ -74,6 +75,8 @@ TOOL_FIND_FRAGMENT = 0.45       # кусок в середине: «логин»
 TOOL_FIND_WEAK = 0.5            # качество совпадения, ниже которого выдача признаётся слабой
 TOOL_FIND_WEAK_WEIGHT = 2.5     # вес верхней находки, при котором слабое покрытие уже не повод сомневаться:
                                 # точное совпадение с именем (вес 5.0) при покрытии TOOL_FIND_WEAK — это уже ответ
+TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # находок достаточно, чтобы добор «по смыслу» был добавкой,
+                                               # а не единственным окном: меньше — лексика ответила тонко
 TOOL_FIND_SYNONYM = 0.9         # совпадение словом из синонимной группы — чуть дешевле точного
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
 
@@ -262,10 +265,26 @@ def tool_find_weak(found: list[dict]) -> bool:
     этом не хуже точного совпадения с именем функции на слабом покрытии
     (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — такая выдача уже ответ, и карта
     вместо неё только шумит. Порог держится выше, чтобы «хочу залогиниться» (вес 1.6) осталось слабым.
+
+    Находки местного индекса (`coverage` нет) считаются с полным покрытием — то же
+    правило, что у `_chain_hit` в проектном входе: их на поверхность выносит порог
+    `strong` местного ранжировщика.
     """
-    best = max((f['coverage'] for f in found), default=0.0)
+    best = max((f.get('coverage', 1.0) for f in found), default=0.0)
     top = max((f.get('weight', 0.0) for f in found), default=0.0)
     return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
+
+
+def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
+    """Звать ли смысловой добор к этой выдаче: лексика ответила слабо или его назвали явно.
+
+    Ленивость стоит двух секунд: индекс и ONNX-кодировщик поднимаются на процесс, и звать
+    их при уверенном лексическом ответе — платить за добавку, которая ничего не добавит.
+    Добор нужен, когда лексика ответила тонко: находок меньше, чем заполняется карточка
+    (`TOOL_FIND_SEMANTIC_HITS`), или ответ слабый (`tool_find_weak`). Флаг `--sem`
+    (как и `--all`) зовёт добор всегда — человек попросил полную выдачу.
+    """
+    return bool(forced) or len(found) < TOOL_FIND_SEMANTIC_HITS or tool_find_weak(found)
 
 
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
@@ -298,7 +317,8 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `python -m tool_.tool_find «намерение» [--limit N] [--root DIR] [--map] [--tests] [--flat] [--all]`.
+    """CLI: `python -m tool_.tool_find «намерение» [--limit N] [--root DIR] [--map] [--tests]
+    [--flat] [--all] [--sem]`.
 
     Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
     `tool_find_steps`: каждый шаг ищется своим запросом, слова соседних шагов его не
@@ -307,7 +327,9 @@ def main(argv: list[str] | None = None) -> None:
     счётчик остальных; `--all` — прежний список целиком. После выдачи
     каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
     эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
-    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
+    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Зовётся блок
+    лениво (`tool_find_semantic_needed`): на уверенной лексике — вместо блока одна строка
+    «по смыслу — `--sem`», а `--sem` (как и `--all`) зовёт добор всегда. Ниже блока —
     строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
     `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
     добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
@@ -337,6 +359,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument('--all', action='store_true',
                     help='показать весь список находок, а не короткую карточку '
                          'верхних (по умолчанию — карточка)')
+    ap.add_argument('--sem', action='store_true',
+                    help='звать смысловой добор, даже когда лексика ответила уверенно '
+                         '(по умолчанию добор зовётся только на слабой выдаче)')
     ns = ap.parse_args(argv)
 
     if ns.map or not ns.query:
@@ -347,7 +372,7 @@ def main(argv: list[str] | None = None) -> None:
     print(_roots_line(_roots(ns.root)[0]))  # что реально ищем — слепоту видно сразу
 
     if not ns.flat:
-        chain = _steps_answer(query, ns.root, ns.tests)
+        chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem)
         if chain is not None:
             print()
             print(chain)
@@ -379,12 +404,22 @@ def main(argv: list[str] | None = None) -> None:
     # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
     # при пустом списке — тогда цепочка шагов не сработала, а смысл запроса что-то нашёл.
     # Находки добора — ещё и кандидаты строки реранкера под выдачей.
-    sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
-                                       roots=ns.root)
-    block = tool_find_semantic_block_text(sem_hits)
-    if block:
-        print()
-        print(block)
+    #
+    # Зовётся лениво: кодировщик и индекс стоят процессу ~2 с, и при уверенной лексике
+    # за них платить нечем — вместо блока одна строка со ссылкой на флаг (`--sem`, как и
+    # `--all`, зовёт добор всегда).
+    sem_hits = []
+    if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
+        sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
+                                           roots=ns.root)
+        block = tool_find_semantic_block_text(sem_hits)
+        if block:
+            print()
+            print(block)
+    else:
+        hint = tool_find_semantic_hint()
+        if hint:
+            print(hint)
 
     # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
     # лишь какое имя лучше всего подходит запросу; когда реранкер выключен или молчит,
@@ -415,7 +450,7 @@ def _log(query: str, found: list[dict]) -> None:
                    best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
 
 
-def _steps_answer(query: str, roots, tests: bool) -> str | None:
+def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
     """Выдача цепочкой для многошагового запроса; None, если шаг один — тогда плоский список.
 
     Тот же закон, что у проектного входа (`tool_find_project`), — чтобы агент, зовущий
@@ -423,6 +458,7 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     по событию на шаг: единым запросом цепочка не искалась, а единой записью выглядела
     бы неудачным поиском. Цепочка пишется и в журнал показов (`tool_find_journal_chain`)
     одним запросом: хук показывает человеку всю цепочку сразу, по шагам её никто не читал.
+    `sem` — явный зов смыслового добора на каждом шаге (`--sem`, как `--all`).
 
     ⚠ Импорт внутри функции: `tool_find_steps` импортирует `tool_find` на верхнем
     уровне, встречный импорт на верхнем уровне был бы циклом.
@@ -438,7 +474,7 @@ def _steps_answer(query: str, roots, tests: bool) -> str | None:
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
         _log(step['text'], step['found'])
-    answer = tool_find_steps_text(result, roots=roots) + '\n\n' + (
+    answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'Одним ранжированным списком — `--flat`; там слова соседних шагов '
         'смешивают ранжирование.')
     tool_find_journal_chain(query, result)  # печать дополнила `result` выбором реранкера и рецептом

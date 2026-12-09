@@ -46,10 +46,11 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
-from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_weak
+from tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_semantic_needed, tool_find_weak
 from tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 from tool_.tool_find_journal import tool_find_journal_chain
-from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_semantic_hits
+from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
+                                      tool_find_semantic_hits)
 from tool_.tool_find_rerank import tool_find_rerank_choices, tool_find_rerank_text
 from tool_.recipe.tool_recipe_block import tool_recipe_show
 
@@ -262,7 +263,7 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     return {'steps': steps}
 
 
-def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
+def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = False) -> str:
     """Выдача по шагам тем же текстом, которым её печатает CLI: шаги, голоса, слабые места.
 
     Args:
@@ -274,6 +275,8 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
             (`tool_find_semantic_hits`); пусто — добор берёт только общий слой.
         query: исходный запрос целиком — для блока хранимых рецептов сверху
             (`tool_recipe_show`); пусто — рецепты ищутся по склеенным текстам шагов.
+        sem: явный зов добора на каждом шаге (`--sem`, как `--all`); по умолчанию добор
+            зовётся лениво (`tool_find_semantic_needed`) — только на слабых шагах.
 
     Returns:
         str: блок рецептов (`tool_recipe_show`, если нашлись) и под ним заголовок
@@ -286,6 +289,8 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
         шагами». Под каждым шагом — блок «по смыслу:» (`tool_find_semantic_block`):
         до трёх находок эмбеддингов, которых лексическая выдача шага не показала;
         с проектными корнями блок делится половинами — своими (до трёх) и слоем (до двух).
+        Зовётся добор лениво: шаг с уверенной лексикой его не греет, а вместо пропущенных
+        блоков под цепочкой печатается одна строка «по смыслу — `--sem`».
             Ниже блока шага — строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text`
             по выбору `tool_find_rerank_choices`): шаги реранкуются параллельно по своему
             тексту, строка — добавка и выдачу шага не переставляет; когда реранкер выключен
@@ -315,6 +320,7 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     # реранковать — в `rerank_items` (запрос шага — его текст, не вся задача).
     marks = []
     rerank_items = []
+    lazy_skipped = False        # хотя бы один шаг ответил уверенно — под цепочкой строка про `--sem`
 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
@@ -349,13 +355,19 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
 
         # Смысловой добор — после лексической выдачи шага, не переранжируя её: блок
         # дописывает находки эмбеддингов, которых слова шага не показали. Находки
-        # остаются и кандидатами строки реранкера под этим шагом.
-        sem_hits = tool_find_semantic_hits(query_text,
-                                           shown=[hit.get('name', '') for hit in step['found']],
-                                           roots=roots)
-        block = tool_find_semantic_block_text(sem_hits)
-        if block:
-            lines.append(block)
+        # остаются и кандидатами строки реранкера под этим шагом. Зовётся лениво
+        # (`tool_find_semantic_needed`): на уверенной лексике шага кодировщик не греется
+        # вовсе — пропуск помечается одной строкой под цепочкой.
+        sem_hits = []                       # пустой список — добор шагу не кандидат
+        if tool_find_semantic_needed(step['found'], forced=sem):
+            sem_hits = tool_find_semantic_hits(query_text,
+                                               shown=[hit.get('name', '') for hit in step['found']],
+                                               roots=roots)
+            block = tool_find_semantic_block_text(sem_hits)
+            if block:
+                lines.append(block)
+        else:
+            lazy_skipped = True
 
         marks.append(len(lines))
         rerank_items.append((query_text, step.get('found') or [], sem_hits))
@@ -371,6 +383,11 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '') -> str:
     for mark, line in zip(reversed(marks), reversed([tool_find_rerank_text(choice) for choice in choices])):
         if line:
             lines.insert(mark, line)
+
+    if lazy_skipped:            # шаги, где добор не позван, — одна строка-отсылка на флаг
+        hint = tool_find_semantic_hint()
+        if hint:
+            lines.append(hint)
 
     return '\n'.join(lines)
 
@@ -506,7 +523,7 @@ def _count_form(count: int) -> str:
 
 
 def _main() -> None:
-    """CLI: `python -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR]`."""
+    """CLI: `python -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR] [--sem]`."""
     import argparse
 
     ap = argparse.ArgumentParser(
@@ -517,11 +534,14 @@ def _main() -> None:
                     help='сколько находок показывать на шаг')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
                     help='каталог проекта, чьи подкаталоги — namespace-ы; повторяемо')
+    ap.add_argument('--sem', action='store_true',
+                    help='звать смысловой добор на каждом шаге, а не только на слабых '
+                         '(по умолчанию — только на слабых)')
     ns = ap.parse_args()
 
     query = ' '.join(ns.query)
     result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root)
-    print(tool_find_steps_text(result, roots=ns.root))
+    print(tool_find_steps_text(result, roots=ns.root, sem=ns.sem))
     tool_find_journal_chain(query, result)  # печать уже дополнила `result` данными для журнала
     _log(result)
 

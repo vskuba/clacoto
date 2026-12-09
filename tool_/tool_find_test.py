@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from tool_.tool_find import (TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find,
-                             tool_find_card, tool_find_map, tool_find_text)
+                             tool_find_card, tool_find_map, tool_find_semantic_needed,
+                             tool_find_text)
 import tool_.tool_find as tf_module
 import tool_.tool_find_steps as steps_module
 
@@ -559,6 +560,10 @@ def _cli_layer(monkeypatch, by_word):
     # Связанность областей — тесты `tool_find_steps`; здесь проверяется вход, а не выбор.
     monkeypatch.setattr(steps_module, 'tool_find_affinity',
                         lambda roots=None, journal=None: {'pairs': {}})
+    # Смысловой добор — заглушкой: этим тестам нужен вход и выдача, а не модель;
+    # свои проверки обеих веток добора подменяют его сами и считают вызовы.
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits', lambda *a, **k: [])
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: [])
     return calls
 
 
@@ -618,3 +623,89 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert 'ещё' not in out and '🔧 k_/k_4.py:k_4' in out
+
+
+# ————— ленивый смысловой добор —————
+
+
+def test_semantic_needed_weighs_the_gate():
+    """Порог добора: зван, когда находок меньше карточки или ответ слаб; форс — всегда."""
+    strong = [_rec(f'g_{n}', f'g_/g_{n}.py') for n in range(3)]
+    assert not tool_find_semantic_needed(strong)              # карточка полна и уверена — бережём модель
+    assert tool_find_semantic_needed(strong[:2])              # полупустая карточка — добор добирает
+    shy = [dict(hit, coverage=0.2, weight=1.0) for hit in strong]
+    assert tool_find_semantic_needed(shy)                     # уверенности нет — добор позван
+    assert tool_find_semantic_needed(strong, forced=True)     # явный зов не спорит с порогом
+    assert tool_find_semantic_needed([], forced=True)         # и на пустой выдаче тоже
+
+
+def test_semantic_needed_treats_local_hits_as_covered():
+    """У местной находки покрытия нет — оно считается полным: добор не позван по умолчанию."""
+    local = [{k: v for k, v in _rec(f'l_{n}', f'l_/l_{n}.py').items() if k != 'coverage'}
+             for n in range(3)]
+    assert not tool_find_semantic_needed(local)
+
+
+def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
+    """Сильная карточка: добор не позван вовсе — вместо блока одна строка подсказки."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+                                      for n in range(5)]})
+    asked = []
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
+                        lambda *a, **k: asked.append(1) or [])
+
+    tf_module.main(['нужен', 'кэш'])
+
+    out = capsys.readouterr().out
+    assert asked == [] and 'по смыслу — `--sem`' in out
+
+
+def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
+    """`--sem` и `--all` зовут добор даже на сильную карточку; подсказка тогда не к месту."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+                                      for n in range(5)]})
+    asked = []
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
+                        lambda *a, **k: asked.append(1) or [])
+
+    tf_module.main(['нужен', 'кэш', '--sem'])
+
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and 'по смыслу' not in out
+
+    tf_module.main(['нужен', 'кэш', '--all'])
+
+    out = capsys.readouterr().out
+    assert len(asked) == 2 and 'по смыслу' not in out
+
+
+def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
+    """Две находки — карточка полупуста: добор позван сам, подсказка не печатается."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _cli_layer(monkeypatch, {'кэш': [_rec('k_0', 'k_/k_0.py'), _rec('k_1', 'k_/k_1.py')]})
+    asked = []
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
+                        lambda *a, **k: asked.append(1) or [])
+
+    tf_module.main(['нужен', 'кэш'])
+
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and 'по смыслу' not in out
+
+
+def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
+    """Смысл выключен env-ом: ни добора, ни подсказки про него — выдача как до всякого смысла."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+                                      for n in range(5)]})
+    asked = []
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
+                        lambda *a, **k: asked.append(1) or [])
+
+    tf_module.main(['нужен', 'кэш'])
+
+    out = capsys.readouterr().out
+    assert asked == [] and 'по смыслу' not in out

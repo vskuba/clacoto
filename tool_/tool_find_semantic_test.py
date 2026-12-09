@@ -43,6 +43,15 @@ def test_switch_off_gives_no_block(monkeypatch):
     assert tool_find_semantic_block('скриншот экрана') == ''
 
 
+def test_hint_names_the_flag_only_while_enabled(monkeypatch):
+    """Подсказка про добор живёт, пока смысл включен; выключенный смысл не рекламируют.
+    Ни одна из веток не прогревает модель: подсказка заглядывает только в env."""
+    monkeypatch.delenv(sem.TOOL_FIND_SEMANTIC_ENV, raising=False)
+    assert sem.tool_find_semantic_hint() == f'  по смыслу — `{sem.TOOL_FIND_SEMANTIC_FLAG}`'
+    monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
+    assert sem.tool_find_semantic_hint() == ''
+
+
 def test_hits_ranked_shown_excluded(tree, tmp_path):
     """Находки упорядочены близостью, `shown` не повторяется, косинус не больше 1."""
     index = ToolFindSemanticIndex([tree], encoder=_fake_encoder, cache=tmp_path / 'hits.npz')

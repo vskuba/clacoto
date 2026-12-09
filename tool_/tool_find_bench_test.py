@@ -35,7 +35,19 @@ def test_bench_covers_all_rows(bench):
     """Замер отдаёт строку на каждый запрос данных: 18 одиночных и 3 цепочки."""
     queries = [row['query'] for row in bench]
     assert queries == [query for query, _ in ALL_ROWS]
-    assert all({'query', 'expected', 'actual', 'ok'} <= set(row) for row in bench)
+    assert all({'query', 'expected', 'actual', 'ok', 'weak_path'} <= set(row) for row in bench)
+
+
+def test_bench_lazy_gate_covers_both_branches():
+    """Ленивый порог внутри замера: сильная строка добор не зовёт (`weak_path` ложь),
+    слабая — зовёт и остаётся верной на эталоне `weak`: обе ветки под проверкой."""
+    rows = tool_find_bench(
+        flat=[('сильный', 'good'), ('слабый', 'weak')], chains=[],
+        find=lambda query, **_: [_hit('good')] * 3 if query == 'сильный'
+        else [_hit('bad', coverage=0.2)])
+    strong, weak = rows
+    assert strong['ok'] and not strong['weak_path']
+    assert weak['ok'] and weak['weak_path']
 
 
 # ————— обобщение: чужие строки и чужой поиск —————
