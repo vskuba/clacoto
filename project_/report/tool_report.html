@@ -43,17 +43,13 @@
        border-radius:10px;padding:10px 12px}
   .kpi b{display:block;font-size:1.35em;line-height:1.2}
   .kpi span{font-size:.8em;opacity:.85}
-  /* Две колонки: меню слева, разделы справа; на узком экране меню — строка чипов сверху */
-  .cols{display:grid;grid-template-columns:210px minmax(0,1fr);gap:18px;align-items:start}
-  .menu{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;
-        background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
-  .menu .cap{font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:2px 8px 6px}
-  .menu a{color:var(--muted);text-decoration:none;font-size:.88em;padding:5px 8px;border-radius:6px}
+  /* Меню — горизонтальная полоса во всю ширину над заголовком, липнет к верху при прокрутке */
+  .menu{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:2px;
+        background:var(--card);border:1px solid var(--line);border-radius:10px;
+        padding:8px;margin:0 0 16px}
+  .menu .cap{font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:2px 8px}
+  .menu a{color:var(--muted);text-decoration:none;font-size:.88em;padding:5px 10px;border-radius:6px}
   .menu a:hover,.menu a:focus-visible{background:var(--head);color:var(--ink)}
-  @media (max-width:760px){
-    .cols{grid-template-columns:1fr}
-    .menu{position:static;flex-direction:row;flex-wrap:wrap}
-  }
   /* Карточки разделов */
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:14px 16px;margin:0 0 16px}
@@ -86,21 +82,18 @@
     .card{break-inside:avoid;border-color:#bbb}
     .kpis{grid-template-columns:repeat(3,1fr)}
     .menu{display:none}
-    .cols{grid-template-columns:1fr}
   }
 </style>
 </head>
 <body>
 <div class="page">
+  <nav class="menu" aria-label="Разделы отчёта"><span class="cap">Меню</span>{{MENU}}</nav>
   <header>
     <h1>Статистика использования инструментов на проекте</h1>
     <p class="meta">Проект: {{PROJECT}} · за {{DAYS}} дн. · корень: <code>{{ROOT}}</code> · собрано {{GENERATED}}</p>
   </header>
   <div class="kpis">{{KPI_TILES}}</div>
-  <div class="cols">
-    <nav class="menu" aria-label="Разделы отчёта"><span class="cap">Меню</span>{{MENU}}</nav>
-    <div class="content">{{CARDS}}</div>
-  </div>
+  <div class="content">{{CARDS}}</div>
   <footer>{{FOOTER}}</footer>
 </div>
 </body>
