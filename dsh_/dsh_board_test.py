@@ -760,7 +760,7 @@ def test_archive_cancels_queued_before_archiving(sandbox, monkeypatch):
     assert json.loads(dsh_wait_mark.read_text()) == {}    # метка снята — в архиве ждать нечего
 
 
-# ── отмена и архив по имени / началу id (12.12: `cancel platforms-symfony-2` рапортовал
+# ── отмена и архив по имени / началу id (09.12: `cancel platforms-symfony-2` рапортовал
 # «прерван идущий круг», а карточка оставалась на моторе) ──
 
 def _named_host(sandbox, monkeypatch, cards, **host_kw):
@@ -776,7 +776,7 @@ def test_cancel_by_title_interrupts_resolved_session(sandbox, monkeypatch):
 
     Раньше `session/cancel` и `session/projections` получали имя, отвечали
     `session/not-found`, отказ глотался признаком `stopped` (его список доставал по
-    имени) — «отменённая» карточка так и висела на моторе (12.12).
+    имени) — «отменённая» карточка так и висела на моторе (09.12).
     """
     cards = [{'sessionId': 'continuous-a52f116a', 'running': True,
               'projections': {'values': {'title': 'platforms-symfony-2'}}}]
@@ -802,7 +802,7 @@ def test_cancel_by_id_prefix_cancels_one_card(sandbox, monkeypatch):
 def test_cancel_refuses_to_claim_success_when_host_does_not_know_running_card(sandbox, monkeypatch):
     """Список показывает идущий круг, а хост на `session/cancel` отвечает `session/not-found`.
 
-    Это ровно облик бага 12.12: глотнуть отказ и напечатать «прерван идущий круг» — ложь;
+    Это ровно облик бага 09.12: глотнуть отказ и напечатать «прерван идущий круг» — ложь;
     обязана быть ошибка с кодом, а не успех.
     """
     _cancel_host(sandbox, monkeypatch, running=True, cold=True)
@@ -823,7 +823,7 @@ def test_cancel_cold_card_whose_round_finished_quietly(sandbox, monkeypatch):
 
 def test_archive_by_title_archives_resolved_session(sandbox, monkeypatch):
     """`archive platforms-symfony-2`: раньше `workspace/archiveSession` получал имя и
-    хост отвечал «живые сессии и хранилище карточек её не знают» (12.12)."""
+    хост отвечал «живые сессии и хранилище карточек её не знают» (09.12)."""
     cards = [{'sessionId': 'continuous-a52f116a', 'running': False,
               'projections': {'values': {'title': 'platforms-symfony-2'}}}]
     _named_host(sandbox, monkeypatch, cards)

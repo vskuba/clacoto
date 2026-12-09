@@ -628,7 +628,7 @@ def dsh_board_cancel(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
     `dsh_session_find` — иначе `session/cancel` и `session/projections` получали имя вместо
     id, отвечали `session/not-found`, а список (он-то имя знает) кричал «идёт круг»:
     `cancel platforms-symfony-2` рапортовал «прерван идущий круг», а карточка на моторе
-    продолжала работать (12.12).
+    продолжала работать (09.12).
 
     Returns:
         `{'stopped': был ли прерван идущий круг, 'removed': [id снятых из очереди],
@@ -688,7 +688,7 @@ def dsh_board_cancel(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
             # Список (кэш до 60 с) звал круг «идущим», а хост карточку не знает. Перечитываем
             # список: круг ещё и вправду идёт — прерывание НЕ случилось, это ровно та ложь
             # («прерван идущий круг» при живой карточке), из-за которой отмена по имени
-            # сходила за успех (12.12). Круга в свежем списке нет — он дошёл сам, прерывать
+            # сходила за успех (09.12). Круга в свежем списке нет — он дошёл сам, прерывать
             # нечего.
             live = next((it for it in dsh_session_list(True, base=base)
                          if it.get('sessionId') == session), None)
@@ -708,7 +708,7 @@ def dsh_board_archive(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict
 
     Имя или начало id разрешается в id карточки тем же `dsh_session_find`, что и у
     `dsh_board_cancel`: `archive <имя>` иначе звал `workspace/archiveSession` с именем и
-    слышал `session/not-found` — «живые сессии и хранилище карточек её не знают» (12.12).
+    слышал `session/not-found` — «живые сессии и хранилище карточек её не знают» (09.12).
 
     Returns:
         То же, что `dsh_board_cancel` — что успели отменить до архива.

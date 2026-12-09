@@ -174,7 +174,7 @@ def test_find_by_unique_id_prefix(monkeypatch):
     """Начало id узнаётся, если под него попадает ровно одна карточка; общее начало — отказ.
 
     Люди зовут карточку началом id с панели (`cancel continuous-a52f`); без этого
-    `cancel`/`archive` на живой карточке давали `session/not-found` (12.12).
+    `cancel`/`archive` на живой карточке давали `session/not-found` (09.12).
     """
     cards = [{'sessionId': 'continuous-a52f116a'}, {'sessionId': 'continuous-b7c8d9'},
              {'sessionId': 'other-card-1'}]
