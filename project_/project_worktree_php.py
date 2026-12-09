@@ -118,14 +118,14 @@ def project_worktree_php_test(repo: str = '', worktree: str = '', suite: str = '
     mounts, staged = _php_mounts(wt, root, code_root)
     token = secrets.token_hex(3)
     log = Path(tempfile.gettempdir()) / f'project_worktree_php_{suite}_{token}.log'
-    runs, note, base = _php_runs(suite, wt, root, code_root, filt, path)
+    runs, note, base, merge_base = _php_runs(suite, wt, root, code_root, filt, path)
     if runs is None:
         log.write_text(note + '\n', encoding='utf-8')
         return {'suite': suite, 'code': 0, 'ok': True, 'digest': note, 'log': str(log),
                 'passed': 0, 'failed': 0, 'failures': []}
     with _php_stage(root, code_root, staged) as (stage_mount, pre):
         if base:
-            with _php_base(root, base) as extra:
+            with _php_base(root, base, merge_base) as extra:
                 runs = [(argv, extra if mark else '') for argv, mark in runs]
                 output, rc = _docker_run(f'wt-php-{token}', image, networks, spec,
                                          mounts + stage_mount, code_root, pre, runs, timeout, log,
@@ -323,19 +323,19 @@ def _php_runs(suite: str, wt: Path, root: Path, code: str, filt: str, path: str)
     """
     head = ['php', '-d', 'memory_limit=-1', _php_bin(suite, wt, root)]
     if suite == 'phpunit':
-        return [(head + (['--filter', filt] if filt else []) + ([path] if path else []), False)], '', []
+        return [(head + (['--filter', filt] if filt else []) + ([path] if path else []), False)], '', [], ''
     if suite == 'behat':
-        return [(head + (['--name', filt] if filt else []) + ([path] if path else []), False)], '', []
-    files, base_files = _php_changed(wt)
+        return [(head + (['--name', filt] if filt else []) + ([path] if path else []), False)], '', [], ''
+    files, base_files, merge_base = _php_changed(wt)
     if not files:
-        return None, 'нет изменённых относительно merge-base .php файлов — гнать нечего', []
+        return None, 'нет изменённых относительно merge-base .php файлов — гнать нечего', [], ''
     if suite == 'phpcs':
         runs = [(head + ['--standard=ruleset.xml', '--report=csv', *files], False)]
         if base_files:
             runs.append((['php', 'vendor/bin/phpcs', f'--standard={code}/ruleset.xml', '--report=csv',
                           *[f'/php-base/{one}' for one in base_files]], True))
-        return runs, '', base_files
-    return [(head + ['--no-progress', *files], False)], '', []
+        return runs, '', base_files, merge_base
+    return [(head + ['--no-progress', *files], False)], '', [], merge_base
 
 
 def _php_bin(suite: str, wt: Path, root: Path) -> str:
@@ -348,7 +348,11 @@ def _php_bin(suite: str, wt: Path, root: Path) -> str:
 
 
 def _php_changed(wt: Path) -> tuple:
-    """Изменённые относительно merge-base `.php` копии (с незакоммиченным и новым) и их пути в базе."""
+    """Изменённые относительно merge-base `.php` копии (с незакоммиченным и новым), их пути в базе и сама база.
+
+    merge-base считаем от копии: на ней делаются правки, а основная выкладка может
+    стоять на любом своём коммите — архивировать базу надо из той же базы, что и список.
+    """
     try:
         merge_base = commit_diff_master(root=str(wt))['merge_base']
     except RuntimeError as err:
@@ -366,7 +370,7 @@ def _php_changed(wt: Path) -> tuple:
                 base.append(old)
     changed += [one for one in project_git(wt, 'ls-files', '--others', '--exclude-standard').splitlines()
                 if one.endswith('.php') and (wt / one).is_file()]
-    return sorted(set(changed)), sorted(set(base))
+    return sorted(set(changed)), sorted(set(base)), merge_base
 
 
 def _php_sweep(wt: Path, image: str) -> None:
@@ -487,12 +491,15 @@ def _docker_run(name: str, image: str, networks: list, spec: dict, mounts: list,
 
 
 @contextmanager
-def _php_base(root: Path, files: list):
+def _php_base(root: Path, files: list, merge_base: str = ''):
     """Версии файлов из merge-base во временном каталоге: по ним phpcs меряет дельту, а не чужую правку.
 
     Отдаёт доп.монтирование на `/php-base`; сам каталог живёт только внутри блока.
+    merge-base приходит от `_php_changed` — тот же, от которого считали список правок;
+    без него — своя база основной выкладки (объекты общие, коммит копии виден и отсюда).
     """
-    merge_base = commit_diff_master(root=str(root))['merge_base']
+    if not merge_base:
+        merge_base = commit_diff_master(root=str(root))['merge_base']
     archive = subprocess.run(['git', 'archive', merge_base, '--', *files], cwd=str(root),
                              capture_output=True, timeout=120)
     if archive.returncode != 0:
