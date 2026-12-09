@@ -16,11 +16,14 @@
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find
 from tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
-# Одиночные запросы: запрос и ожидаемый №1. `weak` — ответ допускается слабым:
-# первой находке ниже порога уверенности `TOOL_FIND_WEAK`, конкретного инструмента нет.
+# Одиночные запросы: запрос и ожидаемый №1 — имя инструмента или кортеж допустимых имён
+# (у намерения без единственного инструмента №1 верен любой из набора). `weak` — ответ
+# допускается слабым: первой находке ниже порога уверенности `TOOL_FIND_WEAK`, конкретного
+# инструмента нет.
 BENCH_FLAT = (
     ('снять экран телефона', 'adb_capture'),
-    ('хочу залогиниться', 'weak'),
+    # «залогиниться» уместно и проверкой входа, и чтением вкладки — №1 любой из них верен
+    ('хочу залогиниться', ('browser_login_check', 'browser_tab_read')),
     ('сравнить два кадра', 'image_diff_zones'),
     ('снять скриншот телефона', 'adb_capture'),
     ('разницу между скриншотами', 'image_diff_zones'),
@@ -61,7 +64,8 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
                     top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
     """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`.
 
-    У одиночных строк `expected` — ожидаемый №1 (или `weak` — слабый ответ допустим),
+    У одиночных строк `expected` — ожидаемый №1: имя, кортеж допустимых имён №1
+    (у намерения без единственного инструмента) или `weak` — слабый ответ допустим,
     `actual` — топ-`top` имён; у цепочек `expected` — ожидаемый выбор по шагам, `actual`
     — пики шагов, а `ok` шага — видимость: ожидаемое имя равно пику шага или стоит среди
     видимых «ещё» шага (`TOOL_FIND_STEPS_PER_STEP` находок на шаг). Число шагов сверяется
@@ -70,7 +74,8 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
 
     Аргументы — данные и поиск одного замера; пусто — строки и поиск `py_modules`:
 
-        flat: строки одиночных запросов, (запрос, ожидаемое имя или `weak`);
+        flat: строки одиночных запросов, (запрос, ожидаемое имя, кортеж допустимых имён №1
+            или `weak`);
         chains: строки цепочек, (запрос, (ожидаемое имя на шаг по порядку));
         weak: предикат `hits -> bool` для строк со слабым эталоном — когда находки
             проекта не носят `coverage`, проект считает слабость сам;
@@ -101,7 +106,12 @@ def main() -> None:
     rows = tool_find_bench()
     for number, row in enumerate(rows, 1):
         mark = 'OK ' if row['ok'] else 'BAD'
-        expected = row['expected'] if isinstance(row['expected'], str) else ' → '.join(row['expected'])
+        if isinstance(row['expected'], str):
+            expected = row['expected']
+        elif 'seen' in row:                     # цепочка: шаги по порядку
+            expected = ' → '.join(row['expected'])
+        else:                                   # одиночная с кортежем допустимых №1
+            expected = ', '.join(row['expected'])
         print(f'{mark} {number:>2}. {row["query"]}')
         print(f'     эталон: {expected}')
         print(f'     факт:   {", ".join(row["actual"])}')
@@ -120,14 +130,18 @@ def _bench_weak_answer(hits: list[dict]) -> bool:
     return not hits or hits[0].get('coverage', 0.0) < TOOL_FIND_WEAK
 
 
-def _bench_flat_row(query: str, want: str, finder, is_weak, top: int) -> dict:
-    """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым."""
+def _bench_flat_row(query: str, want, finder, is_weak, top: int) -> dict:
+    """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым.
+    Эталон — имя, кортеж допустимых имён №1 или `weak`: у намерения без единственного
+    инструмента №1 верен любой из набора."""
     hits = list(finder(query))[:top]
     names = [hit['name'] for hit in hits]
     if want == TOOL_FIND_BENCH_WEAK:
         ok = is_weak(hits)
-    else:
+    elif isinstance(want, str):
         ok = bool(names) and names[0] == want
+    else:
+        ok = bool(names) and names[0] in want
     return {'query': query, 'expected': want, 'actual': names, 'ok': ok}
 
 
@@ -143,9 +157,10 @@ def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
 
 
 def _bench_row_checks(row: dict) -> int:
-    """Сколько проверок в строке: у одиночной одна, у цепочки — по шагу."""
+    """Сколько проверок в строке: у одиночной одна (в том числе с кортежем допустимых №1),
+    у цепочки — по шагу; строка цепочки узнаётся по полю `seen`."""
     expected = row['expected']
-    return 1 if isinstance(expected, str) else len(expected)
+    return len(expected) if 'seen' in row else 1
 
 
 def _bench_row_good(row: dict) -> int:
@@ -153,7 +168,7 @@ def _bench_row_good(row: dict) -> int:
     критерий шага тот же, что у `ok` (пик или видимое «ещё»)."""
     if row['ok']:
         return _bench_row_checks(row)
-    if isinstance(row['expected'], str):
+    if 'seen' not in row:   # провал одиночной строки — ноль проверок
         return 0
     return sum(want in names for want, names in zip(row['expected'], row['seen']))
 

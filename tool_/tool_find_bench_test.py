@@ -8,7 +8,8 @@
 """
 import pytest
 
-from tool_.tool_find_bench import BENCH_CHAINS, BENCH_FLAT, tool_find_bench
+from tool_.tool_find_bench import (BENCH_CHAINS, BENCH_FLAT, _bench_row_checks, _bench_row_good,
+                                   tool_find_bench)
 
 ALL_ROWS = [(query, want) for query, want in BENCH_FLAT] + list(BENCH_CHAINS)
 
@@ -23,7 +24,8 @@ def bench():
 def test_bench_row(bench, query, expected):
     """Строка замера верна: №1 (или слабый ответ) для запроса, выбор шагов для цепочки."""
     row = next(one for one in bench if one['query'] == query)
-    want = expected if isinstance(expected, str) else list(expected)  # у цепочки эталон — список шагов
+    # у цепочки эталон в строке — список шагов, у одиночной (имя или кортеж) — как в данных
+    want = list(expected) if 'seen' in row else expected
     assert row['expected'] == want, f'{query}: эталон в данных сменился'
     assert row['actual'], f'{query}: выдача пуста'
     assert row['ok'], f'{query}: эталон {expected}, факт {row["actual"]}'
@@ -99,3 +101,25 @@ def test_bench_chain_without_find_steps_searches_pieces_by_finder():
     assert rows[0]['ok'] is True
     assert rows[0]['actual'] == ['dashboard_shot', 'logs_rollout']
     assert 'снять дашик' in seen and 'слить логи' in seen
+
+
+def test_bench_flat_tuple_accepts_any_of_the_names():
+    """Эталон-кортеж: №1 верен любой из допустимых имён — у намерения без единственного
+    инструмента (как «хочу залогиниться» в строках замера) №1 любой из набора проходит."""
+    rows = tool_find_bench(flat=[('дашборд', ('dashboard_login', 'dashboard_alt'))],
+                           find=lambda query, **_: [_hit('dashboard_alt')])
+    assert rows[0]['ok'] is True
+    assert rows[0]['expected'] == ('dashboard_login', 'dashboard_alt')
+    rows = tool_find_bench(flat=[('дашборд', ('dashboard_login', 'dashboard_alt'))],
+                           find=lambda query, **_: [_hit('other_name')])
+    assert rows[0]['ok'] is False
+
+
+def test_bench_row_counts_single_and_tuple_expected():
+    """Счёт проверок строки: одиночная — одна (в том числе с кортежем эталона), цепочка —
+    по шагам; провал одиночной строки — ноль пройденных."""
+    assert _bench_row_checks({'expected': 'db_query'}) == 1
+    assert _bench_row_checks({'expected': ('a', 'b')}) == 1
+    assert _bench_row_checks({'expected': ['a', 'b'], 'seen': [['a'], ['b']]}) == 2
+    assert _bench_row_good({'expected': ('a', 'b'), 'actual': ['c'], 'ok': False}) == 0
+    assert _bench_row_good({'expected': ['a', 'b'], 'seen': [['a'], ['c']], 'ok': False}) == 1
