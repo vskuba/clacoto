@@ -578,12 +578,13 @@ PYTHONPATH=. python -m tool_.recipe.tool_recipe_save \
   (§6.1, проектный вход без `--flat`) или плоская выдача (`tool_find --flat`) — дописывает одну
   строку JSON в `~/.cache/claude_recipe_show/recipes.jsonl`. Поля: `t` (unix-время), `session`
   (номер сессии консоли), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` шага,
-  `lexical` (лексический пик), `reranker` и `reranker_score` (или `null`), `reranker_none`
+  `lexical` с весом `lexical_score` (лексический пик), `reranker` и `reranker_score` (или `null`), `reranker_none`
   (реранкер не поверил ни одному кандидату), `affinity_moved`; `saved_recipe` — `title` +
   `similarity`, или `null`. Запись собирается из того, что поиск уже посчитал: реранкер второй
   раз не зовётся, опись не перестраивается. `TOOL_USAGE_OFF=1` журнал не пишет, сбой записи
   молчалив (журнал не имеет права держать поиск), файл — 0600. Читать:
-  `tool_find_journal_load(path=None, session='', since=0.0)`.
+  `tool_find_journal_load(path=None, session='', since=0.0)`. Шаг с `reranker_none` дописывается
+  ещё и в реестр промахов — `tool_missing`, §6.7.
 - **Показывает хук** (`claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
   своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, одним полем
   `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост — «…»).
@@ -600,6 +601,52 @@ PYTHONPATH=. python -m tool_.recipe.tool_recipe_save \
 (её зовут и из библиотеки, и из CLI) и ветка `--map` — журнала не пишут, иначе журнал полон был
 бы прогонов замеров и тестов. ⚠ И журнал, и курсор — чужие файлы: битая строка журнала
 пропускается, а не роняет чтение; сбой записи курсора молчалив, показ тогда повторится.
+
+## 6.7. Реестр промахов: `tool_missing` — что искали и не нашли
+
+Промах поиска (`reranker_none`) тонет в журнале показов: там строка на поиск, а «не нашлось» —
+одно поле внутри. Без контекста промах бесполезен: «отправить колбэк повторно» ничего не говорит
+о том, что человек делал. `tool_/tool_missing.py` даёт каждому шагу-промаху отдельную строку в
+`~/.cache/tool_usage/missing.jsonl` — тот же каталог, что у журнала `tool_usage`, тот же
+выключатель `TOOL_USAGE_OFF`, путь меняется `TOOL_MISSING_FILE`:
+
+| Поле | Что в нём |
+|------|-----------|
+| `t`, `session`, `cwd` | те же, что в записи журнала показов |
+| `project` | basename проекта: git toplevel от cwd, нет git — basename cwd |
+| `query`, `step` | запрос целиком и текст шага-промаха |
+| `lexical`, `lexical_score` | лексический пик и его вес — **если** были (пустая выдача — null) |
+| `reranker`, `reranker_score` | реранкер не поверил никому; оценка отказа |
+| `context` | последняя реплика человека перед поиском, ≤400 знаков, в одну строку |
+
+Пишет сам журнал: `tool_find_journal_add` зовёт `tool_missing_add` только когда в записи есть
+промах. Транскрипт читается хвостом (`claude_hook_transcript_rows`), без промаха не открывается
+вовсе; любой сбой чтения — строка без контекста, поиск не держится. Сводка — `tool_missing_report`
+и CLI:
+
+```bash
+PYTHONPATH=. python -m tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
+PYTHONPATH=. python -m tool_.tool_missing --backfill   # донести старые промахи из recipes.jsonl
+```
+
+Группировка по (проект, текст шага), таблица `Раз | Проект | Запрос | Сессий | Последний раз |
+Контекст`, повторы впереди: то, что ищут снова и снова, — кандидат в инструмент
+(`retrospective.md`, §3). `--backfill` идемпотентен: связка (сессия, время, шаг) уже в реестре —
+пропускается; контекст берётся как последняя реплика **до** времени записи.
+
+⚠ **Контекст — последняя реплика человека, а не намерение запроса**: между ней и шагом мог лечь
+весь ход агента, и реплика могла устареть. Это якорь для памяти, не цитата задания.
+
+⚠ **Группировка текстовая** (регистр, пробелы, хвостовая пунктуация): «найти платёж» и «платёж
+по uuid» — разные строки отчёта, даже про одно и то же. Синонимы сводит человек глазами, не код;
+число повторов тогда занижено, а не завышено — это честный нижний край.
+
+⚠ Сессии DeepSeek Harness (`continuous-*`) лежат вне `~/.claude/projects` — их промахи попадают
+в реестр без контекста: транскрипт не найден, строка всё равно пишется.
+
+⚠ В длинной сессии контекст промаха тоже может остаться пустым: транскрипт читается хвостом
+(2 МБ), и если сессия пережила промах на несколько дней, реплика до него в хвост не попадает.
+Глубже не читаем сознательно: реестр не имеет права держать поиск (ни живой, ни `--backfill`).
 
 ## 7. Границы
 
@@ -677,5 +724,6 @@ PYTHONPATH=. python -m pytest tool_/tool_find_project_test.py -q  # база п�
 PYTHONPATH=. python -m pytest tool_/tool_find_steps_test.py tool_/tool_find_affinity_test.py -q  # цепочки
 PYTHONPATH=. python -m pytest tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
 PYTHONPATH=. python -m pytest tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
+PYTHONPATH=. python -m pytest tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
 PYTHONPATH=. python -m pytest claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
 ```

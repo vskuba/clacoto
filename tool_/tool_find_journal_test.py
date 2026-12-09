@@ -40,7 +40,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     """Запись цепочки: вид, запрос, шаги выбора (первая находка, реранкер, сдвиг) и верх рецепта."""
     result = {
         'steps': [
-            {'text': 'проверить выкладку на проде', 'found': [{'name': 'db_query'}], 'moved': False,
+            {'text': 'проверить выкладку на проде', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False,
              'rerank': {'head': 'logs_/logs_rollout.py:logs_rollout', 'score': 1.0, 'none': False, 'same': True}},
             {'text': 'посмотреть ошибки в логах', 'found': [{'name': 'logs_count'}], 'moved': True,
              'rerank': {'head': 'logs_/logs_errors.py:logs_errors', 'score': 0.88, 'none': False, 'same': False}},
@@ -58,10 +58,10 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['session'] == 's-journal' and record['cwd'] == os.getcwd()
     assert abs(record['t'] - time.time()) < 60          # время записи — не строка и не дата
     assert record['steps'][0] == {'text': 'проверить выкладку на проде', 'lexical': 'db_query',
-                                  'reranker': 'logs_rollout', 'reranker_score': 1.0,
+                                  'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
                                   'reranker_none': False, 'affinity_moved': False}
     assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
-    assert record['steps'][2] == {'text': 'написать комментарий в Jira', 'lexical': None,
+    assert record['steps'][2] == {'text': 'написать комментарий в Jira', 'lexical': None, 'lexical_score': None,
                                   'reranker': None, 'reranker_score': None,
                                   'reranker_none': False, 'affinity_moved': False}
     assert record['saved_recipe'] == {'title': 'проверить выкладку и написать в Jira', 'similarity': 0.42}
@@ -80,7 +80,7 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_FLAT
     assert record['query'] == 'снять скриншот страницы'
     assert record['steps'] == [{'text': 'снять скриншот страницы', 'lexical': 'browser_capture_shot',
-                                'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
+                                'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
                                 'reranker_none': False, 'affinity_moved': False}]
     assert record['saved_recipe'] is None                 # рецепта не было — null, а не пустой словарь
 
@@ -93,7 +93,7 @@ def test_reranker_that_believed_no_one_is_remembered():
 
     step, = journal.tool_find_journal_load()[0]['steps']
 
-    assert step == {'text': 'что-нибудь новое', 'lexical': 'db_query', 'reranker': None,
+    assert step == {'text': 'что-нибудь новое', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
                     'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False}
 
 
@@ -103,8 +103,9 @@ def test_empty_flat_search_still_writes_its_query():
 
     record, = journal.tool_find_journal_load()
 
-    assert record['steps'] == [{'text': 'непонятный запрос', 'lexical': None, 'reranker': None,
-                                'reranker_score': None, 'reranker_none': False, 'affinity_moved': False}]
+    assert record['steps'] == [{'text': 'непонятный запрос', 'lexical': None, 'lexical_score': None,
+                                'reranker': None, 'reranker_score': None,
+                                'reranker_none': False, 'affinity_moved': False}]
 
 
 def test_step_fields_survive_junk():
@@ -114,12 +115,12 @@ def test_step_fields_survive_junk():
                                                    'reranker_score': 'не число', 'affinity_moved': 'да'}])
 
     steps = journal.tool_find_journal_load()[0]['steps']
-    empty = {'text': '', 'lexical': None, 'reranker': None, 'reranker_score': None,
+    empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
              'reranker_none': False, 'affinity_moved': False}
 
     assert steps[0] == empty and steps[1] == empty       # не словарь — шаг без формы, но строка есть
-    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'reranker': None, 'reranker_score': None,
-                        'reranker_none': False, 'affinity_moved': True}
+    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'reranker': None,
+                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True}
 
 
 def test_saved_recipe_without_title_is_dropped():

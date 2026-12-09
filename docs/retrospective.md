@@ -25,6 +25,7 @@
 | Что сессия запускала | `PYTHONPATH=. python -m tool_.tool_usage_session <sid>` | запуски, поиски, падения, счёт по инструментам и проектам |
 | Как работал поиск | `PYTHONPATH=. python -m tool_.tool_usage --days 1 [--project …]` | воронка: всего, пустых, слабых, доведённых до запуска; слабые запросы; инструменты, которые показали, но не запустили |
 | Что показывали рецепт и реранкер | `claude_hook_recipe_show_load(session='<sid>')` по `~/.cache/claude_recipe_show/recipes.jsonl` | по шагу: выбор по словам, выбор реранкера, его оценка, совпал ли сохранённый рецепт |
+| Что искали и не нашли | `PYTHONPATH=. python -m tool_.tool_missing --days 7 [--project …]` | промахи поиска с контекстом: что говорил человек перед запросом, в скольких сессиях повторялось, что предлагали лексика и реранкер (`tool_find.md`, §6.7) |
 | Точная последовательность вызовов | `claude_session_transcript_path(sid)`, затем `claude_hook_transcript_rows` и `claude_hook_tool_calls` | все вызовы со временем, включая правки файлов и `Bash`, которых нет в журнале |
 | Что делали субагенты | `dsh-board stats`, `dsh-board history <сессия> -n 10`, `dsh-board saving --session <sid>` | карточки, токены, диалог круга, сбережение |
 | Находит ли поиск сам себя | `python -m tool_.tool_usage --probe-catalog`, `python -m tool_.tool_catalog --typos` | инструменты, которые не находятся по собственному описанию; битые строки «Ищут словами» |
