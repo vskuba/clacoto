@@ -37,9 +37,10 @@
   .page{max-width:none;margin:0;padding-block:10px 40px;
         padding-left:max(16px,env(safe-area-inset-left,0px));
         padding-right:max(16px,env(safe-area-inset-right,0px))}
-  header{margin-top:14px}
+  header{margin:0 0 10px}
   header h1{font-size:1.45em;margin:0 0 4px}
-  header .meta{color:var(--muted);font-size:.9em;margin:0 0 18px}
+  header .meta{color:var(--muted);font-size:.9em;margin:0}
+  .proj{color:var(--arw);font-weight:600}
   code{background:var(--head);padding:1px 5px;border-radius:4px;font-size:.92em}
   /* Плитки-показатели: одна строка на широком экране, перенос на узком */
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 4px}
@@ -91,12 +92,12 @@
 </head>
 <body>
 <div class="page">
-  <nav class="menu" aria-label="Разделы отчёта">{{MENU}}</nav>
-  <div class="kpis">{{KPI_TILES}}</div>
   <header>
     <h1>Статистика использования инструментов на проекте</h1>
-    <p class="meta">Проект: {{PROJECT}} · за {{DAYS}} дн. · корень: <code>{{ROOT}}</code> · собрано {{GENERATED}}</p>
+    <p class="meta">за {{DAYS}} дн. · корень: <code>{{ROOT}}</code> · собрано {{GENERATED}} · <span class="proj">{{PROJECT}}</span></p>
   </header>
+  <nav class="menu" aria-label="Разделы отчёта">{{MENU}}</nav>
+  <div class="kpis">{{KPI_TILES}}</div>
   <div class="content">{{CARDS}}</div>
   <footer>{{FOOTER}}</footer>
 </div>
