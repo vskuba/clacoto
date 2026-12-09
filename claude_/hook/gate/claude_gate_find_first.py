@@ -83,6 +83,14 @@ CLAUDE_GATE_FIND_FIRST_SKILLS = ('py-modules-first',)
 # Команды «к чужой машине»: выбор команды — такой же повод спросить, как код.
 CLAUDE_GATE_FIND_FIRST_OPS = re.compile(r'(?:^|[\s;&|(`$"\'])(?:ssh|scp)\s|docker\s+exec\s|\bgh\s+run\b')
 
+# Чем слой заменяет команду «к чужой машине», когда для неё есть готовый инструмент:
+# конкретная команда убедительнее общего «спроси поиск». Регулярка — по команде,
+# строка — чем заменить; `<env>` и прочее в ней агент подставляет сам.
+CLAUDE_GATE_FIND_FIRST_INSTEAD = (
+    (re.compile(r'\bmysql(?:db|-client)?\b'),
+     'bin/project_ai project_db "SELECT …" --env <env>'),
+)
+
 _CODE_PATH = re.compile(r'[\w./~-]+\.(?:' + '|'.join(CLAUDE_GATE_FIND_FIRST_SUFFIXES) + r')\b')
 _WRITE_MARK = re.compile(r"""['"][wa]b?['"]|write_text\(|write_bytes\(|\bsed\s+(?:-\w*\s+)*-i|\btee\b|>>?\s*[\w./~-]+\.(?:"""
                          + '|'.join(CLAUDE_GATE_FIND_FIRST_SUFFIXES) + r')\b')
@@ -96,7 +104,8 @@ def claude_gate_find_first_check(data: dict, now: float | None = None) -> dict:
         now: epoch «сейчас»; только для тестов.
 
     Returns:
-        dict: `{block, why}` — отменять ли вызов и строка о решении.
+        dict: `{block, why, instead}` — отменять ли вызов, строка о решении и чем
+        заменить команду, когда для неё в слое есть готовое (пусто — нечего).
     """
     if claude_gate_off(CLAUDE_GATE_FIND_FIRST_PASS):
         return {'block': False, 'why': f'снята через {CLAUDE_GATE_FIND_FIRST_PASS}'}
@@ -116,7 +125,8 @@ def claude_gate_find_first_check(data: dict, now: float | None = None) -> dict:
     if claude_gate_find_first_searched(calls, now=now):
         return {'block': False, 'why': 'поиск был'}
 
-    return {'block': True, 'why': what}
+    return {'block': True, 'why': what,
+            'instead': _instead(data) if what == 'чужая машина' else ''}
 
 
 def claude_gate_find_first_kind(data: dict) -> str:
@@ -162,9 +172,16 @@ def claude_gate_find_first_format(verdict: dict) -> str:
     if not verdict.get('block'):
         return ''
 
-    return '\n'.join((
+    lines = [
         f'Отменено заставой «сперва поиск»: ход трогает {verdict["why"]}, а за последний час',
         'сессия не спрашивала поиск инструментов (правило CLAUDE.md, «поисков 0»).',
+    ]
+
+    if verdict.get('instead'):
+        lines += ['', 'В слое для этого есть готовое — без выхода на чужую машину:',
+                  f'    {verdict["instead"]}']
+
+    lines += [
         '',
         'Спроси словами, что делаешь, — и повтори вызов:',
         '    bin/project_ai find "…"                               # поиск своего проекта',
@@ -174,7 +191,9 @@ def claude_gate_find_first_format(verdict: dict) -> str:
         '',
         'Нашлось — бери готовое (докстринг целиком); не нашлось — пиши своё, застава пропустит.',
         f'Клапан на крайний случай: {CLAUDE_GATE_FIND_FIRST_PASS}=1.',
-    ))
+    ]
+
+    return '\n'.join(lines)
 
 
 def main() -> int:
@@ -184,6 +203,17 @@ def main() -> int:
 
 def _look(data: dict) -> str:
     return claude_gate_find_first_format(claude_gate_find_first_check(data))
+
+
+def _instead(data: dict) -> str:
+    """Чем заменить команду «к чужой машине», если в столе есть её инструмент; пусто — нечего."""
+    command = str((data.get('tool_input') or {}).get('command') or '')
+
+    for rx, line in CLAUDE_GATE_FIND_FIRST_INSTEAD:
+        if rx.search(command):
+            return line
+
+    return ''
 
 
 def _code_path(where: str) -> bool:

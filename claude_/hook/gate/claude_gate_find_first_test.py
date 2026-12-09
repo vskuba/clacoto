@@ -132,3 +132,38 @@ class TestItNeverBreaksWork:
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
+
+
+class TestItNamesTheReadyTool:
+    """Если застава держит путь к чужой машине — неливо не сказать, чем заменить."""
+
+    def test_mysql_via_docker_shows_the_query_tool(self, tmp_path):
+        got = claude_gate_find_first_check(
+            _call('Bash', {'command': 'docker exec app mysql -e "SELECT 1"'},
+                  _transcript(tmp_path, EARLIER)), now=NOW)
+
+        assert got['block'] is True
+        assert 'project_db "SELECT …" --env' in claude_gate_find_first_format(got)
+
+    def test_code_block_adds_no_replacement(self, tmp_path):
+        got = claude_gate_find_first_check(
+            _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
+
+        assert got['block'] is True and got['instead'] == ''
+        assert 'project_db' not in claude_gate_find_first_format(got)
+
+    def test_ops_without_ready_tool_stays_generic(self, tmp_path):
+        got = claude_gate_find_first_check(
+            _call('Bash', {'command': 'gh run list -L 3'}, _transcript(tmp_path, EARLIER)),
+            now=NOW)
+
+        assert got['block'] is True and got['instead'] == ''
+        assert 'tool_find' in claude_gate_find_first_format(got)
+
+    def test_mysqldump_takes_no_bait(self, tmp_path):
+        """Дамп — не запрос: подмену-запрос навязывать неверно, строка остаётся общей."""
+        got = claude_gate_find_first_check(
+            _call('Bash', {'command': 'docker exec db mysqldump main > dump.sql'},
+                  _transcript(tmp_path, EARLIER)), now=NOW)
+
+        assert got['block'] is True and got['instead'] == ''
