@@ -157,6 +157,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     ⚠ Оценивание общее для всех корней: при равном весе находка проектного корня
     идёт выше находки общего слоя — порядком roots (сначала проектные, слой последний).
+    У записи проектного корня есть метка `project`: перебор цепочки шагов
+    (`tool_find_steps`) даёт такой находке надбавку — иначе связанность соседнего
+    шага брала бы шаг у проектного инструмента, у которого своей связанности нет.
     """
     bases, skipped = _roots(roots, root)
     _warn_roots(skipped)
@@ -172,6 +175,7 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
             if record['where'] == TOOL_FIND_SELF:
                 continue
             record = dict(record)  # опись корня кэшируется — правки только в копии
+            record['project'] = not base['default']  # метка своего корня: перебор цепочки даёт таким находкам надбавку
             if not base['default'] or len(bases) > 1:
                 record['root'] = base['tag']
                 if record['kind'] == 'func' and not base['default']:

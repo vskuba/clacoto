@@ -421,6 +421,34 @@ def test_chain_does_not_take_same_record_for_two_steps():
     assert picks == ['text_humanize', 'pdf_report_build', 'whatsapp_send']
 
 
+def test_project_record_bonus_beats_layer_affinity():
+    """Проектная находка (`project`) получает надбавку в переборе: у своего namespace
+    связанности с соседними шагами своей нет, и без надбавки связанность слойной области
+    (до 1.0) забирала бы шаг у проектного инструмента при сравнимых голосах."""
+    result = tool_find_steps(
+        'разовый запрос к базе, потом открыть консоль',
+        search=_search_by({'разовый запрос к базе': [
+            {**_rec('db_query', where='db_/db_query.py'), 'project': True},
+            _rec('mysql_remote_sql', where='mysql_/mysql_remote.py')],
+            'открыть консоль': [_rec('browser_tab_list', where='browser_/browser_tab.py')]}),
+        affinity=_table(mysql__browser_=5))
+    first = result['steps'][0]
+    assert first['found'][0]['name'] == 'db_query' and first['moved'] is False
+
+    # Надбавка не переворачивает большой отрыв по голосам: находка, всплывшая в обеих
+    # формулировках, остаётся первой, даже когда проектная идёт следом.
+    result = tool_find_steps(
+        'разовый запрос | запрос к базе, потом открыть консоль',
+        search=_search_by({'разовый запрос': [_rec('aa_clear', where='aa_/aa.py'),
+                                              {**_rec('db_project', where='db_/db_project.py'), 'project': True}],
+                           'запрос к базе': [_rec('aa_clear', where='aa_/aa.py'),
+                                             {**_rec('db_project', where='db_/db_project.py'), 'project': True}],
+                           'открыть консоль': [_rec('browser_tab_list', where='browser_/browser_tab.py')]}),
+        affinity=_table())
+    first = result['steps'][0]
+    assert first['found'][0]['name'] == 'aa_clear' and first['moved'] is False
+
+
 def test_text_lists_steps_votes_weak_and_move():
     """Текст: заголовок, находки шагов с «ещё:», голоса, слабое место, пустой шаг, сдвиг связанностью."""
     result = {'steps': [

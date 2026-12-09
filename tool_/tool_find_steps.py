@@ -64,6 +64,9 @@ TOOL_FIND_STEPS_PROBE = 3           # кандидатов при проверк
 TOOL_FIND_STEPS_POOL = 5            # находок на одну формулировку для голосования
 TOOL_FIND_STEPS_CHOICE = 3          # кандидатов шага, между которыми выбирает связанность
 TOOL_FIND_STEPS_AFFINITY = 0.1      # вес связанности соседних шагов (0–10) против голосов
+TOOL_FIND_STEPS_PROJECT = 0.5       # надбавка проектному нахождению (`project`) в переборе: у своего
+                                    # namespace связанности с соседями обычно нет, и без надбавки
+                                    # связанность слойной области брала бы шаг у проектного инструмента
 TOOL_FIND_STEPS_MIN_WORDS = 2       # значимых слов в части: меньше — это не самостоятельная задача
 TOOL_FIND_STEPS_MIN_WORD = 3        # длина слова, короче не считается значимым
 TOOL_FIND_STEPS_STRONG = 0.75       # покрытие части, при котором её поиск признан уверенным:
@@ -454,6 +457,11 @@ def _choose(steps: list, affinity: dict) -> None:
         # первый из одной формулировки (голос 1.0) обгонял всплывшего во всех (0.5) и
         # перебор переставлял шаг даже внутри одной области, где связанность равна
         score = sum(entry['seen'] + entry['votes'] for entry in combo if entry)
+        # Проектная находка получает надбавку: связанность соседних шагов (до 1.0) не должна
+        # топить её — у своего namespace своей связанности нет, а голоса у проектного
+        # инструмента обычно выше при том же намерении
+        score += TOOL_FIND_STEPS_PROJECT * sum(
+            1 for entry in combo if entry and entry['record'].get('project'))
         for left, right in zip(combo, combo[1:]):
             if left and right:
                 score += TOOL_FIND_STEPS_AFFINITY * tool_find_affinity_pair(
@@ -469,7 +477,11 @@ def _choose(steps: list, affinity: dict) -> None:
         keys = [(e['record'].get('where'), e['record'].get('name')) for e in combo if e]
         return len(set(keys)) == len(keys)
 
-    best = max((combo for combo in itertools.product(*options) if distinct(combo)), key=total)
+    # ⚠ Все шаги могут дать одну и ту же запись (проект с одним инструментом): тогда
+    # фильтр `distinct` вычёркивает все сочетания — берём первое без требования различимости
+    combos = list(itertools.product(*options))
+    unique = [combo for combo in combos if distinct(combo)]
+    best = max(unique or combos[:1], key=total)
     for step, entry in zip(steps, best):
         if entry and step['pool'] and entry is not step['pool'][0]:
             # remove+insert(0): перенесённая встаёт в пик, исходная верхняя опускается
