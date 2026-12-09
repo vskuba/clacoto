@@ -2,8 +2,10 @@
 Тесты заставы «отдай разведку субагенту» (`claude_gate_dsh_delegate`).
 
 Транскрипты синтетические — списки записей той формы, которую разбирают
-`claude_hook_tool_calls`; один тест проверяет и чтение журнала с диска. Память заставы
-везде указана — в `tmp_path`: настоящая `~/.claude/state/` в тестах не трогается.
+`claude_hook_tool_calls`; один тест проверяет и чтение журнала с диска. Форм журнала в
+тестах две — Claude Code и DSH (`tool/call`, `tool/result`, `user/message`): застава должна
+верить обеим, иначе в DSH она молчит. Память заставы везде указана — в `tmp_path`:
+настоящая `~/.claude/state/` в тестах не трогается.
 """
 import io
 import json
@@ -17,6 +19,19 @@ from claude_.hook.gate.claude_gate_dsh_delegate import claude_gate_dsh_delegate_
 
 # Режим, в котором застава стоит на пути.
 HIGH = 'high'
+
+# Нить разведки — тропа из живой отладки 2026-12-09: traceId в логах, тот же uuid в базе,
+# файл, названный в ошибке. Метка одна на всю тропу, поэтому счёт отмены не двигает.
+TRAIL_MARK = '3f2a8c1d-9b47-4e05-8a63-1c2d5e7f9011'
+TRAIL_STEPS = (
+    f'grep -rn "{TRAIL_MARK}" --include=*.log logs | head -20',
+    f"mysql_query \"select * from orders where merchant_uuid = '{TRAIL_MARK}'\"",
+    f'git show HEAD:src/merchant-{TRAIL_MARK}.log | head -40',
+)
+
+# Начало отсчёта времени в журнале DSH: там время — целые миллисекунды, а не строка ISO.
+# Для заставы важно только то, что записи идут по порядку, — сама величина не важна.
+DSH_TIME = 1796769967055
 
 
 def test_denies_fifth_read_in_high(tmp_path):
@@ -121,6 +136,107 @@ def test_reported_session_denies_fifth_compound_read(tmp_path):
 
     assert verdict['block'] is True
     assert verdict['reads'] == 5
+
+
+def test_trail_of_seven_reads_with_one_mark_passes(tmp_path):
+    """Одна нить — одна метка в каждом чтении: семь чтений подряд отмены не дают.
+
+    Тропа из живой отладки 2026-12-09: логи по traceId → тот же uuid в базе → файл из ошибки.
+    """
+    rows = [_prompt('разберись с traceId', 'p1')] + \
+        [_bash(TRAIL_STEPS[index % len(TRAIL_STEPS)], f'b{index}') for index in range(7)]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Bash', 'tool_input': {'command': TRAIL_STEPS[0]}, 'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is False
+    assert verdict['reads'] == 8
+    assert verdict['trail'] == 7
+
+
+@pytest.mark.parametrize('mark', [TRAIL_MARK, 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'OPS-412'])
+def test_each_trail_mark_form_keeps_the_trail(tmp_path, mark):
+    """Три формы метки — uuid, 32-hex trace/sig id, ключ задачи — все держат нить."""
+    rows = [_prompt('разберись с тропой', 'p1')] + \
+        [_bash(f'grep -rn "{mark}" logs | head', f'b{index}') for index in range(7)]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Bash', 'tool_input': {'command': f'grep -n "{mark}" src/A.php'},
+         'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is False
+    assert verdict['trail'] == 7
+
+
+def test_five_unrelated_reads_cancel(tmp_path):
+    """Пять чтений без метки — отмена: там, где метки нет, нить не помогает."""
+    rows = [_prompt('посмотри, как устроен модуль', 'p1')] + \
+        [_tool('Read', f'src/{name}.php', f'c{index}')
+         for index, name in enumerate(['Order', 'Pay', 'Refund', 'Notify'])]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Read', 'tool_input': {'file_path': 'src/Webhook.php'}, 'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is True
+    assert verdict['trail'] == 0
+    assert verdict['reads'] == 5
+
+
+def test_trail_broken_by_unrelated_read_counts_again(tmp_path):
+    """Нить оборвалась — чтение без метки снова двигает счёт: пятое без нити — отмена."""
+    rows = [_prompt('разберись с ошибкой', 'p1'),
+            _bash(TRAIL_STEPS[0], 'b1'),
+            _bash(TRAIL_STEPS[1], 'b2'),
+            _tool('Read', 'src/Order.php', 'c3'),
+            _tool('Read', 'src/Pay.php', 'c4'),
+            _tool('Read', 'src/Refund.php', 'c5')]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Read', 'tool_input': {'file_path': 'src/Notify.php'}, 'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is True          # 6-е чтение, но нитью было только одно из них:
+    assert verdict['trail'] == 1             # счёт двигают пять — отмена на пятом без нити
+    assert verdict['reads'] == 6
+
+
+def test_trail_mark_from_tool_output_continues_trail(tmp_path):
+    """Метка может прийти из вывода чтения: вывод с trace id — следующее чтение с ним нить."""
+    rows = [_prompt('разберись с логом', 'p1'),
+            _bash('grep -rn "traceId" --include=*.log logs | head', 'b1'),
+            _result(f'error traceId={TRAIL_MARK} in Order.php:214', 'r1'),
+            _bash(TRAIL_STEPS[1], 'b2')]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Bash', 'tool_input': {'command': TRAIL_STEPS[2]}, 'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is False
+    assert verdict['reads'] == 3
+    assert verdict['trail'] == 2
+
+
+def test_trail_of_dsh_journal_rows_passes(tmp_path):
+    """Нить держится и в журнале DSH: там зов — строка `tool/call` с аргументами строкой JSON.
+
+    Разбор двух форм — дело `claude_hook_tool_calls`, но метку нити застава берёт из тела
+    вызова сама, поэтому живая форма журнала проверяется отдельно: иначе в DSH заставы нет.
+    """
+    rows = [_dsh_prompt('разберись с traceId', 1),
+            _dsh_call(TRAIL_STEPS[0], 2),
+            _dsh_result(f'error traceId={TRAIL_MARK} in Order.php:214', 3),
+            _dsh_call(TRAIL_STEPS[1], 4)]
+
+    verdict = claude_gate_dsh_delegate_check(
+        {'tool_name': 'Bash', 'tool_input': {'command': TRAIL_STEPS[2]}, 'session_id': 's'},
+        rows=rows, mode=HIGH, state_path=tmp_path / 'state.json')
+
+    assert verdict['block'] is False
+    assert verdict['reads'] == 3
+    assert verdict['trail'] == 2
 
 
 def test_silent_in_free_and_off(tmp_path):
@@ -268,6 +384,14 @@ def _bash(command: str, uuid: str) -> dict:
                                                           'input': {'command': command}}]}}
 
 
+def _result(text: str, uuid: str) -> dict:
+    """Вывод чтения: ответ инструмента — метка нити может прийти и отсюда."""
+    return {'type': 'user', 'uuid': uuid, 'timestamp': f't-{uuid}',
+            'message': {'role': 'user', 'content': [{'type': 'tool_result',
+                                                     'tool_use_id': f'toolu_{uuid}',
+                                                     'content': text}]}}
+
+
 def _inject(text: str, uuid: str, meta: bool = False) -> dict:
     """Системная вставка посреди хода: записана харнесом как реплика человека, ходом не является."""
     row = {'type': 'user', 'uuid': uuid, 'timestamp': f't-{uuid}',
@@ -276,3 +400,24 @@ def _inject(text: str, uuid: str, meta: bool = False) -> dict:
     return dict(row, isMeta=True) if meta else dict(row, promptSource='system',
                                                     turnOrigin='task_notification',
                                                     origin={'kind': 'task-notification'})
+
+
+def _dsh_call(command: str, seq: int) -> dict:
+    """Зов инструмента в журнале DSH: строка `tool/call`, аргументы — строкой JSON."""
+    return {'type': 'tool/call', 'seq': seq, 'time': DSH_TIME + seq,
+            'data': {'turn': 1, 'step': seq, 'callId': f'call_{seq}', 'name': 'bash',
+                     'arguments': json.dumps({'command': command})}}
+
+
+def _dsh_result(text: str, seq: int) -> dict:
+    """Вывод инструмента в журнале DSH: строка `tool/result`, текст под `data.message`."""
+    return {'type': 'tool/result', 'seq': seq, 'time': DSH_TIME + seq,
+            'data': {'turn': 1, 'step': seq, 'message': {
+                'role': 'tool', 'source': {'kind': 'tool', 'callId': f'call_{seq}'},
+                'toolCallId': f'call_{seq}', 'content': [{'type': 'text', 'text': text}]}}}
+
+
+def _dsh_prompt(text: str, seq: int) -> dict:
+    """Сообщение человека в журнале DSH — засечка, с которой начинается серия."""
+    return {'type': 'user/message', 'seq': seq, 'time': DSH_TIME + seq,
+            'data': {'source': {'kind': 'user'}, 'content': [{'type': 'text', 'text': text}]}}
