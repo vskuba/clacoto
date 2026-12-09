@@ -15,7 +15,8 @@
 Запись не бросает и не держит ход поиска: любой сбой — молча. `TOOL_USAGE_OFF=1` гасит
 запись вовсе (тот же выключатель, что у журнала `tool_usage`). Пишут только текстовые входы
 поиска (`tool_find`, `tool_find_steps`, `ToolFindProject.main`) — библиотечные вызовы,
-гейты и бенчи журнал не плодят.
+гейты и бенчи журнал не плодят. Шаг, которому реранкер не поверил ни одному кандидату
+(`reranker_none`), дописывается ещё и в реестр промахов (`tool_missing`, `docs/tool_find.md` §6.7).
 
     from tool_.tool_find_journal import tool_find_journal_flat
     tool_find_journal_flat('снять скриншот страницы', hits, rerank=choice, saved_recipe=top)
@@ -51,8 +52,8 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         query: запрос человека — то, что он спросил; у цепочки запрос целиком, у плоского
             поиска — тот же запрос (он же текст единственного шага).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` или `TOOL_FIND_JOURNAL_KIND_FLAT` — вид поиска.
-        steps: шаги поиска — список словарей; из каждого берутся шесть полей выбора
-            (`text`, `lexical`, `reranker`, `reranker_score`, `reranker_none`,
+        steps: шаги поиска — список словарей; из каждого берутся семь полей выбора
+            (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
             `affinity_moved`), лишнее отбрасывается, отсутствующее — пусто. Пустой список
             — запись всё равно пишется: поиск был, выдачи не было.
         saved_recipe: лучший сохранённый рецепт — словарь с `title` (и `similarity`) или пусто.
@@ -75,7 +76,11 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
               'steps': [_step_of(step) for step in (steps or [])],
               'saved_recipe': _saved_of(saved_recipe)}
-    return _write(target, record)
+    if not _write(target, record):
+        return False
+    if any(step['reranker_none'] for step in record['steps']):
+        _missing_note(record)                        # промах живёт и в реестре промахов
+    return True
 
 
 def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
@@ -188,31 +193,48 @@ def _write(target: Path, record: dict) -> bool:
         return False
 
 
+def _missing_note(record: dict) -> None:
+    """Промахи записи в реестр `tool_missing`: гость журнала, любой его сбой — молчание.
+
+    Реестр сам решает, куда писать и читать ли транскрипт; здесь только факт промаха.
+    `tool_missing_add` не бросает, но и эта подстраховка на месте: журнал не теряет
+    свою запись из-за чужой поломки.
+    """
+    try:
+        from tool_.tool_missing import tool_missing_add        # поздно: без промаха импорт не нужен
+        tool_missing_add(record)
+    except Exception:                                          # noqa: BLE001 — поиск не имеет права встать
+        pass
+
+
 def _step_of(step) -> dict:
-    """Один шаг записи: шесть полей выбора; лишнее — мимо, нет поля — пусто (запись читают иначе)."""
+    """Один шаг записи: семь полей выбора; лишнее — мимо, нет поля — пусто (запись читают иначе)."""
     step = step if isinstance(step, dict) else {}
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
+            'lexical_score': _score_of(step.get('lexical_score')),
             'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
             'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved'))}
 
 
 def _chain_step(step) -> dict:
-    """Шаг цепочки в записи: текст шага, первая находка лексики, выбор реранкера, сдвиг по связи."""
+    """Шаг цепочки в записи: текст, первая находка лексики с весом, выбор реранкера, сдвиг по связи."""
     step = step if isinstance(step, dict) else {}
     found = step.get('found') or []
     top = found[0] if found and isinstance(found[0], dict) else {}
     rerank = step.get('rerank') if isinstance(step.get('rerank'), dict) else {}
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
+            'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved'))}
 
 
 def _flat_step(query: str, hits, rerank=None) -> dict:
-    """Шаг плоского поиска в записи: шаг один — запрос и его выдача (верх находок и выбор реранкера)."""
+    """Шаг плоского поиска в записи: шаг один — запрос и его выдача (верх находок с весом и выбор)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
     rerank = rerank if isinstance(rerank, dict) else {}
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
+            'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': False}
 
