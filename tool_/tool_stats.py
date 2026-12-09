@@ -3,9 +3,10 @@
 Собирает в один словарь, что запускали, как закончились поиски, какие рецепты показывали
 и сохраняли, что не находилось — из трёх журналов (`~/.cache/tool_usage/usage.jsonl`,
 журнал рецептов `tool_find_journal`, реестр промахов `tool_missing`) и описи `tool_catalog`.
-Отчёт печатается в терминал (markdown), в файл HTML (свой CSS, без внешних библиотек)
-или в PDF (печать Chrome из `pdf_.pdf_`). Та же картинка доступна из Claude Code хук-
-командой `/tool-stats` без единого токена модели — см. `claude_/hook/claude_hook_tool_stats`.
+Отчёт печатается в терминал (markdown), в файл HTML (единый макет `tool_.tool_report`, свой
+CSS, без внешних библиотек) или в PDF (печать Chrome из `pdf_.pdf_`). Та же картинка доступна
+из Claude Code хук-командой `/tool-stats` без единого токена модели — см.
+`claude_/hook/claude_hook_tool_stats`.
 
 ⚠ Привязка события к проекту идёт по `cwd` (явное поле события или карта сессия→папка из
 журнала рецептов и слагов транскриптов), а не по метке `project`: у событий поиска метка
@@ -13,7 +14,6 @@
 только по метке или сессии — это documented ограничение, см. `docs/tool_report.md`.
 """
 import argparse
-import html as _html
 import json
 import os
 import subprocess
@@ -26,6 +26,7 @@ from claude_.session.claude_session_transcript import claude_session_transcript_
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 from tool_.tool_find_journal import tool_find_journal_load
 from tool_.tool_missing import tool_missing_load
+from tool_.tool_report import tool_report_html
 from tool_.tool_usage import tool_usage_load, tool_usage_stats
 
 # Сколько дней по умолчанию и строк в таблицах отчёта.
@@ -150,9 +151,10 @@ def tool_stats_report(data: dict) -> str:
 
 def tool_stats_html(data: dict) -> str:
     """
-    Тот же отчёт как самодостаточная HTML-страница по макету `project_/report/tool_report.html`:
-    вёрстка (CSS, шапка, плитки, карточки, печать) живёт в макете, здесь — только начинка.
-    Читается на светлом и на тёмном фоне, печатается в PDF тем же файлом.
+    Тот же отчёт как самодостаточная HTML-страница: статистика приводится к форме данных
+    `tool_.tool_report.tool_report_html`, вёрстка (CSS, шапка, плитки, карточки, печать) живёт
+    в макете `project_/report/tool_report.html`. Читается на светлом и на тёмном фоне,
+    печатается в PDF тем же файлом.
 
     Args:
         data: словарь `tool_stats_collect`.
@@ -160,70 +162,44 @@ def tool_stats_html(data: dict) -> str:
     Returns:
         str: полный документ `<!doctype html>…` — открыть файлом или напечатать в PDF.
     """
-    e = _html.escape
     t = data['totals']
-
-    def table(head, rows):
-        if not rows:
-            return ''
-        cells = ''.join(f'<th>{e(str(c))}</th>' for c in head)
-        body = ''.join('<tr>' + ''.join(f'<td>{e(str(c))}</td>' for c in row) + '</tr>' for row in rows)
-        return f'<table><thead><tr>{cells}</tr></thead><tbody>{body}</tbody></table>'
-
-    bars_max = max((d['searches'] + d['runs'] + d['misses'] for d in data['daily']), default=1) or 1
-    bars = ''.join(
-        f'<div class="row"><span class="day">{e(d["date"])}</span>'
-        f'<span class="bar"><span class="fill" style="width:'
-        f'{round(100 * (d["searches"] + d["runs"] + d["misses"]) / bars_max)}%"></span></span>'
-        f'<span class="num">{d["searches"]}+{d["runs"]}+{d["misses"]}</span></div>'
-        for d in data['daily'])
-    kpis = ''.join(f'<div class="kpi"><b>{e(str(value))}</b><span>{e(label)}</span></div>'
-                   for value, label in (
-                       (t['catalog'], 'инструментов в описи'),
-                       (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'использовано'),
-                       (t['searches'], 'поисков'),
-                       (t['runs'], 'запусков'),
-                       (t['recipes_shown'], 'рецептов показано'),
-                       (t['miss_events'], 'не найдено')))
-    sections = [
-        ('Итого', f'<ul>'
-         f'<li>Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%)</li>'
-         f'<li>Поисков: {t["searches"]}; пустых {t["searches_zero"]}, слабых {t["searches_weak"]}, '
-         f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%)</li>'
-         f'<li>Запусков: {t["runs"]}; сессий: {t["sessions"]}</li>'
-         f'<li>Рецептов показано: {t["recipes_shown"]}; запусков рецептов: {t["recipes_run"]}</li>'
-         f'<li>Не найдено: {t["miss_events"]} событий, {t["miss_groups"]} разных запросов</li></ul>'),
-        ('Инструменты', table(['Инструмент', 'Запусков', 'Показан в поиске', 'Показан, но не запущен',
-                               'Последний запуск'],
-                              [(r['name'], r['runs'], r['shown'], 'да' if r['shown_not_run'] else '—',
-                                r['last']) for r in data['tools']])),
-        ('Слабые и пустые поиски', table(['Раз', 'Запрос', 'Что лексика предлагала'],
-                                         [(r['count'], f'«{r["query"]}»', r['offered'] or '—')
-                                          for r in data['weak']])),
-        ('Рецепты', table(['Цепочка', 'Показан', 'Сохранён', 'Запущен', 'Последний', 'Зачем'],
-                          [(r['query'], r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—')
-                           for r in data['recipes']])),
-        ('Не найдено / затребовано', table(['Раз', 'Проект', 'Запрос', 'Сессий', 'Последний', 'Контекст'],
-                                           [(r['count'], r['project'], f'«{r["step"]}»', r['sessions'],
-                                             r['last'], r['context'][:60]) for r in data['misses']])),
-        ('По дням', bars),
+    cards = [
+        {'title': 'Итого', 'items': [
+            f'Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%)',
+            f'Поисков: {t["searches"]}; пустых {t["searches_zero"]}, слабых {t["searches_weak"]}, '
+            f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%)',
+            f'Запусков: {t["runs"]}; сессий: {t["sessions"]}',
+            f'Рецептов показано: {t["recipes_shown"]}; запусков рецептов: {t["recipes_run"]}',
+            f'Не найдено: {t["miss_events"]} событий, {t["miss_groups"]} разных запросов']},
+        {'title': 'Инструменты',
+         'head': ['Инструмент', 'Запусков', 'Показан в поиске', 'Показан, но не запущен',
+                  'Последний запуск'],
+         'rows': [[r['name'], r['runs'], r['shown'], 'да' if r['shown_not_run'] else '—', r['last']]
+                  for r in data['tools']]},
+        {'title': 'Слабые и пустые поиски', 'head': ['Раз', 'Запрос', 'Что лексика предлагала'],
+         'rows': [[r['count'], f'«{r["query"]}»', r['offered'] or '—'] for r in data['weak']]},
+        {'title': 'Рецепты', 'head': ['Цепочка', 'Показан', 'Сохранён', 'Запущен', 'Последний', 'Зачем'],
+         'rows': [[r['query'], r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—']
+                  for r in data['recipes']]},
+        {'title': 'Не найдено / затребовано',
+         'head': ['Раз', 'Проект', 'Запрос', 'Сессий', 'Последний', 'Контекст'],
+         'rows': [[r['count'], r['project'], f'«{r["step"]}»', r['sessions'], r['last'],
+                   r['context'][:60]] for r in data['misses']]},
+        {'title': 'По дням', 'bars': [{'date': d['date'],
+                                       'value': d['searches'] + d['runs'] + d['misses'],
+                                       'label': f"{d['searches']}+{d['runs']}+{d['misses']}"}
+                                      for d in data['daily']]},
     ]
-    cards = ''.join(f'<section class="card"><h2>{e(name)}</h2>{inner}</section>'
-                    for name, inner in sections if inner)
-    # Вёрстка живёт только в макете: здесь собираются строки, плитки и карточки-начинка.
-    layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          'project_', 'report', 'tool_report.html')
-    with open(layout, encoding='utf-8') as fh:
-        page = fh.read()
-    for token, value in (
-            ('PROJECT', e(data['project'])), ('DAYS', str(data['days'])),
-            ('ROOT', e(data['root'])), ('GENERATED', datetime.now().strftime('%d.%m.%Y %H:%M')),
-            ('KPI_TILES', kpis), ('CARDS', cards),
-            ('FOOTER', 'Источники: журнал поисков и запусков, журнал показов рецептов, '
-                       'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
-                       'контекст — последнее сообщение человека сессии.')):
-        page = page.replace('{{' + token + '}}', value)
-    return page
+    return tool_report_html({
+        'project': data['project'], 'days': data['days'], 'root': data['root'],
+        'kpis': [(t['catalog'], 'инструментов в описи'),
+                 (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'использовано'),
+                 (t['searches'], 'поисков'), (t['runs'], 'запусков'),
+                 (t['recipes_shown'], 'рецептов показано'), (t['miss_events'], 'не найдено')],
+        'cards': cards,
+        'footer': 'Источники: журнал поисков и запусков, журнал показов рецептов, '
+                  'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
+                  'контекст — последнее сообщение человека сессии.'})
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:
