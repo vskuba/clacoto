@@ -2,8 +2,13 @@
 Опись общего слоя: что здесь вообще есть — публичные функции и темы документации.
 
 Реестра и точки входа у py_modules нет, соседний namespace не виден, пока в него не
-заглянешь. Опись собирается **на лету** обходом дерева: индекса на диске не существует,
-поэтому устаревать нечему — переименованная вчера функция видна сегодня же.
+заглянешь. Опись собирается обходом дерева; переименованная вчера функция видна сегодня
+же. Обход долог — секунды на слой целиком, поэтому его результат кладётся в кеш под
+`~/.cache/tool_catalog/`, а перед повтором дерево сверяется по отпечатку — размерам и
+меткам времени файлов (обход только за `stat`, десятки миллисекунд). Изменился хоть один
+файл — отпечаток другой, опись собирается заново: **устаревший ответ кеш не отдаёт
+никогда**, сбой кеша (нет прав, битый файл) — молча обход заново. Выключается
+`TOOL_CATALOG_CACHE=0`, каталог кеширования — `TOOL_CATALOG_CACHE_DIR`.
 
 Две половины описи отвечают на разные вопросы. Функция говорит «чем это делают»
 (`uvicorn_panel_request`), тема из `docs/readme.md` — «как это устроено и обо что уже
@@ -14,6 +19,10 @@
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
 """
 import ast
+import hashlib
+import importlib.util
+import json
+import os
 import re
 import sys
 
@@ -50,6 +59,12 @@ TOOL_CATALOG_SEARCH_NEAR = re.compile(
 # Подкоманд, показываемых у находки, чьё имя не совпало ни с одной: дальше — «+N».
 TOOL_CATALOG_SUBS_SHOWN = 6
 
+# Кеш описи на диске. Отпечаток дерева — размеры и метки времени файлов; любой сбой
+# кеша (нет прав, битый файл, чужой диск) — молча обход заново.
+TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
+TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
+TOOL_CATALOG_CACHE_SCHEMA = 'v2'                       # формат записей; правка полей — +1
+
 
 def tool_catalog(root=None) -> list[dict]:
     """Опись библиотеки одним списком — публичные функции и темы документации.
@@ -63,7 +78,9 @@ def tool_catalog(root=None) -> list[dict]:
         `text` (докстринг целиком — для поиска по мелочи), `search` (фразы из строки
         «Ищут словами: …» — как задачу формулируют живыми словами), `cli` (функцию
         исполняет CLI модуля: она вызвана из `__main__` или названа, как объявленная
-        подкоманда), `subs` (объявленные подкоманды модуля), `line`.
+        подкоманда), `subs` (объявленные подкоманды модуля), `imports` (библиотеки,
+        которые модуль зовёт), `missing` (из них нет в этом окружении — по ним
+        поиск ставит ⚠), `line`.
 
     ⚠ Обход разбирает синтаксическое дерево, а не импортирует модули: тяжёлые
     зависимости не поднимаются и код файлов не исполняется. Цена — видны только
@@ -72,11 +89,17 @@ def tool_catalog(root=None) -> list[dict]:
     ⚠ Файл с синтаксической ошибкой молча пропускается: опись — вспомогательная
     вещь и падать из-за чужой недописанной правки не должна.
 
+    ⚠ Повтор того же дерева берётся из дискового кеша по отпечатку (размеры и метки
+    времени файлов, см. `TOOL_CATALOG_CACHE_ENV`): правка любого файла меняет
+    отпечаток, и следующий вызов видит её — кеш устаревших записей не отдаёт. Кеш —
+    только ускорение: его отсутствие, сбой или выключатель меняют скорость, но не
+    ответ.
+
     ⚠ В опись попадают только **обычные** файлы: ссылку на устройство или fifo
     (`zero.py -> /dev/zero`) читали бы до конца памяти, а не до конца файла.
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
-    return _functions(base) + _topics(base)
+    return _catalog(base)
 
 
 def tool_catalog_subcommand(where: str, name: str, subs) -> str:
@@ -199,6 +222,169 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     return out
 
 
+def _catalog(base: Path) -> list[dict]:
+    """Опись корня с переиспользованием прошлого обхода: дерево то же — записи из кеша.
+
+    Отпечаток меняется от любой правки файла (размер или `mtime`), поэтому ветка
+    «кеш годен» не может устареть: сомнение — и есть повод собрать опись заново.
+    Любой сбой кеша — путь, права, битый JSON — ответа не меняет: обход как при
+    выключенном кеше.
+    """
+    path = _cache_path(base) if _cache_on() else None
+    stamp = _fingerprint(base) if path is not None else ''
+
+    if path is not None:
+        saved = _cache_load(path)
+        if (saved is not None and saved.get('schema') == TOOL_CATALOG_CACHE_SCHEMA
+                and saved.get('fingerprint') == stamp):
+            # метку зависимостей ставим заново и на попадании: дерево то же, а
+            # окружение (venv, пути) могло смениться — кеш об этом не знает
+            return _mark_missing(_restore(saved.get('records')), base)
+
+    records = _build(base)
+    if path is not None:
+        _cache_store(path, stamp, records)      # в кеш — без меток: они от окружения
+
+    return _mark_missing(records, base)
+
+
+def _mark_missing(records: list[dict], base: Path) -> list[dict]:
+    """Метка `missing`: каких библиотек записи нет в этом окружении — поиск честнее.
+
+    Проверка — `find_spec`: модуль не импортируется, только ищется; всё дерево
+    импортов — единицы миллисекунд. Сомнение (ошибка проверки) — «есть»: зря
+    пугать находку нечем. Имена с нижним подчёркиванием на конце — местные
+    пакеты-пространства (правило `py_modules`), их и искать чужими finder'ами
+    незачем; как и всё, что лежит в самом корне (`acme_/` в проектном дереве).
+    """
+    verdicts: dict[str, bool] = {}
+
+    for record in records:
+        missing = []
+        for name in record.get('imports') or ():
+            if name not in verdicts:
+                verdicts[name] = _import_present(name, base)
+            if not verdicts[name]:
+                missing.append(name)
+        record['missing'] = tuple(missing)
+
+    return records
+
+
+def _import_present(name: str, base: Path) -> bool:
+    """Импортируется ли имя в этом окружении (или оно своё, из корня обхода)."""
+    if name.endswith('_'):
+        return True
+    try:
+        if (base / name).is_dir() or (base / f'{name}.py').is_file():
+            return True
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, OSError, TypeError, ValueError):
+        return True                             # проверка сбилась — не пугаем
+
+
+def _build(base: Path) -> list[dict]:
+    """Полный обход дерева: функции + темы, без всякого кеша."""
+    return _functions(base) + _topics(base)
+
+
+def _cache_on() -> bool:
+    """Кеш включён: выключается `TOOL_CATALOG_CACHE=0` (тесты, разбор «кеш ли виноват»)."""
+    return str(os.environ.get(TOOL_CATALOG_CACHE_ENV, '1')).strip() not in ('0', '')
+
+
+def _cache_path(base: Path) -> Path | None:
+    """Файл кеша этого корня — `<каталог>/<хэш пути>-v1.json`; None — кеш некуда писать.
+
+    Имя по хэшу полного пути: два checkout одного слоя не делят файл, а каталог
+    читается в момент вызова (`TOOL_CATALOG_CACHE_DIR`) — иначе тест не подменит
+    его на свой. Под pytest без явного каталога — None: тесты не пишут в домашний
+    `~/.cache` (то же правило, что у `tool_find_journal`); тесту про кеш достаточно
+    назвать каталог.
+    """
+    raw = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
+    if not raw and 'PYTEST_CURRENT_TEST' in os.environ:
+        return None                                # тесты не пишут в домашний ~/.cache
+    try:
+        directory = Path(raw) if raw else Path.home() / '.cache' / 'tool_catalog'
+        stem = hashlib.sha256(str(base.resolve()).encode('utf-8')).hexdigest()[:16]
+    except (OSError, RuntimeError):   # каталог недоступен — обход без кеша
+        return None
+
+    return directory / f'{stem}-{TOOL_CATALOG_CACHE_SCHEMA}.json'
+
+
+def _fingerprint(base: Path) -> str:
+    """Отпечаток дерева: хэш по «путь|размер|mtime» каждого файла, что читает опись.
+
+    Только `stat`, ни байта содержимого — весь слой за десятки миллисекунд. Файлы
+    обходятся `file_walk` в порядке сортировки: отпечаток не зависит от порядка
+    обхода и от того, кто и когда строил кеш. `docs/readme.md` (темы) — тоже файл
+    описи, он в отпечатке.
+    """
+    digest = hashlib.sha256()
+    paths = list(file_walk(base, ('.py',)))
+    paths.append(base / TOOL_CATALOG_TOPICS)      # `.md` обход за `.py` не берёт
+
+    for path in paths:
+        try:
+            stat = path.stat()
+            mark = f'{stat.st_size}\0{stat.st_mtime_ns}' if stat.st_size or stat.st_mtime_ns else '-'
+        except OSError:
+            mark = '-'                                # пропал между обходом и stat
+        try:
+            rel = path.relative_to(base).as_posix()
+        except ValueError:
+            rel = str(path)
+        digest.update(f'{rel}\0{mark}\n'.encode('utf-8'))
+
+    return digest.hexdigest()
+
+
+def _cache_load(path: Path) -> dict | None:
+    """Содержимое файла кеша; None — файла нет или он битый (чинить нечем, обойдём)."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+    return data if isinstance(data, dict) else None
+
+
+def _cache_store(path: Path, stamp: str, records: list[dict]) -> None:
+    """Записать кеш атомарно: временный файл и `os.replace` — читатель видит либо
+    старый файл, либо новый, но не полосу из середины записи. Параллельные сборщики
+    при этом не мешают друг другу: победитель последний, а содержимое у обоих одно.
+    """
+    payload = {'schema': TOOL_CATALOG_CACHE_SCHEMA, 'fingerprint': stamp,
+               'python': sys.executable, 'records': records}
+    tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass                       # кеш — ускорение; не записался — не беда
+
+
+def _restore(records) -> list[dict]:
+    """Записи из JSON обратно видом, как их вернул бы обход: списки полей — кортежи."""
+    out = []
+    for record in records or ():
+        if isinstance(record, dict):
+            record = {**record, 'subs': tuple(record.get('subs') or ()),
+                      'imports': tuple(record.get('imports') or ())}
+            out.append(record)
+
+    return out
+
+
 def _functions(base: Path) -> list[dict]:
     """Публичные функции уровня модуля со всех `*.py` под корнем."""
     out = []
@@ -213,7 +399,7 @@ def _functions(base: Path) -> list[dict]:
             continue
 
         where = path.relative_to(base).as_posix()
-        guard, subs, called = _cli_map(tree)
+        guard, subs, called, imports = _cli_map(tree)
 
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -235,6 +421,7 @@ def _functions(base: Path) -> list[dict]:
                 'search': _search(doc),
                 'cli': cli,
                 'subs': subs,
+                'imports': imports,
                 'line': node.lineno,
             })
 
@@ -283,7 +470,7 @@ def _main() -> int:
 
     ap = argparse.ArgumentParser(
         description='Опись общего слоя: публичные функции и темы документации. '
-                    'Собирается обходом дерева, индекса на диске нет.')
+                    'Собирается обходом дерева; повтор — из кеша по отпечатку файлов.')
     ap.add_argument('--kind', default='', choices=['', 'func', 'topic'],
                     help='только функции или только темы')
     ap.add_argument('--namespace', default='',
@@ -361,18 +548,25 @@ def _summary(doc: str) -> str:
 
 
 def _cli_map(tree: ast.Module) -> tuple:
-    """CLI модуля: есть ли сторож `__main__`, какие подкоманды объявлены, кто доезжается.
+    """CLI модуля: сторож `__main__`, подкоманды, кто доезжается, какие библиотеки зовёт.
 
     Доезжается — значит вызывается из блока `if __name__ == '__main__'` прямо или через
     помощников (в т. ч. приватных), транзитивно по функциям уровня модуля. Имена,
     которые argparse собирает на лету (`getattr`), обходу не видны — их ловит
     `tool_catalog_subcommand` по имени.
+
+    Имена библиотек — верхние части всех `import` файла, и в теле функций тоже
+    (`from pypdf import PdfReader` внутри функции — та же зависимость модуля).
+    Завёрнутые в `try:` или в `if TYPE_CHECKING:` не считаем: там зависимость
+    заведомо запасная, без неё модуль живёт.
     """
     funcs = {node.name: node for node in tree.body
              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     subs: list[str] = []
     guard = False
     seeds: set[str] = set()
+    imports: set[str] = set()
+    spare: set[int] = set()                       # узлы запасных импортов: id()
 
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -383,6 +577,19 @@ def _cli_map(tree: ast.Module) -> tuple:
         if isinstance(node, ast.If) and _main_guard(node.test):
             guard = True
             seeds |= _loads(node)
+        if isinstance(node, ast.Try):
+            spare |= {id(item) for stmt in node.body
+                      for item in ast.walk(stmt)
+                      if isinstance(item, (ast.Import, ast.ImportFrom))}
+        if isinstance(node, ast.If) and _type_checking(node.test):
+            spare |= {id(item) for item in ast.walk(node)
+                      if isinstance(item, (ast.Import, ast.ImportFrom))}
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in spare \
+                and getattr(node, 'level', 0) == 0:   # относительные — свои, соседние
+            if isinstance(node, ast.Import):
+                imports |= {item.name.split('.')[0] for item in node.names}
+            elif node.module:
+                imports.add(node.module.split('.')[0])
 
     called: set[str] = set()
     stack = [name for name in seeds if name in funcs]
@@ -394,7 +601,12 @@ def _cli_map(tree: ast.Module) -> tuple:
         stack += [item for item in _loads(funcs[name])
                   if item in funcs and item not in called]
 
-    return guard, tuple(sorted(set(subs))), called
+    return guard, tuple(sorted(set(subs))), called, tuple(sorted(imports))
+
+
+def _type_checking(test: ast.expr) -> bool:
+    """Сторож `if TYPE_CHECKING:` — имена только для подсказок типов, в рантайме не нужны."""
+    return isinstance(test, ast.Name) and test.id == 'TYPE_CHECKING'
 
 
 def _main_guard(test: ast.expr) -> bool:

@@ -286,29 +286,20 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
-        "hooks": [
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py"},
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py"}]
+        "hooks": [{"type": "command",
+                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-write"}]
       },
       {
         "matcher": "Bash",
-        "hooks": [
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py"},
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_deploy.py"}]
+        "hooks": [{"type": "command",
+                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py"},
-          {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py"}]
+        "hooks": [{"type": "command",
+                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py post-bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
@@ -337,19 +328,33 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
 }
 ```
 
-- `claude_gate_find_first.py` — перед правкой кода и перед командой агент обязан
-  поискать готовое (`tool_find`/`bin/project_ai find`/навык), иначе вызов отменяется
-  одним показом подсказки. Клапан разового прохода: `CLAUDE_GATE_FIND_FIRST_PASS=1`.
-- `claude_gate_tool_exists_check.py` — в записываемом коде ищет приметы ремесла
-  (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с кандидатами;
-  второй вызов по тому же файлу проходит. Клапан: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
-- `claude_gate_deploy.py` — выкладка: узнаёт команду выкладки по тексту и не
-  пускает с находками «стоп». Клапан: `CLAUDE_GATE_DEPLOY_PASS=1`.
+Одна команда на событие — диспетчер: читает stdin одного вызова один раз и ведёт
+проверки группы по порядку (первая находка — отмена, спотыль одной проверки не
+глушит остальные). Группы: `pre-write` — сначала-поиск и «есть ли готовое»,
+`pre-bash` — сначала-поиск и застава deploy, `post-bash` — подсказка рецептов и
+журнал. Раздельные команды проверок работают по-прежнему, просто на каждый вызов
+поднимают по интерпретатору и разбирают stdin заново; `project_setup --claude-hooks`
+пишет диспетчером, попутно заменяя свои прежние раздельные записи.
+
+- `claude_hook_dispatch.py` — он и есть: аргументом задаёт группу (`pre-write`,
+  `pre-bash`, `post-bash`).
+
+- `claude_gate_find_first.py` (`pre-write`, `pre-bash`) — перед правкой кода и перед
+  командой агент обязан поискать готовое (`tool_find`/`bin/project_ai find`/навык),
+  иначе вызов отменяется одним показом подсказки. Клапан разового прохода:
+  `CLAUDE_GATE_FIND_FIRST_PASS=1`.
+- `claude_gate_tool_exists_check.py` (`pre-write`) — в записываемом коде ищет приметы
+  ремесла (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с
+  кандидатами; второй вызов по тому же файлу проходит.
+  Клапан: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
+- `claude_gate_deploy.py` (`pre-bash`) — выкладка: узнаёт команду выкладки по тексту и
+  не пускает с находками «стоп». Клапан: `CLAUDE_GATE_DEPLOY_PASS=1`.
 - `claude_gate_code_review.py` — партия из 3+ файлов кода: сверь затронутое с
   `code_rules.md` (правку не отменяет). Клапан: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
-- `claude_hook_recipe_show.py` — показывает человеку рецепты, найденные поиском
-  (из журнала §8, курсор по сессиям).
-- `claude_hook_tool_usage.py` — запуски инструментов из команд агента — в журнал §8.
+- `claude_hook_recipe_show.py` (`post-bash`) — показывает человеку рецепты, найденные
+  поиском (из журнала §8, курсор по сессиям).
+- `claude_hook_tool_usage.py` (`post-bash`) — запуски инструментов из команд агента —
+  в журнал §8.
 - `claude_hook_session_name.py` / `..._goal.py` / `..._goal_stop.py` — префиксы
   `t `/`g `/`l ` в сообщении: имя сессии и цели сессии (статусная строка).
 

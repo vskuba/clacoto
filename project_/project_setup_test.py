@@ -190,7 +190,12 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     foreign = [entry for group in data['hooks']['PreToolUse'] if group['matcher'] == 'Bash'
                for entry in group['hooks'] if '/foreign/x.py' in entry['command']]
     assert foreign, 'чужой хук обязан пережить мерж'
-    assert len(_glob_commands(data, 'claude_gate_deploy.py')) == 1     # дублей нет
+    # групповые хуки — одной командой диспетчера на группу, дублей нет
+    assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
+        ['post-bash', 'pre-bash', 'pre-write']
+    assert _glob_commands(data, 'claude_gate_deploy.py') == []
+    # вне групп — по-прежнему отдельной командой
+    assert len(_glob_commands(data, 'claude_hook_session_goal.py')) == 1
     assert report['backup'] and Path(report['backup']).is_file()
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
@@ -199,6 +204,49 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     rows = _rows(root)
     assert all(row['ok'] is True for row in rows if row['group'] == 'claude code'
                and row['name'].startswith('хук:'))
+
+
+def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
+    """Свои прежние раздельные команды застав setup заменяет командой диспетчера, чужие — нет."""
+    root = _project(tmp_path)
+    settings = root / '.claude' / 'settings.local.json'
+    _write(settings, f'''
+        {{"hooks": {{
+          "PreToolUse": [
+            {{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
+            {{"matcher": "Bash", "hooks": [
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
+              {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
+          "PostToolUse": [
+            {{"matcher": "Bash", "hooks": [
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/claude_hook_recipe_show.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
+    ''')
+
+    report = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
+        ['post-bash', 'pre-bash', 'pre-write']
+    for gone in ('claude_gate_find_first.py', 'claude_gate_tool_exists_check.py',
+                 'claude_gate_deploy.py', 'claude_hook_recipe_show.py', 'claude_hook_tool_usage.py'):
+        assert _glob_commands(data, gone) == [], gone          # свои выметены, группа — под диспетчером
+    assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # чужое стоит
+    assert report['backup'] and Path(report['backup']).is_file()
+
+    before = settings.read_bytes()
+    again = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    assert settings.read_bytes() == before                    # второй проход — ни байта
+
+    rows = _rows(root)
+    grouped = [row for row in rows if row['group'] == 'claude code'
+               and ('сначала поиск' in row['name'] or 'deploy' in row['name']
+                    or 'рецептов' in row['name'] or 'tool_usage' in row['name'])]
+    assert grouped and all(row['ok'] is True for row in grouped), \
+        'доктор обязан видеть групповые хуки зарегистрированными'
 
 
 def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):

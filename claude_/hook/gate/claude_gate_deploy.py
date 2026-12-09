@@ -53,9 +53,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from claude_.hook.claude_hook import claude_hook_run                     # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off                # noqa: E402
-from deploy_.deploy_precheck import (deploy_precheck,               # noqa: E402
-                                     deploy_precheck_format,
-                                     deploy_precheck_stopped)
+
+# Имена проверок — на месте только после первой настоящей выкладки: `deploy_precheck`
+# тянет за собой `tool_find` с httpx на 0.11 с, а застава стоит на КАЖДОМ `Bash` и
+# на не-выкладке эти проверки не зовутся никогда. Тест подменяет имена здесь же —
+# загрузчик трогает только незаполненное.
+deploy_precheck = deploy_precheck_stopped = deploy_precheck_format = None
+
+
+def _precheck() -> None:
+    """Заполнить имена проверок; подменённое (тестом) не трогать."""
+    if all(one is not None for one in (deploy_precheck, deploy_precheck_stopped,
+                                       deploy_precheck_format)):
+        return
+
+    import deploy_.deploy_precheck as dp                         # noqa: PLC0415
+
+    for name in ('deploy_precheck', 'deploy_precheck_stopped', 'deploy_precheck_format'):
+        if globals()[name] is None:
+            globals()[name] = getattr(dp, name)
 
 # Переменная окружения, снимающая заставу. ⚠ Имя своё и длинное: клапан — договор с
 # человеком, он записан в документации и нужен в три часа ночи. Чужое короткое имя
@@ -130,6 +146,7 @@ def claude_gate_deploy(command, root='.') -> dict:
         return {'deploy': True, 'stopped': 0, 'found': [], 'root': where,
                 'why': f'застава снята через {CLAUDE_GATE_DEPLOY_PASS}'}
 
+    _precheck()  # сюда доходит только выкладка: на остальном выходе имена не нужны
     found = deploy_precheck(where, skip=CLAUDE_GATE_DEPLOY_SKIP)
     stopped = deploy_precheck_stopped(found)
 
@@ -142,6 +159,7 @@ def claude_gate_deploy_format(verdict) -> str:
     if not verdict.get('stopped'):
         return ''
 
+    _precheck()  # «стоп» есть — значит выкладка, формаття на месте
     return '\n'.join((
         f"Выкладка остановлена заставой: находок «стоп» — {verdict['stopped']}.",
         f"({verdict['why']})",

@@ -56,9 +56,9 @@ if __package__ in (None, ''):
 # быть тем же текстом, что печатает CLI общего слоя, а не его вторым вариантом (там же и
 # правила: корень с нулём записей в заголовок не попадает). Печать же берётся публичными
 # `tool_find_text`/`tool_find_map_text` — второй реализации формата здесь нет.
-from tool_.tool_find import (TOOL_FIND_ENTRY, TOOL_FIND_LIMIT, TOOL_FIND_WEAK, _roots,
-                             _roots_line, _run, tool_find, tool_find_map, tool_find_map_text,
-                             tool_find_text)
+from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
+                             TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
+                             tool_find_card, tool_find_map, tool_find_map_text, tool_find_text)
 from tool_.tool_find_affinity import tool_find_wraps
 
 # Цепочка берётся у `tool_find_steps` как есть: нарезка шагов, голосование формулировок и
@@ -349,7 +349,7 @@ class ToolFindProject(ABC):
                        hits=keys, n=len(hits), best=round(best, 2),
                        weak=best < TOOL_FIND_WEAK and not own)
 
-    def show(self, hits: list[dict]) -> str:
+    def show(self, hits: list[dict], full: bool = True) -> str:
         """Выдача найденного текстом — тем же форматом, что печатает CLI `tool_find`.
 
         Свои находки отличаются от записей `tool_find()` отсутствием `kind`: только они
@@ -359,6 +359,9 @@ class ToolFindProject(ABC):
 
         Args:
             hits: то, что вернул `search()` (или его часть — выдача строится по списку).
+            full: делегированный список общим текстом целиком; `full=False` — короткая
+                карточка верхних (`tool_find_card`), как печатает CLI без `--all`. Свои
+                находки карточка не трогает: их блок и так по строке на находку.
 
         Returns:
             str: заголовок `Корни поиска: …` (свои корни первыми, общий слой последним),
@@ -382,7 +385,9 @@ class ToolFindProject(ABC):
         if mine or failed is not None:  # о причине молчать нельзя: список выглядит полным
             blocks.append(_local_block(mine, failed))
         if shared:
-            blocks.append(tool_find_text(shared))
+            blocks.append(tool_find_text(shared) if full
+                          else tool_find_card(shared,
+                                              top=min(self.limit, TOOL_FIND_CARD_TOP)))
 
         # Когда общий слой не позвался, причина уже названа блоком выше, а покрытие
         # мерить нечем: свои находки ранжированы местным индексом, не `coverage`.
@@ -396,7 +401,7 @@ class ToolFindProject(ABC):
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> «намерение» [--limit N] [--map] [--flat]` — слова и флаги разбирает база.
+        """CLI: `<entry> «намерение» [--limit N] [--map] [--flat] [--all]` — слова и флаги разбирает база.
 
         Точка входа проекта: в `bin/project_ai find` достаточно
         `tool_find_project_main(ProjectAiFind)`.
@@ -405,7 +410,8 @@ class ToolFindProject(ABC):
 
         Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
         `tool_find_steps`: каждый шаг ищется своим запросом и слова соседних шагов его
-        не топят. `--flat` — один ранжированный список, как было до цепочек. После
+        не топят. `--flat` — один ранжированный список, как было до цепочек; плоский
+        список показывает короткой карточкой, `--all` — целиком. После
         выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — сперва
         до трёх находок своего дерева проекта, затем до двух слойных, которых слова не
         показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
@@ -430,6 +436,9 @@ class ToolFindProject(ABC):
                         help='не искать, а показать карту namespace-ов и тем')
         ap.add_argument('--flat', action='store_true',
                         help='ответить один ранжированный список, не резать запрос на шаги')
+        ap.add_argument('--all', action='store_true',
+                        help='показать весь список находок, а не короткую карточку '
+                             'верхних (по умолчанию — карточка)')
         ns = ap.parse_args(argv)
 
         if ns.map:
@@ -456,7 +465,7 @@ class ToolFindProject(ABC):
                 return
 
         found = self.search(query, limit=ns.limit)
-        print(self.show(found))
+        print(self.show(found, full=ns.all))
 
         # Смысловой добор — после плоской выдачи, не переранжируя её: свои находки
         # проекта и общий слой уже в списке, блок дописывает находки эмбеддингов,
