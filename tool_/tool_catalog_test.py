@@ -249,6 +249,50 @@ def test_repo_search_lines_are_clean():
     assert tool_catalog_search_typos(REPO) == []
 
 
+def test_catalog_skips_presentation_and_nested_projects(tmp_path):
+    """Опись слоя не берёт показ под `docs/presentation/` и вложенные проекты.
+
+    Дефект 12.2026: демо-магазин показа встал №1 на запрос «собрать pdf из
+    markdown» — его докстринг со строкой «Ищут словами» написан для витрины,
+    плотнее настоящего, и в выдаче он дорожал настоящей сборки PDF.
+    """
+    base = tmp_path / 'pym'
+    _write(base / 'ns_/ns_own.py', '''
+        def ns_own_do():
+            """Делает своё."""
+    ''')
+    _write(base / 'docs/presentation/demo/shop/src/report_/report_pdf.py', '''
+        def report_pdf_render(src):
+            """Собрать PDF из markdown-источника."""
+    ''')
+    _write(base / 'vendor/shop_tool/bin/project_ai', '#!/bin/sh\n')     # вход вложенного проекта
+    _write(base / 'vendor/shop_tool/src/shop_ai_/shop_report.py', '''
+        def shop_ai_report():
+            """Отчёт чужого проекта."""
+    ''')
+    _write(base / 'tools/inner/src/project_ai_x/x_run.py', '''          # вход без бина — по namespace
+        def x_run():
+            """Тоже чужой проект."""
+    ''')
+
+    got = _by_name(base)
+
+    assert 'ns_own_do' in got
+    assert 'report_pdf_render' not in got and 'shop_ai_report' not in got and 'x_run' not in got
+    assert not [r for r in tool_catalog(base)
+                if 'presentation' in r['where'] or 'shop_tool' in r['where'] or 'inner' in r['where']]
+
+
+def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
+    """Свой вход `bin/project_ai` у обходимого корня опись не отменяет: корень — не ветка."""
+    _write(tmp_path / 'bin/project_ai', '#!/bin/sh\n')
+    _write(tmp_path / 'ns_/ns_top.py', '''
+        def ns_top_do():
+            """Наверху."""
+    ''')
+    assert 'ns_top_do' in _by_name(tmp_path)
+
+
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')

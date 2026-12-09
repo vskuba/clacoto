@@ -17,6 +17,11 @@
 Метка `[CLI]` считается по функции, а не по модулю: функция достижима из CLI модуля —
 вызвана (прямо или через помощников) из блока `__main__`, либо названа так же, как одна
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
+
+Обрезается на корню и не индексируется: `docs/presentation/` — демо-проекты показа —
+и вложенные проекты, у которых свой `bin/project_ai` или `src/project_ai_*` namespace
+(§ `tool_find_project`): и те и другие живут своей точкой входа, а в описи слоя их
+докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
 """
 import ast
 import hashlib
@@ -63,7 +68,34 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v2'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v3'                       # формат записей; правка полей — +1
+                                                       # (v3: опись не берёт `docs/presentation/`
+                                                       # и вложенные проекты — кеш старых правок негоден)
+
+# Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
+# `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
+# и в выдаче дороже настоящих инструментов; вложенный проект (свой `bin/project_ai`
+# или `src/project_ai_*`) ищется своей точкой входа, в описи слоя он — дубль.
+TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
+TOOL_CATALOG_NESTED_BIN = ('bin', 'project_ai')        # файл входа вложенного проекта
+TOOL_CATALOG_NESTED_SRC = 'project_ai_'                # префикс проектного namespace в `src/`
+
+
+def _prune_branch(path: Path) -> bool:
+    """Обрезать ветку: показ под `docs/presentation/` или вложенный проект с своим входом.
+
+    Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
+    демо и чужой проект отличаются не именем каталога, а признаком внутри него.
+    Корень обхода предикату не показывается (`file_walk` не передаёт): свой вход
+    `bin/project_ai` у обходимого репозитория ветку не отменяет.
+    """
+    if (path.name, path.parent.name) == TOOL_CATALOG_PRESENTATION:
+        return True
+    try:
+        return (path.joinpath(*TOOL_CATALOG_NESTED_BIN).exists()
+                or next((path / 'src').glob(f'{TOOL_CATALOG_NESTED_SRC}*'), None) is not None)
+    except OSError:                                    # дерево недоступно — не обрезаем по нему ничего
+        return False
 
 
 def tool_catalog(root=None) -> list[dict]:
@@ -187,7 +219,7 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     base = Path(root) if root else TOOL_CATALOG_ROOT
     out = []
 
-    for path in file_walk(base, ('.py',)):
+    for path in file_walk(base, ('.py',), prune=_prune_branch):
         if not path.is_file():  # symlink на /dev/zero или fifo: чтение не кончается
             continue
         try:
@@ -323,7 +355,7 @@ def _fingerprint(base: Path) -> str:
     описи, он в отпечатке.
     """
     digest = hashlib.sha256()
-    paths = list(file_walk(base, ('.py',)))
+    paths = list(file_walk(base, ('.py',), prune=_prune_branch))
     paths.append(base / TOOL_CATALOG_TOPICS)      # `.md` обход за `.py` не берёт
 
     for path in paths:
@@ -389,7 +421,7 @@ def _functions(base: Path) -> list[dict]:
     """Публичные функции уровня модуля со всех `*.py` под корнем."""
     out = []
 
-    for path in file_walk(base, ('.py',)):
+    for path in file_walk(base, ('.py',), prune=_prune_branch):
         if not path.is_file():  # symlink на /dev/zero или fifo: чтение не кончается
             continue
         try:
