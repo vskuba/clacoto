@@ -101,6 +101,8 @@ PROJECT_SETUP_HOOKS = (
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
+    {'file': 'claude_/hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
+     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
      'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )

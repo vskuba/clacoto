@@ -116,7 +116,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         kind: `find` (поиск: `query`, `hits`, `n`, `best` — лучшее покрытие слов запроса, `weak` —
             ниже порога доверия поиска), `run` (запуск: `name`, `rc`, `sec`) или `recipe`
             (показанный сессии рецепт: `recipe`, `root`; по одной записи на рецепт — их считает
-            колонка «℞», в статистику запусков и поисков они не входят).
+            колонка «℞», в статистику запусков и поисков они не входят). Событи `find` и `run`
+            пишется ещё поле `cwd` — рабочая папка, из которой записано: по ней статистика
+            причисляет событие к проекту, когда метка `project` недостоверна (старые записи
+            без `cwd` остаются как есть).
         project: чей журнал (имя проекта — `PROJECT_AI_NAME` или имя корня); по нему
             статистика фильтрует.
         path: файл журнала; пусто — `TOOL_USAGE_FILE` из окружения или умолчание.
@@ -136,8 +139,13 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         # его берут хук Bash и `bin/project_ai`; по нему таблица сессий считает инструменты сессии
         # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
         session = tool_usage_session_id()
+        extra = {'session': session} if session else {}
+        if kind in ('find', 'run'):
+            # где лежал проект: своя метка `project` у поиска бывает именем модуля (tool_find_steps),
+            # поэтому привязка к проекту статистики идёт по `cwd`; явное поле вызывающего сильнее
+            extra['cwd'] = fields.get('cwd') or os.getcwd()
         line = json.dumps({'t': int(time.time()), 'kind': kind, 'project': project,
-                           **({'session': session} if session else {}), **fields}, ensure_ascii=False)
+                           **extra, **fields}, ensure_ascii=False)
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, 'a', encoding='utf-8') as out:
             out.write(line + '\n')
