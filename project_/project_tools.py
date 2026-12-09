@@ -73,10 +73,15 @@ PROJECT_TOOLS_WIDTH = 20
 PROJECT_TOOLS_SKIP = ('__init__',)
 PROJECT_TOOLS_SUFFIX_SKIP = ('_test',)
 # Слово в имени модуля весит больше слова в описи; короче трёх букв — шум, не слово.
-PROJECT_TOOLS_FIND_WEIGHT = {'name': 3.0, 'summary': 1.0}
+# Фраза «Ищут словами» весит выше заголовка — это намерение словами автора, — но одной
+# её фразы мало: сильной находка становится от двух совпавших слов или заголовка впридачу.
+PROJECT_TOOLS_FIND_WEIGHT = {'name': 3.0, 'summary': 1.0, 'search': 1.5}
 PROJECT_TOOLS_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 PROJECT_TOOLS_FIND_MIN = 3
-PROJECT_TOOLS_FIND_STEM = 3      # общее начало-кусик, с которого слова считаются роднёй
+PROJECT_TOOLS_FIND_STEM = 5      # общее начало-кусик, с которого слова считаются роднёй —
+                                 # то же, что `TOOL_FIND_MIN_STEM` у слоя: при трёх «стр»
+                                 # роднит стрелку со страницей, при четырёх «разо» —
+                                 # разобраться с разовым
 PROJECT_TOOLS_SUGGEST = 6        # потолок подсказок «did you mean»
 
 
@@ -94,7 +99,8 @@ def project_tools_index(root) -> list[dict]:
 
     Returns:
         list[dict]: `package`, `name`, `module` (`db_.db_query`), `path`, `summary`
-        (первая строка докстринга модуля), `runnable` (верхнеуровневая стража
+        (первая строка докстринга модуля), `search` (фразы из строк «Ищут словами: ...»
+        того же докстринга), `runnable` (верхнеуровневая стража
         `__main__` — без неё `python -m` модуль не исполнить), `broken` (файл не
         разобрался). Порядок — по `module`.
 
@@ -109,23 +115,32 @@ def project_tools_index(root) -> list[dict]:
 @lru_cache(maxsize=None)
 def _project_tools_scan(src: str) -> tuple:
     """Обход `src` один раз за процесс; наружу — список, кэш не пачкается правками."""
+    from tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
+
     records = []
     for file in sorted(Path(src).glob('*/*.py')):
         if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
             continue
         record = {'package': file.parent.name, 'name': file.stem,
                   'module': f'{file.parent.name}.{file.stem}', 'path': str(file),
-                  'summary': '', 'runnable': False, 'broken': False}
+                  'summary': '', 'search': '', 'runnable': False, 'broken': False}
         try:
             tree = ast.parse(file.read_text(encoding='utf-8'))
         except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
             record['broken'] = True
             records.append(record)
             continue
-        for line in (ast.get_docstring(tree) or '').splitlines():
+        doc = ast.get_docstring(tree) or ''
+        for line in doc.splitlines():
             if line.strip():
                 record['summary'] = line.strip()
                 break
+        # Фразы «Ищут словами:» — те же, что индексирует общий слой у функций; у модуля
+        # их докстринг общего слоя не видит вовсе, и без них модуль ищется только
+        # заголовком.
+        rows = [m.group(1) for line in doc.splitlines() if (m := TOOL_CATALOG_SEARCH_ROW.match(line))]
+        if rows:
+            record['search'] = '; '.join(rows)
         record['runnable'] = _project_tools_main_guard(tree)
         records.append(record)
     return tuple(records)
@@ -190,7 +205,8 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
     """Свои находки по докстрингам модулей — то, чего общий слой не индексирует.
 
     Общий слой ранжирует докстринги **функций**, а намерение модуля живёт в докстринге
-    **модуля** (первая строка, та же, что в `list`). Чтобы такой модуль не терялся в
+    **модуля** (первая строка, та же, что в `list`, и строки «Ищут словами: ...» под
+    ней). Чтобы такой модуль не терялся в
     удачной выдаче, его ранжируют здесь; база решает, какие находки сильны и сколько
     встанут первыми. Родство лексическое: то же слово, общее начало, вхождение —
     морфологию заменяет только основной путь, `tool_find`.
@@ -216,16 +232,23 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
         if record['broken'] or not record['runnable']:
             continue
         haystacks = {'name': record['name'].replace('_', ' ').lower(),
-                     'summary': record['summary'].lower()}
+                     'summary': record['summary'].lower(),
+                     'search': (record.get('search') or '').lower()}
         score = 0.0
-        for field, weight in PROJECT_TOOLS_FIND_WEIGHT.items():
-            for token in tokens:
-                best = max((_project_tools_kin(token, word)
-                            for word in haystacks[field].split()), default=0.0)
-                score += weight * best
+        best = {}
+        for token in tokens:
+            for field, weight in PROJECT_TOOLS_FIND_WEIGHT.items():
+                kin = max((_project_tools_kin(token, word)
+                           for word in haystacks[field].split()), default=0.0)
+                score += weight * kin
+                best[token] = max(best.get(token, 0.0), kin)
         if score:
             item = dict(record)
             item['score'] = round(score, 2)
+            # Покрытие — как у общего слоя: качеством слов, а не их числом. Без него
+            # модуль, подобранный одним общим словом, выглядел бы закрытым целиком,
+            # и цепочка на мягких разделителях склеивалась бы в один шаг.
+            item['coverage'] = round(sum(best.values()) / len(tokens), 2) if tokens else 0.0
             out.append(item)
 
     out.sort(key=lambda item: (-item['score'], item['module']))

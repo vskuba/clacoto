@@ -522,8 +522,38 @@ def _count_form(count: int) -> str:
     return 'шага' if count % 10 == 1 and count % 100 != 11 else 'шагов'
 
 
+def _project_probe():
+    """Цепочка внутри проекта ищется поиском проекта — тот же закон, что у проектного входа.
+
+    `bin/project_ai tool_.tool_find_steps` — общий вход: без подмены он пробует
+    чистый `tool_find`, и то, что видит только местный индекс (подъём своего модуля,
+    `ToolFindProject._halves`), до шага не доезжает — шаг берёт слойную функцию вместо
+    проектной, которую на те же слова зовёт `bin/project_ai find`. Когда текущий
+    каталог — проект с инструментами в `src`, пробы отдаются проектному поиску
+    (`chain_probe`, без журнала: журнал цепочки ведёт `_main`). Проекта нет — None,
+    пробы остаются общими.
+
+    ⚠ Импорт внутри функции: `project_` импортирует этот модуль, встречный импорт
+    на верхнем уровне был бы циклом. Сбой — не провал поиска: пробы остаются общими.
+    """
+    try:
+        from project_.project_tools import project_tools_find_class
+        from tool_.tool_find import _auto_roots
+
+        for src in _auto_roots():
+            if Path(src).name == 'src':
+                return project_tools_find_class(Path(src).parent).chain_probe()
+    except Exception:
+        return None
+    return None
+
+
 def _main() -> None:
-    """CLI: `python -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR] [--sem]`."""
+    """CLI: `python -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR] [--sem]`.
+
+    Внутри проекта (авто-корень `src` виден) пробы шагов отдаются проектному поиску —
+    `_project_probe`, тот же закон порядка, что у `bin/project_ai find`.
+    """
     import argparse
 
     ap = argparse.ArgumentParser(
@@ -540,7 +570,10 @@ def _main() -> None:
     ns = ap.parse_args()
 
     query = ' '.join(ns.query)
-    result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root)
+    # Внутри проекта пробы — проектному поиску: подъём своего модуля доезжает до шага.
+    # С явными `--root` пробы остаются общими: класс проекта про те корни ничего не знает.
+    result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root,
+                             search=None if ns.root else _project_probe())
     print(tool_find_steps_text(result, roots=ns.root, sem=ns.sem))
     tool_find_journal_chain(query, result)  # печать уже дополнила `result` данными для журнала
     _log(result)

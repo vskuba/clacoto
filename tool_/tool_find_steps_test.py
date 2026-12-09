@@ -579,6 +579,56 @@ def test_cli_live_repo_gives_chain_of_steps():
     assert len(re.findall(r'^  \d+\. ', proc.stdout, re.MULTILINE)) >= 2
 
 
+def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsys):
+    """Внутри проекта шаги пробуются проектным поиском: поднятый им свой модуль — выбор
+    шага — в общем слое проигрывает по весу. Без проекта пробы остаются общими: выбор весом."""
+    import project_.project_tools as tools_module
+    import tool_.tool_find as find_module
+    import tool_.tool_find_project as project_module
+    import tool_.tool_find_steps as steps_module
+
+    src = tmp_path / 'proj' / 'src'
+    (src / 'site_').mkdir(parents=True)
+    (src / 'site_' / 'site_shot.py').write_text('def site_shot():\n    pass\n', encoding='utf-8')
+    mine = {'name': 'site_shot', 'path': str(src / 'site_' / 'site_shot.py'),
+            'summary': 'Скриншот главной страницы', 'score': 4.0}
+
+    class Local(project_module.ToolFindProject):
+        def roots(self):
+            return [src]
+
+        def entry(self):
+            return 'bin/proj find'
+
+        def local(self, query, limit):
+            return [] if 'чат' in query else [dict(mine)]
+
+    layer = {'снять кадр главной страницы':
+             [_rec('browser_capture', 'browser_/browser_capture.py', weight=14.0),
+              _rec('site_shot_capture', str(src / 'site_' / 'site_shot.py'), weight=5.0)],
+             'отправить в чат': []}
+
+    def fake(query, limit=12, roots=None, **_):
+        return [dict(hit) for hit in layer.get(query, [])][:limit]
+
+    monkeypatch.setattr(steps_module, 'tool_find_affinity', lambda *a, **k: _table())
+    monkeypatch.setattr(project_module, 'tool_find', fake)
+    monkeypatch.setattr(steps_module, 'tool_find', fake)
+    monkeypatch.setattr(find_module, '_auto_roots', lambda: [src])
+    monkeypatch.setattr(tools_module, 'project_tools_find_class', lambda root: Local())
+
+    argv = ['снять', 'кадр', 'главной', 'страницы', 'потом', 'отправить', 'в', 'чат']
+    monkeypatch.setattr(sys, 'argv', ['tool_find_steps', *argv])
+    steps_module._main()
+    out = capsys.readouterr().out
+    assert '→ site_shot_capture' in out                            # поднятая — первой, не весом
+    assert '→ browser_capture' not in out
+
+    monkeypatch.setattr(find_module, '_auto_roots', lambda: [])    # вне проекта
+    steps_module._main()
+    assert '→ browser_capture' in capsys.readouterr().out          # проба общая: решает вес
+
+
 # ————— подставные —————
 
 
