@@ -54,31 +54,38 @@ PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
 PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
+# Диспетчер хуков: одна команда на событие вместо перечня застав того же события.
+PROJECT_SETUP_DISPATCH_FILE = 'claude_/hook/claude_hook_dispatch.py'
 
 # Хуки, которые нужны проекту поверх py_modules: шаблон — docs/getting_started.md, §9.
 # required — без них смысл слоя теряется (поиск-сначала, подсказка рецептов, журнал);
 # факультативные помечаются ➖, пока не зарегистрированы.
+# `group` — имя группы диспетчера: такие хуки пишутся одной командой
+# `claude_hook_dispatch.py <group>`; пустая строка — хук идёт отдельной командой
+# (свои события, свой разбор ввода).
 PROJECT_SETUP_HOOKS = (
     {'file': 'claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
-     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True},
+     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
+     'group': 'pre-write'},
     {'file': 'claude_/hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
-     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False},
+     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
+     'group': 'pre-write'},
     {'file': 'claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
-     'event': 'PreToolUse', 'matcher': 'Bash', 'required': True},
+     'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
     {'file': 'claude_/hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
-     'event': 'PreToolUse', 'matcher': 'Bash', 'required': False},
+     'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
     {'file': 'claude_/hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
-     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True},
+     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'claude_/hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
-     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True},
+     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'claude_/hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
-     'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False},
+     'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
     {'file': 'claude_/hook/claude_hook_session_name.py', 'label': 'имя сессии',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False},
+     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False},
+     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
-     'event': 'Stop', 'matcher': '', 'required': False},
+     'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
 
 # Файлы объявлений проекта: путь, подпись, чем проверить «объявлено», обязательно ли.
@@ -191,7 +198,8 @@ def project_setup_hook_state(root='.') -> dict:
     Returns:
         dict: {'where': {файл хука: 'проектный'|'пользовательский'|''},
                'files': {путь: 'нет файла' | '' | 'не JSON'},} — разбор по подстроке
-        пути хука в командах, порядок регистрации и чужие хуки на результат не влияют.
+        пути хука в командах (для групповых — по команде диспетчера с именем группы),
+        порядок регистрации и чужие хуки на результат не влияют.
     """
     where, files = {}, {}
     for file, label in zip(project_setup_settings_files(root), ('проектном локальном', 'проектном', 'пользовательском')):
@@ -205,7 +213,9 @@ def project_setup_hook_state(root='.') -> dict:
             continue
         files[str(file)] = ''
         for spec in PROJECT_SETUP_HOOKS:
-            if not where.get(spec['file']) and any(spec['file'] in cmd for cmd in commands):
+            if not where.get(spec['file']) and any(spec['file'] in cmd
+                                                   or _project_setup_dispatch_hit(spec, cmd)
+                                                   for cmd in commands):
                 where[spec['file']] = label
     for spec in PROJECT_SETUP_HOOKS:
         where.setdefault(spec['file'], '')
@@ -218,11 +228,14 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     Дописать хуки слоя в settings.json: JSON-мерж без дублей, с копией перед правкой.
 
     Чужие ключи и хуки остаются как были: файл читается целиком, дописываются только
-    отсутствующие записи (отсутствие — по подстроке пути хука в команде). Если после
-    мержа активен хук целей сессии, в блок `env` дописывается
-    `CLAUDE_SESSION_GOAL_PYPATH` — путь к py_modules этого проекта (только когда
-    ключа в файле ещё нет). Команды хуков — абсолютные: python, из которого запущен
-    setup, и этот checkout py_modules.
+    отсутствующие записи (отсутствие — по подстроке пути хука в команде, для групповых
+    — по команде диспетчера с именем группы). Сгруппированные хуки (поле `group`)
+    пишутся одной командой `claude_hook_dispatch.py <group>` на событие, а свои прежние
+    раздельные записи той же группы выметаются — миграция старого формата; чужие
+    команды не трогает. Если после мержа активен хук целей сессии, в блок `env`
+    дописывается `CLAUDE_SESSION_GOAL_PYPATH` — путь к py_modules этого проекта
+    (только когда ключа в файле ещё нет). Команды хуков — абсолютные: python, из
+    которого запущен setup, и этот checkout py_modules.
 
     Args:
         root: корень проекта.
@@ -261,7 +274,9 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     if not isinstance(hooks, dict):
         raise ValueError(f'{file}: ключ hooks — не объект')
 
-    added, skipped = [], []
+    added, skipped, replaced = [], [], []
+    dispatch = modules / PROJECT_SETUP_DISPATCH_FILE
+    registered: set = set()                 # группы, чью команду этот файл уже видит
     for spec in PROJECT_SETUP_HOOKS:
         groups = hooks.setdefault(spec['event'], [])
         if not isinstance(groups, list):
@@ -274,6 +289,35 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         entries = group.setdefault('hooks', [])
         if not isinstance(entries, list):
             raise ValueError(f'{file}: hooks.{spec["event"]} — элемент без списка hooks')
+
+        if spec.get('group') and dispatch.is_file():
+            # Одна команда на группу вместо отдельных застав; свои прежние записи того же
+            # события при этом выметаются — иначе проверки события побеждают дважды.
+            # Чужие команды (не из таблицы хуков) остаются как были.
+            group_name = spec['group']
+            own = [one['file'] for one in PROJECT_SETUP_HOOKS if one.get('group') == group_name]
+            stale = [e for e in entries if isinstance(e, dict)
+                     and PROJECT_SETUP_DISPATCH_FILE not in str(e.get('command', ''))
+                     and any(one in str(e.get('command', '')) for one in own)]
+            for one in stale:
+                entries.remove(one)
+            if stale:
+                replaced.append(group_name)
+            if group_name in registered:
+                skipped.append(spec['label'])
+                continue
+            if any(PROJECT_SETUP_DISPATCH_FILE in str(e.get('command', ''))
+                   and str(e.get('command', '')).endswith(' ' + group_name)
+                   for e in entries if isinstance(e, dict)):
+                registered.add(group_name)
+                skipped.append(spec['label'])
+                continue
+            entries.append({'type': 'command',
+                            'command': f'{shlex.quote(python)} {shlex.quote(str(dispatch))} {group_name}'})
+            registered.add(group_name)
+            added.append(spec['label'])
+            continue
+
         if any(spec['file'] in str(e.get('command', '')) for e in entries if isinstance(e, dict)):
             skipped.append(spec['label'])
             continue
@@ -294,7 +338,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             env_added = PROJECT_SETUP_SESSION_PYPATH
 
     backup = ''
-    if added or env_added:
+    if added or env_added or replaced:
         file.parent.mkdir(parents=True, exist_ok=True)
         if had:
             backup = str(file.with_name(f'{file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}'))
@@ -648,6 +692,16 @@ def _project_setup_instance(module, name: str) -> bool:
     """В модуле есть экземпляр класса `name` (сверка по имени класса, не isinstance)."""
     return any(not isinstance(value, type) and type(value).__name__ == name
                for value in vars(module).values())
+
+
+def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
+    """Свой ли это хук в командной строке: путь диспетчера + имя группы на конце.
+
+    Строка регистрации — `python .../claude_hook_dispatch.py <group>`; проверяется и
+    файл, и группа: без имени группы одна команда диспетчера покрыла бы любое событие.
+    """
+    return bool(spec.get('group')) and PROJECT_SETUP_DISPATCH_FILE in cmd \
+        and cmd.endswith(f' {spec["group"]}')
 
 
 def _project_setup_settings_commands(data) -> list:
