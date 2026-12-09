@@ -10,7 +10,7 @@
       | python3 claude_/hook/claude_hook_tool_stats.py
 
 После команды можно указать число дней (`/tool-stats 30`) и формат файла (`html` или `pdf`):
-отчёт ещё и запишется в `~/.cache/tool_usage/reports/`, а путь к файлу — последней строкой.
+отчёт ещё и запишется в `<корень проекта>/project_ai/report/`, а путь к файлу — последней строкой.
 Любой сбой внутри — молчаливый выход 0: хук не имеет права ронять ввод человека.
 
 ⚠ Код 2 в Claude Code означает «промпт заблокирован, показать человеку текст из stderr»:
@@ -29,7 +29,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from tool_.tool_stats import (  # noqa: E402  (путь добавлен выше)
-    TOOL_STATS_REPORTS_DIR, tool_stats_collect, tool_stats_html, tool_stats_report)
+    tool_stats_collect, tool_stats_html, tool_stats_report, tool_stats_reports_dir)
 
 
 def claude_hook_tool_stats_command(prompt: str) -> dict | None:
@@ -78,7 +78,7 @@ def main() -> int:
 
 def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
     """
-    Записать отчёт в `~/.cache/tool_usage/reports/` в просившем формате; путь — последней строкой.
+    Записать отчёт в `<корень проекта>/project_ai/report/` в просившем формате; путь — последней строкой.
 
     Args:
         stats: словарь `tool_stats_collect` — HTML и PDF строятся из него.
@@ -91,7 +91,7 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
     if not fmt:
         return ''
     try:
-        target = os.path.expanduser(TOOL_STATS_REPORTS_DIR)
+        target = tool_stats_reports_dir()
         os.makedirs(target, exist_ok=True)
         stamp = time.strftime('%Y%m%d-%H%M%S')
         path = os.path.join(target, f'tool-stats-{stamp}.{fmt}')

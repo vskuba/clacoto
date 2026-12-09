@@ -23,6 +23,7 @@ from collections import Counter
 from datetime import datetime
 
 from claude_.session.claude_session_transcript import claude_session_transcript_cwd
+from project_.project_ import PROJECT_AI_DIR
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 from tool_.tool_find_journal import tool_find_journal_load
 from tool_.tool_missing import tool_missing_load
@@ -33,7 +34,8 @@ TOOL_STATS_DEFAULT_DAYS = 7
 TOOL_STATS_TOP = 25
 
 # Куда хук кладёт файлы отчётов (`--html`/`--pdf` в команде `/tool-stats`).
-TOOL_STATS_REPORTS_DIR = '~/.cache/tool_usage/reports'
+TOOL_STATS_REPORTS_DIR = f'{PROJECT_AI_DIR}/report'  # относительно корня проекта; видимый каталог
+TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # переопределение из окружения или .env.local проекта
 
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
@@ -224,6 +226,39 @@ def tool_stats_html(data: dict) -> str:
                        'контекст — последнее сообщение человека сессии.')):
         page = page.replace('{{' + token + '}}', value)
     return page
+
+
+def tool_stats_reports_dir() -> str:
+    """
+    Куда класть файлы отчётов: `TOOL_STATS_REPORTS_DIR` из окружения, затем из `.env.local`
+    и `.env` корня проекта (так переменную задаёт развёртывание проекта); без переменной —
+    `project_ai/report/` внутри корня текущего проекта. Относительное значение считается
+    от корня проекта, `~` раскрывается.
+
+    Returns:
+        str: раскрытый путь к каталогу отчётов; каталог может ещё не существовать.
+
+    ⚠ Каталог обязан быть видимым: snap-браузеры (Firefox) не открывают файлы из скрытых
+    `~/.cache` — «Access to the file was denied». Значение из `.env` берётся как есть,
+    кавычки по краям снимаются.
+    """
+    value = os.environ.get(TOOL_STATS_REPORTS_ENV, '')
+    root = _tool_stats_root()
+    if not value:
+        for name in ('.env.local', '.env'):
+            try:
+                with open(os.path.join(root, name), encoding='utf-8') as fh:
+                    for line in fh:
+                        line = line.strip()
+                        if line.startswith(TOOL_STATS_REPORTS_ENV + '='):
+                            value = line.split('=', 1)[1].strip().strip('"\'')
+                            break
+            except OSError:
+                continue
+            if value:
+                break
+    value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
+    return value if os.path.isabs(value) else os.path.join(root, value)
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:

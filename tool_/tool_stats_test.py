@@ -1,7 +1,6 @@
 """Тесты движка статистики: сбор по вымышленным журналам, области видимости и трёх форм отчёта."""
 import json
 import os
-import sys
 import time
 
 from tool_.tool_stats import (_main, tool_stats_collect, tool_stats_html, tool_stats_report)
@@ -175,3 +174,15 @@ def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
     cwds = mod._tool_stats_session_cwds({'session': 'sX', 'kind': 'run'}, str(tmp_path / 'r.jsonl'))
     assert cwds['sX'] == str(tmp_path / 'proj')
     mod._tool_stats_session_cache.clear()
+
+
+def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
+    # без переменной — project_ai/report внутри корня; .env.local и окружение переопределяют
+    from tool_.tool_stats import tool_stats_reports_dir
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('TOOL_STATS_REPORTS_DIR', raising=False)
+    assert tool_stats_reports_dir() == os.path.join(str(tmp_path), 'project_ai', 'report')
+    (tmp_path / '.env.local').write_text('TOOL_STATS_REPORTS_DIR="reports/hist"\n', encoding='utf-8')
+    assert tool_stats_reports_dir() == os.path.join(str(tmp_path), 'reports', 'hist')
+    monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'envdir'))
+    assert tool_stats_reports_dir() == str(tmp_path / 'envdir')

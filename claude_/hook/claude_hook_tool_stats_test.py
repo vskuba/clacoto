@@ -73,7 +73,7 @@ def test_broken_journal_exit_0_silent(monkeypatch, capsys):
 
 def test_html_file_written(monkeypatch, capsys, tmp_path):
     _stub(monkeypatch)
-    monkeypatch.setattr(hook, 'TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    monkeypatch.setattr('tool_.tool_stats.TOOL_STATS_REPORTS_DIR',str(tmp_path / 'reports'))
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
     out = capsys.readouterr()
     assert rc == 2 and 'Отчёт записан:' in out.err
@@ -83,7 +83,7 @@ def test_html_file_written(monkeypatch, capsys, tmp_path):
 
 def test_pdf_file_written(monkeypatch, capsys, tmp_path):
     _stub(monkeypatch)
-    monkeypatch.setattr(hook, 'TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    monkeypatch.setattr('tool_.tool_stats.TOOL_STATS_REPORTS_DIR',str(tmp_path / 'reports'))
     monkeypatch.setattr('tool_.tool_stats._tool_stats_pdf',
                         lambda html_path, out_pdf, chrome=None, timeout_s=30:
                         open(out_pdf, 'w').write('%PDF-1.4 fake'))
@@ -97,7 +97,7 @@ def test_pdf_file_written(monkeypatch, capsys, tmp_path):
 def test_write_failure_degrades_gracefully(monkeypatch, capsys):
     # нечитаемый дом: файл не пишется, но отчёт всё равно печатается
     _stub(monkeypatch)
-    monkeypatch.setattr(hook, 'TOOL_STATS_REPORTS_DIR', '/proc/definitely-not-writable/reports')
+    monkeypatch.setattr('tool_.tool_stats.TOOL_STATS_REPORTS_DIR','/proc/definitely-not-writable/reports')
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
     out = capsys.readouterr()
     assert rc == 2 and '# Инструменты' in out.err and 'Отчёт записан:' not in out.err

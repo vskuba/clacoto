@@ -35,6 +35,10 @@ from pathlib import Path
 # входа, которая всего лишь спросила, где корень.
 PROJECT_GIT_TIMEOUT = 10.0
 
+# Корневая папка артефактов общего слоя внутри проекта: отчёты, скрипты, данные,
+# которые слой создаёт для проекта. Не код проекта и не его таблицы — те в src/.
+PROJECT_AI_DIR = 'project_ai'
+
 
 def project_root() -> Path:
     """
@@ -47,6 +51,25 @@ def project_root() -> Path:
         Абсолютный путь к корню. Для выкладки — корень самой выкладки.
     """
     return Path(__file__).resolve().parents[2]
+
+
+def project_ai_dir(root=None, part: str = '') -> Path:
+    """
+    Папка `project_ai/` в корне проекта — куда класть артефакты общего слоя:
+    отчёты, скрипты и данные, созданные слоем для этого проекта.
+
+    Args:
+        root: корень проекта; пусто — `project_root()`.
+        part: подпапка или файл внутри `project_ai/`, например 'report'.
+
+    Returns:
+        Path: `<корень>/project_ai[/part]`; каталог может ещё не существовать.
+
+    ⚠ Имя папки — константа `PROJECT_AI_DIR`: новые артефакты слоя идут сюда,
+    а не в скрытые каталоги и не в корень проекта.
+    """
+    base = Path(root) if root else project_root()
+    return base / PROJECT_AI_DIR / part if part else base / PROJECT_AI_DIR
 
 
 def project_main_root(root=None) -> Path:

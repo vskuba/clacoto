@@ -170,3 +170,9 @@ def test_git_is_silent_when_command_fails():
 def test_git_is_silent_on_missing_directory():
     """Каталога нет — `FileNotFoundError` из `subprocess` не выпадает наружу."""
     assert mod.project_git('/no/such/dir-at-all', 'rev-parse', 'HEAD') == ''
+
+
+def test_project_ai_dir(tmp_path):
+    """Артефакты слоя живут в project_ai/ внутри заданного корня, подпапка добавляется."""
+    assert mod.project_ai_dir(tmp_path) == tmp_path / mod.PROJECT_AI_DIR
+    assert mod.project_ai_dir(tmp_path, 'report') == tmp_path / mod.PROJECT_AI_DIR / 'report'
