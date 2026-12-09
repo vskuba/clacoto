@@ -8,6 +8,7 @@ fetch не зовём, бары приезжают с clone'ом. Проверя
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -26,18 +27,26 @@ def _sha(repo):
     return _git(repo, 'rev-parse', 'HEAD').strip()
 
 
+def _head_ref(repo):
+    """Ссылка HEAD чекаута: на отсоединённом HEAD `symbolic-ref` отвечает не нулём — пустая строка."""
+    done = subprocess.run(['git', '-C', str(repo), 'symbolic-ref', 'HEAD'],
+                          capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else ''
+
+
 def _write(way, text):
     way.parent.mkdir(parents=True, exist_ok=True)
     way.write_text(text, encoding='utf-8')
 
 
-def _scene(tmp_path, submodule_on_branch=False):
+def _scene(tmp_path, submodule_on_branch=False, standalone_detached=False):
     """origin/master = c2; указатель проекта = c1; standalone — на c2 и на ветке master.
 
     Submodule-чекаут по умолчанию отсоединён на c1 — в состоянии, куда его
     ставит `git submodule update`. С `submodule_on_branch=True` чекаут остаётся
-    на ветке master — как если бы в подмодуль зашли руками. Возвращает
-    (origin, standalone, project, c1, c2).
+    на ветке master — как если бы в подмодуль зашли руками. С
+    `standalone_detached=True` самостоятельный чекаут отсоединён на c2 — как
+    после `git checkout <sha>`. Возвращает (origin, standalone, project, c1, c2).
     """
     origin = tmp_path / 'origin.git'
     _git(tmp_path, 'init', '-q', '--bare', str(origin))
@@ -56,6 +65,8 @@ def _scene(tmp_path, submodule_on_branch=False):
 
     standalone = tmp_path / 'standalone'
     _git(tmp_path, 'clone', '-q', str(origin), str(standalone))
+    if standalone_detached:
+        _git(standalone, 'checkout', '-q', '--detach', c2)
 
     project = tmp_path / 'project'
     _write(project / 'main.py', '# project\n')
@@ -101,7 +112,7 @@ def test_standalone_checkout_without_project_refused(tmp_path, monkeypatch):
     outside.mkdir()
     monkeypatch.chdir(outside)
     here = Path(psm.__file__).resolve().parents[1]     # самостоятельный чекаут слоя
-    head = _git(here, 'symbolic-ref', 'HEAD')
+    head = _head_ref(here)                             # и на ветке, и на отсоединённом HEAD
     for call in (lambda: psm.project_submodule_state(fetch=False),
                  lambda: psm.project_submodule_bump()):
         try:
@@ -110,7 +121,26 @@ def test_standalone_checkout_without_project_refused(tmp_path, monkeypatch):
         except ValueError as err:
             assert str(here) in str(err) and '--project' in str(err)
             assert 'самостоятельный' in str(err)
-    assert _git(here, 'symbolic-ref', 'HEAD') == head  # ни bump, ни state его не тронули
+    assert _head_ref(here) == head  # ни bump, ни state его не тронули
+
+
+def test_standalone_detached_head_is_still_refused(tmp_path, monkeypatch):
+    """Самостоятельный чекаут на отсоединённом HEAD: поиск проекта не спрашивает ветку — тот же отказ."""
+    _, standalone, _, _, c2 = _scene(tmp_path, standalone_detached=True)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    monkeypatch.chdir(outside)
+    monkeypatch.setattr(psm, '__file__',
+                        str(standalone / 'project_' / 'project_submodule.py'))
+    for call in (lambda: psm.project_submodule_state(fetch=False),
+                 lambda: psm.project_submodule_bump()):
+        try:
+            call()
+            assert False, 'молча не проходит'
+        except ValueError as err:
+            assert str(standalone) in str(err) and '--project' in str(err)
+    assert _sha(standalone) == c2          # отказ чекаут не сдвинул
+    assert _head_ref(standalone) == ''     # и не «починил» его веткой
 
 
 def test_bump_refuses_to_detach_checkout_on_branch(tmp_path, monkeypatch):
@@ -143,12 +173,17 @@ def test_module_inside_submodule_finds_its_project(tmp_path, monkeypatch):
 
 
 def test_cli_project_flag_and_printed_target(tmp_path):
-    """CLI: --project работает из каталога вне проектов; ответ называет проект и чекаут."""
-    _, _, project, c1, _ = _scene(tmp_path)
+    """CLI: --project работает из каталога вне проектов; без него проект берётся из cwd;
+    самостоятельный чекаут без проекта на виду — явный отказ. Чекаут модуля — свой у
+    сцены: контракт не зависит от того, где тесты запущены (в submodule-чекауте хоста
+    PYTHONPATH на живой слой уводил бы CLI в проект хоста вместо сцены)."""
+    _, standalone, project, c1, _ = _scene(tmp_path)
+    shutil.copytree(Path(psm.__file__).resolve().parents[1] / 'project_',
+                    standalone / 'project_')       # standalone сцены — полноценный слой
     outside = tmp_path / 'outside'
     outside.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-    env['PYTHONPATH'] = str(Path(psm.__file__).resolve().parents[1])
+    env['PYTHONPATH'] = str(standalone)
     base = [sys.executable, '-m', 'project_.project_submodule', 'state', '--no-fetch']
 
     done = subprocess.run([*base, '--project', str(project)], cwd=str(outside),
@@ -158,6 +193,12 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     assert out['project'] == str(project) and out['layer'] == str(project / 'py_modules')
     assert out['gitlink'] == c1
 
+    done = subprocess.run(base, cwd=str(project), env=env, capture_output=True,
+                          text=True)               # без --project: проект из cwd
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert out['project'] == str(project) and out['gitlink'] == c1
+
     done = subprocess.run(base, cwd=str(outside), env=env, capture_output=True,
-                          text=True)
+                          text=True)               # самостоятельный чекаут, проекта не видно — отказ
     assert done.returncode != 0 and '--project' in done.stderr
