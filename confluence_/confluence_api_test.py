@@ -13,6 +13,23 @@ def _assert_well_formed(storage: str):
     ET.fromstring(f'<root xmlns:ac="a" xmlns:ri="r">{storage}</root>')
 
 
+def test_confluence_search_cli_counts_results_and_zero(monkeypatch, capsys):
+    """Minor c: поиск печатает сводку; при нуле — «итого: 0 страниц», а не пустота."""
+    monkeypatch.setattr(confluence_api, 'jira_api_env', lambda root: {'url': 'https://x'})
+    rows = [{'id': str(i), 'space': 'PLAT', 'title': f'T{i}', 'excerpt': 'x'} for i in (1, 2)]
+    monkeypatch.setattr(confluence_api, 'confluence_api_search', lambda cql, limit, env: rows)
+    monkeypatch.setattr(sys, 'argv', ['confluence', 'search', 'type=page', '--limit', '2'])
+    confluence_api._confluence_main()
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith('1\tPLAT\t') and out[-1] == 'итого: 2 страниц (лимит 2)'
+
+    monkeypatch.setattr(confluence_api, 'confluence_api_search', lambda cql, limit, env: [])
+    monkeypatch.setattr(sys, 'argv', ['confluence', 'search', 'nothing=here'])
+    confluence_api._confluence_main()
+    out = capsys.readouterr().out.splitlines()
+    assert out == ['итого: 0 страниц']
+
+
 def test_jira_api_multipart_has_xsrf_header_and_file_parts(tmp_path):
     """Обоим продуктам нужен `X-Atlassian-Token: no-check`; PDF уходит с application/pdf."""
     png, pdf = tmp_path / 'a.png', tmp_path / 'r.pdf'

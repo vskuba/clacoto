@@ -483,8 +483,12 @@ def _confluence_main():
             pages = confluence_api_export(args.space, args.out_dir, env)
             print(f'{len(pages)} страниц → {args.out_dir} (index.tsv)')
         elif args.cmd == 'search':
-            for r in confluence_api_search(args.cql, args.limit, env):
+            rows = list(confluence_api_search(args.cql, args.limit, env))
+            for r in rows:
                 print(f"{r['id']}\t{r['space']}\t{r['title']}\t{r['excerpt'][:120]}")
+            # Сводка нужна и при нуле: молчаливый пустой вывод неотличим от зависшего поиска.
+            note = f' (лимит {args.limit})' if len(rows) == args.limit else ''
+            print(f'итого: {len(rows)} страниц{note}')
         elif args.cmd == 'publish':
             result = confluence_api_markdown_publish(
                 args.file, space_key=args.space, parent_id=args.parent, page_id=args.page,
