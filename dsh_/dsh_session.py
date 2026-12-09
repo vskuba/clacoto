@@ -92,15 +92,19 @@ def dsh_session_list(fresh: bool = False, *, base: str = DSH_API_ADDR_DEFAULT) -
 
 
 def dsh_session_find(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
-    """Карточка из списка по id или по имени (title); пустой словарь — такой нет.
+    """Карточка из списка по id, по имени (title) или по единому началу id; пустой — нет такой.
 
     Нет в кэше — список перечитывается один раз: карточку могли завести после снимка.
     Имя — то, что дали в `dsh-board new <проект> "<имя>"`: по нему карточку зовут люди и
     оркестратор. Раньше искали только по id, имя давало `{}`, и `land` получал пустой
     каталог — git работал в текущем каталоге, то есть в основной копии (2026-11-30).
+    Начало id (`continuous-a52f`) узнаётся, если под него попадает ровно одна карточка:
+    люди зовут карточку по началу id с панели, а `cancel`/`archive` без этого
+    дарили `session/not-found` на живой карточке (12.12).
 
     Raises:
-        ValueError: имя носят несколько карточек — какую брать, решает вызывающий по id.
+        ValueError: имя или начало id носит несколько карточек — какую брать, решает
+            вызывающий по id.
     """
     for fresh in (False, True):
         items = dsh_session_list(fresh, base=base)
@@ -113,6 +117,13 @@ def dsh_session_find(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
         if len(named) > 1:
             ids = ', '.join(str(item.get('sessionId')) for item in named)
             raise ValueError(f'имя {session!r} у нескольких карточек ({ids}) — укажите id')
+        pref = [item for item in items
+                if session and str(item.get('sessionId') or '').startswith(session)]
+        if len(pref) == 1:
+            return pref[0]
+        if len(pref) > 1:
+            ids = ', '.join(str(item.get('sessionId')) for item in pref)
+            raise ValueError(f'начало id {session!r} у нескольких карточек ({ids}) — уточните id')
     return {}
 
 

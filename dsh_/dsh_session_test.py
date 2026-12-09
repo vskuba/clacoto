@@ -168,3 +168,18 @@ def test_find_by_id_then_by_unique_title(monkeypatch):
     assert dsh_session.dsh_session_find('нет-такой') == {}
     with pytest.raises(ValueError, match='s-2, s-3'):
         dsh_session.dsh_session_find('twin')
+
+
+def test_find_by_unique_id_prefix(monkeypatch):
+    """Начало id узнаётся, если под него попадает ровно одна карточка; общее начало — отказ.
+
+    Люди зовут карточку началом id с панели (`cancel continuous-a52f`); без этого
+    `cancel`/`archive` на живой карточке давали `session/not-found` (12.12).
+    """
+    cards = [{'sessionId': 'continuous-a52f116a'}, {'sessionId': 'continuous-b7c8d9'},
+             {'sessionId': 'other-card-1'}]
+    monkeypatch.setattr(dsh_session, 'dsh_session_list', lambda fresh=False, **kw: cards)
+    assert dsh_session.dsh_session_find('continuous-a52f')['sessionId'] == 'continuous-a52f116a'
+    assert dsh_session.dsh_session_find('net-takoy') == {}
+    with pytest.raises(ValueError, match='continuous-a52f116a, continuous-b7c8'):
+        dsh_session.dsh_session_find('continuous-')

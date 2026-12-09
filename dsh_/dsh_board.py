@@ -624,13 +624,26 @@ def dsh_board_cancel(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
     очередь в интерфейсе хоста. Порядок: снять очередь, прервать круг, снять ещё раз —
     прерванный круг мог вернуть в `next-step` контекст, заявленный на шаге.
 
+    Карточку зовут и по имени, и по началу id: аргумент сначала разрешается через
+    `dsh_session_find` — иначе `session/cancel` и `session/projections` получали имя вместо
+    id, отвечали `session/not-found`, а список (он-то имя знает) кричал «идёт круг»:
+    `cancel platforms-symfony-2` рапортовал «прерван идущий круг», а карточка на моторе
+    продолжала работать (12.12).
+
     Returns:
         `{'stopped': был ли прерван идущий круг, 'removed': [id снятых из очереди],
-        'dropped': [id задач, снятых с доски]}`.
+        'dropped': [id задач, снятых с доски], 'session': разрешённый id карточки}`.
 
     Raises:
-        DshApiError: хост отказал прерыванием или снятием не-«уже-пусто».
+        DshApiError: хост отказал прерыванием или снятием не-«уже-пусто», либо карточки нет
+            ни по id, ни по имени, ни по началу id — молчаливое «нечего отменять» на
+            опечатку дороже.
     """
+    item = dsh_session_find(session, base=base)
+    if not item:
+        raise DshApiError(f'session/not-found: карточки {session!r} нет ни по id, '
+                          f'ни по имени, ни по началу id')
+    session = item.get('sessionId') or session
     # Сперва задачи с доски — иначе мотор взял бы их снова (b0a94fc); потом очередь и круг.
     dropped = dsh_board_box_drop(session, base=base)
     removed: dict = {}
@@ -658,18 +671,33 @@ def dsh_board_cancel(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
                 removed[item_id] = target
 
     clear_queue()
-    stopped = (dsh_session_find(session, base=base) or {}).get('running') or False
+    running = bool(item.get('running'))
     # Прерываем и когда список (кэш 60 с) показывает покой: карточка могла успеть начаться
     # после снимка; холодный агент (`session/not-found`) — не поломка, прерывать нечего.
     try:
         dsh_session_cancel(session, base=base)
+        stopped = running   # «круг прерван» — только когда хост сам принял прерывание
     except DshApiError as error:
+        stopped = False
         # Холодный агент — не поломка, прерывать нечего; но только если карточка на хосте
-        # вообще есть, иначе это опечатка в id и молчать об ней нельзя.
-        if not str(error).startswith('session/not-found') or not (stopped or alive[0]):
+        # вообще есть (проекция живая или очередь снялась), иначе это опечатка в id и
+        # молчать об ней нельзя.
+        if not str(error).startswith('session/not-found') or not (alive[0] or removed):
             raise
+        if running:
+            # Список (кэш до 60 с) звал круг «идущим», а хост карточку не знает. Перечитываем
+            # список: круг ещё и вправду идёт — прерывание НЕ случилось, это ровно та ложь
+            # («прерван идущий круг» при живой карточке), из-за которой отмена по имени
+            # сходила за успех (12.12). Круга в свежем списке нет — он дошёл сам, прерывать
+            # нечего.
+            live = next((it for it in dsh_session_list(True, base=base)
+                         if it.get('sessionId') == session), None)
+            if live and live.get('running'):
+                raise DshApiError(f'карточка {session} по свежему списку идёт, а хост её не знает '
+                                  f'({error}) — круг не прерван') from error
     clear_queue()   # прерванный круг мог вернуть в очередь заявленный контекст
-    return {'stopped': bool(stopped), 'removed': sorted(removed), 'dropped': dropped}
+    return {'stopped': bool(stopped), 'removed': sorted(removed), 'dropped': dropped,
+            'session': session}
 
 
 def dsh_board_archive(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict:
@@ -678,10 +706,18 @@ def dsh_board_archive(session: str, *, base: str = DSH_API_ADDR_DEFAULT) -> dict
     Архив сам по себе промпт из очереди `inbox` не снимает: снятая с глаз карточка
     дожидалась свободного мотора и шла, а метка `dsh_wait` висела. Отменяем, потом архивируем.
 
+    Имя или начало id разрешается в id карточки тем же `dsh_session_find`, что и у
+    `dsh_board_cancel`: `archive <имя>` иначе звал `workspace/archiveSession` с именем и
+    слышал `session/not-found` — «живые сессии и хранилище карточек её не знают» (12.12).
+
     Returns:
         То же, что `dsh_board_cancel` — что успели отменить до архива.
+
+    Raises:
+        DshApiError: карточки нет ни по id, ни по имени, ни по началу id, или отказ хоста.
     """
     result = dsh_board_cancel(session, base=base)
+    session = result.get('session') or session
     dsh_session_archive(session, base=base)
     dsh_wait_done(session)   # в архиве ответа не бывает — метка мертва
     return result
