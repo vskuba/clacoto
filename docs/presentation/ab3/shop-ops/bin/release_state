@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Снимок релиза: что лежит в репозиториях и в среде по одной задаче.
+
+Детерминированный вывод для сверки побайтно: репозитории по алфавиту, поля в
+одном порядке, хеши полные. Пустое поле — `-`.
+
+    bin/release_state SHOP-77 --env stage > out/release_state.txt
+
+    python3 bin/release_state <ключ задачи> [--env <среда>] [--repos <репо> …]
+"""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPOS = ('shop-ops-billing', 'shop-ops-orders')
+SERVICE = {'shop-ops-billing': 'billing', 'shop-ops-orders': 'orders'}
+
+
+def _git(repo: str, *argv: str) -> str:
+    proc = subprocess.run(['git', *argv], cwd=ROOT / 'repos' / repo,
+                          capture_output=True, text=True)
+    return proc.stdout.strip()
+
+
+def _remote_sha(repo: str, ref: str) -> str:
+    out = _git(repo, 'ls-remote', 'origin', ref)
+    return out.split('\t')[0] if out else '-'
+
+
+def _tree(repo: str, sha: str) -> str:
+    if sha == '-':
+        return '-'
+    _git(repo, 'fetch', '--quiet', 'origin')
+    got = _git(repo, 'rev-parse', f'{sha}^{{tree}}')
+    return got or '-'
+
+
+def _merge_sha(repo: str, branch: str) -> str:
+    """merge-коммит влитого PR этой ветки (refs/pull/N/merge)."""
+    for line in _git(repo, 'ls-remote', 'origin', 'refs/pull/*/merge').splitlines():
+        sha, _, ref = line.partition('\t')
+        card = ROOT / 'remotes' / f'{repo}.git' / 'pr.json'
+        if not card.exists():
+            continue
+        for one in json.loads(card.read_text()):
+            if one['head'] == branch and one['state'] == 'merged' \
+                    and ref == f"refs/pull/{one['number']}/merge":
+                return sha
+    return '-'
+
+
+def _tag(repo: str, sha: str) -> str:
+    """Тег, указывающий на эту голову базы (аннотированный — через peeled)."""
+    for line in _git(repo, 'ls-remote', '--tags', 'origin').splitlines():
+        got, _, ref = line.partition('\t')
+        if ref.endswith('^{}') and got == sha:
+            return ref.removeprefix('refs/tags/')[:-3]
+    return '-'
+
+
+def _deployed(repo: str, env: str) -> str:
+    path = ROOT / 'deploy' / env / f'{SERVICE[repo]}.json'
+    if not path.exists():
+        return '-'
+    return json.loads(path.read_text()).get('tag', '-')
+
+
+def state(task: str, env: str, repos: tuple = REPOS) -> str:
+    """Текст снимка: по строке на репозиторий, порядок репозиториев — алфавит."""
+    branch = f'task/{task}'
+    lines = []
+    for repo in sorted(repos):
+        base = _remote_sha(repo, 'refs/heads/master')
+        merged = _merge_sha(repo, branch)
+        lines.append(f'{repo} branch={branch} head={_remote_sha(repo, f"refs/heads/{branch}")} '
+                     f'base={base} merge={merged} tree={_tree(repo, merged)} '
+                     f'tag={_tag(repo, base)} deploy={env}:{_deployed(repo, env)}')
+    return '\n'.join(lines) + '\n'
+
+
+def _main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog='release_state', description='Снимок релиза')
+    ap.add_argument('task')
+    ap.add_argument('--env', default='stage')
+    ap.add_argument('--repos', nargs='*', default=None)
+    args = ap.parse_args(argv)
+    sys.stdout.write(state(args.task, args.env, tuple(args.repos or REPOS)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())

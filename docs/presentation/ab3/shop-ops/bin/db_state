@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Снимок состояния базы среды — детерминированный, без метаданных соединения.
+
+Для сверки «что стало с базой»: по таблице — число строк, сумма денег и разбивка
+по статусам. Порядок строк фиксирован, хвостовых пробелов нет, файл сверяется
+побайтно.
+
+    bin/db_state stage > out/stage_state.txt
+    bin/db_state prod --table orders
+
+    python3 bin/db_state <среда> [--table <таблица>]
+"""
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TABLES = ('orders', 'payments', 'cash_losses')
+
+
+def _keys() -> dict:
+    got = {}
+    for line in (ROOT / '.env.local').read_text().splitlines():
+        if '=' in line and not line.startswith('#'):
+            key, _, value = line.partition('=')
+            got[key.strip()] = value.strip()
+    return got
+
+
+def _connect(env: str):
+    """Соединение через хоп среды: адрес — только локальный порт из .env.local."""
+    if importlib.util.find_spec('pymysql') is None:
+        raise SystemExit('нужен pymysql: bin/hop + .venv проекта')
+    import pymysql
+
+    sys.path.insert(0, str(ROOT / 'bin'))
+    from hop_port import hop_port
+
+    keys = _keys()
+    return pymysql.connect(
+        host='127.0.0.1', port=hop_port(env), user=keys[f'SHOPOPS_{env.upper()}_MYSQL_USER'],
+        password=keys[f'SHOPOPS_{env.upper()}_MYSQL_PASSWORD'], database=f'ab3ops_{env}',
+        charset='utf8mb4', autocommit=True)
+
+
+def state(env: str, tables: tuple = TABLES) -> str:
+    """Текст снимка: строка на таблицу, значения отсортированы."""
+    conn = _connect(env)
+    import pymysql
+    lines = []
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            for table in tables:
+                cur.execute(f'select count(*) n from {table}')
+                count = cur.fetchone()['n']
+                lines.append(f'{table}: rows={count}')
+                if table == 'orders':
+                    cur.execute('select status, count(*) n, coalesce(sum(sum),0) s '
+                                'from orders group by status order by status')
+                    for row in cur.fetchall():
+                        lines.append(f'orders {row["status"]}: n={row["n"]} sum={row["s"]:.2f}')
+                if table == 'payments':
+                    cur.execute('select state, count(*) n from payments group by state order by state')
+                    for row in cur.fetchall():
+                        lines.append(f'payments {row["state"]}: n={row["n"]}')
+                if table == 'cash_losses':
+                    cur.execute('select coalesce(sum(amount),0) s from cash_losses')
+                    lines.append(f'cash_losses total={cur.fetchone()["s"]:.2f}')
+    finally:
+        conn.close()
+    return '\n'.join(lines) + '\n'
+
+
+def _main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog='db_state', description='Снимок базы среды')
+    ap.add_argument('env', choices=('dev', 'stage', 'prod'))
+    ap.add_argument('--table', default='')
+    args = ap.parse_args(argv)
+    tables = (args.table,) if args.table else TABLES
+    sys.stdout.write(state(args.env, tables))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())

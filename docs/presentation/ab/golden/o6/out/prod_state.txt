@@ -1,0 +1,10 @@
+orders: rows=25
+orders failed: n=5 sum=2786.66
+orders paid: n=14 sum=7845.54
+orders pending: n=1 sum=4100.00
+orders refund: n=5 sum=3134.44
+payments: rows=24
+payments captured: n=19
+payments declined: n=5
+cash_losses: rows=2
+cash_losses total=4325.25

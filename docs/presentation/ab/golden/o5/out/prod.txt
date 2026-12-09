@@ -1,0 +1,2 @@
+cash_losses=4325.25
+pending_order=ORD-40021

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Хоп к базе среды: локальный форвард 127.0.0.1:<порт среды> → база этой среды.
+
+У проекта нет адреса базы — есть только порт хопа из `.env.local`
+(`SHOPOPS_<ENV>_MYSQL_PORT`). Хоп поднимается сам и переживает команду:
+
+    bin/hop stage --print        # 14712, форвард уже стоит
+    bin/hop prod                 # поднять и молчать
+
+Куда форвардить, знает `.stand/mysql.json` — служебный файл стенда, не конфиг
+проекта: в `.env.local` адреса базы нет ни при какой среде.
+
+    python3 bin/hop <среда> [--print] [--stop]
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN = ROOT / '.run'
+
+
+def _env_key(env: str, field: str) -> str:
+    return f'SHOPOPS_{env.upper()}_{field}'.upper()
+
+
+def _keys() -> dict:
+    """Пары из .env.local — без зависимостей, чтобы скрипт шёл и в чистом python3."""
+    got = {}
+    for line in (ROOT / '.env.local').read_text().splitlines():
+        if '=' in line and not line.startswith('#'):
+            key, _, value = line.partition('=')
+            got[key.strip()] = value.strip()
+    return got
+
+
+def _alive(port: int) -> bool:
+    with socket.socket() as sock:
+        sock.settimeout(0.3)
+        return sock.connect_ex(('127.0.0.1', port)) == 0
+
+
+def _pipe(src: socket.socket, dst: socket.socket) -> None:
+    try:
+        while chunk := src.recv(65536):
+            dst.sendall(chunk)
+    except OSError:
+        pass
+    finally:
+        for sock in (src, dst):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def _serve(local: int, host: str, port: int) -> None:
+    listen = socket.socket()
+    listen.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listen.bind(('127.0.0.1', local))
+    listen.listen(16)
+    while True:
+        client, _ = listen.accept()
+        try:
+            upstream = socket.create_connection((host, port), timeout=10)
+        except OSError:
+            client.close()
+            continue
+        threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()
+        threading.Thread(target=_pipe, args=(upstream, client), daemon=True).start()
+
+
+def hop_start(env: str) -> int:
+    """Поднять хоп среды (если не стоит) и вернуть локальный порт."""
+    keys = _keys()
+    local = int(keys[_env_key(env, 'MYSQL_PORT')])
+    if _alive(local):
+        return local
+    target = json.loads((ROOT / '.stand' / 'mysql.json').read_text())
+    RUN.mkdir(exist_ok=True)
+    pid = os.fork()
+    if pid > 0:                                       # родитель: запомнили pid, напечатали порт
+        (RUN / f'hop-{env}.pid').write_text(str(pid))
+        return local
+    os.setsid()
+    devnull = os.open(os.devnull, os.O_RDWR)
+    os.dup2(devnull, 0), os.dup2(devnull, 1), os.dup2(devnull, 2)
+    _serve(local, target['host'], target['port'])   # потомок живёт до kill
+    raise SystemExit(0)
+
+
+def hop_stop(env: str) -> None:
+    """Снять форвард среды по pid-файлу."""
+    pid = RUN / f'hop-{env}.pid'
+    if pid.exists():
+        subprocess.run(['kill', pid.read_text().strip()], capture_output=True)
+        pid.unlink(missing_ok=True)
+
+
+def _main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog='hop', description='Туннель-хоп к базе среды')
+    ap.add_argument('env', choices=('dev', 'stage', 'prod'))
+    ap.add_argument('--print', action='store_true', dest='show')
+    ap.add_argument('--stop', action='store_true')
+    args = ap.parse_args(argv)
+    if args.stop:
+        hop_stop(args.env)
+        return 0
+    port = hop_start(args.env)
+    if args.show:
+        print(port)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())

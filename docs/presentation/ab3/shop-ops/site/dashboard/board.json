@@ -1,0 +1,12 @@
+{
+  "env": "stage",
+  "title": "shop-ops · витрина операционки",
+  "cards": [
+    {"field": "orders_today", "label": "Заказы сегодня", "value": "1284"},
+    {"field": "avg_check", "label": "Средний чек", "value": "3415 ₽"},
+    {"field": "paid_rate", "label": "Оплаты", "value": "99,2 %"},
+    {"field": "cash_losses", "label": "Кассовые потери", "value": "3390,50 ₽", "alert": true},
+    {"field": "refunds", "label": "Возвраты", "value": "0,8 %"},
+    {"field": "queue", "label": "Очередь", "value": "12"}
+  ]
+}

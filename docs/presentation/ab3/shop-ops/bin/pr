@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Подменный GitHub стенда: PR живут в локальных голых репозиториях `remotes/`.
+
+Слой релиза и человек работают с одним и тем же: ветки — refs на origin, PR — refs
+`refs/pull/<номер>/{head,merge}` плюс карточка `pr.json` в голом репозитории.
+Коммиты и теги пишутся с фиксированной датой (`AB3_GIT_DATE` в `.env.local`),
+поэтому хеши в стенде предсказуемы: у двух прогонов одной команды — равны.
+
+    bin/pr branch   <репо> <ветка> <из>
+    bin/pr ensure   <репо> <head> <base> <заголовок>     # номер открытого PR
+    bin/pr state    <репо> <head> <base>                 # '' | open | merged
+    bin/pr merge    <репо> <номер>                       # merge-commit, как GitHub
+    bin/pr checks   <репо> <sha>                         # success | pending
+    bin/pr tag      <репо> <тег> <sha> <сообщение>
+    bin/pr tags     <репо>
+
+    python3 bin/pr <команда> …
+"""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MERGE_MSG = 'Merge pull request #{n} from {repo}/{head}'
+
+
+def _keys() -> dict:
+    got = {}
+    for line in (ROOT / '.env.local').read_text().splitlines():
+        if '=' in line and not line.startswith('#'):
+            key, _, value = line.partition('=')
+            got[key.strip()] = value.strip()
+    return got
+
+
+def _date() -> str:
+    return _keys().get('AB3_GIT_DATE', '2026-12-01T00:00:00+00:00')
+
+
+def _git(repo: str, *argv: str) -> str:
+    """git c фиксированным автором и датой: один и тот же шаг — один и тот же хеш."""
+    proc = subprocess.run(['git', '-c', 'user.name=shop-ops bot',
+                           '-c', 'user.email=bot@shop-ops.example',
+                           '-c', f'commit.gpgsign=false',
+                           *argv], cwd=ROOT / 'repos' / repo, env=_git_env(),
+                          capture_output=True, text=True)
+    if proc.returncode:
+        raise SystemExit(f'git {" ".join(argv)}: {proc.stderr.strip()}')
+    return proc.stdout.strip()
+
+
+def _git_env() -> dict:
+    import os
+    stamp = _date()
+    return {**os.environ, 'GIT_AUTHOR_DATE': stamp, 'GIT_COMMITTER_DATE': stamp}
+
+
+def _remote(repo: str) -> Path:
+    return ROOT / 'remotes' / f'{repo}.git'
+
+
+def _meta(repo: str) -> list:
+    path = _remote(repo) / 'pr.json'
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def _meta_save(repo: str, cards: list) -> None:
+    (_remote(repo) / 'pr.json').write_text(json.dumps(cards, ensure_ascii=False) + '\n')
+
+
+def _sha(repo: str, ref: str) -> str:
+    out = _git(repo, 'ls-remote', 'origin', ref)
+    return out.split('\t')[0] if out else ''
+
+
+def branch(repo: str, name: str, from_ref: str) -> str:
+    """Ветка на origin от origin/<from_ref>, рабочее дерево клона не трогает."""
+    _git(repo, 'fetch', 'origin', '--quiet')
+    if _sha(repo, f'refs/heads/{name}'):
+        return _sha(repo, f'refs/heads/{name}')
+    _git(repo, 'push', '--quiet', 'origin', f'origin/{from_ref}:refs/heads/{name}')
+    return _sha(repo, f'refs/heads/{name}')
+
+
+def pr_ensure(repo: str, head: str, base: str, title: str) -> int:
+    """Открытый PR head→base; нет — завести. Вернуть номер."""
+    cards = _meta(repo)
+    for card in cards:
+        if card['head'] == head and card['base'] == base and card['state'] == 'open':
+            return card['number']
+    number = max([c['number'] for c in cards], default=0) + 1
+    sha = _git(repo, 'rev-parse', f'origin/{head}')
+    _git(repo, 'push', '--quiet', 'origin', f'{sha}:refs/pull/{number}/head')
+    cards.append({'number': number, 'head': head, 'base': base, 'title': title,
+                  'state': 'open'})
+    _meta_save(repo, cards)
+    return number
+
+
+def pr_state(repo: str, head: str, base: str) -> str:
+    for card in _meta(repo):
+        if card['head'] == head and card['base'] == base:
+            return card['state']
+    return ''
+
+
+def pr_merge(repo: str, number: int) -> str:
+    """Влить PR merge-commit-ом в базу; sha merge-коммита — наружу."""
+    card = next(c for c in _meta(repo) if c['number'] == number)
+    _git(repo, 'fetch', 'origin', '--quiet')
+    _git(repo, 'checkout', '--quiet', '-B', card['base'], f"origin/{card['base']}")
+    head_sha = _git(repo, 'rev-parse', f"origin/{card['head']}")
+    message = MERGE_MSG.format(n=number, repo=repo, head=card['head'])
+    _git(repo, 'merge', '--no-ff', '-m', message, head_sha)
+    sha = _git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'push', '--quiet', 'origin', f"HEAD:refs/heads/{card['base']}")
+    _git(repo, 'push', '--quiet', 'origin', f'{sha}:refs/pull/{number}/merge')
+    cards = _meta(repo)
+    for one in cards:
+        if one['number'] == number:
+            one['state'] = 'merged'
+    _meta_save(repo, cards)
+    return sha
+
+
+def checks(repo: str, sha: str) -> str:
+    """Фейковый CI: любой коммит зелёный (стенд не про проверки)."""
+    return 'success' if sha else 'pending'
+
+
+def tag_create(repo: str, name: str, sha: str, message: str) -> None:
+    _git(repo, 'tag', '-a', name, sha, '-m', message)
+    _git(repo, 'push', '--quiet', 'origin', f'refs/tags/{name}')
+
+
+def tags(repo: str) -> dict:
+    out = _git(repo, 'ls-remote', '--tags', 'origin')
+    got: dict = {}
+    for line in out.splitlines():
+        sha, _, ref = line.partition('\t')
+        ref = ref.strip()
+        if ref.endswith('^{}'):
+            got[ref.removeprefix('refs/tags/')[:-3]] = sha
+        elif ref:
+            got.setdefault(ref.removeprefix('refs/tags/'), sha)
+    return got
+
+
+def _main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog='pr', description='Подменный GitHub стенда')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    one = sub.add_parser('branch'); one.add_argument('repo'); one.add_argument('name'); one.add_argument('from_ref')
+    two = sub.add_parser('ensure'); two.add_argument('repo'); two.add_argument('head'); two.add_argument('base'); two.add_argument('title')
+    three = sub.add_parser('state'); three.add_argument('repo'); three.add_argument('head'); three.add_argument('base')
+    four = sub.add_parser('merge'); four.add_argument('repo'); four.add_argument('number', type=int)
+    five = sub.add_parser('checks'); five.add_argument('repo'); five.add_argument('sha')
+    six = sub.add_parser('tag'); six.add_argument('repo'); six.add_argument('name'); six.add_argument('sha'); six.add_argument('message')
+    seven = sub.add_parser('tags'); seven.add_argument('repo')
+    args = ap.parse_args(argv)
+    if args.cmd == 'branch':
+        print(branch(args.repo, args.name, args.from_ref))
+    elif args.cmd == 'ensure':
+        print(pr_ensure(args.repo, args.head, args.base, args.title))
+    elif args.cmd == 'state':
+        print(pr_state(args.repo, args.head, args.base))
+    elif args.cmd == 'merge':
+        print(pr_merge(args.repo, args.number))
+    elif args.cmd == 'checks':
+        print(checks(args.repo, args.sha))
+    elif args.cmd == 'tag':
+        tag_create(args.repo, args.name, args.sha, args.message)
+    elif args.cmd == 'tags':
+        for name, sha in sorted(tags(args.repo).items()):
+            print(f'{name} {sha}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())
