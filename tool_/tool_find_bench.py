@@ -13,6 +13,9 @@
 и те же правила держат уже его выдачу. Ожидание шага — то, что находка носит в `name`:
 имя функции общего слоя, а у своей находки местного индекса — имя файла модуля без `.py`.
 """
+import argparse
+import sys
+
 from tool_.tool_find import TOOL_FIND_WEAK, tool_find
 from tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
@@ -97,13 +100,20 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
     return rows
 
 
-def main() -> None:
-    """CLI: `python -m tool_.tool_find_bench` — таблица замера и итог вида `19/19`.
+def main(argv=None) -> int:
+    """CLI: `python -m tool_.tool_find_bench [--top N]` — таблица замера и итог вида `19/19`.
 
     Код возврата 1, если хоть одна строка не верна: замер пригоден и как проверка перед
-    коммитом правок докстрингов и синонимов.
+    коммитом правок докстрингов и синонимов; `--help` печатает справку.
     """
-    rows = tool_find_bench()
+    ap = argparse.ArgumentParser(
+        prog='tool_find_bench',
+        description='Замер tool_find: одиночные запросы с ожидаемым №1 и цепочки с выбором шагов; '
+                    'ожидания — настоящие инструменты живого репозитория.')
+    ap.add_argument('--top', type=int, default=TOOL_FIND_BENCH_TOP,
+                    help=f'сколько находок показывать на запрос (по умолчанию {TOOL_FIND_BENCH_TOP})')
+    ns = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
+    rows = tool_find_bench(top=ns.top)
     for number, row in enumerate(rows, 1):
         mark = 'OK ' if row['ok'] else 'BAD'
         if isinstance(row['expected'], str):
@@ -118,8 +128,7 @@ def main() -> None:
     good = sum(_bench_row_good(row) for row in rows)
     checks = sum(_bench_row_checks(row) for row in rows)
     print(f'ИТОГО {good}/{checks}')
-    if good < checks:
-        raise SystemExit(1)
+    return 0 if good >= checks else 1
 
 
 # ── детали реализации ──
@@ -174,4 +183,4 @@ def _bench_row_good(row: dict) -> int:
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

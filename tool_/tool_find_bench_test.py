@@ -9,7 +9,7 @@
 import pytest
 
 from tool_.tool_find_bench import (BENCH_CHAINS, BENCH_FLAT, _bench_row_checks, _bench_row_good,
-                                   tool_find_bench)
+                                   main, tool_find_bench)
 
 ALL_ROWS = [(query, want) for query, want in BENCH_FLAT] + list(BENCH_CHAINS)
 
@@ -123,3 +123,11 @@ def test_bench_row_counts_single_and_tuple_expected():
     assert _bench_row_checks({'expected': ['a', 'b'], 'seen': [['a'], ['b']]}) == 2
     assert _bench_row_good({'expected': ('a', 'b'), 'actual': ['c'], 'ok': False}) == 0
     assert _bench_row_good({'expected': ['a', 'b'], 'seen': [['a'], ['c']], 'ok': False}) == 1
+
+
+def test_bench_cli_help_prints_usage(capsys):
+    """`--help` печатает справку и выходит с кодом 0: CLI замера — настоящий разбор аргументов."""
+    with pytest.raises(SystemExit) as info:
+        main(['--help'])
+    assert info.value.code == 0
+    assert 'usage' in capsys.readouterr().out
