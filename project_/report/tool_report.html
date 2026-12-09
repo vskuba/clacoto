@@ -18,6 +18,7 @@
     --line:#dfe3e8; --head:#eef1f4; --accent:#3d6fa8; --bar:#e6e9ed;
     --tile:#eef9f4; --tile-ink:#175c4c;
     --arw:#c0662a; --warn:#a8842c; --ok:#2c7a52;
+    --menu-bg:#e8f0fa; --menu-bg-hover:#d8e6f6;
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -25,9 +26,11 @@
       --line:#343841; --head:#262932; --accent:#7aa7d7; --bar:#262932;
       --tile:#1d2a26; --tile-ink:#8fd0b8;
       --arw:#e0955c; --warn:#d7b428; --ok:#5fbf8a;
+      --menu-bg:#1d2735; --menu-bg-hover:#26354a;
     }
   }
-  :root[data-theme="dark"]{--arw:#e0955c;--warn:#d7b428;--ok:#5fbf8a}
+  :root[data-theme="dark"]{--arw:#e0955c;--warn:#d7b428;--ok:#5fbf8a;
+    --menu-bg:#1d2735;--menu-bg-hover:#26354a}
   *{box-sizing:border-box}
   body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;
        background:var(--bg);color:var(--ink);line-height:1.45}
@@ -48,8 +51,9 @@
         background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:8px;margin:0 0 10px}
   .menu .cap{font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:2px 8px}
-  .menu a{color:var(--muted);text-decoration:none;font-size:.88em;padding:5px 10px;border-radius:6px}
-  .menu a:hover,.menu a:focus-visible{background:var(--head);color:var(--ink)}
+  .menu a{color:var(--accent);background:var(--menu-bg);border:1px solid var(--accent);
+        text-decoration:none;font-size:1em;font-weight:600;padding:8px 16px;border-radius:8px}
+  .menu a:hover,.menu a:focus-visible{background:var(--menu-bg-hover);color:var(--accent)}
   /* Карточки разделов */
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:14px 16px;margin:0 0 16px}
@@ -76,7 +80,7 @@
   @media print{
     :root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#bbb;--head:#eee;
           --bar:#ddd;--accent:#33608f;--tile:#eef5f0;--tile-ink:#14503f;
-          --arw:#c0662a;--warn:#a8842c;--ok:#2c7a52}
+          --arw:#c0662a;--warn:#a8842c;--ok:#2c7a52;--menu-bg:#e8f0fa;--menu-bg-hover:#d8e6f6}
     body{background:#fff}
     .page{max-width:none;padding:0}
     .card{break-inside:avoid;border-color:#bbb}
