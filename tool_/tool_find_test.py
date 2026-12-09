@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from tool_.tool_find import TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find, tool_find_map
+from tool_.tool_find import (TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find,
+                             tool_find_card, tool_find_map, tool_find_text)
 import tool_.tool_find as tf_module
 import tool_.tool_find_steps as steps_module
 
@@ -566,3 +567,54 @@ def _rec(name, where, weight=5.0):
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
+
+
+def test_card_shows_top_three_and_counts_the_rest():
+    """Карточка — верхние три строкой каждой, остальные честным счётчиком со ссылкой на `--all`."""
+    found = [_rec(f'cap_{n}', f'cap_/cap_{n}.py', weight=10.0 - n) for n in range(7)]
+
+    lines = tool_find_card(found).splitlines()
+
+    assert len(lines) == 4                                   # три находки + счётчик
+    assert lines[0].startswith('  🔧 cap_/cap_0.py:cap_0')
+    assert 'О функции cap_0' in lines[0]                     # причиной — первая строка докстринга
+    assert lines[3] == '  ещё 4 — `--all`'
+    assert all('cap_4' not in line for line in lines)        # нижние не показываются
+
+
+def test_card_of_short_list_has_no_counter():
+    """Находок не больше трёх — счётчика нет: врать про «ещё» нечем."""
+    lines = tool_find_card([_rec('one', 'o_/one.py'), _rec('two', 't_/two.py')])
+
+    assert 'ещё' not in lines and len(lines.splitlines()) == 2
+
+
+def test_card_keeps_kind_and_mark_marks():
+    """Карточка — та же шапка, что у списка: 🔧/📄, `[CLI]`, корень и ⚠ зависимостей на месте."""
+    func = _rec('pdf_pages', 'pdf_/pdf_.py')
+    func.update(cli=True, root='proj/src', missing=('pypdf',))
+    topic = {'kind': 'topic', 'where': 'docs/pdf_.md', 'name': '', 'summary': 'Про pdf',
+             'weight': 2.0, 'score': 2.0, 'coverage': 1.0}
+
+    text = tool_find_card([func, topic])
+
+    assert '🔧 pdf_/pdf_.py:pdf_pages  [CLI]  ⚠ нет pypdf  [proj/src]' in text
+    assert '📄 docs/pdf_.md' in text
+
+
+def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
+    """Обычный вызов — карточка со счётчиком, `--all` — прежний список; журнал — по всему списку."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+                                             for n in range(5)]})
+
+    tf_module.main(['нужен', 'кэш'])
+
+    out = capsys.readouterr().out
+    assert 'ещё 2 — `--all`' in out and '🔧 k_/k_4.py:k_4' not in out
+    assert calls == ['нужен кэш']
+
+    tf_module.main(['нужен', 'кэш', '--all'])
+
+    out = capsys.readouterr().out
+    assert 'ещё' not in out and '🔧 k_/k_4.py:k_4' in out

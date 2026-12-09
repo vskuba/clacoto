@@ -609,3 +609,23 @@ def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
     mine, shared, failed = Find()._halves('база', 5)
     assert failed is None and mine == []
     assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']
+
+
+def test_show_card_flag_matches_shared_cli(project, monkeypatch):
+    """Проектная выдача — тот же закон, что у общего CLI: без флага карточка, с `--all` — список."""
+    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]
+    _layer(monkeypatch, shared)
+    finder = _Finder([project])
+
+    card = finder.show(finder.search('разовый запрос к базе'), full=False)
+
+    assert 'ещё 2 — `--all`' in card
+    for hit in shared[:3]:
+        assert f"🔧 {hit['where']}:{hit['name']}" in card
+    assert f"🔧 {shared[4]['where']}" not in card
+
+    whole = finder.show(finder.search('разовый запрос к базе'))          # по умолчанию — как было
+
+    assert 'ещё' not in whole
+    assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
+    assert tool_find_text(shared) in whole

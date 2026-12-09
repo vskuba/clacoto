@@ -63,6 +63,7 @@ from tool_.tool_find_semantic import tool_find_semantic_block_text, tool_find_se
 from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 TOOL_FIND_LIMIT = 12
+TOOL_FIND_CARD_TOP = 3          # сколько находок показывает короткая карточка (обычный вызов)
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
 # Точка входа проекта: общее имя во всех проектах — и в строках запуска, и в подсказках.
 TOOL_FIND_ENTRY = 'bin/project_ai'
@@ -293,11 +294,13 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `python -m tool_.tool_find «намерение» [--limit N] [--root DIR] [--map] [--tests] [--flat]`.
+    """CLI: `python -m tool_.tool_find «намерение» [--limit N] [--root DIR] [--map] [--tests] [--flat] [--all]`.
 
     Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
     `tool_find_steps`: каждый шаг ищется своим запросом, слова соседних шагов его не
-    топят. `--flat` — один ранжированный список, как было до цепочек. После выдачи
+    топят. `--flat` — один ранжированный список, как было до цепочек. Плоский список
+    показывает короткой карточкой — верхние `TOOL_FIND_CARD_TOP` находок по строке да
+    счётчик остальных; `--all` — прежний список целиком. После выдачи
     каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
     эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
     слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Ниже блока —
@@ -327,6 +330,9 @@ def main(argv: list[str] | None = None) -> None:
                          ' по умолчанию их нет, а вес их находки уходит функциям модуля')
     ap.add_argument('--flat', action='store_true',
                     help='ответить один ранжированный список, не резать запрос на шаги')
+    ap.add_argument('--all', action='store_true',
+                    help='показать весь список находок, а не короткую карточку '
+                         'верхних (по умолчанию — карточка)')
     ns = ap.parse_args(argv)
 
     if ns.map or not ns.query:
@@ -360,7 +366,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if found:
         print()
-        print(tool_find_text(found))
+        # Карточка вместо списка: верхние три находки отделены от остального весом
+        # порядков, нижние — шум. `--all` (или `--limit` меньше трёх) — прежний список.
+        print(tool_find_text(found) if ns.all
+              else tool_find_card(found, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
 
     # Смысловой добор — после лексической выдачи, не переранжируя её: блок «по смыслу:»
     # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
@@ -451,25 +460,60 @@ def tool_find_text(found: list[dict]) -> str:
     lines = []
 
     for item in found:
-        if item['kind'] == 'func':
-            head = f"🔧 {item['where']}:{item['name']}"
-            head += tool_catalog_cli_mark(item)
-        else:
-            head = f"📄 {item['where']}"
-
-        head += f"  [{item['root']}]" if 'root' in item else ''
-        if item.get('missing'):
-            # модуль зовёт библиотеку, которой в этом окружении нет: код есть,
-            # заработает после `pip install` — честнее сказать сразу, чем в traceback
-            head += f"  ⚠ нет {', '.join(item['missing'])}"
-
-        lines.append(f"  {head}  (вес {item['weight']:.1f})")
+        lines.append(f"  {_head(item)}  (вес {item['weight']:.1f})")
         if item.get('run'):
             lines.append(f"      запуск: {item['run']}")
         if item['summary']:
             lines.append(f"      {item['summary']}")
 
     return '\n'.join(lines)
+
+
+def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
+    """Короткая карточка выдачи: верхние `top` находок по строке, остальные — одной строкой.
+
+    Полный список из двенадцати блоков человек (и агент вместе с ним) читает как
+    опись, а не как ответ: верхние три находки отделены от остального весом
+    порядков, а нижние лишь размазывают взгляд. Карточка оставляет верх — по
+    строке на находку, где причиной зовёт первая строка докстринга, — и честный
+    счётчик остальных: «ещё N — `--all`». Кто хочет список целиком, зовёт `--all`.
+
+    Args:
+        found: находки `tool_find()`.
+        top: сколько находок показать строками; остальное — счётчиком.
+
+    Returns:
+        str: карточка блоком без ведущей пустой строки.
+    """
+    lines = []
+
+    for item in found[:top]:
+        line = f"  {_head(item)}  (вес {item['weight']:.1f})"
+        if item.get('run'):                      # чужой корень без строки запуска — не подсказка
+            line += f"  ({item['run']})"
+        line += f" — {item['summary']}" if item['summary'] else ''
+        lines.append(line)
+
+    rest = len(found) - len(lines)
+    if rest > 0:
+        lines.append(f'  ещё {rest} — `--all`')
+
+    return '\n'.join(lines)
+
+
+def _head(item: dict) -> str:
+    """Шапка находки одним словом: вид, путь, `[CLI]`, корень и ⚠ зависимостей."""
+    if item['kind'] == 'func':
+        head = f"🔧 {item['where']}:{item['name']}"
+        head += tool_catalog_cli_mark(item)
+        if item.get('missing'):
+            # модуль зовёт библиотеку, которой в этом окружении нет: код есть,
+            # заработает после `pip install` — честнее сказать сразу, чем в traceback
+            head += f"  ⚠ нет {', '.join(item['missing'])}"
+    else:
+        head = f"📄 {item['where']}"
+
+    return head + f"  [{item['root']}]" if 'root' in item else head
 
 
 def tool_find_map_text(chart: dict) -> str:
