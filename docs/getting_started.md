@@ -16,7 +16,7 @@ git commit -m "py_modules submodule"
 В клонах с уже подключённым submodule — `git submodule update --init --recursive`.
 
 Развернуть проект целиком — файлы, хуки и чеклист готовности — одной командой:
-`py_modules/bin/project_ai_setup` (`docs/project_tools.md`, §0).
+`py_modules/project_/bin/project_ai_setup` (`docs/project_tools.md`, §0).
 
 Работать начинает сразу, без установки: модули — обычные `.py`, зависимости ядра
 (а их для поиска нет вовсе) подхватываются по `PYTHONPATH`.
@@ -40,7 +40,7 @@ PYTHONPATH=py_modules python3 -m tool_.tool_find "отправить сообщ�
 (`tool_/tool_find_project.py`) и точка входа `bin/project_ai` — с общим именем во
 всех проектах.
 
-Всё это разом заводится одной командой: `py_modules/bin/project_ai_setup` разворачивает
+Всё это разом заводится одной командой: `py_modules/project_/bin/project_ai_setup` разворачивает
 `bin/project_ai`, поисковый класс, пример инструмента с
 тестом и конфиги, а следом печатает чеклист, что ещё осталось (ключи, хуки, реранкер);
 идемпотентно, существующее не трогает. Устройство точки входа,

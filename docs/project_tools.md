@@ -19,7 +19,7 @@
 
 ```bash
 git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/bin/project_ai_setup
+py_modules/project_/bin/project_ai_setup
 ```
 
 Первым делом `setup` прогоняет `init` (§4) — помечает файлы `+` (создан), `~` (дописан),
@@ -133,7 +133,7 @@ python -m project_.project_tools init [--root .]
 ```
 
 Имени у `init` нет — точка входа называется одинаково везде, подставлять нечего.
-В голом проекте вместо него зовут `bin/project_ai_setup` (§0): он прогоняет `init` и
+В голом проекте вместо него зовут `project_/bin/project_ai_setup` (§0): он прогоняет `init` и
 дополняет чеклистом готовности.
 Идемпотентен: созданный файл остаётся как есть (в отчёте `=`), дописываются только
 `CLAUDE.md` (секция «Инструменты: сначала поиск») и `.gitignore` (`.env.local`,

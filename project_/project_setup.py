@@ -21,7 +21,7 @@
 
     python -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--json]
-    py_modules/bin/project_ai_setup      # то же с голого проекта (bash-вход)
+    py_modules/project_/bin/project_ai_setup      # то же с голого проекта (bash-вход)
 
 Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что).
 """
@@ -706,7 +706,7 @@ def _project_setup_rerank_install() -> None:
     if sys.prefix == sys.base_prefix:
         print(f'⚠ --with-rerank отказ: интерпретатор {sys.executable} — системный python, '
               'не venv. Заведи .venv проекта и повтори из него: '
-              'python3 -m venv .venv && .venv/bin/py_modules/bin/project_ai_setup --with-rerank',
+              'python3 -m venv .venv && py_modules/project_/bin/project_ai_setup --with-rerank',
               file=sys.stderr)
         return
     cmd = [sys.executable, '-m', 'pip', 'install', '-r', str(req)]

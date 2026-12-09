@@ -6,7 +6,7 @@
 # Механика — py_modules: project_/project_setup.py (через `project_.project_tools setup`).
 # Интерпретатор: PROJECT_AI_PYTHON, .venv проекта, .venv слоя, python3.
 set -euo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # каталог py_modules
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"          # каталог py_modules
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then ROOT="$(cd "$HERE/.." && pwd)"; fi
 PY="${PROJECT_AI_PYTHON:-}"

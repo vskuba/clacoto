@@ -31,7 +31,7 @@ bin/project_ai find "скриншот витрины"
 
 ```bash
 git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/bin/project_ai_setup          # + --claude-hooks, + --with-rerank
+py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-rerank
 ```
 
 `project_ai_setup` раскладывает шаблон (точки входа `bin/project_ai`, каркас `src/project_ai_*/`,
@@ -219,7 +219,7 @@ py_modules/bin/project_ai_setup          # + --claude-hooks, + --with-rerank
 
 ```bash
 git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/bin/project_ai_setup --claude-hooks
+py_modules/project_/bin/project_ai_setup --claude-hooks
 bin/project_ai find "то, что я собрался писать"
 ```
 

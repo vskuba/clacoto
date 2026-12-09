@@ -2,7 +2,7 @@
 
 Проект подменный, как в `project_tools_test`: временный корень с `src/` и symlink
 `py_modules` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
-настоящем git-submodule (file://) — только там `bin/project_ai_setup` видит корень
+настоящем git-submodule (file://) — только там `project_/bin/project_ai_setup` видит корень
 проекта так, как видит его голый проект. Журнал запусков выключен: проверки не должны
 печатать поиски в домашний каталог машины.
 """
@@ -302,7 +302,7 @@ def test_entry_from_bare_submodule_project(tmp_path):
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'PROJECT_AI_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
-    done = subprocess.run([str(root / 'py_modules' / 'bin' / 'project_ai_setup')],
+    done = subprocess.run([str(root / 'py_modules' / 'project_' / 'bin' / 'project_ai_setup')],
                           cwd=root, env=env, capture_output=True, text=True, timeout=120)
     assert done.stdout.startswith('+ bin/project_ai'), done.stdout + done.stderr
     assert 'итог:' in done.stdout and done.stdout.count('❌') >= 0

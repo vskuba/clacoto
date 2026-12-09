@@ -215,38 +215,38 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word}
 
 def shot_setup_first(st):
     """До: первый запуск setup — он раскладывает шаблон и честно говорит, что не так."""
-    out, _ = st.tool('py_modules/bin/project_ai_setup')
+    out, _ = st.tool('py_modules/project_/bin/project_ai_setup')
     return st.term_shot('setup-first', [('git submodule add https://github.com/vskuba/py_modules py_modules '
-                                         '&& py_modules/bin/project_ai_setup', out)])
+                                         '&& py_modules/project_/bin/project_ai_setup', out)])
 
 
 def shot_setup_after(st):
     """После: реестр раскомментирован, ключи и хуки на месте — тот же чек-лист без ❌."""
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     (st.shop / 'src/project_ai_/project_ai_env.py').write_text(SHOP_ENV_PY, encoding='utf-8')
     (st.shop / '.env.local').write_text(
         'SHOP_DEV_MYSQL_PORT=3306\nSHOP_DEV_MYSQL_USER=shop\nSHOP_DEV_MYSQL_PASSWORD=shop-demo\n',
         encoding='utf-8')
-    out, _ = st.tool('py_modules/bin/project_ai_setup --claude-hooks')
+    out, _ = st.tool('py_modules/project_/bin/project_ai_setup --claude-hooks')
     return st.term_shot('setup-after',
                         [('# раскомментировали реестр сред, дописали .env.local — второй запуск', out)])
 
 
 def shot_find(st):
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     out, _ = st.tool('bin/project_ai find "скриншот главной страницы сайта"')
     return st.term_shot('find-project', [('bin/project_ai find "скриншот главной страницы сайта"', out)])
 
 
 def shot_find_steps(st):
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     phrase = 'снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf'
     out, _ = st.tool(f'bin/project_ai tool_.tool_find_steps "{phrase}"')
     return st.term_shot('find-steps', [(f'bin/project_ai tool_.tool_find_steps "{phrase}"', out)])
 
 
 def _recipes(st):
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     if (st.shop / '.recipe').is_dir():
         return ''
     save = 'PYTHONPATH=py_modules "$PROJECT_AI_PYTHON" -m tool_.recipe.tool_recipe_save'
@@ -312,7 +312,7 @@ def shlex_quote(text):
 
 def shot_gate(st):
     """Застава «сперва поиск»: Write в .py без поиска отменён (хук на заготовленной стенограмме)."""
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     transcript = st.tmp / 'transcript.jsonl'
     row = {'type': 'assistant', 'timestamp': '2026-12-05T10:00:00.000Z',
            'message': {'content': [{'type': 'tool_use', 'name': 'Bash',
@@ -342,7 +342,7 @@ def _site_arrows(st):
 
 
 def shot_site_arrows(st):
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     _site_arrows(st)
     return st.img_shot('site-arrow', st.shop / 'reports/shop-week.png')
 
@@ -351,7 +351,7 @@ def shot_report_page(st):
     if not st.has_venv:
         print('  ⚠ report-page: нет venv — кадр пропущен')
         return None
-    st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
+    st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     _site_arrows(st)
     out, _ = st.tool('bin/project_ai report_pdf reports/summary.md')
     if 'ok' not in out:

@@ -333,7 +333,7 @@ def build(name: str, variant: str, dest: Path, py_modules: Path = None) -> Path:
         shutil.copytree(py_modules or REPO, dest / 'py_modules', symlinks=True, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', *CLEAN_DIRS))
         # разворачивает сам слой: `bin/project_ai`, хуки в `.claude/settings.json`
-        setup = subprocess.run(['bash', str(dest / 'py_modules/bin/project_ai_setup'),
+        setup = subprocess.run(['bash', str(dest / 'py_modules/project_/bin/project_ai_setup'),
                                 '--claude-hooks'],
                                capture_output=True, text=True, cwd=dest,
                                env={**os.environ, 'PROJECT_AI_PYTHON': str(dest / '.venv/bin/python')})
