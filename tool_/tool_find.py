@@ -458,6 +458,10 @@ def tool_find_text(found: list[dict]) -> str:
             head = f"📄 {item['where']}"
 
         head += f"  [{item['root']}]" if 'root' in item else ''
+        if item.get('missing'):
+            # модуль зовёт библиотеку, которой в этом окружении нет: код есть,
+            # заработает после `pip install` — честнее сказать сразу, чем в traceback
+            head += f"  ⚠ нет {', '.join(item['missing'])}"
 
         lines.append(f"  {head}  (вес {item['weight']:.1f})")
         if item.get('run'):

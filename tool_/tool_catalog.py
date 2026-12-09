@@ -20,6 +20,7 @@
 """
 import ast
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -62,7 +63,7 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v1'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v2'                       # формат записей; правка полей — +1
 
 
 def tool_catalog(root=None) -> list[dict]:
@@ -77,7 +78,9 @@ def tool_catalog(root=None) -> list[dict]:
         `text` (докстринг целиком — для поиска по мелочи), `search` (фразы из строки
         «Ищут словами: …» — как задачу формулируют живыми словами), `cli` (функцию
         исполняет CLI модуля: она вызвана из `__main__` или названа, как объявленная
-        подкоманда), `subs` (объявленные подкоманды модуля), `line`.
+        подкоманда), `subs` (объявленные подкоманды модуля), `imports` (библиотеки,
+        которые модуль зовёт), `missing` (из них нет в этом окружении — по ним
+        поиск ставит ⚠), `line`.
 
     ⚠ Обход разбирает синтаксическое дерево, а не импортирует модули: тяжёлые
     зависимости не поднимаются и код файлов не исполняется. Цена — видны только
@@ -234,13 +237,50 @@ def _catalog(base: Path) -> list[dict]:
         saved = _cache_load(path)
         if (saved is not None and saved.get('schema') == TOOL_CATALOG_CACHE_SCHEMA
                 and saved.get('fingerprint') == stamp):
-            return _restore(saved.get('records'))
+            # метку зависимостей ставим заново и на попадании: дерево то же, а
+            # окружение (venv, пути) могло смениться — кеш об этом не знает
+            return _mark_missing(_restore(saved.get('records')), base)
 
     records = _build(base)
     if path is not None:
-        _cache_store(path, stamp, records)
+        _cache_store(path, stamp, records)      # в кеш — без меток: они от окружения
+
+    return _mark_missing(records, base)
+
+
+def _mark_missing(records: list[dict], base: Path) -> list[dict]:
+    """Метка `missing`: каких библиотек записи нет в этом окружении — поиск честнее.
+
+    Проверка — `find_spec`: модуль не импортируется, только ищется; всё дерево
+    импортов — единицы миллисекунд. Сомнение (ошибка проверки) — «есть»: зря
+    пугать находку нечем. Имена с нижним подчёркиванием на конце — местные
+    пакеты-пространства (правило `py_modules`), их и искать чужими finder'ами
+    незачем; как и всё, что лежит в самом корне (`acme_/` в проектном дереве).
+    """
+    verdicts: dict[str, bool] = {}
+
+    for record in records:
+        missing = []
+        for name in record.get('imports') or ():
+            if name not in verdicts:
+                verdicts[name] = _import_present(name, base)
+            if not verdicts[name]:
+                missing.append(name)
+        record['missing'] = tuple(missing)
 
     return records
+
+
+def _import_present(name: str, base: Path) -> bool:
+    """Импортируется ли имя в этом окружении (или оно своё, из корня обхода)."""
+    if name.endswith('_'):
+        return True
+    try:
+        if (base / name).is_dir() or (base / f'{name}.py').is_file():
+            return True
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, OSError, TypeError, ValueError):
+        return True                             # проверка сбилась — не пугаем
 
 
 def _build(base: Path) -> list[dict]:
@@ -338,7 +378,8 @@ def _restore(records) -> list[dict]:
     out = []
     for record in records or ():
         if isinstance(record, dict):
-            record = {**record, 'subs': tuple(record.get('subs') or ())}
+            record = {**record, 'subs': tuple(record.get('subs') or ()),
+                      'imports': tuple(record.get('imports') or ())}
             out.append(record)
 
     return out
@@ -358,7 +399,7 @@ def _functions(base: Path) -> list[dict]:
             continue
 
         where = path.relative_to(base).as_posix()
-        guard, subs, called = _cli_map(tree)
+        guard, subs, called, imports = _cli_map(tree)
 
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -380,6 +421,7 @@ def _functions(base: Path) -> list[dict]:
                 'search': _search(doc),
                 'cli': cli,
                 'subs': subs,
+                'imports': imports,
                 'line': node.lineno,
             })
 
@@ -428,7 +470,7 @@ def _main() -> int:
 
     ap = argparse.ArgumentParser(
         description='Опись общего слоя: публичные функции и темы документации. '
-                    'Собирается обходом дерева, индекса на диске нет.')
+                    'Собирается обходом дерева; повтор — из кеша по отпечатку файлов.')
     ap.add_argument('--kind', default='', choices=['', 'func', 'topic'],
                     help='только функции или только темы')
     ap.add_argument('--namespace', default='',
@@ -506,18 +548,25 @@ def _summary(doc: str) -> str:
 
 
 def _cli_map(tree: ast.Module) -> tuple:
-    """CLI модуля: есть ли сторож `__main__`, какие подкоманды объявлены, кто доезжается.
+    """CLI модуля: сторож `__main__`, подкоманды, кто доезжается, какие библиотеки зовёт.
 
     Доезжается — значит вызывается из блока `if __name__ == '__main__'` прямо или через
     помощников (в т. ч. приватных), транзитивно по функциям уровня модуля. Имена,
     которые argparse собирает на лету (`getattr`), обходу не видны — их ловит
     `tool_catalog_subcommand` по имени.
+
+    Имена библиотек — верхние части всех `import` файла, и в теле функций тоже
+    (`from pypdf import PdfReader` внутри функции — та же зависимость модуля).
+    Завёрнутые в `try:` или в `if TYPE_CHECKING:` не считаем: там зависимость
+    заведомо запасная, без неё модуль живёт.
     """
     funcs = {node.name: node for node in tree.body
              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     subs: list[str] = []
     guard = False
     seeds: set[str] = set()
+    imports: set[str] = set()
+    spare: set[int] = set()                       # узлы запасных импортов: id()
 
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -528,6 +577,19 @@ def _cli_map(tree: ast.Module) -> tuple:
         if isinstance(node, ast.If) and _main_guard(node.test):
             guard = True
             seeds |= _loads(node)
+        if isinstance(node, ast.Try):
+            spare |= {id(item) for stmt in node.body
+                      for item in ast.walk(stmt)
+                      if isinstance(item, (ast.Import, ast.ImportFrom))}
+        if isinstance(node, ast.If) and _type_checking(node.test):
+            spare |= {id(item) for item in ast.walk(node)
+                      if isinstance(item, (ast.Import, ast.ImportFrom))}
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in spare \
+                and getattr(node, 'level', 0) == 0:   # относительные — свои, соседние
+            if isinstance(node, ast.Import):
+                imports |= {item.name.split('.')[0] for item in node.names}
+            elif node.module:
+                imports.add(node.module.split('.')[0])
 
     called: set[str] = set()
     stack = [name for name in seeds if name in funcs]
@@ -539,7 +601,12 @@ def _cli_map(tree: ast.Module) -> tuple:
         stack += [item for item in _loads(funcs[name])
                   if item in funcs and item not in called]
 
-    return guard, tuple(sorted(set(subs))), called
+    return guard, tuple(sorted(set(subs))), called, tuple(sorted(imports))
+
+
+def _type_checking(test: ast.expr) -> bool:
+    """Сторож `if TYPE_CHECKING:` — имена только для подсказок типов, в рантайме не нужны."""
+    return isinstance(test, ast.Name) and test.id == 'TYPE_CHECKING'
 
 
 def _main_guard(test: ast.expr) -> bool:
