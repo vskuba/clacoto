@@ -209,8 +209,12 @@ def tool_stats_html(data: dict) -> str:
                                              r['last'], r['context'][:60]) for r in data['misses']])),
         ('По дням', bars),
     ]
-    cards = ''.join(f'<section class="card"><h2>{e(name)}</h2>{inner}</section>'
-                    for name, inner in sections if inner)
+    cards, menu = [], []
+    for i, (name, inner) in enumerate(s for s in sections if s[1]):
+        sid = f'sec-{i}'  # якорь раздела: меню слева ведёт на карточку
+        cards.append(f'<section class="card" id="{sid}"><h2>{e(name)}</h2>{inner}</section>')
+        menu.append(f'<a href="#{sid}">{e(name)}</a>')
+    cards, menu = ''.join(cards), ''.join(menu)
     # Вёрстка живёт только в макете: здесь собираются строки, плитки и карточки-начинка.
     layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                           'project_', 'report', 'tool_report.html')
@@ -219,7 +223,7 @@ def tool_stats_html(data: dict) -> str:
     for token, value in (
             ('PROJECT', e(data['project'])), ('DAYS', str(data['days'])),
             ('ROOT', e(data['root'])), ('GENERATED', datetime.now().strftime('%d.%m.%Y %H:%M')),
-            ('KPI_TILES', kpis), ('CARDS', cards),
+            ('KPI_TILES', kpis), ('CARDS', cards), ('MENU', menu),
             ('FOOTER', 'Источники: журнал поисков и запусков, журнал показов рецептов, '
                        'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
                        'контекст — последнее сообщение человека сессии.')):

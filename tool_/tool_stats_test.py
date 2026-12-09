@@ -128,6 +128,8 @@ def test_html_layout_template(tmp_path):
     for title in ('Итого', 'Инструменты', 'По дням'):
         assert f'<h2>{title}</h2>' in page, title
     assert 'class="kpi"' in page and '@media print' in page
+    assert 'Статистика использования инструментов на проекте' in page
+    assert page.count('href="#sec-') == page.count('<section class="card"')  # меню ведёт на каждый раздел
 
 
 def test_html_escapes_queries(tmp_path):

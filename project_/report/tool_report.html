@@ -11,7 +11,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Инструменты — {{PROJECT}} — за {{DAYS}} дн.</title>
+<title>Статистика инструментов проекта</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#ffffff; --ink:#1a1d21; --muted:#5c6470;
@@ -41,6 +41,17 @@
        border-radius:10px;padding:10px 12px}
   .kpi b{display:block;font-size:1.35em;line-height:1.2}
   .kpi span{font-size:.8em;opacity:.85}
+  /* Две колонки: меню слева, разделы справа; на узком экране меню — строка чипов сверху */
+  .cols{display:grid;grid-template-columns:210px minmax(0,1fr);gap:18px;align-items:start}
+  .menu{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;
+        background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .menu .cap{font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:2px 8px 6px}
+  .menu a{color:var(--muted);text-decoration:none;font-size:.88em;padding:5px 8px;border-radius:6px}
+  .menu a:hover,.menu a:focus-visible{background:var(--head);color:var(--ink)}
+  @media (max-width:760px){
+    .cols{grid-template-columns:1fr}
+    .menu{position:static;flex-direction:row;flex-wrap:wrap}
+  }
   /* Карточки разделов */
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:14px 16px;margin:0 0 16px}
@@ -72,17 +83,22 @@
     .page{max-width:none;padding:0}
     .card{break-inside:avoid;border-color:#bbb}
     .kpis{grid-template-columns:repeat(3,1fr)}
+    .menu{display:none}
+    .cols{grid-template-columns:1fr}
   }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>Инструменты — {{PROJECT}} — за {{DAYS}} дн.</h1>
-    <p class="meta">Корень: <code>{{ROOT}}</code> · собрано {{GENERATED}}</p>
+    <h1>Статистика использования инструментов на проекте</h1>
+    <p class="meta">Проект: {{PROJECT}} · за {{DAYS}} дн. · корень: <code>{{ROOT}}</code> · собрано {{GENERATED}}</p>
   </header>
   <div class="kpis">{{KPI_TILES}}</div>
-  {{CARDS}}
+  <div class="cols">
+    <nav class="menu" aria-label="Разделы отчёта"><span class="cap">Меню</span>{{MENU}}</nav>
+    <div class="content">{{CARDS}}</div>
+  </div>
   <footer>{{FOOTER}}</footer>
 </div>
 </body>
