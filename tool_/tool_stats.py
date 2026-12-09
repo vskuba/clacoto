@@ -518,6 +518,9 @@ def _main(argv=None) -> int:
         return 0
     if a.html or a.pdf:
         html_path = a.html or os.path.join(os.path.dirname(os.path.abspath(a.pdf)), 'tool-stats.html')
+        for path in (html_path, a.pdf):  # каталога может не быть: project_ai/report создаётся сам
+            if path:
+                os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(html_path, 'w', encoding='utf-8') as out:
             out.write(tool_stats_html(data))
         print(f'HTML: {html_path}')
