@@ -1,17 +1,19 @@
 <p class="cmd"><b>you@dev:~/shop$</b> bin/project_ai tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf"</p>
 <pre>Цепочка из 3 шагов:
   ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам запроса, инструмент шага — ближайшее совпадение, а не обязательно самый подходящий. Прочти докстринг и «ещё:»; не то — ищи шаг отдельно.
-  1. «снять скриншот главной страницы сайта» → browser_capture_shot  (вес 14.7)
-       ещё: site_/site_shot.py:site_shot_capture
+  1. «снять скриншот главной страницы сайта» → site_shot_capture  [CLI]  (вес 13.6)
+       запуск: bin/project_ai site_.site_shot
+       ещё: browser_/browser_capture.py:browser_capture_shot
        ещё: browser_/browser_tab.py:browser_tab_read
        ещё: adb_/adb_.py:adb_capture
   2. «поставить на него стрелку» → image_arrows  [CLI]  (вес 4.3)
        ещё: code_/map/code_map_render.py:code_map_render_dir_blocks
        ещё: project_/project_report.py:project_report_render
        ещё: docx_/docx_paragraph.py:docx_paragraph_set
-  3. «собрать сводку в pdf» → pdf_report_build  [CLI]  (вес 19.1)
-       ещё: report_/report_pdf.py:report_pdf_render
-       ещё: docs/presentation/demo/shop/src/report_/report_pdf.py:report_pdf_render
+  3. «собрать сводку в pdf» → report_pdf_render  [CLI]  (вес 10.9)
+       запуск: bin/project_ai report_.report_pdf
+       ещё: pdf_/pdf_report.py:pdf_report_build
        ещё: pdf_/pdf_report.py:pdf_report_summary
-tool_find: смысловой добор пропущен: No module named 'onnxruntime'
+       ещё: project_/project_report.py:project_report_render
+  по смыслу — `--sem`
 </pre>
