@@ -54,6 +54,23 @@ PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
 PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
+# Интерпретатора bin/project_ai мало найти — он обязан импортировать слой и его зависимости:
+# проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
+# модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости.
+PROJECT_SETUP_INTERPRETER_MODULES = ('project_.project_tools', 'PIL', 'numpy',
+                                     'cryptography', 'Crypto')
+PROJECT_SETUP_INTERPRETER_PROBE = '''
+import sys
+missing = []
+for name in sys.argv[1:]:
+    try:
+        __import__(name)
+    except Exception as exc:
+        missing.append(f'{name}: {exc}')
+if missing:
+    print('; '.join(missing))
+    sys.exit(1)
+'''
 
 # Хуки, которые нужны проекту поверх py_modules: шаблон — docs/getting_started.md, §9.
 # required — без них смысл слоя теряется (поиск-сначала, подсказка рецептов, журнал);
@@ -127,7 +144,8 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
                          'setup --force-bin (пересоздаёт только bin)'),
         DoctorCheck(name='интерпретатор bin/project_ai', group='файлы',
                     run=lambda: _project_setup_interpreter(root),
-                    hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH'),
+                    hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; '
+                         'зависимости — py_modules/requirements.txt'),
         DoctorCheck(name='.gitignore', group='файлы',
                     run=lambda: _project_setup_gitignore(root),
                     hint='setup допишет недостающие строки'),
@@ -370,8 +388,11 @@ def project_setup_main(root, argv=None) -> int:
     ap.add_argument('--with-rerank', action='store_true',
                     help='поставить реранкер в текущий venv и сделать его обязательным')
     ap.add_argument('--json', action='store_true', dest='as_json', help='ответ одним JSON')
+    # --root после команды тоже принимается (обещан докстрингом модуля): по умолчанию —
+    # корень, переданный диспетчером, поверх — указанный после `setup`.
+    ap.add_argument('--root', default=str(root), help='корень проекта')
     ns = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
-    return project_setup_run(root, claude_hooks=ns.claude_hooks, force_bin=ns.force_bin,
+    return project_setup_run(ns.root, claude_hooks=ns.claude_hooks, force_bin=ns.force_bin,
                              with_rerank=ns.with_rerank, as_json=ns.as_json)
 
 
@@ -392,19 +413,48 @@ def _project_setup_bin(root: Path):
 
 
 def _project_setup_interpreter(root: Path):
-    """Какой python возьмёт bin/project_ai: PROJECT_AI_PYTHON, .venv проекта, python3."""
+    """Какой python возьмёт bin/project_ai: PROJECT_AI_PYTHON, .venv проекта, python3.
+
+    Исполнимого мало: проба проверяет, что выбранный интерпретатор импортирует слой и его
+    зависимости, — иначе первый запуск любого инструмента падает с ModuleNotFoundError.
+    """
     env_py = os.environ.get('PROJECT_AI_PYTHON', '').strip()
     if env_py:
-        ok = Path(env_py).is_file() and os.access(env_py, os.X_OK)
-        return (ok, f'PROJECT_AI_PYTHON → {env_py}' if ok
-                else f'PROJECT_AI_PYTHON={env_py} — не исполняется')
-    venv = root / '.venv' / 'bin' / 'python'
-    if venv.is_file() and os.access(venv, os.X_OK):
-        return True, f'.venv проекта → {venv}'
-    which = shutil.which('python3')
-    if which:
-        return True, f'python3 → {which}'
-    return False, 'ни PROJECT_AI_PYTHON, ни .venv/bin/python, ни python3 в PATH'
+        if not (Path(env_py).is_file() and os.access(env_py, os.X_OK)):
+            return False, f'PROJECT_AI_PYTHON={env_py} — не исполняется'
+        source, py = 'PROJECT_AI_PYTHON', env_py
+    else:
+        venv = root / '.venv' / 'bin' / 'python'
+        if venv.is_file() and os.access(venv, os.X_OK):
+            source, py = '.venv проекта', str(venv)
+        else:
+            which = shutil.which('python3')
+            if not which:
+                return False, 'ни PROJECT_AI_PYTHON, ни .venv/bin/python, ни python3 в PATH'
+            source, py = 'python3', which
+    ok, detail = _project_setup_interpreter_probe(py, root)
+    if not ok:
+        return False, (f'{source} → {py}: зависимости слоя не импортируются ({detail}); '
+                       'починка: python3 -m venv .venv && .venv/bin/python -m pip install '
+                       '-r py_modules/requirements.txt — либо PROJECT_AI_PYTHON=<интерпретатор '
+                       'с зависимостями>')
+    return True, f'{source} → {py}'
+
+
+def _project_setup_interpreter_probe(py: str, root: Path):
+    """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у bin/project_ai."""
+    env = dict(os.environ, PYTHONPATH=f'{root / "src"}:{root / "py_modules"}:'
+                                      f'{PROJECT_SETUP_MODULES_DIR}')
+    try:
+        done = subprocess.run([py, '-c', PROJECT_SETUP_INTERPRETER_PROBE,
+                               *PROJECT_SETUP_INTERPRETER_MODULES],
+                              capture_output=True, text=True, timeout=120, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f'проба не запустилась: {exc}'
+    if done.returncode != 0:
+        detail = done.stdout.strip() or (done.stderr.strip().splitlines() or [''])[-1]
+        return False, detail or f'код возврата {done.returncode}'
+    return True, ''
 
 
 def _project_setup_gitignore(root: Path):

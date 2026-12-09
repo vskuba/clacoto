@@ -15,8 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from project_ import project_setup
 from project_.project_doctor import project_doctor_run
-from project_.project_setup import (project_setup_checks, project_setup_claude_hooks,
+from project_.project_setup import (_project_setup_interpreter, _project_setup_interpreter_probe,
+                                    project_setup_checks, project_setup_claude_hooks,
                                     project_setup_main)
 from project_.project_tools import PROJECT_TOOLS_ENTRY
 
@@ -25,9 +27,15 @@ REPO = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(autouse=True)
 def _off_journal(tmp_path, monkeypatch):
-    """Журнал выключен, домашний каталог — подменный: чужой `~/.claude` не зелёнит чеклист."""
+    """Журнал выключен, домашний каталог — подменный: чужой `~/.claude` не зелёнит чеклист.
+
+    Фоновые `PROJECT_AI_NAME`/`PROJECT_AI_PYTHON` стёрты: чеклист и выбор интерпретатора
+    обязаны давать один результат на любой машине, а не на машине запуска.
+    """
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('PROJECT_AI_NAME', raising=False)
+    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
 
 
 def _project(tmp_path, name='acme'):
@@ -256,6 +264,92 @@ def test_entry_from_bare_submodule_project(tmp_path):
     check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
                            capture_output=True, text=True, timeout=120)
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
+
+
+# ------------------------------------------------------------------ интерпретатор и --root
+
+
+def _fake_interpreter(tmp_path, body):
+    """Фиктивный интерпретатор для проб: шелл-скрипт, реагирующий на аргументы как надо тесту."""
+    script = tmp_path / 'fake_python'
+    script.write_text(f'#!/bin/sh\n{body}\n', encoding='utf-8')
+    script.chmod(0o755)
+    return script
+
+
+def test_interpreter_probe_passes_dependency_names(tmp_path):
+    """Проба передаёт интерпретатору список зависимостей: падающий скрипт отдаёт аргументы отчётом."""
+    fake = _fake_interpreter(tmp_path, 'echo "$*"\nexit 1')
+    ok, detail = _project_setup_interpreter_probe(fake, REPO)
+    assert not ok
+    assert all(name in detail for name in project_setup.PROJECT_SETUP_INTERPRETER_MODULES)
+
+
+def test_interpreter_probe_accepts_a_working_interpreter(tmp_path):
+    """Интерпретатор, вышедший с нулём, — проба принята: зависимости импортируются."""
+    fake = _fake_interpreter(tmp_path, 'exit 0')
+    ok, detail = _project_setup_interpreter_probe(fake, REPO)
+    assert ok and detail == ''
+
+
+def test_interpreter_probe_missing_interpreter_is_a_report(tmp_path):
+    """Несуществующий интерпретатор — провал пробы с описанием, а не падение всего setup."""
+    ok, detail = _project_setup_interpreter_probe(str(tmp_path / 'net-takogo'), REPO)
+    assert not ok and 'проба не запустилась' in detail
+
+
+def test_interpreter_check_names_the_fix(tmp_path, monkeypatch):
+    """Недостающая зависимость — ❌ с именем модуля и командой починки, а не голый трейсбек."""
+    root = _project(tmp_path)
+    monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
+                        lambda py, root: (False, "PIL: No module named 'PIL'"))
+    ok, detail = _project_setup_interpreter(root)
+    assert not ok
+    assert 'PIL' in detail and 'pip install' in detail and 'requirements.txt' in detail
+
+
+def test_interpreter_check_ok_names_the_source(tmp_path, monkeypatch):
+    """Рабочий интерпретатор — ✅ с источником: без .venv в проекте это системный python3."""
+    root = _project(tmp_path)
+    monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
+                        lambda py, root: (True, ''))
+    ok, detail = _project_setup_interpreter(root)
+    assert ok and detail.startswith('python3 →')
+
+
+def test_interpreter_check_env_python_wins(tmp_path, monkeypatch):
+    """Исполнимый PROJECT_AI_PYTHON выбирается поверх .venv и python3 — с точным источником."""
+    root = _project(tmp_path)
+    monkeypatch.setenv('PROJECT_AI_PYTHON', sys.executable)
+    monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
+                        lambda py, root: (True, ''))
+    ok, detail = _project_setup_interpreter(root)
+    assert ok and detail == f'PROJECT_AI_PYTHON → {sys.executable}'
+
+
+def test_interpreter_check_unexecutable_env_python_is_an_error(tmp_path, monkeypatch):
+    """PROJECT_AI_PYTHON задан, но не исполняется — явный ❌, без тихого отката на python3."""
+    root = _project(tmp_path)
+    monkeypatch.setenv('PROJECT_AI_PYTHON', str(tmp_path / 'net-takogo'))
+    ok, detail = _project_setup_interpreter(root)
+    assert not ok and 'не исполняется' in detail
+
+
+def test_interpreter_probe_real_interpreter():
+    """Собственный интерпретатор теста проходит пробу: зависимости слоя импортируются из него."""
+    ok, detail = _project_setup_interpreter_probe(sys.executable, REPO)
+    assert ok, detail
+
+
+def test_setup_root_flag_after_command(tmp_path, monkeypatch):
+    """`setup --root X` — X корень проекта: флаг принимается и после подкоманды."""
+    seen = []
+    monkeypatch.setattr(project_setup, 'project_setup_run',
+                        lambda root, **kw: seen.append(root) or 0)
+    project_setup_main(str(tmp_path / 'somewhere'), ['--root', str(tmp_path / 'elsewhere')])
+    assert seen == [str(tmp_path / 'elsewhere')]
+    project_setup_main(str(tmp_path / 'somewhere'), [])
+    assert seen[-1] == str(tmp_path / 'somewhere')
 
 
 def _write(file, text):

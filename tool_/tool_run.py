@@ -6,16 +6,21 @@ Python выходит кодом 1 и на `SystemExit(1)`, и на необра
 упал с трейсбеком. Журнал статистики (`tool_usage`) считает их по-разному: отказ — рабочий ответ,
 падение — дефект. Здесь модуль идёт через `runpy` как `__main__`; `SystemExit` проходит как есть
 (любой код), необработанное исключение печатает обычный трейсбек и выходит `TOOL_RUN_CRASH`
-(`EX_SOFTWARE` из `sysexits.h`). Ctrl-C — 130, как у шелла.
+(`EX_SOFTWARE` из `sysexits.h`). Missing-зависимость — не трейсбек, а одна строка с именем
+модуля и командой починки (`pip install -r requirements.txt` слоя); код тот же `TOOL_RUN_CRASH`.
+Ctrl-C — 130, как у шелла.
 
     python -m tool_.tool_run dashboard_.dashboard_tx <uuid> --env stage
 """
 import runpy
 import sys
 import traceback
+from pathlib import Path
 
 TOOL_RUN_CRASH = 70        # EX_SOFTWARE: внутренняя ошибка программы
 TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, как у шелла
+# Требования слоя: команда починки для отсутствующей зависимости указывает на них.
+TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[1] / 'requirements.txt'
 
 
 def tool_run(module: str, argv: list) -> int:
@@ -39,6 +44,10 @@ def tool_run(module: str, argv: list) -> int:
         return 1
     except KeyboardInterrupt:
         return TOOL_RUN_INTERRUPT
+    except ModuleNotFoundError as miss:  # среда без зависимости: одна строка вместо трейсбека
+        print(f'{module}: не найден модуль «{miss.name}» — поставь зависимости: '
+              f'{sys.executable} -m pip install -r {TOOL_RUN_REQUIREMENTS}', file=sys.stderr)
+        return TOOL_RUN_CRASH
     except Exception:  # noqa: BLE001 — цель модуля: любое необработанное исключение = падение
         traceback.print_exc()
         return TOOL_RUN_CRASH

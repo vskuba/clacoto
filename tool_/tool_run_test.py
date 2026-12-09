@@ -33,6 +33,15 @@ def test_uncaught_exception_is_crash_with_traceback(tmp_path, monkeypatch, capsy
     assert 'Traceback' in capsys.readouterr().err
 
 
+def test_missing_dependency_is_one_line_not_traceback(tmp_path, monkeypatch, capsys):
+    """Инструмент без установленной зависимости падает одной строкой: имя модуля и команда
+    починки; код тот же, что у любого другого падения — `TOOL_RUN_CRASH`."""
+    assert tool_run(module(tmp_path, monkeypatch, 'import zzz_missing_dep\n'), []) == TOOL_RUN_CRASH
+    err = capsys.readouterr().err
+    assert 'Traceback' not in err
+    assert 'zzz_missing_dep' in err and 'pip install' in err and 'requirements.txt' in err
+
+
 def test_module_sees_main_and_argv(tmp_path, monkeypatch, capsys):
     name = module(tmp_path, monkeypatch, 'import sys\nif __name__ == "__main__":\n    print(sys.argv[1:])\n')
     assert tool_run(name, ['--x', '1']) == 0
