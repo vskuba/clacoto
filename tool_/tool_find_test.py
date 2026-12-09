@@ -322,12 +322,20 @@ def test_stuck_tab_query_leads_to_the_real_closer():
 
 
 def test_cdp_connect_query_covers_unstick_and_meet():
-    """«Подключиться к Chrome по CDP и прочитать страницу» — про браузер, не про adb."""
+    """«Подключиться к Chrome по CDP и прочитать страницу» — про браузер, не про adb.
+
+    В тройке обе части запроса: подключение по CDP — `browser_cdp_unstick`, чтение
+    страницы — `browser_tab_open`/`browser_tab_read`, которые и подключаются к живому
+    Chrome по порту, и читают страницу. `browser_cdp_unresponsive` — диагностика
+    связи, не чтение: он сразу за тройкой (а в шаге цепочки «подключение» — в «ещё»).
+    """
     hits = tool_find('подключиться к Chrome по CDP и прочитать страницу')
     top = [h['name'] for h in hits[:3]]
 
     assert 'browser_cdp_unstick' in top
-    assert 'browser_cdp_unresponsive' in top
+    assert any(h in ('browser_tab_open', 'browser_tab_read') for h in top)
+    assert 'browser_cdp_unresponsive' in [h['name'] for h in hits[:4]]
+    assert not [h for h in top if h.startswith('adb_')]
     assert any(h['where'] == 'browser_/browser_meet.py' for h in hits)
 
 
