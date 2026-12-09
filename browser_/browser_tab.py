@@ -426,6 +426,8 @@ def _print_form(report: dict) -> int:
             print(f"{fld['index']:>3}  {kind:<14} {fld['label']}: {marks}")
             continue
         value = fld.get('value') if not isinstance(fld.get('value'), bool) else ('да' if fld['value'] else 'нет')
+        if fld['type'] in ('checkbox', 'radio'):
+            value = '[x]' if fld.get('checked') else '[ ]'   # у галочки value — «on», смысл в checked
         extra = ' (обязательно)' if fld.get('required') else ''
         options = '  варианты: ' + ', '.join(o['text'] for o in fld['options'][:12]) if fld.get('options') else ''
         error = f"  ⚠ {fld['error']}" if fld.get('error') else ''

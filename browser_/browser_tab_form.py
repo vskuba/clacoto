@@ -177,6 +177,15 @@ BROWSER_TAB_FORM_JS = r"""
       if (!members.some((m) => shown(m) || shown(labelEl(m)))) continue;
       const chosen = members.find((m) => m.checked) || null;
       const rec = base(el, 'input', 'radio-group');
+      // Подпись группы — вопрос («Pizza Size»), а не первый вариант («Small»): legend
+      // fieldset'а или подпись [role=radiogroup]; без них — что нашёл labelOf.
+      const fs = el.closest('fieldset');
+      const legend = fs && fs.querySelector('legend');
+      const rg = el.closest('[role="radiogroup"]');
+      const rgLabel = rg && (rg.getAttribute('aria-label')
+        || (rg.getAttribute('aria-labelledby') && (document.getElementById(rg.getAttribute('aria-labelledby')) || {}).textContent));
+      const groupLabel = clip((legend && legend.textContent) || rgLabel || '', 120);
+      if (groupLabel) rec.label = groupLabel;
       rec.value = chosen ? clip(choiceLabel(chosen)) : '';
       rec.required = members.some((m) => m.required);
       rec.disabled = members.every((m) => m.disabled);
