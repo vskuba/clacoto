@@ -35,7 +35,8 @@ def browser_cdp_unresponsive(cdp: str, timeout: float = BROWSER_CDP_UNSTICK_TIME
     Вкладки, которые не ответили на `Runtime.evaluate` за `timeout` секунд.
 
     Ищут словами: найти зависшие вкладки chrome; какие вкладки не отвечают;
-    подключиться к chrome по cdp и проверить вкладки.
+    подключиться к chrome по cdp и проверить вкладки; проверка подключения к
+    chrome по порту отладки.
 
     Args:
         cdp: адрес порта отладки, `http://127.0.0.1:9223`.
