@@ -148,6 +148,43 @@ def _cursor_advance(session: str, shown: list) -> None:
         pass
 
 
+def claude_hook_recipe_show_step_parts(step: dict) -> list:
+    """
+    Знаки выбора шага как структура «вид → текст»: стрелка, имя инструмента, галочки,
+    оценка и «нет подходящего инструмента». Один источник правды о цепочке: хук красит
+    её в ANSI (`_step_marks`), HTML-отчёт — в CSS-классы, чтобы расцветка не разъехалась.
+
+    Args:
+        step: шаг журнала показов (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
+            `affinity_moved`).
+
+    Returns:
+        list: пары `(вид, текст)`; виды: `arrow`, `tool_rejected`, `tool_final`,
+        `check_first`, `check_final`, `plain` (пробелы, оценка, «↺», отказ).
+
+    ⚠ Порядок и пробелы частей повторяют строку хука байт в байт после покраски:
+    менять вид — только здесь, иначе терминал и отчёт покажут разное.
+    """
+    lexical = str(step.get('lexical') or '')
+    chosen = str(step.get('reranker') or '')
+    score = _score_of(step, 'reranker_score')
+    tail = f' ({score:.2f})' if score is not None else ''
+    if not lexical and not chosen:
+        return [('plain', '— не нашлось')]
+    changed = bool(lexical) and bool(chosen) and chosen != lexical
+    parts = [('arrow', '→'), ('plain', ' '),
+             ('tool_rejected' if changed else 'tool_final', lexical)]
+    if step.get('affinity_moved'):
+        parts.append(('plain', ' ↺'))
+    if step.get('reranker_none'):
+        return parts + [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
+                        ('arrow', '→'), ('plain', ' ' + RERANK_NONE_TEXT + tail)]
+    if changed:
+        parts += [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
+                  ('arrow', '→'), ('plain', ' '), ('tool_final', chosen)]
+    return parts + [('plain', ' '), ('check_final', '✓'), ('plain', tail)]
+
+
 def _cursor_path(session: str):
     """Файл курсора этой сессии: имя очищено под файловую систему, каталог — как у журнала."""
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
@@ -199,25 +236,21 @@ def _step_marks(step: dict) -> str:
     с лучшей оценкой. `↺` — шаг переставлен по связи с соседними. Ни выбора, ни оценки —
     «— не нашлось».
     """
-    lexical = str(step.get('lexical') or '')
-    chosen = str(step.get('reranker') or '')
-    score = _score_of(step, 'reranker_score')
-    tail = f' ({score:.2f})' if score is not None else ''
-
-    if not lexical and not chosen:
-        return '— не нашлось'
-
-    changed = bool(lexical) and bool(chosen) and chosen != lexical
-    line = f'{_ARROW} {_tool(lexical, rejected=changed, final=not changed)}'
-
-    if step.get('affinity_moved'):
-        line += ' ↺'
-    if step.get('reranker_none'):
-        return f'{line} {_CHECK_FIRST} {_ARROW} {RERANK_NONE_TEXT}{tail}'
-    if changed:
-        line += f' {_CHECK_FIRST} {_ARROW} {_tool(chosen, final=True)}'
-
-    return f'{line} {_CHECK_FINAL}{tail}'
+    out = []
+    for kind, text in claude_hook_recipe_show_step_parts(step):
+        if kind == 'arrow':
+            out.append(_ARROW)
+        elif kind == 'check_first':
+            out.append(_CHECK_FIRST)
+        elif kind == 'check_final':
+            out.append(_CHECK_FINAL)
+        elif kind == 'tool_rejected':
+            out.append(_tool(text, rejected=True))
+        elif kind == 'tool_final':
+            out.append(_tool(text, final=True))
+        else:
+            out.append(text)
+    return ''.join(out)
 
 
 def _saved_line(record: dict) -> str:

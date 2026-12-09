@@ -186,3 +186,14 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
     assert tool_stats_reports_dir() == os.path.join(str(tmp_path), 'reports', 'hist')
     monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'envdir'))
     assert tool_stats_reports_dir() == str(tmp_path / 'envdir')
+
+
+def test_recipes_chain_marks(tmp_path):
+    """Цепочка инструментов рядом с рецептом: расцветка хука в HTML и знаки в markdown."""
+    data = _collect(tmp_path)
+    data['recipes'][0]['chain'] = [{'text': 'шаг', 'lexical': 'aaa', 'reranker': 'bbb',
+                                    'reranker_score': 0.9}]
+    page = tool_stats_html(data)
+    assert 'class="chain"' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
+    report = tool_stats_report(data)
+    assert 'Цепочка инструментов' in report and 'aaa ✓ → bbb ✓' in report

@@ -22,6 +22,7 @@ import time
 from collections import Counter
 from datetime import datetime
 
+from claude_.hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
 from claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from project_.project_ import PROJECT_AI_DIR
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
@@ -133,10 +134,10 @@ def tool_stats_report(data: dict) -> str:
         lines += [f"| {r['count']} | «{r['query']}» | {r['offered'] or '—'} |" for r in data['weak']]
         lines.append('')
     if data['recipes']:
-        lines += ['## Рецепты', '| Цепочка | Показан | Сохранён | Запущен | Последний | Зачем |',
-                  '|---|---|---|---|---|---|']
+        lines += ['## Рецепты', '| Запрос | Показан | Сохранён | Запущен | Последний | Зачем | Цепочка инструментов |',
+                  '|---|---|---|---|---|---|---|']
         lines += [f"| {r['query']} | {r['shown']} | {r['saved']} | {r['runs']} | {r['last']} "
-                  f"| {r['why'] or '—'} |" for r in data['recipes']]
+                  f"| {r['why'] or '—'} | {_tool_stats_chain_plain(r['chain'])} |" for r in data['recipes']]
         lines.append('')
     if data['misses']:
         lines += ['## Не найдено / затребовано', '| Раз | Проект | Запрос | Сессий | Последний '
@@ -202,9 +203,7 @@ def tool_stats_html(data: dict) -> str:
         ('Слабые и пустые поиски', table(['Раз', 'Запрос', 'Что лексика предлагала'],
                                          [(r['count'], f'«{r["query"]}»', r['offered'] or '—')
                                           for r in data['weak']])),
-        ('Рецепты', table(['Цепочка', 'Показан', 'Сохранён', 'Запущен', 'Последний', 'Зачем'],
-                          [(r['query'], r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—')
-                           for r in data['recipes']])),
+        ('Рецепты', _tool_stats_recipes_table(data['recipes'])),
         ('Не найдено / затребовано', table(['Раз', 'Проект', 'Запрос', 'Сессий', 'Последний', 'Контекст'],
                                            [(r['count'], r['project'], f'«{r["step"]}»', r['sessions'],
                                              r['last'], r['context'][:60]) for r in data['misses']])),
@@ -420,6 +419,56 @@ def _tool_stats_weak(events: list, recipes: list) -> list:
             for q, n in groups.most_common(15)]
 
 
+def _tool_stats_chain_plain(steps: list) -> str:
+    """Цепочка шагов обычным текстом для markdown: «текст шага» и знаки выбора без цвета."""
+    out = []
+    for step in steps or []:
+        marks = ''.join(text for _kind, text in claude_hook_recipe_show_step_parts(step))
+        out.append(f'«{step.get("text") or ""}» {marks}'.strip())
+    return '; '.join(out) or '—'
+
+
+def _tool_stats_chain_html(steps: list) -> str:
+    """Цепочка инструментов в расцветке хука: стрелки оранжевые, первый выбор жёлтый,
+    окончательный зелёный; знак ищется в `claude_hook_recipe_show_step_parts`, не дублируется."""
+    e = _html.escape
+    lines = []
+    for step in steps or []:
+        parts = []
+        for kind, text in claude_hook_recipe_show_step_parts(step):
+            if kind == 'arrow':
+                parts.append(f'<span class="arw">{e(text)}</span>')
+            elif kind == 'tool_rejected':
+                parts.append(f'<span class="tool-y">{e(text)}</span>')
+            elif kind == 'tool_final':
+                parts.append(f'<span class="tool-g">{e(text)}</span>')
+            elif kind == 'check_first':
+                parts.append(f'<span class="ck-y">{e(text)}</span>')
+            elif kind == 'check_final':
+                parts.append(f'<span class="ck-g">{e(text)}</span>')
+            else:
+                parts.append(e(text))
+        lines.append(f'<div class="chain-line">«{e(str(step.get("text") or ""))}» '
+                     + ''.join(parts) + '</div>')
+    return '<div class="chain">' + ''.join(lines) + '</div>' if lines else ''
+
+
+def _tool_stats_recipes_table(rows: list) -> str:
+    """Таблица рецептов: запрос и цепочка инструментов в первой ячейке, дальше числа и зачем."""
+    e = _html.escape
+    if not rows:
+        return ''
+    head = ''.join(f'<th>{e(c)}</th>' for c in
+                   ('Запрос и цепочка', 'Показан', 'Сохранён', 'Запущен', 'Последний', 'Зачем'))
+    body = ''
+    for r in rows:
+        first = e(r['query']) + _tool_stats_chain_html(r.get('chain'))
+        cells = ''.join(f'<td>{e(str(c))}</td>' for c in
+                        (r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—'))
+        body += f'<tr><td>{first}</td>{cells}</tr>'
+    return f'<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+
+
 def _tool_stats_recipes(recipes: list, events: list) -> list:
     """Рецепты по цепочкам: показан, сохранён, запущен (события `recipe` по папке или заголовку)."""
     groups = {}
@@ -430,7 +479,10 @@ def _tool_stats_recipes(recipes: list, events: list) -> list:
         group = groups.setdefault(key, {'query': str(rec.get('query') or ''), 'shown': 0, 'saved': 0,
                                         'runs': 0, 'why': '', 'last': 0.0, 'cwd': str(rec.get('cwd') or '')})
         group['shown'] += 1
-        group['last'] = max(group['last'], float(rec.get('t') or 0))
+        t = float(rec.get('t') or 0)
+        if t >= group['last']:  # цепочка инструментов — из самой свежей записи группы
+            group['steps'] = rec.get('steps') or []
+        group['last'] = max(group['last'], t)
         saved = rec.get('saved_recipe') or {}
         if saved.get('title'):
             group['saved'] += 1
@@ -447,6 +499,7 @@ def _tool_stats_recipes(recipes: list, events: list) -> list:
     for group in groups.values():
         out.append({'query': group['query'][:80], 'shown': group['shown'], 'saved': group['saved'],
                     'runs': group['runs'], 'why': group['why'], 'last_t': group['last'],
+                    'chain': group.get('steps') or [],
                     'last': datetime.fromtimestamp(group['last']).strftime('%Y-%m-%d') if group['last'] else ''})
     return sorted(out, key=lambda r: (-r['shown'], -r['last_t']))[:TOOL_STATS_TOP]
 
