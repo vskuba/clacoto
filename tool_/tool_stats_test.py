@@ -104,7 +104,7 @@ def test_collect_weak_and_recipes_and_misses(tmp_path):
 
 def test_report_headers(tmp_path):
     report = tool_stats_report(_collect(tmp_path))
-    for header in ('## Итого', '## Инструменты', '## Рецепты', '## Не найдено', '## По дням'):
+    for header in ('## Статистика', '## Инструменты', '## Рецепты', '## Не найдено', '## По дням'):
         assert header in report, header
     assert 'Опись: 2 функций' in report
 
@@ -125,7 +125,7 @@ def test_html_layout_template(tmp_path):
     assert os.path.isfile(layout), layout
     page = tool_stats_html(_collect(tmp_path))
     assert '{{' not in page  # незаполненных токенов не бывает
-    for title in ('Итого', 'Инструменты', 'По дням'):
+    for title in ('Статистика', 'Инструменты', 'По дням'):
         assert f'<h2>{title}</h2>' in page, title
     assert 'class="kpi"' in page and '@media print' in page
     assert 'Статистика использования инструментов на проекте' in page

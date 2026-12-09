@@ -116,7 +116,7 @@ def tool_stats_report(data: dict) -> str:
     t = data['totals']
     lines = [f"# Инструменты — {data['project']} — за {data['days']} дн.",
              f"Корень: `{data['root']}`", '',
-             '## Итого',
+             '## Статистика',
              f"- Опись: {t['catalog']} функций, запущено {t['catalog_used']} ({t['catalog_used_pct']}%)",
              f"- Поисков: {t['searches']}; пустых {t['searches_zero']}, слабых {t['searches_weak']}, "
              f"закончились запуском {t['searches_followed']} ({t['followed_pct']}%)",
@@ -189,7 +189,7 @@ def tool_stats_html(data: dict) -> str:
                        (t['recipes_shown'], 'рецептов показано'),
                        (t['miss_events'], 'не найдено')))
     sections = [
-        ('Итого', f'<ul>'
+        ('Статистика', f'<ul>'
          f'<li>Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%)</li>'
          f'<li>Поисков: {t["searches"]}; пустых {t["searches_zero"]}, слабых {t["searches_weak"]}, '
          f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%)</li>'
