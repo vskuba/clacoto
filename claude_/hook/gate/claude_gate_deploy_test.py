@@ -158,6 +158,56 @@ def test_root_falls_back_when_git_says_no(monkeypatch):
     assert verdict['root'] == '/session/sub'
 
 
+def test_root_pushd_moves_working_directory(monkeypatch):
+    """`pushd` — тоже cd: отправка случится в каталоге, который назвал pushd; относительный — против каталога хука."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/web', calls))
+
+    verdict = claude_gate_deploy(
+        'pushd web && git add -A && git commit -m x && git push -q origin HEAD', root='/session')
+
+    assert verdict['root'] == '/real/web'
+    assert calls[-1][1:3] == ['-C', '/session/web']
+
+
+def test_root_cd_semicolon_moves_working_directory(monkeypatch):
+    """`cd <dir>;` — тоже cd: вид разделителя не меняет выбор репозитория."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+
+    verdict = claude_gate_deploy('cd sub; git push', root='/session')
+
+    assert verdict['root'] == '/real/sub'
+    assert calls[-1][1:3] == ['-C', '/session/sub']
+
+
+def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
+    """⚠ cd после отправки — уже не каталог отправки: `git push && cd other` проверяется в каталоге сессии."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
+
+    verdict = claude_gate_deploy('git push && cd other', root='/session')
+
+    assert verdict['root'] == '/real/session'
+    assert calls[-1][1:3] == ['-C', '/session']
+
+
+def test_root_without_cd_stays_at_session_directory(monkeypatch):
+    """Ни cd, ни `-C` — репозиторий сессии: прежнее поведение не изменилось."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
+
+    verdict = claude_gate_deploy(
+        'git add -A && git commit -m x && git push -q origin HEAD', root='/session')
+
+    assert verdict['root'] == '/real/session'
+    assert calls[-1][1:3] == ['-C', '/session']
+
+
 def test_format_empty_when_nothing_stops():
     """Не держим — не говорим: пустая строка и при чистой выкладке, и не при выкладке."""
     assert claude_gate_deploy_format({'deploy': False, 'stopped': 0, 'found': [],

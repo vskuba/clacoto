@@ -108,6 +108,20 @@ CLAUDE_GATE_DEPLOY_MARKS = (
 # но «выкладка внутри довода» отсекается именно позицией.
 CLAUDE_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S+\s+)*'
 
+# Разделители команд оболочки: команда режется на сегменты, чтобы смена каталога
+# искалась до отправки, а не после неё (`git push && cd other` — отправка в каталоге
+# сессии, а не в `other`).
+CLAUDE_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
+
+# Смена каталога в позиции команды: `cd <dir>` или `pushd <dir>` — обе ведут себя
+# одинаково, и застава обязана читать обе.
+CLAUDE_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S+\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
+
+# Отправка с явно названным репозиторием: `git -C <dir> push`. `-C` без `push`
+# (`git -C a status && git push`) — это каталог только для status, и отправку не меняет.
+CLAUDE_GATE_DEPLOY_PUSH = re.compile(
+    r'\s*(?:[A-Z_]+=\S+\s+)*git\s+(?:-C\s+([^\s&;|]+)\s+)?push\b', re.IGNORECASE)
+
 # Проверки, которые застава не гоняет. ⚠ `pages` требует разбора всех роутеров, и
 # на нетронутых шаблонах отвечает шумом; на выкладке её зовут руками.
 CLAUDE_GATE_DEPLOY_SKIP = ()
@@ -203,32 +217,49 @@ def _look(data: dict) -> str:
 
 
 def _root_of(text: str, cwd) -> str:
-    """Репозиторий, в котором команда вправду выполнится.
+    """Репозиторий, в котором команда выкладки вправду выполнится.
 
-    Читает из самой команды смену каталога и явный `-C`, затем поднимается до корня
-    git-дерева. Ничего не нашлось — остаётся каталог сессии.
+    Команда режется на сегменты по разделителям оболочки и идёт слева направо:
+    `cd <dir>` / `pushd <dir>` ведут рабочий каталог (относительный — против
+    каталога хука), `git -C <dir> push` называет репозиторий самой отправки,
+    затем поднимемся до корня git-дерева. Ничего не нашлось — остаётся каталог
+    сессии.
 
-    ⚠ Берётся **последняя** смена каталога в цепочке: уйдя в подмодуль перед
-    отправкой, команда выполнится там, и проверять надо его.
+    ⚠ Берётся **последняя** смена каталога **до отправки**: уйдя в подмодуль перед
+    отправкой, команда выполнится там, и проверять надо его. Смены после отправки
+    (`git push && cd other`) на выбор уже не влияют — отправка случилась в каталоге
+    сессии.
 
     ⚠ Корень git ищется `rev-parse`, а не поиском `.git` вверх по дереву: у
     подмодуля `.git` — файл со ссылкой, и наивный поиск отдал бы родителя.
     """
     here = Path(str(cwd or '.'))
-    # ⚠ Та же привязка к позиции команды, что у примет: без неё явный `-C`,
-    # попавшийся внутри строкового довода, увёл бы проверку в чужой репозиторий —
-    # именно это и случилось на первой проверке.
-    found = re.findall(CLAUDE_GATE_DEPLOY_HEAD + r'cd\s+([^\s&;|]+)', text)
-    found += re.findall(CLAUDE_GATE_DEPLOY_HEAD + r'git\s+-C\s+([^\s&;|]+)', text)
 
-    for one in found:
-        step = Path(one.strip('\'"')).expanduser()
-        here = step if step.is_absolute() else here / step
+    for one in re.split(CLAUDE_GATE_DEPLOY_SEGMENTS, text):
+        step = CLAUDE_GATE_DEPLOY_STEP.match(one)
+        if step:
+            here = _place_of(here, step.group(1))
+
+        push = CLAUDE_GATE_DEPLOY_PUSH.match(one)
+        if push:
+            if push.group(1):
+                here = _place_of(here, push.group(1))
+
+            break
+
+        if _mark_of(one):
+            break
 
     got = subprocess.run(['git', '-C', str(here), 'rev-parse', '--show-toplevel'],
                          capture_output=True, text=True, check=False)
 
     return got.stdout.strip() if got.returncode == 0 else str(here)
+
+
+def _place_of(here: Path, word: str) -> Path:
+    """Каталог из довода команды: кавычки и `~` сняты, относительный — против `here`."""
+    place = Path(word.strip('\'"')).expanduser()
+    return place if place.is_absolute() else here / place
 
 
 def _mark_of(text: str) -> str:
