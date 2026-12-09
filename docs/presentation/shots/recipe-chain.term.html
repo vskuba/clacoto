@@ -1,0 +1,24 @@
+<p class="cmd"><b>you@dev:~/shop$</b> bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"</p>
+<pre>Корни поиска: [shop/src], [py_modules]
+
+рецепты (без реранкера):
+  ℞ показать-главную-страницу-сайта-с-пометками-в-отчете  (лексика) — показать главную страницу сайта с пометками в отчёте
+    1. снять скриншот главной страницы сайта → site_/site_shot.py:site_shot_capture
+    2. поставить стрелки на кадр → image_/image_arrow.py:image_arrows
+    3. кадр и сводку — в PDF → report_/report_pdf.py:report_pdf_render
+
+  ℞ упал-заказ-надо-разобраться-и-доложить  (лексика) — упал заказ — надо разобраться и доложить
+    1. найти ошибки в журнале → logs_/log_errors.py:log_errors_find
+    2. поднять эти заказы из базы → db_/db_query.py:db_query
+    3. собрать отчёт в PDF → report_/report_pdf.py:report_pdf_render
+
+
+⚠ общий поиск не видит докстрингов модулей — местный индекс добавляет первыми:
+  report_pdf           Markdown-отчёт в PDF: печать через headless Chrome с проверкой вёрстки.
+
+  🔧 site_/site_shot.py:site_shot_capture  [CLI]  [shop/src]  (вес 5.1)  (bin/project_ai site_.site_shot) — Скриншот главной страницы сайта: отрендерить страницу проекта в PNG; вернуть путь и кадр.
+  🔧 pdf_/pdf_report.py:pdf_report_build  [CLI]  [py_modules]  (вес 8.5) — Собрать PDF-отчёт из `src` (каталог с report.html/report.md/sections.json или файл); вернуть сводку.
+  🔧 project_/project_report.py:project_report_render  [CLI]  [py_modules]  (вес 5.3) — Собрать файлы отчёта: кадры (со стрелками) — в подкаталог shots/, markdown, PDF — печать `pdf_report`.
+  ещё 9 — `--all`
+tool_find: смысловой добор пропущен: No module named 'onnxruntime'
+</pre>

@@ -84,7 +84,7 @@ class Studio:
                 p.unlink()
         self.git(self.shop, 'init', '-q', '-b', 'master')
         self.git(self.shop, 'add', '-A')
-        self._commit('магазин: витрина, база, журнал, инструменты')
+        self._commit('магазин: сайт, база, журнал, инструменты')
         mirror = self.tmp / 'py_modules_mirror.git'
         subprocess.run(['git', 'clone', '--quiet', '--bare', str(REPO), str(mirror)],
                        capture_output=True, check=True)
@@ -122,6 +122,8 @@ class Studio:
     def term_shot(self, name, lines, size=(1280, 0)):
         """Нарисовать «терминал»: список пар (команда, вывод) в PNG через headless Chrome.
 
+        Рядом кладётся `<name>.term.html` — тот же вывод HTML-фрагментом для страницы.
+
         Высота при нулевой высоте в `size` считается по числу строк вывода:
         чек-лист setup в 720 пикселей не влезает, а лишний хвост резать нельзя.
         """
@@ -134,6 +136,8 @@ class Studio:
                 body.append(f'<pre>{ansi_html(self.mask(out))}</pre>')
         width, height = size
         height = height or min(3200, 60 + rows * 21)
+        # Тот же вывод текстом: страница вставляет его как есть — шрифт как у текста, копируется.
+        (SHOTS / f'{name}.term.html').write_text('\n'.join(body) + '\n', encoding='utf-8')
         if not self.has_chrome:
             print(f'  ⚠ {name}: нет Chrome — кадр пропущен')
             return None
@@ -230,13 +234,13 @@ def shot_setup_after(st):
 
 def shot_find(st):
     st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
-    out, _ = st.tool('bin/project_ai find "скриншот витрины"')
-    return st.term_shot('find-project', [('bin/project_ai find "скриншот витрины"', out)])
+    out, _ = st.tool('bin/project_ai find "скриншот главной страницы сайта"')
+    return st.term_shot('find-project', [('bin/project_ai find "скриншот главной страницы сайта"', out)])
 
 
 def shot_find_steps(st):
     st.tool('py_modules/bin/project_ai_setup >/dev/null 2>&1')
-    phrase = 'снять кадр витрины, поставить на него стрелку, собрать сводку в pdf'
+    phrase = 'снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf'
     out, _ = st.tool(f'bin/project_ai tool_.tool_find_steps "{phrase}"')
     return st.term_shot('find-steps', [(f'bin/project_ai tool_.tool_find_steps "{phrase}"', out)])
 
@@ -252,8 +256,8 @@ def _recipes(st):
                       "db_query.py:db_query' --step 'собрать отчёт в PDF=src/report_/report_pdf.py:"
                       "report_pdf_render' --why order --why-text 'без порядка получаются повторные "
                       "запросы не по тем заказам'")
-    out2, _ = st.tool(save + " --task 'показать витрину с пометками в отчёте' --phrase "
-                      "'витрину со стрелками в pdf-отчёт' --step 'снять кадр витрины=src/site_/"
+    out2, _ = st.tool(save + " --task 'показать главную страницу сайта с пометками в отчёте' --phrase "
+                      "'главную страницу сайта со стрелками в pdf-отчёт' --step 'снять скриншот главной страницы сайта=src/site_/"
                       "site_shot.py:site_shot_capture' --step 'поставить стрелки на кадр=image_/"
                       "image_arrow.py:image_arrows' --step 'кадр и сводку — в PDF=src/report_/"
                       "report_pdf.py:report_pdf_render' --why split --why-text 'по отдельности эти "
@@ -270,15 +274,15 @@ def shot_recipes(st):
 def shot_recipe_chain(st):
     """Рецепт, найденный словами: find показывает цепочку шагов до того, как что-то писано."""
     _recipes(st)
-    out, _ = st.tool('bin/project_ai find "витрину со стрелками в pdf-отчёт"')
-    return st.term_shot('recipe-chain', [('bin/project_ai find "витрину со стрелками в pdf-отчёт"', out)])
+    out, _ = st.tool('bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"')
+    return st.term_shot('recipe-chain', [('bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"', out)])
 
 
 def shot_hook_panel(st):
     """Панель Claude Code: точный stdout хука `claude_hook_recipe_show` на живом журнале сессии."""
     _recipes(st)
     st.tool('bin/project_ai find "разобрать упавший заказ" >/dev/null 2>&1')
-    st.tool('bin/project_ai tool_.tool_find_steps "снять кадр витрины, поставить на него '
+    st.tool('bin/project_ai tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него '
             'стрелку, собрать сводку в pdf" >/dev/null 2>&1')
     journal = st.home / '.cache/claude_recipe_show/recipes.jsonl'
     session = ''

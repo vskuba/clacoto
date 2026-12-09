@@ -1,10 +1,10 @@
 # Удалой — учебный интернет-магазин
 
-Учебный проект: витрина (`site/`), база заказов в MySQL, журнал приложения (`logs/shop.log`).
+Учебный проект: сайт магазина (`site/`), база заказов в MySQL, журнал приложения (`logs/shop.log`).
 
 ## Как устроено
 
-- `site/index.html` — витрина; локально отдаётся `python3 -m http.server 8090 -d site`.
+- `site/index.html` — главная страница сайта; локально отдаётся `python3 -m http.server 8090 -d site`.
 - База заказов — MySQL в docker: `docker compose up -d`, база `shop`,
   схема и данные — `sql/schema.sql`, `sql/seed.sql`; доступ `127.0.0.1:3398`,
   ключи `SHOP_DEV_MYSQL_*` в `.env.local`.
