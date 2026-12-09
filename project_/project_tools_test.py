@@ -104,6 +104,35 @@ def test_resolve_unknown_suggests(tmp_path):
     assert any(s.endswith('text_cyrillic') for s in project_tools_resolve('text.text_cyrilic', root)['suggest'])
 
 
+def test_resolve_layer_short_name(tmp_path):
+    """Короткие имена слоя резолвятся: проекту не обязательно знать неймспейс слоя."""
+    root = _project(tmp_path)
+    assert project_tools_resolve('circleci_watch', root)['module'] == 'circleci_.circleci_watch'
+    assert project_tools_resolve('text-cyrillic', root)['module'] == 'text_.text_cyrillic'
+
+
+def test_resolve_project_wins_over_layer_same_name(tmp_path):
+    """Своё имя проекта сильнее однофамильца слоя: корень — смысл точки входа."""
+    root = _project(tmp_path)
+    _write(root / 'src' / 'shop_' / 'circleci_watch.py', '''
+        """Следить за своим circleci — инструмент проекта с именем слоя."""
+    ''')
+    assert project_tools_resolve('circleci_watch', root)['module'] == 'shop_.circleci_watch'
+
+
+def test_resolve_layer_short_name_without_submodule(tmp_path):
+    """Проект без symlink `py_modules`: короткие имена ищутся в слое, где живёт сам модуль."""
+    root = tmp_path / 'bare'
+    (root / 'src').mkdir(parents=True)
+    assert project_tools_resolve('circleci_watch', root)['module'] == 'circleci_.circleci_watch'
+
+
+def test_resolve_layer_typo_suggests_short_name(tmp_path):
+    """Опечатка в коротком имени слоя подсказывается и коротким именем слоя."""
+    root = _project(tmp_path)
+    assert 'circleci_watch' in project_tools_resolve('circleci_watc', root)['suggest']
+
+
 def test_index_accepts_src_dir_itself(tmp_path):
     """Опись строится и по корню, и по самому `src` — проекту нечем перекрывать обход."""
     root = _project(tmp_path)

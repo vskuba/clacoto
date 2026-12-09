@@ -278,18 +278,19 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
                           records=None) -> list[str]:
     """Близкие имена: на что похожа опечатка в запуске (`difflib` по живой описи).
 
-    Без `records` корпус — опись `<root>/src` плюс полные имена py_modules (опечатка в
-    слоевом имени тоже подсказывается); с `records` — только переданная опись, файлов не
-    касается никто.
+    Без `records` корпус — опись `<root>/src` плюс полные и короткие имена слоя (опечатка в
+    слоевом имени, полном и коротком, тоже подсказывается); с `records` — только переданная
+    опись, файлов не касается никто.
     """
     pool = set()
     for record in project_tools_index(root) if records is None else records:
         pool.add(record['name'])
         pool.add(record['module'])
     if records is None:
-        for file in sorted((Path(root) / 'py_modules').glob('*/*.py')):
+        for file in sorted(_project_tools_layer(root).glob('*/*.py')):
             if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
                 pool.add(f'{file.parent.name}.{file.stem}')
+                pool.add(file.stem)              # короткое имя слоя тоже подсказывается
     return difflib.get_close_matches(name.replace('-', '_'), sorted(pool), n=n, cutoff=0.6)
 
 
@@ -691,12 +692,22 @@ def _project_tools_kin(want: str, token: str) -> float:
 
 
 def _project_tools_short(flat: str, root) -> str:
-    """Короткое имя — `pkg.mod` по файлу `src/*/flat.py`, затем `flat_.py`."""
-    for suffix in ('.py', '_.py'):
-        for file in sorted((Path(root) / 'src').glob(f'*/{flat}{suffix}')):
-            if file.stem not in PROJECT_TOOLS_SKIP:
-                return f'{file.parent.name}.{file.stem}'
+    """Короткое имя — `pkg.mod` по файлу `src/*/flat.py`, затем `flat_.py`; затем каталог слоя.
+
+    Слой ищется вторым: своё имя проекта всегда сильнее однофамильца в `py_modules`.
+    """
+    for base in (Path(root) / 'src', _project_tools_layer(root)):
+        for suffix in ('.py', '_.py'):
+            for file in sorted(base.glob(f'*/{flat}{suffix}')):
+                if file.stem not in PROJECT_TOOLS_SKIP:
+                    return f'{file.parent.name}.{file.stem}'
     return ''
+
+
+def _project_tools_layer(root) -> Path:
+    """Каталог слоя для коротких имён: `py_modules` проекта, иначе слой, где живёт этот модуль."""
+    local = Path(root) / 'py_modules'
+    return local if local.is_dir() else Path(__file__).resolve().parents[1]
 
 
 def _project_tools_short_records(flat: str, records) -> str:
