@@ -317,7 +317,9 @@ def _run(args) -> int:
         result = dsh_board_cancel(args.session, base=base)
         # Круг снят руками — ответа по этой метке уже не ждут: иначе ждун и застава `Stop`
         # держали бы ход по карточке, которую сами же и отменили (28.11, `cff7d2ff`).
-        dsh_wait_done(args.session)
+        # Метка заведена по id — снимать надо по разрешённому id, а не по имени, которым
+        # карточку позвал человек (12.12).
+        dsh_wait_done(result.get('session') or args.session)
         return _print(args, result, _cancel_text)
 
     if command == 'archive':

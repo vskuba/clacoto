@@ -704,7 +704,8 @@ def test_cancel_queued_card_removes_parked_prompt(sandbox, monkeypatch):
     """
     state = _cancel_host(sandbox, monkeypatch, next_step=[{'id': 'parked-1'}], cold=True)
     result = dsh_board.dsh_board_cancel('continuous-card')
-    assert result == {'stopped': False, 'removed': ['parked-1'], 'dropped': []}
+    assert result == {'stopped': False, 'removed': ['parked-1'], 'dropped': [],
+                      'session': 'continuous-card'}
     removals = [c for c in sandbox.calls if c[0] == 'session/updateQueue']
     assert len(removals) == 1                          # второй заход очереди пуст — дублей нет
     assert removals[0][1]['request'] == {'sessionId': 'continuous-card', 'itemId': 'parked-1',
@@ -716,14 +717,16 @@ def test_cancel_running_card_interrupts_round(sandbox, monkeypatch):
     """Идущий круг прерван `session/cancel`, а ждущий после него промпт снят с очереди."""
     _cancel_host(sandbox, monkeypatch, next_turn=[{'id': 'wait-1'}], running=True)
     result = dsh_board.dsh_board_cancel('continuous-card')
-    assert result == {'stopped': True, 'removed': ['wait-1'], 'dropped': []}
+    assert result == {'stopped': True, 'removed': ['wait-1'], 'dropped': [],
+                      'session': 'continuous-card'}
     assert ('session/cancel', {'sessionId': 'continuous-card'}) in sandbox.calls
 
 
 def test_cancel_without_round_and_queue_is_empty(sandbox, monkeypatch):
-    """Ни круга, ни очереди — отмена молчалива и безопасна: `{'stopped': False, 'removed': [], 'dropped': []}`."""
+    """Ни круга, ни очереди — отмена молчалива и безопасна: `stopped` false, списки пусты."""
     _cancel_host(sandbox, monkeypatch, cold=True)
-    assert dsh_board.dsh_board_cancel('continuous-card') == {'stopped': False, 'removed': [], 'dropped': []}
+    assert dsh_board.dsh_board_cancel('continuous-card') == {'stopped': False, 'removed': [],
+                                                             'dropped': [], 'session': 'continuous-card'}
 
 
 def test_cancel_unknown_card_raises(sandbox, monkeypatch):
@@ -755,6 +758,101 @@ def test_archive_cancels_queued_before_archiving(sandbox, monkeypatch):
     routes = [c[0] for c in sandbox.calls]
     assert routes.index('session/updateQueue') < routes.index('workspace/archiveSession')
     assert json.loads(dsh_wait_mark.read_text()) == {}    # метка снята — в архиве ждать нечего
+
+
+# ── отмена и архив по имени / началу id (12.12: `cancel platforms-symfony-2` рапортовал
+# «прерван идущий круг», а карточка оставалась на моторе) ──
+
+def _named_host(sandbox, monkeypatch, cards, **host_kw):
+    """Тот же подставной хост, но `dsh_session_find` — настоящий, поверх подставного списка."""
+    state = _cancel_host(sandbox, monkeypatch, **host_kw)
+    monkeypatch.setattr(dsh_session, 'dsh_session_list', lambda fresh=False, **_kw: cards)
+    monkeypatch.setattr(dsh_board, 'dsh_session_find', dsh_session.dsh_session_find)
+    return state
+
+
+def test_cancel_by_title_interrupts_resolved_session(sandbox, monkeypatch):
+    """`cancel platforms-symfony-2`: имя разрешается в id ДО хостовых вызовов.
+
+    Раньше `session/cancel` и `session/projections` получали имя, отвечали
+    `session/not-found`, отказ глотался признаком `stopped` (его список доставал по
+    имени) — «отменённая» карточка так и висела на моторе (12.12).
+    """
+    cards = [{'sessionId': 'continuous-a52f116a', 'running': True,
+              'projections': {'values': {'title': 'platforms-symfony-2'}}}]
+    _named_host(sandbox, monkeypatch, cards, next_turn=[{'id': 'wait-1'}])
+    result = dsh_board.dsh_board_cancel('platforms-symfony-2')
+    assert result == {'stopped': True, 'removed': ['wait-1'], 'dropped': [],
+                      'session': 'continuous-a52f116a'}
+    assert ('session/cancel', {'sessionId': 'continuous-a52f116a'}) in sandbox.calls
+    assert not any(body.get('request', {}).get('sessionId') == 'platforms-symfony-2'
+                   for _route, body in sandbox.calls)      # имя не ушло ни в один вызов
+
+
+def test_cancel_by_id_prefix_cancels_one_card(sandbox, monkeypatch):
+    """`cancel continuous-a52f` — единое начало id карточки узнаётся так же, как имя."""
+    cards = [{'sessionId': 'continuous-a52f116a', 'running': False,
+              'projections': {'values': {'title': 'platforms-symfony-2'}}}]
+    _named_host(sandbox, monkeypatch, cards)
+    result = dsh_board.dsh_board_cancel('continuous-a52f')
+    assert result['session'] == 'continuous-a52f116a'
+    assert ('session/cancel', {'sessionId': 'continuous-a52f116a'}) in sandbox.calls
+
+
+def test_cancel_refuses_to_claim_success_when_host_does_not_know_running_card(sandbox, monkeypatch):
+    """Список показывает идущий круг, а хост на `session/cancel` отвечает `session/not-found`.
+
+    Это ровно облик бага 12.12: глотнуть отказ и напечатать «прерван идущий круг» — ложь;
+    обязана быть ошибка с кодом, а не успех.
+    """
+    _cancel_host(sandbox, monkeypatch, running=True, cold=True)
+    monkeypatch.setattr(dsh_board, 'dsh_session_list', lambda fresh=False, **_kw: [
+        {'sessionId': 'continuous-card', 'running': True}])
+    with pytest.raises(dsh_board.DshApiError, match='круг не прерван'):
+        dsh_board.dsh_board_cancel('continuous-card')
+
+
+def test_cancel_cold_card_whose_round_finished_quietly(sandbox, monkeypatch):
+    """Список (кэш 60 с) устарел: в свежем списке круга нет — холодный хост не поломка,
+    отмена молчалива (`stopped: false`), кода ошибки нет."""
+    _cancel_host(sandbox, monkeypatch, running=True, cold=True)
+    monkeypatch.setattr(dsh_board, 'dsh_session_list', lambda fresh=False, **_kw: [
+        {'sessionId': 'continuous-card', 'running': False}])
+    assert dsh_board.dsh_board_cancel('continuous-card')['stopped'] is False
+
+
+def test_archive_by_title_archives_resolved_session(sandbox, monkeypatch):
+    """`archive platforms-symfony-2`: раньше `workspace/archiveSession` получал имя и
+    хост отвечал «живые сессии и хранилище карточек её не знают» (12.12)."""
+    cards = [{'sessionId': 'continuous-a52f116a', 'running': False,
+              'projections': {'values': {'title': 'platforms-symfony-2'}}}]
+    _named_host(sandbox, monkeypatch, cards)
+    sandbox.home.mkdir(exist_ok=True)
+    dsh_board.dsh_board_archive('platforms-symfony-2')
+    assert ('workspace/archiveSession', {'sessionId': 'continuous-a52f116a'}) in sandbox.calls
+
+
+def test_cli_cancel_of_unknown_card_exits_nonzero(sandbox, monkeypatch, capsys):
+    """CLI `cancel нет-такой`: не «нечего отменять» с кодом 0 — причина в stderr, код 1."""
+    def cancel(session, **_kw):
+        raise dsh_board_cli.DshApiError(f'session/not-found: карточки {session!r} нет')
+
+    monkeypatch.setattr(dsh_board_cli, 'dsh_board_cancel', cancel)
+    assert dsh_board_cli_main(['cancel', 'нет-такой']) == 1
+    assert 'not-found' in capsys.readouterr().err
+
+
+def test_cli_cancel_by_title_clears_wait_mark_by_id(sandbox, monkeypatch, capsys):
+    """Метка ждуна заведена по id: позвав карточку именем, `cancel` обязан снять метку по id,
+    а не по имени (иначе ждун и застава `Stop` держали бы ход по отменённой карточке)."""
+    sandbox.home.mkdir(exist_ok=True)
+    mark = sandbox.home / 'dsh-board.expected.json'
+    mark.write_text('{"continuous-a52f116a": {"owner": "orch-1", "at": 1}}')
+    monkeypatch.setattr(dsh_board_cli, 'dsh_board_cancel',
+                        lambda session, **kw: {'stopped': True, 'removed': [], 'dropped': [],
+                                               'session': 'continuous-a52f116a'})
+    assert dsh_board_cli_main(['cancel', 'platforms-symfony-2']) == 0
+    assert json.loads(mark.read_text()) == {}
 
 
 def test_cli_cancel_reports_what_it_stopped(sandbox, monkeypatch, capsys):
