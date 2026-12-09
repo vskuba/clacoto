@@ -31,7 +31,7 @@ FILE_WALK_SKIP = ('.venv', 'venv', '__pycache__', '.git', 'node_modules',
                   'dist', 'build', '.next')
 
 
-def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP) -> list:
+def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
     """Файлы дерева, минуя `.venv`, `.git`, `node_modules` и прочее служебное.
 
     Args:
@@ -42,6 +42,11 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP) -> list:
         skip: имена веток, в которые не заходить; по умолчанию
             `FILE_WALK_SKIP`. Каталоги с точки не обходятся всегда —
             и с этим списком, и с своим.
+        prune: предикат `путь -> bool` на каждый подкаталог перед входом:
+            True — ветка обрезается. Имена на всё дерево (`skip`) таким не
+            выразить, а бывают правила не про имя: каталог чужого проекта
+            отсекают по признаку внутри него. Сам корень обхода предикату
+            не показывается — его обходят всегда.
 
     Returns:
         list[Path]: отсортированный список путей от `root` — порядок
@@ -53,6 +58,8 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP) -> list:
     иначе, а не расширяйте `skip` исключением. Тот же закон — для точек:
     каталоги с `.` в начале имени не обходятся никогда (`.claude/worktrees`
     — чужие выкладки той же библиотеки), сам корень обхода не в счёт.
+    Правилам не про имя — место в `prune`; порядок отсечек: сначала `skip`
+    и точки, потом `prune`.
 
     ⚠ Симлинки на каталоги не разворачиваются (`os.walk` без `followlinks`):
     `docs-common -> ../py_modules/docs` иначе обошёлся бы дважды.
@@ -64,7 +71,8 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP) -> list:
     skip = set(skip)
     found = []
     for folder, dirs, files in os.walk(base):
-        dirs[:] = [d for d in dirs if d not in skip and not d.startswith('.')]
+        dirs[:] = [d for d in dirs if d not in skip and not d.startswith('.')
+                   and not (prune and prune(Path(folder) / d))]
         for name in files:
             if not suffixes or os.path.splitext(name)[1] in suffixes:
                 found.append(Path(folder) / name)

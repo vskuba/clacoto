@@ -109,6 +109,23 @@ def test_file_walk_result_is_sorted(tmp_path):
     assert found == sorted(found) == [tree / 'notes.md', tree / 'txts/d.txt']
 
 
+def test_file_walk_prune_cuts_branch_by_predicate(tmp_path):
+    """`prune` режет ветку по предикату на путь — там, где имя в `skip` ни при чём."""
+    tree = _tree(tmp_path)
+    found = file_walk(tree, ('.py',), prune=lambda p: p.name == 'sub')
+    assert found == [tree / 'a.py', tree / 'pkg/b.py']       # `sub` со своим c.py не обойдён
+
+
+def test_file_walk_prune_never_sees_the_root(tmp_path):
+    """Корень обхода предикату не показывается и не режется: обходят всегда."""
+    tree = _tree(tmp_path)
+    seen = []
+    found = file_walk(tree, ('.py',), prune=lambda p: seen.append(p) or True)
+    assert tree / 'a.py' in found and tree not in seen       # верхний уровень цел
+    assert tree / 'pkg' not in found                        # ветки ниже обрезаны
+    assert seen and all(p != tree for p in seen)
+
+
 def test_file_walk_cli_counts_without_service_dirs(tmp_path):
     """Дым CLI: `--count` считает только свои файлы, выходит нулем."""
     tree = _tree(tmp_path)

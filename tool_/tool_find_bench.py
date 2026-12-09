@@ -8,6 +8,11 @@
 строки зелёными; строка меняется только когда меняется сам ожидаемый инструмент —
 никогда чтобы сделать верным неверный ответ.
 
+С ленивым смысловым добором каждая строка несёт ещё и решение порога
+(`tool_find_semantic_needed`, поле `weak_path`): где CLI позвал бы добор, а где бережёт
+кодировщик. Оба порога — слабую ветку на эталоне `weak` и сильную на именах — тренирует
+`tool_find_bench_test`.
+
 Замер не привязан к `py_modules`: проекту достаточно назвать свои строки и свой поиск
 (`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search, ...)`,
 и те же правила держат уже его выдачу. Ожидание шага — то, что находка носит в `name`:
@@ -16,7 +21,7 @@
 import argparse
 import sys
 
-from tool_.tool_find import TOOL_FIND_WEAK, tool_find
+from tool_.tool_find import (TOOL_FIND_WEAK, tool_find, tool_find_semantic_needed)
 from tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
 # Одиночные запросы: запрос и ожидаемый №1 — имя инструмента или кортеж допустимых имён
@@ -65,7 +70,7 @@ TOOL_FIND_BENCH_WEAK = 'weak'   # эталон-метка: вместо инст
 
 def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=None,
                     top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
-    """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`.
+    """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`, `weak_path`.
 
     У одиночных строк `expected` — ожидаемый №1: имя, кортеж допустимых имён №1
     (у намерения без единственного инструмента) или `weak` — слабый ответ допустим,
@@ -128,6 +133,9 @@ def main(argv=None) -> int:
     good = sum(_bench_row_good(row) for row in rows)
     checks = sum(_bench_row_checks(row) for row in rows)
     print(f'ИТОГО {good}/{checks}')
+    lazy = sum(bool(row.get('weak_path')) for row in rows)
+    print(f'слабых путей (добор зван): {lazy} из {len(rows)} строк'
+          + (' — ленивый порог на этих запросах тренирует только сильную ветку' if not lazy else ''))
     return 0 if good >= checks else 1
 
 
@@ -142,8 +150,10 @@ def _bench_weak_answer(hits: list[dict]) -> bool:
 def _bench_flat_row(query: str, want, finder, is_weak, top: int) -> dict:
     """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым.
     Эталон — имя, кортеж допустимых имён №1 или `weak`: у намерения без единственного
-    инструмента №1 верен любой из набора."""
-    hits = list(finder(query))[:top]
+    инструмента №1 верен любой из набора. Поле `weak_path` — решение ленивого порога
+    (`tool_find_semantic_needed`): позвал бы CLI на этом запросе смысловой добор или нет."""
+    full = list(finder(query))
+    hits = full[:top]
     names = [hit['name'] for hit in hits]
     if want == TOOL_FIND_BENCH_WEAK:
         ok = is_weak(hits)
@@ -151,18 +161,21 @@ def _bench_flat_row(query: str, want, finder, is_weak, top: int) -> dict:
         ok = bool(names) and names[0] == want
     else:
         ok = bool(names) and names[0] in want
-    return {'query': query, 'expected': want, 'actual': names, 'ok': ok}
+    return {'query': query, 'expected': want, 'actual': names, 'ok': ok,
+            'weak_path': bool(tool_find_semantic_needed(full))}
 
 
 def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
     """Одна строка цепочки: шаг верен, когда эталон — пик шага или стоит в его видимых
-    «ещё»; число шагов сверяется отдельно — пропавший шаг агент не увидит вовсе."""
+    «ещё»; число шагов сверяется отдельно — пропавший шаг агент не увидит вовсе.
+    `weak_path` — хоть на одном шаге добор позван бы был."""
     result = stepper(query)
     steps = [step for step in (result or {}).get('steps', []) if step['found']]
     picks = [step['found'][0]['name'] for step in steps]
     seen = [[hit['name'] for hit in step['found'][:TOOL_FIND_STEPS_PER_STEP]] for step in steps]
     ok = len(seen) == len(wants) and all(want in names for want, names in zip(wants, seen))
-    return {'query': query, 'expected': list(wants), 'actual': picks, 'seen': seen, 'ok': ok}
+    return {'query': query, 'expected': list(wants), 'actual': picks, 'seen': seen, 'ok': ok,
+            'weak_path': any(tool_find_semantic_needed(step['found']) for step in steps)}
 
 
 def _bench_row_checks(row: dict) -> int:

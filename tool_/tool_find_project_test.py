@@ -250,6 +250,48 @@ def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsy
     assert calls['query'] == 'разовый запрос' and calls['limit'] == 2
 
 
+def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, capsys):
+    """Уверенная лексика: проектный вход добор не зовёт — вместо блока одна строка подсказки."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    asked = []
+    monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос'])
+
+    out = capsys.readouterr().out
+    assert asked == [] and 'по смыслу — `--sem`' in out
+
+
+def test_cli_flat_sem_flag_forces_semantic(project, monkeypatch, capsys):
+    """`--sem` — явный зов: добор позван и на уверенной лексике, подсказка не печатается."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    asked = []
+    monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос', '--sem'])
+
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and 'по смыслу' not in out
+
+
+def test_cli_chain_sem_flag_reaches_steps(project, monkeypatch, capsys):
+    """`--sem` доходит до шагов цепочки: добор позван на каждый, хотя лексика шагов верна."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    strong = [_shared('db_query', 'db_/db_query.py', weight=6.0)]
+    _layer_by(monkeypatch, {'разовый запрос к базе': strong * 3, 'какой CI собирает': strong * 3})
+    _offline_affinity(monkeypatch)
+    asked = []
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает',
+                             '--sem'])
+
+    out = capsys.readouterr().out
+    assert 'Цепочка из 2 шагов' in out and len(asked) == 2 and 'по смыслу' not in out
+
+
 def test_cli_without_words_is_usage_with_code_two(capsys):
     """Пустой вызов — подсказка в `stderr` и код 2, а не карта и не молчаливый список."""
     with pytest.raises(SystemExit) as stop:

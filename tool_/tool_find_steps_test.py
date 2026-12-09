@@ -475,6 +475,52 @@ def test_text_one_step_grammar():
         {'steps': [{'text': 'просто шаг', 'found': [], 'weak': True}]})
 
 
+# ————— ленивый смысловой добор на шагах —————
+
+
+def _steps(*found_lists):
+    """Результат на подставных шагах: для порога добора важно только `found`."""
+    return {'steps': [{'text': f'шаг {n}', 'variants': [f'шаг {n}'], 'seen': 1,
+                       'found': list(hits), 'weak': False, 'moved': False}
+                      for n, hits in enumerate(found_lists)]}
+
+
+def test_text_skips_semantic_on_strong_steps_and_hints_once(monkeypatch):
+    """Шаги уверенные: добор не позван ни разу, подсказка — одна строка на всю цепочку."""
+    import tool_.tool_find_steps as steps_module
+    asked = []
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    text = steps_module.tool_find_steps_text(
+        _steps([_rec(f'a_{n}') for n in range(3)], [_rec(f'b_{n}') for n in range(4)]))
+
+    assert asked == [] and text.count('по смыслу — `--sem`') == 1
+
+
+def test_text_calls_semantic_on_weak_step_even_amid_strong(monkeypatch):
+    """Один шаг полупуст — добор позван на нём; подсказка остаётся: уверенный шаг и был пропущен."""
+    import tool_.tool_find_steps as steps_module
+    asked = []
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    text = steps_module.tool_find_steps_text(
+        _steps([_rec(f'a_{n}') for n in range(3)], [_rec('b_only')]))
+
+    assert len(asked) == 1 and 'по смыслу — `--sem`' in text
+
+
+def test_text_sem_flag_calls_completion_on_every_step(monkeypatch):
+    """`sem=True` — тот же зов, что `--sem` в CLI: добор на каждый шаг, подсказки нет."""
+    import tool_.tool_find_steps as steps_module
+    asked = []
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    text = steps_module.tool_find_steps_text(
+        _steps([_rec(f'a_{n}') for n in range(3)], [_rec(f'b_{n}') for n in range(4)]), sem=True)
+
+    assert len(asked) == 2 and 'по смыслу' not in text
+
+
 # ————— журнал `tool_usage` —————
 
 
