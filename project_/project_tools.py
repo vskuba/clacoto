@@ -890,10 +890,10 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             rules = _PROJECT_MIGRATE_SUB_RULES if arg == 'sub' else _PROJECT_MIGRATE_LAYOUT_RULES
             changed, diffs, skipped_dirty = [], [], []
             for rel in _project_migrate_texts(root):
-                text, file_diffs = _project_migrate_rewritten(root / rel, rules)
+                text, file_diffs = _project_migrate_rewritten(root / rel, rules, root)
                 if text is None:
                     continue
-                (root / rel).write_text(text, encoding='utf-8')
+                (root / rel).write_bytes(text.encode('utf-8'))
                 diffs += file_diffs[:24] + ([f'      … и ещё в {rel}'] if len(file_diffs) > 24 else [])
                 changed.append(rel)
                 if rel in state['dirty']:
@@ -940,6 +940,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
     if bin_dir.is_dir() and not any(bin_dir.iterdir()):
         bin_dir.rmdir()
     lines += warnings
+    touched = [p for p in touched if p not in state['dirty']]   # чужие правки в коммит не уносим
     if touched:
         lines.append('коммит — только перенесённое (перенос сам не коммитит):')
         lines.append('  git commit -m "Clacoto: перенос раскладки" -- '
@@ -1183,7 +1184,7 @@ def _project_migrate_stage(root, rel: str) -> None:
 
 
 def _project_migrate_texts(root) -> list[str]:
-    """Тексты переноса: tracked минус папки слоя; + незатрекаемые `.env.local` и settings.local."""
+    """Тексты переноса: tracked минус папки слоя; + незатрекаемый settings.local. Ключи — никогда."""
     import subprocess
 
     proc = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], capture_output=True, text=True)
@@ -1196,21 +1197,34 @@ def _project_migrate_texts(root) -> list[str]:
     keep = [r for r in rels
             if r.split('/', 1)[0] not in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
             and r != CLACOTO_ENTRY]      # вход: его fallback-и на прежние пути — править нельзя
-    for extra in ('.env.local', '.claude/settings.local.json'):
-        if (root / extra).is_file() and extra not in keep:
-            keep.append(extra)
-    return list(dict.fromkeys(keep))
+    extra = '.claude/settings.local.json'
+    if (root / extra).is_file() and extra not in keep:
+        keep.append(extra)
+    # ключи не трогаем и не печатаем; симлинк может вести за пределы проекта
+    return [r for r in dict.fromkeys(keep)
+            if not r.split('/')[-1].startswith('.env.local') and not (root / r).is_symlink()]
 
 
 def _project_migrate_untracked(rel: str) -> bool:
-    """Правки, которые в git не попадут в принципе: локальные ключи и локальные настройки."""
-    return rel in ('.env.local', '.claude/settings.local.json')
+    """Правки, которые в git не попадут в принципе: локальные настройки."""
+    return rel == '.claude/settings.local.json'
 
 
-def _project_migrate_rewritten(file, rules) -> tuple[str | None, list[str]]:
+def _project_migrate_foreign(line: str, at: int, root: str) -> bool:
+    """Имя в позиции `at` — хвост чужого пути (`~/…`, `/srv/…` вне проекта): это другая папка."""
+    head = re.search(r'[^\s"\'`()\[\]<>=:,;|]*$', line[:at]).group(0)
+    if not head.startswith(('~', '/', '$HOME')) or head in ('~', '/'):
+        return False
+    if line[:at - len(head)].endswith('>'):             # «<корень>/…» — место проекта
+        return False
+    return not head.startswith(root.rstrip('/') + '/') and not line[:at].endswith('://' + head.lstrip('/')) \
+        and not re.search(r'https?:' + re.escape(head) + '$', line[:at])
+
+
+def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[str]]:
     """Переписанный текст файла и дифф построчно; бинарь и чужая кодировка — (None, [])."""
     try:
-        text = file.read_text(encoding='utf-8')
+        text = file.read_bytes().decode('utf-8')       # байтами: CRLF остаётся CRLF
     except (OSError, UnicodeDecodeError):
         return None, []
     if '\0' in text:
@@ -1219,7 +1233,9 @@ def _project_migrate_rewritten(file, rules) -> tuple[str | None, list[str]]:
     for i, line in enumerate(lines, 1):
         new = line
         for rx, rep in rules:
-            new = rx.sub(rep, new)
+            new = rx.sub(lambda m, rep=rep: m.group(0)
+                         if _project_migrate_foreign(m.string, m.start(), str(root))
+                         else m.expand(rep), new)
         if new != line:
             lines[i - 1] = new
             diffs += [f'      {file.name}:{i}', f'        − {line.strip()[:160]}',
@@ -1242,7 +1258,7 @@ def _project_migrate_rewrite_diffs(root, plan) -> list[str]:
         rules = _PROJECT_MIGRATE_SUB_RULES if arg == 'sub' else _PROJECT_MIGRATE_LAYOUT_RULES
         out.append(f'    строки, которые поменяет «{what}»:')
         for rel in _project_migrate_texts(root):
-            _text, diffs = _project_migrate_rewritten(root / rel, rules)
+            _text, diffs = _project_migrate_rewritten(root / rel, rules, root)
             if diffs:
                 out += diffs[:16] + (['      … и ещё'] if len(diffs) > 16 else [])
     return out

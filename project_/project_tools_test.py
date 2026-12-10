@@ -646,6 +646,26 @@ def test_migrate_cli_verb(tmp_path, capsys):
     assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()
 
 
+def test_migrate_rewrite_keeps_foreign_paths_and_crlf(tmp_path):
+    from project_.project_tools import _PROJECT_MIGRATE_SUB_RULES, _project_migrate_rewritten
+    file = tmp_path / 'a.md'
+    file.write_bytes(f'~/code/py_modules/x\r\n/srv/py_modules/y\r\npy_modules/z\r\n'
+                     f'{tmp_path}/py_modules/q\r\n$ROOT/py_modules\r\n'
+                     'https://github.com/vskuba/py_modules.git\r\n`<корень>/py_modules`\r\n'.encode())
+    text, _ = _project_migrate_rewritten(file, _PROJECT_MIGRATE_SUB_RULES, tmp_path)
+    assert text.split('\r\n') == ['~/code/py_modules/x', '/srv/py_modules/y', 'clacoto/z',
+                                  f'{tmp_path}/clacoto/q', '$ROOT/clacoto',
+                                  'https://github.com/vskuba/clacoto.git', '`<корень>/clacoto`', '']
+
+
+def test_migrate_never_touches_keys_or_symlinks(tmp_path):
+    from project_.project_tools import _project_migrate_texts
+    (tmp_path / '.env.local').write_text('PROJECT_AI_X=secret')
+    (tmp_path / 'link.md').symlink_to('/etc/hostname')
+    (tmp_path / 'a.md').write_text('x')
+    assert _project_migrate_texts(tmp_path) == ['a.md']
+
+
 def _git(root, *args):
     subprocess.run(['git', *args], cwd=str(root), check=True, capture_output=True)
 
