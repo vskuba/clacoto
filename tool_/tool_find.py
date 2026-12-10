@@ -32,13 +32,13 @@
 повторяемо или `TOOL_FIND_ROOTS` через `os.pathsep`). Корень — каталог, чьи подкаталоги
 — namespace-ы (как сам `py_modules`: `ci_/` с файлами `ci_*.py`); опись каждого корня
 собирает тот же `tool_catalog`, отдельного сканера нет. Ни `--root`, ни переменной —
-корень берётся сам: `src/` git toplevel-а от текущего каталога, если в нём есть
-каталоги вида `dashboard_/`; обычный вызов из проекта видит свои инструменты без
+корень берётся сам: `project_ai/` (у немигрированных — `src/`) git toplevel-а от
+текущего каталога, если в нём есть каталоги вида `dashboard_/`; обычный вызов из проекта видит свои инструменты без
 наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
-прошли поиск (`Корни поиска: [acme-service-ai/src], [py_modules]`): слепоту на
+прошли поиск (`Корни поиска: [acme-service-ai/project_ai], [py_modules]`): слепоту на
 проектный слой видно сразу. Находки помечены меткой корня
-(`[acme-service-ai/src]`) и строкой запуска (`python -m <ns>.<module>`, а при
-точке входа в `<root>/../bin` — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
+(`[acme-service-ai/project_ai]`) и строкой запуска (`python -m <ns>.<module>`, а при
+точке входа рядом с корнем — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
 не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
 git или namespace-ов в нём нет.
 """
@@ -57,6 +57,8 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from project_.project_ import PROJECT_AI_DIR, PROJECT_AI_ENTRY, PROJECT_LEGACY_ENTRY, \
+    project_ai_tool_dirs
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
@@ -67,7 +69,7 @@ TOOL_FIND_LIMIT = 12
 TOOL_FIND_CARD_TOP = 3          # сколько находок показывает короткая карточка (обычный вызов)
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
 # Точка входа проекта: общее имя во всех проектах — и в строках запуска, и в подсказках.
-TOOL_FIND_ENTRY = 'bin/project_ai'
+TOOL_FIND_ENTRY = PROJECT_AI_ENTRY
 TOOL_FIND_MIN_STEM = 5          # общий кусок, с которого слова считаются роднёй
 TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после снятия окончания
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
@@ -131,8 +133,8 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
         root: корень py_modules; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта (каталоги, чьи подкаталоги — namespace-ы);
             читаются и из `TOOL_FIND_ROOTS`, параметр их дополняет, а не заменяет.
-            Ни здесь, ни в переменной — авто-поиск: `src/` git toplevel-а от cwd,
-            если в нём есть каталоги вида `dashboard_/`.
+            Ни здесь, ни в переменной — авто-поиск: `project_ai/` (у немигрированных —
+            `src/`) git toplevel-а от cwd, если в нём есть каталоги вида `dashboard_/`.
         tests: держать ли в выдаче функции из `*_test.py` и `test_*`; по умолчанию нет —
             их вес вместо этого передаётся функциям проверяемого модуля.
 
@@ -347,7 +349,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument('--limit', type=int, default=TOOL_FIND_LIMIT,
                     help='сколько кандидатов показать (в плоском списке)')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
-                    help='каталог проекта, чьи подкаталоги — namespace-ы (`src`); '
+                    help='каталог проекта, чьи подкаталоги — namespace-ы (`project_ai`); '
                          'повторяемо; ещё корни читаются из TOOL_FIND_ROOTS')
     ap.add_argument('--map', action='store_true',
                     help='не искать, а показать карту namespace по каждому корню и тем')
@@ -652,18 +654,17 @@ def _scan(base: Path) -> list[dict]:
 
 
 def _auto_roots() -> list[Path]:
-    """Корень проекта сам, из cwd: `src/` git toplevel-а, полный namespace-ов.
+    """Корень проекта сам, из cwd: `project_ai/` (у немигрированных — `src/`) git toplevel-а, полный namespace-ов.
 
     Глобальная инструкция зовёт поиск из каталога проекта без `--root`; без этого
-    авто-корня проектные инструменты (`src/provider_/…`) остаются невидимыми, и
-    агент пишет своё поверх готового. Нет git, нет `src` или в нём нет `*_` — не
+    авто-корня проектные инструменты (`project_ai/provider_/…`) остаются невидимыми, и
+    агент пишет своё поверх готового. Нет git, нет корней или в них нет `*_` — не
     предупреждение, а молчание: cwd бывает любым каталогом.
     """
     top = _git_toplevel(Path.cwd())
     if top is None:
         return []
-    src = top / 'src'
-    return [src] if _has_namespaces(src) else []
+    return [base for base in project_ai_tool_dirs(top) if _has_namespaces(base)]
 
 
 def _git_toplevel(start: Path) -> Path | None:
@@ -675,7 +676,7 @@ def _git_toplevel(start: Path) -> Path | None:
 
 
 def _has_namespaces(base: Path) -> bool:
-    """`src` — корень инструментов, если под ним есть каталоги вида `dashboard_/`."""
+    """Каталог инструментов — корень, если под ним есть каталоги вида `dashboard_/`."""
     if not base.is_dir():
         return False
     return any(p.is_dir() and len(p.name) > 1 and p.name.endswith('_')
@@ -708,12 +709,16 @@ def _run(base: Path, where: str, runner: str = '') -> str:
 
 
 def _bin_runner(base: Path) -> str:
-    """Точка входа проекта в `bin` рядом с корнем: общее имя `bin/project_ai`, затем
-    диспетчер namespace-ов, иначе — единственный запускаемый файл; диспетчеров несколько —
-    молчим (`python -m`)."""
-    bin_dir = Path(base).parent / 'bin'
-    if _bin_executable(bin_dir / TOOL_FIND_ENTRY.split('/')[1]):
-        return TOOL_FIND_ENTRY
+    """Точка входа проекта рядом с корнем инструментов: общее имя `project_ai/bin/project_ai`
+    (у немигрированных — `bin/project_ai`), затем диспетчер namespace-ов, иначе —
+    единственный запускаемый файл; диспетчеров несколько — молчим (`python -m`)."""
+    base = Path(base)
+    name = TOOL_FIND_ENTRY.rsplit('/', 1)[-1]
+    if base.name == PROJECT_AI_DIR and _bin_executable(base / 'bin' / name):
+        return PROJECT_AI_ENTRY
+    if _bin_executable(base.parent / 'bin' / name):
+        return PROJECT_LEGACY_ENTRY
+    bin_dir = base.parent / 'bin'
     try:
         names = sorted(p.name for p in bin_dir.iterdir()
                        if p.is_file() and (os.access(p, os.X_OK) or p.open('rb').read(2) == b'#!'))

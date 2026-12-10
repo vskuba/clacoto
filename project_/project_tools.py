@@ -1,13 +1,15 @@
 """
-Диспетчер инструментов проекта: `bin/project_ai` над своими `project_ai/<ns>_/` и общим слоем py_modules.
+Диспетчер инструментов проекта: `project_ai/bin/project_ai` над своими `project_ai/<ns>_/`
+и общим слоем py_modules.
 
 Проект, подключивший py_modules подмодулем, получает вторую половину инструментов — свои
 модули в `project_ai/`. Запускать их голым `python -m` значит каждый раз вспоминать
 `PYTHONPATH`, а поиск без своих корней видит только слой. Здесь механика одной точки входа.
-Имя входа общее во всех проектах — `bin/project_ai`, файл байт в байт один и тот же:
-инструкция, написанная для одного проекта, подходит любому, а имя проекта берётся не из
-имени файла. У проектов, не перенёсших раскладку, инструменты ещё в унаследованном `src/`
-— он остаётся вторым корнем (напоминание о переносе печатает `setup`).
+Имя входа общее во всех проектах — `project_ai/bin/project_ai`, файл байт в байт один и
+тот же: инструкция, написанная для одного проекта, подходит любому, а имя проекта берётся
+не из имени файла. У проектов, не перенёсших раскладку, инструменты ещё в унаследованном
+`src/`, а вход — в `bin/`: корни и строки запуска включают их вторыми (напоминание о
+переносе печатает `setup`).
 
 * `list` — все инструменты `project_ai` с первой строкой докстринга и точной строкой запуска;
 * `find "<что нужно>"` — поиск словами: класс из `project_ai/project_ai_/project_ai_find.py`,
@@ -19,7 +21,8 @@
   py_modules); у неизвестного имени сначала спрашивается хук `project_ai_resolve` из
   `project_ai/project_ai_/project_ai_resolve.py` (переименованные инструменты), и лишь
   потом — `did you mean` по близким именам вместо python-трейсбака;
-* `init` — scaffold точки входа с нуля (шаблоны в `project_/template/`): `bin/project_ai`,
+* `init` — scaffold точки входа с нуля (шаблоны в `project_/template/`):
+  `project_ai/bin/project_ai`,
   `project_ai/project_ai_/` с поисковым классом, пример инструмента с тестом, `.env.example`,
   секция `CLAUDE.md`, `conftest.py` для `pytest project_ai`. Имени `init` не нужно: всё в
   scaffold ищет читателя по общему имени. Идемпотентен: существующее не перезаписывает.
@@ -34,8 +37,8 @@
 точка входа не обязана быть python-скриптом ради статистики: журнал ведёт этот модуль, а
 хук Bash (`claude_hook_tool_usage`) такие команды пропускает, чтобы не считать дважды.
 
-    bin/project_ai find "разовый запрос к базе"
-    bin/project_ai <короткое-имя> [args…]        # из точки входа проекта
+    project_ai/bin/project_ai find "разовый запрос к базе"
+    project_ai/bin/project_ai <короткое-имя> [args…]   # из точки входа проекта
     python -m project_.project_tools init [--root .]
     python -m project_.project_tools --root <корень> <команда|модуль> [args…]
 """
@@ -59,12 +62,14 @@ if __package__ in (None, ''):
 
 # Имя каталога инструментов берётся единственно откуда — из константы слоя; здесь же
 # список подпапок-артефактов и унаследованный корень.
-from project_.project_ import (PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR,
-                               PROJECT_LEGACY_TOOLS_DIR, project_ai_tool_dirs)
+from project_.project_ import (PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
+                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR,
+                               project_ai_tool_dirs, project_layout_legacy_notice)
 
 # Точка входа: одно имя во всех проектах — поэтому и в подсказках, и в bin-шаблоне,
-# и в строках запуска одно и то же, без имени проекта.
-PROJECT_TOOLS_ENTRY = 'bin/project_ai'
+# и в строках запуска одно и то же, без имени проекта. После переезда живёт внутри
+# `project_ai/`; у немигрированных проектов ещё в `bin/` (см. `PROJECT_LEGACY_ENTRY`).
+PROJECT_TOOLS_ENTRY = PROJECT_AI_ENTRY
 # Инфраструктура проекта в общем именном пространстве: поисковый класс и хук переименований
 # живут здесь и ищутся здесь — диспетчеру не нужно знать имя проекта.
 PROJECT_TOOLS_NS = 'project_ai_'
@@ -77,9 +82,6 @@ PROJECT_TOOLS_REPORT_FILE = f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_rep
 PROJECT_TOOLS_RELEASE_FILE = f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_release.py'
 PROJECT_TOOLS_ENV_FILE = f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_env.py'
 PROJECT_TOOLS_SERVICES_FILE = f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_services.py'
-# Строка напоминания об устаревшей раскладке — одна на setup и doctor, из этого места.
-PROJECT_TOOLS_LEGACY_NOTICE = (f'⚠ инструменты в {PROJECT_LEGACY_TOOLS_DIR}/ — устаревшая раскладка, '
-                               f'перенести: git mv {PROJECT_LEGACY_TOOLS_DIR} {PROJECT_AI_DIR}')
 # Имя проекта для журнала и подписей; `_PYTHON` — только в шаблоне bin и `.env.example`.
 PROJECT_TOOLS_NAME_ENV = 'PROJECT_AI_NAME'
 # Ширина колонки имён — та же таблица, что печатает база проектного поиска.
@@ -126,17 +128,11 @@ def project_tools_declaration(root, rel: str) -> Path:
 def project_tools_legacy_notice(root) -> str:
     """Строка напоминания об устаревшей раскладке; пусто — переносить нечего.
 
-    Срабатывает, когда инструменты стоят в унаследованном `src/` (в нём есть
-    namespace-ы `*_`), а в `project_ai/` своих инструментов ещё нет. Печатается одной
-    строкой в `setup` и в докторе — механика при этом работает на обоих корнях.
+    Механика — в `project_.project_.project_layout_legacy_notice`, здесь только шаг
+    короче для setup и доктора: проект живёт и по-старому, но строку он обязан
+    увидеть ровно один раз на запуск.
     """
-    root = Path(root)
-    legacy = root / PROJECT_LEGACY_TOOLS_DIR
-    if not legacy.is_dir() or (root / PROJECT_AI_DIR).is_dir() \
-            or not any(d.is_dir() and d.name.endswith('_') and d.name not in PROJECT_AI_ARTIFACT_DIRS
-                       for d in legacy.iterdir()):
-        return ''
-    return PROJECT_TOOLS_LEGACY_NOTICE
+    return project_layout_legacy_notice(root)
 
 
 def project_tools_index(root) -> list[dict]:
@@ -490,8 +486,8 @@ def _project_tools_default_find_cls() -> type:
     """Дефолтный класс поиска — `ToolFindProject` по корням инструментов плюс общий слой (раз за процесс).
 
     Держится отдельно от тела модуля затем, чтобы импорт базы (а с ней описи слоя) не
-    случался при каждом `bin/project_ai list` или запуске инструмента: `find` и `usage` —
-    единственные команды, которым база нужна. Имя входа — общее, `bin/project_ai find`,
+    случался при каждом `project_ai/bin/project_ai list` или запуске: `find` и `usage` —
+    единственные команды, которым база нужна. Имя входа — общее, `project_ai/bin/project_ai find`,
     поэтому переопределять `entry()` нечем.
     """
     global _PROJECT_TOOLS_FIND_CLS
@@ -524,7 +520,7 @@ _PROJECT_TOOLS_FIND_CLS: type | None = None
 # Файлы scaffold: путь относительно корня → шаблон из `project_/template/`; `None` — пустая
 # обвязка пакета. Пути фиксированы: точка входа и инфраструктура одинаковы во всех проектах.
 PROJECT_TOOLS_SCAFFOLD = {
-    'bin/project_ai': 'bin.sh.tmpl',
+    PROJECT_TOOLS_ENTRY: 'bin.sh.tmpl',
     PROJECT_TOOLS_FIND_FILE: 'find.py.tmpl',
     f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/__init__.py': None,
     PROJECT_TOOLS_ENV_FILE: 'env.py.tmpl',
@@ -550,13 +546,13 @@ PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, 
 def project_tools_init(root='.') -> list[tuple]:
     """Развернуть инструменты проекта: точка входа, поиск, пример, конфиги — не трогая своё.
 
-    Имя не нужно: всё разложенное ищется по общим путям (`bin/project_ai`,
+    Имя не нужно: всё разложенное ищется по общим путям (`project_ai/bin/project_ai`,
     `project_ai/project_ai_/`), а имя проекта для журнала берётся из `PROJECT_AI_NAME`
     или из каталога корня. Идемпотентен: существующий файл остаётся как есть (`skipped`)
     — проект мог править его руками; так же ведёт себя и файл, который у немигрированного
     проекта лежит под унаследованным `src/` — новый шаблон на него не накладывается.
     Правятся только дописываемые: `CLAUDE.md` и `.gitignore` получают свою часть, если
-    маркера (секции, строки) в файле ещё нет. `bin/project_ai` получает бит исполнения.
+    маркера (секции, строки) в файле ещё нет. Вход получает бит исполнения.
 
     Args:
         root: корень проекта; по умолчанию текущий каталог.
@@ -571,8 +567,10 @@ def project_tools_init(root='.') -> list[tuple]:
 
     for rel, template in PROJECT_TOOLS_SCAFFOLD.items():
         file = root / rel
-        if file.exists() or (template and _project_tools_declaration_legacy(root, rel)):
-            report.append((rel, 'skipped'))     # своё (в том числе под src/) не трогаем
+        if (file.exists() or rel == PROJECT_TOOLS_ENTRY and (root / PROJECT_LEGACY_ENTRY).is_file()
+                or template and _project_tools_declaration_legacy(root, rel)):
+            # своё (в том числе под src/ и старый вход) не трогаем: второй вход проекту не нужен
+            report.append((rel, 'skipped'))
             continue
         file.parent.mkdir(parents=True, exist_ok=True)
         if template:
@@ -580,7 +578,7 @@ def project_tools_init(root='.') -> list[tuple]:
                             encoding='utf-8')
         else:
             file.write_text('', encoding='utf-8')
-        if rel.startswith('bin/'):
+        if rel == PROJECT_TOOLS_ENTRY:
             file.chmod(file.stat().st_mode | 0o755)
         report.append((rel, 'created'))
 
@@ -631,7 +629,7 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
         file = src / ns
         if not file.is_dir():
             continue
-        rel = str(file.relative_to(root))
+        rel = str(file.relative_to(root)) + '/__init__.py'   # правка-то в файле обвязки
         init = file / '__init__.py'
         have = init.read_text(encoding='utf-8', errors='replace') if init.is_file() else ''
         if PROJECT_TOOLS_NS_GLUE in have:
@@ -703,34 +701,56 @@ def _project_tools_init_cmd(root: Path, rest: list) -> int:
     """`init [--root .]`: свои флаги не спорят с флагами диспетчера; имени нет — оно общее."""
     ap = argparse.ArgumentParser(
         prog='project_tools init',
-        description='Поднять инструменты проекта: точку входа bin/project_ai, поисковый '
+        description=f'Поднять инструменты проекта: точку входа {PROJECT_TOOLS_ENTRY}, поисковый '
                     'класс, пример, конфиги. Идемпотентно: существующее не перезаписывается.')
     ap.add_argument('--root', default=str(root))
     ns = ap.parse_args(rest)
     print(project_tools_init_text(project_tools_init(ns.root)))
-    print(f'готово: bin/project_ai list; проверка — bin/project_ai hello_world && pytest {PROJECT_AI_DIR}',
+    print(f'готово: {PROJECT_TOOLS_ENTRY} list; проверка — {PROJECT_TOOLS_ENTRY} hello_world '
+          f'&& pytest {PROJECT_AI_DIR}',
           file=sys.stderr)
     return 0
 
 
 def project_tools_migrate_plan(root) -> list[tuple]:
-    """План переноса унаследованной раскладки: `(дело, описание)` по каждому шагу.
+    """План переноса унаследованной раскладки: `(дело, показ, аргумент)` по каждому шагу.
 
-    Пусто — переносить нечего (ни унаследованного корня, или `project_ai/` уже есть:
-    частичный перенос за человека не додумывается). Первый шаг — `git mv src
-    project_ai`, дальше — правки тех мест, где путь к инструментам вписан текстом:
-    PYTHONPATH точки входа, путь в `conftest.py`, корень поиска в поисковом классе.
+    Пусто — переносить нечего: ни унаследованного `src/`, ни старого входа. Дела:
+    `mv` — `git mv` (корень инструментов `src/` → `project_ai/`, вход `bin/project_ai`
+    → `project_ai/bin/project_ai`), `rm` — старый вход при уже заведённом новом,
+    `entry` — точка входа поверх шаблона слоя (путь к корню и PYTHONPATH по новой
+    глубине), `edit` — путь к инструментам текстом в `conftest.py` и поисковом
+    классе, `check` — то, что за человека не додумывается.
     """
     root = Path(root)
     legacy, fresh = root / PROJECT_LEGACY_TOOLS_DIR, root / PROJECT_AI_DIR
-    if not legacy.is_dir() or fresh.exists():
+    old_entry, new_entry = root / PROJECT_LEGACY_ENTRY, root / PROJECT_AI_ENTRY
+    if not legacy.is_dir() and not old_entry.is_file():
         return []
-    plan = [('mv', f'git mv {PROJECT_LEGACY_TOOLS_DIR} {PROJECT_AI_DIR}')]
-    for file, rel, old, what in _project_tools_migrate_edits(root):
+    plan = []
+    if legacy.is_dir():
+        if fresh.exists():
+            plan.append(('check', f'{PROJECT_LEGACY_TOOLS_DIR}/ соседствует с {PROJECT_AI_DIR}/'
+                                  f' — сольй остатки в {PROJECT_AI_DIR}/ и снеси '
+                                  f'{PROJECT_LEGACY_TOOLS_DIR}/', ''))
+        else:
+            plan.append(('mv', f'git mv {PROJECT_LEGACY_TOOLS_DIR} {PROJECT_AI_DIR}',
+                         (PROJECT_LEGACY_TOOLS_DIR, PROJECT_AI_DIR)))
+    if old_entry.is_file():
+        if new_entry.exists():
+            plan.append(('rm', f'git rm {PROJECT_LEGACY_ENTRY} — дублирует новый вход',
+                         PROJECT_LEGACY_ENTRY))
+        else:
+            plan.append(('mv', f'git mv {PROJECT_LEGACY_ENTRY} {PROJECT_AI_ENTRY}',
+                         (PROJECT_LEGACY_ENTRY, PROJECT_AI_ENTRY)))
+    if new_entry.is_file() or old_entry.is_file():
+        plan.append(('entry', f'{PROJECT_AI_ENTRY} — поверх шаблона слоя'
+                              ' (путь к корню и PYTHONPATH по новой глубине)', ''))
+    for file, rel, old, _ in _project_tools_migrate_edits(root):
         if file.is_file() and old in file.read_text(encoding='utf-8', errors='replace'):
-            plan.append(('edit', f'{rel}: {what}'))
+            plan.append(('edit', f'{rel}: путь к инструментам станет {PROJECT_AI_DIR}', rel))
         elif file.is_file():
-            plan.append(('check', f'{rel}: путь к инструментам правится руками'))
+            plan.append(('check', f'{rel}: путь к инструментам правится руками', rel))
     return plan
 
 
@@ -740,40 +760,57 @@ def project_tools_migrate(root, apply: bool = False) -> tuple[str, int]:
     Args:
         root: корень проекта.
         apply: False — только план (dry-run по умолчанию: чужие файлы не двигаются),
-            True — выполнить план: `git mv` и правки текста.
+            True — выполнить план: `git mv`, точку входа и правки текста.
     """
     root = Path(root)
     plan = project_tools_migrate_plan(root)
     if not plan:
-        return (f'{PROJECT_AI_DIR}/ уже на месте либо унаследованного '
-                f'{PROJECT_LEGACY_TOOLS_DIR}/ нет — переносить нечего', 0)
+        return (f'{PROJECT_AI_DIR}/ уже на месте, унаследованной раскладки нет'
+                ' — переносить нечего', 0)
     if not apply:
-        lines = [f'план (повтори с --apply):'] + [f'  {what}' for _, what in plan]
-        return ('\n'.join(lines), 0)
+        return ('\n'.join(['план (повтори с --apply):'] + [f'  {what}' for _, what, _ in plan]), 0)
     lines, rc = [], 0
-    for kind, what in plan:
+    for kind, what, arg in plan:
         if kind == 'mv':
-            move = _project_tools_migrate_mv(root)
-            lines.append(f'+ {what}' + ('' if move == 0 else ' — выполнено перемещением без git')
-                         if move == 0 else f'✗ {what}: git mv не удался')
+            move = _project_tools_migrate_move(root, *arg)
+            lines.append(f'+ {what}' if move == 0 else
+                         (f'+ {what} — перемещением без git' if move == -1
+                          else f'✗ {what}: не вышло'))
             rc = rc or (0 if move >= 0 else 1)
-        elif kind == 'edit':
-            file, rel, old, new = _project_tools_migrate_edits_target(root, what)
-            file.write_text(file.read_text(encoding='utf-8').replace(old, new), encoding='utf-8')
+        elif kind == 'rm':
+            _project_tools_migrate_rm(root / arg, str(root))
+            lines.append(f'- {what}')
+        elif kind == 'entry':
+            file = root / PROJECT_AI_ENTRY
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(_project_tools_template('bin.sh.tmpl').read_bytes())
+            file.chmod(file.stat().st_mode | 0o755)
             lines.append(f'~ {what}')
+        elif kind == 'edit':
+            for file, rel, old, new in _project_tools_migrate_edits(root):
+                if rel == arg and file.is_file():
+                    file.write_text(file.read_text(encoding='utf-8').replace(old, new),
+                                    encoding='utf-8')
+                    if rel == PROJECT_TOOLS_FIND_FILE:
+                        _project_tools_migrate_find_import(file)
+                    lines.append(f'~ {what}')
         else:
             lines.append(f'⚠ {what}')
             rc = 1
+    bin_dir = root / 'bin'        # опустевший от входа bin/ проекту не нужен
+    if bin_dir.is_dir() and not any(bin_dir.iterdir()):
+        bin_dir.rmdir()
     return ('\n'.join(lines), rc)
 
 
 def _project_tools_migrate_cmd(root: Path, rest: list) -> int:
-    """`migrate [--apply]`: перенос раскладки `src/` → `project_ai/` (по умолчанию — план)."""
+    """`migrate [--apply]`: перенос `src/` + `bin/project_ai` → `project_ai/` (по умолчанию — план)."""
     ap = argparse.ArgumentParser(
         prog='project_tools migrate',
-        description='Перенести инструменты из унаследованного src/ в project_ai/: '
-                    'git mv плюс правки точки входа, conftest.py и корня поиска. '
-                    'Без --apply показывается только план.')
+        description='Перенести унаследованную раскладку: git mv src/ в project_ai/ и '
+                    'bin/project_ai в project_ai/bin/project_ai, точка входа — поверх '
+                    'шаблона слоя, пути текстом — правкой. Без --apply показывается '
+                    'только план.')
     ap.add_argument('--apply', action='store_true', help='выполнить план, а не показать его')
     ns = ap.parse_args(rest)
     text, rc = project_tools_migrate(root, apply=ns.apply)
@@ -782,49 +819,63 @@ def _project_tools_migrate_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_migrate_edits(root):
-    """Файловые правки переноса: `(файл, путь для показ, что меняется)` — в том же порядке, что план."""
-    entry, conftest = root / PROJECT_TOOLS_ENTRY, root / 'conftest.py'
-    find_file = root / PROJECT_LEGACY_TOOLS_DIR / PROJECT_TOOLS_NS / 'project_ai_find.py'
+    """Файловые правки переноса: `(файл, путь для показ, что меняется, на что)` — в порядке плана."""
+    conftest = root / 'conftest.py'
+    find_file = project_tools_declaration(root, PROJECT_TOOLS_FIND_FILE)
     return [
-        (entry, PROJECT_TOOLS_ENTRY, '"$ROOT/src',
-         f'в PYTHONPATH добавится ${PROJECT_AI_DIR}'),
-        (conftest, 'conftest.py', "ROOT / 'src'",
-         'путь инструментов станет project_ai'),
-        (find_file, f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_find.py',
-         "ROOT / 'src'", 'корень поиска станет project_ai'),
+        (conftest, 'conftest.py', f"ROOT / '{PROJECT_LEGACY_TOOLS_DIR}'",
+         f"ROOT / '{PROJECT_AI_DIR}'"),
+        (find_file, PROJECT_TOOLS_FIND_FILE, f"[ROOT / '{PROJECT_LEGACY_TOOLS_DIR}']",
+         'project_ai_tool_dirs(ROOT)'),
     ]
 
 
-def _project_tools_migrate_edits_target(root, what: str) -> tuple:
-    """Найти строку плана среди файловых правок: `(файл, rel, old, new)` с готовой подстановкой."""
-    for file, rel, old, note in _project_tools_migrate_edits(root):
-        if note in what:
-            new = ('"$ROOT/project_ai:$ROOT/src' if old == '"$ROOT/src'
-                   else "ROOT / 'project_ai', ROOT / 'src'" if old == "ROOT / 'src'"
-                   and rel != f'{PROJECT_AI_DIR}/{PROJECT_TOOLS_NS}/project_ai_find.py'
-                   else "ROOT / 'project_ai'")
-            file = root / rel if rel.startswith(PROJECT_AI_DIR) else file
-            return file, rel, old, new
-    raise KeyError(what)
+def _project_tools_migrate_find_import(file) -> None:
+    """Дописать в поисковый класс импорт корней, которые правкой получил `roots()`."""
+    text = file.read_text(encoding='utf-8')
+    if 'project_ai_tool_dirs' in text.split('def roots')[0]:
+        return
+    file.write_text(text.replace('from pathlib import Path',
+                                 'from pathlib import Path\n\n'
+                                 'from project_.project_ import project_ai_tool_dirs', 1),
+                    encoding='utf-8')
 
 
-def _project_tools_migrate_mv(root) -> int:
-    """`git mv src project_ai`; не git-рабочее дерево —plain rename. 0 — успех, -1 — перенос без git, 1 — отказ."""
+def _project_tools_migrate_move(root, src_rel: str, dst_rel: str) -> int:
+    """`git mv src_rel dst_rel`; не git-рабочее дерево — перенос без git. 0 — git, -1 — без git, 1 — отказ."""
     import subprocess
 
-    legacy, fresh = root / PROJECT_LEGACY_TOOLS_DIR, root / PROJECT_AI_DIR
+    src, dst = root / src_rel, root / dst_rel
+    if dst.parent != src.parent:                     # вход: приёмник глубже — каталог нужен заранее
+        dst.parent.mkdir(parents=True, exist_ok=True)
     try:
-        rc = subprocess.run(['git', '-C', str(root), 'mv', str(legacy), str(fresh)],
-                            capture_output=True, text=True)
-        if rc.returncode == 0:
+        proc = subprocess.run(['git', '-C', str(root), 'mv', src_rel, dst_rel],
+                              capture_output=True, text=True)
+        if proc.returncode == 0:
             return 0
     except OSError:
         pass
     try:
-        legacy.rename(fresh)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
         return -1
     except OSError:
         return 1
+
+
+def _project_tools_migrate_rm(file, cwd: str) -> None:
+    """Снести файл через git, а не git — просто снести; упорство — не повод ронять перенос."""
+    import subprocess
+
+    try:
+        subprocess.run(['git', '-C', cwd, 'rm', '-q', str(file)], capture_output=True)
+    except OSError:
+        pass
+    if file.exists():
+        try:
+            file.unlink()
+        except OSError:
+            pass
 
 
 def _project_tools_setup_cmd(root: Path, rest: list) -> int:

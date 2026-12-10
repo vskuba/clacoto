@@ -51,6 +51,14 @@ PROJECT_AI_ARTIFACT_DIRS = ('report',)
 # вторым, а `project_ai_setup` напоминает о переносе одной строкой.
 PROJECT_LEGACY_TOOLS_DIR = 'src'
 
+# Точка входа инструментов проекта — общее имя во всех проектах: после переезда
+# внутри `project_ai/`, рядом с корнями инструментов (`../..` от неё — корень проекта).
+PROJECT_AI_ENTRY = f'{PROJECT_AI_DIR}/bin/project_ai'
+
+# Прежний адрес точки входа — там, где проект ещё не мигрировал; строки запуска
+# и застольные приметы включают его вторым.
+PROJECT_LEGACY_ENTRY = f'bin/{PROJECT_AI_DIR}'
+
 
 def project_root() -> Path:
     """
@@ -104,6 +112,31 @@ def project_ai_tool_dirs(root=None) -> list:
     base = Path(root) if root else project_root()
     return [d for name in (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)
             for d in (base / name,) if d.is_dir()]
+
+
+def project_layout_legacy_notice(root=None) -> str:
+    """
+    Одна строка об устаревшей раскладке — для `setup` и доктора; пусто — проект свеж.
+
+    Проект живёт и по-старому (инструменты в `src/`, вход в `bin/project_ai`), но
+    слой помнит, куда это переехало, и напоминает ровно один раз на запуск — не
+    пилой, а строкой с готовой командой. Есть новый вход (`project_ai/bin/project_ai`)
+    — раскладка свежая и в частично переехавшем проекте: чинить `migrate` там уже
+    нечего, кроме хвостов.
+
+    Args:
+        root: корень проекта; пусто — `project_root()`.
+
+    Returns:
+        str: строка `⚠ …` с командой переноса, либо '' — напоминать не о чем.
+    """
+    base = Path(root) if root else project_root()
+    if (base / PROJECT_AI_ENTRY).is_file():
+        return ''                                        # вход на новом месте — проект свеж
+    if (base / PROJECT_LEGACY_TOOLS_DIR).is_dir() or (base / PROJECT_LEGACY_ENTRY).is_file():
+        return (f'⚠ устаревшая раскладка: {PROJECT_LEGACY_TOOLS_DIR}/ и {PROJECT_LEGACY_ENTRY}'
+                f' → {PROJECT_AI_DIR}/ и {PROJECT_AI_ENTRY} — project_.project_tools migrate')
+    return ''
 
 
 def project_main_root(root=None) -> Path:

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Точка входа инструментов проекта: bin/project_ai <модуль> [args…]
+# Точка входа инструментов проекта: project_ai/bin/project_ai <модуль> [args…]
 # Файл одинаков во всех проектах — имя проекта здесь ни при чём, оно в PROJECT_AI_NAME.
-# Короткое имя ищется в src/ как <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
+# Короткое имя ищется в project_ai/ (у немигрированных — в src/) как <имя>.py, затем
+# <имя>_.py; дефис — то же, что подчёркивание.
 # Полное `ns_.module` — как есть, тем же именем зовутся и модули py_modules.
 # `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
 # `usage` — статистика запусков. Механика — py_modules: project_/project_tools.py.
 # Интерпретатор: PROJECT_AI_PYTHON, иначе .venv проекта, иначе python3.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${PROJECT_AI_PYTHON:-}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 [ -n "$PY" ] || PY=python3
-export PYTHONPATH="$ROOT/src:$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/project_ai:$ROOT/src:$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m project_.project_tools --root "$ROOT" "$@"

@@ -1,10 +1,13 @@
-"""`project_tools_test`: разрешение имён, делегирование поиска, журнал, идемпотентность scaffold.
+"""`project_tools_test`: разрешение имён, делегирование поиска, журнал, scaffold, перенос раскладки.
 
-Проект подменный: временный корень с `src/` и symlink `py_modules` на этот репозиторий —
-так проверяется и механика диспетчера, и то, что развёрнутый `bin/project_ai` действительно
-запускается. Имя входа общее во всех проектах, поэтому и имя проекта для журнала берётся не
-из входа: по умолчанию — из имени корня, поверх — `PROJECT_AI_NAME`. Общий слой ранжированием
-не участвует ни в одной проверке: здесь — разрешение имён, делегирование и файлы.
+Проект подменный: временный корень с `project_ai/` и symlink `py_modules` на этот
+репозиторий — так проверяется и механика диспетчера, и то, что развёрнутый
+`project_ai/bin/project_ai` действительно запускается. Часть сюиты идёт на унаследованной
+раскладке (`src/` + `bin/project_ai`): она обязана работать без переноса, а `migrate` —
+переносить её целиком, включая вход. Имя входа общее во всех проектах, поэтому и имя
+проекта для журнала берётся не из входа: по умолчанию — из имени корня, поверх —
+`PROJECT_AI_NAME`. Общий слой ранжированием не участвует ни одной проверкой: здесь —
+разрешение имён, делегирование и файлы.
 """
 import json
 import os
@@ -14,14 +17,21 @@ from pathlib import Path
 
 import pytest
 
+from project_.project_ import PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY, \
+    PROJECT_LEGACY_ENTRY, project_ai_tool_dirs, project_layout_legacy_notice
 from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
                                     project_tools_list_text, project_tools_main,
+                                    project_tools_migrate, project_tools_migrate_plan,
                                     project_tools_project, project_tools_resolve,
                                     project_tools_run, project_tools_usage)
 
 REPO = Path(__file__).resolve().parents[1]
+TEMPLATE_ENTRY = (REPO / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
+
+NOTICE = ('⚠ устаревшая раскладка: src/ и bin/project_ai → project_ai/ и '
+          'project_ai/bin/project_ai — project_.project_tools migrate')
 
 
 @pytest.fixture(autouse=True)
@@ -39,11 +49,57 @@ def _clean_project_name():
 
 
 def _project(tmp_path, name='acme'):
-    """Корень проекта с `src/hello_/hello_world.py` и `py_modules` на этот репозиторий."""
-    root = tmp_path / name
-    (root / 'src' / 'hello_').mkdir(parents=True)
-    (root / 'src' / 'hello_' / '__init__.py').write_text('', encoding='utf-8')
-    _write(root / 'src' / 'hello_' / 'hello_world.py', '''
+    """Корень новой раскладки: `project_ai/hello_/hello_world.py` и `py_modules` на этот репозиторий."""
+    root = _skeleton(tmp_path / name, PROJECT_AI_DIR)
+    (root / 'py_modules').symlink_to(REPO)
+    return root
+
+
+def _legacy(tmp_path, name='old', git: bool = False):
+    """Тот же проект в унаследованной раскладке: `src/` плюс вход `bin/project_ai` прежнего шаблона."""
+    root = _skeleton(tmp_path / name, 'src')
+    (root / 'py_modules').symlink_to(REPO)
+    _entry(root, legacy=True)
+    _write(root / 'conftest.py', f'''
+        import sys
+        from pathlib import Path
+
+        ROOT = Path(__file__).resolve().parent
+        for _p in (ROOT / 'src', ROOT / 'py_modules'):
+            if _p.is_dir() and str(_p) not in sys.path:
+                sys.path.insert(0, str(_p))
+    ''')
+    _write(root / 'src' / 'project_ai_' / 'project_ai_find.py', '''
+        from pathlib import Path
+
+        from project_.project_tools import project_tools_find_local, project_tools_index
+        from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+
+        ROOT = Path(__file__).resolve().parents[2]
+
+
+        class ProjectAiFind(ToolFindProject):
+            """Поиск подменного проекта: свои корни, без слоя."""
+
+            def roots(self):
+                return [ROOT / 'src']
+
+
+        if __name__ == '__main__':
+            tool_find_project_main(ProjectAiFind)
+    ''')
+    if git:
+        for cmd in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'],
+                    ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'start']):
+            subprocess.run(['git', *cmd], cwd=str(root), check=True, capture_output=True)
+    return root
+
+
+def _skeleton(root, tools_dir):
+    """Корень с `hello_/hello_world.py` под выбранным каталогом инструментов."""
+    (root / tools_dir / 'hello_').mkdir(parents=True)
+    (root / tools_dir / 'hello_' / '__init__.py').write_text('', encoding='utf-8')
+    _write(root / tools_dir / 'hello_' / 'hello_world.py', '''
         """Поздороваться с человеком и выбрать язык по имени — пример инструмента."""
         import sys
 
@@ -56,8 +112,21 @@ def _project(tmp_path, name='acme'):
         if __name__ == '__main__':
             print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
     ''')
-    (root / 'py_modules').symlink_to(REPO)
     return root
+
+
+def _entry(root, legacy: bool = False):
+    """Точка входа шаблона: на новом месте — как есть, на старом — прежняя глубина и PYTHONPATH."""
+    text = TEMPLATE_ENTRY
+    rel = PROJECT_AI_ENTRY
+    if legacy:
+        text = text.replace('/../..', '/..').replace('$ROOT/project_ai:$ROOT/src:', '$ROOT/src:')
+        rel = PROJECT_LEGACY_ENTRY
+    file = root / rel
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding='utf-8')
+    file.chmod(0o755)
+    return file
 
 
 def _write(file, text):
@@ -67,13 +136,18 @@ def _write(file, text):
 
 
 def _run_root(root, argv, env=None):
-    """`project_tools_main` от имени корня: PYTHONPATH — src проекта плюс слой."""
+    """`project_tools_main` от имени корня: PYTHONPATH — корни инструментов плюс слой."""
     old = list(sys.path)
-    sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
+    sys.path[:] = [str(root / PROJECT_AI_DIR), str(root / 'src'), str(root / 'py_modules'), *old]
     try:
         return project_tools_main(['--root', str(root), *argv])
     finally:
         sys.path[:] = old
+
+
+def _subprocess_env(root, tmp_path):
+    return {'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
+            'PROJECT_AI_PYTHON': sys.executable}
 
 
 def test_project_name_is_the_root_dir_by_default(tmp_path):
@@ -96,6 +170,13 @@ def test_resolve_short_full_and_dash(tmp_path):
     assert project_tools_resolve('text_.text_cyrillic', root)['known']
 
 
+def test_resolve_legacy_layout_without_migrate(tmp_path):
+    """Унаследованный `src/` резолвится, пока переноса не было: совместимость — не милость."""
+    root = _legacy(tmp_path)
+    assert project_tools_resolve('hello_world', root)['module'] == 'hello_.hello_world'
+    assert [Path(r).name for r in project_ai_tool_dirs(root)] == ['src']
+
+
 def test_resolve_unknown_suggests(tmp_path):
     root = _project(tmp_path)
     got = project_tools_resolve('hello_worldz', root)
@@ -114,7 +195,7 @@ def test_resolve_layer_short_name(tmp_path):
 def test_resolve_project_wins_over_layer_same_name(tmp_path):
     """Своё имя проекта сильнее однофамильца слоя: корень — смысл точки входа."""
     root = _project(tmp_path)
-    _write(root / 'src' / 'shop_' / 'circleci_watch.py', '''
+    _write(root / PROJECT_AI_DIR / 'shop_' / 'circleci_watch.py', '''
         """Следить за своим circleci — инструмент проекта с именем слоя."""
     ''')
     assert project_tools_resolve('circleci_watch', root)['module'] == 'shop_.circleci_watch'
@@ -123,7 +204,7 @@ def test_resolve_project_wins_over_layer_same_name(tmp_path):
 def test_resolve_layer_short_name_without_submodule(tmp_path):
     """Проект без symlink `py_modules`: короткие имена ищутся в слое, где живёт сам модуль."""
     root = tmp_path / 'bare'
-    (root / 'src').mkdir(parents=True)
+    (root / PROJECT_AI_DIR).mkdir(parents=True)
     assert project_tools_resolve('circleci_watch', root)['module'] == 'circleci_.circleci_watch'
 
 
@@ -133,17 +214,28 @@ def test_resolve_layer_typo_suggests_short_name(tmp_path):
     assert 'circleci_watch' in project_tools_resolve('circleci_watc', root)['suggest']
 
 
-def test_index_accepts_src_dir_itself(tmp_path):
-    """Опись строится и по корню, и по самому `src` — проекту нечем перекрывать обход."""
+def test_index_accepts_tools_dir_itself(tmp_path):
+    """Опись строится и по корню, и по самому каталогу инструментов — перекрывать обход нечем."""
     root = _project(tmp_path)
     from_root = {r['module'] for r in project_tools_index(root)}
-    from_src = {r['module'] for r in project_tools_index(root / 'src')}
-    assert from_root == from_src == {'hello_.hello_world'}
+    from_dir = {r['module'] for r in project_tools_index(root / PROJECT_AI_DIR)}
+    assert from_root == from_dir == {'hello_.hello_world'}
+
+
+def test_index_skips_artifact_dirs(tmp_path):
+    """Подпапки-артефакты (`report/`) — не инструменты: в опись и в находки им не место."""
+    root = _project(tmp_path)
+    _write(root / PROJECT_AI_DIR / PROJECT_AI_ARTIFACT_DIRS[0] / 'notes.py', '''
+        """Заметки к прогонам — файл отчёта, не инструмент."""
+    ''')
+    assert {r['module'] for r in project_tools_index(root)} == {'hello_.hello_world'}
+    assert project_tools_find_local('заметки к прогонам', root=root) == []
+    assert 'notes' not in project_tools_list_text(root)
 
 
 def test_resolve_from_records_touches_no_files(tmp_path):
     """С описью резолвер живёт по записям: короткое, дефис, суффикс `_`, подсказки — всё без диска."""
-    records = project_tools_index(_project(tmp_path) / 'src')
+    records = project_tools_index(_project(tmp_path) / PROJECT_AI_DIR)
     assert project_tools_resolve('hello_world', records=records)['module'] == 'hello_.hello_world'
     assert project_tools_resolve('hello-world', records=records)['module'] == 'hello_.hello_world'
     assert 'hello_world' in project_tools_resolve('hello_worldz', records=records)['suggest']
@@ -162,13 +254,13 @@ def test_main_unknown_module_is_two(tmp_path, capsys):
     root = _project(tmp_path)
     assert _run_root(root, ['нет-такого']) == 2
     err = capsys.readouterr().err
-    assert 'did you mean' in err and 'bin/project_ai find' in err
+    assert 'did you mean' in err and 'project_ai/bin/project_ai find' in err
 
 
 def test_main_resolve_hook_renames_before_suggesting(tmp_path, capsys):
     """Хук `project_ai_resolve` называет нового хозяина имени — и запускает его, а не сдаётся."""
     root = _project(tmp_path)
-    _write(root / 'src' / 'project_ai_' / 'project_ai_resolve.py', '''
+    _write(root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_resolve.py', '''
         import sys
 
 
@@ -187,7 +279,8 @@ def test_main_resolve_hook_renames_before_suggesting(tmp_path, capsys):
 def test_main_resolve_hook_failure_falls_to_suggest(tmp_path, capsys):
     """Сломанный хук не роняет диспетчер: заметка в stderr, подсказка — своим ходом."""
     root = _project(tmp_path)
-    _write(root / 'src' / 'project_ai_' / 'project_ai_resolve.py', 'raise RuntimeError("нет базы")\n')
+    _write(root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_resolve.py',
+           'raise RuntimeError("нет базы")\n')
     assert _run_root(root, ['hello_worldz']) == 2
     err = capsys.readouterr().err
     assert 'project_ai_resolve' in err and 'did you mean' in err
@@ -237,13 +330,13 @@ def test_main_init_rejects_old_name_flag(tmp_path):
 
 def test_list_text_marks_broken_and_empty_docstring(tmp_path):
     root = _project(tmp_path)
-    _write(root / 'src' / 'misc_' / 'misc_nodoc.py', '''
+    _write(root / PROJECT_AI_DIR / 'misc_' / 'misc_nodoc.py', '''
         if __name__ == '__main__':
             pass
     ''')
-    (root / 'src' / 'misc_' / 'misc_broken.py').write_text('def broken(:\n', encoding='utf-8')
+    (root / PROJECT_AI_DIR / 'misc_' / 'misc_broken.py').write_text('def broken(:\n', encoding='utf-8')
     text = project_tools_list_text(root)
-    assert 'hello_world' in text and 'запуск: bin/project_ai hello_world' in text
+    assert 'hello_world' in text and 'запуск: project_ai/bin/project_ai hello_world' in text
     assert 'докстринг пуст' in text and 'не разбирается' in text
     assert 'hello_world_test' not in text      # тесты — не инструменты
 
@@ -260,12 +353,12 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
     только по первой строке; и покрытие честное — одно слово в длинном запросе не кажется
     полным закрытием (иначе цепочка на мягких разделителях склеивается)."""
     root = _project(tmp_path)
-    _write(root / 'src' / 'logs_' / 'logs_errors.py', '''
+    _write(root / PROJECT_AI_DIR / 'logs_' / 'logs_errors.py', '''
         """Ошибки в журнале: строки ERROR и номера заказов в них.
 
         Ищут словами: разбор журнала заказов; какие заказы падали.
 
-            bin/project_ai logs_errors
+            project_ai/bin/project_ai logs_errors
         """
         import sys
 
@@ -282,9 +375,9 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
 
 
 def test_find_class_comes_from_fixed_namespace(tmp_path):
-    """Класс поиска берётся из `src/project_ai_/project_ai_find.py`, имя входа — общее."""
+    """Класс поиска берётся из `project_ai/project_ai_/project_ai_find.py`, имя входа — общее."""
     root = _project(tmp_path)
-    _write(root / 'src' / 'project_ai_' / 'project_ai_find.py', '''
+    _write(root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_find.py', '''
         from tool_.tool_find_project import ToolFindProject
 
 
@@ -297,14 +390,14 @@ def test_find_class_comes_from_fixed_namespace(tmp_path):
     finder = project_tools_find_class(root)
 
     assert type(finder).__name__ == 'ProjectAiFind'
-    assert finder.entry() == 'bin/project_ai find'
+    assert finder.entry() == 'project_ai/bin/project_ai find'
 
 
 def test_find_class_of_one_root_survives_another_root(tmp_path):
     """Фиксированное имя модуля не должно подмешивать класс из чужого корня через `sys.modules`."""
     first, second = _project(tmp_path, 'first'), _project(tmp_path, 'second')
-    for root, roots in ((first, "root / 'src'"), (second, '')):
-        _write(root / 'src' / 'project_ai_' / 'project_ai_find.py', f'''
+    for root, roots in ((first, f"root / '{PROJECT_AI_DIR}'"), (second, '')):
+        _write(root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_find.py', f'''
             from pathlib import Path
 
             from tool_.tool_find_project import ToolFindProject
@@ -318,7 +411,7 @@ def test_find_class_of_one_root_survives_another_root(tmp_path):
                 def roots(self):
                     return [{roots}]
         ''')
-    assert [Path(r).name for r in project_tools_find_class(first).roots()] == ['src']
+    assert [Path(r).name for r in project_tools_find_class(first).roots()] == [PROJECT_AI_DIR]
     assert project_tools_find_class(second).roots() == []
 
 
@@ -326,18 +419,25 @@ def test_find_class_falls_back_to_default(tmp_path):
     root = _project(tmp_path)
     finder = project_tools_find_class(root)
     # имя входа общее: поиск без своего класса зовётся ровно так, как печатают подсказки
-    assert finder.entry() == 'bin/project_ai find'
+    assert finder.entry() == 'project_ai/bin/project_ai find'
+    assert [Path(r).name for r in finder.roots()] == [PROJECT_AI_DIR]
+
+
+def test_find_class_falls_back_to_default_on_legacy(tmp_path):
+    """Без своего класса дефолтный поиск зовёт и унаследованный `src` — до переноса тоже."""
+    finder = project_tools_find_class(_legacy(tmp_path))
     assert [Path(r).name for r in finder.roots()] == ['src']
 
 
 def test_find_class_broken_file_falls_back(tmp_path, capsys):
-    """Битый поисковый файл — не трейсбак: заметка и дефолтный поиск по `src`."""
+    """Битый поисковый файл — не трейсбак: заметка и дефолтный поиск по корням инструментов."""
     root = _project(tmp_path)
-    (root / 'src' / 'project_ai_').mkdir(parents=True)
-    (root / 'src' / 'project_ai_' / 'project_ai_find.py').write_text('def broken(:\n', encoding='utf-8')
+    (root / PROJECT_AI_DIR / 'project_ai_').mkdir(parents=True)
+    (root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_find.py').write_text('def broken(:\n',
+                                                                              encoding='utf-8')
     finder = project_tools_find_class(root)
 
-    assert finder.entry() == 'bin/project_ai find'
+    assert finder.entry() == 'project_ai/bin/project_ai find'
     assert 'project_ai_find' in capsys.readouterr().err
 
 
@@ -352,6 +452,79 @@ def test_usage_filters_own_project(tmp_path):
     assert 'журнал пуст' in project_tools_usage('empty', root, path=str(journal))
 
 
+# ------------------------------------------------------------- раскладка
+
+
+def test_layout_fresh_project_needs_no_notice(tmp_path):
+    assert project_layout_legacy_notice(_project(tmp_path)) == ''
+
+
+def test_layout_legacy_project_names_both_moves(tmp_path):
+    root = _legacy(tmp_path)
+    assert project_layout_legacy_notice(root) == NOTICE
+
+
+def test_layout_moved_entry_is_fresh_even_with_leftovers(tmp_path):
+    """Вход на новом месте — проект свеж: недонесённый `src/` заметку не провоцирует."""
+    root = _legacy(tmp_path)
+    _entry(root)          # человек принёс вход, инструменты ещё под src/
+    assert project_layout_legacy_notice(root) == ''
+
+
+# ----------------------------------------------------------------- migrate
+
+
+def test_migrate_plan_lists_both_moves(tmp_path):
+    plan = project_tools_migrate_plan(_legacy(tmp_path, git=True))
+    shows = [what for _, what, _ in plan]
+    assert any(s == 'git mv src project_ai' for s in shows)
+    assert any('git mv bin/project_ai project_ai/bin/project_ai' in s for s in shows)
+    assert any(s.startswith('conftest.py') for s in shows)
+    assert any(s.startswith(f'{PROJECT_AI_DIR}/project_ai_/project_ai_find.py') for s in shows)
+
+
+def test_migrate_dry_run_touches_nothing(tmp_path):
+    root = _legacy(tmp_path, git=True)
+    before = (root / 'bin' / 'project_ai').read_bytes()
+    text, rc = project_tools_migrate(root)          # без --apply
+    assert rc == 0 and '--apply' in text
+    assert (root / 'src').is_dir() and (root / 'bin' / 'project_ai').read_bytes() == before
+    assert not (root / PROJECT_AI_ENTRY).exists()
+
+
+def test_migrate_apply_moves_tools_entry_and_edits_text(tmp_path):
+    root = _legacy(tmp_path, git=True)
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0, text
+
+    assert not (root / 'src').exists() and (root / 'project_ai' / 'hello_' / 'hello_world.py').is_file()
+    entry = root / PROJECT_AI_ENTRY
+    assert entry.is_file() and entry.stat().st_mode & 0o111     # вход перенесён и свеж по шаблону
+    assert '/../..' in entry.read_text(encoding='utf-8')        # путь к корню по новой глубине
+    assert not (root / 'bin' / PROJECT_LEGACY_ENTRY).exists() and not (root / 'bin').exists()
+    assert f"ROOT / '{PROJECT_AI_DIR}'" in (root / 'conftest.py').read_text(encoding='utf-8')
+    find = (root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_find.py').read_text(encoding='utf-8')
+    assert 'return project_ai_tool_dirs(ROOT)' in find
+    assert find.count('project_ai_tool_dirs') == 2              # правка идемпотентна по импорту
+    tracked = subprocess.run(['git', 'ls-files'], cwd=str(root), capture_output=True, text=True).stdout
+    assert f'{PROJECT_AI_DIR}/hello_/hello_world.py' in tracked.split()
+    assert f'{PROJECT_AI_ENTRY}' in tracked.split()             # и перенос, и содержимое — в индексе
+    assert project_layout_legacy_notice(root) == ''
+
+    text, rc = project_tools_migrate(root, apply=True)          # повторять нечего
+    assert rc == 0 and 'переносить нечего' in text
+    assert _run_root(root, ['hello_world', 'Вася']) is not None
+
+
+def test_migrate_coexisting_roots_is_a_check_line(tmp_path):
+    """`src/` рядом с `project_ai/` — за человека не додумывается: план с предупреждением, rc 1."""
+    root = _legacy(tmp_path, git=True)
+    _skeleton(root, PROJECT_AI_DIR)
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 1 and 'сольй остатки' in text
+    assert (root / 'src').is_dir()                              # никто ничего не передвинул
+
+
 # ----------------------------------------------------------------- scaffold
 
 
@@ -360,13 +533,13 @@ def test_init_creates_and_is_idempotent(tmp_path):
     root.mkdir()
     (root / 'CLAUDE.md').write_text('\n\n'.join(('# Проект', 'текст')) + '\n', encoding='utf-8')
     first = dict(project_tools_init(root))
-    assert first['bin/project_ai'] == 'created' and first['CLAUDE.md'] == 'appended'
-    assert (root / 'bin' / 'project_ai').stat().st_mode & 0o111         # исполняемый
-    find = (root / 'src' / 'project_ai_' / 'project_ai_find.py').read_text(encoding='utf-8')
+    assert first[PROJECT_AI_ENTRY] == 'created' and first['CLAUDE.md'] == 'appended'
+    assert (root / PROJECT_AI_ENTRY).stat().st_mode & 0o111          # исполняемый
+    find = (root / PROJECT_AI_DIR / 'project_ai_' / 'project_ai_find.py').read_text(encoding='utf-8')
     assert 'class ProjectAiFind(ToolFindProject)' in find
-    assert first['src/project_ai_/__init__.py'] == 'created'      # обвязка в пакете, не рядом с ним
-    assert (root / 'src' / 'project_ai_' / '__init__.py').exists()
-    assert '${PROJECT_AI_PYTHON:-}' in (root / 'bin' / 'project_ai').read_text(encoding='utf-8')
+    assert first[f'{PROJECT_AI_DIR}/project_ai_/__init__.py'] == 'created'   # обвязка в пакете, не рядом с ним
+    assert (root / PROJECT_AI_DIR / 'project_ai_' / '__init__.py').exists()
+    assert '${PROJECT_AI_PYTHON:-}' in (root / PROJECT_AI_ENTRY).read_text(encoding='utf-8')
     assert 'PROJECT_AI_NAME' in (root / '.env.example').read_text(encoding='utf-8')
     assert '.venv' in (root / '.gitignore').read_text(encoding='utf-8')
 
@@ -375,59 +548,68 @@ def test_init_creates_and_is_idempotent(tmp_path):
     assert (root / 'CLAUDE.md').read_text(encoding='utf-8').count('## Инструменты') == 1
     assert (root / '.gitignore').read_text(encoding='utf-8').count('.env.local') == 1
     # своё не перезаписывается: правка человека остаётся
-    (root / 'src' / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
-    assert dict(project_tools_init(root))['src/hello_/hello_world.py'] == 'skipped'
-    assert 'правка' in (root / 'src' / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
+    (root / PROJECT_AI_DIR / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
+    assert dict(project_tools_init(root))[f'{PROJECT_AI_DIR}/hello_/hello_world.py'] == 'skipped'
+    assert 'правка' in (root / PROJECT_AI_DIR / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
+
+
+def test_init_keeps_legacy_entry_where_it_stands(tmp_path):
+    """Проект с входом `bin/project_ai` до переноса: scaffold не заводит второй вход."""
+    root = _skeleton(tmp_path / 'proj', 'src')
+    _entry(root, legacy=True)
+    report = dict(project_tools_init(root))
+    assert report[PROJECT_AI_ENTRY] == 'skipped'
+    assert not (root / PROJECT_AI_ENTRY).exists()
 
 
 def test_init_namespace_glues_colliding_package(tmp_path):
     """Namespace совпал со слоем: glue вшит, повторная правка — уже skipped."""
     root = tmp_path / 'proj'
-    (root / 'src' / 'text_').mkdir(parents=True)
-    assert project_tools_init_namespace(root, 'text_') == ('src/text_/__init__.py', 'created')
-    assert 'extend_path' in (root / 'src' / 'text_' / '__init__.py').read_text(encoding='utf-8')
-    assert project_tools_init_namespace(root, 'text_') == ('src/text_/__init__.py', 'skipped')
+    (root / PROJECT_AI_DIR / 'text_').mkdir(parents=True)
+    assert project_tools_init_namespace(root, 'text_') == (f'{PROJECT_AI_DIR}/text_/__init__.py', 'created')
+    assert 'extend_path' in (root / PROJECT_AI_DIR / 'text_' / '__init__.py').read_text(encoding='utf-8')
+    assert project_tools_init_namespace(root, 'text_') == (f'{PROJECT_AI_DIR}/text_/__init__.py', 'skipped')
 
 
 def test_init_namespace_without_collision_touches_nothing(tmp_path):
     """Коллизии нет — файла как не было: правка ни при чём."""
     root = tmp_path / 'proj'
-    (root / 'src' / 'shop_').mkdir(parents=True)
-    assert project_tools_init_namespace(root, 'shop_') == ('src/shop_/__init__.py', 'skipped')
-    assert not (root / 'src' / 'shop_' / '__init__.py').exists()
+    (root / PROJECT_AI_DIR / 'shop_').mkdir(parents=True)
+    assert project_tools_init_namespace(root, 'shop_') == (f'{PROJECT_AI_DIR}/shop_/__init__.py', 'skipped')
+    assert not (root / PROJECT_AI_DIR / 'shop_' / '__init__.py').exists()
 
 
 def test_init_namespace_appends_to_filled_init(tmp_path):
     """В обвязке чужой код — только дописка; содержимое остаётся байт в байт."""
     root = tmp_path / 'proj'
-    (root / 'src' / 'text_').mkdir(parents=True)
-    (root / 'src' / 'text_' / '__init__.py').write_text('import os\n', encoding='utf-8')
+    (root / PROJECT_AI_DIR / 'text_').mkdir(parents=True)
+    (root / PROJECT_AI_DIR / 'text_' / '__init__.py').write_text('import os\n', encoding='utf-8')
     assert project_tools_init_namespace(root, 'text_')[1] == 'appended'
-    text = (root / 'src' / 'text_' / '__init__.py').read_text(encoding='utf-8')
+    text = (root / PROJECT_AI_DIR / 'text_' / '__init__.py').read_text(encoding='utf-8')
     assert text.startswith('import os\n') and 'extend_path' in text
 
 
 def test_init_scans_existing_namespaces(tmp_path):
-    """`init` сам находит совпавшие пакеты в `src` — искать их руками не нужно."""
+    """`init` сам находит совпавшие пакеты в каталоге инструментов — искать их руками не нужно."""
     root = tmp_path / 'proj'
-    (root / 'src' / 'text_').mkdir(parents=True)
+    (root / PROJECT_AI_DIR / 'text_').mkdir(parents=True)
     report = dict(project_tools_init(root))
-    assert report['src/text_/__init__.py'] == 'created'
-    assert 'src/hello_/__init__.py' in report          # hello_ создан scaffold-ом, не glue'ом
-    assert 'extend_path' not in (root / 'src' / 'hello_' / '__init__.py').read_text(encoding='utf-8')
+    assert report[f'{PROJECT_AI_DIR}/text_/__init__.py'] == 'created'
+    assert f'{PROJECT_AI_DIR}/hello_/__init__.py' in report     # hello_ создан scaffold-ом, не glue'ом
+    assert 'extend_path' not in (root / PROJECT_AI_DIR / 'hello_' / '__init__.py').read_text(encoding='utf-8')
 
 
 def test_namespace_glue_makes_both_halves_importable(tmp_path):
-    """Механика glue: `src` первым — и свои модули, и слоевые импортируются одним пакетом."""
+    """Механика glue: каталог инструментов первым — и свои модули, и слоевые импортируются одним пакетом."""
     root = tmp_path / 'proj'
-    (root / 'src' / 'text_').mkdir(parents=True)
-    (root / 'src' / 'text_' / 'text_own.py').write_text('VALUE = "своё"\n', encoding='utf-8')
+    (root / PROJECT_AI_DIR / 'text_').mkdir(parents=True)
+    (root / PROJECT_AI_DIR / 'text_' / 'text_own.py').write_text('VALUE = "своё"\n', encoding='utf-8')
     project_tools_init_namespace(root, 'text_')
     code = ('import text_.text_own, text_.text_cyrillic;'
             'print(text_.text_own.VALUE, text_.text_cyrillic.__name__)')
     done = subprocess.run(
         [sys.executable, '-c', code],
-        env={'PYTHONPATH': f'{root / "src"}{os.pathsep}{REPO}', 'HOME': str(tmp_path)},
+        env={'PYTHONPATH': f'{root / PROJECT_AI_DIR}{os.pathsep}{REPO}', 'HOME': str(tmp_path)},
         capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert 'своё' in done.stdout and 'text_.text_cyrillic' in done.stdout
@@ -437,23 +619,31 @@ def test_init_bin_end_to_end(tmp_path):
     root = tmp_path / 'proj'
     project_tools_init(root)
     (root / 'py_modules').symlink_to(REPO)
-    env = {'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
-           'PROJECT_AI_PYTHON': sys.executable}
+    env = _subprocess_env(root, tmp_path)
 
     def run(*args):
-        return subprocess.run([str(root / 'bin' / 'project_ai'), *args], capture_output=True,
+        return subprocess.run([str(root / PROJECT_AI_ENTRY), *args], capture_output=True,
                               text=True, env=env, timeout=120)
 
     listing = run('list')
     assert listing.returncode == 0 and 'hello_world' in listing.stdout
-    assert 'запуск: bin/project_ai hello_world' in listing.stdout
+    assert 'запуск: project_ai/bin/project_ai hello_world' in listing.stdout
     greet = run('hello_world', 'Вася')
     assert greet.returncode == 0 and 'Привет, Вася!' in greet.stdout
     wrong = run('hello_word')
     assert wrong.returncode == 2 and 'did you mean' in wrong.stderr
-    # полное имя слоя работает через тот же bin
+    # полное имя слоя работает через тот же вход
     layer = run('text_.text_cyrillic', 'Привет')
     assert layer.returncode == 0
     # журнал за подписью имени каталога — имя входа от проекта не зависит
     usage = run('usage')
     assert usage.returncode == 0 and 'proj' in usage.stdout
+
+
+def test_legacy_entry_end_to_end(tmp_path):
+    """Старый `bin/project_ai` работает до переноса: глубина и PYTHONPATH прежние — и всё живо."""
+    root = _legacy(tmp_path)
+    done = subprocess.run([str(root / PROJECT_LEGACY_ENTRY), 'hello_world', 'Вася'],
+                          capture_output=True, text=True,
+                          env=_subprocess_env(root, tmp_path), timeout=120)
+    assert done.returncode == 0 and 'Привет, Вася!' in done.stdout, done.stderr
