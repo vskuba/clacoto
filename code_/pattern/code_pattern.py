@@ -4,9 +4,10 @@
 Одна папка с кодом → страница, где видно **устройство**, а не логику: какие паттерны каталога
 (`code_pattern_catalog`) найдены, где они живут (класс и строка), по каким признакам определены и
 что не дотянуло до инстанса (подсказки). Вверху главной колонки — видимый блок «Найденные
-паттерны» (`_code_pattern_extra`): имя, уверенность, классы и улики каждого инстанса — человек
-видит их, не раскрывая ничего. Дерево файлов, схемы и находки рисует общий рендер
-`code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
+паттерны» (`_code_pattern_extra`): имя, уверенность, классы, **блок-схема состава**
+(`code_pattern_render_diagram` — Mermaid: контекст, контракт, реализации и связи) и улики каждого
+инстанса — человек видит их, не раскрывая ничего. Дерево файлов, схемы и находки рисует общий
+рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
 
     PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
     # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
@@ -30,6 +31,7 @@ from code_.map.code_map_render import code_map_render_page
 from code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_IDE
 from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
 from code_.pattern.code_pattern_detect import code_pattern_detect, _CodePatternCtx
+from code_.pattern.code_pattern_render import code_pattern_render_diagram
 
 
 # Куда кладётся отчёт, если каталог не задан: `~/code-patterns/<имя папки>/index.html`.
@@ -165,6 +167,8 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     if not instances:
         return ''
     ctx = _CodePatternCtx(facts, texts)
+    # Род из исходников (`extends`+`implements`) в форме фактов: по нему схема рисует реализации.
+    rfacts = {'classes': {name: cls['parents'] for name, cls in ctx.classes.items()}}
     groups = {}
     for item in instances:
         groups.setdefault(item['id'], []).append(item)
@@ -177,7 +181,7 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
                 + html.escape(CODE_PATTERN_CATEGORIES.get(first['category'], first['category']))
                 + '</span></div>')
         cards.append('<div class="pattern">' + head
-                     + ''.join(_code_pattern_card(item, ctx, root) for item in items) + '</div>')
+                     + ''.join(_code_pattern_card(item, ctx, root, rfacts) for item in items) + '</div>')
     sub = f'инстансов {len(instances)}, паттернов {len(groups)}'
     if found['hints']:
         sub += f', подсказок {len(found["hints"])} — они в карточках файлов'
@@ -185,16 +189,25 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
             'Найденные паттерны: всего ' + sub + '</h2>' + ''.join(cards) + '</section>')
 
 
-def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str) -> str:
-    """Карточка инстанса: бейдж уверенности, якорь, классы, реализации контрактов, улики."""
+def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str, rfacts: dict = None) -> str:
+    """Карточка инстанса: бейдж уверенности, якорь, классы, блок-схема состава, реализации, улики.
+
+    Схема (`code_pattern_render_diagram`) — в `<pre class="mermaid">`: на странице её рисует
+    JS отрисовки статичных блоков (`code_map_render_tree`), во фрагменте без скрипта Mermaid
+    остаётся видимым исходник схемы — это документированный вид артефакта.
+    """
     rel = _code_pattern_rel(item['file'], root)
     top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}">'
            f'{CODE_PATTERN_CONFIDENCE.get(item["confidence"], item["confidence"])}</span>'
            + _code_pattern_link(item['file'], item['line'], f'{Path(rel).name}:{item["line"]}'))
     chips = ''.join(f'<span class="pattern-chip">{html.escape(name)}</span>' for name in item['classes'])
+    diagram = code_pattern_render_diagram(item, rfacts)
     return ('<div class="pattern-card">' + top
             + ('</div><div class="pattern-cls">' + chips if chips else '')
-            + '</div>' + _code_pattern_impls(item, ctx)
+            + '</div>'
+            + (f'<div class="pattern-diagram"><pre class="mermaid">{html.escape(diagram)}</pre></div>'
+               if diagram else '')
+            + _code_pattern_impls(item, ctx)
             + '<ul class="pattern-ev">' + ''.join(
                 f'<li>{html.escape(cue["text"])} {_code_pattern_link(cue["file"], cue["line"])}</li>'
                 for cue in item['evidence']) + '</ul></div>')
