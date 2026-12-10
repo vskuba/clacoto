@@ -3,7 +3,7 @@
 
 Песочница — учебный магазин «Удалой» (всё вымышлено): скрипт разворачивает его в
 временной папке, делает git-репозиторием, подключает py_modules подмодулем и
-прогоняет настоящие команды — `project_ai_setup`, `bin/project_ai find`,
+прогоняет настоящие команды — `project_ai_setup`, `project_ai/bin/project_ai find`,
 рецепты, хуки. Никакого интернета на просмотр презентации не нужно; для
 ПЕРЕЗАПУСКА этого скрипта нужны headless Chrome и pip (venv с зависимостями).
 
@@ -223,7 +223,7 @@ def shot_setup_first(st):
 def shot_setup_after(st):
     """После: реестр раскомментирован, ключи и хуки на месте — тот же чек-лист без ❌."""
     st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
-    (st.shop / 'src/project_ai_/project_ai_env.py').write_text(SHOP_ENV_PY, encoding='utf-8')
+    (st.shop / 'project_ai/project_ai_/project_ai_env.py').write_text(SHOP_ENV_PY, encoding='utf-8')
     (st.shop / '.env.local').write_text(
         'SHOP_DEV_MYSQL_PORT=3306\nSHOP_DEV_MYSQL_USER=shop\nSHOP_DEV_MYSQL_PASSWORD=shop-demo\n',
         encoding='utf-8')
@@ -234,15 +234,15 @@ def shot_setup_after(st):
 
 def shot_find(st):
     st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
-    out, _ = st.tool('bin/project_ai find "скриншот главной страницы сайта"')
-    return st.term_shot('find-project', [('bin/project_ai find "скриншот главной страницы сайта"', out)])
+    out, _ = st.tool('project_ai/bin/project_ai find "скриншот главной страницы сайта"')
+    return st.term_shot('find-project', [('project_ai/bin/project_ai find "скриншот главной страницы сайта"', out)])
 
 
 def shot_find_steps(st):
     st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     phrase = 'снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf'
-    out, _ = st.tool(f'bin/project_ai tool_.tool_find_steps "{phrase}"')
-    return st.term_shot('find-steps', [(f'bin/project_ai tool_.tool_find_steps "{phrase}"', out)])
+    out, _ = st.tool(f'project_ai/bin/project_ai tool_.tool_find_steps "{phrase}"')
+    return st.term_shot('find-steps', [(f'project_ai/bin/project_ai tool_.tool_find_steps "{phrase}"', out)])
 
 
 def _recipes(st):
@@ -251,15 +251,15 @@ def _recipes(st):
         return ''
     save = 'PYTHONPATH=py_modules "$PROJECT_AI_PYTHON" -m tool_.recipe.tool_recipe_save'
     out1, _ = st.tool(save + " --task 'упал заказ — надо разобраться и доложить' --phrase "
-                      "'разобрать упавший заказ' --step 'найти ошибки в журнале=src/logs_/"
-                      "log_errors.py:log_errors_find' --step 'поднять эти заказы из базы=src/db_/"
-                      "db_query.py:db_query' --step 'собрать отчёт в PDF=src/report_/report_pdf.py:"
+                      "'разобрать упавший заказ' --step 'найти ошибки в журнале=project_ai/logs_/"
+                      "log_errors.py:log_errors_find' --step 'поднять эти заказы из базы=project_ai/db_/"
+                      "db_query.py:db_query' --step 'собрать отчёт в PDF=project_ai/report_/report_pdf.py:"
                       "report_pdf_render' --why order --why-text 'без порядка получаются повторные "
                       "запросы не по тем заказам'")
     out2, _ = st.tool(save + " --task 'показать главную страницу сайта с пометками в отчёте' --phrase "
-                      "'главную страницу сайта со стрелками в pdf-отчёт' --step 'снять скриншот главной страницы сайта=src/site_/"
+                      "'главную страницу сайта со стрелками в pdf-отчёт' --step 'снять скриншот главной страницы сайта=project_ai/site_/"
                       "site_shot.py:site_shot_capture' --step 'поставить стрелки на кадр=image_/"
-                      "image_arrow.py:image_arrows' --step 'кадр и сводку — в PDF=src/report_/"
+                      "image_arrow.py:image_arrows' --step 'кадр и сводку — в PDF=project_ai/report_/"
                       "report_pdf.py:report_pdf_render' --why split --why-text 'по отдельности эти "
                       "шаги есть в поиске, а вместе их никто не собирает'")
     return out1 + out2
@@ -267,22 +267,22 @@ def _recipes(st):
 
 def shot_recipes(st):
     out = _recipes(st)
-    return st.term_shot('recipes-save', [('bin/project_ai tool_.tool_recipe_save --task … --step '
+    return st.term_shot('recipes-save', [('project_ai/bin/project_ai tool_.tool_recipe_save --task … --step '
                                           '«шаг=файл:функция» …', out)])
 
 
 def shot_recipe_chain(st):
     """Рецепт, найденный словами: find показывает цепочку шагов до того, как что-то писано."""
     _recipes(st)
-    out, _ = st.tool('bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"')
-    return st.term_shot('recipe-chain', [('bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"', out)])
+    out, _ = st.tool('project_ai/bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"')
+    return st.term_shot('recipe-chain', [('project_ai/bin/project_ai find "главную страницу сайта со стрелками в pdf-отчёт"', out)])
 
 
 def shot_hook_panel(st):
     """Панель Claude Code: точный stdout хука `claude_hook_recipe_show` на живом журнале сессии."""
     _recipes(st)
-    st.tool('bin/project_ai find "разобрать упавший заказ" >/dev/null 2>&1')
-    st.tool('bin/project_ai tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него '
+    st.tool('project_ai/bin/project_ai find "разобрать упавший заказ" >/dev/null 2>&1')
+    st.tool('project_ai/bin/project_ai tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него '
             'стрелку, собрать сводку в pdf" >/dev/null 2>&1')
     journal = st.home / '.cache/claude_recipe_show/recipes.jsonl'
     session = ''
@@ -290,7 +290,7 @@ def shot_hook_panel(st):
         for line in journal.read_text(encoding='utf-8').splitlines():
             session = json.loads(line).get('session') or session
     payload = json.dumps({'session_id': session, 'tool_name': 'Bash',
-                          'tool_input': {'command': 'bin/project_ai find "разобрать упавший заказ"'}},
+                          'tool_input': {'command': 'project_ai/bin/project_ai find "разобрать упавший заказ"'}},
                          ensure_ascii=False)
     env = st.env(TOOL_FIND_JOURNAL_FILE=str(journal))
     proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=py_modules \"$PROJECT_AI_PYTHON\" "
@@ -316,11 +316,11 @@ def shot_gate(st):
     transcript = st.tmp / 'transcript.jsonl'
     row = {'type': 'assistant', 'timestamp': '2026-12-05T10:00:00.000Z',
            'message': {'content': [{'type': 'tool_use', 'name': 'Bash',
-                                    'input': {'command': 'ls src'}}]}}
+                                    'input': {'command': 'ls project_ai'}}]}}
     transcript.write_text(json.dumps(row, ensure_ascii=False) + '\n', encoding='utf-8')
     payload = json.dumps({'session_id': 'demo-42', 'transcript_path': str(transcript),
                           'tool_name': 'Write',
-                          'tool_input': {'file_path': str(st.shop / 'src/db_/helper_new.py')}},
+                          'tool_input': {'file_path': str(st.shop / 'project_ai/db_/helper_new.py')}},
                          ensure_ascii=False)
     env = st.env()
     proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=py_modules \"$PROJECT_AI_PYTHON\" "
@@ -331,13 +331,13 @@ def shot_gate(st):
         body = json.loads(proc.stdout)['hookSpecificOutput']['permissionDecisionReason']
     except Exception:
         pass
-    return st.term_shot('gate-write', [('# сессия пишет src/db_/helper_new.py; поиска за час не было',
+    return st.term_shot('gate-write', [('# сессия пишет project_ai/db_/helper_new.py; поиска за час не было',
                                         body + f'\n(exit {proc.returncode})')])
 
 
 def _site_arrows(st):
-    st.tool('bin/project_ai site_shot site/index.html --out out/site.png --size 1280,800')
-    st.tool('bin/project_ai image_.image_arrow out/site.png reports/shop-week.png '
+    st.tool('project_ai/bin/project_ai site_shot site/index.html --out out/site.png --size 1280,800')
+    st.tool('project_ai/bin/project_ai image_.image_arrow out/site.png reports/shop-week.png '
             '--mark "32,118,1215,38=промо-неделя" --mark "887,171,360,162=SKU-77: нет на складе"')
 
 
@@ -353,7 +353,7 @@ def shot_report_page(st):
         return None
     st.tool('py_modules/project_/bin/project_ai_setup >/dev/null 2>&1')
     _site_arrows(st)
-    out, _ = st.tool('bin/project_ai report_pdf reports/summary.md')
+    out, _ = st.tool('project_ai/bin/project_ai report_pdf reports/summary.md')
     if 'ok' not in out:
         print(f'  ⚠ report-page: отчёт не прошёл проверку: {out.strip()[-80:]}')
     return st.img_shot('report-page', st.shop / 'reports/summary-out/page-0.png')
