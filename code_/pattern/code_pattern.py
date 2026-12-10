@@ -33,6 +33,7 @@ from code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_IDE
 from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
 from code_.pattern.code_pattern_detect import code_pattern_detect, _CodePatternCtx
 from code_.pattern.code_pattern_render import code_pattern_render_diagram
+from project_.project_ import project_git
 
 
 # Куда кладётся отчёт, если каталог не задан: `~/code-patterns/<имя папки>/index.html`.
@@ -179,6 +180,14 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     if not instances:
         return ''
     ctx = _CodePatternCtx(facts, texts)
+    # Шапка: какой проект/репозиторий/ветка разобраны — без неё видно только имя папки.
+    top = project_git(root, 'rev-parse', '--show-toplevel') or root
+    remote = project_git(root, 'config', '--get', 'remote.origin.url')
+    branch = project_git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
+    repo_head = ('<div class="pattern-repo">' + html.escape(Path(top).name)
+                 + ' · репозиторий: ' + html.escape(remote or '—')
+                 + ' · ветка: ' + html.escape(branch or '—')
+                 + ' · папка: ' + html.escape(os.path.relpath(root, top)) + '</div>')
     # Род из исходников (`extends`+`implements`) в форме фактов: по нему схема рисует реализации.
     rfacts = {'classes': {name: cls['parents'] for name, cls in ctx.classes.items()}}
     groups = {}
@@ -198,7 +207,8 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     sub = f'инстансов {len(instances)}, паттернов {len(groups)}'
     if found['hints']:
         sub += f', подсказок {len(found["hints"])} — они в карточках файлов'
-    return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h"><h2 id="patterns-h">'
+    return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h">' + repo_head
+            + '<h2 id="patterns-h">'
             'Найденные паттерны: всего ' + sub + '</h2>' + ''.join(cards) + '</section>')
 
 

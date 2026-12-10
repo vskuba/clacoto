@@ -148,6 +148,7 @@ def test_no_dir_overview_and_confidence_title(tmp_path):
     assert all(not card.get('views') for card in data['dirs'].values())
     assert 'pattern-conf high" title="' in page or 'pattern-conf medium" title="' in page
     assert 'Уверенность детектора' in page
+    assert 'репозиторий:' in page and 'ветка:' in page and 'папка:' in page  # шапка проекта сверху
 
 
 def test_artifact_is_fragment(tmp_path):
