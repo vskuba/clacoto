@@ -6,7 +6,7 @@
 > разводит руками, `dynamic=1` забывают — и состояние человека выползает на
 > страницу настроек. `setting_state(key, defaults)` разбирает и доливает;
 > `setting_state_patch(key, patch)` правит поверх состояния и пишет с `dynamic=1`;
-> `setting_state_clear(key)` снимает. Инструмент — `py_modules/setting_/setting_state.py`,
+> `setting_state_clear(key)` снимает. Инструмент — `clacoto/setting_/setting_state.py`,
 > CLI: `python3 -m setting_.setting_state read|patch|clear <ключ>`.
 
 ## 1. Приём один раз, а не на каждый домен

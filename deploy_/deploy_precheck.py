@@ -1,8 +1,8 @@
 """
 Что проверить перед выкладкой: быстрые статические проверки одной командой.
 
-    PYTHONPATH=py_modules python -m deploy_.deploy_precheck          # весь проект
-    PYTHONPATH=py_modules python -m deploy_.deploy_precheck --only js,migrations
+    PYTHONPATH=clacoto python -m deploy_.deploy_precheck          # весь проект
+    PYTHONPATH=clacoto python -m deploy_.deploy_precheck --only js,migrations
 
 ## ⚠⚠ Зачем отдельный вход, когда есть сюита
 
@@ -45,7 +45,7 @@
 
 ## ⚠⚠ Пути берутся по договору, а чего нет — молча пропускается
 
-`project_ai/` (у немигрированных — `src/`), `hooks/`, `migrations/`,
+`.clacoto/` (у немигрированных — `src/`), `hooks/`, `migrations/`,
 `data/**/public/js`, `data/**/template` — соглашение
 этих проектов, а не настройка. Нет каталога — проверка пропущена с пометкой `нет`, и
 это не ошибка: библиотеке без `migrations/` нечего там смотреть. `cyrillic` и `order`
@@ -79,7 +79,8 @@ from code_.code_dead import CODE_DEAD_GONE, code_dead
 from tool_.tool_instead import tool_instead
 from tool_.tool_typo import tool_typo_cyrillic
 from code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
-from project_.project_ import PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
+from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+                               PROJECT_LEGACY_TOOLS_DIR)
 
 # Строгости. ⚠ Держать выкладку вправе только `стоп`: набор, срабатывающий на
 # догадках, отключают целиком — и вместе с догадками уходят настоящие находки.
@@ -92,7 +93,8 @@ DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
 
 # Каталоги кода по договору проектов. ⚠ `cyrillic` и `order` смотрят все, что есть
 # на диске: заставы — тоже код.
-DEPLOY_PRECHECK_SRCS = (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)   # каталоги кода: новый и, до migrate, старый
+DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
+                                                       # каталоги кода: новый и, до migrate, прежние
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 
@@ -303,9 +305,9 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
 
 
 def _check_cyrillic_skip(spot: Path) -> tuple:
-    """Что не код внутри каталога инструментов: под `project_ai/` артефакты не проверяем."""
-    return (CODE_CYRILLIC_SKIP + PROJECT_AI_ARTIFACT_DIRS
-            if spot.name == PROJECT_AI_DIR else CODE_CYRILLIC_SKIP)
+    """Что не код внутри каталога инструментов: под `.clacoto/` артефакты не проверяем."""
+    return (CODE_CYRILLIC_SKIP + CLACOTO_ARTIFACT_DIRS
+            if spot.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) else CODE_CYRILLIC_SKIP)
 
 
 def _check_order(base: Path, going) -> list[dict]:
@@ -454,7 +456,7 @@ def _check_dead(base: Path, going) -> list[dict]:
     базы или из workflow соседа), и держать выкладку догадкой нельзя.
 
     ⚠ По всему проекту не показываем никогда: на живом дереве это 159 находок
-    накопленного долга. Разовый обход — `python -m code_.code_dead project_ai`.
+    накопленного долга. Разовый обход — `python -m code_.code_dead .clacoto`.
     """
     srcs = [base / one for one in DEPLOY_PRECHECK_SRCS if (base / one).exists()]
     if not srcs:

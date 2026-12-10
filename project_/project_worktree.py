@@ -51,7 +51,7 @@ from project_.project_worktree_php import project_worktree_php_test, project_wor
 # Что обязано быть ссылкой в каталоге задачи: compose монтирует каталог задачи
 # целиком, а симлинки из основной выкладки в него не едут — без них `.env`
 # пустой, интерпретатор не тот, общий слой не виден.
-PROJECT_WORKTREE_LINKS = ('.env', '.env.local', '.venv', 'py_modules')
+PROJECT_WORKTREE_LINKS = ('.env', '.env.local', '.venv', 'clacoto', 'py_modules')
 
 # Имя переменной, из которой compose берёт каталог задачи. Другой проект зовёт
 # своей — поэтому именем можно поделиться, а не держать зашитым.
@@ -216,7 +216,7 @@ def _host_pythonpath(spec: dict, root: Path, shared: list, shim: str, inherited:
 
     Подмодули, пустые в копии, подкладываются ссылками во временную папку `shim`: пакет
     (`dashboard.src…`) находится через неё, а копия не трогается. Записи `PYTHONPATH`
-    контейнера вида `/app/<подмодуль>` (`/app/py_modules`) — каталог основной выкладки.
+    контейнера вида `/app/<подмодуль>` (`/app/clacoto`) — каталог основной выкладки.
     ⚠ Не корень подмодуля целиком: у `dashboard` внутри свой `src`, и он перекрыл бы
     `src` проекта — `No module named 'src.ai'`.
     """

@@ -55,7 +55,7 @@ JOURNAL_CATCH_FOREIGN = ('/site-packages/', '/dist-packages/', '/lib/python')
 # Примета самого общего слоя. ⚠ Он тоже «чужой» для выбора кадра, хотя код наш:
 # почти весь слой — тонкие обёртки, и на ошибке запроса кадр остановился бы на
 # `mysql_.py:111 execute`, одинаковом у всех запросов проекта.
-JOURNAL_CATCH_LAYER = '/py_modules/'
+JOURNAL_CATCH_LAYER = '/clacoto/'
 
 
 class JournalCatch(logging.Handler):

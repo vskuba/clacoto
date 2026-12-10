@@ -83,10 +83,10 @@ def test_env_key_composes_convention_and_validates_env(monkeypatch):
 
 
 def test_registry_loaded_from_project_file(tmp_path):
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
     (pkg / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'project_ai_env.py').write_text(
+    (pkg / 'clacoto_env.py').write_text(
         'from project_.project_env import EnvRegistry\n'
         "SHOP_ENV = EnvRegistry(envs=('dev',), hosts={'api': '{env}api.x'})\n",
         encoding='utf-8')
@@ -96,9 +96,9 @@ def test_registry_loaded_from_project_file(tmp_path):
 
 def test_registry_missing_or_unfilled_file_is_none(tmp_path):
     assert project_env_registry(tmp_path) is None            # файла нет
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_env.py').write_text('# пример закомментирован\n', encoding='utf-8')
+    (pkg / 'clacoto_env.py').write_text('# пример закомментирован\n', encoding='utf-8')
     assert project_env_registry(tmp_path) is None            # реестра в файле нет
 
 
@@ -115,9 +115,9 @@ def test_cli_help_prints_something(tmp_path, capsys):
 def test_cli_prints_declared_registry(tmp_path, capsys):
     """Объявленный реестр — среды, хосты, базы и маска ключей наружу."""
     from project_.project_env import project_env_main
-    decl = tmp_path / 'project_ai' / 'project_ai_'
+    decl = tmp_path / '.clacoto' / 'clacoto_'
     decl.mkdir(parents=True)
-    (decl / 'project_ai_env.py').write_text(
+    (decl / 'clacoto_env.py').write_text(
         "from project_.project_env import EnvRegistry\n"
         "ENV = EnvRegistry(envs=('dev',), hosts={'db': '{env}db.example'}, "
         "http_roles=(), databases={'orders': 'orders'}, key_prefix='ACME')\n", encoding='utf-8')

@@ -7,12 +7,12 @@
 объявленная: `ReportSpec` (шаги, картинки, стрелки на них) проверяется
 `project_report_check` до первого наружного действия, рендерится в markdown и PDF
 (печать — общий `pdf_.pdf_report`), а куда публиковать — решает `ReportPublisher`,
-который проект объявляет сам в `project_ai/project_ai_/project_ai_report.py`
-(`project_ai_report_publisher()`; правила по видам отчёта — `project_ai_report_rules()`).
+который проект объявляет сам в `.clacoto/clacoto_/clacoto_report.py`
+(`clacoto_report_publisher()`; правила по видам отчёта — `clacoto_report_rules()`).
 
-    project_ai/bin/project_ai project_.project_report check spec.json
-    project_ai/bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
-    project_ai/bin/project_ai project_.project_report publish spec.json --out out/ --yes
+    .clacoto/bin/cct project_.project_report check spec.json
+    .clacoto/bin/cct project_.project_report render spec.json --out out/ --formats md,pdf
+    .clacoto/bin/cct project_.project_report publish spec.json --out out/ --yes
 
 Слоя для Jira/Confluence тут нет намеренно: у каждого проекта своя площадка и свои
 обязательные шаги; в слое живёт только переносимый `ReportFolderPublisher` — копия
@@ -35,9 +35,9 @@ from project_.project_run_artifact import project_run_save
 from project_.project_tools import (PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
                                 project_tools_load)
 
-# Функции объявления проекта в `project_ai/project_ai_/project_ai_report.py`.
-PROJECT_REPORT_PUBLISH_FN = 'project_ai_report_publisher'
-PROJECT_REPORT_RULES_FN = 'project_ai_report_rules'
+# Функции объявления проекта в `.clacoto/clacoto_/clacoto_report.py`.
+PROJECT_REPORT_PUBLISH_FN = 'clacoto_report_publisher'
+PROJECT_REPORT_RULES_FN = 'clacoto_report_rules'
 
 
 # ---------------------------------------------------------------------- модель
@@ -165,7 +165,7 @@ def project_report_check(spec, rules=None) -> list[str]:
 
     Args:
         spec: `ReportSpec` (пути кадров разрешаются относительно `spec.base`).
-        rules: {kind: [заголовки обязательных шагов]} — из `project_ai_report_rules()`;
+        rules: {kind: [заголовки обязательных шагов]} — из `clacoto_report_rules()`;
             вида нет в словаре — требований нет.
 
     Returns:
@@ -292,7 +292,7 @@ def _project_report_path(spec, shot: str) -> Path:
 # ------------------------------------------------------------------ публикация
 
 class ReportPublisher(ABC):
-    """Куда уходит отчёт: проект объявляет своего издателя в `project_ai_report_publisher()`."""
+    """Куда уходит отчёт: проект объявляет своего издателя в `clacoto_report_publisher()`."""
 
     @abstractmethod
     def publish(self, spec, rendered: dict) -> str:
@@ -329,13 +329,13 @@ class ReportFolderPublisher(ReportPublisher):
 
 def project_report_publisher(root: str = '.'):
     """
-    Издатель отчётов проекта из `project_ai/project_ai_/project_ai_report.py`; нет — None.
+    Издатель отчётов проекта из `.clacoto/clacoto_/clacoto_report.py`; нет — None.
 
     Args:
         root: корень проекта.
 
     Returns:
-        ReportPublisher либо None — проект не объявил `project_ai_report_publisher()`.
+        ReportPublisher либо None — проект не объявил `clacoto_report_publisher()`.
     """
     module = _project_report_module(root)
     factory = getattr(module, PROJECT_REPORT_PUBLISH_FN, None) if module else None
@@ -350,7 +350,7 @@ def project_report_rules(root: str = '.') -> dict:
         root: корень проекта.
 
     Returns:
-        dict: пуст, если проект правил не объявил (`project_ai_report_rules()`).
+        dict: пуст, если проект правил не объявил (`clacoto_report_rules()`).
     """
     module = _project_report_module(root)
     fn = getattr(module, PROJECT_REPORT_RULES_FN, None) if module else None
@@ -360,7 +360,7 @@ def project_report_rules(root: str = '.') -> dict:
 def _project_report_module(root: str):
     """Модуль объявления отчётов; нет файла — None, битый файл уже назван в stderr."""
     return project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_REPORT_FILE),
-                              f'{PROJECT_TOOLS_NS}project_ai_report')
+                              f'{PROJECT_TOOLS_NS}clacoto_report')
 
 
 # ----------------------------------------------------------------------------
@@ -425,7 +425,7 @@ def _main(argv=None) -> int:
     publisher = ReportFolderPublisher(ns.folder) if ns.folder else \
         project_report_publisher(getattr(ns, 'root', '.'))
     if publisher is None:
-        print(f'издателя нет: объявь {PROJECT_TOOLS_NS}/project_ai_report.py::'
+        print(f'издателя нет: объявь {PROJECT_TOOLS_NS}/clacoto_report.py::'
               f'{PROJECT_REPORT_PUBLISH_FN}() или укажи --folder', file=sys.stderr)
         return 2
     url = publisher.publish(spec, rendered)

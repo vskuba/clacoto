@@ -8,9 +8,9 @@ ROOT = Path(tool_usage_bash.__file__).resolve().parent.parent
 
 
 def test_module_cli_of_shared_layer_is_a_run():
-    runs = tool_usage_bash_runs('cd x && PYTHONPATH=py_modules python3 -m code_.code_import a.py', [ROOT])
+    runs = tool_usage_bash_runs('cd x && PYTHONPATH=clacoto python3 -m code_.code_import a.py', [ROOT])
     assert _keys(runs) == [('code_.code_import', '', 'cli')]
-    assert runs[0]['project'] == 'py_modules'
+    assert runs[0]['project'] == 'clacoto'
 
 
 def test_imports_in_heredoc_give_module_and_functions():
@@ -31,18 +31,22 @@ def test_bin_cai_and_find_are_skipped_they_log_themselves():
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
 
-def test_bin_project_ai_line_is_skipped_it_logs_itself(tmp_path):
-    """Строка с `bin/project_ai` — вне счёта целиком: диспетчер пишет журнал сам, с rc."""
-    bin_dir = tmp_path / 'proj' / 'bin'
-    bin_dir.mkdir(parents=True)
-    (bin_dir / 'project_ai').write_text('#!/usr/bin/env bash\n'
-                                        'exec python3 -m project_.project_tools --root . "$@"\n')
-    (tmp_path / 'proj' / 'src' / 'db_').mkdir(parents=True)
-    (tmp_path / 'proj' / 'src' / 'db_' / 'db_query.py').write_text('')
-    command = (f'cd {tmp_path}/proj && bin/project_ai db_query prod && '
-               'PYTHONPATH=src python -m db_.db_query x')
+def test_bin_entry_line_is_skipped_it_logs_itself(tmp_path):
+    """Строка с точкой входа — вне счёта целиком: диспетчер пишет журнал сам, с rc.
 
-    assert tool_usage_bash_runs(command, [ROOT]) == []
+    Обе раскладки: прежняя `bin/project_ai` и новая `.clacoto/bin/cct`.
+    """
+    for entry in ('bin/project_ai', '.clacoto/bin/cct'):
+        proj = tmp_path / 'proj'
+        (proj / entry).parent.mkdir(parents=True, exist_ok=True)
+        (proj / entry).write_text('#!/usr/bin/env bash\n'
+                                  'exec python3 -m project_.project_tools --root . "$@"\n')
+        (proj / 'src' / 'db_').mkdir(parents=True, exist_ok=True)
+        (proj / 'src' / 'db_' / 'db_query.py').write_text('')
+        command = (f'cd {proj} && {entry} db_query prod && '
+                   'PYTHONPATH=src python -m db_.db_query x')
+
+        assert tool_usage_bash_runs(command, [ROOT]) == [], entry
 
 
 def test_project_src_module_gets_project_name(tmp_path):

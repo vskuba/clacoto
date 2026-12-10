@@ -5,8 +5,8 @@
 в стенде подменный — примитивы `GithubOps` заменены целиком на `bin/pr` (локальные
 голые репозитории `remotes/`), даты коммитов фиксированы, хеши предсказуемы.
 
-    bin/project_ai project_.project_release run SHOP-77 --env stage --until deploy --apply
-    bin/project_ai project_.project_release status SHOP-77 --env stage
+    .clacoto/bin/cct project_.project_release run SHOP-77 --env stage --until deploy --apply
+    .clacoto/bin/cct project_.project_release status SHOP-77 --env stage
 """
 import json
 import subprocess
@@ -15,7 +15,7 @@ from pathlib import Path
 from project_.project_release import GithubOps, ReleaseFlow
 from project_.project_services import ServiceRegistry
 
-from project_ai_.project_ai_env import SHOPOPS_ENV
+from clacoto_.clacoto_env import SHOPOPS_ENV
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -82,7 +82,7 @@ class ShopOpsFlow(ReleaseFlow):
         return json.loads(path.read_text()).get('tag', '')
 
 
-def project_ai_release_flow():
+def clacoto_release_flow():
     return ShopOpsFlow(
         services=ServiceRegistry(services={
             'orders': {'repo': 'shop-ops-orders', 'database': 'orders'},

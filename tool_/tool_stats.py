@@ -24,7 +24,7 @@ from datetime import datetime
 from html import escape
 
 from claude_.session.claude_session_transcript import claude_session_transcript_cwd
-from project_.project_ import PROJECT_AI_DIR
+from project_.project_ import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 from tool_.tool_find_journal import tool_find_journal_load
 from tool_.tool_missing import tool_missing_load
@@ -36,7 +36,7 @@ TOOL_STATS_DEFAULT_DAYS = 7
 TOOL_STATS_TOP = 25
 
 # Куда хук кладёт файлы отчётов (`--html`/`--pdf` в команде `/tool-stats`).
-TOOL_STATS_REPORTS_DIR = f'{PROJECT_AI_DIR}/report'  # относительно корня проекта; видимый каталог
+TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # относительно корня проекта; видимый каталог
 TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # переопределение из окружения или .env.local проекта
 
 
@@ -216,7 +216,7 @@ def tool_stats_reports_dir() -> str:
     """
     Куда класть файлы отчётов: `TOOL_STATS_REPORTS_DIR` из окружения, затем из `.env.local`
     и `.env` корня проекта (так переменную задаёт развёртывание проекта); без переменной —
-    `project_ai/report/` внутри корня текущего проекта. Относительное значение считается
+    `.clacoto/report/` внутри корня текущего проекта. Относительное значение считается
     от корня проекта, `~` раскрывается.
 
     Returns:
@@ -241,6 +241,12 @@ def tool_stats_reports_dir() -> str:
                 continue
             if value:
                 break
+    # старый consumer: писал в `project_ai/report/`; явная настройка (абсолютный путь)
+    # и уже заведённый новый каталог имеют приоритет.
+    if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
+            and not os.path.isdir(os.path.join(root, TOOL_STATS_REPORTS_DIR))
+            and os.path.isdir(os.path.join(root, CLACOTO_LEGACY_DIR, 'report'))):
+        value = os.path.join(root, f'{CLACOTO_LEGACY_DIR}/report')
     value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
     return value if os.path.isabs(value) else os.path.join(root, value)
 
@@ -506,7 +512,7 @@ def _main(argv=None) -> int:
         return 0
     if a.html or a.pdf:
         html_path = a.html or os.path.join(os.path.dirname(os.path.abspath(a.pdf)), 'tool-stats.html')
-        for path in (html_path, a.pdf):  # каталога может не быть: project_ai/report создаётся сам
+        for path in (html_path, a.pdf):  # каталога может не быть: .clacoto/report создаётся сам
             if path:
                 os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(html_path, 'w', encoding='utf-8') as out:

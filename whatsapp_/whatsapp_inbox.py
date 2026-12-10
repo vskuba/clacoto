@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-WHATSAPP_INBOX_FILE = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~/.local/share/py_modules'))) \
+WHATSAPP_INBOX_FILE = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~/.local/share/clacoto'))) \
     / 'whatsapp_inbox.jsonl'
 
 

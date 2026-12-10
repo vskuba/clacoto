@@ -74,19 +74,19 @@ def test_detect_ai_and_new_layout():
     repo = '/unused'
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect('bin/project_ai find логир', repo)
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect(
-        'project_ai/bin/project_ai find что', repo)
+        '.clacoto/bin/cct find что', repo)
     # диспетчерский вызов без адреса модуля — шаг-инструмент, а не модуль репозитория.
     assert ('bin:db', {''}) in tc.tool_cost_detect('bin/project_ai db --sql "select 1"', repo)
 
 
 def test_detect_python_m_and_from_import_with_repo(tmp_path):
     repo = _mini_repo(tmp_path)
-    cmd = 'PYTHONPATH=py_modules python3 -m ns_.mod --env dev'
+    cmd = 'PYTHONPATH=clacoto python3 -m ns_.mod --env dev'
     assert tc.tool_cost_detect(cmd, str(repo)) == [('ns_.mod', {''})]
     # stdlib мимо: файл модуля ищется в репозитории.
     assert tc.tool_cost_detect('python3 -m json.tool f.json', str(repo)) == []
     # тело `python -c` режется разделителями — импорт ловится и в куске без слова python.
-    cmd = ("python3 -c \"import sys; sys.path.insert(0,'py_modules'); "
+    cmd = ("python3 -c \"import sys; sys.path.insert(0,'clacoto'); "
            "from ns_.mod import helper; print(helper())\"")
     assert tc.tool_cost_detect(cmd, str(repo)) == [('ns_.mod', {'helper'})]
     # `git commit -m ...` не инструмент.
@@ -148,7 +148,7 @@ def test_coverage_json_and_sqlite(tmp_path):
     run = tmp_path / 'run'
     run.mkdir()
     (run / 'coverage.json').write_text(json.dumps(
-        {'files': {'/opt/py_modules/ns_/mod.py': {'executed_lines': [1, 2, 3, 8, 9]}}}),
+        {'files': {'/opt/clacoto/ns_/mod.py': {'executed_lines': [1, 2, 3, 8, 9]}}}),
         encoding='utf-8')
     con = sqlite3.connect(run / '.coverage')
     con.execute('CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)')

@@ -33,7 +33,7 @@ numpy) не должно ронять сам поиск, поэтому все �
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/recipe/tool_recipe_block.py`): тогда
+# Файл запускают и путём (`python3 clacoto/tool_/recipe/tool_recipe_block.py`): тогда
 # первым в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)

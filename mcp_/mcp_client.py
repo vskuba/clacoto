@@ -42,7 +42,7 @@ def _rpc(url: str, method: str, params: dict, headers: dict | None):
     h = {'content-type': 'application/json', 'accept': 'application/json, text/event-stream'}
     h.update(headers or {})
     init = {'jsonrpc': '2.0', 'id': 0, 'method': 'initialize', 'params': {
-        'protocolVersion': _MCP_CLIENT_PROTOCOL, 'clientInfo': {'name': 'py_modules', 'version': '1'},
+        'protocolVersion': _MCP_CLIENT_PROTOCOL, 'clientInfo': {'name': 'clacoto', 'version': '1'},
         'capabilities': {}}}
     req = urllib.request.Request(url, data=json.dumps(init).encode(),
                                 headers=h, method='POST')

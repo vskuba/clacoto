@@ -1,7 +1,7 @@
 """`project_report_test`: spec JSON, проверка до публикации, рендер md/pdf, издатели.
 
 Сети нет: кадры — процедурные PNG из PIL, pdf-печать подменяется, площадка —
-фиктивный издатель в tmp-корне (`src/project_ai_/project_ai_report.py`).
+фиктивный издатель в tmp-корне (`src/clacoto_/clacoto_report.py`).
 """
 import json
 import sys
@@ -172,20 +172,20 @@ def test_folder_publisher_copies_and_never_collides(tmp_path, shots):
 
 
 def _declare(root, publish_body, rules_body=''):
-    folder = root / 'src/project_ai_'
+    folder = root / 'src/clacoto_'
     folder.mkdir(parents=True, exist_ok=True)
     (folder / '__init__.py').write_text('', encoding='utf-8')
-    (folder / 'project_ai_report.py').write_text(
+    (folder / 'clacoto_report.py').write_text(
         'from project_.project_report import ReportPublisher\n'
         'class _Shop(ReportPublisher):\n'
         '    def publish(self, spec, rendered):\n' + publish_body + '\n'
-        'def project_ai_report_publisher():\n    return _Shop()\n' + rules_body,
+        'def clacoto_report_publisher():\n    return _Shop()\n' + rules_body,
         encoding='utf-8')
 
 
 def test_publisher_and_rules_from_project_file(tmp_path):
     _declare(tmp_path, "        return 'https://issues.shop.example/' + spec.task",
-             "def project_ai_report_rules():\n    return {'bugfix': ['Repro']}\n")
+             "def clacoto_report_rules():\n    return {'bugfix': ['Repro']}\n")
     assert project_report_publisher(tmp_path).publish(ReportSpec(task='X-1'), {}) == \
         'https://issues.shop.example/X-1'
     assert project_report_rules(tmp_path) == {'bugfix': ['Repro']}

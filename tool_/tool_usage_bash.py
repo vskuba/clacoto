@@ -2,7 +2,7 @@
 Запуски инструментов, увиденные в команде Bash агента, — в журнал статистики (`tool_usage`).
 
 Сами пишут в журнал только две точки: bin-скрипт проекта, запускающий инструменты с кодом
-возврата (общее имя `project_ai/bin/project_ai`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
+возврата (общее имя `.clacoto/bin/cct`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
 через `python -m`, импорт в скрипте (`python - <<EOF … from web_.web_shot import …`),
 консольный скрипт (`dsh-board`). 02.12 так из статистики выпали `web_shot`, `code_import`,
 `dsh-board` и `mysql_query` за целую задачу — а статистика нужна по **всем** инструментам.
@@ -10,7 +10,7 @@
 Агент зовёт всё через Bash, поэтому сборщик один — хук `PostToolUse` на Bash
 (`claude_/hook/claude_hook_tool_usage.py`): разбирает текст команды и пишет `run` на каждый
 найденный инструмент. Инструментом считается только модуль, файл которого лежит в корне
-`py_modules` или в `project_ai/` проекта (у немигрированных — в `src/`; каталог хука и `cd`
+`clacoto` или в `.clacoto/` проекта (у немигрированных — в `src/`; каталог хука и `cd`
 в команде), — стандартная
 библиотека и сторонние пакеты (`json`, `pytest`, `PIL`) отсеиваются сами, без списков.
 
@@ -26,13 +26,15 @@ import re
 import shutil
 from pathlib import Path
 
-from project_.project_ import PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
+from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+                               CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
+                               PROJECT_LEGACY_TOOLS_DIR)
 from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
 # Пишут журнал сами (bin-скрипт — запуск с rc, поиск — `find`), повторно не считаем. Служебные
 # модули поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) не считаются запусками и здесь.
 TOOL_USAGE_BASH_SELF = ('tool_.tool_find', 'tool_.tool_usage', 'tool_.tool_usage_bash')
-# Корень общего слоя — проект `py_modules` в журнале.
+# Корень общего слоя — проект `clacoto` в журнале.
 TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parent.parent
 # Сколько байт консольного скрипта читать в поисках его модуля.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
@@ -41,7 +43,8 @@ _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
 _FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)', re.M)
 _IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
 _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
-_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(]))(?:{re.escape(PROJECT_AI_DIR)}/)?bin/([\w.+-]+)')
+_BIN_PREFIX = '(?:' + '|'.join(re.escape(d) + '/' for d in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)) + ')?'
+_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ и прежний project_ai/
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -57,7 +60,7 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
             из `cd` в самой команде добавляются сами.
 
     Returns:
-        [{'name': 'web_.web_shot', 'project': 'py_modules', 'via': 'cli'|'import'|'script',
+        [{'name': 'web_.web_shot', 'project': 'clacoto', 'via': 'cli'|'import'|'script',
           'func': 'web_shot_capture'?}]
     """
     text = str(command)
@@ -163,17 +166,22 @@ def _tool_usage_bash_dispatches(path: Path) -> bool:
 
 
 def _tool_usage_bash_bases(roots: list, cds: list) -> list:
-    """Каталоги модулей: (каталог, проект) — сам корень, его `project_ai/` (у немигрированных — `src/`) и `py_modules/`."""
+    """Каталоги модулей: (каталог, проект) — корень, `.clacoto/` (у немигрированных —
+    `project_ai/` и `src/`) и слой `clacoto/` (у немигрированных — `py_modules/`)."""
     bases = []
     for root in [Path(root) for root in roots] + [Path(cd).expanduser() for cd in cds]:
         if not root.is_absolute() or not root.is_dir():
             continue
         if root.resolve() == TOOL_USAGE_BASH_SHARED:
-            bases.append((root.resolve(), 'py_modules'))
+            bases.append((root.resolve(), 'clacoto'))
             continue
         name = tool_usage_bash_owner(root)
-        for sub, project in ((root / PROJECT_AI_DIR, name), (root / PROJECT_LEGACY_TOOLS_DIR, name),
-                            (root / 'py_modules', 'py_modules'), (root, name)):
+        for sub, project in ((root / CLACOTO_DIR, name),
+                            (root / CLACOTO_LEGACY_DIR, name),
+                            (root / PROJECT_LEGACY_TOOLS_DIR, name),
+                            (root / CLACOTO_SUBMODULE_DIR, 'clacoto'),
+                            (root / PROJECT_LEGACY_SUBMODULE_DIR, 'clacoto'),
+                            (root, name)):
             if sub.is_dir():
                 bases.append((sub.resolve(), project))
     return bases

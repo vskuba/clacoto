@@ -4,10 +4,10 @@
 «Где база stage?», «как зовётся api-хост дева?» — ответы разбросаны по скриптам, и каждый
 новый инструмент переспрашивает их заново или, хуже, догадывается. `EnvRegistry` собирает
 факты об окружениях в одно место: имена сред, шаблоны хостов по ролям, базы по сервисам,
-префикс ключей. Проект объявляет их один раз в `project_ai/project_ai_/project_ai_env.py`,
+префикс ключей. Проект объявляет их один раз в `.clacoto/clacoto_/clacoto_env.py`,
 инструменты только спрашивают:
 
-    from project_ai_.project_ai_env import SHOP_ENV
+    from clacoto_.clacoto_env import SHOP_ENV
     from project_.project_env import project_env_host, project_env_key
 
     project_env_host(SHOP_ENV, 'stage', 'api', scheme=True)   # https://stage-api.shop.example
@@ -18,7 +18,7 @@
 Опечатка в имени среды падает словами «среды нет, вот какие есть», а не молчаливым
 `prod`: неверная среда опаснее отсутствующей.
 
-    project_ai/bin/project_ai project_env [--root DIR]   # что объявлено в реестре
+    .clacoto/bin/cct project_env [--root DIR]   # что объявлено в реестре
 """
 import sys
 from dataclasses import dataclass, field
@@ -179,7 +179,7 @@ def project_env_is_prod(reg: EnvRegistry, env: str) -> bool:
 
 def project_env_registry(root='.') -> EnvRegistry | None:
     """
-    Реестр сред проекта из `project_ai/project_ai_/project_ai_env.py`; файла нет — None.
+    Реестр сред проекта из `.clacoto/clacoto_/clacoto_env.py`; файла нет — None.
 
     Файл грузится по пути (`project_tools_load`), а не импортом: имя фиксировано и
     одинаково во всех проектах. Реестром считается первый экземпляр `EnvRegistry` в
@@ -194,7 +194,7 @@ def project_env_registry(root='.') -> EnvRegistry | None:
         Требующий реестр инструмент обязан отказать сам, назвав путь к файлу.
     """
     file = project_tools_declaration(Path(root), PROJECT_TOOLS_ENV_FILE)
-    module = project_tools_load(file, f'{PROJECT_TOOLS_NS}project_ai_env')
+    module = project_tools_load(file, f'{PROJECT_TOOLS_NS}clacoto_env')
     if module is None:
         return None
     for value in vars(module).values():

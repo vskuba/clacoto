@@ -5,7 +5,7 @@
 > `adb_rec_frames` раскладывает готовый файл на PNG-кадры в указанное время,
 > `adb_rec_sheet` показывает всю запись одной сеткой, `adb_rec_compare` сводит
 > две записи плечом к плечу на одинаковых моментах.
-> Инструмент — `py_modules/adb_` (модуль `adb_rec`), CLI: `python3 -m adb_.adb_rec`.
+> Инструмент — `clacoto/adb_` (модуль `adb_rec`), CLI: `python3 -m adb_.adb_rec`.
 
 ## 1. mp4 дописывается только в конце
 

@@ -6,7 +6,7 @@
 упирается в занятый номер, либо (хуже) приклеивает строку к **чужой** записи.
 Связи надо переводить: номер у источника → естественный ключ → номер у получателя.
 
-    PYTHONPATH=py_modules python -m mysql_.mysql_carry fact \\
+    PYTHONPATH=clacoto python -m mysql_.mysql_carry fact \\
       --source "ssh prod 'docker exec -i db mysql -N base'" \\
       --target "docker exec -i db mysql -N base" \\
       --key document_id --translate companion_id:companion:unique_id

@@ -28,16 +28,16 @@
 проверку, а не инструмент. Совпал тест — его вес передаётся функциям проверяемого
 модуля (`--tests` возвращает тесты в выдачу как есть).
 
-Ищем по нескольким слоям: кроме самого `py_modules` — корни проекта (`--root DIR`
+Ищем по нескольким слоям: кроме самого `clacoto` — корни проекта (`--root DIR`
 повторяемо или `TOOL_FIND_ROOTS` через `os.pathsep`). Корень — каталог, чьи подкаталоги
-— namespace-ы (как сам `py_modules`: `ci_/` с файлами `ci_*.py`); опись каждого корня
+— namespace-ы (как сам `clacoto`: `ci_/` с файлами `ci_*.py`); опись каждого корня
 собирает тот же `tool_catalog`, отдельного сканера нет. Ни `--root`, ни переменной —
-корень берётся сам: `project_ai/` (у немигрированных — `src/`) git toplevel-а от
+корень берётся сам: `.clacoto/` (у немигрированных — `src/`) git toplevel-а от
 текущего каталога, если в нём есть каталоги вида `dashboard_/`; обычный вызов из проекта видит свои инструменты без
 наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
-прошли поиск (`Корни поиска: [acme-service-ai/project_ai], [py_modules]`): слепоту на
+прошли поиск (`Корни поиска: [acme-service-ai/.clacoto], [clacoto]`): слепоту на
 проектный слой видно сразу. Находки помечены меткой корня
-(`[acme-service-ai/project_ai]`) и строкой запуска (`python3 -m <ns>.<module>`, а при
+(`[acme-service-ai/.clacoto]`) и строкой запуска (`python3 -m <ns>.<module>`, а при
 точке входа рядом с корнем — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
 не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
 git или namespace-ов в нём нет.
@@ -50,15 +50,16 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_find.py`). Тогда первым в путях
+# Файл запускают и путём (`python3 clacoto/tool_/tool_find.py`). Тогда первым в путях
 # лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from project_.project_ import PROJECT_AI_DIR, PROJECT_AI_ENTRY, PROJECT_LEGACY_ENTRY, \
-    project_ai_tool_dirs
+from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
+                               CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
+                               PROJECT_LEGACY_ENTRY, clacoto_tool_dirs)
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
@@ -69,7 +70,7 @@ TOOL_FIND_LIMIT = 12
 TOOL_FIND_CARD_TOP = 3          # сколько находок показывает короткая карточка (обычный вызов)
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
 # Точка входа проекта: общее имя во всех проектах — и в строках запуска, и в подсказках.
-TOOL_FIND_ENTRY = PROJECT_AI_ENTRY
+TOOL_FIND_ENTRY = CLACOTO_ENTRY
 TOOL_FIND_MIN_STEM = 5          # общий кусок, с которого слова считаются роднёй
 TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после снятия окончания
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
@@ -130,10 +131,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     Args:
         query: что нужно сделать — «снять экран телефона», «залогиниться в панель».
         limit: сколько кандидатов вернуть.
-        root: корень py_modules; пусто — тот, где лежит этот файл.
+        root: корень clacoto; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта (каталоги, чьи подкаталоги — namespace-ы);
             читаются и из `TOOL_FIND_ROOTS`, параметр их дополняет, а не заменяет.
-            Ни здесь, ни в переменной — авто-поиск: `project_ai/` (у немигрированных —
+            Ни здесь, ни в переменной — авто-поиск: `.clacoto/` (у немигрированных —
             `src/`) git toplevel-а от cwd, если в нём есть каталоги вида `dashboard_/`.
         tests: держать ли в выдаче функции из `*_test.py` и `test_*`; по умолчанию нет —
             их вес вместо этого передаётся функциям проверяемого модуля.
@@ -297,7 +298,7 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
     """Карта библиотеки — куда идти, когда поиск словами не помог.
 
     Args:
-        root: корень py_modules; пусто — тот, где лежит этот файл.
+        root: корень clacoto; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта; читаются и из `TOOL_FIND_ROOTS`.
         warn: печатать ли строку пропущенных корней (гасят, когда предупреждение
             уже показал предшествующий вызов того же запуска).
@@ -323,7 +324,7 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `project_ai/bin/project_ai find «намерение»` в проекте (или `python3 -m
+    """CLI: `.clacoto/bin/cct find «намерение»` в проекте (или `python3 -m
     tool_.tool_find` в выкачке слоя) `[--limit N] [--root DIR] [--map] [--tests]
     [--flat] [--all] [--sem]`.
 
@@ -349,12 +350,12 @@ def main(argv: list[str] | None = None) -> None:
 
     ap = argparse.ArgumentParser(
         description='Найти инструмент по намерению, сказанному словами: общий слой '
-                    'py_modules и корни инструментов проекта.')
+                    'Clacoto и корни инструментов проекта.')
     ap.add_argument('query', nargs='*', help='что нужно сделать, обычными словами')
     ap.add_argument('--limit', type=int, default=TOOL_FIND_LIMIT,
                     help='сколько кандидатов показать (в плоском списке)')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
-                    help='каталог проекта, чьи подкаталоги — namespace-ы (`project_ai`); '
+                    help='каталог проекта, чьи подкаталоги — namespace-ы (`.clacoto`); '
                          'повторяемо; ещё корни читаются из TOOL_FIND_ROOTS')
     ap.add_argument('--map', action='store_true',
                     help='не искать, а показать карту namespace по каждому корню и тем')
@@ -591,7 +592,7 @@ def tool_find_map_text(chart: dict) -> str:
 def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
     """Корни поиска: проектные вперёд, общий слой последним.
 
-    Корень — каталог, чьи подкаталоги — namespace-ы (как сам `py_modules`: пакет
+    Корень — каталог, чьи подкаталоги — namespace-ы (как сам `clacoto`: пакет
     `ci_/` с файлами `ci_*.py`); опись берётся тем же `tool_catalog`, отдельного
     сканера для проекта нет. Повторяющиеся пути считаются один раз. Несуществующий
     или пустой **проектный** корень — не ошибка: он уходит в `skipped`; пустой общий
@@ -659,17 +660,17 @@ def _scan(base: Path) -> list[dict]:
 
 
 def _auto_roots() -> list[Path]:
-    """Корень проекта сам, из cwd: `project_ai/` (у немигрированных — `src/`) git toplevel-а, полный namespace-ов.
+    """Корень проекта сам, из cwd: `.clacoto/` (у немигрированных — `src/`) git toplevel-а, полный namespace-ов.
 
     Глобальная инструкция зовёт поиск из каталога проекта без `--root`; без этого
-    авто-корня проектные инструменты (`project_ai/provider_/…`) остаются невидимыми, и
+    авто-корня проектные инструменты (`.clacoto/provider_/…`) остаются невидимыми, и
     агент пишет своё поверх готового. Нет git, нет корней или в них нет `*_` — не
     предупреждение, а молчание: cwd бывает любым каталогом.
     """
     top = _git_toplevel(Path.cwd())
     if top is None:
         return []
-    return [base for base in project_ai_tool_dirs(top) if _has_namespaces(base)]
+    return [base for base in clacoto_tool_dirs(top) if _has_namespaces(base)]
 
 
 def _git_toplevel(start: Path) -> Path | None:
@@ -694,10 +695,10 @@ def _roots_line(bases: list[dict]) -> str:
 
 
 def _tag(base: Path) -> str:
-    """Короткая метка корня для выдачи: `acme-service-ai/src`, `py_modules`."""
+    """Короткая метка корня для выдачи: `acme-service-ai/src`, `clacoto`."""
     base = Path(base).resolve()
-    if base.name == 'py_modules':
-        return base.name
+    if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
+        return base.name                                    # checkout слоя: коротко, по имени
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
@@ -705,7 +706,7 @@ def _run(base: Path, where: str, runner: str = '') -> str:
     """Как запустить найденный модуль: `<bin> <module>` или `python3 -m <ns>.<module>`.
 
     `runner` — точка входа проекта (первое слово `entry()` поискового класса); без него
-    ищем её сами рядом с корнем — сперва общее имя `project_ai/bin/project_ai`, — а не
+    ищем её сами рядом с корнем — сперва общее имя `.clacoto/bin/cct`, — а не
     находим — остаётся `python3 -m`.
     """
     module = where[:-3].replace('/', '.') if where.endswith('.py') else where
@@ -714,22 +715,29 @@ def _run(base: Path, where: str, runner: str = '') -> str:
 
 
 def _bin_runner(base: Path) -> str:
-    """Точка входа проекта рядом с корнем инструментов: общее имя `project_ai/bin/project_ai`
-    (у немигрированных — `bin/project_ai`), затем диспетчер namespace-ов, иначе —
+    """Точка входа проекта рядом с корнем инструментов: общее имя `.clacoto/bin/cct`
+    (у немигрированных — `project_ai/bin/project_ai` или `bin/project_ai`), затем
+    диспетчер namespace-ов, иначе —
     единственный запускаемый файл; диспетчеров несколько — молчим (`python3 -m`).
 
-    ⚠ Слой лежит в проекте двояко: checkout каталога `project_ai/` или submodule
-    `py_modules/` рядом с `project_ai/bin/project_ai` — во втором случае строка
+    ⚠ Слой лежит в проекте двояко: checkout каталога `.clacoto/` или submodule
+    `clacoto/` рядом с `.clacoto/bin/cct` — во втором случае строка
     запуска всё равно ведёт от корня проекта, а не от `python3 -m`.
     """
     base = Path(base)
     name = TOOL_FIND_ENTRY.rsplit('/', 1)[-1]
-    if base.name == PROJECT_AI_DIR and _bin_executable(base / 'bin' / name):
-        return PROJECT_AI_ENTRY
-    if base.name != PROJECT_AI_DIR and _bin_executable(base.parent / PROJECT_AI_ENTRY):
-        return PROJECT_AI_ENTRY
-    if _bin_executable(base.parent / 'bin' / name):
-        return PROJECT_LEGACY_ENTRY
+    legacy_name = CLACOTO_LEGACY_ENTRY.rsplit('/', 1)[-1]
+    if base.name == CLACOTO_DIR and _bin_executable(base / 'bin' / name):
+        return CLACOTO_ENTRY
+    if base.name != CLACOTO_DIR and _bin_executable(base.parent / CLACOTO_ENTRY):
+        return CLACOTO_ENTRY
+    if base.name == CLACOTO_LEGACY_DIR and _bin_executable(base / 'bin' / legacy_name):
+        return CLACOTO_LEGACY_ENTRY                      # немигрированный: project_ai/bin/project_ai
+    if base.name not in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) \
+            and _bin_executable(base.parent / CLACOTO_LEGACY_ENTRY):
+        return CLACOTO_LEGACY_ENTRY
+    if _bin_executable(base.parent / PROJECT_LEGACY_ENTRY):
+        return PROJECT_LEGACY_ENTRY                      # старый standalone: bin/project_ai
     bin_dir = base.parent / 'bin'
     try:
         names = sorted(p.name for p in bin_dir.iterdir()
@@ -751,7 +759,7 @@ def _bin_executable(path: Path) -> bool:
 
 
 def _bin_dispatches(path: Path) -> bool:
-    """Файл зовёт namespace-ы py_modules (`tool_…`, запуск `… -m …`) — значит, диспетчер."""
+    """Файл зовёт namespace-ы clacoto (`tool_…`, запуск `… -m …`) — значит, диспетчер."""
     try:
         head = path.read_bytes()[:4096]
     except OSError:

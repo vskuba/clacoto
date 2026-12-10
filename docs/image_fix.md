@@ -8,7 +8,7 @@
 > сохранением раскладки (`image_fix_blur`), рукописный штрих вырезается в PNG
 > с альфой (`image_fix_strokes`). Альфа кадра проходит сквозь любую правку
 > нетронутой.
-> Инструмент — `py_modules/image_` (модуль `image_fix`), CLI:
+> Инструмент — `clacoto/image_` (модуль `image_fix`), CLI:
 > `python3 -m image_.image_fix`. Замеры до и после правки — `image_scan.md`.
 
 ## 1. Стирание: `image_fix_erase`

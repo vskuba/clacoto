@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Застава ревизии после правки: код нарезан по трём файлам — сверь его с правилами.
 
-Правила, которые она сторожит, — `py_modules/docs/code_rules.md`: один и тот же
+Правила, которые она сторожит, — `clacoto/docs/code_rules.md`: один и тот же
 функционал не живёт в двух файлах, DDD / SOLID / GRASP и имена по правилу префикса,
 латиница в именах, приватные ниже публичных, мёртвый код удалён, нет обвязки,
 пережившей свою причину (overengineering, §4.5), документация актуальна. Пока правка лежит в одном файле, её видно глазами вместе с правкой; на трёх
@@ -23,7 +23,7 @@
 
     "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
       "hooks": [{"type": "command",
-        "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_code_review.py",
+        "command": "/usr/bin/python3 clacoto/claude_/hook/gate/claude_gate_code_review.py",
         "timeout": 60}]}]
 
 ## Партия = три файла, о которых ещё не говорили
@@ -94,7 +94,8 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked,                   
 from code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
 from code_.code_overengineering import code_overengineering                              # noqa: E402
 from tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
-from project_.project_ import project_exec, project_find_cmd                        # noqa: E402
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
+                               project_exec, project_find_cmd)
 
 # Память: `{сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}`, сутки (`claude_gate.md`).
 CLAUDE_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_gate_code_review_seen.json'
@@ -104,7 +105,18 @@ CLAUDE_GATE_CODE_REVIEW_ROWS = 800                     # записей тран
 CLAUDE_GATE_CODE_REVIEW_SHOWN = 6                      # файлов в замечании, дальше «и ещё N»
 CLAUDE_GATE_CODE_REVIEW_FOUND = 5                      # механических находок на проверку
 CLAUDE_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
-CLAUDE_GATE_CODE_REVIEW_RULES = 'py_modules/docs/code_rules.md'
+# Откуда читать правила: cwd — корень проекта; слой лежит то checkout'ом ('docs/…'),
+# то submodule ('clacoto/…', у немигрированных — 'py_modules/…').
+CLAUDE_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_DIR}/docs',
+                                      f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
+
+
+def _rules_rel() -> str:
+    """Путь к правилам от текущего каталога — какой слой рядом, тот и называем."""
+    for folder in CLAUDE_GATE_CODE_REVIEW_RULES_DIRS:
+        if (Path(folder) / 'code_rules.md').exists():
+            return f'{folder}/code_rules.md'
+    return f'{CLAUDE_SUBMODULE_DIR}/docs/code_rules.md'
 # Инструменты правки — они же матчер в `settings.json` и отсечка в обвязке хука.
 CLAUDE_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # Что считаем кодом, а не прозой и не вёрсткой. ⚠ `.md`, `.json`, `.html` здесь нет
@@ -288,7 +300,7 @@ def claude_gate_code_review_format(verdict) -> str:
     return '\n'.join((
         f'ЗАСТАВА (ревизия кода): правкой затронуто {len(found)} файла кода — один файл',
         'виден вместе с правкой, три уже не читаются как целое',
-        f'({CLAUDE_GATE_CODE_REVIEW_RULES}). Правку не отменять — она удалась,',
+        f'({_rules_rel()}). Правку не отменять — она удалась,',
         'её надо посмотреть:',
         *files,
         '',

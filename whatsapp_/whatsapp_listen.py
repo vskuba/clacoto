@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-WHATSAPP_LISTEN_HOME = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~/.local/share/py_modules')))
+WHATSAPP_LISTEN_HOME = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~/.local/share/clacoto')))
 WHATSAPP_LISTEN_BRIDGE = Path(__file__).parent / 'bridge'
 WHATSAPP_LISTEN_WAIT = 25   # секунд ждать, пока слушатель подключится и откроет сокет
 

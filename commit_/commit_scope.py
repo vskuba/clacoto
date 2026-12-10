@@ -14,7 +14,8 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from project_.project_ import PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
+from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
+                               CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
 
 def commit_scope_changes(root='.') -> list[dict]:
@@ -49,7 +50,7 @@ def commit_scope_guard(root='.') -> list[dict]:
 
     Returns:
         [{'module', 'docs_touched'}]: изменённые `.py` в каталоге инструментов
-        (`project_ai/`, у немигрированных — `src/`), чьё имя не
+        (`.clacoto/`, у немигрированных — `src/`), чьё имя не
         встретилось ни в одном стаженном `.md` — док не едет в этом коммите.
     """
     base = Path(root).resolve()
@@ -64,11 +65,11 @@ def commit_scope_guard(root='.') -> list[dict]:
 
 
 def _staged_code(rel: Path) -> bool:
-    """Путь ведёт к модулю каталога инструментов: под `project_ai/` артефакты — не код."""
+    """Путь ведёт к модулю каталога инструментов: под `.clacoto/` артефакты — не код."""
     if rel.parts[0] == PROJECT_LEGACY_TOOLS_DIR:
         return len(rel.parts) > 1
-    return (rel.parts[0] == PROJECT_AI_DIR and len(rel.parts) > 2
-            and rel.parts[1] not in PROJECT_AI_ARTIFACT_DIRS)
+    return (rel.parts[0] in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) and len(rel.parts) > 2
+            and rel.parts[1] not in CLACOTO_ARTIFACT_DIRS)
 
 
 # ── детали реализации ──

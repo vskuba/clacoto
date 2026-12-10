@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>py_modules — слой инструментов для AI-сессий</title>
+<title>Clacoto — слой инструментов для AI-сессий</title>
 <style>
 :root{--bg:#0e1116;--ink:#dfe4ee;--mut:#8b94a7;--acc:#5fb4ff;--ok:#43d17c;--bad:#ff6b6b;
       --warn:#ffb454;--card:#151a22;--line:#242c38}
@@ -50,30 +50,30 @@ a{color:var(--acc)}
 
 <!-- 1. что это и зачем -->
 <section class="on">
-<h1>py_modules — слой инструментов для AI-сессий</h1>
+<h1>Clacoto — слой инструментов для AI-сессий</h1>
 <p class="mut">Готовые функции-инструменты, которые агент находит <b>словами</b>, а не пишет с нуля.
 Плюс заставы и подсказки, которые не дают обходить этот поиск.</p>
 <div class="cols">
 <div>
 <h2>Два этажа</h2>
 <ul>
-<li><b>Общий слой</b> — <code>py_modules/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
+<li><b>Общий слой</b> — <code>clacoto/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
 Подключается <code>git submodule</code>.</li>
-<li><b>Этаж проекта</b> — <code>project_ai/&lt;имя&gt;_/</code>: то, что нужно только здесь
+<li><b>Этаж проекта</b> — <code>.clacoto/&lt;имя&gt;_/</code>: то, что нужно только здесь
 (свой запрос в базу, свой отчёт). У каждого — докстринг с «Ищут словами:».</li>
 </ul>
 <h2>Правило: сначала поиск</h2>
-<p>Прежде чем писать код, сессия спрашивает <code>project_ai/bin/project_ai find "что нужно сделать"</code> —
+<p>Прежде чем писать код, сессия спрашивает <code>.clacoto/bin/cct find "что нужно сделать"</code> —
 поиск лексический, морфологию ловит. Нашлось — берётся готовое, своё пишется — только если не нашлось.</p>
 </div>
 <div>
 <svg viewBox="0 0 460 360" width="100%">
  <rect x="20" y="30" width="420" height="120" rx="10" fill="#182430" stroke="#2b4257"/>
- <text x="230" y="55" fill="#8fb8ff" text-anchor="middle" font-size="15">общий слой · py_modules/*_/</text>
+ <text x="230" y="55" fill="#8fb8ff" text-anchor="middle" font-size="15">общий слой · clacoto/*_/</text>
  <text x="230" y="80" fill="#dfe4ee" text-anchor="middle" font-size="13">browser_ · pdf_ · image_ · mysql_ · git_ …</text>
- <text x="230" y="120" fill="#8b94a7" text-anchor="middle" font-size="12">git submodule add … py_modules</text>
+ <text x="230" y="120" fill="#8b94a7" text-anchor="middle" font-size="12">git submodule add … Clacoto</text>
  <rect x="20" y="200" width="420" height="110" rx="10" fill="#1c2620" stroke="#2f5040"/>
- <text x="230" y="228" fill="#79d6a0" text-anchor="middle" font-size="15">этаж проекта · project_ai/&lt;имя&gt;_/</text>
+ <text x="230" y="228" fill="#79d6a0" text-anchor="middle" font-size="15">этаж проекта · .clacoto/&lt;имя&gt;_/</text>
  <text x="230" y="253" fill="#dfe4ee" text-anchor="middle" font-size="13">db_query · log_errors_find · report_pdf</text>
  <text x="230" y="290" fill="#8b94a7" text-anchor="middle" font-size="12">свои инструменты в том же поиске, на равных</text>
  <g stroke="#ffb454" stroke-width="2.5" fill="none" marker-end="url(#ar)">
@@ -94,11 +94,11 @@ a{color:var(--acc)}
 <!-- 2. установка -->
 <section>
 <h1>Установка — две команды</h1>
-<pre>git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/project_/bin/project_ai_setup          # разложить шаблон + чек-лист</pre>
-<p><code>project_ai_setup</code> заводит <code>.venv</code> проекта с <code>requirements-tools.txt</code>,
-создаёт <code>project_ai/bin/project_ai</code> (единый вход в инструменты
-проекта), каркас <code>project_ai/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
+<pre>git submodule add https://github.com/vskuba/clacoto clacoto
+clacoto/project_/bin/cct_setup          # разложить шаблон + чек-лист</pre>
+<p><code>cct_setup</code> заводит <code>.venv</code> проекта с <code>requirements-tools.txt</code>,
+создаёт <code>.clacoto/bin/cct</code> (единый вход в инструменты
+проекта), каркас <code>.clacoto/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
 Флаги: <code>--claude-hooks</code> — навесить заставы в <code>.claude/settings.local.json</code>,
 <code>--with-rerank</code> — поставить смысловой добор и реранкер, <code>--no-venv</code> — без установки,
 <code>--json</code> — для машин.</p>
@@ -117,7 +117,7 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 <section>
 <h1>Поиск по своим инструментам — словами</h1>
 <figure><img src="shots/find-project.png" alt="find"><figcaption>
-<code>project_ai/bin/project_ai find "скриншот витрины"</code> в проекте «Удалой»: свои модули проекта и общий слой ранжируются
+<code>.clacoto/bin/cct find "скриншот витрины"</code> в проекте «Удалой»: свои модули проекта и общий слой ранжируются
 одним весом — на кадре №1 общий инструмент кадров, а проектный <code>site_shot</code> тоже в выдаче. Строка «смысловой добор пропущен» без <code>--with-rerank</code> —
 честная пометка, что лексика sola.</figcaption></figure>
 <div class="note">Тот же вывод пишет журнал поисков (<code>tool_find_journal</code>) — из него
@@ -183,7 +183,7 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 Клапан любой заставы — переменная <code>*_PASS=1</code>.</p>
 </div>
 <figure><img src="shots/gate-write.png" alt="gate"><figcaption>Работа заставы: сессия тянется писать
-<code>project_ai/db_/helper_new.py</code>, поиска за час не было — Claude Code отменяет вызов и показывает
+<code>.clacoto/db_/helper_new.py</code>, поиска за час не было — Claude Code отменяет вызов и показывает
 этот текст (stdout хука, код 2). После <code>find</code> та же запись проходит.</figcaption></figure>
 </div>
 </section>
@@ -222,7 +222,7 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 пошаговый реранк цепочек <b class="warn">72% → 88%</b> точности, медиана вызова ~270 мс; реранк всей
 строкой и контекст всей задачи проигрывают.</li>
 <li>В этой сборке сервис реранкера не поднят — поиск честно пишет «смысловой добор пропущен»
-вместо тишины. Поставка: <code>project_ai_setup --with-rerank</code>.</li>
+вместо тишины. Поставка: <code>cct_setup --with-rerank</code>.</li>
 </ul>
 </div>
 <div>
@@ -257,12 +257,12 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 <!-- 7. финал -->
 <section>
 <h1>Начать — три команды</h1>
-<pre>git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/project_/bin/project_ai_setup --claude-hooks
-project_ai/bin/project_ai find "то, что я собрался писать"</pre>
+<pre>git submodule add https://github.com/vskuba/clacoto clacoto
+clacoto/project_/bin/cct_setup --claude-hooks
+.clacoto/bin/cct find "то, что я собрался писать"</pre>
 <ul>
 <li><a href="../getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>
-<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>project_ai/bin/project_ai</code>
+<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>.clacoto/bin/cct</code>
 и чек-лист setup.</li>
 <li><a href="../tool_find.md">tool_find.md</a> — как поиск ранжирует, § 6.1 цепочки, § 6.3 реранк.</li>
 <li>Песочница этого стенда: <a href="demo/shop/">demo/shop</a>, пересборка кадров —

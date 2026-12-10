@@ -5,10 +5,10 @@
 базой `orders_db`, доменом `api.shop.example`. Инструмент, который сверяет эти имена
 списками в трёх местах, разойдётся с реальностью при первом переименовании. `ServiceRegistry`
 описывает каждый сервис один раз (каноническое имя → поля), а `project_service` разворачивает
-вспять любое из его имён — так `project_ai/bin/project_ai db "orders_db"` и `db "orders"` попадают
+вспять любое из его имён — так `.clacoto/bin/cct db "orders_db"` и `db "orders"` попадают
 в один и тот же сервис.
 
-Проект объявляет реестр в `project_ai/project_ai_/project_ai_services.py`:
+Проект объявляет реестр в `.clacoto/clacoto_/clacoto_services.py`:
 
     from project_.project_services import project_service, project_service_field
 
@@ -19,7 +19,7 @@
 набор договаривается проектом со своими инструментами; слой гарантирует только разрешение
 имён и понятный отказ на чужом имени.
 
-    project_ai/bin/project_ai project_services [--root DIR]   # что объявлено в реестре
+    .clacoto/bin/cct project_services [--root DIR]   # что объявлено в реестре
 """
 import sys
 from dataclasses import dataclass, field
@@ -104,7 +104,7 @@ def project_service_field(reg: ServiceRegistry, name_or_alias: str, field_name: 
 
 def project_service_registry(root='.') -> ServiceRegistry | None:
     """
-    Реестр сервисов проекта из `project_ai/project_ai_/project_ai_services.py`; нет файла — None.
+    Реестр сервисов проекта из `.clacoto/clacoto_/clacoto_services.py`; нет файла — None.
 
     Как и реестр сред: файл грузится по фиксированному пути, реестром считается первый
     экземпляр `ServiceRegistry`. Незаполненный commented пример — то же None.
@@ -117,7 +117,7 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
         откажет сам, назвав путь к файлу.
     """
     file = project_tools_declaration(Path(root), PROJECT_TOOLS_SERVICES_FILE)
-    module = project_tools_load(file, f'{PROJECT_TOOLS_NS}project_ai_services')
+    module = project_tools_load(file, f'{PROJECT_TOOLS_NS}clacoto_services')
     if module is None:
         return None
     for value in vars(module).values():

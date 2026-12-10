@@ -191,13 +191,13 @@ def test_str_root_direct_index(tree):
 
 
 def test_vendor_copy_inside_project_is_not_indexed(tmp_path):
-    """Вендоренная копия py_modules внутри проекта своих векторов не получает: функция индексируется один раз."""
+    """Вендоренная копия clacoto внутри проекта своих векторов не получает: функция индексируется один раз."""
     root = tmp_path / 'shop'
     _write(root / 'cart_/cart_.py', '''
         def cart_total():
             """Итог корзины."""
     ''')
-    _write(root / 'py_modules' / 'tool_' / 'tool_.py', '''
+    _write(root / 'clacoto' / 'tool_' / 'tool_.py', '''
         def tool_helper():
             """Помощник из вендоренной копии."""
     ''')
@@ -236,11 +236,11 @@ def test_steps_text_has_block_per_step(monkeypatch, tree):
 
 
 def test_vendor_copy_is_not_separate_root():
-    """Вендоренная копия `py_modules` внутри проекта — не отдельный корень; одиночная — сохраняется."""
-    roots = sem._semantic_roots(['/a/proj', '/a/proj/py_modules'])
+    """Вендоренная копия `clacoto` внутри проекта — не отдельный корень; одиночная — сохраняется."""
+    roots = sem._semantic_roots(['/a/proj', '/a/proj/clacoto'])
     assert [base.name for base in roots] == ['proj', sem.TOOL_CATALOG_ROOT.name]
-    single = sem._semantic_roots(['/a/py_modules'])
-    assert single[0].name == 'py_modules' and sem.TOOL_CATALOG_ROOT.resolve() in single
+    single = sem._semantic_roots(['/a/clacoto'])
+    assert single[0].name == 'clacoto' and sem.TOOL_CATALOG_ROOT.resolve() in single
     assert sem._semantic_roots(None) == [sem.TOOL_CATALOG_ROOT.resolve()]
 
 

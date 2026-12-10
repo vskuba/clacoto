@@ -1,8 +1,8 @@
 """Пропуски тестов в JS-сюитах: кто скрыт, кем выключен условием и чем это обосновано.
 
-    PYTHONPATH=py_modules python -m js_.js_test_skip specs/                # отчёт словами
-    PYTHONPATH=py_modules python -m js_.js_test_skip . --json              # машиной
-    PYTHONPATH=py_modules python -m js_.js_test_skip specs --tag '@note' --fail-on missing_note,only
+    PYTHONPATH=clacoto python -m js_.js_test_skip specs/                # отчёт словами
+    PYTHONPATH=clacoto python -m js_.js_test_skip . --json              # машиной
+    PYTHONPATH=clacoto python -m js_.js_test_skip specs --tag '@note' --fail-on missing_note,only
 
 Молча зелёный прогон значит ровно одно: сюита что-то проверяет. Тест с `.skip` не
 проверяет ничего и при этом не краснеет — он выглядит как работа. Через полгода

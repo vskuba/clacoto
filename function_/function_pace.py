@@ -36,7 +36,7 @@ def function_pace_rate(result=None, exc=None) -> tuple:
 
     Args:
         result: что вернула функция (dict с кодом/ошибкой — обычная форма
-            инструментов py_modules);
+            инструментов Clacoto);
         exc: исключение, если оно случилось вместо ответа.
 
     Returns:

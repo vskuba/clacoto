@@ -1,15 +1,15 @@
 """
 Поздороваться с человеком и выбрать язык по имени — пример инструмента проекта.
 
-Первая строка докстринга — то, по чему ищет `project_ai/bin/project_ai find "<словами>"`: стоять здесь
+Первая строка докстринга — то, по чему ищет `.clacoto/bin/cct find "<словами>"`: стоять здесь
 должны те слова, которыми задачу спросили бы. Правила те же, что у общего слоя:
-`py_modules/docs/project_tools.md` и `py_modules/docs/code_rules.md`. Показан и главный
-порядок проекта: своё — тонкая обёртка над готовым из py_modules (`text_cyrillic_has`),
+`clacoto/docs/project_tools.md` и `clacoto/docs/code_rules.md`. Показан и главный
+порядок проекта: своё — тонкая обёртка над готовым из clacoto (`text_cyrillic_has`),
 а не новый код на `re`.
 
 CLI:
 
-    project_ai/bin/project_ai hello_world Вася
+    .clacoto/bin/cct hello_world Вася
 """
 import argparse
 import sys

@@ -48,10 +48,10 @@ import sys
 import time
 from pathlib import Path
 
-# Файл запускают путём (`python3 py_modules/mysql_/mysql_query.py`). Тогда в путях
+# Файл запускают путём (`python3 clacoto/mysql_/mysql_query.py`). Тогда в путях
 # первым лежит каталог файла, а в нём — `mysql_.py`; при поиске `import mysql_`
 # обычный модуль побеждает пакет без `__init__.py`, и соседний файл «не пакет».
-# Поэтому свой каталог из путей убираем, а `py_modules` ставим в начало.
+# Поэтому свой каталог из путей убираем, а `clacoto` ставим в начало.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
@@ -162,7 +162,7 @@ def mysql_query_target(root: str = '', profile: str = '') -> dict:
                 'wireguard': ''}
 
     # Профиль — удалённая база конкретного проекта: его ключи лежат в `.env.local`
-    # текущего каталога, а не в проекте, к которому подключён py_modules.
+    # текущего каталога, а не в проекте, к которому подключён Clacoto.
     root = root or '.'
     prefix = f'MYSQL_{profile.upper()}_'
     host = config_setting(prefix + 'HOST', '', root)

@@ -81,7 +81,7 @@ def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:
                          os.stat(way).st_mode & 0o777))
         if argv[1:3] == ['-m', 'pytest']:
             shim = str(kwargs['env'].get('PYTHONPATH', '')).split(os.pathsep)[0]
-            link = os.path.join(shim, 'py_modules')
+            link = os.path.join(shim, 'clacoto')
             py.clear()
             py.update(argv=argv, shim=shim,
                       shim_link=os.readlink(link) if os.path.islink(link) else '', **kwargs)
@@ -92,16 +92,16 @@ def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:
     return calls, envs, py
 
 
-def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.py_modules.path py_modules'):
+def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.clacoto.path Clacoto'):
     """Копия `wt` над основной выкладкой `repo`: пустой gitlink, `.venv` и `.env` в основной."""
     repo, wt = tmp_path / 'repo', tmp_path / 'wt'
     (repo / '.venv' / 'bin').mkdir(parents=True)
     (repo / '.venv' / 'bin' / 'python3').write_text('', encoding='utf-8')
     (repo / '.env').write_text('SECRET_KEY=abc\n', encoding='utf-8')
-    (repo / 'py_modules').mkdir()
-    (repo / 'py_modules' / 'layer.py').write_text('', encoding='utf-8')
+    (repo / 'clacoto').mkdir()
+    (repo / 'clacoto' / 'layer.py').write_text('', encoding='utf-8')
     wt.mkdir()
-    (wt / 'py_modules').mkdir()                 # gitlink: `git worktree add` оставил пустым
+    (wt / 'clacoto').mkdir()                 # gitlink: `git worktree add` оставил пустым
     monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: (
         str(repo / '.git') if args and args[0] == 'rev-parse' else gitmodules))
 
@@ -114,7 +114,7 @@ def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.py_modules.path py_mo
                 'volumes': [{'type': 'bind', 'source': str(repo), 'target': '/app'}],
                 'networks': {'app_net': None},
                 'extra_hosts': ['db=10.0.0.5'],
-                'environment': {'PYTHONPATH': '/app:/app/py_modules',
+                'environment': {'PYTHONPATH': '/app:/app/clacoto',
                                 'DB_PASS': 'p w', 'MULTI': 'a\nb'},
             }},
             'networks': {'app_net': {'name': 'app_net'}},
@@ -165,15 +165,15 @@ def test_main_of_uses_the_common_git_of_the_given_checkout(tmp_path, monkeypatch
 
 def test_ensure_links_symlinks_only_what_the_copy_lacks(tmp_path):
     repo, wt = tmp_path / 'repo', tmp_path / 'wt'
-    (repo / 'py_modules').mkdir(parents=True)
+    (repo / 'clacoto').mkdir(parents=True)
     (repo / '.env').write_text('x\n', encoding='utf-8')
     wt.mkdir()
-    (wt / 'py_modules').mkdir()                              # своя директория — не трогать
+    (wt / 'clacoto').mkdir()                              # своя директория — не трогать
     (wt / '.env.local').write_text('own\n', encoding='utf-8')
-    pwt._ensure_links(wt, repo, ('.env', '.env.local', '.venv', 'py_modules'))
+    pwt._ensure_links(wt, repo, ('.env', '.env.local', '.venv', 'clacoto'))
     assert (wt / '.env').is_symlink() and (wt / '.env').resolve() == (repo / '.env')
     assert (wt / '.env.local').read_text() == 'own\n'        # существующее не перезаписано
-    assert (wt / 'py_modules').is_dir() and not (wt / 'py_modules').is_symlink()
+    assert (wt / 'clacoto').is_dir() and not (wt / 'clacoto').is_symlink()
     assert not (wt / '.venv').exists()                       # в основной нет — и нечего ссылать
 
 
@@ -186,9 +186,9 @@ def test_empty_submodules_lists_only_empty_dirs_with_content_in_main(tmp_path, m
     (wt / 'src' / 'b').mkdir(parents=True)
     (repo / 'src' / 'b').mkdir(parents=True)
     (wt / 'src' / 'b' / 'file.py').write_text('', encoding='utf-8')   # непустой — не подмена
-    (wt / 'py_modules').mkdir()
-    (repo / 'py_modules').mkdir()
-    assert pwt._empty_submodules(wt, repo) == ['src/a', 'py_modules']
+    (wt / 'clacoto').mkdir()
+    (repo / 'clacoto').mkdir()
+    assert pwt._empty_submodules(wt, repo) == ['src/a', 'clacoto']
 
 
 def test_empty_submodules_ignores_missing_in_main(tmp_path, monkeypatch):
@@ -203,13 +203,13 @@ def test_empty_submodules_ignores_missing_in_main(tmp_path, monkeypatch):
 def test_host_pythonpath_shims_shared_and_maps_app_entries(tmp_path):
     repo, shim = tmp_path / 'repo', tmp_path / 'shim'
     shim.mkdir()
-    (repo / 'py_modules').mkdir(parents=True)
-    spec = {'environment': {'PYTHONPATH': '/app:/app/py_modules:/app/src'}}
-    got = pwt._host_pythonpath(spec, repo, ['py_modules'], str(shim), '/inherited')
+    (repo / 'clacoto').mkdir(parents=True)
+    spec = {'environment': {'PYTHONPATH': '/app:/app/clacoto:/app/src'}}
+    got = pwt._host_pythonpath(spec, repo, ['clacoto'], str(shim), '/inherited')
     parts = got.split(os.pathsep)
-    assert parts[0] == str(shim) and str(repo / 'py_modules') in parts
+    assert parts[0] == str(shim) and str(repo / 'clacoto') in parts
     assert parts[-1] == '/inherited'
-    assert os.readlink(os.path.join(shim, 'py_modules')) == str(repo / 'py_modules')
+    assert os.readlink(os.path.join(shim, 'clacoto')) == str(repo / 'clacoto')
 
 
 def test_host_pythonpath_does_not_remap_plain_app(tmp_path):
@@ -279,13 +279,13 @@ def test_run_container_mounts_copy_and_hides_secrets_from_argv(tmp_path, monkeyp
     repo, wt, config = _scene(tmp_path, monkeypatch)
     calls, envs, _ = _fake(monkeypatch)
     pwt._run_container('svc-abc', config()['services']['uvicorn_task'],
-                       'app_net', wt, ['py_modules'])
+                       'app_net', wt, ['clacoto'])
     run, kwargs = next(item for item in calls if item[0][:2] == ['docker', 'run'])
     joined = ' '.join(run)
     assert run[1:3] == ['run', '-d'] and run[4] == 'svc-abc'
     assert '-p' in run and '127.0.0.1::8000' in run
     assert f'{wt}:/app' in run and f'{repo}:/app' not in run        # код — из копии
-    assert f'{repo}/py_modules:/app/py_modules' in run              # gitlink — из основной
+    assert f'{repo}/clacoto:/app/clacoto' in run              # gitlink — из основной
     assert run[run.index('--network') + 1] == 'app_net'
     assert run[run.index('--add-host') + 1] == 'db:10.0.0.5'         # host=addr → host:addr
     assert run[-3:] == ['sh', '-c', 'uvicorn x:app']                 # команда сервиса — как есть
@@ -300,11 +300,11 @@ def test_run_container_mounts_copy_and_hides_secrets_from_argv(tmp_path, monkeyp
 
 def test_give_back_chowns_root_files_but_prunes_shared(tmp_path, monkeypatch):
     calls, _, _ = _fake(monkeypatch)
-    pwt._give_back('svc-abc', ['py_modules'])
+    pwt._give_back('svc-abc', ['clacoto'])
     run, _ = next(item for item in calls if item[0][:2] == ['docker', 'exec'])
     script = run[-1]
     assert run[2] == 'svc-abc'
-    assert '-path /app/py_modules -prune' in script          # смонтированное не трогаем
+    assert '-path /app/clacoto -prune' in script          # смонтированное не трогаем
     assert '-user 0' in script and f'chown {os.getuid()}:{os.getgid()}' in script
 
 
@@ -431,15 +431,15 @@ def test_worktree_test_runs_suite_on_own_container(tmp_path, monkeypatch):
     assert '5 failed' in result['output']
 
     run, _ = next(item for item in calls if item[0][:2] == ['docker', 'run'])
-    assert f'{wt}:/app' in run and f'{repo}/py_modules:/app/py_modules' in run
+    assert f'{wt}:/app' in run and f'{repo}/clacoto:/app/clacoto' in run
     assert 'app-uvicorn_task' in run
 
     assert py['env']['BASE_URL'] == 'http://127.0.0.1:49001'
     assert py['cwd'] == str(wt)
     assert py['argv'][3] == 'tests/test_a.py' and '-q' in py['argv']
     path_parts = py['env']['PYTHONPATH'].split(os.pathsep)
-    assert path_parts[0] == py['shim'] and py['shim_link'] == str(repo / 'py_modules')
-    assert str(repo / 'py_modules') in path_parts
+    assert path_parts[0] == py['shim'] and py['shim_link'] == str(repo / 'clacoto')
+    assert str(repo / 'clacoto') in path_parts
     assert not os.path.exists(py['shim'])                           # шим убран
 
     assert any(a[:3] == ['docker', 'rm', '-f'] and a[3].startswith('uvicorn_task-')

@@ -270,7 +270,7 @@ def test_catalog_skips_presentation_and_nested_projects(tmp_path):
         def shop_ai_report():
             """Отчёт чужого проекта."""
     ''')
-    _write(base / 'tools/inner/src/project_ai_x/x_run.py', '''          # вход без бина — по namespace
+    _write(base / 'tools/inner/src/clacoto_x/x_run.py', '''          # вход без бина — по namespace
         def x_run():
             """Тоже чужой проект."""
     ''')
@@ -294,12 +294,12 @@ def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
 
 
 def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
-    """Вложенный проект с `project_ai/` не в описи; артефакты под ним — тоже.
+    """Вложенный проект с `.clacoto/` не в описи; артефакты под ним — тоже.
 
-    Раскладка 12.2026: инструменты переехали в `<проект>/project_ai/`, и рядом с
+    Раскладка 12.2026: инструменты переехали в `<проект>/.clacoto/`, и рядом с
     ними живут артефакты (`report/`) — не код, в опись попадать не должен.
     """
-    root = tmp_path / 'project_ai'
+    root = tmp_path / '.clacoto'
     _write(root / 'ns_/ns_own.py', '''
         def ns_own_do():
             """Делает своё."""
@@ -308,8 +308,8 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
         def report_gen_run():
             """Собрать pdf отчёт."""
     ''')
-    _write(root / 'vendor/shop/project_ai/bin/project_ai', '#!/bin/sh\n')   # вложенный, новая
-    _write(root / 'vendor/shop/project_ai/shop_/shop_do.py', '''
+    _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # вложенный, новая
+    _write(root / 'vendor/shop/.clacoto/shop_/shop_do.py', '''
         def shop_do():
             """Чужой проект."""
     ''')

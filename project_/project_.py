@@ -7,20 +7,20 @@
 **Где корень.** Обход вверх от рабочего каталога границы репозитория не знает и
 находит чужой `.env` в домашнем каталоге — та же беда, что увела `config` на счёт
 от себя (см. его шапку). Корень берётся от места самого модуля:
-`<корень>/py_modules/project_/`, и это верно, откуда бы процесс ни запустили.
+`<корень>/clacoto/project_/`, и это верно, откуда бы процесс ни запустили.
 
 **Чем запускать.** Системный `python3` зависимостей проекта не видит — они в
 `.venv`. Отсюда `ModuleNotFoundError` на первой же строке импорта, хотя пакет
 установлен.
 
-**С каким `PYTHONPATH`.** Корень **и** `py_modules`, оба сразу: приложение
+**С каким `PYTHONPATH`.** Корень **и** `clacoto`, оба сразу: приложение
 получает их из compose, тесты — из `pyproject.toml`, а разовый скрипт не получает
 ниоткуда, и `from mysql_.mysql_ import …` падает. Порядок тот же, что в бою, —
-модули грузятся под теми же именами, а не вторыми копиями (`py_modules.md`, §2).
+модули грузятся под теми же именами, а не вторыми копиями (`clacoto.md`, §2).
 
 **Про выкладки.** Роль работает в `<корень>/.claude/worktrees/<ветка>` — это
 отдельный рабочий каталог того же репозитория. Для Python он самостоятельный
-корень: свой `py_modules`, симлинки на `.env` и `.venv`. А всё, что адресуется
+корень: свой `clacoto`, симлинки на `.env` и `.venv`. А всё, что адресуется
 *репозиторием*, а не каталогом, должно смотреть на основную выкладку —
 `project_main_root`.
 """
@@ -35,58 +35,97 @@ from pathlib import Path
 # входа, которая всего лишь спросила, где корень.
 PROJECT_GIT_TIMEOUT = 10.0
 
-# Корневая папка проекта для всего, чем правит общий слой: свои инструменты проекта
-# (`project_ai/<ns>_/<ns>_<дело>.py`, `project_ai/project_ai_*/`) и артефакты слоя —
+# Корневая папка проекта для всего, чем правит общий слой (Clacoto): свои инструменты
+# проекта (`.clacoto/<ns>_/<ns>_<дело>.py`, `.clacoto/clacoto_*/`) и артефакты слоя —
 # отчёты, скрипты, данные, которые слой создаёт для проекта. Это бывший `src/`:
 # раскладка переехала сюда, у немигрированных проектов инструменты ещё в `src/`
 # (см. `PROJECT_LEGACY_TOOLS_DIR`). Не таблицы и не прочий код проекта.
-PROJECT_AI_DIR = 'project_ai'
+CLACOTO_DIR = '.clacoto'
 
-# Подпапки `project_ai/`, которые слой создаёт под свои артефакты: они не namespace-ы
+# Папка-прежник инструментов проекта — где `.clacoto/` жила до переименования. Живая
+# там, где проект ещё не мигрировал: слой читает её вторым повсюду и переносит
+# `project_.project_tools migrate --layout`.
+CLACOTO_LEGACY_DIR = 'project_ai'
+
+# Подпапки `.clacoto/`, которые слой создаёт под свои артефакты: они не namespace-ы
 # инструментов и не должны попадать в опись, поиск и заставы — их перечисляют здесь.
-PROJECT_AI_ARTIFACT_DIRS = ('report',)
+CLACOTO_ARTIFACT_DIRS = ('report',)
 
-# Устаревший корень инструментов проекта — то, чем `project_ai/` был до переезда.
+# Устаревший корень инструментов проекта — то, чем `.clacoto/` был до переезда.
 # Живой там, где проект ещё не мигрировал: корни поиска и точка входа включают его
-# вторым, а `project_ai_setup` напоминает о переносе одной строкой.
+# последним, а `cct_setup` напоминает о переносе одной строкой.
 PROJECT_LEGACY_TOOLS_DIR = 'src'
 
-# Точка входа инструментов проекта — общее имя во всех проектах: после переезда
-# внутри `project_ai/`, рядом с корнями инструментов (`../..` от неё — корень проекта).
-PROJECT_AI_ENTRY = f'{PROJECT_AI_DIR}/bin/project_ai'
+# Каталог слоя внутри проекта: submodule теперь `clacoto/`, прежде был `py_modules/` —
+# имя берём от места этого модуля, а не из константы: оно верно и в checkout самого
+# Clacoto, и в submodule под любым из двух имён.
+CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[1]
 
-# Прежний адрес точки входа — там, где проект ещё не мигрировал; строки запуска
-# и застольные приметы включают его вторым.
-PROJECT_LEGACY_ENTRY = f'bin/{PROJECT_AI_DIR}'
+# Имя папки submodule у потребителя — каноническое (`clacoto/`) и прежнее
+# (`py_modules/`): их ищет поиск и переставляет `migrate --submodule`, по ним
+# строится compat-симлинк после переноса.
+CLACOTO_SUBMODULE_DIR = 'clacoto'
+PROJECT_LEGACY_SUBMODULE_DIR = 'py_modules'
+
+# Точка входа инструментов проекта — общее имя во всех проектах: после переезда
+# внутри `.clacoto/`, рядом с корнями инструментов (`../..` от неё — корень проекта).
+CLACOTO_ENTRY = f'{CLACOTO_DIR}/bin/cct'
+
+# Прежние адреса точки входа: в папке-прежнике и, ещё раньше, в корне `bin/`
+# немигрировавшего проекта; строки запуска и застольные приметы включают их следом.
+CLACOTO_LEGACY_ENTRY = f'{CLACOTO_LEGACY_DIR}/bin/project_ai'
+PROJECT_LEGACY_ENTRY = 'bin/project_ai'
+
+# Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде;
+# значения — нынешние, потому что пути слоя переехали вместе с переименованием.
+PROJECT_AI_DIR = CLACOTO_DIR
+PROJECT_AI_ENTRY = CLACOTO_ENTRY
+PROJECT_AI_ARTIFACT_DIRS = CLACOTO_ARTIFACT_DIRS
 
 
 def project_find_cmd() -> str:
     """Команда поиска по намерению — та, что можно выполнить прямо здесь.
 
     ⚠ Голый `python` не обещаем нигде: на части систем его нет вовсе. В проекте
-    — точка входа (`project_ai/bin/project_ai find`: она сама находит проектный
+    — точка входа (`.clacoto/bin/cct find`: она сама находит проектный
     `.venv` и ищет проект вместе со слоем); вне проекта (сам репозиторий
-    py_modules) — `PYTHONPATH` и `python3`, который есть везде.
+    Clacoto) — `PYTHONPATH` и `python3`, который есть везде.
     """
-    if os.access(PROJECT_AI_ENTRY, os.X_OK):
-        return f'{PROJECT_AI_ENTRY} find'
-    return 'PYTHONPATH=py_modules python3 -m tool_.tool_find'
+    entry = _project_entry_rel()
+    if entry:
+        return f'{entry} find'
+    return f'PYTHONPATH={CLACOTO_MODULES_DIR.name} python3 -m tool_.tool_find'
 
 
 def project_exec(module: str, *args: str) -> str:
     """Запуск модуля слоя строкой, выполняемой прямо здесь (тот же выбор, что
-    `project_find_cmd`: вход проекта или `PYTHONPATH=py_modules python3 -m`)."""
+    `project_find_cmd`: вход проекта или `PYTHONPATH=… python3 -m`)."""
     tail = (' ' + ' '.join(args)) if args else ''
-    if os.access(PROJECT_AI_ENTRY, os.X_OK):
-        return f'{PROJECT_AI_ENTRY} {module}{tail}'
-    return f'PYTHONPATH=py_modules python3 -m {module}{tail}'
+    entry = _project_entry_rel()
+    if entry:
+        return f'{entry} {module}{tail}'
+    return f'PYTHONPATH={CLACOTO_MODULES_DIR.name} python3 -m {module}{tail}'
+
+
+def clacoto_env_value(name: str) -> str:
+    """Значение переменной окружения `CLACOTO_*` с откатом на прежнюю `PROJECT_AI_*`.
+
+    Проекты, что писали `.env` под старым именем, после обновления submodule читают
+    слой как читали: слой сначала смотрит новое имя, потом старое.
+    """
+    value = os.environ.get(name)
+    if value:
+        return value
+    if name.startswith('CLACOTO_'):
+        return os.environ.get('PROJECT_AI_' + name[len('CLACOTO_'):], '')
+    return ''
 
 
 def project_root() -> Path:
     """
-    Корень проекта, в который подключён py_modules.
+    Корень проекта, в который подключён Clacoto.
 
-    Считается от места модуля (`<корень>/py_modules/project_/project_.py`), а не
+    Считается от места модуля (`<корень>/clacoto/project_/project_.py`), а не
     обходом вверх от рабочего каталога: тот уводит в чужой репозиторий.
 
     Returns:
@@ -95,34 +134,34 @@ def project_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def project_ai_dir(root=None, part: str = '') -> Path:
+def clacoto_dir(root=None, part: str = '') -> Path:
     """
-    Папка `project_ai/` в корне проекта — где живёт всё общее со слоем: свои
+    Папка `.clacoto/` в корне проекта — где живёт всё общее со слоем: свои
     инструменты проекта и артефакты слоя — отчёты, скрипты и данные, созданные
     слоем для этого проекта.
 
     Args:
         root: корень проекта; пусто — `project_root()`.
-        part: подпапка или файл внутри `project_ai/`, например 'report'.
+        part: подпапка или файл внутри `.clacoto/`, например 'report'.
 
     Returns:
-        Path: `<корень>/project_ai[/part]`; каталог может ещё не существовать.
+        Path: `<корень>/.clacoto[/part]`; каталог может ещё не существовать.
 
-    ⚠ Имя папки — константа `PROJECT_AI_DIR`: инструменты и артефакты слоя идут
+    ⚠ Имя папки — константа `CLACOTO_DIR`: инструменты и артефакты слоя идут
     сюда, а не в скрытые каталоги и не в корень проекта. Подпапки-артефакты
-    перечислены в `PROJECT_AI_ARTIFACT_DIRS` — в опись инструментов они не входят.
+    перечислены в `CLACOTO_ARTIFACT_DIRS` — в опись инструментов они не входят.
     """
     base = Path(root) if root else project_root()
-    return base / PROJECT_AI_DIR / part if part else base / PROJECT_AI_DIR
+    return base / CLACOTO_DIR / part if part else base / CLACOTO_DIR
 
 
-def project_ai_tool_dirs(root=None) -> list:
+def clacoto_tool_dirs(root=None) -> list:
     """
-    Каталоги инструментов проекта, существующие на диске: `project_ai/`, затем унаследованный `src/`.
+    Каталоги инструментов проекта, существующие на диске: `.clacoto/`, `project_ai/`, `src/`.
 
     Единая точка для всего слоя, кому нужны namespace-ы проекта: диспетчеру, поиску,
-    описи и заставам. Порядок важен: `project_ai/` первым — у частично мигрированного
-    проекта его записи перекрывают унаследованные. Ни одного из двух каталогов — пустой
+    описи и заставам. Порядок важен: `.clacoto/` первым — у частично мигрированного
+    проекта его записи перекрывают унаследованные. Ни одного из трёх каталогов — пустой
     список: проекта без инструментов это не ошибка, это библиотека.
 
     Args:
@@ -132,19 +171,24 @@ def project_ai_tool_dirs(root=None) -> list:
         list[Path]: существующие каталоги; новых директорий эта функция не создаёт.
     """
     base = Path(root) if root else project_root()
-    return [d for name in (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)
+    return [d for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
             for d in (base / name,) if d.is_dir()]
+
+
+# Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде.
+project_ai_dir = clacoto_dir
+project_ai_tool_dirs = clacoto_tool_dirs
 
 
 def project_layout_legacy_notice(root=None) -> str:
     """
     Одна строка об устаревшей раскладке — для `setup` и доктора; пусто — проект свеж.
 
-    Проект живёт и по-старому (инструменты в `src/`, вход в `bin/project_ai`), но
-    слой помнит, куда это переехало, и напоминает ровно один раз на запуск — не
-    пилой, а строкой с готовой командой. Есть новый вход (`project_ai/bin/project_ai`)
-    — раскладка свежая и в частично переехавшем проекте: чинить `migrate` там уже
-    нечего, кроме хвостов.
+    Проект живёт и по-старому (`project_ai/` или инструменты в `src/` со входом
+    в `bin/project_ai`), но слой помнит, куда это переехало, и напоминает ровно один
+    раз на запуск — не пилой, а строкой с готовой командой. Есть новый вход
+    (`.clacoto/bin/cct`) — раскладка свежая и в частично переехавшем проекте: чинить
+    `migrate` там уже нечего, кроме хвостов.
 
     Args:
         root: корень проекта; пусто — `project_root()`.
@@ -153,11 +197,15 @@ def project_layout_legacy_notice(root=None) -> str:
         str: строка `⚠ …` с командой переноса, либо '' — напоминать не о чем.
     """
     base = Path(root) if root else project_root()
-    if (base / PROJECT_AI_ENTRY).is_file():
-        return ''                                        # вход на новом месте — проект свеж
+    if (base / CLACOTO_ENTRY).is_file():
+        return ''                                    # вход на новом месте — проект свеж
+    if (base / CLACOTO_LEGACY_ENTRY).is_file() or (base / CLACOTO_LEGACY_DIR).is_dir():
+        return (f'⚠ устаревшая раскладка: {CLACOTO_LEGACY_DIR}/ → {CLACOTO_DIR}/ — '
+                'project_.project_tools migrate --layout')
     if (base / PROJECT_LEGACY_TOOLS_DIR).is_dir() or (base / PROJECT_LEGACY_ENTRY).is_file():
         return (f'⚠ устаревшая раскладка: {PROJECT_LEGACY_TOOLS_DIR}/ и {PROJECT_LEGACY_ENTRY}'
-                f' → {PROJECT_AI_DIR}/ и {PROJECT_AI_ENTRY} — project_.project_tools migrate')
+                f' → {CLACOTO_DIR}/ и {CLACOTO_ENTRY} — '
+                'project_.project_tools migrate --layout --from-src')
     return ''
 
 
@@ -172,7 +220,7 @@ def project_main_root(root=None) -> Path:
 
     Args:
         root: чужой checkout, для которого ищут основную выкладку (инструментам,
-            нацеленным на соседний проект). Пусто — checkout самого py_modules.
+            нацеленным на соседний проект). Пусто — checkout самого Clacoto.
 
     Returns:
         Корень основной выкладки; вне git — тот же `root` (без аргумента —
@@ -219,7 +267,7 @@ def project_python() -> Path:
 
 def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
-    Окружение дочернего процесса: `PYTHONPATH` с корнем проекта и с `py_modules`.
+    Окружение дочернего процесса: `PYTHONPATH` с корнем проекта и с `clacoto`.
 
     Унаследованный `PYTHONPATH` не затирается, а дописывается в хвост — свои пути
     должны побеждать.
@@ -235,7 +283,8 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
         Словарь, готовый для `subprocess(env=…)`.
     """
     root = project_root()
-    parts = [str(root), str(root / 'py_modules')]
+    layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — где мы лежим сами
+    parts = [str(root)] if str(root) == layer else [str(root), layer]
     inherited = os.environ.get('PYTHONPATH')
     if inherited:
         parts.append(inherited)
@@ -281,6 +330,18 @@ def project_git(cwd, *args: str) -> str:
 
 
 # ── детали реализации ──
+
+def _project_entry_rel() -> str:
+    """Первый существующий вход проекта: новый, потом прежние адреса; пусто — входа нет.
+
+    Относительные пути проверяются от рабочего каталога — так же, как их печатают
+    в строках запуска: строка обязана выполниться там же, где её напечатали.
+    """
+    for rel in (CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY):
+        if os.access(rel, os.X_OK):
+            return rel
+    return ''
+
 
 def _executable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)

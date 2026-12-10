@@ -139,11 +139,11 @@ def test_os_url_from_registry_and_default_config(os_capture):
 
 @pytest.fixture
 def project(tmp_path):
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
     (tmp_path / 'app-stage.log').write_text('2030-01-01 00:00:00 orders ERROR boom\n',
                                             encoding='utf-8')
-    (pkg / 'project_ai_logs.py').write_text(
+    (pkg / 'clacoto_logs.py').write_text(
         'from project_.project_logs import LogSource\n\n'
         "SHOP_STAGE_FILE = LogSource(kind='file', env='stage',\n"
         f"                        path='{tmp_path}/app-{{env}}.log')\n",

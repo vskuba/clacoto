@@ -6,11 +6,11 @@
 этому списку дешёвыми read-only пробами и печатает ✅/❌ с подсказкой. Значений ключей он не
 печатает никогда: в отчёте имена ключей, хосты и причины отказа.
 
-Проект объявляет свой список в `project_ai/project_ai_/project_ai_doctor.py`; нет —
+Проект объявляет свой список в `.clacoto/clacoto_/clacoto_doctor.py`; нет —
 гоняются общие проверки, выведенные из реестров:
 
-    project_ai/bin/project_ai project_.project_doctor          # всё, что видит проект
-    project_ai/bin/project_ai project_.project_doctor --env stage --only db
+    .clacoto/bin/cct project_.project_doctor          # всё, что видит проект
+    .clacoto/bin/cct project_.project_doctor --env stage --only db
 
 Коды возврата: 0 — всё живое живо, 1 — есть ❌ (чинить, а не повторять), 2 — проверять
 нечего (ни объявленных проверок, ни реестра сред).
@@ -30,8 +30,8 @@ from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_ENT
                                     project_tools_declaration, project_tools_legacy_notice,
                                     project_tools_load)
 
-# Функция объявления: `project_ai_doctor_checks()` (может принять именованный `env`).
-PROJECT_DOCTOR_LOADS = 'project_ai_doctor_checks'
+# Функция объявления: `clacoto_doctor_checks()` (может принять именованный `env`).
+PROJECT_DOCTOR_LOADS = 'clacoto_doctor_checks'
 # Проба базы: сервер обязан ответить, данные не читаем.
 PROJECT_DOCTOR_DB_SQL = 'select 1'
 # Поля учётки mysql по конвенции `project_.project_db` — их и спрашиваем в общей проверке.
@@ -130,7 +130,7 @@ def project_doctor_key(env_reg, env: str, field: str, root: str = '') -> DoctorC
         env_reg: реестр сред — из него `key_prefix`.
         env: среда.
         field: поле ключа (`mysql_user`, `token`).
-        root: чужой checkout; пусто — выкладка этого py_modules.
+        root: чужой checkout; пусто — выкладка этого Clacoto.
 
     Returns:
         DoctorCheck: имя — само имя ключа (значения наружу не печатаются никогда).
@@ -246,7 +246,7 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
     Так гоняет доктор проекта, который своих проверок ещё не объявил.
 
     Args:
-        env_reg: реестр сред; пусто — подгрузить из объявления сред (`project_ai/`,
+        env_reg: реестр сред; пусто — подгрузить из объявления сред (`.clacoto/`,
             у немигрированных — `src/`).
         env: только эта среда; пусто — все из реестра.
         root: корень проекта.
@@ -271,10 +271,10 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
 
 def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     """
-    Проверки проекта из `project_ai/project_ai_/project_ai_doctor.py` (у
+    Проверки проекта из `.clacoto/clacoto_/clacoto_doctor.py` (у
     немигрированных — из `src/...`); нет файла — None.
 
-    Функция `project_ai_doctor_checks` может принять именованный `env` — тогда доктор
+    Функция `clacoto_doctor_checks` может принять именованный `env` — тогда доктор
     отдаёт ей среду из `--env`.
 
     Args:
@@ -285,7 +285,7 @@ def project_doctor_load(root: str = '.', env: str = '') -> list | None:
         list[DoctorCheck] либо None — файл не объявлен (ошибку загрузки видно на stderr).
     """
     module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_DOCTOR_FILE),
-                                f'{PROJECT_TOOLS_NS}project_ai_doctor')
+                                f'{PROJECT_TOOLS_NS}clacoto_doctor')
     if module is None:
         return None
     declare = getattr(module, PROJECT_DOCTOR_LOADS, None)
@@ -333,7 +333,7 @@ def _main(argv=None) -> int:
         checks = project_doctor_generic(env=ns.env, root=ns.root)
         if not checks:
             print(f'проверок нет: объявь {PROJECT_TOOLS_DOCTOR_FILE} '
-                  f'(project_ai_doctor_checks) или реестр сред', file=sys.stderr)
+                  f'(clacoto_doctor_checks) или реестр сред', file=sys.stderr)
             return 2
     results = project_doctor_run(checks, only=ns.only)
     print(project_doctor_text(results))

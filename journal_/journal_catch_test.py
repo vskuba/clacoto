@@ -22,7 +22,7 @@ from journal_.journal_catch import (JournalCatch, journal_catch_context,
                                     journal_catch_failed, journal_catch_install,
                                     journal_catch_remove, journal_catch_traceback)
 
-LAYER_FILE = '/home/proj/py_modules/mysql_/mysql_.py'          # общий слой
+LAYER_FILE = '/home/proj/clacoto/mysql_/mysql_.py'          # общий слой
 PROJECT_FILE = '/home/proj/shop/services/sync.py'              # код проекта
 LIB_FILE = '/usr/lib/python3.11/site-packages/pymysql/err.py'  # чужая библиотека
 
@@ -107,7 +107,7 @@ def test_frame_prefers_project_over_layer():
 def test_frame_falls_back_to_layer_then_foreign():
     """Своего нет — берём слой; и только совсем чужое — последний кадр как есть."""
     layer = [FrameSummary(LAYER_FILE, 111, 'execute'),
-             FrameSummary('/x/py_modules/logging_/logging_.py', 49, 'logger_exception')]
+             FrameSummary('/x/clacoto/logging_/logging_.py', 49, 'logger_exception')]
     assert mod._frame(layer).filename.endswith('logging_.py')
     foreign = [FrameSummary(LIB_FILE, 1, 'a'), FrameSummary('/dist-packages/z.py', 2, 'b')]
     assert mod._frame(foreign).filename == '/dist-packages/z.py'

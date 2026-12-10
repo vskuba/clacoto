@@ -68,7 +68,7 @@ PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (н
 | markdown | stdout CLI; stderr хука | заголовок `# Инструменты — <проект> — за N дн.` |
 | HTML | `--html FILE`; хук `html` | standalone: инлайновый CSS, тёмная/светлая тема через `prefers-color-scheme`, строки-бары по дням — дивы, без внешних библиотек и CDN. **Вёрстка — макет `project_/report/tool_report.html`**: плитки-показатели, меню-кнопки, карточки разделов, шапка и правила печати живут там; `tool_stats_html` готовит начинку, HTML собирает движок (§ 7), правки вида — только в макете |
 | Движок «данные → HTML» | `tool_/tool_report.py` | `tool_report_html(data, layout='')` — страница из любого словаря по тому же макету; `tool_report_fill(page, tokens)` — подстановка `{{ИМЯ}}` с проверкой остатка; цепочки инструментов — `tool_report_chain_html/plain`; CLI с `--example` (§ 7) |
-| PDF | `--pdf FILE`; хук `pdf` | `pdf_.pdf_.pdf_print_html` (ленивый импорт внутри функции); хук кладёт файл в `<корень проекта>/project_ai/report/tool-stats-<штамп>.<fmt>` и печатает путь последней строкой. Каталог переопределяется переменной `TOOL_STATS_REPORTS_DIR` (окружение, затем `.env.local` и `.env` корня проекта; относительное значение — от корня). Каталог видимый намеренно: snap-браузеры (Firefox) не открывают файлы из скрытых `~/.cache` — «Access to the file was denied» |
+| PDF | `--pdf FILE`; хук `pdf` | `pdf_.pdf_.pdf_print_html` (ленивый импорт внутри функции); хук кладёт файл в `<корень проекта>/.clacoto/report/tool-stats-<штамп>.<fmt>` и печатает путь последней строкой. Каталог переопределяется переменной `TOOL_STATS_REPORTS_DIR` (окружение, затем `.env.local` и `.env` корня проекта; относительное значение — от корня). Каталог видимый намеренно: snap-браузеры (Firefox) не открывают файлы из скрытых `~/.cache` — «Access to the file was denied» |
 
 Хук при сбое записи файла отчёт всё равно печатает: файл — добавка, не условие.
 
@@ -85,7 +85,7 @@ PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (н
 ```python
 from tool_.tool_stats import tool_stats_collect, tool_stats_report, tool_stats_html
 
-data = tool_stats_collect(days=7, project='py_modules')   # словарь: totals/tools/weak/recipes/misses/daily
+data = tool_stats_collect(days=7, project='clacoto')   # словарь: totals/tools/weak/recipes/misses/daily
 print(tool_stats_report(data))                             # markdown
 open('out.html', 'w').write(tool_stats_html(data))         # standalone-страница
 ```

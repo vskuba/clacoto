@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Что это за репозиторий
 
-`py_modules` — **общий слой библиотек**, подключаемый submodule во все проекты сразу как
-`<корень проекта>/py_modules`. Здесь нет приложения, точки входа и сюиты тестов: есть набор
+`clacoto` — **общий слой библиотек**, подключаемый submodule во все проекты сразу как
+`<корень проекта>/clacoto`. Здесь нет приложения, точки входа и сюиты тестов: есть набор
 namespace-папок, которые проекты импортируют напрямую.
 
 Отсюда главное следствие, влияющее на каждую правку:
@@ -26,14 +26,14 @@ namespace-папок, которые проекты импортируют на�
 ## Правила, обязательные к соблюдению
 
 Свод универсальных правил лежит в `docs/` — это **единственный источник**, в проекты он
-приходит симлинком `.claude/docs-common -> ../py_modules/docs`. Оглавление — `docs/readme.md`.
+приходит симлинком `.claude/docs-common -> ../clacoto/docs`. Оглавление — `docs/readme.md`.
 
 Перед правкой **любого** кода здесь читать:
 
 | Файл | Зачем |
 |------|-------|
 | `docs/code_rules.md` | именование, приватные внизу, дробление файлов — обязательно |
-| `docs/py_modules.md` | границы слоя, двойной импорт, осторожность с сигнатурами |
+| `docs/clacoto.md` | границы слоя, двойной импорт, осторожность с сигнатурами |
 | `docs/tool_rules.md`, §1 | куда писать код: общая библиотека или инструменты проекта |
 | `docs/docs_rules.md` | формат документации, если правится `docs/` |
 
@@ -145,9 +145,9 @@ namespace-папок, которые проекты импортируют на�
 | `http_/http_rest.py`, `http_/http_watch.py`, `mcp_/mcp_client.py` | `docs/rest_probe.md` — вызов чужого API с угаданным заголовком, схема из zod-ошибки, сторож JSON-эндпоинта, MCP-клиент; ⚠ MCP не пробрасывает ключ в апстрим |
 | `crypto_/crypto_ed25519.py`, `crypto_/crypto_pow.py` | `docs/crypto_primitives.md` — Ed25519 и PoW вне цепочек; ⚠ seed ровно 32 байта, кодирование ключа/подписи у платформ разное |
 | `x402_/x402_serve.py` | `docs/x402_serve.md` — платный 402-челлендж на FastAPI-маршрутах; ⚠ network каноническим id (eip155:84532 — testnet), price строкой |
-| `project_/project_submodule.py` | `docs/project_submodule.md` — указатель py_modules: state и bump без воровства линии |
+| `project_/project_submodule.py` | `docs/project_submodule.md` — указатель Clacoto: state и bump без воровства линии |
 | `project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
-| `project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `project_ai/bin/project_ai` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `project_/bin/project_ai_setup`, §0), шаблоны в `project_/template/` |
+| `project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `.clacoto/bin/cct` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `project_/bin/cct_setup`, §0), шаблоны в `project_/template/` |
 | `project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
 | `project_/project_report.py`, `project_release.py` | `docs/project_tools.md` §17–18 — отчёт о задаче (spec, проверка, md/PDF, публикация только по `--yes`) и релиз задачи по сервисам (plan/status/run, прод только по `--yes-prod`) |
 | `comfyui_/comfyui_gen.py`, `comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
@@ -201,7 +201,7 @@ namespace-папок, которые проекты импортируют на�
 ```bash
 PYTHONPATH=. python -m tool_.tool_find "что нужно сделать"   # ← первый ход: функции и темы по намерению
 PYTHONPATH=. python -m tool_.tool_find --map                 # не нашлось словами — карта namespace
-project_ai/bin/project_ai find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из project_ai первыми, слой ниже (docs/project_tools.md)
+.clacoto/bin/cct find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из .clacoto первыми, слой ниже (docs/project_tools.md)
 cat docs/readme.md                              # оглавление тем: строка на файл
 ls                                              # namespace-папки: актуальнее любой таблицы
 grep -rnP '^(async )?def [a-z]' --include=*.py . | grep -v '\.venv\|__pycache__'
@@ -252,7 +252,7 @@ venv самого слоя (`.venv`, его зовут bin-точки входа
 (замер 2026-12-06; `-n auto` на 32 ядрах медленнее — съедает запуск процессов):
 `.venv/bin/python -m pytest -q -p no:cacheprovider -n 8`. Один файл или пакет — без `-n`.
 
-В requirements проекта — одна строка `-r py_modules/requirements.txt`; половину, которая
+В requirements проекта — одна строка `-r clacoto/requirements.txt`; половину, которая
 нужна этому проекту, он добирает своей строкой.
 
 ⚠️ Тяжёлые пакеты подключаются **лениво, внутри функций**, поэтому **импорт не проверяет
@@ -290,7 +290,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `project_.project_run` | `-c` / `-a` / `-m` / `<файл>` / `-` (stdin) |
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
 | `project_.project_test` | `[цели pytest] [--k -k-фильтр] [--m маркер]` → код возврата сюиты |
-| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `setup [--claude-hooks --force-bin --with-rerank --json]` / `<модуль>` — то же, что делает `project_ai/bin/project_ai` проекта; `init` разворачивает точку входа с шаблонов идемпотентно, `setup` к нему добавляет чеклист готовности (в голом проекте — `py_modules/project_/bin/project_ai_setup`) |
+| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `setup [--claude-hooks --force-bin --with-rerank --json]` / `<модуль>` — то же, что делает `.clacoto/bin/cct` проекта; `init` разворачивает точку входа с шаблонов идемпотентно, `setup` к нему добавляет чеклист готовности (в голом проекте — `clacoto/project_/bin/cct_setup`) |
 | `project_.project_db` | `"sql" --env СРЕДА --service СЕРВИС [--param V …] [--allow-write] [--save]` → адрес и база из реестров проекта, прод только на чтение; зовётся полным именем |
 | `project_.project_probe` | `-a «код» [--service uvicorn --root]` → домен окружением поднятой панели снаружи |
 | `setting_.setting_state` | `read`/`patch`/`clear <ключ> [--defaults '{}'] [--patch '{}']` → состояние JSON |
@@ -441,10 +441,10 @@ PY
 
 ```python
 from mysql_.mysql_ import mysql_get_db_async              # так — везде
-from py_modules.mysql_.mysql_ import mysql_get_db_async   # так — никогда
+from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — никогда
 ```
 
-В `PYTHONPATH` проекта лежат оба корня (`/app` и `/app/py_modules`), поэтому модуль виден под
+В `PYTHONPATH` проекта лежат оба корня (`/app` и `/app/clacoto`), поэтому модуль виден под
 двумя именами и **загружается дважды**: два объекта модуля, два набора модульных переменных.
 У `mysql_` на уровне модуля лежит `pool` — значит два независимых пула соединений вместо
 одного. Модульные синглтоны есть также у `logging_` (логгер, `trace_id`) и `queue_`/`state`.
@@ -452,7 +452,7 @@ from py_modules.mysql_.mysql_ import mysql_get_db_async   # так — нико�
 ### Корень проекта считается от файла, а не от рабочего каталога
 
 `config`, `project_` и всё, что от них зависит, берут корень как `Path(__file__).parents[2]` —
-из расчёта `<корень>/py_modules/<пакет>/<файл>.py`. Обход вверх от cwd границы репозитория не
+из расчёта `<корень>/clacoto/<пакет>/<файл>.py`. Обход вверх от cwd границы репозитория не
 знает и находит чужой `.env` в домашнем каталоге (так уже было).
 
 ⚠️ **В самостоятельной выкачке этого репозитория** (не submodule проекта)
@@ -480,7 +480,7 @@ from py_modules.mysql_.mysql_ import mysql_get_db_async   # так — нико�
 | Утилиты | `project_`, `tool_` (поиск инструмента по намерению), `code_` (разбор исходников: мёртвые имена, лишние импорты, переусложнение, кириллица в именах, порядок определений), `datetime_`, `json_`, `async_`, `thread_` |
 | Внешнее и файлы | `adb_` (устройство), `web_` (headless-рендер страницы), `pdf_`, `font_`, `apk_` (разбор APK на машине), `translator`, `flux_schnell`, `microphone` |
 
-Назначение каждого — `docs/py_modules.md`, §3; актуальный список — всегда `ls`, а не эта
+Назначение каждого — `docs/clacoto.md`, §3; актуальный список — всегда `ls`, а не эта
 таблица.
 
 Тяжёлые зависимости подключаются **лениво, внутри функции**, чтобы соседний модуль не тянул

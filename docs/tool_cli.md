@@ -6,14 +6,14 @@
 > `argparse.ArgumentParser`, который на таких отказах дописывает `did you mean:
 > <ближайшее>` по difflib, а однозначный вариант имени, где `_` стоит вместо `-`
 > (и наоборот), принимает сам: `issue_text` прогоняется как `issue-text`.
-> Инструмент — `py_modules/tool_/tool_cli.py`.
+> Инструмент — `clacoto/tool_/tool_cli.py`.
 
 ## 1. Как подключается
 
 Одна замена класса у корневого парсера:
 
 ```python
-from tool_.tool_cli import ToolArgumentParser     # py_modules на PYTHONPATH
+from tool_.tool_cli import ToolArgumentParser     # clacoto на PYTHONPATH
 
 parser = ToolArgumentParser(description='…')       # вместо argparse.ArgumentParser
 sub = parser.add_subparsers(dest='cmd')            # дети наследуют подсказку сами
@@ -21,7 +21,7 @@ sub = parser.add_subparsers(dest='cmd')            # дети наследуют
 
 Ничего больше менять не нужно: разбор тех же аргументов идёт тем же argparse,
 меняются только тексты отказов и молчаливое исправление `_`/`-`-варианта. Для чужих
-проектов (acme-service-ai и другие с `py_modules` submodule) — та же строка
+проектов (acme-service-ai и другие с `clacoto` submodule) — та же строка
 импорта; если свой парсер собирается не в этом модуле, подставьте класс в нём.
 
 ## 2. Что именно чинится
@@ -48,7 +48,7 @@ sub = parser.add_subparsers(dest='cmd')            # дети наследуют
 
 ## 4. Где уже стоит
 
-В py_modules класс стоит во всех CLI с subparsers и в circleci_ (у тех, что без
+В clacoto класс стоит во всех CLI с subparsers и в circleci_ (у тех, что без
 подкоманд, лечится хотя бы `unrecognized arguments` по флагам): `jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser_`, `pdf_`, `font_`, `video_`, `tiktok_`,
 `whatsapp_`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,

@@ -10,7 +10,7 @@
       | python3 claude_/hook/claude_hook_tool_stats.py
 
 После команды можно указать число дней (`/tool-stats 30`) и формат файла (`html` или `pdf`):
-отчёт ещё и запишется в `<корень проекта>/project_ai/report/`, а путь к файлу — последней строкой.
+отчёт ещё и запишется в `<корень проекта>/.clacoto/report/`, а путь к файлу — последней строкой.
 Любой сбой внутри — молчаливый выход 0: хук не имеет права ронять ввод человека.
 
 ⚠ Код 2 в Claude Code означает «промпт заблокирован, показать человеку текст из stderr»:
@@ -23,7 +23,7 @@ import re
 import sys
 import time
 
-# Хук живёт в `claude_/hook/` внутри py_modules: корень пакета — на три уровня выше файла.
+# Хук живёт в `claude_/hook/` внутри Clacoto: корень пакета — на три уровня выше файла.
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
@@ -78,7 +78,7 @@ def main() -> int:
 
 def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
     """
-    Записать отчёт в `<корень проекта>/project_ai/report/` в просившем формате; путь — последней строкой.
+    Записать отчёт в `<корень проекта>/.clacoto/report/` в просившем формате; путь — последней строкой.
 
     Args:
         stats: словарь `tool_stats_collect` — HTML и PDF строятся из него.

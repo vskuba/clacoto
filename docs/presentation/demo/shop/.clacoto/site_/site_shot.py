@@ -4,10 +4,10 @@
 Ищут словами: скриншот главной страницы сайта; скриншот страницы; кадр сайта в картинку.
 
 Страница раздаётся с своего каталога (`site/`) временным сервером, поэтому
-относительные ссылки живут; механика — py_modules, `web_/web_shot`.
+относительные ссылки живут; механика — Clacoto, `web_/web_shot`.
 
-    project_ai/bin/project_ai site_shot                      # site/index.html → out/site.png
-    project_ai/bin/project_ai site_shot site/cart.html --out out/cart.png --size 1280,800
+    .clacoto/bin/cct site_shot                      # site/index.html → out/site.png
+    .clacoto/bin/cct site_shot site/cart.html --out out/cart.png --size 1280,800
 """
 import argparse
 import sys

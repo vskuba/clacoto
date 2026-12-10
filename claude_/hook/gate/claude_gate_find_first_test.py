@@ -44,7 +44,7 @@ def _no_valve(monkeypatch):
 
 
 EARLIER = [('Bash', {'command': 'ls'}, 30)]
-SEARCHED = [('Bash', {'command': 'PYTHONPATH=py_modules python -m tool_.tool_find "запрос к базе"'}, 120)]
+SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m tool_.tool_find "запрос к базе"'}, 120)]
 
 
 class TestWhatItWatches:
@@ -94,7 +94,7 @@ class TestItHoldsUntilSearched:
 
     @pytest.mark.parametrize('search', [
         ('Bash', {'command': 'cd /p && bin/project_ai find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cd /p && project_ai/bin/project_ai find "войти на прод"'}, 60),
+        ('Bash', {'command': 'cd /p && .clacoto/bin/cct find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /var/www/app && bin/cai find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),

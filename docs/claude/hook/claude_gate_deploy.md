@@ -26,7 +26,7 @@
 
 ⚠ Сюда попадает только то, после чего код оказывается **на проде**. Коммита здесь нет:
 он ничего не выкладывает, а застава на каждом коммите — это застава, которую снимут
-к обеду. Отправка в удалённый репозиторий — есть: у этих проектов `py_modules`
+к обеду. Отправка в удалённый репозиторий — есть: у этих проектов `clacoto`
 подмодулем, и порядок отправок значим (сперва общий слой, потом проект).
 
 ## 3. Проверяется репозиторий, в котором команда вправду выполнится
@@ -57,8 +57,8 @@
 ## Чем проверить
 
 ```bash
-python3 py_modules/claude_/hook/gate/claude_gate_deploy.py --marks   # список примет
+python3 clacoto/claude_/hook/gate/claude_gate_deploy.py --marks   # список примет
 echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
-  | python3 py_modules/claude_/hook/gate/claude_gate_deploy.py       # выход 0 или 2
+  | python3 clacoto/claude_/hook/gate/claude_gate_deploy.py       # выход 0 или 2
 python3 -m pytest tests/test_claude_gate_deploy.py
 ```

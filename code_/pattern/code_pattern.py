@@ -10,7 +10,7 @@
 показывает описание паттерна из каталога (`desc`). Дерево файлов, схемы и находки рисует общий
 рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
 
-    PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
+    PYTHONPATH=clacoto python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
     # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
     #   model.json, patterns.json; --json — инстансы и подсказки в stdout; --png — кадр страницы
 

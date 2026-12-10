@@ -24,7 +24,7 @@
 ```json
 "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
   "hooks": [{"type": "command",
-    "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_code_review.py",
+    "command": "/usr/bin/python3 clacoto/claude_/hook/gate/claude_gate_code_review.py",
     "timeout": 60}]}]
 ```
 
@@ -76,7 +76,7 @@
 часть пункта, словами.
 
 Наследников абстракций инструмент ищет текстом по **корню git-репозитория каждого
-файла**: партия бывает в двух проектах сразу (PHP-сервис и `py_modules`), и общий
+файла**: партия бывает в двух проектах сразу (PHP-сервис и `clacoto`), и общий
 корень двух файлов оказался бы домашним каталогом. Замер на файлах слоя — 0,7 с на три
 файла.
 
@@ -126,7 +126,7 @@ PHP-файлы партии разбираются тем же инструме�
 3. **Точка `PostToolUse` зовётся на каждую правку** — порог по файлам, а не по вызовам,
    иначе голос звучал бы на каждом нажатии
 4. **Клапан на один вызов**: `CLAUDE_GATE_CODE_REVIEW_PASS=1`, без правки конфига
-5. **Правка в `py_modules` без хода указателя submodule рассинхронит живые сессии с
+5. **Правка в `clacoto` без хода указателя submodule рассинхронит живые сессии с
    сюитой** — застава исполняется по пути из `~/.claude/settings.json`
 6. **В DSH партия считается по журналу харнеса**, а не по `transcript_path`: мост
    отдаёт его пустым (`claude_hook.md`, §5). Без смонтированного моста застава в DSH
@@ -142,5 +142,5 @@ python3 -c "import json, pathlib; pathlib.Path('/tmp/t.jsonl').write_text('\n'.j
     'input': {'file_path': p}}]}}) for p in ('/проект/a.py', '/проект/b.py')))"
 printf '{"tool_name":"Edit","tool_input":{"file_path":"/проект/c.py"},
         "session_id":"s","transcript_path":"/tmp/t.jsonl"}' \
-  | python3 py_modules/claude_/hook/gate/claude_gate_code_review.py; echo $?
+  | python3 clacoto/claude_/hook/gate/claude_gate_code_review.py; echo $?
 ```

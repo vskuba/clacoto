@@ -14,7 +14,7 @@
 путь, `TOOL_USAGE_OFF=1` выключает). Пишутся только имена модулей, коды возврата, секунды и слова
 поискового запроса; **аргументы запусков не пишутся** — в них бывают ключи. Запись не бросает:
 журнал не должен ломать инструмент. Проект поиска вешает запись в `ToolFindProject.search`, запуск —
-точка входа проекта (`project_ai/bin/project_ai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
+точка входа проекта (`.clacoto/bin/cct`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`) кладёт в окружение команд.
 
     python3 -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
@@ -45,8 +45,8 @@ TOOL_USAGE_DECLINE_RC = (1, 2)
 TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
 TOOL_USAGE_SESSION_MAX = 64         # потолок длины номера: uuid с префиксом; мусор журнал не раздует
 # Имя проекта в записях журнала: его пишет диспетчер `project_tools_main` (из
-# `PROJECT_AI_NAME` или из имени каталога корня). Без его значения подпись — имя входа.
-TOOL_USAGE_PROJECT_ENV = 'PROJECT_AI_NAME'
+# `CLACOTO_NAME` или из имени каталога корня). Без его значения подпись — имя входа.
+TOOL_USAGE_PROJECT_ENV = 'CLACOTO_NAME'
 # Служебные модули самого поиска и диагностики за инструментальные запуски не считаются:
 # диагностика и поиск — не работа инструментами, а одна находка уже учтена в `finds` (поиск
 # пишет журнал сам). Префиксное совпадение: `tool_.tool_usage` накрывает и `tool_.tool_usage_bash`,
@@ -90,7 +90,7 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
     полторы тысячи функций это минуты; запросы пробы в журнал не пишутся.
 
     Args:
-        root: корень описи; пусто — сам `py_modules`.
+        root: корень описи; пусто — сам `clacoto`.
 
     Returns:
         `{'package.module:function': ранг | 0}`.
@@ -120,7 +120,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
             пишется ещё поле `cwd` — рабочая папка, из которой записано: по ней статистика
             причисляет событие к проекту, когда метка `project` недостоверна (старые записи
             без `cwd` остаются как есть).
-        project: чей журнал (имя проекта — `PROJECT_AI_NAME` или имя корня); по нему
+        project: чей журнал (имя проекта — `CLACOTO_NAME` или имя корня); по нему
             статистика фильтрует.
         path: файл журнала; пусто — `TOOL_USAGE_FILE` из окружения или умолчание.
 
@@ -136,7 +136,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Номер сессии, из которой сверок, — из окружения команд (`tool_usage_session_id`): так же
-        # его берут хук Bash и `project_ai/bin/project_ai`; по нему таблица сессий считает инструменты сессии
+        # его берут хук Bash и `.clacoto/bin/cct`; по нему таблица сессий считает инструменты сессии
         # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
         session = tool_usage_session_id()
         extra = {'session': session} if session else {}

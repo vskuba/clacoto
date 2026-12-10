@@ -31,7 +31,7 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_typo.py`). Тогда первым в путях
+# Файл запускают и путём (`python3 clacoto/tool_/tool_typo.py`). Тогда первым в путях
 # лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)

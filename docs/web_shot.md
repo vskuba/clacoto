@@ -7,7 +7,7 @@
 > `web_probe`/`web_probe_rects` через `--dump-dom`. Страницу под управлением
 > (`FileReader`, `localStorage`, консоль) гоняет `web_drive_eval` по CDP, а
 > логику её обработчиков — `web_unit_run` на node без браузера. Инструмент —
-> `py_modules/web_` (модули `web_shot`, `web_probe`, `web_drive`, `web_unit`),
+> `clacoto/web_` (модули `web_shot`, `web_probe`, `web_drive`, `web_unit`),
 > CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`.
 
 ⚠️ **Граница со `browser_`.** Здесь у каждого вызова **своя чистая страница**: Chrome

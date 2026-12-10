@@ -1,4 +1,4 @@
-# py_modules — общий слой библиотек
+# clacoto — общий слой библиотек
 
 Подмодуль helper-модулей для любого проекта: сотни функций по namespace-ам
 (`tool_`, `web_`, `mysql_`, `ai/`, `adb_/`…). Здесь нет приложения, точки входа
@@ -12,25 +12,25 @@
 
 ```bash
 cd <ваш-проект>
-git submodule add https://github.com/vskuba/py_modules py_modules
-git commit -m "py_modules submodule"
+git submodule add https://github.com/vskuba/clacoto clacoto
+git commit -m "clacoto submodule"
 ```
 
-Развернуть под ключ — одной командой: `py_modules/project_/bin/project_ai_setup` заведёт
-`project_ai/` с точкой входа `project_ai/bin/project_ai`, зарегистрирует хуки Claude Code
+Развернуть под ключ — одной командой: `clacoto/project_/bin/cct_setup` заведёт
+`.clacoto/` с точкой входа `.clacoto/bin/cct`, зарегистрирует хуки Claude Code
 и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0).
 
 Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
 
 ```bash
-PYTHONPATH=py_modules python3 -m tool_.tool_find "отправить сообщение в telegram"
+PYTHONPATH=clacoto python3 -m tool_.tool_find "отправить сообщение в telegram"
 ```
 
 Ответ — кандидатов из общего слоя: путь к функции, описание и готовая строка
-запуска. Из самого checkout py_modules `PYTHONPATH` не нужен вовсе:
+запуска. Из самого checkout clacoto `PYTHONPATH` не нужен вовсе:
 
 ```bash
-cd py_modules && python3 -m tool_.tool_find "снять скриншот страницы"
+cd clacoto && python3 -m tool_.tool_find "снять скриншот страницы"
 ```
 
 Не нашлось — `python3 -m tool_.tool_find --map` покажет карту namespace-ов:
@@ -39,10 +39,10 @@ cd py_modules && python3 -m tool_.tool_find "снять скриншот стр�
 ## Куда дальше
 
 - [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
-  модулям (`ToolFindProject` + точка входа `project_ai/bin/`), свои инструменты рядом,
+  модулям (`ToolFindProject` + точка входа `.clacoto/bin/`), свои инструменты рядом,
   рецепты, статистика, хуки Claude Code, реранкер и смысловой поиск.
-- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `project_ai/bin/project_ai`:
-  диспетчер `project_.project_tools`, `init`, layout `project_ai/<ns>_/`, поиск и журнал.
+- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `.clacoto/bin/cct`:
+  диспетчер `project_.project_tools`, `init`, layout `.clacoto/<ns>_/`, поиск и журнал.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
 - [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,
@@ -56,7 +56,7 @@ cd py_modules && python3 -m tool_.tool_find "снять скриншот стр�
 сам при отсутствии всего нужного:
 
 - **Реранкер** — перестановка кандидатов локальной моделью (llama.cpp с
-  `--reranking`): `pip install -r py_modules/requirements-rerank.txt`, сервер —
+  `--reranking`): `pip install -r clacoto/requirements-rerank.txt`, сервер —
   одной командой, адрес — в `.env` проекта. Настройка — в
   [`docs/getting_started.md`](docs/getting_started.md), раздел «Реранкер».
 - **Смысловой добор** — `onnxruntime` + `tokenizers` + модель bge-m3 (int8, CPU,

@@ -2,11 +2,11 @@
 Публикация отчётов о задачах: куда уходит собранный отчёт и какие шаги обязательны по виду. Пример закомментирован: раскомментируй и подставь свои имена.
 
 Механика (`project_report_*`) общая, адрес — твой: издатель — подкласс
-`ReportPublisher`, его возвращает `project_ai_report_publisher()`; правила по видам
-отчёта — dict из `project_ai_report_rules()`. Наружу отчёт уходит только по `--yes`,
+`ReportPublisher`, его возвращает `clacoto_report_publisher()`; правила по видам
+отчёта — dict из `clacoto_report_rules()`. Наружу отчёт уходит только по `--yes`,
 площадку Layer не угадывает.
 
-    project_ai/bin/project_ai project_.project_report publish spec.json --yes
+    .clacoto/bin/cct project_.project_report publish spec.json --yes
 """
 # from project_.project_report import ReportPublisher
 #
@@ -19,11 +19,11 @@
 #         return f"https://issues.shop.example/browse/{spec.task}"
 #
 #
-# def project_ai_report_publisher():
+# def clacoto_report_publisher():
 #     return ShopPublisher()
 #
 #
-# def project_ai_report_rules():
+# def clacoto_report_rules():
 #     return {                                        # kind → обязательные заголовки шагов
 #         'bugfix': ('Repro', 'Fix', 'Verification'),
 #         'feature': ('Verification',),

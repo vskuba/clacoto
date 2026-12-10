@@ -42,7 +42,7 @@
 namespace, что и сама функция:
 
 ```
-test_task_state_late_round_skips_closed_subtask   # project_ai/project/task/task_state.py
+test_task_state_late_round_skips_closed_subtask   # .clacoto/project/task/task_state.py
 test_llm_reasoning_disable_falls_back_to_minimal  # llm.reasoning_disable
 ```
 
@@ -117,7 +117,7 @@ test_llm_reasoning_disable_falls_back_to_minimal  # llm.reasoning_disable
 
 Заглушку забывают, а **забытая заглушка не видна**: тест зеленеет, просто идёт к
 чужой системе и делает там работу. Поэтому проверяют не глаза, а код —
-`py_modules/http_/http_mock.py`, один сторож на все проекты:
+`clacoto/http_/http_mock.py`, один сторож на все проекты:
 
 ```python
 from http_.http_mock import http_mock_guard

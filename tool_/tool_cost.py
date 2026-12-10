@@ -54,8 +54,9 @@ from pathlib import Path
 # ------------------------------------------------------------------ разбор транскрипта
 
 # Шаги-инструменты в bash-команде: диспетчер проекта, модуль общего слоя, вызов его
-# функции. Новый layout (`project_ai/bin/project_ai …`) накрывается префиксом пути к `bin/`.
-TOOL_COST_AI_RE = re.compile(r'(?:^|[\s;|&(])(?:\S*/)?bin/project_ai\s+([A-Za-z0-9_.-]+)')
+# функции. Новый layout (`.clacoto/bin/cct …`) накрывается префиксом пути к `bin/`.
+TOOL_COST_AI_RE = re.compile(
+    r'(?:^|[\s;|&(])(?:\S*/)?(?:bin/cct|bin/project_ai)\s+([A-Za-z0-9_.-]+)')
 TOOL_COST_PY_M_RE = re.compile(r'-m\s+([A-Za-z_][A-Za-z0-9_.]*)')
 TOOL_COST_FROM_RE = re.compile(
     r'from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+([A-Za-z_][A-Za-z0-9_]*)')
@@ -104,13 +105,13 @@ def tool_cost_detect(command: str, repo: str = '') -> list:
 
     Ищут словами: какие инструменты вызвала команда; чем запущен инструмент.
 
-    Видит `bin/project_ai <mod|find>` (и новый layout `project_ai/bin/project_ai …`),
+    Видит `bin/project_ai <mod|find>` (и новый layout `.clacoto/bin/cct …`),
     `python3 -m ns_.mod`, `from ns_.mod import func` внутри `python -c`. С `repo` чужие
     импорты отсекаются: инструмент — только тот модуль, файл которого лежит в репозитории.
     """
     found = []
     for part in TOOL_COST_SEP_RE.split(command or ''):
-        if 'project_ai' in part:
+        if TOOL_COST_AI_RE.search(part):
             for m in TOOL_COST_AI_RE.finditer(part):
                 sub = m.group(1)
                 found.append((TOOL_COST_AI_SUBS.get(sub, sub if '.' in sub else f'bin:{sub}'),
@@ -386,7 +387,7 @@ def main(argv=None) -> int:
     ap.add_argument('paths', nargs='+', help='транскрипты .jsonl или папка с ними; '
                                             'для `fit` — calibration.json')
     ap.add_argument('--repo', default='', help='репозиторий инструментов; '
-                                               'пусто — этот py_modules')
+                                               'пусто — этот Clacoto')
     ap.add_argument('--calibration', default='', help='калибровка json: строки '
                                                       '(tool, complexity, minutes) или k')
     ap.add_argument('--coverage', nargs='*', default=None,
@@ -693,7 +694,7 @@ def _tool_cost_coverage_files(root: str) -> list:
         for e in entries:
             if e.is_dir(follow_symlinks=False):
                 if e.name not in ('.git', 'node_modules', '.venv', 'venv', '__pycache__',
-                                  'py_modules', 'site-packages'):
+                                  'clacoto', 'site-packages'):
                     walk.append(e.path)
             elif e.name == '.coverage' or e.name.startswith('.coverage.') \
                     or (e.name.endswith('.json') and 'coverage' in e.name):

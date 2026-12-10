@@ -18,8 +18,8 @@ code-map a/ b/ --out /tmp/map --title App
 на skill стоят в `~/.local/bin/code-map` и `~/.claude/skills/code-map`; на новой машине:
 
 ```bash
-ln -sfn py_modules/skills/code-map/code-map ~/.local/bin/code-map
-ln -sfn py_modules/skills/code-map ~/.claude/skills/code-map
+ln -sfn clacoto/skills/code-map/code-map ~/.local/bin/code-map
+ln -sfn clacoto/skills/code-map ~/.claude/skills/code-map
 ```
 
 ⚠ Время — почти всё на описаниях: новая папка — минуты (gx10, ~15 с на функцию, по две
@@ -192,7 +192,7 @@ Payco впервые ~11 мин (55 функций, ~15 с каждая, 2 по�
 - **`unsafe`** — только для входных данных (имя переменной: request, response, notification,
   body, json, decode …): ключ читается без `??`/`isset`/`.get` и не проверен раньше в сценарии
   в том же семействе — проверка `isset($request['k'])` не покрывает `$response['k']`.
-  ⚠ Без фильтра входа на `py_modules` было 71 ложное из 71 — свои словари читают по ключу законно.
+  ⚠ Без фильтра входа на `clacoto` было 71 ложное из 71 — свои словари читают по ключу законно.
 - **`escape`** — мелочь, строка на сценарий: у библиотеки бросок — договор. Важен там, где
   каркас превращает исключение в исход (платёж FAILED).
 
@@ -203,7 +203,7 @@ Payco впервые ~11 мин (55 функций, ~15 с каждая, 2 по�
   схемой (`payco_session_token`, `payco_relation_transaction_id`, `payco_user_payment_option_id`);
   находки — `validateNotification()` выброшен (настоящий дефект), чтения `PPP_TransactionID`,
   `acsTransID` и `required_fields` без проверки, исключения наружу.
-- `py_modules/tool_` + `dsh_` (Python): 9 сценариев, 2 находки, без шума.
+- `clacoto/tool_` + `dsh_` (Python): 9 сценариев, 2 находки, без шума.
 
 ## Границы
 

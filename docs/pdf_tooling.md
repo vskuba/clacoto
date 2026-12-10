@@ -3,10 +3,10 @@
 > PDF смотрят структурно (`pdf_info`: MediaBox, шрифты, наличие текстового
 > слоя) и пиксельно (`pdf_diff` против эталона). Генерируют печатью браузера
 > (`pdf_print_html`) — тогда документ векторный и размер страницы задаёт CSS
-> `@page`. Инструмент — `py_modules/pdf_`, CLI: `python3 -m pdf_.pdf_`
+> `@page`. Инструмент — `clacoto/pdf_`, CLI: `python3 -m pdf_.pdf_`
 > (span'ы, картинки, оглавление и лист страниц — отдельные CLI: `pdf_.pdf_spans`,
 > `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet`);
-> зависимости — `pip install -r py_modules/requirements-doc.txt` (импорт
+> зависимости — `pip install -r clacoto/requirements-doc.txt` (импорт
 > модуля пройдёт и без них, упадёт вызов функции).
 
 ## 1. Структура: смотреть сначала `pdf_info`

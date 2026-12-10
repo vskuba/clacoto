@@ -31,7 +31,7 @@ def _hermetic(monkeypatch):
 def test_marks_recognize_deploy_forms():
     """Каждая штатная форма выкладки опознана: скрипт, make, push, compose, ssh-прод."""
     for command in ('./deploy.sh', './deploy.sh --yes', 'make deploy', 'git push',
-                    'git push origin master', 'git -C py_modules push', 'docker compose up -d',
+                    'git push origin master', 'git -C clacoto push', 'docker compose up -d',
                     'docker compose -f docker/ci.yml up -d', 'ssh user@prod docker compose up -d',
                     'ls && ./deploy.sh', 'git add -A; git push', 'FOO=1 git push'):
         assert claude_gate_deploy_marks(command), command
@@ -131,10 +131,10 @@ def test_root_explicit_dash_capital_c(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
 
-    verdict = claude_gate_deploy('git -C py_modules push', root='.')
+    verdict = claude_gate_deploy('git -C clacoto push', root='.')
 
     assert verdict['root'] == '/real/py'
-    assert calls[-1][1:3] == ['-C', 'py_modules']
+    assert calls[-1][1:3] == ['-C', 'clacoto']
 
 
 def test_root_quotes_stripped(monkeypatch):

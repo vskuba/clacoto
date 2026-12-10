@@ -132,7 +132,7 @@ def test_report_words_every_block():
                         {'sha': 'bbb2222', 'subject': 'commit_: правка'}],
             'files': [{'path': 'bin.png', 'added': 0, 'removed': 0,
                        'binary': True, 'submodule': False},
-                      {'path': 'py_modules', 'added': 0, 'removed': 0,
+                      {'path': 'clacoto', 'added': 0, 'removed': 0,
                        'binary': False, 'submodule': True},
                       {'path': 'a/b.py', 'added': 5, 'removed': 2,
                        'binary': False, 'submodule': False}],
@@ -148,7 +148,7 @@ def test_report_words_every_block():
     assert f'  aaa1111  {"x" * 72}' in lines and 'x' * 73 not in text
     assert '  всего: 3 файлов, +5 −2' in lines
     assert '    bin.png  бинарный' in lines
-    assert '    py_modules (сабмодуль)' in lines
+    assert '    clacoto (сабмодуль)' in lines
     assert '    a/b.py  +5 −2' in lines
     assert '⚠ миграции: применятся к живой базе' in lines
     assert '      · migrations/1.py' in lines

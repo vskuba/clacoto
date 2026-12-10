@@ -5,7 +5,7 @@
 > (`image_layout_edge`), строка точек-индикаторов — по максимуму отклонения
 > колонки (`image_layout_dots`), стекло карточки вырезается SDF-альфой в RGBA
 > (`image_layout_alpha`, `image_layout_cutout`).
-> Инструмент — `py_modules/image_` (модуль `image_layout`), CLI:
+> Инструмент — `clacoto/image_` (модуль `image_layout`), CLI:
 > `python3 -m image_.image_layout`. Про тон и швы — соседний `image_tooling.md`.
 
 ## 1. Поле фона: что было бы за картинкой, если бы картинки не было

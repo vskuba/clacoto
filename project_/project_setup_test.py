@@ -1,8 +1,8 @@
 """`project_setup_test`: чеклист готовности `setup` — scaffold, drift bin, ключи, хуки, JSON.
 
-Проект подменный, как в `project_tools_test`: временный корень с `project_ai/` и symlink
-`py_modules` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
-настоящем git-submodule (file://) — только там `project_/bin/project_ai_setup` видит корень
+Проект подменный, как в `project_tools_test`: временный корень с `.clacoto/` и symlink
+`clacoto` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
+настоящем git-submodule (file://) — только там `project_/bin/cct_setup` видит корень
 проекта так, как видит его голый проект. Журнал запусков выключен: проверки не должны
 печатать поиски в домашний каталог машины.
 """
@@ -29,13 +29,13 @@ REPO = Path(__file__).resolve().parents[1]
 def _off_journal(tmp_path, monkeypatch):
     """Журнал выключен, домашний каталог — подменный: чужой `~/.claude` не зелёнит чеклист.
 
-    Фоновые `PROJECT_AI_NAME`/`PROJECT_AI_PYTHON` стёрты: чеклист и выбор интерпретатора
+    Фоновые `CLACOTO_NAME`/`CLACOTO_PYTHON` стёрты: чеклист и выбор интерпретатора
     обязаны давать один результат на любой машине, а не на машине запуска.
     """
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.delenv('PROJECT_AI_NAME', raising=False)
-    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
+    monkeypatch.delenv('CLACOTO_NAME', raising=False)
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -55,18 +55,18 @@ def _venv_stub(monkeypatch):
 
 
 def _project(tmp_path, name='acme'):
-    """Голый корень проекта: пустой git-репозиторий с symlink `py_modules` на репозиторий."""
+    """Голый корень проекта: пустой git-репозиторий с symlink `clacoto` на репозиторий."""
     root = tmp_path / name
-    (root / 'project_ai').mkdir(parents=True)
+    (root / '.clacoto').mkdir(parents=True)
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    (root / 'py_modules').symlink_to(REPO)
+    (root / 'clacoto').symlink_to(REPO)
     return root
 
 
 def _run(root, argv=()):
     """Setup из процесса теста: код возврата и напечатанный чеклист."""
     old = list(sys.path)
-    sys.path[:] = [str(root / 'project_ai'), str(root / 'py_modules'), *old]
+    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
     try:
         return project_setup_main(root, list(argv))
     finally:
@@ -86,7 +86,7 @@ def _capture(root, argv=()):
 def _rows(root, argv=()):
     """Проверки чеклиста этим корнем — списком строк `project_doctor_run`."""
     old = list(sys.path)
-    sys.path[:] = [str(root / 'project_ai'), str(root / 'py_modules'), *old]
+    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
     try:
         return project_doctor_run(project_setup_checks(root))
     finally:
@@ -112,7 +112,7 @@ def test_setup_is_idempotent(tmp_path):
     _capture(root)
     code, text = _capture(root)
     assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_ENTRY}') == 1   # второе — только '='
-    assert (root / 'project_ai' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
+    assert (root / '.clacoto' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
     assert code == 1                                                    # хуки всё ещё ждём
 
 
@@ -133,7 +133,7 @@ def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
 def test_missing_keys_report_names_only(tmp_path, monkeypatch):
     root = _project(tmp_path)
     _capture(root)
-    _write(root / 'project_ai' / 'project_ai_' / 'project_ai_env.py', '''
+    _write(root / '.clacoto' / 'clacoto_' / 'clacoto_env.py', '''
         from project_.project_env import EnvRegistry
 
         ACME_ENV = EnvRegistry(
@@ -229,12 +229,12 @@ def test_claude_hooks_grants_read_only_permissions(tmp_path):
 
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert report['permissions'] == ['Bash(project_ai/bin/project_ai find:*)',
-                                     'Bash(project_ai/bin/project_ai list:*)']
+    assert report['permissions'] == ['Bash(.clacoto/bin/cct find:*)',
+                                     'Bash(.clacoto/bin/cct list:*)']
     assert data['permissions']['allow'] == report['permissions']
     assert not [cmd for cmd in data['permissions']['allow']
-                if not cmd.startswith(('Bash(project_ai/bin/project_ai find',
-                                       'Bash(project_ai/bin/project_ai list'))], \
+                if not cmd.startswith(('Bash(.clacoto/bin/cct find',
+                                       'Bash(.clacoto/bin/cct list'))], \
         'права шире чтения — запуск инструментов решает человек'
 
     before = settings.read_bytes()
@@ -247,16 +247,16 @@ def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, '''
-        {"permissions": {"allow": ["Bash(project_ai/bin/project_ai find:*)",
+        {"permissions": {"allow": ["Bash(.clacoto/bin/cct find:*)",
                                    "Bash(git status:*)"]}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert report['permissions'] == ['Bash(project_ai/bin/project_ai list:*)']
-    assert data['permissions']['allow'] == ['Bash(project_ai/bin/project_ai find:*)',
+    assert report['permissions'] == ['Bash(.clacoto/bin/cct list:*)']
+    assert data['permissions']['allow'] == ['Bash(.clacoto/bin/cct find:*)',
                                             'Bash(git status:*)',
-                                            'Bash(project_ai/bin/project_ai list:*)']
+                                            'Bash(.clacoto/bin/cct list:*)']
     before = settings.read_bytes()
     assert project_setup_claude_hooks(root, 'project')['permissions'] == []
     assert settings.read_bytes() == before
@@ -354,13 +354,18 @@ def test_entry_from_bare_submodule_project(tmp_path):
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
     subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
-                    str(REPO), 'py_modules'], cwd=root, check=True)
+                    str(REPO), 'clacoto'], cwd=root, check=True)
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
-           'PROJECT_AI_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
+           'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
-    done = subprocess.run([str(root / 'py_modules' / 'project_' / 'bin' / 'project_ai_setup')],
-                          cwd=root, env=env, capture_output=True, text=True, timeout=120)
-    assert done.stdout.startswith('+ project_ai/bin/project_ai'), done.stdout + done.stderr
+    # чекаут submodule — из HEAD репозитория: пока в нём прежний setup-скрипт,
+    # связка «старый скрипт + новая папка» не обещана — сценаря не бывает.
+    setup = root / 'clacoto' / 'project_' / 'bin' / 'cct_setup'
+    if not setup.is_file():
+        pytest.skip('в HEAD ещё нет cct_setup — заработает после коммита переименования')
+    done = subprocess.run([str(setup)], cwd=root, env=env,
+                          capture_output=True, text=True, timeout=120)
+    assert done.stdout.startswith('+ .clacoto/bin/cct'), done.stdout + done.stderr
     assert 'итог:' in done.stdout and done.stdout.count('❌') >= 0
     # тот же чеклист из-под bash: обязательные хуки — ❌, реранкер — ➖
     entry = root / PROJECT_TOOLS_ENTRY
@@ -423,19 +428,19 @@ def test_interpreter_check_ok_names_the_source(tmp_path, monkeypatch):
 
 
 def test_interpreter_check_env_python_wins(tmp_path, monkeypatch):
-    """Исполнимый PROJECT_AI_PYTHON выбирается поверх .venv и python3 — с точным источником."""
+    """Исполнимый CLACOTO_PYTHON выбирается поверх .venv и python3 — с точным источником."""
     root = _project(tmp_path)
-    monkeypatch.setenv('PROJECT_AI_PYTHON', sys.executable)
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
     monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
                         lambda py, root: (True, ''))
     ok, detail = _project_setup_interpreter(root)
-    assert ok and detail == f'PROJECT_AI_PYTHON → {sys.executable}'
+    assert ok and detail == f'CLACOTO_PYTHON → {sys.executable}'
 
 
 def test_interpreter_check_unexecutable_env_python_is_an_error(tmp_path, monkeypatch):
-    """PROJECT_AI_PYTHON задан, но не исполняется — явный ❌, без тихого отката на python3."""
+    """CLACOTO_PYTHON задан, но не исполняется — явный ❌, без тихого отката на python3."""
     root = _project(tmp_path)
-    monkeypatch.setenv('PROJECT_AI_PYTHON', str(tmp_path / 'net-takogo'))
+    monkeypatch.setenv('CLACOTO_PYTHON', str(tmp_path / 'net-takogo'))
     ok, detail = _project_setup_interpreter(root)
     assert not ok and 'не исполняется' in detail
 

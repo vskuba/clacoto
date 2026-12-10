@@ -202,7 +202,7 @@ def test_root_shared_with_linked_worktree(tmp_path, monkeypatch):
 
 
 def test_root_inside_submodule_is_superproject(tmp_path, monkeypatch):
-    """Checkout сабмодля: корень — суперпроект, а не сабмодоль (`py_modules` в проекте)."""
+    """Checkout сабмодля: корень — суперпроект, а не сабмодоль (`clacoto` в проекте)."""
     sub_src = tmp_path / 'sub-src'
     sub_src.mkdir()
     _git(sub_src, 'init', '-q')

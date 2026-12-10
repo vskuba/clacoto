@@ -5,9 +5,9 @@
 > отсюда**. Четыре условия сразу; поодиночке ни одно не работает, и каждое из них
 > замерено, а не придумано.
 
-    PYTHONPATH=py_modules python3 -m dictionary_.dictionary_spell_check_ru
-    PYTHONPATH=py_modules python3 -m dictionary_.dictionary_spell_check_ru --distance 2
-    PYTHONPATH=py_modules python3 -m dictionary_.dictionary_spell_check_ru --root py_modules
+    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru
+    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru --distance 2
+    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru --root clacoto
 
 ## 1. Зачем отдельно от `tool_typo`
 
@@ -123,7 +123,7 @@ mixed`, у него для этого отдельная проверка.
 ⚠ **Корень по умолчанию — текущий каталог**, а не корень общего слоя. Это отличается от
 `tool_typo` и отличается намеренно: орфографию спрашивают про тот репозиторий, в котором
 стоят, и умолчание «слой» означало бы находки из чужого кода в ответ на вопрос о своём.
-Прозу общего слоя проверяют `--root py_modules`.
+Прозу общего слоя проверяют `--root Clacoto`.
 
 ⚠ **Регистр слова сохраняется при вопросе словарю.** Приведи мы всё к нижнему — имена
 собственные стали бы находками; словарь же с заглавной буквой в начале предложения

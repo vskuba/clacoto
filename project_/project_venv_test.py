@@ -2,7 +2,7 @@
 
 Никаких настоящих venv и pip: `subprocess.run` подменный, каталоги — подлинные, а
 `shutil.which` тоже подменный: разбор обязан давать один ответ на любой машине,
-с uv или без него. Домашний каталог и фоновый `PROJECT_AI_PYTHON` стёрты.
+с uv или без него. Домашний каталог и фоновый `CLACOTO_PYTHON` стёрты.
 """
 import os
 import sys
@@ -16,7 +16,7 @@ from project_ import project_venv
 @pytest.fixture(autouse=True)
 def _quiet_machine(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
     monkeypatch.setattr(project_venv.shutil, 'which', lambda name: None)
 
 
@@ -112,7 +112,7 @@ def test_venv_symlink_is_reported_only(tmp_path, monkeypatch):
 
 
 def test_external_python_is_reported_only(tmp_path, monkeypatch):
-    monkeypatch.setenv('PROJECT_AI_PYTHON', sys.executable)
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
     fake = _FakeRun()
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
     got = project_venv.project_venv_ensure(tmp_path)

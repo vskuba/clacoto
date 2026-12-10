@@ -7,7 +7,7 @@ from claude_.session import claude_session_switch as switch
 
 def _row(**over):
     """Строка сессии с фиксированными значениями для проверки геометрии колонок."""
-    row = {'pid': 42, 'sessionId': 's1', 'title': 'Дашборд сессий', 'cwd': '/home/user/py_modules',
+    row = {'pid': 42, 'sessionId': 's1', 'title': 'Дашборд сессий', 'cwd': '/home/user/clacoto',
            'pane': '', 'host': 'PyCharm', 'job': '', 'visible': True, 'status': 'idle', 'ready': False,
            'agents': [{'motor': 2}], 'question': '', 'goal': {}, 'wakeup': {}, 'shells': [], 'kind': 'idle',
            'tokens_in': 1200, 'tokens_out': 345, 'window_in': 8000, 'window_out': 900, 'window_pct': 42,
@@ -31,9 +31,9 @@ def strip_ansi(text: str) -> str:
 
 def test_tools_tip_lists_project_first_then_shared_layer():
     tools = {'runs': 4, 'finds': 1, 'failed': 0, 'tools': {'web_.web_shot': 3, 'db_.db_query': 1},
-             'projects': {'cai': {'db_.db_query': 1}, 'py_modules': {'web_.web_shot': 3}}}
+             'projects': {'cai': {'db_.db_query': 1}, 'clacoto': {'web_.web_shot': 3}}}
     text = switch._claude_session_switch_tools_block('Эта сессия', tools)
-    assert text.index('Проект cai') < text.index('db_.db_query') < text.index('Универсальные — py_modules') \
+    assert text.index('Проект cai') < text.index('db_.db_query') < text.index('Универсальные — Clacoto') \
         < text.index('web_.web_shot')
 
 
@@ -84,7 +84,7 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
     lines = [strip_ansi(line) for line in switch.claude_session_switch_table(2).split('\n')]
     row, orphan = lines[0], lines[1]
     after = 13 + switch.CLAUDE_SESSION_SWITCH_NAME   # клетка сразу за пластиной названия (80 клеток)
-    assert row[12:after].strip() == 'py_modules: Дашборд сессий'   # название — во всю пластину
+    assert row[12:after].strip() == 'clacoto: Дашборд сессий'   # префикс — имя папки cwd
     assert row[after + 3:after + 7] == '–   '                      # цели нет — прочерк
     assert row[after + 9:after + 17] == 'ждёт    '                 # состояние, 8 клеток
     assert row[after + 18:after + 27] == '⚒1522/319'               # инструменты, 9 клеток

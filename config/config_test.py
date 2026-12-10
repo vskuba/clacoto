@@ -1,10 +1,10 @@
-"""Тесты слоёв окружения: корень проекта главный, корень py_modules — запасной."""
+"""Тесты слоёв окружения: корень проекта главный, корень clacoto — запасной."""
 from config import config as cfg
 
 
 def test_project_root_wins_and_modules_root_fills_gaps(tmp_path, monkeypatch):
-    """Ключ проекта (в любом его файле) не перебить запасным слоем; чего нет у проекта — из py_modules."""
-    project, modules = tmp_path / 'proj', tmp_path / 'proj' / 'py_modules'
+    """Ключ проекта (в любом его файле) не перебить запасным слоем; чего нет у проекта — из clacoto."""
+    project, modules = tmp_path / 'proj', tmp_path / 'proj' / 'clacoto'
     _write(project / '.env', 'A=project-env\n')
     _write(project / '.env.local', 'B=project-local\n')
     _write(modules / '.env.local', 'A=modules-local\nB=modules-local\nC=modules-local\n')
@@ -17,8 +17,8 @@ def test_project_root_wins_and_modules_root_fills_gaps(tmp_path, monkeypatch):
 
 
 def test_standalone_clone_reads_only_its_own_root(tmp_path, monkeypatch):
-    """Отдельный клон py_modules — сам себе проект: один слой, без папки над ним."""
-    modules = tmp_path / 'clones' / 'py_modules'
+    """Отдельный клон clacoto — сам себе проект: один слой, без папки над ним."""
+    modules = tmp_path / 'clones' / 'clacoto'
     _write(tmp_path / 'clones' / '.env', 'X=foreign\n')
     _write(modules / '.env.local', 'Y=own\n')
     monkeypatch.setattr(cfg, 'ENV_BASE_DIR', modules)
@@ -28,7 +28,7 @@ def test_standalone_clone_reads_only_its_own_root(tmp_path, monkeypatch):
 
 
 def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
-    """Текущий запуск: у клона `.git` — каталог, и корнем считается сам py_modules."""
+    """Текущий запуск: у клона `.git` — каталог, и корнем считается сам Clacoto."""
     if (cfg.ENV_MODULES_DIR / '.git').is_dir():
         assert cfg.ENV_BASE_DIR == cfg.ENV_MODULES_DIR
     else:

@@ -3,7 +3,7 @@
 Две площадки: `u` — учебный «Удалой» (набор «простые»), `ops` — shop-ops с серами,
 двумя сервисами и релизом (набор «с устройством проекта»). Выкладка собирается из
 fixture'ов этого каталога заново на каждый прогон, поэтому A и B получают **один и
-тот же** проект: различие только в наличии py_modules и объявленных инструментов.
+тот же** проект: различие только в наличии clacoto и объявленных инструментов.
 
 Пол одинаковый для обеих сторон:
 * один и тот же интерпретатор и venv (копия venv слоя, проверена импортами);
@@ -233,10 +233,10 @@ def ops_repos(dest: Path) -> None:
 def _strip_tool_sections(dest: Path) -> None:
     """Из README выкладки B вырезаются разделы про инструменты A.
 
-    Иначе B читает про `bin/project_ai`, которого у неё нет, — и сравнение
+    Иначе B читает про `.clacoto/bin/cct`, которого у неё нет, — и сравнение
     перестаёт быть сравнением инструментов, а не подсказок.
     """
-    drop = ('project_ai', 'py_modules', 'Инструменты')
+    drop = ('.clacoto', 'clacoto', 'Инструменты')
     for name in ('CLAUDE.md', 'README.md'):
         path = dest / name
         if not path.exists():
@@ -288,11 +288,11 @@ def env_local(name: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def build(name: str, variant: str, dest: Path, py_modules: Path = None) -> Path:
+def build(name: str, variant: str, dest: Path, layer: Path = None) -> Path:
     """Собрать выкладку набора `name` стороны `variant` в `dest` — чисто, с нуля.
 
-    A: проект + py_modules + объявленные инструменты + хуки; B: тот же проект без
-    py_modules и без `src/project_ai_/`, зато с теми же справками в docs/.
+    A: проект + clacoto + объявленные инструменты + хуки; B: тот же проект без
+    clacoto и без `src/clacoto_/`, зато с теми же справками в docs/.
     """
     if dest.exists():
         shutil.rmtree(dest)
@@ -325,20 +325,20 @@ def build(name: str, variant: str, dest: Path, py_modules: Path = None) -> Path:
     os.symlink(ensure_venv(), dest / '.venv')
     if variant == 'B':
         # B — тот же проект, но без слоя: объявленные инструменты и диспетчер не видно
-        shutil.rmtree(dest / 'src/project_ai_', ignore_errors=True)
-        (dest / 'bin/project_ai').unlink(missing_ok=True)
+        shutil.rmtree(dest / 'src/clacoto_', ignore_errors=True)
+        (dest / '.clacoto/bin/cct').unlink(missing_ok=True)
         shutil.rmtree(dest / '.claude', ignore_errors=True)
         _strip_tool_sections(dest)
     else:
-        shutil.copytree(py_modules or REPO, dest / 'py_modules', symlinks=True, dirs_exist_ok=True,
+        shutil.copytree(layer or REPO, dest / 'clacoto', symlinks=True, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', *CLEAN_DIRS))
-        # разворачивает сам слой: `bin/project_ai`, хуки в `.claude/settings.json`
-        setup = subprocess.run(['bash', str(dest / 'py_modules/project_/bin/project_ai_setup'),
+        # разворачивает сам слой: `.clacoto/bin/cct`, хуки в `.claude/settings.json`
+        setup = subprocess.run(['bash', str(dest / 'clacoto/project_/bin/cct_setup'),
                                 '--claude-hooks'],
                                capture_output=True, text=True, cwd=dest,
-                               env={**os.environ, 'PROJECT_AI_PYTHON': str(dest / '.venv/bin/python')})
+                               env={**os.environ, 'CLACOTO_PYTHON': str(dest / '.venv/bin/python')})
         if setup.returncode > 1:
-            raise SystemExit(f'project_ai_setup: {setup.stderr.strip()[-300:]}')
+            raise SystemExit(f'cct_setup: {setup.stderr.strip()[-300:]}')
     _run('git', 'init', '-q', '.', cwd=dest, env=_git_env())
     _run('git', 'add', '-A', cwd=dest)
     _run('git', 'commit', '-q', '-m', f'стенд {name}/{variant}', cwd=dest, env=_git_env())
@@ -375,14 +375,14 @@ def parity(name: str, dest: Path) -> dict:
            'mysql_port': MYSQL['port'],
            'env_local_hash': hashlib.sha256((dest / '.env.local').read_bytes()).hexdigest()[:12],
            'git_date': GIT_DATE}
-    if (dest / 'py_modules').exists():
-        got['py_modules'] = (dest / 'py_modules/.git').exists() or 'copy'
+    if (dest / 'clacoto').exists():
+        got['clacoto'] = (dest / 'clacoto/.git').exists() or 'copy'
         # A обязан не просто иметь слой, а звать из него живую команду:
-        tool = subprocess.run([str(dest / 'bin/project_ai'), 'find', 'отчёт'], cwd=dest,
+        tool = subprocess.run([str(dest / '.clacoto/bin/cct'), 'find', 'отчёт'], cwd=dest,
                               capture_output=True, text=True,
                               env={**os.environ, 'PATH': f'{venv.parent}:{os.environ["PATH"]}',
-                                   'PROJECT_AI_PYTHON': str(venv)})
-        got['project_ai'] = f'rc={tool.returncode}, кандидатов={len(tool.stdout.splitlines())}'
+                                   'CLACOTO_PYTHON': str(venv)})
+        got['.clacoto'] = f'rc={tool.returncode}, кандидатов={len(tool.stdout.splitlines())}'
     for key in ('database', 'databases'):
         got.pop(key, None)
     return got
@@ -398,7 +398,7 @@ def _main(argv=None) -> int:
     two.add_argument('name', choices=('u', 'ops'))
     two.add_argument('variant', choices=('A', 'B'))
     two.add_argument('dest')
-    two.add_argument('--py_modules', default='')
+    two.add_argument('--clacoto', default='')
     three = sub.add_parser('parity')
     three.add_argument('name', choices=('u', 'ops'))
     three.add_argument('dest')
@@ -411,7 +411,7 @@ def _main(argv=None) -> int:
         print(f'данные {args.name} набраны')
     elif args.cmd == 'build':
         dest = build(args.name, args.variant, Path(args.dest),
-                     Path(args.py_modules) if args.py_modules else None)
+                     Path(args.clacoto) if args.clacoto else None)
         print(json.dumps(parity(args.name, dest), ensure_ascii=False, indent=1))
     else:
         print(json.dumps(parity(args.name, Path(args.dest)), ensure_ascii=False, indent=1))

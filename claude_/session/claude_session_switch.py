@@ -503,7 +503,7 @@ def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
     if tools.get('failed'):
         text += f", с ошибкой {tools['failed']}"
     text += f", поисков {tools.get('finds') or 0}, рецептов {tools.get('recipes') or 0}"
-    # Списки по проектам: инструменты проекта сверху, универсальные (`py_modules`) ниже —
+    # Списки по проектам: инструменты проекта сверху, универсальные (`clacoto`) ниже —
     # порядок задаёт `tool_usage_session`. Старый счёт без `projects` — одним списком.
     groups = tools.get('projects') or {'': tools.get('tools') or {}}
     for project, counts in groups.items():
@@ -519,8 +519,8 @@ def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
 
 def _claude_session_switch_tools_title(project: str) -> str:
     # Заголовок списка: общий слой — «универсальные», события без проекта (старые) — «прочие».
-    if project == 'py_modules':
-        return 'Универсальные — py_modules'
+    if project in ('clacoto', 'py_modules'):           # старые записи журнала — те же
+        return 'Универсальные — Clacoto'
     return 'Прочие' if project == '?' else f'Проект {project}'
 
 

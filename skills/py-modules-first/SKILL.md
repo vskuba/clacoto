@@ -1,9 +1,9 @@
 ---
 name: py-modules-first
-description: Спросить общий слой py_modules, нет ли готового, — перед тем как писать любую новую функцию, хелпер, обёртку, скрипт, утилиту или namespace, и перед тем как тянуться к grep. Сюда же — задачи про скриншот, adb и телефон, картинки и видео, mysql, http и ретраи, браузер, pdf, ssh, docker, comfyui, конфиг и .env, телеграм: почти всё это в слое уже есть.
+description: Спросить общий слой Clacoto, нет ли готового, — перед тем как писать любую новую функцию, хелпер, обёртку, скрипт, утилиту или namespace, и перед тем как тянуться к grep. Сюда же — задачи про скриншот, adb и телефон, картинки и видео, mysql, http и ретраи, браузер, pdf, ssh, docker, comfyui, конфиг и .env, телеграм: почти всё это в слое уже есть.
 ---
 
-# Сперва поискать готовое в py_modules
+# Сперва поискать готовое в clacoto
 
 Функций в общем слое под пять сотен, реестра и точки входа у него нет. **Второй вариант
 уже существующей функции пишется обычно не от лени, а оттого, что первую не нашли.**
@@ -13,15 +13,15 @@ description: Спросить общий слой py_modules, нет ли гот
 ## 1. Спросить
 
 ```bash
-PYTHONPATH=py_modules python -m tool_.tool_find "снять экран телефона"   # из проекта
-PYTHONPATH=.          python -m tool_.tool_find "снять экран телефона"   # из самого py_modules
+PYTHONPATH=clacoto python -m tool_.tool_find "снять экран телефона"   # из проекта
+PYTHONPATH=.          python -m tool_.tool_find "снять экран телефона"   # из самого clacoto
 ```
 
 Задача из нескольких действий — цепочкой, по шагу на действие; у шага 2–3
 формулировки через `|`, они голосуют. Смотреть обе находки шага, `⚠ слабо` — переспросить:
 
 ```bash
-PYTHONPATH=py_modules python -m tool_.tool_find_steps \
+PYTHONPATH=clacoto python -m tool_.tool_find_steps \
   "переписать отчёт понятным языком | очеловечить текст, потом собрать PDF, потом отправить в WhatsApp | черновик клиенту"
 ```
 
@@ -43,7 +43,7 @@ PYTHONPATH=py_modules python -m tool_.tool_find_steps \
 Слова не дали ничего — `--map` покажет карту namespace-ов и тем, дальше искать по ней:
 
 ```bash
-PYTHONPATH=py_modules python -m tool_.tool_find --map
+PYTHONPATH=clacoto python -m tool_.tool_find --map
 ```
 
 ## 3. Прочитать ответ
@@ -59,16 +59,16 @@ PYTHONPATH=py_modules python -m tool_.tool_find --map
 значит, что у модуля есть точка входа: `python -m <модуль> --help`.
 
 Нашлось — открыть файл и прочитать докстринг целиком (блок `⚠` там про грабли), а тему
-из `docs/` — прочитать прежде, чем звать. Импорт короткий, без префикса `py_modules.`:
+из `docs/` — прочитать прежде, чем звать. Импорт короткий, без префикса `Clacoto.`:
 `from config.config import config_get`.
 
 ## 4. Когда действительно ничего нет
 
 Только тогда писать своё — по `docs/code_rules.md`: префикс функции = namespace файла,
 приватные внизу, докстринг обязателен. Новый инструмент общего толка кладут в слой, а не
-в проект, — правила правок слоя в `py_modules/CLAUDE.md`.
+в проект, — правила правок слоя в `clacoto/CLAUDE.md`.
 
-⚠ Функция нашлась поиском, но в проекте её нет (в `py_modules/` проекта её файла нет) —
+⚠ Функция нашлась поиском, но в проекте её нет (в `clacoto/` проекта её файла нет) —
 это отставший указатель submodule, а не отсутствие функции. Лечится сдвигом указателя,
-а не переписыванием: в проекте `git -C py_modules fetch && git -C py_modules merge
---ff-only origin/master`, затем `git commit -- py_modules` отдельным коммитом.
+а не переписыванием: в проекте `git -C clacoto fetch && git -C clacoto merge
+--ff-only origin/master`, затем `git commit -- Clacoto` отдельным коммитом.

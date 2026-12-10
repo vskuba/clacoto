@@ -1,4 +1,4 @@
-# Указатель py_modules: state и bump без воровства чужой линии
+# Указатель Clacoto: state и bump без воровства чужой линии
 
 > Два чекаута одного репозитория расходятся молча: gitlink указывает на старый
 > кончик, правка уехала в другой каталог, панель крутится без свежей строки и
@@ -7,15 +7,15 @@
 > второго чекаута, вливает неслитое через временную ветку и оставляет кончик на
 > объединении. Команды работают **против проекта** — того, что найден по cwd или
 > назван `--project`, а не против чекаута, откуда их запустили (§4). Инструмент —
-> `py_modules/project_/project_submodule.py`,
+> `clacoto/project_/project_submodule.py`,
 > CLI: `python3 -m project_.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Почему два чекаута — это две линии
 
-`py_modules` живёт в двух каталогах как один репозиторий: самостоятельная
+`clacoto` живёт в двух каталогах как один репозиторий: самостоятельная
 выкладка (там правят общий слой) и submodule `<корень>/проекта` (там его читает
 панель). Коммит правки в одном чекауте не двигает указатель в другом; пока
-человек не вспомнил про `git add py_modules`, панель крутится на старом
+человек не вспомнил про `git add clacoto`, панель крутится на старом
 кончике. Симптом всегда один и тот же: «правка есть в файле, а панель её не
 видит» — и это не баг панели, а расхождение линии с gitlink.
 
@@ -32,7 +32,7 @@ project_submodule_state() -> {'project', 'layer', 'gitlink', 'checkout',
                               'dirty', 'behind', 'files'}
 ```
 
-`gitlink` — sha из дерева проекта (`ls-tree HEAD py_modules`). `ancestor` —
+`gitlink` — sha из дерева проекта (`ls-tree HEAD Clacoto`). `ancestor` —
 gitlink предок чекаута: линия проекта уже внутри общей. `files` — `diff --stat`
 между линиями: что именно приедет в панель при bump. Ровно этот список человек
 и хочет увидеть словами, а не списком объектов git. В ответе, кроме того,
@@ -87,8 +87,7 @@ project_submodule_bump(line='master', from_repo='/путь/второго/чек
 правка) забирается fetch'ем; если HEAD чекаута не предок цели, HEAD вливается
 в `<line>` слиянием через временную ветку — объединение, а не переезд; кончик
 остаётся на слиянии. `merged: true` — значит линия чекаута была неслитой и её
-не украли; `files` — что это дало проекту. Коммит указателя (`git add
-py_modules`, сообщение) — дело того, кто коммитит: модуль называет sha, не
+не украли; `files` — что это дало проекту. Коммит указателя (`git add clacoto`, сообщение) — дело того, кто коммитит: модуль называет sha, не
 коммитит.
 
 Bump без слияния — это переезд: панель теряет всё, что было наведено во втором
@@ -117,9 +116,9 @@ python3 -m project_.project_submodule bump --line master
 Цель называют одним из двух способов — оба показывают на живую линию:
 
 ```bash
-git -C py_modules fetch origin                     # сперва освежить
+git -C clacoto fetch origin                     # сперва освежить
 python3 -m project_.project_submodule bump --line origin/master
-python3 -m project_.project_submodule bump --line master --from py_modules
+python3 -m project_.project_submodule bump --line master --from clacoto
 ```
 
 ⚠ Проверка на месте, одной строкой: если `sha` в ответе равен прежнему `checkout`
@@ -154,7 +153,7 @@ python3 -m project_.project_submodule bump --line master --from py_modules
 ### `--from` принимает корень проекта, а не только путь к слою
 
 «Возьми линию из DatingAi» — естественная формулировка, и держать в голове
-`…/DatingAi/py_modules` человек не обязан. Инструмент сам спускается в подпапку
+`…/DatingAi/clacoto` человек не обязан. Инструмент сам спускается в подпапку
 слоя, если она там есть; прямой путь к чекауту тоже работает.
 
 ⚠⚠ **Прежде корень проекта молча ломал весь танец.** `fetch` тянул линию
@@ -184,9 +183,9 @@ python3 -m project_.project_submodule bump --line master --from py_modules
 Как таргет находится теперь (в `project_/project_submodule.py`, `_target`):
 
 1. **`--project DIR`** — названный проект; если в его дереве нет gitlink
-   `py_modules` — отказ с именем каталога.
+   `clacoto` — отказ с именем каталога.
 2. **Проект из cwd** — если git-репозиторий рабочего каталога держит
-   `py_modules` submodule'ом (gitlink в `ls-tree HEAD`), таргет — он, откуда
+   `clacoto` submodule'ом (gitlink в `ls-tree HEAD`), таргет — он, откуда
    бы ни был запущен код. `PYTHONPATH` решает, чей код исполняется, — и больше
    ни на что не влияет.
 3. **Проект над submodule-чекаутом** — если стоя в нём (в cwd или где живёт
@@ -197,10 +196,10 @@ python3 -m project_.project_submodule bump --line master --from py_modules
 чекаут и показывает, как звать команду:
 
 ```
-ошибка: не пойму, против какого проекта идёт команда: над чекаутем /home/…/py_modules
-        проекта с указателем py_modules нет, и cwd — не такой проект; сам этот
+ошибка: не пойму, против какого проекта идёт команда: над чекаутем /home/…/clacoto
+        проекта с указателем clacoto нет, и cwd — не такой проект; сам этот
         чекаут — самостоятельный, не submodule. … Покажите проект:
-        cd <каталог проекта> && PYTHONPATH=py_modules python3 -m project_.project_submodule state|bump …
+        cd <каталог проекта> && PYTHONPATH=clacoto python3 -m project_.project_submodule state|bump …
         либо --project <каталог проекта>
 ```
 
@@ -215,7 +214,7 @@ python3 -m project_.project_submodule bump --line master --from py_modules
 отказывается, ничего не тронув:
 
 ```
-ошибка: чекаут /home/…/py_modules стоит на ветке 'master', а bump переставляет
+ошибка: чекаут /home/…/clacoto стоит на ветке 'master', а bump переставляет
         чекаут на коммит, отсоединяя HEAD — ветки после него не останется.
         Двигать линию здесь надо руками, слиянием: cd … && git merge origin/master.
 ```

@@ -3,19 +3,19 @@
 
 Ищут словами: запрос к базе заказов; поднять заказ из базы; выбрать заказы по номеру.
 
-Адрес и база — из реестра сред проекта (`project_ai/project_ai_/project_ai_env.py`),
-учётка — из `.env.local` ключами `SHOP_DEV_MYSQL_*`. Механика — py_modules,
+Адрес и база — из реестра сред проекта (`.clacoto/clacoto_/clacoto_env.py`),
+учётка — из `.env.local` ключами `SHOP_DEV_MYSQL_*`. Механика — Clacoto,
 `project_.project_db`: правки сюда не относятся, только чтение.
 
-    project_ai/bin/project_ai db_query "select * from orders where no='ORD-1008'"
-    project_ai/bin/project_ai db_query "select status, count(*) from orders group by status" --env dev
+    .clacoto/bin/cct db_query "select * from orders where no='ORD-1008'"
+    .clacoto/bin/cct db_query "select status, count(*) from orders group by status" --env dev
 """
 import argparse
 import sys
 
 from mysql_.mysql_query import mysql_query_format
 from project_.project_db import project_db_query
-from project_ai_.project_ai_env import SHOP_ENV
+from clacoto_.clacoto_env import SHOP_ENV
 
 
 def db_query(sql: str, env: str = 'dev', service: str = 'orders',

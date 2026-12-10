@@ -13,7 +13,7 @@
 | 5 | `text_/text_grammar.py apply` | применяет только к видимому тексту | — |
 
 ```bash
-cd py_modules; export PYTHONPATH=.
+cd clacoto; export PYTHONPATH=.
 python3 -m text_.text_grammar check site/index.html --json lt.json
 python3 -m translate_.translate_falsefriend scan site/index.html --fixes ff.json
 set -a; . ~/.claude/gx10.env; set +a

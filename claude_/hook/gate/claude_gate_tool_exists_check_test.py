@@ -90,7 +90,7 @@ class TestWhatItWatches:
         assert _check(tmp_path, path=None)['block'] is False
 
     @pytest.mark.parametrize('path', [
-        '/repo/py_modules/tool_/x.py',              # общий слой
+        '/repo/clacoto/tool_/x.py',              # общий слой
         '/repo/scratchpad/x.py',                    # черновики
         '/repo/app/.venv/lib/site.py',              # чужой код в песочнице
         '/repo/web/node_modules/lib.js',

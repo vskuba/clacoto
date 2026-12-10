@@ -123,7 +123,7 @@ PYTHONPATH=. python3 -m dsh_.dsh_board pause | resume              # рубил�
 грёбом каталога хоста (04.12).
 
 Проект ставит её своей командой одной строкой — claude-shell: `dsh-board`
-(`project_ai/dsh/dsh_board.py` зовёт `dsh_board_cli_main`).
+(`.clacoto/dsh/dsh_board.py` зовёт `dsh_board_cli_main`).
 
 ## 5а. Беречь контекст оркестратора: `--out`, «входящие»
 
@@ -576,7 +576,7 @@ dsh-board fanout tasks.json --out-dir <каталог>        # независи
   задаче (`fanout … worktree: true`, `new --worktree --ask`) к промпту дописывается команда
   `project_worktree test`: свой одноразовый контейнер над копией (образ, сеть и `.env` — из
   compose-описания `uvicorn_task`), свободный порт, сюита с хоста, уборка. Параллельно можно.
-  Подмодули (`py_modules`, `dashboard`) в копии пусты — подаются монтированием и временной
+  Подмодули (`clacoto`, `dashboard`) в копии пусты — подаются монтированием и временной
   папкой ссылок, копия не трогается; файлы, созданные контейнером (root), возвращаются хозяину.
 
 - ⚠ **Оборванный `fanout` не теряет работу.** С `--out-dir` он ведёт `fanout.json`: карточка

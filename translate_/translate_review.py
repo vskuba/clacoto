@@ -17,7 +17,7 @@ python -m translate_.translate_fixes merge review.json --file site/index.html --
 ## Окружение
 
 Вызов модели идёт через реестр провайдеров (`ai/provider`), а он тянет
-`pydantic_ai` — в системном Python его нет. Запускать из `py_modules/.venv`.
+`pydantic_ai` — в системном Python его нет. Запускать из `clacoto/.venv`.
 
 ## Охрана
 

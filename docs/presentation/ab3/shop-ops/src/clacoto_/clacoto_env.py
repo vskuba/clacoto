@@ -4,8 +4,8 @@
 форварда (порт в `<PREFIX>_<ENV>_MYSQL_PORT`, поднимает `bin/hop`). Прод боевой и
 только для чтения: `prod_read_only` читают инструменты, а не сверяют строку.
 
-    bin/project_ai list
-    bin/project_ai project_.project_env check stage
+    .clacoto/bin/cct list
+    .clacoto/bin/cct project_.project_env check stage
 """
 from project_.project_env import EnvRegistry
 

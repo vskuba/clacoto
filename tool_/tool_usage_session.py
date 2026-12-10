@@ -32,14 +32,14 @@ def tool_usage_session_counts(path: str = '') -> dict:
     """
     Инструменты по сессиям Claude Code: сколько запусков и поисков сделала каждая и чего именно.
 
-    Запуски пишут точка входа проекта (`project_ai/bin/project_ai`, с кодом возврата) и хук Bash
+    Запуски пишут точка входа проекта (`.clacoto/bin/cct`, с кодом возврата) и хук Bash
     (`tool_usage_bash`: `python -m`, импорты в скриптах, консольные скрипты — без кода
     возврата); поиски — `ToolFindProject.search` и `tool_find`. Ошибка чтения — пустой
     словарь, не исключение: счёт — подсказка.
 
     Returns:
         `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
-        'projects': {'<имя-проекта>': {'pkg.mod': N}, …, 'py_modules': {…}}}}` — в `projects` общий
+        'projects': {'<имя-проекта>': {'pkg.mod': N}, …, 'clacoto': {…}}}}` — в `projects` общий
         слой последним; `recipes` — сколько рецептов показали сессии (записи `kind='recipe'`,
         по одной на рецепт в ответе поиска; в `runs`/`finds` они не входят).
     """
@@ -106,7 +106,7 @@ def _tool_usage_session_add(item: dict, event: dict) -> None:
         item['runs'] += 1
         item['failed'] += 1 if event.get('rc') else 0
         item['tools'][name] += 1
-        # Проект запуска: имя проекта (`project_ai/bin/project_ai`) или `py_modules` (хук Bash) —
+        # Проект запуска: имя проекта (`.clacoto/bin/cct`) или `clacoto` (хук Bash) —
         # подсказка рисует инструменты проекта сверху, универсальные ниже.
         item['projects'].setdefault(str(event.get('project') or '?'), Counter())[name] += 1
     elif event.get('kind') == 'find':
@@ -119,9 +119,10 @@ def _tool_usage_session_add(item: dict, event: dict) -> None:
 
 def _tool_usage_session_sorted(item: dict) -> dict:
     # Инструменты — от самого частого: подсказка показывает верх. Проекты: общий слой
-    # (`py_modules`) последним, остальные — по числу запусков.
+    # (`clacoto`) последним, остальные — по числу запусков.
     projects = sorted(item['projects'].items(),
-                      key=lambda pair: (pair[0] == 'py_modules', -sum(pair[1].values())))
+                      key=lambda pair: (pair[0] in ('clacoto', 'py_modules'),
+                                        -sum(pair[1].values())))
     return dict(item, tools=dict(item['tools'].most_common()),
                 projects={name: dict(tools.most_common()) for name, tools in projects})
 

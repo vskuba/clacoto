@@ -1,8 +1,8 @@
 """
-Распря указателя `py_modules`: что принесёт bump и как слить линии без потерь.
+Распря указателя `clacoto`: что принесёт bump и как слить линии без потерь.
 
-`py_modules` живёт двумя чекаутами одного репозитория: самостоятельный (где
-правят общий слой) и submodule `<корень>/py_modules` (где его читает панель).
+`clacoto` живёт двумя чекаутами одного репозитория: самостоятельный (где
+правят общий слой) и submodule `<корень>/clacoto` (где его читает панель).
 Линии расходятся молча: gitlink указывает на старый кончик, пока человек не
 вспомнил про указатель, а правка уехала в другой чекаут. Симптом — панель
 крутится без свежей правки и молчит; проверить без инструмента нельзя, потому
@@ -22,7 +22,7 @@
   (`--from`), вливает неслитое линией через временную ветку, как это делают
   руками, и оставляет кончик на объединении.
 
-Коммит указателя остаётся человеком: модуль называет sha, а `git add py_modules`
+Коммит указателя остаётся человеком: модуль называет sha, а `git add clacoto`
 и сообщение — дело того, кто коммитит.
 
 От 05.12.2026 модуль сперва отвечает и на вопрос **против какого проекта** он
@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 # Порядок строк тут значим: модуль запускают и прямым путём
-# (`python py_modules/project_/project_submodule.py`), а тогда в `sys.path`
+# (`python clacoto/project_/project_submodule.py`), а тогда в `sys.path`
 # лежит его каталог, а не корень слоя, — импорт соседа обязан идти ПОСЛЕ
 # починки пути, иначе `project_` не пакет и ModuleNotFoundError.
 if __package__ in (None, ''):
@@ -51,18 +51,19 @@ from project_.project_ import project_git
 
 # Имя submodule одинаково во всех проектах: указатель лежит в корне репозитория
 # по этому пути; по нему и ищем gitlink и чекаут.
-PROJECT_SUBMODULE_DIR = 'py_modules'
+PROJECT_SUBMODULE_DIR = 'clacoto'                                  # папка слоя в проекте
+PROJECT_SUBMODULE_DIRS = (PROJECT_SUBMODULE_DIR, 'py_modules')       # новая и прежняя
 
 
 def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
     """Что сейчас: gitlink, чекаут, родство линий, долетел ли push, чем отличаются.
 
-    Ищут словами: проверить подмодуль py_modules в проекте; сошёлся ли gitlink
+    Ищут словами: проверить подмодуль clacoto в проекте; сошёлся ли gitlink
     с линией; долетел ли push до origin; чем подмодуль отличается от указателя;
     к какому проекту относится команда.
 
     Работает **против проекта**, а не против чекаута, откуда его запустили:
-    проект — из cwd или из `project`, чекаут — `<проекта>/py_modules`. Над
+    проект — из cwd или из `project`, чекаут — `<проекта>/clacoto`. Над
     самостоятельным чекаутем проекта нет — команда отказывается словами, а не
     отвечает пустым gitlink: молчаливый пустой ответ и был симптомом чужого
     таргета (05.12.2026, `_target`).
@@ -75,7 +76,7 @@ def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
             сам модуль (когда он submodule-чекаут).
 
     Returns:
-        {'project': корень проекта, 'layer': путь чекаута py_modules,
+        {'project': корень проекта, 'layer': путь чекаута Clacoto,
          'gitlink': sha из дерева проекта,
          'checkout': HEAD чекаута, 'synced': равны, 'ancestor': gitlink предок
          чекаута (без слияния bump ничего не украдёт), 'pushed': кончик
@@ -88,7 +89,7 @@ def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
          при bump}
 
     Raises:
-        ValueError: проект не найден или его `py_modules` не submodule-чекаут
+        ValueError: проект не найден или его `clacoto` не submodule-чекаут
             (сообщение называет чекаут и показывает, как звать команду).
 
     ⚠⚠ **`synced` отвечает про указатель, а не про диск**, и этого мало: линий
@@ -121,10 +122,10 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     Танец целиком: `--from` (второй чекаут) — fetch цели оттуда; если HEAD
     чекаута не предок цели, HEAD вливается в `<line>` слиянием и итог —
     объединение обеих линий. Указатель проекта после этого правят руками
-    (`git add py_modules`), модуль лишь называет sha.
+    (`git add clacoto`), модуль лишь называет sha.
 
-    Ищут словами: обновить подмодуль py_modules; подтянуть коммит py_modules
-    в проект; bump submodule; сдвинуть указатель py_modules на свежий коммит;
+    Ищут словами: обновить подмодуль clacoto; подтянуть коммит clacoto
+    в проект; bump submodule; сдвинуть указатель clacoto на свежий коммит;
     обновить submodule во всех проектах.
 
     Args:
@@ -145,7 +146,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             (когда он submodule-чекаут).
 
     Returns:
-        {'project': корень проекта, 'layer': путь чекаута py_modules,
+        {'project': корень проекта, 'layer': путь чекаута Clacoto,
          'sha': итоговый кончик, 'merged': было ли слияние,
          'files': diff --stat старый gitlink..новый sha, пусто — линия полная}
 
@@ -181,7 +182,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             f'чекаут на коммит, отсоединяя HEAD — ветки после него не '
             f'останется. Двигать линию здесь надо руками, слиянием: cd {sub} && '
             f'git merge {line}. Если нужен submodule-чекаут проекта — покажите '
-            f'проект: cd <каталог проекта> && PYTHONPATH=py_modules '
+            f'проект: cd <каталог проекта> && PYTHONPATH=clacoto '
             f'python3 -m project_.project_submodule bump --project <каталог '
             f'проекта>')
     head = project_git(sub, 'rev-parse', 'HEAD')
@@ -308,7 +309,7 @@ def _on_origin(sub: Path, sha: str, fetch: bool) -> str:
 
 
 def _target(project: str) -> tuple[Path, Path]:
-    """(корень проекта, чекаут py_modules) — против какого проекта идёт команда.
+    """(корень проекта, чекаут Clacoto) — против какого проекта идёт команда.
 
     ⚠⚠ **Чекаут с файлом модуля — худший кандидат на таргет, а был единственным.**
     05.12.2026 команду запустили из каталога проекта с PYTHONPATH на
@@ -317,7 +318,7 @@ def _target(project: str) -> tuple[Path, Path]:
     `bump` переставил самостоятельный чекаут на отсоединённый HEAD — чекаут
     остался без ветки, и `dsh-board land` отказался в него сливаться. Порядок
     поиска: названный `--project` → проект из cwd, если у него есть submodule
-    py_modules → проект над тем submodule-чекаутом, в котором мы стоим (или в
+    clacoto → проект над тем submodule-чекаутом, в котором мы стоим (или в
     котором живёт файл модуля). Ничего не нашлось — отказ словами, а не тихая
     работа не там.
 
@@ -332,7 +333,7 @@ def _target(project: str) -> tuple[Path, Path]:
                              f'указывать на каталог проекта')
         sub = _sub_of(root)
         if sub is None:
-            raise ValueError(f'{root} — проект без submodule py_modules '
+            raise ValueError(f'{root} — проект без submodule clacoto '
                              f'(в его дереве нет указателя): укажите проект, '
                              f'где указатель есть')
         return root, sub
@@ -350,10 +351,10 @@ def _target(project: str) -> tuple[Path, Path]:
             return Path(super_), sub
     raise ValueError(
         f'не пойму, против какого проекта идёт команда: над чекаутем {here} '
-        f'проекта с указателем py_modules нет, и cwd — не такой проект; сам '
+        f'проекта с указателем clacoto нет, и cwd — не такой проект; сам '
         f'этот чекаут — самостоятельный, не submodule. Здесь линию правят '
         f'напрямую, а не указатель. Покажите проект: cd <каталог проекта> && '
-        f'PYTHONPATH=py_modules python3 -m project_.project_submodule '
+        f'PYTHONPATH=clacoto python3 -m project_.project_submodule '
         f'state|bump … либо --project <каталог проекта>')
 
 
@@ -364,7 +365,7 @@ def _git_root(where: Path) -> Path | None:
 
 
 def _sub_of(root: Path) -> Path | None:
-    """Чекаут `<root>/py_modules`, если проект держит его submodule'ом.
+    """Чекаут `<root>/clacoto`, если проект держит его submodule'ом.
 
     ⚠ Submodule — это gitlink в дереве HEAD проекта: обычная папка с чужим
     репозиторием внутри указателя не имеет и bump'у не адресат. Gitlink без
@@ -373,26 +374,30 @@ def _sub_of(root: Path) -> Path | None:
     """
     if not _gitlink(root):
         return None
-    sub = root / PROJECT_SUBMODULE_DIR
+    sub = next((root / name for name in PROJECT_SUBMODULE_DIRS if (root / name).is_dir()),
+               root / PROJECT_SUBMODULE_DIR)               # у немигрированных — py_modules
     if not (sub / '.git').exists():
-        raise ValueError(f'в проекте {root} указатель py_modules есть, а '
+        raise ValueError(f'в проекте {root} указатель clacoto есть, а '
                          f'чекаута нет — инициализировать: git -C {root} '
-                         f'submodule update --init py_modules')
+                         f'submodule update --init Clacoto')
     return sub
 
 
 def _gitlink(root: Path) -> str:
-    """sha указателя py_modules из дерева HEAD проекта; '' — указателя нет."""
-    parts = project_git(root, 'ls-tree', 'HEAD', PROJECT_SUBMODULE_DIR).split()
-    # «160000 commit <sha>\t<путь>»: полем больше — и это не gitlink
-    return parts[2] if len(parts) == 4 and parts[1] == 'commit' else ''
+    """sha указателя clacoto из дерева HEAD проекта; '' — указателя нет."""
+    for name in PROJECT_SUBMODULE_DIRS:                  # папка слоя — новая или прежняя
+        parts = project_git(root, 'ls-tree', 'HEAD', name).split()
+        # «160000 commit <sha>\t<путь>»: полем больше — и это не gitlink
+        if len(parts) == 4 and parts[1] == 'commit':
+            return parts[2]
+    return ''
 
 
 def _layer_of(where: Path) -> Path:
     """Чекаут общего слоя по пути, который назвал человек.
 
     ⚠⚠ **Называют обычно корень проекта**, а не сам слой: «возьми линию из
-    DatingAi» — естественная формулировка, и путь к `…/DatingAi/py_modules`
+    DatingAi» — естественная формулировка, и путь к `…/DatingAi/clacoto`
     человек держать в голове не обязан. Берём подпапку, если она есть.
 
     Без этого `fetch` тянул линию **самого проекта**: приезжала чужая история,
@@ -420,7 +425,7 @@ def _merge_why(sub: Path, line: str) -> str:
 
     # ⚠ Спорящих файлов нет — значит слияние не началось вовсе, и причина
     # другая: чаще всего привезли линию **не того репозитория** (`--from`
-    # указывает на проект, у которого свой `py_modules`). Говорить про
+    # указывает на проект, у которого свой `clacoto`). Говорить про
     # «разошлись содержанием» тут значило бы послать человека разбирать
     # конфликт, которого нет.
     if not files:
@@ -452,7 +457,7 @@ def _run(cwd: Path, *args: str) -> None:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Указатель py_modules: state — что и как расходится, '
+        description='Указатель Clacoto: state — что и как расходится, '
                     'bump — встать на линию, влив неслитое.')
     ap.add_argument('command', choices=['state', 'bump'])
     ap.add_argument('--line', default='master', help='цель: ветка или sha')

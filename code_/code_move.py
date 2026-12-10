@@ -191,7 +191,7 @@ def _reads(block: str) -> set:
 
 
 def _dotted(src: Path) -> str:
-    """`project_ai/dating/x.py` → `project_ai.dating.x` — как модуль зовут извне."""
+    """`.clacoto/dating/x.py` → `.clacoto.dating.x` — как модуль зовут извне."""
     parts = [p for p in Path(src).with_suffix('').parts if p not in ('/', '\\')]
     return '.'.join(parts)
 

@@ -12,7 +12,7 @@
 python3 -m adb_.adb_ info       # модель, Android, разрешение, плотность — разом, с живого устройства
 ```
 
-Или `adb_device_info()` из кода (`mobile_device.md`). Без py_modules — голом adb,
+Или `adb_device_info()` из кода (`mobile_device.md`). Без clacoto — голом adb,
 там же проверка связи (`adb devices -l`): `getprop ro.product.model`,
 `getprop ro.build.version.release`, `wm size`, `wm density`.
 

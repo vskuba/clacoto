@@ -1,8 +1,8 @@
-<p class="cmd"><b>you@dev:~/shop$</b> project_ai/bin/project_ai tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf"</p>
+<p class="cmd"><b>you@dev:~/shop$</b> .clacoto/bin/cct tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf"</p>
 <pre>Цепочка из 3 шагов:
   ⚠ Цепочка приблизительная, не обязательна к исполнению: шаги нарезаны по словам запроса, инструмент шага — ближайшее совпадение, а не обязательно самый подходящий. Прочти докстринг и «ещё:»; не то — ищи шаг отдельно.
   1. «снять скриншот главной страницы сайта» → site_shot_capture  [CLI]  (вес 13.5)
-       запуск: project_ai/bin/project_ai site_.site_shot
+       запуск: .clacoto/bin/cct site_.site_shot
        ещё: browser_/browser_capture.py:browser_capture_shot
        ещё: browser_/browser_read.py:browser_read_page
        ещё: browser_/browser_tab.py:browser_tab_read
@@ -11,7 +11,7 @@
        ещё: claude_/hook/claude_hook_recipe_show.py:claude_hook_recipe_show_step_parts
        ещё: code_/map/code_map_render.py:code_map_render_dir_blocks
   3. «собрать сводку в pdf» → report_pdf_render  [CLI]  (вес 10.8)
-       запуск: project_ai/bin/project_ai report_.report_pdf
+       запуск: .clacoto/bin/cct report_.report_pdf
        ещё: pdf_/pdf_report.py:pdf_report_build
        ещё: pdf_/pdf_report.py:pdf_report_summary
        ещё: project_/project_report.py:project_report_render

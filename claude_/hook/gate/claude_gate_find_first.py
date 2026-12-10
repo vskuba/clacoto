@@ -4,7 +4,7 @@
 Работает хуком `PreToolUse` на `Write`/`Edit`/`NotebookEdit`/`Bash`, общим для всех
 проектов. Видит, что ход **пишет код** (файл `.py`/`.sh`/`.sql`/`.js`/…) или **выбирает
 команду к чужой машине** (`ssh`, `docker exec`, `gh run`), и, если за последний час сессия
-не звала `tool_find` (или `project_ai/bin/project_ai find` своего проекта, или навык
+не звала `tool_find` (или `.clacoto/bin/cct find` своего проекта, или навык
 `py-modules-first`), — отменяет
 вызов, пока поиск не случится.
 
@@ -24,7 +24,7 @@
 ## ⚠⚠ Признак поиска — стенограмма, а не журнал `tool_usage`
 
 Журнал пишет сам `tool_find`, но только той копией слоя, где есть `tool_usage`. В
-проекте с отставшим подмодулем (`DatingAi/py_modules` на 03.12.2026) поиск работает,
+проекте с отставшим подмодулем (`DatingAi/clacoto` на 03.12.2026) поиск работает,
 а запись молча не случается — застава по журналу не пропустила бы никогда. Стенограмма
 сессии видит сам вызов, какой бы ни была копия.
 
@@ -54,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from claude_.hook.claude_hook import (claude_hook_journal_path, claude_hook_run,   # noqa: E402
                                       claude_hook_tool_calls, claude_hook_transcript_rows)
 from claude_.hook.gate.claude_gate import claude_gate_off                         # noqa: E402
-from project_.project_ import (PROJECT_AI_DIR, PROJECT_AI_ENTRY,                               # noqa: E402
+from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # Инструменты, на которые поставлена застава.
@@ -77,12 +77,12 @@ CLAUDE_GATE_FIND_FIRST_SUFFIXES = ('py', 'sh', 'sql', 'js', 'ts', 'php')
 CLAUDE_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_modules/')
 
 # Чем ищут: CLI общего слоя, поиск проекта (bin-скрипт с подкомандой `find` — общее имя
-# `project_ai/bin/project_ai`, у немигрированных — `bin/project_ai`, попутно старые
+# `.clacoto/bin/cct`, у немигрированных — `bin/project_ai`, попутно старые
 # `bin/<имя>` и `cai find` из прежних стенограмм) и навык. Префикс раскладки — факультативом:
 # старая строка есть окончание новой, а вид спереди не даёт посчитать один вызов дважды.
 CLAUDE_GATE_FIND_FIRST_SEARCH = re.compile(
     rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|'
-    rf'(?<![\w/-])(?:{re.escape(PROJECT_AI_DIR)}/)?bin/[\w.+-]+\s+find\b')
+    rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 CLAUDE_GATE_FIND_FIRST_SKILLS = ('py-modules-first',)
 
 # Команды «к чужой машине»: выбор команды — такой же повод спросить, как код.
@@ -93,7 +93,7 @@ CLAUDE_GATE_FIND_FIRST_OPS = re.compile(r'(?:^|[\s;&|(`$"\'])(?:ssh|scp)\s|docke
 # строка — чем заменить; `<env>` и прочее в ней агент подставляет сам.
 CLAUDE_GATE_FIND_FIRST_INSTEAD = (
     (re.compile(r'\bmysql(?:db|-client)?\b'),
-     f'{PROJECT_AI_ENTRY} project_db "SELECT …" --env <env>'),
+     f'{CLACOTO_ENTRY} project_db "SELECT …" --env <env>'),
 )
 
 _CODE_PATH = re.compile(r'[\w./~-]+\.(?:' + '|'.join(CLAUDE_GATE_FIND_FIRST_SUFFIXES) + r')\b')

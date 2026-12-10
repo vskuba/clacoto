@@ -8,7 +8,7 @@
 
 Факт — словарь с `file` и `line`: схема рисует стрелку, только если за ней есть строка кода.
 
-    PYTHONPATH=py_modules python -m code_.map.code_map_parse processors/Payco   # факты JSON
+    PYTHONPATH=clacoto python -m code_.map.code_map_parse processors/Payco   # факты JSON
 """
 import json
 import re
@@ -473,9 +473,16 @@ _BASES = ('name', 'qualified_name', 'identifier', 'attribute', 'member_expressio
 
 
 def _code_map_parse_files(paths: list):
+    from file_.file_walk import FILE_WALK_DOT_KEEP     # точечные каталоги rglob не видит — добавляем
+
     for raw in paths:
         path = Path(raw)
-        items = [path] if path.is_file() else sorted(path.rglob('*'))
+        if path.is_file():
+            items = [path]
+        else:
+            items = sorted(set(path.rglob('*')) |
+                           {one for keep in FILE_WALK_DOT_KEEP if (path / keep).is_dir()
+                            for one in (path / keep).rglob('*')})
         for item in items:
             # Пропуски — по пути внутри корня: `/var/www/…` не должен выкинуть всё из-за `var`.
             inner = item.relative_to(path).parts if path.is_dir() else ()

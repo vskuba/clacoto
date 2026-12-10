@@ -58,13 +58,13 @@ def test_save_exhausted_names_raises(tmp_path, monkeypatch):
 
 def test_run_dir_uses_home_and_project_name(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.setenv('PROJECT_AI_NAME', 'shoply')
+    monkeypatch.setenv('CLACOTO_NAME', 'shoply')
     assert project_run_dir() == tmp_path / '.cache' / 'shoply' / 'runs'
 
 
 def test_run_dir_falls_back_to_checkout_name(monkeypatch, tmp_path):
     import project_.project_run_artifact as mod
-    monkeypatch.delenv('PROJECT_AI_NAME', raising=False)
+    monkeypatch.delenv('CLACOTO_NAME', raising=False)
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setattr(mod, 'project_keys_root', lambda root=None: tmp_path / 'acme')
     assert project_run_dir() == tmp_path / '.cache' / 'acme' / 'runs'

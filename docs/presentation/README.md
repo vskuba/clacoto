@@ -1,4 +1,4 @@
-# py_modules — презентация
+# clacoto — презентация
 
 Материал к разговору «что это за слой и зачем в проект его submodule». Тот же контент
 в двух видах: **слайды** — [`slides.html`](slides.html) (открыть в браузере, ←/→; всё
@@ -13,14 +13,14 @@ python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 
 ## 1. Что это и зачем
 
-**py_modules — двухэтажная кладовая готовых функций для AI-сессий.** Верхний этаж —
-общий слой `py_modules/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
-подключаемый submodule. Нижний — этаж проекта `project_ai/<имя>_/`: то, что нужно только здесь.
+**Clacoto — двухэтажная кладовая готовых функций для AI-сессий.** Верхний этаж —
+общий слой `clacoto/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
+подключаемый submodule. Нижний — этаж проекта `.clacoto/<имя>_/`: то, что нужно только здесь.
 У каждого инструмента в докстринге строка «Ищут словами:», поэтому ищут его **намерением**,
 а не угадыванием имени:
 
 ```bash
-project_ai/bin/project_ai find "скриншот витрины"
+.clacoto/bin/cct find "скриншот витрины"
 ```
 
 Правило, которое держит весь слой: **прежде чем писать код — поискать**. Нашлось — берём
@@ -30,11 +30,11 @@ project_ai/bin/project_ai find "скриншот витрины"
 ## 2. Установка: две команды и честный чек-лист
 
 ```bash
-git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-rerank
+git submodule add https://github.com/vskuba/clacoto clacoto
+clacoto/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
 ```
 
-`project_ai_setup` раскладывает шаблон (точки входа `project_ai/bin/project_ai`, каркас `project_ai/project_ai_*/`,
+`cct_setup` раскладывает шаблон (точки входа `.clacoto/bin/cct`, каркас `.clacoto/clacoto_*/`,
 строки в CLAUDE.md) и печатает **doctor-чек-лист**: что уже есть ✅, чего нет ❌ и что зачём
 (`↳`). Первым делом — чтобы был venv с `python-dotenv`, тогда инструменты сами берут `.env`
 проекта. Красные строки setup не прячет — он говорит, до чего не дотянулся.
@@ -76,7 +76,7 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 
 ## 4. Хуки Claude Code: подсказки в бою и заставы на границах
 
-Установка одной кнопкой: `project_ai_setup --claude-hooks` (или руками — шаблон JSON в
+Установка одной кнопкой: `cct_setup --claude-hooks` (или руками — шаблон JSON в
 [getting_started, § 9](../getting_started.md#9-хуки-claude-code-заставы-и-подсказки)).
 
 | событие | хук | что делает |
@@ -94,7 +94,7 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 
 ![gate-write](shots/gate-write.png)
 
-После `project_ai/bin/project_ai find "…"` та же запись проходит молча. Клапан на крайний случай —
+После `.clacoto/bin/cct find "…"` та же запись проходит молча. Клапан на крайний случай —
 переменная `CLAUDE_GATE_FIND_FIRST_PASS=1`; без журнала и в черновиках заставы молчат.
 
 ## 5. Реранкер: перестановка, когда лексике не хватает слов
@@ -110,7 +110,7 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 пошаговый реранк цепочек поднимал точность **72% → 88%** при медиане вызова ~270 мс;
 реранк всей строкой сразу и «контекст всей задачи» проигрывают. На этом стенде сервис
 `LLM_RERANK_API_URL` не поднят, поэтому «до/после» по порядку выдачи здесь показать нельзя
-— и поиск честно пишет об этом в каждой выдаче. Ставится: `project_ai_setup --with-rerank`.
+— и поиск честно пишет об этом в каждой выдаче. Ставится: `cct_setup --with-rerank`.
 
 ## 6. Замер скорости
 
@@ -128,9 +128,9 @@ Claude решил четыре задачи учебного магазина, �
 ## 7. Попробовать
 
 ```bash
-git submodule add https://github.com/vskuba/py_modules py_modules
-py_modules/project_/bin/project_ai_setup --claude-hooks
-project_ai/bin/project_ai find "то, что я собрался писать"
+git submodule add https://github.com/vskuba/clacoto clacoto
+clacoto/project_/bin/cct_setup --claude-hooks
+.clacoto/bin/cct find "то, что я собрался писать"
 ```
 
 Дальше: [getting_started.md](../getting_started.md) ·

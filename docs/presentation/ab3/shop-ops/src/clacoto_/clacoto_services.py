@@ -4,7 +4,7 @@
 у них одна и та же; `log_filter` — подстрока строки журнала, по ней `project_logs`
 режет файл по сервису.
 
-    bin/project_ai list
+    .clacoto/bin/cct list
 """
 from project_.project_services import ServiceRegistry
 

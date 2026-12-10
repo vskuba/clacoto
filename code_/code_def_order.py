@@ -39,7 +39,7 @@ import ast
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/code_/code_def_order.py`).
+# Файл запускают и путём (`python3 clacoto/code_/code_def_order.py`).
 # Тогда первым в путях лежит каталог файла, и `import code_` нашёл бы модуль
 # рядом вместо пакета. Свой каталог убираем, корень ставим в начало.
 if __package__ in (None, ''):

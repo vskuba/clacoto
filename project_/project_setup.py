@@ -1,8 +1,8 @@
 """
-Развернуть и проверить проект поверх py_modules одной командой: файлы плюс готовность.
+Развернуть и проверить проект поверх clacoto одной командой: файлы плюс готовность.
 
 `init` раскладывает scaffold, но одних файлов мало: у каждой половины готовности свой
-отказ — бит исполнения у `project_ai/bin/project_ai`, раскомментированный реестр, ключ в
+отказ — бит исполнения у `.clacoto/bin/cct`, раскомментированный реестр, ключ в
 `.env.local`, хук в `settings.json`. Раньше это находили по одному руками; здесь —
 `setup`: тот же идемпотентный `init` (своё не трогает, всё созданное — списком) плюс
 чеклист готовности на механизме `project_.project_doctor`:
@@ -24,7 +24,7 @@ python-ом (`.venv`), а не тем, что оказался под рукой
 
     python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
-    py_modules/project_/bin/project_ai_setup --claude-hooks   # то же с голого проекта (bash-вход)
+    clacoto/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
 
 Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что);
 несозданный/.недоустановленный `.venv` — красная строка и 1, файлы при этом разложены.
@@ -42,8 +42,9 @@ from pathlib import Path
 
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
-from project_.project_ import (PROJECT_AI_ENTRY, PROJECT_LEGACY_ENTRY,           # noqa: E402
-                              project_ai_tool_dirs)
+from project_.project_ import (CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
+                              PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
+                              clacoto_env_value, clacoto_tool_dirs)
 from project_.project_venv import project_venv_ensure
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
@@ -57,7 +58,7 @@ from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOC
                                     project_tools_init_text, project_tools_legacy_notice,
                                     project_tools_load, project_tools_project)
 
-# Каталог py_modules, из которого исполняется этот модуль: им и мержатся пути хуков.
+# Каталог Clacoto, из которого исполняется этот модуль: им и мержатся пути хуков.
 PROJECT_SETUP_MODULES_DIR = Path(__file__).resolve().parents[1]
 # Файл bin-скрипта и его шаблон: сверка «байт в байт» и починка по `--force-bin`.
 PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
@@ -67,7 +68,7 @@ PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
 # Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
 # знак в окружении не даёт второму прогону устроить цикл.
 PROJECT_SETUP_REBOOT_ENV = 'PROJECT_SETUP_VENV_REBOOT'
-# Интерпретатора project_ai/bin/project_ai мало найти — обязан импортировать слой и его:
+# Интерпретатора .clacoto/bin/cct мало найти — обязан импортировать слой и его:
 # проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
 # модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости
 # (dotenv — с него начинается падение на голом python3).
@@ -92,10 +93,17 @@ PROJECT_SETUP_DISPATCH_FILE = 'claude_/hook/claude_hook_dispatch.py'
 # ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
 # раз — шум. Запуск самих инструментов не разрешаем ничего: инструмент может тронуть
 # базу, это решает человек на месте.
-PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_AI_ENTRY} {verb}:*)'
+PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({CLACOTO_ENTRY} {verb}:*)'
                                  for verb in ('find', 'list'))
 
-# Хуки, которые нужны проекту поверх py_modules: шаблон — docs/getting_started.md, §9.
+
+def _legacy_read_allow(root) -> tuple:
+    """Если вход остался прежним путём — право на чтение дают и ему (до migrate)."""
+    return tuple(f'Bash({rel} {verb}:*)'
+                 for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY)
+                 for verb in ('find', 'list') if (Path(root) / rel).is_file())
+
+# Хуки, которые нужны проекту поверх Clacoto: шаблон — docs/getting_started.md, §9.
 # required — без них смысл слоя теряется (поиск-сначала, подсказка рецептов, журнал);
 # факультативные помечаются ➖, пока не зарегистрированы.
 # `group` — имя группы диспетчера: такие хуки пишутся одной командой
@@ -135,20 +143,24 @@ PROJECT_SETUP_DECLARATIONS = (
     {'file': PROJECT_TOOLS_FIND_FILE, 'label': 'поисковый класс', 'required': True,
      'probe': lambda m: _project_setup_subclass(m, 'ToolFindProject')},
     {'file': PROJECT_TOOLS_RESOLVE_FILE, 'label': 'хук переименований', 'required': False,
-     'probe': lambda m: callable(getattr(m, 'project_ai_resolve', None))},
+     'probe': lambda m: callable(getattr(m, 'clacoto_resolve', None)) or
+                       callable(getattr(m, 'project_ai_resolve', None))},
     {'file': PROJECT_TOOLS_ENV_FILE, 'label': 'реестр сред', 'required': False,
      'probe': lambda m: _project_setup_instance(m, 'EnvRegistry')},
     {'file': PROJECT_TOOLS_SERVICES_FILE, 'label': 'реестр сервисов',
      'required': False, 'probe': lambda m: _project_setup_instance(m, 'ServiceRegistry')},
     {'file': PROJECT_TOOLS_DOCTOR_FILE, 'label': 'проверки доктора', 'required': False,
-     'probe': lambda m: callable(getattr(m, 'project_ai_doctor_checks', None))},
+     'probe': lambda m: callable(getattr(m, 'clacoto_doctor_checks', None)) or
+                       callable(getattr(m, 'project_ai_doctor_checks', None))},
     {'file': PROJECT_TOOLS_LOGS_FILE, 'label': 'источники логов', 'required': False,
      'probe': lambda m: _project_setup_instance(m, 'LogSource')},
     {'file': PROJECT_TOOLS_REPORT_FILE, 'label': 'издатель отчётов', 'required': False,
-     'probe': lambda m: callable(getattr(m, 'project_ai_report_publisher', None))
-     or callable(getattr(m, 'project_ai_report_rules', None))},
+     'probe': lambda m: any(callable(getattr(m, name, None)) for name in
+                            ('clacoto_report_publisher', 'clacoto_report_rules',
+                             'project_ai_report_publisher', 'project_ai_report_rules'))},
     {'file': PROJECT_TOOLS_RELEASE_FILE, 'label': 'флоу релиза', 'required': False,
-     'probe': lambda m: callable(getattr(m, 'project_ai_release_flow', None))},
+     'probe': lambda m: callable(getattr(m, 'clacoto_release_flow', None)) or
+                       callable(getattr(m, 'project_ai_release_flow', None))},
 )
 
 
@@ -156,7 +168,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
     """
     Список проверок готовности проекта — по строке чеклиста на каждый `DoctorCheck`.
 
-    Ищут словами: проверка готовности проекта; чеклист после установки py_modules;
+    Ищут словами: проверка готовности проекта; чеклист после установки clacoto;
     что не настроено в проекте.
 
     Args:
@@ -174,10 +186,10 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
                          'setup --force-bin (пересоздаёт только bin)'),
         DoctorCheck(name=f'интерпретатор {PROJECT_TOOLS_ENTRY}', group='файлы',
                     run=lambda: _project_setup_interpreter(root),
-                    hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
+                    hint='CLACOTO_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
                          'ставит сам setup в .venv (requirements-tools.txt); починка руками: '
                          'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
-                         'py_modules/requirements-tools.txt'),
+                         'clacoto/requirements-tools.txt'),
         DoctorCheck(name='.gitignore', group='файлы',
                     run=lambda: _project_setup_gitignore(root),
                     hint='setup допишет недостающие строки'),
@@ -201,9 +213,9 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
         hint='имена ключей — в .env.local корня проекта (в git не входит), права 0600'))
     checks.extend(_project_setup_hook_checks(root))
     checks.append(DoctorCheck(
-        name='PROJECT_AI_NAME', group='опции',
+        name='CLACOTO_NAME', group='опции',
         run=lambda: _project_setup_name(root),
-        hint='впиши PROJECT_AI_NAME в .env, если имя каталога и имя проекта расходятся'))
+        hint='впиши CLACOTO_NAME в .env, если имя каталога и имя проекта расходятся'))
     checks.append(DoctorCheck(
         name='реранкер поиска', group='опции',
         run=lambda: _project_setup_rerank(with_rerank),
@@ -269,13 +281,13 @@ def project_setup_hook_state(root='.') -> dict:
 
 
 def project_setup_python(root='.') -> str:
-    """Интерпретатор проекта для точек входа и хуков: PROJECT_AI_PYTHON, .venv, этот процесс.
+    """Интерпретатор проекта для точек входа и хуков: CLACOTO_PYTHON, .venv, этот процесс.
 
-    Тот же порядок, что у `project_ai/bin/project_ai`: хук, записанный setup-ом, обязан
+    Тот же порядок, что у `.clacoto/bin/cct`: хук, записанный setup-ом, обязан
     исполняться проектовым python-ом, а не тем, который оказался под рукой в момент
     запуска setup-а (голый system python3 не импортирует ни dotenv, ни сам слой).
     """
-    env_py = os.environ.get('PROJECT_AI_PYTHON', '').strip()
+    env_py = clacoto_env_value('CLACOTO_PYTHON').strip()
     if env_py:
         return env_py
     venv_py = Path(root).resolve() / '.venv' / 'bin' / 'python'
@@ -295,17 +307,17 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     пишутся одной командой `claude_hook_dispatch.py <group>` на событие, а свои прежние
     раздельные записи той же группы выметаются — миграция старого формата; чужие
     команды не трогает. Если после мержа активен хук целей сессии, в блок `env`
-    дописывается `CLAUDE_SESSION_GOAL_PYPATH` — путь к py_modules этого проекта
+    дописывается `CLAUDE_SESSION_GOAL_PYPATH` — путь к clacoto этого проекта
     (только когда ключа в файле ещё нет). Команды хуков — абсолютные: python проекта
-    (PROJECT_AI_PYTHON, иначе `.venv/bin/python`, иначе текущий) и этот checkout
-    py_modules; свои записи с устаревшим интерпретатором переписываются на месте.
+    (CLACOTO_PYTHON, иначе `.venv/bin/python`, иначе текущий) и этот checkout
+    clacoto; свои записи с устаревшим интерпретатором переписываются на месте.
 
     Args:
         root: корень проекта.
         target: 'project' — `<root>/.claude/settings.local.json` (не в git), 'user' — `~/.claude/settings.json`.
         settings_file: явный файл вместо выбора по target (для тестов).
         python: интерпретатор в командах хуков; пусто — python проекта (`project_setup_python`).
-        modules: каталог py_modules для абсолютных путей хуков.
+        modules: каталог clacoto для абсолютных путей хуков.
 
     Returns:
         dict: {'file', 'added': [метки дописанных], 'skipped': [метки уже бывших],
@@ -425,12 +437,13 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     perms_added = []
     perms = data.get('permissions')
     if perms is None:
-        perms_added = list(PROJECT_SETUP_READ_ALLOW)
+        perms_added = list(PROJECT_SETUP_READ_ALLOW) + list(_legacy_read_allow(root))
         data['permissions'] = {'allow': perms_added}
     elif isinstance(perms, dict):
         allow = perms.setdefault('allow', [])
         if isinstance(allow, list):
-            perms_added = [cmd for cmd in PROJECT_SETUP_READ_ALLOW if cmd not in allow]
+            perms = PROJECT_SETUP_READ_ALLOW + _legacy_read_allow(root)
+            perms_added = [cmd for cmd in perms if cmd not in allow]
             allow.extend(perms_added)
         else:
             perms_added = []
@@ -455,7 +468,7 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         root: корень проекта.
         claude_hooks: '' — хуки только проверить; 'project'/'user' — дописать в
             соответствующий settings.json (флаг `--claude-hooks[=...]`).
-        force_bin: пересоздать project_ai/bin/project_ai из шаблона (его одного, —
+        force_bin: пересоздать .clacoto/bin/cct из шаблона (его одного, —
             как у init: существующее не трогается).
         with_rerank: поставить реранкер в текущий venv и сделать его обязательным.
         as_json: наружу один JSON вместо текста.
@@ -524,7 +537,7 @@ def project_setup_main(root, argv=None) -> int:
                     help='дописать хуки Claude Code: в .claude/settings.local.json проекта '
                          '(по умолчанию) или в ~/.claude/settings.json')
     ap.add_argument('--force-bin', action='store_true',
-                    help='пересоздать project_ai/bin/project_ai из шаблона (его одного)')
+                    help='пересоздать .clacoto/bin/cct из шаблона (его одного)')
     ap.add_argument('--with-rerank', action='store_true',
                     help='поставить реранкер в текущий venv и сделать его обязательным')
     ap.add_argument('--no-venv', action='store_true',
@@ -542,7 +555,7 @@ def project_setup_main(root, argv=None) -> int:
     if venv['reboot'] and not os.environ.get(PROJECT_SETUP_REBOOT_ENV):
         os.environ[PROJECT_SETUP_REBOOT_ENV] = '1'
         path = os.environ.get('PYTHONPATH', '')
-        extra = ':'.join([str(Path(ns.root).resolve() / 'project_ai'), str(PROJECT_SETUP_MODULES_DIR)]
+        extra = ':'.join([str(Path(ns.root).resolve() / '.clacoto'), str(PROJECT_SETUP_MODULES_DIR)]
                          + ([path] if path else []))
         try:
             os.execve(venv['python'], [venv['python'], '-m', 'project_.project_setup', *args,
@@ -558,18 +571,18 @@ def project_setup_main(root, argv=None) -> int:
 # ----------------------------------------------------------------- проверки чеклиста
 
 def _project_setup_bin(root: Path):
-    """`project_ai/bin/project_ai`: есть, исполняется, байт в байт с шаблоном слоя.
+    """`.clacoto/bin/cct`: есть, исполняется, байт в байт с шаблоном слоя.
 
     Унаследованный вход (`bin/project_ai`, когда нового нет) — тоже вход: проверяем его,
     но ровно «есть и исполняется»: шаблон новой раскладки старому файлу не образец.
     """
     file = root / PROJECT_SETUP_BIN_FILE
-    if not file.is_file() and (root / PROJECT_LEGACY_ENTRY).is_file():
-        file = root / PROJECT_LEGACY_ENTRY
-        if not os.access(file, os.X_OK):
-            return False, f'нет бита исполнения: chmod +x {PROJECT_LEGACY_ENTRY}'
-        return None, 'старый вход на месте — перенесёт migrate'
-    if not file.is_file():
+    if not file.is_file():                       # унаследованный вход — любой прежний путь
+        for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY):
+            if (root / rel).is_file():
+                if not os.access(root / rel, os.X_OK):
+                    return False, f'нет бита исполнения: chmod +x {rel}'
+                return None, 'старый вход на месте — перенесёт migrate'
         return False, 'файла нет'
     if not os.access(file, os.X_OK):
         return False, f'нет бита исполнения: chmod +x {PROJECT_SETUP_BIN_FILE}'
@@ -581,16 +594,16 @@ def _project_setup_bin(root: Path):
 
 
 def _project_setup_interpreter(root: Path):
-    """Какой python возьмёт bin/project_ai: PROJECT_AI_PYTHON, .venv проекта, python3.
+    """Какой python возьмёт bin/project_ai: CLACOTO_PYTHON, .venv проекта, python3.
 
     Исполнимого мало: проба проверяет, что выбранный интерпретатор импортирует слой и его
     зависимости, — иначе первый запуск любого инструмента падает с ModuleNotFoundError.
     """
-    env_py = os.environ.get('PROJECT_AI_PYTHON', '').strip()
+    env_py = clacoto_env_value('CLACOTO_PYTHON').strip()
     if env_py:
         if not (Path(env_py).is_file() and os.access(env_py, os.X_OK)):
-            return False, f'PROJECT_AI_PYTHON={env_py} — не исполняется'
-        source, py = 'PROJECT_AI_PYTHON', env_py
+            return False, f'CLACOTO_PYTHON={env_py} — не исполняется'
+        source, py = 'CLACOTO_PYTHON', env_py
     else:
         venv = root / '.venv' / 'bin' / 'python'
         if venv.is_file() and os.access(venv, os.X_OK):
@@ -598,14 +611,14 @@ def _project_setup_interpreter(root: Path):
         else:
             which = shutil.which('python3')
             if not which:
-                return False, 'ни PROJECT_AI_PYTHON, ни .venv/bin/python, ни python3 в PATH'
+                return False, 'ни CLACOTO_PYTHON, ни .venv/bin/python, ни python3 в PATH'
             source, py = 'python3', which
     ok, detail = _project_setup_interpreter_probe(py, root)
     if not ok:
         return False, (f'{source} → {py}: зависимости слоя не импортируются ({detail}); '
                        'setup без --no-venv заведёт .venv и поставит их сам; починка руками: '
                        'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
-                       'py_modules/requirements-tools.txt — либо PROJECT_AI_PYTHON='
+                       'clacoto/requirements-tools.txt — либо CLACOTO_PYTHON='
                        '<интерпретатор с зависимостями>')
     return True, f'{source} → {py}'
 
@@ -613,8 +626,9 @@ def _project_setup_interpreter(root: Path):
 def _project_setup_interpreter_probe(py: str, root: Path):
     """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у bin/project_ai."""
     env = dict(os.environ, PYTHONPATH=':'.join(
-        [str(d) for d in project_ai_tool_dirs(root)] +
-        [str(root / 'py_modules'), str(PROJECT_SETUP_MODULES_DIR)]))
+        [str(d) for d in clacoto_tool_dirs(root)] +
+        [str(root / 'clacoto'), str(root / PROJECT_LEGACY_SUBMODULE_DIR),
+         str(PROJECT_SETUP_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_SETUP_INTERPRETER_PROBE,
                                *PROJECT_SETUP_INTERPRETER_MODULES],
@@ -800,7 +814,7 @@ def _project_setup_hook_check(spec, state) -> DoctorCheck:
 def _project_setup_name(root: Path):
     """Эффективное имя проекта и откуда оно: .env, окружение (значение ≠ каталога), каталог.
 
-    Диспетчер сам пишет `PROJECT_AI_NAME` в окружение до запуска, так что одно лишь
+    Диспетчер сам пишет `CLACOTO_NAME` в окружение до запуска, так что одно лишь
     присутствие переменной ни о чём не говорит: явным считается значение из
     `.env`/`.env.local` или такое значение окружения, что отличается от имени каталога.
     """
@@ -844,7 +858,7 @@ def _project_setup_rerank_install() -> None:
     if sys.prefix == sys.base_prefix:
         print(f'⚠ --with-rerank отказ: интерпретатор {sys.executable} — системный python, '
               'не venv. Заведи .venv проекта и повтори из него: '
-              'python3 -m venv .venv && py_modules/project_/bin/project_ai_setup --with-rerank',
+              'python3 -m venv .venv && clacoto/project_/bin/cct_setup --with-rerank',
               file=sys.stderr)
         return
     cmd = [sys.executable, '-m', 'pip', 'install', '-r', str(req)]

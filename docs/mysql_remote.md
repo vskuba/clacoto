@@ -5,9 +5,9 @@
 > Разведка схемы (`tables`/`columns`/`find`) — те же три вопроса, что у
 > `mysql_schema`, только заданные живому проду.
 
-    PYTHONPATH=py_modules python3 mysql_/mysql_remote.py 'SELECT NOW()' \
+    PYTHONPATH=clacoto python3 mysql_/mysql_remote.py 'SELECT NOW()' \
         --target rhapsody-prod --container dating_mysql --env .env.prod --dir datingai
-    PYTHONPATH=py_modules python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
+    PYTHONPATH=clacoto python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
         print(mysql_remote_find('rhapsody-prod', 'first', container='dating_mysql', \
         env_file='.env.prod', app_dir='datingai'))"
 

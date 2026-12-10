@@ -71,7 +71,7 @@ def run_env(dest: Path, home: Path) -> dict:
     return {'PATH': f'{dest / ".venv/bin"}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:'
                     '/sbin:/bin:' + str(CLAUDE.parent),
             'HOME': str(home), 'LANG': 'C.UTF-8', 'TERM': 'dumb',
-            'PROJECT_AI_PYTHON': str(dest / '.venv/bin/python'),
+            'CLACOTO_PYTHON': str(dest / '.venv/bin/python'),
             'AB3_GIT_DATE': stand.GIT_DATE}
 
 

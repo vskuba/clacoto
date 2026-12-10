@@ -6,7 +6,7 @@
 задачи (`branch_fmt`), когда тег готов (`next_tag`) и что значит «вылить» и
 «убедиться» (`deploy`/`verify`). Прод без `--yes-prod` не выливается никогда.
 
-    project_ai/bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --apply
+    .clacoto/bin/cct project_.project_release run SHOP-1 --until deploy --env stage --apply
 """
 # from project_.project_env import EnvRegistry
 # from project_.project_release import ReleaseFlow
@@ -29,7 +29,7 @@
 #         return ''
 #
 #
-# def project_ai_release_flow():
+# def clacoto_release_flow():
 #     return ShopFlow(
 #         services=ServiceRegistry(services={
 #             'orders': {'repo': 'shop-service-orders', 'path': '/srv/shop/orders'},

@@ -1,7 +1,7 @@
 """
 Опись общего слоя: что здесь вообще есть — публичные функции и темы документации.
 
-Реестра и точки входа у py_modules нет, соседний namespace не виден, пока в него не
+Реестра и точки входа у clacoto нет, соседний namespace не виден, пока в него не
 заглянешь. Опись собирается обходом дерева; переименованная вчера функция видна сегодня
 же. Обход долог — секунды на слой целиком, поэтому его результат кладётся в кеш под
 `~/.cache/tool_catalog/`, а перед повтором дерево сверяется по отпечатку — размерам и
@@ -19,7 +19,7 @@
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
 
 Обрезается на корню и не индексируется: `docs/presentation/` — демо-проекты показа —
-и вложенные проекты, у которых свой вход `project_ai/bin/project_ai` (у немигрированных — `bin/project_ai`) или проектные объявления `project_ai/project_ai_*`, — равно как и подпапки-артефакты (`report/`) под каталогом инструментов
+и вложенные проекты, у которых свой вход `.clacoto/bin/cct` (у немигрированных — `bin/project_ai`) или проектные объявления `.clacoto/clacoto_*`, — равно как и подпапки-артефакты (`report/`) под каталогом инструментов
 (§ `tool_find_project`): и те и другие живут своей точкой входа, а в описи слоя их
 докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
 """
@@ -33,7 +33,7 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_catalog.py`). Тогда первым в путях
+# Файл запускают и путём (`python3 clacoto/tool_/tool_catalog.py`). Тогда первым в путях
 # лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
@@ -41,8 +41,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from file_.file_walk import file_walk
-from project_.project_ import (PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
-                               PROJECT_LEGACY_TOOLS_DIR)
+from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
+                               CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY,
+                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR)
 
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[1]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
@@ -70,20 +71,24 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v4'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v5'                       # формат записей; правка полей — +1
                                                        # (v3: опись не берёт `docs/presentation/`
-                                                       # и вложенные проекты; v4: раскладка project_ai/ — кеш старых правок негоден)
+                                                       # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
+                                                       # v5: вложенный проект узнаётся по всем трём входам)
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
 # `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
 # и в выдаче дороже настоящих инструментов; вложенный проект (свой вход
-# `project_ai/bin/project_ai`, у немигрированных — `bin/project_ai`) ищется своей
+# `.clacoto/bin/cct`, у немигрированных — `bin/project_ai`) ищется своей
 # точкой входа, в описи слоя он — дубль; подпапки-артефакты (`report/`) под
 # каталогом инструментов — выход слоя, а не инструменты.
 TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
-TOOL_CATALOG_NESTED_ENTRIES = (PROJECT_AI_ENTRY, f'bin/{PROJECT_AI_DIR}')  # вход вложенного проекта
-TOOL_CATALOG_NESTED_SRC = 'project_ai_'                # префикс проектных объявлений в каталоге инструментов
-TOOL_CATALOG_TOOLS_DIRS = (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)      # каталоги инструментов проекта
+# Вложенный проект — по любому из трёх входов либо по проектным объявлениям
+# (`clacoto_*`, у немигрированных — `project_ai_*`) в любом каталоге инструментов.
+TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_DIR),
+                       (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
+                       (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
+TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы проектных объявлений
 
 
 def _prune_branch(path: Path) -> bool:
@@ -93,17 +98,22 @@ def _prune_branch(path: Path) -> bool:
     Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
     демо и чужой проект отличаются не именем каталога, а признаком внутри него.
     Корень обхода предикату не показывается (`file_walk` не передаёт): свой вход
-    `project_ai/bin/project_ai` у обходимого репозитория ветку не отменяет.
+    `.clacoto/bin/cct` у обходимого репозитория ветку не отменяет.
     """
     if (path.name, path.parent.name) == TOOL_CATALOG_PRESENTATION:
         return True
-    if path.name in PROJECT_AI_ARTIFACT_DIRS and path.parent.name == PROJECT_AI_DIR:
+    if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
+                                                                    CLACOTO_LEGACY_DIR):
         return True                                    # выход слоя, а не инструмент
     try:
-        return any((path.joinpath(*entry.split('/'))).exists()
-                   or (next((path / tools).glob(f'{TOOL_CATALOG_NESTED_SRC}*'), None) is not None
-                        if (path / tools).is_dir() else False)
-                   for entry, tools in zip(TOOL_CATALOG_NESTED_ENTRIES, TOOL_CATALOG_TOOLS_DIRS))
+        for entry, tools in TOOL_CATALOG_NESTED:
+            if path.joinpath(*entry.split('/')).exists():
+                return True
+            if (path / tools).is_dir() and any(
+                    next((path / tools).glob(f'{src}*'), None) is not None
+                    for src in TOOL_CATALOG_NESTED_SRC):
+                return True
+        return False
     except OSError:                                    # дерево недоступно — не обрезаем по нему ничего
         return False
 
@@ -112,7 +122,7 @@ def tool_catalog(root=None) -> list[dict]:
     """Опись библиотеки одним списком — публичные функции и темы документации.
 
     Args:
-        root: корень py_modules; пусто — тот, в котором лежит этот файл.
+        root: корень clacoto; пусто — тот, в котором лежит этот файл.
 
     Returns:
         list[dict]: записи с полями `kind` (`func` или `topic`), `where` (путь от
@@ -211,8 +221,8 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     инструмент; проверить докстринги проекта на строки поиска
 
     Args:
-        root: корень репозитория — py_modules или каталог инструментов проекта
-            (`project_ai`, у немигрированных — `src`); пусто — тот,
+        root: корень репозитория — clacoto или каталог инструментов проекта
+            (`.clacoto`, у немигрированных — `src`); пусто — тот,
             где лежит этот файл.
 
     Returns:
@@ -297,7 +307,7 @@ def _mark_missing(records: list[dict], base: Path) -> list[dict]:
     Проверка — `find_spec`: модуль не импортируется, только ищется; всё дерево
     импортов — единицы миллисекунд. Сомнение (ошибка проверки) — «есть»: зря
     пугать находку нечем. Имена с нижним подчёркиванием на конце — местные
-    пакеты-пространства (правило `py_modules`), их и искать чужими finder'ами
+    пакеты-пространства (правило `clacoto`), их и искать чужими finder'ами
     незачем; как и всё, что лежит в самом корне (`acme_/` в проектном дереве).
     """
     verdicts: dict[str, bool] = {}
@@ -523,7 +533,7 @@ def _main() -> int:
     ap.add_argument('--json', action='store_true', help='машинный вывод')
     ap.add_argument('--typos', nargs='?', const='', default=None, metavar='ROOT',
                     help='не опись, а проверка строк «Ищут словами:» в докстрингах; '
-                         'корень — py_modules или project_ai проекта, без довода — свой; '
+                         'корень — clacoto или .clacoto проекта, без довода — свой; '
                          'код возврата 1 — есть строки, которые поиск не увидит')
     ns = ap.parse_args()
 

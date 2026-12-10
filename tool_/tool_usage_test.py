@@ -39,7 +39,7 @@ def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
     monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
     tool_usage_log('find', 'tool_find', str(path), query='dsh', hits=[])
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
-    tool_usage_log('run', 'py_modules', str(path), name='x', session='from-hook')
+    tool_usage_log('run', 'clacoto', str(path), name='x', session='from-hook')
     events = tool_usage_load(str(path))
     assert 'session' not in events[0]                                  # ручной терминал — без номера
     assert events[1]['session'] == 'continuous-11111111-2222-3333-4444-555555555555'

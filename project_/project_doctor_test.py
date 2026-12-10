@@ -104,11 +104,11 @@ def test_generic_without_registry_is_empty(tmp_path):
 @pytest.fixture
 def project(tmp_path):
     """Проект с объявлением: одна проверка живая, одна мёртвая."""
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_doctor.py').write_text(
+    (pkg / 'clacoto_doctor.py').write_text(
         'from project_.project_doctor import DoctorCheck\n\n'
-        'def project_ai_doctor_checks():\n'
+        'def clacoto_doctor_checks():\n'
         "    return [DoctorCheck(name='живой', run=lambda: (True, 'да')), \\\n"
         "            DoctorCheck(name='мёртвый', run=lambda: (False, 'нет'), hint='почини')]\n",
         encoding='utf-8')
@@ -121,11 +121,11 @@ def test_load_reads_declared_checks(project):
 
 
 def test_load_passes_env_when_declared(tmp_path):
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_doctor.py').write_text(
+    (pkg / 'clacoto_doctor.py').write_text(
         'from project_.project_doctor import DoctorCheck\n\n'
-        'def project_ai_doctor_checks(env=""):\n'
+        'def clacoto_doctor_checks(env=""):\n'
         "    return [DoctorCheck(name=f'api {env}', run=lambda: (True, ''))]\n",
         encoding='utf-8')
     rows = project_doctor_load(root=str(tmp_path), env='stage')

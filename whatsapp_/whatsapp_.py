@@ -26,7 +26,7 @@ CLI:
 ⚠⚠ Неофициальный канал: WhatsApp запрещает его условиями, номер могут заблокировать,
 а библиотека (Baileys) ломается от обновлений протокола. Не слать рассылки и холодные
 сообщения незнакомым — блокируют именно за это. Ключи сессии (`WHATSAPP_SESSION_DIR`,
-по умолчанию `~/.local/share/py_modules/whatsapp_session`) равны доступу к номеру.
+по умолчанию `~/.local/share/clacoto/whatsapp_session`) равны доступу к номеру.
 """
 import argparse
 import hashlib
@@ -41,7 +41,7 @@ from tool_.tool_cli import ToolArgumentParser
 
 WHATSAPP_BRIDGE = Path(__file__).parent / 'bridge' / 'bridge.mjs'
 WHATSAPP_DATA = Path(os.environ.get('WHATSAPP_DATA_DIR',
-                                    os.path.expanduser('~/.local/share/py_modules/whatsapp_drafts')))
+                                    os.path.expanduser('~/.local/share/clacoto/whatsapp_drafts')))
 WHATSAPP_TIMEOUT = 240
 WHATSAPP_MAX_FILE = 64 * 1024 * 1024   # у WhatsApp потолок документа ~100 МБ; с запасом и на память моста
 

@@ -1,8 +1,8 @@
 """
 Импорты, которые никто в файле не читает: мёртвые провода списком.
 
-    PYTHONPATH=py_modules python -m code_.code_import src
-    PYTHONPATH=py_modules python -m code_.code_import . ; echo $?   # сторож
+    PYTHONPATH=clacoto python -m code_.code_import src
+    PYTHONPATH=clacoto python -m code_.code_import . ; echo $?   # сторож
 
 Мёртвый импорт — не просто мусор: он обещает зависимость, которой файл не
 имеет. Читатель (и следующий агент) решает по первой строке, чем живёт модуль,
@@ -42,7 +42,7 @@ from file_.file_walk import FILE_WALK_SKIP, file_walk
 # слоя (его судят в нём самом, а не из каждого проекта).
 # ⚠ Имена веток, а не пути: `file_walk` режет по имени каталога на любом
 # уровне; переданный `skip` заменяет собой молчавший по умолчанию список.
-CODE_IMPORT_SKIP = FILE_WALK_SKIP + ('scratchpad', 'py_modules')
+CODE_IMPORT_SKIP = FILE_WALK_SKIP + ('scratchpad', 'clacoto')
 
 # `__init__.py` не судится вовсе: его импорт по идиому и есть реэкспорт,
 # читать его будет другой файл пакета.

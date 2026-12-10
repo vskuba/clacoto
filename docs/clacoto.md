@@ -1,4 +1,4 @@
-# py_modules — общий слой библиотек для всех проектов
+# clacoto — общий слой библиотек для всех проектов
 
 > Отдельный репозиторий, подключённый submodule во все проекты сразу. Внутри — то, что
 > нужно каждому: доступ к базе, журналы, конфиг, время, очереди, база AI-фреймворка.
@@ -32,10 +32,10 @@ git submodule update --init --recursive     # первая выкачка
 
 | Где | Как задаётся |
 |-----|--------------|
-| контейнер приложения | `PYTHONPATH=/app:/app/py_modules` |
-| тесты | `pythonpath = [".", "py_modules"]` в `pyproject.toml` |
+| контейнер приложения | `PYTHONPATH=/app:/app/clacoto` |
+| тесты | `pythonpath = [".", "clacoto"]` в `pyproject.toml` |
 
-Оба пути в `PYTHONPATH` неспроста: корень нужен для кода проекта, `py_modules` — чтобы
+Оба пути в `PYTHONPATH` неспроста: корень нужен для кода проекта, `clacoto` — чтобы
 модули импортировались коротко, `from mysql_.mysql_ import …`, без префикса пакета.
 
 ### ⚠️ Импортировать одним способом
@@ -45,7 +45,7 @@ git submodule update --init --recursive     # первая выкачка
 
 ```python
 from mysql_.mysql_ import mysql_get_db_async              # так — везде
-from py_modules.mysql_.mysql_ import mysql_get_db_async   # так — не надо
+from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — не надо
 ```
 
 Это не стилистика. Python считает их **разными модулями**: получаются два объекта, два
@@ -54,11 +54,11 @@ from py_modules.mysql_.mysql_ import mysql_get_db_async   # так — не на
 расходуется вдвое. Проверяется одной строкой:
 
 ```python
-import mysql_.mysql_ as a, py_modules.mysql_.mysql_ as b
+import mysql_.mysql_ as a, clacoto.mysql_.mysql_ as b
 assert a is b, 'модуль загружен дважды — разное состояние'
 ```
 
-**Принятая форма — короткая, без префикса `py_modules.`** Она же преобладает в коде.
+**Принятая форма — короткая, без префикса `Clacoto.`** Она же преобладает в коде.
 
 ## 3. Что внутри
 
@@ -125,7 +125,7 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 
 | Модуль | Что даёт |
 |--------|----------|
-| `config` | `config_get` — чтение `.env` с умолчанием; файлы `.env`/`.env.local` ищутся в **корне проекта**, к которому py_modules подключён подмодулем, а ключи, которых проект не задал, — запасным слоем из корня самого py_modules (отдельный клон py_modules — сам себе проект); `config_env`/`config_setting` — то же про **соседний** checkout, не трогая своё окружение процесса; `config_update_and_save` |
+| `config` | `config_get` — чтение `.env` с умолчанием; файлы `.env`/`.env.local` ищутся в **корне проекта**, к которому clacoto подключён подмодулем, а ключи, которых проект не задал, — запасным слоем из корня самого clacoto (отдельный клон clacoto — сам себе проект); `config_env`/`config_setting` — то же про **соседний** checkout, не трогая своё окружение процесса; `config_update_and_save` |
 | `setting_` | настройки из таблицы: `setting_get`, `setting_set`, `setting_delete` |
 | `logging_` | `logger_info`, `logger_exception` (ошибка с трейсбеком, зовут из-под `except`), инициализация, тела запросов/ответов, сброс trace-id |
 | `event_` | подписка и рассылка: `event_subscribe`, `event_emit` |
@@ -164,11 +164,11 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 
 ### Документация
 
-`py_modules/docs/` — те самые универсальные правила, что вы сейчас читаете. Здесь они
+`clacoto/docs/` — те самые универсальные правила, что вы сейчас читаете. Здесь они
 живут **в единственном экземпляре**, а в проект попадают симлинком:
 
 ```bash
-ln -s ../py_modules/docs .claude/docs-common
+ln -s ../clacoto/docs .claude/docs-common
 ```
 
 Почему здесь, а не копией в каждом проекте: копии расходятся. Живьём `code_rules.md`
@@ -176,12 +176,12 @@ ln -s ../py_modules/docs .claude/docs-common
 Общий submodule решает это тем же способом, что и для кода: один источник, обновление
 указателя.
 
-Актуальный список — всегда `ls py_modules/`. Таблицы выше называют назначение, а не
+Актуальный список — всегда `ls clacoto/`. Таблицы выше называют назначение, а не
 перечисляют всё до последней функции: сигнатуры смотрят в коде.
 
 ### Навык `py-modules-first`
 
-`py_modules/skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
+`clacoto/skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
 спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
 открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
 
@@ -189,7 +189,7 @@ ln -s ../py_modules/docs .claude/docs-common
 он виден сразу всем проектам машины:
 
 ```bash
-ln -s py_modules/skills/py-modules-first ~/.claude/skills/py-modules-first
+ln -s clacoto/skills/py-modules-first ~/.claude/skills/py-modules-first
 ```
 
 ⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык
@@ -204,9 +204,9 @@ ln -s py_modules/skills/py-modules-first ~/.claude/skills/py-modules-first
 с namespace своего файла**.
 
 ```
-py_modules/mysql_/mysql_.py       ->  mysql_get_db_async()
-py_modules/datetime_/datetime_.py ->  datetime_utc_now()
-py_modules/qdrant_/qdrant_.py     ->  qdrant_search()
+clacoto/mysql_/mysql_.py       ->  mysql_get_db_async()
+clacoto/datetime_/datetime_.py ->  datetime_utc_now()
+clacoto/qdrant_/qdrant_.py     ->  qdrant_search()
 ```
 
 Хвостовое подчёркивание в имени файла в префикс не входит — оно ставится, только чтобы не
@@ -221,11 +221,11 @@ py_modules/qdrant_/qdrant_.py     ->  qdrant_search()
 
 Порядок работы:
 
-1. Правка внутри `py_modules/` — **коммит в его собственный репозиторий**, не в проект.
+1. Правка внутри `clacoto/` — **коммит в его собственный репозиторий**, не в проект.
    Это касается и кода, и `docs/`: файл, открытый через симлинк `.claude/docs-common`,
    физически лежит здесь.
 2. В проекте после этого меняется указатель submodule — отдельным осознанным коммитом.
-3. `M py_modules` в `git status` проекта означает **сдвинутый указатель**, а не правки
+3. `M Clacoto` в `git status` проекта означает **сдвинутый указатель**, а не правки
    файлов. Это не «изменённый файл, надо закоммитить заодно».
 
 Чего требует осторожности:
@@ -245,13 +245,13 @@ py_modules/qdrant_/qdrant_.py     ->  qdrant_search()
 
 ## Грабли
 
-1. **Двойной импорт** (`mysql_.mysql_` и `py_modules.mysql_.mysql_` в одном процессе) —
+1. **Двойной импорт** (`mysql_.mysql_` и `clacoto.mysql_.mysql_` в одном процессе) —
    два объекта модуля, два пула соединений, синглтоны не работают
 2. **Коммит правки библиотеки в репозиторий проекта** — правка не уедет к соседям, а
    указатель submodule разъедется с содержимым
 3. **Проектная логика в библиотеке** — она непереносима, и узнают об этом другие проекты
 4. **Переименование публичной функции** — ломает соседей молча
-5. **`M py_modules` принят за правку файлов** — коммитится сдвинутый указатель, о котором
+5. **`M Clacoto` принят за правку файлов** — коммитится сдвинутый указатель, о котором
    никто не просил
 6. **Ожидание, что функция библиотеки станет инструментом LLM** — автообнаружение сюда не
    смотрит, см. `tool_rules.md`, §1

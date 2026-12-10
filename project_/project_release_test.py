@@ -247,7 +247,7 @@ class _ShopFlow(ReleaseFlow):
     def deploy(self, service, env):
         return 'готово'
 
-def project_ai_release_flow():
+def clacoto_release_flow():
     return _ShopFlow(services=ServiceRegistry(services={'orders': {'path': '/srv/shop/orders'}}),
                      env_reg=EnvRegistry(envs=('stage', 'prod'), key_prefix='shop'),
                      default_env='stage')
@@ -255,10 +255,10 @@ def project_ai_release_flow():
 
 
 def test_flow_from_project_file(tmp_path):
-    folder = tmp_path / 'src/project_ai_'
+    folder = tmp_path / 'src/clacoto_'
     folder.mkdir(parents=True)
     (folder / '__init__.py').write_text('', encoding='utf-8')
-    (folder / 'project_ai_release.py').write_text(PROJECT_FILE, encoding='utf-8')
+    (folder / 'clacoto_release.py').write_text(PROJECT_FILE, encoding='utf-8')
     flow = project_release_flow(tmp_path)
     assert isinstance(flow, ReleaseFlow) and flow.default_env == 'stage'
     assert project_release_flow(tmp_path / 'nowhere') is None

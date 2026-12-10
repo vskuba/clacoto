@@ -27,9 +27,9 @@ KEYS = ('SHOP_DEV_MYSQL_USER=root\nSHOP_DEV_MYSQL_PASSWORD=devpass\n'
 def project(tmp_path, monkeypatch):
     """Проект без git: `.env` с ключами вымышленного магазина, реестры передаём руками."""
     (tmp_path / '.env').write_text(KEYS, encoding='utf-8')
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_env.py').write_text(
+    (pkg / 'clacoto_env.py').write_text(
         'from project_.project_env import EnvRegistry\n'
         "ENV = EnvRegistry(envs=('dev', 'stage', 'prod'), key_prefix='SHOP',\n"
         "                  hosts={'db': '{env}db.shop.example'}, databases={'orders': 'orders'})\n",

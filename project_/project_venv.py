@@ -13,7 +13,7 @@ python-dotenv). Указание «поставь сам» срабатывае�
 * `.venv` есть и зависимости импортируются — ничего не делаем (второй прогон —
   секунды);
 * `.venv` есть, зависимостей нет — доустанавливаем в него, не пересоздавая;
-* `.venv` — симлинк (связанная выкладка) или задан `PROJECT_AI_PYTHON` — только
+* `.venv` — симлинк (связанная выкладка) или задан `CLACOTO_PYTHON` — только
   сообщаем: чужое окружение setup не трогает.
 
 Отказ установки — отдельная красная строка и ненулевой код возврата setup-а;
@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Каталог py_modules: от него — путь к requirements-tools.txt, где бы проект ни стоял.
+# Каталог Clacoto: от него — путь к requirements-tools.txt, где бы проект ни стоял.
 PROJECT_VENV_MODULES_DIR = Path(__file__).resolve().parents[1]
 # Что ставим: инструменты слоя (dotenv, PIL, numpy, …) — не тощее ядро requirements.txt.
 PROJECT_VENV_REQUIREMENTS = PROJECT_VENV_MODULES_DIR / 'requirements-tools.txt'
@@ -60,11 +60,11 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     """
     Довести `.venv` проекта до живого: создать, доустановить или только доложить.
 
-    Ищут словами: создать venv проекта; поставить зависимости py_modules;
-    установка py_modules без pip вручную.
+    Ищут словами: создать venv проекта; поставить зависимости clacoto;
+    установка clacoto без pip вручную.
 
     Правила — в шапке файла. Идемпотентен: живой `.venv` прогоняется пробой и
-    остаётся как есть; чужое окружение (`PROJECT_AI_PYTHON`, `.venv`-симлинк) не
+    остаётся как есть; чужое окружение (`CLACOTO_PYTHON`, `.venv`-симлинк) не
     создаётся, не удаляется и не дополняется.
 
     Args:
@@ -90,7 +90,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
         out['lines'].append(line)
         say(line)
 
-    env_py = os.environ.get('PROJECT_AI_PYTHON', '').strip()
+    env_py = os.environ.get('CLACOTO_PYTHON', '').strip()
     if no_venv:
         out['state'] = 'skipped'
         report('+ --no-venv: .venv не создаю, зависимости не ставлю')
@@ -98,7 +98,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     if env_py:
         out['state'] = 'external'
         out['python'] = env_py                    # работают им — .venv-путь из заготовки не в счёт
-        report(f'+ PROJECT_AI_PYTHON={env_py}: venv не трогаю, зависимости — на стороне интерпретатора')
+        report(f'+ CLACOTO_PYTHON={env_py}: venv не трогаю, зависимости — на стороне интерпретатора')
         return out
     if venv.is_symlink():
         ok, detail = project_venv_probe(str(py) if py.is_file() else '', root)
@@ -112,7 +112,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
             out['state'] = 'failed'
             out['error'] = (f'.venv не создан: {out["lines"][-1]} — починка: '
                             'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
-                            'py_modules/requirements-tools.txt (или поставь uv в PATH)')
+                            f'{PROJECT_VENV_REQUIREMENTS} (или поставь uv в PATH)')
             return out
         out['state'] = 'created'
         out['reboot'] = True
@@ -131,7 +131,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     if not _project_venv_install(py, report):
         out['state'] = 'failed'
         out['error'] = (f'зависимости в .venv не встали: {out["lines"][-1]} — починка: '
-                        '.venv/bin/python3 -m pip install -r py_modules/requirements-tools.txt')
+                        f'.venv/bin/python3 -m pip install -r {PROJECT_VENV_REQUIREMENTS}')
         return out
     out['state'] = 'installed'
     out['reboot'] = True
@@ -143,7 +143,7 @@ def project_venv_probe(py: str, root='.'):
 
     Args:
         py: путь к python; пусто — заведомо False.
-        root: корень проекта (его `project_ai` и `py_modules` уходят в PYTHONPATH пробы).
+        root: корень проекта (его `.clacoto` и `clacoto` уходят в PYTHONPATH пробы).
 
     Returns:
         tuple: (bool, причина отказа) — ''.
@@ -151,8 +151,9 @@ def project_venv_probe(py: str, root='.'):
     if not py or not (Path(py).is_file() and os.access(py, os.X_OK)):
         return False, 'интерпретатор не исполняется'
     root = Path(root).resolve()
-    env = dict(os.environ, PYTHONPATH=':'.join(
-        [str(root / 'project_ai'), str(root / 'py_modules'), str(PROJECT_VENV_MODULES_DIR)]))
+    env = dict(os.environ, PYTHONPATH=':'.join(       # слой где лежит, там и в PYTHONPATH
+        [str(root / '.clacoto'), str(root / 'project_ai'), str(root / 'src'),
+         str(root / 'clacoto'), str(root / 'py_modules'), str(PROJECT_VENV_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_VENV_PROBE, *PROJECT_VENV_PROBE_MODULES],
                               capture_output=True, text=True, timeout=120, env=env, check=False)

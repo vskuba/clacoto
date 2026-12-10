@@ -1,5 +1,5 @@
 """
-Поиск инструментов проекта словами: `project_ai/bin/project_ai find "<что нужно>"` —
+Поиск инструментов проекта словами: `.clacoto/bin/cct find "<что нужно>"` —
 общий слой плюс свои модули.
 
 Поиск собран на базе `ToolFindProject` общего слоя: корни инструментов этого репозитория
@@ -9,23 +9,23 @@
 входа, общее для всех проектов. В этом файле — только то, что знает про этот репозиторий
 один он: где лежат его инструменты.
 
-    project_ai/bin/project_ai find "разовый запрос к базе"
+    .clacoto/bin/cct find "разовый запрос к базе"
 """
 from pathlib import Path
 
-from project_.project_ import project_ai_tool_dirs
+from project_.project_ import clacoto_tool_dirs
 from project_.project_tools import project_tools_find_local, project_tools_index
 from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class ProjectAiFind(ToolFindProject):
-    """Поиск словами проекта: общий слой py_modules плюс докстринги модулей инструментов."""
+class ClacotoFind(ToolFindProject):
+    """Поиск словами проекта: общий слой clacoto плюс докстринги модулей инструментов."""
 
     def roots(self) -> list:
-        """Инструменты репозитория — `project_ai/` (у немигрированных ещё `src/`); его подкаталоги и есть namespace-ы описи."""
-        return project_ai_tool_dirs(ROOT)
+        """Инструменты репозитория — `.clacoto/` (у немигрированных ещё `src/`); его подкаталоги и есть namespace-ы описи."""
+        return clacoto_tool_dirs(ROOT)
 
     def local(self, query: str, limit: int) -> list[dict]:
         """Находки по первой строке докстринга модуля — то, чего общий слой не индексирует.
@@ -37,4 +37,4 @@ class ProjectAiFind(ToolFindProject):
 
 
 if __name__ == '__main__':
-    tool_find_project_main(ProjectAiFind)
+    tool_find_project_main(ClacotoFind)

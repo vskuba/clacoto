@@ -27,7 +27,7 @@ SERVICES = [
 CONTAINER_ENV = ['MYSQL_HOST=mysql', 'MYSQL_PORT=3306',
                  'REDIS_URL=queue://redis:6379/0', 'API_PORT=8000',
                  'DATABASE_URL=postgresql://u:p@postgres:5432/db',
-                 'PYTHONPATH=/app:/app/py_modules', 'PATH=/usr/local/bin']
+                 'PYTHONPATH=/app:/app/clacoto', 'PATH=/usr/local/bin']
 
 
 def _fake_docker(monkeypatch, rows=SERVICES, containers='app-uvicorn-1\n',
@@ -155,7 +155,8 @@ def test_probe_sets_pythonpath_of_the_project(tmp_path, monkeypatch):
     pp.project_probe('print(1)', root=tmp_path)
     env = calls[0][1]['env']
     assert env['PYTHONPATH'] == os.pathsep.join(
-        [str(tmp_path), str(tmp_path / 'py_modules')])
+        [str(tmp_path), str(tmp_path / 'clacoto'), str(tmp_path / 'py_modules'),
+         str(tmp_path / '.clacoto')])   # submodule — прежним именем тоже, и раскладка слоя
     assert env['MYSQL_HOST'] == '127.0.0.1'                   # окружение панели — с хоста
 
 

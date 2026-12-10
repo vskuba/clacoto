@@ -1,7 +1,7 @@
 """`project_submodule_test`: команда принадлежит проекту, а не чекауту, откуда её позвали.
 
 Сцена — голый origin и два чекаута одного репозитория, как в жизни: самостоятельный
-(там правят линию) и submodule `<проекта>/py_modules` (там указатель). Сети нет:
+(там правят линию) и submodule `<проекта>/clacoto` (там указатель). Сети нет:
 fetch не зовём, бары приезжают с clone'ом. Проверяется ровно то, чем сломался
 05.12.2026: PYTHONPATH на самостоятельный чекаут не должен уносить в него ни
 `state`, ни `bump` (`docs/project_submodule.md`, §4).
@@ -71,12 +71,12 @@ def _scene(tmp_path, submodule_on_branch=False, standalone_detached=False):
     project = tmp_path / 'project'
     _write(project / 'main.py', '# project\n')
     _git(project, 'init', '-q', '-b', 'master')
-    sub = project / 'py_modules'
+    sub = project / 'clacoto'
     _git(project, 'clone', '-q', str(origin), str(sub))       # clone внутри — это gitlink
     if not submodule_on_branch:
         _git(sub, 'checkout', '-q', '--detach', c1)
     _write(project / '.gitmodules',
-           f'[submodule "py_modules"]\n\tpath = py_modules\n\turl = {origin}\n')
+           f'[submodule "clacoto"]\n\tpath = Clacoto\n\turl = {origin}\n')
     _git(project, 'add', '-A')
     _git(project, 'commit', '-q', '-m', 'указатель')
     return origin, standalone, project, c1, c2
@@ -87,7 +87,7 @@ def test_state_targets_project_from_cwd_not_module_checkout(tmp_path, monkeypatc
     _, standalone, project, c1, c2 = _scene(tmp_path)
     monkeypatch.chdir(project)                    # модуль при этом живёт в standalone-чекауте хоста
     s = psm.project_submodule_state(fetch=False)
-    assert s['project'] == str(project) and s['layer'] == str(project / 'py_modules')
+    assert s['project'] == str(project) and s['layer'] == str(project / 'clacoto')
     assert s['gitlink'] == c1 and s['checkout'] == c1 and s['synced']
     assert s['pushed'] and s['remote'] == 'origin/master' and s['behind'] == 1
 
@@ -98,9 +98,9 @@ def test_bump_moves_project_submodule_not_standalone_checkout(tmp_path, monkeypa
     monkeypatch.chdir(project)
     r = psm.project_submodule_bump(line='origin/master')
     assert r['sha'] == c2 and not r['merged']
-    assert r['project'] == str(project) and r['layer'] == str(project / 'py_modules')
+    assert r['project'] == str(project) and r['layer'] == str(project / 'clacoto')
     assert 'a.txt' in ' '.join(r['files'])
-    assert _sha(project / 'py_modules') == c2
+    assert _sha(project / 'clacoto') == c2
     # самостоятельный чекаут не сдвинут и не отсоединён — та самая гарантия:
     assert _sha(standalone) == c2
     assert _git(standalone, 'symbolic-ref', 'HEAD').strip() == 'refs/heads/master'
@@ -147,7 +147,7 @@ def test_bump_refuses_to_detach_checkout_on_branch(tmp_path, monkeypatch):
     """Чекаут на ветке — bump отказывает до любого движения; state его читает."""
     _, _, project, _, c2 = _scene(tmp_path, submodule_on_branch=True)
     monkeypatch.chdir(project)
-    sub = project / 'py_modules'
+    sub = project / 'clacoto'
     try:
         psm.project_submodule_bump(line='origin/master')
         assert False, 'чекаут с ветки не сходил'
@@ -166,10 +166,10 @@ def test_module_inside_submodule_finds_its_project(tmp_path, monkeypatch):
     outside.mkdir()
     monkeypatch.chdir(outside)
     monkeypatch.setattr(psm, '__file__',
-                        str(project / 'py_modules' / 'project_' / 'project_submodule.py'))
+                        str(project / 'clacoto' / 'project_' / 'project_submodule.py'))
     s = psm.project_submodule_state(fetch=False)
     assert s['project'] == str(project) and s['gitlink'] == c1
-    assert s['layer'] == str(project / 'py_modules')
+    assert s['layer'] == str(project / 'clacoto')
 
 
 def test_cli_project_flag_and_printed_target(tmp_path):
@@ -190,7 +190,7 @@ def test_cli_project_flag_and_printed_target(tmp_path):
                           env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
-    assert out['project'] == str(project) and out['layer'] == str(project / 'py_modules')
+    assert out['project'] == str(project) and out['layer'] == str(project / 'clacoto')
     assert out['gitlink'] == c1
 
     done = subprocess.run(base, cwd=str(project), env=env, capture_output=True,

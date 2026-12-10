@@ -3,11 +3,11 @@ Markdown-отчёт в PDF: печать через headless Chrome с пров�
 
 Ищут словами: отчёт в PDF; собрать PDF из markdown; распечатать отчёт.
 
-Механика — py_modules, `pdf_/pdf_report`: после печати страницы проверяются
+Механика — Clacoto, `pdf_/pdf_report`: после печати страницы проверяются
 на пустоту, запрещённые значения — по тексту PDF.
 
-    project_ai/bin/project_ai report_pdf reports/summary.md            # → reports/summary.pdf
-    project_ai/bin/project_ai report_pdf reports/summary.md --out out/summary.pdf
+    .clacoto/bin/cct report_pdf reports/summary.md            # → reports/summary.pdf
+    .clacoto/bin/cct report_pdf reports/summary.md --out out/summary.pdf
 """
 import argparse
 import sys

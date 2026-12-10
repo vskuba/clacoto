@@ -1,7 +1,7 @@
 """Тесты `tool_find` на корнях проекта: метки, строка запуска, ранг, карта (без сети).
 
 Фикстуры — временные деревья: `proj/src/` (проектный корень, чьи подкаталоги —
-namespace-ы) и `pym/` (поддельный общий слой). Настоящий py_modules в этих тестах
+namespace-ы) и `pym/` (поддельный общий слой). Настоящий clacoto в этих тестах
 не сканируется, кроме контрактного вызова из CLI и нескольких замеров на живом
 репозитории: они держат те формулировки, из-за которых поиск правился.
 """
@@ -111,15 +111,15 @@ def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
 
 
 def test_run_line_of_layer_submodule_uses_project_entry(tmp_path):
-    """Submodule-раскладка: `py_modules/` лежит рядом с `project_ai/bin/project_ai` —
+    """Submodule-раскладка: `clacoto/` лежит рядом с `.clacoto/bin/cct` —
     строка запуска слоя ведёт от входа проекта, а не от `python3 -m`."""
-    from project_.project_ import PROJECT_AI_ENTRY
-    mods = tmp_path / 'proj/py_modules'
+    from project_.project_ import CLACOTO_ENTRY
+    mods = tmp_path / 'proj/clacoto'
     _write(mods / 'tool_/tool_x.py', 'def tool_x():\n    """Открыть портал."""\n')
-    entry = tmp_path / 'proj/project_ai/bin/project_ai'
+    entry = tmp_path / 'proj/.clacoto/bin/cct'
     _write(entry, '#!/bin/sh\n')
     entry.chmod(0o755)
-    assert tf_module._bin_runner(mods) == PROJECT_AI_ENTRY
+    assert tf_module._bin_runner(mods) == CLACOTO_ENTRY
 
 
 def test_run_line_prefers_the_common_entry_name(project, layer):
@@ -200,7 +200,7 @@ def test_without_roots_records_keep_old_shape(layer):
 
 
 def test_contract_cli_from_project_dir(project, tmp_path):
-    """Контракт: `cd <project> && PYTHONPATH=src:py_modules python3 -m tool_.tool_find --root src`."""
+    """Контракт: `cd <project> && PYTHONPATH=src:clacoto python3 -m tool_.tool_find --root src`."""
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find', '--root', 'src', 'какой репозиторий'],
         cwd=project.parent, env={'PYTHONPATH': f'src:{REPO}', 'TOOL_USAGE_OFF': '1'},
@@ -240,7 +240,7 @@ def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
     '''
     project = tmp_path / 'proj/src'
     layer = tmp_path / 'shared/pym'
-    _write(project / 'deploy_/deploy_query.py', same)  # имя namespace есть и в py_modules
+    _write(project / 'deploy_/deploy_query.py', same)  # имя namespace есть и в clacoto
     _write(layer / 'deploy_/deploy_query.py', same)
 
     hits = tool_find('разовый запрос к базе', root=layer, roots=[project])

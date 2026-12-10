@@ -3,20 +3,20 @@
 
 «Найди ошибки заказа в логах стейджа» — раньше ответ жил в трёх местах: индекс OpenSearch в
 одном скрипте, путь к файлу — в другом, cookie — в третьем. `LogSource` описывает источник
-логов один раз в `project_ai/project_ai_/project_ai_logs.py` (какая среда, где лежит, чем
+логов один раз в `.clacoto/clacoto_/clacoto_logs.py` (какая среда, где лежит, чем
 авторизоваться, чем фильтровать сервис), а `project_logs_search` только спрашивает его и
 делегает общему бэкенду: `opensearch_.opensearch_hits` для OpenSearch, чтение файла — для
 `kind='file'`. Своих клиентов Dashboards или парсеров файла слой не заводит.
 
-    project_ai/bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
-    project_ai/bin/project_ai project_.project_logs "5xx" --env prod --since 2h --limit 20
+    .clacoto/bin/cct project_.project_logs "order AND timeout" --env stage --service orders
+    .clacoto/bin/cct project_.project_logs "5xx" --env prod --since 2h --limit 20
 
 Cookie сессии за SSO обновляют не руками: браузер «Copy as cURL» →
 `project_logs_curl_cookie(curl_text)` разбирает текст на url/заголовки/cookie; значений
 наружу модуль не печатает никогда.
 
 `kind='command'` — точка расширения: исполнителя в слое нет, его объявляет сам файл
-`project_ai/project_ai_/project_ai_logs.py` (см. docstring `LogSource`).
+`.clacoto/clacoto_/clacoto_logs.py` (см. docstring `LogSource`).
 """
 import argparse
 import json
@@ -86,8 +86,8 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
         service: сервис в любом из имён (`project_service`); пусто — все сервисы.
         since: окно: `1h`/`30m`/`2d`, `now-…`, ISO-дата или пусто.
         limit: не больше записей (для файла — хвост).
-        sources: список `LogSource`; пусто — подгрузить из `project_ai/project_ai_/project_ai_logs.py`.
-        env_reg: реестр сред (url/ключи); пусто — из `project_ai/project_ai_/project_ai_env.py`.
+        sources: список `LogSource`; пусто — подгрузить из `.clacoto/clacoto_/clacoto_logs.py`.
+        env_reg: реестр сред (url/ключи); пусто — из `.clacoto/clacoto_/clacoto_env.py`.
         root: корень проекта.
 
     Returns:
@@ -111,7 +111,7 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
 
 def project_logs_sources(root: str = '.') -> list[LogSource]:
     """
-    Источники логов из `project_ai/project_ai_/project_ai_logs.py`, в порядке объявления; нет файла — [].
+    Источники логов из `.clacoto/clacoto_/clacoto_logs.py`, в порядке объявления; нет файла — [].
 
     Args:
         root: корень проекта.
@@ -120,7 +120,7 @@ def project_logs_sources(root: str = '.') -> list[LogSource]:
         list[LogSource]: экземпляры `LogSource` из пространства имён модуля.
     """
     module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_LOGS_FILE),
-                                f'{PROJECT_TOOLS_NS}project_ai_logs')
+                                f'{PROJECT_TOOLS_NS}clacoto_logs')
     if module is None:
         return []
     # isinstance не годится: под диспетчером модуль живёт в двух копиях (`__main__` и
@@ -327,7 +327,7 @@ def _project_logs_unescape(text: str) -> str:
 def _main(argv=None) -> int:
     """CLI: найти запрос в логах среды и напечатать хиты; 0 — нашлось, 1 — пусто, 2 — ошибка."""
     parser = argparse.ArgumentParser(
-        prog='project_ai/bin/project_ai project_.project_logs',
+        prog='.clacoto/bin/cct project_.project_logs',
         description='поиск логов проекта: источник и среда — из LogSource, бэкенд — opensearch_/файл')
     parser.add_argument('query', nargs='?', default='all', help='подстрока (file) или Lucene (opensearch)')
     parser.add_argument('--env', default='', help='среда из источника логов')

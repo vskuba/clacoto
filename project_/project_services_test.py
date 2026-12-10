@@ -40,9 +40,9 @@ def test_service_field_one_field_or_named_error():
 
 
 def test_registry_loaded_from_project_file(tmp_path):
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_services.py').write_text(
+    (pkg / 'clacoto_services.py').write_text(
         'from project_.project_services import ServiceRegistry\n'
         "SHOP_SERVICES = ServiceRegistry(services={'a': {'repo': 'r-a'}}, repo_prefix='r-')\n",
         encoding='utf-8')
@@ -52,9 +52,9 @@ def test_registry_loaded_from_project_file(tmp_path):
 
 def test_registry_missing_or_unfilled_file_is_none(tmp_path):
     assert project_service_registry(tmp_path) is None
-    pkg = tmp_path / 'src' / 'project_ai_'
+    pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
-    (pkg / 'project_ai_services.py').write_text('# пример закомментирован\n', encoding='utf-8')
+    (pkg / 'clacoto_services.py').write_text('# пример закомментирован\n', encoding='utf-8')
     assert project_service_registry(tmp_path) is None
 
 
@@ -71,9 +71,9 @@ def test_cli_help_prints_something(tmp_path, capsys):
 def test_cli_lists_declared_services(tmp_path, capsys):
     """Объявленные сервисы — построчно, поля по алфавиту: вывод стабилен между прогонами."""
     from project_.project_services import project_services_main
-    decl = tmp_path / 'project_ai' / 'project_ai_'
+    decl = tmp_path / '.clacoto' / 'clacoto_'
     decl.mkdir(parents=True)
-    (decl / 'project_ai_services.py').write_text(
+    (decl / 'clacoto_services.py').write_text(
         "from project_.project_services import ServiceRegistry\n"
         "SERVICES = ServiceRegistry(services={'pay': {'token': 'T', 'host': 'h'}})\n",
         encoding='utf-8')

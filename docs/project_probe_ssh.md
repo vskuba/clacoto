@@ -4,7 +4,7 @@
 > на том хосте — его `PYTHONPATH`, его `.env`, имена сервисов из внутренней
 > сети. Ответ — stdout; чужой код возврата — `RuntimeError` с хвостом stderr.
 
-    PYTHONPATH=py_modules python3 project_/project_probe_ssh.py \
+    PYTHONPATH=clacoto python3 project_/project_probe_ssh.py \
         -a "from src.dating.site_setting import SITE_KNOWN as S; print(len(S))" \
         --target rhapsody-prod --container uvicorn
 

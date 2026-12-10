@@ -9,8 +9,8 @@
 Этот вход другой: ему дают **готовый текст** — файл, кусок скрипта, команду — и он
 отвечает, что из слоя уже это умеет. Намерения не требуется вовсе.
 
-    PYTHONPATH=py_modules python3 -m tool_.tool_instead scratchpad/shot.py
-    echo "$команда" | PYTHONPATH=py_modules python3 -m tool_.tool_instead
+    PYTHONPATH=clacoto python3 -m tool_.tool_instead scratchpad/shot.py
+    echo "$команда" | PYTHONPATH=clacoto python3 -m tool_.tool_instead
 
 ## ⚠⚠ Ищет по приметам ремесла, а не по словам задачи
 
@@ -41,7 +41,7 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_instead.py`). Тогда первым в
+# Файл запускают и путём (`python3 clacoto/tool_/tool_instead.py`). Тогда первым в
 # путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
@@ -141,7 +141,7 @@ def tool_instead(code, root=None) -> list[dict]:
 
     Args:
         code: текст скрипта, команды или файла — как есть.
-        root: корень py_modules; пусто — тот, в котором лежит этот файл.
+        root: корень clacoto; пусто — тот, в котором лежит этот файл.
 
     Returns:
         list[dict]: записи `{mark, line, tools}` — слова сработавшей приметы,

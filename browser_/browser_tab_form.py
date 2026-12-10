@@ -23,8 +23,8 @@ CDP по websocket (тот же путь, что `browser_tab_read`), без Pla
     отправляет человек.
 
 ```bash
-PYTHONPATH=py_modules python -m browser_.browser_tab form upwork
-PYTHONPATH=py_modules python -m browser_.browser_tab fill upwork "Hourly rate=25" \
+PYTHONPATH=clacoto python -m browser_.browser_tab form upwork
+PYTHONPATH=clacoto python -m browser_.browser_tab fill upwork "Hourly rate=25" \
     --json '{"Client": {"type": "Acme", "pick": "Acme Inc"}}'
 ```
 """

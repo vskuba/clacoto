@@ -8,9 +8,9 @@
 не делает ни при каком флаге.
 
 Запускается полным именем — коротким его не найти, диспетчер ищет файлом только
-в каталогах инструментов (`project_ai/`, у немигрированных — `src/`):
+в каталогах инструментов (`.clacoto/`, у немигрированных — `src/`):
 
-    project_ai/bin/project_ai project_.project_db --env stage --service orders "select id from orders limit 5"
+    .clacoto/bin/cct project_.project_db --env stage --service orders "select id from orders limit 5"
 
 Коды возврата: 0 — ответ есть, 1 — реестр не пустил (например, правка на проде),
 2 — неверная среда, сервис или нет ключа, 70 — упало (дефект, чинить, а не повторять).
@@ -48,10 +48,10 @@ def project_db_query(sql: str, env: str = '', service: str = '', params: tuple =
         params: значения подстановок.
         limit: обрезать выдачу до N строк.
         allow_write: разрешить правку там, где реестр её не запрещает.
-        env_reg: реестр сред; пусто — подгрузить из `project_ai/project_ai_/project_ai_env.py`.
-        services: реестр сервисов; пусто — из `project_ai/project_ai_/project_ai_services.py`
+        env_reg: реестр сред; пусто — подгрузить из `.clacoto/clacoto_/clacoto_env.py`.
+        services: реестр сервисов; пусто — из `.clacoto/clacoto_/clacoto_services.py`
             (может его и не быть — тогда базы только из реестра сред).
-        root: корень проекта; пусто — checkout, к которому подключён py_modules.
+        root: корень проекта; пусто — checkout, к которому подключён Clacoto.
 
     Returns:
         dict: как `mysql_query_run` — `columns`, `rows`, `affected`.
@@ -114,7 +114,7 @@ def project_db_save(result: dict, sql: str, env: str, service: str, cmd: str = '
 def _main(argv=None) -> int:
     """CLI: `project_db "select…" --env stage --service orders [--allow-write] [--save]`."""
     parser = argparse.ArgumentParser(
-        prog='project_ai/bin/project_ai project_.project_db',
+        prog='.clacoto/bin/cct project_.project_db',
         description='один запрос в базу проекта: адрес и база — из реестров, учётка — из .env')
     parser.add_argument('sql', help='запрос; подстановки — %%s, значения --param')
     parser.add_argument('--env', required=True, help='среда из EnvRegistry')
@@ -125,7 +125,7 @@ def _main(argv=None) -> int:
                         help='разрешить правку там, где реестр её не запрещает')
     parser.add_argument('--style', choices=('table', 'json', 'csv'), default='table')
     parser.add_argument('--save', action='store_true', help='сохранить след запроса (без значений)')
-    parser.add_argument('--root', default='', help='корень проекта; пусто — checkout этого py_modules')
+    parser.add_argument('--root', default='', help='корень проекта; пусто — checkout этого Clacoto')
     ns = parser.parse_args(argv)
 
     try:

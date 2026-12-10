@@ -1,9 +1,9 @@
 """
 Имена, которые определены, но никто их не читает: мёртвый код списком.
 
-    PYTHONPATH=py_modules python -m code_.code_dead src
-    PYTHONPATH=py_modules python -m code_.code_dead . --private   # только приватные
-    PYTHONPATH=py_modules python -m code_.code_dead src --keys    # ключи словарей
+    PYTHONPATH=clacoto python -m code_.code_dead src
+    PYTHONPATH=clacoto python -m code_.code_dead . --private   # только приватные
+    PYTHONPATH=clacoto python -m code_.code_dead src --keys    # ключи словарей
 
 Мёртвый код не мешает работать — он мешает читать. Функция с докстрингом, обещающим
 «одно написание имени на три места», выглядит частью устройства, и следующий читатель
@@ -41,7 +41,7 @@
 
 ## ⚠⚠ В общем слое публичные имена судить нельзя
 
-`py_modules` подключён submodule-ом в несколько проектов, и его функции зовут
+`clacoto` подключён submodule-ом в несколько проектов, и его функции зовут
 **оттуда**. «Ни одного зова здесь» для публичного имени слоя не значит ничего —
 значит лишь, что его не зовут внутри самого слоя.
 
@@ -58,7 +58,7 @@
 Такой ключ пережил собственное поле и молчал до ревизии.
 
 В режиме ключей общий слой из поиска **не** вычёркивается: ставят ключ в проекте,
-а читают его часто в framework общего слоя; вычеркнув `py_modules`, мёртвым
+а читают его часто в framework общего слоя; вычеркнув `clacoto`, мёртвым
 выглядел бы живой.
 
 ## Три вердикта, и только первый — про удаление
@@ -121,7 +121,7 @@ CODE_DEAD_ALIVE_STARTS = ('test_', '__')
 # ⚠⚠ Сверяется путь **от корня обхода**, а не абсолютный. С абсолютным инструмент
 # отсеивал всё дерево целиком, стоило проекту лежать под каталогом с таким именем, —
 # и делал это молча, отвечая «мёртвых имён не нашлось».
-CODE_DEAD_SKIP = ('py_modules/', 'scratchpad/', 'node_modules/')
+CODE_DEAD_SKIP = ('clacoto/', 'scratchpad/', 'node_modules/')
 
 # Слово целиком: `photo` не должно стрелять внутри `photo_batch`.
 CODE_DEAD_WORD = re.compile(r'\w+')
@@ -159,7 +159,7 @@ def code_dead(root='.', private_only=False, search=None, keys=False) -> list[dic
     base = Path(root).resolve()
     whole = Path(search).resolve() if search else _repo_of(base)
     # Ключи ставят в проекте, а читают — в общем слое: в режиме ключей он судим.
-    keep = ('py_modules/',) if keys else ()
+    keep = ('clacoto/',) if keys else ()
 
     judged = [one for one in file_walk(base, ('.py',))
               if not _skipped(one, base, keep)]

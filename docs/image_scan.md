@@ -4,7 +4,7 @@
 > кончаются светлые области (`image_scan_runs`), с каким шагом идут строки
 > (`image_scan_rows`) и какого размера сами глифы (`image_scan_glyph`). А
 > габарит содержимого заданного тона по всему кадру — `image_scan_bbox`.
-> Инструмент — `py_modules/image_` (модуль `image_scan`), CLI:
+> Инструмент — `clacoto/image_` (модуль `image_scan`), CLI:
 > `python3 -m image_.image_scan`. Тон и доли кадра — `image_tooling.md`.
 
 ## 1. Полосы: `image_scan_runs`

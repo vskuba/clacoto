@@ -2,7 +2,7 @@
 Проектный поиск инструментов словами: общий `tool_find` плюс то, что видит только проект.
 
 Решение Хозяина от 2026-12-02: у каждого проекта может быть свой поиск словами
-(`project_ai/bin/project_ai find "<что нужно>"`), он обязан включать общий `tool_find`, а не заменять его
+(`.clacoto/bin/cct find "<что нужно>"`), он обязан включать общий `tool_find`, а не заменять его
 местным ранжировщиком, и все такие поиски наследуют **один** абстрактный базовый класс,
 который лежит здесь.
 
@@ -16,7 +16,7 @@
 человек.
 
 Почему у выдачи две половины. Общий слой ранжирует по докстрингам **функций**, а намерение
-модуля проекта живёт в докстринге **модуля** (первая строка, та же, что в `project_ai/bin/project_ai list`).
+модуля проекта живёт в докстринге **модуля** (первая строка, та же, что в `.clacoto/bin/cct list`).
 Туда `tool_find` не заглядывает, и поиск, ограниченный одним общим слоем, теряет модуль, о
 котором человек и спрашивает. Поэтому поверх ранжированного списка ставятся свои находки,
 которых в нём нет, — см. `local()`.
@@ -32,7 +32,7 @@
 абстракцию на третьем повторе, а здесь это **база запланированного семейства** — у каждого
 проекта со своими инструментами будет свой поиск словами, наследующий этот класс, и это
 решение Хозяина от 2026-12-02. Первый наследник — поисковый класс проекта автора
-(`project_ai/project_ai_/project_ai_find.py`), за ним остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
+(`.clacoto/clacoto_/clacoto_find.py`), за ним остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
 репозитории у базы пока лишь тестовая подделка, а живых наследников в чужих репозиториях он
 не видит. Отложить базу до приезда второго значит оставить каждый проект при его половине
 склейки.
@@ -45,7 +45,7 @@ import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_find_project.py`). Тогда первым
+# Файл запускают и путём (`python3 clacoto/tool_/tool_find_project.py`). Тогда первым
 # в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
@@ -56,6 +56,7 @@ if __package__ in (None, ''):
 # быть тем же текстом, что печатает CLI общего слоя, а не его вторым вариантом (там же и
 # правила: корень с нулём записей в заголовок не попадает). Печать же берётся публичными
 # `tool_find_text`/`tool_find_map_text` — второй реализации формата здесь нет.
+from project_.project_ import clacoto_env_value
 from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text,
@@ -79,7 +80,7 @@ from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_tex
 
 # Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
 # первыми, и местный индекс, поставивший десяток своих модулей, заглушил бы готовый
-# инструмент из `py_modules` — то самое, против чего этот поиск и затеян.
+# инструмент из `clacoto` — то самое, против чего этот поиск и затеян.
 TOOL_FIND_PROJECT_PREPEND = 3
 
 # Порог, с которого своя находка считается сильной: два полных слова в описи модуля
@@ -90,7 +91,7 @@ TOOL_FIND_PROJECT_STRONG = 2.0
 # средним докстрингом не показывается, а связь «проект зовёт через неё» — не слово.
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
 
-# Поле имени в блоке своих находок — та же таблица, что печатает `project_ai/bin/project_ai list`.
+# Поле имени в блоке своих находок — та же таблица, что печатает `.clacoto/bin/cct list`.
 TOOL_FIND_PROJECT_WIDTH = 20
 
 
@@ -99,13 +100,13 @@ class ToolFindProject(ABC):
 
     Наследник обязан назвать один метод — `roots()`; по желанию добавляет `local()` (что
     проект знает такого, чего общий слой не индексирует), `docs()` и `limit`. Имя входа
-    общее для всех проектов (`project_ai/bin/project_ai find`), поэтому `entry()` переопределять
+    общее для всех проектов (`.clacoto/bin/cct find`), поэтому `entry()` переопределять
     нечем. Ранжирование, заголовок, склейка, откат, карта и разбор аргументов — здесь,
     в наследнике их быть не должно.
 
     Имена методов без префикса модуля: правило §1 `code_rules.md` держит имена верхнего
-    уровня, а здесь контекст уже назван классом — `ProjectAiFind.roots()` из чужого
-    модуля читается лучше, чем `ProjectAiFind.project_ai_find_roots()`.
+    уровня, а здесь контекст уже назван классом — `ClacotoFind.roots()` из чужого
+    модуля читается лучше, чем `ClacotoFind.clacoto_find_roots()`.
 
     Быстрое подключение — `tool_find_project_main`, свой `argparse` наследнику не нужен.
 
@@ -135,13 +136,13 @@ class ToolFindProject(ABC):
     def roots(self) -> list:
         """Корни инструментов проекта — каталоги, чьи подкаталоги namespace-ы.
 
-        Обычно это `<корень репозитория>/project_ai`
+        Обычно это `<корень репозитория>/.clacoto`
         (у немигрированных — `src`). Пути уходят в `tool_find` как `--root`:
         корень репозитория сюда класть не надо, с ним в опись попадут служебные ветки.
         """
 
     def entry(self) -> str:
-        """Как человек зовёт этот поиск: `project_ai/bin/project_ai find` — имя входа общее во всех
+        """Как человек зовёт этот поиск: `.clacoto/bin/cct find` — имя входа общее во всех
         проектах. Нужен в подсказке и в `--map`; переопределить стоит лишь проекту,
         оставшемуся при старом `bin/<имя>`."""
         return f'{TOOL_FIND_ENTRY} find'
@@ -151,7 +152,7 @@ class ToolFindProject(ABC):
 
         Темы читаются из `<каталог>/docs/readme.md` тем же `tool_catalog`, что и код,
         поэтому каталог держите лёгким: обход заглянет и под него. Обычно здесь
-        репозиторий с собственной таблицей тем, которой нет ни в `project_ai`, ни в `py_modules`.
+        репозиторий с собственной таблицей тем, которой нет ни в `.clacoto`, ни в `clacoto`.
         """
         return []
 
@@ -188,10 +189,10 @@ class ToolFindProject(ABC):
             limit: сколько кандидатов; пусто — `limit` класса.
 
         Returns:
-            list[dict]: находки `tool_find()` по `py_modules` и корням проекта (порядок
+            list[dict]: находки `tool_find()` по `clacoto` и корням проекта (порядок
             общий, ранжирование общее), а над ними — не больше `prepend` своих находок,
             которых в них нет; общего слоя это касается ровно в `limit` штук. Когда общий
-            слой не позвался (нет `py_modules`, упал импорт), возвращаются только свои:
+            слой не позвался (нет `clacoto`, упал импорт), возвращаются только свои:
             поиск не обрывается, а говорит человеку в `stderr` почему.
         """
         mine, shared, failed = self._halves(query, self._cap(limit))
@@ -324,7 +325,7 @@ class ToolFindProject(ABC):
         """Пошаговый поиск цепочки без журнала: тот же `_halves`, тот же закон порядка.
 
         Нужен, чтобы цепочка искалась по проектному закону и за пределами `main()`:
-        `project_ai/bin/project_ai tool_.tool_find_steps` зовёт пробы этим поиском — иначе шагом
+        `.clacoto/bin/cct tool_.tool_find_steps` зовёт пробы этим поиском — иначе шагом
         правил бы чистый общий `tool_find`, и подъём местного индекса не доезжал бы
         до шага, живя только в плоском списке.
         """
@@ -371,7 +372,7 @@ class ToolFindProject(ABC):
     def _log(self, query: str, hits: list[dict]) -> None:
         """Запись поиска в журнал статистики (`tool_usage`): запрос и верхние находки-модули.
 
-        Проект журнала — `PROJECT_AI_NAME` (его пишет диспетчер `project_tools_main`), а
+        Проект журнала — `CLACOTO_NAME` (его пишет диспетчер `project_tools_main`), а
         без него — имя входа: у старого `bin/cai` подписью оставалось `cai`.
         """
         from tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
@@ -380,7 +381,7 @@ class ToolFindProject(ABC):
         # Качество — по общему слою: у своих находок `coverage` нет; сильная своя — уже не слабо.
         best = max((hit.get('coverage', 0.0) for hit in hits if 'kind' in hit), default=0.0)
         own = any('kind' not in hit for hit in hits)
-        tool_usage_log('find', os.environ.get(TOOL_USAGE_PROJECT_ENV, '')
+        tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
                        or os.path.basename(self.entry().split()[0]), query=query,
                        hits=keys, n=len(hits), best=round(best, 2),
                        weak=best < TOOL_FIND_WEAK and not own)
@@ -439,8 +440,8 @@ class ToolFindProject(ABC):
     def main(self, argv=None) -> None:
         """CLI: `<entry> «намерение» [--limit N] [--map] [--flat] [--all] [--sem]` — слова и флаги разбирает база.
 
-        Точка входа проекта: в `project_ai/bin/project_ai find` достаточно
-        `tool_find_project_main(ProjectAiFind)`.
+        Точка входа проекта: в `.clacoto/bin/cct find` достаточно
+        `tool_find_project_main(ClacotoFind)`.
         Без слов подсказка уходит в `stderr` кодом 2 — так поиск не притворяется удавшимся
         списком.
 
@@ -608,15 +609,15 @@ def tool_find_project_main(cls: type, argv=None) -> None:
 
     Проектный файл поиска:
 
-        class ProjectAiFind(ToolFindProject):
-            def roots(self): return [Path(__file__).resolve().parents[2] / 'project_ai']
+        class ClacotoFind(ToolFindProject):
+            def roots(self): return [Path(__file__).resolve().parents[2] / '.clacoto']
             def local(self, query, limit): return project_find_local(query, limit=limit)
 
         if __name__ == '__main__':
-            tool_find_project_main(ProjectAiFind)
+            tool_find_project_main(ClacotoFind)
 
-    Ровно то же делает `project_ai/bin/project_ai find`, и то же удобно
-    `python3 -m project_ai_.project_ai_find`: разбор аргументов, выдача и код возврата —
+    Ровно то же делает `.clacoto/bin/cct find`, и то же удобно
+    `python3 -m clacoto_.clacoto_find`: разбор аргументов, выдача и код возврата —
     в базе, здесь только класс.
 
     Args:
@@ -682,7 +683,7 @@ def _unseen(hits: list[dict], shared: list[dict], roots) -> list[dict]:
 
 
 def _local_block(hits: list[dict], failed: Exception | None) -> str:
-    """Блок своих находок над общим списком: та же таблица, что у `project_ai/bin/project_ai list`.
+    """Блок своих находок над общим списком: та же таблица, что у `.clacoto/bin/cct list`.
 
     Пустой список с причиной — случай отдельный: мёртвый общий слой и молчаливый местный
     индекс. Блок остаётся одной строкой причины, чтобы пустая выдача не выглядела удачным
@@ -705,6 +706,6 @@ def _local_block(hits: list[dict], failed: Exception | None) -> str:
 
 if __name__ == '__main__':
     # База одна не запускается: корней у неё нет, они у класса проекта.
-    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(ProjectAiFind)`); '
+    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(ClacotoFind)`); '
           'поиск без проекта — `python3 -m tool_.tool_find`', file=sys.stderr)
     raise SystemExit(2)

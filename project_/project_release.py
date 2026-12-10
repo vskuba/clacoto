@@ -6,12 +6,12 @@
 проверок, влить, поставить тег, вылить в среду, убедиться, что живёт. Механика git/GitHub
 здесь общая (ветки, PR-ы, чеки, теги — через `commit_`/`circleci_`/`project_git`), а
 смысл шагов `deploy` и `verify` знает только проект: он объявляет флоу в
-`project_ai/project_ai_/project_ai_release.py` (`project_ai_release_flow()`).
+`.clacoto/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
 
-    project_ai/bin/project_ai project_.project_release plan SHOP-42
-    project_ai/bin/project_ai project_.project_release status SHOP-42 --env stage
-    project_ai/bin/project_ai project_.project_release run SHOP-42 --until merge --apply
-    project_ai/bin/project_ai project_.project_release run SHOP-42 --until deploy --env stage --apply
+    .clacoto/bin/cct project_.project_release plan SHOP-42
+    .clacoto/bin/cct project_.project_release status SHOP-42 --env stage
+    .clacoto/bin/cct project_.project_release run SHOP-42 --until merge --apply
+    .clacoto/bin/cct project_.project_release run SHOP-42 --until deploy --env stage --apply
 
 Безопасность — суть модуля. `run` без `--apply` ничего не меняет: он печатает план
 (dry-run по умолчанию). Исполнение доходит ровно до ступени `--until`, не дальше. Шаг в
@@ -428,17 +428,17 @@ def project_release_text(steps: list, task: str, dry: bool) -> str:
 
 def project_release_flow(root: str = '.'):
     """
-    Флоу релиза проекта из `project_ai/project_ai_/project_ai_release.py`; нет — None.
+    Флоу релиза проекта из `.clacoto/clacoto_/clacoto_release.py`; нет — None.
 
     Args:
         root: корень проекта.
 
     Returns:
-        ReleaseFlow либо None — проект не объявил `project_ai_release_flow()`.
+        ReleaseFlow либо None — проект не объявил `clacoto_release_flow()`.
     """
     module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_RELEASE_FILE),
-                                f'{PROJECT_TOOLS_NS}project_ai_release')
-    factory = getattr(module, 'project_ai_release_flow', None) if module else None
+                                f'{PROJECT_TOOLS_NS}clacoto_release')
+    factory = getattr(module, 'clacoto_release_flow', None) if module else None
     return factory() if callable(factory) else None
 
 
@@ -462,7 +462,7 @@ def _main(argv=None) -> int:
     flow = project_release_flow(ns.root)
     if flow is None:
         print(f'флоу нет: объявь {PROJECT_TOOLS_RELEASE_FILE} '
-              f'(project_ai_release_flow)', file=sys.stderr)
+              f'(clacoto_release_flow)', file=sys.stderr)
         return 2
     services = tuple(s for s in ns.services.split(',') if s)
     try:

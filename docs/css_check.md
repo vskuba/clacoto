@@ -41,9 +41,9 @@ node и конфига. Здесь одна забота, ноль зависи�
 ## 3. Как звать
 
 ```bash
-PYTHONPATH=py_modules python3 -m css_.css_check <файл>.css
-PYTHONPATH=py_modules python3 -m css_.css_check <каталог>            # обход дерева
-PYTHONPATH=py_modules python3 -m css_.css_check <каталог> --pattern '*.css'
+PYTHONPATH=clacoto python3 -m css_.css_check <файл>.css
+PYTHONPATH=clacoto python3 -m css_.css_check <каталог>            # обход дерева
+PYTHONPATH=clacoto python3 -m css_.css_check <каталог> --pattern '*.css'
 ```
 
 | Функция | Контракт |

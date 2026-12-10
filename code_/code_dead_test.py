@@ -129,7 +129,7 @@ def test_private_only_narrows_to_underscore(tmp_path):
 
 def test_shared_layer_invisible_when_judging_defs(tmp_path):
     _file(tmp_path, 'pkg/mod.py', "def _hidden():\n    return 1\n")
-    _file(tmp_path, 'py_modules/lib.py', "x = _hidden()\n")
+    _file(tmp_path, 'clacoto/lib.py', "x = _hidden()\n")
 
     assert [(one['name'], one['verdict']) for one in _dead(tmp_path)] == [
         ('_hidden', CODE_DEAD_GONE)]
@@ -137,7 +137,7 @@ def test_shared_layer_invisible_when_judging_defs(tmp_path):
 
 def test_shared_layer_seen_when_judging_keys(tmp_path):
     _file(tmp_path, 'pkg/mod.py', "def build():\n    return {'key_qa': 1}\n")
-    _file(tmp_path, 'py_modules/lib.py', "y = payload['key_qa']\n")
+    _file(tmp_path, 'clacoto/lib.py', "y = payload['key_qa']\n")
 
     assert _dead(tmp_path, keys=True) == []
     # а без режима ключей сам ключ не судится вовсе: судят только определения.

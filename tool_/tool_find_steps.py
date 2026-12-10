@@ -38,7 +38,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Файл запускают и путём (`python3 py_modules/tool_/tool_find_steps.py`). Тогда первым в
+# Файл запускают и путём (`python3 clacoto/tool_/tool_find_steps.py`). Тогда первым в
 # путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
@@ -220,7 +220,7 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
             одного шага — через `|`.
         per_step: не больше скольких находок на шаг; у переставленного по связи шага —
             на одну больше: перенесённый пик не теснит свои находки шага из выдачи.
-        root: корень py_modules; пусто — тот, где лежит этот файл.
+        root: корень clacoto; пусто — тот, где лежит этот файл.
         roots: дополнительные корни проекта — тот же смысл, что `--root` у `tool_find`.
         search: callable `(text, limit=N) -> list[dict]`; по умолчанию `tool_find`
             с переданными root/roots.
@@ -525,11 +525,11 @@ def _count_form(count: int) -> str:
 def _project_probe():
     """Цепочка внутри проекта ищется поиском проекта — тот же закон, что у проектного входа.
 
-    `project_ai/bin/project_ai tool_.tool_find_steps` — общий вход: без подмены он пробует
+    `.clacoto/bin/cct tool_.tool_find_steps` — общий вход: без подмены он пробует
     чистый `tool_find`, и то, что видит только местный индекс (подъём своего модуля,
     `ToolFindProject._halves`), до шага не доезжает — шаг берёт слойную функцию вместо
-    проектной, которую на те же слова зовёт `project_ai/bin/project_ai find`. Когда текущий
-    каталог — проект с инструментами в `project_ai` (у немигрированных — в `src`), пробы
+    проектной, которую на те же слова зовёт `.clacoto/bin/cct find`. Когда текущий
+    каталог — проект с инструментами в `.clacoto` (у немигрированных — в `src`), пробы
     отдаются проектному поиску
     (`chain_probe`, без журнала: журнал цепочки ведёт `_main`). Проекта нет — None,
     пробы остаются общими.
@@ -538,12 +538,13 @@ def _project_probe():
     на верхнем уровне был бы циклом. Сбой — не провал поиска: пробы остаются общими.
     """
     try:
-        from project_.project_ import PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
+        from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+                                       PROJECT_LEGACY_TOOLS_DIR)
         from project_.project_tools import project_tools_find_class
         from tool_.tool_find import _auto_roots
 
         for src in _auto_roots():
-            if Path(src).name in (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR):
+            if Path(src).name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR):
                 return project_tools_find_class(Path(src).parent).chain_probe()
     except Exception:
         return None
@@ -553,8 +554,8 @@ def _project_probe():
 def _main() -> None:
     """CLI: `python3 -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR] [--sem]`.
 
-    Внутри проекта (авто-корень `project_ai` виден) пробы шагов отдаются проектному
-    поиску — `_project_probe`, тот же закон порядка, что у `project_ai/bin/project_ai find`.
+    Внутри проекта (авто-корень `.clacoto` виден) пробы шагов отдаются проектному
+    поиску — `_project_probe`, тот же закон порядка, что у `.clacoto/bin/cct find`.
     """
     import argparse
 

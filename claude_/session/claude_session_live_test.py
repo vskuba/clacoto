@@ -360,7 +360,8 @@ def test_list_ready_sees_only_panels_touched_recently(tmp_path, monkeypatch):
     _session(tmp_path, 101, 'sess-seen', status='idle', updated=NOW)
     _session(tmp_path, 102, 'sess-away', status='idle', updated=NOW)
     panes = [_pane('dev:0.1', 101, shown=True), _pane('away:0.1', 102, shown=True)]
-    clients = [{'pid': 9, 'name': 'tty1', 'session': 'dev', 'activity': NOW - 5},
+    # свежий клиент — по часам прогона: импорт модуля мог случиться и за минуту до теста
+    clients = [{'pid': 9, 'name': 'tty1', 'session': 'dev', 'activity': time.time() - 5},
                {'pid': 8, 'name': 'tty2', 'session': 'away', 'activity': NOW - 3600}]
     calls = _patch_table(monkeypatch, alive={101, 102}, panes=panes, clients=clients,
                          pane_of={101: 'dev:0.1', 102: 'away:0.1'})

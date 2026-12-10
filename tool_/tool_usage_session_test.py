@@ -38,16 +38,16 @@ def test_overall_counts_everyone_within_days(tmp_path):
 
 
 def test_projects_split_shared_layer_last(tmp_path, monkeypatch):
-    """Подсказка: инструменты проекта сверху, общего слоя (`py_modules`) — ниже."""
+    """Подсказка: инструменты проекта сверху, общего слоя (`clacoto`) — ниже."""
     import json as _json
     from tool_.tool_usage_session import tool_usage_session_counts
     journal = tmp_path / 'usage.jsonl'
-    rows = [{'t': 1, 'kind': 'run', 'project': 'py_modules', 'name': 'web_.web_shot', 'session': 's'}] * 3 + \
+    rows = [{'t': 1, 'kind': 'run', 'project': 'clacoto', 'name': 'web_.web_shot', 'session': 's'}] * 3 + \
            [{'t': 1, 'kind': 'run', 'project': 'cai', 'name': 'db_.db_query', 'session': 's'}]
     journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
     item = tool_usage_session_counts(str(journal))['s']
-    assert list(item['projects']) == ['cai', 'py_modules']
-    assert item['projects']['py_modules'] == {'web_.web_shot': 3} and item['runs'] == 4
+    assert list(item['projects']) == ['cai', 'clacoto']
+    assert item['projects']['clacoto'] == {'web_.web_shot': 3} and item['runs'] == 4
 
 
 def test_recipe_records_count_into_recipes_not_tools(tmp_path, monkeypatch):
@@ -61,8 +61,8 @@ def test_recipe_records_count_into_recipes_not_tools(tmp_path, monkeypatch):
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's1')
     tool_usage_log('run', 'cai', str(journal), name='a_.a_x', rc=0, sec=1)
     tool_usage_log('find', 'cai', str(journal), query='q', hits=[])
-    tool_usage_log('recipe', 'cai', str(journal), recipe='tool_.chain:цепочка', root='/py_modules')
-    tool_usage_log('recipe', 'cai', str(journal), recipe='db_.chain:дамп', root='/py_modules')
+    tool_usage_log('recipe', 'cai', str(journal), recipe='tool_.chain:цепочка', root='/clacoto')
+    tool_usage_log('recipe', 'cai', str(journal), recipe='db_.chain:дамп', root='/clacoto')
     item = tool_usage_session_counts(str(journal))['s1']
     assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
     assert item['recipes'] == 2
@@ -85,12 +85,12 @@ def test_service_modules_are_not_runs(tmp_path):
     import json as _json
     from tool_.tool_usage_session import tool_usage_session_counts
     journal = tmp_path / 'usage.jsonl'
-    rows = [{'t': 1, 'kind': 'run', 'name': name, 'session': 's1', 'project': 'py_modules'}
+    rows = [{'t': 1, 'kind': 'run', 'name': name, 'session': 's1', 'project': 'clacoto'}
             for name in ('tool_.tool_usage', 'tool_.tool_usage_bash', 'tool_.tool_usage_session',
                          'tool_.tool_find', 'tool_.recipe.tool_recipe_store')] + \
-           [{'t': 1, 'kind': 'run', 'name': 'web_.web_shot', 'session': 's1', 'project': 'py_modules'},
-            {'t': 1, 'kind': 'find', 'query': 'q', 'session': 's1', 'project': 'py_modules'}]
+           [{'t': 1, 'kind': 'run', 'name': 'web_.web_shot', 'session': 's1', 'project': 'clacoto'},
+            {'t': 1, 'kind': 'find', 'query': 'q', 'session': 's1', 'project': 'clacoto'}]
     journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
     item = tool_usage_session_counts(str(journal))['s1']
     assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
-    assert item['tools'] == {'web_.web_shot': 1} and item['projects'] == {'py_modules': {'web_.web_shot': 1}}
+    assert item['tools'] == {'web_.web_shot': 1} and item['projects'] == {'clacoto': {'web_.web_shot': 1}}

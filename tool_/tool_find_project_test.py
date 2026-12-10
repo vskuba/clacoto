@@ -49,26 +49,26 @@ def test_base_requires_roots_only_and_names_the_common_entry():
         def roots(self):
             return []
 
-    assert One().entry() == 'project_ai/bin/project_ai find'
+    assert One().entry() == '.clacoto/bin/cct find'
 
 
 def test_default_runner_is_the_common_entry():
-    """Класс, не переопределивший `entry()`, зовёт найденное `project_ai/bin/project_ai <module>`."""
+    """Класс, не переопределивший `entry()`, зовёт найденное `.clacoto/bin/cct <module>`."""
     class Plain(ToolFindProject):
         def roots(self):
             return []
 
-    assert Plain()._runner() == 'project_ai/bin/project_ai'
+    assert Plain()._runner() == '.clacoto/bin/cct'
 
 
 def test_journal_label_prefers_project_name(monkeypatch):
-    """Подпись журнала: `PROJECT_AI_NAME` важнее имени входа — общий bin не скрывает проект."""
+    """Подпись журнала: `CLACOTO_NAME` важнее имени входа — общий bin не скрывает проект."""
     import tool_.tool_usage as usage
     logged = []
     monkeypatch.setattr(usage, 'tool_usage_log', lambda *a, **k: logged.append(a))
-    monkeypatch.setenv('PROJECT_AI_NAME', 'sferum')
+    monkeypatch.setenv('CLACOTO_NAME', 'sferum')
     _Finder([])._log('запрос', [])
-    monkeypatch.delenv('PROJECT_AI_NAME')
+    monkeypatch.delenv('CLACOTO_NAME')
     _Finder([])._log('запрос', [])
 
     assert logged[0][1] == 'sferum'
@@ -183,7 +183,7 @@ def test_local_block_capped_at_prepend(project, monkeypatch):
 def test_fallback_to_local_index_when_shared_search_raises(project, monkeypatch, capsys):
     """Без общего слоя поиск не обрывается: остаётся местный индекс, и человек warned."""
     def boom(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
-        raise RuntimeError('нет py_modules')
+        raise RuntimeError('нет Clacoto')
 
     monkeypatch.setattr(base_module, 'tool_find', boom)
     weak = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=0.5)
@@ -198,7 +198,7 @@ def test_fallback_to_local_index_when_shared_search_raises(project, monkeypatch,
 def test_show_explains_fallback_even_when_local_index_silent(project, monkeypatch, capsys):
     """Пустая выдача из-за мёртвого общего слоя не выглядит удачным ответом."""
     def boom(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
-        raise RuntimeError('нет py_modules')
+        raise RuntimeError('нет Clacoto')
 
     monkeypatch.setattr(base_module, 'tool_find', boom)
     finder = _Finder([project])
@@ -305,7 +305,7 @@ def test_cli_without_words_is_usage_with_code_two(capsys):
 def test_cli_map_shows_namespaces_of_project_and_shared_layers(project, monkeypatch, capsys):
     """`--map` — карта тех же корней: namespace-ы проекта и темы, кода общего слоя."""
     chart = {'roots': [{'tag': 'proj/src', 'namespaces': [('db_', 1, 1)]},
-                       {'tag': 'py_modules', 'namespaces': [('tool_', 9, 4)]}],
+                       {'tag': 'clacoto', 'namespaces': [('tool_', 9, 4)]}],
              'namespaces': [('db_', 1, 1)], 'topics': [('tool_find', 'Найти инструмент')]}
     monkeypatch.setattr(base_module, 'tool_find_map', lambda roots=None, warn=True: chart)
 

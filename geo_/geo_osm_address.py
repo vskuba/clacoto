@@ -53,7 +53,7 @@ GEO_OSM_ADDRESS_SERVERS = (
 )
 
 # ⚠⚠ Без него Overpass отвечает 406 и не объясняет. Поймано живьём.
-GEO_OSM_ADDRESS_AGENT = 'geo_osm_address/1.0 (+py_modules)'
+GEO_OSM_ADDRESS_AGENT = 'geo_osm_address/1.0 (+Clacoto)'
 
 # Жилые типы зданий. См. шапку — список закрытый намеренно.
 GEO_OSM_ADDRESS_LIVING = (

@@ -56,7 +56,8 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked, claude_gate_forget
                                       claude_gate_off, claude_gate_remember,
                                       claude_gate_spot)
 from tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
-from project_.project_ import project_exec, project_find_cmd                      # noqa: E402
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
+                               project_exec, project_find_cmd)
 
 # Где помнится показанное. ⚠ Не в проекте: застава общая, а проектов много.
 CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_gate_tool_exists_check_seen.json'
@@ -80,7 +81,10 @@ CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 # ⚠⚠ Общий слой и собственный дом застав — в первую очередь: в обоих приметы лежат
 # списком примет. Дом берётся от `__file__`, а не строкой: застава обязана быть слепа
 # к себе, куда бы её ни положили.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND = ('py_modules/', '/py_modules', 'scratchpad/', '/.venv/',
+# Каталоги общего слоя: слепы по СЕГМЕНТУ пути — подстрока 'clacoto/' слепила бы
+# и рабочую папку '.clacoto/' проекта.
+CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
                           'node_modules/', 'migrations/',
                           f'{Path(__file__).resolve().parent}/')
 
@@ -116,7 +120,8 @@ def claude_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
     if not where.endswith(CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES):
         return {'block': False, 'found': [], 'why': 'не код'}
 
-    if any(one in where for one in CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND):
+    if any(one in where for one in CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND) or (
+            set(where.split('/')) & set(CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS)):
         return {'block': False, 'found': [], 'why': 'слепой путь'}
 
     found = tool_instead(code)

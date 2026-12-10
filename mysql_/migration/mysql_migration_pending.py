@@ -6,7 +6,7 @@
 каждый раз заново — список файлов, список `migration_id` из `_yoyo_migration`,
 разница, и глазами по текстам в поисках `DELETE`.
 
-    PYTHONPATH=py_modules python -m mysql_.migration.mysql_migration_pending \\
+    PYTHONPATH=clacoto python -m mysql_.migration.mysql_migration_pending \\
         migrations --source "ssh prod 'docker exec -i db mysql -N base'"
 
 ## ⚠⚠ yoyo не спускается в подкаталоги — и на это здесь опираются

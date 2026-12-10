@@ -30,6 +30,10 @@ FILE_WALK_SKIP = ('.venv', 'venv', '__pycache__', '.git', 'node_modules',
                   '.idea', '.mypy_cache', '.pytest_cache', '.ruff_cache',
                   'dist', 'build', '.next')
 
+# Точка, которая не «мусор»: `.clacoto/` — рабочий каталог инструментов проекта,
+# его обходят и find, и опись, и pytest. Срезается любая точка, кроме названной.
+FILE_WALK_DOT_KEEP = ('.clacoto',)
+
 
 def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
     """Файлы дерева, минуя `.venv`, `.git`, `node_modules` и прочее служебное.
@@ -40,7 +44,7 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
         suffixes: расширения с точкой (`('.py',)`, `('.py', '.md')`);
             пусто — все файлы.
         skip: имена веток, в которые не заходить; по умолчанию
-            `FILE_WALK_SKIP`. Каталоги с точки не обходятся всегда —
+            `FILE_WALK_SKIP` и `FILE_WALK_DOT_KEEP`. Каталоги с точки не обходятся всегда —
             и с этим списком, и с своим.
         prune: предикат `путь -> bool` на каждый подкаталог перед входом:
             True — ветка обрезается. Имена на всё дерево (`skip`) таким не
@@ -62,7 +66,7 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
     и точки, потом `prune`.
 
     ⚠ Симлинки на каталоги не разворачиваются (`os.walk` без `followlinks`):
-    `docs-common -> ../py_modules/docs` иначе обошёлся бы дважды.
+    `docs-common -> ../clacoto/docs` иначе обошёлся бы дважды.
     """
     base = Path(root)
     if base.is_file():
@@ -71,7 +75,8 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
     skip = set(skip)
     found = []
     for folder, dirs, files in os.walk(base):
-        dirs[:] = [d for d in dirs if d not in skip and not d.startswith('.')
+        dirs[:] = [d for d in dirs if d not in skip
+                   and (d in FILE_WALK_DOT_KEEP or not d.startswith('.'))
                    and not (prune and prune(Path(folder) / d))]
         for name in files:
             if not suffixes or os.path.splitext(name)[1] in suffixes:

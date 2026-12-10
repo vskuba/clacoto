@@ -103,7 +103,7 @@ from config.config import ENV_LOCAL_PATH
 from tool_.tool_cli import ToolArgumentParser
 
 # '' — `.env.local` проекта: корень считает config от себя (родитель чекаута
-# py_modules), файла нет — только os.environ. Свой путь к env-файлу проект
+# Clacoto), файла нет — только os.environ. Свой путь к env-файлу проект
 # передаёт в opensearch_env(env_file=…) или --env-file; ротация cookie пишет туда.
 DEFAULT_ENV_FILE = ""
 DEFAULT_STRATEGY = os.environ.get("OPENSEARCH_STRATEGY", "")

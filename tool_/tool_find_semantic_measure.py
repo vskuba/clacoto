@@ -6,7 +6,7 @@
 (только лексика) и с добором — разница и есть вклад добора. Порядок внутри топ-`--top`
 не важен, важен «попал или нет» — метрика не зависит от того, что выберет голосование.
 
-    PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project py_modules
+    PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project clacoto
     PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project acme
 """
 import argparse
@@ -23,7 +23,7 @@ from tool_.tool_find_steps import tool_find_steps
 # (`TOOL_FIND_MEASURE_DEV`, `TOOL_FIND_MEASURE_ROOT`), в репозитории пути не живут.
 _DEFAULT_DEV = Path(os.path.expanduser(os.environ.get('TOOL_FIND_MEASURE_DEV',
                                                       '~/.cache/tool-find/blind-dev.json')))
-_DEFAULT_ROOTS = {'py_modules': None,
+_DEFAULT_ROOTS = {'clacoto': None,
                   'acme': os.environ.get('TOOL_FIND_MEASURE_ROOT', '') or None}
 _MODES = ('lexical', 'semantic')
 
@@ -83,7 +83,7 @@ def _step_names(step, roots):
 
 def _main(argv=None):
     parser = argparse.ArgumentParser(description='Замер видимости tool_find с добором и без.')
-    parser.add_argument('--project', default='py_modules', choices=tuple(_DEFAULT_ROOTS))
+    parser.add_argument('--project', default='clacoto', choices=tuple(_DEFAULT_ROOTS))
     parser.add_argument('--dev', default=str(_DEFAULT_DEV), help='путь к blind-dev.json')
     parser.add_argument('--root', default=None, help='корень проекта; пусто — стандартный для проекта')
     parser.add_argument('--top', type=int, default=10, help='находок на шаг в замере')

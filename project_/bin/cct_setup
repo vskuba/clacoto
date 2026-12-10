@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Развернуть инструменты проекта и показать готовность: cct_setup [flags…]
+# Работает с голого проекта: сразу после `git submodule add … Clacoto`, когда
+# .clacoto/bin/cct в проекте ещё нет — PYTHONPATH этот скрипт строит сам.
+# Флаги проходит setup-у: --force-bin, --claude-hooks[=project|user], --with-rerank,
+# --no-venv, --json.
+# Механика — Clacoto: project_/project_setup.py (через `project_.project_tools setup`).
+# Интерпретатор: CLACOTO_PYTHON (или прежний PROJECT_AI_PYTHON), .venv проекта,
+# .venv слоя, python3; своего venv нет — setup заведёт .venv проекта и поставит
+# requirements-tools.txt сам (--no-venv выключает).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"          # каталог clacoto
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then ROOT="$(cd "$HERE/.." && pwd)"; fi
+PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"
+if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
+if [ -z "$PY" ] && [ -x "$HERE/.venv/bin/python" ]; then PY="$HERE/.venv/bin/python"; fi
+[ -n "$PY" ] || PY=python3
+export PYTHONPATH="$ROOT/.clacoto:$ROOT/project_ai:$ROOT/src:$HERE${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m project_.project_tools --root "$ROOT" setup "$@"

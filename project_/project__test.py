@@ -116,8 +116,10 @@ def test_env_prepends_project_paths_and_keeps_inherited(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
     monkeypatch.setenv('PYTHONPATH', '/inherited')
     env = mod.project_env()
+    # слой в PYTHONPATH — там, где он реально лежит (checkout или подмодуль),
+    # а не угаданный путь
     assert env['PYTHONPATH'] == os.pathsep.join(
-        [str(tmp_path), str(tmp_path / 'py_modules'), '/inherited'])
+        [str(tmp_path), str(mod.CLACOTO_MODULES_DIR), '/inherited'])
     assert env['PATH'] == os.environ['PATH']            # остальное наследуется
 
 
@@ -172,7 +174,7 @@ def test_git_is_silent_on_missing_directory():
     assert mod.project_git('/no/such/dir-at-all', 'rev-parse', 'HEAD') == ''
 
 
-def test_project_ai_dir(tmp_path):
-    """Артефакты слоя живут в project_ai/ внутри заданного корня, подпапка добавляется."""
-    assert mod.project_ai_dir(tmp_path) == tmp_path / mod.PROJECT_AI_DIR
-    assert mod.project_ai_dir(tmp_path, 'report') == tmp_path / mod.PROJECT_AI_DIR / 'report'
+def test_clacoto_dir(tmp_path):
+    """Артефакты слоя живут в .clacoto/ внутри заданного корня, подпапка добавляется."""
+    assert mod.clacoto_dir(tmp_path) == tmp_path / mod.CLACOTO_DIR
+    assert mod.clacoto_dir(tmp_path, 'report') == tmp_path / mod.CLACOTO_DIR / 'report'

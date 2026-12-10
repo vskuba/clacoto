@@ -8,7 +8,7 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 
 export {DisconnectReason};
-export const HOME = process.env.WHATSAPP_HOME || path.join(os.homedir(), '.local/share/py_modules');
+export const HOME = process.env.WHATSAPP_HOME || path.join(os.homedir(), '.local/share/clacoto');
 export const SESSION = process.env.WHATSAPP_SESSION_DIR || path.join(HOME, 'whatsapp_session');
 export const INBOX = path.join(HOME, 'whatsapp_inbox.jsonl');
 export const SOCK = path.join(HOME, 'whatsapp.sock');

@@ -5,9 +5,9 @@
 > переусложнения, которое оставили правки: обёртки-переименования, опции без
 > пользователя, абстракции над одним случаем, класс ради одного вызова.
 
-    PYTHONPATH=py_modules python3 -m code_.code_overengineering project_ai      # каталог инструментов целиком
-    PYTHONPATH=py_modules python3 -m code_.code_overengineering a.py b.py     # файлы партии
-    PYTHONPATH=py_modules python3 -m code_.code_overengineering project_ai --root .  # где искать наследников
+    PYTHONPATH=clacoto python3 -m code_.code_overengineering .clacoto      # каталог инструментов целиком
+    PYTHONPATH=clacoto python3 -m code_.code_overengineering a.py b.py     # файлы партии
+    PYTHONPATH=clacoto python3 -m code_.code_overengineering .clacoto --root .  # где искать наследников
 
 Код возврата — число находок (0 — чисто). Правило, которое он сторожит, — `code_rules.md` §4.5.
 
@@ -31,7 +31,7 @@
 | `single_impl` | абстрактный класс (ABC / Protocol / методы из `...` и `raise NotImplementedError`) с ≤1 наследником под корнем |
 | `class_as_function` | класс без баз из `__init__` и одного метода |
 
-Замер на всём `py_modules`: 28 кандидатов за 1,5 с.
+Замер на всём `clacoto`: 28 кандидатов за 1,5 с.
 
 ## 3. ⚠⚠ Что намеренно **не** находка
 

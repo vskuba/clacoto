@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Застава дизайна на конце хода: правку страницы отпустили — спросить, смотрели ли вживую.
 
-Правило, которое она сторожит, живёт в `py_modules/docs/frontend_check_rules.md`
+Правило, которое она сторожит, живёт в `clacoto/docs/frontend_check_rules.md`
 и повторено в `~/.dsh/AGENTS.md`: **правка без снятого кадра — гипотеза, а не работа**.
 Ход, в котором тронули `.html`/`.css`/`.jsx`, но так и не сняли страницу, выглядит
 готовым ровно настолько, насколько выглядит непроверенное. Застава возвращает ход
@@ -10,7 +10,7 @@
 Вешается на точку `Stop` в `~/.claude/settings.json`:
 
     "Stop": [{"hooks": [{"type": "command",
-        "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_design_review_live.py",
+        "command": "/usr/bin/python3 clacoto/claude_/hook/gate/claude_gate_design_review_live.py",
         "timeout": 30}]}]
 
 ## Что она видит и чего не видит
@@ -67,7 +67,7 @@ CLAUDE_GATE_DESIGN_REVIEW_LIVE_WEB = Path.home() / '.cache' / 'claude_gate_desig
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_ASKS = 2                              # придирок на эпизод, третью не будет
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_ROWS = 400                            # записей транскрипта на разбор
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_PASS = 'CLAUDE_GATE_DESIGN_REVIEW_LIVE_PASS'
-CLAUDE_GATE_DESIGN_REVIEW_LIVE_RULES = 'py_modules/docs/frontend_check_rules.md'
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_RULES = 'clacoto/docs/frontend_check_rules.md'
 # То, что правят глазами: расширение или имя каталога решают, что файл — вёрстка.
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_SUFFIXES = ('.html', '.htm', '.xhtml', '.css', '.scss', '.sass', '.less',
                         '.styl', '.jsx', '.tsx', '.vue', '.svelte', '.astro', '.svg')

@@ -40,8 +40,8 @@ def sh(dest: Path, *argv: str, env: dict = None) -> str:
 
 
 def ai(dest: Path, *argv: str) -> str:
-    """Инструмент проекта: `bin/project_ai …` — тот же вход, что у выкладки A."""
-    return sh(dest, './bin/project_ai', *argv)
+    """Инструмент проекта: `.clacoto/bin/cct …` — тот же вход, что у выкладки A."""
+    return sh(dest, './.clacoto/bin/cct', *argv)
 
 
 def py(dest: Path, code: str) -> str:
@@ -55,8 +55,8 @@ def _env(dest: Path) -> dict:
     return {'PATH': f'{dest / ".venv/bin"}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:'
                     '/sbin:/bin',
             'HOME': str(dest), 'LANG': 'C.UTF-8',
-            'PROJECT_AI_PYTHON': str(dest / '.venv/bin/python'),
-            'PYTHONPATH': f'{dest / "src"}:{dest / "py_modules"}'}
+            'CLACOTO_PYTHON': str(dest / '.venv/bin/python'),
+            'PYTHONPATH': f'{dest / "src"}:{dest / "clacoto"}'}
 
 
 def write(dest: Path, rel: str, text: str) -> None:

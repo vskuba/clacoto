@@ -9,9 +9,9 @@
 косинусной близости её юнитов к запросу.
 
 ⚠ Блок — добавка, а не переранжирование (решение Хозяина, замер прототипа
-07.12.2026): смешение рангов эмбеддингов с лексическими роняло замер (py_modules
+07.12.2026): смешение рангов эмбеддингов с лексическими роняло замер (Clacoto
 23/25, Acme 7/17), а дописанный блок после лексической выдачи оставил оба зелёными
-и поднял видимость верных ответов на dev-множестве с 62% до 72% (py_modules) и с 76%
+и поднял видимость верных ответов на dev-множестве с 62% до 72% (Clacoto) и с 76%
 до 94% (Acme).
 
 Добор зван лениво: индекс и кодировщик стоят процессу около двух секунд, поэтому при
@@ -27,7 +27,7 @@
 изменившиеся докстринги — «застаревшего индекса» нет.
 
 ⚠ В проектном поиске индекс берёт своё дерево проекта и общий слой, но не вендоренную
-копию `py_modules` отдельным корнем: 1627 юнитов общего слоя утопили бы десятки своих
+копию `clacoto` отдельным корнем: 1627 юнитов общего слоя утопили бы десятки своих
 (замер прототипа), и свои инструменты проекта стали бы невидимы. Замер Acme
 (07.12.2026) показал продолжение той же беды: общий слой в ~9 раз больше своего дерева
 (178 своих функций против ~1600 юнитов слоя), и в общем списке близостей все места
@@ -41,6 +41,7 @@ import sys
 from pathlib import Path
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
+from project_.project_ import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # выключатель добора: `0` — блок не печатается
 TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» после лексической выдачи (в проектном — своих)
@@ -52,7 +53,7 @@ TOOL_FIND_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_find_semantic' / 'vect
 TOOL_FIND_SEMANTIC_MAXLEN = 96   # обрезка токенизатора: юнит описания — строка-две, больше не нужно
 TOOL_FIND_SEMANTIC_BATCH = 32    # размер партии кодировщика
 TOOL_FIND_SEMANTIC_THREADS = 8   # потоков onnxruntime внутри одной операции
-TOOL_FIND_SEMANTIC_VENDOR = 'py_modules'    # вендоренная копия слоя: не отдельный корень в проектном поиске
+TOOL_FIND_SEMANTIC_VENDOR = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)    # копия слоя (на любой раскладке): не отдельный корень в проектном поиске
 TOOL_FIND_SEMANTIC_FLAG = '--sem'    # явный зов добора: блок печатается, даже когда лексика ответила уверенно
 
 
@@ -77,7 +78,7 @@ def tool_find_semantic_block(query: str, shown=(), roots=None,
             запрос отдаёт свои слова, блок печатается после выдачи этого шага.
         shown: имена функций, уже видимых в лексической выдаче — их блок не повторяет.
         roots: дополнительные корни проекта (тот же смысл, что `--root` у `tool_find`);
-            общий слой `py_modules` добавляется сам.
+            общий слой `clacoto` добавляется сам.
         limit: сколько находок показать в блоке.
 
     Returns:
@@ -118,7 +119,7 @@ def tool_find_semantic_hits(query: str, shown=(), roots=None,
         query: слова запроса; пустой запрос — пустая выдача.
         shown: имена функций, уже показанных лексикой — из смысловых они исключаются.
         roots: дополнительные корни проекта; общий слой добавляется сам, вендоренная
-            копия `py_modules` отдельным корнем не индексируется.
+            копия `clacoto` отдельным корнем не индексируется.
         limit: сколько находок вернуть; в проектном поиске — сколько СВОИХ находок идёт
             первыми, слой дописывается следом (до `TOOL_FIND_SEMANTIC_SHARED`).
         encoder: callable `(texts) -> список векторов` для тестов — подменяет настоящую
@@ -215,8 +216,10 @@ class ToolFindSemanticIndex:
             except Exception:
                 continue  # битый корень — пропускаем; остальные корни индексируются как есть
             for record in catalog:
-                if base.name != 'py_modules' and str(record['where']).startswith('py_modules/'):
-                    continue  # вендоренная копия py_modules внутри проекта — своих векторов не получает
+                if (base.name not in TOOL_FIND_SEMANTIC_VENDOR and any(
+                        str(record['where']).startswith(one + '/')
+                        for one in TOOL_FIND_SEMANTIC_VENDOR)):
+                    continue  # вендоренная копия слоя внутри проекта — своих векторов не получает
                 if (record['kind'] == 'func' and not _is_test(record)
                         and record['where'] != TOOL_FIND_SELF and self._unit_texts(record)):
                     records.append((record, base.name, is_shared))
@@ -308,7 +311,7 @@ def _semantic_roots(roots) -> list:
     if len(bases) > 1:
         # Вендоренная копия слоя внутри проекта — тот самый общий слой: отдельным
         # корнем она удвоила бы его юниты и утопила свои инструменты проекта.
-        own = [base for base in bases if base.name != TOOL_FIND_SEMANTIC_VENDOR]
+        own = [base for base in bases if base.name not in TOOL_FIND_SEMANTIC_VENDOR]
         bases = own or bases
     shared = TOOL_CATALOG_ROOT.resolve()
     if str(shared) not in seen:
