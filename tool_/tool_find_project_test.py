@@ -49,16 +49,16 @@ def test_base_requires_roots_only_and_names_the_common_entry():
         def roots(self):
             return []
 
-    assert One().entry() == 'bin/project_ai find'
+    assert One().entry() == 'project_ai/bin/project_ai find'
 
 
 def test_default_runner_is_the_common_entry():
-    """Класс, не переопределивший `entry()`, зовёт найденное `bin/project_ai <module>`."""
+    """Класс, не переопределивший `entry()`, зовёт найденное `project_ai/bin/project_ai <module>`."""
     class Plain(ToolFindProject):
         def roots(self):
             return []
 
-    assert Plain()._runner() == 'bin/project_ai'
+    assert Plain()._runner() == 'project_ai/bin/project_ai'
 
 
 def test_journal_label_prefers_project_name(monkeypatch):

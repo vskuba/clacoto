@@ -14,7 +14,7 @@
 путь, `TOOL_USAGE_OFF=1` выключает). Пишутся только имена модулей, коды возврата, секунды и слова
 поискового запроса; **аргументы запусков не пишутся** — в них бывают ключи. Запись не бросает:
 журнал не должен ломать инструмент. Проект поиска вешает запись в `ToolFindProject.search`, запуск —
-точка входа проекта (`bin/project_ai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
+точка входа проекта (`project_ai/bin/project_ai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`) кладёт в окружение команд.
 
     python -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
@@ -136,7 +136,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Номер сессии, из которой сверок, — из окружения команд (`tool_usage_session_id`): так же
-        # его берут хук Bash и `bin/project_ai`; по нему таблица сессий считает инструменты сессии
+        # его берут хук Bash и `project_ai/bin/project_ai`; по нему таблица сессий считает инструменты сессии
         # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
         session = tool_usage_session_id()
         extra = {'session': session} if session else {}

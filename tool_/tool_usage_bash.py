@@ -2,7 +2,7 @@
 Запуски инструментов, увиденные в команде Bash агента, — в журнал статистики (`tool_usage`).
 
 Сами пишут в журнал только две точки: bin-скрипт проекта, запускающий инструменты с кодом
-возврата (общее имя `bin/project_ai`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
+возврата (общее имя `project_ai/bin/project_ai`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
 через `python -m`, импорт в скрипте (`python - <<EOF … from web_.web_shot import …`),
 консольный скрипт (`dsh-board`). 02.12 так из статистики выпали `web_shot`, `code_import`,
 `dsh-board` и `mysql_query` за целую задачу — а статистика нужна по **всем** инструментам.
@@ -10,7 +10,7 @@
 Агент зовёт всё через Bash, поэтому сборщик один — хук `PostToolUse` на Bash
 (`claude_/hook/claude_hook_tool_usage.py`): разбирает текст команды и пишет `run` на каждый
 найденный инструмент. Инструментом считается только модуль, файл которого лежит в корне
-`py_modules` или в `src/`/`py_modules/` проекта (каталог хука и `cd` в команде), — стандартная
+`py_modules` или в `project_ai/`/`py_modules/` проекта (каталог хука и `cd` в команде), — стандартная
 библиотека и сторонние пакеты (`json`, `pytest`, `PIL`) отсеиваются сами, без списков.
 
 ⚠ Код возврата хуку не виден (мост не отдаёт `PostToolUseFailure`), поэтому `rc` у таких
@@ -25,6 +25,7 @@ import re
 import shutil
 from pathlib import Path
 
+from project_.project_ import PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
 from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
 # Пишут журнал сами (bin-скрипт — запуск с rc, поиск — `find`), повторно не считаем. Служебные
@@ -39,7 +40,7 @@ _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
 _FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)', re.M)
 _IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
 _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
-_BIN_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))bin/([\w.+-]+)')
+_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(]))(?:{re.escape(PROJECT_AI_DIR)}/)?bin/([\w.+-]+)')
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -161,7 +162,7 @@ def _tool_usage_bash_dispatches(path: Path) -> bool:
 
 
 def _tool_usage_bash_bases(roots: list, cds: list) -> list:
-    """Каталоги модулей: (каталог, проект) — сам корень, его `src/` и `py_modules/`."""
+    """Каталоги модулей: (каталог, проект) — сам корень, его `project_ai/` (у немигрированных — `src/`) и `py_modules/`."""
     bases = []
     for root in [Path(root) for root in roots] + [Path(cd).expanduser() for cd in cds]:
         if not root.is_absolute() or not root.is_dir():
@@ -170,7 +171,8 @@ def _tool_usage_bash_bases(roots: list, cds: list) -> list:
             bases.append((root.resolve(), 'py_modules'))
             continue
         name = tool_usage_bash_owner(root)
-        for sub, project in ((root / 'src', name), (root / 'py_modules', 'py_modules'), (root, name)):
+        for sub, project in ((root / PROJECT_AI_DIR, name), (root / PROJECT_LEGACY_TOOLS_DIR, name),
+                            (root / 'py_modules', 'py_modules'), (root, name)):
             if sub.is_dir():
                 bases.append((sub.resolve(), project))
     return bases

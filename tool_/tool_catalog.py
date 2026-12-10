@@ -19,7 +19,7 @@
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
 
 Обрезается на корню и не индексируется: `docs/presentation/` — демо-проекты показа —
-и вложенные проекты, у которых свой `bin/project_ai` или `src/project_ai_*` namespace
+и вложенные проекты, у которых свой вход `project_ai/bin/project_ai` (у немигрированных — `bin/project_ai`) или проектные объявления `project_ai/project_ai_*`, — равно как и подпапки-артефакты (`report/`) под каталогом инструментов
 (§ `tool_find_project`): и те и другие живут своей точкой входа, а в описи слоя их
 докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
 """
@@ -41,6 +41,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from file_.file_walk import file_walk
+from project_.project_ import (PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
+                               PROJECT_LEGACY_TOOLS_DIR)
 
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[1]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
@@ -68,32 +70,40 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v3'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v4'                       # формат записей; правка полей — +1
                                                        # (v3: опись не берёт `docs/presentation/`
-                                                       # и вложенные проекты — кеш старых правок негоден)
+                                                       # и вложенные проекты; v4: раскладка project_ai/ — кеш старых правок негоден)
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
 # `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
-# и в выдаче дороже настоящих инструментов; вложенный проект (свой `bin/project_ai`
-# или `src/project_ai_*`) ищется своей точкой входа, в описи слоя он — дубль.
+# и в выдаче дороже настоящих инструментов; вложенный проект (свой вход
+# `project_ai/bin/project_ai`, у немигрированных — `bin/project_ai`) ищется своей
+# точкой входа, в описи слоя он — дубль; подпапки-артефакты (`report/`) под
+# каталогом инструментов — выход слоя, а не инструменты.
 TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
-TOOL_CATALOG_NESTED_BIN = ('bin', 'project_ai')        # файл входа вложенного проекта
-TOOL_CATALOG_NESTED_SRC = 'project_ai_'                # префикс проектного namespace в `src/`
+TOOL_CATALOG_NESTED_ENTRIES = (PROJECT_AI_ENTRY, f'bin/{PROJECT_AI_DIR}')  # вход вложенного проекта
+TOOL_CATALOG_NESTED_SRC = 'project_ai_'                # префикс проектных объявлений в каталоге инструментов
+TOOL_CATALOG_TOOLS_DIRS = (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)      # каталоги инструментов проекта
 
 
 def _prune_branch(path: Path) -> bool:
-    """Обрезать ветку: показ под `docs/presentation/` или вложенный проект с своим входом.
+    """Обрезать ветку: показ под `docs/presentation/`, вложенный проект с своим входом,
+    артефакты (`report/`) под каталогом инструментов.
 
     Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
     демо и чужой проект отличаются не именем каталога, а признаком внутри него.
     Корень обхода предикату не показывается (`file_walk` не передаёт): свой вход
-    `bin/project_ai` у обходимого репозитория ветку не отменяет.
+    `project_ai/bin/project_ai` у обходимого репозитория ветку не отменяет.
     """
     if (path.name, path.parent.name) == TOOL_CATALOG_PRESENTATION:
         return True
+    if path.name in PROJECT_AI_ARTIFACT_DIRS and path.parent.name == PROJECT_AI_DIR:
+        return True                                    # выход слоя, а не инструмент
     try:
-        return (path.joinpath(*TOOL_CATALOG_NESTED_BIN).exists()
-                or next((path / 'src').glob(f'{TOOL_CATALOG_NESTED_SRC}*'), None) is not None)
+        return any((path.joinpath(*entry.split('/'))).exists()
+                   or (next((path / tools).glob(f'{TOOL_CATALOG_NESTED_SRC}*'), None) is not None
+                        if (path / tools).is_dir() else False)
+                   for entry, tools in zip(TOOL_CATALOG_NESTED_ENTRIES, TOOL_CATALOG_TOOLS_DIRS))
     except OSError:                                    # дерево недоступно — не обрезаем по нему ничего
         return False
 
@@ -201,7 +211,8 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     инструмент; проверить докстринги проекта на строки поиска
 
     Args:
-        root: корень репозитория — py_modules или `src` проекта; пусто — тот,
+        root: корень репозитория — py_modules или каталог инструментов проекта
+            (`project_ai`, у немигрированных — `src`); пусто — тот,
             где лежит этот файл.
 
     Returns:
@@ -512,7 +523,7 @@ def _main() -> int:
     ap.add_argument('--json', action='store_true', help='машинный вывод')
     ap.add_argument('--typos', nargs='?', const='', default=None, metavar='ROOT',
                     help='не опись, а проверка строк «Ищут словами:» в докстрингах; '
-                         'корень — py_modules или src проекта, без довода — свой; '
+                         'корень — py_modules или project_ai проекта, без довода — свой; '
                          'код возврата 1 — есть строки, которые поиск не увидит')
     ns = ap.parse_args()
 

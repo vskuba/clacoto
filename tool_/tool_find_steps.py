@@ -525,11 +525,12 @@ def _count_form(count: int) -> str:
 def _project_probe():
     """Цепочка внутри проекта ищется поиском проекта — тот же закон, что у проектного входа.
 
-    `bin/project_ai tool_.tool_find_steps` — общий вход: без подмены он пробует
+    `project_ai/bin/project_ai tool_.tool_find_steps` — общий вход: без подмены он пробует
     чистый `tool_find`, и то, что видит только местный индекс (подъём своего модуля,
     `ToolFindProject._halves`), до шага не доезжает — шаг берёт слойную функцию вместо
-    проектной, которую на те же слова зовёт `bin/project_ai find`. Когда текущий
-    каталог — проект с инструментами в `src`, пробы отдаются проектному поиску
+    проектной, которую на те же слова зовёт `project_ai/bin/project_ai find`. Когда текущий
+    каталог — проект с инструментами в `project_ai` (у немигрированных — в `src`), пробы
+    отдаются проектному поиску
     (`chain_probe`, без журнала: журнал цепочки ведёт `_main`). Проекта нет — None,
     пробы остаются общими.
 
@@ -537,11 +538,12 @@ def _project_probe():
     на верхнем уровне был бы циклом. Сбой — не провал поиска: пробы остаются общими.
     """
     try:
+        from project_.project_ import PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
         from project_.project_tools import project_tools_find_class
         from tool_.tool_find import _auto_roots
 
         for src in _auto_roots():
-            if Path(src).name == 'src':
+            if Path(src).name in (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR):
                 return project_tools_find_class(Path(src).parent).chain_probe()
     except Exception:
         return None
@@ -551,8 +553,8 @@ def _project_probe():
 def _main() -> None:
     """CLI: `python -m tool_.tool_find_steps «запрос» [--per-step N] [--root DIR] [--sem]`.
 
-    Внутри проекта (авто-корень `src` виден) пробы шагов отдаются проектному поиску —
-    `_project_probe`, тот же закон порядка, что у `bin/project_ai find`.
+    Внутри проекта (авто-корень `project_ai` виден) пробы шагов отдаются проектному
+    поиску — `_project_probe`, тот же закон порядка, что у `project_ai/bin/project_ai find`.
     """
     import argparse
 
