@@ -855,6 +855,7 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
   background:var(--lane); color:var(--muted); border:1px solid var(--line); }
 .pattern-conf.high { background:var(--n-ext); border-color:var(--hl-entry); color:var(--hl-entry); }
 .pattern-conf.medium { background:var(--warn-bg); border-color:var(--warn); color:var(--warn); }
+.pattern-info { cursor:help; color:var(--muted); font-size:14px; margin-left:2px; }
 .pattern-card { background:var(--lane); border:1px solid var(--line); border-radius:8px; padding:10px 14px;
   display:grid; gap:6px; }
 .pattern-top { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }

@@ -1,7 +1,8 @@
 """Тесты `code_pattern_detect`: целостность каталога и детекция паттернов на сниппетах.
 
-Два слоя проверки: каталог `CODE_PATTERN_CATALOG` (57 уникальных id, валидные категории, ссылки
-`dialect_of`) и детекция на маленьких PHP/Python-сниппетах во временных файлах. Сниппеты доказывают
+Два слоя проверки: каталог `CODE_PATTERN_CATALOG` (57 уникальных id, валидные категории,
+непустые текстовые `desc`, ссылки `dialect_of`) и детекция на маленьких PHP/Python-сниппетах
+во временных файлах. Сниппеты доказывают
 десять паттернов как инстансы и два негатива (именная «фабрика» без методов-создателей и обычный
 fluent-класс — только подсказка, не инстанс). Живой код не читается: примеры — свои сниппеты.
 """
@@ -143,14 +144,26 @@ def _detect(files: dict) -> dict:
 
 
 def test_catalog_integrity():
-    """Каталог: 57 уникальных id, валидные категории, ссылки dialect_of ведут на свои же id."""
+    """Каталог: 57 уникальных id, валидные категории, описания заполнены, dialect_of ведёт на свои же id."""
     ids = {entry['id'] for entry in CODE_PATTERN_CATALOG}
     assert len(ids) == len(CODE_PATTERN_CATALOG) == 57
     for entry in CODE_PATTERN_CATALOG:
         assert entry['category'] in VALID_CATEGORIES, entry['id']
         assert entry['name_ru'] and entry['name_en'], entry['id']
+        assert entry['desc'].strip(), entry['id']
+        assert entry['desc'].endswith('.'), entry['id']
         if entry.get('dialect_of'):
             assert entry['dialect_of'] in ids, entry['id']
+
+
+def test_catalog_desc_is_russian_prose():
+    """Описания каталога — русские фразы про назначение и структуру, без латиницы в прозе."""
+    for entry in CODE_PATTERN_CATALOG:
+        desc = entry['desc']
+        assert any(char.isalpha() and ord(char) > 0x400 for char in desc), entry['id']
+        assert ':' in desc, f'{entry["id"]}: описание не называет суть паттерна'
+        words = [word for word in desc.replace(',', ' ').replace('.', ' ').split()]
+        assert len(words) >= 8, f'{entry["id"]}: описание короче одной мысли'
 
 
 def test_catalog_gof_and_standalone():

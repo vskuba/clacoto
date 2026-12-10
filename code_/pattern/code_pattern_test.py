@@ -118,6 +118,25 @@ def test_artifact_has_patterns_block(tmp_path):
     assert 'Найденные паттерны' in artifact
 
 
+def test_page_pattern_info_icon(tmp_path):
+    """У имени паттерна — иконка ⓘ: title содержит описание из каталога, рядом с именем в шапке."""
+    import html
+    from code_.pattern.code_pattern import CODE_PATTERN_DESCS
+    from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
+    assert len(CODE_PATTERN_DESCS) == len(CODE_PATTERN_CATALOG) == 57
+    report = _report(tmp_path)
+    page = Path(report['result']['page']).read_text(encoding='utf-8')
+    visible = page.split('<script type="application/json"')[0]
+    assert '.pattern-info {' in page, 'стиля иконки нет в CSS'
+    descs = {entry['name_ru']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
+    for name in ('Стратегия', 'Одиночка', 'Репозиторий'):
+        title = html.escape(descs[name], quote=True)
+        assert f'<span class="pattern-info" title="{title}">ⓘ</span>' in visible, \
+            f'у «{name}» нет иконки ⓘ с описанием'
+        head = visible.split(f'<span class="pattern-name">{name}</span>')[1][:400]
+        assert 'pattern-info' in head, f'иконка ⓘ у «{name}» стоит не рядом с именем'
+
+
 def test_artifact_is_fragment(tmp_path):
     """Артефакт — фрагмент для вставки: без `<html>`, но с телом отчёта."""
     report = _report(tmp_path)
