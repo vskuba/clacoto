@@ -184,10 +184,18 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     top = project_git(root, 'rev-parse', '--show-toplevel') or root
     remote = project_git(root, 'config', '--get', 'remote.origin.url')
     branch = project_git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
+    repo_icon = ('<svg class="pattern-repo-ico" width="14" height="14" viewBox="0 0 16 16" '
+                 'aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 '
+                 '.75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 '
+                 '1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 '
+                 '12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 '
+                 '0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>')
     repo_head = ('<div class="pattern-repo">' + html.escape(Path(top).name)
-                 + ' · репозиторий: ' + html.escape(remote or '—')
-                 + ' · ветка: ' + html.escape(branch or '—')
-                 + ' · папка: ' + html.escape(os.path.relpath(root, top)) + '</div>')
+                 + ' · <span class="pattern-repo-url" title="репозиторий: '
+                 + html.escape(remote or '—', quote=True) + '">' + repo_icon
+                 + html.escape(remote or '—') + '</span>'
+                 + ' · <span class="pattern-branch">ветка: ' + html.escape(branch or '—')
+                 + '</span></div>')
     # Род из исходников (`extends`+`implements`) в форме фактов: по нему схема рисует реализации.
     rfacts = {'classes': {name: cls['parents'] for name, cls in ctx.classes.items()}}
     groups = {}
