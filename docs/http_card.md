@@ -17,7 +17,7 @@
 http_card_render(json.load(open('card.json')), 'card.png', forbid=['values.txt'])
 ```
 
-CLI — `python -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]`;
+CLI — `python3 -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]`;
 метка, не нашедшая адресата, — код возврата 2: картинка нарисована, но врать в
 ней нечего, рамку ставить не на что.
 

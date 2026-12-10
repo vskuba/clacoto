@@ -5,7 +5,7 @@
 > её кусок. `web_peek(url)` — один запрос без браузера: статус, заголовки, тело,
 > разобранный JSON; `web_peek_markers(url, [...])` — тот же grep по ответу, с
 > номерами строк. Chrome-зонды (`web_probe`) для этого тяжеловаты. Инструмент —
-> `py_modules/web_/web_peek.py`, CLI: `python -m web_.web_peek URL --markers a,b`.
+> `py_modules/web_/web_peek.py`, CLI: `python3 -m web_.web_peek URL --markers a,b`.
 
 ## 1. Граница с семейством `web_`
 

@@ -507,7 +507,7 @@ def _topics(base: Path) -> list[dict]:
 
 
 def _main() -> int:
-    """CLI: `python -m tool_.tool_catalog [--kind func|topic] [--json] [--typos ROOT]`."""
+    """CLI: `python3 -m tool_.tool_catalog [--kind func|topic] [--json] [--typos ROOT]`."""
     import argparse
     import json
 

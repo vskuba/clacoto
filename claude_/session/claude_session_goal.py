@@ -55,9 +55,12 @@ from dsh_.dsh_saving import DSH_SAVING_RATE_DIR, dsh_saving_account_same
 CLAUDE_SESSION_GOAL_FILE = '~/.cache/claude-session-goals.json'
 # Записи кругов по цели: `<каталог>/<sessionId>.md` — ход работы вне беседы.
 CLAUDE_SESSION_GOAL_NOTES = '~/.cache/claude-goal'
-# Откуда модель зовёт этот модуль: выкачка py_modules, которую читают хуки и статусная строка.
-# Где лежит выкачка — знание машины: `CLAUDE_SESSION_GOAL_PYPATH` в окружении.
-CLAUDE_SESSION_GOAL_PYPATH = os.environ.get('CLAUDE_SESSION_GOAL_PYPATH', '~/projects/py_modules')
+# Откуда модель зовёт этот модуль: та выкачка py_modules, из которой идут хуки.
+# ⚠ Не путь с чужой машины: по умолчанию — checkout, в котором лежит этот файл
+# (`<корень>/claude_/session/claude_session_goal.py`); окружение перебивает.
+CLAUDE_SESSION_GOAL_PYPATH = os.environ.get(
+    'CLAUDE_SESSION_GOAL_PYPATH',
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 # Итог круга в подсказке — не длиннее.
 CLAUDE_SESSION_GOAL_LAST = 300
 # Предохранитель: с такой доли окна подписки круги цели спят до его сброса — обычной

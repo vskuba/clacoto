@@ -8,7 +8,7 @@
 > объединении. Команды работают **против проекта** — того, что найден по cwd или
 > назван `--project`, а не против чекаута, откуда их запустили (§4). Инструмент —
 > `py_modules/project_/project_submodule.py`,
-> CLI: `python -m project_.project_submodule state|bump [--line] [--from] [--project]`.
+> CLI: `python3 -m project_.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Почему два чекаута — это две линии
 
@@ -105,7 +105,7 @@ Bump без слияния — это переезд: панель теряет 
 Выглядит это как ложь инструмента, и распознаётся не сразу:
 
 ```bash
-python -m project_.project_submodule bump --line master
+python3 -m project_.project_submodule bump --line master
 {'sha': 'aabe1d5…', 'merged': true, 'files': []}     # ← тот же sha, что был
 ```
 
@@ -118,8 +118,8 @@ python -m project_.project_submodule bump --line master
 
 ```bash
 git -C py_modules fetch origin                     # сперва освежить
-python -m project_.project_submodule bump --line origin/master
-python -m project_.project_submodule bump --line master --from ~/projects/py_modules
+python3 -m project_.project_submodule bump --line origin/master
+python3 -m project_.project_submodule bump --line master --from py_modules
 ```
 
 ⚠ Проверка на месте, одной строкой: если `sha` в ответе равен прежнему `checkout`
@@ -200,7 +200,7 @@ python -m project_.project_submodule bump --line master --from ~/projects/py_mod
 ошибка: не пойму, против какого проекта идёт команда: над чекаутем /home/…/py_modules
         проекта с указателем py_modules нет, и cwd — не такой проект; сам этот
         чекаут — самостоятельный, не submodule. … Покажите проект:
-        cd <каталог проекта> && PYTHONPATH=py_modules python -m project_.project_submodule state|bump …
+        cd <каталог проекта> && PYTHONPATH=py_modules python3 -m project_.project_submodule state|bump …
         либо --project <каталог проекта>
 ```
 

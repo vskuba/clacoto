@@ -13,7 +13,7 @@ GX10, `~/.claude/bin/gx10`), качество определяют **систе�
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
 `text_humanize_file(src, out)` — файл рядом `<имя>.human<расш>`; CLI —
-`python -m text_.text_humanize report.md [--tone friendly --keep Имя]`.
+`python3 -m text_.text_humanize report.md [--tone friendly --keep Имя]`.
 
 ## 2. Охрана
 
@@ -54,7 +54,7 @@ GX10, `~/.claude/bin/gx10`), качество определяют **систе�
 
 ## 4. Страница «было / стало»
 
-`python -m text_.text_humanize_diff исходник.html переписанный.html --out diff.html` — две
+`python3 -m text_.text_humanize_diff исходник.html переписанный.html --out diff.html` — две
 колонки, пословная подсветка, только изменённые блоки по разделам. Элементы сопоставляются
 по номеру, поэтому разметка у обоих файлов должна совпадать (так выдаёт `text_humanize`).
 ⚠ Страница нужна затем, что счёт чисел и тегов **не ловит потерю смысловой части фразы**:

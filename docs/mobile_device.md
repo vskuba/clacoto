@@ -30,7 +30,7 @@
 
 ```bash
 adb devices                        # список: серийник + состояние
-python -m adb_.adb_ devices       # то же средствами модуля
+python3 -m adb_.adb_ devices       # то же средствами модуля
 scrcpy                            # живое окно на одно подключённое устройство
 ```
 
@@ -79,10 +79,10 @@ scrcpy                            # живое окно на одно подкл
 CLI для ручной проверки без обёрток:
 
 ```bash
-python -m adb_.adb_ devices
-python -m adb_.adb_ info
-python -m adb_.adb_ capture --out /tmp/screen.jpg
-python -m adb_.adb_ describe ["вопрос про экран"] [--serial ...] [--model ...]
+python3 -m adb_.adb_ devices
+python3 -m adb_.adb_ info
+python3 -m adb_.adb_ capture --out /tmp/screen.jpg
+python3 -m adb_.adb_ describe ["вопрос про экран"] [--serial ...] [--model ...]
 ```
 
 Модуль ленив к LLM-стеку сознательно: снимок (`adb_capture`) работает в тощем
@@ -118,10 +118,10 @@ bbox/цветом — одна сцена, `SHIFT` — её смена. Абсо
 `900 1500 250 850` на 1080×2400 ловит плашку заставки): на весь экран тёмные
 пиксели статуса-бара и текста сдвигают bbox от любого содержимого.
 
-CLI: `python -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
+CLI: `python3 -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 (старый вызов без подкоманды = `capture`),
-`python -m adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
-`python -m adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
+`python3 -m adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
+`python3 -m adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
 
 ### `adb_file` — файлы на устройстве (файл `adb_/adb_file.py`)
 
@@ -132,7 +132,7 @@ CLI: `python -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 | `adb_file_ls(remote_dir, pattern='', serial='') -> list` | список каталога: `{'name','size','mtime','dir'}` |
 | `adb_file_latest(remote_dir, pattern='*', serial='') -> dict` | самый свежий по mtime — «скачалось ли и как зовётся» |
 
-CLI: `python -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
+CLI: `python3 -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
 
 Отдельный модуль, а не голый `adb push/pull`: после `pull` проверяется, что файл
 на хосте правда появился (голый adb не всегда честен и в этом), а `ls` разбирает
@@ -150,8 +150,8 @@ CLI: `python -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
 CLI — для картинки с диска, не с телефона (снимок из буфера, схема, чужой скриншот):
 
 ```bash
-python -m ai.vision.ai_vision describe [--model ...] [--tokens N] <файл> ["вопрос"]
-python -m ai.vision.ai_vision normalize <файл> --out <файл.jpg>
+python3 -m ai.vision.ai_vision describe [--model ...] [--tokens N] <файл> ["вопрос"]
+python3 -m ai.vision.ai_vision normalize <файл> --out <файл.jpg>
 ```
 
 Ключи идут **до** пути, вопрос — последним: между позиционными аргументами разбор ключи не

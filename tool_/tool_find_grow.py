@@ -9,7 +9,7 @@
 результат. Годные строки печатаются для человека; `tool_find_synonyms.txt` здесь
 не правится никогда.
 
-    python -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]
+    python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]
 """
 import argparse
 import contextlib
@@ -339,9 +339,9 @@ def _gx10(system: str, prompt: str) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: `python -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]`."""
+    """CLI: `python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]`."""
     ap = argparse.ArgumentParser(
-        prog='python -m tool_.tool_find_grow',
+        prog='python3 -m tool_.tool_find_grow',
         description='Предложения строк в таблицу синонимов по слабым запросам журнала; '
                     'файл таблицы не правится.')
     ap.add_argument('--days', type=int, default=0, help='окно журнала в днях; 0 — весь журнал')

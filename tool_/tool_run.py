@@ -10,7 +10,7 @@ Python выходит кодом 1 и на `SystemExit(1)`, и на необра
 модуля и командой починки (`pip install -r requirements.txt` слоя); код тот же `TOOL_RUN_CRASH`.
 Ctrl-C — 130, как у шелла.
 
-    python -m tool_.tool_run dashboard_.dashboard_tx <uuid> --env stage
+    python3 -m tool_.tool_run dashboard_.dashboard_tx <uuid> --env stage
 """
 import runpy
 import sys
@@ -25,7 +25,7 @@ TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[1] / 'requirements.txt'
 
 def tool_run(module: str, argv: list) -> int:
     """
-    Выполнить модуль как `python -m module argv…`; вернуть код выхода, падение — `TOOL_RUN_CRASH`.
+    Выполнить модуль как `python3 -m module argv…`; вернуть код выхода, падение — `TOOL_RUN_CRASH`.
 
     Args:
         module: дот-имя (`db_.db_query`).
@@ -56,6 +56,6 @@ def tool_run(module: str, argv: list) -> int:
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print('usage: python -m tool_.tool_run <module> [args…]', file=sys.stderr)
+        print('usage: python3 -m tool_.tool_run <module> [args…]', file=sys.stderr)
         sys.exit(2)
     sys.exit(tool_run(sys.argv[1], sys.argv[2:]))

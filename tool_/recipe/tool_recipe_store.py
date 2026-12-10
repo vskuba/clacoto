@@ -35,7 +35,7 @@
 (`tool_recipe_live`). Запись под эксклюзивным `fcntl`-замком файла области: несколько
 сессий дописывают один файл одновременно, дубликат `id` при этом невозможен.
 
-     python -m tool_.recipe.tool_recipe_save --task '…' --step 'текст=path.py:fn'
+     python3 -m tool_.recipe.tool_recipe_save --task '…' --step 'текст=path.py:fn'
 """
 import fcntl
 import json

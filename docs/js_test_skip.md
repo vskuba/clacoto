@@ -49,7 +49,7 @@
 | `js_test_skip_scan(paths, …)` | то же по дереву; обход — `file_walk`, исключения — `JS_TEST_SKIP_SKIP_DIRS` |
 | `js_test_skip_lint(roots, …)` | вердикт: числа по категориям + список нарушений |
 | `js_test_skip_format(report)` | сводка словами, по файлам |
-| `main()` | CLI: `python -m js_.js_test_skip <путь> … [--json] [--tag] [--fail-on] [--limit]` |
+| `main()` | CLI: `python3 -m js_.js_test_skip <путь> … [--json] [--tag] [--fail-on] [--limit]` |
 | `js_mask_text` (`js_mask.md`) | гасит строки, комментарии и регулярки, позиции целы |
 
 Вложенность считается по скобкам, без AST и без ноды: стек фигурных скобок даёт путь
@@ -67,9 +67,9 @@
 ## 5. Как звать
 
 ```bash
-PYTHONPATH=py_modules python -m js_.js_test_skip e2e/specs            # сводка словами
-PYTHONPATH=py_modules python -m js_.js_test_skip . --json             # машиной
-PYTHONPATH=py_modules python -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
+PYTHONPATH=py_modules python3 -m js_.js_test_skip e2e/specs            # сводка словами
+PYTHONPATH=py_modules python3 -m js_.js_test_skip . --json             # машиной
+PYTHONPATH=py_modules python3 -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
 ```
 
 Выход — `1`, если нарушений ненулевое число; `0` — если находок нет или все они закрыты

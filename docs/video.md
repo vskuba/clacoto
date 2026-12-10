@@ -34,9 +34,9 @@ yunet2023.onnx` качается с opencv_zoo при первом вызове.
 ## 3. CLI
 
 ```bash
-python -m video_.video_ duration video.mp4
-python -m video_.video_ frames video.mp4 --every 2 --width 640
-python -m video_.video_ faces video.mp4 --top 12 --out faces/
+python3 -m video_.video_ duration video.mp4
+python3 -m video_.video_ frames video.mp4 --every 2 --width 640
+python3 -m video_.video_ faces video.mp4 --top 12 --out faces/
 ```
 
 ## 4. Грабли

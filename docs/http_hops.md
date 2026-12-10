@@ -24,7 +24,7 @@ r['summary']  # {'to_apex': n, 'to_www': n, 'same_form': n, 'cross_domain': n, '
 ```
 
 ```bash
-PYTHONPATH=. python -m http_.http_hops https://www.example.com/ --method HEAD
+PYTHONPATH=. python3 -m http_.http_hops https://www.example.com/ --method HEAD
 ```
 
 ⚠ HEAD многие отдают 405 там, где GET живой: при пустой цепочке смотри

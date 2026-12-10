@@ -3,7 +3,7 @@
 > `js_spec_ids_map(каталог)` разбирает mocha/wdio/playwright-спеки статически и
 > отдаёт, кто несёт id кейса: файл, строка, уровень (`describe`/`it`), вложение,
 > как id написан. Инструмент — `py_modules/js_/js_spec_ids.py`, CLI:
-> `python -m js_.js_spec_ids <каталог> [--json]`; код возврата 1 — есть аномалии.
+> `python3 -m js_.js_spec_ids <каталог> [--json]`; код возврата 1 — есть аномалии.
 > Предметного знания здесь нет: шаблон id (`pattern`), реестр вызовов (`calls`) и
 > уровень, обязанный нести id (`expected_level`), — параметры; проектная обёртка
 > (TestRail-слой и т. п.) передаёт свои значения и добавляет свой вывод.
@@ -33,7 +33,7 @@
 ## 3. Пример
 
 ```bash
-PYTHONPATH=py_modules python -m js_.js_spec_ids specs --expected-level it
+PYTHONPATH=py_modules python3 -m js_.js_spec_ids specs --expected-level it
 # файлов: 82, заголовков с id: 57, id уникальных: 56
 # дубликаты: C1411 (2 мест)
 # кириллица в id: 4 (подмены: С)

@@ -5,7 +5,7 @@
 > рестарта. `uvicorn_panel_client()` делает это за вызывающего: адрес из
 > `BASE_URL` или `compose ps`, вход под учёткой из `.env`, автоперелогин на 401.
 > Инструмент — `py_modules/uvicorn_/uvicorn_panel.py`,
-> CLI: `python -m uvicorn_.uvicorn_panel GET /api/...`.
+> CLI: `python3 -m uvicorn_.uvicorn_panel GET /api/...`.
 
 ## 1. Адрес панели берут из факта, а не из головы
 
@@ -23,7 +23,7 @@
 значило бы бить не туда.
 
 ```bash
-python -m uvicorn_.uvicorn_panel GET /api/browser/scenario --root ../<соседний проект>
+python3 -m uvicorn_.uvicorn_panel GET /api/browser/scenario --root ../<соседний проект>
 ```
 
 ## 2. Клиент: вошёл один раз, не вспоминаешь про куку
@@ -47,7 +47,7 @@ python -m uvicorn_.uvicorn_panel GET /api/browser/scenario --root ../<сосед
 вопрос одним вызовом, без `await` снаружи.
 
 ```bash
-python -m web_.web_state '<адрес ручки>' --params '<поле>=<значение>'
+python3 -m web_.web_state '<адрес ручки>' --params '<поле>=<значение>'
 ```
 
 ## Грабли

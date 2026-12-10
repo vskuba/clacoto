@@ -85,7 +85,7 @@ DDL-файл»; не имя контейнера, а «контейнер при
    чистым:
 
    ```bash
-   PYTHONPATH=. python -m tool_.tool_typo
+   PYTHONPATH=. python3 -m tool_.tool_typo
    ```
 
    Ловятся следы неудачной правки — подмена буквы из другого алфавита (`косинуc` с

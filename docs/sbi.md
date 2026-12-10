@@ -41,9 +41,9 @@
 | `sbi_search(src, engines, browser)` | `{движок: {status, note, links}}`; `src` — файл или ссылка |
 
 ```bash
-python -m sbi_.sbi_ face.jpg                       # все три движка
-python -m sbi_.sbi_ face.jpg --host-only           # только выложить
-python -m sbi_.sbi_ https://files.catbox.moe/x.jpg --engines yandex
+python3 -m sbi_.sbi_ face.jpg                       # все три движка
+python3 -m sbi_.sbi_ face.jpg --host-only           # только выложить
+python3 -m sbi_.sbi_ https://files.catbox.moe/x.jpg --engines yandex
 ```
 
 ## 4. Грабли

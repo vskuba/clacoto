@@ -51,7 +51,7 @@ py_modules/project_/bin/project_ai_setup
 - хуки Claude Code — в проектном `settings.json` или пользовательском (§14);
 - реранкер — по умолчанию ➖, поиск работает и без него.
 
-Флаги (те же у `python -m project_.project_tools setup [--root .]`):
+Флаги (те же у `python3 -m project_.project_tools setup [--root .]`):
 
 | Флаг | Зачем |
 |------|-------|
@@ -78,7 +78,7 @@ py_modules/project_/bin/project_ai_setup
 
 ```bash
 project_ai/bin/project_ai project_.project_tools migrate           # только план, ничего не трогает
-python -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
+python3 -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
 ```
 
 `--apply` переносит `src/` в `project_ai/` и `bin/project_ai` в `project_ai/bin/project_ai`
@@ -98,7 +98,7 @@ project_ai/bin/project_ai find "разовый запрос к базе"   # п�
 project_ai/bin/project_ai db_query "select 1"            # запуск коротким именем
 project_ai/bin/project_ai list                           # все инструменты проекта с описанием
 project_ai/bin/project_ai usage                          # журнал: что запускают, что не находится
-python -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
+python3 -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
 ```
 
 Вся механика — в `project_.project_tools.py`: разрешение имён, запуск через
@@ -165,7 +165,7 @@ if __name__ == '__main__':
 ## 4. `init`: завести инструменты с нуля
 
 ```bash
-python -m project_.project_tools init [--root .]
+python3 -m project_.project_tools init [--root .]
 ```
 
 Имени у `init` нет — точка входа называется одинаково везде, подставлять нечего.

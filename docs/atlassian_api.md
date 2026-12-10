@@ -19,26 +19,26 @@
 ## Команды
 
 ```bash
-python -m jira_.jira_api issue CORE-1637
-python -m jira_.jira_api issue-text CORE-1637        # шапка, описание, комментарии читаемым текстом
-python -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
-python -m jira_.jira_api branches CORE-1632 --gaps  # дошло до dev/staging, но ещё не в master
-python -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
-python -m jira_.jira_api comment KEY-1 'текст'            # публикация — только по просьбе
-python -m jira_.jira_api comment KEY-1 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf
+python3 -m jira_.jira_api issue CORE-1637
+python3 -m jira_.jira_api issue-text CORE-1637        # шапка, описание, комментарии читаемым текстом
+python3 -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
+python3 -m jira_.jira_api branches CORE-1632 --gaps  # дошло до dev/staging, но ещё не в master
+python3 -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
+python3 -m jira_.jira_api comment KEY-1 'текст'            # публикация — только по просьбе
+python3 -m jira_.jira_api comment KEY-1 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf
 #   дописать абзацы в конец комментария 256359, его тело (картинки, списки) не трогая;
 #   `[^файл]` — ссылка на скачивание приложенного файла, `--edit ID` — наоборот,
 #   заменить текст целиком (флаги взаимоисключающие)
-python -m jira_.jira_api prod-pushed APP-1 APP-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
-python -m jira_.jira_api prod-pushed APP-1 --dry         # кого упомянет и что опубликует, не публикуя
-python -m jira_.jira_api prod-pushed APP-1 --mention ID  # кого упомянуть, если QA не нашёлся
-python -m jira_.jira_api transitions APP-1761             # текущий статус и доступные переходы (имя → цель)
-python -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+python3 -m jira_.jira_api prod-pushed APP-1 APP-2         # «@QA I pushed to Prod» по задачам релиза (публикация!)
+python3 -m jira_.jira_api prod-pushed APP-1 --dry         # кого упомянет и что опубликует, не публикуя
+python3 -m jira_.jira_api prod-pushed APP-1 --mention ID  # кого упомянуть, если QA не нашёлся
+python3 -m jira_.jira_api transitions APP-1761             # текущий статус и доступные переходы (имя → цель)
+python3 -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
 #   перевод в статус — соседний или через промежуточные (публикация!)
-python -m confluence_.confluence_api page <ссылка или id>
-python -m confluence_.confluence_api tree ABC
-python -m confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
-python -m confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
+python3 -m confluence_.confluence_api page <ссылка или id>
+python3 -m confluence_.confluence_api tree ABC
+python3 -m confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
+python3 -m confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
 ```
 
 ## Грабли

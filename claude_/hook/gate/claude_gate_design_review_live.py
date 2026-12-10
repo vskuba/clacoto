@@ -10,7 +10,7 @@
 Вешается на точку `Stop` в `~/.claude/settings.json`:
 
     "Stop": [{"hooks": [{"type": "command",
-        "command": "/usr/bin/python3 ~/projects/py_modules/claude_/hook/gate/claude_gate_design_review_live.py",
+        "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_design_review_live.py",
         "timeout": 30}]}]
 
 ## Что она видит и чего не видит
@@ -57,6 +57,7 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked,                 # 
                                       claude_gate_forget, claude_gate_note,
                                       claude_gate_noted, claude_gate_off,
                                       claude_gate_remember, claude_gate_spot)
+from project_.project_ import project_exec                                         # noqa: E402
 
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_SEEN = Path.home() / '.cache' / 'claude_gate_design_review_live_seen.json'
 # Вердикт «веб ли проект» живёт отдельно и сутки: обход дерева на каждом конце хода
@@ -182,7 +183,7 @@ def claude_gate_design_review_live_format(verdict) -> str:
         f' Трогнуто вёрстки: {found}{more}.'
         ' Не отпускаю ход: снять кадр этой страницы и посмотреть в него.'
         ' Кадр — снимок экрана страницы (`browser_take_screenshot`,'
-        ' `python -m web_.web_shot страница.html --out /tmp/кадр.png`),'
+        f' `{project_exec("web_.web_shot", "страница.html", "--out", "кадр.png")}`),'
         ' дамп DOM кадром не считается.'
         ' Дальше по порядку приёма: числа из DOM, арифметика геометрии, кадр глазами,'
         ' before/after сравнены, консоль чистая, тронутый элемент пройдёт открытый'

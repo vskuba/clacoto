@@ -445,7 +445,7 @@ def project_release_flow(root: str = '.'):
 # ----------------------------------------------------------------------------
 
 def _main(argv=None) -> int:
-    """CLI: python -m project_.project_release plan|status|run <task> [--until step] [--env X]."""
+    """CLI: python3 -m project_.project_release plan|status|run <task> [--until step] [--env X]."""
     parser = argparse.ArgumentParser(prog='project_release',
                                      description='Релиз задачи по сервисам: план, статус, шаг')
     parser.add_argument('cmd', choices=('plan', 'status', 'run'))

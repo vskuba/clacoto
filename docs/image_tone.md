@@ -34,13 +34,13 @@ image_tone_glass_verify(path, y, bg, card, fill, alpha, tol=1.0, height=1)
 обводки не сдвигают тон фона; строка без ярких пикселей даёт `None`.
 
 ```bash
-python -m image_.image_tone band slide.webp --rect 120,1550,970,1616 --min-luma 90
-python -m image_.image_tone rows a.webp --rect 120,1620,970,1980   # профиль для сверки
-python -m image_.image_tone delta shot.png --y 942 --bg 60,84 --card 120,160
-python -m image_.image_tone edge shot.png --y 942 --x 86 --w 3 --probe 120,160
-python -m image_.image_tone glass --bg 190,190,190 --fill 190,218,190,69      # контракт
-python -m image_.image_tone glass --bg 190,190,190 --fill 0,0,0,12 --delta=-7,-7,-7  # решить обратную
-python -m image_.image_tone glass shot.png --y 942 --bg 60,84 --card 120,160 --fill 190,218,190,69  # верификация
+python3 -m image_.image_tone band slide.webp --rect 120,1550,970,1616 --min-luma 90
+python3 -m image_.image_tone rows a.webp --rect 120,1620,970,1980   # профиль для сверки
+python3 -m image_.image_tone delta shot.png --y 942 --bg 60,84 --card 120,160
+python3 -m image_.image_tone edge shot.png --y 942 --x 86 --w 3 --probe 120,160
+python3 -m image_.image_tone glass --bg 190,190,190 --fill 190,218,190,69      # контракт
+python3 -m image_.image_tone glass --bg 190,190,190 --fill 0,0,0,12 --delta=-7,-7,-7  # решить обратную
+python3 -m image_.image_tone glass shot.png --y 942 --bg 60,84 --card 120,160 --fill 190,218,190,69  # верификация
 ```
 
 ## 3. Дельта одной строкой и стеклянный контракт

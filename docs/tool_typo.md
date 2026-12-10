@@ -10,10 +10,10 @@
 ## 1. Как звать
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_typo             # перед коммитом; вывод обязан быть чистым
-PYTHONPATH=. python -m tool_.tool_typo --kind mixed
-PYTHONPATH=. python -m tool_.tool_typo --prose     # всю прозу — на вычитку модели
-PYTHONPATH=. python -m tool_.tool_typo --cyrillic  # кириллица в именах функций и ключах словарей
+PYTHONPATH=. python3 -m tool_.tool_typo             # перед коммитом; вывод обязан быть чистым
+PYTHONPATH=. python3 -m tool_.tool_typo --kind mixed
+PYTHONPATH=. python3 -m tool_.tool_typo --prose     # всю прозу — на вычитку модели
+PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic  # кириллица в именах функций и ключах словарей
 ```
 
 Чистый вывод выглядит так:
@@ -65,7 +65,7 @@ PYTHONPATH=. python -m tool_.tool_typo --cyrillic  # кириллица в им�
 отправке модели:
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_typo --prose | head -400 \
+PYTHONPATH=. python3 -m tool_.tool_typo --prose | head -400 \
   | gx10 -s 'корректор: только орфография и согласование, термины и код не трогай' \
          'найди ошибки, формат ответа: файл:строка|слово|как правильно'
 ```

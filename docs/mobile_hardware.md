@@ -9,7 +9,7 @@
 ## 1. Паспорт: снять один раз за сессию
 
 ```bash
-python -m adb_.adb_ info       # модель, Android, разрешение, плотность — разом, с живого устройства
+python3 -m adb_.adb_ info       # модель, Android, разрешение, плотность — разом, с живого устройства
 ```
 
 Или `adb_device_info()` из кода (`mobile_device.md`). Без py_modules — голом adb,

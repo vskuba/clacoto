@@ -37,7 +37,7 @@
 наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
 прошли поиск (`Корни поиска: [acme-service-ai/project_ai], [py_modules]`): слепоту на
 проектный слой видно сразу. Находки помечены меткой корня
-(`[acme-service-ai/project_ai]`) и строкой запуска (`python -m <ns>.<module>`, а при
+(`[acme-service-ai/project_ai]`) и строкой запуска (`python3 -m <ns>.<module>`, а при
 точке входа рядом с корнем — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
 не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
 git или namespace-ов в нём нет.
@@ -185,7 +185,11 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
             record['project'] = not base['default']  # метка своего корня: перебор цепочки даёт таким находкам надбавку
             if not base['default'] or len(bases) > 1:
                 record['root'] = base['tag']
-                if record['kind'] == 'func' and not base['default']:
+                if record['kind'] == 'func' and (not base['default']
+                                                 or _bin_runner(base['base'])):
+                    # строку запуска слоя показываем и у общего корня, когда рядом
+                    # есть вход проекта: в submodule-раскладке находку можно запустить,
+                    # и агенту честная команда нужнее догадок про `python -m`
                     record['run'] = _run(base['base'], record['where'])
             records.append(record)
             rank_of.append(rank)
@@ -319,7 +323,8 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `python -m tool_.tool_find «намерение» [--limit N] [--root DIR] [--map] [--tests]
+    """CLI: `project_ai/bin/project_ai find «намерение»` в проекте (или `python3 -m
+    tool_.tool_find` в выкачке слоя) `[--limit N] [--root DIR] [--map] [--tests]
     [--flat] [--all] [--sem]`.
 
     Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
@@ -697,24 +702,31 @@ def _tag(base: Path) -> str:
 
 
 def _run(base: Path, where: str, runner: str = '') -> str:
-    """Как запустить найденный модуль: `<bin> <module>` или `python -m <ns>.<module>`.
+    """Как запустить найденный модуль: `<bin> <module>` или `python3 -m <ns>.<module>`.
 
     `runner` — точка входа проекта (первое слово `entry()` поискового класса); без него
-    ищем её сами в `bin` рядом с корнем — сперва общее имя `bin/project_ai`, — а не
-    находим — остаётся `python -m`.
+    ищем её сами рядом с корнем — сперва общее имя `project_ai/bin/project_ai`, — а не
+    находим — остаётся `python3 -m`.
     """
     module = where[:-3].replace('/', '.') if where.endswith('.py') else where
     runner = runner or _bin_runner(base)
-    return f'{runner} {module}' if runner else f'python -m {module}'
+    return f'{runner} {module}' if runner else f'python3 -m {module}'
 
 
 def _bin_runner(base: Path) -> str:
     """Точка входа проекта рядом с корнем инструментов: общее имя `project_ai/bin/project_ai`
     (у немигрированных — `bin/project_ai`), затем диспетчер namespace-ов, иначе —
-    единственный запускаемый файл; диспетчеров несколько — молчим (`python -m`)."""
+    единственный запускаемый файл; диспетчеров несколько — молчим (`python3 -m`).
+
+    ⚠ Слой лежит в проекте двояко: checkout каталога `project_ai/` или submodule
+    `py_modules/` рядом с `project_ai/bin/project_ai` — во втором случае строка
+    запуска всё равно ведёт от корня проекта, а не от `python3 -m`.
+    """
     base = Path(base)
     name = TOOL_FIND_ENTRY.rsplit('/', 1)[-1]
     if base.name == PROJECT_AI_DIR and _bin_executable(base / 'bin' / name):
+        return PROJECT_AI_ENTRY
+    if base.name != PROJECT_AI_DIR and _bin_executable(base.parent / PROJECT_AI_ENTRY):
         return PROJECT_AI_ENTRY
     if _bin_executable(base.parent / 'bin' / name):
         return PROJECT_LEGACY_ENTRY

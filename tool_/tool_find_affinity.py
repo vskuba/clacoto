@@ -16,9 +16,9 @@
 (`TOOL_FIND_AFFINITY_IMPORT_FULL` импортов, `TOOL_FIND_AFFINITY_JOURNAL_FULL` переходов)
 уже дают 10, дальше счёт не растёт.
 
-    python -m tool_.tool_find_affinity adb_          # соседи области по убыванию
-    python -m tool_.tool_find_affinity adb_ jira_    # оценка одной пары с разбором
-    python -m tool_.tool_find_affinity               # самые связанные пары слоя
+    python3 -m tool_.tool_find_affinity adb_          # соседи области по убыванию
+    python3 -m tool_.tool_find_affinity adb_ jira_    # оценка одной пары с разбором
+    python3 -m tool_.tool_find_affinity               # самые связанные пары слоя
 
 Тот же обход служит и `tool_find_wraps`: какие функции общего слоя обёрнуты модулями
 проекта — проектный поиск по шагам выбирает на шаге обёртку, а не обёрнутое.
@@ -215,7 +215,7 @@ def _scale(count: int, full: int) -> int:
 
 
 def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog='python -m tool_.tool_find_affinity',
+    ap = argparse.ArgumentParser(prog='python3 -m tool_.tool_find_affinity',
                                  description='Связанность областей (namespace) 0–10 из импортов и журнала запусков')
     ap.add_argument('names', nargs='*', help='одна область — её соседи; две — оценка пары')
     ap.add_argument('--root', action='append', default=None, help='корень с namespace-ами (повторяемо)')

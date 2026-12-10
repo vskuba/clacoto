@@ -16,7 +16,7 @@
 одну область.
 
 ```bash
-PYTHONPATH=. python -m ai.ai_mask кадр.jpg --out маска.png --overlay глазами.png
+PYTHONPATH=. python3 -m ai.ai_mask кадр.jpg --out маска.png --overlay глазами.png
 ```
 
 `--overlay` красит будущую заплатку поверх кадра — это единственный способ

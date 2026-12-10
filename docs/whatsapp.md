@@ -5,7 +5,7 @@
 
 ## 1. Порядок работы
 
-1. Один раз: `npm install` в `whatsapp_/bridge/`, затем `! python -m whatsapp_.whatsapp_ login`
+1. Один раз: `npm install` в `whatsapp_/bridge/`, затем `! python3 -m whatsapp_.whatsapp_ login`
    — QR в терминале, сканировать в WhatsApp → Связанные устройства.
 2. `whatsapp_draft(to, text, files, caption)` — готовит, **ничего не шлёт**, возвращает `id`.
 3. Человеку показывают номер, текст и имена файлов целиком. Ждут явного «ок».
@@ -17,7 +17,7 @@
 ## 1.1. Входящие
 
 WhatsApp не отдаёт переписку по запросу: сообщения приходят событиями, пока номер подключён.
-Поэтому `python -m whatsapp_.whatsapp_ listen start` держит фоновый слушатель (`bridge/listen.mjs`),
+Поэтому `python3 -m whatsapp_.whatsapp_ listen start` держит фоновый слушатель (`bridge/listen.mjs`),
 он пишет всё в `~/.local/share/py_modules/whatsapp_inbox.jsonl` (права 600), читают
 `whatsapp_inbox_read(chat, limit, since, own)` или `… inbox [НОМЕР]`.
 Пока слушатель жив, `status` и `send` моста идут через его unix-сокет: второе подключение
@@ -32,7 +32,7 @@ WhatsApp не отдаёт переписку по запросу: сообще�
 
 ## 1.2. Отчёт клиенту одной командой
 
-`python -m whatsapp_.whatsapp_report отчёт.html 380501234567 --text "…"` — переписывание простым
+`python3 -m whatsapp_.whatsapp_report отчёт.html 380501234567 --text "…"` — переписывание простым
 языком (`text_humanize`) → PDF (`pdf_print_html`) → черновик с PDF. Рядом (`<имя>_whatsapp/`)
 лежат все стадии: переписанный HTML, страница «было / стало» и сам PDF (имя латиницей).
 **Команда останавливается на черновике**: смотрят страницу «было / стало», после «ок» —

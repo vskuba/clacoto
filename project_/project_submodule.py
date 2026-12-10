@@ -182,7 +182,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             f'останется. Двигать линию здесь надо руками, слиянием: cd {sub} && '
             f'git merge {line}. Если нужен submodule-чекаут проекта — покажите '
             f'проект: cd <каталог проекта> && PYTHONPATH=py_modules '
-            f'python -m project_.project_submodule bump --project <каталог '
+            f'python3 -m project_.project_submodule bump --project <каталог '
             f'проекта>')
     head = project_git(sub, 'rev-parse', 'HEAD')
     gitlink = _gitlink(root)          # старый указатель — для `files` в ответе
@@ -353,7 +353,7 @@ def _target(project: str) -> tuple[Path, Path]:
         f'проекта с указателем py_modules нет, и cwd — не такой проект; сам '
         f'этот чекаут — самостоятельный, не submodule. Здесь линию правят '
         f'напрямую, а не указатель. Покажите проект: cd <каталог проекта> && '
-        f'PYTHONPATH=py_modules python -m project_.project_submodule '
+        f'PYTHONPATH=py_modules python3 -m project_.project_submodule '
         f'state|bump … либо --project <каталог проекта>')
 
 

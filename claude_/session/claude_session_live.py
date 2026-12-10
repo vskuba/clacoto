@@ -7,7 +7,7 @@
 `claude_session_tokens`, панель — `tmux_pane_of_pid`.
 
 ```bash
-PYTHONPATH=. python -m claude_.session.claude_session_live    # таблица в терминал
+PYTHONPATH=. python3 -m claude_.session.claude_session_live    # таблица в терминал
 ```
 
 ⚠ Файл сессии переживает её процесс (убитая сессия файл не стирает): живость — по

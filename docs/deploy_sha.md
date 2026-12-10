@@ -20,7 +20,7 @@ r['pushed']    # хвост вывода surge
 под `npm_config_cache` рядом с каталогом, fetch с `Accept-Encoding`.
 
 ```bash
-PYTHONPATH=. python -m deploy_.deploy_sha .tmp/wt/site site.surge.sh
+PYTHONPATH=. python3 -m deploy_.deploy_sha .tmp/wt/site site.surge.sh
 ```
 
 ⚠ Surge отдаёт gzip'ом — сравнивается декодированное; голое сравнение

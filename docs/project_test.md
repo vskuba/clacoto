@@ -6,7 +6,7 @@
 > ...)`: интерпретатор проекта, корень проекта, PYTHONPATH с общим слоем; плюс
 > цель, `-k`/`-m` и код возврата. Инструмент —
 > `py_modules/project_/project_test.py`,
-> CLI: `python -m project_.project_test tests/ --k <фильтр>`.
+> CLI: `python3 -m project_.project_test tests/ --k <фильтр>`.
 
 ## 1. Прогон — не про аргументы, а про окружение запуска
 

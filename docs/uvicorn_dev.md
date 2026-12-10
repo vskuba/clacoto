@@ -5,7 +5,7 @@
 > (restart живого, up — мёртвого) и ждёт `/health`, а не `sleep 3`: готовность
 > меряют ответом панели, а не секундомером. Инструмент —
 > `py_modules/uvicorn_/uvicorn_dev.py`,
-> CLI: `python -m uvicorn_.uvicorn_dev up|health`.
+> CLI: `python3 -m uvicorn_.uvicorn_dev up|health`.
 
 ## 1. Готовность — ответ, не таймер
 
@@ -16,11 +16,11 @@ uvicorn — это не тест, а шум: `sleep 3` угадывает не �
 
 ## 2. Цикл: указатель → рестарт → клиент → сюита
 
-1. `python -m project_.project_submodule state` — панель крутится на той же
+1. `python3 -m project_.project_submodule state` — панель крутится на той же
    линии, что и правка (см. `project_submodule.md`); иначе всё нижеследующее
    проверяет старую версию.
-2. правка → `python -m uvicorn_.uvicorn_dev up` — рестарт и здоровье.
-3. `python -m uvicorn_.uvicorn_panel GET /api/...` — ответ под учёткой.
+2. правка → `python3 -m uvicorn_.uvicorn_dev up` — рестарт и здоровье.
+3. `python3 -m uvicorn_.uvicorn_panel GET /api/...` — ответ под учёткой.
 4. сюита — `project_test` (см. `project_test.md`), не curl'ом.
 
 ## Грабли

@@ -26,9 +26,9 @@ net_port_wait(8080, up=False)            # дождаться освобожде
 Возвращает **признак**, не исключение: не дождаться — обычный ответ сторожа.
 
 ```bash
-PYTHONPATH=. python -m net_.net_port free 8790          # rc 0 — свободен, 1 — занят
-PYTHONPATH=. python -m net_.net_port wait 8080 --timeout 60
-PYTHONPATH=. python -m net_.net_port wait 8080 --down   # дождаться, что погас
+PYTHONPATH=. python3 -m net_.net_port free 8790          # rc 0 — свободен, 1 — занят
+PYTHONPATH=. python3 -m net_.net_port wait 8080 --timeout 60
+PYTHONPATH=. python3 -m net_.net_port wait 8080 --down   # дождаться, что погас
 ```
 
 ## Грабли

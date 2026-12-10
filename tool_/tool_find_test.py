@@ -75,12 +75,12 @@ def test_project_hit_found_with_tag_and_run(project, layer):
     assert hit['run'] == 'bin/cai ci_.acme_ci_which'
 
 
-def test_run_line_is_python_m_without_bin_cai(project, layer):
+def test_run_line_is_python3_m_without_bin_cai(project, layer):
     """Без `bin/cai` рядом с корнем модуль зовут как обычный пакет."""
     (project.parent / 'bin/cai').unlink()
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
-    assert hit['run'] == 'python -m ci_.acme_ci_which'
+    assert hit['run'] == 'python3 -m ci_.acme_ci_which'
 
 
 def test_run_line_names_any_single_bin_script(project, layer):
@@ -101,13 +101,25 @@ def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
     assert hit['run'] == 'bin/cai ci_.acme_ci_which'
 
 
-def test_run_line_is_python_m_when_bin_ambiguous(project, layer):
-    """Два диспетчера на namespace-ы — угадываем не можем: `python -m`."""
+def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
+    """Два диспетчера на namespace-ы — угадываем не можем: `python3 -m`."""
     _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
-    assert hit['run'] == 'python -m ci_.acme_ci_which'
+    assert hit['run'] == 'python3 -m ci_.acme_ci_which'
+
+
+def test_run_line_of_layer_submodule_uses_project_entry(tmp_path):
+    """Submodule-раскладка: `py_modules/` лежит рядом с `project_ai/bin/project_ai` —
+    строка запуска слоя ведёт от входа проекта, а не от `python3 -m`."""
+    from project_.project_ import PROJECT_AI_ENTRY
+    mods = tmp_path / 'proj/py_modules'
+    _write(mods / 'tool_/tool_x.py', 'def tool_x():\n    """Открыть портал."""\n')
+    entry = tmp_path / 'proj/project_ai/bin/project_ai'
+    _write(entry, '#!/bin/sh\n')
+    entry.chmod(0o755)
+    assert tf_module._bin_runner(mods) == PROJECT_AI_ENTRY
 
 
 def test_run_line_prefers_the_common_entry_name(project, layer):
@@ -369,7 +381,7 @@ def test_auto_root_from_cwd_when_no_roots_given(layer, tmp_path, monkeypatch):
     hits = tool_find('войти в дашборд', root=layer)
     hit = next(h for h in hits if h['name'] == 'dash_login')
     assert hit['root'] == 'auto/src'
-    assert hit['run'] == 'python -m dash_.dash_login'
+    assert hit['run'] == 'python3 -m dash_.dash_login'
     assert hits[0] is hit  # свой корень виден без наводящих аргументов, а не где-нибудь
 
 

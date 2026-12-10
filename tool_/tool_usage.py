@@ -17,9 +17,9 @@
 точка входа проекта (`project_ai/bin/project_ai`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, DeepSeek Harness — `DSH_SESSION_ID`) кладёт в окружение команд.
 
-    python -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
-    python -m tool_.tool_usage --project tool_find               # поиски прямым `tool_find`
-    python -m tool_.tool_usage --probe-catalog                   # находимость функций общего слоя
+    python3 -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
+    python3 -m tool_.tool_usage --project tool_find               # поиски прямым `tool_find`
+    python3 -m tool_.tool_usage --probe-catalog                   # находимость функций общего слоя
 """
 import argparse
 import json

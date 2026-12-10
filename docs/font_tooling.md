@@ -4,7 +4,7 @@
 > пиксельно (`font_text_diff`: одна строка двумя шрифтами). На вопрос «это
 > тот же шрифт?» отвечают `font_compare` — контуры, нормированные по
 > unitsPerEm, потому что подмножества перекодируются и масштабируются.
-> Инструмент — `py_modules/font_`, CLI: `python -m font_.font_`;
+> Инструмент — `py_modules/font_`, CLI: `python3 -m font_.font_`;
 > зависимости — `pip install -r py_modules/requirements-doc.txt` (импорт
 > модуля пройдёт и без них, упадёт вызов функции).
 
@@ -122,7 +122,7 @@ y = font_baseline_top("www/public/fonts/card.ttf", 12.5)  # pt от верха �
 что так же делает сам Chrome; у одного шрифта это 8.0, у его же версии без
 флага — другие числа, и подгонка «на глаз» разъедется при смене файла.
 
-CLI: `python -m font_.font_ baseline-top card.ttf 12.5`.
+CLI: `python3 -m font_.font_ baseline-top card.ttf 12.5`.
 
 ## 5. Чек-лист сверки шрифта с мастером
 
@@ -161,8 +161,8 @@ size = font_fit_size("card.ttf", "ВІЙСЬКОВО-ОБЛІКОВИЙ", target
 или `font-size` SVG. Измеряет чернила, не проводку: текст, подогнанный по
 advance, вылезает за рамку на боковые выноски и хвостовой пробел.
 
-CLI: `python -m font_.font_ ink card.ttf РЕЗЕРВ --size 64` (JSON габарити),
-`python -m font_.font_ fit card.ttf «текст» --target-w 700` (голоє число).
+CLI: `python3 -m font_.font_ ink card.ttf РЕЗЕРВ --size 64` (JSON габарити),
+`python3 -m font_.font_ fit card.ttf «текст» --target-w 700` (голоє число).
 
 ## Грабли
 

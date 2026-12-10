@@ -24,9 +24,9 @@
 выпадает сама: остальные отмечаются дальше, её отметка стареет.
 
 ```bash
-PYTHONPATH=. python -m claude_.session.claude_session_restore list   # что подняли бы
-PYTHONPATH=. python -m claude_.session.claude_session_restore run    # поднять (если первый запуск)
-PYTHONPATH=. python -m claude_.session.claude_session_restore attach # вернуть вкладки живым
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore list   # что подняли бы
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore run    # поднять (если первый запуск)
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach # вернуть вкладки живым
 ```
 """
 import fcntl

@@ -30,13 +30,13 @@ body = osint_arch_fetch('studio.example', arch['first']['ts'])  # сырая к�
 ставящий `utm_*` куками, — один программист с тем, что уже найден.
 
 ```bash
-PYTHONPATH=. python -m osint_.osint_ct roots.txt          # TSV root→имя
-PYTHONPATH=. python -m osint_.osint_flavor names.txt      # TSV name→класс
-PYTHONPATH=. python -m osint_.osint_arch site.com --all   # снимки; --get TS --out f
-PYTHONPATH=. python -m osint_.osint_keys https://site.ua/ # ключи со страницы; --deep
-PYTHONPATH=. python -m osint_.osint_shop https://site.ua/ # платформа, sitemap, модели
-PYTHONPATH=. python -m osint_.osint_twin sites.txt         # слои-хеши + кластеры; --deep
-PYTHONPATH=. python -m osint_.osint_wiki it "Ariete_(azienda)"   # вики-выжимка; --full
+PYTHONPATH=. python3 -m osint_.osint_ct roots.txt          # TSV root→имя
+PYTHONPATH=. python3 -m osint_.osint_flavor names.txt      # TSV name→класс
+PYTHONPATH=. python3 -m osint_.osint_arch site.com --all   # снимки; --get TS --out f
+PYTHONPATH=. python3 -m osint_.osint_keys https://site.ua/ # ключи со страницы; --deep
+PYTHONPATH=. python3 -m osint_.osint_shop https://site.ua/ # платформа, sitemap, модели
+PYTHONPATH=. python3 -m osint_.osint_twin sites.txt         # слои-хеши + кластеры; --deep
+PYTHONPATH=. python3 -m osint_.osint_wiki it "Ariete_(azienda)"   # вики-выжимка; --full
 ```
 
 ## Ключи и счётчики со страницы (`osint_keys`)

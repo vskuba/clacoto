@@ -5,7 +5,7 @@
 > (`image_scan_rows`) и какого размера сами глифы (`image_scan_glyph`). А
 > габарит содержимого заданного тона по всему кадру — `image_scan_bbox`.
 > Инструмент — `py_modules/image_` (модуль `image_scan`), CLI:
-> `python -m image_.image_scan`. Тон и доли кадра — `image_tooling.md`.
+> `python3 -m image_.image_scan`. Тон и доли кадра — `image_tooling.md`.
 
 ## 1. Полосы: `image_scan_runs`
 
@@ -72,13 +72,13 @@ headless-рендера — на замере 20–25 px), поэтому сра
 
 ```bash
 # 1. кадр оригинала с телефона
-python -m adb_.adb_ capture /tmp/zpass/card.png
+python3 -m adb_.adb_ capture /tmp/zpass/card.png
 # 2. тот же экран из свёрстанной страницы: seed шины через inject-js
-python -m web_.web_shot www/documents.html --out /tmp/zpass/render.png \
+python3 -m web_.web_shot www/documents.html --out /tmp/zpass/render.png \
     --size 1080x2276 --budget 4000 \
     --inject-js "localStorage.setItem('diaData', JSON.stringify({...}))"
 # 3. сверка по контрольным точкам
-python -m image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
+python3 -m image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
 ```
 
@@ -118,15 +118,15 @@ python -m image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
 ## CLI
 
 ```bash
-python -m image_.image_scan runs shot.png --axis y --pos 540 --tone white --min 40
-python -m image_.image_scan runs shot.png --axis x --pos 900 --tone '#ededed'
-python -m image_.image_scan bbox shot.png [--tone chroma] [--tol 8] [--rect x0,y0,x1,y1] \
+python3 -m image_.image_scan runs shot.png --axis y --pos 540 --tone white --min 40
+python3 -m image_.image_scan runs shot.png --axis x --pos 900 --tone '#ededed'
+python3 -m image_.image_scan bbox shot.png [--tone chroma] [--tol 8] [--rect x0,y0,x1,y1] \
     [--alpha-thresh 0]
-python -m image_.image_scan rows shot.png --rect 242,1300,990,2010
-python -m image_.image_scan glyph shot.png --rect 242,1330,900,1400
-python -m image_.image_scan windows shot.png --window title=591,150,1000,210 \
+python3 -m image_.image_scan rows shot.png --rect 242,1300,990,2010
+python3 -m image_.image_scan glyph shot.png --rect 242,1330,900,1400
+python3 -m image_.image_scan windows shot.png --window title=591,150,1000,210 \
     --window name=560,1410,1050,1600
-python -m image_.image_scan diff orig.png render.png --window title=... \
+python3 -m image_.image_scan diff orig.png render.png --window title=... \
     [--offset auto|none|dx,dy] [--tol 2]
 ```
 

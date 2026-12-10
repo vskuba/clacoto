@@ -4,8 +4,8 @@
 > встретилось ли оно ещё хоть раз в этом же файле. Не определения (за них
 > `code_dead`), а провода: обещания зависимостей, которые никто не потянул.
 
-    PYTHONPATH=py_modules python -m code_.code_import src
-    PYTHONPATH=py_modules python -m code_.code_import . ; echo $?   # сторож
+    PYTHONPATH=py_modules python3 -m code_.code_import src
+    PYTHONPATH=py_modules python3 -m code_.code_import . ; echo $?   # сторож
 
 Код возврата — число кандидатов.
 

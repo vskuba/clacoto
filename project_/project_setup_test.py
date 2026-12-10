@@ -222,6 +222,46 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
                and row['name'].startswith('хук:'))
 
 
+def test_claude_hooks_grants_read_only_permissions(tmp_path):
+    """Setup с хуками выдаёт агенту право на `find`/`list` без спроса — и только на них."""
+    root = _project(tmp_path)
+    settings = root / '.claude' / 'settings.local.json'
+
+    report = project_setup_claude_hooks(root, 'project')
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    assert report['permissions'] == ['Bash(project_ai/bin/project_ai find:*)',
+                                     'Bash(project_ai/bin/project_ai list:*)']
+    assert data['permissions']['allow'] == report['permissions']
+    assert not [cmd for cmd in data['permissions']['allow']
+                if not cmd.startswith(('Bash(project_ai/bin/project_ai find',
+                                       'Bash(project_ai/bin/project_ai list'))], \
+        'права шире чтения — запуск инструментов решает человек'
+
+    before = settings.read_bytes()
+    again = project_setup_claude_hooks(root, 'project')
+    assert again['permissions'] == [] and settings.read_bytes() == before   # ни дубля, ни байта
+
+
+def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
+    """Человек сам вписал часть прав — setup дописывает недостающее, чужое стоит."""
+    root = _project(tmp_path)
+    settings = root / '.claude' / 'settings.local.json'
+    _write(settings, '''
+        {"permissions": {"allow": ["Bash(project_ai/bin/project_ai find:*)",
+                                   "Bash(git status:*)"]}}
+    ''')
+
+    report = project_setup_claude_hooks(root, 'project')
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    assert report['permissions'] == ['Bash(project_ai/bin/project_ai list:*)']
+    assert data['permissions']['allow'] == ['Bash(project_ai/bin/project_ai find:*)',
+                                            'Bash(git status:*)',
+                                            'Bash(project_ai/bin/project_ai list:*)']
+    before = settings.read_bytes()
+    assert project_setup_claude_hooks(root, 'project')['permissions'] == []
+    assert settings.read_bytes() == before
+
+
 def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
     """Свои прежние раздельные команды застав setup заменяет командой диспетчера, чужие — нет."""
     root = _project(tmp_path)

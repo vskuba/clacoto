@@ -31,9 +31,9 @@ r['diff']                                   # разошёлся ли A с ре�
 ## 3. Пачкой
 
 ```bash
-PYTHONPATH=. python -m net_.net_who dns example.com
-PYTHONPATH=. python -m net_.net_who aa example.com
-PYTHONPATH=. python -m net_.net_who sweep example.com example.org example.net   # таблица слоёв
+PYTHONPATH=. python3 -m net_.net_who dns example.com
+PYTHONPATH=. python3 -m net_.net_who aa example.com
+PYTHONPATH=. python3 -m net_.net_who sweep example.com example.org example.net   # таблица слоёв
 ```
 
 ⚠ DoH-ответ разбирается как есть — сырые `name/value` по типу, разбор у

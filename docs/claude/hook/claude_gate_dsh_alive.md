@@ -91,7 +91,7 @@
 ## Чем проверить
 
 ```bash
-python -m pytest claude_/hook/gate/claude_gate_dsh_alive_test.py \
+python3 -m pytest claude_/hook/gate/claude_gate_dsh_alive_test.py \
                  claude_/hook/gate/claude_gate_dsh_delegate_test.py \
                  claude_/hook/claude_hook_dsh_nudge_test.py
 ```

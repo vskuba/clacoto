@@ -19,7 +19,7 @@ python-dotenv). Указание «поставь сам» срабатывае�
 Отказ установки — отдельная красная строка и ненулевой код возврата setup-а;
 файлы при этом разложены. Печатает каждое действие до того, как его сделать.
 
-    python -m project_.project_venv [root]        # показать, что с .venv
+    python3 -m project_.project_venv [root]        # показать, что с .venv
 
 Модуль намеренно на голом stdlib: его зовёт system python3, в котором нет пока
 ничего — с него и начинается установка.
@@ -111,7 +111,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
         if not _project_venv_create(root, py, report):
             out['state'] = 'failed'
             out['error'] = (f'.venv не создан: {out["lines"][-1]} — починка: '
-                            'python3 -m venv .venv && .venv/bin/python -m pip install -r '
+                            'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
                             'py_modules/requirements-tools.txt (или поставь uv в PATH)')
             return out
         out['state'] = 'created'
@@ -131,7 +131,7 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     if not _project_venv_install(py, report):
         out['state'] = 'failed'
         out['error'] = (f'зависимости в .venv не встали: {out["lines"][-1]} — починка: '
-                        '.venv/bin/python -m pip install -r py_modules/requirements-tools.txt')
+                        '.venv/bin/python3 -m pip install -r py_modules/requirements-tools.txt')
         return out
     out['state'] = 'installed'
     out['reboot'] = True

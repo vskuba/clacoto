@@ -183,15 +183,15 @@ except TimeoutError:
 CLI тех же модулей — для ручной проверки, без обёрток:
 
 ```bash
-python -m adb_.adb_ui map                      # карта текущего экрана
-python -m adb_.adb_ui find <надпись>
-python -m adb_.adb_input tap-on <надпись>
-python -m adb_.adb_input scroll down
-python -m adb_.adb_app current
-python -m adb_.adb_app list --query <часть имени>
-python -m adb_.adb_app pull-apk <пакет> --out /tmp/apk   # base и сплиты на машину
-python -m adb_.adb_app clear <пакет> --confirm   # pm clear; без --confirm отказывается
-python -m adb_.adb_log crash
+python3 -m adb_.adb_ui map                      # карта текущего экрана
+python3 -m adb_.adb_ui find <надпись>
+python3 -m adb_.adb_input tap-on <надпись>
+python3 -m adb_.adb_input scroll down
+python3 -m adb_.adb_app current
+python3 -m adb_.adb_app list --query <часть имени>
+python3 -m adb_.adb_app pull-apk <пакет> --out /tmp/apk   # base и сплиты на машину
+python3 -m adb_.adb_app clear <пакет> --confirm   # pm clear; без --confirm отказывается
+python3 -m adb_.adb_log crash
 ```
 
 ## 7. Чек-лист «сделать что-то на телефоне»
@@ -231,7 +231,7 @@ python -m adb_.adb_log crash
 | `adb_cdp_tap(selector, url_part='', serial='') -> tuple` | тап по центру элемента, возвращает экранные пиксели; доставка через CDP Input, см. ниже |
 | `adb_cdp_storage(items, url_part='', reload=False) -> dict` | залить `{ключ: значение}` в localStorage страницы и прочитать обратно: `{seeded, values}`; значения кладутся как `JSON.stringify` (контракт шины — читают `JSON.parse`), `reload` перезагружает страницу после записи; строка-значения, похожая на готовый JSON, отклоняется `ValueError` до страницы — иначе закодировалась бы дважды |
 
-CLI: `python -m adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target reserve | eval 'location.href' |
+CLI: `python3 -m adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target reserve | eval 'location.href' |
 waitfor 'window.ready' | navigate https://localhost/menu.html --waitfor 'document.title' |
 capture com.example.app shots/ <url...> | element 540 300 | element-rect .tab |
 element-shot .tab shots/ | viewport | tap <селектор> | storage diaData='{"name":"СКУБА"}' --reload`.
@@ -337,7 +337,7 @@ uiautomator; на эмуляторе Reserve это (0, 66) — статус-б�
 `size > 0` ловит пустой файл. Если такой файл уже был — documentsui спрашивает
 о замене, и «замінити» тоже нажимается здесь.
 
-CLI: `python -m adb_.adb_doc save --dir Download`.
+CLI: `python3 -m adb_.adb_doc save --dir Download`.
 
 ## Грабли
 

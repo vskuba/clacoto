@@ -49,5 +49,5 @@
 ## Чем проверить
 
 ```bash
-python -m pytest tests/test_claude_gate_tool_exists_check.py
+python3 -m pytest tests/test_claude_gate_tool_exists_check.py
 ```

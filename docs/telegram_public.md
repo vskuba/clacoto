@@ -20,7 +20,7 @@ for p in feed['posts']:
 `posts` не опустеет. Даты — UTC, `text` — с разбором `<br>` и ссылок.
 
 ```bash
-PYTHONPATH=. python -m telegram_.telegram_public durov --pages 2
+PYTHONPATH=. python3 -m telegram_.telegram_public durov --pages 2
 ```
 
 ## Грабли

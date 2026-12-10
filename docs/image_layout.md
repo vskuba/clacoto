@@ -6,7 +6,7 @@
 > колонки (`image_layout_dots`), стекло карточки вырезается SDF-альфой в RGBA
 > (`image_layout_alpha`, `image_layout_cutout`).
 > Инструмент — `py_modules/image_` (модуль `image_layout`), CLI:
-> `python -m image_.image_layout`. Про тон и швы — соседний `image_tooling.md`.
+> `python3 -m image_.image_layout`. Про тон и швы — соседний `image_tooling.md`.
 
 ## 1. Поле фона: что было бы за картинкой, если бы картинки не было
 
@@ -90,9 +90,9 @@ radius)` применяет её и пишет RGBA-файл. Применени
 ## CLI
 
 ```bash
-python -m image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
-python -m image_.image_layout edge slide.png --band 700,940 --search 200,450
-python -m image_.image_layout dots shot.png --band 1740,1800
-python -m image_.image_layout cutout slide.png --rect 86,325,992,1616 \
+python3 -m image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
+python3 -m image_.image_layout edge slide.png --band 700,940 --search 200,450
+python3 -m image_.image_layout dots shot.png --band 1740,1800
+python3 -m image_.image_layout cutout slide.png --rect 86,325,992,1616 \
     --radius 48 --out card.webp
 ```

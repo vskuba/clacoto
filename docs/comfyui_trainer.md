@@ -69,9 +69,9 @@ Workflow несёт верхним ключом `_mem` — аппетит в Г�
 ## Проверка
 
 ```bash
-python -m comfyui_.trainer.comfyui_trainer_toolkit --toolkit <каталог> --base <база> \
+python3 -m comfyui_.trainer.comfyui_trainer_toolkit --toolkit <каталог> --base <база> \
        --farm-ssh <хост> --farm-container <контейнер>        # вердикт «трейнер цел»
-python -m comfyui_.trainer.comfyui_trainer_base <монолит> <каталог> --farm-ssh … --farm-container …
-python -m comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # трейн
-python -m comfyui_.comfyui_gen <workflow.json> …                  # кадр персоны
+python3 -m comfyui_.trainer.comfyui_trainer_base <монолит> <каталог> --farm-ssh … --farm-container …
+python3 -m comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # трейн
+python3 -m comfyui_.comfyui_gen <workflow.json> …                  # кадр персоны
 ```

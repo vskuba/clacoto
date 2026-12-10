@@ -23,7 +23,9 @@ git add -A && git commit -m "py_modules: инструменты агента"
   (`uv`, если он в PATH, иначе `python3 -m venv` + pip); `--no-venv` — только
   диагноз, без установки;
 - дописывает хуки Claude Code в `.claude/settings.local.json` (команды — через
-  `.venv/bin/python` проекта; чужие хуки и ключи остаются байт в байт);
+  `.venv/bin/python` проекта; чужие хуки и ключи остаются байт в байт) и выдаёт
+  агенту право звать без спроса только чтение — `find` и `list`; запуск самих
+  инструментов по-прежнему подтверждает человек: инструмент может тронуть базу;
 - вписывает секцию «сначала поискать» в `CLAUDE.md`;
 - печатает чеклист готовности: ✅ что есть, ❌ что починить (с командой починки),
   ➖ что необязательно. Выход без ❌ — ноль, идемпотентно: повторный запуск
@@ -134,7 +136,7 @@ project_ai/bin/project_ai find --map         # карта namespace-ов и те
 Строка запуска в находках печать берёт тоже отсюда: рядом с корнем ищется сперва
 общее имя `project_ai/bin/project_ai`, потом — единственный запускаемый скрипт (или поисковый
 класс назвал свою точку входа — для старых проектов), находка печатается как
-`project_ai/bin/project_ai <модуль>`, иначе — `python -m <модуль>`.
+`project_ai/bin/project_ai <модуль>`, иначе — `python3 -m <модуль>`.
 
 ## 3. Свои инструменты: `project_ai/<ns>_/`
 
@@ -142,7 +144,7 @@ project_ai/bin/project_ai find --map         # карта namespace-ов и те
 
 ```python
 # project_ai/<ваше>_/hello_.py
-"""Сказать привет человеку; CLI: python -m <ваше>_.hello_ Вася."""
+"""Сказать привет человеку; CLI: python3 -m <ваше>_.hello_ Вася."""
 import sys
 
 
@@ -324,24 +326,24 @@ py_modules/project_/bin/project_ai_setup --claude-hooks=user   # либо гло
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-write"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py pre-write"}]
       },
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-bash"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py pre-bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py post-bash"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py post-bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_code_review.py"}]
+                   "command": "python3 py_modules/claude_/hook/gate/claude_gate_code_review.py"}]
       }
     ],
     "UserPromptSubmit": [
@@ -349,16 +351,16 @@ py_modules/project_/bin/project_ai_setup --claude-hooks=user   # либо гло
         "matcher": "",
         "hooks": [
           {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_name.py"},
+           "command": "python3 py_modules/claude_/hook/claude_hook_session_name.py"},
           {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal.py"}]
+           "command": "python3 py_modules/claude_/hook/claude_hook_session_goal.py"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal_stop.py"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_session_goal_stop.py"}]
       }
     ]
   }
@@ -404,27 +406,27 @@ py_modules/project_/bin/project_ai_setup --claude-hooks=user   # либо гло
 ```bash
 # tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
 echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=py_modules python3 -m <ваше>_.hello_ Вася"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py
+  | python3 py_modules/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
 CLAUDE_CODE_SESSION_ID=demo project_ai/bin/project_ai find "<что-нибудь>" >/dev/null
 echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"project_ai/bin/project_ai find"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
+  | python3 py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
 # отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ project_ai"}}]}}' > /tmp/tr.jsonl
 echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+  | python3 py_modules/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
 
 # tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
 printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+  | python3 py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
 # deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
 echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+  | python3 py_modules/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
 Свои пути и имена подставьте. Заставы помнят показанное (память — в

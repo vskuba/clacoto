@@ -26,7 +26,7 @@ r = ssh_fleet_run(['узел-1', 'узел-2'], 'uptime -p', timeout=25.0)
 уходит по stdin, кавычки целы.
 
 ```bash
-PYTHONPATH=. python -m ssh_.ssh_fleet узел-1 узел-2 'uptime -p'   # цели — повторяемые
+PYTHONPATH=. python3 -m ssh_.ssh_fleet узел-1 узел-2 'uptime -p'   # цели — повторяемые
 # позиционные; вывод JSON; код возврата — число узлов, ответивших не нулём
 ```
 

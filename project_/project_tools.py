@@ -39,8 +39,8 @@
 
     project_ai/bin/project_ai find "разовый запрос к базе"
     project_ai/bin/project_ai <короткое-имя> [args…]   # из точки входа проекта
-    python -m project_.project_tools init [--root .]
-    python -m project_.project_tools --root <корень> <команда|модуль> [args…]
+    python3 -m project_.project_tools init [--root .]
+    python3 -m project_.project_tools --root <корень> <команда|модуль> [args…]
 """
 import argparse
 import ast

@@ -22,7 +22,7 @@ python-ом (`.venv`), а не тем, что оказался под рукой
 на голом python он заводит `.venv` и ставит `requirements-tools.txt` сам
 (`project_.project_venv`), продолжая работу уже в нём; `--no-venv` выключает это.
 
-    python -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
+    python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
     py_modules/project_/bin/project_ai_setup --claude-hooks   # то же с голого проекта (bash-вход)
 
@@ -42,7 +42,8 @@ from pathlib import Path
 
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
-from project_.project_ import PROJECT_LEGACY_ENTRY, project_ai_tool_dirs
+from project_.project_ import (PROJECT_AI_ENTRY, PROJECT_LEGACY_ENTRY,           # noqa: E402
+                              project_ai_tool_dirs)
 from project_.project_venv import project_venv_ensure
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
@@ -86,6 +87,13 @@ if missing:
 '''
 # Диспетчер хуков: одна команда на событие вместо перечня застав того же события.
 PROJECT_SETUP_DISPATCH_FILE = 'claude_/hook/claude_hook_dispatch.py'
+
+# Право на чтение, которое setup даёт вместе с хуками: поиск и список инструментов
+# ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
+# раз — шум. Запуск самих инструментов не разрешаем ничего: инструмент может тронуть
+# базу, это решает человек на месте.
+PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_AI_ENTRY} {verb}:*)'
+                                 for verb in ('find', 'list'))
 
 # Хуки, которые нужны проекту поверх py_modules: шаблон — docs/getting_started.md, §9.
 # required — без них смысл слоя теряется (поиск-сначала, подсказка рецептов, журнал);
@@ -168,7 +176,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
                     run=lambda: _project_setup_interpreter(root),
                     hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
                          'ставит сам setup в .venv (requirements-tools.txt); починка руками: '
-                         'python3 -m venv .venv && .venv/bin/python -m pip install -r '
+                         'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
                          'py_modules/requirements-tools.txt'),
         DoctorCheck(name='.gitignore', group='файлы',
                     run=lambda: _project_setup_gitignore(root),
@@ -302,7 +310,8 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     Returns:
         dict: {'file', 'added': [метки дописанных], 'skipped': [метки уже бывших],
                'updated': сколько своих записей переписано с новым интерпретатором,
-               'backup': файл копии или '', 'env': добавленная переменная или ''}.
+               'backup': файл копии или '', 'env': добавленная переменная или '',
+               'permissions': [команды права на чтение, дописанные сейчас]}.
         Файл не меняется, когда дописывать нечего, — повторный вызов не создаёт
         ни записи, ни копии.
 
@@ -411,15 +420,30 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             env[PROJECT_SETUP_SESSION_PYPATH] = str(modules)
             env_added = PROJECT_SETUP_SESSION_PYPATH
 
+    # Право на `find`/`list` без спроса — в permissions.allow того же файла; чужие
+    # записи остаются, дублей не бывает. Структура не та (ручной файл) — не правим.
+    perms_added = []
+    perms = data.get('permissions')
+    if perms is None:
+        perms_added = list(PROJECT_SETUP_READ_ALLOW)
+        data['permissions'] = {'allow': perms_added}
+    elif isinstance(perms, dict):
+        allow = perms.setdefault('allow', [])
+        if isinstance(allow, list):
+            perms_added = [cmd for cmd in PROJECT_SETUP_READ_ALLOW if cmd not in allow]
+            allow.extend(perms_added)
+        else:
+            perms_added = []
+
     backup = ''
-    if added or env_added or replaced or refreshed:
+    if added or env_added or replaced or refreshed or perms_added:
         file.parent.mkdir(parents=True, exist_ok=True)
         if had:
             backup = str(file.with_name(f'{file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}'))
             shutil.copy2(file, backup)
         file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     return {'file': str(file), 'added': added, 'skipped': skipped, 'updated': refreshed,
-            'backup': backup, 'env': env_added}
+            'backup': backup, 'env': env_added, 'permissions': perms_added}
 
 
 def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=False,
@@ -484,6 +508,8 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         print(f'❌ {venv["error"]}')
     if hooks_report.get('error'):
         print(f'⚠ хуки не записаны: {hooks_report["error"]}', file=sys.stderr)
+    if hooks_report.get('permissions'):
+        print('  права без спроса — только чтение: ' + ', '.join(hooks_report['permissions']))
     return rc
 
 
@@ -578,7 +604,7 @@ def _project_setup_interpreter(root: Path):
     if not ok:
         return False, (f'{source} → {py}: зависимости слоя не импортируются ({detail}); '
                        'setup без --no-venv заведёт .venv и поставит их сам; починка руками: '
-                       'python3 -m venv .venv && .venv/bin/python -m pip install -r '
+                       'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
                        'py_modules/requirements-tools.txt — либо PROJECT_AI_PYTHON='
                        '<интерпретатор с зависимостями>')
     return True, f'{source} → {py}'

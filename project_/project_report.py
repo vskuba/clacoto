@@ -366,7 +366,7 @@ def _project_report_module(root: str):
 # ----------------------------------------------------------------------------
 
 def _main(argv=None) -> int:
-    """CLI: python -m project_.project_report check|render|publish <spec.json> [--yes]."""
+    """CLI: python3 -m project_.project_report check|render|publish <spec.json> [--yes]."""
     parser = argparse.ArgumentParser(
         prog='project_report', description='Отчёт о задаче: проверка, рендер, публикация')
     sub = parser.add_subparsers(dest='cmd', required=True)

@@ -141,13 +141,13 @@ if step['diff']['moved']:
 CLI — для ручной разведки, той самой, ради которой слой и заводился:
 
 ```bash
-python -m adb_.adb_step tap 'Меню'             # нажать и сразу увидеть, что изменилось
-python -m adb_.adb_step tap 540 1200
-python -m adb_.adb_step scroll down
-python -m adb_.adb_step look --shot /tmp/now.jpg
-python -m adb_.adb_state settle                # дождаться покоя и сравнить с прошлым
-python -m adb_.adb_crop on 'Код' --out /tmp/code.jpg
-python -m adb_.adb_crop part bottom
+python3 -m adb_.adb_step tap 'Меню'             # нажать и сразу увидеть, что изменилось
+python3 -m adb_.adb_step tap 540 1200
+python3 -m adb_.adb_step scroll down
+python3 -m adb_.adb_step look --shot /tmp/now.jpg
+python3 -m adb_.adb_state settle                # дождаться покоя и сравнить с прошлым
+python3 -m adb_.adb_crop on 'Код' --out /tmp/code.jpg
+python3 -m adb_.adb_crop part bottom
 ```
 
 ## 6. Чек-лист «пройти сценарий на телефоне»

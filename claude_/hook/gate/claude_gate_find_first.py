@@ -54,7 +54,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from claude_.hook.claude_hook import (claude_hook_journal_path, claude_hook_run,   # noqa: E402
                                       claude_hook_tool_calls, claude_hook_transcript_rows)
 from claude_.hook.gate.claude_gate import claude_gate_off                         # noqa: E402
-from project_.project_ import PROJECT_AI_DIR, PROJECT_AI_ENTRY                    # noqa: E402
+from project_.project_ import (PROJECT_AI_DIR, PROJECT_AI_ENTRY,                               # noqa: E402
+                               project_exec, project_find_cmd)
 
 # Инструменты, на которые поставлена застава.
 CLAUDE_GATE_FIND_FIRST_TOOLS = ('Write', 'Edit', 'NotebookEdit', 'Bash')
@@ -188,9 +189,8 @@ def claude_gate_find_first_format(verdict: dict) -> str:
     lines += [
         '',
         'Спроси словами, что делаешь, — и повтори вызов:',
-        f'    {PROJECT_AI_ENTRY} find "…"                          # поиск своего проекта',
-        '    PYTHONPATH=py_modules python -m tool_.tool_find "…"     # иначе — общий слой',
-        '    PYTHONPATH=py_modules python -m tool_.tool_find_steps "шаг, потом шаг | иначе"'
+        f'    {project_find_cmd()} "…"                     # проект и общий слой разом',
+        f'    {project_exec("tool_.tool_find_steps", "\"шаг, потом шаг | иначе\"")}'
         '   # задача из нескольких действий',
         '',
         'Нашлось — бери готовое (докстринг целиком); не нашлось — пиши своё, застава пропустит.',

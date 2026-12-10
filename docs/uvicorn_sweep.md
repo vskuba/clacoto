@@ -5,7 +5,7 @@
 самые неприятные дефекты.
 
 ```bash
-PYTHONPATH=py_modules python -m uvicorn_.uvicorn_sweep \
+PYTHONPATH=py_modules python3 -m uvicorn_.uvicorn_sweep \
     / /admin/orders /admin/data /admin/scenario --skip /node/list
 ```
 

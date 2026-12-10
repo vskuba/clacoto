@@ -25,9 +25,9 @@ operator_code}` в базу номеров. Bot API списка подписч�
 ## 3. CLI
 
 ```
-python -m telegram_.telegram_session  --phone … --api-id … --api-hash … --session путь [--code …|--code-file …]
-python -m telegram_.telegram_members  @канал… --phone … --api-id … --api-hash … --session путь [--limit N]
-python -m telegram_.telegram_ask --bot opendatauabot --query "…" [--file запросы.txt] [--out-dir папка]
+python3 -m telegram_.telegram_session  --phone … --api-id … --api-hash … --session путь [--code …|--code-file …]
+python3 -m telegram_.telegram_members  @канал… --phone … --api-id … --api-hash … --session путь [--limit N]
+python3 -m telegram_.telegram_ask --bot opendatauabot --query "…" [--file запросы.txt] [--out-dir папка]
 ```
 
 Код подтверждения приходит в приложение Telegram этого номера; `--code-file` —

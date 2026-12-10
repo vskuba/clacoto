@@ -36,9 +36,9 @@
 ## 3. CLI
 
 ```bash
-python -m tiktok_.tiktok_ exists a quad77 handle_x
-python -m tiktok_.tiktok_ search "Михайло Черновцы" --browser http://127.0.0.1:8014
-python -m tiktok_.tiktok_ profile webtechnics24
+python3 -m tiktok_.tiktok_ exists a quad77 handle_x
+python3 -m tiktok_.tiktok_ search "Михайло Черновцы" --browser http://127.0.0.1:8014
+python3 -m tiktok_.tiktok_ profile webtechnics24
 ```
 
 ## 4. Грабли

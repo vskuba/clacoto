@@ -9,7 +9,7 @@
 > с альфой (`image_fix_strokes`). Альфа кадра проходит сквозь любую правку
 > нетронутой.
 > Инструмент — `py_modules/image_` (модуль `image_fix`), CLI:
-> `python -m image_.image_fix`. Замеры до и после правки — `image_scan.md`.
+> `python3 -m image_.image_fix`. Замеры до и после правки — `image_scan.md`.
 
 ## 1. Стирание: `image_fix_erase`
 
@@ -137,9 +137,9 @@ alpha = (hi − lum) · 255 / span, lum = (R+G+B)/3, клампы 0..255
 Правку всегда проверяют тем же замером, которым нашли дефект:
 
 ```bash
-python -m image_.image_fix erase card.png --out card_clean.webp \
+python3 -m image_.image_fix erase card.png --out card_clean.webp \
     --box 591,150,1000,210 --box 560,1410,1050,1600
-python -m image_.image_scan windows card_clean.webp \
+python3 -m image_.image_scan windows card_clean.webp \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
 # оба окна «пусто» — текст стёрт, подложка цела
 ```
@@ -147,15 +147,15 @@ python -m image_.image_scan windows card_clean.webp \
 ## CLI
 
 ```bash
-python -m image_.image_fix erase shot.png --out clean.webp \
+python3 -m image_.image_fix erase shot.png --out clean.webp \
     --box 40,60,260,90 [--box ...] [--edge 6] [--axis h|v] [--quality 92]
-python -m image_.image_fix inpaint card.webp --out clean.webp \
+python3 -m image_.image_fix inpaint card.webp --out clean.webp \
     --box 128,681,556,811 [--box ...] [--edge 6] [--sigma 2.8] [--quality 92]
-python -m image_.image_fix fill shot.png --out slot.webp \
+python3 -m image_.image_fix fill shot.png --out slot.webp \
     --box 135,584,520,1104 --color '#f7f7f7' [--radius 36] [--feather 2]
-python -m image_.image_fix blur shot.png --out shot.png \
+python3 -m image_.image_fix blur shot.png --out shot.png \
     --box 1180,8,1420,26 [--box ...] [--blur-radius 9]
-python -m image_.image_fix strokes photo.png --out sign.png \
+python3 -m image_.image_fix strokes photo.png --out sign.png \
     --box 40,60,260,90 [--hi 150] [--span 120]
 ```
 

@@ -6,7 +6,7 @@
 > скошенные края на диагоналях. `image_svg_render` рендерит с трёхкратным
 > превышением и ужимает LANCZOS-ом — сглаживание считается на большом растре.
 > Инструмент — `py_modules/image_` (модуль `image_svg`), CLI:
-> `python -m image_.image_svg`. Замерить результат — `image_scan.md`.
+> `python3 -m image_.image_svg`. Замерить результат — `image_scan.md`.
 
 ## 1. Почему суперсэмплинг, а не один проход
 
@@ -40,9 +40,9 @@ Linux — ещё и утилита конвертации файловой си�
 ## CLI
 
 ```bash
-python -m image_.image_svg icon.svg                    # png рядом с исходником, 512
-python -m image_.image_svg logo.svg -o /tmp/logo.png --size 1024
-python -m image_.image_svg glyph.svg --size 64 --supersample 6
+python3 -m image_.image_svg icon.svg                    # png рядом с исходником, 512
+python3 -m image_.image_svg logo.svg -o /tmp/logo.png --size 1024
+python3 -m image_.image_svg glyph.svg --size 64 --supersample 6
 ```
 
 ## Грабли

@@ -88,5 +88,5 @@
 ## Чем проверить
 
 ```bash
-python -m pytest tests/test_claude_gate_design_review_live.py
+python3 -m pytest tests/test_claude_gate_design_review_live.py
 ```

@@ -4,7 +4,7 @@
 > разметкой, а оригинал — тот же файл без суффикса. `web_gallery(url)` выжимает
 > из дампа полноразмерные ссылки и знает, какой из них угадан; `web_gallery_download`
 > качает с откатом на фактический вариант при 404. Инструмент —
-> `py_modules/web_/web_gallery.py`, CLI: `python -m web_.web_gallery URL [--out каталог]`.
+> `py_modules/web_/web_gallery.py`, CLI: `python3 -m web_.web_gallery URL [--out каталог]`.
 
 ## 1. Граница с семейством `web_`
 

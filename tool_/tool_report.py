@@ -258,9 +258,9 @@ def _tool_report_text(value) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: `python -m tool_.tool_report --data data.json [--layout ФАЙЛ] [--out ФАЙЛ]`, `--example` — форма данных."""
+    """CLI: `python3 -m tool_.tool_report --data data.json [--layout ФАЙЛ] [--out ФАЙЛ]`, `--example` — форма данных."""
     ap = argparse.ArgumentParser(
-        prog='python -m tool_.tool_report',
+        prog='python3 -m tool_.tool_report',
         description='Отчёт по данным: JSON → HTML по единому макету (project_/report/tool_report.html).')
     ap.add_argument('--data', default='', help='JSON с данными отчёта — форма см. --example')
     ap.add_argument('--layout', default='', help='свой макет вместо общего из репозитория')

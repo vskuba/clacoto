@@ -22,7 +22,7 @@ new,demo,beta,www`), передаётся свой `words`. Wildcard — бол�
 считаются.
 
 ```bash
-PYTHONPATH=. python -m net_.net_sub example.net --words shop,test,demo
+PYTHONPATH=. python3 -m net_.net_sub example.net --words shop,test,demo
 ```
 
 ⚠ Резолвящееся имя — не хост: суди по IP, не по записи. ⚠ В дикой зоне

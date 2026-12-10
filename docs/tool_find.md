@@ -11,12 +11,12 @@
 Перед тем как писать функцию, файл или namespace — и перед тем как тянуться к `grep`.
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find "снять экран телефона"
-PYTHONPATH=. python -m tool_.tool_find "сравнить два кадра" --limit 5
-PYTHONPATH=. python -m tool_.tool_find --map          # карта: namespace и темы
+PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона"
+PYTHONPATH=. python3 -m tool_.tool_find "сравнить два кадра" --limit 5
+PYTHONPATH=. python3 -m tool_.tool_find --map          # карта: namespace и темы
 PYTHONPATH=project_ai:src:py_modules python3 -m tool_.tool_find --root project_ai "какой CI собирает репозиторий"  # и свои, §2
-PYTHONPATH=. python -m tool_.tool_find "снять экран телефона" --all   # список целиком, не карточку
-PYTHONPATH=. python -m tool_.tool_find "снять экран телефона" --sem   # позвать смысловой добор явно, §6.3
+PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --all   # список целиком, не карточку
+PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --sem   # позвать смысловой добор явно, §6.3
 project_ai/bin/project_ai find "разовый запрос к базе"  # то же в проекте, со своими модулями: §6
 ```
 
@@ -76,11 +76,13 @@ git или в нём нет namespace-ов — молчание, не преду
     запуск: project_ai/bin/project_ai ci_.acme_ci_which
 ```
 
-строка запуска — `python -m <ns>.<module>`; если у корня есть точка входа проекта —
+строка запуска — `python3 -m <ns>.<module>`; если у корня есть точка входа проекта —
 `project_ai/bin/project_ai <module>`: имя входа общее во всех проектах (§6). Без поискового класса
 точку входа выдаёт `bin` рядом с корнем: сперва общее имя `project_ai/bin/project_ai`, потом старая
 эвристика — единственный исполняемый скрипт или тот, чьё содержимое зовёт namespace-ы;
-двух диспетчеров слой не различает — тогда `python -m`. Оценивание попаданий одинаковое для всех корней; при равном весе
+двух диспетчеров слой не различает — тогда `python3 -m`. У общего корня (`py_modules`
+submodule) строка запуска показывается, когда рядом лежит `project_ai/bin/project_ai`:
+находку слоя в проекте можно запустить прямо этой строкой. Оценивание попаданий одинаковое для всех корней; при равном весе
 находка проектного корня идёт выше находки общего слоя, чтобы свои инструменты не тонули
 среди четырёхсот общих. Несуществующий и пустой корни пропускаются одной строкой
 предупреждения — не ошибкой.
@@ -276,14 +278,14 @@ rows = tool_find_bench(FLAT, CHAINS, find=FIND.search)   # строки свои
 было вовсе. Для такого запроса — `tool_find_steps`:
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find_steps "отчёт простым языком, потом в PDF, потом отправить в WhatsApp"
+PYTHONPATH=. python3 -m tool_.tool_find_steps "отчёт простым языком, потом в PDF, потом отправить в WhatsApp"
 # у шага несколько формулировок — через «|», шаги — через «;»
-PYTHONPATH=. python -m tool_.tool_find_steps \
+PYTHONPATH=. python3 -m tool_.tool_find_steps \
   "разбудить экран телефона | включить экран устройства; снять скриншот | снимок экрана устройства"
 ```
 
 Цепочка — не отдельный вход, а закон многошагового запроса: тем же отвечают и
-`python -m tool_.tool_find`, и проектный вход (`project_ai/bin/project_ai find`, §6) — где ищут словами, там
+`python3 -m tool_.tool_find`, и проектный вход (`project_ai/bin/project_ai find`, §6) — где ищут словами, там
 цепочка; `--flat` — один ранжированный список, как было до цепочек. Журнал `tool_usage`
 при этом пишет по записи на шаг, каким бы входом ни искали; в записи — номер сессии консоли
 (Claude Code или DeepSeek Harness) и печатный список шага: пик и «ещё:» (`shown`). Своим CLI `tool_find_steps`
@@ -342,8 +344,8 @@ PYTHONPATH=. python -m tool_.tool_find_steps \
 ```
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find_affinity adb_          # соседи области
-PYTHONPATH=. python -m tool_.tool_find_affinity deploy_ mysql_  # пара с разбором: импорты, переходы
+PYTHONPATH=. python3 -m tool_.tool_find_affinity adb_          # соседи области
+PYTHONPATH=. python3 -m tool_.tool_find_affinity deploy_ mysql_  # пара с разбором: импорты, переходы
 ```
 
 Замер — три цепочки, 13 шагов с известным ответом, на каждый шаг три формулировки:
@@ -392,8 +394,8 @@ PYTHONPATH=. python -m tool_.tool_find_affinity deploy_ mysql_  # пара с р
 **предложения** строк для `tool_find_synonyms.txt`; сам файл не правит никогда.
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find_grow --limit 10                   # слабые запросы журнала
-PYTHONPATH=. python -m tool_.tool_find_grow --query "переписать канцелярит попроще"
+PYTHONPATH=. python3 -m tool_.tool_find_grow --limit 10                   # слабые запросы журнала
+PYTHONPATH=. python3 -m tool_.tool_find_grow --query "переписать канцелярит попроще"
 ```
 
 Ход: слова запроса, которых нет в описи (сироты) → GX10 подбирает им слова **из списка
@@ -431,7 +433,7 @@ PYTHONPATH=. python -m tool_.tool_find_grow --query "переписать кан
 упало при загрузке — блок молча пропускается (одна строка в stderr на процесс), поиск
 работает как раньше. Выключить: `TOOL_FIND_SEMANTIC=0` — добор выключен, поиск только
 лексический. Сам добор можно позвать и вручную:
-`python -m tool_.tool_find_semantic "забрать картинку с телефона"`.
+`python3 -m tool_.tool_find_semantic "забрать картинку с телефона"`.
 
 ⚠ Ленивый зов. Модель и индекс стоят ~1.8 c на тёплый процесс, а греются они даже тогда,
 когда лексика уже ответила уверенно. Поэтому добор зовётся **условно** (`tool_find_semantic_needed`):
@@ -519,7 +521,7 @@ Jira, проверить в памяти, что известно про неё,
 Запись — через CLI, он печатает путь файла области и её имя:
 
 ```bash
-PYTHONPATH=. python -m tool_.recipe.tool_recipe_save \
+PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
   --task 'открыть задачу Jira, проверить в памяти, что известно, добавить комментарий' \
   --phrase 'что мы знаем про задачу и комментарий в Jira' \
   --step 'открыть задачу=jira_/<файл>.py:<функция>' \
@@ -626,8 +628,8 @@ PYTHONPATH=. python -m tool_.recipe.tool_recipe_save \
 и CLI:
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
-PYTHONPATH=. python -m tool_.tool_missing --backfill   # донести старые промахи из recipes.jsonl
+PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
+PYTHONPATH=. python3 -m tool_.tool_missing --backfill   # донести старые промахи из recipes.jsonl
 ```
 
 Группировка по (проект, текст шага), таблица `Раз | Проект | Запрос | Сессий | Последний раз |
@@ -718,21 +720,21 @@ PYTHONPATH=. python -m tool_.tool_missing --backfill   # донести стар
 11. **Опечатка в строке «Ищут словами» молча возвращает её в обычную прозу:** «Ищут
    словом:» и «Ищут словами -» не индексируются, инструмент перестаёт находиться своими
    словами, хотя докстринг выглядит описанным; ловит их `tool_catalog_search_typos`
-   (`python -m tool_.tool_catalog --typos [ROOT]`, код возврата 1 — есть строки, которые
+   (`python3 -m tool_.tool_catalog --typos [ROOT]`, код возврата 1 — есть строки, которые
    поиск не увидит), и проекту гонять её по своему каталогу инструментов обязательно.
 
 ## Проверка
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find "снять экран телефона" --limit 3
-PYTHONPATH=. python -m tool_.tool_find "хочу залогиниться"      # обязан признать слабость
-PYTHONPATH=. python -m tool_.tool_catalog --typos               # строки «Ищут словами» без опечаток
+PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --limit 3
+PYTHONPATH=. python3 -m tool_.tool_find "хочу залогиниться"      # обязан признать слабость
+PYTHONPATH=. python3 -m tool_.tool_catalog --typos               # строки «Ищут словами» без опечаток
 PYTHONPATH=. python -c "from tool_.tool_catalog import tool_catalog; print(len(tool_catalog()))"
-PYTHONPATH=. python -m pytest tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
-PYTHONPATH=. python -m pytest tool_/tool_find_project_test.py -q  # база проектного поиска
-PYTHONPATH=. python -m pytest tool_/tool_find_steps_test.py tool_/tool_find_affinity_test.py -q  # цепочки
-PYTHONPATH=. python -m pytest tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
-PYTHONPATH=. python -m pytest tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
-PYTHONPATH=. python -m pytest tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
-PYTHONPATH=. python -m pytest claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
+PYTHONPATH=. python3 -m pytest tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
+PYTHONPATH=. python3 -m pytest tool_/tool_find_project_test.py -q  # база проектного поиска
+PYTHONPATH=. python3 -m pytest tool_/tool_find_steps_test.py tool_/tool_find_affinity_test.py -q  # цепочки
+PYTHONPATH=. python3 -m pytest tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
+PYTHONPATH=. python3 -m pytest tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
+PYTHONPATH=. python3 -m pytest tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
+PYTHONPATH=. python3 -m pytest claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
 ```

@@ -5,7 +5,7 @@
 > как отдаёт: тип по магической голове (`file_check`), UA браузерный, страница
 > вместо файла — честный отказ, а не молчаливый `.jpg` с `<html>` внутри.
 > Инструмент — `py_modules/web_/web_grab.py`, CLI:
-> `python -m web_.web_grab URL… --to каталог [--path путь.в.json]`.
+> `python3 -m web_.web_grab URL… --to каталог [--path путь.в.json]`.
 
 ## 1. Граница с соседями
 

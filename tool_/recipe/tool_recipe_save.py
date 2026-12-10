@@ -1,5 +1,5 @@
 """
-CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_save --task … --step …`.
+CLI сохранения рецепта: `python3 -m tool_.recipe.tool_recipe_save --task … --step …`.
 
 Команда собирает рецепт из аргументов, проверяет его (`tool_recipe_check`), сверяется
 с текущим поиском (поиск и так находит цепочку — сохранение шумит: отказ, обход —
@@ -8,7 +8,7 @@ CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_sav
 функций цепочка ни состояла). Печатает, куда записан рецепт, — путь и область видны
 тому, кто сохранял, без чтения кода.
 
-    python -m tool_.recipe.tool_recipe_save \
+    python3 -m tool_.recipe.tool_recipe_save \
         --task 'сделать скриншот страницы и отправить в телеграм' \
         --phrase 'скриншот страницы боту' \
         --step 'снять скриншот страницы=web_/web_shot.py:web_shot_capture' \

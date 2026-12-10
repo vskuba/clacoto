@@ -30,9 +30,9 @@ ASCII выгнал бы их все из каждого английского �
 ## 3. CLI
 
 ```bash
-python -m text_.text_charset [root]            # находки; выход 1 — есть находки
-python -m text_.text_charset --no-strings      # проект с русским текстом как продуктом
-python -m text_.text_charset --json            # разбору
+python3 -m text_.text_charset [root]            # находки; выход 1 — есть находки
+python3 -m text_.text_charset --no-strings      # проект с русским текстом как продуктом
+python3 -m text_.text_charset --json            # разбору
 ```
 
 ## Грабли
