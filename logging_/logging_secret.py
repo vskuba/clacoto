@@ -7,12 +7,13 @@
 
 ## Что считается секретом
 
-Две приметы, и обе по содержанию, а не по происхождению:
+Три приметы, и все по содержанию, а не по происхождению:
 
 | Примета | Пример |
 |---------|--------|
 | ключ JSON из списка | `{"api_password": "1234"}` → `{"api_password": "•••"}` |
 | пароль в строке подключения | `socks5://user:pass@host` → `socks5://user:•••@host` |
+| заголовок с секретным значением | `Authorization: Bearer abc` → `Authorization: Bearer •••` |
 
 ⚠ **Заменяем значение, а не строку целиком.** Вычеркнутая строка не говорит
 ничего; строка с `•••` на месте пароля показывает и структуру, и место, где
@@ -51,9 +52,30 @@ _JSON_PAIR = re.compile(
 # Пароль в строке подключения: `scheme://user:pass@host`.
 _URL_AUTH = re.compile(r'(://[^\s/@:]+:)([^\s/@]+)(@)')
 
+# Имена заголовков с секретным значением — и в JSON-паре, и в обычном тексте `Name: value`.
+# Значение режется целиком, но если в начале стоит слово-схема (`Bearer`, `Basic`…), она
+# остаётся: схема говорит, какого рода авторизация, а секрет — в остальном. Имена в
+# LOGGING_SECRET_KEYS не добавляются: там схема замялась бы вместе со значением. Порядок
+# альтернатив не важен — при неудаче регэксп откатывается к следующей. Значение-массив
+# (`"authorization": ["Bearer …"]`, так пишет заголовки Symfony) режется по первому элементу.
+_HEADER_VALUE = re.compile(
+    r'(?i)(\b(?:proxy-authorization|authorization|set-cookie|cookie|x-api-key'
+    r'|x-auth-token|api-key|proxy)\\?["\']?\s*[:=]\s*(?:\[\s*)?\\?["\']?)'
+    r'((?:[^\\\n"\\]|\\(?!"))+)')
+
+# Слово-схема в начале значения заголовка (`Bearer `, `Basic `…) — остаётся перед меткой.
+_HEADER_SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.\-]{0,20}\s+(?=\S)')
+
+
+def _header_value_mask(m: re.Match) -> str:
+    """`Name: value` → `Name: <схема >•••`: имя и разделитель остаются, значение режется."""
+    scheme = _HEADER_SCHEME.match(m.group(2))
+    return m.group(1) + (scheme.group(0) if scheme else '') + LOGGING_SECRET_MARK
+
 
 def logging_secret_clean(text: str) -> str:
-    """Текст без секретов: пары JSON и пароль строки подключения заменены меткой.
+    """Текст без секретов: пары JSON, пароль строки подключения и значения секретных
+    заголовков заменены меткой.
 
     Args:
         text: любой текст, уходящий в журнал.
@@ -66,6 +88,7 @@ def logging_secret_clean(text: str) -> str:
     if not isinstance(text, str) or not text:
         return text
 
+    text = _HEADER_VALUE.sub(_header_value_mask, text)
     text = _JSON_PAIR.sub(lambda m: m.group(1) + LOGGING_SECRET_MARK + (m.group(2) or m.group(3)), text)
 
     return _URL_AUTH.sub(lambda m: m.group(1) + LOGGING_SECRET_MARK + m.group(3), text)

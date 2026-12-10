@@ -1,8 +1,9 @@
 """Тесты `logging_secret`: вырезание секретов из текста журнала — чистые регэкспы, офлайн.
 
-Проверяются обе приметы секрета из шапки модуля: ключ JSON из списка и пароль
-в строке подключения. Плюс договоренности: метка `•••`, вырезается значение, а не
-строка, не-строка возвращается как есть.
+Проверяются все приметы секрета из шапки модуля: ключ JSON из списка, пароль в
+строке подключения и значение секретного заголовка (со словом-схемой и без). Плюс
+договоренности: метка `•••`, вырезается значение, а не строка, не-строка
+возвращается как есть.
 """
 import json
 import sys
@@ -49,7 +50,8 @@ def test_non_secret_fields_untouched():
 
 
 def test_plain_key_value_is_not_a_secret_sign():
-    """Приметы ровно две (JSON-пара и строка подключения); `password=123` вне них не чертится."""
+    """Приметы три (JSON-пара, строка подключения, заголовок); `password=123` — не имя
+    заголовка и не JSON-пара, не чертится."""
     assert logging_secret_clean('password=123') == 'password=123'
 
 
@@ -100,3 +102,39 @@ def test_json_value_with_escaped_quote_masked_whole():
     """Значение `a\\"b` (внутри JSON-строки) обязано исчезнуть целиком, а не только головка `a`."""
     cleaned = logging_secret_clean('{"password": "a\\"b"}')
     assert cleaned == '{"password": "•••"}'
+
+
+def test_header_value_masked_scheme_kept():
+    """Значение заголовка режется со словом-схемой: `Authorization: Bearer abc` → `Authorization: Bearer •••`."""
+    assert logging_secret_clean('Authorization: Bearer abc123') == 'Authorization: Bearer •••'
+    assert logging_secret_clean('{"Authorization": "Bearer abc123"}') == '{"Authorization": "Bearer •••"}'
+
+
+def test_header_names_masked_case_insensitive():
+    """Все имена заголовков правила, в любом регистре, и в JSON-паре, и в строке."""
+    for name in ('proxy-authorization', 'authorization', 'proxy', 'set-cookie',
+                 'cookie', 'x-api-key', 'api-key', 'x-auth-token'):
+        assert logging_secret_clean(f'{name}: secret-value') == f'{name}: •••', name
+        assert logging_secret_clean(f'{{"{name}": "secret-value"}}') == f'{{"{name}": "•••"}}', name
+    assert logging_secret_clean('AUTHORIZATION: Bearer abc') == 'AUTHORIZATION: Bearer •••'
+
+
+def test_header_url_value_masked_whole():
+    """URL с паролем в значении заголовка Proxy — всё значение один секрет, схема не нужна."""
+    assert logging_secret_clean('Proxy: http://user:pass@host:8080') == 'Proxy: •••'
+
+
+def test_header_in_escaped_json_masked():
+    """Заголовок внутри JSON-строки (экранированные кавычки) режется со своей схемой."""
+    text = json.dumps({'headers': '{"Authorization": "Bearer xyz789"}'})
+    assert logging_secret_clean(text) == text.replace('xyz789', '•••')
+
+
+def test_header_array_value_masked_json_stays_valid():
+    """Symfony пишет заголовки массивом: первый элемент режется, JSON остаётся валидным."""
+    import json
+    out = logging_secret_clean('{"authorization":["Bearer abc123"],"cookie": ["a=b"],"x":1}')
+    assert 'abc123' not in out and 'a=b' not in out
+    assert json.loads(out)['authorization'] == ['Bearer •••']
+    esc = logging_secret_clean(json.dumps({'msg': json.dumps({'authorization': ['Bearer zz']})}))
+    assert 'zz' not in esc and json.loads(json.loads(esc)['msg'])['authorization'] == ['Bearer •••']
