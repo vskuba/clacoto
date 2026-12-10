@@ -100,7 +100,7 @@ def no_outside_calls(monkeypatch, request):
 
 ```python
 from tests_.tests_db import tests_db_reachable
-tests_db_reachable('3313')          # до любого импорта из src/
+tests_db_reachable('3313')          # до любого импорта из project_ai/
 ```
 
 Имя контейнера с хоста не резолвится, а слой читает адрес **на уровне модуля** —

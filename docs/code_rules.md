@@ -452,7 +452,7 @@ if __name__ == "__main__":
 Проверяет и это, и порядок определений — `code_.code_def_order`:
 
 ```bash
-PYTHONPATH=py_modules python -m code_.code_def_order src/
+PYTHONPATH=py_modules python -m code_.code_def_order project_ai/
 ```
 
 ⚠ Он видит то, чего не видит `grep`-рецепт из §«Быстрые проверки»: классы, методы

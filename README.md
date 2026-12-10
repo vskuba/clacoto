@@ -17,8 +17,8 @@ git commit -m "py_modules submodule"
 ```
 
 Развернуть под ключ — одной командой: `py_modules/project_/bin/project_ai_setup` заведёт
-`bin/project_ai` и `src/`, зарегистрирует хуки Claude Code и покажет чеклист, что
-осталось доделать (`docs/project_tools.md`, §0).
+`project_ai/` с точкой входа `project_ai/bin/project_ai`, зарегистрирует хуки Claude Code
+и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0).
 
 Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
 
@@ -39,10 +39,10 @@ cd py_modules && python3 -m tool_.tool_find "снять скриншот стр�
 ## Куда дальше
 
 - [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
-  модулям (`ToolFindProject` + точка входа в `bin/`), свои инструменты рядом,
+  модулям (`ToolFindProject` + точка входа `project_ai/bin/`), свои инструменты рядом,
   рецепты, статистика, хуки Claude Code, реранкер и смысловой поиск.
-- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `bin/project_ai`:
-  диспетчер `project_.project_tools`, `init`, layout `src/<ns>_/`, поиск и журнал.
+- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `project_ai/bin/project_ai`:
+  диспетчер `project_.project_tools`, `init`, layout `project_ai/<ns>_/`, поиск и журнал.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
 - [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,

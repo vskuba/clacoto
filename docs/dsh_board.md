@@ -123,7 +123,7 @@ PYTHONPATH=. python -m dsh_.dsh_board pause | resume              # рубиль
 грёбом каталога хоста (04.12).
 
 Проект ставит её своей командой одной строкой — claude-shell: `dsh-board`
-(`src/dsh/dsh_board.py` зовёт `dsh_board_cli_main`).
+(`project_ai/dsh/dsh_board.py` зовёт `dsh_board_cli_main`).
 
 ## 5а. Беречь контекст оркестратора: `--out`, «входящие»
 
