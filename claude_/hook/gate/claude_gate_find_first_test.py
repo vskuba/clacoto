@@ -33,6 +33,14 @@ def _transcript(tmp_path, calls: list) -> str:
     return str(path)
 
 
+def _bulky(nbytes: int) -> list:
+    """Строки-гиганты: кадр экрана в стенограмме — мегабайс base64 в одной строке."""
+    chunk = 512 * 1024
+
+    return [('Write', {'file_path': '/tmp/kadr.png', 'content': 'A' * chunk}, 900)
+            for _ in range(max(1, nbytes // chunk))]
+
+
 def _call(tool: str, given: dict, transcript: str) -> dict:
     return {'tool_name': tool, 'tool_input': given, 'transcript_path': transcript,
             'session_id': 's'}
@@ -112,6 +120,55 @@ class TestItHoldsUntilSearched:
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, old)), now=NOW)
 
         assert got['block'] is True
+
+
+class TestTheHourIsNotByteLimited:
+    """⚠⚠ Сессия 10.12.2026, 16:32: поиск за 38 минуты до вызова не попал в хвост в 2 МБ
+    (основание кадра — мегабайс base64 в строке), и застава объявила поиск несделанным.
+    Обещанный час — час, сколько бы байт в нём ни лежало."""
+
+    def test_search_beyond_the_default_tail_is_still_seen(self, tmp_path):
+        transcript = _transcript(tmp_path,
+                                 [('Bash', {'command': 'project_ai/bin/project_ai find "опубликовать страницу"'}, 2280)]
+                                 + _bulky(3 * 1024 * 1024))
+
+        got = claude_gate_find_first_check(
+            _call('Bash', {'command': "sed -i 's/a/b/' src/app.py"}, transcript), now=NOW)
+
+        assert got['block'] is False and got['why'] == 'поиск был'
+
+    def test_fat_transcript_without_search_is_still_held(self, tmp_path):
+        """⚠ Хвост растёт не для того, чтобы ослаблять: без поиска в окне застава держит и в 3 МБ."""
+        transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
+                                 + [('Bash', {'command': 'ls'}, 60)])
+
+        got = claude_gate_find_first_check(
+            _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
+
+        assert got['block'] is True
+
+    def test_search_older_than_the_hour_is_not_rescued_by_growth(self, tmp_path):
+        """Рост хвоста не отменяет окно: поиск полчаса назад принят, поиск два часа назад — нет."""
+        transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
+                                 + [('Bash', {'command': 'tool_.tool_find "x"'},
+                                     gate.CLAUDE_GATE_FIND_FIRST_WINDOW + 600),
+                                    ('Bash', {'command': 'ls'}, 60)])
+
+        got = claude_gate_find_first_check(
+            _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
+
+        assert got['block'] is True
+
+    def test_window_too_deep_to_read_releases(self, tmp_path, monkeypatch):
+        """⚠ До края окна не достали даже на потолке хвоста — застава отпускает: держать то,
+        чего не видели, она не вправе."""
+        monkeypatch.setattr(gate, 'CLAUDE_GATE_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
+        transcript = _transcript(tmp_path, _bulky(4 * 1024 * 1024) + [('Bash', {'command': 'ls'}, 60)])
+
+        got = claude_gate_find_first_check(
+            _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
+
+        assert got['block'] is False and 'окна не видно' in got['why']
 
 
 class TestItNeverBreaksWork:
