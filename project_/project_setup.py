@@ -65,6 +65,10 @@ PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
 PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
+# Имя плагина в `enabledPlugins` и метка его хуков в чеклисте: включённый плагин
+# приносит хуки собой (`hooks/hooks.json`), и setup своих строк не пишет.
+PROJECT_SETUP_PLUGIN_NAME = 'clacoto'
+PROJECT_SETUP_PLUGIN_LABEL = 'плагин clacoto'
 # Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
 # знак в окружении не даёт второму прогону устроить цикл.
 PROJECT_SETUP_REBOOT_ENV = 'PROJECT_SETUP_VENV_REBOOT'
@@ -243,7 +247,7 @@ def project_setup_settings_files(root='.') -> list:
 
 def project_setup_hook_state(root='.') -> dict:
     """
-    Где из хуков таблицы уже зарегистрирован: по файлу — в каком settings.json.
+    Где из хуков таблицы уже зарегистрирован: по файлу — в каком settings.json или плагине.
 
     Ищут словами: проверить хуки проекта; зарегистрирован ли hook в settings.json.
 
@@ -251,11 +255,13 @@ def project_setup_hook_state(root='.') -> dict:
         root: корень проекта.
 
     Returns:
-        dict: {'where': {файл хука: 'проектный'|'пользовательский'|''},
+        dict: {'where': {файл хука: 'проектный'|'пользовательский'|PROJECT_SETUP_PLUGIN_LABEL|''},
                'files': {путь: 'нет файла' | '' | 'не JSON'},
                'commands': {файл хука: найденная команда},} — разбор по подстроке
         пути хука в командах (для групповых — по команде диспетчера с именем группы),
-        порядок регистрации и чужие хуки на результат не влияют.
+        порядок регистрации и чужие хуки на результат не влияют; хуков, не найденных
+        ни в одном settings.json, но включённых вместе с плагином clacoto, касается
+        метка плагина.
     """
     where, files, commands = {}, {}, {}
     for file, label in zip(project_setup_settings_files(root), ('проектном локальном', 'проектном', 'пользовательском')):
@@ -277,7 +283,33 @@ def project_setup_hook_state(root='.') -> dict:
                     commands.setdefault(spec['file'], hit)
     for spec in PROJECT_SETUP_HOOKS:
         where.setdefault(spec['file'], '')
+    if project_setup_plugin_enabled(root):
+        # Плагин включает те же хуки из своего hooks.json — для чеклиста это тоже
+        # «зарегистрирован», и команда в settings.json ради этого не нужна.
+        for spec in PROJECT_SETUP_HOOKS:
+            if not where.get(spec['file']):
+                where[spec['file']] = PROJECT_SETUP_PLUGIN_LABEL
     return {'where': where, 'files': files, 'commands': commands}
+
+
+def project_setup_plugin_enabled(root='.') -> bool:
+    """Включён ли плагин clacoto в настройках Claude Code (`enabledPlugins: "clacoto@…": true`).
+
+    Включённый плагин приносит хуки таблицы собой — из `hooks/hooks.json`, — а копия
+    хука в плагине с записью в settings.json не дедуплицируется: каждая застава
+    звалась бы дважды. Поэтому setup по этому признаку хуки не пишет, а чеклист
+    помечает их зарегистрированными со ссылкой на плагин.
+    """
+    for file in project_setup_settings_files(root):
+        try:
+            data = json.loads(file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        plugins = data.get('enabledPlugins') if isinstance(data, dict) else None
+        if isinstance(plugins, dict) and any(str(key).startswith(f'{PROJECT_SETUP_PLUGIN_NAME}@')
+                                             and value for key, value in plugins.items()):
+            return True
+    return False
 
 
 def project_setup_python(root='.') -> str:
@@ -323,7 +355,8 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         dict: {'file', 'added': [метки дописанных], 'skipped': [метки уже бывших],
                'updated': сколько своих записей переписано с новым интерпретатором,
                'backup': файл копии или '', 'env': добавленная переменная или '',
-               'permissions': [команды права на чтение, дописанные сейчас]}.
+               'permissions': [команды права на чтение, дописанные сейчас]} — либо
+        {'plugin': True, 'skipped': все метки}: включён плагин clacoto, файл не тронут.
         Файл не меняется, когда дописывать нечего, — повторный вызов не создаёт
         ни записи, ни копии.
 
@@ -333,6 +366,11 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     """
     modules = Path(modules or PROJECT_SETUP_MODULES_DIR)
     root = Path(root).resolve()
+    if project_setup_plugin_enabled(root):
+        # Плагин уже включает эти хуки собой, а с записью в settings.json его копия
+        # не дедуплицируется — каждая застава звалась бы дважды. Файл не трогаем.
+        return {'file': '', 'added': [], 'skipped': [spec['label'] for spec in PROJECT_SETUP_HOOKS],
+                'updated': 0, 'backup': '', 'env': '', 'permissions': [], 'plugin': True}
     python = str(python or project_setup_python(root))
     file = Path(settings_file) if settings_file else (
         # проектный уровень — settings.local.json: в командах абсолютные пути этой машины,
@@ -521,6 +559,9 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         print(f'❌ {venv["error"]}')
     if hooks_report.get('error'):
         print(f'⚠ хуки не записаны: {hooks_report["error"]}', file=sys.stderr)
+    if hooks_report.get('plugin'):
+        print('  хуки не записаны: включён плагин clacoto — те же заставы приносит он сам, '
+              'вторая копия в settings.json звала бы каждую вдвое')
     if hooks_report.get('permissions'):
         print('  права без спроса — только чтение: ' + ', '.join(hooks_report['permissions']))
     return rc
@@ -796,6 +837,8 @@ def _project_setup_hook_check(spec, state) -> DoctorCheck:
     """Один хук: ✅ где найден, ❌ обязательного нет, ➖ факультативного нет."""
     def run():
         found = state['where'].get(spec['file'], '')
+        if found == PROJECT_SETUP_PLUGIN_LABEL:
+            return True, 'из плагина clacoto (enabledPlugins)'
         if found:
             if spec['file'] in state.get('stale', ()):
                 return None, (f'в {found} settings.json, интерпретатор в команде устарел — '

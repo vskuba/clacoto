@@ -181,7 +181,7 @@ ln -s ../clacoto/docs .claude/docs-common
 
 ### Навык `py-modules-first`
 
-`clacoto/skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
+`clacoto/harness_skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
 спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
 открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
 
@@ -189,7 +189,7 @@ ln -s ../clacoto/docs .claude/docs-common
 он виден сразу всем проектам машины:
 
 ```bash
-ln -s clacoto/skills/py-modules-first ~/.claude/skills/py-modules-first
+ln -s clacoto/harness_skills/py-modules-first ~/.claude/skills/py-modules-first
 ```
 
 ⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык

@@ -36,6 +36,20 @@ cd clacoto && python3 -m tool_.tool_find "снять скриншот стран
 Не нашлось — `python3 -m tool_.tool_find --map` покажет карту namespace-ов:
 что где лежит и какими словами описано.
 
+## Без submodule — как плагин Claude Code
+
+Тот же репозиторий ставится и плагином Claude Code — один раз на машину, без
+`git submodule add`:
+
+```
+/plugin marketplace add vskuba/clacoto
+/plugin install clacoto@clacoto
+```
+
+Поиск `cct find` из любого каталога и заставы «сначала поиск» работают с первой
+сессии; инструменты конкретного проекта по-прежнему приносит submodule.
+Подробно — [`docs/plugin.md`](docs/plugin.md).
+
 ## Куда дальше
 
 - [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
@@ -43,6 +57,8 @@ cd clacoto && python3 -m tool_.tool_find "снять скриншот стран
   рецепты, статистика, хуки Claude Code, реранкер и смысловой поиск.
 - [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `.clacoto/bin/cct`:
   диспетчер `project_.project_tools`, `init`, layout `.clacoto/<ns>_/`, поиск и журнал.
+- [`docs/plugin.md`](docs/plugin.md) — установка плагином Claude Code: `cct` в PATH,
+  заставы на все проекты, обновление и защита от двойных хуков.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
 - [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,

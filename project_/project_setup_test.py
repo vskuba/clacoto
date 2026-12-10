@@ -580,3 +580,35 @@ def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
                         lambda *a, **k: pytest.fail('под охраной перезапуск не нужен'))
     code = _run(root, [])
     assert code == 1                                          # дошёл до чеклиста своим ходом
+
+
+def _enable_plugin():
+    """Плагин clacoto включён в пользовательских настройках (подменной home)."""
+    user = Path(os.environ['HOME']) / '.claude'
+    user.mkdir(parents=True, exist_ok=True)
+    (user / 'settings.json').write_text(
+        json.dumps({'enabledPlugins': {'clacoto@clacoto': True}}), encoding='utf-8')
+
+
+def test_claude_hooks_skip_when_plugin_enabled(tmp_path):
+    """Включённый плагин приносит хуки собой — setup не трогает settings.json совсем.
+
+    Копия хука в плагине с записью в настройках не дедуплицируется: дописанные рядом
+    строки значили бы двойной зов каждой заставы.
+    """
+    root = _project(tmp_path)
+    _enable_plugin()
+    report = project_setup_claude_hooks(root)
+    assert report.get('plugin') and not report['added']
+    assert not (root / '.claude' / 'settings.local.json').exists()
+    assert not (Path(os.environ['HOME']) / '.claude' / 'settings.json').read_text().count('hooks')
+
+
+def test_hook_state_marks_plugin_registration(tmp_path):
+    """Чеклист хуков: с включённым плагином всё «из плагина clacoto», без него — пусто."""
+    root = _project(tmp_path)
+    checks = project_setup._project_setup_hook_checks(root)
+    assert all(ok is False or ok is None for ok, _ in (c.run() for c in checks))  # без плагина — не зарегистрирован
+    _enable_plugin()
+    checks = project_setup._project_setup_hook_checks(root)
+    assert all(c.run()[0] is True and 'плагина clacoto' in c.run()[1] for c in checks)

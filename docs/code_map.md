@@ -14,12 +14,12 @@ code-map a/ b/ --out /tmp/map --title App
 ```
 
 В Claude Code — `/code-map <папка>`: строит, публикует `artifact.html` артефактом и присылает
-ссылку (skill `skills/code-map/SKILL.md`). Команда — `skills/code-map/code-map`, ссылки на неё и
+ссылку (skill `harness_skills/code-map/SKILL.md`). Команда — `harness_skills/code-map/code-map`, ссылки на неё и
 на skill стоят в `~/.local/bin/code-map` и `~/.claude/skills/code-map`; на новой машине:
 
 ```bash
-ln -sfn clacoto/skills/code-map/code-map ~/.local/bin/code-map
-ln -sfn clacoto/skills/code-map ~/.claude/skills/code-map
+ln -sfn clacoto/harness_skills/code-map/code-map ~/.local/bin/code-map
+ln -sfn clacoto/harness_skills/code-map ~/.claude/skills/code-map
 ```
 
 ⚠ Время — почти всё на описаниях: новая папка — минуты (gx10, ~15 с на функцию, по две

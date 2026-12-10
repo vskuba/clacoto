@@ -1,0 +1,14 @@
+{
+  "name": "clacoto",
+  "owner": {
+    "name": "vskuba",
+    "url": "https://github.com/vskuba"
+  },
+  "plugins": [
+    {
+      "name": "clacoto",
+      "source": "./",
+      "description": "Общий слой Python-инструментов: поиск готового до правки кода (`cct find`), заставы вместо новых хелперов, навыки find/setup/tool-new и точка входа `cct` в PATH."
+    }
+  ]
+}
