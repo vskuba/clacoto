@@ -1,0 +1,165 @@
+"""
+Архитектурные паттерны кода — отчёт в той же форме, что и code_map: инстансы паттернов как сценарии.
+
+Одна папка с кодом → страница, где видно **устройство**, а не логику: какие паттерны каталога
+(`code_pattern_catalog`) найдены, где они живут (класс и строка), по каким признакам определены и
+что не дотянуло до инстанса (подсказки). Дерево файлов, схемы и находки рисует общий рендер
+`code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
+
+    PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
+    # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
+    #   model.json, patterns.json; --json — инстансы и подсказки в stdout; --png — кадр страницы
+
+Конвейер: `code_map_parse` (факты) + исходники → `code_pattern_detect` (инстансы и подсказки) →
+модель в форме code_map (сценарии = инстансы) → `code_map_render_page` (та же страница, что и у
+code_map). Каталог паттернов и признаки — `docs/code_pattern.md`.
+"""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from code_.map.code_map_model import code_map_model
+from code_.map.code_map_parse import code_map_parse
+from code_.map.code_map_render import code_map_render_page
+from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
+from code_.pattern.code_pattern_detect import code_pattern_detect
+
+
+# Куда кладётся отчёт, если каталог не задан: `~/code-patterns/<имя папки>/index.html`.
+CODE_PATTERN_HOME = Path(os.environ.get('CODE_PATTERN_HOME') or Path.home() / 'code-patterns')
+
+
+def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False) -> dict:
+    """
+    Найти в папке с кодом архитектурные паттерны и собрать отчёт в форме карты кода: инстансы
+    паттернов — сценарии страницы, подсказки — находки, файлы и функции — дерево как у code_map.
+
+    Ищут словами: архитектурные паттерны; паттерны проектирования; какие паттерны в коде; найти
+    паттерны в папке; gof; design patterns; architectural patterns; detect patterns in code;
+    pattern report; code structure patterns.
+
+    Args:
+        paths: файлы или каталоги с кодом.
+        out: каталог результата (создаётся); пусто — `CODE_PATTERN_HOME/<имя первого пути>`.
+        title: заголовок страницы; пусто — имя первого пути.
+        png: снять кадр страницы (`web_shot`) в `index.png`.
+
+    Returns:
+        {'page', 'model', 'patterns', 'instances', 'hints', 'files', 'langs', 'png'?}
+    """
+    facts = code_map_parse(paths)
+    found = code_pattern_detect(facts, _code_pattern_texts(facts))
+    model = _code_pattern_model(code_map_model(facts), found)
+    findings = _code_pattern_findings(found)
+    root = os.path.commonpath([str(Path(path).resolve()) for path in paths])
+    name = title or Path(paths[0]).resolve().name
+    target = Path(out) if out else CODE_PATTERN_HOME / name
+    target.mkdir(parents=True, exist_ok=True)
+    page = target / 'index.html'
+    page.write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root, facts=facts),
+                    encoding='utf-8')
+    (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root,
+                                                               fragment=True, facts=facts), encoding='utf-8')
+    (target / 'model.json').write_text(json.dumps({'model': model, 'findings': findings}, ensure_ascii=False,
+                                                  indent=1), encoding='utf-8')
+    (target / 'patterns.json').write_text(
+        json.dumps({'catalog': len(CODE_PATTERN_CATALOG), 'instances': found['instances'],
+                    'hints': found['hints']}, ensure_ascii=False, indent=1), encoding='utf-8')
+    result = {'page': str(page), 'model': str(target / 'model.json'), 'patterns': str(target / 'patterns.json'),
+              'instances': len(found['instances']), 'hints': len(found['hints']),
+              'files': facts['files'], 'langs': facts['langs']}
+    if png:
+        from web_.web_shot import web_shot_capture     # браузер нужен только для кадра
+        shot = web_shot_capture(str(page), str(target / 'index.png'), size=(1400, 9000), virtual_time_ms=8000)
+        result['png'] = shot['file']
+    return result
+
+
+def _code_pattern_texts(facts: dict) -> dict:
+    """Исходники разобранных файлов {путь: текст} — для регулярных признаков детектора.
+
+    Нечитаемый файл (двоичный, кодировка) молча пропускается: признаки по тексту для него нет,
+    имена классов и методов из фактов разбора остаются.
+    """
+    texts = {}
+    for path in facts.get('paths') or []:
+        try:
+            texts[path] = Path(path).read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):
+            continue
+    return texts
+
+
+def _code_pattern_model(model: dict, found: dict) -> dict:
+    """Модель в форме code_map: сценарии — инстансы паттернов, ключи не передаются, endpoints — якоря.
+
+    Шаг инстанса — подсказка-доказательство (вид `external`, якорь — имя класса): рендер показывает
+    «в функции ИмяКласса()» и дерево файлов. Функции классов-якорей помечаются входными (`entry`),
+    чтобы дерево подчёркивало найденные классы.
+    """
+    anchors = {name for item in found['instances'] for name in item['classes']}
+    scenarios, endpoints = [], {}
+    used = set()
+    for index, item in enumerate(found['instances']):
+        anchor = item['classes'][0] if item['classes'] else Path(item['file']).stem
+        # Идентификатор сценария = id первой функции класса-якоря: дерево файлов берёт из него
+        # «занятые» функции (см. code_map_render_tree_index), иначе файлы паттернов — пустые.
+        class_funcs = (func['id'] for func in model['funcs'] if func['cls'] == anchor)
+        scenario_id = next((func_id for func_id in class_funcs if func_id not in used), f'{anchor}#{index}')
+        used.add(scenario_id)
+        scenarios.append({'id': scenario_id, 'label': f"{item['name_ru']} ({item['confidence']})",
+                          'file': item['file'], 'line': item['line'],
+                          'steps': [{'kind': 'external', 'label': cue['text'], 'file': cue['file'],
+                                     'line': cue['line'], 'conds': [], 'caught': False, 'via': anchor}
+                                    for cue in item['evidence']]})
+        endpoints.setdefault(anchor, []).append({'scenario': scenario_id, 'file': item['file'],
+                                                 'line': item['line']})
+    model['scenarios'] = scenarios
+    model['keys'] = {}
+    model['endpoints'] = endpoints
+    for func in model['funcs']:
+        if func['cls'] in anchors:
+            func['entry'] = True
+    return model
+
+
+def _code_pattern_findings(found: dict) -> list:
+    """Находки для рендера из подсказок детектора: warn/minor на якоре паттерна.
+
+    Поле `scenario` — метка инстанса на том же якоре (файл+строка), если инстанс там есть: обзор
+    раскрашивает сценарий по худшей находке его метки. Иначе пустая строка — подсветка не нужна.
+    """
+    labels = {(item['file'], item['line']): f"{item['name_ru']} ({item['confidence']})"
+              for item in found['instances']}
+    return [{'kind': 'pattern', 'level': hint['level'],
+             'scenario': labels.get((hint['file'], hint['line']), ''),
+             'text': hint['text'], 'file': hint['file'], 'line': hint['line']}
+            for hint in found['hints']]
+
+
+def _main() -> int:
+    parser = argparse.ArgumentParser(description='архитектурные паттерны кода — отчёт в форме code_map')
+    parser.add_argument('paths', nargs='+', help='файлы или каталоги с кодом')
+    parser.add_argument('--out', default='', help='каталог результата; по умолчанию ~/code-patterns/<имя папки>')
+    parser.add_argument('--title', default='', help='заголовок; по умолчанию имя папки')
+    parser.add_argument('--png', action='store_true', help='снять кадр страницы в index.png')
+    parser.add_argument('--json', action='store_true', help='инстансы и подсказки JSON в stdout')
+    args = parser.parse_args()
+    missing = [path for path in args.paths if not Path(path).exists()]
+    if missing:
+        print(f'ошибка: нет такого пути: {", ".join(missing)}', file=sys.stderr)
+        return 2
+    result = code_pattern(args.paths, args.out, args.title, args.png)
+    if args.json:
+        data = json.loads(Path(result['patterns']).read_text(encoding='utf-8'))
+        print(json.dumps({'instances': data['instances'], 'hints': data['hints']}, ensure_ascii=False, indent=1))
+    print(f"файлов {result['files']} ({', '.join(result['langs']) or '—'}), инстансов {result['instances']}, "
+          f"подсказок {result['hints']}")
+    print(result['page'])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())
