@@ -1,45 +1,45 @@
 <p class="cmd"><b>you@dev:~/shop$</b> # раскомментировали реестр сред, дописали .env.local — второй запуск</p>
-<pre>= bin/project_ai
-= src/project_ai_/project_ai_find.py
-= src/project_ai_/__init__.py
-= src/project_ai_/project_ai_env.py
-= src/project_ai_/project_ai_services.py
-= src/project_ai_/project_ai_doctor.py
-= src/project_ai_/project_ai_logs.py
-= src/project_ai_/project_ai_report.py
-= src/project_ai_/project_ai_release.py
-= src/hello_/hello_world.py
-= src/hello_/hello_world_test.py
-= src/hello_/__init__.py
+<pre>= project_ai/bin/project_ai
+= project_ai/project_ai_/project_ai_find.py
+= project_ai/project_ai_/__init__.py
+= project_ai/project_ai_/project_ai_env.py
+= project_ai/project_ai_/project_ai_services.py
+= project_ai/project_ai_/project_ai_doctor.py
+= project_ai/project_ai_/project_ai_logs.py
+= project_ai/project_ai_/project_ai_report.py
+= project_ai/project_ai_/project_ai_release.py
+= project_ai/hello_/hello_world.py
+= project_ai/hello_/hello_world_test.py
+= project_ai/hello_/__init__.py
 = .env.example
 = conftest.py
 = .gitignore
 = CLAUDE.md
 
 — файлы
-✅ bin/project_ai — байт в байт с шаблоном слоя
-✅ интерпретатор bin/project_ai — PROJECT_AI_PYTHON → venv/bin/python
+✅ project_ai/bin/project_ai — байт в байт с шаблоном слоя
+✅ интерпретатор project_ai/bin/project_ai — PROJECT_AI_PYTHON → venv/bin/python
 ✅ .gitignore — .env.local, .recipe/, .venv
 ✅ CLAUDE.md: секция инструментов — секция на месте
 — объявления
 ✅ объявление: поисковый класс — объявлено
 ➖ объявление: хук переименований — файла нет (необязательно)
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_resolve.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_resolve.py (пример в файле); не нужно — пусть остаётся примером
 ✅ объявление: реестр сред — объявлено
 ➖ объявление: реестр сервисов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_services.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_services.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: проверки доктора — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_doctor.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_doctor.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: источники логов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_logs.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_logs.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: издатель отчётов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_report.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_report.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: флоу релиза — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_release.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_release.py (пример в файле); не нужно — пусть остаётся примером
 — поиск
-✅ поиск словами — 4 находки по зонду «Поздороваться»; корни: ~/shop/src
+✅ поиск словами — 4 находки по зонду «Поздороваться»; корни: ~/shop/project_ai
 — ключи
-✅ ключи окружения — все 2 имён заданы (права .env.local 0o664 — сузи: chmod 0600 .env.local)
+✅ ключи окружения — все 2 имён заданы (права .env.local 0o644 — сузи: chmod 0600 .env.local)
 — claude code
 ✅ хук: застава «сначала поиск» (PreToolUse Write|Edit|MultiEdit|NotebookEdit) — в проектном локальном settings.json
 ✅ хук: застава «есть ли готовое» (PreToolUse Write|Edit|MultiEdit|NotebookEdit) — в проектном локальном settings.json
@@ -50,12 +50,13 @@
 ✅ хук: застава code-review (PostToolUse Write|Edit|MultiEdit) — в проектном локальном settings.json
 ✅ хук: имя сессии (UserPromptSubmit) — в проектном локальном settings.json
 ✅ хук: цель сессии (UserPromptSubmit) — в проектном локальном settings.json
+✅ хук: команда статистики инструментов (UserPromptSubmit) — в проектном локальном settings.json
 ✅ хук: цель сессии (Stop) — в проектном локальном settings.json
 — опции
 ➖ PROJECT_AI_NAME — «shop» — по имени каталога, явно не задано
    ↳ впиши PROJECT_AI_NAME в .env, если имя каталога и имя проекта расходятся
 ➖ реранкер поиска — не установлен — поиск работает и без него
    ↳ venv/bin/python -m pip install -r ~/shop/py_modules/requirements-rerank.txt (только в venv) + llama-server --reranking, адрес — LLM_RERANK_API_URL в .env.local; или setup --with-rerank
-итог: 18 ok, 0 fail, 8 опц.
-готово: bin/project_ai list; проверка — bin/project_ai hello_world &amp;&amp; pytest src
+итог: 19 ok, 0 fail, 8 опц.
+готово: project_ai/bin/project_ai list; проверка — project_ai/bin/project_ai hello_world &amp;&amp; pytest
 </pre>

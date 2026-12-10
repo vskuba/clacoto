@@ -1,44 +1,44 @@
 <p class="cmd"><b>you@dev:~/shop$</b> git submodule add https://github.com/vskuba/py_modules py_modules &amp;&amp; py_modules/project_/bin/project_ai_setup</p>
-<pre>+ bin/project_ai
-+ src/project_ai_/project_ai_find.py
-+ src/project_ai_/__init__.py
-+ src/project_ai_/project_ai_env.py
-+ src/project_ai_/project_ai_services.py
-+ src/project_ai_/project_ai_doctor.py
-+ src/project_ai_/project_ai_logs.py
-+ src/project_ai_/project_ai_report.py
-+ src/project_ai_/project_ai_release.py
-= src/hello_/hello_world.py
-= src/hello_/hello_world_test.py
-= src/hello_/__init__.py
+<pre>+ project_ai/bin/project_ai
++ project_ai/project_ai_/project_ai_find.py
++ project_ai/project_ai_/__init__.py
++ project_ai/project_ai_/project_ai_env.py
++ project_ai/project_ai_/project_ai_services.py
++ project_ai/project_ai_/project_ai_doctor.py
++ project_ai/project_ai_/project_ai_logs.py
++ project_ai/project_ai_/project_ai_report.py
++ project_ai/project_ai_/project_ai_release.py
+= project_ai/hello_/hello_world.py
+= project_ai/hello_/hello_world_test.py
+= project_ai/hello_/__init__.py
 = .env.example
 = conftest.py
 = .gitignore
 = CLAUDE.md
 
 — файлы
-✅ bin/project_ai — байт в байт с шаблоном слоя
-✅ интерпретатор bin/project_ai — PROJECT_AI_PYTHON → venv/bin/python
+✅ project_ai/bin/project_ai — байт в байт с шаблоном слоя
+✅ интерпретатор project_ai/bin/project_ai — PROJECT_AI_PYTHON → venv/bin/python
 ✅ .gitignore — .env.local, .recipe/, .venv
 ✅ CLAUDE.md: секция инструментов — секция на месте
 — объявления
 ✅ объявление: поисковый класс — объявлено
 ➖ объявление: хук переименований — файла нет (необязательно)
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_resolve.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_resolve.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: реестр сред — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_env.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_env.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: реестр сервисов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_services.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_services.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: проверки доктора — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_doctor.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_doctor.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: источники логов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_logs.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_logs.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: издатель отчётов — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_report.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_report.py (пример в файле); не нужно — пусть остаётся примером
 ➖ объявление: флоу релиза — всё ещё закомментированный пример
-   ↳ раскомментируй и заполни src/project_ai_/project_ai_release.py (пример в файле); не нужно — пусть остаётся примером
+   ↳ раскомментируй и заполни project_ai/project_ai_/project_ai_release.py (пример в файле); не нужно — пусть остаётся примером
 — поиск
-✅ поиск словами — 4 находки по зонду «Поздороваться»; корни: ~/shop/src
+✅ поиск словами — 4 находки по зонду «Поздороваться»; корни: ~/shop/project_ai
 — ключи
 ➖ ключи окружения — реестр сред ещё не раскомментирован — имена ключей вывести не из чего
    ↳ имена ключей — в .env.local корня проекта (в git не входит), права 0600
@@ -61,6 +61,8 @@
    ↳ допишет setup --claude-hooks (в .claude/settings.local.json проекта; --claude-hooks=user — в ~/.claude/settings.json)
 ➖ хук: цель сессии (UserPromptSubmit) — не зарегистрирован (необязательно)
    ↳ допишет setup --claude-hooks (в .claude/settings.local.json проекта; --claude-hooks=user — в ~/.claude/settings.json)
+➖ хук: команда статистики инструментов (UserPromptSubmit) — не зарегистрирован (необязательно)
+   ↳ допишет setup --claude-hooks (в .claude/settings.local.json проекта; --claude-hooks=user — в ~/.claude/settings.json)
 ➖ хук: цель сессии (Stop) — не зарегистрирован (необязательно)
    ↳ допишет setup --claude-hooks (в .claude/settings.local.json проекта; --claude-hooks=user — в ~/.claude/settings.json)
 — опции
@@ -68,6 +70,6 @@
    ↳ впиши PROJECT_AI_NAME в .env, если имя каталога и имя проекта расходятся
 ➖ реранкер поиска — не установлен — поиск работает и без него
    ↳ venv/bin/python -m pip install -r ~/shop/py_modules/requirements-rerank.txt (только в venv) + llama-server --reranking, адрес — LLM_RERANK_API_URL в .env.local; или setup --with-rerank
-итог: 6 ok, 4 fail, 16 опц.
-готово: bin/project_ai list; проверка — bin/project_ai hello_world &amp;&amp; pytest src
+итог: 6 ok, 4 fail, 17 опц.
+готово: project_ai/bin/project_ai list; проверка — project_ai/bin/project_ai hello_world &amp;&amp; pytest
 </pre>
