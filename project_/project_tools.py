@@ -1155,7 +1155,7 @@ def _project_migrate_submodule_guard(sub) -> list[str]:
     if dirty:
         refusals.append(f'в {sub.name}/ есть незакоммиченные правки — коммить их в слое '
                         'и обнови указатель, потом переноси')
-    unpushed = subprocess.run(['git', '-C', str(sub), 'log', '--oneline', '--branches',
+    unpushed = subprocess.run(['git', '-C', str(sub), 'log', '--oneline', 'HEAD',
                                '--not', '--remotes'], capture_output=True, text=True)
     if unpushed.returncode == 0 and unpushed.stdout.strip():
         refusals.append(f'в {sub.name}/ есть коммиты, не отправленные в remote — сначала push слоя')
