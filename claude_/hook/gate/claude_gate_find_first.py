@@ -51,8 +51,9 @@ from pathlib import Path
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from claude_.hook.claude_hook import (claude_hook_journal_path, claude_hook_run,   # noqa: E402
-                                      claude_hook_tool_calls, claude_hook_transcript_rows)
+from claude_.hook.claude_hook import CLAUDE_HOOK_TAIL_BYTES, claude_hook_journal_path   # noqa: E402
+from claude_.hook.claude_hook import claude_hook_run, claude_hook_tool_calls             # noqa: E402
+from claude_.hook.claude_hook import claude_hook_transcript_rows                         # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off                         # noqa: E402
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
@@ -69,6 +70,13 @@ CLAUDE_GATE_FIND_FIRST_WINDOW = 60 * 60
 # Сколько последних записей стенограммы смотреть. Хвост, а не файл: живые
 # стенограммы бывают в сотню мегабайт (`claude_hook_transcript_rows`).
 CLAUDE_GATE_FIND_FIRST_ROWS = 1500
+
+# Шаг и потолок роста хвоста. Фиксированных 2 МБ на окно времени не хватает: кадр
+# экрана — это мегабайс base64 в одной строке, и в плотном ходу 2 МБ кончаются на
+# двадцати минутах назад. Читаем 2 МБ, дальше ×4, пока не накроем окно; 64 МБ —
+# это ~9 часов такого хода и доли секунды на разбор (`_calls`).
+CLAUDE_GATE_FIND_FIRST_TAIL_GROW = 4
+CLAUDE_GATE_FIND_FIRST_TAIL_MAX = 64 * 1024 * 1024
 
 # Что считается кодом.
 CLAUDE_GATE_FIND_FIRST_SUFFIXES = ('py', 'sh', 'sql', 'js', 'ts', 'php')
@@ -123,12 +131,18 @@ def claude_gate_find_first_check(data: dict, now: float | None = None) -> dict:
     if not path:
         return {'block': False, 'why': 'стенограммы нет'}
 
-    calls = claude_hook_tool_calls(claude_hook_transcript_rows(path, CLAUDE_GATE_FIND_FIRST_ROWS))
+    calls, whole = _calls(path, _since(now))
     if not calls:
         return {'block': False, 'why': 'стенограмма не читается'}
 
     if claude_gate_find_first_searched(calls, now=now):
         return {'block': False, 'why': 'поиск был'}
+
+    if not whole:
+        # ⚠ До края окна не достали даже на потолке хвоста. Держить то, чего не видели,
+        # застава не вправе: это тот самый ложный стоп, из-за которого поиск, сделанный
+        # полчаса назад, считается несделанным.
+        return {'block': False, 'why': 'окна не видно целиком'}
 
     return {'block': True, 'why': what,
             'instead': _instead(data) if what == 'чужая машина' else ''}
@@ -160,7 +174,7 @@ def claude_gate_find_first_searched(calls: list, now: float | None = None) -> bo
     ⚠ Вызов без отметки времени считается свежим: лучше пропустить лишний раз,
     чем держать насмерть из-за формы строки.
     """
-    since = (time.time() if now is None else float(now)) - CLAUDE_GATE_FIND_FIRST_WINDOW
+    since = _since(now)
 
     for call in calls:
         if not _is_search(call):
@@ -247,6 +261,55 @@ def _is_search(call: dict) -> bool:
         return str(got.get('skill') or '').split(':')[-1] in CLAUDE_GATE_FIND_FIRST_SKILLS
 
     return False
+
+
+def _since(now: float | None = None) -> float:
+    """Граница окна: с этой минуты поиск ещё считается сделанным."""
+    return (time.time() if now is None else float(now)) - CLAUDE_GATE_FIND_FIRST_WINDOW
+
+
+def _calls(path: str, since: float) -> tuple:
+    """Вызовы стенограммы и признак, что окно времени видно целиком.
+
+    Args:
+        path: журнал сессии.
+        since: epoch — левый край окна, за который заставе надо заглянуть.
+
+    Returns:
+        tuple: `(calls, окно_видно)`; `calls` — те же, что отдаёт
+        `claude_hook_tool_calls`, `окно_видно` — `False`, если до `since` достать не
+        удалось (хвост упёрся в потолок, а файл глубже).
+
+    ⚠ Фиксированный хвост в 2 МБ заставе, которая отвечает за **час**, не свидетель:
+    основание снимка экрана — мегабайс base64 в одной строке, и в плотном ходу 2 МБ
+    кончаются на двадцати минутах назад. Поиск, сделанный полчаса назад, за таким
+    хвостом не виден, а застава считает его несделанным — ложный стоп. Поэтому хвост
+    наращиваем, пока самая старая видимая строка не окажется старше окна.
+
+    ⚠ Не достали — отпускаем (`окно_видно = False`): держать то, чего не видели,
+    заставка не вправе, это и есть тот самый ложный стоп.
+    """
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0                                        # журнала нет: читалка отдаст пусто
+
+    tail = CLAUDE_HOOK_TAIL_BYTES
+
+    while True:
+        # Лимит строк растёт вместе с хвостом: на 2 МБ приходится CLAUDE_GATE_FIND_FIRST_ROWS,
+        # иначе разбор упрётся в строки раньше, чем в байты, и окно «не увидится» никогда.
+        calls = claude_hook_tool_calls(claude_hook_transcript_rows(
+            path, CLAUDE_GATE_FIND_FIRST_ROWS * max(1, tail // CLAUDE_HOOK_TAIL_BYTES), tail=tail))
+        oldest = next((one['at'] for one in calls if one['at']), '')
+        at = _epoch(oldest)
+
+        if at is None or at <= since or tail >= size:
+            return calls, True                          # времени нет / край окна виден / весь файл прочитан
+        if tail >= CLAUDE_GATE_FIND_FIRST_TAIL_MAX:
+            return calls, False
+
+        tail = min(tail * CLAUDE_GATE_FIND_FIRST_TAIL_GROW, CLAUDE_GATE_FIND_FIRST_TAIL_MAX)
 
 
 def _epoch(stamp) -> float | None:

@@ -27,30 +27,101 @@ def _hermetic(monkeypatch):
     monkeypatch.delenv(claude_gate.CLAUDE_GATE_SPOT_DIR, raising=False)
 
 
-def test_edits_are_counted_since_the_last_shot():
-    """Кадр снимает подозрение со всего, что было до него; после кадра отсчёт заново."""
-    rows = [_call('Edit', 'site/index.html'), _shot(), _call('Edit', 'site/style.css')]
+def test_edits_are_counted_since_the_accepted_shot():
+    """Принятый кадр снимает подозрение со всего, что было до него; после — отсчёт заново."""
+    rows = [_call('Edit', 'site/index.html'), _shot(), _view('k.png'), _call('Edit', 'site/style.css')]
 
     assert claude_gate_design_review_live_edits('', rows=rows) == ['site/style.css']
 
 
-def test_shots_recognized_in_both_forms():
-    """Кадр — и `mcp__playwright__browser_take_screenshot`, и питоновская съёмка с `shot=`/`--shot`."""
-    for shot in (_call('mcp__playwright__browser_take_screenshot'),
-                 _call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'),
-                 _call('Bash', command='python -m x web_drive_eval(page, shot="/tmp/k.png")'),
-                 _call('Bash', command='python -m web_.web_shot_page site.html')):
-        rows = [_call('Edit', 'site/index.html'), shot]
-        assert claude_gate_design_review_live_edits('', rows=rows) == [], shot
+def test_shots_recognized_in_every_form():
+    """Кадр — и `mcp__playwright__browser_take_screenshot`, и `web_shot`, и `screenshot(...)` из питона."""
+    for shot, frame in (
+                    (_call('mcp__playwright__browser_take_screenshot'), 'page.png'),
+                    (_call('mcp__playwright__browser_take_screenshot', path='/tmp/kadr.png'), 'kadr.png'),
+                    (_call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'), 'k.png'),
+                    (_call('Bash', command='python -m x web_drive_eval(page, shot="/tmp/k.png")'), 'k.png'),
+                    (_call('Bash', command='python -m web_.web_shot_page site.html'), 'любой.png'),
+                    (_call('Bash', command='python -c "g.screenshot(path=\'look4.png\')"'), 'look4.png'),
+                    (_call('Bash', command='npx playwright screenshot http://127.0.0.1:8000 /tmp/full.png'),
+                     'full.png'),
+                    (_call('Bash', command='python -m web_.web_drive page --shot --out /tmp/a.png'), 'a.png')):
+        rows = [_call('Edit', 'site/index.html'), shot, _view(f'/tmp/{frame}')]
+
+        assert claude_gate_design_review_live_edits('', rows=rows) == [], (shot, frame)
+
+
+def test_shot_opened_from_another_place_counts_by_name():
+    """Имя кадра важнее папки: сняли `/tmp/look4.png`, открыли `scratchpad/look4.png` — тот же кадр."""
+    rows = [_call('Edit', 'site/index.html'),
+            _call('Bash', command='python -c "g.screenshot(path=\'/tmp/look4.png\')"'),
+            _view('scratchpad/papaya/look4.png')]
+
+    assert claude_gate_design_review_live_edits('', rows=rows) == []
+
+
+def test_shot_never_opened_is_not_a_shot():
+    """⚠ Снять кадр и не посмотреть в него — правка всё ещё держит ход: это и есть ложный приём."""
+    assert claude_gate_design_review_live_edits('',
+            rows=[_call('Edit', 'site/index.html'), _shot()]) == ['site/index.html']
+    assert claude_gate_design_review_live_edits('',
+            rows=[_call('Edit', 'site/index.html'),
+                  _call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png')]) == ['site/index.html']
+
+
+def test_frame_opened_before_the_edit_does_not_accept_it():
+    """⚠ Кадр, снятый и открытый ДО правки, её принять не может: после правки он протух."""
+    rows = [_call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'), _view('/tmp/k.png'),
+            _call('Edit', 'site/index.html')]
+
+    assert claude_gate_design_review_live_edits('', rows=rows) == ['site/index.html']
+
+
+def test_another_picture_is_not_this_frame():
+    """Открыли не тот снимок — кадр не принят: иначе достаточно показать любую картинку."""
+    rows = [_call('Edit', 'site/index.html'),
+            _call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'),
+            _view('/tmp/старый.png')]
+
+    assert claude_gate_design_review_live_edits('', rows=rows) == ['site/index.html']
+
+
+def test_view_alone_is_not_a_shot():
+    """Просмотр картинки без съёмки — не кадр: `Read` на `.html` и на старый снимок ничего не принимают."""
+    for rows in ([_call('Edit', 'site/index.html'), _view('/tmp/старый.png')],
+                 [_call('Edit', 'site/index.html'), _view('site/index.html')]):
+        assert claude_gate_design_review_live_edits('', rows=rows) == ['site/index.html'], rows
 
 
 def test_plain_drive_is_not_a_shot():
-    """Дамп DOM и просмотр старого кадра кадром не считаются — иначе застава формальна."""
+    """Дамп DOM и показ кадра человеку кадром не считаются — иначе застава формальна."""
     for command in ('python -m web_.web_drive http://127.0.0.1:8000',
                     f'python -m image_.image_show {"/tmp/k.png"}',
-                    'cat /tmp/k.png'):
+                    'cat /tmp/k.png',
+                    'grep -rn screenshot site/ | head',
+                    'ls -l /tmp/screenshot-старое.png'):
         rows = [_call('Edit', 'site/index.html'), _call('Bash', command=command)]
         assert claude_gate_design_review_live_edits('', rows=rows) == ['site/index.html'], command
+
+
+def test_showing_a_frame_to_a_human_is_not_opening_it():
+    """`image_.image_show` из `Bash` рисует кадр человеку, а агент его не видел: кадр не принят."""
+    rows = [_call('Edit', 'site/index.html'),
+            _call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'),
+            _call('Bash', command='python -m image_.image_show /tmp/k.png')]
+
+    assert claude_gate_design_review_live_edits('', rows=rows) == ['site/index.html']
+
+
+def test_harness_read_image_opens_the_frame():
+    """В DeepSeek Harness кадр открывают `read_image` — тот же просмотр, что `Read`."""
+    rows = [_call('Edit', 'site/index.html'),
+            _call('Bash', command='python -m web_.web_shot site.html --out /tmp/k.png'),
+            {'timestamp': '2026-01-01T00:00:00.000Z',
+             'message': {'content': [{'type': 'tool_use', 'name': 'mcp__dsh__read_image',
+                                      'input': {'file_path': '/tmp/k.png'}}]}}]
+
+    assert claude_gate_design_review_live_edits('', rows=rows) == []
 
 
 def test_edits_deduped_and_prose_skipped():
@@ -193,6 +264,11 @@ def _call(name, path=None, command=None):
 
 def _shot():
     return _call('mcp__playwright__browser_take_screenshot')
+
+
+def _view(path):
+    """Открыть картинку глазами — ровно то, без чего кадр не принят."""
+    return _call('Read', path=path)
 
 
 def _transcript(tmp_path, rows):
