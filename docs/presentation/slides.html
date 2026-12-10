@@ -59,11 +59,11 @@ a{color:var(--acc)}
 <ul>
 <li><b>Общий слой</b> — <code>py_modules/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
 Подключается <code>git submodule</code>.</li>
-<li><b>Этаж проекта</b> — <code>src/&lt;имя&gt;_/</code>: то, что нужно только здесь
+<li><b>Этаж проекта</b> — <code>project_ai/&lt;имя&gt;_/</code>: то, что нужно только здесь
 (свой запрос в базу, свой отчёт). У каждого — докстринг с «Ищут словами:».</li>
 </ul>
 <h2>Правило: сначала поиск</h2>
-<p>Прежде чем писать код, сессия спрашивает <code>bin/project_ai find "что нужно сделать"</code> —
+<p>Прежде чем писать код, сессия спрашивает <code>project_ai/bin/project_ai find "что нужно сделать"</code> —
 поиск лексический, морфологию ловит. Нашлось — берётся готовое, своё пишется — только если не нашлось.</p>
 </div>
 <div>
@@ -73,7 +73,7 @@ a{color:var(--acc)}
  <text x="230" y="80" fill="#dfe4ee" text-anchor="middle" font-size="13">browser_ · pdf_ · image_ · mysql_ · git_ …</text>
  <text x="230" y="120" fill="#8b94a7" text-anchor="middle" font-size="12">git submodule add … py_modules</text>
  <rect x="20" y="200" width="420" height="110" rx="10" fill="#1c2620" stroke="#2f5040"/>
- <text x="230" y="228" fill="#79d6a0" text-anchor="middle" font-size="15">этаж проекта · src/&lt;имя&gt;_/</text>
+ <text x="230" y="228" fill="#79d6a0" text-anchor="middle" font-size="15">этаж проекта · project_ai/&lt;имя&gt;_/</text>
  <text x="230" y="253" fill="#dfe4ee" text-anchor="middle" font-size="13">db_query · log_errors_find · report_pdf</text>
  <text x="230" y="290" fill="#8b94a7" text-anchor="middle" font-size="12">свои инструменты в том же поиске, на равных</text>
  <g stroke="#ffb454" stroke-width="2.5" fill="none" marker-end="url(#ar)">
@@ -96,7 +96,7 @@ a{color:var(--acc)}
 <h1>Установка — две команды</h1>
 <pre>git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup          # разложить шаблон + чек-лист</pre>
-<p><code>project_ai_setup</code> создаёт <code>bin/project_ai</code> (единый вход в инструменты
+<p><code>project_ai_setup</code> создаёт <code>project_ai/bin/project_ai</code> (единый вход в инструменты
 проекта), каркас <code>src/project_ai_*/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
 Флаги: <code>--claude-hooks</code> — навесить заставы в <code>.claude/settings.local.json</code>,
 <code>--with-rerank</code> — поставить смысловой добор и реранкер, <code>--json</code> — для машин.</p>
@@ -115,7 +115,7 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 <section>
 <h1>Поиск по своим инструментам — словами</h1>
 <figure><img src="shots/find-project.png" alt="find"><figcaption>
-<code>bin/project_ai find "скриншот витрины"</code> в проекте «Удалой»: свои модули проекта и общий слой ранжируются
+<code>project_ai/bin/project_ai find "скриншот витрины"</code> в проекте «Удалой»: свои модули проекта и общий слой ранжируются
 одним весом — на кадре №1 общий инструмент кадров, а проектный <code>site_shot</code> тоже в выдаче. Строка «смысловой добор пропущен» без <code>--with-rerank</code> —
 честная пометка, что лексика sola.</figcaption></figure>
 <div class="note">Тот же вывод пишет журнал поисков (<code>tool_find_journal</code>) — из него
@@ -181,7 +181,7 @@ py_modules/project_/bin/project_ai_setup          # разложить шабл�
 Клапан любой заставы — переменная <code>*_PASS=1</code>.</p>
 </div>
 <figure><img src="shots/gate-write.png" alt="gate"><figcaption>Работа заставы: сессия тянется писать
-<code>src/db_/helper_new.py</code>, поиска за час не было — Claude Code отменяет вызов и показывает
+<code>project_ai/db_/helper_new.py</code>, поиска за час не было — Claude Code отменяет вызов и показывает
 этот текст (stdout хука, код 2). После <code>find</code> та же запись проходит.</figcaption></figure>
 </div>
 </section>
@@ -311,10 +311,10 @@ markdown, сумма списаний, повтор запроса): переп�
 <h1>Начать — три команды</h1>
 <pre>git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup --claude-hooks
-bin/project_ai find "то, что я собрался писать"</pre>
+project_ai/bin/project_ai find "то, что я собрался писать"</pre>
 <ul>
 <li><a href="../getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>
-<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>bin/project_ai</code>
+<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>project_ai/bin/project_ai</code>
 и чек-лист setup.</li>
 <li><a href="../tool_find.md">tool_find.md</a> — как поиск ранжирует, § 6.1 цепочки, § 6.3 реранк.</li>
 <li>Песочница этого стенда: <a href="demo/shop/">demo/shop</a>, пересборка кадров —
