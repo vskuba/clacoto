@@ -7,7 +7,7 @@
 объявленная: `ReportSpec` (шаги, картинки, стрелки на них) проверяется
 `project_report_check` до первого наружного действия, рендерится в markdown и PDF
 (печать — общий `pdf_.pdf_report`), а куда публиковать — решает `ReportPublisher`,
-который проект объявляет сам в `src/project_ai_/project_ai_report.py`
+который проект объявляет сам в `project_ai/project_ai_/project_ai_report.py`
 (`project_ai_report_publisher()`; правила по видам отчёта — `project_ai_report_rules()`).
 
     bin/project_ai project_.project_report check spec.json
@@ -32,9 +32,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from project_.project_run_artifact import project_run_save
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
+                                project_tools_load)
 
-# Функции объявления проекта в `src/project_ai_/project_ai_report.py`.
+# Функции объявления проекта в `project_ai/project_ai_/project_ai_report.py`.
 PROJECT_REPORT_PUBLISH_FN = 'project_ai_report_publisher'
 PROJECT_REPORT_RULES_FN = 'project_ai_report_rules'
 
@@ -328,7 +329,7 @@ class ReportFolderPublisher(ReportPublisher):
 
 def project_report_publisher(root: str = '.'):
     """
-    Издатель отчётов проекта из `src/project_ai_/project_ai_report.py`; нет — None.
+    Издатель отчётов проекта из `project_ai/project_ai_/project_ai_report.py`; нет — None.
 
     Args:
         root: корень проекта.
@@ -358,7 +359,7 @@ def project_report_rules(root: str = '.') -> dict:
 
 def _project_report_module(root: str):
     """Модуль объявления отчётов; нет файла — None, битый файл уже назван в stderr."""
-    return project_tools_load(Path(root) / f'src/{PROJECT_TOOLS_NS}/project_ai_report.py',
+    return project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_REPORT_FILE),
                               f'{PROJECT_TOOLS_NS}project_ai_report')
 
 

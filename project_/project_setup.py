@@ -2,7 +2,7 @@
 Развернуть и проверить проект поверх py_modules одной командой: файлы плюс готовность.
 
 `init` раскладывает scaffold, но одних файлов мало: у каждой половины готовности свой
-отказ — бит исполнения у `bin/project_ai`, раскомментированный реестр, ключ в
+отказ — бит исполнения у `project_ai/bin/project_ai`, раскомментированный реестр, ключ в
 `.env.local`, хук в `settings.json`. Раньше это находили по одному руками; здесь —
 `setup`: тот же идемпотентный `init` (своё не трогает, всё созданное — списком) плюс
 чеклист готовности на механизме `project_.project_doctor`:
@@ -38,13 +38,16 @@ from pathlib import Path
 
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
+from project_.project_ import PROJECT_LEGACY_ENTRY, project_ai_tool_dirs
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
-                                    PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_FIND_FILE,
-                                    PROJECT_TOOLS_GITIGNORE, PROJECT_TOOLS_LOGS_FILE,
-                                    PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS_NS,
-                                    PROJECT_TOOLS_RELEASE_FILE, PROJECT_TOOLS_REPORT_FILE,
-                                    PROJECT_TOOLS_RESOLVE_FILE, project_tools_index,
-                                    project_tools_init, project_tools_init_text,
+                                    PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
+                                    PROJECT_TOOLS_FIND_FILE, PROJECT_TOOLS_GITIGNORE,
+                                    PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NAME_ENV,
+                                    PROJECT_TOOLS_NS, PROJECT_TOOLS_RELEASE_FILE,
+                                    PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_RESOLVE_FILE,
+                                    PROJECT_TOOLS_SERVICES_FILE, project_tools_declaration,
+                                    project_tools_index, project_tools_init,
+                                    project_tools_init_text, project_tools_legacy_notice,
                                     project_tools_load, project_tools_project)
 
 # Каталог py_modules, из которого исполняется этот модуль: им и мержатся пути хуков.
@@ -54,7 +57,7 @@ PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
 PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
-# Интерпретатора bin/project_ai мало найти — он обязан импортировать слой и его зависимости:
+# Интерпретатора project_ai/bin/project_ai мало найти — обязан импортировать слой и его:
 # проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
 # модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости.
 PROJECT_SETUP_INTERPRETER_MODULES = ('project_.project_tools', 'PIL', 'numpy',
@@ -115,9 +118,9 @@ PROJECT_SETUP_DECLARATIONS = (
      'probe': lambda m: _project_setup_subclass(m, 'ToolFindProject')},
     {'file': PROJECT_TOOLS_RESOLVE_FILE, 'label': 'хук переименований', 'required': False,
      'probe': lambda m: callable(getattr(m, 'project_ai_resolve', None))},
-    {'file': f'src/{PROJECT_TOOLS_NS}/project_ai_env.py', 'label': 'реестр сред', 'required': False,
+    {'file': PROJECT_TOOLS_ENV_FILE, 'label': 'реестр сред', 'required': False,
      'probe': lambda m: _project_setup_instance(m, 'EnvRegistry')},
-    {'file': f'src/{PROJECT_TOOLS_NS}/project_ai_services.py', 'label': 'реестр сервисов',
+    {'file': PROJECT_TOOLS_SERVICES_FILE, 'label': 'реестр сервисов',
      'required': False, 'probe': lambda m: _project_setup_instance(m, 'ServiceRegistry')},
     {'file': PROJECT_TOOLS_DOCTOR_FILE, 'label': 'проверки доктора', 'required': False,
      'probe': lambda m: callable(getattr(m, 'project_ai_doctor_checks', None))},
@@ -147,11 +150,11 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
     """
     root = Path(root).resolve()
     checks = [
-        DoctorCheck(name='bin/project_ai', group='файлы',
+        DoctorCheck(name=PROJECT_TOOLS_ENTRY, group='файлы',
                     run=lambda: _project_setup_bin(root),
                     hint='создаст setup (он же init); отличается от шаблона — '
                          'setup --force-bin (пересоздаёт только bin)'),
-        DoctorCheck(name='интерпретатор bin/project_ai', group='файлы',
+        DoctorCheck(name=f'интерпретатор {PROJECT_TOOLS_ENTRY}', group='файлы',
                     run=lambda: _project_setup_interpreter(root),
                     hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; '
                          'зависимости — py_modules/requirements.txt'),
@@ -377,7 +380,7 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         root: корень проекта.
         claude_hooks: '' — хуки только проверить; 'project'/'user' — дописать в
             соответствующий settings.json (флаг `--claude-hooks[=...]`).
-        force_bin: пересоздать bin/project_ai из шаблона слоя (его одного, остальное —
+        force_bin: пересоздать project_ai/bin/project_ai из шаблона (его одного, —
             как у init: существующее не трогается).
         with_rerank: поставить реранкер в текущий venv и сделать его обязательным.
         as_json: наружу один JSON вместо текста.
@@ -387,6 +390,9 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     """
     root = Path(root).resolve()
     report = project_tools_init(root)
+    notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск, до чеклиста
+    if notice:
+        print(notice, file=sys.stderr)
     if force_bin:
         file = root / PROJECT_SETUP_BIN_FILE
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -410,8 +416,8 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
                          ensure_ascii=False, default=str, indent=2))
         return rc
     print(project_tools_init_text(report))
-    print('готово: bin/project_ai list; проверка — bin/project_ai hello_world && pytest src',
-          file=sys.stderr)
+    print(f'готово: {PROJECT_TOOLS_ENTRY} list; проверка — {PROJECT_TOOLS_ENTRY} '
+          'hello_world && pytest', file=sys.stderr)
     print()
     print(project_doctor_text(results))
     if hooks_report.get('error'):
@@ -430,7 +436,7 @@ def project_setup_main(root, argv=None) -> int:
                     help='дописать хуки Claude Code: в .claude/settings.local.json проекта '
                          '(по умолчанию) или в ~/.claude/settings.json')
     ap.add_argument('--force-bin', action='store_true',
-                    help='пересоздать bin/project_ai из шаблона (его одного)')
+                    help='пересоздать project_ai/bin/project_ai из шаблона (его одного)')
     ap.add_argument('--with-rerank', action='store_true',
                     help='поставить реранкер в текущий venv и сделать его обязательным')
     ap.add_argument('--json', action='store_true', dest='as_json', help='ответ одним JSON')
@@ -445,12 +451,21 @@ def project_setup_main(root, argv=None) -> int:
 # ----------------------------------------------------------------- проверки чеклиста
 
 def _project_setup_bin(root: Path):
-    """`bin/project_ai`: есть, исполняется, байт в байт с шаблоном слоя."""
+    """`project_ai/bin/project_ai`: есть, исполняется, байт в байт с шаблоном слоя.
+
+    Унаследованный вход (`bin/project_ai`, когда нового нет) — тоже вход: проверяем его,
+    но ровно «есть и исполняется»: шаблон новой раскладки старому файлу не образец.
+    """
     file = root / PROJECT_SETUP_BIN_FILE
+    if not file.is_file() and (root / PROJECT_LEGACY_ENTRY).is_file():
+        file = root / PROJECT_LEGACY_ENTRY
+        if not os.access(file, os.X_OK):
+            return False, f'нет бита исполнения: chmod +x {PROJECT_LEGACY_ENTRY}'
+        return None, 'старый вход на месте — перенесёт migrate'
     if not file.is_file():
         return False, 'файла нет'
     if not os.access(file, os.X_OK):
-        return False, 'нет бита исполнения: chmod +x bin/project_ai'
+        return False, f'нет бита исполнения: chmod +x {PROJECT_SETUP_BIN_FILE}'
     template = (PROJECT_SETUP_MODULES_DIR / 'project_' / 'template' /
                 PROJECT_SETUP_BIN_TEMPLATE).read_bytes()
     if file.read_bytes() != template:
@@ -489,8 +504,9 @@ def _project_setup_interpreter(root: Path):
 
 def _project_setup_interpreter_probe(py: str, root: Path):
     """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у bin/project_ai."""
-    env = dict(os.environ, PYTHONPATH=f'{root / "src"}:{root / "py_modules"}:'
-                                      f'{PROJECT_SETUP_MODULES_DIR}')
+    env = dict(os.environ, PYTHONPATH=':'.join(
+        [str(d) for d in project_ai_tool_dirs(root)] +
+        [str(root / 'py_modules'), str(PROJECT_SETUP_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_SETUP_INTERPRETER_PROBE,
                                *PROJECT_SETUP_INTERPRETER_MODULES],
@@ -525,7 +541,7 @@ def _project_setup_claude_md(root: Path):
 def _project_setup_declaration(root: Path, decl):
     """Одна проверка объявления: объявлено / пример / не грузится / файла нет."""
     def run():
-        file = root / decl['file']
+        file = project_tools_declaration(root, decl['file'])   # новый путь или, до migrate, src/
         if not file.is_file():
             if decl['required']:
                 return False, 'файла нет'

@@ -8,7 +8,7 @@
 вспять любое из его имён — так `bin/project_ai db "orders_db"` и `db "orders"` попадают
 в один и тот же сервис.
 
-Проект объявляет реестр в `src/project_ai_/project_ai_services.py`:
+Проект объявляет реестр в `project_ai/project_ai_/project_ai_services.py`:
 
     from project_.project_services import project_service, project_service_field
 
@@ -22,7 +22,8 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_SERVICES_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
+                                project_tools_load)
 
 
 # ---------------------------------------------------------------------- реестр
@@ -100,7 +101,7 @@ def project_service_field(reg: ServiceRegistry, name_or_alias: str, field_name: 
 
 def project_service_registry(root='.') -> ServiceRegistry | None:
     """
-    Реестр сервисов проекта из `src/project_ai_/project_ai_services.py`; нет файла — None.
+    Реестр сервисов проекта из `project_ai/project_ai_/project_ai_services.py`; нет файла — None.
 
     Как и реестр сред: файл грузится по фиксированному пути, реестром считается первый
     экземпляр `ServiceRegistry`. Незаполненный commented пример — то же None.
@@ -112,7 +113,7 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
         ServiceRegistry либо None — проект ещё не описал сервисы; требующий инструмент
         откажет сам, назвав путь к файлу.
     """
-    file = Path(root) / f'src/{PROJECT_TOOLS_NS}/project_ai_services.py'
+    file = project_tools_declaration(Path(root), PROJECT_TOOLS_SERVICES_FILE)
     module = project_tools_load(file, f'{PROJECT_TOOLS_NS}project_ai_services')
     if module is None:
         return None

@@ -1,6 +1,6 @@
 """`project_setup_test`: чеклист готовности `setup` — scaffold, drift bin, ключи, хуки, JSON.
 
-Проект подменный, как в `project_tools_test`: временный корень с `src/` и symlink
+Проект подменный, как в `project_tools_test`: временный корень с `project_ai/` и symlink
 `py_modules` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
 настоящем git-submodule (file://) — только там `project_/bin/project_ai_setup` видит корень
 проекта так, как видит его голый проект. Журнал запусков выключен: проверки не должны
@@ -41,7 +41,7 @@ def _off_journal(tmp_path, monkeypatch):
 def _project(tmp_path, name='acme'):
     """Голый корень проекта: пустой git-репозиторий с symlink `py_modules` на репозиторий."""
     root = tmp_path / name
-    (root / 'src').mkdir(parents=True)
+    (root / 'project_ai').mkdir(parents=True)
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
     (root / 'py_modules').symlink_to(REPO)
     return root
@@ -50,7 +50,7 @@ def _project(tmp_path, name='acme'):
 def _run(root, argv=()):
     """Setup из процесса теста: код возврата и напечатанный чеклист."""
     old = list(sys.path)
-    sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
+    sys.path[:] = [str(root / 'project_ai'), str(root / 'py_modules'), *old]
     try:
         return project_setup_main(root, list(argv))
     finally:
@@ -70,7 +70,7 @@ def _capture(root, argv=()):
 def _rows(root, argv=()):
     """Проверки чеклиста этим корнем — списком строк `project_doctor_run`."""
     old = list(sys.path)
-    sys.path[:] = [str(root / 'src'), str(root / 'py_modules'), *old]
+    sys.path[:] = [str(root / 'project_ai'), str(root / 'py_modules'), *old]
     try:
         return project_doctor_run(project_setup_checks(root))
     finally:
@@ -84,8 +84,8 @@ def _rows_by_group(rows, group):
 def test_setup_on_bare_project_builds_and_reports(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root)
-    assert text.startswith('+ bin/project_ai')           # scaffold развёрнут и показан
-    assert '✅ bin/project_ai' in text and '✅ поиск словами' in text
+    assert text.startswith(f'+ {PROJECT_TOOLS_ENTRY}')   # scaffold развёрнут и показан
+    assert f'✅ {PROJECT_TOOLS_ENTRY}' in text and '✅ поиск словами' in text
     # обязательные хуки ещё не зарегистрированы — есть что чинить, rc ненулевой:
     assert code == 1 and '❌ хук: застава' in text
     assert (root / PROJECT_TOOLS_ENTRY).is_file()
@@ -95,8 +95,8 @@ def test_setup_is_idempotent(tmp_path):
     root = _project(tmp_path)
     _capture(root)
     code, text = _capture(root)
-    assert '+ ' not in text and text.count('= bin/project_ai') == 1     # второе — только '='
-    assert (root / 'src' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
+    assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_ENTRY}') == 1   # второе — только '='
+    assert (root / 'project_ai' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
     assert code == 1                                                    # хуки всё ещё ждём
 
 
@@ -107,9 +107,9 @@ def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
     drift = entry.read_bytes() + b'# local edit\n'
     entry.write_bytes(drift)
     rows = {row['name']: row for row in _rows(root)}
-    assert rows['bin/project_ai']['ok'] is False and 'шаблона' in rows['bin/project_ai']['detail']
+    assert rows[PROJECT_TOOLS_ENTRY]['ok'] is False and 'шаблона' in rows[PROJECT_TOOLS_ENTRY]['detail']
     code, text = _capture(root, ['--force-bin'])
-    assert entry.read_bytes() != drift and '✅ bin/project_ai' in text
+    assert entry.read_bytes() != drift and f'✅ {PROJECT_TOOLS_ENTRY}' in text
     # починка коснулась только bin: example проекта не перетёрт
     assert (root / '.env.example').is_file()
 
@@ -117,7 +117,7 @@ def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
 def test_missing_keys_report_names_only(tmp_path, monkeypatch):
     root = _project(tmp_path)
     _capture(root)
-    _write(root / 'src' / 'project_ai_' / 'project_ai_env.py', '''
+    _write(root / 'project_ai' / 'project_ai_' / 'project_ai_env.py', '''
         from project_.project_env import EnvRegistry
 
         ACME_ENV = EnvRegistry(
@@ -304,10 +304,10 @@ def test_entry_from_bare_submodule_project(tmp_path):
     env.pop('PYTHONPATH', None)
     done = subprocess.run([str(root / 'py_modules' / 'project_' / 'bin' / 'project_ai_setup')],
                           cwd=root, env=env, capture_output=True, text=True, timeout=120)
-    assert done.stdout.startswith('+ bin/project_ai'), done.stdout + done.stderr
+    assert done.stdout.startswith('+ project_ai/bin/project_ai'), done.stdout + done.stderr
     assert 'итог:' in done.stdout and done.stdout.count('❌') >= 0
     # тот же чеклист из-под bash: обязательные хуки — ❌, реранкер — ➖
-    entry = root / 'bin' / 'project_ai'
+    entry = root / PROJECT_TOOLS_ENTRY
     assert entry.is_file()
     check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
                            capture_output=True, text=True, timeout=120)

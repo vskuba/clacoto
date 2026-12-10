@@ -7,9 +7,10 @@
 учётку — из ключей `<PREFIX>_<ENV>_MYSQL_*`, а правку там, где реестр просит поосторожнее,
 не делает ни при каком флаге.
 
-Запускается полным именем — коротким его не найти, диспетчер ищет файлом только в `src/`:
+Запускается полным именем — коротким его не найти, диспетчер ищет файлом только
+в каталогах инструментов (`project_ai/`, у немигрированных — `src/`):
 
-    bin/project_ai project_.project_db --env stage --service orders "select id from orders limit 5"
+    project_ai/bin/project_ai project_.project_db --env stage --service orders "select id from orders limit 5"
 
 Коды возврата: 0 — ответ есть, 1 — реестр не пустил (например, правка на проде),
 2 — неверная среда, сервис или нет ключа, 70 — упало (дефект, чинить, а не повторять).
@@ -25,7 +26,7 @@ from project_.project_env import (project_env_database, project_env_host, projec
 from project_.project_keys import project_keys, project_keys_root
 from project_.project_run_artifact import project_run_save
 from project_.project_services import project_service, project_service_registry
-from project_.project_tools import PROJECT_TOOLS_NS
+from project_.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_NS
 
 PROJECT_DB_ROLE = 'db'            # роль хоста с базой в EnvRegistry.hosts
 PROJECT_DB_RC_REFUSED = 1         # реестр не пустил — отказ, а не поломка
@@ -47,8 +48,8 @@ def project_db_query(sql: str, env: str = '', service: str = '', params: tuple =
         params: значения подстановок.
         limit: обрезать выдачу до N строк.
         allow_write: разрешить правку там, где реестр её не запрещает.
-        env_reg: реестр сред; пусто — подгрузить из `src/project_ai_/project_ai_env.py`.
-        services: реестр сервисов; пусто — из `src/project_ai_/project_ai_services.py`
+        env_reg: реестр сред; пусто — подгрузить из `project_ai/project_ai_/project_ai_env.py`.
+        services: реестр сервисов; пусто — из `project_ai/project_ai_/project_ai_services.py`
             (может его и не быть — тогда базы только из реестра сред).
         root: корень проекта; пусто — checkout, к которому подключён py_modules.
 
@@ -62,7 +63,7 @@ def project_db_query(sql: str, env: str = '', service: str = '', params: tuple =
     base = Path(root) if root else Path(ENV_BASE_DIR)
     env_reg = env_reg if env_reg is not None else project_env_registry(base)
     if env_reg is None:
-        raise ValueError(f'реестра сред нет: объявите src/{PROJECT_TOOLS_NS}/{PROJECT_TOOLS_NS}env.py '
+        raise ValueError(f'реестра сред нет: объявите {PROJECT_TOOLS_ENV_FILE} '
                          f'в {base} (project_.project_env)')
     services = services if services is not None else project_service_registry(base)
     keys_root = str(project_keys_root(base))

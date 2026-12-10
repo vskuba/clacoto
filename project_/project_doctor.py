@@ -6,11 +6,11 @@
 этому списку дешёвыми read-only пробами и печатает ✅/❌ с подсказкой. Значений ключей он не
 печатает никогда: в отчёте имена ключей, хосты и причины отказа.
 
-Проект объявляет свой список в `src/project_ai_/project_ai_doctor.py`; проекта нет —
+Проект объявляет свой список в `project_ai/project_ai_/project_ai_doctor.py`; нет —
 гоняются общие проверки, выведенные из реестров:
 
-    bin/project_ai project_.project_doctor                # всё, что видит проект
-    bin/project_ai project_.project_doctor --env stage --only db
+    project_ai/bin/project_ai project_.project_doctor          # всё, что видит проект
+    project_ai/bin/project_ai project_.project_doctor --env stage --only db
 
 Коды возврата: 0 — всё живое живо, 1 — есть ❌ (чинить, а не повторять), 2 — проверять
 нечего (ни объявленных проверок, ни реестра сред).
@@ -26,7 +26,8 @@ from pathlib import Path
 
 from net_.net_port import NET_PORT_PROBE, net_port_free
 from project_.project_env import project_env_host, project_env_key, project_env_registry
-from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
+from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_NS,
+                                    project_tools_declaration, project_tools_legacy_notice,
                                     project_tools_load)
 
 # Функция объявления: `project_ai_doctor_checks()` (может принять именованный `env`).
@@ -245,7 +246,8 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
     Так гоняет доктор проекта, который своих проверок ещё не объявил.
 
     Args:
-        env_reg: реестр сред; пусто — подгрузить из `src/project_ai_/project_ai_env.py`.
+        env_reg: реестр сред; пусто — подгрузить из объявления сред (`project_ai/`,
+            у немигрированных — `src/`).
         env: только эта среда; пусто — все из реестра.
         root: корень проекта.
 
@@ -269,7 +271,8 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
 
 def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     """
-    Проверки проекта из `src/project_ai_/project_ai_doctor.py`; нет файла — None.
+    Проверки проекта из `project_ai/project_ai_/project_ai_doctor.py` (у
+    немигрированных — из `src/...`); нет файла — None.
 
     Функция `project_ai_doctor_checks` может принять именованный `env` — тогда доктор
     отдаёт ей среду из `--env`.
@@ -281,7 +284,7 @@ def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     Returns:
         list[DoctorCheck] либо None — файл не объявлен (ошибку загрузки видно на stderr).
     """
-    module = project_tools_load(Path(root) / PROJECT_TOOLS_DOCTOR_FILE,
+    module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_DOCTOR_FILE),
                                 f'{PROJECT_TOOLS_NS}project_ai_doctor')
     if module is None:
         return None
@@ -314,14 +317,18 @@ def _project_doctor_call(check: DoctorCheck):
 def _main(argv=None) -> int:
     """CLI: загрузить проверки проекта (или общие из реестра), прогнать, напечатать, rc."""
     parser = argparse.ArgumentParser(
-        prog='bin/project_ai project_.project_doctor',
+        prog=f'{PROJECT_TOOLS_ENTRY} project_.project_doctor',
         description='доктор проекта: жив ли каждый доступ — ключ, хост, база, команда')
     parser.add_argument('--env', default='', help='среда (фильтр общих проверок и аргумент объявления)')
     parser.add_argument('--only', default='', help='подстрока: гнать только совпавшие проверки')
     parser.add_argument('--root', default='.', help='корень проекта')
     ns = parser.parse_args(argv)
 
-    checks = project_doctor_load(str(Path(ns.root).resolve()), env=ns.env)
+    root = Path(ns.root).resolve()
+    notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск
+    if notice:
+        print(notice, file=sys.stderr)
+    checks = project_doctor_load(root, env=ns.env)
     if checks is None:
         checks = project_doctor_generic(env=ns.env, root=ns.root)
         if not checks:

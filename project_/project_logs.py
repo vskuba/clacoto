@@ -3,7 +3,7 @@
 
 «Найди ошибки заказа в логах стейджа» — раньше ответ жил в трёх местах: индекс OpenSearch в
 одном скрипте, путь к файлу — в другом, cookie — в третьем. `LogSource` описывает источник
-логов один раз в `src/project_ai_/project_ai_logs.py` (какая среда, где лежит, чем
+логов один раз в `project_ai/project_ai_/project_ai_logs.py` (какая среда, где лежит, чем
 авторизоваться, чем фильтровать сервис), а `project_logs_search` только спрашивает его и
 делегает общему бэкенду: `opensearch_.opensearch_hits` для OpenSearch, чтение файла — для
 `kind='file'`. Своих клиентов Dashboards или парсеров файла слой не заводит.
@@ -16,7 +16,7 @@ Cookie сессии за SSO обновляют не руками: браузе�
 наружу модуль не печатает никогда.
 
 `kind='command'` — точка расширения: исполнителя в слое нет, его объявляет сам файл
-`src/project_ai_/project_ai_logs.py` (см. docstring `LogSource`).
+`project_ai/project_ai_/project_ai_logs.py` (см. docstring `LogSource`).
 """
 import argparse
 import json
@@ -31,7 +31,7 @@ from pathlib import Path
 from project_.project_env import project_env_host, project_env_registry
 from project_.project_keys import project_key
 from project_.project_tools import (PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NS,
-                                    project_tools_load)
+                                    project_tools_declaration, project_tools_load)
 
 # Роль хоста Dashboards в EnvRegistry: откуда берут url, когда шаблон не задан.
 PROJECT_LOGS_ROLE = 'opensearch'
@@ -86,8 +86,8 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
         service: сервис в любом из имён (`project_service`); пусто — все сервисы.
         since: окно: `1h`/`30m`/`2d`, `now-…`, ISO-дата или пусто.
         limit: не больше записей (для файла — хвост).
-        sources: список `LogSource`; пусто — подгрузить из `src/project_ai_/project_ai_logs.py`.
-        env_reg: реестр сред (url/ключи); пусто — из `src/project_ai_/project_ai_env.py`.
+        sources: список `LogSource`; пусто — подгрузить из `project_ai/project_ai_/project_ai_logs.py`.
+        env_reg: реестр сред (url/ключи); пусто — из `project_ai/project_ai_/project_ai_env.py`.
         root: корень проекта.
 
     Returns:
@@ -111,7 +111,7 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
 
 def project_logs_sources(root: str = '.') -> list[LogSource]:
     """
-    Источники логов из `src/project_ai_/project_ai_logs.py`, в порядке объявления; нет файла — [].
+    Источники логов из `project_ai/project_ai_/project_ai_logs.py`, в порядке объявления; нет файла — [].
 
     Args:
         root: корень проекта.
@@ -119,7 +119,7 @@ def project_logs_sources(root: str = '.') -> list[LogSource]:
     Returns:
         list[LogSource]: экземпляры `LogSource` из пространства имён модуля.
     """
-    module = project_tools_load(Path(root) / PROJECT_TOOLS_LOGS_FILE,
+    module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_LOGS_FILE),
                                 f'{PROJECT_TOOLS_NS}project_ai_logs')
     if module is None:
         return []

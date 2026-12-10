@@ -6,7 +6,7 @@
 проверок, влить, поставить тег, вылить в среду, убедиться, что живёт. Механика git/GitHub
 здесь общая (ветки, PR-ы, чеки, теги — через `commit_`/`circleci_`/`project_git`), а
 смысл шагов `deploy` и `verify` знает только проект: он объявляет флоу в
-`src/project_ai_/project_ai_release.py` (`project_ai_release_flow()`).
+`project_ai/project_ai_/project_ai_release.py` (`project_ai_release_flow()`).
 
     bin/project_ai project_.project_release plan SHOP-42
     bin/project_ai project_.project_release status SHOP-42 --env stage
@@ -31,7 +31,8 @@ from pathlib import Path
 from project_.project_env import project_env_is_prod
 from project_.project_run_artifact import project_run_save
 from project_.project_services import project_service
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_RELEASE_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
+                                project_tools_load)
 
 # Ступени релиза по порядку; `--until` называет любую из них.
 PROJECT_RELEASE_STEPS = ('branch', 'pr', 'checks', 'merge', 'tag', 'deploy', 'verify')
@@ -427,7 +428,7 @@ def project_release_text(steps: list, task: str, dry: bool) -> str:
 
 def project_release_flow(root: str = '.'):
     """
-    Флоу релиза проекта из `src/project_ai_/project_ai_release.py`; нет — None.
+    Флоу релиза проекта из `project_ai/project_ai_/project_ai_release.py`; нет — None.
 
     Args:
         root: корень проекта.
@@ -435,7 +436,7 @@ def project_release_flow(root: str = '.'):
     Returns:
         ReleaseFlow либо None — проект не объявил `project_ai_release_flow()`.
     """
-    module = project_tools_load(Path(root) / f'src/{PROJECT_TOOLS_NS}/project_ai_release.py',
+    module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_RELEASE_FILE),
                                 f'{PROJECT_TOOLS_NS}project_ai_release')
     factory = getattr(module, 'project_ai_release_flow', None) if module else None
     return factory() if callable(factory) else None

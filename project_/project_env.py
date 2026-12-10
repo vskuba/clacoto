@@ -4,7 +4,7 @@
 «Где база stage?», «как зовётся api-хост дева?» — ответы разбросаны по скриптам, и каждый
 новый инструмент переспрашивает их заново или, хуже, догадывается. `EnvRegistry` собирает
 факты об окружениях в одно место: имена сред, шаблоны хостов по ролям, базы по сервисам,
-префикс ключей. Проект объявляет их один раз в `src/project_ai_/project_ai_env.py`,
+префикс ключей. Проект объявляет их один раз в `project_ai/project_ai_/project_ai_env.py`,
 инструменты только спрашивают:
 
     from project_ai_.project_ai_env import SHOP_ENV
@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from project_.project_keys import project_key
-from project_.project_tools import PROJECT_TOOLS_NS, project_tools_load
+from project_.project_tools import (PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
+                                project_tools_load)
 
 
 # ---------------------------------------------------------------------- реестр
@@ -175,7 +176,7 @@ def project_env_is_prod(reg: EnvRegistry, env: str) -> bool:
 
 def project_env_registry(root='.') -> EnvRegistry | None:
     """
-    Реестр сред проекта из `src/project_ai_/project_ai_env.py`; файла нет — None.
+    Реестр сред проекта из `project_ai/project_ai_/project_ai_env.py`; файла нет — None.
 
     Файл грузится по пути (`project_tools_load`), а не импортом: имя фиксировано и
     одинаково во всех проектах. Реестром считается первый экземпляр `EnvRegistry` в
@@ -189,7 +190,7 @@ def project_env_registry(root='.') -> EnvRegistry | None:
         кладёт commented пример): проекта без реестра не бывает, бывает незаполненный.
         Требующий реестр инструмент обязан отказать сам, назвав путь к файлу.
     """
-    file = Path(root) / f'src/{PROJECT_TOOLS_NS}/project_ai_env.py'
+    file = project_tools_declaration(Path(root), PROJECT_TOOLS_ENV_FILE)
     module = project_tools_load(file, f'{PROJECT_TOOLS_NS}project_ai_env')
     if module is None:
         return None
