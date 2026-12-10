@@ -40,8 +40,10 @@ PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --json   # и
 Два слоя признаков. **Имена** — классы и методы из фактов (`*Factory`, `create*`, `getInstance`,
 `build`, `subscribe`/`notify`). **Структура** — наследование и реализация интерфейсов, наборы
 методов, `new`/инстанцирование, флюент-возвраты (`return $this`), типизация конструктора и свойств,
-языковая магия (`__clone`, `__iter__`, `@abstractmethod`, `#[AsEventListener]`, DI-теги). Каждый
-признак несёт уровень: `strong` (структура почти не оставляет сомнений), `medium` (типичный
+языковая магия (`__clone`, `__iter__`, `@abstractmethod`, `#[AsEventListener]`, DI-теги). Плюс
+**конфиг контейнера**: `config/services*.yaml` и `*.xml` рядом с анализируемым кодом читаются, если
+есть, и ключи `factory:`/`decorator:`/`decorates:` считаются признаками наравне с исходником.
+Каждый признак несёт уровень: `strong` (структура почти не оставляет сомнений), `medium` (типичный
 признак, встречается и в другом устройстве), `weak` (наметка).
 
 Решение об инстансе — порогом:
@@ -65,6 +67,29 @@ PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --json   # и
 расхождение, а уточнение устройства. Самостоятельных архитектурных паттернов 12 (`repository`,
 `service_layer`, `registry`, `mvc`, …) — у них нет GoF-родителя.
 
+## Symfony-диалекты
+
+Симфонийный код строит те же GoF-формы, но признаками фреймворка — они читаются как medium/strong
+наряду с классическими:
+
+| где | маркер | что читается |
+|-----|--------|--------------|
+| voters / authenticators / guard | `implements VoterInterface`, ≥2 реализаций контракта, имя `*Voter`/`*Authenticator` | strategy — контракт вне дерева (`implements` из исходника) |
+| `findTaggedServiceIds` + ключ из тега (`$attributes[…]`) | tagged services, индексация по ключу | strategy (`strategy_via_tagged_services`), registry |
+| compiler pass (`CompilerPassInterface::process(ContainerBuilder)`) | этапы сборки по приоритету | chain_of_responsibility, builder (`addMethodCall`/`addTag`), registry (сервис-локатор) |
+| `EventSubscriberInterface` / `getSubscribedEvents`, `#[AsEventListener]`, `getSubscribingMethods` | подписка на события | observer (`observer_via_listeners`) |
+| `*Configurator` + `getProcessorArguments` (swarrot-стек) | этап конвейера из конфигурации | chain_of_responsibility (`cor_via_middleware_stack`) |
+| ≥2 обработчиков одного `*Interface` с `process`/`handle` | стек без прямых ссылок, собирает контейнер | chain_of_responsibility |
+| `factory:` в `services.yaml` | сервис-фабрика контейнера | factory_method (`factory_via_di_container`), strong |
+| `decorator:`/`decorates:` в конфиге, имя `*Decorator` | декорирование на уровне контейнера | decorator (`decorator_via_decoration`), strong |
+| обёртка контракта (`*Adapter`) или пара `serialize*/deserialize*` за `*Interface` | конвертация одного типа в другой | adapter (`adapter_via_wrappers`) |
+| `parent::` в переопределении (без `__construct`) | переопределение сохраняет скелет базы | template_method |
+| `publish(MessageInterface $m)` у `*Publisher`/шины | действие объектом-сообщением | command (диалект мессенджера) |
+
+Вендорский контракт (интерфейс объявлен в `vendor/`, не в дереве) узнаётся по имени `*Interface`
+и роду из `implements`: стратегии и декораторы читаются и без объявления контракта в анализируемых
+исходниках. Конфиг ищется подъёмом вверх от исходников (до 6 уровней) до каталога `config`.
+
 ## Грабли
 
 1. **Имя — не паттерн.** Класс `InvoiceFactory` без методов-создателей (`create*`/`make*`/
@@ -84,6 +109,9 @@ PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --json   # и
    реализациями не читается как абстрактная фабрика или мост.
 6. **Пересечение repository и registry допустимо.** Класс-коллекция с `save`/`find`/`all` и
    хранилищем по имени подходит и под репозиторий, и под каталог — оба инстанса честны, это не дубль.
+7. **Конфиг контейнера — тоже код.** `factory:`/`decorates:` в `services.yaml` дают strong-признак;
+   конфиг ищется подъёмом вверх от исходников, поэтому при прогоне `src/Security` рядом виден
+   корневой `config/services.yaml`. Имя класса в конфиге сверяется без учёта регистра и неймспейса.
 
 ## Проверка
 
@@ -94,4 +122,8 @@ PYTHONPATH=. python -m tool_.tool_typo                              # проза
 
 Тесты доказывают: каталог цел (57 уникальных id, валидные категории, `dialect_of` ведёт на свои же
 id), десять паттернов сниппета — инстансы, негативы (именная фабрика, обычный fluent) — только
-подсказки, отчёт пишет четыре файла с инстансами и сценариями.
+подсказки, отчёт пишет четыре файла с инстансами и сценариями. `code_pattern_symfony_test.py`
+доказывает покрытие Symfony-диалектов: голосовалки (стратегия по вендорскому контракту), подписчик
+(наблюдатель), компайл-пасс (цепочка + реестр + стратегии по тегу), стек процессоров и конфигуратор,
+хендлер сериализатора (адаптер + наблюдатель), `factory:`/`decorates:` из `services.yaml`, `parent::`
+(шаблонный метод); негативы — именной подписчик и «чекер» без структуры.

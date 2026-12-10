@@ -52,8 +52,26 @@ _CODE_PATTERN_NEW_PY = re.compile(r'\b([A-Z]\w+)\s*\(')
 _CODE_PATTERN_CONTAINER = re.compile(r'autowire\s*:|factory\s*:|decorator\s*:|resource\s*:|'
                                      r'#\[Autoconfigure|container\s*->\s*get\(|Autowire\(')
 _CODE_PATTERN_TAGGED = re.compile(r'#\[AutoconfigureTag|tagged_iterator|tagged_selector|->addTag\(|'
-                                  r'register_tagged_iterator|EventSubscriberInterface')
-_CODE_PATTERN_LISTENER = re.compile(r'#\[AsEventListener|\[AsEventListener\]|listener:|on[A-Z]\w*Event\s*\(')
+                                  r'register_tagged_iterator|EventSubscriberInterface|findTaggedServiceIds')
+_CODE_PATTERN_LISTENER = re.compile(r'#\[AsEventListener|\[AsEventListener\]|listener:|on[A-Z]\w*Event\s*\(|'
+                                    r'EventSubscriberInterface|getSubscribedEvents|getSubscribingMethods')
+# Диалект реестра: сервис-локатор и сборка размеченных сервисов по тегу/ключу.
+_CODE_PATTERN_LOCATOR = re.compile(r'findTaggedServiceIds|ServiceLocator|service_locator|->addTag\(|'
+                                   r'registerSubscribingHandler|registerListener|registerAliases|tagged_iterator|'
+                                   r'tagged_selector')
+# Ключи конфигурации контейнера: фабрика и декоратор сервисов (YAML и XML-диалект Symfony).
+_CODE_PATTERN_CONFIG_YAML = re.compile(r'^[ \t]*(factory|decorator|decorates)\s*:\s*(.*)$', re.M)
+_CODE_PATTERN_CONFIG_CLASS = re.compile(r'(?:[\w]+\\)+([A-Z]\w*)|([A-Z]\w*)::')
+# Ключ YAML-секции сервиса: FQCN или имя класса с заглавной — владелец следующей за ним строки.
+_CODE_PATTERN_CONFIG_KEY = re.compile(r'^( *)(?:[\w]+\\)*([A-Z]\w*):(\s.*|)$')
+# Тег <service> XML-конфига: id — сервис, decorates/factory — ссылки на другие классы.
+_CODE_PATTERN_CONFIG_SERVICE = re.compile(r'<service\b[^>]*>')
+# Сборка определений контейнера: пошаговая настройка определения сервиса и цепочка к *Builder.
+_CODE_PATTERN_DEFINITION = re.compile(r'->addMethodCall\(|->addArgument\(|->setFactory\(|->addTag\(|'
+                                       r'findTaggedServiceIds')
+_CODE_PATTERN_BUILDER_CHAIN = re.compile(r'new\s+\w*Builder\b')
+# Наследование скелета: вызов parent:: внутри переопределения (PHP) — сигнатура шаблонного метода.
+_CODE_PATTERN_PARENT_CALL = re.compile(r'parent::(?!__construct\b)\w+\s*\(')  # конструктор не шаг-скелет
 # Магия языка: клонирование, итераторы, контекстный менеджер, кеш.
 _CODE_PATTERN_CLONE = re.compile(r'__clone|__copy__|__deepcopy__|\bclone\s+\$|\bcopy\.copy\b|\bdeepcopy\(')
 _CODE_PATTERN_ITER = re.compile(r'__iter__|__next__|IteratorAggregate|implements\s+Iterator\b|\bIterator\s*\{')
@@ -164,6 +182,7 @@ class _CodePatternCtx:
         self.by_id = {entry['id']: entry for entry in CODE_PATTERN_CATALOG}
         self.classes = self._index_classes()
         self.interfaces = {name for name, cls in self.classes.items() if self._is_interface(cls)}
+        self.configs = self._load_configs()
         self._by_file = {}
         for name, cls in self.classes.items():
             self._by_file.setdefault(cls['file'], []).append(name)
@@ -238,6 +257,103 @@ class _CodePatternCtx:
     def implementors(self, base: str) -> list:
         """Классы, наследующие или реализующие `base`."""
         return [name for name, cls in self.classes.items() if base in cls['parents']]
+
+    def contract(self, name: str) -> bool:
+        """Имя похоже на контракт: объявлен в разборе, кончится на `Interface` (вендорский интерфейс
+        вне дерева), либо у него ≥2 реализаций. По такому контракту ищутся стратегии и декораторы:
+        вендорские `UserProviderInterface`/`ProcessorInterface` в фактах не объявлены, но род по ним
+        читается из `implements` в исходнике."""
+        return name in self.interfaces or name.endswith('Interface') or len(self.implementors(name)) >= 2
+
+    def config_refs(self, name: str, kind: str = '') -> list:
+        """Записи конфигурации контейнера (factory:/decorator:/decorates:), ссылающиеся на класс;
+        `kind` ограничивает вид ссылки ('factory' или 'decorator')."""
+        return [cfg for cfg in self.configs if cfg['class'].lower() == name.lower() and
+                (not kind or cfg['kind'] == kind)]
+
+    def has_container_config(self) -> bool:
+        """Есть ли в дереве разобранный конфиг контейнера хоть с одной ссылкой сервисов."""
+        return bool(self.configs)
+
+    def _load_configs(self) -> list:
+        """Ссылки конфигурации контейнера из `config/` рядом с анализируемым кодом.
+
+        Для каждого исходника поднима вверх (≤6 уровней) до каталога `config`; там читаются
+        YAML/XML-файлы и вынимаются ключи `factory:`/`decorator:`/`decorates:` (и XML-атрибуты).
+        YAML — через lazy-импорт PyYAML, при его отсутствии — регуляркой по строкам: нужны только
+        ключ-значение, структура файла не важна. Файлы больше 512 КБ пропускаются.
+        """
+        roots, seen = [], set()
+        for path in self.facts.get('paths') or []:
+            folder = Path(path).parent
+            for _ in range(6):
+                if folder.name == 'config' or (folder / 'config').is_dir():
+                    root = folder if folder.name == 'config' else folder / 'config'
+                    if str(root) not in seen:
+                        seen.add(str(root))
+                        roots.append(root)
+                    break
+                if folder.parent == folder:
+                    break
+                folder = folder.parent
+        configs = []
+        for root in roots:
+            try:
+                candidates = sorted(p for p in root.rglob('*') if p.suffix.lower() in
+                                    ('.yaml', '.yml', '.xml'))
+            except OSError:
+                continue
+            for file in candidates[:50]:
+                try:
+                    text = file.read_text(encoding='utf-8', errors='replace')
+                except OSError:
+                    continue
+                if len(text) > 512_000:
+                    continue
+                configs += self._parse_config(text, str(file))
+        return configs
+
+    @staticmethod
+    def _parse_config(text: str, path: str) -> list:
+        """Ссылки конфигурации контейнера → записи {'kind', 'class', 'file', 'line', 'wraps'}.
+
+        `factory:` ссылается на класс-фабрику (значение ключа), `decorator:`/`decorates:` — сервис
+        КЛЮЧА декорирует класс из значения: декоратором считается ключ секции, а не значение.
+        В XML тег `<service id=... decorates=...>` даёт пару id↔decorates.`"""
+        found = []
+        owner = ''
+        for num, line in enumerate(text.splitlines(), 1):
+            key = _CODE_PATTERN_CONFIG_KEY.match(line)
+            if key:
+                owner = key.group(2)
+                continue
+            value = _CODE_PATTERN_CONFIG_YAML.match(line)
+            if not value:
+                continue
+            ref = next((part for cls in _CODE_PATTERN_CONFIG_CLASS.findall(value.group(2))
+                        for part in cls if part), '')
+            if value.group(1) == 'factory':
+                if ref:
+                    found.append({'kind': 'factory', 'class': ref, 'file': path, 'line': num, 'wraps': ''})
+            elif owner or ref:
+                found.append({'kind': 'decorator', 'class': owner or ref, 'file': path, 'line': num,
+                              'wraps': ref})
+        for match in _CODE_PATTERN_CONFIG_SERVICE.finditer(text):
+            tag = match.group(0)
+            line = text[:match.start()].count('\n') + 1
+            ident = re.search(r'\bid="([^"]*)"', tag)
+            factory = re.search(r'\bfactory="([^"]*)"', tag)
+            decorates = re.search(r'\bdecorates="([^"]*)"', tag)
+            if factory and (part := next((p for cls in _CODE_PATTERN_CONFIG_CLASS.findall(factory.group(1))
+                                          for p in cls if p), '')):
+                found.append({'kind': 'factory', 'class': part, 'file': path, 'line': line, 'wraps': ''})
+            if decorates:
+                wrapper = ident.group(1).rsplit('\\', 1)[-1] if ident else ''
+                wraps = decorates.group(1).rsplit('\\', 1)[-1]
+                if wrapper or wraps:
+                    found.append({'kind': 'decorator', 'class': wrapper or wraps, 'file': path,
+                                  'line': line, 'wraps': wraps})
+        return found
 
     def holds(self, cls: dict, type_name: str) -> bool:
         """Держит ли класс тип как зависимость: типизация конструктора, свойства или параметра."""
@@ -362,7 +478,12 @@ def _rule_creational(ctx: '_CodePatternCtx') -> list:
                     cues.append(_cue(f'инстанцирует конкретные продукты: {", ".join(sorted(products))}',
                                      file, line, 'medium'))
             dialect = bool(_CODE_PATTERN_CONTAINER.search(cls['region']))
-            found.append(_cand('factory_via_di_container' if dialect else 'factory_method',
+            config_factory = ctx.config_refs(cls['name'], 'factory')
+            if config_factory:
+                cues.append(_cue(f'сервис-фабрика в конфиге контейнера: '
+                                 f'{config_factory[0]["file"]}:{config_factory[0]["line"]} (factory:)',
+                                 file, line, 'strong'))
+            found.append(_cand('factory_via_di_container' if (dialect or config_factory) else 'factory_method',
                                _anchor(cls), cues, [cls['name']], cls['method_names']))
         # abstract_factory: ≥2 фабрики одного контракта-имени *Factory или ≥2 метода-фабрики
         # разных семейств за типизированными продуктами.
@@ -378,9 +499,12 @@ def _rule_creational(ctx: '_CodePatternCtx') -> list:
                                 _cue(f'продукты за {len(ctx.typed_deps(cls))} интерфейсами: '
                                      f'{", ".join(sorted(ctx.typed_deps(cls)))}', file, line, 'medium')],
                                [cls['name']]))
-        # builder: имя *Builder + флюент-сеттеры + терминальный build(); диалект — чистая цепочка.
+        # builder: имя *Builder + флюент-сеттеры + терминальный build(); цепочка к *Builder или
+        # пошаговая сборка определений (addMethodCall) — сборка без имени класса-строителя.
         fluent = ctx.fluent_returns(cls)
         terminal = ctx.methods_named(cls, r'^(build|make|get_result|getResult|result)$')
+        chain = bool(_CODE_PATTERN_BUILDER_CHAIN.search(cls['region'])) and cls['region'].count('->') >= 4
+        definition = len(_CODE_PATTERN_DEFINITION.findall(cls['region'])) >= 2
         cues = []
         if cls['name'].lower().endswith('builder'):
             cues.append(_suffix_cue(cls, ('builder',), 'пошаговая сборка продукта'))
@@ -388,8 +512,19 @@ def _rule_creational(ctx: '_CodePatternCtx') -> list:
             cues.append(_cue(f'{fluent} флюент-возврата $this/self — цепочка шагов сборки', file, line, 'medium'))
         if terminal:
             cues.append(_method_cue(cls, terminal, 'терминальный build() материализует продукт'))
+        if chain:
+            cues.append(_cue('цепочка вызовов к *Builder: сборка идёт шагами, продукт в конце цепочки',
+                             file, line, 'medium'))
+        if definition:
+            cues.append(_cue('пошаговая сборка определений: addMethodCall/addTag/addArgument — '
+                             'объект конфигурируется последовательно', file, line, 'medium'))
+            if 'findTaggedServiceIds' in cls['region']:
+                cues.append(_cue('разметка собранного: найденные по тегу сервисы встраиваются в определение',
+                                 file, line, 'medium'))
+        if chain and re.search(r'->(build|get|create)\s*\(', cls['region']):
+            cues.append(_cue('терминальный вызов цепочки материализует продукт', file, line, 'medium'))
         if cues:
-            dialect = fluent >= 3 and not terminal
+            dialect = (fluent >= 3 and not terminal) or chain
             found.append(_cand('builder_via_fluent_setters' if dialect else 'builder',
                                _anchor(cls), cues, [cls['name']]))
         # prototype: клонирование как способ создания — __clone/clone/copy.
@@ -446,6 +581,18 @@ def _rule_structural(ctx: '_CodePatternCtx') -> list:
                 cues.append(_cue('магический проброс (__getattr__/__call) — интерфейс чужого типа',
                                  file, line, 'weak'))
             found.append(_cand('adapter_via_wrappers' if deps else 'adapter', _anchor(cls), cues, [cls['name']]))
+        # adapter, диалект сериализатора: класс реализует контракт конвертации и переводит один тип
+        # в другой парой методов serialize/deserialize, normalize/denormalize, convert/transform.
+        elif any(p.endswith('Interface') for p in cls['parents']):
+            conv = ctx.methods_named(cls, r'^(serialize|deserialize|normalize|denormalize|convert|'
+                                          r'transform|hydrate|dehydrate)[A-Z]')
+            if len(conv) >= 2:
+                found.append(_cand('adapter_via_wrappers', _anchor(cls),
+                                   [_cue(f'конвертирует представления парой методов: '
+                                         f'{", ".join(sorted(conv)[:4])} — один тип в другой', file, line, 'medium'),
+                                    _cue(f'реализует контракт {", ".join(sorted(cls["parents"]))} — '
+                                         f'порт адаптации к формату/представлению', file, line, 'medium')],
+                                   [cls['name']]))
         # bridge: абстракция держит интерфейс-тип с ≥2 реализациями — две независимые иерархии.
         # Интерфейс, который класс сам реализует, — не мост: это декоратор/композитная территория.
         held_iface = [dep for dep in deps if dep in ctx.interfaces and len(ctx.implementors(dep)) >= 2
@@ -470,29 +617,41 @@ def _rule_structural(ctx: '_CodePatternCtx') -> list:
                                [cls['name']] + sorted(ctx.implementors(cls['name']))))
         # decorator: тот же интерфейс, что и у обёрнутого, плюс владение им; или конфиг decorator:.
         # Структурно без имени: класс реализует интерфейс I, ещё один класс тоже реализует I и держит
-        # обёрнутого — обёртка с тем же контрактом, имя *Decorator не обязательно.
-        wrapped = [p for p in cls['parents'] if p in ctx.interfaces and ctx.holds(cls, p) and
-                   any(name != cls['name'] and p in other['parents'] for name, other in ctx.classes.items())]
-        if cls['name'].lower().endswith('decorator') or re.search(r'^decorator\s*:', cls['region'], re.M) or wrapped:
+        # обёрнутого — обёртка с тем же контрактом, имя *Decorator не обязательно. Контракт бывает
+        # вендорским (вне дерева) — узнаётся по имени `*Interface` и роду из implements.
+        contracts = [p for p in cls['parents'] if ctx.contract(p) and ctx.holds(cls, p)]
+        wrapped = [p for p in contracts if any(name != cls['name'] and p in other['parents']
+                                               for name, other in ctx.classes.items())]
+        config_decorator = ctx.config_refs(cls['name'], 'decorator')
+        if cls['name'].lower().endswith('decorator') or config_decorator or wrapped or contracts:
             cues = []
             if cls['name'].lower().endswith('decorator'):
                 cues.append(_suffix_cue(cls, ('decorator',), 'декорирует поведение, сохраняя интерфейс'))
+            if config_decorator:
+                cues.append(_cue(f'декорирование в конфиге контейнера: '
+                                 f'{config_decorator[0]["file"]}:{config_decorator[0]["line"]} '
+                                 f'(decorator:/decorates:)', file, line, 'strong'))
             if wrapped:
                 cues.append(_cue(f'реализует тот же интерфейс {", ".join(sorted(wrapped))}, '
                                  f'что и обёрнутый — контракт сохранён', file, line, 'medium'))
                 if set(wrapped) & ctx.typed_deps(cls):
                     cues.append(_cue(f'обёрнутый объект — типизированная зависимость: '
                                      f'{", ".join(sorted(wrapped))}', file, line, 'medium'))
-            elif cls['parents'] and any(ctx.holds(cls, parent) for parent in cls['parents']):
-                cues.append(_cue(f'реализует тот же интерфейс {", ".join(cls["parents"])} и держит обёрнутого',
-                                 file, line, 'medium'))
+            elif contracts:
+                cues.append(_cue(f'реализует контракт {", ".join(sorted(contracts))} и держит обёрнутого '
+                                 f'того же типа — обёртка наращивает поведение', file, line,
+                                 'medium' if contracts[0] in ctx.interfaces or wrapped else 'weak'))
+                if set(contracts) & ctx.typed_deps(cls):
+                    cues.append(_cue('обёрнутый внедряется конструктором — поведение наращивается слоями',
+                                     file, line, 'medium'))
             if re.search(r'decorator\s*:', cls['region']) or 'functools.wraps' in cls['region']:
                 cues.append(_cue('декорирование: конфиг decorator: или обёртка функции с @wraps', file, line,
                                  'medium'))
             if cues:
-                config = any('decorator:' in cue['text'] or 'wraps' in cue['text'] for cue in cues)
+                config = any('decorator:' in cue['text'] or 'wraps' in cue['text']
+                             or 'конфиге контейнера' in cue['text'] for cue in cues)
                 found.append(_cand('decorator_via_decoration' if config else 'decorator', _anchor(cls), cues,
-                                   [cls['name']] + sorted(wrapped)))
+                                   [cls['name']] + sorted(wrapped or contracts)))
         # facade: имя *Facade + ≥2 колорборатора; тонкие делегирующие методы — диалект.
         if cls['name'].lower().endswith('facade'):
             thin = len(cls['methods']) >= 2 and all(
@@ -559,6 +718,38 @@ def _rule_behavioral(ctx: '_CodePatternCtx') -> list:
             found.append(_cand('command_via_handlers' if handlers[0].lower() in ('execute', 'run', 'handle')
                                else 'chain_of_responsibility', _anchor(cls),
                                [_method_cue(cls, handlers, 'обработчик команд/цепочки')], [cls['name']]))
+        # chain_of_responsibility, стековые диалекты: конфигуратор звена (swarrot-стек) — этап
+        # конвейера, собираемый из конфигурации; компайл-пасс — звено конвейера сборки контейнера.
+        if cls['name'].lower().endswith('configurator') or any('ConfiguratorInterface' in p
+                                                               for p in cls['parents']):
+            found.append(_cand('cor_via_middleware_stack', _anchor(cls),
+                               [_cue('конфигуратор звена стека: собирает этап конвейера обработчиков — '
+                                     'слои задаёт конфигурация', file, line, 'strong')], [cls['name']]))
+        elif 'CompilerPass' in cls['name'] or any('CompilerPassInterface' in p for p in cls['parents']):
+            cues = [_cue('проход сборки контейнера: компайл-пасс — этап конвейера, идёт по определениям '
+                         'в порядке приоритета', file, line, 'medium')]
+            if ctx.methods_named(cls, r'^process$'):
+                cues.append(_cue('process() переписывает граф сервисов — результат этапа достается '
+                                 'следующим проходам', file, line, 'medium'))
+            found.append(_cand('chain_of_responsibility', _anchor(cls), cues, [cls['name']]))
+        elif handlers and not nexts and any(p.endswith('Interface') and len(ctx.implementors(p)) >= 2
+                                            for p in cls['parents']):
+            # ≥2 обработчиков одного контракта (ProcessorInterface/MiddlewareInterface) — цепочка без
+            # прямых ссылок: звенья собираются в стек контейнером. Инстанс — по первому звену.
+            peer = next(p for p in cls['parents'] if p.endswith('Interface')
+                        and len(ctx.implementors(p)) >= 2)
+            peers = sorted(ctx.implementors(peer))
+            if cls['name'] == peers[0]:
+                psr = 'RequestHandlerInterface' in cls['region']
+                cues = [_method_cue(cls, handlers, 'обработчик принимает сообщение и сам решает, '
+                                                   'обработать или передать дальше'),
+                        _cue(f'≥2 обработчиков одного контракта {peer} — звенья одной очереди: '
+                             f'{", ".join(peers[:5])}', file, line, 'medium')]
+                if psr:
+                    cues.append(_cue('подпись PSR-15 с RequestHandlerInterface — явный стек middleware',
+                                     file, line, 'strong'))
+                found.append(_cand('cor_via_middleware_stack' if psr else 'chain_of_responsibility',
+                                   _anchor(cls), cues, peers))
         # command: execute()/run() + имя *Command или диспетчеризация команды.
         if ctx.methods_named(cls, r'^(execute|run|handle)$') and \
                 (cls['name'].lower().endswith('command') or _CODE_PATTERN_DISPATCH.search(cls['region'])):
@@ -569,6 +760,21 @@ def _rule_behavioral(ctx: '_CodePatternCtx') -> list:
                 cues.append(_cue('команду диспетчеризуют (dispatch) — отдельный отправитель', file, line, 'strong'))
             found.append(_cand('command_via_handlers' if cls['name'].lower().endswith('handler')
                                else 'command', _anchor(cls), cues, [cls['name']]))
+        # command, диалект мессенджера: издатель отправляет действие объектом-сообщением —
+        # publish()/dispatch() вместо execute(), параметры у самого сообщения.
+        senders = ctx.methods_named(cls, r'^(publish|dispatch|sendMessage|notify|handleMessage)$')
+        if senders and not ctx.methods_named(cls, r'^(execute|run|handle)$') and \
+                (cls['name'].lower().endswith(('publisher', 'bus')) or
+                 re.search(r'->\w*(publish|dispatch|send)\s*\(', cls['region'])):
+            message = bool(re.search(r'\w*Message\w*\s+\$\w+|MessageInterface\b', cls['region']))
+            cues = [_cue(f'действие отправляется методом {senders[0]}() — инкапсулировано объектом '
+                         f'(команда)', file, line, 'medium')]
+            if message:
+                cues.append(_cue('сообщение несёт свои параметры — объект-команда, а не вызов на месте',
+                                 file, line, 'medium'))
+            else:
+                cues.append(_cue('отправитель отделён от исполнителя', file, line, 'weak'))
+            found.append(_cand('command', _anchor(cls), cues, [cls['name']]))
         # interpreter: грамматика — классы узлов с interpret/evaluate и диспетч по типам.
         nodes = ctx.methods_named(cls, r'^(interpret|evaluate|eval|parse)$')
         siblings = [name for name, other in ctx.classes.items()
@@ -636,19 +842,33 @@ def _rule_behavioral(ctx: '_CodePatternCtx') -> list:
         # strategy: интерфейс + ≥2 реализаций + контекст, который его держит; теги — диалект.
         # Класс, сам реализующий держимый интерфейс, — декоратор, не стратегия.
         deps = ctx.typed_deps(cls)
-        held = [dep for dep in deps if dep in ctx.interfaces and len(ctx.implementors(dep)) >= 2
-                and dep not in cls['parents']]
-        if held or (cls['name'].lower().endswith('strategy') and cls['parents']):
-            tagged = bool(_CODE_PATTERN_TAGGED.search(cls['region']))
+        # Контракт может быть вендорским (не объявлен в дереве): значимы ≥2 взаимозаменяемые
+        # реализации и контекст, который держит контракт типизированной зависимостью.
+        held = [dep for dep in deps if len(ctx.implementors(dep)) >= 2 and dep not in cls['parents']]
+        auth = cls['name'].lower().endswith(('voter', 'authenticator', 'guard', 'checker'))
+        keyed = 'findTaggedServiceIds' in cls['region'] and \
+            bool(re.search(r'\$attributes\[|attributes\[|ATTRIBUTE_', cls['region']))
+        if held or (cls['name'].lower().endswith('strategy') and cls['parents']) or auth or keyed:
+            tagged = bool(_CODE_PATTERN_TAGGED.search(cls['region'])) and (held or keyed)
             cues = []
             if held:
+                level = 'strong' if all(ctx.contract(dep) for dep in held) else 'medium'
                 cues.append(_cue(f'контекст держит стратегию {", ".join(sorted(held))} '
-                                 f'(≥2 взаимозаменяемых реализации)', file, line, 'medium'))
+                                 f'(≥2 взаимозаменяемых реализации)', file, line, level))
                 if any(re.search(rf'function\s+__construct\([^)]*\b{re.escape(dep)}\b|'
                                  rf'def\s+__init__\([^)]*:\s*{re.escape(dep)}\b', cls['region'])
                        for dep in held):
                     cues.append(_cue('стратегия внедряется конструктором — алгоритм меняется на входе',
                                      file, line, 'medium'))
+            elif keyed:
+                cues.append(_cue('размеченные сервисы индексируются ключом из тега — выбор стратегии '
+                                 'готовится на этапе сборки контейнера', file, line, 'medium'))
+            elif auth:
+                cues.append(_cue('стратегия доступа: взаимозаменяемые реализации фреймворкового '
+                                 'контракта (voter/authenticator)', file, line, 'medium'))
+                peers = [p for p in cls['parents'] if ctx.contract(p) and len(ctx.implementors(p)) >= 2]
+                cues.append(_cue('фреймворк перебирает реализации контракта до первой подходящей — '
+                                 'алгоритм выбирается на ходу', file, line, 'medium' if peers else 'weak'))
             else:
                 cues.append(_suffix_cue(cls, ('strategy',), 'взаимозаменяемый алгоритм'))
             if tagged:
@@ -672,6 +892,14 @@ def _rule_behavioral(ctx: '_CodePatternCtx') -> list:
                                          'порядок шагов фиксирует база', file, line, 'medium'),
                                     _cue('наследники заполняют хуки, не меняя порядок шагов', file, line, 'medium')],
                                    [cls['name']] + sorted(ctx.implementors(cls['name']))))
+        elif _CODE_PATTERN_PARENT_CALL.search(cls['region']) and cls['parents']:
+            in_tree = [parent for parent in cls['parents'] if parent in ctx.classes]
+            found.append(_cand('template_method', _anchor(cls),
+                               [_cue('переопределение сохраняет скелет: вызов parent::() внутри шага — '
+                                     'порядок задаёт база', file, line, 'medium'),
+                                _cue('базовый класс в этом же коде: шаги переиспользуются без переписывания',
+                                     file, line, 'medium' if in_tree else 'weak')],
+                               [cls['name']] + sorted(in_tree)))
         # visitor: accept() на элементах + visit_* на посетителе (двойная диспетчеризация).
         accepts = ctx.methods_named(cls, r'^accept$')
         visits = ctx.methods_named(cls, r'^(visit|visit_)[A-Z_]')
@@ -729,16 +957,17 @@ def _rule_architectural(ctx: '_CodePatternCtx') -> list:
                                  file, line, 'strong'))
             found.append(_cand('service_layer', _anchor(cls), cues, [cls['name']]))
         # data_mapper: имя *Mapper + парные преобразования from_*/to_* или методы маппинга.
-        mappers = ctx.methods_named(cls, r'^(map|mapRow|from_array|fromArray|to_array|toArray)$')
+        mappers = ctx.methods_named(cls, r'^(map|mapRow|from_array|fromArray|to_array|toArray|'
+                                         r'serialize[A-Z]\w*|deserialize[A-Z]\w*)$')
         if cls['name'].lower().endswith('mapper') or mappers:
-            pair = bool(ctx.methods_named(cls, r'^(from|map)[A-Z_]')) and \
-                bool(ctx.methods_named(cls, r'^(to|map)[A-Z_]'))
+            pair = bool(ctx.methods_named(cls, r'^(from|map|deserialize)[A-Z_]')) and \
+                bool(ctx.methods_named(cls, r'^(to|map|serialize)[A-Z_]'))
             cues = []
             if cls['name'].lower().endswith('mapper'):
                 cues.append(_suffix_cue(cls, ('mapper',), 'преобразует хранилище в домен и обратно'))
             if pair:
-                cues.append(_cue(f'парные преобразования: '
-                                 f'{", ".join(ctx.methods_named(cls, r"^(from|to|map)[A-Z_]")[:4])}',
+                both = ctx.methods_named(cls, r'^(from|to|map|serialize|deserialize)[A-Z_]')
+                cues.append(_cue(f'парные преобразования: {", ".join(both[:4])} — в одну сторону и обратно',
                                  file, line, 'medium'))
             elif mappers:
                 cues.append(_cue('методы маппинга строк/массивов в сущности', file, line, 'medium'))
@@ -774,6 +1003,17 @@ def _rule_architectural(ctx: '_CodePatternCtx') -> list:
                                      'medium'),
                                 _cue('хранилище сущностей по имени (dict/array) — каталог, а не вычисление',
                                      file, line, 'medium')], [cls['name']]))
+        elif _CODE_PATTERN_LOCATOR.search(cls['region']):
+            # Сервис-локатор: размеченные сервисы собираются по тегу и встраиваются в реестр по ключу
+            # (findTaggedServiceIds + addMethodCall/addTag/register*) — реестр ведёт контейнер.
+            assembly = bool(re.search(r'addMethodCall|->addTag\(|register\w+\(|addService|setService',
+                                      cls['region']))
+            found.append(_cand('registry', _anchor(cls),
+                               [_cue('сервис-локатор: сервисы собираются по тегу/разметке '
+                                     '(findTaggedServiceIds/ServiceLocator/register*)', file, line, 'medium'),
+                                _cue('найденное встраивается по ключу (addMethodCall/addTag/register) — '
+                                     'каталог, а не вычисление', file, line, 'medium' if assembly else 'weak')],
+                               [cls['name']]))
         # specification: имя *Specification + булев предикат; комбинация and/or — усиление.
         if cls['name'].lower().endswith('specification') or \
                 ctx.methods_named(cls, r'^(isSatisfiedBy|is_satisfied_by|matches|isMet|is_met|satisfiedBy)$'):
@@ -819,13 +1059,15 @@ def _rule_architectural(ctx: '_CodePatternCtx') -> list:
     rich = [cls for cls in ctx.classes.values() if len(ctx.typed_deps(cls)) >= 2]
     if rich:
         best = max(rich, key=lambda cls: len(ctx.typed_deps(cls)))
-        container = any(_CODE_PATTERN_CONTAINER.search(cls['region']) for cls in ctx.classes.values())
+        container = any(_CODE_PATTERN_CONTAINER.search(cls['region']) for cls in ctx.classes.values()) \
+            or ctx.has_container_config()
         found.append(_cand('dependency_injection', _anchor(best),
                            [_cue(f'внедрение зависимостей: конструктор типизирует ≥2 зависимости — '
                                  f'{", ".join(sorted(ctx.typed_deps(best)))}', best['file'], best['line'],
                                  'medium'),
-                            _cue('маркеры контейнера: autowire:/factory:/decorator: или #[Autoconfigure]',
-                                 best['file'], best['line'], 'medium' if container else 'weak')],
+                            _cue('маркеры контейнера: autowire:/factory:/decorator:, #[Autoconfigure] '
+                                 'или конфиг services.yaml рядом', best['file'], best['line'],
+                                 'medium' if container else 'weak')],
                            [best['name']]))
     # pipeline_middleware: ≥2 middleware с handle/process/call; передача дальше — strong.
     middlewares = [cls for cls in ctx.classes.values()
