@@ -177,7 +177,9 @@ def clacoto_tool_dirs(root=None) -> list:
     """
     base = Path(root) if root else project_root()
     return [d for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
-            for d in (base / name,) if d.is_dir()]
+            for d in (base / name,) if d.is_dir() and not (
+                name == CLACOTO_LEGACY_DIR and (base / CLACOTO_DIR).is_dir()
+                and not any(d.glob('*_/')))]     # от переехавшей папки остался только старый вход
 
 
 # Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде.

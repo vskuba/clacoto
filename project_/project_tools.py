@@ -929,6 +929,8 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                     lines.append(f'~ {what}')
                     touched.append(rel)
                     break
+        elif kind == 'note':
+            lines.append(f'⚠ {what}')
         else:
             lines.append(f'⚠ {what}')
             rc = 1
@@ -990,7 +992,7 @@ def _project_migrate_sub_plan(root) -> list[tuple]:
         plan.append(('sub', 'link',
                      f'compat-симлинк {old} -> {new} (не в git, в .git/info/exclude)', old))
         if (root / '.venv').is_dir():
-            plan.append(('sub', 'check', 'внутренности .venv (shebang-и, activate) могли хранить '
+            plan.append(('sub', 'note', 'внутренности .venv (shebang-и, activate) могли хранить '
                                          'старый путь — если что-то в venv падает, пересоздай его', ''))
     return plan
 
