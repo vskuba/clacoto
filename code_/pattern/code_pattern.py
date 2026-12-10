@@ -6,7 +6,8 @@
 что не дотянуло до инстанса (подсказки). Вверху главной колонки — видимый блок «Найденные
 паттерны» (`_code_pattern_extra`): имя, уверенность, классы, **блок-схема состава**
 (`code_pattern_render_diagram` — Mermaid: контекст, контракт, реализации и связи) и улики каждого
-инстанса — человек видит их, не раскрывая ничего. Дерево файлов, схемы и находки рисует общий
+инстанса — человек видит их, не раскрывая ничего. У имени каждого паттерна — иконка ⓘ: наведение
+показывает описание паттерна из каталога (`desc`). Дерево файлов, схемы и находки рисует общий
 рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
 
     PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
@@ -41,6 +42,8 @@ CODE_PATTERN_CATEGORIES = {'creational': 'создающие', 'structural': 'с
                            'behavioral': 'поведенческие', 'architectural': 'архитектурные'}
 # Уверенность инстанса — словами; класс бейджа — уровень, цвета как у находок.
 CODE_PATTERN_CONFIDENCE = {'high': 'высокая', 'medium': 'средняя'}
+# Описание паттерна по id — подсказка title у иконки ⓘ рядом с именем в шапке группы.
+CODE_PATTERN_DESCS = {entry['id']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
 
 
 def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False) -> dict:
@@ -160,8 +163,9 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
 
     Без него дефолтный вид страницы показывает только карточки файлов: имена паттернов,
     уверенность, классы и улики живут в JSON-скрипте данных и человеку не видны. Группировка —
-    по паттерну: шапка несёт имена и категорию, карточки под ней — инстансы (бейдж уверенности,
-    якорь со ссылкой в IDE, классы-чипы, реализации контрактов, улики со ссылками).
+    по паттерну: шапка несёт имена, категорию и иконку ⓘ с описанием паттерна подсказкой title,
+    карточки под ней — инстансы (бейдж уверенности, якорь со ссылкой в IDE, классы-чипы,
+    реализации контрактов, улики со ссылками).
     """
     instances = found['instances']
     if not instances:
@@ -179,7 +183,8 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
                 + html.escape(first['name_en']) + '</span><span class="pattern-ru">'
                 + html.escape(first['name_ru']) + '</span><span class="pattern-cat">'
                 + html.escape(CODE_PATTERN_CATEGORIES.get(first['category'], first['category']))
-                + '</span></div>')
+                + '</span><span class="pattern-info" title="'
+                + html.escape(CODE_PATTERN_DESCS.get(first['id'], ''), quote=True) + '">ⓘ</span></div>')
         cards.append('<div class="pattern">' + head
                      + ''.join(_code_pattern_card(item, ctx, root, rfacts) for item in items) + '</div>')
     sub = f'инстансов {len(instances)}, паттернов {len(groups)}'
