@@ -244,7 +244,9 @@ pip install -r requirements-tools.txt    # всё для инструменто�
 ```
 
 venv самого слоя (`.venv`, его зовут bin-точки входа проектов и хуки) пересоздаётся одной командой:
-`python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt`.
+`python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt`. Проект руками
+ничего не ставит: setup проекта заводит `.venv` проекта и кладёт в него
+`requirements-tools.txt` сам (`docs/project_tools.md`, §0).
 
 Вся сюита слоя — параллельно, 8 процессов (`pytest-xdist`): ~22 с вместо ~70 с на 6200 тестах
 (замер 2026-12-06; `-n auto` на 32 ядрах медленнее — съедает запуск процессов):

@@ -38,6 +38,22 @@ def _off_journal(tmp_path, monkeypatch):
     monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _venv_stub(monkeypatch):
+    """venv — подменный: установка окружения живёт в `project_venv_test`, здесь — всё прочее.
+
+    Без стенда setup заводил бы в каждом временном корне настоящий `.venv` и ставил бы
+    requirements-tools (минуты на тест), а успешно созданному venv перезапускал бы себя
+    через `os.execve` — процесс pytest этого не переживает. Охрана перезапуска стоит
+    заранее, `project_venv_ensure` — заглушка: state 'ok', отказа нет.
+    """
+    monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
+    monkeypatch.setattr(project_setup, 'project_venv_ensure',
+                        lambda root='.', no_venv=False, say=None:
+                        {'state': 'ok', 'python': sys.executable, 'lines': [],
+                         'error': '', 'reboot': False})
+
+
 def _project(tmp_path, name='acme'):
     """Голый корень проекта: пустой git-репозиторий с symlink `py_modules` на репозиторий."""
     root = tmp_path / name
@@ -183,7 +199,7 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
          "hooks": {"PreToolUse": [{"matcher": "Bash",
                                    "hooks": [{"type": "command", "command": "python3 /foreign/x.py"}]}]}}
     ''')
-    report = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
     assert report['added'] and report['env'] == 'CLAUDE_SESSION_GOAL_PYPATH'
     assert data['env'] == {'MINE': '1', 'CLAUDE_SESSION_GOAL_PYPATH': str(REPO)}
@@ -198,7 +214,7 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert len(_glob_commands(data, 'claude_hook_session_goal.py')) == 1
     assert report['backup'] and Path(report['backup']).is_file()
     before = settings.read_bytes()
-    again = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    again = project_setup_claude_hooks(root, 'project')
     assert settings.read_bytes() == before            # второй проход — ни байта
     assert again['added'] == [] and again['backup'] == ''
     rows = _rows(root)
@@ -226,7 +242,7 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
               {{"type": "command", "command": "python3 {REPO / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
     ''')
 
-    report = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    report = project_setup_claude_hooks(root, 'project')
 
     data = json.loads(settings.read_text(encoding='utf-8'))
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
@@ -238,7 +254,7 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
     assert report['backup'] and Path(report['backup']).is_file()
 
     before = settings.read_bytes()
-    again = project_setup_claude_hooks(root, 'project', python='/usr/bin/python3')
+    again = project_setup_claude_hooks(root, 'project')
     assert settings.read_bytes() == before                    # второй проход — ни байта
 
     rows = _rows(root)
@@ -353,7 +369,8 @@ def test_interpreter_check_names_the_fix(tmp_path, monkeypatch):
                         lambda py, root: (False, "PIL: No module named 'PIL'"))
     ok, detail = _project_setup_interpreter(root)
     assert not ok
-    assert 'PIL' in detail and 'pip install' in detail and 'requirements.txt' in detail
+    assert 'PIL' in detail and 'pip install' in detail and 'requirements-tools.txt' in detail
+    assert 'setup без --no-venv' in detail      # сказано и про автосамок, а не только про руки
 
 
 def test_interpreter_check_ok_names_the_source(tmp_path, monkeypatch):
@@ -415,3 +432,106 @@ def _glob_commands(data, needle):
                 if needle in entry.get('command', ''):
                     out.append(entry['command'])
     return out
+
+
+# ----------------------------------------------------- интерпретатор в хуках: refresh
+
+
+def _stale_settings(root, python='/usr/bin/python3'):
+    """Своя регистрация встаревшую: групповой хук, зовущий чужой интерпретатор."""
+    import shlex
+    settings = root / '.claude' / 'settings.local.json'
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
+        {'type': 'command', 'command': (
+            f'{shlex.quote(python)} {shlex.quote(str(REPO / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
+        encoding='utf-8')
+    return settings
+
+
+def _dispatch_pre_write_cmds(data):
+    return [entry['command'] for group in data['hooks'].get('PreToolUse', [])
+            for entry in group['hooks'] if entry['command'].endswith(' pre-write')]
+
+
+def test_stale_hook_entry_is_rewritten_not_duplicated(tmp_path):
+    """Перезапуск setup меняет интерпретатор в своей записи, не заводя вторую такую же."""
+    root = _project(tmp_path)
+    settings = _stale_settings(root)
+    report = project_setup_claude_hooks(root, 'project')
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    cmds = _dispatch_pre_write_cmds(data)
+    assert len(cmds) == 1, 'обновление не плодит дублей'
+    assert cmds[0].split()[0] == sys.executable                    # интерпретатор — рабочий
+    assert report['updated']
+    assert report['added'], 'остальные обязательные хуки дописаны как обычно'
+
+    before = settings.read_bytes()
+    again = project_setup_claude_hooks(root, 'project')
+    assert settings.read_bytes() == before                      # третий проход — ни байта
+    assert again['updated'] == 0 and again['backup'] == ''
+
+
+def test_hook_check_spots_stale_interpreter(tmp_path):
+    """Зарегистрирован — не значит жив: doctor красит хук с устаревшим интерпретатором в жёлтый."""
+    root = _project(tmp_path)
+    _stale_settings(root)
+    rows = [row for row in _rows(root) if row['group'] == 'claude code'
+            and row['name'].startswith('хук:') and row['ok'] is not False]
+    assert any('устарел' in row['detail'] for row in rows)
+
+
+def test_setup_json_carries_venv_report(tmp_path):
+    root = _project(tmp_path)
+    _capture(root)                                            # раскладка: settings ещё нет
+    code, text = _capture(root, ['--json'])
+    data = json.loads(text)
+    assert set(data) >= {'ok', 'root', 'init', 'venv', 'hooks', 'checks'}
+    assert data['venv']['state'] == 'ok'                        # стенд fixtures-а
+
+
+def test_venv_failure_is_a_red_line_but_files_stay(tmp_path, monkeypatch):
+    """Отказ установки — красная строка и rc≠0, а разложенные файлы остаются разложенными."""
+    root = _project(tmp_path)
+    monkeypatch.setattr(project_setup, 'project_venv_ensure',
+                        lambda root='.', no_venv=False, say=None:
+                        {'state': 'failed', 'python': '', 'lines': ['  pip не прошёл'],
+                         'error': 'зависимости в .venv не встали: сеть — починка вручную',
+                         'reboot': False})
+    code, text = _capture(root)
+    assert code == 1 and '❌ зависимости в .venv не встали' in text
+    assert (root / PROJECT_TOOLS_ENTRY).is_file()             # файлы к этому моменту на месте
+
+
+def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
+    """Свежесозданный venv — перезапуск тем же процессом с охраной; повторный запрет охраны."""
+    seen = {}
+
+    def fake_execve(path, argv, env):
+        seen.update(path=path, argv=list(argv), env=dict(env))
+        raise SystemExit(42)
+
+    def created(root='.', no_venv=False, say=None):
+        return {'state': 'created', 'python': sys.executable,
+                'lines': ['+ .venv нет — создаю'], 'error': '', 'reboot': True}
+
+    root = _project(tmp_path)
+    monkeypatch.setattr(project_setup, 'project_venv_ensure', created)
+    monkeypatch.setattr(project_setup.os, 'execve', fake_execve)
+    monkeypatch.delenv(project_setup.PROJECT_SETUP_REBOOT_ENV, raising=False)
+    with pytest.raises(SystemExit) as got:
+        _run(root, ['--claude-hooks'])
+    assert got.value.code == 42
+    assert seen['path'] == sys.executable
+    assert seen['argv'][1:3] == ['-m', 'project_.project_setup']
+    assert seen['argv'][-2:] == ['--root', str(root.resolve())]
+    assert seen['env'][project_setup.PROJECT_SETUP_REBOOT_ENV] == '1'      # второй раз не прыгнет
+    assert str(project_setup.PROJECT_SETUP_MODULES_DIR) in seen['env']['PYTHONPATH']
+
+    # охрана уже в окружении ( fixtures / пережитый reboot ) — execve не зовётся вообще
+    seen.clear()
+    monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
+    monkeypatch.setattr(project_setup.os, 'execve',
+                        lambda *a, **k: pytest.fail('под охраной перезапуск не нужен'))
+    code = _run(root, [])
+    assert code == 1                                          # дошёл до чеклиста своим ходом

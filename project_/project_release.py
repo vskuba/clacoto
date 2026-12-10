@@ -8,10 +8,10 @@
 смысл шагов `deploy` и `verify` знает только проект: он объявляет флоу в
 `project_ai/project_ai_/project_ai_release.py` (`project_ai_release_flow()`).
 
-    bin/project_ai project_.project_release plan SHOP-42
-    bin/project_ai project_.project_release status SHOP-42 --env stage
-    bin/project_ai project_.project_release run SHOP-42 --until merge --apply
-    bin/project_ai project_.project_release run SHOP-42 --until deploy --env stage --apply
+    project_ai/bin/project_ai project_.project_release plan SHOP-42
+    project_ai/bin/project_ai project_.project_release status SHOP-42 --env stage
+    project_ai/bin/project_ai project_.project_release run SHOP-42 --until merge --apply
+    project_ai/bin/project_ai project_.project_release run SHOP-42 --until deploy --env stage --apply
 
 Безопасность — суть модуля. `run` без `--apply` ничего не меняет: он печатает план
 (dry-run по умолчанию). Исполнение доходит ровно до ступени `--until`, не дальше. Шаг в
@@ -390,13 +390,13 @@ class ReleaseFlow:
         """Что значит «вылить сервис в среду» — объяви в подклассе; слой не гадает."""
         raise NotImplementedError(
             f'step deploy: объяви deploy() в подклассе ReleaseFlow '
-            f'(src/{PROJECT_TOOLS_NS}/project_ai_release.py)')
+            f'({PROJECT_TOOLS_RELEASE_FILE})')
 
     def verify(self, service: str, env: str) -> str:
         """Что значит «убедиться, что живёт» — объяви в подклассе."""
         raise NotImplementedError(
             f'step verify: объяви verify() в подклассе ReleaseFlow '
-            f'(src/{PROJECT_TOOLS_NS}/project_ai_release.py)')
+            f'({PROJECT_TOOLS_RELEASE_FILE})')
 
     def deploy_state(self, service: str, env: str) -> str:
         """Что уже выложено в среду (версия/тег) — для идемпотентности; пусто — неизвестно."""
@@ -461,7 +461,7 @@ def _main(argv=None) -> int:
 
     flow = project_release_flow(ns.root)
     if flow is None:
-        print(f'флоу нет: объявь src/{PROJECT_TOOLS_NS}/project_ai_release.py '
+        print(f'флоу нет: объявь {PROJECT_TOOLS_RELEASE_FILE} '
               f'(project_ai_release_flow)', file=sys.stderr)
         return 2
     services = tuple(s for s in ns.services.split(',') if s)

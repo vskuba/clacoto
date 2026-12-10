@@ -56,3 +56,27 @@ def test_registry_missing_or_unfilled_file_is_none(tmp_path):
     pkg.mkdir(parents=True)
     (pkg / 'project_ai_services.py').write_text('# пример закомментирован\n', encoding='utf-8')
     assert project_service_registry(tmp_path) is None
+
+
+def test_cli_help_prints_something(tmp_path, capsys):
+    """`project_services --help` не молчит: строка использования плюс судьба реестра."""
+    from project_.project_services import project_services_main
+    code = project_services_main(['--help', '--root', str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code in (0, 1)
+    assert 'использование: project_services' in out
+    assert out.strip()
+
+
+def test_cli_lists_declared_services(tmp_path, capsys):
+    """Объявленные сервисы — построчно, поля по алфавиту: вывод стабилен между прогонами."""
+    from project_.project_services import project_services_main
+    decl = tmp_path / 'project_ai' / 'project_ai_'
+    decl.mkdir(parents=True)
+    (decl / 'project_ai_services.py').write_text(
+        "from project_.project_services import ServiceRegistry\n"
+        "SERVICES = ServiceRegistry(services={'pay': {'token': 'T', 'host': 'h'}})\n",
+        encoding='utf-8')
+    code = project_services_main(['--root', str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0 and out.strip() == 'pay: host=h, token=T'

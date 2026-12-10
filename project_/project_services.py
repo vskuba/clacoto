@@ -5,7 +5,7 @@
 базой `orders_db`, доменом `api.shop.example`. Инструмент, который сверяет эти имена
 списками в трёх местах, разойдётся с реальностью при первом переименовании. `ServiceRegistry`
 описывает каждый сервис один раз (каноническое имя → поля), а `project_service` разворачивает
-вспять любое из его имён — так `bin/project_ai db "orders_db"` и `db "orders"` попадают
+вспять любое из его имён — так `project_ai/bin/project_ai db "orders_db"` и `db "orders"` попадают
 в один и тот же сервис.
 
 Проект объявляет реестр в `project_ai/project_ai_/project_ai_services.py`:
@@ -18,7 +18,10 @@
 Поля свободной формы: `repo`, `database`, `vhost`, `namespace`, `kind`, `log_filter` —
 набор договаривается проектом со своими инструментами; слой гарантирует только разрешение
 имён и понятный отказ на чужом имени.
+
+    project_ai/bin/project_ai project_services [--root DIR]   # что объявлено в реестре
 """
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -121,3 +124,32 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
         if isinstance(value, ServiceRegistry):
             return value
     return None
+
+
+def project_services_main(argv=None) -> int:
+    """CLI `project_services [--root DIR]`: печать объявленного реестра сервисов.
+
+    Молчание — тоже отказ: без этой точки входа `project_services --help` не печатал
+    ничего, и непонятно было, жив ли реестр в проекте или не объявлен вовсе.
+    """
+    argv_in = list(sys.argv[1:] if argv is None else argv)
+    args = [a for a in argv_in if a not in ('-h', '--help')]
+    if len(argv_in) != len(args):
+        print('использование: project_services [--root DIR] — показать объявленный реестр '
+              'сервисов: имя и его ключи; реестр читают doctor, логи и db')
+    root = args[args.index('--root') + 1] if '--root' in args and len(args) > args.index('--root') + 1 else '.'
+    reg = project_service_registry(root)
+    if reg is None:
+        print(f'реестр сервисов не объявлен: распакуйте и заполните пример в '
+              f'{PROJECT_TOOLS_SERVICES_FILE} (файл кладёт setup)')
+        return 1
+    for name in sorted(reg.services):
+        fields = ', '.join(f'{key}={value}' for key, value in sorted(reg.services[name].items()))
+        print(f'{name}: {fields}')
+    if not reg.services:
+        print('реестр пуст: ни одного сервиса ещё не объявлено')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(project_services_main())

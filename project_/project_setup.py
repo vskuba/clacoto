@@ -17,13 +17,17 @@
 `LogSource`) и проверяет их наличие в слоях `.env`/`.env.local`; значений не печатает
 никогда. Хуки Claude Code (шаблон — `docs/getting_started.md`, §9) по флагу
 `--claude-hooks` дописывает в `settings.json` сам: JSON-мерж без дублей, чужие ключи и
-хуки остаются байт в байт, перед правкой — резервная копия.
+хуки остаются байт в байт, перед правкой — резервная копия; команды пишутся проектовым
+python-ом (`.venv`), а не тем, что оказался под рукой. Зависимости — тоже забота setup-а:
+на голом python он заводит `.venv` и ставит `requirements-tools.txt` сам
+(`project_.project_venv`), продолжая работу уже в нём; `--no-venv` выключает это.
 
     python -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
-                                           [--force-bin] [--with-rerank] [--json]
-    py_modules/project_/bin/project_ai_setup      # то же с голого проекта (bash-вход)
+                                           [--force-bin] [--with-rerank] [--no-venv] [--json]
+    py_modules/project_/bin/project_ai_setup --claude-hooks   # то же с голого проекта (bash-вход)
 
-Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что).
+Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что);
+несозданный/.недоустановленный `.venv` — красная строка и 1, файлы при этом разложены.
 """
 import argparse
 import importlib
@@ -39,13 +43,15 @@ from pathlib import Path
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
 from project_.project_ import PROJECT_LEGACY_ENTRY, project_ai_tool_dirs
+from project_.project_venv import project_venv_ensure
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
                                     PROJECT_TOOLS_FIND_FILE, PROJECT_TOOLS_GITIGNORE,
                                     PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NAME_ENV,
                                     PROJECT_TOOLS_NS, PROJECT_TOOLS_RELEASE_FILE,
                                     PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_RESOLVE_FILE,
-                                    PROJECT_TOOLS_SERVICES_FILE, project_tools_declaration,
+                                    PROJECT_TOOLS_SERVICES_FILE, project_tools_claude_state,
+                                    project_tools_declaration,
                                     project_tools_index, project_tools_init,
                                     project_tools_init_text, project_tools_legacy_notice,
                                     project_tools_load, project_tools_project)
@@ -57,10 +63,14 @@ PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
 PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
+# Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
+# знак в окружении не даёт второму прогону устроить цикл.
+PROJECT_SETUP_REBOOT_ENV = 'PROJECT_SETUP_VENV_REBOOT'
 # Интерпретатора project_ai/bin/project_ai мало найти — обязан импортировать слой и его:
 # проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
-# модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости.
-PROJECT_SETUP_INTERPRETER_MODULES = ('project_.project_tools', 'PIL', 'numpy',
+# модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости
+# (dotenv — с него начинается падение на голом python3).
+PROJECT_SETUP_INTERPRETER_MODULES = ('project_.project_tools', 'dotenv', 'PIL', 'numpy',
                                      'cryptography', 'Crypto')
 PROJECT_SETUP_INTERPRETER_PROBE = '''
 import sys
@@ -156,14 +166,16 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
                          'setup --force-bin (пересоздаёт только bin)'),
         DoctorCheck(name=f'интерпретатор {PROJECT_TOOLS_ENTRY}', group='файлы',
                     run=lambda: _project_setup_interpreter(root),
-                    hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; '
-                         'зависимости — py_modules/requirements.txt'),
+                    hint='PROJECT_AI_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
+                         'ставит сам setup в .venv (requirements-tools.txt); починка руками: '
+                         'python3 -m venv .venv && .venv/bin/python -m pip install -r '
+                         'py_modules/requirements-tools.txt'),
         DoctorCheck(name='.gitignore', group='файлы',
                     run=lambda: _project_setup_gitignore(root),
                     hint='setup допишет недостающие строки'),
         DoctorCheck(name='CLAUDE.md: секция инструментов', group='файлы',
                     run=lambda: _project_setup_claude_md(root),
-                    hint='setup допишет секцию из шаблона'),
+                    hint='setup допишет или заменит секцию текстом из шаблона слоя'),
     ]
     for decl in PROJECT_SETUP_DECLARATIONS:
         checks.append(DoctorCheck(
@@ -220,29 +232,48 @@ def project_setup_hook_state(root='.') -> dict:
 
     Returns:
         dict: {'where': {файл хука: 'проектный'|'пользовательский'|''},
-               'files': {путь: 'нет файла' | '' | 'не JSON'},} — разбор по подстроке
+               'files': {путь: 'нет файла' | '' | 'не JSON'},
+               'commands': {файл хука: найденная команда},} — разбор по подстроке
         пути хука в командах (для групповых — по команде диспетчера с именем группы),
         порядок регистрации и чужие хуки на результат не влияют.
     """
-    where, files = {}, {}
+    where, files, commands = {}, {}, {}
     for file, label in zip(project_setup_settings_files(root), ('проектном локальном', 'проектном', 'пользовательском')):
         if not file.is_file():
             files[str(file)] = 'нет файла'
             continue
         try:
-            commands = _project_setup_settings_commands(json.loads(file.read_text(encoding='utf-8')))
+            found_commands = _project_setup_settings_commands(json.loads(file.read_text(encoding='utf-8')))
         except (ValueError, TypeError):
             files[str(file)] = 'не JSON'
             continue
         files[str(file)] = ''
         for spec in PROJECT_SETUP_HOOKS:
-            if not where.get(spec['file']) and any(spec['file'] in cmd
-                                                   or _project_setup_dispatch_hit(spec, cmd)
-                                                   for cmd in commands):
-                where[spec['file']] = label
+            if not where.get(spec['file']):
+                hit = next((cmd for cmd in found_commands if spec['file'] in cmd
+                            or _project_setup_dispatch_hit(spec, cmd)), '')
+                if hit:
+                    where[spec['file']] = label
+                    commands.setdefault(spec['file'], hit)
     for spec in PROJECT_SETUP_HOOKS:
         where.setdefault(spec['file'], '')
-    return {'where': where, 'files': files}
+    return {'where': where, 'files': files, 'commands': commands}
+
+
+def project_setup_python(root='.') -> str:
+    """Интерпретатор проекта для точек входа и хуков: PROJECT_AI_PYTHON, .venv, этот процесс.
+
+    Тот же порядок, что у `project_ai/bin/project_ai`: хук, записанный setup-ом, обязан
+    исполняться проектовым python-ом, а не тем, который оказался под рукой в момент
+    запуска setup-а (голый system python3 не импортирует ни dotenv, ни сам слой).
+    """
+    env_py = os.environ.get('PROJECT_AI_PYTHON', '').strip()
+    if env_py:
+        return env_py
+    venv_py = Path(root).resolve() / '.venv' / 'bin' / 'python'
+    if venv_py.is_file() and os.access(venv_py, os.X_OK):
+        return str(venv_py)
+    return sys.executable
 
 
 def project_setup_claude_hooks(root='.', target='project', settings_file=None,
@@ -257,18 +288,20 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     раздельные записи той же группы выметаются — миграция старого формата; чужие
     команды не трогает. Если после мержа активен хук целей сессии, в блок `env`
     дописывается `CLAUDE_SESSION_GOAL_PYPATH` — путь к py_modules этого проекта
-    (только когда ключа в файле ещё нет). Команды хуков — абсолютные: python, из
-    которого запущен setup, и этот checkout py_modules.
+    (только когда ключа в файле ещё нет). Команды хуков — абсолютные: python проекта
+    (PROJECT_AI_PYTHON, иначе `.venv/bin/python`, иначе текущий) и этот checkout
+    py_modules; свои записи с устаревшим интерпретатором переписываются на месте.
 
     Args:
         root: корень проекта.
         target: 'project' — `<root>/.claude/settings.local.json` (не в git), 'user' — `~/.claude/settings.json`.
         settings_file: явный файл вместо выбора по target (для тестов).
-        python: интерпретатор в командах хуков; пусто — тот, что исполняет setup.
+        python: интерпретатор в командах хуков; пусто — python проекта (`project_setup_python`).
         modules: каталог py_modules для абсолютных путей хуков.
 
     Returns:
         dict: {'file', 'added': [метки дописанных], 'skipped': [метки уже бывших],
+               'updated': сколько своих записей переписано с новым интерпретатором,
                'backup': файл копии или '', 'env': добавленная переменная или ''}.
         Файл не меняется, когда дописывать нечего, — повторный вызов не создаёт
         ни записи, ни копии.
@@ -278,7 +311,8 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             не правит, человек чинит его сам.
     """
     modules = Path(modules or PROJECT_SETUP_MODULES_DIR)
-    python = str(python or sys.executable)
+    root = Path(root).resolve()
+    python = str(python or project_setup_python(root))
     file = Path(settings_file) if settings_file else (
         # проектный уровень — settings.local.json: в командах абсолютные пути этой машины,
         # а settings.json проекта обычно коммитят, и у соседа они не совпадут
@@ -296,6 +330,21 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     hooks = data.setdefault('hooks', {})
     if not isinstance(hooks, dict):
         raise ValueError(f'{file}: ключ hooks — не объект')
+
+    # Наши прежние записи могут держать интерпретатор прошлых дней (setup иногда бегает
+    # голым system python-ом) — сверяем и переписываем только первый токен своих команд,
+    # чужие строки остаются байт в байт. Дедуп по пути хука этого не делает: запись
+    # «уже есть» для него равна записи «с верным python-ом».
+    refreshed = 0
+    for event_groups in hooks.values():
+        for group in event_groups if isinstance(event_groups, list) else []:
+            for entry in (group.get('hooks', []) if isinstance(group, dict) else []):
+                if not isinstance(entry, dict) or not entry.get('command'):
+                    continue
+                fresh = _project_setup_command_refresh(str(entry['command']), python, modules)
+                if fresh:
+                    entry['command'] = fresh
+                    refreshed += 1
 
     added, skipped, replaced = [], [], []
     dispatch = modules / PROJECT_SETUP_DISPATCH_FILE
@@ -329,9 +378,11 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             if group_name in registered:
                 skipped.append(spec['label'])
                 continue
-            if any(PROJECT_SETUP_DISPATCH_FILE in str(e.get('command', ''))
-                   and str(e.get('command', '')).endswith(' ' + group_name)
-                   for e in entries if isinstance(e, dict)):
+            # регистрация ищется по всему событию, а не по одной matcher-группе: своя
+            # запись прошлых дней могла стоять под другим matcher — вторая команда той
+            # же группы заставляла бы проверку срабатывать дважды.
+            if any(PROJECT_SETUP_DISPATCH_FILE in cmd and cmd.endswith(' ' + group_name)
+                   for cmd in _project_setup_event_commands(groups)):
                 registered.add(group_name)
                 skipped.append(spec['label'])
                 continue
@@ -341,7 +392,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             added.append(spec['label'])
             continue
 
-        if any(spec['file'] in str(e.get('command', '')) for e in entries if isinstance(e, dict)):
+        if any(spec['file'] in cmd for cmd in _project_setup_event_commands(groups)):
             skipped.append(spec['label'])
             continue
         hook_path = modules / spec['file']
@@ -361,20 +412,20 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             env_added = PROJECT_SETUP_SESSION_PYPATH
 
     backup = ''
-    if added or env_added or replaced:
+    if added or env_added or replaced or refreshed:
         file.parent.mkdir(parents=True, exist_ok=True)
         if had:
             backup = str(file.with_name(f'{file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}'))
             shutil.copy2(file, backup)
         file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    return {'file': str(file), 'added': added, 'skipped': skipped,
+    return {'file': str(file), 'added': added, 'skipped': skipped, 'updated': refreshed,
             'backup': backup, 'env': env_added}
 
 
 def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=False,
-                      as_json=False) -> int:
+                      as_json=False, no_venv=False, venv=None) -> int:
     """
-    Одна команда «развернуть и проверить»: init, потом чеклист готовности.
+    Одна команда «развернуть и проверить»: venv, init, потом чеклист готовности.
 
     Args:
         root: корень проекта.
@@ -384,11 +435,16 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
             как у init: существующее не трогается).
         with_rerank: поставить реранкер в текущий venv и сделать его обязательным.
         as_json: наружу один JSON вместо текста.
+        no_venv: не создавать .venv и не ставить зависимости (флаг `--no-venv`).
+        venv: уже готовый разбор `project_venv_ensure` (CLI передаёт свой, с перезапуском);
+            пусто — сделать разбор здесь, без перезапуска.
 
     Returns:
         int: 0 — ни одного ❌; 1 — есть что чинить (и что — видно в строках).
     """
     root = Path(root).resolve()
+    if venv is None:
+        venv = project_venv_ensure(root, no_venv=no_venv)
     report = project_tools_init(root)
     notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск, до чеклиста
     if notice:
@@ -409,9 +465,12 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         _project_setup_rerank_install()
     results = project_doctor_run(project_setup_checks(root, with_rerank=with_rerank))
     rc = project_doctor_rc(results)
+    if venv['error']:
+        rc = rc or 1                       # файлы разложены, но окружение не довезли — не 0
     if as_json:
         print(json.dumps({'ok': rc == 0, 'root': str(root),
                           'init': [{'file': rel, 'action': action} for rel, action in report],
+                          'venv': {k: v for k, v in venv.items() if k != 'reboot'},
                           'hooks': hooks_report, 'checks': results},
                          ensure_ascii=False, default=str, indent=2))
         return rc
@@ -420,6 +479,9 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
           'hello_world && pytest', file=sys.stderr)
     print()
     print(project_doctor_text(results))
+    if venv['error']:
+        # красная строка — часть чеклиста: окружение не довезли, даже когда файлы на месте
+        print(f'❌ {venv["error"]}')
     if hooks_report.get('error'):
         print(f'⚠ хуки не записаны: {hooks_report["error"]}', file=sys.stderr)
     return rc
@@ -439,13 +501,32 @@ def project_setup_main(root, argv=None) -> int:
                     help='пересоздать project_ai/bin/project_ai из шаблона (его одного)')
     ap.add_argument('--with-rerank', action='store_true',
                     help='поставить реранкер в текущий venv и сделать его обязательным')
+    ap.add_argument('--no-venv', action='store_true',
+                    help='не создавать .venv и не ставить зависимости (только диагноз)')
     ap.add_argument('--json', action='store_true', dest='as_json', help='ответ одним JSON')
     # --root после команды тоже принимается (обещан докстрингом модуля): по умолчанию —
     # корень, переданный диспетчером, поверх — указанный после `setup`.
     ap.add_argument('--root', default=str(root), help='корень проекта')
-    ns = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
+    args = list(sys.argv[1:] if argv is None else argv)
+    ns = ap.parse_args(args)
+    # Зависимости — на совести setup-а, не человека: голой system python-овой запуск
+    # сначала заводит .venv (см. project_.project_venv), а продолжает себя уже в нём —
+    # иначе чеклист и хуки проверяли бы interpreter, в котором пока ничего нет.
+    venv = project_venv_ensure(ns.root, no_venv=ns.no_venv)
+    if venv['reboot'] and not os.environ.get(PROJECT_SETUP_REBOOT_ENV):
+        os.environ[PROJECT_SETUP_REBOOT_ENV] = '1'
+        path = os.environ.get('PYTHONPATH', '')
+        extra = ':'.join([str(Path(ns.root).resolve() / 'project_ai'), str(PROJECT_SETUP_MODULES_DIR)]
+                         + ([path] if path else []))
+        try:
+            os.execve(venv['python'], [venv['python'], '-m', 'project_.project_setup', *args,
+                                       '--root', str(Path(ns.root).resolve())],
+                      dict(os.environ, PYTHONPATH=extra))
+        except OSError as exc:                        # execv не смог — продолжим этим python-ом
+            print(f'⚠ перезапуск в .venv не удался: {exc}', file=sys.stderr)
     return project_setup_run(ns.root, claude_hooks=ns.claude_hooks, force_bin=ns.force_bin,
-                             with_rerank=ns.with_rerank, as_json=ns.as_json)
+                             with_rerank=ns.with_rerank, as_json=ns.as_json, no_venv=ns.no_venv,
+                             venv=venv)
 
 
 # ----------------------------------------------------------------- проверки чеклиста
@@ -496,9 +577,10 @@ def _project_setup_interpreter(root: Path):
     ok, detail = _project_setup_interpreter_probe(py, root)
     if not ok:
         return False, (f'{source} → {py}: зависимости слоя не импортируются ({detail}); '
-                       'починка: python3 -m venv .venv && .venv/bin/python -m pip install '
-                       '-r py_modules/requirements.txt — либо PROJECT_AI_PYTHON=<интерпретатор '
-                       'с зависимостями>')
+                       'setup без --no-venv заведёт .venv и поставит их сам; починка руками: '
+                       'python3 -m venv .venv && .venv/bin/python -m pip install -r '
+                       'py_modules/requirements-tools.txt — либо PROJECT_AI_PYTHON='
+                       '<интерпретатор с зависимостями>')
     return True, f'{source} → {py}'
 
 
@@ -530,12 +612,14 @@ def _project_setup_gitignore(root: Path):
 
 
 def _project_setup_claude_md(root: Path):
-    """Секция `CLAUDE.md` про инструменты: агент проекта обязан её видеть."""
-    file = root / 'CLAUDE.md'
-    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
-    if PROJECT_TOOLS_CLAUDE_MARK not in have:
-        return False, 'секции «Инструменты» нет' if have else 'файла нет'
-    return True, 'секция на месте'
+    """Секция `CLAUDE.md` про инструменты: агент проекта обязан её видеть — и свежей."""
+    found, fresh = project_tools_claude_state(root)
+    if not found:
+        return False, ('секции «Инструменты» нет' if (root / 'CLAUDE.md').is_file()
+                       else 'файла нет')
+    if not fresh:
+        return None, 'секция устарела — setup заменит её текст, остальное не тронет'
+    return True, 'секция на месте, текст совпадает с шаблоном слоя'
 
 
 def _project_setup_declaration(root: Path, decl):
@@ -649,6 +733,13 @@ def _project_setup_env_mode(root: Path) -> str:
 def _project_setup_hook_checks(root: Path) -> list:
     """По строке на хук из таблицы: где зарегистрирован, что дописать, если нет."""
     state = project_setup_hook_state(root)
+    # Зарегистрирован — не значит жив: запись прошлых дней может звать system python,
+    # в котором зависимостей слоя нет; пахнет этим refresh — он меняет только своё и
+    # только когда первый токен отличается от python-а проекта.
+    python = project_setup_python(root)
+    state['stale'] = {file for file, cmd in state['commands'].items()
+                      if cmd and _project_setup_command_refresh(cmd, python,
+                                                                PROJECT_SETUP_MODULES_DIR)}
     broken = [path for path, note in state['files'].items() if note == 'не JSON']
     checks = []
     if broken:
@@ -666,6 +757,9 @@ def _project_setup_hook_check(spec, state) -> DoctorCheck:
     def run():
         found = state['where'].get(spec['file'], '')
         if found:
+            if spec['file'] in state.get('stale', ()):
+                return None, (f'в {found} settings.json, интерпретатор в команде устарел — '
+                              'перепишет setup --claude-hooks')
             return True, f'в {found} settings.json'
         if spec['required']:
             return False, 'не зарегистрирован'
@@ -762,6 +856,20 @@ def _project_setup_instance(module, name: str) -> bool:
                for value in vars(module).values())
 
 
+def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
+    """Своя хуковая команда этого checkout-а с новым интерпретатором; чужая — ''."""
+    if str(modules) not in cmd or '/claude_/hook/' not in cmd:
+        return ''
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        return ''
+    if len(tokens) < 2 or tokens[0] == python:
+        return ''
+    tokens[0] = python
+    return ' '.join(shlex.quote(token) for token in tokens)
+
+
 def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
     """Свой ли это хук в командной строке: путь диспетчера + имя группы на конце.
 
@@ -772,16 +880,23 @@ def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
         and cmd.endswith(f' {spec["group"]}')
 
 
+def _project_setup_event_commands(groups) -> list:
+    """Команды хуков одного события — по всем matcher-группам: регистрация ищется по событию."""
+    commands = []
+    for group in groups if isinstance(groups, list) else []:
+        entries = group.get('hooks', []) if isinstance(group, dict) else []
+        for entry in entries if isinstance(entries, list) else []:
+            if isinstance(entry, dict) and entry.get('command'):
+                commands.append(str(entry['command']))
+    return commands
+
+
 def _project_setup_settings_commands(data) -> list:
     """Все команды хуков настроек одним списком — по ним и ищется регистрация."""
     commands = []
     hooks = data.get('hooks') if isinstance(data, dict) else None
     for groups in (hooks or {}).values() if isinstance(hooks, dict) else []:
-        for group in groups if isinstance(groups, list) else []:
-            entries = group.get('hooks', []) if isinstance(group, dict) else []
-            for entry in entries if isinstance(entries, list) else []:
-                if isinstance(entry, dict) and entry.get('command'):
-                    commands.append(str(entry['command']))
+        commands.extend(_project_setup_event_commands(groups))
     return commands
 
 

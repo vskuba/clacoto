@@ -1,7 +1,11 @@
 # Импорты для `pytest project_ai`: свои инструменты и общий слой без установки.
 # Точку входа (`project_ai/bin/project_ai`) PYTHONPATH задаёт сама; этот файл — для тестов.
+# `collect_ignore`: голый `pytest` в корне не должен собирать чужие тесты из submodule-а
+# py_modules — у слоя свои тесты и свой прогон.
 import sys
 from pathlib import Path
+
+collect_ignore = ['py_modules']
 
 ROOT = Path(__file__).resolve().parent
 for _p in (ROOT / 'project_ai', ROOT / 'py_modules'):
