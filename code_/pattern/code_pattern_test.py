@@ -93,6 +93,31 @@ def test_page_contains_patterns_and_tree(tmp_path):
     assert 'ShippingCalculator' in page, 'на странице нет класса-якоря'
 
 
+def test_page_patterns_block_visible_outside_data(tmp_path):
+    """Блок «Найденные паттерны» — в видимой разметке до JSON-скрипта: имена, чипы, улики со ссылками.
+
+    Грабель прошлого вида: имена паттернов жили только в `<script id="code-map-data">`, и
+    дефолтная страница показывала лишь карточки файлов. Здесь — разметка до скрипта данных.
+    """
+    report = _report(tmp_path)
+    page = Path(report['result']['page']).read_text(encoding='utf-8')
+    visible = page.split('<script type="application/json"')[0]
+    assert 'Найденные паттерны' in visible and 'class="patterns"' in visible
+    assert 'Стратегия' in visible and 'Strategy' in visible, 'имени паттерна нет в видимой разметке'
+    assert 'pattern-chip">ShippingCalculator<' in visible, 'класса-носителя нет в видимой разметке'
+    assert 'pattern-conf high' in visible, 'бейджа уверенности нет'
+    assert 'FlatRate' in visible and 'Weighted' in visible, 'реализаций контракта нет — состав не виден'
+    assert 'http://localhost:63342/api/file?file=' in visible and '&amp;line=' in visible, \
+        'улик со ссылками в IDE нет'
+
+
+def test_artifact_has_patterns_block(tmp_path):
+    """Фрагмент для артефакта несёт тот же видимый блок паттернов."""
+    report = _report(tmp_path)
+    artifact = Path(report['result']['page']).parent.joinpath('artifact.html').read_text(encoding='utf-8')
+    assert 'Найденные паттерны' in artifact
+
+
 def test_artifact_is_fragment(tmp_path):
     """Артефакт — фрагмент для вставки: без `<html>`, но с телом отчёта."""
     report = _report(tmp_path)

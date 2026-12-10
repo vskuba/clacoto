@@ -477,6 +477,22 @@ def test_code_map_render_page_json_escapes_script_close(tmp_path):
     assert 'x<\\/script>y' in page                      # «</» в JSON экранируется
 
 
+def test_code_map_render_page_extra_top_of_main(tmp_path):
+    """extra — сырой HTML в начало главной колонки: до вкладок, вне JSON-скрипта, и во фрагменте."""
+    model = _page_fixture(tmp_path)
+    facts = {'funcs': [model['funcs'][0]], 'paths': [str(tmp_path / 'A.php')]}
+    extra = ('<section class="patterns"><h2>Найденные паттерны</h2><p>Стратегия — '
+             '<span class="pattern-chip">ShippingCalculator</span></p></section>')
+    page = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts, extra=extra)
+    assert page.split('<main>')[1].startswith('\n<section class="patterns">')   # самое начало колонки
+    assert page.index('Найденные паттерны') < page.index('<script type="application/json"')  # вне данных
+    assert page.index('Найденные паттерны') < page.index('<nav class="tabs"')   # до вкладок
+    frag = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts, fragment=True, extra=extra)
+    assert 'ShippingCalculator' in frag                 # фрагмент — тот же блок
+    plain = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts)
+    assert '<section class="patterns"' not in plain     # пустой extra — страница без изменений
+
+
 def test_code_map_render_views_flows_marks_and_fns(tmp_path):
     file = tmp_path / 'A.php'
     f1 = _func('f1', 'worker', 'C', file, 10, [_act('db', 12, label='x')], end=15)
