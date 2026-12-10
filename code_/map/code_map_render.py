@@ -441,7 +441,7 @@ def code_map_render_calls(funcs: list, by_id: dict, root: str = '', meta: dict =
 
 
 def code_map_render_page(model: dict, findings: list, title: str, root: str = '', fragment: bool = False,
-                         facts: dict = None) -> str:
+                         facts: dict = None, *, extra: str = '') -> str:
     """Страница HTML: дерево файлов, находки, данные, обзор, ленты сценариев — Mermaid рисует браузер.
 
     Ищут словами: тёмная тема схемы mermaid; фон подграфов в тёмной теме;
@@ -452,6 +452,9 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
         fragment: без `<html>`/`<head>` и без своего скрипта Mermaid — для артефакта claude.ai,
             который сам оборачивает страницу и сам рисует `<pre class="mermaid">`.
         facts: факты разбора (`funcs`, `paths`) — для дерева файлов; без них дерева нет.
+        extra: сырой HTML в самое начало главной колонки, до вкладок — виден и в виде по
+            умолчанию, и во фрагменте; для отчётов, чьи данные не живут в дереве (паттерны).
+            Пусто — страница не меняется.
     """
     shared = model.get('keys') or {}
     # Обзор и передача данных на страницу не идут (убраны по просьбе 02.12: повторяют вкладки);
@@ -466,8 +469,8 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
     tabs = ''.join(f'<button type="button" role="tab" data-tab="{key}" '
                    f'aria-selected="{"true" if not number else "false"}">{html.escape(label)}</button>'
                    for number, (key, label) in enumerate(CODE_MAP_RENDER_TABS)) if len(CODE_MAP_RENDER_TABS) > 1 else ''
-    body = _BODY.format(tabs=tabs, hidden='' if tabs else ' hidden', 
-                        tree=tree, data=data)
+    body = _BODY.format(tabs=tabs, hidden='' if tabs else ' hidden',
+                        tree=tree, data=data, extra=extra)
     style = '<style>' + _STYLE + CODE_MAP_RENDER_TREE_CSS + '</style>'
     script = f'<script>{CODE_MAP_RENDER_TREE_JS}</script>' if facts else ''
     if fragment:
@@ -844,9 +847,25 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
 .tabs [role=tab]:hover { color:var(--fg); }
 .tabs [role=tab]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .tabs [role=tab][aria-selected=true] { color:var(--fg); border-bottom-color:var(--accent); }
+.patterns { display:grid; gap:10px; }
+.pattern { display:grid; gap:8px; }
+.pattern-head { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+.pattern-name { font-weight:700; font-size:16px; } .pattern-en { color:var(--muted); font-size:13px; }
+.pattern-cat, .pattern-conf { font:600 12px/1 ui-monospace, monospace; padding:4px 7px; border-radius:4px;
+  background:var(--lane); color:var(--muted); border:1px solid var(--line); }
+.pattern-conf.high { background:var(--n-ext); border-color:var(--hl-entry); color:var(--hl-entry); }
+.pattern-conf.medium { background:var(--warn-bg); border-color:var(--warn); color:var(--warn); }
+.pattern-card { background:var(--lane); border:1px solid var(--line); border-radius:8px; padding:10px 14px;
+  display:grid; gap:6px; }
+.pattern-top { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+.pattern-cls { display:flex; flex-wrap:wrap; gap:5px; }
+.pattern-chip { font-family:ui-monospace, monospace; font-size:12.5px; padding:2px 8px; border-radius:10px;
+  background:var(--panel); border:1px solid var(--line); }
+.pattern-ev { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; }
+.pattern-ev li { margin:2px 0; }
 '''
 _BODY = '''<div class="layout">{tree}<div class="mv-split" role="separator" aria-orientation="vertical" title="потяните, чтобы изменить ширину"></div><main>
-<nav class="tabs" role="tablist" aria-label="Виды схем"{hidden}>{tabs}</nav>
+{extra}<nav class="tabs" role="tablist" aria-label="Виды схем"{hidden}>{tabs}</nav>
 <section id="main-view" class="main-view" role="tabpanel"></section>
 </main></div>{data}'''
 # Вкладки — виды схем для главного блока: (id, подпись). Схему вида строит `_code_map_render_views`.
