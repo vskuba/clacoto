@@ -42,6 +42,13 @@ CODE_PATTERN_CATEGORIES = {'creational': 'создающие', 'structural': 'с
                            'behavioral': 'поведенческие', 'architectural': 'архитектурные'}
 # Уверенность инстанса — словами; класс бейджа — уровень, цвета как у находок.
 CODE_PATTERN_CONFIDENCE = {'high': 'высокая', 'medium': 'средняя'}
+# Подсказка бейджа: что значит уверенность детектора (не оценка качества кода).
+CODE_PATTERN_CONFIDENCE_WHY = {
+    'high': 'Уверенность детектора: высокая — нашлась сильная улика '
+            '(структура паттерна или конфиг контейнера).',
+    'medium': 'Уверенность детектора: средняя — совпали две средние улики '
+              '(имя и структурный признак); по одной средней инстанс не засчитывается.',
+}
 # Описание паттерна по id — подсказка title у иконки ⓘ рядом с именем в шапке группы.
 CODE_PATTERN_DESCS = {entry['id']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
 
@@ -76,10 +83,11 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
     page = target / 'index.html'
     extra = _code_pattern_extra(found, facts, texts, root)
     page.write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root, facts=facts,
-                                         extra=extra),
+                                         extra=extra, dirs=False),
                     encoding='utf-8')
     (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root,
-                                                               fragment=True, facts=facts, extra=extra),
+                                                               fragment=True, facts=facts, extra=extra,
+                                                               dirs=False),
                                           encoding='utf-8')
     (target / 'model.json').write_text(json.dumps({'model': model, 'findings': findings}, ensure_ascii=False,
                                                   indent=1), encoding='utf-8')
@@ -202,7 +210,11 @@ def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str, rfacts: di
     остаётся видимым исходник схемы — это документированный вид артефакта.
     """
     rel = _code_pattern_rel(item['file'], root)
-    top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}">'
+    why = CODE_PATTERN_CONFIDENCE_WHY.get(item['confidence'], '')
+    levels = ', '.join(e.get('level', '') for e in item.get('evidence') or [])
+    conf_title = html.escape(f'{why} Улики этого инстанса: {levels}.', quote=True)
+    top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}" '
+           f'title="{conf_title}">'
            f'{CODE_PATTERN_CONFIDENCE.get(item["confidence"], item["confidence"])}</span>'
            + _code_pattern_link(item['file'], item['line'], f'{Path(rel).name}:{item["line"]}'))
     chips = ''.join(f'<span class="pattern-chip">{html.escape(name)}</span>' for name in item['classes'])

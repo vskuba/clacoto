@@ -441,7 +441,7 @@ def code_map_render_calls(funcs: list, by_id: dict, root: str = '', meta: dict =
 
 
 def code_map_render_page(model: dict, findings: list, title: str, root: str = '', fragment: bool = False,
-                         facts: dict = None, *, extra: str = '') -> str:
+                         facts: dict = None, *, extra: str = '', dirs: bool = True) -> str:
     """Страница HTML: дерево файлов, находки, данные, обзор, ленты сценариев — Mermaid рисует браузер.
 
     Ищут словами: тёмная тема схемы mermaid; фон подграфов в тёмной теме;
@@ -455,6 +455,8 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
         extra: сырой HTML в самое начало главной колонки, до вкладок — виден и в виде по
             умолчанию, и во фрагменте; для отчётов, чьи данные не живут в дереве (паттерны).
             Пусто — страница не меняется.
+        dirs: обзорные блоки папок в основной колонке; False — убрать (отчёты паттернов:
+            дерево слева уже показывает файлы, обзор папки ничего не добавляет).
     """
     shared = model.get('keys') or {}
     # Обзор и передача данных на страницу не идут (убраны по просьбе 02.12: повторяют вкладки);
@@ -462,7 +464,7 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
     tree, data = '', ''
     if facts:
         index = code_map_render_tree_index(model, findings, facts.get('funcs') or [], facts.get('paths') or [], root)
-        _code_map_render_views(index, model, findings, root)
+        _code_map_render_views(index, model, findings, root, dirs=dirs)
         tree = code_map_render_tree_html(index, Path(root).name if root else 'код') + code_map_render_tree_legend()
         data = ('<script type="application/json" id="code-map-data">'
                 + json.dumps(index, ensure_ascii=False).replace('</', '<\\/') + '</script>')
@@ -487,7 +489,7 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
             f'</body></html>\n')
 
 
-def _code_map_render_views(index: dict, model: dict, findings: list, root: str) -> None:
+def _code_map_render_views(index: dict, model: dict, findings: list, root: str, dirs: bool = True) -> None:
     """Схемы всех видов для дерева: на файл и папку — содержимое, классы, граф вызовов; на функцию —
     блок-схема; на сценарий — последовательность. Каждая — {'text', 'meta'} для клика по вершине."""
     funcs = model.get('funcs') or []
@@ -541,6 +543,11 @@ def _code_map_render_views(index: dict, model: dict, findings: list, root: str) 
         card['fns'] = _code_map_render_fns(own, index['flows'])
         card['about'] = (plain.get('files') or {}).get(path, '')
     for prefix, card in index['dirs'].items():
+        if not dirs:  # обзор папок выключен: карточка папки остаётся в дереве, но без схем-обзоров
+            card['views'] = {}
+            card['fns'] = []
+            card['about'] = ''
+            continue
         own = [func for func in funcs if not prefix or _rel(func['file'], root).startswith(prefix + '/')]
         card['views'] = views(own, lambda meta, prefix=prefix: code_map_render_dir_blocks(model, prefix, root, meta))
         card['fns'] = _code_map_render_fns(own, index['flows'])

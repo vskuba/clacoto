@@ -138,6 +138,18 @@ def test_page_pattern_info_icon(tmp_path):
         assert 'pattern-info' in head, f'иконка ⓘ у «{name}» стоит не рядом с именем'
 
 
+def test_no_dir_overview_and_confidence_title(tmp_path):
+    """Обзор папок выключен (дерево слева уже показывает файлы); бейдж уверенности объясняет себя."""
+    import json as _json
+    report = _report(tmp_path)
+    page = Path(report['result']['page']).read_text(encoding='utf-8')
+    data = _json.loads(page.split('<script type="application/json" id="code-map-data">')[1]
+                       .split('</script>')[0].replace('<\\/', '</'))
+    assert all(not card.get('views') for card in data['dirs'].values())
+    assert 'pattern-conf high" title="' in page or 'pattern-conf medium" title="' in page
+    assert 'Уверенность детектора' in page
+
+
 def test_artifact_is_fragment(tmp_path):
     """Артефакт — фрагмент для вставки: без `<html>`, но с телом отчёта."""
     report = _report(tmp_path)
@@ -187,8 +199,9 @@ def test_page_diagrams_become_svg(tmp_path):
 
     Грабель прошлого вида: хук требовал `window.mermaid` в свою синхронную секунду и при
     незагруженном тэге оставлял схемы текстом навсегда. Здесь: mermaidReady догоняет загрузку,
-    `run` вызван ровно раз, узлы — только из `.pattern-diagram`, а свой SVG-вид code_map
-    по-прежнему рисуется через `render` (карточка дерева), то есть конвейер вкладок не задет.
+    `run` вызван ровно раз, узлы — только из `.pattern-diagram`. Обзор папок выключен
+    (`dirs=False`), поэтому своих видов у страницы паттернов нет; конвейер вкладок code_map
+    проверяется тестами code_map_render_test.
     """
     from web_.web_probe import web_probe
     probe = _probe_page(tmp_path)
@@ -208,7 +221,9 @@ def test_page_diagrams_become_svg(tmp_path):
     assert got['svgOf'] and all(got['svgOf']), f'extra-схемы не дорисовались до SVG: {got["svgOf"]}'
     assert got['runCalls'] == 1 and set(got['kinds']) == {'extra'}, \
         f'хук должен звать run один раз и только по extra-узлам: {got}'
-    assert got['renderCalls'] >= 1 and got['viewSvg'], 'свой вид code_map (render) перестал рисоваться'
+    # Конвейер вкладок code_map проверяется своими тестами code_map_render_test; здесь страница
+    # паттернов с выключенным обзором папок (dirs=False) своих видов не имеет — только extra-схемы.
+    assert got['renderCalls'] == 0 and not got['viewSvg'], 'у страницы паттернов не должно быть обзора папок'
 
 
 def test_page_survives_without_mermaid(tmp_path):

@@ -718,6 +718,10 @@ CODE_MAP_RENDER_TREE_JS = '''
   function render() {
     var it = info();
     if (!it) { return; }
+    // Обзор папок выключен (dirs=False): у карточки папки нет видов — пустую заглушку не показываем.
+    if (state.type === 'dir' && !Object.keys(it.views || {}).length && !(it.fns || []).length && !it.about) {
+      view.innerHTML = ''; return;
+    }
     if (state.type === 'file' && state.fn && it.fns.indexOf(state.fn) < 0) { state.fn = null; }
     var name = state.key || (data.rootName || 'весь код'), mid = middle(it), left = leftList(it);
     view.innerHTML = '<h2>' + ico(state.type === 'dir' ? 'folder-open' : 'file') + esc(name + (state.type === 'dir' ? '/' : '')) +
