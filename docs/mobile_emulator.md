@@ -14,7 +14,7 @@
 | `adb_emu_sleep()` | вернуть управление питанием системе (отменить `stayon`) |
 | `adb_emu_kill(name='имя')` | выключить и дождаться исчезновения из `adb devices` |
 
-CLI: `python -m adb_.adb_emu up имя | ready | sleep | kill имя`.
+CLI: `python3 -m adb_.adb_emu up имя | ready | sleep | kill имя`.
 
 `up` ждёт `sys.boot_completed == 1`, а не `adb wait-for-device`: транспорт
 поднимается заметно раньше системы, и команды до конца загрузки дают пустые

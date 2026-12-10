@@ -10,9 +10,9 @@
 который проект объявляет сам в `project_ai/project_ai_/project_ai_report.py`
 (`project_ai_report_publisher()`; правила по видам отчёта — `project_ai_report_rules()`).
 
-    bin/project_ai project_.project_report check spec.json
-    bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
-    bin/project_ai project_.project_report publish spec.json --out out/ --yes
+    project_ai/bin/project_ai project_.project_report check spec.json
+    project_ai/bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
+    project_ai/bin/project_ai project_.project_report publish spec.json --out out/ --yes
 
 Слоя для Jira/Confluence тут нет намеренно: у каждого проекта своя площадка и свои
 обязательные шаги; в слое живёт только переносимый `ReportFolderPublisher` — копия
@@ -366,7 +366,7 @@ def _project_report_module(root: str):
 # ----------------------------------------------------------------------------
 
 def _main(argv=None) -> int:
-    """CLI: python -m project_.project_report check|render|publish <spec.json> [--yes]."""
+    """CLI: python3 -m project_.project_report check|render|publish <spec.json> [--yes]."""
     parser = argparse.ArgumentParser(
         prog='project_report', description='Отчёт о задаче: проверка, рендер, публикация')
     sub = parser.add_subparsers(dest='cmd', required=True)

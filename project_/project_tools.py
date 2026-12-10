@@ -39,8 +39,8 @@
 
     project_ai/bin/project_ai find "разовый запрос к базе"
     project_ai/bin/project_ai <короткое-имя> [args…]   # из точки входа проекта
-    python -m project_.project_tools init [--root .]
-    python -m project_.project_tools --root <корень> <команда|модуль> [args…]
+    python3 -m project_.project_tools init [--root .]
+    python3 -m project_.project_tools --root <корень> <команда|модуль> [args…]
 """
 import argparse
 import ast
@@ -535,10 +535,16 @@ PROJECT_TOOLS_SCAFFOLD = {
     '.env.example': 'env.example.tmpl',
     'conftest.py': 'conftest.py.tmpl',
 }
-# Что дописывается в `.gitignore`: локальные ключи, личные рецепты и своя venv в git не идут.
-PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv')
+# Что дописывается в `.gitignore`: локальные ключи, личные рецепты, своя venv, кэш pytest
+# и локальные настройки Claude Code (в них абсолютные пути этой машины) в git не идут.
+PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv', '__pycache__/',
+                           '.claude/settings.local.json')
 # Маркер секции в `CLAUDE.md` — по нему сверяется идемпотентность правки, а не по имени файла.
 PROJECT_TOOLS_CLAUDE_MARK = '## Инструменты: сначала поиск'
+# Границы секции: между ними — текст слоя, вне их — текст проекта; по ним секция и
+# заменяется целиком (старые секции без маркеров находятся по заголовку).
+PROJECT_TOOLS_CLAUDE_BEGIN = '<!-- project_ai:begin -->'
+PROJECT_TOOLS_CLAUDE_END = '<!-- project_ai:end -->'
 # Строка glue: один namespace — два дома (`project_ai/<ns>/` и слой `py_modules/<ns>/`).
 PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)"
 
@@ -551,8 +557,10 @@ def project_tools_init(root='.') -> list[tuple]:
     или из каталога корня. Идемпотентен: существующий файл остаётся как есть (`skipped`)
     — проект мог править его руками; так же ведёт себя и файл, который у немигрированного
     проекта лежит под унаследованным `src/` — новый шаблон на него не накладывается.
-    Правятся только дописываемые: `CLAUDE.md` и `.gitignore` получают свою часть, если
-    маркера (секции, строки) в файле ещё нет. Вход получает бит исполнения.
+    Правятся только дописываемые: `.gitignore` получает недостающие строки, а секция
+    `CLAUDE.md` — слой целиком: между маркерами `project_ai:begin`/`project_ai:end`
+    живёт текст слоя, и устаревшая секция (в том числе старая, без маркеров)
+    заменяется, вне маркеров файл остаётся байт в байт. Вход получает бит исполнения.
 
     Args:
         root: корень проекта; по умолчанию текущий каталог.
@@ -582,7 +590,13 @@ def project_tools_init(root='.') -> list[tuple]:
             file.chmod(file.stat().st_mode | 0o755)
         report.append((rel, 'created'))
 
-    for rel, marks in (('.gitignore', PROJECT_TOOLS_GITIGNORE), ('CLAUDE.md', (PROJECT_TOOLS_CLAUDE_MARK,))):
+    # `.env.example` уже принадлежит проекту (Laravel: он в .gitignore, там свои секреты) —
+    # не правим и не конкурируем с ним: пример ключей слоя кладём в project_ai/.env.example.
+    if (root / '.env.example').is_file():
+        rel = f'{PROJECT_AI_DIR}/.env.example'
+        report.append((rel, _project_tools_write_template(root, rel, 'env.example.tmpl')))
+
+    for rel, marks in (('.gitignore', PROJECT_TOOLS_GITIGNORE),):
         file = root / rel
         have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
         missing = [mark for mark in marks if mark not in have]
@@ -594,6 +608,8 @@ def project_tools_init(root='.') -> list[tuple]:
                         encoding='utf-8')
         report.append((rel, 'appended' if have else 'created'))
 
+    report.append(('CLAUDE.md', project_tools_claude_update(root)))
+
     # Совпавшие namespace-ы: один пакет в проекте и в слое — это glue, а не тихая война PYTHONPATH.
     for dir in sorted(d for src in project_ai_tool_dirs(root) for d in src.glob('*')
                       if d.is_dir() and d.name.endswith('_')):
@@ -602,6 +618,66 @@ def project_tools_init(root='.') -> list[tuple]:
             report.append((rel, action))
 
     return report
+
+
+def project_tools_claude_update(root='.') -> str:
+    """Секция инструментов в `CLAUDE.md`: дописать, заменить устаревшую или не трогать.
+
+    Текст слоя живёт между маркерами `project_ai:begin`/`project_ai:end`; вне их —
+    текст проекта, он остаётся байт в байт. Секция без маркеров (её писали до
+    появления маркеров) находится по заголовку `## Инструменты: сначала поиск`
+    и до следующего `## ` или конца файла — и тоже заменяется целиком.
+
+    Args:
+        root: корень проекта.
+
+    Returns:
+        str: 'created' | 'replaced' | 'appended' | 'skipped' — что сделано с файлом.
+    """
+    root = Path(root).resolve()
+    file = root / 'CLAUDE.md'
+    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
+    body = _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')
+
+    if PROJECT_TOOLS_CLAUDE_BEGIN in have and PROJECT_TOOLS_CLAUDE_END in have:
+        start, end = have.index(PROJECT_TOOLS_CLAUDE_BEGIN), have.index(PROJECT_TOOLS_CLAUDE_END)
+        if end >= start and have[start:end + len(PROJECT_TOOLS_CLAUDE_END)] == body:
+            return 'skipped'
+        file.write_text(have[:start] + body + have[end + len(PROJECT_TOOLS_CLAUDE_END):],
+                        encoding='utf-8')
+        return 'replaced'
+
+    if PROJECT_TOOLS_CLAUDE_MARK in have:                  # старый формат: от заголовка до `## `
+        start = have.index(PROJECT_TOOLS_CLAUDE_MARK)
+        nxt = have.find('\n## ', start)
+        head = have[:start].rstrip('\n')
+        tail = have[nxt + 1:] if nxt >= 0 else ''
+        file.write_text((head + '\n\n' if head else '') + body
+                        + ('\n\n' + tail if tail else '\n'), encoding='utf-8')
+        return 'replaced'
+
+    chunk = body + '\n'
+    file.write_text((have.rstrip('\n') + '\n\n' + chunk) if have else chunk, encoding='utf-8')
+    return 'created' if not have else 'appended'
+
+
+def project_tools_claude_state(root='.') -> tuple:
+    """Секция инструментов в `CLAUDE.md`: (есть ли, актуальна ли) — для доктора и setup-а.
+
+    Args:
+        root: корень проекта.
+
+    Returns:
+        tuple: (bool, bool) — (секция найдена, совпадает с шаблоном слоя).
+    """
+    file = Path(root).resolve() / 'CLAUDE.md'
+    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
+    body = _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')
+    if PROJECT_TOOLS_CLAUDE_BEGIN in have and PROJECT_TOOLS_CLAUDE_END in have:
+        start, end = have.index(PROJECT_TOOLS_CLAUDE_BEGIN), have.index(PROJECT_TOOLS_CLAUDE_END)
+        return True, end >= start and have[start:end + len(PROJECT_TOOLS_CLAUDE_END)] == body
+    found = PROJECT_TOOLS_CLAUDE_MARK in have
+    return found, found and body in have                   # старый текст не равен шаблону
 
 
 def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
@@ -693,7 +769,7 @@ def _project_tools_renamed(name: str, root) -> str:
 
 def project_tools_init_text(report: list) -> str:
     """Отчёт scaffold-а текстом: `+` создан, `~` дописан, `=` пропущен — по строке на файл."""
-    marks = {'created': '+', 'appended': '~', 'skipped': '='}
+    marks = {'created': '+', 'appended': '~', 'replaced': '~', 'skipped': '='}
     return '\n'.join(f'{marks[action]} {rel}' for rel, action in report)
 
 
@@ -906,6 +982,16 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
 def _project_tools_template(name: str) -> Path:
     """Файл шаблона из `project_/template/`."""
     return Path(__file__).resolve().parent / 'template' / name
+
+
+def _project_tools_write_template(root, rel: str, name: str) -> str:
+    """Разложить один файл из шаблона, если его ещё нет; вернуть действие для отчёта init."""
+    file = Path(root) / rel
+    if file.exists():
+        return 'skipped'
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(_project_tools_template(name).read_text(encoding='utf-8'), encoding='utf-8')
+    return 'created'
 
 
 def _project_tools_appended(rel: str, missing: list) -> list:

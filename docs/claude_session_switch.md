@@ -15,10 +15,10 @@
 | `claude_/session/claude_session_host.py` | где видна сессия: PyCharm, PhpStorm, терминал — по предкам процесса |
 
 ```bash
-PYTHONPATH=. python -m claude_.session.claude_session_live                 # список
-PYTHONPATH=. python -m claude_.session.claude_session_switch table          # таблица
-PYTHONPATH=. python -m claude_.session.claude_session_switch to <sessionId> # переключить
-PYTHONPATH=. python -m claude_.session.claude_session_switch serve          # сервер
+PYTHONPATH=. python3 -m claude_.session.claude_session_live                 # список
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch table          # таблица
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch to <sessionId> # переключить
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # сервер
 ```
 
 ## 2. Статусы
@@ -61,7 +61,7 @@ PYTHONPATH=. python -m claude_.session.claude_session_switch serve          # с
 
 Запуски в журнал пишут две точки: диспетчер проекта (`project_ai/bin/project_ai`, с кодом возврата) и хук
 `PostToolUse` на Bash (`claude_/hook/claude_hook_tool_usage.py` → `tool_/tool_usage_bash.py`):
-он разбирает команду агента и пишет `python -m пакет.модуль`, импорты в скриптах
+он разбирает команду агента и пишет `python3 -m пакет.модуль`, импорты в скриптах
 (`from web_.web_shot import web_shot_capture` — модуль и функция) и консольные скрипты из
 venv (`dsh-board` → проект `claude-shell`). Инструментом считается только модуль с файлом в
 `py_modules` или в `project_ai/` проекта (у немигрированных — `src/`) — stdlib и
@@ -104,7 +104,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
   ```json
   "PostToolUse": [{"matcher": "Bash|bash", "hooks": [{
     "type": "command", "timeout": 5,
-    "command": "/usr/bin/python3 ~/projects/py_modules/claude_/hook/claude_hook_recipe_show.py"}]}]
+    "command": "/usr/bin/python3 py_modules/claude_/hook/claude_hook_recipe_show.py"}]}]
   ```
 
   ⚠ Журнал и курсор — чужие файлы: битая строка журнала пропускается, а не роняет показ; курсор
@@ -159,7 +159,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
 - Плагин вдобавок перехватывает открытие ссылок `127.0.0.1:8797/switch/…`: если терминал
   открывает их через платформу IDE, браузер не открывается вовсе.
 - ⚠ Без плагина IDE отвечает на адрес 404 — это «вкладки нет», не ошибка.
-- `python -m jetbrains_.jetbrains_tab list` — какие вкладки видит плагин в каждой IDE.
+- `python3 -m jetbrains_.jetbrains_tab list` — какие вкладки видит плагин в каждой IDE.
 - **Подсказка при наведении** (плагин 0.9, `ClaudeTabHover`). Атрибута `title` у
   терминала нет, а ссылка OSC 8 текста подсказки не несёт. Поэтому сборка таблицы пишет
   `~/.cache/claude-session-titles.json` — `[{shown, full}]`, «текст на экране → подсказка»
@@ -567,9 +567,9 @@ claude-shell (`src/backend/backend_switch.py`, `.claude/docs/backend.md` там)
 - Журнал — `~/.cache/claude-session-restore.log`. Выключатель — `CLAUDE_SHELL_RESTORE=0`.
 
 ```bash
-PYTHONPATH=. python -m claude_.session.claude_session_restore list          # что подняли бы
-PYTHONPATH=. python -m claude_.session.claude_session_restore run --force   # поднять руками
-PYTHONPATH=. python -m claude_.session.claude_session_restore attach        # вернуть вкладки живым
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore list          # что подняли бы
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore run --force   # поднять руками
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach        # вернуть вкладки живым
 ```
 
 **Мотор без хозяина** — карточку завели не из Claude Code или без записи хозяина (бывает у

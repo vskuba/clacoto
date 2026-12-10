@@ -5,12 +5,12 @@
 > кнопка «дальше» после правки молчит семь раз подряд. `web_deck_check` проходит
 > весь дек сам: навигация, геометрия, кадр — на слайд, и говорит, где именно
 > подуть. Инструмент — `py_modules/web_/web_deck.py`, CLI:
-> `python -m web_.web_deck файл.html`.
+> `python3 -m web_.web_deck файл.html`.
 
 ## 1. Сейчас
 
 ```bash
-PYTHONPATH=. python -m web_.web_deck .claude/docs/shop_network_map.html
+PYTHONPATH=. python3 -m web_.web_deck .claude/docs/shop_network_map.html
 #   слайд 1: ок виден=1
 #   слайд 2: 🔴 виден=2 вылезает на 180px вниз, 0px вбок
 #   …

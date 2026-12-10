@@ -6,7 +6,7 @@
 Разбор команды и запись — `tool_/tool_usage_bash.py`; хук ход не держит никогда: сбой
 записи молчит, статистика — подсказка, а не застава.
 
-    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python -m code_.code_import a.py"}}' \\
+    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
         | python3 claude_/hook/claude_hook_tool_usage.py
 """
 import os

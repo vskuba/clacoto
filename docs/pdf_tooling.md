@@ -3,7 +3,7 @@
 > PDF смотрят структурно (`pdf_info`: MediaBox, шрифты, наличие текстового
 > слоя) и пиксельно (`pdf_diff` против эталона). Генерируют печатью браузера
 > (`pdf_print_html`) — тогда документ векторный и размер страницы задаёт CSS
-> `@page`. Инструмент — `py_modules/pdf_`, CLI: `python -m pdf_.pdf_`
+> `@page`. Инструмент — `py_modules/pdf_`, CLI: `python3 -m pdf_.pdf_`
 > (span'ы, картинки, оглавление и лист страниц — отдельные CLI: `pdf_.pdf_spans`,
 > `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet`);
 > зависимости — `pip install -r py_modules/requirements-doc.txt` (импорт
@@ -46,7 +46,7 @@ subset = pdf_fonts_extract("card.pdf")[0]
 font_compare(subset["bytes"], "master.ttf")   # сверка, нормированная по upem
 ```
 
-CLI: `python -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
+CLI: `python3 -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
 ## 3. Слова с координатами: `pdf_spans_get` — файл `pdf_/pdf_spans.py`
 
@@ -63,7 +63,7 @@ CLI: `python -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 становится границей. `size_pt` — произведение `get_font_size()` на
 множитель `d` текстовой матрицы: «кегль уже с учётом масштаба» (см. грабли).
 
-CLI: `python -m pdf_.pdf_spans get file.pdf [--page N]`.
+CLI: `python3 -m pdf_.pdf_spans get file.pdf [--page N]`.
 
 ## 4. Картинки страницы: `pdf_xobject_get` — файл `pdf_/pdf_xobject.py`
 
@@ -82,7 +82,7 @@ CLI: `python -m pdf_.pdf_spans get file.pdf [--page N]`.
 (на оригинале eVOD — ровно так и пропадал единственный QR-блок). Вложенные
 Form XObjects не разворачивают — только картинки страничного уровня.
 
-CLI: `python -m pdf_.pdf_xobject list file.pdf [--page N]`.
+CLI: `python3 -m pdf_.pdf_xobject list file.pdf [--page N]`.
 
 ## 5. Сверка с эталоном: `pdf_render` + `pdf_diff`
 
@@ -124,7 +124,7 @@ PATH он не попадает никогда. Печать отвечала «
 дробно, а макет — округляется.
 
 **Страница, читающая `localStorage`, из CLI печатается так:**
-`python -m pdf_.pdf_ print page.html out.pdf --seed 'reserveData=@data.json'`
+`python3 -m pdf_.pdf_ print page.html out.pdf --seed 'reserveData=@data.json'`
 (значение — JSON-литерал или `@файл`). `pdf_print_seeded(html, out, storage)`
 не «подмешивает» данные в страницу, а печатает в два прохода одного профиля:
 первым открывается служебная страница-сев, которая пишет `localStorage` и
@@ -138,7 +138,7 @@ PATH он не попадает никогда. Печать отвечала «
 система, что у `pdf_whiteout`, а не pdfium-овский низ-слева), `scale` —
 зум Ланцошем поверх плотности. Нужен, чтобы смотреть поле документа глазом
 без сторонних просмотрщиков: `pdf_crop(doc.pdf, (40, 120, 120, 140), "/tmp/f.png", scale=4)`.
-CLI: `python -m pdf_.pdf_ crop doc.pdf 40,120,120,140 /tmp/f.png --dpi 300 --scale 4`.
+CLI: `python3 -m pdf_.pdf_ crop doc.pdf 40,120,120,140 /tmp/f.png --dpi 300 --scale 4`.
 
 ## 7. Документ QA: скелет → оглавление само → лист страниц
 
@@ -164,9 +164,9 @@ HTML→PDF на практике ~36 минут на документ: разм�
   (`pdf_render` + `image_sheet`): «вёрстка прыгнула» видно глазами по листу,
   а не чтением страниц по одной.
 
-CLI: `python -m html_.html_report spec.json -o doc.html`,
-`python -m pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
-`python -m pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
+CLI: `python3 -m html_.html_report spec.json -o doc.html`,
+`python3 -m pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
+`python3 -m pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
 
 ⚠ `pdf_build_toc` правит HTML-источник на месте: файл остаётся и источником,
 и носителем номеров — повторная печать идемпотентна, вписанные числа
@@ -236,7 +236,7 @@ save_all=True, append_images=[...])` — этого хватает на MediaBox
 2. `pdf_diff(эталон, кандидат, dpi=300, out_dir=…)` — статистика +
    side-by-side глазами на текстовые блоки.
 3. Шрифт — не заглушка (`pdf_info.fonts[].basefont`).
-4. CLI: `python -m pdf_.pdf_ diff gold.pdf cand.pdf --dpi 300 --out-dir /tmp/d`.
+4. CLI: `python3 -m pdf_.pdf_ diff gold.pdf cand.pdf --dpi 300 --out-dir /tmp/d`.
 
 ## Грабли
 

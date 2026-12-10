@@ -5,7 +5,7 @@
 > `grep` по APK молчит не потому, что «там нечего искать». `apk_` отвечает на
 > вопросы «какой ресурс чем задан» и «что рисует этот вектор» вызовами `aapt2`
 > с машины: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
-> Инструмент — `py_modules/apk_` (модуль `apk_`), CLI: `python -m apk_.apk_`.
+> Инструмент — `py_modules/apk_` (модуль `apk_`), CLI: `python3 -m apk_.apk_`.
 > Стянуть APK с устройства — `adb_app_pull_apk` (`mobile_control.md`, § 4).
 
 ## 1. Записи архива и таблица ресурсов
@@ -54,12 +54,12 @@ resources`): возвращает строки, где нашлась подст
 ## CLI
 
 ```bash
-python -m apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
-python -m apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
-python -m apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
-python -m apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
-python -m apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
-python -m apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
+python3 -m apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
+python3 -m apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
+python3 -m apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
+python3 -m apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
+python3 -m apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
+python3 -m apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
 ```
 
 ## Грабли

@@ -256,7 +256,7 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
 
 
 def main() -> int:
-    """CLI: `python -m tool_.tool_typo [--kind mixed|doubled|cjk] [--prose] [--cyrillic]`.
+    """CLI: `python3 -m tool_.tool_typo [--kind mixed|doubled|cjk] [--prose] [--cyrillic]`.
 
     Код возврата — число находок (0 — чисто, потолок 125): проверку вешают
     хуком перед коммитом, а хук читает код, а не глазами вывод. Потолок нужен

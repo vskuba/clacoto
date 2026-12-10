@@ -40,9 +40,9 @@ await telegram_stars_refund(token, paid['user_id'], paid['charge_id'])
 
 ```bash
 # токен — из TELEGRAM_BOT_TOKEN (окружение или .env проекта)
-PYTHONPATH=py_modules python -m telegram_.telegram_stars balance
-PYTHONPATH=py_modules python -m telegram_.telegram_stars transactions --limit 20
-PYTHONPATH=py_modules python -m telegram_.telegram_stars link 'Апскейл' 20
+PYTHONPATH=py_modules python3 -m telegram_.telegram_stars balance
+PYTHONPATH=py_modules python3 -m telegram_.telegram_stars transactions --limit 20
+PYTHONPATH=py_modules python3 -m telegram_.telegram_stars link 'Апскейл' 20
 ```
 
 ## Грабли

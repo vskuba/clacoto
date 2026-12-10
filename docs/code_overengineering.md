@@ -5,9 +5,9 @@
 > переусложнения, которое оставили правки: обёртки-переименования, опции без
 > пользователя, абстракции над одним случаем, класс ради одного вызова.
 
-    PYTHONPATH=py_modules python -m code_.code_overengineering project_ai      # каталог инструментов целиком
-    PYTHONPATH=py_modules python -m code_.code_overengineering a.py b.py     # файлы партии
-    PYTHONPATH=py_modules python -m code_.code_overengineering project_ai --root .  # где искать наследников
+    PYTHONPATH=py_modules python3 -m code_.code_overengineering project_ai      # каталог инструментов целиком
+    PYTHONPATH=py_modules python3 -m code_.code_overengineering a.py b.py     # файлы партии
+    PYTHONPATH=py_modules python3 -m code_.code_overengineering project_ai --root .  # где искать наследников
 
 Код возврата — число находок (0 — чисто). Правило, которое он сторожит, — `code_rules.md` §4.5.
 

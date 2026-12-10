@@ -33,8 +33,8 @@ top = proc_top_mem(10)
 пропускается, а не роняет обход.
 
 ```bash
-PYTHONPATH=. python -m proc_.proc_mem             # сводка JSON
-PYTHONPATH=. python -m proc_.proc_top -n 5        # тяжелейшие пять
+PYTHONPATH=. python3 -m proc_.proc_mem             # сводка JSON
+PYTHONPATH=. python3 -m proc_.proc_top -n 5        # тяжелейшие пять
 ```
 
 ## Грабли

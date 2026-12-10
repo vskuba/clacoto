@@ -17,8 +17,8 @@
 которой равняется цвет, и кожа, по которой равняется зерно, обязаны быть одной.
 
 ```bash
-PYTHONPATH=. python -m image_.image_grain measure кадр.jpg --box 347,229,499,435
-PYTHONPATH=. python -m image_.image_grain match заплатка.png --out готово.png \
+PYTHONPATH=. python3 -m image_.image_grain measure кадр.jpg --box 347,229,499,435
+PYTHONPATH=. python3 -m image_.image_grain match заплатка.png --out готово.png \
     --ref кадр.jpg --ref-box 270,226,338,277
 ```
 

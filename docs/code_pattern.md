@@ -9,9 +9,9 @@
 ## Команда: `code-pattern <папка>`
 
 ```bash
-PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App      # → ~/code-patterns/App/index.html
-PYTHONPATH=py_modules python -m code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
-PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --json   # инстансы и подсказки в stdout
+PYTHONPATH=py_modules python3 -m code_.pattern.code_pattern src/App      # → ~/code-patterns/App/index.html
+PYTHONPATH=py_modules python3 -m code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
+PYTHONPATH=py_modules python3 -m code_.pattern.code_pattern src/App --json   # инстансы и подсказки в stdout
 ```
 
 Каталог по умолчанию — `CODE_PATTERN_HOME` (`~/code-patterns`). `--png` снимает кадр страницы
@@ -186,8 +186,8 @@ PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --json   # и
 ## Проверка
 
 ```bash
-PYTHONPATH=. python -m pytest -q -p no:cacheprovider code_/pattern   # каталог, детекция, схема, отчёт
-PYTHONPATH=. python -m tool_.tool_typo                              # проза перед коммитом — чисто
+PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider code_/pattern   # каталог, детекция, схема, отчёт
+PYTHONPATH=. python3 -m tool_.tool_typo                              # проза перед коммитом — чисто
 ```
 
 Тесты доказывают: каталог цел (57 уникальных id, валидные категории, непустые `desc`, `dialect_of`

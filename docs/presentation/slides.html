@@ -96,10 +96,12 @@ a{color:var(--acc)}
 <h1>Установка — две команды</h1>
 <pre>git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup          # разложить шаблон + чек-лист</pre>
-<p><code>project_ai_setup</code> создаёт <code>project_ai/bin/project_ai</code> (единый вход в инструменты
-проекта), каркас <code>src/project_ai_*/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
+<p><code>project_ai_setup</code> заводит <code>.venv</code> проекта с <code>requirements-tools.txt</code>,
+создаёт <code>project_ai/bin/project_ai</code> (единый вход в инструменты
+проекта), каркас <code>project_ai/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
 Флаги: <code>--claude-hooks</code> — навесить заставы в <code>.claude/settings.local.json</code>,
-<code>--with-rerank</code> — поставить смысловой добор и реранкер, <code>--json</code> — для машин.</p>
+<code>--with-rerank</code> — поставить смысловой добор и реранкер, <code>--no-venv</code> — без установки,
+<code>--json</code> — для машин.</p>
 <div class="cols">
 <figure><img src="shots/setup-first.png" alt="setup до"><figcaption>Первый запуск: шаблон разложен,
 но ключи среды и хуки ещё нет — doctor честно горит красным.</figcaption></figure>

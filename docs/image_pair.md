@@ -11,7 +11,7 @@
 руками — островки различий показывают строки, а не «зона изменилась»:
 
 ```bash
-python -m image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
+python3 -m image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
 # -> пикселей N, макс M, групп K; «строки 1564..1623», «островки: (x0,y0,x1,y1)»
 ```
 
@@ -24,7 +24,7 @@ python -m image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
 ## 2. Вшивка: починить низ, не трогая верх
 
 ```bash
-python -m image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
+python3 -m image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
 ```
 
 В `base` строки от `pos` и ниже заменяются строками `patch`; выше `pos` —

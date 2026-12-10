@@ -4,7 +4,7 @@
 > отдаёт её по её же пути со своего эфемерного порта, а `/static/` и `/api/`
 > проксирует на панель вошедшим клиентом. URL копии суют `web_probe`/`web_shot`/
 > `web_drive` как обычную страницу. Инструмент — `py_modules/uvicorn_/uvicorn_mirror.py`,
-> CLI: `python -m uvicorn_.uvicorn_mirror СТРАНИЦА [--probe 'JS с return']`.
+> CLI: `python3 -m uvicorn_.uvicorn_mirror СТРАНИЦА [--probe 'JS с return']`.
 
 ## 1. Зачем не `capture` + руки
 
@@ -18,7 +18,7 @@ HTML в temp: годится мерить геометрию одного кус
 ## ⚠⚠ Кадр страницы за входом — одной командой
 
 ```bash
-python -m uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/кадр.png \
+python3 -m uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/кадр.png \
     --js 'document.querySelector("[data-tab=\"work\"]").click();'
 ```
 

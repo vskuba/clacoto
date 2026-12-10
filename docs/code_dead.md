@@ -4,9 +4,9 @@
 > про каждое — встречается ли имя где-нибудь, кроме своего определения. Три вердикта,
 > и только один из них про удаление.
 
-    PYTHONPATH=py_modules python -m code_.code_dead project_ai
-    PYTHONPATH=py_modules python -m code_.code_dead . --private   # режим общего слоя
-    PYTHONPATH=py_modules python -m code_.code_dead project_ai --only мёртвое
+    PYTHONPATH=py_modules python3 -m code_.code_dead project_ai
+    PYTHONPATH=py_modules python3 -m code_.code_dead . --private   # режим общего слоя
+    PYTHONPATH=py_modules python3 -m code_.code_dead project_ai --only мёртвое
 
 Код возврата — число имён с вердиктом `мёртвое`.
 
@@ -121,7 +121,7 @@
 находкой не считается).
 
 ⚠ Уровень — `взгляд`: выкладку не держит. Разовый обход всего долга —
-`python -m code_.code_dead project_ai`.
+`python3 -m code_.code_dead project_ai`.
 
 ## 10. Смежное
 

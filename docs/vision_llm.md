@@ -153,7 +153,7 @@ def vision_ask(image_path: str, prompt: str, max_tokens: int = 1000) -> str:
 а на невнятный ответ переспросить. Это `ai.vision.ai_vision_json`.
 
 ```bash
-PYTHONPATH=. python -m ai.vision.ai_vision_json снимок.png 'поля: description, tags'
+PYTHONPATH=. python3 -m ai.vision.ai_vision_json снимок.png 'поля: description, tags'
 ```
 
 ⚠ **Поля называют в просьбе.** Модель не угадывает схему: не назовёшь поля —

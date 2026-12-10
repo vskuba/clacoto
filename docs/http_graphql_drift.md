@@ -24,7 +24,7 @@ for problem in http_graphql_drift_check(operations, fragments, types, roots):
     print(problem.file, problem.line, problem.kind, problem.path, problem.suggestion)
 ```
 
-CLI — `python -m http_.http_graphql_drift ИСТОЧНИК… --schema ФАЙЛ [--json] [--limit N]`;
+CLI — `python3 -m http_.http_graphql_drift ИСТОЧНИК… --schema ФАЙЛ [--json] [--limit N]`;
 человекочитаемый дайджест или список JSON, код возврата 1 — есть проблемы.
 Каталоги обходятся рекурсивно, `node_modules`, `.git`, `dist`, `build`, `vendor`
 и `*.min.js` пропускаются.

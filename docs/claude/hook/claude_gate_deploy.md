@@ -60,5 +60,5 @@
 python3 py_modules/claude_/hook/gate/claude_gate_deploy.py --marks   # список примет
 echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
   | python3 py_modules/claude_/hook/gate/claude_gate_deploy.py       # выход 0 или 2
-python -m pytest tests/test_claude_gate_deploy.py
+python3 -m pytest tests/test_claude_gate_deploy.py
 ```

@@ -20,7 +20,7 @@ res = image_band_crop('frame.png', '/tmp/t8', color=(240, 234, 216), pad=20)
 ломает полосу), `pad` — запас сверху/снизу, чтобы в кроп попала рамка блока.
 
 ```bash
-PYTHONPATH=. python -m image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
+PYTHONPATH=. python3 -m image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
 ```
 
 ## Грабли

@@ -37,8 +37,8 @@ Connect-ошибку повторяем до 4 раз с нарастающей 
 ## 3. Пачкой из-под CLI
 
 ```bash
-PYTHONPATH=. python -m web_.web_links docs/*.md        # non-ok строки + счёт
-PYTHONPATH=. python -m web_.web_links --workers 4 a.md b.html   # щадяще к архиву
+PYTHONPATH=. python3 -m web_.web_links docs/*.md        # non-ok строки + счёт
+PYTHONPATH=. python3 -m web_.web_links --workers 4 a.md b.html   # щадяще к архиву
 ```
 
 exit 0 — мёртвых нет; exit 1 — есть `dead` (ставится в заставу доков).

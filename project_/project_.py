@@ -60,6 +60,28 @@ PROJECT_AI_ENTRY = f'{PROJECT_AI_DIR}/bin/project_ai'
 PROJECT_LEGACY_ENTRY = f'bin/{PROJECT_AI_DIR}'
 
 
+def project_find_cmd() -> str:
+    """Команда поиска по намерению — та, что можно выполнить прямо здесь.
+
+    ⚠ Голый `python` не обещаем нигде: на части систем его нет вовсе. В проекте
+    — точка входа (`project_ai/bin/project_ai find`: она сама находит проектный
+    `.venv` и ищет проект вместе со слоем); вне проекта (сам репозиторий
+    py_modules) — `PYTHONPATH` и `python3`, который есть везде.
+    """
+    if os.access(PROJECT_AI_ENTRY, os.X_OK):
+        return f'{PROJECT_AI_ENTRY} find'
+    return 'PYTHONPATH=py_modules python3 -m tool_.tool_find'
+
+
+def project_exec(module: str, *args: str) -> str:
+    """Запуск модуля слоя строкой, выполняемой прямо здесь (тот же выбор, что
+    `project_find_cmd`: вход проекта или `PYTHONPATH=py_modules python3 -m`)."""
+    tail = (' ' + ' '.join(args)) if args else ''
+    if os.access(PROJECT_AI_ENTRY, os.X_OK):
+        return f'{PROJECT_AI_ENTRY} {module}{tail}'
+    return f'PYTHONPATH=py_modules python3 -m {module}{tail}'
+
+
 def project_root() -> Path:
     """
     Корень проекта, в который подключён py_modules.

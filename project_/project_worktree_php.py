@@ -24,8 +24,8 @@ Symfony читает `.env` основной выкладки с dev-базой 
 проверенной вручную команде.
 
 ```bash
-python -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
-python -m project_.project_worktree test <репо> --worktree <копия> --suite behat --path behat/features/x
+python3 -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
+python3 -m project_.project_worktree test <репо> --worktree <копия> --suite behat --path behat/features/x
 ```
 """
 import argparse

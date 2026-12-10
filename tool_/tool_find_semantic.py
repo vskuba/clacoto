@@ -408,7 +408,7 @@ def _semantic_debug(reason) -> None:
 
 
 def _main() -> None:
-    """CLI: `python -m tool_.tool_find_semantic «запрос» [--root DIR]` — блок один, для отладки."""
+    """CLI: `python3 -m tool_.tool_find_semantic «запрос» [--root DIR]` — блок один, для отладки."""
     import argparse
 
     ap = argparse.ArgumentParser(

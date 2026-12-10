@@ -20,9 +20,9 @@ net_serve_down(port=got['port'])               # порт свободен, со
 свободный сам (или свой `--port`), привязка — только 127.0.0.1.
 
 ```bash
-PYTHONPATH=. python -m net_.net_serve up .claude/docs --port 8080
-PYTHONPATH=. python -m net_.net_serve status
-PYTHONPATH=. python -m net_.net_serve down --port 8080
+PYTHONPATH=. python3 -m net_.net_serve up .claude/docs --port 8080
+PYTHONPATH=. python3 -m net_.net_serve status
+PYTHONPATH=. python3 -m net_.net_serve down --port 8080
 ```
 
 ## 2. Как узнаётся «свой» процесс

@@ -12,7 +12,7 @@
 
 ```bash
 go install github.com/pufferffish/wireproxy/cmd/wireproxy@v1.0.9      # один раз
-python -m net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # держать до Ctrl+C
+python3 -m net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # держать до Ctrl+C
 ```
 
 ## Грабли

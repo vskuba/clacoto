@@ -95,23 +95,23 @@ dsh_board_motors_set('gx10-1', 'Qwen3.8-Flash-Next', 1)
 
 ```bash
 # сессии и задачи
-PYTHONPATH=. python -m dsh_.dsh_board sessions [--all]          # живые карточки (--all — и без агента)
-PYTHONPATH=. python -m dsh_.dsh_board new ~/proj "логи" [--no-full-access] [--ask "…" --wait]
-PYTHONPATH=. python -m dsh_.dsh_board ask <session> "прогони тесты" --wait [--timeout 1800]
-PYTHONPATH=. python -m dsh_.dsh_board fanout tasks.json          # N задач разом
-PYTHONPATH=. python -m dsh_.dsh_board answer <session>           # последний ответ
-PYTHONPATH=. python -m dsh_.dsh_board history <session> -n 5     # промпты и ответы
-PYTHONPATH=. python -m dsh_.dsh_board cancel <session>           # прервать круг, снять задачи с доски и очередь
-PYTHONPATH=. python -m dsh_.dsh_board archive <session>
-PYTHONPATH=. python -m dsh_.dsh_board working [--line] [--eta]   # кто работает сейчас
-PYTHONPATH=. python -m dsh_.dsh_board wait --out-dir <каталог> [карточка …]  # фоновый ждун: метки и цели своих карточек; `<карточка>.md` — всегда последний её круг, пустой ответ файла не создаёт; код 4 — круг мёртв (💀), код 5 — ответ не по правилу (⚠), пустой (💤)
+PYTHONPATH=. python3 -m dsh_.dsh_board sessions [--all]          # живые карточки (--all — и без агента)
+PYTHONPATH=. python3 -m dsh_.dsh_board new ~/proj "логи" [--no-full-access] [--ask "…" --wait]
+PYTHONPATH=. python3 -m dsh_.dsh_board ask <session> "прогони тесты" --wait [--timeout 1800]
+PYTHONPATH=. python3 -m dsh_.dsh_board fanout tasks.json          # N задач разом
+PYTHONPATH=. python3 -m dsh_.dsh_board answer <session>           # последний ответ
+PYTHONPATH=. python3 -m dsh_.dsh_board history <session> -n 5     # промпты и ответы
+PYTHONPATH=. python3 -m dsh_.dsh_board cancel <session>           # прервать круг, снять задачи с доски и очередь
+PYTHONPATH=. python3 -m dsh_.dsh_board archive <session>
+PYTHONPATH=. python3 -m dsh_.dsh_board working [--line] [--eta]   # кто работает сейчас
+PYTHONPATH=. python3 -m dsh_.dsh_board wait --out-dir <каталог> [карточка …]  # фоновый ждун: метки и цели своих карточек; `<карточка>.md` — всегда последний её круг, пустой ответ файла не создаёт; код 4 — круг мёртв (💀), код 5 — ответ не по правилу (⚠), пустой (💤)
 # доска
-PYTHONPATH=. python -m dsh_.dsh_board board [--session <session>]
-PYTHONPATH=. python -m dsh_.dsh_board add <session> "сверяй логи" --every 60  # из сессии Claude — метка «ждём ответ», как у `ask` (03.12)
-PYTHONPATH=. python -m dsh_.dsh_board edit <goal> [--text …] [--status paused] [--position 1]
-PYTHONPATH=. python -m dsh_.dsh_board drop <goal>
-PYTHONPATH=. python -m dsh_.dsh_board motors example.net/Qwen3.8-Flash-Next 4
-PYTHONPATH=. python -m dsh_.dsh_board pause | resume              # рубильник доски
+PYTHONPATH=. python3 -m dsh_.dsh_board board [--session <session>]
+PYTHONPATH=. python3 -m dsh_.dsh_board add <session> "сверяй логи" --every 60  # из сессии Claude — метка «ждём ответ», как у `ask` (03.12)
+PYTHONPATH=. python3 -m dsh_.dsh_board edit <goal> [--text …] [--status paused] [--position 1]
+PYTHONPATH=. python3 -m dsh_.dsh_board drop <goal>
+PYTHONPATH=. python3 -m dsh_.dsh_board motors example.net/Qwen3.8-Flash-Next 4
+PYTHONPATH=. python3 -m dsh_.dsh_board pause | resume              # рубильник доски
 ```
 
 Текст промпта у `ask`, `add`, `edit --text`, `new --ask` и файл `fanout` можно дать `-` —

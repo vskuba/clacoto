@@ -7,7 +7,7 @@
 > колоночных профилей полосы (`image_frames_shift`), визуальная сверка десятка
 > кропов — монтажом (`image_frames_grid`).
 > Инструмент — `py_modules/image_` (модуль `image_frames`), CLI:
-> `python -m image_.image_frames`. Управление самим телефоном —
+> `python3 -m image_.image_frames`. Управление самим телефоном —
 > `mobile_control.md`, серия кадров с метками времени — `mobile_device.md`
 > (`adb_burst`).
 
@@ -129,15 +129,15 @@
 ## CLI
 
 ```bash
-python -m image_.image_frames delta shot1.png shot2.png
-python -m image_.image_frames stitch a.jpg b.jpg c.jpg --out tall.jpg \
+python3 -m image_.image_frames delta shot1.png shot2.png
+python3 -m image_.image_frames stitch a.jpg b.jpg c.jpg --out tall.jpg \
     --crop 91,2077 --start-row 180 --prefer-last
-python -m image_.image_frames drift t0.png t8.png \
+python3 -m image_.image_frames drift t0.png t8.png \
     --band 'wallpaper:0,100,1080,330' --band 'стекло:100,420,980,1620'
-python -m image_.image_frames shift tick0.png tick3.png \
+python3 -m image_.image_frames shift tick0.png tick3.png \
     --band 86,1297,992,1362 --dt 2.9          # скорость: dx / dt
-python -m image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.jpg@0,2077,1080,2400 \
+python3 -m image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.jpg@0,2077,1080,2400 \
     --out bottoms.png --cols 3 --scale 0.4
-python -m image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
+python3 -m image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
     --interval 3.57 --rect 0,420,1080,1620     # период цикла по серии, секунды
 ```

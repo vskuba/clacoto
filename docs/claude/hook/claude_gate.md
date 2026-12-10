@@ -70,5 +70,5 @@
 ## Чем проверить
 
 ```bash
-python -m pytest tests/test_claude_gate.py    # часы подставляются now= — «назавтра» без суток
+python3 -m pytest tests/test_claude_gate.py    # часы подставляются now= — «назавтра» без суток
 ```

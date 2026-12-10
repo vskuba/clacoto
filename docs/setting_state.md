@@ -7,7 +7,7 @@
 > страницу настроек. `setting_state(key, defaults)` разбирает и доливает;
 > `setting_state_patch(key, patch)` правит поверх состояния и пишет с `dynamic=1`;
 > `setting_state_clear(key)` снимает. Инструмент — `py_modules/setting_/setting_state.py`,
-> CLI: `python -m setting_.setting_state read|patch|clear <ключ>`.
+> CLI: `python3 -m setting_.setting_state read|patch|clear <ключ>`.
 
 ## 1. Приём один раз, а не на каждый домен
 

@@ -11,7 +11,7 @@
 один прогон:
 
 ```bash
-PYTHONPATH=. python -m browser_.browser_flow 'https://provider.hosted/pay/123' \
+PYTHONPATH=. python3 -m browser_.browser_flow 'https://provider.hosted/pay/123' \
     -o /tmp/flow --click 'Cancel|Отмена' --wait-url '/return' --wait-ms 3000
 ```
 

@@ -100,3 +100,37 @@ def test_registry_missing_or_unfilled_file_is_none(tmp_path):
     pkg.mkdir(parents=True)
     (pkg / 'project_ai_env.py').write_text('# пример закомментирован\n', encoding='utf-8')
     assert project_env_registry(tmp_path) is None            # реестра в файле нет
+
+
+def test_cli_help_prints_something(tmp_path, capsys):
+    """`project_env --help` не молчит: строка использования плюс судьба реестра."""
+    from project_.project_env import project_env_main
+    code = project_env_main(['--help', '--root', str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code in (0, 1)
+    assert 'использование: project_env' in out
+    assert out.strip()                                    # и про реестр что-то сказано
+
+
+def test_cli_prints_declared_registry(tmp_path, capsys):
+    """Объявленный реестр — среды, хосты, базы и маска ключей наружу."""
+    from project_.project_env import project_env_main
+    decl = tmp_path / 'project_ai' / 'project_ai_'
+    decl.mkdir(parents=True)
+    (decl / 'project_ai_env.py').write_text(
+        "from project_.project_env import EnvRegistry\n"
+        "ENV = EnvRegistry(envs=('dev',), hosts={'db': '{env}db.example'}, "
+        "http_roles=(), databases={'orders': 'orders'}, key_prefix='ACME')\n", encoding='utf-8')
+    code = project_env_main(['--root', str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert 'среды: dev' in out and 'хост db: {env}db.example' in out
+    assert 'база orders: orders' in out and 'ACME_' in out
+
+
+def test_cli_silent_project_names_the_file(tmp_path, capsys):
+    """Не объявлено — не пусто: назван файл, который кладёт setup."""
+    from project_.project_env import project_env_main
+    code = project_env_main(['--root', str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1 and 'не объявлен' in out and 'файл кладёт setup' in out

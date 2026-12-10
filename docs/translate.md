@@ -17,7 +17,7 @@ cd py_modules; export PYTHONPATH=.
 python3 -m text_.text_grammar check site/index.html --json lt.json
 python3 -m translate_.translate_falsefriend scan site/index.html --fixes ff.json
 set -a; . ~/.claude/gx10.env; set +a
-.venv/bin/python -m translate_.translate_review site/index.html --out rv.json
+.venv/bin/python3 -m translate_.translate_review site/index.html --out rv.json
 python3 -m translate_.translate_fixes merge ff.json rv.json agent*.json --file site/index.html --out ok.json
 python3 -m text_.text_grammar apply site/index.html --fixes ok.json
 ```

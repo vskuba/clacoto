@@ -2,7 +2,7 @@
 
 > Яркость подложки картинок мерится модой цвета в окне (`image_measure`) и
 > подгоняется кусочно-линейными уровнями к эталону (`image_match`).
-> Инструмент — `py_modules/image_` (ядро, Pillow), CLI: `python -m image_.image_`.
+> Инструмент — `py_modules/image_` (ядро, Pillow), CLI: `python3 -m image_.image_`.
 > Всё про измеренные числа и грабли замера; правки пикселей ради пикселей тут нет.
 
 ## 1. Замер: фон — это мода, а не среднее
@@ -263,27 +263,27 @@ DejaVu есть, в `persona_photo_gen` — нет). Признак: у объе
 `device_scale_factor` ≠ 1 умножить на него.
 
 ```bash
-python -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco в каскаде'
+python3 -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco в каскаде'
 ```
 
 ## CLI
 
 ```bash
-python -m image_.image_ measure page.png --box 0.55,0.015,0.95,0.06
-python -m image_.image_ measure page.png --top 5
-python -m image_.image_ audit card.png
-python -m image_.image_ seam shot.png --pos 362 --at 690
-python -m image_.image_ seam shot.png --pos 655 --at 232 --axis y
-python -m image_.image_ seam shot.png --pos 908 --best   # полосу ищет сам
-python -m image_.image_ rect-seams shot.png --rect 908,144,99,115
-python -m image_.image_ diff original.jpg shot.png
-python -m image_.image_ literals www/document.html
-python -m image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
-python -m image_.image_ stroke framed.png --rect 908,144,99,115 --pad 30
-python -m image_.image_ expose before.png after.png --pair 0,0,0.2,0.2 --pair 0.4,0.4,0.6,0.6 --color 114,113,105
-python -m image_.image_ contract www/reserve.html
-python -m image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2277
-python -m image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
+python3 -m image_.image_ measure page.png --box 0.55,0.015,0.95,0.06
+python3 -m image_.image_ measure page.png --top 5
+python3 -m image_.image_ audit card.png
+python3 -m image_.image_ seam shot.png --pos 362 --at 690
+python3 -m image_.image_ seam shot.png --pos 655 --at 232 --axis y
+python3 -m image_.image_ seam shot.png --pos 908 --best   # полосу ищет сам
+python3 -m image_.image_ rect-seams shot.png --rect 908,144,99,115
+python3 -m image_.image_ diff original.jpg shot.png
+python3 -m image_.image_ literals www/document.html
+python3 -m image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
+python3 -m image_.image_ stroke framed.png --rect 908,144,99,115 --pad 30
+python3 -m image_.image_ expose before.png after.png --pair 0,0,0.2,0.2 --pair 0.4,0.4,0.6,0.6 --color 114,113,105
+python3 -m image_.image_ contract www/reserve.html
+python3 -m image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2277
+python3 -m image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
 ```
 
 `--target` — файл эталона (берётся яркость его фона) или число 0–255;

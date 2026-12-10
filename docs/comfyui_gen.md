@@ -213,7 +213,7 @@ width=900)` → `{'out','box','face_px','scale','small'}`.
 ## Проверка
 
 ```bash
-PYTHONPATH=. python -m comfyui_.comfyui_gen train --help     # импорт+CLI, тяжёлый стек ленив
-PYTHONPATH=. python -m comfyui_.comfyui_collection <каталог персоны>   # вердикт о коллекции
+PYTHONPATH=. python3 -m comfyui_.comfyui_gen train --help     # импорт+CLI, тяжёлый стек ленив
+PYTHONPATH=. python3 -m comfyui_.comfyui_collection <каталог персоны>   # вердикт о коллекции
 curl -s <ферма>/system_stats | head -c 200                # ферма жива и что свободно
 ```

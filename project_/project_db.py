@@ -114,7 +114,7 @@ def project_db_save(result: dict, sql: str, env: str, service: str, cmd: str = '
 def _main(argv=None) -> int:
     """CLI: `project_db "select…" --env stage --service orders [--allow-write] [--save]`."""
     parser = argparse.ArgumentParser(
-        prog='bin/project_ai project_.project_db',
+        prog='project_ai/bin/project_ai project_.project_db',
         description='один запрос в базу проекта: адрес и база — из реестров, учётка — из .env')
     parser.add_argument('sql', help='запрос; подстановки — %%s, значения --param')
     parser.add_argument('--env', required=True, help='среда из EnvRegistry')

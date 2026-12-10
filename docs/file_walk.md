@@ -34,8 +34,8 @@ file_walk('image_/image_.py', ('.py',))   # файл на входе — он ж
 ```
 
 ```bash
-PYTHONPATH=. python -m file_.file_walk --suffix .py --count   # что вообще обойдёт инструмент
-PYTHONPATH=. python -m file_.file_walk docs --suffix .md      # список файлов
+PYTHONPATH=. python3 -m file_.file_walk --suffix .py --count   # что вообще обойдёт инструмент
+PYTHONPATH=. python3 -m file_.file_walk docs --suffix .md      # список файлов
 ```
 
 Возвращается **отсортированный** список `Path` — порядок устойчив между запусками, на нём

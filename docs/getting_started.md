@@ -5,33 +5,58 @@
 > хуки. Каждая команда в файле прогнана; подставьте свои имена там, где они
 > написаны угловатыми скобками.
 
-## 1. Подключение: submodule
+## 1. Подключение: submodule и одна команда
 
 ```bash
 cd <ваш-проект>
 git submodule add https://github.com/vskuba/py_modules py_modules
-git commit -m "py_modules submodule"
+py_modules/project_/bin/project_ai_setup --claude-hooks
+git add -A && git commit -m "py_modules: инструменты агента"
 ```
 
-В клонах с уже подключённым submodule — `git submodule update --init --recursive`.
+Всё. `project_ai_setup` делает проект готовым сам, с голого каталога, где нет ни
+`project_ai/`, ни venv, ни настроек Claude Code:
 
-Развернуть проект целиком — файлы, хуки и чеклист готовности — одной командой:
-`py_modules/project_/bin/project_ai_setup` (`docs/project_tools.md`, §0).
+- разворачивает `project_ai/` (точку входа, поисковый класс, пример инструмента с
+  тестом, конфиги) — своё не трогает, созданное перечисляет;
+- заводит `.venv` проекта и ставит в него `py_modules/requirements-tools.txt`
+  (`uv`, если он в PATH, иначе `python3 -m venv` + pip); `--no-venv` — только
+  диагноз, без установки;
+- дописывает хуки Claude Code в `.claude/settings.local.json` (команды — через
+  `.venv/bin/python` проекта; чужие хуки и ключи остаются байт в байт) и выдаёт
+  агенту право звать без спроса только чтение — `find` и `list`; запуск самих
+  инструментов по-прежнему подтверждает человек: инструмент может тронуть базу;
+- вписывает секцию «сначала поискать» в `CLAUDE.md`;
+- печатает чеклист готовности: ✅ что есть, ❌ что починить (с командой починки),
+  ➖ что необязательно. Выход без ❌ — ноль, идемпотентно: повторный запуск
+  добавляет только недостающее и обновляет устаревшее.
 
-Работать начинает сразу, без установки: модули — обычные `.py`, зависимости ядра
-(а их для поиска нет вовсе) подхватываются по `PYTHONPATH`.
+Дальше — обычная работа: `project_ai/bin/project_ai find "<словами>"`, список
+команд — `docs/project_tools.md`.
+
+Коллеге, клонирующему проект, достаточно рекурсивного клона и той же команды —
+хуки живут в незакоммиченном `.claude/settings.local.json`, их заводит setup:
 
 ```bash
-PYTHONPATH=py_modules python3 -m tool_.tool_find "отправить сообщение в telegram"
+git clone --recursive <репозиторий>
+cd <репозиторий> && py_modules/project_/bin/project_ai_setup --claude-hooks
 ```
 
-Это главное свойство слоя: **поиск и большинство инструментов зовутся голым
-`python3`** — ни pip, ни venv не нужны. Тяжёлые половины (`ai_vision`, `pdf_`)
-требуют своих зависимостей и подключаются лениво: без них модуль работает, а
-дорогая функция мягко отказывается (см. `docs/readme.md`, §Зависимости).
+(клон без `--recursive` чинится `git submodule update --init --recursive`).
 
-Постоянный `PYTHONPATH` в проект обычно прописывают не в шелл, а в точку входа
-инструментов (§3) и в `conftest`/`pytest.ini` — чтобы импорт `tool_` был и у тестов.
+Отключить слой назад — удалить его хуки из `.claude/settings.local.json` (setup
+перед правкой оставляет `settings.local.json.bak-*` — можно вернуться к ней) и:
+
+```bash
+git submodule deinit -f py_modules
+git rm -f py_modules && git rm -f .gitmodules
+rm -rf .git/modules/py_modules
+```
+
+Развернутый `project_ai/` остаётся — он ваш, расслоение решает он сам;
+поиск и большинство инструментов и после этого зовутся голым `python3`
+(тяжёлые половины — `ai_vision`, `pdf_` — требуют своих зависимостей и
+подключаются лениво, см. `docs/readme.md`, §Зависимости).
 
 ## 2. Поиск по своим модулям: `ToolFindProject` + `project_ai/bin/project_ai`
 
@@ -111,7 +136,7 @@ project_ai/bin/project_ai find --map         # карта namespace-ов и те
 Строка запуска в находках печать берёт тоже отсюда: рядом с корнем ищется сперва
 общее имя `project_ai/bin/project_ai`, потом — единственный запускаемый скрипт (или поисковый
 класс назвал свою точку входа — для старых проектов), находка печатается как
-`project_ai/bin/project_ai <модуль>`, иначе — `python -m <модуль>`.
+`project_ai/bin/project_ai <модуль>`, иначе — `python3 -m <модуль>`.
 
 ## 3. Свои инструменты: `project_ai/<ns>_/`
 
@@ -119,7 +144,7 @@ project_ai/bin/project_ai find --map         # карта namespace-ов и те
 
 ```python
 # project_ai/<ваше>_/hello_.py
-"""Сказать привет человеку; CLI: python -m <ваше>_.hello_ Вася."""
+"""Сказать привет человеку; CLI: python3 -m <ваше>_.hello_ Вася."""
 import sys
 
 
@@ -275,12 +300,24 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
 
 ## 9. Хуки Claude Code: заставы и подсказки
 
-Хуки слоя — обычный stdin/stdout JSON, живут в `claude_/hook/`. Вешаются в
-`~/.claude/settings.json` (глобальный — работает во всех проектах). Пути —
-полные, `python` — **системный**: `.venv` проекта хуку недоступен.
+Хуки слоя — обычный stdin/stdout JSON, живут в `claude_/hook/`. Заводит их setup:
 
-Шаблон (положите нужное; `<дом>` — ваша домашняя, из неё виден py_modules каждого
-проекта — если у вас несколько checkout-ов, берите один, канонический):
+```bash
+py_modules/project_/bin/project_ai_setup --claude-hooks        # в .claude/settings.local.json проекта
+py_modules/project_/bin/project_ai_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
+```
+
+Команды пишутся абсолютными путями, интерпретатор — **python проекта
+(`.venv/bin/python`)**, не «тот, что попался»: хук видит те же зависимости, что и
+инструменты проекта. Повторный setup дублей не заводит и чужие хуки не трогает, а
+интерпретатор в своих записях обновит, если venv переехал. Правки — JSON-мерж с
+резервной копией `settings.local.json.bak-*`.
+
+Вручную тоже можно — шаблон ниже (глобальный вешается в `~/.claude/settings.json`
+и работает во всех проектах; `<дом>` — ваша домашняя, из неё виден py_modules
+каждого проекта — если checkout-ов несколько, берите один, канонический). Здесь
+интерпретатор — python с зависимостями слоя: ядру хуков хватает `python3`, но там,
+где хук зовёт проектовые модули, надёжнее venv того проекта:
 
 ```json
 {
@@ -289,24 +326,24 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-write"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py pre-write"}]
       },
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py pre-bash"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py pre-bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_dispatch.py post-bash"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_dispatch.py post-bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_code_review.py"}]
+                   "command": "python3 py_modules/claude_/hook/gate/claude_gate_code_review.py"}]
       }
     ],
     "UserPromptSubmit": [
@@ -314,16 +351,16 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
         "matcher": "",
         "hooks": [
           {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_name.py"},
+           "command": "python3 py_modules/claude_/hook/claude_hook_session_name.py"},
           {"type": "command",
-           "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal.py"}]
+           "command": "python3 py_modules/claude_/hook/claude_hook_session_goal.py"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [{"type": "command",
-                   "command": "python3 <дом>/projects/py_modules/claude_/hook/claude_hook_session_goal_stop.py"}]
+                   "command": "python3 py_modules/claude_/hook/claude_hook_session_goal_stop.py"}]
       }
     ]
   }
@@ -335,7 +372,7 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
 глушит остальные). Группы: `pre-write` — сначала-поиск и «есть ли готовое»,
 `pre-bash` — сначала-поиск и застава deploy, `post-bash` — подсказка рецептов и
 журнал. Раздельные команды проверок работают по-прежнему, просто на каждый вызов
-поднимают по интерпретатору и разбирают stdin заново; `project_setup --claude-hooks`
+поднимают по интерпретатору и разбирают stdin заново; `setup --claude-hooks`
 пишет диспетчером, попутно заменяя свои прежние раздельные записи.
 
 - `claude_hook_dispatch.py` — он и есть: аргументом задаёт группу (`pre-write`,
@@ -369,27 +406,27 @@ PYTHONPATH=py_modules python3 -m tool_.tool_usage --days 0 --project <имя>
 ```bash
 # tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
 echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=py_modules python3 -m <ваше>_.hello_ Вася"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_tool_usage.py
+  | python3 py_modules/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
 CLAUDE_CODE_SESSION_ID=demo project_ai/bin/project_ai find "<что-нибудь>" >/dev/null
 echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"project_ai/bin/project_ai find"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
+  | python3 py_modules/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
 # отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ project_ai"}}]}}' > /tmp/tr.jsonl
 echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+  | python3 py_modules/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
 
 # tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
 printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+  | python3 py_modules/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
 # deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
 echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-  | python3 <дом>/projects/py_modules/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+  | python3 py_modules/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
 Свои пути и имена подставьте. Заставы помнят показанное (память — в
@@ -426,7 +463,9 @@ tool_.tool_find "<что нужно>"` (или `project_ai/bin/project_ai find`)
   другой машины их нет); ищутся по корням — пустые `--root`-ы сверки молча
   пропускаются.
 - **Хук молчит** — проверьте путь в `settings.json` (он фиксирует checkout, из
-  которого исполняется застава) и что python в команде — системный, а не `.venv`.
+  которого исполняется застава) и python в команде: у проектных хуков это
+  `.venv/bin/python` проекта (перезапуск `setup --claude-hooks` обновит его, если
+  venv переехал), у пользовательских — python с зависимостями слоя.
 - **Реранкер молчит при живом сервере** — в `LLM_RERANK_API_URL` забыто `/v1`
   или сервер слушает не `127.0.0.1`; маркер дауна (§5) чинится ответом сервера
   или удалением файла из `~/.cache/ai_llm_rerank/`.

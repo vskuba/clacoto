@@ -9,8 +9,8 @@
 Этот вход другой: ему дают **готовый текст** — файл, кусок скрипта, команду — и он
 отвечает, что из слоя уже это умеет. Намерения не требуется вовсе.
 
-    PYTHONPATH=py_modules python -m tool_.tool_instead scratchpad/shot.py
-    echo "$команда" | PYTHONPATH=py_modules python -m tool_.tool_instead
+    PYTHONPATH=py_modules python3 -m tool_.tool_instead scratchpad/shot.py
+    echo "$команда" | PYTHONPATH=py_modules python3 -m tool_.tool_instead
 
 ## ⚠⚠ Ищет по приметам ремесла, а не по словам задачи
 
@@ -58,6 +58,10 @@ from tool_.tool_catalog import tool_catalog
 # (полторы секунды), а примет полтора десятка. Отсюда — его сведение, но своя опись.
 from tool_.tool_find import _kinship, _tokens
 
+# Подсказка в отчёте обязана быть командой, выполнимой прямо здесь: в проекте —
+# от точки входа, вне — PYTHONPATH и python3.
+from project_.project_ import project_find_cmd
+
 # Сколько кандидатов показываем на примету. ⚠ Мало намеренно: длинный список
 # читают по диагонали, а смысл проверки — увидеть, что готовое **есть**.
 TOOL_INSTEAD_LIMIT = 3
@@ -86,7 +90,7 @@ TOOL_INSTEAD_MIN_WORD = 3
 # у него написано «прогнать миграцию на свежей копии дважды», а слово «репетиция»
 # живёт в докстринге **модуля**, в опись функций не попадающем.
 #
-# ⚠ Добавив примету, проверьте её: `python -m tool_.tool_instead --marks` печатает
+# ⚠ Добавив примету, проверьте её: `python3 -m tool_.tool_instead --marks` печатает
 # лучшего кандидата каждой. Примета, ведущая не туда, хуже отсутствующей — она
 # отвечает уверенно и неверно.
 TOOL_INSTEAD_MARKS = (
@@ -174,7 +178,7 @@ def tool_instead_format(found) -> str:
     if not found:
         return ('Примет не нашлось. ⚠ Это не значит «готового нет» — значит, приметы\n'
                 'нет в списке. Спросите словами: '
-                'python -m tool_.tool_find "<что делаете>"')
+                f'{project_find_cmd()} "<что делаете>"')
 
     out = ['Похоже, это уже умеют:']
 

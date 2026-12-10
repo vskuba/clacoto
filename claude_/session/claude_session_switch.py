@@ -7,8 +7,8 @@
 вкладка терминала JetBrains с её заголовком (`jetbrains_tab_select`).
 
 ```bash
-PYTHONPATH=. python -m claude_.session.claude_session_switch serve          # сервер
-PYTHONPATH=. python -m claude_.session.claude_session_switch table [--rows N]
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # сервер
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch table [--rows N]
 ```
 
 ⚠ Не нашлось ни панели, ни вкладки — клик открывает страницу с причиной.

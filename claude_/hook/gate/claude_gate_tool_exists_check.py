@@ -56,6 +56,7 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked, claude_gate_forget
                                       claude_gate_off, claude_gate_remember,
                                       claude_gate_spot)
 from tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
+from project_.project_ import project_exec, project_find_cmd                      # noqa: E402
 
 # Где помнится показанное. ⚠ Не в проекте: застава общая, а проектов много.
 CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_gate_tool_exists_check_seen.json'
@@ -148,8 +149,8 @@ def claude_gate_tool_exists_check_format(verdict) -> str:
         'Что сделать: прочитать докстринг подходящего кандидата целиком (половина',
         '«не тех» оказывается теми) и либо взять его, либо повторить запись — вторая',
         'попытка проходит. Ничего не подошло — уточнить словами:',
-        '    PYTHONPATH=py_modules python -m tool_.tool_find "<что делаете>"',
-        '    PYTHONPATH=py_modules python -m tool_.tool_find_steps "<шаг>, потом <шаг> | <иначе>"',
+        f'    {project_find_cmd()} "<что делаете>"',
+        f'    {project_exec("tool_.tool_find_steps")} "<шаг>, потом <шаг> | <иначе>"',
     ))
 
 

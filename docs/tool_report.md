@@ -16,12 +16,12 @@
 — для общего обзора.
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_stats                      # 7 дней, проект от cwd
-PYTHONPATH=. python -m tool_.tool_stats --days 30            # окно месяц
-PYTHONPATH=. python -m tool_.tool_stats --project /path      # чужой проект явным корнем
-PYTHONPATH=. python -m tool_.tool_stats --json               # словарь для своего кода
-PYTHONPATH=. python -m tool_.tool_stats --html out.html      # standalone-страница
-PYTHONPATH=. python -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (нужен Chrome)
+PYTHONPATH=. python3 -m tool_.tool_stats                      # 7 дней, проект от cwd
+PYTHONPATH=. python3 -m tool_.tool_stats --days 30            # окно месяц
+PYTHONPATH=. python3 -m tool_.tool_stats --project /path      # чужой проект явным корнем
+PYTHONPATH=. python3 -m tool_.tool_stats --json               # словарь для своего кода
+PYTHONPATH=. python3 -m tool_.tool_stats --html out.html      # standalone-страница
+PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (нужен Chrome)
 ```
 
 Хук-команда — то же самое прямо в сессии Claude Code, без токенов: сообщение
@@ -120,10 +120,10 @@ open('out.html', 'w').write(tool_stats_html(data))         # standalone-стра
 `label` — подпись справа (так же живут «По дням» статистики).
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_report --example > data.json   # форма данных, дальше править её
-PYTHONPATH=. python -m tool_.tool_report --data data.json               # страница в stdout
-PYTHONPATH=. python -m tool_.tool_report --data data.json --out report.html
-PYTHONPATH=. python -m tool_.tool_report --data data.json --layout свой_макет.html
+PYTHONPATH=. python3 -m tool_.tool_report --example > data.json   # форма данных, дальше править её
+PYTHONPATH=. python3 -m tool_.tool_report --data data.json               # страница в stdout
+PYTHONPATH=. python3 -m tool_.tool_report --data data.json --out report.html
+PYTHONPATH=. python3 -m tool_.tool_report --data data.json --layout свой_макет.html
 ```
 
 Кодом — `tool_report_html({'project': 'acme', 'days': 30, 'root': '/srv/acme', 'kpis': [...],
@@ -161,8 +161,8 @@ PYTHONPATH=. python -m tool_.tool_report --data data.json --layout свой_ма
 ## Проверка
 
 ```bash
-PYTHONPATH=. python -m pytest -q tool_/tool_stats_test.py tool_/tool_report_test.py claude_/hook/claude_hook_tool_stats_test.py
-PYTHONPATH=. python -m tool_.tool_stats --days 7 | head      # живой прогон против ~/.cache
-PYTHONPATH=. python -m tool_.tool_report --example | python -m json.tool > /dev/null && echo форма цела
-PYTHONPATH=. python -m tool_.tool_typo                        # проза перед коммитом
+PYTHONPATH=. python3 -m pytest -q tool_/tool_stats_test.py tool_/tool_report_test.py claude_/hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m tool_.tool_stats --days 7 | head      # живой прогон против ~/.cache
+PYTHONPATH=. python3 -m tool_.tool_report --example | python3 -m json.tool > /dev/null && echo форма цела
+PYTHONPATH=. python3 -m tool_.tool_typo                        # проза перед коммитом
 ```

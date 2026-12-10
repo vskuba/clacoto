@@ -9,7 +9,7 @@
 строки к таблице повторов — то, что ищут снова и снова, и есть кандидат в инструмент
 (`docs/retrospective.md`, §3.2–3.3).
 
-    python -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
+    python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
 
 Пишет сам журнал показов (`tool_find_journal_add` зовёт `tool_missing_add` только когда
 в записи есть промах): без промаха транскрипт не читается вовсе. `--backfill` доносит
@@ -391,9 +391,9 @@ def _when(stamp) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: `python -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
+    """CLI: `python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
     ap = argparse.ArgumentParser(
-        prog='python -m tool_.tool_missing',
+        prog='python3 -m tool_.tool_missing',
         description='Реестр промахов поиска: что искали и не нашли, по проекту и контексту.')
     ap.add_argument('--days', type=int, default=0, help='окно реестра в днях; 0 — весь реестр')
     ap.add_argument('--project', default='', help='только этот проект')

@@ -8,8 +8,8 @@
 делегает общему бэкенду: `opensearch_.opensearch_hits` для OpenSearch, чтение файла — для
 `kind='file'`. Своих клиентов Dashboards или парсеров файла слой не заводит.
 
-    bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
-    bin/project_ai project_.project_logs "5xx" --env prod --since 2h --limit 20
+    project_ai/bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
+    project_ai/bin/project_ai project_.project_logs "5xx" --env prod --since 2h --limit 20
 
 Cookie сессии за SSO обновляют не руками: браузер «Copy as cURL» →
 `project_logs_curl_cookie(curl_text)` разбирает текст на url/заголовки/cookie; значений
@@ -327,7 +327,7 @@ def _project_logs_unescape(text: str) -> str:
 def _main(argv=None) -> int:
     """CLI: найти запрос в логах среды и напечатать хиты; 0 — нашлось, 1 — пусто, 2 — ошибка."""
     parser = argparse.ArgumentParser(
-        prog='bin/project_ai project_.project_logs',
+        prog='project_ai/bin/project_ai project_.project_logs',
         description='поиск логов проекта: источник и среда — из LogSource, бэкенд — opensearch_/файл')
     parser.add_argument('query', nargs='?', default='all', help='подстрока (file) или Lucene (opensearch)')
     parser.add_argument('--env', default='', help='среда из источника логов')

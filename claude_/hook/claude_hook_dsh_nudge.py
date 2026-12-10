@@ -545,7 +545,7 @@ def _is_delegate(command: str) -> bool:
 
 
 def _segments_delegate(segment: str) -> bool:
-    """Этот кусок — зов `dsh-board` (или `python -m dsh_.dsh_board_cli`), а не его упоминание."""
+    """Этот кусок — зов `dsh-board` (или `python3 -m dsh_.dsh_board_cli`), а не его упоминание."""
     words = _strip_leading(segment).split()
 
     if not words:

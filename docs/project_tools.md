@@ -23,10 +23,17 @@ git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup
 ```
 
-Первым делом `setup` прогоняет `init` (§4) — помечает файлы `+` (создан), `~` (дописан),
-`=` (не тронут), — а следом печатает чеклист готовности: ✅ — сделано, ❌ — надо чинить,
-➖ — необязательное ещё не сделано. Под каждой не-✅ строкой указатель `↳` — точная
-команда или файл. Код возврата: 0, если ❌ нет. Чеклист смотрит на дело, а не на файлы:
+Первым делом `setup` заводит окружение: своего `.venv` нет — создаёт его сам и
+ставит в него `py_modules/requirements-tools.txt` (`uv`, если он в PATH, иначе
+`python3 -m venv` + pip) — стартовый `python3` системы для этого достаточен, а
+свой `.venv` или `PROJECT_AI_PYTHON` setup не трогает никогда (`.venv`-симлинок —
+только докладывает); продолжает работу уже в новом venv. `--no-venv` — только
+диагноз, без установки. Затем `setup` прогоняет `init` (§4) — помечает файлы `+` (создан),
+`~` (дописан/заменён), `=` (не тронут), — а следом печатает чеклист готовности:
+✅ — сделано, ❌ — надо чинить, ➖ — необязательное ещё не сделано. Под каждой не-✅
+строкой указатель `↳` — точная команда или файл. Код возврата: 0, если ❌ нет
+(невезённый `.venv` — тоже ❌, хотя файлы к этому моменту разложены). Чеклист
+смотрит на дело, а не на файлы:
 
 - `project_ai/bin/project_ai` — байт в байт с шаблоном слоя (разошёлся — `--force-bin` перельёт
   только его; у немигрированных проектов старый `project_ai/bin/project_ai` помечен ➖ и ждёт `migrate`);
@@ -44,18 +51,21 @@ py_modules/project_/bin/project_ai_setup
 - хуки Claude Code — в проектном `settings.json` или пользовательском (§14);
 - реранкер — по умолчанию ➖, поиск работает и без него.
 
-Флаги (те же у `python -m project_.project_tools setup [--root .]`):
+Флаги (те же у `python3 -m project_.project_tools setup [--root .]`):
 
 | Флаг | Зачем |
 |------|-------|
-| `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в `.claude/settings.local.json` проекта (не в git: в командах абсолютные пути этой машины), при `=user` — в `~/.claude/settings.json`; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
+| `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в `.claude/settings.local.json` проекта (не в git: в командах абсолютные пути этой машины), при `=user` — в `~/.claude/settings.json`; команды пишутся интерпретатором проекта (`.venv/bin/python`), свои устаревшие записи перезапуск обновляет, а не дублирует; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
 | `--force-bin` | перезаписать `project_ai/bin/project_ai`, если он разошёлся с шаблоном слоя |
 | `--with-rerank` | поставить реранкер в выбранный интерпретатор (`requirements-rerank.txt`, только в venv) и сделать его проверку обязательной |
-| `--json` | для скриптов: `{ok, root, init, hooks, checks}` вместо текста |
+| `--no-venv` | не создавать `.venv` и ничего не ставить: только чеклист (чего в окружении нет — скажет красная строка) |
+| `--json` | для скриптов: `{ok, root, init, venv, hooks, checks}` вместо текста |
 
 Идемпотентность — по всему кругу: второй прогон не меняет ни байта и показывает ту же
 картинку. Раскомментировал реестр сред — `setup` тут же назовёт недостающие ключи;
-списал ключи в `.env.local` — тот же прогон станет зелёным.
+списал ключи в `.env.local` — тот же прогон станет зелёным. Секция «Инструменты»
+в `CLAUDE.md` — часть раскладки: текст секции устарел — setup заменит его, всё
+остальное в файле останется байт в байт.
 
 ## 0.1. Переезд со старой раскладки (`src/` → `project_ai/`)
 
@@ -68,7 +78,7 @@ py_modules/project_/bin/project_ai_setup
 
 ```bash
 project_ai/bin/project_ai project_.project_tools migrate           # только план, ничего не трогает
-python -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
+python3 -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
 ```
 
 `--apply` переносит `src/` в `project_ai/` и `bin/project_ai` в `project_ai/bin/project_ai`
@@ -88,7 +98,7 @@ project_ai/bin/project_ai find "разовый запрос к базе"   # п�
 project_ai/bin/project_ai db_query "select 1"            # запуск коротким именем
 project_ai/bin/project_ai list                           # все инструменты проекта с описанием
 project_ai/bin/project_ai usage                          # журнал: что запускают, что не находится
-python -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
+python3 -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
 ```
 
 Вся механика — в `project_.project_tools.py`: разрешение имён, запуск через
@@ -155,7 +165,7 @@ if __name__ == '__main__':
 ## 4. `init`: завести инструменты с нуля
 
 ```bash
-python -m project_.project_tools init [--root .]
+python3 -m project_.project_tools init [--root .]
 ```
 
 Имени у `init` нет — точка входа называется одинаково везде, подставлять нечего.

@@ -1,6 +1,6 @@
 # Уникальность кадра: перцептивные хеши и точки-приметы
 
-> Код: `image_/image_unique.py`. CLI: `python -m image_.image_unique <до> [после]`.
+> Код: `image_/image_unique.py`. CLI: `python3 -m image_.image_unique <до> [после]`.
 
 ## 1. Зачем
 

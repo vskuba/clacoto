@@ -6,8 +6,8 @@
 (только лексика) и с добором — разница и есть вклад добора. Порядок внутри топ-`--top`
 не важен, важен «попал или нет» — метрика не зависит от того, что выберет голосование.
 
-    PYTHONPATH=. .venv/bin/python -m tool_.tool_find_semantic_measure --project py_modules
-    PYTHONPATH=. .venv/bin/python -m tool_.tool_find_semantic_measure --project acme
+    PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project py_modules
+    PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project acme
 """
 import argparse
 import json

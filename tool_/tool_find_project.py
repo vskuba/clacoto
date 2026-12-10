@@ -7,7 +7,7 @@
 который лежит здесь.
 
 Зачем база. До неё каждый проект собирал механику сам: первый держал свой индекс по
-докстрингам **модулей** и звал общий слой `subprocess`-ом (`python -m tool_.tool_find`),
+докстрингам **модулей** и звал общий слой `subprocess`-ом (`python3 -m tool_.tool_find`),
 а второй проект приписал бы к нему третий вариант той же склейки. Здесь общее: делегирование
 `tool_find()` **в процессе** — не через подпроцесс, ранжирование остаётся одним инструментом;
 заголовок `Корни поиска:` с проектными корнями; постановка сильных местных находок поверх
@@ -356,7 +356,7 @@ class ToolFindProject(ABC):
         raw = hit.get('path') or hit.get('where') or ''
         if raw and record['where'].endswith('.py'):
             # та же строка запуска, что печатает плоский список: шаг, выбравший обёртку,
-            # обязан показать, её звать (`_run` сам решает, `bin/…` или `python -m …`).
+            # обязан показать, её звать (`_run` сам решает, `bin/…` или `python3 -m …`).
             for base in self._roots_all():
                 if str(base) and Path(base).resolve() in Path(raw).resolve().parents:
                     record['run'] = _run(Path(base), record['where'], self._runner())
@@ -616,7 +616,7 @@ def tool_find_project_main(cls: type, argv=None) -> None:
             tool_find_project_main(ProjectAiFind)
 
     Ровно то же делает `project_ai/bin/project_ai find`, и то же удобно
-    `python -m project_ai_.project_ai_find`: разбор аргументов, выдача и код возврата —
+    `python3 -m project_ai_.project_ai_find`: разбор аргументов, выдача и код возврата —
     в базе, здесь только класс.
 
     Args:
@@ -706,5 +706,5 @@ def _local_block(hits: list[dict], failed: Exception | None) -> str:
 if __name__ == '__main__':
     # База одна не запускается: корней у неё нет, они у класса проекта.
     print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(ProjectAiFind)`); '
-          'поиск без проекта — `python -m tool_.tool_find`', file=sys.stderr)
+          'поиск без проекта — `python3 -m tool_.tool_find`', file=sys.stderr)
     raise SystemExit(2)

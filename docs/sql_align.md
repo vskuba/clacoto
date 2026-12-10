@@ -33,7 +33,7 @@
 ## 4. CLI
 
 ```bash
-python -m sql_.sql_align [root] [--table имя]     # выход 1 — есть расхождения
+python3 -m sql_.sql_align [root] [--table имя]     # выход 1 — есть расхождения
 ```
 
 ## Грабли

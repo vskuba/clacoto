@@ -4,8 +4,8 @@
 `.jsonl`), сколько времени занял бы тот же запуск БЕЗ них: агент шел бы тем же путем,
 но каждый вызванный инструмент пришлось бы сочинять под задачу заново.
 
-    python -m tool_.tool_cost <транскрипт|папка> [--repo PATH] [--calibration cal.json] [--json]
-    python -m tool_.tool_cost fit <calibration.json>
+    python3 -m tool_.tool_cost <транскрипт|папка> [--repo PATH] [--calibration cal.json] [--json]
+    python3 -m tool_.tool_cost fit <calibration.json>
 
 Модель, вшитая в формулу: разовый инструмент — не «наколяка за шаг» и не «полноценный
 общий инструмент»: он под статью задачи годится и непригоден для следующих, а общий слой
@@ -105,7 +105,7 @@ def tool_cost_detect(command: str, repo: str = '') -> list:
     Ищут словами: какие инструменты вызвала команда; чем запущен инструмент.
 
     Видит `bin/project_ai <mod|find>` (и новый layout `project_ai/bin/project_ai …`),
-    `python -m ns_.mod`, `from ns_.mod import func` внутри `python -c`. С `repo` чужие
+    `python3 -m ns_.mod`, `from ns_.mod import func` внутри `python -c`. С `repo` чужие
     импорты отсекаются: инструмент — только тот модуль, файл которого лежит в репозитории.
     """
     found = []

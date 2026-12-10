@@ -3,7 +3,7 @@
 > `code_cyrillic(дерево)` отвечает на вопрос, который `grep` задать не может:
 > где кириллица **в имени**, а не в тексте. Инструмент —
 > `py_modules/code_/code_cyrillic.py`, CLI:
-> `python -m code_.code_cyrillic <путь>`; код возврата 1 — есть находки.
+> `python3 -m code_.code_cyrillic <путь>`; код возврата 1 — есть находки.
 > Флаг `--decls` добавляет к проверке объявления — `def`, `class`, `import ... as`,
 > `global`/`nonlocal`, `except ... as`, `case ... as` (§ 5).
 > Рядом `code_cyrillic_taken(файл, функция, имя)` — занято ли имя, которым

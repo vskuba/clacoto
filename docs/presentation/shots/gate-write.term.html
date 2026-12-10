@@ -4,8 +4,8 @@
 
 Спроси словами, что делаешь, — и повтори вызов:
     project_ai/bin/project_ai find "…"                          # поиск своего проекта
-    PYTHONPATH=py_modules python -m tool_.tool_find "…"     # иначе — общий слой
-    PYTHONPATH=py_modules python -m tool_.tool_find_steps "шаг, потом шаг | иначе"   # задача из нескольких действий
+    PYTHONPATH=py_modules python3 -m tool_.tool_find "…"     # иначе — общий слой
+    PYTHONPATH=py_modules python3 -m tool_.tool_find_steps "шаг, потом шаг | иначе"   # задача из нескольких действий
 
 Нашлось — бери готовое (докстринг целиком); не нашлось — пиши своё, застава пропустит.
 Клапан на крайний случай: CLAUDE_GATE_FIND_FIRST_PASS=1.

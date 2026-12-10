@@ -30,5 +30,5 @@ DID-регистрации (Ed25519 + PoW-challenge), Solana/x402-обвязка
 ## 4. Проверка правки
 
 Одного импорта мало (crypto-пакеты ленивые): прогнать `crypto_ed25519` полный
-круг пара→подпись→проверка и `python -m crypto_.crypto_pow SEED --bits 18` —
+круг пара→подпись→проверка и `python3 -m crypto_.crypto_pow SEED --bits 18` —
 nonce и число нулей должны сойтись.

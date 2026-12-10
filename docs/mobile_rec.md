@@ -5,7 +5,7 @@
 > `adb_rec_frames` раскладывает готовый файл на PNG-кадры в указанное время,
 > `adb_rec_sheet` показывает всю запись одной сеткой, `adb_rec_compare` сводит
 > две записи плечом к плечу на одинаковых моментах.
-> Инструмент — `py_modules/adb_` (модуль `adb_rec`), CLI: `python -m adb_.adb_rec`.
+> Инструмент — `py_modules/adb_` (модуль `adb_rec`), CLI: `python3 -m adb_.adb_rec`.
 
 ## 1. mp4 дописывается только в конце
 
@@ -68,11 +68,11 @@ rec = adb_rec_record('/tmp/tap.mp4', during='input tap 540 2200', seconds=6, ser
 ## CLI
 
 ```bash
-python -m adb_.adb_rec record /tmp/rec.mp4 --serial SERIAL --seconds 6 --during "input keyevent 24"
-python -m adb_.adb_rec frames /tmp/rec.mp4 --times 0.8,1.6,3.0
-python -m adb_.adb_rec frames /tmp/rec.mp4 --fps 2 --out-dir /tmp/frames
-python -m adb_.adb_rec sheet /tmp/rec.mp4 --out /tmp/sheet.png [--fps 2 --cols 5 --width 270]
-python -m adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.4 \
+python3 -m adb_.adb_rec record /tmp/rec.mp4 --serial SERIAL --seconds 6 --during "input keyevent 24"
+python3 -m adb_.adb_rec frames /tmp/rec.mp4 --times 0.8,1.6,3.0
+python3 -m adb_.adb_rec frames /tmp/rec.mp4 --fps 2 --out-dir /tmp/frames
+python3 -m adb_.adb_rec sheet /tmp/rec.mp4 --out /tmp/sheet.png [--fps 2 --cols 5 --width 270]
+python3 -m adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.4 \
     --labels 'оригинал,клон' --out /tmp/cmp.png [--cell-width 270]
 ```
 
@@ -112,5 +112,5 @@ python -m adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.4 \
    заказа и файл короток; сам по себе короткий mp4 — не приговор (статичный
    экран даёт маленькую длительность и при исправной записи, эмулятор из 2 с
    пишет 0.7 — решает пара «сколько прожил процесс + длина»). Фолбек — серия
-   кадров: `python -m adb_.adb_burst launch ПАКЕТ` + `timeline`
+   кадров: `python3 -m adb_.adb_burst launch ПАКЕТ` + `timeline`
    (`mobile_device.md`).

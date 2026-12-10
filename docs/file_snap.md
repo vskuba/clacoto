@@ -21,8 +21,8 @@ d['prev_saved_at']
 не сюда. Запись атомарна, прежняя копия — рядом `.bak`.
 
 ```bash
-PYTHONPATH=. python -m file_.file_snap show  intel/soa.json
-PYTHONPATH=. python -m file_.file_snap diff  intel/soa.json --json new.json
+PYTHONPATH=. python3 -m file_.file_snap show  intel/soa.json
+PYTHONPATH=. python3 -m file_.file_snap diff  intel/soa.json --json new.json
 ```
 
 ⚠ Пропавший ключ — `removed`, а не «изменился на пусто»: различай их, у

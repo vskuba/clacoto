@@ -24,8 +24,8 @@
 решает, появится ли он вообще.
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_find "снять экран телефона"    # из py_modules
-PYTHONPATH=py_modules python -m tool_.tool_find "разобрать json" # из проекта: слой лежит submodule-ом
+PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона"    # из py_modules
+PYTHONPATH=py_modules python3 -m tool_.tool_find "разобрать json" # из проекта: слой лежит submodule-ом
 ```
 
 Полторы секунды: опись собирается обходом дерева, индекса на диске нет — устаревать
@@ -73,7 +73,7 @@ PYTHONPATH=py_modules python -m tool_.tool_find "разобрать json" # из
 
 ⚠⚠ Пустой ответ `tool_instead` не значит «готового нет» — значит, приметы нет в списке.
 Список пополняют ровно тогда, когда `tool_find` словами что-то нашёл, а застава промолчала:
-`python -m tool_.tool_instead --marks` показывает, куда ведёт каждая примета.
+`python3 -m tool_.tool_instead --marks` показывает, куда ведёт каждая примета.
 
 ## 0. Перед созданием нового файла — посмотри на соседей
 
@@ -452,7 +452,7 @@ if __name__ == "__main__":
 Проверяет и это, и порядок определений — `code_.code_def_order`:
 
 ```bash
-PYTHONPATH=py_modules python -m code_.code_def_order project_ai/
+PYTHONPATH=py_modules python3 -m code_.code_def_order project_ai/
 ```
 
 ⚠ Он видит то, чего не видит `grep`-рецепт из §«Быстрые проверки»: классы, методы
@@ -621,7 +621,7 @@ rows = <domain>_fetch(query)
 а догадка о будущем, которую потом кто-то должен поддерживать.
 
 Механическая часть (обёртки, мёртвые опции приватных функций, абстракции с одним
-наследником, класс-функция) — `python -m code_.code_overengineering <файлы|каталог>`;
+наследником, класс-функция) — `python3 -m code_.code_overengineering <файлы|каталог>`;
 застава ревизии зовёт его по файлам партии сама.
 
 ## 5. Три ветки размещения кода
@@ -681,7 +681,7 @@ grep -rn "старое_имя" <code_dirs> <template_dirs> tests/
 ```
 
 Одно предложение, без «Данная функция» и «Возвращает объект типа». У `main` первая строка
-описывает CLI: `"""CLI: python -m image_.image_tone rows|band …"""`.
+описывает CLI: `"""CLI: python3 -m image_.image_tone rows|band …"""`.
 
 CLI с подкомандами строится на `ToolArgumentParser` (`from tool_.tool_cli import
 ToolArgumentParser`) — он вместо сухих отказов argparse говорит `did you mean:
@@ -790,7 +790,7 @@ grep -rnP "^(async )?def (${V})_[a-z0-9_]+" --include='*.py' <code_dirs>
 по раскладке, ловит и смешанные имена (`test_metadata_строкой_из_mysql`):
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_typo --cyrillic
+PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic
 ```
 
 ⚠ Дереву не видно классы — их ловит шаблон (`\w*` — чтобы смешанные имена не
@@ -849,7 +849,7 @@ done
 повтор. Идёт перед коммитом вместе с остальными проверками (`docs_rules.md`, §6.0):
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_typo
+PYTHONPATH=. python3 -m tool_.tool_typo
 ```
 
 ⚠ Орфографию это не проверяет и не может: словаря нет. Чистый вывод означает «механических

@@ -25,10 +25,10 @@ image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=True,
 закончена тёмным чётким обводом, светлая рамка подделывает оригинал.
 
 ```bash
-python -m image_.image_glass dump.png tile.webp \
+python3 -m image_.image_glass dump.png tile.webp \
     --rects 86,325,992,960\;86,982,992,1616 --fill 190,218,190,69 \
     --radius 40 --rim 0,0,0,12 --crop 0,91,1080,2077
-python -m image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
+python3 -m image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
 ```
 
 ## 2. Куда это в работе

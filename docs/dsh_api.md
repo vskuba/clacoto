@@ -57,8 +57,8 @@ dsh_api_post('continuous-agent.settings', {'maxParallel': 4})   # {'ok': True}
 задачи субагентам и доска промптов поверх этих вызовов — `docs/dsh_board.md`.
 
 ```bash
-PYTHONPATH=. python -m dsh_.dsh_api alive
-PYTHONPATH=. python -m dsh_.dsh_api call session/list --args '{"_request":{}}'
+PYTHONPATH=. python3 -m dsh_.dsh_api alive
+PYTHONPATH=. python3 -m dsh_.dsh_api call session/list --args '{"_request":{}}'
 # get — только ручки без параметров; query (как session= у bell.state) — из python
 ```
 

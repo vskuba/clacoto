@@ -16,7 +16,7 @@
 | `data_mask_values(source)` | список запрещённых значений из файла (JSON-массив или построчно) |
 
 Все отдают `(результат, None)` или `(None, 'ошибка')`; исходник не меняется.
-CLI: `python -m data_.data_mask find --path дамп.json`, `mask`, и
+CLI: `python3 -m data_.data_mask find --path дамп.json`, `mask`, и
 `sweep --path артефакты/ --values secrets.txt` — PASS/FAIL, FAIL = код 1.
 
 ```python

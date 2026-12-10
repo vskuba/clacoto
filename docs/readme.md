@@ -202,13 +202,17 @@
 
 ```bash
 pip install -r py_modules/requirements.txt          # ядро: картинки и замеры (Pillow, numpy)
+pip install -r py_modules/requirements-tools.txt    # + инструменты агента (dotenv, http, mysql, pytest…) без torch
 pip install -r py_modules/requirements-vision.txt   # + зрение через ai_vision (pydantic-ai)
 pip install -r py_modules/requirements-doc.txt      # + документы: pdf_ и font_
 ```
 
-В проектном requirements — одна строка `-r py_modules/requirements.txt`: тогда venv
-ставится вместе с зависимостями общих модулей, а не добирает пакеты отдельной сессией;
-нужную половину проект добирает своей строкой.
+Проект руками ничего ставить не должен: `py_modules/project_/bin/project_ai_setup`
+заводит `.venv` проекта и кладёт в него `requirements-tools.txt` сам
+(`docs/project_tools.md`, §0). В проектном requirements приложения — по-прежнему
+одна строка `-r py_modules/requirements.txt`: тогда venv ставится вместе с
+зависимостями общих модулей, а не добирает пакеты отдельной сессией; нужную
+половину проект добирает своей строкой.
 
 Ядро тощее сознательно, и половины отдельные по одной причине: `adb_` работает без
 LLM-стека, а замер экрана не должен тянуть ни `pydantic-ai`, ни разбор PDF. Половины

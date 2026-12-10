@@ -647,3 +647,103 @@ def test_legacy_entry_end_to_end(tmp_path):
                           capture_output=True, text=True,
                           env=_subprocess_env(root, tmp_path), timeout=120)
     assert done.returncode == 0 and 'Привет, Вася!' in done.stdout, done.stderr
+
+
+# ------------------------------------------------------------- CLAUDE.md: секция слоя
+
+NL = '\n'   # перевод строки отдельным токеном: `\n` вплотную к кириллице tool_typo читает как слипание
+
+
+def _claude_body() -> str:
+    """Текущий текст секции слоя — как его кладёт init, без правок теста."""
+    from project_.project_tools import _project_tools_template
+    return _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')
+
+
+def test_claude_state_after_fresh_init_is_current(tmp_path):
+    from project_.project_tools import project_tools_claude_state
+    root = tmp_path / 'proj'
+    root.mkdir()
+    assert project_tools_claude_state(root) == (False, False)   # файла нет — секции нет
+    project_tools_init(root)
+    assert project_tools_claude_state(root) == (True, True)     # свежая секция — current
+
+
+def test_claude_state_names_outdated_text(tmp_path):
+    from project_.project_tools import (PROJECT_TOOLS_CLAUDE_BEGIN, PROJECT_TOOLS_CLAUDE_END,
+                                        project_tools_claude_state)
+    root = tmp_path / 'proj'
+    root.mkdir()
+    project_tools_init(root)
+    file = root / 'CLAUDE.md'
+    text = file.read_text(encoding='utf-8')
+    start, end = text.index(PROJECT_TOOLS_CLAUDE_BEGIN), text.index(PROJECT_TOOLS_CLAUDE_END)
+    file.write_text(text[:start] + PROJECT_TOOLS_CLAUDE_BEGIN + NL + NL + 'старые слова'
+                    + NL + NL + text[end:], encoding='utf-8')
+    assert project_tools_claude_state(root) == (True, False)    # есть, но устарела
+
+
+def test_init_replaces_stale_section_between_markers(tmp_path):
+    """Слоя между маркерами касаются, проекта — нет: вне маркеров файл остаётся байт в байт."""
+    from project_.project_tools import PROJECT_TOOLS_CLAUDE_BEGIN, PROJECT_TOOLS_CLAUDE_END
+    root = tmp_path / 'proj'
+    root.mkdir()
+    head = '# Проект «Ромашка»' + NL + NL + 'Своё вступление.' + NL + NL
+    tail = NL + NL + '## Правила проекта' + NL + NL + 'Не трогать прод.' + NL
+    (root / 'CLAUDE.md').write_text(head + PROJECT_TOOLS_CLAUDE_BEGIN + NL + NL + 'старый текст'
+                                    + NL + NL + PROJECT_TOOLS_CLAUDE_END + tail, encoding='utf-8')
+    assert dict(project_tools_init(root))['CLAUDE.md'] == 'replaced'
+    have = (root / 'CLAUDE.md').read_text(encoding='utf-8')
+    assert 'старый текст' not in have and 'Инструменты' in have
+    assert have.startswith(head) and have.endswith(tail)       # текст проекта — байт в байт
+    assert have.count(PROJECT_TOOLS_CLAUDE_BEGIN) == 1
+    assert dict(project_tools_init(root))['CLAUDE.md'] == 'skipped'   # повтор — ни байта
+
+
+def test_init_replaces_legacy_markerless_section(tmp_path):
+    """Секция до маркеров: находится по заголовку, заменяется до следующего `## `, остальное живо."""
+    root = tmp_path / 'proj'
+    root.mkdir()
+    (root / 'CLAUDE.md').write_text(
+        '# Проект' + NL + NL + '## Инструменты: сначала поиск' + NL + NL + 'старые слова слоя'
+        + NL + NL + '## Своё' + NL + NL + 'остальное не тронуть' + NL, encoding='utf-8')
+    assert dict(project_tools_init(root))['CLAUDE.md'] == 'replaced'
+    have = (root / 'CLAUDE.md').read_text(encoding='utf-8')
+    assert 'старые слова слоя' not in have
+    assert '# Проект' in have and '## Своё' + NL + NL + 'остальное не тронуть' in have
+    assert have.count('## Инструменты') == 1                   # не дубль, а замена
+
+
+def test_init_replaces_legacy_section_at_file_end(tmp_path):
+    """Старая секция в конце файла (без следующей главы) — тоже заменяется, хвоста не остаётся."""
+    root = tmp_path / 'proj'
+    root.mkdir()
+    (root / 'CLAUDE.md').write_text('# Проект' + NL + NL + '## Инструменты: сначала поиск'
+                                    + NL + NL + 'старое' + NL, encoding='utf-8')
+    assert dict(project_tools_init(root))['CLAUDE.md'] == 'replaced'
+    assert 'старое' not in (root / 'CLAUDE.md').read_text(encoding='utf-8')
+
+
+# --------------------------------------------------------------- scaffold: env и conftest
+
+
+def test_init_layers_env_example_when_root_one_taken(tmp_path):
+    """Laravel-сюжет: корневой `.env.example` занят проектом — пример ключей слоя уходит в `project_ai/`."""
+    root = tmp_path / 'proj'
+    root.mkdir()
+    (root / '.env.example').write_text('APP_KEY=\nDB_PASSWORD="секрет в кавычках"\n', encoding='utf-8')
+    before = (root / '.env.example').read_bytes()
+    report = dict(project_tools_init(root))
+    assert report['.env.example'] == 'skipped'
+    assert (root / '.env.example').read_bytes() == before       # чужой файл — байт в байт
+    layered = (root / PROJECT_AI_DIR / '.env.example').read_text(encoding='utf-8')
+    assert 'PROJECT_AI_NAME' in layered                        # ключи слоя — под project_ai/
+
+
+def test_conftest_ignores_the_layer_dir(tmp_path):
+    """pytest из корня проекта не собирает тесты submodule-а: `collect_ignore` в conftest."""
+    root = tmp_path / 'proj'
+    root.mkdir()
+    project_tools_init(root)
+    have = (root / 'conftest.py').read_text(encoding='utf-8')
+    assert "collect_ignore = ['py_modules']" in have

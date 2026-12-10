@@ -11,9 +11,9 @@
 ## 1. Как звать
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # отчет по папке транскриптов
-PYTHONPATH=. python -m tool_.tool_cost run.jsonl --calibration cal.json --json       # с коэффициентом, машиной
-PYTHONPATH=. python -m tool_.tool_cost fit calibration.json                          # фит k по замерам
+PYTHONPATH=. python3 -m tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # отчет по папке транскриптов
+PYTHONPATH=. python3 -m tool_.tool_cost run.jsonl --calibration cal.json --json       # с коэффициентом, машиной
+PYTHONPATH=. python3 -m tool_.tool_cost fit calibration.json                          # фит k по замерам
 ```
 
 Без `--calibration` (или без `k` в ней) коэффициент не выдуман: отчет печатает
@@ -63,7 +63,7 @@ points(инструмент)  = строки + 2·ветвления + 8·инт
 
 Шаг-инструмент — `tool_use` имени `Bash`, в команде которого видно:
 `bin/project_ai <модуль|find>` (новый layout `project_ai/bin/project_ai …` тоже),
-`python -m ns_.mod` или `from ns_.mod import …` внутри `python -c`. С `--repo` чужие
+`python3 -m ns_.mod` или `from ns_.mod import …` внутри `python -c`. С `--repo` чужие
 импорты отсекаются: инструмент — только модуль, чей файл лежит в репозитории. Время шага —
 между timestamp строки `tool_use` и его `tool_result`; в версиях лога, где у `assistant`
 нет timestamp, началом служит последний timestamp до него. Замер прогона — `duration_ms`
@@ -84,8 +84,8 @@ points(инструмент)  = строки + 2·ветвления + 8·инт
 
 - **Статика считает весь доходимый код, а не выполненный** — без покрытия `points` это верхняя
   оценка; в отчете видно по `source: static`, и не надо ею торговаться как фактом.
-- **`bin/project_ai find` — инструмент `tool_.tool_find`**, а не «sha диспетчера»: цена
-  создания считается по модулю-исполнителю, иначе все найденное вечно висело бы на `bin`.
+- **`project_ai/bin/project_ai find` — инструмент `tool_.tool_find`**, а не «sha диспетчера»: цена
+  создания считается по модулю-исполнителю, иначе все найденное вечно висело бы на входе.
 - **Дележ шага** (`&&` с двумя инструментами в одной команде): время шага делится
   поровну, `seconds` у инструментов складываются — шаг не должен учитываться дважды.
 - **blame — последний коммит строки, а не вся история**: строку, тронутую фиксом, потом

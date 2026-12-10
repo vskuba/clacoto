@@ -104,7 +104,7 @@ CSS ошибается не в синтаксисе, а в результате:
 режет текст. Оба конца считаются одним зондом:
 
 ```bash
-python -m web_.web_probe page.html --size 1000,600 --probe-js "
+python3 -m web_.web_probe page.html --size 1000,600 --probe-js "
   const row = document.querySelector('.row');
   const used = [...row.children].reduce((s, e) => s + e.getBoundingClientRect().width, 0);
   const tight = [...row.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1);
@@ -128,7 +128,7 @@ python -m web_.web_probe page.html --size 1000,600 --probe-js "
 ответа ручки против ключей, которые читает JS:
 
 ```bash
-PYTHONPATH=. python -m page_.page_contract --router routes.py --js static/page.js
+PYTHONPATH=. python3 -m page_.page_contract --router routes.py --js static/page.js
 ```
 
 Мёртвое поле (сервер отдаёт — никто не читает) и невзятый ключ (страница ждёт —
@@ -148,7 +148,7 @@ PYTHONPATH=. python -m page_.page_contract --router routes.py --js static/page.j
 Последняя проверка круга — чужими глазами, и для неё годится vision-модель:
 
 ```bash
-python -m ai.vision.ai_vision describe /tmp/ui/after.png \
+python3 -m ai.vision.ai_vision describe /tmp/ui/after.png \
     "перечисли, какие действия можно выполнить на этой странице и чем именно"
 ```
 
@@ -161,11 +161,11 @@ python -m ai.vision.ai_vision describe /tmp/ui/after.png \
 `web_shot` вызывается **до** правки и после неё, в одном и том же размере:
 
 ```bash
-python -m web_.web_shot page.html --out /tmp/ui/before.png --size 390,844
+python3 -m web_.web_shot page.html --out /tmp/ui/before.png --size 390,844
 # … правка …
-python -m web_.web_shot page.html --out /tmp/ui/after.png  --size 390,844
-python -m image_.image_ diff /tmp/ui/before.png /tmp/ui/after.png
-python -m image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
+python3 -m web_.web_shot page.html --out /tmp/ui/after.png  --size 390,844
+python3 -m image_.image_ diff /tmp/ui/before.png /tmp/ui/after.png
+python3 -m image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
 ```
 
 `image_ diff` отвечает «где кадры разошлись зонами», `image_pair diff-rows` —
@@ -182,7 +182,7 @@ python -m image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
 статическая и стоит полсекунды:
 
 ```bash
-PYTHONPATH=. python -m html_.html_scan <шаблоны…> \
+PYTHONPATH=. python3 -m html_.html_scan <шаблоны…> \
   --globals data/uvicorn/public,dashboard \
   --templates data/uvicorn/template,dashboard/template
 # 🔴 admin/e2e.html: зовёт loadTz(), но не подключает tz.js
@@ -210,7 +210,7 @@ PYTHONPATH=. python -m html_.html_scan <шаблоны…> \
 элемент**, точными числами и без разглядывания пикселей.
 
 ```bash
-python -m web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card' --rect '#total'
+python3 -m web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card' --rect '#total'
 # {'header': {'x': 0, 'y': 0, 'width': 520, 'height': 18}, '.card': …, '#total': None}
 ```
 
@@ -231,7 +231,7 @@ python -m web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card'
   карточек меряется телом зонда, а не десятью селекторами:
 
 ```bash
-python -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   return [...document.querySelectorAll('.card')].map(e => {
     const r = e.getBoundingClientRect();
     return {x: r.x, y: r.y, w: r.width, h: r.height, text: e.textContent.trim().length};
@@ -258,14 +258,14 @@ python -m web_.web_probe page.html --size 520,844 --probe-js "
 
 ```bash
 # 1. что вылезло за правый край вьюпорта
-python -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   return {page: document.documentElement.scrollWidth - innerWidth,
           who: [...document.querySelectorAll('*')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
             .map(e => e.tagName + (e.className ? '.' + e.className : ''))}"
 
 # 2. где содержимое не поместилось в свой блок
-python -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   return [...document.querySelectorAll('*')]
     .filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
     .map(e => ({el: e.tagName + '.' + e.className,
@@ -301,7 +301,7 @@ DOM не знает, читается ли текст, есть ли шов и �
 Тексты интерфейса проверяются той же командой, что проза репозитория:
 
 ```bash
-PYTHONPATH=. python -m tool_.tool_typo        # подмена буквы из другого алфавита в шаблоне
+PYTHONPATH=. python3 -m tool_.tool_typo        # подмена буквы из другого алфавита в шаблоне
 ```
 
 Латинская `c` в русском слове шаблона не видна никогда — ни на кадре, ни в
@@ -331,7 +331,7 @@ PYTHONPATH=. python -m tool_.tool_typo        # подмена буквы из �
 Кадры сводятся в один лист для человеческого взгляда:
 
 ```bash
-python -m image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.png /tmp/ui/w1440.png \
+python3 -m image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.png /tmp/ui/w1440.png \
     --out /tmp/ui/sheet.png --cols 3 --scale 0.5
 ```
 

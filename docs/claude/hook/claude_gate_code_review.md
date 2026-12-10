@@ -24,7 +24,7 @@
 ```json
 "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
   "hooks": [{"type": "command",
-    "command": "/usr/bin/python3 ~/projects/py_modules/claude_/hook/gate/claude_gate_code_review.py",
+    "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_code_review.py",
     "timeout": 60}]}]
 ```
 

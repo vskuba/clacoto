@@ -27,8 +27,8 @@ CIDR разворачивается адресами; `cap` (умолчание 
 разнести резолвер.
 
 ```bash
-PYTHONPATH=. python -m net_.net_ptr get 157.90.95.176
-PYTHONPATH=. python -m net_.net_ptr sweep 198.51.100.0/24
+PYTHONPATH=. python3 -m net_.net_ptr get 157.90.95.176
+PYTHONPATH=. python3 -m net_.net_ptr sweep 198.51.100.0/24
 ```
 
 ⚠ Соседство в квартале ничего не доказывает: business-N и чужие клиенты

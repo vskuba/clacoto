@@ -34,8 +34,8 @@ p = gpu_vram_procs()
 не сторож, а вопрос «сейчас».
 
 ```bash
-PYTHONPATH=. python -m gpu_.gpu_vram                # JSON по платам
-PYTHONPATH=. python -m gpu_.gpu_vram --procs --host узел-2
+PYTHONPATH=. python3 -m gpu_.gpu_vram                # JSON по платам
+PYTHONPATH=. python3 -m gpu_.gpu_vram --procs --host узел-2
 ```
 
 ## Грабли

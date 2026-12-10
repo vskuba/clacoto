@@ -2,8 +2,8 @@
 
 > `.docx` правят без `python-docx` и `lxml`: это обычный zip с XML-частями, поэтому
 > достаточно `zipfile` + `xml.dom.minidom` из стандартной библиотеки. Инструмент —
-> `py_modules/docx_`, CLI: `python -m docx_.docx_ info`, `python -m docx_.docx_page
-> setup|number`, `python -m docx_.docx_toc fill`; зависимостей нет вовсе.
+> `py_modules/docx_`, CLI: `python3 -m docx_.docx_ info`, `python3 -m docx_.docx_page
+> setup|number`, `python3 -m docx_.docx_toc fill`; зависимостей нет вовсе.
 
 ## 1. Устройства папки
 
@@ -68,7 +68,7 @@ LibreOffice молча показывает его нормально, и про
 что число на бумаге.
 
 ```bash
-PYTHONPATH=. python -m docx_.docx_toc fill in.docx --out out.docx --toc-after 92 \
+PYTHONPATH=. python3 -m docx_.docx_toc fill in.docx --out out.docx --toc-after 92 \
   --first-title ВСТУП --first-number 3 --headings '^(ВСТУП|РОЗДІЛ [0-9IІ])\b' \
   --subs '^[0-9]+\.[0-9]+[.\s]'
 ```
@@ -126,10 +126,10 @@ PYTHONPATH=. python -m docx_.docx_toc fill in.docx --out out.docx --toc-after 92
 ## Проверка
 
 ```bash
-cd py_modules && PYTHONPATH=. python -m pytest -q -p no:cacheprovider docx_   # фикстуры — zipfile+minidom
-PYTHONPATH=. python -m docx_.docx_ info файл.docx --json                      # паспорт
+cd py_modules && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # фикстуры — zipfile+minidom
+PYTHONPATH=. python3 -m docx_.docx_ info файл.docx --json                      # паспорт
 soffice --headless --convert-to pdf --outdir /tmp/r файл.docx && pdfinfo /tmp/r/файл.pdf
-PYTHONPATH=. python -m tool_.tool_typo                                        # прозу — перед коммитом
+PYTHONPATH=. python3 -m tool_.tool_typo                                        # прозу — перед коммитом
 ```
 
 `pytest` собирает `.docx` прямо в тесте (`zipfile` + `minidom`), двоичных фикстур в

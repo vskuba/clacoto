@@ -106,7 +106,7 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
 
 
 def main(argv=None) -> int:
-    """CLI: `python -m tool_.tool_find_bench [--top N]` — таблица замера и итог вида `19/19`.
+    """CLI: `python3 -m tool_.tool_find_bench [--top N]` — таблица замера и итог вида `19/19`.
 
     Код возврата 1, если хоть одна строка не верна: замер пригоден и как проверка перед
     коммитом правок докстрингов и синонимов; `--help` печатает справку.

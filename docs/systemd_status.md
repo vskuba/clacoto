@@ -26,8 +26,8 @@ s = systemd_status_get('app.service')
 Удалённый узел — `host=` в формате `ssh_x`, `user=True` — `--user`-юниты.
 
 ```bash
-PYTHONPATH=. python -m systemd_.systemd_status app.service            # JSON
-PYTHONPATH=. python -m systemd_.systemd_status app.service --host узел
+PYTHONPATH=. python3 -m systemd_.systemd_status app.service            # JSON
+PYTHONPATH=. python3 -m systemd_.systemd_status app.service --host узел
 ```
 
 ## 2. Журнал: хвост с фильтром, без `grep` по выводам
@@ -46,7 +46,7 @@ j = systemd_journal_tail('app.service', lines=50, since='-10 min', grep='error')
 процесс.
 
 ```bash
-PYTHONPATH=. python -m systemd_.systemd_journal app.service -n 20 --since '1 hour ago' --grep timeout
+PYTHONPATH=. python3 -m systemd_.systemd_journal app.service -n 20 --since '1 hour ago' --grep timeout
 ```
 
 ### Журнал процесса, когда имени юнита нет
@@ -67,7 +67,7 @@ j = systemd_journal_tail('app.service', pid=1273249)          # этот про�
 `pid` без `since` приносит и строки прежней жизни того же номера.
 
 ```bash
-PYTHONPATH=. python -m systemd_.systemd_journal --pid 1273249 -n 5
+PYTHONPATH=. python3 -m systemd_.systemd_journal --pid 1273249 -n 5
 ```
 
 ## Грабли

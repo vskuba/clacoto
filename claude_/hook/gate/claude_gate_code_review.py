@@ -23,7 +23,7 @@
 
     "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
       "hooks": [{"type": "command",
-        "command": "/usr/bin/python3 ~/projects/py_modules/claude_/hook/gate/claude_gate_code_review.py",
+        "command": "/usr/bin/python3 py_modules/claude_/hook/gate/claude_gate_code_review.py",
         "timeout": 60}]}]
 
 ## Партия = три файла, о которых ещё не говорили
@@ -94,6 +94,7 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked,                   
 from code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
 from code_.code_overengineering import code_overengineering                              # noqa: E402
 from tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
+from project_.project_ import project_exec, project_find_cmd                        # noqa: E402
 
 # Память: `{сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}`, сутки (`claude_gate.md`).
 CLAUDE_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_gate_code_review_seen.json'
@@ -295,8 +296,8 @@ def claude_gate_code_review_format(verdict) -> str:
         'читает, а не весь репозиторий):',
         '1. Не размазан ли один и тот же функционал по файлам: за одну логику отвечает',
         '   один паттерн, второе похожее место — уже точка различия в нём, а не вторая',
-        '   функция (§4.2, §4.4). `python -m code_.code_impact "<имя>"` — кто ещё это',
-        '   делает; `python -m tool_.tool_find "<что делаете>"` — нет ли этого в общем слое.',
+        f'   функция (§4.2, §4.4). `{project_exec("code_.code_impact", "<имя>")}` — кто ещё',
+        f'   это делает; `{project_find_cmd()} "<что делаете>"` — нет ли этого в общем слое.',
         '2. DDD / SOLID / GRASP: имя — цепочка объектов от общего к частному, действие',
         '   только в конце, глагол первым запрещён (`log_save`, не `save_log`); в имени',
         '   ФАЙЛА действий нет никогда (`mysql_seed.py` → `mysql_seed_up()`); публичная',
@@ -306,16 +307,16 @@ def claude_gate_code_review_format(verdict) -> str:
         '   области (§0.1, §4.1), знание проекта не протекло в общий слой (§5).',
         *_cyrillic_lines(lint),
         *_order_lines(lint),
-        '5. Мёртвое, оставленное этой правкой, удалено: `python -m code_.code_import',
-        '   <файл>` — непрочитанные импорты, `python -m code_.code_dead <каталог>',
-        '   --private` — имена, которых никто не зовёт.',
+        f'5. Мёртвое, оставленное этой правкой, удалено: `{project_exec("code_.code_import", "<файл>")}`',
+        f'   — непрочитанные импорты, `{project_exec("code_.code_dead", "<каталог>", "--private")}`',
+        '   — имена, которых никто не зовёт.',
         '6. Документация актуальна: новый функционал расписан детально, удалённый',
         '   больше не упоминается — строка на тронутый модуль в `docs/` или в',
-        '   `.claude/docs/` проекта (`python -m commit_.commit_scope` покажет дыры).',
-        '7. Опечаток в написанной прозе нет: `python -m',
-        '   dictionary_.dictionary_spell_check_ru` — слово, незнакомое словарю, чья',
-        '   замена в одну букву частотна в репозитории. ⚠ Корпусу нужен весь корень,',
-        '   по одному файлу проверка слепнет; своё слово ремесла — в `.spell-allow`.',
+        f'   `.claude/docs/` проекта (`{project_exec("commit_.commit_scope")}` покажет дыры).',
+        f'7. Опечаток в написанной прозе нет: `{project_exec("dictionary_.dictionary_spell_check_ru")}` —',
+        '   слово, незнакомое словарю, чья замена в одну букву частотна в репозитории.',
+        '   ⚠ Корпусу нужен весь корень, по одному файлу проверка слепнет; своё слово',
+        '   ремесла — в `.spell-allow`.',
         *_over_lines(lint),
         '',
         'Не продолжаем, пока список не пройден: назови вердикт по каждому пункту — или',
@@ -392,7 +393,7 @@ def _over_lines(lint) -> list:
 
     if len(found) > CLAUDE_GATE_CODE_REVIEW_FOUND:
         lines.append(f'   … и ещё {len(found) - CLAUDE_GATE_CODE_REVIEW_FOUND}'
-                     ' — `python -m code_.code_overengineering <файлы>`')
+                     f' — `{project_exec("code_.code_overengineering", "<файлы>")}`')
 
     return lines
 
@@ -403,7 +404,7 @@ def _cyrillic_lines(lint) -> list:
 
     if not found:
         return ['3. Кириллица в именах и ключах (§1.2): по файлам партии проверено — чисто;',
-                '   в остальном репозитории и в не-`.py`: `python -m tool_.tool_typo --cyrillic`.']
+                f'   в остальном репозитории и в не-`.py`: `{project_exec("tool_.tool_typo", "--cyrillic")}`.']
 
     lines = ['3. Кириллица в именах и ключах (§1.2) — застава нашла сама:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('word', '')}"

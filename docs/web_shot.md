@@ -8,7 +8,7 @@
 > (`FileReader`, `localStorage`, консоль) гоняет `web_drive_eval` по CDP, а
 > логику её обработчиков — `web_unit_run` на node без браузера. Инструмент —
 > `py_modules/web_` (модули `web_shot`, `web_probe`, `web_drive`, `web_unit`),
-> CLI: `python -m web_.web_shot`, `python -m web_.web_probe`.
+> CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`.
 
 ⚠️ **Граница со `browser_`.** Здесь у каждого вызова **своя чистая страница**: Chrome
 поднимается, снимает, гаснет. Как только задача требует, чтобы страница жила дольше
@@ -22,7 +22,7 @@ Chrome с `--screenshot file:///…` не догружает корневые с
 у мобильных и Cordova-страниц ассеты резолвятся от корня веб-вью, и на
 `file://` страница рисуется без картинок и шрифтов. Поэтому локальный HTML
 всегда раздаётся `web_shot_serve` — `http.server` в демонственной нити на
-эфемерном порту, гасится при выходе из блока. Ручной `python -m http.server &`
+эфемерном порту, гасится при выходе из блока. Ручной `python3 -m http.server &`
 из скрипта — та же задача с осиротевшим процессом на порту, если скрипт упал
 до `kill`.
 
@@ -58,7 +58,7 @@ Chrome с `--screenshot file:///…` не догружает корневые с
 `web_drive` кликает по-настоящему и отдаёт снимок доводом `shot` (`§ 6`).
 
 ```bash
-python -m web_.web_shot www/documents.html --out /tmp/menu.png --size 1080,2265 \
+python3 -m web_.web_shot www/documents.html --out /tmp/menu.png --size 1080,2265 \
     --inject-js "document.getElementById('docmenu').classList.add('open')"
 ```
 
@@ -195,17 +195,17 @@ DOM/`FileReader`/`Image` — вытаскивать скрипт в отдель
 ## CLI
 
 ```bash
-python -m web_.web_shot https://example.com --out /tmp/shot.png
-python -m web_.web_shot www/page.html --out /tmp/s.png --size 390,844
-python -m web_.web_shot www/page.html --out /tmp/s.png --budget 0   # снять сразу
-python -m web_.web_shot www/page.html --out /tmp/cut.png \
+python3 -m web_.web_shot https://example.com --out /tmp/shot.png
+python3 -m web_.web_shot www/page.html --out /tmp/s.png --size 390,844
+python3 -m web_.web_shot www/page.html --out /tmp/s.png --budget 0   # снять сразу
+python3 -m web_.web_shot www/page.html --out /tmp/cut.png \
     --size 1080,2520 --crop 0,1400,1080,2400                       # длинный кадр + рез
-python -m web_.web_probe www/page.html --rect '#tax-num' --rect '.ticker.tax'
-python -m web_.web_probe www/page.html --probe-js "return document.title" \
+python3 -m web_.web_probe www/page.html --rect '#tax-num' --rect '.ticker.tax'
+python3 -m web_.web_probe www/page.html --probe-js "return document.title" \
     --seed-js "localStorage.setItem('diaData', JSON.stringify({…}))"
-python -m web_.web_drive www/page.html --js-file probe.js --storage diaData --shot /tmp/a.png
-python -m web_.web_drive_page <адрес страницы панели> -e 'return document.querySelector("<поле>").value'
-python -m web_.web_unit www/page.html tests.js      # код возврата 1 — есть провалы
+python3 -m web_.web_drive www/page.html --js-file probe.js --storage diaData --shot /tmp/a.png
+python3 -m web_.web_drive_page <адрес страницы панели> -e 'return document.querySelector("<поле>").value'
+python3 -m web_.web_unit www/page.html tests.js      # код возврата 1 — есть провалы
 ```
 
 ## Грабли

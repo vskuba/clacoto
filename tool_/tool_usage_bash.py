@@ -19,7 +19,7 @@
 проекта; его команды и поиск хук пропускает, чтобы не считать дважды.
 ⚠ Аргументы команды в журнал не попадают — только имя модуля, функции и проект.
 
-    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python -m code_.code_import a.py"}}' \\
+    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
         | python3 claude_/hook/claude_hook_tool_usage.py
 """
 import re

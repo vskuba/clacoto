@@ -30,7 +30,7 @@ login: всё, что Instagram с 2024 отдаёт анониму-крауле
 ## 3. CLI
 
 ```
-python -m insta_.insta_ <профиль> [--out каталог] [--limit N] [--proxy socks5://…]
+python3 -m insta_.insta_ <профиль> [--out каталог] [--limit N] [--proxy socks5://…]
 ```
 
 Без `--out` — осмотр (карточка, счётчики, первые `limit` медиа), с `--out` —

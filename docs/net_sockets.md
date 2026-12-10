@@ -30,9 +30,9 @@ netns наружу не виден вовсе. Поэтому инструмен
 `docker inspect`.
 
 ```bash
-PYTHONPATH=. python -m net_.net_sockets                    # сводка по состояниям
-PYTHONPATH=. python -m net_.net_sockets --grep CLOSE-WAIT  # зависшие полузакрытия
-PYTHONPATH=. python -m net_.net_sockets --all --format json
+PYTHONPATH=. python3 -m net_.net_sockets                    # сводка по состояниям
+PYTHONPATH=. python3 -m net_.net_sockets --grep CLOSE-WAIT  # зависшие полузакрытия
+PYTHONPATH=. python3 -m net_.net_sockets --all --format json
 ```
 
 ## Грабли

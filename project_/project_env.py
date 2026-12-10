@@ -17,7 +17,10 @@
 (`dev-`, `stage-`, у прода — пустой), правило живёт в реестре, а не в каждом хосте.
 Опечатка в имени среды падает словами «среды нет, вот какие есть», а не молчаливым
 `prod`: неверная среда опаснее отсутствующей.
+
+    project_ai/bin/project_ai project_env [--root DIR]   # что объявлено в реестре
 """
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -200,6 +203,34 @@ def project_env_registry(root='.') -> EnvRegistry | None:
     return None
 
 
+def project_env_main(argv=None) -> int:
+    """CLI `project_env [--root DIR]`: печать объявленного реестра сред.
+
+    Молчание — тоже отказ: без этой точки входа `project_env --help` не печатал ничего,
+    и непонятно было, жив ли реестр в проекте или не объявлен вовсе.
+    """
+    argv_in = list(sys.argv[1:] if argv is None else argv)
+    args = [a for a in argv_in if a not in ('-h', '--help')]
+    if len(argv_in) != len(args):
+        print('использование: project_env [--root DIR] — показать объявленный реестр сред: '
+              'среды, хосты, базы и имена ключей; реестр читают doctor и инструменты сред')
+    root = args[args.index('--root') + 1] if '--root' in args and len(args) > args.index('--root') + 1 else '.'
+    reg = project_env_registry(root)
+    if reg is None:
+        print(f'реестр сред не объявлен: распакуйте и заполните пример в '
+              f'{PROJECT_TOOLS_ENV_FILE} (файл кладёт setup) — пока инструменты сред не работают')
+        return 1
+    print(f'среды: {", ".join(reg.envs) or "пусто"} (боевая — {reg.prod_name}, '
+          f'только для чтения: {reg.prod_read_only})')
+    for role, pattern in reg.hosts.items():
+        print(f'хост {role}: {pattern}')
+    for service, db in reg.databases.items():
+        print(f'база {service}: {db}')
+    if reg.key_prefix:
+        print(f'ключи: {reg.key_prefix.upper()}_<ENV>_<FIELD> (из .env/.env.local)')
+    return 0
+
+
 # ----------------------------------------------------------------------- ниже
 
 def _project_env_env(reg: EnvRegistry, env: str) -> None:
@@ -215,3 +246,6 @@ def _project_env_fmt(reg: EnvRegistry, env: str) -> dict:
     else:
         prefix = '' if env == reg.prod_name else f'{env}-'
     return {'env': prefix, 'name': env, 'prefix': prefix}
+
+if __name__ == '__main__':
+    sys.exit(project_env_main())
