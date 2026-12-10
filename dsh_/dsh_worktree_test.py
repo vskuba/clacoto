@@ -8,11 +8,13 @@ git здесь настоящий, в `tmp_path`: слияние и съём к�
 """
 import os
 import subprocess
+import threading
 
 import pytest
 
+from dsh_ import dsh_worktree
 from dsh_.dsh_worktree import DshWorktreeError, dsh_worktree_diff, dsh_worktree_dirt, dsh_worktree_drop, \
-    dsh_worktree_land, dsh_worktree_merged, dsh_worktree_new, dsh_worktree_snapshot
+    dsh_worktree_identity, dsh_worktree_land, dsh_worktree_merged, dsh_worktree_new, dsh_worktree_snapshot
 
 
 def _git(cwd, *args):
@@ -453,3 +455,127 @@ def test_land_of_remote_based_copy_merges_into_checkout_branch(tmp_path, git_ide
     assert 'B' in (repo / 'f.txt').read_text()                # работа доехала до checkout'а
     assert _git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').strip() == 'feature/unrelated'
     assert not os.path.isdir(copy)                            # копия убрана, ветка осталась
+
+
+# ── личность автора копии (коммит под владельцем репозитория, а не машины) ──
+
+def _owned(tmp_path, monkeypatch):
+    """Репозиторий со своей личностью в локальном конфиге; чужой global не мешает."""
+    monkeypatch.setenv('GIT_CONFIG_GLOBAL', os.devnull)
+    monkeypatch.setenv('GIT_CONFIG_SYSTEM', os.devnull)
+    repo = _repo(tmp_path)
+    _git(repo, 'config', 'user.name', 'vskuba')
+    _git(repo, 'config', 'user.email', 'vskuba@protonixltd.com')
+    return repo
+
+
+def test_new_carries_source_identity_into_env(tmp_path, git_identity, monkeypatch):
+    """`new` отдаёт личность исходной копии репозитория четырьмя GIT_*-переменными:
+    ими коммит агента ляжет на владельца репозитория, а не на пользователя машины харнесса."""
+    repo = _owned(tmp_path, monkeypatch)
+
+    tree = dsh_worktree_new(str(repo), 'личность')
+
+    assert tree['identity'] == {'GIT_AUTHOR_NAME': 'vskuba', 'GIT_AUTHOR_EMAIL': 'vskuba@protonixltd.com',
+                                'GIT_COMMITTER_NAME': 'vskuba', 'GIT_COMMITTER_EMAIL': 'vskuba@protonixltd.com'}
+    assert tree['identity_warn'] == ''
+
+
+def test_identity_beats_wrong_agent_env_in_copy_commit(tmp_path, git_identity, monkeypatch):
+    """Env перебивает окружение процесса: коммит в копии — под владельцем репозитория,
+    даже когда процесс агента напичкан чужими GIT_* (так и было: 'vasyl <vasyl@example.com>')."""
+    repo = _owned(tmp_path, monkeypatch)
+    tree = dsh_worktree_new(str(repo), 'личность')
+    with open(os.path.join(tree['path'], 'f.txt'), 'w') as handle:
+        handle.write('B\n')
+    env = {**os.environ, **tree['identity']}
+    subprocess.run(['git', '-C', tree['path'], 'add', '-A'], check=True, capture_output=True)
+    subprocess.run(['git', '-C', tree['path'], 'commit', '-q', '-m', 'работа'], check=True,
+                   capture_output=True, env=env)
+
+    assert _git(tree['path'], 'log', '-1', '--format=%an <%ae>').strip() == 'vskuba <vskuba@protonixltd.com>'
+
+
+def test_land_commits_and_merges_under_owner(tmp_path, git_identity, monkeypatch):
+    """Коммит работы и слияние land'а — под личностью репозитория: процессные чужие GIT_*
+    (fixture ставит 't') перебиваются, а не дополняются."""
+    repo = _owned(tmp_path, monkeypatch)
+    copy = dsh_worktree_new(str(repo), 'правка')['path']
+    with open(os.path.join(copy, 'f.txt'), 'w') as handle:
+        handle.write('B\n')
+
+    dsh_worktree_land(copy, 'работа субагента')
+
+    author = _git(repo, 'log', '--all', '-1', '--grep=работа субагента', '--format=%ae').strip()
+    assert author == 'vskuba@protonixltd.com'
+    assert _git(repo, 'log', '-1', '--format=%ce').strip() == 'vskuba@protonixltd.com'
+
+
+def test_new_without_identity_warns_and_invents_nothing(tmp_path, git_identity, monkeypatch):
+    """Личности в репозитории нет ни локально, ни в global — копия заводится, но с
+    предупреждением и пустым identity: выдуманного автора коммитам не выдаём."""
+    monkeypatch.setenv('GIT_CONFIG_GLOBAL', os.devnull)
+    monkeypatch.setenv('GIT_CONFIG_SYSTEM', os.devnull)
+    repo = _repo(tmp_path)
+
+    tree = dsh_worktree_new(str(repo), 'личность')
+
+    assert tree['identity'] == {}
+    assert 'личность' in tree['identity_warn']
+
+
+def test_identity_outside_repo_is_empty(tmp_path):
+    """Вне репозитория личность не ищется и не выдумывается — пустой ответ, молча."""
+    assert dsh_worktree_identity(str(tmp_path)) == {}
+
+
+# ── гонка параллельного заведения копий ──
+
+def test_two_copies_from_two_threads_both_succeed(tmp_path, git_identity):
+    """Две `new` одного репозитория в одну секунду — обе успешны: заведение сериализовано
+    замком, а upstream в общий `.git/config` не пишется вовсе (иначе — 'could not lock
+    config file … unable to write upstream branch configuration')."""
+    repo, bare = _remoted(tmp_path)                      # база — origin/master: на ней гонка и была
+    trees, errors = [], []
+
+    def go():
+        try:
+            trees.append(dsh_worktree_new(str(repo), 'гонка'))
+        except Exception as error:                      # noqa: BLE001 — разбор ниже, на русском assert
+            errors.append(error)
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len(trees) == 2 and trees[0]['path'] != trees[1]['path']
+    assert len(_git(repo, 'worktree', 'list').splitlines()) == 3          # обе встали
+    # и в общем конфиге — ни одной записи upstream, которую git сводил бы в драке:
+    listing = _git(repo, 'config', '--list').splitlines()
+    assert not [line for line in listing for t in trees if line.startswith(f"branch.{t['branch']}.")]
+
+
+def test_add_retries_on_config_lock_and_succeeds(tmp_path, git_identity, monkeypatch):
+    """Первая попытка `worktree add` наткнулась на чужой замок config — повтор с `-B`
+    (сорванный add оставляет ветку) доводит дело, копия встает."""
+    repo = _repo(tmp_path)
+    real_run = subprocess.run
+    calls = {'add': 0}
+
+    def flaky(cmd, *args, **kwargs):
+        if 'worktree' in cmd and 'add' in cmd:
+            calls['add'] += 1
+            if calls['add'] == 1:
+                return subprocess.CompletedProcess(cmd, 255, '',
+                                                   "error: could not lock config file .git/config: File exists\n"
+                                                   "fatal: unable to write upstream branch configuration")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(dsh_worktree.subprocess, 'run', flaky)
+
+    tree = dsh_worktree_new(str(repo), 'гонка')
+
+    assert calls['add'] == 2 and os.path.isdir(tree['path'])

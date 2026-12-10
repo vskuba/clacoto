@@ -38,8 +38,10 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import statistics
 import subprocess
+import sys
 import threading
 import time
 
@@ -127,6 +129,17 @@ DSH_BOARD_WORKTREE_WORKSPACE = 'dsh-worktrees'
 DSH_BOARD_WORKTREES = 'dsh-board.worktrees.json'   # карточка → {path, branch, root} копии
 DSH_BOARD_WORKTREE_HEAD = ('Your repository copy: {path}. Start every command in it with '
                            '`cd {path}`; open files only by absolute paths inside it{tail}.\n\n')
+# Чьё имя встанет автором коммитов копии: харнесс заводит карточку в окружении хоста, и
+# без явных переменных коммиты копились под пользователя машины, а не владельца репозитория
+# (интерфейсы кассира коммитились под 'vasyl <vasyl@example.com>', пока репозиторий знает
+# 'vskuba'). Доска не может задать env процесса карточки, поэтому кладёт их в промпт —
+# агент сам ставит их перед каждой коммитящей командой; общие конфиги копии и репозитория
+# при этом не трогаются.
+DSH_BOARD_WORKTREE_IDENTITY = (
+    '\n\nGIT IDENTITY. Commits in the copy must carry the source repo owner\'s identity, not the '
+    'identity of the machine this agent runs on. Prefix EVERY command that creates or rewrites a '
+    'commit (`git commit`, `git merge`, `git rebase`, `git cherry-pick`, `git am`) with these '
+    'variables: {env} . Do not run `git config` to set an identity anywhere.\n\n')
 # Постоянные правила промпта задачи (ретроспектива 12.05): карточка без копии репо
 # по отладочной задаче отредактировала и закоммитила в живую выкладку человека; другая
 # подбирала креды к песочнице провайдера. Правила кладутся в хвост промпта каждой задачи
@@ -1295,6 +1308,8 @@ def dsh_board_fanout(tasks: list, timeout: float = DSH_BOARD_WAIT_TIMEOUT, on_st
                     # Пишущей задаче — своя копия репо: соседи по fanout не затрут друг друга.
                     tree = dsh_worktree_new(cwd, task.get('title') or 'задача', base=task.get('base') or '')
                     cwd = tree['path']
+                    if tree.get('identity_warn'):
+                        print(tree['identity_warn'], file=sys.stderr)   # коммиты пойдут дефолтным git
                     text = dsh_board_worktree_head(tree) + text + dsh_board_worktree_test_ask(tree)
                 session = dsh_board_session_new(cwd, task.get('title') or 'задача',
                                                 bool(task.get('fullAccess', True)), base=base,
@@ -1364,17 +1379,24 @@ def dsh_board_repo_guard(before: dict) -> str:
 
 
 def dsh_board_worktree_head(tree: dict) -> str:
-    """Шапка в начало промпта задачи о копии: где копия и куда не соваться.
+    """Шапка в начало промпта задачи о копии: где копия, куда не соваться и чьим именем коммитить.
 
     Карточка копии живёт в техническом workspace, её cwd про копию не знает — путь
     доносит только промпт. Пустая строка, если пути копии нет (не worktree-задача).
+    Личность автора (`identity` из `dsh_worktree_new`) доносится той же шапкой: env
+    процесса карточки доска задать не может, а коммитить работа обязана под владельцем
+    репозитория, а не под пользователем машины.
     """
     path = tree.get('path') or ''
     if not path:
         return ''
     root = tree.get('root') or ''
     tail = f'; do not touch the main repository {root}' if root else ''
-    return DSH_BOARD_WORKTREE_HEAD.format(path=path, tail=tail)
+    env = tree.get('identity') or {}
+    return DSH_BOARD_WORKTREE_HEAD.format(path=path, tail=tail) + (
+        DSH_BOARD_WORKTREE_IDENTITY.format(env=' '.join(f'{key}={shlex.quote(str(value))}'
+                                                        for key, value in env.items()))
+        if env else '')
 
 
 def dsh_board_worktree_test_ask(tree: dict) -> str:

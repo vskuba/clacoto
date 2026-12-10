@@ -15,6 +15,18 @@
 HEAD чек-аута). `--base REF` — копия от названного ref; `--base HEAD` — старое поведение:
 от текущего HEAD чек-аута. Имя ветки копии (`dsh/<слаг>`) от выбора базы не зависит.
 
+Чья рука в коммитах копии: агентские коммиты лепятся по окружению мотора, а не по
+конфигу репозитория — стой в нём чужие `GIT_AUTHOR_*` (HOME харнесса не тот, что у
+владельца репо), и автором встанет не владелец (интерфейсы кассира коммитились под
+`vasyl <vasyl@example.com>`, пока репозиторий знает `vskuba`). Поэтому копия несёт
+личность исходной копии репозитория: `dsh_worktree_identity` читает `user.name`/`user.email`
+там (включая global) и отдаёт строго четыре `GIT_*`-переменные; не читается — пустой
+ответ и предупреждение, личность не выдумываем и остальным из конфига не делимся.
+
+Заведение копий одного репозитория сериализовано (`_repo_lock`) и идёт без записи
+upstream в общий `.git/config` (`--no-track`): два `dsh-board new --worktree` в одну
+секунду роняли друг друга на `could not lock config file`.
+
 ```python
 from dsh_.dsh_worktree import dsh_worktree_new, dsh_worktree_diff, dsh_worktree_drop
 
@@ -25,6 +37,8 @@ print(dsh_worktree_diff(tree['path']))
 dsh_worktree_drop(tree['path'])          # ветка dsh/… остаётся, пока её не сольют
 ```
 """
+import contextlib
+import fcntl
 import os
 import re
 import secrets
@@ -38,14 +52,58 @@ DSH_WORKTREE_BRANCH_PREFIX = 'dsh/'
 DSH_WORKTREE_BORN_RE = re.compile(r'branch: Created from (.+?)\s*$')
 # Потолок одной команды git, с.
 DSH_WORKTREE_GIT_TIMEOUT = 120
+# Замок заведения копий (файл в общем `.git` репозитория): два `dsh-board new --worktree`
+# в одну секунду дрались за собственный замок git на `.git/config` — «could not lock config
+# file». Конфиг под записью — не только upstream (его снял `--no-track`), но и любой другой
+# писатель config по соседству; замок держит всю последовательность fetch + add.
+DSH_WORKTREE_LOCK = 'dsh-worktree.lock'
+# Сколько раз повторить `worktree add`, если чужая запись в config вспорола замок,
+# и базовая пауза повтора, с (растёт вдвое от попытки к попытке).
+DSH_WORKTREE_ADD_TRIES = 4
+DSH_WORKTREE_ADD_BACKOFF = 0.2
+# Переменные, которыми задаётся автор коммита: наружу из конфига выходят ТОЛЬКО они.
+DSH_WORKTREE_IDENTITY_ENV = ('GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL',
+                             'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL')
 
 
 class DshWorktreeError(RuntimeError):
     """git отказал: не репозиторий, ветка занята, копия не снимается."""
 
 
+def dsh_worktree_identity(repo: str) -> dict:
+    """Авторская личность репозитория — переменными окружения для его коммитов.
+
+    Читает `git config user.name`/`user.email` в названной копии (эффективное значение:
+    локальный конфиг, затем глобальный) и отдаёт строго четыре `GIT_AUTHOR_*`/
+    `GIT_COMMITTER_*` — ими коммит, снятый в любой копии этого репозитория, ложится на
+    владельца репозитория, а не на пользователя машины, где крутится агент. Наружу не
+    уходит ничего другого из конфига.
+
+    Returns:
+        `{GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME, GIT_COMMITTER_EMAIL}`;
+        пустой dict — имя или почта не прочитались: личность не выдумываем.
+    """
+    try:
+        root = os.path.realpath(_git(os.path.expanduser(repo), 'rev-parse', '--show-toplevel').strip())
+        name = _git(root, 'config', 'user.name', check=False).strip()
+        email = _git(root, 'config', 'user.email', check=False).strip()
+    except (DshWorktreeError, OSError):
+        return {}
+    if not name or not email:
+        return {}
+    return {key: (name if key.endswith('NAME') else email) for key in DSH_WORKTREE_IDENTITY_ENV}
+
+
 def dsh_worktree_new(repo: str, name: str, base: str = '') -> dict:
     """Завести копию репозитория на новой ветке от базового ref (`_base_pick`).
+
+    Заведение идёт под замком репозитория (`_repo_lock`) и без записи upstream в общий
+    `.git/config` (`_worktree_add`) — иначе параллельные копии одного репо роняли друг
+    друга на «could not lock config file». Личность автора копии берётся из исходной
+    копии репозитория (`dsh_worktree_identity`) и отдаётся в `identity`; не прочиталась —
+    предупреждение в `identity_warn`; общие конфиги ни копии, ни репозитория при этом не
+    меняются — доносится личность до агента через промпт карточки
+    (`dsh_board.dsh_board_worktree_head`).
 
     Args:
         repo: каталог внутри репозитория (корень найдётся сам).
@@ -54,25 +112,31 @@ def dsh_worktree_new(repo: str, name: str, base: str = '') -> dict:
             текущая HEAD чек-аута (старое поведение); пусто — дефолтная ветка origin.
 
     Returns:
-        `{"path", "branch", "root", "origin_branch", "base_ref", "base", "base_warn"}` —
-        каталог копии, её ветка, копия репозитория, из которой карточка вышла (её верхний
-        каталог), ветка той копии, ref и строка отчёта `<ref> @ <sha>`, с которого копия
-        выросла, и предупреждение (пусто, если всё встало как задумано — например, fetch
-        не удался и взята локальная ссылка).
+        `{"path", "branch", "root", "origin_branch", "base_ref", "base", "base_warn",
+        "identity", "identity_warn"}` — каталог копии, её ветка, копия репозитория, из
+        которой карточка вышла (её верхний каталог), ветка той копии, ref и строка отчёта
+        `<ref> @ <sha>`, с которого копия выросла, предупреждение о базе (пусто, если всё
+        встало как задумано — например, fetch не удался и взята локальная ссылка),
+        env-личность автора и предупреждение о ней (пусто, когда `identity` непустой).
     """
     root = os.path.realpath(_git(os.path.expanduser(repo), 'rev-parse', '--show-toplevel').strip())
     slug = _slug(name)
     branch = f'{DSH_WORKTREE_BRANCH_PREFIX}{slug}'
     origin_branch = _branch_of(root)
     path = os.path.join(root, DSH_WORKTREE_DIR, f'dsh-{slug}')
-    base_ref, base_warn = _base_pick(root, base, origin_branch)
+    identity = dsh_worktree_identity(root)
+    identity_warn = '' if identity else (f'⚠ личность автора в репозитории {root} (user.name/user.email) '
+                                         'не читается — коммиты копии пойдут дефолтным git; личность не выдумываем')
+    with _repo_lock(root):                          # параллельные копии одного репо — по очереди
+        base_ref, base_warn = _base_pick(root, base, origin_branch)
+        _worktree_add(root, branch, path, base_ref)
     # Стартовую точку называем ссылкой, а не `HEAD`: тогда в reflog копии остаётся
     # «branch: Created from <ссылка>» — по нему `land` узнаёт, откуда выросла копия, и не уезжает
     # в главную копию репозитория (`--git-common-dir` ведёт именно туда).
-    _git(root, 'worktree', 'add', '-b', branch, path, base_ref)
     sha = _git(root, 'rev-parse', '--short', base_ref).strip()
     return {'path': path, 'branch': branch, 'root': root, 'origin_branch': origin_branch,
-            'base_ref': base_ref, 'base': f'{base_ref} @ {sha}', 'base_warn': base_warn}
+            'base_ref': base_ref, 'base': f'{base_ref} @ {sha}', 'base_warn': base_warn,
+            'identity': identity, 'identity_warn': identity_warn}
 
 
 def dsh_worktree_diff(path: str, stat_only: bool = False) -> str:
@@ -158,6 +222,10 @@ def dsh_worktree_land(path: str, message: str) -> dict:
     if not path or not os.path.isdir(path):
         raise DshWorktreeError(f'копии {path!r} нет — сливать нечего')
     branch = _git(path, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
+    # Автор коммитов копии — владелец репозитория (`dsh_worktree_identity`), а не пользователь
+    # машины оркестратора: коммит работы и слияние идут под этими переменными, окружение
+    # процесса (чужие GIT_*) ими же и перебивается. Не прочиталась — как раньше, не выдумываем.
+    ident = dsh_worktree_identity(path)
     # Сторож: `add -A` + commit ниже допустимы только в копии субагента. Пустой или чужой
     # каталог (любая копия репозитория, и главная в том числе) — отказ до любого git, меняющего дерево.
     if not branch.startswith(DSH_WORKTREE_BRANCH_PREFIX):
@@ -170,7 +238,7 @@ def dsh_worktree_land(path: str, message: str) -> dict:
         for link in _outward_links(path):
             _git(path, 'reset', '-q', '--', link)
         if _git(path, 'diff', '--cached', '--name-only').strip():
-            _git(path, 'commit', '-q', '-m', message)
+            _git(path, 'commit', '-q', '-m', message, env=ident)
     target = _target_copy(path)
     _guard_target(target, path, branch)
     if not _git(target, 'log', '--oneline', f'HEAD..{branch}').strip():
@@ -180,7 +248,8 @@ def dsh_worktree_land(path: str, message: str) -> dict:
     # отказывается начинать слияние («Your local changes … would be overwritten by merge»).
     merged = subprocess.run(['git', '-C', target, '-c', 'core.quotePath=false',
                              'merge', '--no-ff', '--no-edit', '--autostash', branch],
-                            capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT)
+                            capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT,
+                            env={**os.environ, **ident})
     if merged.returncode != 0:
         conflicts = _conflicts(target)   # имена файлов конфликта — пока их `merge --abort` не стёр
         _git(target, 'merge', '--abort', check=False)   # вместе со слиянием git снимает и автостэш
@@ -242,6 +311,62 @@ def dsh_worktree_merged(path: str) -> bool:
 
 
 # ── детали реализации ──
+
+@contextlib.contextmanager
+def _repo_lock(root: str):
+    """Эксклюзивный замок заведения копий одного репозитория (файл в его общем `.git`).
+
+    Две `dsh-board new --worktree`, стартовавшие в одну секунду, дрались за собственный
+    замок git на `.git/config` («could not lock config file … File exists»): flock держит
+    всю последовательность fetch + `worktree add`, пока один создатель не закончит. Общий
+    `.git` у всех копий репозитория один — замок тоже один на все его чек-ауты.
+    """
+    with open(os.path.join(_lock_dir(root), DSH_WORKTREE_LOCK), 'a+') as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def _lock_dir(root: str) -> str:
+    """Каталог замка — общий `.git` репозитория, обязательно абсолютный путь.
+
+    `git rev-parse --git-common-dir` из чужого cwd отвечает `.git` относительно корня,
+    и открытый по такому пути файл-замок встал бы не туда; `--path-format=absolute`
+    (git ≥ 2.32) отвечает абсолютным, на старом git добираем путь от корня руками.
+    """
+    common = _git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False).strip()
+    if not os.path.isabs(common):
+        common = os.path.join(root, common or '.git')
+    return common
+
+
+def _worktree_add(root: str, branch: str, path: str, base_ref: str) -> None:
+    """Зарегистрировать копию: `worktree add -b … --no-track`, с повторами на чужой замок config.
+
+    `--no-track`: с upstream git дописывает `branch.<name>.*` в общий `.git/config` — та
+    запись и валилась под параллельным созданием («unable to write upstream branch
+    configuration»). Без трекинга config не пишется вовсе; замок `_repo_lock` снимает
+    драку между собой, повтор с паузой — на писателей config по соседству (fetch, hooks).
+    Начиная со второй попытки — `-B` вместо `-b`: сорванный add оставляет ветку живой
+    (checkout и регистрацию git сворачивает, ветку — нет), и `-b` на повторе умер бы
+    «already exists» навечно; `-B` тут безвреден — эту ветку создал этот же вызов.
+    """
+    for attempt in range(DSH_WORKTREE_ADD_TRIES):
+        result = subprocess.run(['git', '-C', root, '-c', 'core.quotePath=false',
+                                 'worktree', 'add', '--no-track', '-B' if attempt else '-b',
+                                 branch, path, base_ref],
+                                capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT)
+        if result.returncode == 0:
+            return
+        said = _git_said(result)
+        if ('could not lock config file' in said and attempt + 1 < DSH_WORKTREE_ADD_TRIES):
+            _git(root, 'worktree', 'prune', check=False)   # на случай брошенной регистрации
+            time.sleep(DSH_WORKTREE_ADD_BACKOFF * (2 ** attempt))
+            continue
+        raise DshWorktreeError(f'git worktree add: {said}')
+
 
 def _target_copy(path: str, strict: bool = True) -> str:
     """Куда сливать работу: копию репозитория, из которой карточка вышла, а не главную.
@@ -487,11 +612,14 @@ def _slug(name: str) -> str:
     return f'{base}-{time.strftime("%m%d-%H%M%S")}-{secrets.token_hex(2)}'
 
 
-def _git(cwd: str, *args, check: bool = True) -> str:
+def _git(cwd: str, *args, check: bool = True, env: dict = None) -> str:
     # `core.quotePath=false`: иначе имена не-латиницы git отдаёт как `"\321\200…"` — такие
     # пути нельзя ни сравнить с индексом, ни показать человеку.
+    # `env` — дополнительные переменные поверх окружения процесса (identity коммита);
+    # процессные GIT_* они перебивают, а не дополняют.
     result = subprocess.run(['git', '-C', cwd, '-c', 'core.quotePath=false', *args],
-                            capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT)
+                            capture_output=True, text=True, timeout=DSH_WORKTREE_GIT_TIMEOUT,
+                            env={**os.environ, **env} if env else None)
     if check and result.returncode != 0:
         raise DshWorktreeError(f'git {" ".join(args[:2])}: {result.stderr.strip()[:300]}')
     return result.stdout

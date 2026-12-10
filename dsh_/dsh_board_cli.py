@@ -111,6 +111,8 @@ def _run(args) -> int:
                   file=sys.stderr)
             if tree.get('base_warn'):
                 print(tree['base_warn'], file=sys.stderr)
+            if tree.get('identity_warn'):
+                print(tree['identity_warn'], file=sys.stderr)   # коммиты копии пойдут дефолтным git
         # Карточка копии — в общий технический workspace; путь копии — в метаданных и в шапке.
         session = dsh_board_session_new(cwd, args.title, args.full_access, base=base,
                                         worktree=tree or None)
