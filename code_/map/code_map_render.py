@@ -850,7 +850,7 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
 .patterns { display:grid; gap:10px; }
 .pattern { display:grid; gap:8px; }
 .pattern-head { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
-.pattern-name { font-weight:700; font-size:16px; } .pattern-en { color:var(--muted); font-size:13px; }
+.pattern-name { font-weight:700; font-size:16px; } .pattern-en, .pattern-ru { color:var(--muted); font-size:13px; }
 .pattern-cat, .pattern-conf { font:600 12px/1 ui-monospace, monospace; padding:4px 7px; border-radius:4px;
   background:var(--lane); color:var(--muted); border:1px solid var(--line); }
 .pattern-conf.high { background:var(--n-ext); border-color:var(--hl-entry); color:var(--hl-entry); }

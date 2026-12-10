@@ -172,8 +172,8 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     for items in groups.values():
         first = items[0]
         head = ('<div class="pattern-head"><span class="pattern-name">'
-                + html.escape(first['name_ru']) + '</span><span class="pattern-en">'
-                + html.escape(first['name_en']) + '</span><span class="pattern-cat">'
+                + html.escape(first['name_en']) + '</span><span class="pattern-ru">'
+                + html.escape(first['name_ru']) + '</span><span class="pattern-cat">'
                 + html.escape(CODE_PATTERN_CATEGORIES.get(first['category'], first['category']))
                 + '</span></div>')
         cards.append('<div class="pattern">' + head
@@ -182,7 +182,7 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     if found['hints']:
         sub += f', подсказок {len(found["hints"])} — они в карточках файлов'
     return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h"><h2 id="patterns-h">'
-            'Найденные паттерны</h2><p class="sub">' + sub + '</p>' + ''.join(cards) + '</section>')
+            'Найденные паттерны: всего ' + sub + '</h2>' + ''.join(cards) + '</section>')
 
 
 def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str) -> str:
