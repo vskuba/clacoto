@@ -283,6 +283,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `js_.js_test_skip` | `файл\|каталог… [--json --tag @note --any-comment --fail-on missing_note,only --limit 25]` → пропуски тестов в mocha/wdio: адреса, вложенность, категории `skip`/`conditional`/`only`, обоснования; код возврата — есть ли нарушения |
 | `page_.page_contract` | `--router … --js … [--both]` → ключи ответа против читаемых JS |
 | `commit_.commit_scope` | `[--root]` → изменённое по подсистемам; модули без строки дока |
+| `github_.github_pages` | `publish <каталог\|file.html> --repo NAME [--title --lang --index-ok --forbid REGEX… --yes]`, `status --repo NAME` → HTML-страница как публичная страница GitHub Pages; по умолчанию пробный прогон, публикация только с `--yes`; ⚠ публикация необратима, картинки на секреты не сканируются |
 | `project_.project_` | `root`, `main-root`, `python`, `env [--only ПРЕФИКС,…]` |
 | `project_.project_run` | `-c` / `-a` / `-m` / `<файл>` / `-` (stdin) |
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
