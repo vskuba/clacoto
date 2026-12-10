@@ -253,7 +253,7 @@ def claude_hook_stop_run(look) -> int:
     return CLAUDE_HOOK_BLOCK
 
 
-def claude_hook_transcript_rows(path, limit) -> list:
+def claude_hook_transcript_rows(path, limit, tail=None) -> list:
     """Последние записи транскрипта Claude, от старых к новым.
 
     Args:
@@ -261,6 +261,7 @@ def claude_hook_transcript_rows(path, limit) -> list:
         limit: сколько последних записей отдать; читаем шире, режем по этому числу.
             Ноль и меньше — пустой список, а не «все»: отрицательный срез в Python
             отдал бы весь хвост, и застава разобрала бы мегабайты вместо ничего.
+        tail: размер хвоста байтами; пусто — `CLAUDE_HOOK_TAIL_BYTES`.
 
     Returns:
         list: разобранные словари строк. Битая строка пропускается, целиком
@@ -277,8 +278,15 @@ def claude_hook_transcript_rows(path, limit) -> list:
     ⚠ Строка, с которой началось чтение, обрезана слева и не парсится — она
     отбрасывается молча, это не поломка файла. Короткий файл читается целиком,
     и первая строка его остаётся на месте.
+
+    ⚠⚠ Размер хвоста — это **байты**, а не время и не строки. В стенограмме, где
+    строки — основания снимков экрана (мегбайс base64 на кадр), 2 МБ кончаются на
+    двадцати минутах назад и на сотой строке. Заставе, которой нужно «чем кончался
+    ход», этого хватает; заставе, которая отвечает за **окно времени**, фиксированный
+    хвост не верит — та зовёт читалку несколько раз, наращивая `tail`, пока не
+    накроет окно целиком (см. `claude_gate_find_first._rows`).
     """
-    chunk, cut = _tail_bytes(str(path))
+    chunk, cut = _tail_bytes(str(path), CLAUDE_HOOK_TAIL_BYTES if tail is None else int(tail))
     rows = []
 
     # Обрезанную слева строку отбрасываем, но только если встали в середину файла.
@@ -362,28 +370,28 @@ def claude_hook_claude_pid() -> int:
     return 0
 
 
-def _tail_bytes(path):
+def _tail_bytes(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
     """Хвост журнала байтами и признак, что первая строка обрезана слева."""
     if path.endswith('.zstd'):
-        return _tail_zstd(path)
+        return _tail_zstd(path, nbytes)
 
     try:
         with open(path, 'rb') as handle:
             handle.seek(0, 2)
-            cut = max(0, handle.tell() - CLAUDE_HOOK_TAIL_BYTES)
+            cut = max(0, handle.tell() - max(0, int(nbytes)))
             handle.seek(cut)
 
             return handle.read().decode('utf-8', 'replace'), bool(cut)
-    except (OSError, UnicodeError):
+    except (OSError, UnicodeError, ValueError):
         return '', False
 
 
-def _tail_zstd(path):
+def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
     """Хвост сжатого журнала DSH — распаковкой в pipe, целиком в память не берём."""
     try:
         got = subprocess.run(
             ['sh', '-c', 'zstd -dc "$1" 2>/dev/null | tail -c "$2"', 'claude_hook',
-             path, str(CLAUDE_HOOK_TAIL_BYTES)],
+             path, str(max(0, int(nbytes)))],
             capture_output=True, timeout=CLAUDE_HOOK_ZSTD_TIMEOUT, check=False)
     except (OSError, subprocess.SubprocessError):     # zstd нет, файл недоступен, timeout
         return '', False

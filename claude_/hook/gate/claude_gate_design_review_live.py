@@ -16,9 +16,15 @@
 ## Что она видит и чего не видит
 
 Видит: последние записи `.jsonl`-транскрипта — правки инструментов `Write`/`Edit`/
-`MultiEdit`/`NotebookEdit` в файлы вёрстки и кадры, снятые `browser_take_screenshot`
-или `web_shot`/`web_drive --shot` через `Bash`. Дальше арифметика порядка: правка
-**после** последнего кадра — не снята; кадр после последней правки — принята.
+`MultiEdit`/`NotebookEdit` в файлы вёрстки и кадры. Кадром считается снимок страницы
+(`browser_take_screenshot`, `web_shot`, `web_drive --shot`, питоновский вызов
+`screenshot(...)` внутри `Bash`) **и** то, что агент открыл этот снимок глазами (`Read`
+на картинку). Дальше арифметика порядка: правка **после** последнего кадра — не снята;
+кадр после последней правки — принят, но только открытый.
+
+⚠ Кадр без просмотра — это не проверка, а файл на диске: страница могла съехать ровно
+в тот момент, когда её не смотрели. Поэтому застава держит и тот случай, где снимок
+сделан, но в него не заглянули, и говорит об этом прямо.
 
 Не видит (и честно отходит): правки, втиснутые в `Bash` (`sed -i`, `cat >`), — разбор
 команды под каждую оболочку не окупается ценой ложных удержаний. Отсюда правило:
@@ -44,6 +50,7 @@
     CLAUDE_GATE_DESIGN_REVIEW_LIVE_PASS=1                # один ход, без правки конфига
 """
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -94,6 +101,23 @@ CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_TOOLS = ('browser_take_screenshot',)
 # не глядя, превращает заставу в формальность.
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_COMMANDS = ('web_shot', 'web_shot_page',
                                                 '--shot', 'shot=', 'shot =')
+#
+# ⚠⚠ Кадр, снятый Playwright-ом изнутри `Bash` (`g.screenshot(path='look.png')`),
+# ни одной приметы выше не содержит: ни `--shot`, ни `shot=` — у питоновской функции
+# аргумент называется `path=`. Застава не видела кадра и держала ход у того, кто
+# кадр снял и открыл, — ложный стоп. Примета по вызову функции, а не по слову
+# `screenshot`: слово встречается и в `ls *.png`, и в `cat кадр.png`.
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_RE = re.compile(
+    r'screenshot\s*\(|--screenshot\b|\bplaywright\s+screenshot\b', re.I)
+# Файл кадра внутри той же команды: `path='look.png'`, `--out /tmp/k.png` — или путь
+# на картинку, названный просто так. Имена нужны, чтобы сопоставить кадр с тем,
+# что агент открыл; не сопоставилось имя — сойдёт любой открытый кадр (см. `_shot_of`).
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_IMAGE_RE = re.compile(r'[\w./~+-]*\.(?:png|jpe?g|webp)', re.I)
+# Кадр принят, только его открыли глазами: `Read` на картинку (в DSH — `read_image`).
+# Снять кадр и не посмотреть в него — это ровно то, о чём говорит правило приёма.
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_TOOLS = ('Read',)
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_NAMES = ('read_image',)
+CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp')
 CLAUDE_GATE_DESIGN_REVIEW_LIVE_EDIT_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 
@@ -146,7 +170,12 @@ def claude_gate_design_review_live(transcript_path, session_id, seen_path=None, 
 
 
 def claude_gate_design_review_live_edits(transcript_path, rows=None, root=None) -> list:
-    """Файлы вёрстки, правленные после последнего кадра (пусто — кадров не было).
+    """Файлы вёрстки, правленные после принятого кадра (пусто — подозрений нет).
+
+    Кадр **принят**, когда он снят после последней правки и открыт глазами: правка
+    ждёт в списке, пока какой-нибудь кадр не закроет её. Отсюда порядок решает всё:
+    кадр, снятый до правки, её принять не может (список кадров гасится правкой), а
+    правка, за которой кадр не открыли, остаётся держать ход.
 
     Args:
         transcript_path: `.jsonl` сессии.
@@ -157,17 +186,29 @@ def claude_gate_design_review_live_edits(transcript_path, rows=None, root=None) 
         list: пути правок в порядке транскрипта, без повторов.
     """
     rows = claude_hook_transcript_rows(transcript_path, CLAUDE_GATE_DESIGN_REVIEW_LIVE_ROWS) if rows is None else rows
-    edits = []
+    edits, shots = [], []
 
     for call in claude_hook_tool_calls(rows):
-        if _is_shot(call):
-            del edits[:]                                  # кадр снимает подозрение со всего, что было до него
+        frame = _shot_of(call)
+
+        if frame is not None:
+            shots.extend(frame or ('',))            # '' — кадр без имени, ему годится любой просмотр
+            continue
+
+        viewed = _view_of(call)
+
+        if viewed:
+            if any(not name or name == viewed for name in shots):
+                del edits[:]                        # правки до кадра приняты: кадр снят после них и открыт
+                del shots[:]
+
             continue
 
         path = _edited_path(call)
 
         if path and _is_layout(path, root) and path not in edits:
             edits.append(path)
+            del shots[:]                            # кадр старше правки её принять не может
 
     return edits
 
@@ -182,8 +223,10 @@ def claude_gate_design_review_live_format(verdict) -> str:
         f' Трогнуто вёрстки: {found}{more}.'
         ' Не отпускаю ход: снять кадр этой страницы и посмотреть в него.'
         ' Кадр — снимок экрана страницы (`browser_take_screenshot`,'
-        ' `python -m web_.web_shot страница.html --out /tmp/кадр.png`),'
-        ' дамп DOM кадром не считается.'
+        ' `python -m web_.web_shot страница.html --out /tmp/кадр.png`,'
+        ' `screenshot(path=…)` из питона), дамп DOM кадром не считается.'
+        ' Снят и не открыт — то же самое, что не снят: покажи файл кадра `Read`-ом,'
+        ' иначе застава не знает, что ты в него смотрел.'
         ' Дальше по порядку приёма: числа из DOM, арифметика геометрии, кадр глазами,'
         ' before/after сравнены, консоль чистая, тронутый элемент пройдёт открытый'
         ' список аспектов § 10.'
@@ -233,13 +276,55 @@ def _edited_path(call) -> str:
     return str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')
 
 
-def _is_shot(call) -> bool:
-    if str(call.get('name') or '').endswith(CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_TOOLS):
-        return True
+def _shot_of(call):
+    """Имена файлов кадра, снятого этим вызовом; `None` — это не кадр.
+
+    Пустой кортеж значит «кадр снят, но файл не назван»: кадр по умолчанию у
+    `browser_take_screenshot`, страница у `web_shot` без `--out`. Такой кадр принимает
+    любая открытая картинка — требовать точного имени там, где его нет, значит
+    заставить агента снимать второй раз ради формы.
+    """
+    name = str(call.get('name') or '')
+
+    if name.lower().endswith(CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_TOOLS):
+        tool_input = call.get('input') or {}
+
+        return tuple(filter(None, (_image_name(tool_input.get(one) or '')
+                                   for one in ('filename', 'path', 'file_path'))))
 
     command = str((call.get('input') or {}).get('command') or '')
 
-    return any(marker in command for marker in CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_COMMANDS)
+    if not command:
+        return None
+
+    if not any(marker in command for marker in CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_COMMANDS) \
+            and not CLAUDE_GATE_DESIGN_REVIEW_LIVE_SHOT_RE.search(command):
+        return None
+
+    return tuple(_image_name(one) for one in CLAUDE_GATE_DESIGN_REVIEW_LIVE_IMAGE_RE.findall(command))
+
+
+def _view_of(call) -> str:
+    """Имя открытой картинки, если этот вызов — открыть файл глазами; иначе ''.
+
+    ⚠ Открытием считается только то, что кладёт картинку в контекст: `Read`/
+    `read_image`. `image_.image_show` из `Bash` картинку рисует человеку, а агент
+    её не видел, — считать такой просмотр принятым кадром нельзя.
+    """
+    name = str(call.get('name') or '').lower()
+
+    if not claude_hook_is_tool(name, CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_TOOLS) \
+            and not name.endswith(CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_NAMES):
+        return ''
+
+    got = str((call.get('input') or {}).get('file_path') or (call.get('input') or {}).get('path') or '')
+
+    return _image_name(got) if got.lower().endswith(CLAUDE_GATE_DESIGN_REVIEW_LIVE_VIEW_SUFFIXES) else ''
+
+
+def _image_name(path) -> str:
+    """Имя файла картинки без папок и регистра — им и сопоставляются кадр с просмотром."""
+    return str(path or '').replace('\\', '/').rstrip('/').rsplit('/', 1)[-1].lower()
 
 
 def _is_layout(path, root=None) -> bool:
