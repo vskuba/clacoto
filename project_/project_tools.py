@@ -67,7 +67,7 @@ from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value, clacoto_tool_dirs,
-                               project_layout_legacy_notice)
+                               project_entry_shown, project_layout_legacy_notice)
 
 # Точка входа: одно имя во всех проектах — поэтому и в подсказках, и в bin-шаблоне,
 # и в строках запуска одно и то же, без имени проекта. После переезда живёт внутри
@@ -248,8 +248,8 @@ def project_tools_list_text(root) -> str:
     for record in records:
         stems[record['name']] = stems.get(record['name'], 0) + 1
 
-    lines = [f'инструменты {CLACOTO_DIR} ({len(records)}); поиск словами — '
-             f'{PROJECT_TOOLS_ENTRY} find "<что нужно>"', '']
+    lines = [f'инструменты проекта ({len(records)}); поиск словами — '
+             f'{project_entry_shown()} find "<что нужно>"', '']
     package = None
     for record in sorted(records, key=lambda r: (r['package'], r['name'])):
         if record['package'] != package:
@@ -262,7 +262,7 @@ def project_tools_list_text(root) -> str:
         run = record['module'] if stems[record['name']] > 1 else record['name']
         summary = record['summary'] or '⚠ докстринг пуст — скажи в строку, о чём модуль'
         lines.append(f'  {record["name"]:<{PROJECT_TOOLS_WIDTH}} {summary}')
-        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} запуск: {PROJECT_TOOLS_ENTRY} {run} [args…]')
+        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} запуск: {project_entry_shown()} {run} [args…]')
     return '\n'.join(lines)
 
 
@@ -433,7 +433,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     events = tool_usage_load(path, days, project)
     if not events and not probe:
         return (f'журнал пуст: запусков и поисков ещё не было (пишется с вызова '
-                f'{PROJECT_TOOLS_ENTRY}; искать — {PROJECT_TOOLS_ENTRY} find "<что нужно>")')
+                f'{project_entry_shown()}; искать — {project_entry_shown()} find "<что нужно>")')
     return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory))
 
 
@@ -1521,7 +1521,7 @@ def project_tools_main(argv=None) -> int:
     os.environ[PROJECT_TOOLS_NAME_ENV] = project
 
     if command in ('-h', '--help', 'help'):
-        print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]  |  list  |  '
+        print(f'usage: {project_entry_shown()} <модуль> [args…]  |  list  |  '
               f'find "<что нужно>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
         return 0
     if command == 'init':
@@ -1531,7 +1531,7 @@ def project_tools_main(argv=None) -> int:
     if command == 'migrate':
         return _project_tools_migrate_cmd(root, rest)
     if not command:
-        print(f'usage: {PROJECT_TOOLS_ENTRY} <модуль> [args…]   (список — list, '
+        print(f'usage: {project_entry_shown()} <модуль> [args…]   (список — list, '
               'поиск — find "<что нужно>", статистика — usage)', file=sys.stderr)
         return 2
     if command == 'list':
@@ -1551,8 +1551,8 @@ def project_tools_main(argv=None) -> int:
             return project_tools_run(target, rest, project)
         suggest = ', '.join(got['suggest']) or 'ничего близкого'
         print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
-        print(f'  поиск словами: {PROJECT_TOOLS_ENTRY} find "{command}"   '
-              f'полный список: {PROJECT_TOOLS_ENTRY} list', file=sys.stderr)
+        print(f'  поиск словами: {project_entry_shown()} find "{command}"   '
+              f'полный список: {project_entry_shown()} list', file=sys.stderr)
         return 2
     return project_tools_run(got['module'], rest, project)
 

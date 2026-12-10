@@ -25,8 +25,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from net_.net_port import NET_PORT_PROBE, net_port_free
+from project_.project_ import project_entry_shown
 from project_.project_env import project_env_host, project_env_key, project_env_registry
-from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_NS,
+from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
                                     project_tools_declaration, project_tools_legacy_notice,
                                     project_tools_load)
 
@@ -317,7 +318,7 @@ def _project_doctor_call(check: DoctorCheck):
 def _main(argv=None) -> int:
     """CLI: загрузить проверки проекта (или общие из реестра), прогнать, напечатать, rc."""
     parser = argparse.ArgumentParser(
-        prog=f'{PROJECT_TOOLS_ENTRY} project_.project_doctor',
+        prog=f'{project_entry_shown()} project_.project_doctor',
         description='доктор проекта: жив ли каждый доступ — ключ, хост, база, команда')
     parser.add_argument('--env', default='', help='среда (фильтр общих проверок и аргумент объявления)')
     parser.add_argument('--only', default='', help='подстрока: гнать только совпавшие проверки')

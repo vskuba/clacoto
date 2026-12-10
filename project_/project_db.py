@@ -21,6 +21,7 @@ from pathlib import Path
 
 from config.config import ENV_BASE_DIR
 from mysql_.mysql_query import mysql_query_exec, mysql_query_format, mysql_query_read_only
+from project_.project_ import project_entry_shown
 from project_.project_env import (project_env_database, project_env_host, project_env_is_prod,
                                   project_env_key, project_env_registry)
 from project_.project_keys import project_keys, project_keys_root
@@ -114,7 +115,7 @@ def project_db_save(result: dict, sql: str, env: str, service: str, cmd: str = '
 def _main(argv=None) -> int:
     """CLI: `project_db "select…" --env stage --service orders [--allow-write] [--save]`."""
     parser = argparse.ArgumentParser(
-        prog='.clacoto/bin/cct project_.project_db',
+        prog=f'{project_entry_shown()} project_.project_db',
         description='один запрос в базу проекта: адрес и база — из реестров, учётка — из .env')
     parser.add_argument('sql', help='запрос; подстановки — %%s, значения --param')
     parser.add_argument('--env', required=True, help='среда из EnvRegistry')

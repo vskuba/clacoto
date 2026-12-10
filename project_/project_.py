@@ -97,6 +97,11 @@ def project_find_cmd() -> str:
     return f'PYTHONPATH={CLACOTO_MODULES_DIR.name} python3 -m tool_.tool_find'
 
 
+def project_entry_shown() -> str:
+    """Вход проекта для подсказок: тот, что есть на деле; нет никакого — новый."""
+    return _project_entry_rel() or CLACOTO_ENTRY
+
+
 def project_exec(module: str, *args: str) -> str:
     """Запуск модуля слоя строкой, выполняемой прямо здесь (тот же выбор, что
     `project_find_cmd`: вход проекта или `PYTHONPATH=… python3 -m`)."""

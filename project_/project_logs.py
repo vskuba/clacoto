@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from project_.project_ import project_entry_shown
 from project_.project_env import project_env_host, project_env_registry
 from project_.project_keys import project_key
 from project_.project_tools import (PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NS,
@@ -327,7 +328,7 @@ def _project_logs_unescape(text: str) -> str:
 def _main(argv=None) -> int:
     """CLI: найти запрос в логах среды и напечатать хиты; 0 — нашлось, 1 — пусто, 2 — ошибка."""
     parser = argparse.ArgumentParser(
-        prog='.clacoto/bin/cct project_.project_logs',
+        prog=f'{project_entry_shown()} project_.project_logs',
         description='поиск логов проекта: источник и среда — из LogSource, бэкенд — opensearch_/файл')
     parser.add_argument('query', nargs='?', default='all', help='подстрока (file) или Lucene (opensearch)')
     parser.add_argument('--env', default='', help='среда из источника логов')
