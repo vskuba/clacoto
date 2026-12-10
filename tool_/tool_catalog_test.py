@@ -293,6 +293,33 @@ def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
     assert 'ns_top_do' in _by_name(tmp_path)
 
 
+def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
+    """Вложенный проект с `project_ai/` не в описи; артефакты под ним — тоже.
+
+    Раскладка 12.2026: инструменты переехали в `<проект>/project_ai/`, и рядом с
+    ними живут артефакты (`report/`) — не код, в опись попадать не должен.
+    """
+    root = tmp_path / 'project_ai'
+    _write(root / 'ns_/ns_own.py', '''
+        def ns_own_do():
+            """Делает своё."""
+    ''')
+    _write(root / 'report/report_gen.py', '''                         # артефакт, не инструмент
+        def report_gen_run():
+            """Собрать pdf отчёт."""
+    ''')
+    _write(root / 'vendor/shop/project_ai/bin/project_ai', '#!/bin/sh\n')   # вложенный, новая
+    _write(root / 'vendor/shop/project_ai/shop_/shop_do.py', '''
+        def shop_do():
+            """Чужой проект."""
+    ''')
+
+    got = _by_name(root)
+
+    assert 'ns_own_do' in got
+    assert 'report_gen_run' not in got and 'shop_do' not in got
+
+
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')

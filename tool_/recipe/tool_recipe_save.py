@@ -23,7 +23,8 @@ CLI сохранения рецепта: `python -m tool_.recipe.tool_recipe_sav
 Коды возврата: 0 — записано; 1 — рецепт не сохранить (поиск и так находит цепочку без
 `--force`, дубликат `id`); 2 — аргументы не разобраны (пустая задача, битый `--step`,
 нет `--why`/`--why-text`) или ссылка шага не ведёт ни к одному файлу ни в одном корне
-(лишний префикс вида `src/` правляется сам, остальное — сюда; сверка — по `--root`).
+(лишний префикс вида `project_ai/`, `src/` правляется сам, остальное — сюда;
+сверка — по `--root`).
 """
 import argparse
 import re
@@ -38,6 +39,7 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from project_.project_ import PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
 from tool_.tool_find import _kinship, _tokens
 from tool_.recipe.tool_recipe_live import tool_recipe_live
 from tool_.recipe.tool_recipe_store import (
@@ -255,7 +257,7 @@ def _tool_recipe_top3(step_result: dict) -> set[str]:
 def _tool_recipe_verify_steps(recipe: dict, roots) -> tuple[dict, list[str], list[str]]:
     """Сверить ссылки шагов с корнями: `(рецепт, проблемы, исправленные-заметки)`.
 
-    Шаг жив — идёт как есть; подох из-за лишнего префикса пути (`src/`, `./`) — ссылка
+    Шаг жив — идёт как есть; подох из-за лишнего префикса пути (`project_ai/`, `src/`, `./`) — ссылка
     правится (живость кандидата решает та же сверка, что и шаги), это заметно в выводе;
     файла нет нигде — проблема: писать заведомо мёртвый шаг, который потом всплывёт
     пометкой на показе, незачем.
@@ -280,9 +282,9 @@ def _tool_recipe_verify_steps(recipe: dict, roots) -> tuple[dict, list[str], lis
 
 
 def _tool_recipe_repoint(fn: str) -> str:
-    """Кандидат правки ссылки: снять префикс `src/` (или `./`); живой ли путь — решает сверка."""
+    """Кандидат правки ссылки: снять префикс каталога инструментов (или `./`); живой ли путь — решает сверка."""
     where, _, name = fn.rpartition(':')
-    for cut in ('src/', './'):
+    for cut in (f'{PROJECT_AI_DIR}/', f'{PROJECT_LEGACY_TOOLS_DIR}/', './'):
         if where.startswith(cut):
             return f'{where[len(cut):]}:{name}'
     return ''
