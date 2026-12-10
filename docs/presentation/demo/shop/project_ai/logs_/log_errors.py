@@ -3,12 +3,12 @@
 
 Ищут словами: найти ошибки в логе; разбор журнала заказов; какие заказы падали.
 
-Файл логов объявлен источником в `src/project_ai_/project_ai_logs.py`, читает его
+Файл логов объявлен источником в `project_ai/project_ai_/project_ai_logs.py`, читает его
 слой (`project_.project_logs`); номера заказов — токеном `order=…` из тех же строк.
 
-    bin/project_ai log_errors                     # все ERROR за всё время
-    bin/project_ai log_errors "timeout"           # подстрока внутри ERROR
-    bin/project_ai log_errors --orders            # только номера заказов
+    project_ai/bin/project_ai log_errors                     # все ERROR за всё время
+    project_ai/bin/project_ai log_errors "timeout"           # подстрока внутри ERROR
+    project_ai/bin/project_ai log_errors --orders            # только номера заказов
 """
 import argparse
 import re

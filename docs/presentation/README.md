@@ -15,12 +15,12 @@ python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 
 **py_modules — двухэтажная кладовая готовых функций для AI-сессий.** Верхний этаж —
 общий слой `py_modules/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
-подключаемый submodule. Нижний — этаж проекта `src/<имя>_/`: то, что нужно только здесь.
+подключаемый submodule. Нижний — этаж проекта `project_ai/<имя>_/`: то, что нужно только здесь.
 У каждого инструмента в докстринге строка «Ищут словами:», поэтому ищут его **намерением**,
 а не угадыванием имени:
 
 ```bash
-bin/project_ai find "скриншот витрины"
+project_ai/bin/project_ai find "скриншот витрины"
 ```
 
 Правило, которое держит весь слой: **прежде чем писать код — поискать**. Нашлось — берём
@@ -34,7 +34,7 @@ git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-rerank
 ```
 
-`project_ai_setup` раскладывает шаблон (точки входа `bin/project_ai`, каркас `src/project_ai_*/`,
+`project_ai_setup` раскладывает шаблон (точки входа `project_ai/bin/project_ai`, каркас `project_ai/project_ai_*/`,
 строки в CLAUDE.md) и печатает **doctor-чек-лист**: что уже есть ✅, чего нет ❌ и что зачём
 (`↳`). Первым делом — чтобы был venv с `python-dotenv`, тогда инструменты сами берут `.env`
 проекта. Красные строки setup не прячет — он говорит, до чего не дотянулся.
@@ -94,7 +94,7 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 
 ![gate-write](shots/gate-write.png)
 
-После `bin/project_ai find "…"` та же запись проходит молча. Клапан на крайний случай —
+После `project_ai/bin/project_ai find "…"` та же запись проходит молча. Клапан на крайний случай —
 переменная `CLAUDE_GATE_FIND_FIRST_PASS=1`; без журнала и в черновиках заставы молчат.
 
 ## 5. Реранкер: перестановка, когда лексике не хватает слов
@@ -146,17 +146,17 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 
 Печатается на каждом заходе ([`ab3/stand.py`](ab3/stand.py) `parity`). За все годные прогоны —
 ни одного расхождения ни по одному полю, кроме самих инструментов: у A в выкладке есть
-`py_modules` и живой `bin/project_ai`, у B их нет, и это как раз то, что измеряется.
+`py_modules` и живой `project_ai/bin/project_ai`, у B их нет, и это как раз то, что измеряется.
 
 | что сверяется | значение (одинаково у A и B) |
 |---|---|
 | интерпретатор | `.venv` — один и тот же venv на обе стороны (Python 3.14.4, Pillow 13.0, PyMySQL 2.2.8), импорт проверяется на каждом заходе |
 | инструменты системы | `/usr/bin/google-chrome`, `/usr/bin/pdftotext` |
 | данные и секреты | общая MySQL `127.0.0.1:3398`, `.env.local` с одинаковым содержимым (хэш в лог захода), фиксированная дата коммитов `2026-12-05T12:00:00+00:00` |
-| чем стороны различаются | A: объявленные инструменты проекта и хуки (`project_ai_setup --claude-hooks`); B: те же факты прозой в `docs/environment.md`, `py_modules`, `src/project_ai_/` и `bin/project_ai` из выкладки удалены |
+| чем стороны различаются | A: объявленные инструменты проекта и хуки (`project_ai_setup --claude-hooks`); B: те же факты прозой в `docs/environment.md`, `py_modules`, `src/project_ai_/` и `project_ai/bin/project_ai` из выкладки удалены |
 
 Отдельно про A: мало положить слой в папку — на каждом заходе A обязан позвать живую команду
-`bin/project_ai` (в логе — код возврата и число кандидатов), иначе разговор про «инструменты»
+`project_ai/bin/project_ai` (в логе — код возврата и число кандидатов), иначе разговор про «инструменты»
 был бы разговором про папку.
 
 ### Результат
@@ -220,7 +220,7 @@ py_modules/project_/bin/project_ai_setup          # + --claude-hooks, + --with-r
 ```bash
 git submodule add https://github.com/vskuba/py_modules py_modules
 py_modules/project_/bin/project_ai_setup --claude-hooks
-bin/project_ai find "то, что я собрался писать"
+project_ai/bin/project_ai find "то, что я собрался писать"
 ```
 
 Дальше: [getting_started.md](../getting_started.md) ·

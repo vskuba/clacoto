@@ -6,8 +6,8 @@
 Страница раздаётся с своего каталога (`site/`) временным сервером, поэтому
 относительные ссылки живут; механика — py_modules, `web_/web_shot`.
 
-    bin/project_ai site_shot                      # site/index.html → out/site.png
-    bin/project_ai site_shot site/cart.html --out out/cart.png --size 1280,800
+    project_ai/bin/project_ai site_shot                      # site/index.html → out/site.png
+    project_ai/bin/project_ai site_shot site/cart.html --out out/cart.png --size 1280,800
 """
 import argparse
 import sys

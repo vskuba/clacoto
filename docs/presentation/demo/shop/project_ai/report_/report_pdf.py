@@ -6,8 +6,8 @@ Markdown-отчёт в PDF: печать через headless Chrome с пров�
 Механика — py_modules, `pdf_/pdf_report`: после печати страницы проверяются
 на пустоту, запрещённые значения — по тексту PDF.
 
-    bin/project_ai report_pdf reports/summary.md            # → reports/summary.pdf
-    bin/project_ai report_pdf reports/summary.md --out out/summary.pdf
+    project_ai/bin/project_ai report_pdf reports/summary.md            # → reports/summary.pdf
+    project_ai/bin/project_ai report_pdf reports/summary.md --out out/summary.pdf
 """
 import argparse
 import sys

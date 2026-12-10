@@ -3,12 +3,12 @@
 
 Ищут словами: запрос к базе заказов; поднять заказ из базы; выбрать заказы по номеру.
 
-Адрес и база — из реестра сред проекта (`src/project_ai_/project_ai_env.py`),
+Адрес и база — из реестра сред проекта (`project_ai/project_ai_/project_ai_env.py`),
 учётка — из `.env.local` ключами `SHOP_DEV_MYSQL_*`. Механика — py_modules,
 `project_.project_db`: правки сюда не относятся, только чтение.
 
-    bin/project_ai db_query "select * from orders where no='ORD-1008'"
-    bin/project_ai db_query "select status, count(*) from orders group by status" --env dev
+    project_ai/bin/project_ai db_query "select * from orders where no='ORD-1008'"
+    project_ai/bin/project_ai db_query "select status, count(*) from orders group by status" --env dev
 """
 import argparse
 import sys
