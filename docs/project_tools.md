@@ -1,11 +1,12 @@
-# Инструменты проекта: `bin/project_ai` поверх py_modules
+# Инструменты проекта: `project_ai/bin/project_ai` поверх py_modules
 
-Механика одной точки входа над своими инструментами: как устроены `bin/project_ai`,
-`src/<ns>_/` и поисковый класс, как заводить инструмент с нуля и переносить в него скрипты.
+Механика одной точки входа над своими инструментами: как устроены `project_ai/bin/project_ai`,
+`project_ai/<ns>_/` и поисковый класс, как заводить инструмент с нуля и переносить в него скрипты.
 
-> Проект-потребитель py_modules живёт в двух слоях: общий — в `py_modules/`, свой — в `src/`.
+> Проект-потребитель py_modules живёт в двух слоях: общий — в `py_modules/`, свой — в
+> `project_ai/` (у немигрированных проектов — ещё в `src/`, см. «Переезд» ниже).
 > Разница между ними для пользователя должна стираться в ноль: одна команда
-> `bin/project_ai`, один поиск словами, один журнал. Имя входа общее во всех проектах —
+> `project_ai/bin/project_ai`, один поиск словами, один журнал. Имя входа общее во всех проектах —
 > одинаковое и в селф-хостинге py_modules, поэтому любая подсказка, написанная в одном
 > проекте, работает в другом. Этот документ — про вторую половину: как устроен
 > диспетчер `project_.project_tools`, что заводит `init`, чем дополняет его `setup`,
@@ -27,13 +28,15 @@ py_modules/project_/bin/project_ai_setup
 ➖ — необязательное ещё не сделано. Под каждой не-✅ строкой указатель `↳` — точная
 команда или файл. Код возврата: 0, если ❌ нет. Чеклист смотрит на дело, а не на файлы:
 
-- `bin/project_ai` — байт в байт с шаблоном слоя (разошёлся — `--force-bin` перельёт только его);
-- `project_ai/` в корне проекта — артефакты общего слоя: отчёты (`project_ai/report/`), скрипты,
-  данные, которые слой создаёт для проекта. Имя папки — константа `PROJECT_AI_DIR`, путь собирает
-  `project_ai_dir()` (`project_/project_.py`); каталог отчётов статистики переопределяется
-  переменной `TOOL_STATS_REPORTS_DIR` (окружение, `.env.local`, `.env`);
+- `project_ai/bin/project_ai` — байт в байт с шаблоном слоя (разошёлся — `--force-bin` перельёт
+  только его; у немигрированных проектов старый `project_ai/bin/project_ai` помечен ➖ и ждёт `migrate`);
+- `project_ai/` в корне проекта — и инструменты, и артефакты общего слоя: отчёты
+  (`project_ai/report/`), скрипты, данные, которые слой создаёт для проекта. Имя папки —
+  константа `PROJECT_AI_DIR`; под ней артефакты — не инструменты, в опись и поиск не попадают.
+  Каталог отчётов статистики переопределяется переменной `TOOL_STATS_REPORTS_DIR`
+  (окружение, `.env.local`, `.env`);
 - какой python реально за ним стоит (`PROJECT_AI_PYTHON`, `.venv`, `python3`);
-- объявления в `src/project_ai_/` — что объявлено, что осталось закомментированным примером;
+- объявления в `project_ai/project_ai_/` — что объявлено, что осталось закомментированным примером;
 - поиск — реально зовётся поисковый класс проекта зондовым запросом (roots + число находок);
 - ключи — имена `<PREFIX>_<ENV>_<FIELD>` из реестра сред (§7) плюс ключи логов (§10);
   сверяются со слоями `.env` / `.env.local`, печатаются только имена, права `.env.local`
@@ -46,7 +49,7 @@ py_modules/project_/bin/project_ai_setup
 | Флаг | Зачем |
 |------|-------|
 | `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в `.claude/settings.local.json` проекта (не в git: в командах абсолютные пути этой машины), при `=user` — в `~/.claude/settings.json`; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
-| `--force-bin` | перезаписать `bin/project_ai`, если он разошёлся с шаблоном слоя |
+| `--force-bin` | перезаписать `project_ai/bin/project_ai`, если он разошёлся с шаблоном слоя |
 | `--with-rerank` | поставить реранкер в выбранный интерпретатор (`requirements-rerank.txt`, только в venv) и сделать его проверку обязательной |
 | `--json` | для скриптов: `{ok, root, init, hooks, checks}` вместо текста |
 
@@ -54,19 +57,38 @@ py_modules/project_/bin/project_ai_setup
 картинку. Раскомментировал реестр сред — `setup` тут же назовёт недостающие ключи;
 списал ключи в `.env.local` — тот же прогон станет зелёным.
 
-## 1. Два слоя, одна точка входа
+## 0.1. Переезд со старой раскладки (`src/` → `project_ai/`)
 
-`bin/project_ai` — тонкий bash-скрипт (~10 строк), **байт в байт одинаковый во всех
-проектах**: находит корень рядом с собой, берёт интерпретатор (`PROJECT_AI_PYTHON`,
-`.venv/bin/python`, `python3`), выставляет `PYTHONPATH` из `src` и `py_modules` и передаёт
-управление диспетчеру:
+Так было: `bin/project_ai` в корне проекта, инструменты — в `src/`. Стало: и вход, и
+инструменты — под `project_ai/`; артефакты слоя (`report/`) живут там же и больше не
+притворяются namespace-ами, а `src/` больше не место ни для того, ни для другого.
+**Обе раскладки работают**: пока в проекте есть `src/` со старым входом, диспетчер, поиск,
+доктор и хуки читают оба корня (`src` — вторым), а `setup` и `doctor` печатают одну строку
+напоминания. Перенос — одной командой, по-доброму, через `git mv`:
 
 ```bash
-bin/project_ai find "разовый запрос к базе"     # поиск словами: свои первыми, ниже слой
-bin/project_ai db_query "select 1"              # запуск коротким именем
-bin/project_ai list                             # все инструменты src с описанием
-bin/project_ai usage                            # журнал: что запускают, что не находится
-python -m project_.project_tools init [--root .]  # завести всё это с нуля (§4)
+project_ai/bin/project_ai project_.project_tools migrate           # только план, ничего не трогает
+python -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
+```
+
+`--apply` переносит `src/` в `project_ai/` и `bin/project_ai` в `project_ai/bin/project_ai`
+(вход — байт в байт из шаблона слоя), правит пути в `conftest.py` и `roots()` поискового
+класса, — всё одним коммитом, история файлов сохраняется. Без `--apply` — план: что и куда
+поедет. Идемпотентно: перенесённое не переносится повторно.
+
+## 1. Два слоя, одна точка входа
+
+`project_ai/bin/project_ai` — тонкий bash-скрипт (~10 строк), **байт в байт одинаковый во
+всех проектах**: находит корень рядом с собой, берёт интерпретатор (`PROJECT_AI_PYTHON`,
+`.venv/bin/python`, `python3`), выставляет `PYTHONPATH` из `project_ai`, `src` (пока он ещё
+есть) и `py_modules` и передаёт управление диспетчеру:
+
+```bash
+project_ai/bin/project_ai find "разовый запрос к базе"   # поиск словами: свои первыми, ниже слой
+project_ai/bin/project_ai db_query "select 1"            # запуск коротким именем
+project_ai/bin/project_ai list                           # все инструменты проекта с описанием
+project_ai/bin/project_ai usage                          # журнал: что запускают, что не находится
+python -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
 ```
 
 Вся механика — в `project_.project_tools.py`: разрешение имён, запуск через
@@ -74,13 +96,13 @@ python -m project_.project_tools init [--root .]  # завести всё это
 только окружение Python, и именно поэтому скрипт не различает проектов — ни имени
 проекта в нём нет, ни подстановок.
 
-## 2. Устройство `src/`: namespace и префикс
+## 2. Устройство `project_ai/`: namespace и префикс
 
-Свои инструменты живут в `src/<ns>_/` — те же правила, что у py_modules, только масштаб
-меньше: одна тема — один namespace, один файл — одна тема.
+Свои инструменты живут в `project_ai/<ns>_/` — те же правила, что у py_modules, только
+масштаб меньше: одна тема — один namespace, один файл — одна тема.
 
 ```
-src/
+project_ai/
   db_/db_query.py         # разовые запросы к базе проекта
   billing_/billing_invoice.py
   project_ai_/            # инфраструктурное имя: поиск (§6), реестры (§7), проверки и логи (§9–10), отчёт и релиз (§17–18)
@@ -93,7 +115,7 @@ src/
 Единственный namespace с фиксированным именем — `project_ai_`: его файлы диспетчер ищет
 по фиксированным путям, а не угадывает по имени проекта.
 
-Совпало имя пакета с py_modules (в проекте `src/db_/`, в слое `db_/`) — `init` вшивает в
+Совпало имя пакета с py_modules (в проекте `project_ai/db_/`, в слое `db_/`) — `init` вшивает в
 проектную обвязку строку `pkgutil.extend_path`: обычный пакет с `__init__.py` побеждает
 `PYTHONPATH` целиком, и без этой строки половина модулей — то слой, то проект — просто
 перестают импортироваться. Правка касается только коллизии и только обвязки: `created`
@@ -101,7 +123,7 @@ src/
 
 ## 3. Контракт модуля
 
-Инструмент — обычный python-модуль; чтобы его нашёл и запустил `bin/project_ai`, нужны
+Инструмент — обычный python-модуль; чтобы его нашёл и запустил `project_ai/bin/project_ai`, нужны
 три вещи.
 
 **Докстринг модуля: первая строка — текст поиска.** Её ловит `find`, её показывает
@@ -128,7 +150,7 @@ if __name__ == '__main__':
 именем не зовётся. Код возврата — из `_main`, не из `sys.exit` в середине кода.
 
 **Тест рядом: `db_query_test.py`.** Импорт `db_.db_query` работает в тестах через
-`conftest.py` из scaffold'а (§4) — `pytest src` запускается без установки пакета.
+`conftest.py` из scaffold'а (§4) — `pytest project_ai` запускается без установки пакета.
 
 ## 4. `init`: завести инструменты с нуля
 
@@ -145,15 +167,15 @@ python -m project_.project_tools init [--root .]
 
 | Файл | Что это |
 |------|---------|
-| `bin/project_ai` | точка входа (§1), бит исполнения уже проставлен |
-| `src/project_ai_/__init__.py`, `project_ai_find.py` | поисковый класс проекта (§6) |
-| `src/project_ai_/project_ai_env.py`, `project_ai_services.py` | реестры сред и сервисов — примеры закомментированы, раскомментируй и подставь свои (§7) |
-| `src/project_ai_/project_ai_doctor.py`, `project_ai_logs.py` | объявления: проверки доктора и источники логов — примеры закомментированы (§9, §10) |
-| `src/project_ai_/project_ai_report.py`, `project_ai_release.py` | объявления: издатель и правила отчётов, флоу релиза — примеры закомментированы (§17, §18) |
-| `src/hello_/hello_world.py` | пример инструмента: докстринг, `_main`, вызов функции слоя |
-| `src/hello_/hello_world_test.py` | пример теста рядом с модулем |
+| `project_ai/bin/project_ai` | точка входа (§1), бит исполнения уже проставлен |
+| `project_ai/project_ai_/__init__.py`, `project_ai_find.py` | поисковый класс проекта (§6) |
+| `project_ai/project_ai_/project_ai_env.py`, `project_ai_services.py` | реестры сред и сервисов — примеры закомментированы, раскомментируй и подставь свои (§7) |
+| `project_ai/project_ai_/project_ai_doctor.py`, `project_ai_logs.py` | объявления: проверки доктора и источники логов — примеры закомментированы (§9, §10) |
+| `project_ai/project_ai_/project_ai_report.py`, `project_ai_release.py` | объявления: издатель и правила отчётов, флоу релиза — примеры закомментированы (§17, §18) |
+| `project_ai/hello_/hello_world.py` | пример инструмента: докстринг, `_main`, вызов функции слоя |
+| `project_ai/hello_/hello_world_test.py` | пример теста рядом с модулем |
 | `.env.example` | ключи проекта с комментариями (§7) |
-| `conftest.py` | пути `src` и `py_modules` для `pytest src` |
+| `conftest.py` | пути `project_ai` и `py_modules` для `pytest project_ai` |
 
 Шаблоны — `project_/template/*.tmpl` (суффикс затем, чтобы pytest и обходчики не путали
 заготовки с живым кодом). Шаблоны неподстановочные: то же имя входа у всех — и файл один
@@ -161,35 +183,36 @@ python -m project_.project_tools init [--root .]
 
 ## 5. Запуск: короткое имя, полное имя, опечатка
 
-Короткое имя диспетчер ищет файлом: `src/*/<имя>.py`, затем `src/*/<имя>_.py`; дефис
-равен подчёркиванию (`hello-world` == `hello_world`). Полное `ns_.module` проходит как
-есть — им же зовутся и модули общего слоя (`bin/project_ai text_.text_cyrillic "Привет"`).
-Имя, которое не нашлось, — не трейсбак, а подсказка (`difflib` по живой описи `src` и
-py_modules) и код 2; перед подсказкой диспетчер спрашивает хук переименований (§6). Тот же
-механизм, что в `docs/tool_cli.md`.
+Короткое имя диспетчер ищет файлом: `project_ai/*/<имя>.py`, затем `project_ai/*/<имя>_.py`
+(у немигрированных — то же в `src/`, оба корня за один проход); дефис равен подчёркиванию
+(`hello-world` == `hello_world`). Полное `ns_.module` проходит как есть — им же зовутся и
+модули общего слоя (`project_ai/bin/project_ai text_.text_cyrillic "Привет"`).
+Имя, которое не нашлось, — не трейсбак, а подсказка (`difflib` по живой описи каталогов
+инструментов и py_modules) и код 2; перед подсказкой диспетчер спрашивает хук переименований
+(§6). Тот же механизм, что в `docs/tool_cli.md`.
 
 Совпадают стебли в двух пакетах — короткое имя отказывается угадывать и просит полное;
 `list` в таком случае сразу печатает полные строки запуска.
 
 Всё это — публичные функции слоя, проект их не перекрывает: `project_tools_index(root)`
-(опись; принимает и корень проекта, и сам каталог `src`), `project_tools_find_local(query,
+(опись; принимает и корень проекта, и сам каталог инструментов), `project_tools_find_local(query,
 records=…, limit=…)` и `project_tools_resolve(name, records=…)` работают по готовой описи,
 не касаясь чужих файлов. Копия индексатора или резолвера в проекте не нужна — от проекта в
 поиске остаются только поисковый подкласс (§6) да необязательный хук переименований.
 
 ## 6. Поиск и переименования: фиксированные файлы `project_ai_`
 
-`bin/project_ai find` делегирует поисковому классу — наследнику `ToolFindProject`
+`project_ai/bin/project_ai find` делегирует поисковому классу — наследнику `ToolFindProject`
 (`tool_/tool_find_project.py`), который диспетчер грузит из фиксированного файла
-`src/project_ai_/project_ai_find.py`. Классу положено отвечать на один вопрос — где жить
-инструментам; имя входа общее, всё остальное держит база:
+`project_ai/project_ai_/project_ai_find.py`. Классу положено отвечать на один вопрос — где
+жить инструментам; имя входа общее, всё остальное держит база:
 
 ```python
 class ProjectAiFind(ToolFindProject):
-    """Поиск словами проекта: общий слой py_modules плюс докстринги модулей src."""
+    """Поиск словами проекта: слой py_modules плюс докстринги модулей project_ai/."""
 
     def roots(self) -> list:        # где лежат инструменты: подкаталоги — namespace-ы
-        return [ROOT / 'src']
+        return project_ai_tool_dirs(ROOT)   # project_ai (и src, пока он есть)
 
     def local(self, query, limit):  # свои находки поверх (необязательно)
         return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
@@ -210,11 +233,11 @@ class ProjectAiFind(ToolFindProject):
 перечислите общий в `shadowed()`: `return ['project_.project_db']`, и его находки из выдачи
 уйдут. Иначе агент первым возьмёт неработающий.
 
-Без поискового файла `find` работает дефолтным классом (`roots` = `src`, те же
-модульные докстринги) — `init` заводит файл не потому, что без него поиск не пашет, а
+Без поискового файла `find` работает дефолтным классом (`roots` = существующие каталоги
+инструментов, `project_ai` и `src`), те же модульные докстринги — `init` заводит файл не потому, что без него поиск не пашет, а
 потому, что у проекта почти всегда есть что сказать поиску своего.
 
-Второй, необязательный файл — хук переименований `src/project_ai_/project_ai_resolve.py`
+Второй, необязательный файл — хук переименований `project_ai/project_ai_/project_ai_resolve.py`
 с функцией
 
 ```python
@@ -242,9 +265,9 @@ def project_ai_resolve(name: str) -> str | None:
 
 | Переменная | Что делает |
 |------------|------------|
-| `PROJECT_AI_PYTHON` | интерпретатор для `bin/project_ai` (иначе `.venv/bin/python`, иначе `python3`) |
+| `PROJECT_AI_PYTHON` | интерпретатор для `project_ai/bin/project_ai` (иначе `.venv/bin/python`, иначе `python3`) |
 | `PROJECT_AI_NAME` | имя проекта для журнала и подписей (§13); по умолчанию — имя каталога корня |
-| `TOOL_FIND_ROOTS` | дополнительные корни поиска (поверх `src`) |
+| `TOOL_FIND_ROOTS` | дополнительные корни поиска (поверх каталогов инструментов) |
 | `LLM_RERANK_API_URL` | реранкер (§5 getting_started); пусто — только лексика |
 | `TOOL_USAGE_FILE` | свой файл журнала; пусто — `~/.cache/tool_usage/usage.jsonl` |
 | `TOOL_USAGE_OFF` | `1` — гасит журнал целиком |
@@ -261,7 +284,7 @@ def project_ai_resolve(name: str) -> str | None:
 ротации. Ошибка называет ключ и корень, значение не печатается никогда.
 
 Где сами факты о средах — в `EnvRegistry` из `project_.project_env`: проект объявляет его
-один раз в `src/project_ai_/project_ai_env.py` (`init` кладёт commented пример), а
+один раз в `project_ai/project_ai_/project_ai_env.py` (`init` кладёт commented пример), а
 инструменты только спрашивают: `project_env_host` (роль + среда → хост, `scheme=True` —
 с протоколом), `project_env_database` (сервис → база), `project_env_key` (ключ той же
 конвенции, префикс — из реестра), `project_env_check` (вся среда целиком: хосты, базы,
@@ -274,7 +297,7 @@ def project_ai_resolve(name: str) -> str | None:
 Роль — где сервис живёт в этой среде; сервис — сам по себе, со своим кодом, базой и
 доменом. `ServiceRegistry` из `project_.project_services` описывает каждый сервис раз
 одним каноническим именем и полями (`repo`, `database`, `vhost`, `kind`, `log_filter`),
-объявляется в `src/project_ai_/project_ai_services.py` (commented пример — от `init`).
+объявляется в `project_ai/project_ai_/project_ai_services.py` (commented пример — от `init`).
 `project_service` разворачивает обратно любое из его имён — `orders`,
 `shop-service-orders`, `orders_db`, `api.shop.example` — в одну запись (префикс
 репозиториев — `repo_prefix`), `project_service_field` берёт одно поле сразу. Так
@@ -283,12 +306,12 @@ def project_ai_resolve(name: str) -> str | None:
 
 ## 8. Разовые запросы к базе
 
-`bin/project_ai project_.project_db "select…" --env stage --service orders` — адрес
+`project_ai/bin/project_ai project_.project_db "select…" --env stage --service orders` — адрес
 собирается из двух реестров (§7): хост — роль `db` в среде, база — по сервису (сначала
 реестр сред, где она разная по средам, потом поле сервиса), учётка — из ключей
 `<PREFIX>_<ENV>_MYSQL_USER/PASSWORD`; порт 3306 перебивается `_MYSQL_PORT`, туннель —
 `_WIREGUARD`. Зовут полным именем — короткого не будет: диспетчер ищет файлом только
-в `src/`, а этот инструмент живёт в слое.
+в каталогах инструментов (`project_ai/`, у немигрированных — `src/`), а этот инструмент живёт в слое.
 
 Коды возврата: 0 — ответ есть, 1 — реестр не пустил (правка на проде не обходится
 никаким `--allow-write`, если реестр просит `prod_read_only`), 2 — среда, сервис или
@@ -297,7 +320,7 @@ def project_ai_resolve(name: str) -> str | None:
 след запроса в runs: sql, среды, размеры — значений строк там нет.
 
 Тем же модулем можно из кода: `project_db_query(sql, env, service, ...)` — реестры
-подгрузит из `src/project_ai_`, а без них — `ValueError` с именем файла: ни адресов,
+подгрузит из `project_ai/project_ai_` (или `src/...`), а без них — `ValueError` с именем файла: ни адресов,
 ни учёток инструмент не угадывает.
 
 Следы прогонов слой складывает в `~/.cache/<проект>/runs` (`project_run_save`,
@@ -312,11 +335,11 @@ def project_ai_resolve(name: str) -> str | None:
 и до релиза:
 
 ```bash
-bin/project_ai project_.project_doctor                  # всё, что объявил проект
-bin/project_ai project_.project_doctor --env stage --only db
+project_ai/bin/project_ai project_.project_doctor                  # всё, что объявил проект
+project_ai/bin/project_ai project_.project_doctor --env stage --only db
 ```
 
-Проект объявляет проверки в `src/project_ai_/project_ai_doctor.py` функцией
+Проект объявляет проверки в `project_ai/project_ai_/project_ai_doctor.py` функцией
 `project_ai_doctor_checks()` (может принять именованный `env` — доктор подставит `--env`).
 Проверка — `DoctorCheck(name, run, hint, group)`: `run()` без аргументов отвечает
 `(ok, detail)`; исключение становится ❌ с причиной, `hint` печатается только под упавшей
@@ -333,11 +356,11 @@ bin/project_ai project_.project_doctor --env stage --only db
 ## 10. Логи: где искать — источник, бэкенд — чужой
 
 ```bash
-bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
-bin/project_ai project_.project_logs "500" --env prod --since 2h --limit 20 --json
+project_ai/bin/project_ai project_.project_logs "order AND timeout" --env stage --service orders
+project_ai/bin/project_ai project_.project_logs "500" --env prod --since 2h --limit 20 --json
 ```
 
-Где лежат логи среды, проект объявляет один раз в `src/project_ai_/project_ai_logs.py`
+Где лежат логи среды, проект объявляет один раз в `project_ai/project_ai_/project_ai_logs.py`
 экземплярами `LogSource`: `kind` — `'file'` (слой читает файл сам) или `'opensearch'`
 (поиск целиком делегирует `opensearch_.opensearch_hits` — своего клиента Dashboards слой
 не заводит). `index_template`/`path` несут шаблоны `{env}` и `{name}` (сервис), `auth_key`
@@ -352,9 +375,9 @@ bin/project_ai project_.project_logs "500" --env prod --since 2h --limit 20 --js
 `kind='command'` — точка расширения: исполнителя в слое нет, его объявляет сам файл
 объявления проекта.
 
-## 11. Что куда: py_modules или `src/`
+## 11. Что куда: py_modules или `project_ai/`
 
-Привязано к этому проекту (его база, его API, его файлы) — в `src/`. Универсально и без
+Привязано к этому проекту (его база, его API, его файлы) — в `project_ai/`. Универсально и без
 привязки к домену — в py_modules: там это найдёт и этот проект, и следующий. Граница
 решается одним вопросом: «переедет ли функция в другой репозиторий без правок?».
 
@@ -365,7 +388,7 @@ bin/project_ai project_.project_logs "500" --env prod --since 2h --limit 20 --js
 from text_.text_cyrillic import text_cyrillic_has   # своего `re` не пишем
 ```
 
-Обратная зависимость (слой импортирует `src/`) — ошибка, её не чем выразить, кроме
+Обратная зависимость (слой импортирует `project_ai/`) — ошибка, её не чем выразить, кроме
 случайности `PYTHONPATH`: слой не знает имён проектов.
 
 ## 12. Рецепты: сохранённые цепочки
@@ -376,10 +399,10 @@ from text_.text_cyrillic import text_cyrillic_has   # своего `re` не п�
 
 ## 13. Журнал: `usage`
 
-Каждый запуск через `bin/project_ai` пишется в общий журнал `tool_usage`
+Каждый запуск через `project_ai/bin/project_ai` пишется в общий журнал `tool_usage`
 (`project=<имя проекта>`, `run` с `rc`, секундами, id сессии), каждый `find` — как `find`
 с находками; аргументы не пишутся никогда. Имя проекта — `PROJECT_AI_NAME`, а не имя
-входа: вход у всех общий, различать проекты нечему было бы без него. `bin/project_ai
+входа: вход у всех общий, различать проекты нечему было бы без него. `project_ai/bin/project_ai
 usage` сводит журнал по своему проекту: что запускают, что показывалось и не понадобилось,
 `--probe` задаёт каждому инструменту вопрос его описанием и находит «не находит» — дефект
 докстринга (§8 getting_started). Хук `claude_hook_tool_usage` команды `bin/*` пропускает:
@@ -388,8 +411,8 @@ usage` сводит журнал по своему проекту: что зап
 ## 14. Хуки Claude Code
 
 Застава `claude_gate_find_first` требует, чтобы перед написанием функции в стенограмме
-прошёл поиск, и признаёт `bin/project_ai find` (шаблон `bin/[\w.+-]+\s+find` имя не
-знает — признаёт и старые входы прежних проектов). Хук подсказки рецептов (§10
+прошёл поиск, и признаёт `project_ai/bin/project_ai find` (шаблон `(?:project_ai/)?bin/[\w.+-]+\s+find`
+имя не знает — признаёт и старый `bin/project_ai find` немигрированных проектов). Хук подсказки рецептов (§10
 getting_started) читает те же строки журнала, что и `usage`, — свой проект в них не
 отдельный мир. Заводятся не руками: `setup --claude-hooks` (§0) дописывает недостающие
 в проектный `settings.json` (`=user` — в пользовательский), существующие записи и чужие
@@ -397,32 +420,32 @@ getting_started) читает те же строки журнала, что и `
 
 ## 15. Перенос скрипта в инструмент
 
-Скрипт `scripts/rebuild_cache.py`, который запускают руками, — кандидат в `src/`:
+Скрипт `scripts/rebuild_cache.py`, который запускают руками, — кандидат в `project_ai/`:
 
-1. перенести тело в `src/<ns>_<дело>.py`, разбить на публичные функции с `Args`/`Returns`
+1. перенести тело в `project_ai/<ns>_<дело>.py`, разбить на публичные функции с `Args`/`Returns`
    (скриптовая линейность — это `_main`);
 2. первая строка докстринга — формулировка намерения, тем запросом, каким её спросили бы;
 3. argparse-аргументы скрипта — в `_main`, `sys.exit(_main())` в стражу `__main__`;
 4. тест `ИМЯ_test.py` рядом — на чистые функции, без запуска CLI;
-5. `bin/project_ai list` — что видно, `bin/project_ai find "<намерение>"` — что
-   находится, `pytest src` — что работает; старые пути вызова (`python scripts/...`)
+5. `project_ai/bin/project_ai list` — что видно, `project_ai/bin/project_ai find "<намерение>"` — что
+   находится, `pytest project_ai` — что работает; старые пути вызова (`python scripts/...`)
    вычистить из docs и cron тем же коммитом.
 
 ## 16. Новый инструмент за пять шагов
 
-- [ ] 1. `bin/project_ai find "<что нужно>"` — может, готовое уже есть (в `src` или в слое);
-- [ ] 2. файл `src/<ns>_<дело>.py`: докстринг первой строкой по-человечески, функции с
+- [ ] 1. `project_ai/bin/project_ai find "<что нужно>"` — может, готовое уже есть (в `project_ai` или в слое);
+- [ ] 2. файл `project_ai/<ns>_<дело>.py`: докстринг первой строкой по-человечески, функции с
       префиксом namespace, `_main` + стража `__main__`;
-- [ ] 3. тест `src/<ns>/<ns>_<дело>_test.py` рядом;
-- [ ] 4. `pytest src` и `bin/project_ai find "<намерение>"` — увидел поиск — принял;
+- [ ] 3. тест `project_ai/<ns>/<ns>_<дело>_test.py` рядом;
+- [ ] 4. `pytest project_ai` и `project_ai/bin/project_ai find "<намерение>"` — увидел поиск — принял;
 - [ ] 5. коммит: инструмент, тест, (если тема новая) строка в проектный CLAUDE.md.
 
 ## 17. Отчёт о задаче: spec → проверка → md/PDF → публикация
 
 ```bash
-bin/project_ai project_.project_report check spec.json
-bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
-bin/project_ai project_.project_report publish spec.json --out out/ --yes
+project_ai/bin/project_ai project_.project_report check spec.json
+project_ai/bin/project_ai project_.project_report render spec.json --out out/ --formats md,pdf
+project_ai/bin/project_ai project_.project_report publish spec.json --out out/ --yes
 ```
 
 Форма отчёта — `spec.json`: `title`, `task` (ключ задачи — непрозрачная строка), `author`,
@@ -434,7 +457,7 @@ bin/project_ai project_.project_report publish spec.json --out out/ --yes
 `shots/` (стрелки рисуются `image_.image_arrow` на копиях — оригиналы не тронуты), PDF печатает
 общий `pdf_.pdf_report`. `publish` — только по `--yes` (наружу отчёт уходит навсегда), сперва
 обязательный `check`; куда публиковать — `ReportPublisher`, который проект объявляет сам в
-`src/project_ai_/project_ai_report.py` (`project_ai_report_publisher()`, правила видов —
+`project_ai/project_ai_/project_ai_report.py` (`project_ai_report_publisher()`, правила видов —
 `project_ai_report_rules()`): площадка, ключи, формат комментария — проектную площадку слой
 не угадывает. В слое живёт только переносимый `ReportFolderPublisher` (копия в локальную
 папку, `--folder`) — для обкатки. Каждый `publish` оставляет след в runs (§8).
@@ -442,10 +465,10 @@ bin/project_ai project_.project_report publish spec.json --out out/ --yes
 ## 18. Релиз задачи: лестница branch → pr → checks → merge → tag → deploy → verify
 
 ```bash
-bin/project_ai project_.project_release plan SHOP-1
-bin/project_ai project_.project_release status SHOP-1 --env stage
-bin/project_ai project_.project_release run SHOP-1 --until merge --apply
-bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --apply
+project_ai/bin/project_ai project_.project_release plan SHOP-1
+project_ai/bin/project_ai project_.project_release status SHOP-1 --env stage
+project_ai/bin/project_ai project_.project_release run SHOP-1 --until merge --apply
+project_ai/bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --apply
 ```
 
 Релиз — задача по всем затронутым сервисам: затронутые — те, у кого на origin есть ветка
@@ -453,7 +476,7 @@ bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --
 идут по порядку, ступенью наружу. Git/GitHub-ступени общие (ветки, PR-ы, чеки, теги —
 `commit_`/`circleci_`, завёрнутые в заменяемый `GithubOps`), а смысл `deploy` и `verify`
 знает только проект: он объявляет подкласс `ReleaseFlow` в
-`src/project_ai_/project_ai_release.py::project_ai_release_flow()` — там же база PR, имя
+`project_ai/project_ai_/project_ai_release.py::project_ai_release_flow()` — там же база PR, имя
 ветки, правило тега (`next_tag`, по умолчанию semver + patch) и `deploy_state` для
 идемпотентности. Безопасность — суть: `run` без `--apply` — dry-run, ничего наружу;
 исполнение доходит ровно до `--until` и не дальше; deploy в боевую среду `EnvRegistry` —
@@ -465,7 +488,7 @@ bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --
 ## ⚠ Грабли
 
 - **Модуль без стражи `__main__` не запускается коротким именем** — в `list` он помечен,
-  но с трибуны это не видно: проверка `bin/project_ai <имя>` после правки обязательна.
+  но с трибуны это не видно: проверка `project_ai/bin/project_ai <имя>` после правки обязательна.
 - **Пустой докстринг модуля не находит поиск** — `list` его покажет, `find` по намерению
   пройдёт мимо; марка «докстринг пуст» в `list` — ровно про это.
 - **Полное имя с точкой — сначала файл, потом импорт**: `find_spec` исполняет
@@ -473,6 +496,9 @@ bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --
 - **`find` без своего поискового файла ранжирует только докстринги функций слоя + модули
   по умолчанию** — проект с реестрами и docs-оглавлениями теряет их из выдачи молча;
   заводите класс в тот день, когда проекту есть что сказать.
+- **Долгий `src/` — двойная правда**: пока старый корень не перенесён `migrate`, инструменты
+  ищутся в двух каталогах а одноимённые модули в `project_ai/` и `src/` — отказ короткого имени
+  («зови полным»); переносите раскладку целиком, а не по файлу.
 - **`init` не перезаписывает никогда** — после правки шаблонов в py_modules существующий
   проект их не получит: diff шаблонов с руки (`git diff py_modules/project_/template`).
 - **Журнал общий на все проекты**, а вход теперь один на всех: различает проекты только
@@ -485,8 +511,8 @@ bin/project_ai project_.project_release run SHOP-1 --until deploy --env stage --
   победитель забирает пакет целиком, и вторая половина молча исчезает из импорта;
   `init` вшивает `extend_path` (в отчёте `created`/`appended`), но правку своего
   `__init__.py` после этого стоит ревьюить.
-- **Инструменты слоя зовутся полным именем**: `bin/project_ai project_.project_db` —
-  короткого `db` не будет, диспетчер ищет файлом только в `src/`; код 1 у `project_db`
+- **Инструменты слоя зовутся полным именем**: `project_ai/bin/project_ai project_.project_db` —
+  короткого `db` не будет, диспетчер ищет файлом только в каталогах инструментов; код 1 у `project_db`
   — это отказ реестра (правка на проде), а не поломка.
 - **`project_ai_doctor_checks` ищется по имени**: функция, названная иначе (хоть
   `shop_checks`), не подхватывается — доктор молча уходит на общие проверки из реестра.
