@@ -130,6 +130,7 @@ namespace-папок, которые проекты импортируют на�
 | `mysql_/mysql_remote.py` | `docs/mysql_remote.md` — разовый запрос и разведка схемы прода через ssh, учётки на той машине; ⚠ голое имя для `.` POSIX ищет по PATH |
 | `project_/project_probe_ssh.py` | `docs/project_probe_ssh.md` — домен-код внутри контейнера на том хосте; ⚠ третий способ исполнения, не путать с `project_probe` и `docker_compose_python` |
 | `code_/code_import.py` | `docs/code_import.md` — импорты, которые никто в файле не читает; ⚠ `skip` в `file_walk` заменяет штатный список, а не дополняет |
+| `code_/pattern/code_pattern.py` | `docs/code_pattern.md` — архитектурные паттерны по каталогу (57), отчёт в форме code_map: инстансы — сценарии, подсказки — находки; ⚠ одно имя не делает инстанс — `*Factory` без методов-создателей только подсказка |
 | `systemd_/` | `docs/systemd_status.md` — состояние юнита словарем, журнал хвостом с фильтром; ⚠ замороженный юнит выглядит живым |
 | `gpu_/gpu_vram.py` | `docs/gpu_vram.md` — видеопамять числами, держатели процессами; ⚠ GB10 по платам отдаёт нули |
 | `proc_/` | `docs/proc_mem.md` — память машины из /proc без колонок `free`, топ держателей по RSS |
@@ -274,6 +275,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `dictionary_.dictionary_spell_check_ru` | `[--root .] [--rare N] [--distance N]` → опечатки в русской прозе: слово незнакомо словарю, а его замена — частое слово корпуса в одну букву отсюда; свои термины — в `.spell-allow` корня; словаря нет — пропуск, а не отказ; код возврата = число находок |
 | `code_.code_impact` | `«имя» [--layer code\|markup\|test\|doc]` → кто читает имя по всем слоям |
 | `code_.code_order` | `<файлы> --then X --then Y` → порядок литералов в исходнике как факт кода |
+| `code_.pattern.code_pattern` | `<пути> [--out DIR] [--title T] [--png] [--json]` → архитектурные паттерны по каталогу, отчёт в форме code_map (index.html + artifact.html + model.json + patterns.json); нет пути — код 2; `docs/code_pattern.md` |
 | `file_.file_check` | `файл... [--size --sha] [--json]` → цел ли файл: пустышка, огрызок, подмена головы; код возврата = число нецелых |
 | `file_.file_walk` | `[корень] [--suffix .py] [--count]` → что вообще обойдёт инструмент, без служебных веток |
 | `data_.data_mask` | `find/mask [--path файл…]`, `sweep [--path файл/папка…] --values файл` → маска секретов; sweep — PASS/FAIL по значениям, FAIL = код 1 |
