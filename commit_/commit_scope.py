@@ -14,6 +14,8 @@ import argparse
 import subprocess
 from pathlib import Path
 
+from project_.project_ import PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
+
 
 def commit_scope_changes(root='.') -> list[dict]:
     """Изменённое в дереве по подсистемам: файл, статус, последняя правка.
@@ -46,19 +48,27 @@ def commit_scope_guard(root='.') -> list[dict]:
         root: корень git-дерева.
 
     Returns:
-        [{'module', 'docs_touched'}]: изменённые `src/**.py`, чьё имя не
+        [{'module', 'docs_touched'}]: изменённые `.py` в каталоге инструментов
+        (`project_ai/`, у немигрированных — `src/`), чьё имя не
         встретилось ни в одном стаженном `.md` — док не едет в этом коммите.
     """
     base = Path(root).resolve()
     staged = subprocess.run(['git', 'diff', '--cached', '--name-only'],
                             cwd=str(base), capture_output=True, text=True,
                             timeout=10).stdout.splitlines()
-    mods = {Path(s).stem for s in staged if s.endswith('.py')
-            and Path(s).parts[0] == 'src'}
+    mods = {Path(s).stem for s in staged if s.endswith('.py') and _staged_code(Path(s))}
     docs = '\n'.join(_diff_cached(base, s) for s in staged
                      if s.endswith('.md'))
     return [{'module': m, 'docs_touched': False}
             for m in sorted(mods) if m not in docs]
+
+
+def _staged_code(rel: Path) -> bool:
+    """Путь ведёт к модулю каталога инструментов: под `project_ai/` артефакты — не код."""
+    if rel.parts[0] == PROJECT_LEGACY_TOOLS_DIR:
+        return len(rel.parts) > 1
+    return (rel.parts[0] == PROJECT_AI_DIR and len(rel.parts) > 2
+            and rel.parts[1] not in PROJECT_AI_ARTIFACT_DIRS)
 
 
 # ── детали реализации ──

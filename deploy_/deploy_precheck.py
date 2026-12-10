@@ -45,10 +45,11 @@
 
 ## ⚠⚠ Пути берутся по договору, а чего нет — молча пропускается
 
-`src/`, `hooks/`, `migrations/`, `data/**/public/js`, `data/**/template` — соглашение
+`project_ai/` (у немигрированных — `src/`), `hooks/`, `migrations/`,
+`data/**/public/js`, `data/**/template` — соглашение
 этих проектов, а не настройка. Нет каталога — проверка пропущена с пометкой `нет`, и
 это не ошибка: библиотеке без `migrations/` нечего там смотреть. `cyrillic` и `order`
-смотрят оба каталога кода, что есть на диске: заставы — тоже код, правило то же.
+смотрят все каталоги кода, что есть на диске: заставы — тоже код, правило то же.
 
 ⚠ `js` требует `node` в системе. Нет его — проверка честно скажется
 непроведённой, а не тихо пройдёт: «проверено» и «проверить не смогли» — разное.
@@ -77,7 +78,8 @@ from page_.page_wire import page_wire_check
 from code_.code_dead import CODE_DEAD_GONE, code_dead
 from tool_.tool_instead import tool_instead
 from tool_.tool_typo import tool_typo_cyrillic
-from code_.code_cyrillic import code_cyrillic
+from code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
+from project_.project_ import PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR
 
 # Строгости. ⚠ Держать выкладку вправе только `стоп`: набор, срабатывающий на
 # догадках, отключают целиком — и вместе с догадками уходят настоящие находки.
@@ -88,9 +90,9 @@ DEPLOY_PRECHECK_LOOK = 'взгляд'
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys')
 
-# Каталоги кода по договору проектов. ⚠ `cyrillic` и `order` смотрят оба, что есть
+# Каталоги кода по договору проектов. ⚠ `cyrillic` и `order` смотрят все, что есть
 # на диске: заставы — тоже код.
-DEPLOY_PRECHECK_SRC = 'src'
+DEPLOY_PRECHECK_SRCS = (PROJECT_AI_DIR, PROJECT_LEGACY_TOOLS_DIR)   # каталоги кода: новый и, до migrate, старый
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 
@@ -273,16 +275,16 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     ⚠ Чужой ключ (имя шага сценария, поле протокола) помечается в коде
     `# cyrillic-key: причина` — пометка без причины находкой **остаётся**.
     """
-    spots = [base / one for one in (DEPLOY_PRECHECK_SRC, DEPLOY_PRECHECK_HOOKS)
+    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
              if (base / one).exists()]
     if not spots:
-        return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRC}/ нет — пропущено')]
+        return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
 
     out = [{'check': 'cyrillic', 'level': DEPLOY_PRECHECK_STOP,
             'where': f"{_short(base, one['file'])}:{one['line']}",
             'what': f"имя `{one['name']}`"}
            for spot in spots
-           for one in code_cyrillic(str(spot))
+           for one in code_cyrillic(str(spot), skip=_check_cyrillic_skip(spot))
            if _going(base, one['file'], going)]
 
     for spot in spots:
@@ -300,12 +302,18 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     return out
 
 
+def _check_cyrillic_skip(spot: Path) -> tuple:
+    """Что не код внутри каталога инструментов: под `project_ai/` артефакты не проверяем."""
+    return (CODE_CYRILLIC_SKIP + PROJECT_AI_ARTIFACT_DIRS
+            if spot.name == PROJECT_AI_DIR else CODE_CYRILLIC_SKIP)
+
+
 def _check_order(base: Path, going) -> list[dict]:
     """Публичные функции выше приватных: файл читают сверху вниз."""
-    spots = [base / one for one in (DEPLOY_PRECHECK_SRC, DEPLOY_PRECHECK_HOOKS)
+    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
              if (base / one).exists()]
     if not spots:
-        return [_note('order', f'{DEPLOY_PRECHECK_SRC}/ нет — пропущено')]
+        return [_note('order', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
 
     return [{'check': 'order', 'level': DEPLOY_PRECHECK_STOP,
              'where': f"{_short(base, one['file'])}:{one['line']}",
@@ -400,7 +408,9 @@ def _check_pages(base: Path, going) -> list[dict]:
     А вот шаблона, которого нет, не бывает намеренно — но и он тут `взгляд`:
     литерал шаблона роутер иногда собирает по частям, и разбор видит обрывок.
     """
-    routers = base / DEPLOY_PRECHECK_SRC / 'uvicorn' / 'routers'
+    routers = next((base / one / 'uvicorn' / 'routers' for one in DEPLOY_PRECHECK_SRCS
+                    if (base / one / 'uvicorn' / 'routers').exists()),
+                   base / DEPLOY_PRECHECK_SRCS[0] / 'uvicorn' / 'routers')
     templates = base / 'data' / 'uvicorn' / 'template'
     nav = templates / 'base.html'
 
@@ -411,7 +421,8 @@ def _check_pages(base: Path, going) -> list[dict]:
     # файлы, и какой роутер её объявил — не говорит. Поэтому проверка либо идёт
     # целиком (роутеры или шапка тронуты), либо не идёт вовсе.
     if going is not None and not any(
-            one.startswith(('src/uvicorn/routers', 'data/uvicorn/template'))
+            one.startswith(tuple(f'{one}/uvicorn/routers' for one in DEPLOY_PRECHECK_SRCS)
+                           + ('data/uvicorn/template',))
             for one in going):
         return [_note('pages', 'роутеры и шаблоны не тронуты — пропущено')]
 
@@ -443,11 +454,11 @@ def _check_dead(base: Path, going) -> list[dict]:
     базы или из workflow соседа), и держать выкладку догадкой нельзя.
 
     ⚠ По всему проекту не показываем никогда: на живом дереве это 159 находок
-    накопленного долга. Разовый обход — `python -m code_.code_dead src`.
+    накопленного долга. Разовый обход — `python -m code_.code_dead project_ai`.
     """
-    src = base / DEPLOY_PRECHECK_SRC
-    if not src.exists():
-        return [_note('dead', f'{DEPLOY_PRECHECK_SRC}/ нет — пропущено')]
+    srcs = [base / one for one in DEPLOY_PRECHECK_SRCS if (base / one).exists()]
+    if not srcs:
+        return [_note('dead', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
 
     files = going if going is not None else _changed(base)
     dropped = _dropped(base)
@@ -456,20 +467,21 @@ def _check_dead(base: Path, going) -> list[dict]:
         return [_note('dead', 'уезжающего не видно — пропущено')]
 
     out = []
-    for one in code_dead(str(src)):
-        if one['verdict'] != CODE_DEAD_GONE:
-            continue
+    for src in srcs:
+        for one in code_dead(str(src)):
+            if one['verdict'] != CODE_DEAD_GONE:
+                continue
 
-        if _short(base, one['file']) in files:
-            why = 'заведено этой правкой'
-        elif one['name'] in dropped:
-            why = 'правка убрала последнего зовущего'
-        else:
-            continue
+            if _short(base, one['file']) in files:
+                why = 'заведено этой правкой'
+            elif one['name'] in dropped:
+                why = 'правка убрала последнего зовущего'
+            else:
+                continue
 
-        out.append({'check': 'dead', 'level': DEPLOY_PRECHECK_LOOK,
-                    'where': f"{_short(base, one['file'])}:{one['line']}",
-                    'what': f"{one['kind']} {one['name']} — {why}"})
+            out.append({'check': 'dead', 'level': DEPLOY_PRECHECK_LOOK,
+                        'where': f"{_short(base, one['file'])}:{one['line']}",
+                        'what': f"{one['kind']} {one['name']} — {why}"})
 
     return out
 
