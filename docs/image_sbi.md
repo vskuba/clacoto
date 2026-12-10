@@ -1,4 +1,4 @@
-# sbi_ — поиск по фото без аккаунтов
+# image_sbi — поиск по фото без аккаунтов
 
 «Где ещё эта картинка в сети» для анонима: файл залетает на держатель,
 каждая ссылка движка открывается браузер-контейнером, выдача читается как
@@ -6,7 +6,7 @@
 
 ## 1. Каналы (замерено живьём, 2026-10)
 
-* **catbox** (`sbi_host`) — держатель без ключей и входа; нужен именно URL:
+* **catbox** (`image_sbi_host`) — держатель без ключей и входа; нужен именно URL:
   все анонимные ручки реверс-поиска (`imgurl=`, `rpt=imageview&url=`,
   `uploadbyurl?url=`) принимают картинку **по ссылке**, а загрузку формы
   контейнер исполнить не может (нет JS-eval) — multipart-запрос catbox'у
@@ -37,13 +37,13 @@
 
 | Функция | Что делает |
 |---------|-----------|
-| `sbi_host(src)` | файл на catbox, ссылка (или '' — держатель молчит) |
-| `sbi_search(src, engines, browser)` | `{движок: {status, note, links}}`; `src` — файл или ссылка |
+| `image_sbi_host(src)` | файл на catbox, ссылка (или '' — держатель молчит) |
+| `image_sbi_search(src, engines, browser)` | `{движок: {status, note, links}}`; `src` — файл или ссылка |
 
 ```bash
-python -m sbi_.sbi_ face.jpg                       # все три движка
-python -m sbi_.sbi_ face.jpg --host-only           # только выложить
-python -m sbi_.sbi_ https://files.catbox.moe/x.jpg --engines yandex
+python -m image_.image_sbi face.jpg                       # все три движка
+python -m image_.image_sbi face.jpg --host-only           # только выложить
+python -m image_.image_sbi https://files.catbox.moe/x.jpg --engines yandex
 ```
 
 ## 4. Грабли

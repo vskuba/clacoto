@@ -4,7 +4,7 @@
 Движки реверс-поиска не имеют API для анонимов, но имеют мышеловки для всех:
 каждая ссылка поиска принимает **картинку по URL**, а не только загрузку из
 формы — этим мышеловкой и пользуются. Файл предварительно залетает на
-файлодержатель (`sbi_host`, catbox — без входа и ключей), дальше по каждой
+файлодержатель (`image_sbi_host`, catbox — без входа и ключей), дальше по каждой
 ссылке идёт браузер-контейнер и читает выдачу как страницу.
 
 Что движок умеет ответить анонимно — разное, и инструмент честно это
@@ -38,21 +38,21 @@ import urllib.request
 from browser_.browser_http import (browser_http_close, browser_http_goto,
                                    browser_http_open, browser_http_wait)
 
-SBI_HOST_URL = 'https://catbox.moe/user/api.php'
-SBI_ENGINES = ('bing', 'yandex', 'lens')
+IMAGE_SBI_HOST_URL = 'https://catbox.moe/user/api.php'
+IMAGE_SBI_ENGINES = ('bing', 'yandex', 'lens')
 
 # Что в тексте означает «капча/не пускают», а что — «пусто». Пустой ответ
 # каждого движка своими словами; `Find an image: пусто` — вердикт Яндекса.
-SBI_BLOCKED = ('/sorry', 'captcha', 'unusual traffic', 'Подтвердите, что запросы')
-SBI_EMPTY = ('no results', 'did not match', 'не найдено', 'ничего не найдено',
+IMAGE_SBI_BLOCKED = ('/sorry', 'captcha', 'unusual traffic', 'Подтвердите, что запросы')
+IMAGE_SBI_EMPTY = ('no results', 'did not match', 'не найдено', 'ничего не найдено',
              'не удалось найти', 'find an image: пусто')
 
 # Соцсети, чьи ссылки ищем в выдаче: ради них инструмент и заводится.
-SBI_SITES = ('facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com',
+IMAGE_SBI_SITES = ('facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com',
              'x.com', 'twitter.com', 'ok.ru', 'vk.com')
 
 
-def sbi_host(src) -> str:
+def image_sbi_host(src) -> str:
     """Файл на файлодержателе, ссылка наружу (или '' — держатель молчит).
 
     Нужна именно ссылка: все анонимные ручки реверс-поиска принимают картинку
@@ -67,7 +67,7 @@ def sbi_host(src) -> str:
             f'name="fileToUpload"; filename="{Path(src).name}"\r\n'
             f'Content-Type: application/octet-stream\r\n\r\n')
     body = body.encode() + Path(src).read_bytes() + b'\r\n--x--\r\n'
-    req = urllib.request.Request(SBI_HOST_URL, data=body, headers={
+    req = urllib.request.Request(IMAGE_SBI_HOST_URL, data=body, headers={
         'Content-Type': 'multipart/form-data; boundary=x',
         'User-Agent': 'Mozilla/5.0'})
     try:
@@ -76,7 +76,7 @@ def sbi_host(src) -> str:
         return ''
 
 
-def sbi_search(src, engines: tuple = SBI_ENGINES, browser: str = '') -> dict:
+def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '') -> dict:
     """Картинка в каждый движок: `{движок: {status, note, links}}`.
 
     `src` — файл (залетит на держатель) или уже ссылка. `status`: `ok` — есть
@@ -84,7 +84,7 @@ def sbi_search(src, engines: tuple = SBI_ENGINES, browser: str = '') -> dict:
     адрес выхода, не направление), `error` — не спросили. `links` — ссылки
     соцсетей из выдачи, только они: мусор агрегаторов решению не помогает.
     """
-    url = src if str(src).startswith('http') else sbi_host(src)
+    url = src if str(src).startswith('http') else image_sbi_host(src)
     if not url:
         return {e: {'status': 'error', 'note': 'картинку не удалось выложить',
                     'links': []} for e in engines}
@@ -103,13 +103,13 @@ def _engine(engine: str, url: str, browser: str) -> dict:
     try:
         sid = browser_http_open(f'sbi-{engine}-{secrets.token_hex(3)}', '', browser)
     except Exception as e:
-        # контейнер не открылся — это `error` по движку, а не сбой всего sbi_search
+        # контейнер не открылся — это `error` по движку, а не сбой всего image_sbi_search
         return {'status': 'error', 'note': str(e)[:120], 'links': []}
     try:
         browser_http_goto(sid, addr, 'domcontentloaded', 90000)
         page = browser_http_wait(sid, 'Image', tries=6)
         sites = [l['href'] for l in (page.get('links') or [])
-                 if any(t in (l.get('href') or '') for t in SBI_SITES)][:20]
+                 if any(t in (l.get('href') or '') for t in IMAGE_SBI_SITES)][:20]
     except Exception as e:
         return {'status': 'error', 'note': str(e)[:120], 'links': []}
     finally:
@@ -120,7 +120,7 @@ def _engine(engine: str, url: str, browser: str) -> dict:
         return {'status': 'error', 'note': 'страница не прочиталась', 'links': []}
     # сравнение в lower(): метки вроде «Подтвердите, что запросы» с заглавной —
     # иначе яндекс-капча никогда не дала бы status blocked
-    blocked = next((m for m in SBI_BLOCKED if m.lower() in text), '')
+    blocked = next((m for m in IMAGE_SBI_BLOCKED if m.lower() in text), '')
     if blocked:
         return {'status': 'blocked', 'note': blocked, 'links': []}
 
@@ -128,7 +128,7 @@ def _engine(engine: str, url: str, browser: str) -> dict:
     # ответ: он важнее ссылок, которых у анонимной выдачи почти нет.
     topic = next((l[3:] for l in ((page or {}).get('text') or '').splitlines()
                   if l.startswith('## ') and not l[3:].startswith('Image appears')), '')
-    empty = next((m for m in SBI_EMPTY if m in text), '')
+    empty = next((m for m in IMAGE_SBI_EMPTY if m in text), '')
     if empty and not (sites or topic):
         return {'status': 'nothing', 'note': empty, 'links': []}
 
@@ -136,20 +136,20 @@ def _engine(engine: str, url: str, browser: str) -> dict:
             'links': sites}
 
 
-def sbi_main(argv: list[str] | None = None) -> int:
+def image_sbi_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='реверс-поиск по картинке')
     parser.add_argument('src', help='файл или ссылка на картинку')
-    parser.add_argument('--engines', default=','.join(SBI_ENGINES))
+    parser.add_argument('--engines', default=','.join(IMAGE_SBI_ENGINES))
     parser.add_argument('--browser', default='', help='адрес контейнера')
     parser.add_argument('--host-only', action='store_true',
                         help='только выложить на держатель')
     args = parser.parse_args(argv)
 
     if args.host_only:
-        print(sbi_host(args.src) or 'держатель молчит')
+        print(image_sbi_host(args.src) or 'держатель молчит')
         return 0
 
-    for eng, r in sbi_search(args.src, tuple(args.engines.split(',')),
+    for eng, r in image_sbi_search(args.src, tuple(args.engines.split(',')),
                              args.browser).items():
         print(f'{eng:8} {r["status"]:8} {r["note"]}')
         for l in r['links']:
@@ -159,4 +159,4 @@ def sbi_main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(sbi_main())
+    raise SystemExit(image_sbi_main())

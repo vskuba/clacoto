@@ -1,4 +1,4 @@
-"""`sbi__test`: реверс-поиск по картинке без аккаунтов — офлайн.
+"""`image_sbi_test`: реверс-поиск по картинке без аккаунтов — офлайн.
 
 Контейнер-браузер и файлодержатель — двойники: проверяется та логика, что
 видно по результату, а не по сети. Это адреса трёх движков (с экранированием
@@ -11,15 +11,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import sbi_` спотыкается
-# о соседний `sbi_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest подсовывает в sys.path каталог этого файла, и `import image_` спотыкается
+# о соседний `image_.py`; разворачиваем пути так же, как делают сами модули слоя.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
 
-import sbi_.sbi_ as mod
+import image_.image_sbi as mod
 
 _DEFAULT = object()  # «страница не задавалась» — в отличие от переданного None
 
@@ -91,7 +91,7 @@ def test_yandex_captcha_marker_survives_lowering(monkeypatch):
 def test_engines_silence_is_named_nothing(monkeypatch, phrase):
     """Свои слова движка про пустоту — вердикт `nothing`, регистр не важен."""
     got = _verdict(monkeypatch, phrase.upper())
-    assert got['status'] == 'nothing' and got['note'] in mod.SBI_EMPTY
+    assert got['status'] == 'nothing' and got['note'] in mod.IMAGE_SBI_EMPTY
 
 
 def test_empty_word_with_links_is_still_ok(monkeypatch):
@@ -177,16 +177,16 @@ def test_session_open_failure_becomes_error_status(monkeypatch):
 def test_ready_link_not_reuploaded(monkeypatch):
     """Ссылка на входе — спрашиваем движки сразу, держателю делать нечего."""
     seen = _ask(monkeypatch)
-    res = mod.sbi_search('https://host/a.png')
+    res = mod.image_sbi_search('https://host/a.png')
     assert seen['host'] == []
-    assert list(res) == list(mod.SBI_ENGINES)  # порядок вывода — порядок движков по умолчанию
+    assert list(res) == list(mod.IMAGE_SBI_ENGINES)  # порядок вывода — порядок движков по умолчанию
     assert [u for _, u, _ in seen['engine']] == ['https://host/a.png'] * 3
 
 
 def test_file_goes_to_host_once(monkeypatch):
     """Файл выкладывается ровно один раз, все движки смотрят на одну и ту же ссылку."""
     seen = _ask(monkeypatch)
-    mod.sbi_search('/tmp/pic.png', engines=('bing', 'lens'))
+    mod.image_sbi_search('/tmp/pic.png', engines=('bing', 'lens'))
     assert seen['host'] == ['/tmp/pic.png']
     assert [u for _, u, _ in seen['engine']] == ['http://upload/a.png'] * 2
 
@@ -194,21 +194,21 @@ def test_file_goes_to_host_once(monkeypatch):
 def test_silent_host_means_error_everywhere(monkeypatch):
     """Держатель молчит — спрашивать нечего: всем движкам `error`, браузер не открыт."""
     seen = _ask(monkeypatch, host='')
-    res = mod.sbi_search('/tmp/pic.png')
+    res = mod.image_sbi_search('/tmp/pic.png')
     assert seen['engine'] == []
     assert all(r['status'] == 'error' and 'выложить' in r['note'] for r in res.values())
 
 
 def test_silent_host_result_keeps_links_key(monkeypatch):
     seen = _ask(monkeypatch, host='')
-    res = mod.sbi_search('/tmp/pic.png')
+    res = mod.image_sbi_search('/tmp/pic.png')
     assert all(r['links'] == [] for r in res.values())
 
 
 def test_engine_subset_and_browser_forwarded(monkeypatch):
     """Список движков и адрес контейнера доезжают до запроса без потерь."""
     seen = _ask(monkeypatch)
-    res = mod.sbi_search('http://h/a.png', engines=('lens',), browser='http://b:1')
+    res = mod.image_sbi_search('http://h/a.png', engines=('lens',), browser='http://b:1')
     assert list(res) == ['lens']
     assert seen['engine'] == [('lens', 'http://h/a.png', 'http://b:1')]
 
@@ -229,8 +229,8 @@ def test_host_sends_multipart_and_returns_bare_link(monkeypatch, tmp_path):
     pic = tmp_path / 'a.png'
     pic.write_bytes(b'\x89PNG fake bytes')
 
-    assert mod.sbi_host(pic) == 'https://files.catbox.moe/k9x.png'
-    assert seen['url'] == mod.SBI_HOST_URL and seen['timeout'] == 60
+    assert mod.image_sbi_host(pic) == 'https://files.catbox.moe/k9x.png'
+    assert seen['url'] == mod.IMAGE_SBI_HOST_URL and seen['timeout'] == 60
     body = seen['body']
     assert b'name="reqtype"' in body and b'fileupload' in body
     assert b'name="fileToUpload"; filename="a.png"' in body
@@ -240,7 +240,7 @@ def test_host_sends_multipart_and_returns_bare_link(monkeypatch, tmp_path):
 
 
 def test_host_failure_answers_empty_string(monkeypatch, tmp_path):
-    """Держатель лег — ответом пустая строка: по ней sbi_search и ставит всем `error`."""
+    """Держатель лег — ответом пустая строка: по ней image_sbi_search и ставит всем `error`."""
 
     def fake(req, timeout=0):
         raise OSError('держатель лег')
@@ -248,37 +248,37 @@ def test_host_failure_answers_empty_string(monkeypatch, tmp_path):
     monkeypatch.setattr(urllib.request, 'urlopen', fake)
     pic = tmp_path / 'a.png'
     pic.write_bytes(b'x')
-    assert mod.sbi_host(pic) == ''
+    assert mod.image_sbi_host(pic) == ''
 
 
 # ————— CLI —————
 
 
 def test_main_host_only_prints_link(monkeypatch, capsys):
-    monkeypatch.setattr(mod, 'sbi_host', lambda src: 'https://h/a.png')
-    assert mod.sbi_main(['a.png', '--host-only']) == 0
+    monkeypatch.setattr(mod, 'image_sbi_host', lambda src: 'https://h/a.png')
+    assert mod.image_sbi_main(['a.png', '--host-only']) == 0
     assert capsys.readouterr().out.strip() == 'https://h/a.png'
 
 
 def test_main_host_only_names_silence(monkeypatch, capsys):
-    monkeypatch.setattr(mod, 'sbi_host', lambda src: '')
-    assert mod.sbi_main(['a.png', '--host-only']) == 0
+    monkeypatch.setattr(mod, 'image_sbi_host', lambda src: '')
+    assert mod.image_sbi_main(['a.png', '--host-only']) == 0
     assert 'держатель молчит' in capsys.readouterr().out
 
 
 def test_main_forwards_engines_and_browser(monkeypatch):
     seen = []
-    monkeypatch.setattr(mod, 'sbi_search',
+    monkeypatch.setattr(mod, 'image_sbi_search',
                         lambda src, engines=(), browser='': seen.append((src, engines, browser)) or {})
-    assert mod.sbi_main(['a.png', '--engines', 'lens,yandex', '--browser', 'http://b:9']) == 0
+    assert mod.image_sbi_main(['a.png', '--engines', 'lens,yandex', '--browser', 'http://b:9']) == 0
     assert seen == [('a.png', ('lens', 'yandex'), 'http://b:9')]
 
 
 def test_main_prints_table_with_indented_links(monkeypatch, capsys):
-    monkeypatch.setattr(mod, 'sbi_search', lambda *a: {
+    monkeypatch.setattr(mod, 'image_sbi_search', lambda *a: {
         'bing': {'status': 'ok', 'note': 'выдача есть', 'links': ['https://vk.com/id1']},
         'lens': {'status': 'blocked', 'note': 'captcha', 'links': []}})
-    assert mod.sbi_main(['http://h/a.png']) == 0
+    assert mod.image_sbi_main(['http://h/a.png']) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].split() == ['bing', 'ok', 'выдача', 'есть']
     assert lines[1] != lines[1].lstrip() and lines[1].strip() == 'https://vk.com/id1'
@@ -287,7 +287,7 @@ def test_main_prints_table_with_indented_links(monkeypatch, capsys):
 
 def test_main_demands_picture_without_default():
     with pytest.raises(SystemExit) as e:
-        mod.sbi_main([])
+        mod.image_sbi_main([])
     assert e.value.code == 2
 
 
@@ -336,7 +336,7 @@ def _verdict(monkeypatch, text, links=None):
 
 
 def _ask(monkeypatch, host='http://upload/a.png'):
-    """Двойники sbi_host и _engine, записывающие, к кому и с чем ходили."""
+    """Двойники image_sbi_host и _engine, записывающие, к кому и с чем ходили."""
     seen = {'host': [], 'engine': []}
 
     def fake_host(src):
@@ -347,7 +347,7 @@ def _ask(monkeypatch, host='http://upload/a.png'):
         seen['engine'].append((engine, url, browser))
         return {'status': 'ok', 'note': '', 'links': []}
 
-    monkeypatch.setattr(mod, 'sbi_host', fake_host)
+    monkeypatch.setattr(mod, 'image_sbi_host', fake_host)
     monkeypatch.setattr(mod, '_engine', fake_engine)
 
     return seen
