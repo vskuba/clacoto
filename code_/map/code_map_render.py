@@ -864,6 +864,8 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
 .pattern-head { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
 .pattern-name { font-weight:700; font-size:16px; } .pattern-en, .pattern-ru { color:var(--muted); font-size:13px; }
 .pattern-repo { color:var(--fg); font-size:15px; font-weight:600; margin:0 0 10px; word-break:break-all; }
+.pattern-project { font-size:18px; color:#2f6db3; }
+@media (prefers-color-scheme: dark) { .pattern-project { color:#7aa7d7; } }
 .pattern-repo-ico { vertical-align:-2px; margin-right:4px; }
 .pattern-branch { color:#c0662a; }
 @media (prefers-color-scheme: dark) { .pattern-branch { color:#e0955c; } }

@@ -190,7 +190,8 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
                  '1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 '
                  '12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 '
                  '0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>')
-    repo_head = ('<div class="pattern-repo">' + html.escape(Path(top).name)
+    repo_head = ('<div class="pattern-repo"><span class="pattern-project">'
+                 + html.escape(Path(top).name) + '</span>'
                  + ' · <span class="pattern-repo-url" title="репозиторий: '
                  + html.escape(remote or '—', quote=True) + '">' + repo_icon
                  + html.escape(remote or '—') + '</span>'
