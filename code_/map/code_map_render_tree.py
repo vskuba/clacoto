@@ -718,6 +718,11 @@ CODE_MAP_RENDER_TREE_JS = '''
   function render() {
     var it = info();
     if (!it) { return; }
+    // Обзор папок выключен (dirs=False): у карточки папки нет видов — пустую заглушку не показываем.
+    if (state.type === 'dir' && !Object.keys(it.views || {}).length && !(it.fns || []).length && !it.about) {
+      view.innerHTML = ''; view.style.display = 'none'; return;
+    }
+    view.style.display = '';
     if (state.type === 'file' && state.fn && it.fns.indexOf(state.fn) < 0) { state.fn = null; }
     var name = state.key || (data.rootName || 'весь код'), mid = middle(it), left = leftList(it);
     view.innerHTML = '<h2>' + ico(state.type === 'dir' ? 'folder-open' : 'file') + esc(name + (state.type === 'dir' ? '/' : '')) +
@@ -863,6 +868,46 @@ CODE_MAP_RENDER_TREE_JS = '''
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { legendOpen(false); } });
   var root = document.querySelector('.tree [data-dir-path=""]');
   if (root) { root.classList.add('sel'); data.rootName = root.textContent.trim().replace(/[/]$/, ''); }
+  // Статичные pre.mermaid-блоки (верхние разделы отчётов, например паттернов): рисуем их один раз
+  // тем же загрузчиком Mermaid, что и вкладки (`mermaidReady`: взять `window.mermaid` или подтянуть
+  // один раз), и перекрашиваем под тему, как схемы в `draw()`. Так статичные схемы не зависят от
+  // того, дошёл ли тэг CDN до этой строки: загрузка на страницу одна и она догоняет провал.
+  // `initialize` здесь не трогаем — его вызывает страница (и `mermaidReady` при подтягивании).
+  // Без таких узлов (code_map без extra) ветка молча пропускается; без Mermaid вовсе (фрагмент,
+  // CDN недоступен) остаётся исходник схемы — документированный вид артефакта.
+  var statics = Array.prototype.slice.call(document.querySelectorAll('pre.mermaid'));
+  if (statics.length) {
+    var ROLE_FILL = [['pctx', '--n-entry'], ['pcontract', '--n-cond'], ['pimpl', '--n-fn'], ['ppart', '--n-ext']];
+    function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name); }
+    statics.forEach(function (box) { box.setAttribute('data-src', box.textContent); });
+    mermaidReady().then(function (m) {
+      if (!m.run) { throw new Error('mermaid.run нет'); }
+      return m.run({nodes: statics});
+    }).then(function () {
+        statics.forEach(function (box) {
+          var svg = box.querySelector('svg');
+          if (!svg) { return; }
+          svg.querySelectorAll('.edgeLabel, .edgeLabel *').forEach(function (l) {
+            l.style.color = cssVar('--fg'); l.style.backgroundColor = cssVar('--panel'); });
+          svg.querySelectorAll('.flowchart-link, path.relation').forEach(function (line) {
+            line.style.stroke = cssVar('--muted'); });
+          svg.querySelectorAll('marker path').forEach(function (head) {
+            head.style.fill = cssVar('--muted'); head.style.stroke = cssVar('--muted'); });
+          svg.querySelectorAll('g.node').forEach(function (g) {
+            var role = ROLE_FILL.filter(function (pair) { return g.classList.contains(pair[0]); })[0];
+            if (!role) { return; }
+            g.querySelectorAll('rect, polygon, circle, ellipse').forEach(function (shape) {
+              shape.style.setProperty('fill', cssVar(role[1]), 'important');
+              shape.style.setProperty('stroke', cssVar('--line'), 'important'); });
+            g.querySelectorAll('div, span, p, text, tspan').forEach(function (t) {
+              t.style.color = cssVar('--fg'); });
+          });
+        });
+    }).catch(function () {
+      // Mermaid не подтянулся или не пустил run — оставляем исходник текста (он читаем и сам по себе).
+      statics.forEach(function (box) { box.textContent = box.getAttribute('data-src'); });
+    });
+  }
   render();
 })();
 '''

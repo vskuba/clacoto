@@ -441,7 +441,7 @@ def code_map_render_calls(funcs: list, by_id: dict, root: str = '', meta: dict =
 
 
 def code_map_render_page(model: dict, findings: list, title: str, root: str = '', fragment: bool = False,
-                         facts: dict = None, *, extra: str = '') -> str:
+                         facts: dict = None, *, extra: str = '', dirs: bool = True) -> str:
     """Страница HTML: дерево файлов, находки, данные, обзор, ленты сценариев — Mermaid рисует браузер.
 
     Ищут словами: тёмная тема схемы mermaid; фон подграфов в тёмной теме;
@@ -455,6 +455,8 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
         extra: сырой HTML в самое начало главной колонки, до вкладок — виден и в виде по
             умолчанию, и во фрагменте; для отчётов, чьи данные не живут в дереве (паттерны).
             Пусто — страница не меняется.
+        dirs: обзорные блоки папок в основной колонке; False — убрать (отчёты паттернов:
+            дерево слева уже показывает файлы, обзор папки ничего не добавляет).
     """
     shared = model.get('keys') or {}
     # Обзор и передача данных на страницу не идут (убраны по просьбе 02.12: повторяют вкладки);
@@ -462,7 +464,7 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
     tree, data = '', ''
     if facts:
         index = code_map_render_tree_index(model, findings, facts.get('funcs') or [], facts.get('paths') or [], root)
-        _code_map_render_views(index, model, findings, root)
+        _code_map_render_views(index, model, findings, root, dirs=dirs)
         tree = code_map_render_tree_html(index, Path(root).name if root else 'код') + code_map_render_tree_legend()
         data = ('<script type="application/json" id="code-map-data">'
                 + json.dumps(index, ensure_ascii=False).replace('</', '<\\/') + '</script>')
@@ -475,14 +477,19 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
     script = f'<script>{CODE_MAP_RENDER_TREE_JS}</script>' if facts else ''
     if fragment:
         return f'<title>{html.escape(title)}</title>\n{style}\n{body}\n{script}\n'
+    # Инициализация — только когда Mermaid реально дошёл до страницы (тэг с CDN мог и не загрузиться:
+    # без `if` была бы Uncaught ReferenceError, и страница глохла целиком). `startOnLoad:false` —
+    # статичные схемы рисует один явный `mermaid.run` в JS дерева (ниже, в `script`), а не
+    # autostart'у на DOMContentLoaded: иначе один и тот же узел прогонялся бы дважды.
     return (f'<!doctype html><html lang="ru"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(title)}</title>'
             f'{style}</head><body>{body}<script src="{CODE_MAP_RENDER_MERMAID}"></script>'
-            f"<script>mermaid.initialize({{startOnLoad:true, securityLevel:'strict'}});</script>{script}"
+            f"<script>if (window.mermaid) {{ mermaid.initialize({{startOnLoad:false, securityLevel:'strict'}}); }}"
+            f"</script>{script}"
             f'</body></html>\n')
 
 
-def _code_map_render_views(index: dict, model: dict, findings: list, root: str) -> None:
+def _code_map_render_views(index: dict, model: dict, findings: list, root: str, dirs: bool = True) -> None:
     """Схемы всех видов для дерева: на файл и папку — содержимое, классы, граф вызовов; на функцию —
     блок-схема; на сценарий — последовательность. Каждая — {'text', 'meta'} для клика по вершине."""
     funcs = model.get('funcs') or []
@@ -536,6 +543,11 @@ def _code_map_render_views(index: dict, model: dict, findings: list, root: str) 
         card['fns'] = _code_map_render_fns(own, index['flows'])
         card['about'] = (plain.get('files') or {}).get(path, '')
     for prefix, card in index['dirs'].items():
+        if not dirs:  # обзор папок выключен: карточка папки остаётся в дереве, но без схем-обзоров
+            card['views'] = {}
+            card['fns'] = []
+            card['about'] = ''
+            continue
         own = [func for func in funcs if not prefix or _rel(func['file'], root).startswith(prefix + '/')]
         card['views'] = views(own, lambda meta, prefix=prefix: code_map_render_dir_blocks(model, prefix, root, meta))
         card['fns'] = _code_map_render_fns(own, index['flows'])
@@ -850,11 +862,18 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
 .patterns { display:grid; gap:10px; }
 .pattern { display:grid; gap:8px; }
 .pattern-head { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
-.pattern-name { font-weight:700; font-size:16px; } .pattern-en { color:var(--muted); font-size:13px; }
+.pattern-name { font-weight:700; font-size:16px; } .pattern-en, .pattern-ru { color:var(--muted); font-size:13px; }
+.pattern-repo { color:var(--fg); font-size:15px; font-weight:600; margin:0 0 10px; word-break:break-all; }
+.pattern-project { font-size:18px; color:#2f6db3; }
+@media (prefers-color-scheme: dark) { .pattern-project { color:#7aa7d7; } }
+.pattern-repo-ico { vertical-align:-2px; margin-right:4px; }
+.pattern-branch { color:#c0662a; }
+@media (prefers-color-scheme: dark) { .pattern-branch { color:#e0955c; } }
 .pattern-cat, .pattern-conf { font:600 12px/1 ui-monospace, monospace; padding:4px 7px; border-radius:4px;
   background:var(--lane); color:var(--muted); border:1px solid var(--line); }
 .pattern-conf.high { background:var(--n-ext); border-color:var(--hl-entry); color:var(--hl-entry); }
 .pattern-conf.medium { background:var(--warn-bg); border-color:var(--warn); color:var(--warn); }
+.pattern-info { cursor:help; color:var(--muted); font-size:14px; margin-left:2px; }
 .pattern-card { background:var(--lane); border:1px solid var(--line); border-radius:8px; padding:10px 14px;
   display:grid; gap:6px; }
 .pattern-top { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }

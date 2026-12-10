@@ -449,7 +449,9 @@ def test_code_map_render_page_full_document(tmp_path):
     assert page.startswith('<!doctype html><html lang="ru">')
     assert 'Схема &lt;кода&gt;' in page
     assert CODE_MAP_RENDER_MERMAID in page
-    assert "mermaid.initialize({startOnLoad:true, securityLevel:'strict'})" in page
+    # автозапуск выключен: статичные pre.mermaid рисует явный mermaid.run в JS дерева,
+    # а сам initialize под `if (window.mermaid)` — иначе при недоступном CDN страница падает целиком
+    assert "if (window.mermaid) { mermaid.initialize({startOnLoad:false, securityLevel:'strict'}); }" in page
     assert '<script type="application/json" id="code-map-data">' in page
     assert CODE_MAP_RENDER_TREE_JS[:60] in page         # поведение дерева — своим скриптом
     assert '<aside class="tree"' in page and 'Легенда' in page

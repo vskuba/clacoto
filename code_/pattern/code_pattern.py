@@ -4,9 +4,11 @@
 Одна папка с кодом → страница, где видно **устройство**, а не логику: какие паттерны каталога
 (`code_pattern_catalog`) найдены, где они живут (класс и строка), по каким признакам определены и
 что не дотянуло до инстанса (подсказки). Вверху главной колонки — видимый блок «Найденные
-паттерны» (`_code_pattern_extra`): имя, уверенность, классы и улики каждого инстанса — человек
-видит их, не раскрывая ничего. Дерево файлов, схемы и находки рисует общий рендер
-`code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
+паттерны» (`_code_pattern_extra`): имя, уверенность, классы, **блок-схема состава**
+(`code_pattern_render_diagram` — Mermaid: контекст, контракт, реализации и связи) и улики каждого
+инстанса — человек видит их, не раскрывая ничего. У имени каждого паттерна — иконка ⓘ: наведение
+показывает описание паттерна из каталога (`desc`). Дерево файлов, схемы и находки рисует общий
+рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
 
     PYTHONPATH=py_modules python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
     # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
@@ -30,6 +32,8 @@ from code_.map.code_map_render import code_map_render_page
 from code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_IDE
 from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
 from code_.pattern.code_pattern_detect import code_pattern_detect, _CodePatternCtx
+from code_.pattern.code_pattern_render import code_pattern_render_diagram
+from project_.project_ import project_git
 
 
 # Куда кладётся отчёт, если каталог не задан: `~/code-patterns/<имя папки>/index.html`.
@@ -39,6 +43,15 @@ CODE_PATTERN_CATEGORIES = {'creational': 'создающие', 'structural': 'с
                            'behavioral': 'поведенческие', 'architectural': 'архитектурные'}
 # Уверенность инстанса — словами; класс бейджа — уровень, цвета как у находок.
 CODE_PATTERN_CONFIDENCE = {'high': 'высокая', 'medium': 'средняя'}
+# Подсказка бейджа: что значит уверенность детектора (не оценка качества кода).
+CODE_PATTERN_CONFIDENCE_WHY = {
+    'high': 'Уверенность детектора: высокая — нашлась сильная улика '
+            '(структура паттерна или конфиг контейнера).',
+    'medium': 'Уверенность детектора: средняя — совпали две средние улики '
+              '(имя и структурный признак); по одной средней инстанс не засчитывается.',
+}
+# Описание паттерна по id — подсказка title у иконки ⓘ рядом с именем в шапке группы.
+CODE_PATTERN_DESCS = {entry['id']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
 
 
 def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False) -> dict:
@@ -71,10 +84,11 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
     page = target / 'index.html'
     extra = _code_pattern_extra(found, facts, texts, root)
     page.write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root, facts=facts,
-                                         extra=extra),
+                                         extra=extra, dirs=False),
                     encoding='utf-8')
     (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root,
-                                                               fragment=True, facts=facts, extra=extra),
+                                                               fragment=True, facts=facts, extra=extra,
+                                                               dirs=False),
                                           encoding='utf-8')
     (target / 'model.json').write_text(json.dumps({'model': model, 'findings': findings}, ensure_ascii=False,
                                                   indent=1), encoding='utf-8')
@@ -158,13 +172,33 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
 
     Без него дефолтный вид страницы показывает только карточки файлов: имена паттернов,
     уверенность, классы и улики живут в JSON-скрипте данных и человеку не видны. Группировка —
-    по паттерну: шапка несёт имена и категорию, карточки под ней — инстансы (бейдж уверенности,
-    якорь со ссылкой в IDE, классы-чипы, реализации контрактов, улики со ссылками).
+    по паттерну: шапка несёт имена, категорию и иконку ⓘ с описанием паттерна подсказкой title,
+    карточки под ней — инстансы (бейдж уверенности, якорь со ссылкой в IDE, классы-чипы,
+    реализации контрактов, улики со ссылками).
     """
     instances = found['instances']
     if not instances:
         return ''
     ctx = _CodePatternCtx(facts, texts)
+    # Шапка: какой проект/репозиторий/ветка разобраны — без неё видно только имя папки.
+    top = project_git(root, 'rev-parse', '--show-toplevel') or root
+    remote = project_git(root, 'config', '--get', 'remote.origin.url')
+    branch = project_git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
+    repo_icon = ('<svg class="pattern-repo-ico" width="14" height="14" viewBox="0 0 16 16" '
+                 'aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 '
+                 '.75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 '
+                 '1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 '
+                 '12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 '
+                 '0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>')
+    repo_head = ('<div class="pattern-repo"><span class="pattern-project">'
+                 + html.escape(Path(top).name) + '</span>'
+                 + ' · <span class="pattern-repo-url" title="репозиторий: '
+                 + html.escape(remote or '—', quote=True) + '">' + repo_icon
+                 + html.escape(remote or '—') + '</span>'
+                 + ' · <span class="pattern-branch">ветка: ' + html.escape(branch or '—')
+                 + '</span></div>')
+    # Род из исходников (`extends`+`implements`) в форме фактов: по нему схема рисует реализации.
+    rfacts = {'classes': {name: cls['parents'] for name, cls in ctx.classes.items()}}
     groups = {}
     for item in instances:
         groups.setdefault(item['id'], []).append(item)
@@ -172,29 +206,44 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
     for items in groups.values():
         first = items[0]
         head = ('<div class="pattern-head"><span class="pattern-name">'
-                + html.escape(first['name_ru']) + '</span><span class="pattern-en">'
-                + html.escape(first['name_en']) + '</span><span class="pattern-cat">'
+                + html.escape(first['name_en']) + '</span><span class="pattern-ru">'
+                + html.escape(first['name_ru']) + '</span><span class="pattern-cat">'
                 + html.escape(CODE_PATTERN_CATEGORIES.get(first['category'], first['category']))
-                + '</span></div>')
+                + '</span><span class="pattern-info" title="'
+                + html.escape(CODE_PATTERN_DESCS.get(first['id'], ''), quote=True) + '">ⓘ</span></div>')
         cards.append('<div class="pattern">' + head
-                     + ''.join(_code_pattern_card(item, ctx, root) for item in items) + '</div>')
+                     + ''.join(_code_pattern_card(item, ctx, root, rfacts) for item in items) + '</div>')
     sub = f'инстансов {len(instances)}, паттернов {len(groups)}'
     if found['hints']:
         sub += f', подсказок {len(found["hints"])} — они в карточках файлов'
-    return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h"><h2 id="patterns-h">'
-            'Найденные паттерны</h2><p class="sub">' + sub + '</p>' + ''.join(cards) + '</section>')
+    return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h">' + repo_head
+            + '<h2 id="patterns-h">'
+            'Найденные паттерны: всего ' + sub + '</h2>' + ''.join(cards) + '</section>')
 
 
-def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str) -> str:
-    """Карточка инстанса: бейдж уверенности, якорь, классы, реализации контрактов, улики."""
+def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str, rfacts: dict = None) -> str:
+    """Карточка инстанса: бейдж уверенности, якорь, классы, блок-схема состава, реализации, улики.
+
+    Схема (`code_pattern_render_diagram`) — в `<pre class="mermaid">`: на странице её рисует
+    JS отрисовки статичных блоков (`code_map_render_tree`), во фрагменте без скрипта Mermaid
+    остаётся видимым исходник схемы — это документированный вид артефакта.
+    """
     rel = _code_pattern_rel(item['file'], root)
-    top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}">'
+    why = CODE_PATTERN_CONFIDENCE_WHY.get(item['confidence'], '')
+    levels = ', '.join(e.get('level', '') for e in item.get('evidence') or [])
+    conf_title = html.escape(f'{why} Улики этого инстанса: {levels}.', quote=True)
+    top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}" '
+           f'title="{conf_title}">'
            f'{CODE_PATTERN_CONFIDENCE.get(item["confidence"], item["confidence"])}</span>'
            + _code_pattern_link(item['file'], item['line'], f'{Path(rel).name}:{item["line"]}'))
     chips = ''.join(f'<span class="pattern-chip">{html.escape(name)}</span>' for name in item['classes'])
+    diagram = code_pattern_render_diagram(item, rfacts)
     return ('<div class="pattern-card">' + top
             + ('</div><div class="pattern-cls">' + chips if chips else '')
-            + '</div>' + _code_pattern_impls(item, ctx)
+            + '</div>'
+            + (f'<div class="pattern-diagram"><pre class="mermaid">{html.escape(diagram)}</pre></div>'
+               if diagram else '')
+            + _code_pattern_impls(item, ctx)
             + '<ul class="pattern-ev">' + ''.join(
                 f'<li>{html.escape(cue["text"])} {_code_pattern_link(cue["file"], cue["line"])}</li>'
                 for cue in item['evidence']) + '</ul></div>')

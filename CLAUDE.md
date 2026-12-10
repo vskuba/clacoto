@@ -61,7 +61,7 @@ namespace-папок, которые проекты импортируют на�
 | `insta_/insta_.py` | `docs/insta.md` — профиль Instagram: карточка и счётчики без login, осмотр перед загрузкой; ⚠ списки подписок анониму за стеной |
 
 | `tiktok_/tiktok_.py` | `docs/tiktok.md` — TikTok без входа: oembed, карточка, поиск; грабли капчи и слитных счётчиков |
-| `sbi_/sbi_.py` | `docs/sbi.md` — реверс-поиск по фото: держатель, три движка, статусы `blocked` ≠ `nothing` |
+| `image_/image_sbi.py` | `docs/image_sbi.md` — реверс-поиск по фото: держатель, три движка, статусы `blocked` ≠ `nothing` |
 | `video_/video_.py` | `docs/video.md` — кадры и лица из видео: YuNet, оценка качества, лист |
 | `browser_/browser_http.py` | `docs/browser_control.md` — тот же контейнер из shell без asyncio/fastapi; адрес сессии помнит `base` |
 | `web_/web_grab.py` | `docs/web_grab.md` — пачка ссылок в честные файлы: тип по голове, UA, JSON-API в ссылки; ⚠ страница вместо файла — отказ, не `.jpg` с `<html>` |
@@ -285,6 +285,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `js_.js_test_skip` | `файл\|каталог… [--json --tag @note --any-comment --fail-on missing_note,only --limit 25]` → пропуски тестов в mocha/wdio: адреса, вложенность, категории `skip`/`conditional`/`only`, обоснования; код возврата — есть ли нарушения |
 | `page_.page_contract` | `--router … --js … [--both]` → ключи ответа против читаемых JS |
 | `commit_.commit_scope` | `[--root]` → изменённое по подсистемам; модули без строки дока |
+| `github_.github_pages` | `publish <каталог\|file.html> --repo NAME [--title --lang --index-ok --forbid REGEX… --yes]`, `status --repo NAME` → HTML-страница как публичная страница GitHub Pages; по умолчанию пробный прогон, публикация только с `--yes`; ⚠ публикация необратима, картинки на секреты не сканируются |
 | `project_.project_` | `root`, `main-root`, `python`, `env [--only ПРЕФИКС,…]` |
 | `project_.project_run` | `-c` / `-a` / `-m` / `<файл>` / `-` (stdin) |
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
