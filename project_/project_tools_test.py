@@ -604,6 +604,10 @@ def test_migrate_submodule_part_moves_folder_to_core(tmp_path):
 def _consumer_clacoto(tmp_path):
     """Проект канонической раскладки: submodule в `clacoto/`, контейнерные пути `/app/clacoto`."""
     root = _consumer(tmp_path, where='clacoto')
+    (root / '.claude').mkdir()
+    (root / '.claude' / 'docs-common').symlink_to('../clacoto/project_')
+    (root / 'migrations').mkdir()
+    (root / 'migrations' / '1.sql').write_text('-- clacoto/x.py\n', encoding='utf-8')
     (root / '.clacoto' / 'bin').mkdir(parents=True)      # вход прежней раскладки: слой в clacoto/
     (root / '.clacoto' / 'bin' / 'cct').write_text('PYTHONPATH="$ROOT/clacoto"\n', encoding='utf-8')
     (root / 'docker-compose.yml').write_text(
@@ -622,6 +626,9 @@ def test_migrate_submodule_from_clacoto_to_core(tmp_path):
     assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
     assert not (root / 'clacoto').exists() and not (root / 'py_modules').exists()
     compose = (root / 'docker-compose.yml').read_text(encoding='utf-8')
+    assert (root / '.claude' / 'docs-common').readlink() == Path('../.clacoto/core/project_')
+    assert (root / '.claude' / 'docs-common' / 'project_.py').is_file()
+    assert (root / 'migrations' / '1.sql').read_text(encoding='utf-8') == '-- clacoto/x.py\n'
     entry = (root / '.clacoto' / 'bin' / 'cct').read_text(encoding='utf-8')
     assert '$ROOT/.clacoto/core' in entry and entry.startswith('#!')     # вход видит новое место
     state = subprocess.run(['git', 'submodule', 'status'], cwd=str(root),

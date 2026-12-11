@@ -938,6 +938,14 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                 if (root / name).is_symlink():
                     (root / name).unlink()
                     lines.append(f'- compat-симлинк {name} снят')
+        elif kind == 'relink':
+            for rel, target in arg:
+                (root / rel).unlink()
+                (root / rel).symlink_to(target)
+                lines.append(f'~ {rel} -> {target}')
+                if rel in _project_migrate_tracked(root, rel) and rel not in state['dirty']:
+                    _project_migrate_stage(root, rel)
+                    touched.append(rel)
         elif kind == 'linkhome':
             link = _project_migrate_compat_link(root, CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME)
             lines.append(f'+ {link}')
@@ -1053,7 +1061,8 @@ def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
     entry = root / CLACOTO_ENTRY               # вход с прежним PYTHONPATH слоя в core не найдёт
     stale = ((src or moved) and entry.is_file()
              and entry.read_bytes() != _project_tools_template('bin.sh.tmpl').read_bytes())
-    if not src and not links and not stale and not _project_migrate_any_hit(root, rules):
+    if not src and not links and not stale and not _project_migrate_inner_links(root) \
+            and not _project_migrate_any_hit(root, rules):
         return []                             # и папок старых нет, и в текстах нечего править
     if src and moved:
         plan.append(('core', 'check', f'{home}/ соседствует с {src}/ — сними лишнее и повтори', ''))
@@ -1064,6 +1073,10 @@ def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
         plan.append(('core', 'entry', f'{CLACOTO_ENTRY} — по свежему шаблону слоя', ''))
     if links and not compat_link:
         plan.append(('core', 'unlink', 'compat-симлинк прежней папки: ' + ', '.join(links), links))
+    inner = _project_migrate_inner_links(root)
+    if inner and not compat_link and (src or moved):
+        plan.append(('core', 'relink', 'ссылки внутри проекта — на новое место слоя: '
+                     + ', '.join(rel for rel, _ in inner), inner))
     if src or (moved and _project_migrate_any_hit(root, rules)):
         how = ('ссылки на папку слоя в текстах проекта: py_modules → .clacoto/core'
                if src == PROJECT_LEGACY_SUBMODULE_DIR else
@@ -1081,6 +1094,39 @@ def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
         plan.append(('core', 'note', 'внутренности .venv (shebang-и, activate) могли хранить '
                                      'старый путь — если что-то в venv падает, пересоздай его', ''))
     return plan
+
+
+def _project_migrate_inner_links(root) -> list[tuple]:
+    """Симлинки проекта, идущие через прежнюю папку слоя: `[(путь, новая цель)]`.
+
+    Например `.claude/docs-common -> ../py_modules/docs`: со снятой папкой он умирает.
+    Корневые compat-симлинки — отдельный шаг, внутрь слоя и `.venv` не заходим.
+    """
+    old, out = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR), []
+    skip = {'.git', '.venv', 'node_modules', 'worktrees', '__pycache__', 'core', *old}
+    for base, dirs, files in os.walk(root):
+        for name in dirs + files:
+            link = Path(base) / name
+            if not link.is_symlink() or Path(base) == Path(root):
+                continue
+            target = link.readlink()
+            if target.is_absolute():
+                continue
+            at = os.path.relpath(os.path.normpath(Path(base) / target), root)
+            head, _, tail = at.partition('/')
+            if head in old:
+                new = os.path.relpath(Path(root) / CLACOTO_SUBMODULE_HOME / tail, base)
+                out.append((os.path.relpath(link, root), new))
+        dirs[:] = [d for d in dirs if d not in skip and not (Path(base) / d).is_symlink()]
+    return sorted(out)
+
+
+def _project_migrate_tracked(root, rel: str) -> list[str]:
+    """Путь, если он в git (иначе пусто): неотслеживаемое в индекс не кладём."""
+    import subprocess
+
+    return subprocess.run(['git', '-C', str(root), 'ls-files', '--', rel],
+                          capture_output=True, text=True).stdout.split('\n')[:-1]
 
 
 def _project_migrate_any_hit(root, rules) -> bool:
@@ -1301,7 +1347,8 @@ def _project_migrate_texts(root) -> list[str]:
     keep = [r for r in rels
             if r.split('/', 1)[0] not in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
             and not r.startswith(f'{CLACOTO_SUBMODULE_HOME}/')   # внутри слоя — его правки, не наши
-            and r != CLACOTO_ENTRY]      # вход: его fallback-и на прежние пути — править нельзя
+            and r != CLACOTO_ENTRY       # вход: его fallback-и на прежние пути — править нельзя
+            and not re.search(r'(?:^|/)migrations?/.*\.sql$', r)]   # применённую миграцию не правят
     extra = '.claude/settings.local.json'
     if (root / extra).is_file() and extra not in keep:
         keep.append(extra)
