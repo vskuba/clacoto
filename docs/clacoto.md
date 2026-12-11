@@ -83,18 +83,18 @@ assert a is b, 'модуль загружен дважды — разное со
 
 | Модуль | Что даёт |
 |--------|----------|
-| `ai/framework` | абстракции движка: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
-| `ai/provider` | клиенты провайдеров: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — и реестр `ai_provider_registry_get` |
-| `ai/ai_thread` | `ai_thread_framework_run` — запуск прогона |
-| `ai/ai_llm_rerank` | реранкинг выдачи отдельным LLM-сервисом: `ai_llm_rerank` (sync) и `ai_llm_rerank_async` — пары `(индекс, оценка)` по убыванию релевантности; `None` при выключенном или недоступном сервисе, исключения не бросает; подробности ниже |
-| `ai/vision/ai_vision` | зрение: `ai_vision_describe` (async) и `ai_vision_describe_wait` — «что на картинке» любой моделью из реестра; `ai_vision_normalize` — JPEG без альфы, без него локальные mtmd-серверы отвергают RGBA/WebP-снимки с `400 Failed to load image or audio file`; CLI: `python3 -m ai.vision.ai_vision describe <файл>` |
-| `ai/ai_face` + `ai/ai_look` + `ai/ai_landmark` + `ai/ai_mask` + `ai/ai_enhance` | лицо пилота: крой и вшивка заплатки эллипсом по точкам с пером (`ai_face_crop/_paste/_score`), замеры кадра и подгонка заплатки (`probe/prompt/fit/sharpen/anchor` — тем же пользуется swap-диспетчер `comfyui_gen`), точки как данные (`ai_landmark`, `ai_landmark_ellipse` — kps/бокс/эллипс одной строкой вместо heredoc), доводка деталей лица без фермы (кроп → Lanczos ×scale → unsharp до резкости кадра → обратно пером; перегенерация выкрученным сэмплингом — `comfyui_gen swap --denoise/--detail`), плотные точки и контур лица по 106 точкам antelopev2 (`ai_landmark_dense` — оболочка по всем точкам плюс лоб: семантика индексов 2d106 не обещана), маска вшивки (`ai_mask_face` — контур МИНУС перекрытия: прядь поперёк щеки и пальцы у подбородка отличаются от брови и губ связностью, они тянутся за границу овала; перо в ПИКСЕЛЯХ, а не долях стороны), центроид пачки как судья вместо одного якоря (`ai_face_centroid` — вместе с потолком `coherence`: выше него не прыгнут и настоящие фотографии персоны); CLI: `python3 -m ai.ai_landmark <кадр> --dense`, `python3 -m ai.ai_mask <кадр> --out маска.png --overlay глазами.png`, `python3 -m ai.ai_enhance <кадр> --out …` |
+| `tools/dev/ai/framework` | абстракции движка: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
+| `tools/dev/ai/provider` | клиенты провайдеров: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — и реестр `ai_provider_registry_get` |
+| `tools/dev/ai/ai_thread` | `ai_thread_framework_run` — запуск прогона |
+| `tools/dev/ai/ai_llm_rerank` | реранкинг выдачи отдельным LLM-сервисом: `ai_llm_rerank` (sync) и `ai_llm_rerank_async` — пары `(индекс, оценка)` по убыванию релевантности; `None` при выключенном или недоступном сервисе, исключения не бросает; подробности ниже |
+| `tools/dev/ai/vision/ai_vision` | зрение: `ai_vision_describe` (async) и `ai_vision_describe_wait` — «что на картинке» любой моделью из реестра; `ai_vision_normalize` — JPEG без альфы, без него локальные mtmd-серверы отвергают RGBA/WebP-снимки с `400 Failed to load image or audio file`; CLI: `python3 -m ai.vision.ai_vision describe <файл>` |
+| `tools/dev/ai/ai_face` + `tools/dev/ai/ai_look` + `tools/dev/ai/ai_landmark` + `tools/dev/ai/ai_mask` + `tools/dev/ai/ai_enhance` | лицо пилота: крой и вшивка заплатки эллипсом по точкам с пером (`ai_face_crop/_paste/_score`), замеры кадра и подгонка заплатки (`probe/prompt/fit/sharpen/anchor` — тем же пользуется swap-диспетчер `comfyui_gen`), точки как данные (`ai_landmark`, `ai_landmark_ellipse` — kps/бокс/эллипс одной строкой вместо heredoc), доводка деталей лица без фермы (кроп → Lanczos ×scale → unsharp до резкости кадра → обратно пером; перегенерация выкрученным сэмплингом — `comfyui_gen swap --denoise/--detail`), плотные точки и контур лица по 106 точкам antelopev2 (`ai_landmark_dense` — оболочка по всем точкам плюс лоб: семантика индексов 2d106 не обещана), маска вшивки (`ai_mask_face` — контур МИНУС перекрытия: прядь поперёк щеки и пальцы у подбородка отличаются от брови и губ связностью, они тянутся за границу овала; перо в ПИКСЕЛЯХ, а не долях стороны), центроид пачки как судья вместо одного якоря (`ai_face_centroid` — вместе с потолком `coherence`: выше него не прыгнут и настоящие фотографии персоны); CLI: `python3 -m ai.ai_landmark <кадр> --dense`, `python3 -m ai.ai_mask <кадр> --out маска.png --overlay глазами.png`, `python3 -m ai.ai_enhance <кадр> --out …` |
 | `mcp_` | конфигурация MCP-серверов: `mcp_config_get`, `mcp_config_save`, `mcp_config_tools_json_get` |
 
 Здесь лежит **основа**, а конкретный движок сценариев — в проекте: он знает его таблицы,
 шаги и переменные. Граница проходит по этому же признаку.
 
-#### Реранкер LLM — `ai/ai_llm_rerank`
+#### Реранкер LLM — `tools/dev/ai/ai_llm_rerank`
 
 Клиент standalone-сервиса реранжирования (llama.cpp с `--reranking`, модель типа
 Qwen3-Reranker-0.6B). К Qdrant отношения не имеет: это общий LLM-клиент, который
@@ -187,7 +187,7 @@ ln -s ../.clacoto/core/docs .claude/docs-common
 
 ### Навык `clacoto-first`
 
-`.clacoto/core/harness_skills/clacoto-first/` — навык Claude Code: «перед тем как писать своё,
+`.clacoto/core/plugin/skills/clacoto-first/` — навык Claude Code: «перед тем как писать своё,
 спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
 открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
 
@@ -212,7 +212,7 @@ ln -sfn "$PWD/harness_skills/clacoto-first" ~/.claude/skills/clacoto-first
 с namespace своего файла**.
 
 ```
-.clacoto/core/mysql_/mysql_.py       ->  mysql_get_db_async()
+.clacoto/core/tools/data/mysql_/mysql_.py       ->  mysql_get_db_async()
 .clacoto/core/datetime_/datetime_.py ->  datetime_utc_now()
 .clacoto/core/qdrant_/qdrant_.py     ->  qdrant_search()
 ```

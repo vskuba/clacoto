@@ -10,7 +10,7 @@
 ```bash
 cd <ваш-проект>
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/project_/bin/cct_setup --claude-hooks
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
 git add -A && git commit -m "Clacoto: инструменты агента"
 ```
 
@@ -39,7 +39,7 @@ git add -A && git commit -m "Clacoto: инструменты агента"
 
 ```bash
 git clone --recursive <репозиторий>
-cd <репозиторий> && .clacoto/core/project_/bin/cct_setup --claude-hooks
+cd <репозиторий> && .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
 ```
 
 (клон без `--recursive` чинится `git submodule update --init --recursive`).
@@ -68,10 +68,10 @@ rm -rf .git/modules/.clacoto/core
 
 `tool_find` видит только тот корень, откуда запущен. Чтобы поиск знал и ваши
 модули, в проекте заводится поисковый класс — наследник `ToolFindProject`
-(`tool_/tool_find_project.py`) и точка входа `.clacoto/bin/cct` — с общим именем во
+(`tools/dev/tool_/tool_find_project.py`) и точка входа `.clacoto/bin/cct` — с общим именем во
 всех проектах.
 
-Всё это разом заводится одной командой: `.clacoto/core/project_/bin/cct_setup` разворачивает
+Всё это разом заводится одной командой: `.clacoto/core/tools/dev/project_/bin/cct_setup` разворачивает
 `.clacoto/bin/cct`, поисковый класс, пример инструмента с
 тестом и конфиги, а следом печатает чеклист, что ещё осталось (ключи, хуки, реранкер);
 идемпотентно, существующее не трогает. Устройство точки входа,
@@ -121,7 +121,7 @@ if __name__ == '__main__':
 # <имя>_.py; дефис — то же, что подчёркивание.
 # Полное `ns_.module` — как есть, тем же именем зовутся и модули Clacoto.
 # `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
-# `usage` — статистика запусков. Механика — Clacoto: project_/project_tools.py.
+# `usage` — статистика запусков. Механика — Clacoto: tools/dev/project_/project_tools.py.
 # Интерпретатор: CLACOTO_PYTHON, иначе .venv проекта, иначе python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -196,7 +196,7 @@ PYTHONPATH=".clacoto:.clacoto/core" python3 -m tool_.recipe.tool_recipe_save \
   иначе такой случай — код возврата 1 без записи.
 
 Показывается рецепт сам: `.clacoto/bin/cct find` находит задачу — лучший рецепт
-печатается над находками, мёртвые шаги помечаются, но не скрываются (`tool_/recipe/`).
+печатается над находками, мёртвые шаги помечаются, но не скрываются (`tools/dev/tool_/recipe/`).
 
 ## 5. Реранкер: перестановка кандидатов локальной моделью
 
@@ -213,7 +213,7 @@ pip install -r .clacoto/core/requirements-rerank.txt    # httpx + python-dotenv
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-Адрес — в `.env` проекта (`config/config.py` грузит его сам):
+Адрес — в `.env` проекта (`tools/system/config/config.py` грузит его сам):
 
 ```
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
@@ -293,7 +293,7 @@ TOOL_FIND_ROOTS=<ваш-проект>/.clacoto     # разделитель os.p
 Два журнала лежат в `~/.cache` и пишутся молча, ни одного сбоя наружу:
 
 - `~/.cache/tool_usage/usage.jsonl` — запуски инструментов с кодами возврата
-  (`tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` выключает, `TOOL_USAGE_FILE` меняет путь).
+  (`tools/dev/tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` выключает, `TOOL_USAGE_FILE` меняет путь).
 - `~/.cache/claude_recipe_show/recipes.jsonl` — показы поиска; из него хук
   показывает человеку новые рецепты (§9).
 
@@ -306,11 +306,11 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
 
 ## 9. Хуки Claude Code: заставы и подсказки
 
-Хуки слоя — обычный stdin/stdout JSON, живут в `claude_/hook/`. Заводит их setup:
+Хуки слоя — обычный stdin/stdout JSON, живут в `plugin/claude_/hook/`. Заводит их setup:
 
 ```bash
-.clacoto/core/project_/bin/cct_setup --claude-hooks        # в .claude/settings.local.json проекта
-.clacoto/core/project_/bin/cct_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks        # в .claude/settings.local.json проекта
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
 ```
 
 Команды пишутся абсолютными путями, интерпретатор — **python проекта
@@ -332,24 +332,24 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py pre-write"}]
+                   "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_dispatch.py pre-write"}]
       },
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py pre-bash"}]
+                   "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_dispatch.py pre-bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py post-bash"}]
+                   "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_dispatch.py post-bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/claude_/hook/gate/claude_gate_code_review.py"}]
+                   "command": "python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_code_review.py"}]
       }
     ],
     "UserPromptSubmit": [
@@ -357,16 +357,16 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
         "matcher": "",
         "hooks": [
           {"type": "command",
-           "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_name.py"},
+           "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_session_name.py"},
           {"type": "command",
-           "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_goal.py"}]
+           "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_session_goal.py"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_goal_stop.py"}]
+                   "command": "python3 .clacoto/core/plugin/claude_/hook/claude_hook_session_goal_stop.py"}]
       }
     ]
   }
@@ -412,27 +412,27 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
 ```bash
 # tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
 echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=.clacoto/core python3 -m <ваше>_.hello_ Вася"}}' \
-  | python3 .clacoto/core/claude_/hook/claude_hook_tool_usage.py
+  | python3 .clacoto/core/plugin/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
 CLAUDE_CODE_SESSION_ID=demo .clacoto/bin/cct find "<что-нибудь>" >/dev/null
 echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":".clacoto/bin/cct find"}}' \
-  | python3 .clacoto/core/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
+  | python3 .clacoto/core/plugin/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
 # отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ .clacoto"}}]}}' > /tmp/tr.jsonl
 echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
-  | python3 .clacoto/core/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
 
 # tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
 printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
-  | python3 .clacoto/core/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
 # deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
 echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-  | python3 .clacoto/core/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+  | python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
 Свои пути и имена подставьте. Заставы помнят показанное (память — в

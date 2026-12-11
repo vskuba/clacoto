@@ -2,7 +2,7 @@
 
 > Телефон подключается по USB и смотрятся **два независимых глаза**: `scrcpy` — живая
 > картинка человеку, `adb` + vision-модель — «что на экране» для кода. Модули `adb_` и
-> `ai/vision/ai_vision` лежат в этом репозитории; один вызов `adb_screen_describe()` возвращает
+> `tools/dev/ai/vision/ai_vision` лежат в этом репозитории; один вызов `adb_screen_describe()` возвращает
 > текстовое описание текущего экрана.
 >
 > Здесь — только **смотреть**. Нажимать, вводить и запускать — `mobile_control.md`;
@@ -61,7 +61,7 @@ scrcpy                            # живое окно на одно подкл
 
 ## 4. Инструменты этого репозитория
 
-### `adb_` — устройство (файл `adb_/adb_.py`)
+### `adb_` — устройство (файл `tools/system/adb_/adb_.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -90,7 +90,7 @@ python3 -m adb_.adb_ describe ["вопрос про экран"] [--serial ...] 
 к модели. Пустой `prompt` описывает экран подробно, короткий вопрос — отвечать
 коротко; формулировать вопрос дешевле, чем фильтровать простыню.
 
-### `adb_burst` — серия кадров с метками (файл `adb_/adb_burst.py`)
+### `adb_burst` — серия кадров с метками (файл `tools/system/adb_/adb_burst.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -123,7 +123,7 @@ CLI: `python3 -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 `python3 -m adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
 `python3 -m adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
 
-### `adb_file` — файлы на устройстве (файл `adb_/adb_file.py`)
+### `adb_file` — файлы на устройстве (файл `tools/system/adb_/adb_file.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -139,7 +139,7 @@ CLI: `python3 -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
 формат toybox — минуты в дате её потолок, имя с пробелами идёт до конца строки,
 `total` и мусор не должны попадать в результат.
 
-### `ai/vision/ai_vision` — зрение (файл `ai/vision/ai_vision.py`)
+### `tools/dev/ai/vision/ai_vision` — зрение (файл `tools/dev/ai/vision/ai_vision.py`)
 
 | Функция | Контракт |
 |---------|----------|

@@ -70,8 +70,8 @@ Fragments проверяются по объявлению один раз, сп
 
 ## 5. Тесты
 
-`http_/http_graphql_document_test.py` — разбор текста; `http_graphql_script_test.py` —
-выуживание из JS; `http_/http_graphql_drift_test.py` — сверка, регрессии на
+`tools/web/http_/http_graphql_document_test.py` — разбор текста; `http_graphql_script_test.py` —
+выуживание из JS; `tools/web/http_/http_graphql_drift_test.py` — сверка, регрессии на
 настоящих «до»-запросах из истории e2e-репозитория (переименование поля `apm`
 и input-типа `DepositAmountRuleInput`); `http_graphql_schema_test.py` — конвертер
-интроспекции. Пусок: `PYTHONPATH=<репозиторий> pytest http_/ -q`.
+интроспекции. Пусок: `PYTHONPATH=<репозиторий> pytest tools/web/http_/ -q`.

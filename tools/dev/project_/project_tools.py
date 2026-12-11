@@ -54,7 +54,8 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-# Файл запускают и путём (`python3 .clacoto/core/project_/project_tools.py`). Тогда первым
+# Файл запускают и путём (`python3 .clacoto/core/tools/dev/project_/project_tools.py`).
+# Тогда первым
 # в путях лежит каталог файла, и `import project_` находит не пакет, а соседний модуль.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)

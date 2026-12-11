@@ -1,8 +1,8 @@
 # Atlassian Cloud — Jira и Confluence из терминала
 
 > Задача, JQL-поиск, комментарий, ветки задачи из панели «Development»
-> (`jira_/jira_api.py`); страница, дерево, выгрузка пространства, CQL
-> (`confluence_/confluence_api.py`). Один сайт, один токен, один запросчик —
+> (`tools/service/jira_/jira_api.py`); страница, дерево, выгрузка пространства, CQL
+> (`tools/service/confluence_/confluence_api.py`). Один сайт, один токен, один запросчик —
 > `jira_api_request(..., product=…)`.
 
 ## Ключи

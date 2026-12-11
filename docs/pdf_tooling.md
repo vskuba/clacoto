@@ -48,7 +48,7 @@ font_compare(subset["bytes"], "master.ttf")   # сверка, нормирова
 
 CLI: `python3 -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
-## 3. Слова с координатами: `pdf_spans_get` — файл `pdf_/pdf_spans.py`
+## 3. Слова с координатами: `pdf_spans_get` — файл `tools/media/pdf_/pdf_spans.py`
 
 `pdf_spans_get(path, page=0)` — слова страницы: `[{'text','x_mm','y_mm',
 'size_pt','font'}]` в порядке чтения, угол — миллиметры от верхнего левого
@@ -65,7 +65,7 @@ CLI: `python3 -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
 CLI: `python3 -m pdf_.pdf_spans get file.pdf [--page N]`.
 
-## 4. Картинки страницы: `pdf_xobject_get` — файл `pdf_/pdf_xobject.py`
+## 4. Картинки страницы: `pdf_xobject_get` — файл `tools/media/pdf_/pdf_xobject.py`
 
 `pdf_xobject_get(path, page=0)` — `[{'name','rect_mm':[x,y,w,h],'width_px',
 'height_px','transform':[a,b,c,d,e,f]}]` в порядке отрисовки; `rect_mm` —

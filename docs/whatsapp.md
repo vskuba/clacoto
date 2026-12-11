@@ -5,7 +5,7 @@
 
 ## 1. Порядок работы
 
-1. Один раз: `npm install` в `whatsapp_/bridge/`, затем `! python3 -m whatsapp_.whatsapp_ login`
+1. Один раз: `npm install` в `tools/service/whatsapp_/bridge/`, затем `! python3 -m whatsapp_.whatsapp_ login`
    — QR в терминале, сканировать в WhatsApp → Связанные устройства.
 2. `whatsapp_draft(to, text, files, caption)` — готовит, **ничего не шлёт**, возвращает `id`.
 3. Человеку показывают номер, текст и имена файлов целиком. Ждут явного «ок».

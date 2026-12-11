@@ -17,7 +17,7 @@ d['first']     # True — прежнего снимка нет (первый з�
 d['prev_saved_at']
 ```
 
-Таблица плоская (`str → str`); вложенное — `setting_/setting_state.py`,
+Таблица плоская (`str → str`); вложенное — `tools/system/setting_/setting_state.py`,
 не сюда. Запись атомарна, прежняя копия — рядом `.bak`.
 
 ```bash

@@ -1,11 +1,11 @@
 # Mysql remote — разовый запрос к базе прода
 
-> `mysql_/mysql_remote.py`: SQL доезжает на прод через stdin, учётки читаются
+> `tools/data/mysql_/mysql_remote.py`: SQL доезжает на прод через stdin, учётки читаются
 > на той машине из её `.env`, ответ приходит таблицей без клиентского шума.
 > Разведка схемы (`tables`/`columns`/`find`) — те же три вопроса, что у
 > `mysql_schema`, только заданные живому проду.
 
-    PYTHONPATH=.clacoto/core python3 mysql_/mysql_remote.py 'SELECT NOW()' \
+    PYTHONPATH=.clacoto/core python3 tools/data/mysql_/mysql_remote.py 'SELECT NOW()' \
         --target rhapsody-prod --container dating_mysql --env .env.prod --dir datingai
     PYTHONPATH=.clacoto/core python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
         print(mysql_remote_find('rhapsody-prod', 'first', container='dating_mysql', \

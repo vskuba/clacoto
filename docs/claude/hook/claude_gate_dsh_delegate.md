@@ -9,7 +9,7 @@
 ## 1. Зачем застава, когда режим объявлен
 
 Режим `high` говорит модели «максимум работы субагентам», и правило это лежит в
-контексте каждого хода (`claude_/hook/claude_hook_dsh_mode.py`). И всё равно разведка
+контексте каждого хода (`plugin/claude_/hook/claude_hook_dsh_mode.py`). И всё равно разведка
 уезжает в основную сессию: агент, занятый задачей, читает файл за файлом сам, потому
 что **отдать задачу надо помнить**, а в этот момент он занят другим. Напоминание
 (`claude_hook_dsh_nudge`) в FREE помогает, но в HIGH это лишь дополнительный контекст,
@@ -138,8 +138,8 @@ trace/sig id или ключ задачи (`ABC-123`), которая была �
 ## Чем проверить
 
 ```bash
-python3 -m pytest claude_/hook/claude_hook_dsh_nudge_test.py \
-                 claude_/hook/gate/claude_gate_dsh_delegate_test.py
+python3 -m pytest plugin/claude_/hook/claude_hook_dsh_nudge_test.py \
+                 plugin/claude_/hook/gate/claude_gate_dsh_delegate_test.py
 ```
 
 Транскрипты в тестах синтетические — списки записей той формы, которую разбирают

@@ -5,7 +5,7 @@
 > шесть бесполезных запросов и ложное «сломался запрос».
 
 Устройство транспорта, cookie-сессии и разбора бакетов — в докстрингах
-`opensearch_/opensearch_.py`, `opensearch_agg.py`, `opensearch_logwatch.py`;
+`tools/data/opensearch_/opensearch_.py`, `opensearch_agg.py`, `opensearch_logwatch.py`;
 здесь только контракт вывода, который читает вызывающий (человек или агент).
 
 ## 1. agg: пустота названа

@@ -6,7 +6,7 @@
 > `argparse.ArgumentParser`, который на таких отказах дописывает `did you mean:
 > <ближайшее>` по difflib, а однозначный вариант имени, где `_` стоит вместо `-`
 > (и наоборот), принимает сам: `issue_text` прогоняется как `issue-text`.
-> Инструмент — `.clacoto/core/tool_/tool_cli.py`.
+> Инструмент — `.clacoto/core/tools/dev/tool_/tool_cli.py`.
 
 ## 1. Как подключается
 
@@ -49,7 +49,7 @@ sub = parser.add_subparsers(dest='cmd')            # дети наследуют
 ## 4. Где уже стоит
 
 В clacoto класс стоит во всех CLI с subparsers и в circleci_ (у тех, что без
-подкоманд, лечится хотя бы `unrecognized arguments` по флагам): `jira_/jira_api.py`,
+подкоманд, лечится хотя бы `unrecognized arguments` по флагам): `tools/service/jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser_`, `pdf_`, `font_`, `video_`, `tiktok_`,
 `whatsapp_`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,
 `opensearch_`, `image_manifest`, `text_grammar`, `translate_*`, `claude_session_switch`.

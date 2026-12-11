@@ -24,7 +24,7 @@
 ```json
 "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
   "hooks": [{"type": "command",
-    "command": "/usr/bin/python3 .clacoto/core/claude_/hook/gate/claude_gate_code_review.py",
+    "command": "/usr/bin/python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_code_review.py",
     "timeout": 60}]}]
 ```
 
@@ -142,5 +142,5 @@ python3 -c "import json, pathlib; pathlib.Path('/tmp/t.jsonl').write_text('\n'.j
     'input': {'file_path': p}}]}}) for p in ('/проект/a.py', '/проект/b.py')))"
 printf '{"tool_name":"Edit","tool_input":{"file_path":"/проект/c.py"},
         "session_id":"s","transcript_path":"/tmp/t.jsonl"}' \
-  | python3 .clacoto/core/claude_/hook/gate/claude_gate_code_review.py; echo $?
+  | python3 .clacoto/core/plugin/claude_/hook/gate/claude_gate_code_review.py; echo $?
 ```

@@ -61,7 +61,7 @@ python <общий слой>/mysql_/mysql_query.py address  # адрес баз�
 
 ## 4. Инструменты этого репозитория
 
-### `project_` — окружение (файл `project_/project_.py`)
+### `project_` — окружение (файл `tools/dev/project_/project_.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -83,7 +83,7 @@ python <общий слой>/project_/project_.py {root|main-root|python|env}
 проект **по каталогу** (оркестратор контейнеров — в первую очередь), знает лишь основную.
 Правило простое: своё — от `project_root()`, чужое — от `project_main_root()`.
 
-### `project_run` — разовый прогон (файл `project_/project_run.py`)
+### `project_run` — разовый прогон (файл `tools/dev/project_/project_run.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -99,7 +99,7 @@ echo 'print(1)' | python <общий слой>/project_/project_run.py -
 Вывод не перехватывается: дочерний процесс пишет прямо в тот же поток, поэтому длинный
 прогон видно по мере выполнения, а не одной простынёй в конце.
 
-### `mysql_host` — адрес базы (файл `mysql_/mysql_host.py`)
+### `mysql_host` — адрес базы (файл `tools/data/mysql_/mysql_host.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -115,7 +115,7 @@ echo 'print(1)' | python <общий слой>/project_/project_run.py -
 берутся из его `.env` (через `config_setting`), контейнер ищется по его каталогу. Без него
 привычка «заглянуть в базу соседа» остаётся `docker exec <сосед> mysql -p…` с паролем в `ps`.
 
-### `mysql_query` — запрос (файл `mysql_/mysql_query.py`)
+### `mysql_query` — запрос (файл `tools/data/mysql_/mysql_query.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -154,7 +154,7 @@ python <общий слой>/mysql_/mysql_query.py tables --profile dev --databa
 без `--write` отвергается до соединения: разовый прогон по природе своей делается наспех,
 и опечатка в нём стоит дороже лишнего слова в команде.
 
-### `compose_x` — команда контейнеру (файл `docker_/compose_x.py`)
+### `compose_x` — команда контейнеру (файл `tools/system/docker_/compose_x.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -178,7 +178,7 @@ python <общий слой>/mysql_/mysql_query.py tables --profile dev --databa
 идти дальше по провалу — так и задумано; кому нужен прежний «всегда 0»,
 читает `code` из JSON.
 
-### `docker_compose_python` — код внутри контейнера (файл `docker_/docker_compose.py`)
+### `docker_compose_python` — код внутри контейнера (файл `tools/system/docker_/docker_compose.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -197,7 +197,7 @@ python <общий слой>/mysql_/mysql_query.py tables --profile dev --databa
 доезжают строками; но и локальные имена куска из `return` видны только если их
 вернуть словарём.
 
-### `docker_compose_restart_wait` / `docker_compose_logs_grep` (файл `docker_/docker_compose_ops.py`)
+### `docker_compose_restart_wait` / `docker_compose_logs_grep` (файл `tools/system/docker_/docker_compose_ops.py`)
 
 | Функция | Контракт |
 |---------|----------|
@@ -211,7 +211,7 @@ MyApp это строка uvicorn «Application startup complete»), ждём п
 глаза. Для сервисов без готовности — грепать лог после рестарта тем же
 `logs_grep`.
 
-### Правка eyes-on и строка под сторожем (`docker_/docker_echo.py`, `state/state_watch.py`)
+### Правка eyes-on и строка под сторожем (`tools/system/docker_/docker_echo.py`, `tools/system/state/state_watch.py`)
 
 | Функция | Контракт |
 |---------|----------|

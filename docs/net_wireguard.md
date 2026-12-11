@@ -1,4 +1,4 @@
-# WireGuard для одного процесса — `net_/net_wireguard.py`
+# WireGuard для одного процесса — `tools/web/net_/net_wireguard.py`
 
 > TCP-проброс через WireGuard без root и без VPN на всю машину: `wireproxy`
 > (userspace, gVisor) открывает `127.0.0.1:<порт>` → цель по ту сторону туннеля.

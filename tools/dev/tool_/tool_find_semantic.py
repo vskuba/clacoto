@@ -203,7 +203,7 @@ class ToolFindSemanticIndex:
         """Описать корни, собрать юниты описания, дорисовать векторы кэша и записать кэш."""
         np = self._np
         # Ленивый импорт: встречный импорт `tool_find` на верхнем уровне был бы циклом.
-        from tool_.tool_find import TOOL_FIND_SELF, _is_test
+        from tool_.tool_find import _is_test, tool_find_is_self
 
         records = []
         shared_root = Path(TOOL_CATALOG_ROOT).resolve()   # срез: общий слой против своего дерева
@@ -222,7 +222,7 @@ class ToolFindSemanticIndex:
                         for one in TOOL_FIND_SEMANTIC_VENDOR)):
                     continue  # вендоренная копия слоя внутри проекта — своих векторов не получает
                 if (record['kind'] == 'func' and not _is_test(record)
-                        and record['where'] != TOOL_FIND_SELF and self._unit_texts(record)):
+                        and not tool_find_is_self(record['where']) and self._unit_texts(record)):
                     records.append((record, base.name, is_shared))
 
         texts: list[str] = []

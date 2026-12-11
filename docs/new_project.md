@@ -75,7 +75,7 @@
 
     .clacoto/
         auth/                    вход, сессии, роли, пароли
-        mysql_/repository/       репозитории поверх AbstractRepository
+        tools/data/mysql_/repository/       репозитории поверх AbstractRepository
         uvicorn/routers/         HTTP-точки, по файлу на подсистему
         <domain>/                предметная логика — своя у каждого проекта
         worker/                  фоновые обработчики (если нужны)

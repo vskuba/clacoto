@@ -18,7 +18,7 @@ description: Развернуть общий слой Clacoto в этом про
    В проекте уже есть слой под другим именем или как ordinary-каталог — не переподключай,
    скажи как есть и иди дальше с ним.
 
-2. Запусти развертку из корня проекта (если бина не в PATH — `.clacoto/core/project_/bin/cct_setup`):
+2. Запусти развертку из корня проекта (если бина не в PATH — `.clacoto/core/tools/dev/project_/bin/cct_setup`):
 
    ```bash
    cct_setup --claude-hooks

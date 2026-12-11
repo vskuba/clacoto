@@ -111,8 +111,8 @@ submodule) строка запуска показывается, когда ря
 как приглашение угадывать:
 
 ```
-🔧 jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
-🔧 jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
+🔧 tools/service/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
+🔧 tools/service/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
 ```
 
 В первой строке функция и есть команда; во второй — помощник, которого зовёт любая
@@ -128,7 +128,7 @@ submodule) строка запуска показывается, когда ря
 чего-то из списка в окружении нет, находка получает честную пометку:
 
 ```
-🔧 pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ нет pypdf  (вес 6.2)
+🔧 tools/media/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ нет pypdf  (вес 6.2)
 ```
 
 Код на месте, заработает после `pip install` — лучше узнать это до вызова, чем из
@@ -205,7 +205,7 @@ traceback. Зря не пугаем: запасной импорт, свёрну
 
 Разводить такие ранжировщики по репозиториям нельзя: их было бы по одному на проект, и
 каждый склеивал бы свой ответ с общим по-своему. Механика собрана в базе
-`ToolFindProject` (`tool_/tool_find_project.py`); от наследника зависит одно слово — где
+`ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); от наследника зависит одно слово — где
 лежат его инструменты (файл фиксирован: `.clacoto/clacoto_/clacoto_find.py`, §6 docs/project_tools.md):
 
 ```python
@@ -339,8 +339,8 @@ PYTHONPATH=. python3 -m tool_.tool_find_steps \
 ```
   2. «выкладки» → logs_rollout  [CLI]  (вес 9.0)
        запуск: .clacoto/bin/cct logs_.logs_rollout
-       wraps: circleci_/circleci_release.py:circleci_release_deploy_times
-       ещё: circleci_/circleci_release.py:circleci_release_deploy_times
+       wraps: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
+       ещё: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
 ```
 
 ```bash
@@ -364,9 +364,9 @@ PYTHONPATH=. python3 -m tool_.tool_find_affinity deploy_ mysql_  # пара с �
 записи на два шага цепочки: **19/19**. Строку, починенную приклейкой фразы к чужой
 функции (CDP-подключение у `browser_login_check`), замер считает ошибкой, а не победой.
 
-Замер стал регрессионным тестом: `tool_/tool_find_bench.py` держит эти 19 проверок
+Замер стал регрессионным тестом: `tools/dev/tool_/tool_find_bench.py` держит эти 19 проверок
 данными (`tool_find_bench()` отдаёт строки `query`/`expected`/`actual`/`ok`, CLI печатает
-таблицу и итог вида `19/19`, код возврата 1 при любом провале), а `tool_/tool_find_bench_test.py`
+таблицу и итог вида `19/19`, код возврата 1 при любом провале), а `tools/dev/tool_/tool_find_bench_test.py`
 проверяет каждую строку отдельно — провал называет запрос. Замер идёт по живому
 репозиторию: ожидаемые ответы — настоящие инструменты. Новый докстринг или строка
 синонимов обязан держать все строки зелёными; строку замера меняют только когда меняется
@@ -467,9 +467,9 @@ Jira, проверить в памяти, что известно про неё,
 ```text
 рецепты (реранкер):
   ℞ jira-память-комментарий  (оценка 0.98) — открыть задачу Jira, проверить в памяти, что известно, добавить комментарий
-    1. открыть задачу → jira_/<файл>.py:<функция>
+    1. открыть задачу → tools/service/jira_/<файл>.py:<функция>
     2. что известно про задачу — память агента в Redis → <файл>.py:<функция>
-    3. добавить комментарий → jira_/<файл>.py:<функция>
+    3. добавить комментарий → tools/service/jira_/<файл>.py:<функция>
 ```
 (Иллюстрация формата: имена функций условные. База стартует пустой — рецепты добавляются
 по ходу работы, когда поиск ошибся не из-за описания.)
@@ -524,9 +524,9 @@ Jira, проверить в памяти, что известно про неё,
 PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
   --task 'открыть задачу Jira, проверить в памяти, что известно, добавить комментарий' \
   --phrase 'что мы знаем про задачу и комментарий в Jira' \
-  --step 'открыть задачу=jira_/<файл>.py:<функция>' \
+  --step 'открыть задачу=tools/service/jira_/<файл>.py:<функция>' \
   --step 'что известно про задачу — память агента в Redis=<файл>.py:<функция>' \
-  --step 'добавить комментарий=jira_/<файл>.py:<функция>' \
+  --step 'добавить комментарий=tools/service/jira_/<файл>.py:<функция>' \
   --why context_choice \
   --why-text 'из пяти видов памяти нужна память агента в Redis — по словам задачи не выбрать'
 ```
@@ -577,7 +577,7 @@ PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
 отвечала за своё: **поиск сам пишет запись, хук показывает её человеку** — разбора чужого
 вывода по регуляркам нет вовсе, хук читает журнал.
 
-- **Пишет поиск** (`tool_/tool_find_journal.py`): каждый настоящий поиск — цепочка шагов
+- **Пишет поиск** (`tools/dev/tool_/tool_find_journal.py`): каждый настоящий поиск — цепочка шагов
   (§6.1, проектный вход без `--flat`) или плоская выдача (`tool_find --flat`) — дописывает одну
   строку JSON в `~/.cache/claude_recipe_show/recipes.jsonl`. Поля: `t` (unix-время), `session`
   (номер сессии консоли), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` шага,
@@ -588,7 +588,7 @@ PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
   молчалив (журнал не имеет права держать поиск), файл — 0600. Читать:
   `tool_find_journal_load(path=None, session='', since=0.0)`. Шаг с `reranker_none` дописывается
   ещё и в реестр промахов — `tool_missing`, §6.7.
-- **Показывает хук** (`claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
+- **Показывает хук** (`plugin/claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
   своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, одним полем
   `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост — «…»).
   Заголовок `Рецепт: «запрос»`, по строке на шаг, у плоской выдачи — одна строка
@@ -609,7 +609,7 @@ PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
 
 Промах поиска (`reranker_none`) тонет в журнале показов: там строка на поиск, а «не нашлось» —
 одно поле внутри. Без контекста промах бесполезен: «отправить колбэк повторно» ничего не говорит
-о том, что человек делал. `tool_/tool_missing.py` даёт каждому шагу-промаху отдельную строку в
+о том, что человек делал. `tools/dev/tool_/tool_missing.py` даёт каждому шагу-промаху отдельную строку в
 `~/.cache/tool_usage/missing.jsonl` — тот же каталог, что у журнала `tool_usage`, тот же
 выключатель `TOOL_USAGE_OFF`, путь меняется `TOOL_MISSING_FILE`:
 
@@ -654,7 +654,7 @@ PYTHONPATH=. python3 -m tool_.tool_missing --backfill   # донести ста�
 ## 6.8. Сводный отчёт: `tool_stats` — все три журнала одним взглядом
 
 Поиск (§6.1–6.6), промахи (§6.7) и запуски живут в разных журналах; вопрос «как слой
-используется за неделю» требует всех разом. `tool_/tool_stats.py` собирает `usage.jsonl`,
+используется за неделю» требует всех разом. `tools/dev/tool_/tool_stats.py` собирает `usage.jsonl`,
 `recipes.jsonl`, `missing.jsonl` и опись в один отчёт — markdown в терминал, standalone HTML
 и PDF; хук-команда `/tool-stats` печатает его человеку без токенов. Устройство, области
 видимости и грабли — `tool_report.md`.
@@ -730,11 +730,11 @@ PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона"
 PYTHONPATH=. python3 -m tool_.tool_find "хочу залогиниться"      # обязан признать слабость
 PYTHONPATH=. python3 -m tool_.tool_catalog --typos               # строки «Ищут словами» без опечаток
 PYTHONPATH=. python -c "from tool_.tool_catalog import tool_catalog; print(len(tool_catalog()))"
-PYTHONPATH=. python3 -m pytest tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
-PYTHONPATH=. python3 -m pytest tool_/tool_find_project_test.py -q  # база проектного поиска
-PYTHONPATH=. python3 -m pytest tool_/tool_find_steps_test.py tool_/tool_find_affinity_test.py -q  # цепочки
-PYTHONPATH=. python3 -m pytest tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
-PYTHONPATH=. python3 -m pytest tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
-PYTHONPATH=. python3 -m pytest tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
-PYTHONPATH=. python3 -m pytest claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_project_test.py -q  # база проектного поиска
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_steps_test.py tools/dev/tool_/tool_find_affinity_test.py -q  # цепочки
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
+PYTHONPATH=. python3 -m pytest plugin/claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
 ```

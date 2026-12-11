@@ -54,4 +54,4 @@ OAuth (`accessToken`/`access_token`, `refreshToken`/`refresh_token`, `id_token`,
    `privateKey`) — либо в `DATA_MASK_SECRET_KEYS`, либо маскировать перед вызовом;
    проверять результат глазами перед публикацией.
 
-Тесты — `data_/data_mask_test.py`.
+Тесты — `tools/data/data_/data_mask_test.py`.

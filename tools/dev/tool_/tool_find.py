@@ -87,6 +87,11 @@ TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.
 # Себя инструмент из выдачи убирает: «ищи инструмент искалкой инструментов» — не ответ,
 # а слова примеров из его докстрингов иначе становятся корпусом и ловят чужие запросы.
 TOOL_FIND_SELF = 'tool_/tool_find.py'
+
+
+def tool_find_is_self(where: str) -> bool:
+    """Это сам поиск? Путь — нынешний, из проекта-подмодуля или старой плоской раскладки."""
+    return str(where) == TOOL_FIND_SELF or str(where).endswith('/' + TOOL_FIND_SELF)
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
 TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
@@ -181,7 +186,7 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     rank_of: list[int] = []
     for rank, base in enumerate(bases):
         for record in base['records']:
-            if record['where'] == TOOL_FIND_SELF:
+            if tool_find_is_self(record['where']):
                 continue
             record = dict(record)  # опись корня кэшируется — правки только в копии
             record['project'] = not base['default']  # метка своего корня: перебор цепочки даёт таким находкам надбавку

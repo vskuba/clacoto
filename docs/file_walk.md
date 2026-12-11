@@ -30,7 +30,7 @@ from file_.file_walk import file_walk
 
 file_walk('.', ('.py',))                  # исходники репозитория
 file_walk(root, ('.py', '.md'))           # код и проза разом
-file_walk('image_/image_.py', ('.py',))   # файл на входе — он же на выходе
+file_walk('tools/media/image_/image_.py', ('.py',))   # файл на входе — он же на выходе
 ```
 
 ```bash

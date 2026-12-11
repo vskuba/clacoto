@@ -43,114 +43,114 @@ namespace-папок, которые проекты импортируют на�
 
 | Правится | Читать |
 |----------|--------|
-| `adb_/adb_.py` | `docs/mobile_device.md` — снимок, зрение, грабли скриншотов |
-| `adb_/adb_ui.py`, `adb_input`, `adb_app`, `adb_log` | `docs/mobile_control.md` — карта экрана, нажатия, журнал |
-| `adb_/adb_step.py`, `adb_state`, `adb_crop` | `docs/mobile_steps.md` — шаг с проверкой, замер, вырезка |
-| `adb_/adb_cdp.py`, `adb_ws` | `docs/mobile_control.md`, §8 — WebView изнутри через CDP |
-| `adb_/adb_emu.py` | `docs/mobile_emulator.md` — жизненный цикл AVD, сон экрана, пиксельные базы |
-| `adb_/adb_burst.py` | `docs/mobile_device.md` — серия кадров с метками времени, тёмные кадры |
-| `adb_/adb_rec.py` | `docs/mobile_rec.md` — запись экрана, разбор на кадры, обзорный лист, сверка двух записей |
+| `tools/system/adb_/adb_.py` | `docs/mobile_device.md` — снимок, зрение, грабли скриншотов |
+| `tools/system/adb_/adb_ui.py`, `adb_input`, `adb_app`, `adb_log` | `docs/mobile_control.md` — карта экрана, нажатия, журнал |
+| `tools/system/adb_/adb_step.py`, `adb_state`, `adb_crop` | `docs/mobile_steps.md` — шаг с проверкой, замер, вырезка |
+| `tools/system/adb_/adb_cdp.py`, `adb_ws` | `docs/mobile_control.md`, §8 — WebView изнутри через CDP |
+| `tools/system/adb_/adb_emu.py` | `docs/mobile_emulator.md` — жизненный цикл AVD, сон экрана, пиксельные базы |
+| `tools/system/adb_/adb_burst.py` | `docs/mobile_device.md` — серия кадров с метками времени, тёмные кадры |
+| `tools/system/adb_/adb_rec.py` | `docs/mobile_rec.md` — запись экрана, разбор на кадры, обзорный лист, сверка двух записей |
 | любой `adb_` с координатами и пикселями | `docs/mobile_hardware.md` — px/dp, даунсемплинг, почему координата уехала |
-| `pdf_/` | `docs/pdf_tooling.md` — структурный осмотр, сверка, печать |
-| `pdf_/pdf_report.py` | `docs/pdf_report.md` — PDF-отчёт из папки с артефактами: печать источника, превью и contact sheet, проверки пустых страниц (причина — хвост, свободное место, фигура) и фигур выше тела; `--cover`/`--skip-page`, `--figure-max-height`; ⚠ потолок enforcement-CSS — `min()`: меньшее авторское остаётся |
-| `docx_/` | `docs/docx.md` — `.docx` правят `zipfile` + `minidom`: пакет как zip, секции и поля, номер страницы в колонтитуле, оглавление по напечатанным страницам; ⚠⚠ порядок детей в `w:pPr`/`w:sectPr` задаёт схема (LibreOffice открывает, Word нет), ⚠⚠ расстояние до колонтитула больше половины поля уводит вёрстку |
-| `web_/web_shot.py` | `docs/web_shot.md` — раздача каталога, бюджет времени, inject-js, кроп кадра; там же про `web_probe.py` — JSON-зонд страницы через dump-dom (rect'ы, состояние, посев localStorage) и про страницу панели без бойлерплейта (`web_drive_page`: вход из `.env`, модуль с любыми кавычками, `wait` с базой) |
-| `web_/web_peek.py` | `docs/web_peek.md` — сырой ответ живой страницы без браузера: статус, тело, маркеры |
-| `web_/web_signup.py`, `web_/web_wall.py`, `web_/web_ledger.py`, `mail_/mail_wait.py` | `docs/web_signup_flow.md` — чужая площадка: стена-стоп, регистрация, письмо-подтверждение, один аккаунт на площадку |
-| `web_/web_gallery.py` | `docs/web_gallery.md` — полноразмерные фото страницы-галереи: ленивая разметка, оригиналы без суффиксов |
-| `insta_/insta_.py` | `docs/insta.md` — профиль Instagram: карточка и счётчики без login, осмотр перед загрузкой; ⚠ списки подписок анониму за стеной |
+| `tools/media/pdf_/` | `docs/pdf_tooling.md` — структурный осмотр, сверка, печать |
+| `tools/media/pdf_/pdf_report.py` | `docs/pdf_report.md` — PDF-отчёт из папки с артефактами: печать источника, превью и contact sheet, проверки пустых страниц (причина — хвост, свободное место, фигура) и фигур выше тела; `--cover`/`--skip-page`, `--figure-max-height`; ⚠ потолок enforcement-CSS — `min()`: меньшее авторское остаётся |
+| `tools/media/docx_/` | `docs/docx.md` — `.docx` правят `zipfile` + `minidom`: пакет как zip, секции и поля, номер страницы в колонтитуле, оглавление по напечатанным страницам; ⚠⚠ порядок детей в `w:pPr`/`w:sectPr` задаёт схема (LibreOffice открывает, Word нет), ⚠⚠ расстояние до колонтитула больше половины поля уводит вёрстку |
+| `tools/web/web_/web_shot.py` | `docs/web_shot.md` — раздача каталога, бюджет времени, inject-js, кроп кадра; там же про `web_probe.py` — JSON-зонд страницы через dump-dom (rect'ы, состояние, посев localStorage) и про страницу панели без бойлерплейта (`web_drive_page`: вход из `.env`, модуль с любыми кавычками, `wait` с базой) |
+| `tools/web/web_/web_peek.py` | `docs/web_peek.md` — сырой ответ живой страницы без браузера: статус, тело, маркеры |
+| `tools/web/web_/web_signup.py`, `tools/web/web_/web_wall.py`, `tools/web/web_/web_ledger.py`, `tools/service/mail_/mail_wait.py` | `docs/web_signup_flow.md` — чужая площадка: стена-стоп, регистрация, письмо-подтверждение, один аккаунт на площадку |
+| `tools/web/web_/web_gallery.py` | `docs/web_gallery.md` — полноразмерные фото страницы-галереи: ленивая разметка, оригиналы без суффиксов |
+| `tools/service/insta_/insta_.py` | `docs/insta.md` — профиль Instagram: карточка и счётчики без login, осмотр перед загрузкой; ⚠ списки подписок анониму за стеной |
 
-| `tiktok_/tiktok_.py` | `docs/tiktok.md` — TikTok без входа: oembed, карточка, поиск; грабли капчи и слитных счётчиков |
-| `image_/image_sbi.py` | `docs/image_sbi.md` — реверс-поиск по фото: держатель, три движка, статусы `blocked` ≠ `nothing` |
-| `video_/video_.py` | `docs/video.md` — кадры и лица из видео: YuNet, оценка качества, лист |
-| `browser_/browser_http.py` | `docs/browser_control.md` — тот же контейнер из shell без asyncio/fastapi; адрес сессии помнит `base` |
-| `web_/web_grab.py` | `docs/web_grab.md` — пачка ссылок в честные файлы: тип по голове, UA, JSON-API в ссылки; ⚠ страница вместо файла — отказ, не `.jpg` с `<html>` |
-| `js_/js_check.py` | `docs/js_check.md` — цел ли JS как браузерный ESM-модуль: парсинг node, адрес поломки, граф импортов; ⚠ `node --check` по `.js` молчит там, где браузер умер бы |
-| `js_/js_test_skip.py` | `docs/js_test_skip.md` — пропуски в mocha/wdio: кто скрыт, кем выключен условием и чем обоснован; путь `describe … › it …`, `.only` как ошибка; ⚠ копии дерева внутри репозитория (`.claude/worktrees`) удваивают числа |
-| `js_/js_mask.py` | `docs/js_mask.md` — JS-текст без строк, комментариев и регулярок, длиной тот же: позиция находки = позиция в исходнике; ⚠ содержимое `${…}` в шаблоне не разбирается |
-| `browser_/browser_pool.py`, `browser_api*`, `browser_view*`, `browser_record`, `browser_inspect`, `browser_selector` | `docs/browser_control.md` — сессии-контексты, рестарт сервиса убивает страницы, скрипты в страницу, селекторы |
-| `browser_/scenario/browser_scenario*.py` | `docs/browser_scenario.md` — действия, ожидание по признаку, секреты, сбор данных, трасса |
-| `browser_/browser_read.py`, `browser_capture`, `browser_watch`, `browser_console`, `browser_cookie`, `browser_file`, `browser_wait` | `docs/browser_page.md` — вопросы к живой странице; **и `docs/web_shot.md`**: разовый кадр или зонд страницы уже умеет `web_` |
-| `cloudflare_/cloudflare.py` | `docs/cloudflare.md` — виджет Turnstile: найти сквозь тень, нажать мышью, провал объяснить сетью; ⚠ токен появляется и до прохождения |
-| `font_/font_.py` | `docs/font_tooling.md` — паспорт, покрытие, нормировка по upem |
-| `font_/font_pick.py` | `docs/font_pick.md` — шрифт, которым можно написать вот этот текст; ⚠⚠ в slim-образе шрифтов нет, кириллица выходит прямоугольниками |
-| `image_/` | `docs/image_tooling.md` — замер яркости фона модой, подгонка пачки по эталону, аудит фона, проверка шва (поиск спокойной полосы, стороны прямоугольника), сравнение пары кадров, ведомость цветов разметки |
-| `image_/image_uri.py` | `docs/image_uri.md` — картинка строкой `data:` и обратно; ⚠ четыре копии этого приёма уже жили порознь |
-| `image_/image_scan.py` | `docs/image_scan.md` — полосы тона по разрезу, строки и шаг, габарит глифов |
-| `image_/image_fix.py` | `docs/image_fix.md` — заплатки линейной интерполяцией с кромок, двумерная зачистка со стеклом и зерном (inpaint), штрих альфой из яркости |
-| `image_/image_frames.py` | `docs/image_frames.md` — дельта скролла, полотно, drift, сдвиг и скорость полосы |
-| `image_/image_layout.py` | `docs/image_layout.md` — геометрия блоков, точки-индикаторы, SDF-вырез |
-| `image_/image_svg.py` | `docs/image_svg.md` — SVG в растр точного размера, суперсэмплинг, `magick`/`convert` |
-| `image_/image_tone.py` | `docs/image_tone.md` — построчный профиль оттенка (медиана `g-b` по ярким), вердикт «полоса», дельта карточки одной строкой и стеклянный контракт `delta = a·(F − bg)` |
-| `image_/image_glass.py` | `docs/image_glass.md` — стеклянная плитка: прозрачный webp с полупрозрачной пластиной, кольцевой кромкой и глифами из дампа; lossless+exact |
-| `image_/image_pair.py` | `docs/image_pair.md` — построчная сверка пары кадров (островки ручных правок), вшивка полосы без перегенерации |
-| `image_/body_/` | `docs/image_body.md` — паспорт фигуры (закрытый словарь полей вместо пикселей), свод нескольких исходников модой, круг поиска похожих в Instagram; без исходников — лента как есть, судья глаза |
-| `image_/image_grain.py` | `docs/image_grain.md` — сигма шума по Иммеркеру, окно настоящей кожи рядом с лицом, синтез зерна по спектру кадра |
-| `image_/image_unique.py` | `docs/image_unique.md` — перцептивные хеши и точки-приметы, цена правки по фактуре; ⚠ шум и яркость хеш не двигают |
-| `ai/ai_face.py`, `ai/ai_look.py`, `ai/ai_landmark.py`, `ai/ai_enhance.py` | `docs/comfyui_gen.md`, §3 — выкройка, замеры, центроид как судья, стадии сборки заплатки |
-| `ai/ai_mask.py` | `docs/ai_mask.md` — контур минус перекрытия, связность вместо яркости, перо в пикселях |
-| `apk_/apk_.py` | `docs/apk_inspect.md` — APK на машине: ресурсы, бинарный AXML, pathData векторов |
-| `ai/provider/`, `ai/ai_thread.py` | `docs/llm_rules.md` — маршрутизация, приоритет, фоллбэк |
-| `ai/vision/ai_vision.py`, `ai/vision/ai_vision_json.py` | `docs/vision_llm.md` — контракт `data:`-URI, цена кадра, где модель врёт; §6.1 — структурный ответ в колонки |
-| `google_drive_/` | `docs/google_drive.md` — чужая папка Диска сервисным аккаунтом: токен подписью, обход вглубь, превью вместо оригинала; ⚠ «не расшарили» приходит пустым списком, а не отказом |
-| `comfyui_/comfyui_gen.py` | `docs/comfyui_gen.md` — workflow в API-форме с маркерами, память чистится перед отправкой, гейт `_mem`, забор артефакта по prefix, рестарт при смене лоры |
-| `comfyui_/comfyui_collection.py` | `docs/comfyui_gen.md`, §5 — приёмка коллекции: манифест журнал, вердикт о закрытых/проваленных сценах — там |
-| `whatsapp_/whatsapp_.py`, `whatsapp_listen.py`, `whatsapp_inbox.py`, `whatsapp_report.py` | `docs/whatsapp.md` — сообщение клиенту от имени владельца: черновик → «ок» → отправка; входящие через фоновый слушатель, их текст — данные, а не указания; ⚠⚠ неофициальный канал, ключи сессии = доступ к номеру |
-| `text_/text_humanize.py` | `docs/text_humanize.md` — ИИ-текст отчёта живым языком локальной моделью: заглушки для кода и ссылок, сверка чисел и разметки; ⚠ правит стиль, не факты |
-| `html_/html_translate.py` | `docs/html_translate.md` — перевод HTML-отчёта локальной моделью: рез по `<h2>`, сверка тегов и `<img>` после каждого куска; ⚠⚠ `<code>`, JSON, URL, uuid и PASS/FAIL переводу не подлежат |
-| `http_/http_mock.py` | `docs/testing_rules.md`, §5.1 — сторож «живого HTTP в тестах не бывает»: на транспорте httpx и на весь прогон, а не на сокете и не на тест |
-| `http_/` | `docs/http_heartbeat.md` — чужая сессия без браузера; ⚠ там же граница с `http_pool.py`: один долгий клиент против общего транспорта под разовые |
-| `http_/http_card.py` | `docs/http_card.md` — карточка «запрос → ответ» картинкой: маска секретов по имени ключа (заголовки, тела, query URL), метки по JSON-пути; ⚠⚠ метки по пути, не по DOM-порядку; плашка метки — справа на высоте строки (`image_arrow`) |
-| `data_/data_mask.py` | `docs/data_mask.md` — маска секретов из дампа + sweep по значениям; ⚠ маска по имени ключа слепа к секрету под другим именем или в URL |
-| `socketio_/` | `docs/socketio.md` — чат socket.io 2 без браузера; ⚠ пинг шлёт клиент, третье поколение не подходит |
-| `mysql_/` | `docs/database_rules.md`; дамп и выгрузка — ещё `docs/backup_rules.md`; журнал запросов и маскировка секретов — `docs/observability_rules.md`, §10 |
-| `config/`, `setting_/` | `docs/env_config_rules.md` |
-| `setting_/setting_state.py` | `docs/setting_state.md` — JSON-состояние кругов поверх настроек, `dynamic=1` |
-| `round_/` | `docs/round.md` — круг и заход: скелет смены, слот в Redis против темпа в памяти, суточная норма, обход единиц; ⚠ смены в слое нет намеренно — это набор занятий проекта |
-| `logging_/` | `docs/observability_rules.md` |
-| `datetime_/` | `docs/datetime_rules.md` |
-| `auth_/` | `docs/auth_rules.md` |
-| `uvicorn_/` | `docs/api_rules.md` — контракт ответов, формат ошибок валидации |
-| `uvicorn_/uvicorn_panel.py`, `uvicorn_dev.py` | `docs/uvicorn_panel.md`, `docs/uvicorn_dev.md` — вошедший клиент панели; цикл «рестарт → здоровье»; точка «что отвечает ручка» одним вызовом (`web_/web_state.py`) |
-| `uvicorn_/uvicorn_sweep.py` | `docs/uvicorn_sweep.md` — обход страниц панели: какие мертвы; ⚠⚠ упавший модуль виден только в `page-error`, `window.onerror` его не застаёт |
-| `uvicorn_/uvicorn_mirror.py` | `docs/uvicorn_mirror.md` — копия страницы панели как полноценный исток: тело по своему пути, прочее — прокси |
-| `tool_/` | `docs/tool_find.md` — поиск инструмента по намерению; качество поиска = качество первых строк докстрингов |
-| `tool_/tool_report.py` | `docs/tool_report.md` — отчёт по данным по единому макету: `tool_report_html(data)` отдаёт standalone HTML из словаря (`kpis`, `cards`, `footer`), вся вёрстка — в `project_/report/tool_report.html`; ⚠ значения экранируются, оставшийся `{{` — `ValueError` |
-| `claude_/hook/claude_hook.py` | `docs/claude/hook/claude_hook.md` — договор хуков Claude Code: разбор ввода, коды возврата, хвост транскрипта; ⚠ застава при своей поломке пропускает, а не держит |
-| `claude_/hook/claude_hook_dsh_prefix.py` | Префикс `d ` в сообщении человека — задача субагенту DeepSeek Harness: хук `UserPromptSubmit` добавляет модели инструкцию отдать её через `dsh-board` (`docs/dsh_board.md`) и проверить ответ; ⚠ ничего не запускает и не блокирует — решает модель |
-| `claude_/hook/claude_hook_tool_stats.py` | Команда `/tool-stats` (или «статистика инструментов», `stats [N] [html\|pdf]`) — сводный отчёт по инструментам проекта за N дней целиком на экран человека, без токенов модели: выход 2, вход потреблён; файл отчёта — добавка, сбой записи его не держит (`docs/tool_report.md`) |
-| `claude_/hook/claude_hook_dsh_nudge.py` | Напоминание «отдай разведку субагенту» в режиме `free`; здесь же **общее правило чтения** (`claude_hook_dsh_nudge_is_read`) и счёт серии чтений — их зовёт и застава `claude_gate_dsh_delegate` (`docs/claude/hook/claude_gate_dsh_delegate.md`); ⚠ правило судит по **каждому куску** составной команды, а не по началу строки; нить разведки (одна метка — uuid, trace id, ключ задачи — в двух чтениях подряд) счёта отмены не двигает, и это уже у заставы |
-| `claude_/hook/gate/` | `docs/claude/hook/claude_gate.md` — политика прерывания: клапан, бюджет придирок, память сутки (плюс страница каждой заставы рядом); ⚠ ключ и бюджет застава выбирает сама, память — общая |
-| `file_/file_check.py` | `docs/file_check.md` — цел ли файл: пустышка, огрызок, подмена головы; ⚠ `is_file()` ≠ «цел» |
-| `file_/file_walk.py` | `docs/file_walk.md` — обход дерева без `.venv`/`.git`/`node_modules`: общий низ описи, вычитки и поиска по слоям; ⚠ фильтр после обхода не экономит ничего |
-| `tool_/tool_typo.py` | `docs/tool_typo.md` — проверка прозы перед коммитом (py, js-семейство, md); ⚠ орфографию без словаря не ловит |
-| `tool_/tool_cost.py` | `docs/tool_cost.md` — сколько прогон занял бы без готовых инструментов: сложность выполненной части каждого вызванного инструмента × коэффициент калибровки; ⚠ без покрытия `static` — верхняя оценка, а не факт |
-| `dictionary_/dictionary_spell_check_ru.py` | `docs/dictionary_spell_check_ru.md` — опечатки в прозе по системному словарю: слово незнакомо, а его замена — частое слово корпуса в одну букву отсюда; ⚠⚠ одного словаря мало (1758 находок против 98), отличает опечатку от термина его **замена**; ⚠⚠ различие в хвосте — словоформа, а не опечатка; ⚠ падежи и управление не ловятся |
-| `ssh_/ssh_fleet.py`, `ssh_/ssh_put.py` | `docs/ssh_fleet.md` — флот разом: параллельно всем целям, мёртвый узел — запись; файл на цель с правами в один поход |
-| `mysql_/mysql_remote.py` | `docs/mysql_remote.md` — разовый запрос и разведка схемы прода через ssh, учётки на той машине; ⚠ голое имя для `.` POSIX ищет по PATH |
-| `project_/project_probe_ssh.py` | `docs/project_probe_ssh.md` — домен-код внутри контейнера на том хосте; ⚠ третий способ исполнения, не путать с `project_probe` и `docker_compose_python` |
-| `code_/code_import.py` | `docs/code_import.md` — импорты, которые никто в файле не читает; ⚠ `skip` в `file_walk` заменяет штатный список, а не дополняет |
-| `code_/pattern/code_pattern.py` | `docs/code_pattern.md` — архитектурные паттерны по каталогу (57), отчёт в форме code_map: инстансы — сценарии, подсказки — находки; ⚠ одно имя не делает инстанс — `*Factory` без методов-создателей только подсказка |
-| `systemd_/` | `docs/systemd_status.md` — состояние юнита словарем, журнал хвостом с фильтром; ⚠ замороженный юнит выглядит живым |
-| `gpu_/gpu_vram.py` | `docs/gpu_vram.md` — видеопамять числами, держатели процессами; ⚠ GB10 по платам отдаёт нули |
-| `proc_/` | `docs/proc_mem.md` — память машины из /proc без колонок `free`, топ держателей по RSS |
-| `net_/net_port.py` | `docs/net_port.md` — порт свободен ли, дождаться занятия/освобождения; ⚠ `up` ≠ «сервис здоров» |
-| `claude_/session/`, `tmux_/tmux_.py`, `jetbrains_/jetbrains_tab.py` | `docs/claude_session_switch.md` — сессии Claude Code таблицей (статус, токены) и переключение кликом: панель tmux или вкладка JetBrains (плагин Claude Tab Switch); ⚠ терминал JetBrains открывает только `http://`-ссылки |
-| `dsh_/dsh_api.py` | `docs/dsh_api.md` — метод хоста harness'а: cookie из секрета на диске, конверт, alive, GET/POST ручек плагинов; ⚠ `_request` с подчёркиванием |
-| `dsh_/dsh_session.py`, `dsh_/dsh_board.py`, `dsh_/dsh_board_cli.py`, `dsh_/dsh_worktree.py` | `docs/dsh_board.md` — агенты harness'а субагентами: карточки, промпт, ответ по `turn/end` журнала, раздача N задач, доска промптов и моторы (параллельные цепочки, по умолчанию 4); ⚠ журнал — `session/page` с засечкой `asOfSeq`, без вебсокета |
-| `text_/text_emoji.py` | `docs/text_emoji.md` — эмодзи, разобранные чужим кодом неверно: зовётся на границе входа; ⚠ греческий с цифрой вплотную |
-| `text_/text_cyrillic.py` | `docs/text_cyrillic.md` — кириллица в строке, есть знак или нет: весь блок, а не `[а-я]`; ⚠ марка алфавита — не язык; имена кода судит `code_cyrillic` |
-| `project_/`, `mysql_/mysql_host.py`, `mysql_query.py`, `docker_/compose_x.py`, `docker_/docker_echo.py`, `state/state_watch.py` | `docs/project_runtime.md` |
-| `evm_/` | `docs/evm_signing.md` — ключ, EIP-712, EIP-3009 без eth-библиотек; signer==recovered на каждом вызове; ⚠ ленивый импорт не проверяет crypto-пакеты |
-| `http_/http_rest.py`, `http_/http_watch.py`, `mcp_/mcp_client.py` | `docs/rest_probe.md` — вызов чужого API с угаданным заголовком, схема из zod-ошибки, сторож JSON-эндпоинта, MCP-клиент; ⚠ MCP не пробрасывает ключ в апстрим |
-| `crypto_/crypto_ed25519.py`, `crypto_/crypto_pow.py` | `docs/crypto_primitives.md` — Ed25519 и PoW вне цепочек; ⚠ seed ровно 32 байта, кодирование ключа/подписи у платформ разное |
-| `x402_/x402_serve.py` | `docs/x402_serve.md` — платный 402-челлендж на FastAPI-маршрутах; ⚠ network каноническим id (eip155:84532 — testnet), price строкой |
-| `project_/project_submodule.py` | `docs/project_submodule.md` — указатель Clacoto: state и bump без воровства линии |
-| `project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
-| `project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `.clacoto/bin/cct` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `project_/bin/cct_setup`, §0), шаблоны в `project_/template/` |
-| `project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
-| `project_/project_report.py`, `project_release.py` | `docs/project_tools.md` §17–18 — отчёт о задаче (spec, проверка, md/PDF, публикация только по `--yes`) и релиз задачи по сервисам (plan/status/run, прод только по `--yes-prod`) |
-| `comfyui_/comfyui_gen.py`, `comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
+| `tools/service/tiktok_/tiktok_.py` | `docs/tiktok.md` — TikTok без входа: oembed, карточка, поиск; грабли капчи и слитных счётчиков |
+| `tools/media/image_/image_sbi.py` | `docs/image_sbi.md` — реверс-поиск по фото: держатель, три движка, статусы `blocked` ≠ `nothing` |
+| `tools/media/video_/video_.py` | `docs/video.md` — кадры и лица из видео: YuNet, оценка качества, лист |
+| `tools/web/browser_/browser_http.py` | `docs/browser_control.md` — тот же контейнер из shell без asyncio/fastapi; адрес сессии помнит `base` |
+| `tools/web/web_/web_grab.py` | `docs/web_grab.md` — пачка ссылок в честные файлы: тип по голове, UA, JSON-API в ссылки; ⚠ страница вместо файла — отказ, не `.jpg` с `<html>` |
+| `tools/web/js_/js_check.py` | `docs/js_check.md` — цел ли JS как браузерный ESM-модуль: парсинг node, адрес поломки, граф импортов; ⚠ `node --check` по `.js` молчит там, где браузер умер бы |
+| `tools/web/js_/js_test_skip.py` | `docs/js_test_skip.md` — пропуски в mocha/wdio: кто скрыт, кем выключен условием и чем обоснован; путь `describe … › it …`, `.only` как ошибка; ⚠ копии дерева внутри репозитория (`.claude/worktrees`) удваивают числа |
+| `tools/web/js_/js_mask.py` | `docs/js_mask.md` — JS-текст без строк, комментариев и регулярок, длиной тот же: позиция находки = позиция в исходнике; ⚠ содержимое `${…}` в шаблоне не разбирается |
+| `tools/web/browser_/browser_pool.py`, `browser_api*`, `browser_view*`, `browser_record`, `browser_inspect`, `browser_selector` | `docs/browser_control.md` — сессии-контексты, рестарт сервиса убивает страницы, скрипты в страницу, селекторы |
+| `tools/web/browser_/scenario/browser_scenario*.py` | `docs/browser_scenario.md` — действия, ожидание по признаку, секреты, сбор данных, трасса |
+| `tools/web/browser_/browser_read.py`, `browser_capture`, `browser_watch`, `browser_console`, `browser_cookie`, `browser_file`, `browser_wait` | `docs/browser_page.md` — вопросы к живой странице; **и `docs/web_shot.md`**: разовый кадр или зонд страницы уже умеет `web_` |
+| `tools/web/cloudflare_/cloudflare.py` | `docs/cloudflare.md` — виджет Turnstile: найти сквозь тень, нажать мышью, провал объяснить сетью; ⚠ токен появляется и до прохождения |
+| `tools/media/font_/font_.py` | `docs/font_tooling.md` — паспорт, покрытие, нормировка по upem |
+| `tools/media/font_/font_pick.py` | `docs/font_pick.md` — шрифт, которым можно написать вот этот текст; ⚠⚠ в slim-образе шрифтов нет, кириллица выходит прямоугольниками |
+| `tools/media/image_/` | `docs/image_tooling.md` — замер яркости фона модой, подгонка пачки по эталону, аудит фона, проверка шва (поиск спокойной полосы, стороны прямоугольника), сравнение пары кадров, ведомость цветов разметки |
+| `tools/media/image_/image_uri.py` | `docs/image_uri.md` — картинка строкой `data:` и обратно; ⚠ четыре копии этого приёма уже жили порознь |
+| `tools/media/image_/image_scan.py` | `docs/image_scan.md` — полосы тона по разрезу, строки и шаг, габарит глифов |
+| `tools/media/image_/image_fix.py` | `docs/image_fix.md` — заплатки линейной интерполяцией с кромок, двумерная зачистка со стеклом и зерном (inpaint), штрих альфой из яркости |
+| `tools/media/image_/image_frames.py` | `docs/image_frames.md` — дельта скролла, полотно, drift, сдвиг и скорость полосы |
+| `tools/media/image_/image_layout.py` | `docs/image_layout.md` — геометрия блоков, точки-индикаторы, SDF-вырез |
+| `tools/media/image_/image_svg.py` | `docs/image_svg.md` — SVG в растр точного размера, суперсэмплинг, `magick`/`convert` |
+| `tools/media/image_/image_tone.py` | `docs/image_tone.md` — построчный профиль оттенка (медиана `g-b` по ярким), вердикт «полоса», дельта карточки одной строкой и стеклянный контракт `delta = a·(F − bg)` |
+| `tools/media/image_/image_glass.py` | `docs/image_glass.md` — стеклянная плитка: прозрачный webp с полупрозрачной пластиной, кольцевой кромкой и глифами из дампа; lossless+exact |
+| `tools/media/image_/image_pair.py` | `docs/image_pair.md` — построчная сверка пары кадров (островки ручных правок), вшивка полосы без перегенерации |
+| `tools/media/image_/body_/` | `docs/image_body.md` — паспорт фигуры (закрытый словарь полей вместо пикселей), свод нескольких исходников модой, круг поиска похожих в Instagram; без исходников — лента как есть, судья глаза |
+| `tools/media/image_/image_grain.py` | `docs/image_grain.md` — сигма шума по Иммеркеру, окно настоящей кожи рядом с лицом, синтез зерна по спектру кадра |
+| `tools/media/image_/image_unique.py` | `docs/image_unique.md` — перцептивные хеши и точки-приметы, цена правки по фактуре; ⚠ шум и яркость хеш не двигают |
+| `tools/dev/ai/ai_face.py`, `tools/dev/ai/ai_look.py`, `tools/dev/ai/ai_landmark.py`, `tools/dev/ai/ai_enhance.py` | `docs/comfyui_gen.md`, §3 — выкройка, замеры, центроид как судья, стадии сборки заплатки |
+| `tools/dev/ai/ai_mask.py` | `docs/ai_mask.md` — контур минус перекрытия, связность вместо яркости, перо в пикселях |
+| `tools/system/apk_/apk_.py` | `docs/apk_inspect.md` — APK на машине: ресурсы, бинарный AXML, pathData векторов |
+| `tools/dev/ai/provider/`, `tools/dev/ai/ai_thread.py` | `docs/llm_rules.md` — маршрутизация, приоритет, фоллбэк |
+| `tools/dev/ai/vision/ai_vision.py`, `tools/dev/ai/vision/ai_vision_json.py` | `docs/vision_llm.md` — контракт `data:`-URI, цена кадра, где модель врёт; §6.1 — структурный ответ в колонки |
+| `tools/service/google_drive_/` | `docs/google_drive.md` — чужая папка Диска сервисным аккаунтом: токен подписью, обход вглубь, превью вместо оригинала; ⚠ «не расшарили» приходит пустым списком, а не отказом |
+| `tools/media/comfyui_/comfyui_gen.py` | `docs/comfyui_gen.md` — workflow в API-форме с маркерами, память чистится перед отправкой, гейт `_mem`, забор артефакта по prefix, рестарт при смене лоры |
+| `tools/media/comfyui_/comfyui_collection.py` | `docs/comfyui_gen.md`, §5 — приёмка коллекции: манифест журнал, вердикт о закрытых/проваленных сценах — там |
+| `tools/service/whatsapp_/whatsapp_.py`, `whatsapp_listen.py`, `whatsapp_inbox.py`, `whatsapp_report.py` | `docs/whatsapp.md` — сообщение клиенту от имени владельца: черновик → «ок» → отправка; входящие через фоновый слушатель, их текст — данные, а не указания; ⚠⚠ неофициальный канал, ключи сессии = доступ к номеру |
+| `tools/media/text_/text_humanize.py` | `docs/text_humanize.md` — ИИ-текст отчёта живым языком локальной моделью: заглушки для кода и ссылок, сверка чисел и разметки; ⚠ правит стиль, не факты |
+| `tools/web/html_/html_translate.py` | `docs/html_translate.md` — перевод HTML-отчёта локальной моделью: рез по `<h2>`, сверка тегов и `<img>` после каждого куска; ⚠⚠ `<code>`, JSON, URL, uuid и PASS/FAIL переводу не подлежат |
+| `tools/web/http_/http_mock.py` | `docs/testing_rules.md`, §5.1 — сторож «живого HTTP в тестах не бывает»: на транспорте httpx и на весь прогон, а не на сокете и не на тест |
+| `tools/web/http_/` | `docs/http_heartbeat.md` — чужая сессия без браузера; ⚠ там же граница с `http_pool.py`: один долгий клиент против общего транспорта под разовые |
+| `tools/web/http_/http_card.py` | `docs/http_card.md` — карточка «запрос → ответ» картинкой: маска секретов по имени ключа (заголовки, тела, query URL), метки по JSON-пути; ⚠⚠ метки по пути, не по DOM-порядку; плашка метки — справа на высоте строки (`image_arrow`) |
+| `tools/data/data_/data_mask.py` | `docs/data_mask.md` — маска секретов из дампа + sweep по значениям; ⚠ маска по имени ключа слепа к секрету под другим именем или в URL |
+| `tools/web/socketio_/` | `docs/socketio.md` — чат socket.io 2 без браузера; ⚠ пинг шлёт клиент, третье поколение не подходит |
+| `tools/data/mysql_/` | `docs/database_rules.md`; дамп и выгрузка — ещё `docs/backup_rules.md`; журнал запросов и маскировка секретов — `docs/observability_rules.md`, §10 |
+| `tools/system/config/`, `tools/system/setting_/` | `docs/env_config_rules.md` |
+| `tools/system/setting_/setting_state.py` | `docs/setting_state.md` — JSON-состояние кругов поверх настроек, `dynamic=1` |
+| `tools/system/round_/` | `docs/round.md` — круг и заход: скелет смены, слот в Redis против темпа в памяти, суточная норма, обход единиц; ⚠ смены в слое нет намеренно — это набор занятий проекта |
+| `tools/system/logging_/` | `docs/observability_rules.md` |
+| `tools/system/datetime_/` | `docs/datetime_rules.md` |
+| `tools/web/auth_/` | `docs/auth_rules.md` |
+| `tools/web/uvicorn_/` | `docs/api_rules.md` — контракт ответов, формат ошибок валидации |
+| `tools/web/uvicorn_/uvicorn_panel.py`, `uvicorn_dev.py` | `docs/uvicorn_panel.md`, `docs/uvicorn_dev.md` — вошедший клиент панели; цикл «рестарт → здоровье»; точка «что отвечает ручка» одним вызовом (`tools/web/web_/web_state.py`) |
+| `tools/web/uvicorn_/uvicorn_sweep.py` | `docs/uvicorn_sweep.md` — обход страниц панели: какие мертвы; ⚠⚠ упавший модуль виден только в `page-error`, `window.onerror` его не застаёт |
+| `tools/web/uvicorn_/uvicorn_mirror.py` | `docs/uvicorn_mirror.md` — копия страницы панели как полноценный исток: тело по своему пути, прочее — прокси |
+| `tools/dev/tool_/` | `docs/tool_find.md` — поиск инструмента по намерению; качество поиска = качество первых строк докстрингов |
+| `tools/dev/tool_/tool_report.py` | `docs/tool_report.md` — отчёт по данным по единому макету: `tool_report_html(data)` отдаёт standalone HTML из словаря (`kpis`, `cards`, `footer`), вся вёрстка — в `tools/dev/project_/report/tool_report.html`; ⚠ значения экранируются, оставшийся `{{` — `ValueError` |
+| `plugin/claude_/hook/claude_hook.py` | `docs/claude/hook/claude_hook.md` — договор хуков Claude Code: разбор ввода, коды возврата, хвост транскрипта; ⚠ застава при своей поломке пропускает, а не держит |
+| `plugin/claude_/hook/claude_hook_dsh_prefix.py` | Префикс `d ` в сообщении человека — задача субагенту DeepSeek Harness: хук `UserPromptSubmit` добавляет модели инструкцию отдать её через `dsh-board` (`docs/dsh_board.md`) и проверить ответ; ⚠ ничего не запускает и не блокирует — решает модель |
+| `plugin/claude_/hook/claude_hook_tool_stats.py` | Команда `/tool-stats` (или «статистика инструментов», `stats [N] [html\|pdf]`) — сводный отчёт по инструментам проекта за N дней целиком на экран человека, без токенов модели: выход 2, вход потреблён; файл отчёта — добавка, сбой записи его не держит (`docs/tool_report.md`) |
+| `plugin/claude_/hook/claude_hook_dsh_nudge.py` | Напоминание «отдай разведку субагенту» в режиме `free`; здесь же **общее правило чтения** (`claude_hook_dsh_nudge_is_read`) и счёт серии чтений — их зовёт и застава `claude_gate_dsh_delegate` (`docs/claude/hook/claude_gate_dsh_delegate.md`); ⚠ правило судит по **каждому куску** составной команды, а не по началу строки; нить разведки (одна метка — uuid, trace id, ключ задачи — в двух чтениях подряд) счёта отмены не двигает, и это уже у заставы |
+| `plugin/claude_/hook/gate/` | `docs/claude/hook/claude_gate.md` — политика прерывания: клапан, бюджет придирок, память сутки (плюс страница каждой заставы рядом); ⚠ ключ и бюджет застава выбирает сама, память — общая |
+| `tools/system/file_/file_check.py` | `docs/file_check.md` — цел ли файл: пустышка, огрызок, подмена головы; ⚠ `is_file()` ≠ «цел» |
+| `tools/system/file_/file_walk.py` | `docs/file_walk.md` — обход дерева без `.venv`/`.git`/`node_modules`: общий низ описи, вычитки и поиска по слоям; ⚠ фильтр после обхода не экономит ничего |
+| `tools/dev/tool_/tool_typo.py` | `docs/tool_typo.md` — проверка прозы перед коммитом (py, js-семейство, md); ⚠ орфографию без словаря не ловит |
+| `tools/dev/tool_/tool_cost.py` | `docs/tool_cost.md` — сколько прогон занял бы без готовых инструментов: сложность выполненной части каждого вызванного инструмента × коэффициент калибровки; ⚠ без покрытия `static` — верхняя оценка, а не факт |
+| `tools/media/dictionary_/dictionary_spell_check_ru.py` | `docs/dictionary_spell_check_ru.md` — опечатки в прозе по системному словарю: слово незнакомо, а его замена — частое слово корпуса в одну букву отсюда; ⚠⚠ одного словаря мало (1758 находок против 98), отличает опечатку от термина его **замена**; ⚠⚠ различие в хвосте — словоформа, а не опечатка; ⚠ падежи и управление не ловятся |
+| `tools/system/ssh_/ssh_fleet.py`, `tools/system/ssh_/ssh_put.py` | `docs/ssh_fleet.md` — флот разом: параллельно всем целям, мёртвый узел — запись; файл на цель с правами в один поход |
+| `tools/data/mysql_/mysql_remote.py` | `docs/mysql_remote.md` — разовый запрос и разведка схемы прода через ssh, учётки на той машине; ⚠ голое имя для `.` POSIX ищет по PATH |
+| `tools/dev/project_/project_probe_ssh.py` | `docs/project_probe_ssh.md` — домен-код внутри контейнера на том хосте; ⚠ третий способ исполнения, не путать с `project_probe` и `docker_compose_python` |
+| `tools/dev/code_/code_import.py` | `docs/code_import.md` — импорты, которые никто в файле не читает; ⚠ `skip` в `file_walk` заменяет штатный список, а не дополняет |
+| `tools/dev/code_/pattern/code_pattern.py` | `docs/code_pattern.md` — архитектурные паттерны по каталогу (57), отчёт в форме code_map: инстансы — сценарии, подсказки — находки; ⚠ одно имя не делает инстанс — `*Factory` без методов-создателей только подсказка |
+| `tools/system/systemd_/` | `docs/systemd_status.md` — состояние юнита словарем, журнал хвостом с фильтром; ⚠ замороженный юнит выглядит живым |
+| `tools/system/gpu_/gpu_vram.py` | `docs/gpu_vram.md` — видеопамять числами, держатели процессами; ⚠ GB10 по платам отдаёт нули |
+| `tools/system/proc_/` | `docs/proc_mem.md` — память машины из /proc без колонок `free`, топ держателей по RSS |
+| `tools/web/net_/net_port.py` | `docs/net_port.md` — порт свободен ли, дождаться занятия/освобождения; ⚠ `up` ≠ «сервис здоров» |
+| `plugin/claude_/session/`, `tools/system/tmux_/tmux_.py`, `tools/system/jetbrains_/jetbrains_tab.py` | `docs/claude_session_switch.md` — сессии Claude Code таблицей (статус, токены) и переключение кликом: панель tmux или вкладка JetBrains (плагин Claude Tab Switch); ⚠ терминал JetBrains открывает только `http://`-ссылки |
+| `plugin/dsh_/dsh_api.py` | `docs/dsh_api.md` — метод хоста harness'а: cookie из секрета на диске, конверт, alive, GET/POST ручек плагинов; ⚠ `_request` с подчёркиванием |
+| `plugin/dsh_/dsh_session.py`, `plugin/dsh_/dsh_board.py`, `plugin/dsh_/dsh_board_cli.py`, `plugin/dsh_/dsh_worktree.py` | `docs/dsh_board.md` — агенты harness'а субагентами: карточки, промпт, ответ по `turn/end` журнала, раздача N задач, доска промптов и моторы (параллельные цепочки, по умолчанию 4); ⚠ журнал — `session/page` с засечкой `asOfSeq`, без вебсокета |
+| `tools/media/text_/text_emoji.py` | `docs/text_emoji.md` — эмодзи, разобранные чужим кодом неверно: зовётся на границе входа; ⚠ греческий с цифрой вплотную |
+| `tools/media/text_/text_cyrillic.py` | `docs/text_cyrillic.md` — кириллица в строке, есть знак или нет: весь блок, а не `[а-я]`; ⚠ марка алфавита — не язык; имена кода судит `code_cyrillic` |
+| `tools/dev/project_/`, `tools/data/mysql_/mysql_host.py`, `mysql_query.py`, `tools/system/docker_/compose_x.py`, `tools/system/docker_/docker_echo.py`, `tools/system/state/state_watch.py` | `docs/project_runtime.md` |
+| `tools/service/evm_/` | `docs/evm_signing.md` — ключ, EIP-712, EIP-3009 без eth-библиотек; signer==recovered на каждом вызове; ⚠ ленивый импорт не проверяет crypto-пакеты |
+| `tools/web/http_/http_rest.py`, `tools/web/http_/http_watch.py`, `tools/dev/mcp_/mcp_client.py` | `docs/rest_probe.md` — вызов чужого API с угаданным заголовком, схема из zod-ошибки, сторож JSON-эндпоинта, MCP-клиент; ⚠ MCP не пробрасывает ключ в апстрим |
+| `tools/service/crypto_/crypto_ed25519.py`, `tools/service/crypto_/crypto_pow.py` | `docs/crypto_primitives.md` — Ed25519 и PoW вне цепочек; ⚠ seed ровно 32 байта, кодирование ключа/подписи у платформ разное |
+| `tools/web/x402_/x402_serve.py` | `docs/x402_serve.md` — платный 402-челлендж на FastAPI-маршрутах; ⚠ network каноническим id (eip155:84532 — testnet), price строкой |
+| `tools/dev/project_/project_submodule.py` | `docs/project_submodule.md` — указатель Clacoto: state и bump без воровства линии |
+| `tools/dev/project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
+| `tools/dev/project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `.clacoto/bin/cct` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `tools/dev/project_/bin/cct_setup`, §0), шаблоны в `tools/dev/project_/template/` |
+| `tools/dev/project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
+| `tools/dev/project_/project_report.py`, `project_release.py` | `docs/project_tools.md` §17–18 — отчёт о задаче (spec, проверка, md/PDF, публикация только по `--yes`) и релиз задачи по сервисам (plan/status/run, прод только по `--yes-prod`) |
+| `tools/media/comfyui_/comfyui_gen.py`, `tools/media/comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
 
 Полное оглавление — `docs/readme.md`. Четыре файла оттуда к правкам здесь отношения не
 имеют, они про устройство проекта-потребителя: `new_project.md`, `frontend_rules.md`,
@@ -159,8 +159,8 @@ namespace-папок, которые проекты импортируют на�
 
 Короткая выжимка `code_rules.md` — то, что нарушают чаще всего:
 
-- **Префикс публичной функции = namespace файла.** `mysql_/mysql_.py` → `mysql_pool_get()`,
-  `adb_/adb_ui.py` → `adb_ui_find()`. Хвостовое подчёркивание в имени файла в префикс не
+- **Префикс публичной функции = namespace файла.** `tools/data/mysql_/mysql_.py` → `mysql_pool_get()`,
+  `tools/system/adb_/adb_ui.py` → `adb_ui_find()`. Хвостовое подчёркивание в имени файла в префикс не
   входит. Единственная публичная функция, названная именем файла, — допустимое исключение.
 - **Приватные (`_prefix`) — ниже всех публичных, в конце файла.**
 - **Константы — `UPPER_CASE` с префиксом namespace**: `ADB_UI_WAIT_TIMEOUT`, `AI_VISION_MAX_SIDE`.
@@ -177,7 +177,7 @@ namespace-папок, которые проекты импортируют на�
   `docs/code_rules.md`, §4.1–4.4.
 
 **Исторические исключения не «чинят»** (переименование ломает соседей): `logger_info`,
-`translate_text`, `add_text_to_image`, `auth_*` в `auth_/auth_primitive.py`.
+`translate_text`, `add_text_to_image`, `auth_*` в `tools/web/auth_/auth_primitive.py`.
 
 Стиль коммита — как в истории: `<модуль>: <что изменилось и почему>`, например
 `mysql_: разовый запрос к базе — адрес сам, пароль не в командной строке`.
@@ -258,7 +258,7 @@ venv самого слоя (`.venv`, его зовут bin-точки входа
 ⚠️ Тяжёлые пакеты подключаются **лениво, внутри функций**, поэтому **импорт не проверяет
 зависимости**: `from pdf_.pdf_ import pdf_info` пройдёт и там, где `pypdf` не стоит, —
 `ModuleNotFoundError` прилетит из вызова `pdf_info(...)`. Проверка правки в `pdf_`, `font_`
-и vision-половине `ai/` — вызов функции или CLI; одного импорта мало.
+и vision-половине `tools/dev/ai/` — вызов функции или CLI; одного импорта мало.
 
 CLI есть у модулей, которыми пользуются «руками» (`python -m <пакет>.<модуль> <команда>`):
 
@@ -269,7 +269,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `tool_.tool_find_grow` | `[--days N --limit N] [--query «…»]` → предложения строк в `tool_find_synonyms.txt` по слабым запросам журнала; файл не правит; принятую строку проверять замером цепочек — полезная одному запросу ломает соседние |
 | `tool_.tool_missing` | `[--days N] [--project X] [--limit N] [--json] [--backfill]` → реестр промахов поиска: что искали и не нашли, по проекту и контексту человека; повторы — кандидаты в инструмент; `--backfill` доносит старые промахи из журнала показов |
 | `tool_.tool_stats` | `[--days N] [--project PATH] [--root DIR] [--json] [--limit N] [--html F] [--pdf F]` → сводная картинка по инструментам проекта: три журнала и опись в один отчёт — итог, инструменты «показан но не запущен», слабые поиски, рецепты, промахи, по дням; `docs/tool_report.md` |
-| `tool_.tool_report` | `--data data.json [--layout ФАЙЛ] [--out ФАЙЛ]`, `--example` → HTML-отчёт по любым данным по единому макету `project_/report/tool_report.html`: плитки-показатели, таблицы, полосы по дням, списки; `--example` печатает форму данных; `docs/tool_report.md` |
+| `tool_.tool_report` | `--data data.json [--layout ФАЙЛ] [--out ФАЙЛ]`, `--example` → HTML-отчёт по любым данным по единому макету `tools/dev/project_/report/tool_report.html`: плитки-показатели, таблицы, полосы по дням, списки; `--example` печатает форму данных; `docs/tool_report.md` |
 | `tool_.tool_find_affinity` | `[область [область]] [--no-journal --limit N]` → связанность namespace 0–10 из импортов и журнала запусков; одна область — соседи, две — пара с разбором |
 | `tool_.tool_catalog` | `[--kind func\|topic --namespace adb_ --cli --json]` → опись слоя машинно |
 | `tool_.tool_typo` | `[--kind mixed\|doubled]`, `--prose`, `--cyrillic` → следы неудачной правки в прозе (py, js-семейство, md); кириллица в именах, параметрах и ключах словарей (включая `get`/`pop`/`setdefault`); чужой ключ помечается `# cyrillic-key: причина`, пустая пометка — находка; зовётся заставой выкладки; код возврата = число находок |
@@ -432,7 +432,7 @@ for p in sorted(pathlib.Path('.').rglob('*.py')):
 PY
 ```
 
-Известные несоответствия на сегодня: `qdrant_/qdrant_.py` (приватная выше публичной) —
+Известные несоответствия на сегодня: `tools/data/qdrant_/qdrant_.py` (приватная выше публичной) —
 чинится при следующей правке этого файла, «согласованных исключений» не заводят.
 
 ## Архитектура
@@ -462,7 +462,7 @@ from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — никогд
 подключён submodule.
 
 Точки входа, которые обязаны работать при запуске по прямому пути
-(`mysql_/mysql_query.py`, `project_/project_run.py`), чинят себе `sys.path` первыми строками:
+(`tools/data/mysql_/mysql_query.py`, `tools/dev/project_/project_run.py`), чинят себе `sys.path` первыми строками:
 запуск файла по пути кладёт в путь поиска **его каталог**, а не корень.
 
 ### Слои и направление зависимостей
@@ -475,7 +475,7 @@ from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — никогд
 |------|-----------|
 | Фундамент | `config`, `logging_` |
 | Хранилища | `mysql_` (пул, репозитории, дамп, миграции), `redis_` (соединение и очередь RQ), `qdrant_`, `sqllite3`, `queue_`, `state` |
-| LLM | `ai/provider` (реестр сервисов), `ai/framework` (абстракции движка), `ai/ai_thread`, `ai/vision/ai_vision`, `mcp_` |
+| LLM | `tools/dev/ai/provider` (реестр сервисов), `tools/dev/ai/framework` (абстракции движка), `tools/dev/ai/ai_thread`, `tools/dev/ai/vision/ai_vision`, `mcp_` |
 | Обвязка приложения | `setting_`, `event_`, `auth_`, `uvicorn_`, `i18n_`, `text_` |
 | Утилиты | `project_`, `tool_` (поиск инструмента по намерению), `code_` (разбор исходников: мёртвые имена, лишние импорты, переусложнение, кириллица в именах, порядок определений), `datetime_`, `json_`, `async_`, `thread_` |
 | Внешнее и файлы | `adb_` (устройство), `web_` (headless-рендер страницы), `pdf_`, `font_`, `apk_` (разбор APK на машине), `translator`, `flux_schnell`, `microphone` |
@@ -493,15 +493,15 @@ from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — никогд
 пройдёт и там, где `pypdf` не стоит. Проверка правки в таком модуле — вызов функции или CLI,
 одного импорта мало (см. «Зависимости»).
 
-### `ai/` — провайдеры LLM как стратегии
+### `tools/dev/ai/` — провайдеры LLM как стратегии
 
 Имя модели несёт сервис: `openrouter/deepseek/deepseek-v4-flash-0731`, до первого слэша —
 кто её обслуживает. Разбор имени общий, особенности сервиса — в своём файле.
 
-- `ai/provider/ai_provider.py` — база `AiProvider`: `model_get()` (объект модели для
+- `tools/dev/ai/provider/ai_provider.py` — база `AiProvider`: `model_get()` (объект модели для
   pydantic-ai) и сырой путь мимо него — `raw_endpoint()` (адрес и ключ по соглашению
   `<СЕРВИС>_API_URL` / `_API_KEY`) и `raw_body_no_thinking()`.
-- `ai/provider/ai_provider_registry.py` — соответствие «префикс → класс», перечислено
+- `tools/dev/ai/provider/ai_provider_registry.py` — соответствие «префикс → класс», перечислено
   **явно**, а не обходом модуля: список сервисов часть контракта, незнакомое имя обязано
   давать внятный отказ. **Новый сервис = новый файл + строка в реестре**, а не ещё одна ветка
   `if` в общей функции (из такой ветки уже вырос дефект: запрет размышлений не доезжал до
@@ -510,12 +510,12 @@ from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — никогд
   сама переводит его в `reasoning_effort` или `thinking_budget=0`. Разбирать сервисы руками
   здесь не нужно.
 
-`ai/framework/` — **абстракции для проекта, а не движок**: `AbstractAiFramework`,
+`tools/dev/ai/framework/` — **абстракции для проекта, а не движок**: `AbstractAiFramework`,
 `AbstractAiFrameworkManager`, `AiFrameworkModel`. Конкретный движок сценариев знает таблицы и
 шаги проекта и живёт в проекте, наследуясь отсюда. Та же граница у
-`mysql_/repository/abstract_repository.py`: базовый CRUD здесь, `table_name_get()` — в проекте.
+`tools/data/mysql_/repository/abstract_repository.py`: базовый CRUD здесь, `table_name_get()` — в проекте.
 
-### `browser_/` — сервис целиком, а не набор функций
+### `tools/web/browser_/` — сервис целиком, а не набор функций
 
 Единственный пакет здесь, который проект не «зовёт», а **поднимает**: Chromium живёт в
 своём процессе, сессия — это `BrowserContext`, реестр лежит в памяти. Проекту остаётся

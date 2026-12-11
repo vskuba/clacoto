@@ -97,7 +97,7 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
         `{'package.module:function': ранг | 0}`.
     """
     from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
-    from tool_.tool_find import TOOL_FIND_SELF, tool_find
+    from tool_.tool_find import tool_find, tool_find_is_self
     base = root or TOOL_CATALOG_ROOT
     from clacoto_path import clacoto_path_module_name
     inventory = [{'module': f'{clacoto_path_module_name(r["where"])}:{r["name"]}', 'summary': r.get('summary', '')}
@@ -105,7 +105,7 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
                  if r.get('kind') == 'func' and r.get('summary') and not r['name'].startswith(('_', 'test_'))
                  and not r['where'].endswith('_test.py')
                  # `main` — вход CLI, не инструмент; сам поиск себя из выдачи исключает намеренно
-                 and r['name'] != 'main' and r['where'] != TOOL_FIND_SELF]
+                 and r['name'] != 'main' and not tool_find_is_self(r['where'])]
     return tool_usage_probe(inventory, lambda q, n: tool_find(q, limit=n, root=base, roots=[]),
                             limit, key=tool_usage_func_key)
 

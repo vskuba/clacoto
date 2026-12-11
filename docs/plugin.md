@@ -37,7 +37,7 @@
 
 Если проект уже подключён как submodule и его `cct_setup` записал хуки в
 settings.json, плагиновая копия **не удваивает** проверку: запускатель
-(`hooks/claude_plugin_hook.sh`) на каждом вызове смотрит, не значится ли тот же хук в
+(`plugin/hooks/claude_plugin_hook.sh`) на каждом вызове смотрит, не значится ли тот же хук в
 `.claude/settings.local.json`, `.claude/settings.json` проекта или
 `~/.claude/settings.json` (по имени скрипта или по группе диспетчера), — значится,
 молчит. Обратная сторона: `cct_setup --claude-hooks` на машине с включённым плагином
@@ -50,7 +50,7 @@ settings.json, плагиновая копия **не удваивает** пр�
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`. Рядом можно задать `CLACOTO_PLUGIN_PYTHON` —
 чем исполнять хуки (по умолчанию `.venv` проекта, затем venv плагина, затем python3).
 
-`hooks/hooks.json` генерится от той же таблицы `PROJECT_SETUP_HOOKS`, что и запись
+`plugin/hooks/hooks.json` генерится от той же таблицы `PROJECT_SETUP_HOOKS`, что и запись
 setup-а (`python3 -m claude_.plugin.claude_plugin_hooks` после правки таблицы; тест
 сверяет файл с таблицей байт в байт).
 

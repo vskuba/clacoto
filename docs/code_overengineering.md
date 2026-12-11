@@ -1,6 +1,6 @@
 # Tool overengineering — обвязка, пережившая свою причину
 
-> `code_/code_overengineering.py` (+ `code_overengineering_php.py` для PHP): разбирает
+> `tools/dev/code_/code_overengineering.py` (+ `code_overengineering_php.py` для PHP): разбирает
 > `.py` деревом, `.php` — nikic/php-parser из vendor проекта, и ищет точные приметы
 > переусложнения, которое оставили правки: обёртки-переименования, опции без
 > пользователя, абстракции над одним случаем, класс ради одного вызова.

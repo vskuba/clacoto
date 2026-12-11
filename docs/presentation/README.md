@@ -35,7 +35,7 @@ python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 
 ```bash
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
+.clacoto/core/tools/dev/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
 ```
 
 `cct_setup` раскладывает шаблон (точки входа `.clacoto/bin/cct`, каркас `.clacoto/clacoto_*/`,
@@ -147,7 +147,7 @@ Claude решил четыре задачи учебного магазина, �
 
 ```bash
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/project_/bin/cct_setup --claude-hooks
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
 .clacoto/bin/cct find "то, что я собрался писать"
 ```
 

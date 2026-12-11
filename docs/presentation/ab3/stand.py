@@ -333,7 +333,7 @@ def build(name: str, variant: str, dest: Path, layer: Path = None) -> Path:
         shutil.copytree(layer or REPO, dest / '.clacoto' / 'core', symlinks=True, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', *CLEAN_DIRS))
         # разворачивает сам слой: `.clacoto/bin/cct`, хуки в `.claude/settings.json`
-        setup = subprocess.run(['bash', str(dest / '.clacoto/core/project_/bin/cct_setup'),
+        setup = subprocess.run(['bash', str(dest / '.clacoto/core/tools/dev/project_/bin/cct_setup'),
                                 '--claude-hooks'],
                                capture_output=True, text=True, cwd=dest,
                                env={**os.environ, 'CLACOTO_PYTHON': str(dest / '.venv/bin/python')})

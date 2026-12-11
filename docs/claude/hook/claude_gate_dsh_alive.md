@@ -91,9 +91,9 @@
 ## Чем проверить
 
 ```bash
-python3 -m pytest claude_/hook/gate/claude_gate_dsh_alive_test.py \
-                 claude_/hook/gate/claude_gate_dsh_delegate_test.py \
-                 claude_/hook/claude_hook_dsh_nudge_test.py
+python3 -m pytest plugin/claude_/hook/gate/claude_gate_dsh_alive_test.py \
+                 plugin/claude_/hook/gate/claude_gate_dsh_delegate_test.py \
+                 plugin/claude_/hook/claude_hook_dsh_nudge_test.py
 ```
 
 Метки, «входящие» и моторы тестам подставляют аргументами `…_check` — живого `dsh-board`

@@ -24,7 +24,7 @@ python-ом (`.venv`), а не тем, что оказался под рукой
 
     python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
-    .clacoto/core/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
+    .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
 
 Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что);
 несозданный/.недоустановленный `.venv` — красная строка и 1, файлы при этом разложены.
@@ -901,7 +901,7 @@ def _project_setup_rerank_install() -> None:
     if sys.prefix == sys.base_prefix:
         print(f'⚠ --with-rerank отказ: интерпретатор {sys.executable} — системный python, '
               'не venv. Заведи .venv проекта и повтори из него: '
-              'python3 -m venv .venv && .clacoto/core/project_/bin/cct_setup --with-rerank',
+              'python3 -m venv .venv && .clacoto/core/tools/dev/project_/bin/cct_setup --with-rerank',
               file=sys.stderr)
         return
     cmd = [sys.executable, '-m', 'pip', 'install', '-r', str(req)]

@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 # Порядок строк тут значим: модуль запускают и прямым путём
-# (`python .clacoto/core/project_/project_submodule.py`), а тогда в `sys.path`
+# (`python .clacoto/core/tools/dev/project_/project_submodule.py`), а тогда в `sys.path`
 # лежит его каталог, а не корень слоя, — импорт соседа обязан идти ПОСЛЕ
 # починки пути, иначе `project_` не пакет и ModuleNotFoundError.
 if __package__ in (None, ''):

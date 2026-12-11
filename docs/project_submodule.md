@@ -7,7 +7,7 @@
 > второго чекаута, вливает неслитое через временную ветку и оставляет кончик на
 > объединении. Команды работают **против проекта** — того, что найден по cwd или
 > назван `--project`, а не против чекаута, откуда их запустили (§4). Инструмент —
-> `.clacoto/core/project_/project_submodule.py`,
+> `.clacoto/core/tools/dev/project_/project_submodule.py`,
 > CLI: `python3 -m project_.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Почему два чекаута — это две линии
@@ -53,7 +53,7 @@ gitlink предок чекаута: линия проекта уже внутр
 | `dirty` | правка в рабочем дереве чекаута, которой нет ни в линии, ни в указателе (считая неотслеживаемые файлы) | **стоп**: выкладка её не увидит |
 | `behind` | на сколько коммитов кончик отстал от своего бара origin | взгляд: отставание бывает осознанным |
 
-⚠⚠ **Цена слепоты измерена 27.10.2026 на DatingAi.** Правка `round_/round_slot.py`
+⚠⚠ **Цена слепоты измерена 27.10.2026 на DatingAi.** Правка `tools/system/round_/round_slot.py`
 (новый довод `every` у `round_slot_due`) лежала в рабочем дереве подмодуля
 несохранённой, а в origin общего слоя тот же код уже был отдельным коммитом —
 то есть чекаут отставал на три. Коммит проекта, который этим доводом
@@ -68,7 +68,7 @@ gitlink предок чекаута: линия проекта уже внутр
 
 ```json
 {"gitlink": "d5407de", "checkout": "d5407de", "synced": true,
- "dirty": ["round_/round_slot.py"], "behind": 3, "files": []}
+ "dirty": ["tools/system/round_/round_slot.py"], "behind": 3, "files": []}
 ```
 
 ⚠ Путь в `dirty` берётся разбором по пробелу, а не срезом с третьего знака:
@@ -180,7 +180,7 @@ python3 -m project_.project_submodule bump --line master --from .clacoto/core
   отказался в него сливаться;
 * ни ошибки, ни предупреждения — враньё инструмента выяснилось только на land.
 
-Как таргет находится теперь (в `project_/project_submodule.py`, `_target`):
+Как таргет находится теперь (в `tools/dev/project_/project_submodule.py`, `_target`):
 
 1. **`--project DIR`** — названный проект; если в его дереве нет gitlink
    submodule слоя (`.clacoto/core`, у немигрированных — `clacoto`/`py_modules`) —

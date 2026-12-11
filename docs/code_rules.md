@@ -43,10 +43,10 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "разобрать json" # 
 ### ⚠⚠ Правило подкреплено заставой — на память оно не работало
 
 Это правило стояло здесь и в `CLAUDE.md` каждого проекта. Измеренный итог: за одну
-сессию поверх готового были написаны своя обёртка над `ssh` на прод (`ssh_/ssh_x.py`),
-свой разовый запрос к базе (`mysql_/mysql_query.py`), свой поиск кириллицы в именах
-(`code_/code_cyrillic.py`), своя репетиция миграции (`mysql_/mysql_rehearse.py`)
-и свой снимок страницы (`web_/web_drive_page.py`). Поиск при этом находил каждое из них
+сессию поверх готового были написаны своя обёртка над `ssh` на прод (`tools/system/ssh_/ssh_x.py`),
+свой разовый запрос к базе (`tools/data/mysql_/mysql_query.py`), свой поиск кириллицы в именах
+(`tools/dev/code_/code_cyrillic.py`), своя репетиция миграции (`tools/data/mysql_/mysql_rehearse.py`)
+и свой снимок страницы (`tools/web/web_/web_drive_page.py`). Поиск при этом находил каждое из них
 **первой строкой** на любой формулировке — его просто не звали.
 
 Причина не в непонятности правила, а в его устройстве: **звать поиск надо помнить**, а
@@ -57,7 +57,7 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "разобрать json" # 
 
 | Вход | Когда | Что делает |
 |------|-------|------------|
-| `tool_/tool_instead.py` | руками, на готовый текст | ищет по **приметам ремесла** (`docker exec … mysqldump`, `playwright`, `ssh … bash -s`), а не по словам задачи |
+| `tools/dev/tool_/tool_instead.py` | руками, на готовый текст | ищет по **приметам ремесла** (`docker exec … mysqldump`, `playwright`, `ssh … bash -s`), а не по словам задачи |
 | `claude_gate_tool_exists_check.py` | хук `PreToolUse` на `Write`/`Edit` | **один раз отменяет запись**, показав кандидатов |
 
 Разница с `tool_find` принципиальная: тому надо сказать словами, чего хочешь, — то есть
@@ -113,7 +113,7 @@ grep -oP '^async def \K[a-z_0-9]+' <dir>/*.py | sort -u    # какие преф
 признака всё вокруг выглядит инструментом, и так можно свалить что куда попало.
 В `tool_` живут инструменты, которые говорят о самом слое: опись `tool_find`,
 вычитка `tool_typo`, порядок `code_order`. Проверка целости файла говорит о файле —
-значит `file_/file_check.py`, а не `tool_/tool_intact.py`.
+значит `tools/system/file_/file_check.py`, а не `tools/dev/tool_/tool_intact.py`.
 
 Признак ошибки: папку выбрали по тому, кто зовёт, а не по тому, что функция
 возвращает (`{'intact', 'bytes'}` со словами про файл — значит предмет «файл»).
@@ -247,7 +247,7 @@ Namespace — путь «папка + имя файла». Все публичн
 
 **Папка называется объектом** — тем же словом, что стоит в цепочке имени. Корневой
 объект — папка верхнего уровня (в `clacoto` с хвостовым `_`, чтобы не спорить с
-пакетом или встроенным модулем: `http_/`, `mysql_/`, §1).
+пакетом или встроенным модулем: `tools/web/http_/`, `tools/data/mysql_/`, §1).
 
 **Когда заводится папка подобъекта** — два условия разом:
 
@@ -279,9 +279,9 @@ http/http_log_json.py       ->  http_log_json_open()     # конечный об
 Так уже устроен слой:
 
 ```
-comfyui_/trainer/comfyui_trainer_lora.py     comfyui_/trainer/comfyui_trainer_toolkit.py
-mysql_/migration/mysql_migration_up.py       mysql_/migration/mysql_migration_seed.py
-ai/vision/ai_vision_json.py                  ai/framework/ai_framework_manager.py
+tools/media/comfyui_/trainer/comfyui_trainer_lora.py     tools/media/comfyui_/trainer/comfyui_trainer_toolkit.py
+tools/data/mysql_/migration/mysql_migration_up.py       tools/data/mysql_/migration/mysql_migration_seed.py
+tools/dev/ai/vision/ai_vision_json.py                  tools/dev/ai/framework/ai_framework_manager.py
 ```
 
 **Правило работает на любом уровне.** У объекта внутри подпапки снова набралось три и
@@ -540,7 +540,7 @@ async def report_send(chat_id: int, period: str = "daily") -> dict: ...
 
 ⚠ **Осознанный дубль объясняется прямо в докстринге** — иначе следующий читатель сведёт
 его «в порядок» и получит связность там, где её не было. Так сделано у `_image_stats`
-в `font_/font_.py`: копия статистики из `pdf_` оставлена намеренно, чтобы два модуля не
+в `tools/media/font_/font_.py`: копия статистики из `pdf_` оставлена намеренно, чтобы два модуля не
 знали друг о друге, и причина записана рядом с кодом.
 
 ⚠ Цена сведения **здесь** — правка всех проектов сразу: удалить одну из трёх публичных
@@ -903,7 +903,7 @@ PY
 ```
 
 ⚠ **Это подсказка, а не запрет** — как и проверка групп в §1.1. Сегодня она даёт одну
-строку: `font_/font_.py:_image_stats == pdf_/pdf_.py:_stats` — дубль осознанный и
+строку: `tools/media/font_/font_.py:_image_stats == tools/media/pdf_/pdf_.py:_stats` — дубль осознанный и
 объяснённый в докстринге (§4.2), сводить его не надо.
 
 ⚠ Ловится только буквальная копия: тела с заменёнными именами переменных деревья

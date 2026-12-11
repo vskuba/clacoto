@@ -1,4 +1,4 @@
-# Паттерны кода → отчёт (`code_/pattern`)
+# Паттерны кода → отчёт (`tools/dev/code_/pattern`)
 
 Инструмент против «кода без устройства»: человек не перечитывает классы, а смотрит, **как код
 устроен** — где фабрика, где строитель, где один на всё, где интерфейс с двумя реализациями и
@@ -112,7 +112,7 @@ PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App --json   
 `build`, `subscribe`/`notify`). **Структура** — наследование и реализация интерфейсов, наборы
 методов, `new`/инстанцирование, флюент-возвраты (`return $this`), типизация конструктора и свойств,
 языковая магия (`__clone`, `__iter__`, `@abstractmethod`, `#[AsEventListener]`, DI-теги). Плюс
-**конфиг контейнера**: `config/services*.yaml` и `*.xml` рядом с анализируемым кодом читаются, если
+**конфиг контейнера**: `tools/system/config/services*.yaml` и `*.xml` рядом с анализируемым кодом читаются, если
 есть, и ключи `factory:`/`decorator:`/`decorates:` считаются признаками наравне с исходником.
 Каждый признак несёт уровень: `strong` (структура почти не оставляет сомнений), `medium` (типичный
 признак, встречается и в другом устройстве), `weak` (наметка).
@@ -182,12 +182,12 @@ PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App --json   
    хранилищем по имени подходит и под репозиторий, и под каталог — оба инстанса честны, это не дубль.
 7. **Конфиг контейнера — тоже код.** `factory:`/`decorates:` в `services.yaml` дают strong-признак;
    конфиг ищется подъёмом вверх от исходников, поэтому при прогоне `src/Security` рядом виден
-   корневой `config/services.yaml`. Имя класса в конфиге сверяется без учёта регистра и неймспейса.
+   корневой `tools/system/config/services.yaml`. Имя класса в конфиге сверяется без учёта регистра и неймспейса.
 
 ## Проверка
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider code_/pattern   # каталог, детекция, схема, отчёт
+PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider tools/dev/code_/pattern   # каталог, детекция, схема, отчёт
 PYTHONPATH=. python3 -m tool_.tool_typo                              # проза перед коммитом — чисто
 ```
 

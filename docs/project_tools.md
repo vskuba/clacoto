@@ -20,7 +20,7 @@
 
 ```bash
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/project_/bin/cct_setup
+.clacoto/core/tools/dev/project_/bin/cct_setup
 ```
 
 Первым делом `setup` заводит окружение: своего `.venv` нет — создаёт его сам и
@@ -170,7 +170,7 @@ python3 -m project_.project_tools init [--root .]
 ```
 
 Имени у `init` нет — точка входа называется одинаково везде, подставлять нечего.
-В голом проекте вместо него зовут `project_/bin/cct_setup` (§0): он прогоняет `init` и
+В голом проекте вместо него зовут `tools/dev/project_/bin/cct_setup` (§0): он прогоняет `init` и
 дополняет чеклистом готовности.
 Идемпотентен: созданный файл остаётся как есть (в отчёте `=`), дописываются только
 `CLAUDE.md` (секция «Инструменты: сначала поиск») и `.gitignore` (`.env.local`,
@@ -188,7 +188,7 @@ python3 -m project_.project_tools init [--root .]
 | `.env.example` | ключи проекта с комментариями (§7) |
 | `conftest.py` | пути `.clacoto` и `.clacoto/core` для `pytest .clacoto`, слой из collect_ignore |
 
-Шаблоны — `project_/template/*.tmpl` (суффикс затем, чтобы pytest и обходчики не путали
+Шаблоны — `tools/dev/project_/template/*.tmpl` (суффикс затем, чтобы pytest и обходчики не путали
 заготовки с живым кодом). Шаблоны неподстановочные: то же имя входа у всех — и файл один
 на все проекты.
 
@@ -214,7 +214,7 @@ records=…, limit=…)` и `project_tools_resolve(name, records=…)` рабо�
 ## 6. Поиск и переименования: фиксированные файлы `clacoto_`
 
 `.clacoto/bin/cct find` делегирует поисковому классу — наследнику `ToolFindProject`
-(`tool_/tool_find_project.py`), который диспетчер грузит из фиксированного файла
+(`tools/dev/tool_/tool_find_project.py`), который диспетчер грузит из фиксированного файла
 `.clacoto/clacoto_/clacoto_find.py`. Классу положено отвечать на один вопрос — где
 жить инструментам; имя входа общее, всё остальное держит база:
 
@@ -283,7 +283,7 @@ def clacoto_resolve(name: str) -> str | None:
 | `TOOL_USAGE_FILE` | свой файл журнала; пусто — `~/.cache/tool_usage/usage.jsonl` |
 | `TOOL_USAGE_OFF` | `1` — гасит журнал целиком |
 
-Имя проекта читается после слоёв `config/config.py` — то есть вписать `CLACOTO_NAME`
+Имя проекта читается после слоёв `tools/system/config/config.py` — то есть вписать `CLACOTO_NAME`
 в `.env` достаточно, в bin-скрипте задавать его негде и незачем.
 
 Ключи средовых инструментов (базы, поисковика, брокера) именуются по конвенции
@@ -335,7 +335,7 @@ def clacoto_resolve(name: str) -> str | None:
 ни учёток инструмент не угадывает.
 
 Следы прогонов слой складывает в `~/.cache/<проект>/runs` (`project_run_save`,
-`project_/project_run_artifact.py`): файл на запуск, имя с меткой времени, права 0600
+`tools/dev/project_/project_run_artifact.py`): файл на запуск, имя с меткой времени, права 0600
 в каталоге 0700, коллизия имени — суффикс, перезаписи нет никогда. Проектным
 инструментам за готовое — только словарь метаданных; значения секретов туда попадать
 не должны.
@@ -511,7 +511,7 @@ getting_started) читает те же строки журнала, что и `
   ищутся в двух каталогах а одноимённые модули в `.clacoto/` и `src/` — отказ короткого имени
   («зови полным»); переносите раскладку целиком, а не по файлу.
 - **`init` не перезаписывает никогда** — после правки шаблонов в clacoto существующий
-  проект их не получит: diff шаблонов с руки (`git diff .clacoto/core/project_/template`).
+  проект их не получит: diff шаблонов с руки (`git diff .clacoto/core/tools/dev/project_/template`).
 - **Журнал общий на все проекты**, а вход теперь один на всех: различает проекты только
   поле `project` (`CLACOTO_NAME` или имя корня). `usage` без своего проекта врёт
   объёмом чужих запусков — фильтр по имени проекта встроен в `usage` молча.

@@ -1,8 +1,8 @@
 # Tool Report — данные → HTML по единому макету; первый потребитель — статистика инструментов
 
-> `tool_/tool_report.py` собирает готовую HTML-страницу из словаря данных и общего макета
-> `project_/report/tool_report.html`: вёрстка живёт в одном файле, из Python приходит только
-> начинка. Первый потребитель — `tool_/tool_stats.py`: журналы `usage.jsonl` (поиски и
+> `tools/dev/tool_/tool_report.py` собирает готовую HTML-страницу из словаря данных и общего макета
+> `tools/dev/project_/report/tool_report.html`: вёрстка живёт в одном файле, из Python приходит только
+> начинка. Первый потребитель — `tools/dev/tool_/tool_stats.py`: журналы `usage.jsonl` (поиски и
 > запуски), `recipes.jsonl` (что показывали) и `missing.jsonl` (что не нашлось) плюс опись
 > сводятся в один отчёт — опись против запусков, воронка поиска, рецепты, промахи, разбивка
 > по дням. Форматы — markdown в терминал, standalone HTML и PDF через хук-команду; хук
@@ -66,8 +66,8 @@ PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (н
 | Что | Где | Примечания |
 |-----|-----|------------|
 | markdown | stdout CLI; stderr хука | заголовок `# Инструменты — <проект> — за N дн.` |
-| HTML | `--html FILE`; хук `html` | standalone: инлайновый CSS, тёмная/светлая тема через `prefers-color-scheme`, строки-бары по дням — дивы, без внешних библиотек и CDN. **Вёрстка — макет `project_/report/tool_report.html`**: плитки-показатели, меню-кнопки, карточки разделов, шапка и правила печати живут там; `tool_stats_html` готовит начинку, HTML собирает движок (§ 7), правки вида — только в макете |
-| Движок «данные → HTML» | `tool_/tool_report.py` | `tool_report_html(data, layout='')` — страница из любого словаря по тому же макету; `tool_report_fill(page, tokens)` — подстановка `{{ИМЯ}}` с проверкой остатка; цепочки инструментов — `tool_report_chain_html/plain`; CLI с `--example` (§ 7) |
+| HTML | `--html FILE`; хук `html` | standalone: инлайновый CSS, тёмная/светлая тема через `prefers-color-scheme`, строки-бары по дням — дивы, без внешних библиотек и CDN. **Вёрстка — макет `tools/dev/project_/report/tool_report.html`**: плитки-показатели, меню-кнопки, карточки разделов, шапка и правила печати живут там; `tool_stats_html` готовит начинку, HTML собирает движок (§ 7), правки вида — только в макете |
+| Движок «данные → HTML» | `tools/dev/tool_/tool_report.py` | `tool_report_html(data, layout='')` — страница из любого словаря по тому же макету; `tool_report_fill(page, tokens)` — подстановка `{{ИМЯ}}` с проверкой остатка; цепочки инструментов — `tool_report_chain_html/plain`; CLI с `--example` (§ 7) |
 | PDF | `--pdf FILE`; хук `pdf` | `pdf_.pdf_.pdf_print_html` (ленивый импорт внутри функции); хук кладёт файл в `<корень проекта>/.clacoto/report/tool-stats-<штамп>.<fmt>` и печатает путь последней строкой. Каталог переопределяется переменной `TOOL_STATS_REPORTS_DIR` (окружение, затем `.env.local` и `.env` корня проекта; относительное значение — от корня). В проекте каталог видимый намеренно: snap-браузеры (Firefox) не открывают файлы из скрытых `~/.cache` — «Access to the file was denied». В репозитории без `.clacoto` (и в самом чекауте слоя) папку раскладки не заводят: отчёты уходят в `~/.cache/clacoto/report/<проект>` |
 
 Хук при сбое записи файла отчёт всё равно печатает: файл — добавка, не условие.
@@ -76,7 +76,7 @@ PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (н
 
 | Место | Что делает |
 |-------|------------|
-| `PROJECT_SETUP_HOOKS` в `project_/project_setup.py` | запись `claude_/hook/claude_hook_tool_stats.py`, событие `UserPromptSubmit`, факультативная |
+| `PROJECT_SETUP_HOOKS` в `tools/dev/project_/project_setup.py` | запись `plugin/claude_/hook/claude_hook_tool_stats.py`, событие `UserPromptSubmit`, факультативная |
 | `project_.project_setup setup --claude-hooks` | дописывает хук в `.claude/settings.local.json` проекта или `--claude-hooks=user` в `~/.claude/settings.json`; мерж без дублей, с копией файла |
 | `~/.claude/settings.json` | глобальная регистрация вручную: команда — абсолютный путь к хуку; ⚠ вне репозитория, переносится только вместе с хостом |
 
@@ -161,7 +161,7 @@ PYTHONPATH=. python3 -m tool_.tool_report --data data.json --layout свой_м�
 ## Проверка
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q tool_/tool_stats_test.py tool_/tool_report_test.py claude_/hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m pytest -q tools/dev/tool_/tool_stats_test.py tools/dev/tool_/tool_report_test.py plugin/claude_/hook/claude_hook_tool_stats_test.py
 PYTHONPATH=. python3 -m tool_.tool_stats --days 7 | head      # живой прогон против ~/.cache
 PYTHONPATH=. python3 -m tool_.tool_report --example | python3 -m json.tool > /dev/null && echo форма цела
 PYTHONPATH=. python3 -m tool_.tool_typo                        # проза перед коммитом

@@ -117,6 +117,6 @@
 ## Чем проверить
 
 ```bash
-echo '{}' | python3 .clacoto/core/claude_/hook/claude_hook.py    # живого ввода нет — молчит
+echo '{}' | python3 .clacoto/core/plugin/claude_/hook/claude_hook.py    # живого ввода нет — молчит
 python3 -m pytest tests/test_claude_gate.py                    # договор и политика под одним оглавлением
 ```
