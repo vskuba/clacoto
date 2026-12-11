@@ -95,6 +95,20 @@ TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustom
 # слова путей для поиска считаются без них — опись одного дерева не зависит от того,
 # лежат пакеты плоско или по этажам (тот же порядок — те же совпадения при равных весах).
 TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugin)/')
+
+
+def tool_catalog_namespace(where: str) -> str:
+    """Namespace записи: пакет, а не этаж выкладки.
+
+    `tools/<тема>/pkg/…` и `plugin/pkg/…` сворачиваются в `pkg` — карта, фильтры
+    и связанность областей остаются прежними при переходе с плоской раскладки.
+    """
+    parts = str(where).split('/')
+    if parts[0] == 'tools' and len(parts) > 2:
+        return parts[2]
+    if parts[0] == 'plugin' and len(parts) > 1:
+        return parts[1]
+    return parts[0]
 TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
@@ -564,7 +578,7 @@ def _main() -> int:
 
     rows = [r for r in tool_catalog()
             if (not ns.kind or r['kind'] == ns.kind)
-            and (not ns.namespace or r['where'].split('/')[0] == ns.namespace)
+            and (not ns.namespace or tool_catalog_namespace(r['where']) == ns.namespace)
             and (not ns.cli or r['cli'])]
     if ns.json:
         print(json.dumps(rows, ensure_ascii=False))

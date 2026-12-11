@@ -61,7 +61,8 @@ if __package__ in (None, ''):
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
                                CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, clacoto_tool_dirs)
-from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark
+from tool_.tool_catalog import (TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark,
+                                tool_catalog_namespace)
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
@@ -794,12 +795,7 @@ def _namespaces(records: list[dict]) -> list[tuple]:
     for record in records:
         if record['kind'] != 'func':
             continue
-        parts = record['where'].split('/')
-        space = parts[0]
-        if space == 'tools' and len(parts) > 2:    # этаж тем: namespace — пакет под темой
-            space = parts[2]
-        elif space == 'plugin' and len(parts) > 1:  # этаж плагина: namespace — пакет под ним
-            space = parts[1]
+        space = tool_catalog_namespace(record['where'])  # пакет, а не этаж
         row = counts.setdefault(space, [0, 0])
         row[0] += 1
         row[1] += 1 if record['cli'] else 0

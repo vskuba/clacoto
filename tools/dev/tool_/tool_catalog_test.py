@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tool_.tool_catalog import (TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
+from tool_.tool_catalog import (TOOL_CATALOG_FLOOR, TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_search_typos,
                                 tool_catalog_subcommand)
 
@@ -323,3 +323,58 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')
+
+def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
+    """Корневая обвязка запуска слоя в опись не попадает: это пути, а не инструменты."""
+    base = tmp_path / 'pym'
+    _write(base / 'clacoto_path.py', """
+        \"\"\"Раскладка sys.path.\"\"\"
+        def clacoto_tool_dirs(root):
+            \"\"\"Корни слоя под `root`.\"\"\"
+            return []
+    """)
+    _write(base / 'clacoto_path_test.py', """
+        \"\"\"Тесты обвязки.\"\"\"
+        def test_dirs():
+            \"\"\"Корни.\"\"\"
+            assert clacoto_tool_dirs('.') == []
+    """)
+    _write(base / 'sitecustomize.py', """
+        \"\"\"Запуск: разложить этажи и не мешать чужому sitecustomize.\"\"\"
+        import os
+    """)
+    _write(base / 'conftest.py', """
+        \"\"\"Pytest видит этажи.\"\"\"
+        import sys
+    """)
+    _write(base / 'pkg_/pkg_a.py', """
+        \"\"\"Дело.\"\"\"
+        def pkg_a(x):
+            \"\"\"Делает.\"\"\"
+            return x
+    """)
+
+    records = tool_catalog(base)
+
+    assert [r['name'] for r in records if r['kind'] == 'func'] == ['pkg_a']
+
+
+def test_catalog_order_ignores_floors(tmp_path):
+    """Очерёдность записей — по пути без этажей: переезд пакета порядок не меняет."""
+    base = tmp_path / 'pym'
+    _write(base / 'plugin/browser_/browser_a.py', """
+        \"\"\"Браузер.\"\"\"
+        def browser_a():
+            \"\"\"Дело браузера.\"\"\"
+            return 1
+    """)
+    _write(base / 'tools/web/pager_/pager_a.py', """
+        \"\"\"Страницы.\"\"\"
+        def pager_a():
+            \"\"\"Дело страниц.\"\"\"
+            return 1
+    """)
+
+    wheres = [r['where'] for r in tool_catalog(base) if r['kind'] == 'func']
+
+    assert wheres == sorted(wheres, key=lambda w: TOOL_CATALOG_FLOOR.sub('', w))

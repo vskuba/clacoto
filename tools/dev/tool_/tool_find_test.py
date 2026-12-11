@@ -729,3 +729,45 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert asked == [] and 'по смыслу' not in out
+
+def test_map_namespaces_collapse_floors(tmp_path):
+    """Карта сворачивает этажи: `tools/<тема>/pkg/` и `plugin/pkg/` показаны как `<pkg>`."""
+    base = tmp_path / 'core'
+    _write(base / 'tools/web/browser_/browser_tab.py', """
+        \"\"\"Вкладки.\"\"\"
+        def browser_tab_open(x):
+            \"\"\"Открыть вкладку.\"\"\"
+            return x
+    """)
+    _write(base / 'plugin/claude_/claude_boot.py', """
+        \"\"\"Запуск хука.\"\"\"
+        def claude_boot_hook(x):
+            \"\"\"Сработает.\"\"\"
+            return x
+    """)
+
+    chart = tool_find_map(root=base)
+
+    assert [name for name, _, _ in chart['namespaces']] == ['browser_', 'claude_']
+
+
+def test_equal_weights_keep_floorless_word_order(tmp_path):
+    """Равные веса разрешаются путём без этажей: `browser_` прежде `pager_`,
+    кто бы из них на каком этаже ни лежал."""
+    base = tmp_path / 'core'
+    _write(base / 'tools/web/browser_/browser_tab.py', """
+        \"\"\"Вкладки.\"\"\"
+        def browser_tab_open(x):
+            \"\"\"Открыть окно.\"\"\"
+            return x
+    """)
+    _write(base / 'plugin/pager_/pager_tab.py', """
+        \"\"\"Страницы.\"\"\"
+        def pager_tab_open(x):
+            \"\"\"Открыть окно.\"\"\"
+            return x
+    """)
+
+    hits = tool_find('открыть окно', root=base, limit=50)
+
+    assert [h['name'] for h in hits] == ['browser_tab_open', 'pager_tab_open']

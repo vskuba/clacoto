@@ -40,7 +40,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
-from tool_.tool_catalog import TOOL_CATALOG_ROOT
+from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_namespace
 
 TOOL_FIND_AFFINITY_MAX = 10
 TOOL_FIND_AFFINITY_IMPORT_FULL = 5     # столько строк импорта между областями — полная связь
@@ -84,7 +84,7 @@ def tool_find_affinity_pair(a: str, b: str, table: dict) -> int:
 def tool_find_affinity_namespace(record: dict) -> str:
     """Область находки `tool_find` (или имени модуля `logs_.logs_x`): первый сегмент пути."""
     where = record.get('where', '') if isinstance(record, dict) else str(record)
-    return _norm(where.replace('\\', '/').split('/')[0].split('.')[0])
+    return _norm(tool_catalog_namespace(where.replace('\\', '/')).split('.')[0])
 
 
 def tool_find_wraps(roots=None) -> dict:
