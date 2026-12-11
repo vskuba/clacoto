@@ -7,15 +7,15 @@
 > второго чекаута, вливает неслитое через временную ветку и оставляет кончик на
 > объединении. Команды работают **против проекта** — того, что найден по cwd или
 > назван `--project`, а не против чекаута, откуда их запустили (§4). Инструмент —
-> `clacoto/project_/project_submodule.py`,
+> `.clacoto/core/project_/project_submodule.py`,
 > CLI: `python3 -m project_.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Почему два чекаута — это две линии
 
 `clacoto` живёт в двух каталогах как один репозиторий: самостоятельная
-выкладка (там правят общий слой) и submodule `<корень>/проекта` (там его читает
+выкладка (там правят общий слой) и submodule `<корень>/проекта/.clacoto/core` (там его читает
 панель). Коммит правки в одном чекауте не двигает указатель в другом; пока
-человек не вспомнил про `git add clacoto`, панель крутится на старом
+человек не вспомнил про `git add .clacoto/core`, панель крутится на старом
 кончике. Симптом всегда один и тот же: «правка есть в файле, а панель её не
 видит» — и это не баг панели, а расхождение линии с gitlink.
 
@@ -87,7 +87,7 @@ project_submodule_bump(line='master', from_repo='/путь/второго/чек
 правка) забирается fetch'ем; если HEAD чекаута не предок цели, HEAD вливается
 в `<line>` слиянием через временную ветку — объединение, а не переезд; кончик
 остаётся на слиянии. `merged: true` — значит линия чекаута была неслитой и её
-не украли; `files` — что это дало проекту. Коммит указателя (`git add clacoto`, сообщение) — дело того, кто коммитит: модуль называет sha, не
+не украли; `files` — что это дало проекту. Коммит указателя (`git add .clacoto/core`, сообщение) — дело того, кто коммитит: модуль называет sha, не
 коммитит.
 
 Bump без слияния — это переезд: панель теряет всё, что было наведено во втором
@@ -116,9 +116,9 @@ python3 -m project_.project_submodule bump --line master
 Цель называют одним из двух способов — оба показывают на живую линию:
 
 ```bash
-git -C clacoto fetch origin                     # сперва освежить
+git -C .clacoto/core fetch origin                     # сперва освежить
 python3 -m project_.project_submodule bump --line origin/master
-python3 -m project_.project_submodule bump --line master --from clacoto
+python3 -m project_.project_submodule bump --line master --from .clacoto/core
 ```
 
 ⚠ Проверка на месте, одной строкой: если `sha` в ответе равен прежнему `checkout`
@@ -153,7 +153,7 @@ python3 -m project_.project_submodule bump --line master --from clacoto
 ### `--from` принимает корень проекта, а не только путь к слою
 
 «Возьми линию из DatingAi» — естественная формулировка, и держать в голове
-`…/DatingAi/clacoto` человек не обязан. Инструмент сам спускается в подпапку
+`…/DatingAi/.clacoto/core` человек не обязан. Инструмент сам спускается в подпапку
 слоя, если она там есть; прямой путь к чекауту тоже работает.
 
 ⚠⚠ **Прежде корень проекта молча ломал весь танец.** `fetch` тянул линию
@@ -183,9 +183,10 @@ python3 -m project_.project_submodule bump --line master --from clacoto
 Как таргет находится теперь (в `project_/project_submodule.py`, `_target`):
 
 1. **`--project DIR`** — названный проект; если в его дереве нет gitlink
-   `clacoto` — отказ с именем каталога.
+   submodule слоя (`.clacoto/core`, у немигрированных — `clacoto`/`py_modules`) —
+   отказ с именем каталога.
 2. **Проект из cwd** — если git-репозиторий рабочего каталога держит
-   `clacoto` submodule'ом (gitlink в `ls-tree HEAD`), таргет — он, откуда
+   submodule слоя (gitlink в `ls-tree HEAD`), таргет — он, откуда
    бы ни был запущен код. `PYTHONPATH` решает, чей код исполняется, — и больше
    ни на что не влияет.
 3. **Проект над submodule-чекаутом** — если стоя в нём (в cwd или где живёт
@@ -199,7 +200,7 @@ python3 -m project_.project_submodule bump --line master --from clacoto
 ошибка: не пойму, против какого проекта идёт команда: над чекаутем /home/…/clacoto
         проекта с указателем clacoto нет, и cwd — не такой проект; сам этот
         чекаут — самостоятельный, не submodule. … Покажите проект:
-        cd <каталог проекта> && PYTHONPATH=clacoto python3 -m project_.project_submodule state|bump …
+        cd <каталог проекта> && PYTHONPATH=.clacoto/core python3 -m project_.project_submodule state|bump …
         либо --project <каталог проекта>
 ```
 

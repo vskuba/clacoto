@@ -24,7 +24,7 @@ python-ом (`.venv`), а не тем, что оказался под рукой
 
     python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
-    clacoto/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
+    .clacoto/core/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
 
 Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что);
 несозданный/.недоустановленный `.venv` — красная строка и 1, файлы при этом разложены.
@@ -43,8 +43,8 @@ from pathlib import Path
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
 from project_.project_ import (CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
-                              PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
-                              clacoto_env_value, clacoto_tool_dirs)
+                              PROJECT_LEGACY_ENTRY, clacoto_env_value,
+                              clacoto_submodule_dirs, clacoto_tool_dirs)
 from project_.project_venv import project_venv_ensure
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
@@ -668,8 +668,8 @@ def _project_setup_interpreter_probe(py: str, root: Path):
     """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у bin/project_ai."""
     env = dict(os.environ, PYTHONPATH=':'.join(
         [str(d) for d in clacoto_tool_dirs(root)] +
-        [str(root / 'clacoto'), str(root / PROJECT_LEGACY_SUBMODULE_DIR),
-         str(PROJECT_SETUP_MODULES_DIR)]))
+        [str(d) for d in clacoto_submodule_dirs(root)] +
+        [str(PROJECT_SETUP_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_SETUP_INTERPRETER_PROBE,
                                *PROJECT_SETUP_INTERPRETER_MODULES],
@@ -901,7 +901,7 @@ def _project_setup_rerank_install() -> None:
     if sys.prefix == sys.base_prefix:
         print(f'⚠ --with-rerank отказ: интерпретатор {sys.executable} — системный python, '
               'не venv. Заведи .venv проекта и повтори из него: '
-              'python3 -m venv .venv && clacoto/project_/bin/cct_setup --with-rerank',
+              'python3 -m venv .venv && .clacoto/core/project_/bin/cct_setup --with-rerank',
               file=sys.stderr)
         return
     cmd = [sys.executable, '-m', 'pip', 'install', '-r', str(req)]

@@ -330,10 +330,10 @@ def build(name: str, variant: str, dest: Path, layer: Path = None) -> Path:
         shutil.rmtree(dest / '.claude', ignore_errors=True)
         _strip_tool_sections(dest)
     else:
-        shutil.copytree(layer or REPO, dest / 'clacoto', symlinks=True, dirs_exist_ok=True,
+        shutil.copytree(layer or REPO, dest / '.clacoto' / 'core', symlinks=True, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', *CLEAN_DIRS))
         # разворачивает сам слой: `.clacoto/bin/cct`, хуки в `.claude/settings.json`
-        setup = subprocess.run(['bash', str(dest / 'clacoto/project_/bin/cct_setup'),
+        setup = subprocess.run(['bash', str(dest / '.clacoto/core/project_/bin/cct_setup'),
                                 '--claude-hooks'],
                                capture_output=True, text=True, cwd=dest,
                                env={**os.environ, 'CLACOTO_PYTHON': str(dest / '.venv/bin/python')})
@@ -375,8 +375,8 @@ def parity(name: str, dest: Path) -> dict:
            'mysql_port': MYSQL['port'],
            'env_local_hash': hashlib.sha256((dest / '.env.local').read_bytes()).hexdigest()[:12],
            'git_date': GIT_DATE}
-    if (dest / 'clacoto').exists():
-        got['clacoto'] = (dest / 'clacoto/.git').exists() or 'copy'
+    if (dest / '.clacoto' / 'core').exists():
+        got['clacoto'] = (dest / '.clacoto' / 'core' / '.git').exists() or 'copy'
         # A обязан не просто иметь слой, а звать из него живую команду:
         tool = subprocess.run([str(dest / '.clacoto/bin/cct'), 'find', 'отчёт'], cwd=dest,
                               capture_output=True, text=True,

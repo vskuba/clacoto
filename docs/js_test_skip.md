@@ -67,9 +67,9 @@
 ## 5. Как звать
 
 ```bash
-PYTHONPATH=clacoto python3 -m js_.js_test_skip e2e/specs            # сводка словами
-PYTHONPATH=clacoto python3 -m js_.js_test_skip . --json             # машиной
-PYTHONPATH=clacoto python3 -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
+PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip e2e/specs            # сводка словами
+PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip . --json             # машиной
+PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
 ```
 
 Выход — `1`, если нарушений ненулевое число; `0` — если находок нет или все они закрыты

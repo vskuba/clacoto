@@ -2,7 +2,7 @@
 """Скриншоты презентации: все PNG каталога `shots/` собираются заново из песочницы `demo/`.
 
 Песочница — учебный магазин «Удалой» (всё вымышлено): скрипт разворачивает его в
-временной папке, делает git-репозиторием, подключает clacoto подмодулем и
+временной папке, делает git-репозиторием, подключает clacoto подмодулем в `.clacoto/core` и
 прогоняет настоящие команды — `cct_setup`, `.clacoto/bin/cct find`,
 рецепты, хуки. Никакого интернета на просмотр презентации не нужно; для
 ПЕРЕЗАПУСКА этого скрипта нужны headless Chrome и pip (venv с зависимостями).
@@ -91,7 +91,7 @@ class Studio:
         self.git(self.shop, '-c', 'protocol.file.allow=always',
                  '-c', f'url.{mirror}.insteadOf=https://github.com/vskuba/clacoto',
                  'submodule', 'add', '--quiet', 'https://github.com/vskuba/clacoto',
-                 'clacoto')
+                 '.clacoto/core')
         self._commit('Clacoto: подмодуль слоя инструментов')
 
     def _commit(self, text):
@@ -215,41 +215,41 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word}
 
 def shot_setup_first(st):
     """До: первый запуск setup — он раскладывает шаблон и честно говорит, что не так."""
-    out, _ = st.tool('clacoto/project_/bin/cct_setup')
-    return st.term_shot('setup-first', [('git submodule add https://github.com/vskuba/clacoto clacoto '
-                                         '&& clacoto/project_/bin/cct_setup', out)])
+    out, _ = st.tool('.clacoto/core/project_/bin/cct_setup')
+    return st.term_shot('setup-first', [('git submodule add https://github.com/vskuba/clacoto .clacoto/core '
+                                         '&& .clacoto/core/project_/bin/cct_setup', out)])
 
 
 def shot_setup_after(st):
     """После: реестр раскомментирован, ключи и хуки на месте — тот же чек-лист без ❌."""
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     (st.shop / '.clacoto/clacoto_/clacoto_env.py').write_text(SHOP_ENV_PY, encoding='utf-8')
     (st.shop / '.env.local').write_text(
         'SHOP_DEV_MYSQL_PORT=3306\nSHOP_DEV_MYSQL_USER=shop\nSHOP_DEV_MYSQL_PASSWORD=shop-demo\n',
         encoding='utf-8')
-    out, _ = st.tool('clacoto/project_/bin/cct_setup --claude-hooks')
+    out, _ = st.tool('.clacoto/core/project_/bin/cct_setup --claude-hooks')
     return st.term_shot('setup-after',
                         [('# раскомментировали реестр сред, дописали .env.local — второй запуск', out)])
 
 
 def shot_find(st):
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     out, _ = st.tool('.clacoto/bin/cct find "скриншот главной страницы сайта"')
     return st.term_shot('find-project', [('.clacoto/bin/cct find "скриншот главной страницы сайта"', out)])
 
 
 def shot_find_steps(st):
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     phrase = 'снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf'
     out, _ = st.tool(f'.clacoto/bin/cct tool_.tool_find_steps "{phrase}"')
     return st.term_shot('find-steps', [(f'.clacoto/bin/cct tool_.tool_find_steps "{phrase}"', out)])
 
 
 def _recipes(st):
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     if (st.shop / '.recipe').is_dir():
         return ''
-    save = 'PYTHONPATH=clacoto "$CLACOTO_PYTHON" -m tool_.recipe.tool_recipe_save'
+    save = 'PYTHONPATH=.clacoto/core "$CLACOTO_PYTHON" -m tool_.recipe.tool_recipe_save'
     out1, _ = st.tool(save + " --task 'упал заказ — надо разобраться и доложить' --phrase "
                       "'разобрать упавший заказ' --step 'найти ошибки в журнале=.clacoto/logs_/"
                       "log_errors.py:log_errors_find' --step 'поднять эти заказы из базы=.clacoto/db_/"
@@ -293,7 +293,7 @@ def shot_hook_panel(st):
                           'tool_input': {'command': '.clacoto/bin/cct find "разобрать упавший заказ"'}},
                          ensure_ascii=False)
     env = st.env(TOOL_FIND_JOURNAL_FILE=str(journal))
-    proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=clacoto \"$CLACOTO_PYTHON\" "
+    proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=.clacoto/core \"$CLACOTO_PYTHON\" "
                           '-m claude_.hook.claude_hook_recipe_show',
                           shell=True, cwd=st.shop, env=env, capture_output=True, text=True)
     try:
@@ -312,7 +312,7 @@ def shlex_quote(text):
 
 def shot_gate(st):
     """Застава «сперва поиск»: Write в .py без поиска отменён (хук на заготовленной стенограмме)."""
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     transcript = st.tmp / 'transcript.jsonl'
     row = {'type': 'assistant', 'timestamp': '2026-12-05T10:00:00.000Z',
            'message': {'content': [{'type': 'tool_use', 'name': 'Bash',
@@ -323,7 +323,7 @@ def shot_gate(st):
                           'tool_input': {'file_path': str(st.shop / '.clacoto/db_/helper_new.py')}},
                          ensure_ascii=False)
     env = st.env()
-    proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=clacoto \"$CLACOTO_PYTHON\" "
+    proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=.clacoto/core \"$CLACOTO_PYTHON\" "
                           '-m claude_.hook.gate.claude_gate_find_first',
                           shell=True, cwd=st.shop, env=env, capture_output=True, text=True)
     body = (proc.stdout or '') + (proc.stderr or '')
@@ -342,7 +342,7 @@ def _site_arrows(st):
 
 
 def shot_site_arrows(st):
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     _site_arrows(st)
     return st.img_shot('site-arrow', st.shop / 'reports/shop-week.png')
 
@@ -351,7 +351,7 @@ def shot_report_page(st):
     if not st.has_venv:
         print('  ⚠ report-page: нет venv — кадр пропущен')
         return None
-    st.tool('clacoto/project_/bin/cct_setup >/dev/null 2>&1')
+    st.tool('.clacoto/core/project_/bin/cct_setup >/dev/null 2>&1')
     _site_arrows(st)
     out, _ = st.tool('.clacoto/bin/cct report_pdf reports/summary.md')
     if 'ok' not in out:

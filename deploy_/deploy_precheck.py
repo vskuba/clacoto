@@ -1,8 +1,8 @@
 """
 Что проверить перед выкладкой: быстрые статические проверки одной командой.
 
-    PYTHONPATH=clacoto python -m deploy_.deploy_precheck          # весь проект
-    PYTHONPATH=clacoto python -m deploy_.deploy_precheck --only js,migrations
+    PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # весь проект
+    PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
 
 ## ⚠⚠ Зачем отдельный вход, когда есть сюита
 

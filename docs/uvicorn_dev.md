@@ -4,7 +4,7 @@
 > кэширует шаблоны в процессе). `uvicorn_dev_up()` поднимает сервис смены
 > (restart живого, up — мёртвого) и ждёт `/health`, а не `sleep 3`: готовность
 > меряют ответом панели, а не секундомером. Инструмент —
-> `clacoto/uvicorn_/uvicorn_dev.py`,
+> `.clacoto/core/uvicorn_/uvicorn_dev.py`,
 > CLI: `python3 -m uvicorn_.uvicorn_dev up|health`.
 
 ## 1. Готовность — ответ, не таймер

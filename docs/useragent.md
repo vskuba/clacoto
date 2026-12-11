@@ -68,7 +68,7 @@ Chrome выходит раз в месяц; профиль двухлетней 
 размер окна, пояс.
 
 ```bash
-PYTHONPATH=clacoto python3 -m useragent_.useragent_make 5 --seed 7
+PYTHONPATH=.clacoto/core python3 -m useragent_.useragent_make 5 --seed 7
 ```
 
 | Функция | Контракт |

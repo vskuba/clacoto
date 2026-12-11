@@ -1,7 +1,7 @@
 """
 Приметы overengineering в PHP — те же, что у `code_overengineering`, по разбору nikic/php-parser.
 
-    PYTHONPATH=clacoto python -m code_.code_overengineering src processors   # .php берутся сами
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src processors   # .php берутся сами
 
 Факты (классы, методы, параметры, тела-обёртки, вызовы своих методов) достаёт
 `code_overengineering_php_dump.php` одним запуском хостового `php` на все файлы;

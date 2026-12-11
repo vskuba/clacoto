@@ -1,8 +1,8 @@
 """
 Приметы overengineering в готовом коде: обвязка, пережившая свою причину.
 
-    PYTHONPATH=clacoto python -m code_.code_overengineering src            # дерево целиком
-    PYTHONPATH=clacoto python -m code_.code_overengineering a.py b.py      # файлы партии
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src            # дерево целиком
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering a.py b.py      # файлы партии
 
 Новый код редко пишут «на вырост» — переусложнённым его делают правки. Было три
 реализации, две сняли, а абстракция осталась; было два режима, второй больше никто

@@ -24,7 +24,8 @@ if __package__ in (None, ''):
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from project_.project_ import (CLACOTO_DIR, CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
+from project_.project_ import (CLACOTO_DIR, CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+                               PROJECT_LEGACY_SUBMODULE_DIR,
                                project_main_root, project_python)
 
 
@@ -123,9 +124,9 @@ def project_probe(code: str, service: str = 'uvicorn', root=None,
     python = base / '.venv' / 'bin' / 'python'
     python = python if python.is_file() else project_python()
     env = project_probe_env(service, root)
-    env['PYTHONPATH'] = os.pathsep.join(                    # слой: submodule (прежним тоже) или раскладка
-        [str(base), str(base / CLACOTO_SUBMODULE_DIR), str(base / PROJECT_LEGACY_SUBMODULE_DIR),
-         str(base / CLACOTO_DIR)])
+    env['PYTHONPATH'] = os.pathsep.join(                    # слой: раскладка, submodule (прежним тоже)
+        [str(base), str(base / CLACOTO_SUBMODULE_HOME), str(base / CLACOTO_SUBMODULE_DIR),
+         str(base / PROJECT_LEGACY_SUBMODULE_DIR), str(base / CLACOTO_DIR)])
     done = subprocess.run([str(python), '-u', '-c', source], cwd=str(base),
                           env=env, capture_output=True, text=True, timeout=120)
     if done.returncode != 0:

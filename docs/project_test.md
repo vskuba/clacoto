@@ -5,7 +5,7 @@
 > первом импорте. `project_test()` — ровно `project_run_python(module='pytest',
 > ...)`: интерпретатор проекта, корень проекта, PYTHONPATH с общим слоем; плюс
 > цель, `-k`/`-m` и код возврата. Инструмент —
-> `clacoto/project_/project_test.py`,
+> `.clacoto/core/project_/project_test.py`,
 > CLI: `python3 -m project_.project_test tests/ --k <фильтр>`.
 
 ## 1. Прогон — не про аргументы, а про окружение запуска

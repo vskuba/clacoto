@@ -13,14 +13,15 @@
 = .clacoto/hello_/__init__.py
 = .env.example
 = conftest.py
+= .clacoto/.env.example
 = .gitignore
 = CLAUDE.md
 
 — файлы
 ✅ .clacoto/bin/cct — байт в байт с шаблоном слоя
 ✅ интерпретатор .clacoto/bin/cct — CLACOTO_PYTHON → venv/bin/python
-✅ .gitignore — .env.local, .recipe/, .venv
-✅ CLAUDE.md: секция инструментов — секция на месте
+✅ .gitignore — .env.local, .recipe/, .venv, __pycache__/, .claude/settings.local.json
+✅ CLAUDE.md: секция инструментов — секция на месте, текст совпадает с шаблоном слоя
 — объявления
 ✅ объявление: поисковый класс — объявлено
 ➖ объявление: хук переименований — файла нет (необязательно)
@@ -56,7 +57,9 @@
 ➖ CLACOTO_NAME — «shop» — по имени каталога, явно не задано
    ↳ впиши CLACOTO_NAME в .env, если имя каталога и имя проекта расходятся
 ➖ реранкер поиска — не установлен — поиск работает и без него
-   ↳ venv/bin/python3 -m pip install -r ~/shop/clacoto/requirements-rerank.txt (только в venv) + llama-server --reranking, адрес — LLM_RERANK_API_URL в .env.local; или setup --with-rerank
+   ↳ venv/bin/python -m pip install -r ~/shop/.clacoto/core/requirements-rerank.txt (только в venv) + llama-server --reranking, адрес — LLM_RERANK_API_URL в .env.local; или setup --with-rerank
 итог: 19 ok, 0 fail, 8 опц.
+  права без спроса — только чтение: Bash(.clacoto/bin/cct find:*), Bash(.clacoto/bin/cct list:*)
++ CLACOTO_PYTHON=venv/bin/python: venv не трогаю, зависимости — на стороне интерпретатора
 готово: .clacoto/bin/cct list; проверка — .clacoto/bin/cct hello_world &amp;&amp; pytest
 </pre>

@@ -6,10 +6,12 @@
 # Порядок поиска входа (сверху вниз от текущего каталога):
 #   1. <проект>/.clacoto/bin/cct            — проект развёрнут, зовём его вход как есть;
 #   2. <проект>/project_ai/bin/project_ai   — прежняя раскладка немигрированного проекта;
-#   3. иначе — вход самого слоя из каталога плагина: `find`/`list` по универсальным
+#   3. <проект>/.clacoto/core (или старый clacoto/, py_modules/) без развёрнутого входа —
+#      инструменты слоя с корнем этого проекта: поиск видит и слой, и свои модули;
+#   4. иначе — вход самого слоя из каталога плагина: `find`/`list` по универсальным
 #      инструментам работают и без подключения к проекту.
 #
-# Интерпретатор для п. 3: .venv проекта по дороге наверх, venv плагина в data-каталоге
+# Интерпретатор для п. 4: .venv проекта по дороге наверх, venv плагина в data-каталоге
 # (${CLAUDE_PLUGIN_DATA} есть только процессам хуков, поэтому плюс glob по имени
 # каталога), иначе python3 — поиск работает голом python3, зависимости нужны только
 # самим инструментам.
@@ -18,9 +20,17 @@ PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 d="$PWD"
 VENV=""
+LAYER=""
+PROOT=""
 while :; do
     [ -x "$d/.clacoto/bin/cct" ] && exec "$d/.clacoto/bin/cct" "$@"
     [ -x "$d/project_ai/bin/project_ai" ] && exec "$d/project_ai/bin/project_ai" "$@"
+    [ -z "$LAYER" ] && [ -f "$d/.clacoto/core/project_/project_.py" ] \
+        && LAYER="$d/.clacoto/core" && PROOT="$d"
+    [ -z "$LAYER" ] && [ -f "$d/clacoto/project_/project_.py" ] \
+        && LAYER="$d/clacoto" && PROOT="$d"
+    [ -z "$LAYER" ] && [ -f "$d/py_modules/project_/project_.py" ] \
+        && LAYER="$d/py_modules" && PROOT="$d"
     [ -z "$VENV" ] && [ -x "$d/.venv/bin/python" ] && VENV="$d/.venv/bin/python"
     [ "$d" = "/" ] && break
     d=$(dirname "$d")
@@ -38,5 +48,9 @@ if [ -z "$PY" ]; then
     done
 fi
 [ -n "$PY" ] || PY=python3
+if [ -n "$LAYER" ]; then               # проект со submodule, но без развёрнутого входа
+    export PYTHONPATH="$LAYER${PYTHONPATH:+:$PYTHONPATH}"
+    exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
+fi
 export PYTHONPATH="$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m project_.project_tools --root "$PLUGIN" "$@"

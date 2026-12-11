@@ -3,7 +3,7 @@
 > `uvicorn_mirror('/admin/photo/girls')` — contextmanager: снимает страницу свежей,
 > отдаёт её по её же пути со своего эфемерного порта, а `/static/` и `/api/`
 > проксирует на панель вошедшим клиентом. URL копии суют `web_probe`/`web_shot`/
-> `web_drive` как обычную страницу. Инструмент — `clacoto/uvicorn_/uvicorn_mirror.py`,
+> `web_drive` как обычную страницу. Инструмент — `.clacoto/core/uvicorn_/uvicorn_mirror.py`,
 > CLI: `python3 -m uvicorn_.uvicorn_mirror СТРАНИЦА [--probe 'JS с return']`.
 
 ## 1. Зачем не `capture` + руки

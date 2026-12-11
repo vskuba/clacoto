@@ -185,6 +185,11 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
     from tool_.tool_stats import tool_stats_reports_dir
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv('TOOL_STATS_REPORTS_DIR', raising=False)
+    # репозиторий без `.clacoto` — в ~/.cache, папку раскладки не заводим
+    assert tool_stats_reports_dir().startswith(os.path.expanduser(f'~{os.sep}.cache'
+                                                                  f'{os.sep}clacoto{os.sep}report'))
+    assert not (tmp_path / '.clacoto').exists()
+    (tmp_path / '.clacoto').mkdir()
     assert tool_stats_reports_dir() == os.path.join(str(tmp_path), '.clacoto', 'report')
     (tmp_path / '.env.local').write_text('TOOL_STATS_REPORTS_DIR="reports/hist"\n', encoding='utf-8')
     assert tool_stats_reports_dir() == os.path.join(str(tmp_path), 'reports', 'hist')

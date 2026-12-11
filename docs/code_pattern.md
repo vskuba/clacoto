@@ -9,12 +9,13 @@
 ## Команда: `code-pattern <папка>`
 
 ```bash
-PYTHONPATH=clacoto python3 -m code_.pattern.code_pattern src/App      # → ~/code-patterns/App/index.html
-PYTHONPATH=clacoto python3 -m code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
-PYTHONPATH=clacoto python3 -m code_.pattern.code_pattern src/App --json   # инстансы и подсказки в stdout
+PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App      # → <проект>/.clacoto/report/App/index.html
+PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
+PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App --json   # инстансы и подсказки в stdout
 ```
 
-Каталог по умолчанию — `CODE_PATTERN_HOME` (`~/code-patterns`). `--png` снимает кадр страницы
+Каталог по умолчанию — `.clacoto/report/<имя>` разобранного репозитория; в репозитории
+без `.clacoto` — `~/.cache/clacoto/report/<проект>/<имя>`; `CODE_PATTERN_HOME` перекрывает. `--png` снимает кадр страницы
 (`web_shot` → `index.png`), `--json` печатает инстансы и подсказки JSON, путь — последней строкой.
 Нет такого пути — код возврата 2.
 

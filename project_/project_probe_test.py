@@ -155,8 +155,9 @@ def test_probe_sets_pythonpath_of_the_project(tmp_path, monkeypatch):
     pp.project_probe('print(1)', root=tmp_path)
     env = calls[0][1]['env']
     assert env['PYTHONPATH'] == os.pathsep.join(
-        [str(tmp_path), str(tmp_path / 'clacoto'), str(tmp_path / 'py_modules'),
-         str(tmp_path / '.clacoto')])   # submodule — прежним именем тоже, и раскладка слоя
+        [str(tmp_path), str(tmp_path / '.clacoto' / 'core'), str(tmp_path / 'clacoto'),
+         str(tmp_path / 'py_modules'), str(tmp_path / '.clacoto')])
+    # submodule — новым путём и прежними именами, и раскладка слоя
     assert env['MYSQL_HOST'] == '127.0.0.1'                   # окружение панели — с хоста
 
 

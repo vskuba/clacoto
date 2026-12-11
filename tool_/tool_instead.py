@@ -9,8 +9,8 @@
 Этот вход другой: ему дают **готовый текст** — файл, кусок скрипта, команду — и он
 отвечает, что из слоя уже это умеет. Намерения не требуется вовсе.
 
-    PYTHONPATH=clacoto python3 -m tool_.tool_instead scratchpad/shot.py
-    echo "$команда" | PYTHONPATH=clacoto python3 -m tool_.tool_instead
+    PYTHONPATH=.clacoto/core python3 -m tool_.tool_instead scratchpad/shot.py
+    echo "$команда" | PYTHONPATH=.clacoto/core python3 -m tool_.tool_instead
 
 ## ⚠⚠ Ищет по приметам ремесла, а не по словам задачи
 

@@ -1,6 +1,6 @@
 # Скелет панели (`dashboard/src/panel/`)
 
-⚠⚠ **Код переехал: `clacoto/panel_/` → `dashboard/src/panel/`.** Страница
+⚠⚠ **Код переехал: `.clacoto/core/panel_/` → `dashboard/src/panel/`.** Страница
 панели и её Python — один предмет, и живут они вместе, в submodule общих
 страниц. Здесь остаётся описание устройства: оно про правила, а не про путь.
 Импорт стал `from dashboard.src.panel.panel_auth import ...`; **имена функций и

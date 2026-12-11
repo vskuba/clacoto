@@ -11,7 +11,12 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"          # каталог clacoto
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
-if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then ROOT="$(cd "$HERE/.." && pwd)"; fi
+if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then        # submodule слоя: корень выше
+    case "$HERE" in
+        */.clacoto/core) ROOT="$(cd "$HERE/../.." && pwd)" ;;
+        *)               ROOT="$(cd "$HERE/.." && pwd)" ;;
+    esac
+fi
 PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 if [ -z "$PY" ] && [ -x "$HERE/.venv/bin/python" ]; then PY="$HERE/.venv/bin/python"; fi

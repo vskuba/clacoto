@@ -9,8 +9,8 @@
 
 ```bash
 cd <ваш-проект>
-git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup --claude-hooks
+git submodule add https://github.com/vskuba/clacoto .clacoto/core
+.clacoto/core/project_/bin/cct_setup --claude-hooks
 git add -A && git commit -m "Clacoto: инструменты агента"
 ```
 
@@ -19,7 +19,7 @@ git add -A && git commit -m "Clacoto: инструменты агента"
 
 - разворачивает `.clacoto/` (точку входа, поисковый класс, пример инструмента с
   тестом, конфиги) — своё не трогает, созданное перечисляет;
-- заводит `.venv` проекта и ставит в него `clacoto/requirements-tools.txt`
+- заводит `.venv` проекта и ставит в него `.clacoto/core/requirements-tools.txt`
   (`uv`, если он в PATH, иначе `python3 -m venv` + pip); `--no-venv` — только
   диагноз, без установки;
 - дописывает хуки Claude Code в `.claude/settings.local.json` (команды — через
@@ -39,18 +39,24 @@ git add -A && git commit -m "Clacoto: инструменты агента"
 
 ```bash
 git clone --recursive <репозиторий>
-cd <репозиторий> && clacoto/project_/bin/cct_setup --claude-hooks
+cd <репозиторий> && .clacoto/core/project_/bin/cct_setup --claude-hooks
 ```
 
 (клон без `--recursive` чинится `git submodule update --init --recursive`).
+
+Если слой в проекте уже есть, но лежит по-старому — как `clacoto/` или `py_modules/`
+submodule в корне, — переезд одной командой: `.clacoto/bin/cct migrate` покажет план,
+`--apply` выполнит: `git mv` в `.clacoto/core`, `.gitmodules`, пути в текстах (включая
+контейнерные `/app/clacoto`), снятие прежнего compat-симлинка; запущенные docker-контейнеры
+со старыми `PYTHONPATH`/монтированиями инструмент назовёт отдельно — их стоит перезапустить.
 
 Отключить слой назад — удалить его хуки из `.claude/settings.local.json` (setup
 перед правкой оставляет `settings.local.json.bak-*` — можно вернуться к ней) и:
 
 ```bash
-git submodule deinit -f clacoto
-git rm -f clacoto && git rm -f .gitmodules
-rm -rf .git/modules/clacoto
+git submodule deinit -f .clacoto/core
+git rm -f .clacoto/core && git rm -f .gitmodules
+rm -rf .git/modules/.clacoto/core
 ```
 
 Развернутый `.clacoto/` остаётся — он ваш, расслоение решает он сам;
@@ -65,7 +71,7 @@ rm -rf .git/modules/clacoto
 (`tool_/tool_find_project.py`) и точка входа `.clacoto/bin/cct` — с общим именем во
 всех проектах.
 
-Всё это разом заводится одной командой: `clacoto/project_/bin/cct_setup` разворачивает
+Всё это разом заводится одной командой: `.clacoto/core/project_/bin/cct_setup` разворачивает
 `.clacoto/bin/cct`, поисковый класс, пример инструмента с
 тестом и конфиги, а следом печатает чеклист, что ещё осталось (ключи, хуки, реранкер);
 идемпотентно, существующее не трогает. Устройство точки входа,
@@ -198,7 +204,7 @@ PYTHONPATH=".clacoto:clacoto" python3 -m tool_.recipe.tool_recipe_save \
 standalone-сервисом llama.cpp. Что нужно:
 
 ```bash
-pip install -r clacoto/requirements-rerank.txt    # httpx + python-dotenv
+pip install -r .clacoto/core/requirements-rerank.txt    # httpx + python-dotenv
 ```
 
 Модель — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (скачать один раз), сервер:
@@ -217,7 +223,7 @@ LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
 Проверка, что всё дошло:
 
 ```bash
-PYTHONPATH=clacoto python3 -c "from ai.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
+PYTHONPATH=.clacoto/core python3 -c "from ai.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
 # True — ключ прочитан, клиент жив (импорт зовёт httpx — запускать после установки выше);
 # в выдаче поиска находки поверх порога помечены reranker-оценками.
 ```
@@ -249,7 +255,7 @@ hf download gpahal/bge-m3-onnx-int8   # или huggingface-cli download, как 
 пакеты на месте, строки нет, а под находками появляется блок `по смыслу:`.
 
 ```bash
-PYTHONPATH=clacoto python3 -m tool_.tool_find "найти похожие картинки" 2>&1 | head -3
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "найти похожие картинки" 2>&1 | head -3
 ```
 
 Клапан `TOOL_FIND_SEMANTIC=0` — выключить добор, не удаляя модель (полезно при
@@ -294,8 +300,8 @@ TOOL_FIND_ROOTS=<ваш-проект>/.clacoto     # разделитель os.p
 Сводка — одна команда (по умолчанию по имени проекта из git):
 
 ```bash
-PYTHONPATH=clacoto python3 -m tool_.tool_usage --days 7
-PYTHONPATH=clacoto python3 -m tool_.tool_usage --days 0 --project <имя>
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 7
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
 ```
 
 ## 9. Хуки Claude Code: заставы и подсказки
@@ -303,8 +309,8 @@ PYTHONPATH=clacoto python3 -m tool_.tool_usage --days 0 --project <имя>
 Хуки слоя — обычный stdin/stdout JSON, живут в `claude_/hook/`. Заводит их setup:
 
 ```bash
-clacoto/project_/bin/cct_setup --claude-hooks        # в .claude/settings.local.json проекта
-clacoto/project_/bin/cct_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
+.clacoto/core/project_/bin/cct_setup --claude-hooks        # в .claude/settings.local.json проекта
+.clacoto/core/project_/bin/cct_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
 ```
 
 Команды пишутся абсолютными путями, интерпретатор — **python проекта
@@ -326,24 +332,24 @@ clacoto/project_/bin/cct_setup --claude-hooks=user   # либо глобальн
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 clacoto/claude_/hook/claude_hook_dispatch.py pre-write"}]
+                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py pre-write"}]
       },
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 clacoto/claude_/hook/claude_hook_dispatch.py pre-bash"}]
+                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py pre-bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 clacoto/claude_/hook/claude_hook_dispatch.py post-bash"}]
+                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_dispatch.py post-bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 clacoto/claude_/hook/gate/claude_gate_code_review.py"}]
+                   "command": "python3 .clacoto/core/claude_/hook/gate/claude_gate_code_review.py"}]
       }
     ],
     "UserPromptSubmit": [
@@ -351,16 +357,16 @@ clacoto/project_/bin/cct_setup --claude-hooks=user   # либо глобальн
         "matcher": "",
         "hooks": [
           {"type": "command",
-           "command": "python3 clacoto/claude_/hook/claude_hook_session_name.py"},
+           "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_name.py"},
           {"type": "command",
-           "command": "python3 clacoto/claude_/hook/claude_hook_session_goal.py"}]
+           "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_goal.py"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [{"type": "command",
-                   "command": "python3 clacoto/claude_/hook/claude_hook_session_goal_stop.py"}]
+                   "command": "python3 .clacoto/core/claude_/hook/claude_hook_session_goal_stop.py"}]
       }
     ]
   }
@@ -405,28 +411,28 @@ clacoto/project_/bin/cct_setup --claude-hooks=user   # либо глобальн
 
 ```bash
 # tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
-echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=clacoto python3 -m <ваше>_.hello_ Вася"}}' \
-  | python3 clacoto/claude_/hook/claude_hook_tool_usage.py
+echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=.clacoto/core python3 -m <ваше>_.hello_ Вася"}}' \
+  | python3 .clacoto/core/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
 CLAUDE_CODE_SESSION_ID=demo .clacoto/bin/cct find "<что-нибудь>" >/dev/null
 echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":".clacoto/bin/cct find"}}' \
-  | python3 clacoto/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
+  | python3 .clacoto/core/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
 # отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ .clacoto"}}]}}' > /tmp/tr.jsonl
 echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
-  | python3 clacoto/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/claude_/hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
 
 # tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
 printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
-  | python3 clacoto/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/claude_/hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
 # deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
 echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-  | python3 clacoto/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+  | python3 .clacoto/core/claude_/hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
 Свои пути и имена подставьте. Заставы помнят показанное (память — в
@@ -441,16 +447,16 @@ echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_
 ```markdown
 ## clacoto
 
-Прежде чем писать функцию — искать готовое: `PYTHONPATH=clacoto python3 -m
+Прежде чем писать функцию — искать готовое: `PYTHONPATH=.clacoto/core python3 -m
 tool_.tool_find "<что нужно>"` (или `.clacoto/bin/cct find`). Не нашлось — писать своё в
-`.clacoto/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `clacoto/docs/`.
+`.clacoto/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `.clacoto/core/docs/`.
 ```
 
 ## 11. Частые грабли
 
 - **`ImportError: No module named 'tool_'`** — нет `PYTHONPATH` (в проекте —
-  `clacoto`, со своими модулями `.clacoto:src:Clacoto`); из checkout — запускать
-  из его корня.
+  `.clacoto/core`, со своими модулями — `.clacoto`; у немигрированных работают и
+  прежние `clacoto`, `py_modules`); из checkout — запускать из его корня.
 - **Поиск не видит мои модули** — не тот корень: `roots()` обязан указывать на
   каталог, чьи подкаталоги — namespace-ы (`.clacoto`, у немигрированных — `src`),
   а не на корень репозитория;

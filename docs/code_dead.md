@@ -4,9 +4,9 @@
 > про каждое — встречается ли имя где-нибудь, кроме своего определения. Три вердикта,
 > и только один из них про удаление.
 
-    PYTHONPATH=clacoto python3 -m code_.code_dead .clacoto
-    PYTHONPATH=clacoto python3 -m code_.code_dead . --private   # режим общего слоя
-    PYTHONPATH=clacoto python3 -m code_.code_dead .clacoto --only мёртвое
+    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto
+    PYTHONPATH=.clacoto/core python3 -m code_.code_dead . --private   # режим общего слоя
+    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto --only мёртвое
 
 Код возврата — число имён с вердиктом `мёртвое`.
 

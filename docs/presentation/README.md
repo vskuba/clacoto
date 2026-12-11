@@ -11,10 +11,14 @@
 python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 ```
 
+Стенд подключает слой как submodule из **закоммиченного** HEAD этого репозитория:
+правки скриптов, которые видны в кадрах, сначала коммитят, потом пересобирают кадры
+(без аргументов — только протухшие; имена — любые из списка `BUILDERS` в скрипте).
+
 ## 1. Что это и зачем
 
 **Clacoto — двухэтажная кладовая готовых функций для AI-сессий.** Верхний этаж —
-общий слой `clacoto/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
+общий слой `.clacoto/core/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
 подключаемый submodule. Нижний — этаж проекта `.clacoto/<имя>_/`: то, что нужно только здесь.
 У каждого инструмента в докстринге строка «Ищут словами:», поэтому ищут его **намерением**,
 а не угадыванием имени:
@@ -30,8 +34,8 @@ python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 ## 2. Установка: две команды и честный чек-лист
 
 ```bash
-git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
+git submodule add https://github.com/vskuba/clacoto .clacoto/core
+.clacoto/core/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
 ```
 
 `cct_setup` раскладывает шаблон (точки входа `.clacoto/bin/cct`, каркас `.clacoto/clacoto_*/`,
@@ -128,8 +132,8 @@ Claude решил четыре задачи учебного магазина, �
 ## 7. Попробовать
 
 ```bash
-git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup --claude-hooks
+git submodule add https://github.com/vskuba/clacoto .clacoto/core
+.clacoto/core/project_/bin/cct_setup --claude-hooks
 .clacoto/bin/cct find "то, что я собрался писать"
 ```
 

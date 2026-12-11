@@ -5,9 +5,9 @@
 > переусложнения, которое оставили правки: обёртки-переименования, опции без
 > пользователя, абстракции над одним случаем, класс ради одного вызова.
 
-    PYTHONPATH=clacoto python3 -m code_.code_overengineering .clacoto      # каталог инструментов целиком
-    PYTHONPATH=clacoto python3 -m code_.code_overengineering a.py b.py     # файлы партии
-    PYTHONPATH=clacoto python3 -m code_.code_overengineering .clacoto --root .  # где искать наследников
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto      # каталог инструментов целиком
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering a.py b.py     # файлы партии
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto --root .  # где искать наследников
 
 Код возврата — число находок (0 — чисто). Правило, которое он сторожит, — `code_rules.md` §4.5.
 

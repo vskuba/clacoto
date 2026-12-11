@@ -8,7 +8,7 @@
 
 Факт — словарь с `file` и `line`: схема рисует стрелку, только если за ней есть строка кода.
 
-    PYTHONPATH=clacoto python -m code_.map.code_map_parse processors/Payco   # факты JSON
+    PYTHONPATH=.clacoto/core python -m code_.map.code_map_parse processors/Payco   # факты JSON
 """
 import json
 import re

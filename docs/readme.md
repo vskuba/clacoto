@@ -5,7 +5,7 @@
 > контейнеры, роуты и прочие детали одной инсталляции, живёт в `.claude/docs/` самого
 > проекта.
 >
-> **Единственный источник — `clacoto/docs/`.** Папка живёт в общем submodule и
+> **Единственный источник — `.clacoto/core/docs/`.** Папка живёт в общем submodule и
 > подключается в проект симлинком `.claude/docs-common -> ../clacoto/docs`. Правка
 > делается здесь один раз и приезжает во все проекты обновлением submodule; копий,
 > которые расходятся, больше нет.
@@ -25,7 +25,7 @@
 
 ## Как править
 
-1. Правка делается **в `clacoto/docs/`** — это и есть источник.
+1. Правка делается **в `.clacoto/core/docs/`** — это и есть источник.
 2. Коммит идёт в репозиторий `clacoto`, а не в проект.
 3. В проектах, где нужна свежая версия, двигается указатель submodule:
    `git submodule update --remote Clacoto` и коммит нового указателя.
@@ -202,16 +202,16 @@
 Библиотеки общих модулей объявлены рядом с ними, а не угадываются в проекте:
 
 ```bash
-pip install -r clacoto/requirements.txt          # ядро: картинки и замеры (Pillow, numpy)
-pip install -r clacoto/requirements-tools.txt    # + инструменты агента (dotenv, http, mysql, pytest…) без torch
-pip install -r clacoto/requirements-vision.txt   # + зрение через ai_vision (pydantic-ai)
-pip install -r clacoto/requirements-doc.txt      # + документы: pdf_ и font_
+pip install -r .clacoto/core/requirements.txt          # ядро: картинки и замеры (Pillow, numpy)
+pip install -r .clacoto/core/requirements-tools.txt    # + инструменты агента (dotenv, http, mysql, pytest…) без torch
+pip install -r .clacoto/core/requirements-vision.txt   # + зрение через ai_vision (pydantic-ai)
+pip install -r .clacoto/core/requirements-doc.txt      # + документы: pdf_ и font_
 ```
 
-Проект руками ничего ставить не должен: `clacoto/project_/bin/cct_setup`
+Проект руками ничего ставить не должен: `.clacoto/core/project_/bin/cct_setup`
 заводит `.venv` проекта и кладёт в него `requirements-tools.txt` сам
 (`docs/project_tools.md`, §0). В проектном requirements приложения — по-прежнему
-одна строка `-r clacoto/requirements.txt`: тогда venv ставится вместе с
+одна строка `-r .clacoto/core/requirements.txt`: тогда venv ставится вместе с
 зависимостями общих модулей, а не добирает пакеты отдельной сессией; нужную
 половину проект добирает своей строкой.
 

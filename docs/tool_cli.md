@@ -6,7 +6,7 @@
 > `argparse.ArgumentParser`, который на таких отказах дописывает `did you mean:
 > <ближайшее>` по difflib, а однозначный вариант имени, где `_` стоит вместо `-`
 > (и наоборот), принимает сам: `issue_text` прогоняется как `issue-text`.
-> Инструмент — `clacoto/tool_/tool_cli.py`.
+> Инструмент — `.clacoto/core/tool_/tool_cli.py`.
 
 ## 1. Как подключается
 

@@ -4,8 +4,8 @@
 > встретилось ли оно ещё хоть раз в этом же файле. Не определения (за них
 > `code_dead`), а провода: обещания зависимостей, которые никто не потянул.
 
-    PYTHONPATH=clacoto python3 -m code_.code_import src
-    PYTHONPATH=clacoto python3 -m code_.code_import . ; echo $?   # сторож
+    PYTHONPATH=.clacoto/core python3 -m code_.code_import src
+    PYTHONPATH=.clacoto/core python3 -m code_.code_import . ; echo $?   # сторож
 
 Код возврата — число кандидатов.
 

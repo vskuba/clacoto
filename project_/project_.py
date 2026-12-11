@@ -7,7 +7,7 @@
 **Где корень.** Обход вверх от рабочего каталога границы репозитория не знает и
 находит чужой `.env` в домашнем каталоге — та же беда, что увела `config` на счёт
 от себя (см. его шапку). Корень берётся от места самого модуля:
-`<корень>/clacoto/project_/`, и это верно, откуда бы процесс ни запустили.
+`<корень>/.clacoto/core/project_/`, и это верно, откуда бы процесс ни запустили.
 
 **Чем запускать.** Системный `python3` зависимостей проекта не видит — они в
 `.venv`. Отсюда `ModuleNotFoundError` на первой же строке импорта, хотя пакет
@@ -61,11 +61,19 @@ PROJECT_LEGACY_TOOLS_DIR = 'src'
 # Clacoto, и в submodule под любым из двух имён.
 CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[1]
 
-# Имя папки submodule у потребителя — каноническое (`clacoto/`) и прежнее
-# (`py_modules/`): их ищет поиск и переставляет `migrate --submodule`, по ним
-# строится compat-симлинк после переноса.
+# Имя папки submodule у потребителя: свежая раскладка прячет слой в контейнере —
+# `.clacoto/core/`, рядом с проектными инструментами; канонической была `clacoto/`
+# в корне, прежней — `py_modules/`. Все три ищет поиск и переставляет
+# `migrate --submodule`; порядок обхода — этот же: свежая первой.
+CLACOTO_SUBMODULE_HOME = f'{CLACOTO_DIR}/core'
 CLACOTO_SUBMODULE_DIR = 'clacoto'
 PROJECT_LEGACY_SUBMODULE_DIR = 'py_modules'
+CLACOTO_SUBMODULE_DIRS = (CLACOTO_SUBMODULE_HOME, CLACOTO_SUBMODULE_DIR,
+                          PROJECT_LEGACY_SUBMODULE_DIR)
+
+# Имя папки слоя при свежей раскладке — `core` внутри `.clacoto/`: по нему
+# (плюс признак checkout внутри) слой отсекают обходы проектных инструментов.
+CLACOTO_CORE_NAME = 'core'
 
 # Точка входа инструментов проекта — общее имя во всех проектах: после переезда
 # внутри `.clacoto/`, рядом с корнями инструментов (`../..` от неё — корень проекта).
@@ -94,7 +102,7 @@ def project_find_cmd() -> str:
     entry = _project_entry_rel()
     if entry:
         return f'{entry} find'
-    return f'PYTHONPATH={CLACOTO_MODULES_DIR.name} python3 -m tool_.tool_find'
+    return f'PYTHONPATH={project_layer_label()} python3 -m tool_.tool_find'
 
 
 def project_entry_shown() -> str:
@@ -109,7 +117,7 @@ def project_exec(module: str, *args: str) -> str:
     entry = _project_entry_rel()
     if entry:
         return f'{entry} {module}{tail}'
-    return f'PYTHONPATH={CLACOTO_MODULES_DIR.name} python3 -m {module}{tail}'
+    return f'PYTHONPATH={project_layer_label()} python3 -m {module}{tail}'
 
 
 def clacoto_env_value(name: str) -> str:
@@ -130,13 +138,75 @@ def project_root() -> Path:
     """
     Корень проекта, в который подключён Clacoto.
 
-    Считается от места модуля (`<корень>/clacoto/project_/project_.py`), а не
-    обходом вверх от рабочего каталога: тот уводит в чужой репозиторий.
+    Считается от места модуля (`__file__`), а не обходом вверх от рабочего
+    каталога: тот уводит в чужой репозиторий. Раскладка подсказывает, сколько
+    папок вверх: у свежей слой спрятан в контейнере —
+    `<корень>/.clacoto/core/project_/project_.py` (на уровень глубже), у прежних
+    он лежит в корне — `<корень>/.clacoto/core/project_/project_.py` (и так же
+    `<корень>/py_modules/...`). В собственном checkout слой и есть корень.
 
     Returns:
         Абсолютный путь к корню. Для выкладки — корень самой выкладки.
     """
-    return Path(__file__).resolve().parents[2]
+    layer = Path(__file__).resolve().parents[1]
+    if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
+        return layer.parent.parent                      # `<корень>/.clacoto/core/`
+    return layer.parent                                 # `<корень>/clacoto/` или checkout
+
+
+def clacoto_submodule_dirs(root=None) -> list:
+    """
+    Папки слоя под данным корнем, которые есть на диске: `.clacoto/core/`, `clacoto/`,
+    `py_modules/` — в этом порядке (свежая раскладка первая).
+
+    Единая точка для тех, кто ищет слой у чужого корня (пробы интерпретатора,
+    статистика запусков, submodule-состояние): порядок задал `CLACOTO_SUBMODULE_DIRS`,
+    новых директорий функция не создаёт.
+
+    Args:
+        root: корень проекта; пусто — `project_root()`.
+
+    Returns:
+        list[Path]: существующие папки; для checkout самого Clacoto — пустой список.
+    """
+    base = Path(root) if root else project_root()
+    return [d for d in (base / name for name in CLACOTO_SUBMODULE_DIRS) if d.is_dir()]
+
+
+def project_is_layer_dir(path) -> bool:
+    """Каталог `path` — checkout общего слоя, а не проектную папку с инструментами.
+
+    По этому предикату обходы проектных инструментов (`pytest .clacoto`, опись,
+    `find`) отсекают `.clacoto/core/`: слой индексируется один раз — как общий,
+    с своей подписью; иначе тысячи файлов слоя полезли бы в проектную опись.
+    Признак — не только имя `core` (слишком обыденно), а имя на своём месте плюс
+    признаки checkout слоя внутри.
+
+    Args:
+        path: каталог, encounter обхода (обычно `Path` внутри prune-предиката).
+
+    Returns:
+        bool: True — ветку обхода срезать: это слой, его судят в нём самом.
+    """
+    path = Path(path)
+    return (path.name == CLACOTO_CORE_NAME and path.parent.name == CLACOTO_DIR
+            and (path / 'project_' / 'project_.py').exists())
+
+
+def project_layer_label() -> str:
+    """Папка слоя относительно корня для подсказок: `.clacoto/core`, `clacoto`,
+    `py_modules`; в собственном checkout — имя самой папки.
+
+    Голое `CLACOTO_MODULES_DIR.name` в свежей раскладке сказало бы «core» —
+    по такому пути ничего не найти; здесь — путь, который можно вставить в команду.
+    """
+    layer, root = CLACOTO_MODULES_DIR, project_root()
+    if layer == root:
+        return layer.name
+    try:
+        return str(layer.relative_to(root))
+    except ValueError:                                 # слой вне корня — зовём как есть
+        return layer.name
 
 
 def clacoto_dir(root=None, part: str = '') -> Path:

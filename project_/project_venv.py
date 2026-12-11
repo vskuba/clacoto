@@ -30,6 +30,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from project_.project_ import clacoto_submodule_dirs, clacoto_tool_dirs
+
 # Каталог Clacoto: от него — путь к requirements-tools.txt, где бы проект ни стоял.
 PROJECT_VENV_MODULES_DIR = Path(__file__).resolve().parents[1]
 # Что ставим: инструменты слоя (dotenv, PIL, numpy, …) — не тощее ядро requirements.txt.
@@ -152,8 +154,8 @@ def project_venv_probe(py: str, root='.'):
         return False, 'интерпретатор не исполняется'
     root = Path(root).resolve()
     env = dict(os.environ, PYTHONPATH=':'.join(       # слой где лежит, там и в PYTHONPATH
-        [str(root / '.clacoto'), str(root / 'project_ai'), str(root / 'src'),
-         str(root / 'clacoto'), str(root / 'py_modules'), str(PROJECT_VENV_MODULES_DIR)]))
+        [str(d) for d in clacoto_tool_dirs(root) + clacoto_submodule_dirs(root)]
+        + [str(PROJECT_VENV_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_VENV_PROBE, *PROJECT_VENV_PROBE_MODULES],
                               capture_output=True, text=True, timeout=120, env=env, check=False)

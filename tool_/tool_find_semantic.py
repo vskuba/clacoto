@@ -41,7 +41,8 @@ import sys
 from pathlib import Path
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
-from project_.project_ import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
+                               project_is_layer_dir)
 
 TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # выключатель добора: `0` — блок не печатается
 TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» после лексической выдачи (в проектном — своих)
@@ -216,7 +217,7 @@ class ToolFindSemanticIndex:
             except Exception:
                 continue  # битый корень — пропускаем; остальные корни индексируются как есть
             for record in catalog:
-                if (base.name not in TOOL_FIND_SEMANTIC_VENDOR and any(
+                if (not _vendor_root(base) and any(
                         str(record['where']).startswith(one + '/')
                         for one in TOOL_FIND_SEMANTIC_VENDOR)):
                     continue  # вендоренная копия слоя внутри проекта — своих векторов не получает
@@ -296,6 +297,12 @@ def _semantic_enabled() -> bool:
     return value not in ('0', 'false', 'no', 'off')
 
 
+def _vendor_root(base) -> bool:
+    """Корень — копия общего слоя (на любой раскладке: `clacoto/`, `py_modules/`,
+    `.clacoto/core/`): не отдельный корень в проектном поиске."""
+    return Path(base).name in TOOL_FIND_SEMANTIC_VENDOR or project_is_layer_dir(base)
+
+
 def _semantic_roots(roots) -> list:
     """Корни индекса: проектные без дублей и минус вендоренная копия слоя, плюс общий слой."""
     given = [roots] if isinstance(roots, (str, Path)) else list(roots or [])
@@ -311,7 +318,7 @@ def _semantic_roots(roots) -> list:
     if len(bases) > 1:
         # Вендоренная копия слоя внутри проекта — тот самый общий слой: отдельным
         # корнем она удвоила бы его юниты и утопила свои инструменты проекта.
-        own = [base for base in bases if base.name not in TOOL_FIND_SEMANTIC_VENDOR]
+        own = [base for base in bases if not _vendor_root(base)]
         bases = own or bases
     shared = TOOL_CATALOG_ROOT.resolve()
     if str(shared) not in seen:

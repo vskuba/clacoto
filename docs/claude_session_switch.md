@@ -104,7 +104,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
   ```json
   "PostToolUse": [{"matcher": "Bash|bash", "hooks": [{
     "type": "command", "timeout": 5,
-    "command": "/usr/bin/python3 clacoto/claude_/hook/claude_hook_recipe_show.py"}]}]
+    "command": "/usr/bin/python3 .clacoto/core/claude_/hook/claude_hook_recipe_show.py"}]}]
   ```
 
   ⚠ Журнал и курсор — чужие файлы: битая строка журнала пропускается, а не роняет показ; курсор

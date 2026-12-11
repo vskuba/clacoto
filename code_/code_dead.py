@@ -1,9 +1,9 @@
 """
 Имена, которые определены, но никто их не читает: мёртвый код списком.
 
-    PYTHONPATH=clacoto python -m code_.code_dead src
-    PYTHONPATH=clacoto python -m code_.code_dead . --private   # только приватные
-    PYTHONPATH=clacoto python -m code_.code_dead src --keys    # ключи словарей
+    PYTHONPATH=.clacoto/core python -m code_.code_dead src
+    PYTHONPATH=.clacoto/core python -m code_.code_dead . --private   # только приватные
+    PYTHONPATH=.clacoto/core python -m code_.code_dead src --keys    # ключи словарей
 
 Мёртвый код не мешает работать — он мешает читать. Функция с докстрингом, обещающим
 «одно написание имени на три места», выглядит частью устройства, и следующий читатель

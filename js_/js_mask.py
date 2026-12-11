@@ -1,6 +1,6 @@
 """JS-текст без шума: строки, комментарии и регулярки гасятся, позиции остаются целыми.
 
-    PYTHONPATH=clacoto python -c "from js_.js_mask import js_mask_text; \\
+    PYTHONPATH=.clacoto/core python -c "from js_.js_mask import js_mask_text; \\
         print(js_mask_text(open('a.spec.js').read())[0])"
 
 Нужно это затем, чтобы искать по коду, не натыкаясь на текст: `.skip` в строке (заголовок

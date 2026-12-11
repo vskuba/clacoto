@@ -1,15 +1,17 @@
 # Импорты для `pytest .clacoto`: свои инструменты и общий слой без установки.
 # Точку входа (`.clacoto/bin/cct`) PYTHONPATH задаёт сама; этот файл — для тестов.
 # `collect_ignore`: голый `pytest` в корне не должен собирать чужие тесты из submodule-а
-# clacoto — у слоя свои тесты и свой прогон. У немигрированных проектов submodule ещё
-# может лежать как `py_modules` — он тоже в списке.
+# слоя — у слоя свои тесты и свой прогон. Новая раскладка: слой в `.clacoto/core`
+# (сама папка `.clacoto` скрыта и pytest в неё не заходит, но `pytest .clacoto`
+# руками — тоже). У немигрированных проектов submodule ещё может лежать как
+# `clacoto` или `py_modules` — они тоже в списке.
 import sys
 from pathlib import Path
 
-collect_ignore = ['clacoto', 'py_modules']
+collect_ignore = ['.clacoto/core', 'clacoto', 'py_modules']
 
 ROOT = Path(__file__).resolve().parent
-for _p in (ROOT / '.clacoto', ROOT / 'project_ai', ROOT / 'src',
+for _p in (ROOT / '.clacoto', ROOT / '.clacoto' / 'core', ROOT / 'project_ai', ROOT / 'src',
            ROOT / 'clacoto', ROOT / 'py_modules'):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))

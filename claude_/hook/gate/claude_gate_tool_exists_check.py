@@ -56,7 +56,8 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked, claude_gate_forget
                                       claude_gate_off, claude_gate_remember,
                                       claude_gate_spot)
 from tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
-from project_.project_ import (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+                               PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # Где помнится показанное. ⚠ Не в проекте: застава общая, а проектов много.
@@ -86,6 +87,7 @@ CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
 CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
                           'node_modules/', 'migrations/',
+                          f'{CLACOTO_SUBMODULE_HOME}/',   # слой в контейнере раскладки
                           f'{Path(__file__).resolve().parent}/')
 
 

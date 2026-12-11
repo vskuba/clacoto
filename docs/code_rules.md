@@ -25,7 +25,7 @@
 
 ```bash
 PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона"    # из clacoto
-PYTHONPATH=clacoto python3 -m tool_.tool_find "разобрать json" # из проекта: слой лежит submodule-ом
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "разобрать json" # из проекта: слой лежит submodule-ом
 ```
 
 Полторы секунды: опись собирается обходом дерева, индекса на диске нет — устаревать
@@ -452,7 +452,7 @@ if __name__ == "__main__":
 Проверяет и это, и порядок определений — `code_.code_def_order`:
 
 ```bash
-PYTHONPATH=clacoto python3 -m code_.code_def_order .clacoto/
+PYTHONPATH=.clacoto/core python3 -m code_.code_def_order .clacoto/
 ```
 
 ⚠ Он видит то, чего не видит `grep`-рецепт из §«Быстрые проверки»: классы, методы

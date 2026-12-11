@@ -5,7 +5,7 @@
 самые неприятные дефекты.
 
 ```bash
-PYTHONPATH=clacoto python3 -m uvicorn_.uvicorn_sweep \
+PYTHONPATH=.clacoto/core python3 -m uvicorn_.uvicorn_sweep \
     / /admin/orders /admin/data /admin/scenario --skip /node/list
 ```
 

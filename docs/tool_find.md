@@ -53,7 +53,7 @@ PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map
 Ни `--root`, ни переменной — корень берётся сам: каталоги инструментов (`.clacoto/`,
 у немигрированных ещё `src/`) git toplevel-а от текущего каталога, если в них есть
 каталоги вида `dashboard_/`. Обычный вызов из проекта
-(`PYTHONPATH=clacoto python3 -m tool_.tool_find "…"`) видит свои инструменты без
+(`PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "…"`) видит свои инструменты без
 наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
 прошли поиск (`Корни поиска: [acme-service-ai/.clacoto], [clacoto]`): слепоту на
 проектный слой видно сразу, а не через час по молчаливо написанному велосипеду. Нет

@@ -54,7 +54,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/project_/project_tools.py`). Тогда первым
+# Файл запускают и путём (`python3 .clacoto/core/project_/project_tools.py`). Тогда первым
 # в путях лежит каталог файла, и `import project_` находит не пакет, а соседний модуль.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
@@ -65,6 +65,7 @@ if __package__ in (None, ''):
 # список подпапок-артефактов и унаследованный корень.
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
+                               CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value, clacoto_tool_dirs,
                                project_entry_shown, project_layout_legacy_notice)
@@ -555,6 +556,17 @@ PROJECT_TOOLS_CLAUDE_END = '<!-- clacoto:end -->'
 PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)"
 
 
+def _project_tools_core_ignore(root) -> str:
+    """`.clacoto/.gitignore`: одноразовые отчёты `report/` — вне коммитов проекта; идемпотентно."""
+    file = root / CLACOTO_DIR / '.gitignore'
+    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
+    if 'report/' in have:
+        return 'skipped'
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text((have.rstrip('\n') + '\n' if have else '') + 'report/\n', encoding='utf-8')
+    return 'appended' if have else 'created'
+
+
 def project_tools_init(root='.') -> list[tuple]:
     """Развернуть инструменты проекта: точка входа, поиск, пример, конфиги — не трогая своё.
 
@@ -613,6 +625,10 @@ def project_tools_init(root='.') -> list[tuple]:
         file.write_text((have.rstrip('\n') + '\n\n' + chunk + '\n') if have else chunk + '\n',
                         encoding='utf-8')
         report.append((rel, 'appended' if have else 'created'))
+
+    action = _project_tools_core_ignore(root)    # отчёты — вне коммитов, молча
+    if action != 'skipped':
+        report.append((f'{CLACOTO_DIR}/.gitignore', action))
 
     report.append(('CLAUDE.md', project_tools_claude_update(root)))
 
@@ -812,12 +828,13 @@ def _project_tools_init_cmd(root: Path, rest: list) -> int:
 
 
 def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True,
-                               from_src: bool = False) -> list[tuple]:
+                               from_src: bool = False, compat_link: bool = False) -> list[tuple]:
     """План переноса: `[(часть, дело, показ, аргумент)]`; пусто — переносить нечего.
 
-    Части независимы и по умолчанию включены обе. `sub` — переезд папки submodule
-    `py_modules/` → `clacoto/`: `git mv`, `.gitmodules`, ссылки на папку в текстах,
-    пути хуков. `layout` — переезд раскладки проекта: папка `project_ai/` →
+    Части независимы и по умолчанию включены обе. `core` — переезд папки submodule
+    (`py_modules/` или `clacoto/`) в `.clacoto/core/`: `git mv`, `.gitmodules`,
+    ссылки на папку в текстах, пути хуков и контейнерные `/app/…`; compat-симлинк
+    прежней папки снимается, с `compat_link` оставляют `clacoto` на новое место. `layout` — переезд раскладки проекта: папка `project_ai/` →
     `.clacoto/`, вход `bin/project_ai` → `.clacoto/bin/cct`, имена namespace-ов,
     символов и ключей окружения правкой текста; `src/` переезжает только с `from_src`
     — у проектов, где `src/` это обычный код, а не инструменты. Дела `mv`, `rm`,
@@ -827,14 +844,15 @@ def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True
     root = Path(root)
     plan: list[tuple] = []
     if submodule:
-        plan += _project_migrate_sub_plan(root)
+        plan += _project_migrate_sub_plan(root, compat_link)
     if layout:
         plan += _project_migrate_layout_plan(root, from_src)
     return plan
 
 
 def project_tools_migrate(root, apply: bool = False, submodule: bool | None = None,
-                          layout: bool | None = None, from_src: bool = False) -> tuple[str, int]:
+                          layout: bool | None = None, from_src: bool = False,
+                          compat_link: bool = False) -> tuple[str, int]:
     """Выполнить перенос (или показать план — по умолчанию): `(текст, rc)`; 1 — есть что править руками.
 
     Части независимы: `submodule=False` пропускает submodule-часть, `layout=False` —
@@ -850,17 +868,20 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         submodule = False
     elif layout is None:
         layout = False
-    plan = project_tools_migrate_plan(root, bool(submodule), bool(layout), from_src)
+    plan = project_tools_migrate_plan(root, bool(submodule), bool(layout), from_src, compat_link)
     if not plan:
-        return (f'{CLACOTO_DIR}/ и {CLACOTO_SUBMODULE_DIR}/ на месте, унаследованной раскладки нет'
+        return (f'{CLACOTO_DIR}/ и {CLACOTO_SUBMODULE_HOME}/ на месте, унаследованной раскладки нет'
                 ' — переносить нечего', 0)
+    docker = _project_migrate_docker_warning(root) if submodule else []
     if not apply:
         lines = ['план (повтори с --apply):']
         lines += [f'  [{part}] {what}' for part, _, what, _ in plan]
         lines += _project_migrate_rewrite_diffs(root, plan)
+        lines += docker
         return '\n'.join(lines), 0
 
     refusals, warnings = _project_migrate_guard(root, plan)
+    warnings += docker
     if refusals:
         return '\n'.join(['✗ перенос не начат:'] + [f'  {r}' for r in refusals]), 1
     state = _project_migrate_state(root)
@@ -887,7 +908,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             lines.append(f'~ {what}')
             touched.append(CLACOTO_ENTRY)
         elif kind == 'rewrite':
-            rules = _PROJECT_MIGRATE_SUB_RULES if arg == 'sub' else _PROJECT_MIGRATE_LAYOUT_RULES
+            rules = _project_migrate_rules(arg)
             changed, diffs, skipped_dirty = [], [], []
             for rel in _project_migrate_texts(root):
                 text, file_diffs = _project_migrate_rewritten(root / rel, rules, root)
@@ -909,6 +930,14 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             touched += [r for r in changed if r not in untracked_edits]
         elif kind == 'link':
             lines.append(f'+ {_project_migrate_compat_link(root)}')
+        elif kind == 'unlink':
+            for name in arg:
+                if (root / name).is_symlink():
+                    (root / name).unlink()
+                    lines.append(f'- compat-симлинк {name} снят')
+        elif kind == 'linkhome':
+            link = _project_migrate_compat_link(root, CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME)
+            lines.append(f'+ {link}')
         elif kind == 'claude':
             action = project_tools_claude_update(root)
             lines.append(f'~ CLAUDE.md: секция инструментов — слой целиком ({action})')
@@ -929,6 +958,13 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                     lines.append(f'~ {what}')
                     touched.append(rel)
                     break
+        elif kind == 'ignore':
+            rel = f'{CLACOTO_DIR}/.gitignore'
+            action = _project_tools_core_ignore(root)
+            lines.append(f'+ {what}')
+            if action != 'skipped' and rel not in state['dirty']:
+                _project_migrate_stage(root, rel)
+                touched.append(rel)
         elif kind == 'note':
             lines.append(f'⚠ {what}')
         else:
@@ -959,6 +995,18 @@ _PROJECT_MIGRATE_SUB_RULES = [
     (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),
     (re.compile(r'(?<=["\'`(=:/ \t])py_modules(?=["\'`\s)/,;:]|$)'), 'clacoto'),
 ]
+# Правила переезда папки слоя в контейнер раскладки: сама папка, `/app/` внутри
+# контейнера, `PYTHONPATH`, `.gitmodules` и пути в текстах. Идемпотентны: `.clacoto`
+# и `./.clacoto/core` ни под одно правило не попадают.
+_PROJECT_MIGRATE_CORE_RULES = [
+    (re.compile(r'(?m)(^[\t ]*path\s*=\s*)clacoto$'), r'\1.clacoto/core'),      # .gitmodules, path
+    (re.compile(r'(?m)(\[submodule ")clacoto(")\]', re.M), r'\1.clacoto/core\2]'),  # .gitmodules, имя
+    (re.compile(r'(?<=PYTHONPATH=)clacoto\b'), '.clacoto/core'),
+    (re.compile(r'(?<=\./)clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),        # ./clacoto в скриптах
+    (re.compile(r'(?<![\w.-])clacoto/'), '.clacoto/core/'),                       # пути, включая /app/…
+    (re.compile(r'(?<=["\'`(=:/ \t])clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),
+]
+
 _PROJECT_MIGRATE_LAYOUT_RULES = [
     (re.compile(r'\bproject_ai/bin/project_ai\b'), '.clacoto/bin/cct'),
     (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),             # раньше правила project_ai_: иначе вышло бы clacoto_setup
@@ -971,30 +1019,58 @@ _PROJECT_MIGRATE_LAYOUT_RULES = [
 ]
 
 
-def _project_migrate_sub_plan(root) -> list[tuple]:
-    old, new = PROJECT_LEGACY_SUBMODULE_DIR, CLACOTO_SUBMODULE_DIR
-    stale_dir = (root / old).is_dir() and not (root / old).is_symlink()
-    # compat-симлинк прежней папки — не признак немигрированности, а её след
-    stale_gitmodules = _project_migrate_file_hits(root / '.gitmodules', _PROJECT_MIGRATE_SUB_RULES)
-    if not stale_dir and not stale_gitmodules:
-        return []
+def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
+    """Переезд папки слоя в `.clacoto/core/` — из прежнего места: из `py_modules/`
+    одним шагом (переписка прежних правил плюс новая), из `clacoto/` — только новой.
+    Compat-симлинк прежней папки — след переноса: без `--compat-link` он снимается,
+    с ним `clacoto` остаётся указывать на новое место.
+    """
     plan: list[tuple] = []
-    if stale_dir:
-        if (root / new).exists():
-            plan.append(('sub', 'check', f'{new}/ соседствует с {old}/ — сними лишнее и повтори', ''))
-            return plan
-        plan.append(('sub', 'mv', f'git mv {old} {new}', (old, new)))
-    if stale_gitmodules:
-        plan.append(('sub', 'edit', f'.gitmodules: секция, path и url — на {new}', '.gitmodules'))
-    plan.append(('sub', 'rewrite', 'ссылки на папку слоя в текстах проекта: py_modules → clacoto',
-                 'sub'))
-    if stale_dir:
-        plan.append(('sub', 'link',
-                     f'compat-симлинк {old} -> {new} (не в git, в .git/info/exclude)', old))
-        if (root / '.venv').is_dir():
-            plan.append(('sub', 'note', 'внутренности .venv (shebang-и, activate) могли хранить '
-                                         'старый путь — если что-то в venv падает, пересоздай его', ''))
+    home = CLACOTO_SUBMODULE_HOME
+    moved = (root / home).is_dir() and not (root / home).is_symlink()
+    src = next((name for name in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+                if (root / name).is_dir() and not (root / name).is_symlink()), '')
+    dead = {src} if src else set()              # после mv symlink на переехавшую папку мёртв
+    links = [name for name in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+             if (root / name).is_symlink() and name not in dead]
+    rules = (_PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
+             if src == PROJECT_LEGACY_SUBMODULE_DIR else _PROJECT_MIGRATE_CORE_RULES)
+    if not src and not links and not _project_migrate_any_hit(root, rules):
+        return []                             # и папок старых нет, и в текстах нечего править
+    if src and moved:
+        plan.append(('core', 'check', f'{home}/ соседствует с {src}/ — сними лишнее и повтори', ''))
+        return plan
+    if src:
+        plan.append(('core', 'mv', f'git mv {src} {home}', (src, home)))
+    if links and not compat_link:
+        plan.append(('core', 'unlink', 'compat-симлинк прежней папки: ' + ', '.join(links), links))
+    if src or (moved and _project_migrate_any_hit(root, rules)):
+        how = ('ссылки на папку слоя в текстах проекта: py_modules → .clacoto/core'
+               if src == PROJECT_LEGACY_SUBMODULE_DIR else
+               'ссылки на папку слоя в текстах проекта: clacoto → .clacoto/core')
+        plan.append(('core', 'rewrite', how,
+                     'subcore' if src == PROJECT_LEGACY_SUBMODULE_DIR else 'core'))
+    if compat_link and (src or moved):
+        plan.append(('core', 'linkhome', f'compat-симлинк {CLACOTO_SUBMODULE_DIR} -> {home} '
+                                         '(не в git, в .git/info/exclude)', ''))
+    if src and 'report/' not in ((root / CLACOTO_DIR / '.gitignore').read_text(
+            encoding='utf-8', errors='replace')
+            if (root / CLACOTO_DIR / '.gitignore').is_file() else ''):
+        plan.append(('core', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — отчёты не в git', ''))
+    if src and (root / '.venv').is_dir():
+        plan.append(('core', 'note', 'внутренности .venv (shebang-и, activate) могли хранить '
+                                     'старый путь — если что-то в venv падает, пересоздай его', ''))
     return plan
+
+
+def _project_migrate_any_hit(root, rules) -> bool:
+    """Есть ли в текстах проекта строка, которую правила меняют: по ней решают,
+    нужен ли rewrite-шаг уже переехавшему проекту (иначе план никогда не пустеет)."""
+    for rel in _project_migrate_texts(root):
+        _text, diffs = _project_migrate_rewritten(root / rel, rules, root)
+        if diffs:
+            return True
+    return False
 
 
 def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
@@ -1035,6 +1111,11 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
             else:
                 plan.append(('layout', 'mv', f'git mv {rel_src} {rel_dst}', (rel_src, rel_dst)))
                 moved.append((rel_src, rel_dst))
+    if moved:
+        ignore = root / CLACOTO_DIR / '.gitignore'
+        if 'report/' not in (ignore.read_text(encoding='utf-8', errors='replace')
+                             if ignore.is_file() else ''):
+            plan.append(('layout', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — отчёты не в git', ''))
     for rel_now, rel_new in _project_migrate_renames(root, moved):
         plan.append(('layout', 'mv', f'git mv {rel_now} {rel_new}', (rel_now, rel_new)))
     for rel in (f'{CLACOTO_LEGACY_DIR}/bin/project_ai', PROJECT_LEGACY_ENTRY):
@@ -1140,8 +1221,9 @@ def _project_migrate_guard(root, plan) -> tuple[list, list]:
         warnings.append('у репозитория связанные worktree — в них папки переедут только после '
                         'обновления линии: ' + ', '.join(paths))
     for _, kind, _, arg in plan:
-        if kind == 'mv' and isinstance(arg, tuple) and arg[0] == PROJECT_LEGACY_SUBMODULE_DIR:
-            refusals += _project_migrate_submodule_guard(root / PROJECT_LEGACY_SUBMODULE_DIR)
+        if kind == 'mv' and isinstance(arg, tuple) and arg[0] in (PROJECT_LEGACY_SUBMODULE_DIR,
+                                                                  CLACOTO_SUBMODULE_DIR):
+            refusals += _project_migrate_submodule_guard(root / arg[0])   # перенос трогает gitlink
     return refusals, warnings
 
 
@@ -1198,6 +1280,7 @@ def _project_migrate_texts(root) -> list[str]:
                 and not ({'.git', '.venv', 'node_modules', '__pycache__'} & set(p.parts))]
     keep = [r for r in rels
             if r.split('/', 1)[0] not in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+            and not r.startswith(f'{CLACOTO_SUBMODULE_HOME}/')   # внутри слоя — его правки, не наши
             and r != CLACOTO_ENTRY]      # вход: его fallback-и на прежние пути — править нельзя
     extra = '.claude/settings.local.json'
     if (root / extra).is_file() and extra not in keep:
@@ -1213,8 +1296,17 @@ def _project_migrate_untracked(rel: str) -> bool:
 
 
 def _project_migrate_foreign(line: str, at: int, root: str) -> bool:
-    """Имя в позиции `at` — хвост чужого пути (`~/…`, `/srv/…` вне проекта): это другая папка."""
+    """Имя в позиции `at` — хвост чужого пути (`~/…`, `/srv/…` вне проекта): это другая папка.
+
+    Две поправки: `/app/…` — путь слоя **внутри контейнера** этого же проекта, править
+    надо; `clacoto` в github/gitlab-ссылке — имя репозитория, а не папка проекта: его
+    правкой переписывался бы url чужого (и своего) git-бара.
+    """
     head = re.search(r'[^\s"\'`()\[\]<>=:,;|]*$', line[:at]).group(0)
+    if line[at:at + 7] == 'clacoto' and re.search(r'(?:github|gitlab|bitbucket)\.com[/:]', line[:at]):
+        return True                             # имя репозитория в url — не папка раскладки
+    if head == '/app' or head.startswith('/app/'):
+        return False                            # внутренность контейнера этого проекта
     if not head.startswith(('~', '/', '$HOME')) or head in ('~', '/'):
         return False
     if line[:at - len(head)].endswith('>'):             # «<корень>/…» — место проекта
@@ -1251,13 +1343,54 @@ def _project_migrate_file_hits(file, rules) -> list[str]:
     return diffs if text is not None else []
 
 
+def _project_migrate_rules(arg: str) -> list:
+    """Набор правил по метке шага: прежняя переписка, новая, обе подряд, раскладка."""
+    if arg == 'sub':
+        return _PROJECT_MIGRATE_SUB_RULES
+    if arg == 'core':
+        return _PROJECT_MIGRATE_CORE_RULES
+    if arg == 'subcore':
+        return _PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
+    return _PROJECT_MIGRATE_LAYOUT_RULES
+
+
+def _project_migrate_docker_warning(root) -> list[str]:
+    """Запущенные контейнеры, у которых PYTHONPATH или монтирования смотрят на прежнюю
+    папку слоя: после переноса они увидят пустоту — предупреждаем, если docker под рукой."""
+    import shutil
+    import subprocess
+
+    if not shutil.which('docker'):
+        return []
+    try:
+        run = subprocess.run(['docker', 'ps', '--format', '{{.ID}}'],
+                             capture_output=True, text=True, timeout=20, check=False)
+        ids = run.stdout.split()
+        if not ids:
+            return []
+        insp = subprocess.run(['docker', 'inspect', '--format',
+                               '{{.Name}}\t{{json .Config.Env}}\t{{json .HostConfig.Binds}}', *ids],
+                              capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    marks = [f'/app/{n}' for n in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)]
+    marks += [f'PYTHONPATH={n}' for n in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)]
+    marks += [str(root / n) for n in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)]
+    names = sorted({line.split('\t', 1)[0].lstrip('/') for line in insp.stdout.splitlines()
+                    if any(m in line for m in marks)})
+    if not names:
+        return []
+    return ['⚠ запущенные контейнеры держат PYTHONPATH/монтирования на прежней папке слоя — '
+            'перезапусти их после переноса: ' + ', '.join(names)]
+
+
 def _project_migrate_rewrite_diffs(root, plan) -> list[str]:
     """Для dry-run: какие строки текстов поменяют rewrite-шаги плана."""
     out = []
     for part, kind, what, arg in plan:
         if kind != 'rewrite':
             continue
-        rules = _PROJECT_MIGRATE_SUB_RULES if arg == 'sub' else _PROJECT_MIGRATE_LAYOUT_RULES
+        rules = _project_migrate_rules(arg)
         out.append(f'    строки, которые поменяет «{what}»:')
         for rel in _project_migrate_texts(root):
             _text, diffs = _project_migrate_rewritten(root / rel, rules, root)
@@ -1266,9 +1399,9 @@ def _project_migrate_rewrite_diffs(root, plan) -> list[str]:
     return out
 
 
-def _project_migrate_compat_link(root) -> str:
+def _project_migrate_compat_link(root, old: str = PROJECT_LEGACY_SUBMODULE_DIR,
+                                 new: str = CLACOTO_SUBMODULE_DIR) -> str:
     """Симлинк прежней папки на новую, живущий вне git; в `.git/info/exclude` — чтобы не мозолил."""
-    old, new = PROJECT_LEGACY_SUBMODULE_DIR, CLACOTO_SUBMODULE_DIR
     link = root / old
     if link.is_symlink():
         return f'{old} -> уже на месте' if link.readlink() == Path(new) \
@@ -1294,20 +1427,23 @@ def _project_tools_migrate_cmd(root: Path, rest: list) -> int:
     """`migrate [--apply] [--submodule] [--layout] [--from-src]` — план по умолчанию, части независимо."""
     ap = argparse.ArgumentParser(
         prog='project_tools migrate',
-        description='Перенести унаследованную раскладку: папку submodule py_modules/ в clacoto/ '
-                    'и папку инструментов project_ai/ (с --from-src и src/) в .clacoto/, вход '
-                    'bin/project_ai в .clacoto/bin/cct, имена и пути текстом — правкой. '
-                    'Без --apply показывается только план; без флагов частей — обе части.')
+        description='Перенести унаследованную раскладку: папку submodule (py_modules/ или '
+                    'clacoto/) в .clacoto/core/ и папку инструментов project_ai/ (с --from-src '
+                    'и src/) в .clacoto/, вход bin/project_ai в .clacoto/bin/cct, имена и пути '
+                    'текстом — правкой. Без --apply показывается только план; без флагов '
+                    'частей — обе части.')
     ap.add_argument('--apply', action='store_true', help='выполнить план, а не показать его')
     ap.add_argument('--submodule', action='store_true', help='только переезд папки submodule')
     ap.add_argument('--layout', action='store_true', help='только переезд раскладки проекта')
     ap.add_argument('--from-src', action='store_true',
                     help='в раскладке трогать и src/ — только там, где инструменты жили до .clacoto/')
+    ap.add_argument('--compat-link', action='store_true',
+                    help='оставить compat-симлинк clacoto -> .clacoto/core (по умолчанию снимается)')
     ns = ap.parse_args(rest)
     submodule = True if not (ns.submodule or ns.layout) else ns.submodule
     layout = True if not (ns.submodule or ns.layout) else ns.layout
     text, rc = project_tools_migrate(root, apply=ns.apply, submodule=submodule, layout=layout,
-                                     from_src=ns.from_src)
+                                     from_src=ns.from_src, compat_link=ns.compat_link)
     print(text)
     return rc
 

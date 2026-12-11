@@ -40,9 +40,9 @@ await telegram_stars_refund(token, paid['user_id'], paid['charge_id'])
 
 ```bash
 # токен — из TELEGRAM_BOT_TOKEN (окружение или .env проекта)
-PYTHONPATH=clacoto python3 -m telegram_.telegram_stars balance
-PYTHONPATH=clacoto python3 -m telegram_.telegram_stars transactions --limit 20
-PYTHONPATH=clacoto python3 -m telegram_.telegram_stars link 'Апскейл' 20
+PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars balance
+PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars transactions --limit 20
+PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars link 'Апскейл' 20
 ```
 
 ## Грабли

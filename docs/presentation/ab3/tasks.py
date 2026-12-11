@@ -56,7 +56,7 @@ def _env(dest: Path) -> dict:
                     '/sbin:/bin',
             'HOME': str(dest), 'LANG': 'C.UTF-8',
             'CLACOTO_PYTHON': str(dest / '.venv/bin/python'),
-            'PYTHONPATH': f'{dest / "src"}:{dest / "clacoto"}'}
+            'PYTHONPATH': f'{dest / "src"}:{dest / ".clacoto" / "core"}'}
 
 
 def write(dest: Path, rel: str, text: str) -> None:

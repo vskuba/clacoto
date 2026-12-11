@@ -375,6 +375,33 @@ def test_entry_from_bare_submodule_project(tmp_path):
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
+def test_entry_from_bare_nested_submodule(tmp_path):
+    """Свежая раскладка: submodule в `.clacoto/core` — setup из него разворачивает корень проекта."""
+    if shutil.which('git') is None:
+        pytest.skip('нет git')
+    root = tmp_path / 'shop'
+    root.mkdir()
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
+                    str(REPO), '.clacoto/core'], cwd=root, check=True)
+    env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
+           'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
+    env.pop('PYTHONPATH', None)
+    setup = root / '.clacoto' / 'core' / 'project_' / 'bin' / 'cct_setup'
+    if not setup.is_file():
+        pytest.skip('в HEAD ещё нет раскладки .clacoto/core')
+    done = subprocess.run([str(setup)], cwd=root, env=env,
+                          capture_output=True, text=True, timeout=120)
+    assert done.stdout.startswith('+ .clacoto/bin/cct'), done.stdout + done.stderr
+    assert '«shop»' in done.stdout, done.stdout          # корень — проект, а не .clacoto
+    assert not (root / '.clacoto' / '.clacoto').exists()
+    entry = root / PROJECT_TOOLS_ENTRY
+    assert entry.is_file()
+    check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
+                           capture_output=True, text=True, timeout=120)
+    assert check.returncode == 0 and 'hello' in check.stdout.lower()
+
+
 # ------------------------------------------------------------------ интерпретатор и --root
 
 

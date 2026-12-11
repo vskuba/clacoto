@@ -3,7 +3,7 @@
 Механика одной точки входа над своими инструментами: как устроены `.clacoto/bin/cct`,
 `.clacoto/<ns>_/` и поисковый класс, как заводить инструмент с нуля и переносить в него скрипты.
 
-> Проект-потребитель clacoto живёт в двух слоях: общий — в `clacoto/`, свой — в
+> Проект-потребитель clacoto живёт в двух слоях: общий — в `.clacoto/core/`, свой — в
 > `.clacoto/` (у немигрированных проектов — ещё в `src/`, см. «Переезд» ниже).
 > Разница между ними для пользователя должна стираться в ноль: одна команда
 > `.clacoto/bin/cct`, один поиск словами, один журнал. Имя входа общее во всех проектах —
@@ -19,12 +19,12 @@
 и файлы завести, и показать, что ещё осталось:
 
 ```bash
-git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup
+git submodule add https://github.com/vskuba/clacoto .clacoto/core
+.clacoto/core/project_/bin/cct_setup
 ```
 
 Первым делом `setup` заводит окружение: своего `.venv` нет — создаёт его сам и
-ставит в него `clacoto/requirements-tools.txt` (`uv`, если он в PATH, иначе
+ставит в него `.clacoto/core/requirements-tools.txt` (`uv`, если он в PATH, иначе
 `python3 -m venv` + pip) — стартовый `python3` системы для этого достаточен, а
 свой `.venv` или `CLACOTO_PYTHON` setup не трогает никогда (`.venv`-симлинок —
 только докладывает); продолжает работу уже в новом venv. `--no-venv` — только
@@ -90,8 +90,9 @@ python3 -m project_.project_tools migrate --root . --apply          # перен
 
 `.clacoto/bin/cct` — тонкий bash-скрипт (~10 строк), **байт в байт одинаковый во
 всех проектах**: находит корень рядом с собой, берёт интерпретатор (`CLACOTO_PYTHON`,
-`.venv/bin/python`, `python3`), выставляет `PYTHONPATH` из `.clacoto`, `src` (пока он ещё
-есть) и `clacoto` и передаёт управление диспетчеру:
+`.venv/bin/python`, `python3`), выставляет `PYTHONPATH` из `.clacoto`, `.clacoto/core`,
+`src` и `project_ai` (пока они ещё есть) и прежних `clacoto`, `py_modules`
+и передаёт управление диспетчеру:
 
 ```bash
 .clacoto/bin/cct find "разовый запрос к базе"   # поиск словами: свои первыми, ниже слой
@@ -185,7 +186,7 @@ python3 -m project_.project_tools init [--root .]
 | `.clacoto/hello_/hello_world.py` | пример инструмента: докстринг, `_main`, вызов функции слоя |
 | `.clacoto/hello_/hello_world_test.py` | пример теста рядом с модулем |
 | `.env.example` | ключи проекта с комментариями (§7) |
-| `conftest.py` | пути `.clacoto` и `clacoto` для `pytest .clacoto` |
+| `conftest.py` | пути `.clacoto` и `.clacoto/core` для `pytest .clacoto`, слой из collect_ignore |
 
 Шаблоны — `project_/template/*.tmpl` (суффикс затем, чтобы pytest и обходчики не путали
 заготовки с живым кодом). Шаблоны неподстановочные: то же имя входа у всех — и файл один
@@ -510,7 +511,7 @@ getting_started) читает те же строки журнала, что и `
   ищутся в двух каталогах а одноимённые модули в `.clacoto/` и `src/` — отказ короткого имени
   («зови полным»); переносите раскладку целиком, а не по файлу.
 - **`init` не перезаписывает никогда** — после правки шаблонов в clacoto существующий
-  проект их не получит: diff шаблонов с руки (`git diff clacoto/project_/template`).
+  проект их не получит: diff шаблонов с руки (`git diff .clacoto/core/project_/template`).
 - **Журнал общий на все проекты**, а вход теперь один на всех: различает проекты только
   поле `project` (`CLACOTO_NAME` или имя корня). `usage` без своего проекта врёт
   объёмом чужих запусков — фильтр по имени проекта встроен в `usage` молча.

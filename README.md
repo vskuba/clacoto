@@ -12,25 +12,29 @@
 
 ```bash
 cd <ваш-проект>
-git submodule add https://github.com/vskuba/clacoto clacoto
+git submodule add https://github.com/vskuba/clacoto .clacoto/core
 git commit -m "clacoto submodule"
+git submodule update --init --recursive
 ```
 
-Развернуть под ключ — одной командой: `clacoto/project_/bin/cct_setup` заведёт
+Развернуть под ключ — одной командой: `.clacoto/core/project_/bin/cct_setup` заведёт
 `.clacoto/` с точкой входа `.clacoto/bin/cct`, зарегистрирует хуки Claude Code
-и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0).
+и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0). Слой живёт
+в `.clacoto/core/` (git submodule), инструменты проекта — рядом, в `.clacoto/<тема>_/`:
+в корне проекта больше ничего, кроме `.clacoto/`. Если слой уже лежит как `clacoto/`
+или `py_modules/` — переезд одной командой: `.clacoto/bin/cct migrate` (`--apply`).
 
 Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
 
 ```bash
-PYTHONPATH=clacoto python3 -m tool_.tool_find "отправить сообщение в telegram"
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "отправить сообщение в telegram"
 ```
 
 Ответ — кандидатов из общего слоя: путь к функции, описание и готовая строка
 запуска. Из самого checkout clacoto `PYTHONPATH` не нужен вовсе:
 
 ```bash
-cd clacoto && python3 -m tool_.tool_find "снять скриншот страницы"
+cd .clacoto/core && python3 -m tool_.tool_find "снять скриншот страницы"
 ```
 
 Не нашлось — `python3 -m tool_.tool_find --map` покажет карту namespace-ов:
@@ -72,7 +76,7 @@ cd clacoto && python3 -m tool_.tool_find "снять скриншот стран
 сам при отсутствии всего нужного:
 
 - **Реранкер** — перестановка кандидатов локальной моделью (llama.cpp с
-  `--reranking`): `pip install -r clacoto/requirements-rerank.txt`, сервер —
+  `--reranking`): `pip install -r .clacoto/core/requirements-rerank.txt`, сервер —
   одной командой, адрес — в `.env` проекта. Настройка — в
   [`docs/getting_started.md`](docs/getting_started.md), раздел «Реранкер».
 - **Смысловой добор** — `onnxruntime` + `tokenizers` + модель bge-m3 (int8, CPU,

@@ -43,7 +43,8 @@ if __package__ in (None, ''):
 from file_.file_walk import file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY,
-                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR)
+                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR,
+                               project_is_layer_dir)
 
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[1]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
@@ -105,6 +106,8 @@ def _prune_branch(path: Path) -> bool:
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
         return True                                    # выход слоя, а не инструмент
+    if project_is_layer_dir(path):
+        return True                                    # submodule слоя: он индексируется сам
     try:
         for entry, tools in TOOL_CATALOG_NESTED:
             if path.joinpath(*entry.split('/')).exists():

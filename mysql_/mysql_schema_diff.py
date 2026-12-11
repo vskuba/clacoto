@@ -5,7 +5,7 @@
 искать его глазами дорого: столбцов в этих базах под тысячу. Инструмент спрашивает
 `information_schema` у обеих и показывает разницу.
 
-    PYTHONPATH=clacoto python -m mysql_.mysql_schema_diff \\
+    PYTHONPATH=.clacoto/core python -m mysql_.mysql_schema_diff \\
       --left  "docker exec -i db mysql -N base" \\
       --right "ssh prod 'docker exec -i db mysql -N base'"
 

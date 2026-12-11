@@ -234,7 +234,7 @@ async def mailing_round_run(offset_hours: int = 0) -> dict:
 cd <проект> && .venv/bin/pytest -m core -q
 
 # смоук слоя без проекта: импорт и чистые функции
-cd clacoto && PYTHONPATH=. python -c "
+cd .clacoto/core && PYTHONPATH=. python -c "
 from round_.round_slot import round_slot_key
 from round_.round_mem import round_mem_due, round_mem_mark
 mem = {}

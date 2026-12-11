@@ -548,7 +548,7 @@ def test_migrate_coexisting_roots_is_a_check_line(tmp_path):
     assert (root / 'src').is_dir()                              # никто не стал сливать папки сам
 
 
-def _consumer(tmp_path, name='cons'):
+def _consumer(tmp_path, name='cons', where='py_modules'):
     """Проект-потребитель: git-репозиторий со submodule слоя по прежним путём `py_modules/`.
 
     Без symlink `clacoto` из `_legacy`: там symlink — будущая папка слоя, а в этом
@@ -571,29 +571,102 @@ def _consumer(tmp_path, name='cons'):
     _git(sub, 'add', '-A')
     _git(sub, 'commit', '-qm', 'слой')
     _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(sub),
-         'py_modules')
+         where)
     _git(root, 'add', '-A')
     _git(root, 'commit', '-qm', 'подмодуль')
     _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '-q')
     return root
 
 
-def test_migrate_submodule_part_moves_folder_and_keeps_compat(tmp_path):
-    """Submodule-часть: `git mv py_modules clacoto`, `.gitmodules`, ссылки в текстах, compat-симлинк."""
+def test_migrate_submodule_part_moves_folder_to_core(tmp_path):
+    """Submodule-часть: `git mv py_modules .clacoto/core`, `.gitmodules`, ссылки в текстах;
+    url не трогается, compat-симлинк по умолчанию не остаётся."""
     root = _consumer(tmp_path)
+    url_before = next(line for line in (root / '.gitmodules').read_text(encoding='utf-8')
+                      .splitlines() if line.strip().startswith('url'))
     text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
     assert rc == 0, text
-    assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()
-    assert (root / 'py_modules').is_symlink()           # прежний путь живёт симлинком
-    assert 'py_modules' in (root / '.git' / 'info' / 'exclude').read_text(encoding='utf-8')
+    assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
+    assert not (root / 'py_modules').exists() and not (root / 'clacoto').exists()
     gitmodules = (root / '.gitmodules').read_text(encoding='utf-8')
-    assert 'path = clacoto' in gitmodules and 'submodule "clacoto"' in gitmodules
-    assert 'PYTHONPATH=clacoto' in (root / 'README.md').read_text(encoding='utf-8')
+    assert 'path = .clacoto/core' in gitmodules and 'submodule ".clacoto/core"' in gitmodules
+    assert next(line for line in gitmodules.splitlines()
+                if line.strip().startswith('url')) == url_before   # бар тот же
+    assert 'PYTHONPATH=.clacoto/core' in (root / 'README.md').read_text(encoding='utf-8')
+    assert 'report/' in (root / '.clacoto' / '.gitignore').read_text(encoding='utf-8')
     staged = subprocess.run(['git', 'status', '--porcelain'], cwd=str(root),
                             capture_output=True, text=True).stdout
-    assert not any(line.startswith('??') for line in staged.splitlines())   # симлинк не мозолит глаза
+    assert not any(line.startswith('??') for line in staged.splitlines())   # мусора нет
     text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
     assert 'переносить нечего' in text                                  # повтор — пустой
+
+
+def _consumer_clacoto(tmp_path):
+    """Проект канонической раскладки: submodule в `clacoto/`, контейнерные пути `/app/clacoto`."""
+    root = _consumer(tmp_path, where='clacoto')
+    (root / 'docker-compose.yml').write_text(
+        'services:\n  app:\n    volumes:\n      - ./clacoto:/app/clacoto\n'
+        '    environment:\n      - PYTHONPATH=/app/clacoto:$PYTHONPATH\n', encoding='utf-8')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'compose')
+    return root
+
+
+def test_migrate_submodule_from_clacoto_to_core(tmp_path):
+    """`clacoto/` → `.clacoto/core/`: git mv, `.gitmodules`, `/app/…`, `./clacoto`, повтор пуст."""
+    root = _consumer_clacoto(tmp_path)
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
+    assert rc == 0, text
+    assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
+    assert not (root / 'clacoto').exists() and not (root / 'py_modules').exists()
+    compose = (root / 'docker-compose.yml').read_text(encoding='utf-8')
+    assert '- ./.clacoto/core:/app/.clacoto/core' in compose
+    assert 'PYTHONPATH=/app/.clacoto/core' in compose
+    gitmodules = (root / '.gitmodules').read_text(encoding='utf-8')
+    assert 'path = .clacoto/core' in gitmodules and 'submodule ".clacoto/core"' in gitmodules
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
+    assert 'переносить нечего' in text                                  # повтор — пустой
+
+
+def test_migrate_core_rules_keep_urls_and_new_paths(tmp_path):
+    """Правила переезда: url репозитория и уже свежие пути — не правятся; `/app` — правится."""
+    from project_.project_tools import _PROJECT_MIGRATE_CORE_RULES, _project_migrate_rewritten
+    file = tmp_path / 'a.md'
+    file.write_bytes(
+        'https://github.com/vskuba/clacoto.git\nhttps://github.com/vskuba/clacoto/blob/x.md\n'
+        'git clone https://github.com/vskuba/clacoto\n.clacoto/core/x\n./.clacoto/core\n'
+        'PYTHONPATH=.clacoto/core python3\n/app/clacoto/x\n`clacoto`\npath = .clacoto/core\n'
+        '[submodule ".clacoto/core"]\n'.encode())
+    text, _ = _project_migrate_rewritten(file, _PROJECT_MIGRATE_CORE_RULES, tmp_path)
+    assert text.splitlines() == [
+        'https://github.com/vskuba/clacoto.git', 'https://github.com/vskuba/clacoto/blob/x.md',
+        'git clone https://github.com/vskuba/clacoto', '.clacoto/core/x', './.clacoto/core',
+        'PYTHONPATH=.clacoto/core python3', '/app/.clacoto/core/x', '`.clacoto/core`',
+        'path = .clacoto/core', '[submodule ".clacoto/core"]']
+
+
+def test_migrate_submodule_refuses_dirty_core_checkout(tmp_path):
+    """Из `clacoto/` перенос так же боится грязного submodule — gitlink под защитой."""
+    root = _consumer_clacoto(tmp_path)
+    (root / 'clacoto' / 'project_' / 'project_.py').write_text('грязь\n', encoding='utf-8')
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
+    assert rc == 1 and ('незаконченных' in text or 'незакоммиченные' in text)
+    assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()
+    assert not (root / '.clacoto').exists()
+
+
+def test_migrate_submodule_compat_link_keeps_old_path(tmp_path):
+    """`--compat-link`: прежний путь `clacoto` остаётся симлинком на `.clacoto/core`, вне git."""
+    root = _consumer(tmp_path)
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True,
+                                     compat_link=True)
+    assert rc == 0, text
+    assert (root / 'clacoto').is_symlink()
+    assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()   # сквозь симлинк живой слой
+    assert 'clacoto' in (root / '.git' / 'info' / 'exclude').read_text(encoding='utf-8')
+    staged = subprocess.run(['git', 'status', '--porcelain'], cwd=str(root),
+                            capture_output=True, text=True).stdout
+    assert not any(line.startswith('??') for line in staged.splitlines())
 
 
 def test_migrate_refuses_dirty_submodule_and_staged_index(tmp_path):
@@ -643,7 +716,7 @@ def test_migrate_cli_verb(tmp_path, capsys):
     assert 'план' in capsys.readouterr().out.lower()
     assert (root / 'py_modules').is_dir() and not (root / 'clacoto').exists()   # план — ничего не сдвинуто
     assert project_tools_main(['--root', str(root), 'migrate', '--apply']) == 0
-    assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()
+    assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
 
 
 def test_migrate_rewrite_keeps_foreign_paths_and_crlf(tmp_path):
@@ -892,4 +965,4 @@ def test_conftest_ignores_the_layer_dir(tmp_path):
     root.mkdir()
     project_tools_init(root)
     have = (root / 'conftest.py').read_text(encoding='utf-8')
-    assert "collect_ignore = ['clacoto', 'py_modules']" in have
+    assert "collect_ignore = ['.clacoto/core', 'clacoto', 'py_modules']" in have

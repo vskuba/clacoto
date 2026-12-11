@@ -223,7 +223,9 @@ def tool_stats_reports_dir() -> str:
         str: раскрытый путь к каталогу отчётов; каталог может ещё не существовать.
 
     ⚠ Каталог обязан быть видимым: snap-браузеры (Firefox) не открывают файлы из скрытых
-    `~/.cache` — «Access to the file was denied». Значение из `.env` берётся как есть,
+    `~/.cache` — «Access to the file was denied». Поэтому в проекте отчёт лежит в
+    `.clacoto/report/`, а в `~/.cache` уходит только репозиторий без `.clacoto` — там
+    папку раскладки заводить не за чем. Значение из `.env` берётся как есть,
     кавычки по краям снимаются.
     """
     value = os.environ.get(TOOL_STATS_REPORTS_ENV, '')
@@ -243,10 +245,18 @@ def tool_stats_reports_dir() -> str:
                 break
     # старый consumer: писал в `project_ai/report/`; явная настройка (абсолютный путь)
     # и уже заведённый новый каталог имеют приоритет.
+    # старый consumer: писал в `project_ai/report/`; явная настройка (абсолютный путь)
+    # и уже заведённый новый каталог имеют приоритет; `project_ai/` не создаём никогда.
     if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
             and not os.path.isdir(os.path.join(root, TOOL_STATS_REPORTS_DIR))
             and os.path.isdir(os.path.join(root, CLACOTO_LEGACY_DIR, 'report'))):
         value = os.path.join(root, f'{CLACOTO_LEGACY_DIR}/report')
+    if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
+            and not os.path.isdir(os.path.join(root, CLACOTO_DIR))):
+        # репозиторий без `.clacoto` (и чекаут самого слоя тоже): папку раскладки
+        # здесь не заводим — отчёты в `~/.cache/clacoto/report/<проект>`.
+        value = os.path.join(os.path.expanduser('~'), '.cache', 'clacoto', 'report',
+                             os.path.basename(root.rstrip('/')) or 'project')
     value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
     return value if os.path.isabs(value) else os.path.join(root, value)
 

@@ -1,8 +1,8 @@
 """
 Импорты, которые никто в файле не читает: мёртвые провода списком.
 
-    PYTHONPATH=clacoto python -m code_.code_import src
-    PYTHONPATH=clacoto python -m code_.code_import . ; echo $?   # сторож
+    PYTHONPATH=.clacoto/core python -m code_.code_import src
+    PYTHONPATH=.clacoto/core python -m code_.code_import . ; echo $?   # сторож
 
 Мёртвый импорт — не просто мусор: он обещает зависимость, которой файл не
 имеет. Читатель (и следующий агент) решает по первой строке, чем живёт модуль,
@@ -37,11 +37,14 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from file_.file_walk import FILE_WALK_SKIP, file_walk
+from project_.project_ import project_is_layer_dir
 
 # Ветки в обход: к штатным служебным — черновики и чужой submodule общего
 # слоя (его судят в нём самом, а не из каждого проекта).
 # ⚠ Имена веток, а не пути: `file_walk` режет по имени каталога на любом
 # уровне; переданный `skip` заменяет собой молчавший по умолчанию список.
+# Раскладка `.clacoto/core/` именем не режется (`core` слишком обыденно) — для
+# неё `prune=project_is_layer_dir`.
 CODE_IMPORT_SKIP = FILE_WALK_SKIP + ('scratchpad', 'clacoto')
 
 # `__init__.py` не судится вовсе: его импорт по идиому и есть реэкспорт,
@@ -65,7 +68,7 @@ def code_import(root='.') -> list:
     сюиты), а не этот список.
     """
     found = []
-    for path in file_walk(root, ('.py',), skip=CODE_IMPORT_SKIP):
+    for path in file_walk(root, ('.py',), skip=CODE_IMPORT_SKIP, prune=project_is_layer_dir):
         if path.name == CODE_IMPORT_PACKAGE_FILE:
             continue
         found += _file_imports(path)

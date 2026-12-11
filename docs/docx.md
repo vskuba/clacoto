@@ -126,7 +126,7 @@ PYTHONPATH=. python3 -m docx_.docx_toc fill in.docx --out out.docx --toc-after 9
 ## Проверка
 
 ```bash
-cd clacoto && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # фикстуры — zipfile+minidom
+cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # фикстуры — zipfile+minidom
 PYTHONPATH=. python3 -m docx_.docx_ info файл.docx --json                      # паспорт
 soffice --headless --convert-to pdf --outdir /tmp/r файл.docx && pdfinfo /tmp/r/файл.pdf
 PYTHONPATH=. python3 -m tool_.tool_typo                                        # прозу — перед коммитом

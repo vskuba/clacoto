@@ -117,7 +117,7 @@ test_llm_reasoning_disable_falls_back_to_minimal  # llm.reasoning_disable
 
 Заглушку забывают, а **забытая заглушка не видна**: тест зеленеет, просто идёт к
 чужой системе и делает там работу. Поэтому проверяют не глаза, а код —
-`clacoto/http_/http_mock.py`, один сторож на все проекты:
+`.clacoto/core/http_/http_mock.py`, один сторож на все проекты:
 
 ```python
 from http_.http_mock import http_mock_guard

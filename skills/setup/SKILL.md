@@ -8,17 +8,17 @@ description: Развернуть общий слой Clacoto в этом про
 Плагин даёт поиск и заставы на всю машину, но инструменты проекта и его `.env` живут
 в проекте: подключать слой сюда. Слой — это git submodule, поэтому шаг 0 — про него.
 
-1. Если submodule `clacoto/` (или старый `py_modules/`) ещё не подключён — **спроси
+1. Если submodule `.clacoto/core/` (или старый `clacoto/`, `py_modules/`) ещё не подключён — **спроси
    разрешения** и добавь (изменение состава репозитория — не молча):
 
    ```bash
-   git submodule add https://github.com/vskuba/clacoto clacoto
+   git submodule add https://github.com/vskuba/clacoto .clacoto/core
    ```
 
    В проекте уже есть слой под другим именем или как ordinary-каталог — не переподключай,
    скажи как есть и иди дальше с ним.
 
-2. Запусти развертку из корня проекта (если бина не в PATH — `clacoto/project_/bin/cct_setup`):
+2. Запусти развертку из корня проекта (если бина не в PATH — `.clacoto/core/project_/bin/cct_setup`):
 
    ```bash
    cct_setup --claude-hooks

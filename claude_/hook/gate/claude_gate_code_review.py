@@ -94,7 +94,8 @@ from claude_.hook.gate.claude_gate import (claude_gate_asked,                   
 from code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
 from code_.code_overengineering import code_overengineering                              # noqa: E402
 from tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
-from project_.project_ import (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+                               PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # Память: `{сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}`, сутки (`claude_gate.md`).
@@ -105,9 +106,11 @@ CLAUDE_GATE_CODE_REVIEW_ROWS = 800                     # записей тран
 CLAUDE_GATE_CODE_REVIEW_SHOWN = 6                      # файлов в замечании, дальше «и ещё N»
 CLAUDE_GATE_CODE_REVIEW_FOUND = 5                      # механических находок на проверку
 CLAUDE_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
-# Откуда читать правила: cwd — корень проекта; слой лежит то checkout'ом ('docs/…'),
-# то submodule ('clacoto/…', у немигрированных — 'py_modules/…').
-CLAUDE_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_DIR}/docs',
+# Откуда читать правила: cwd — корень проекта; слой лежит то в контейнере раскладки
+# ('.clacoto/core/docs/…'), то submodule ('clacoto/…'), у немигрированных — checkout
+# ('docs/…') или 'py_modules/…'.
+CLAUDE_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_HOME}/docs',
+                                      f'{CLACOTO_SUBMODULE_DIR}/docs',
                                       f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
 
 

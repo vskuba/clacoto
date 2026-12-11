@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Файл запускают путём (`python3 clacoto/project_/project_run.py`) — тогда в
+# Файл запускают путём (`python3 .clacoto/core/project_/project_run.py`) — тогда в
 # путях лежит каталог файла, а не `clacoto`, и соседний модуль не виден. Свой
 # каталог при этом ещё и мешает: обычный модуль в нём побеждает одноимённый пакет
 # без `__init__.py` из `clacoto`. Поэтому его убираем, а не просто дописываем путь.

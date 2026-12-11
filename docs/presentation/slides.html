@@ -69,7 +69,7 @@ a{color:var(--acc)}
 <div>
 <svg viewBox="0 0 460 360" width="100%">
  <rect x="20" y="30" width="420" height="120" rx="10" fill="#182430" stroke="#2b4257"/>
- <text x="230" y="55" fill="#8fb8ff" text-anchor="middle" font-size="15">общий слой · clacoto/*_/</text>
+ <text x="230" y="55" fill="#8fb8ff" text-anchor="middle" font-size="15">общий слой · .clacoto/core/*_/</text>
  <text x="230" y="80" fill="#dfe4ee" text-anchor="middle" font-size="13">browser_ · pdf_ · image_ · mysql_ · git_ …</text>
  <text x="230" y="120" fill="#8b94a7" text-anchor="middle" font-size="12">git submodule add … Clacoto</text>
  <rect x="20" y="200" width="420" height="110" rx="10" fill="#1c2620" stroke="#2f5040"/>
@@ -95,7 +95,7 @@ a{color:var(--acc)}
 <section>
 <h1>Установка — две команды</h1>
 <pre>git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup          # разложить шаблон + чек-лист</pre>
+.clacoto/core/project_/bin/cct_setup          # разложить шаблон + чек-лист</pre>
 <p><code>cct_setup</code> заводит <code>.venv</code> проекта с <code>requirements-tools.txt</code>,
 создаёт <code>.clacoto/bin/cct</code> (единый вход в инструменты
 проекта), каркас <code>.clacoto/</code> и печатает <b>чек-лист</b>: что нашёл, чего не хватает.
@@ -258,7 +258,7 @@ clacoto/project_/bin/cct_setup          # разложить шаблон + че
 <section>
 <h1>Начать — три команды</h1>
 <pre>git submodule add https://github.com/vskuba/clacoto clacoto
-clacoto/project_/bin/cct_setup --claude-hooks
+.clacoto/core/project_/bin/cct_setup --claude-hooks
 .clacoto/bin/cct find "то, что я собрался писать"</pre>
 <ul>
 <li><a href="../getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>

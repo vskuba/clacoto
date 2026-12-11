@@ -5,9 +5,9 @@
 > отсюда**. Четыре условия сразу; поодиночке ни одно не работает, и каждое из них
 > замерено, а не придумано.
 
-    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru
-    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru --distance 2
-    PYTHONPATH=clacoto python3 -m dictionary_.dictionary_spell_check_ru --root clacoto
+    PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru
+    PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru --distance 2
+    PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru --root clacoto
 
 ## 1. Зачем отдельно от `tool_typo`
 

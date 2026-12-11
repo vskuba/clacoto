@@ -24,7 +24,9 @@
 
 ## 2. Как подключается
 
-Submodule в корне проекта плюс каталог в путях импорта:
+Submodule `.clacoto/core/` — внутри `.clacoto/`, и это единственная папка, которую
+слой занимает в корне проекта (инструменты проекта живут рядом, в `.clacoto/<тема>_/`),
+плюс каталог в путях импорта:
 
 ```bash
 git submodule update --init --recursive     # первая выкачка
@@ -32,11 +34,13 @@ git submodule update --init --recursive     # первая выкачка
 
 | Где | Как задаётся |
 |-----|--------------|
-| контейнер приложения | `PYTHONPATH=/app:/app/clacoto` |
-| тесты | `pythonpath = [".", "clacoto"]` в `pyproject.toml` |
+| контейнер приложения | `PYTHONPATH=/app:/app/.clacoto/core` |
+| тесты | `pythonpath = [".", ".clacoto/core"]` в `pyproject.toml` |
 
-Оба пути в `PYTHONPATH` неспроста: корень нужен для кода проекта, `clacoto` — чтобы
+Оба пути в `PYTHONPATH` неспроста: корень нужен для кода проекта, `.clacoto/core` — чтобы
 модули импортировались коротко, `from mysql_.mysql_ import …`, без префикса пакета.
+У немигрированных проектов submodule ещё может лежать в корне как `clacoto/` или
+`py_modules/` — все три пути слой понимает; переезд: `.clacoto/bin/cct migrate` (`--apply`).
 
 ### ⚠️ Импортировать одним способом
 
@@ -164,11 +168,11 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 
 ### Документация
 
-`clacoto/docs/` — те самые универсальные правила, что вы сейчас читаете. Здесь они
+`.clacoto/core/docs/` — те самые универсальные правила, что вы сейчас читаете. Здесь они
 живут **в единственном экземпляре**, а в проект попадают симлинком:
 
 ```bash
-ln -s ../clacoto/docs .claude/docs-common
+ln -s .clacoto/core/docs .claude/docs-common
 ```
 
 Почему здесь, а не копией в каждом проекте: копии расходятся. Живьём `code_rules.md`
@@ -176,12 +180,12 @@ ln -s ../clacoto/docs .claude/docs-common
 Общий submodule решает это тем же способом, что и для кода: один источник, обновление
 указателя.
 
-Актуальный список — всегда `ls clacoto/`. Таблицы выше называют назначение, а не
+Актуальный список — всегда `ls .clacoto/core/`. Таблицы выше называют назначение, а не
 перечисляют всё до последней функции: сигнатуры смотрят в коде.
 
 ### Навык `py-modules-first`
 
-`clacoto/harness_skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
+`.clacoto/core/harness_skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
 спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
 открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
 
@@ -189,7 +193,7 @@ ln -s ../clacoto/docs .claude/docs-common
 он виден сразу всем проектам машины:
 
 ```bash
-ln -s clacoto/harness_skills/py-modules-first ~/.claude/skills/py-modules-first
+ln -s .clacoto/core/harness_skills/py-modules-first ~/.claude/skills/py-modules-first
 ```
 
 ⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык
@@ -204,9 +208,9 @@ ln -s clacoto/harness_skills/py-modules-first ~/.claude/skills/py-modules-first
 с namespace своего файла**.
 
 ```
-clacoto/mysql_/mysql_.py       ->  mysql_get_db_async()
-clacoto/datetime_/datetime_.py ->  datetime_utc_now()
-clacoto/qdrant_/qdrant_.py     ->  qdrant_search()
+.clacoto/core/mysql_/mysql_.py       ->  mysql_get_db_async()
+.clacoto/core/datetime_/datetime_.py ->  datetime_utc_now()
+.clacoto/core/qdrant_/qdrant_.py     ->  qdrant_search()
 ```
 
 Хвостовое подчёркивание в имени файла в префикс не входит — оно ставится, только чтобы не
@@ -221,7 +225,7 @@ clacoto/qdrant_/qdrant_.py     ->  qdrant_search()
 
 Порядок работы:
 
-1. Правка внутри `clacoto/` — **коммит в его собственный репозиторий**, не в проект.
+1. Правка внутри `.clacoto/core/` — **коммит в его собственный репозиторий**, не в проект.
    Это касается и кода, и `docs/`: файл, открытый через симлинк `.claude/docs-common`,
    физически лежит здесь.
 2. В проекте после этого меняется указатель submodule — отдельным осознанным коммитом.

@@ -221,7 +221,9 @@ def _host_pythonpath(spec: dict, root: Path, shared: list, shim: str, inherited:
     `src` проекта — `No module named 'src.ai'`.
     """
     for one in shared:
-        os.symlink(root / one, os.path.join(shim, one))
+        link = os.path.join(shim, one)               # вложенный путь (`.clacoto/core`) — с родителями
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink(root / one, link)
     rows = [shim]
     for entry in _container_pythonpath(spec).split(':'):
         name = entry[len('/app/'):] if entry.startswith('/app/') else ''

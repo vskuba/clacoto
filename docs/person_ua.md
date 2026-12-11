@@ -17,7 +17,7 @@
 ## 2. Как звать
 
 ```bash
-PYTHONPATH=clacoto python3 -m person_.person_ua 10 --gender f --seed 7
+PYTHONPATH=.clacoto/core python3 -m person_.person_ua 10 --gender f --seed 7
 ```
 
 | Функция | Контракт |

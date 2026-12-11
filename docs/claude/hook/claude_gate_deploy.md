@@ -57,8 +57,8 @@
 ## Чем проверить
 
 ```bash
-python3 clacoto/claude_/hook/gate/claude_gate_deploy.py --marks   # список примет
+python3 .clacoto/core/claude_/hook/gate/claude_gate_deploy.py --marks   # список примет
 echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
-  | python3 clacoto/claude_/hook/gate/claude_gate_deploy.py       # выход 0 или 2
+  | python3 .clacoto/core/claude_/hook/gate/claude_gate_deploy.py       # выход 0 или 2
 python3 -m pytest tests/test_claude_gate_deploy.py
 ```

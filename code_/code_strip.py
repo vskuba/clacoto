@@ -13,8 +13,8 @@
 остаётся человеку и называется в отчёте. О проекте не знает ничего: имя и
 корень передаёт тот, кто зовёт.
 
-    PYTHONPATH=clacoto python -m code_.code_strip companion_id src/
-    PYTHONPATH=clacoto python -m code_.code_strip companion_id src/ --apply
+    PYTHONPATH=.clacoto/core python -m code_.code_strip companion_id src/
+    PYTHONPATH=.clacoto/core python -m code_.code_strip companion_id src/ --apply
 """
 import argparse
 import re

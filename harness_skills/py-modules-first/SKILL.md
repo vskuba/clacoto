@@ -13,7 +13,7 @@ description: Спросить общий слой Clacoto, нет ли гото�
 ## 1. Спросить
 
 ```bash
-PYTHONPATH=clacoto python -m tool_.tool_find "снять экран телефона"   # из проекта
+PYTHONPATH=.clacoto/core python -m tool_.tool_find "снять экран телефона"   # из проекта
 PYTHONPATH=.          python -m tool_.tool_find "снять экран телефона"   # из самого clacoto
 ```
 
@@ -21,7 +21,7 @@ PYTHONPATH=.          python -m tool_.tool_find "снять экран теле�
 формулировки через `|`, они голосуют. Смотреть обе находки шага, `⚠ слабо` — переспросить:
 
 ```bash
-PYTHONPATH=clacoto python -m tool_.tool_find_steps \
+PYTHONPATH=.clacoto/core python -m tool_.tool_find_steps \
   "переписать отчёт понятным языком | очеловечить текст, потом собрать PDF, потом отправить в WhatsApp | черновик клиенту"
 ```
 
@@ -43,7 +43,7 @@ PYTHONPATH=clacoto python -m tool_.tool_find_steps \
 Слова не дали ничего — `--map` покажет карту namespace-ов и тем, дальше искать по ней:
 
 ```bash
-PYTHONPATH=clacoto python -m tool_.tool_find --map
+PYTHONPATH=.clacoto/core python -m tool_.tool_find --map
 ```
 
 ## 3. Прочитать ответ
@@ -66,9 +66,9 @@ PYTHONPATH=clacoto python -m tool_.tool_find --map
 
 Только тогда писать своё — по `docs/code_rules.md`: префикс функции = namespace файла,
 приватные внизу, докстринг обязателен. Новый инструмент общего толка кладут в слой, а не
-в проект, — правила правок слоя в `clacoto/CLAUDE.md`.
+в проект, — правила правок слоя в `.clacoto/core/CLAUDE.md`.
 
-⚠ Функция нашлась поиском, но в проекте её нет (в `clacoto/` проекта её файла нет) —
+⚠ Функция нашлась поиском, но в проекте её нет (в `.clacoto/core/` проекта её файла нет) —
 это отставший указатель submodule, а не отсутствие функции. Лечится сдвигом указателя,
 а не переписыванием: в проекте `git -C clacoto fetch && git -C clacoto merge
 --ff-only origin/master`, затем `git commit -- Clacoto` отдельным коммитом.

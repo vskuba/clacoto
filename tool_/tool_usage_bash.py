@@ -27,6 +27,7 @@ import shutil
 from pathlib import Path
 
 from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+                               CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
 from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
@@ -179,6 +180,7 @@ def _tool_usage_bash_bases(roots: list, cds: list) -> list:
         for sub, project in ((root / CLACOTO_DIR, name),
                             (root / CLACOTO_LEGACY_DIR, name),
                             (root / PROJECT_LEGACY_TOOLS_DIR, name),
+                            (root / CLACOTO_SUBMODULE_HOME, 'clacoto'),
                             (root / CLACOTO_SUBMODULE_DIR, 'clacoto'),
                             (root / PROJECT_LEGACY_SUBMODULE_DIR, 'clacoto'),
                             (root, name)):

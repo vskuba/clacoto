@@ -10,7 +10,7 @@
 показывает описание паттерна из каталога (`desc`). Дерево файлов, схемы и находки рисует общий
 рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
 
-    PYTHONPATH=clacoto python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
+    PYTHONPATH=.clacoto/core python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
     # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
     #   model.json, patterns.json; --json — инстансы и подсказки в stdout; --png — кадр страницы
 
@@ -33,11 +33,12 @@ from code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_IDE
 from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
 from code_.pattern.code_pattern_detect import code_pattern_detect, _CodePatternCtx
 from code_.pattern.code_pattern_render import code_pattern_render_diagram
-from project_.project_ import project_git
+from project_.project_ import CLACOTO_DIR, project_git
 
 
-# Куда кладётся отчёт, если каталог не задан: `~/code-patterns/<имя папки>/index.html`.
-CODE_PATTERN_HOME = Path(os.environ.get('CODE_PATTERN_HOME') or Path.home() / 'code-patterns')
+# Переопределение каталога отчёта из окружения — как у tool_stats; без него путь
+# строит `_code_pattern_target`: `.clacoto/report/` проекта, вне раскладки — `~/.cache`.
+CODE_PATTERN_HOME_ENV = 'CODE_PATTERN_HOME'
 # Категория каталога — словами, как в доке: ключ `category` записи каталога.
 CODE_PATTERN_CATEGORIES = {'creational': 'создающие', 'structural': 'структурные',
                            'behavioral': 'поведенческие', 'architectural': 'архитектурные'}
@@ -54,6 +55,18 @@ CODE_PATTERN_CONFIDENCE_WHY = {
 CODE_PATTERN_DESCS = {entry['id']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
 
 
+def _code_pattern_target(root: Path, name: str) -> Path:
+    """Каталог отчёта по умолчанию: `.clacoto/report/<имя>` корня разбора; в репозитории
+    без `.clacoto` — `~/.cache/clacoto/report/<проект>/<имя>` (папку раскладки не заводим,
+    `project_ai/` — никогда). `CODE_PATTERN_HOME` перекрывает всё."""
+    env = os.environ.get(CODE_PATTERN_HOME_ENV, '')
+    if env:
+        return Path(os.path.expanduser(env)) / name
+    if (root / CLACOTO_DIR).is_dir():
+        return root / CLACOTO_DIR / 'report' / name
+    return Path.home() / '.cache' / 'clacoto' / 'report' / root.name / name
+
+
 def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False) -> dict:
     """
     Найти в папке с кодом архитектурные паттерны и собрать отчёт в форме карты кода: инстансы
@@ -65,7 +78,8 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
 
     Args:
         paths: файлы или каталоги с кодом.
-        out: каталог результата (создаётся); пусто — `CODE_PATTERN_HOME/<имя первого пути>`.
+        out: каталог результата (создаётся); пусто — `.clacoto/report/<имя>` разобранного
+            корня, вне раскладки — `~/.cache/clacoto/report/<проект>/<имя>`.
         title: заголовок страницы; пусто — имя первого пути.
         png: снять кадр страницы (`web_shot`) в `index.png`.
 
@@ -79,7 +93,7 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
     findings = _code_pattern_findings(found)
     root = os.path.commonpath([str(Path(path).resolve()) for path in paths])
     name = title or Path(paths[0]).resolve().name
-    target = Path(out) if out else CODE_PATTERN_HOME / name
+    target = Path(out) if out else _code_pattern_target(Path(root), name)
     target.mkdir(parents=True, exist_ok=True)
     page = target / 'index.html'
     extra = _code_pattern_extra(found, facts, texts, root)
@@ -294,7 +308,8 @@ def _code_pattern_rel(path: str, root: str) -> str:
 def _main() -> int:
     parser = argparse.ArgumentParser(description='архитектурные паттерны кода — отчёт в форме code_map')
     parser.add_argument('paths', nargs='+', help='файлы или каталоги с кодом')
-    parser.add_argument('--out', default='', help='каталог результата; по умолчанию ~/code-patterns/<имя папки>')
+    parser.add_argument('--out', default='', help='каталог результата; по умолчанию '
+                    '<проект>/.clacoto/report/<имя папки>, вне раскладки — ~/.cache/clacoto/report')
     parser.add_argument('--title', default='', help='заголовок; по умолчанию имя папки')
     parser.add_argument('--png', action='store_true', help='снять кадр страницы в index.png')
     parser.add_argument('--json', action='store_true', help='инстансы и подсказки JSON в stdout')

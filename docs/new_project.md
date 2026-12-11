@@ -14,7 +14,7 @@
 |------|----------------|
 | Общие библиотеки | submodule `clacoto` — подключается, не копируется (`clacoto.md`) |
 | **Страницы панели целиком** | **submodule `dashboard` — подключается, не копируется** (§1.1) |
-| Универсальные правила | симлинк на `clacoto/docs` — не копируется (§7) |
+| Универсальные правила | симлинк на `.clacoto/core/docs` — не копируется (§7) |
 | Каркас приложения | `main_uvicorn.py` соседнего проекта — правится под свои роутеры |
 | Раскладка папок | §2, повторяется без изменений |
 | Compose и Dockerfile | §4, меняются имена сервисов и порты |
@@ -268,7 +268,7 @@ RHAPSODY_TOKEN=          # токен служебной учётки с узк�
 ## 7. Документация
 
 ```
-.claude/docs-common ->   симлинк на ../clacoto/docs — общие правила, один источник
+.claude/docs-common ->   симлинк на ../.clacoto/core/docs — общие правила, один источник
 .claude/docs/            устройство этого проекта
 CLAUDE.md                точка входа: что за проект, ключевые файлы, индекс документации
 ```
@@ -276,7 +276,7 @@ CLAUDE.md                точка входа: что за проект, клю
 Общие правила **не копируются**, а подключаются вместе с submodule:
 
 ```bash
-ln -s ../clacoto/docs .claude/docs-common
+ln -s ../.clacoto/core/docs .claude/docs-common
 ```
 
 `CLAUDE.md` строится одинаково: обзор проекта → как запустить → ключевые файлы → индекс
@@ -316,9 +316,9 @@ ln -s ../clacoto/docs .claude/docs-common
 1. Репозиторий и **два** submodule:
    ```bash
    git init -b master
-   git submodule add <url>/clacoto clacoto
+   git submodule add <url>/clacoto .clacoto/core
    git submodule add <url>/dashboard dashboard
-   ln -s ../clacoto/docs .claude/docs-common
+   ln -s ../.clacoto/core/docs .claude/docs-common
    ```
    ⚠ Симлинк, а не копия: копии расходятся, проверено.
 2. Разложить папки по §2; пустые `data/*` завести с `.gitkeep`.
@@ -343,7 +343,7 @@ ln -s ../clacoto/docs .claude/docs-common
    .venv/bin/pip install -r docker/uvicorn/requirements.txt -r requirements-dev.txt
    ```
    ⚠ Системный питон закрыт для установки (PEP 668), и пакеты проекта ему не нужны.
-10. Сюита: `pyproject.toml` с `pythonpath = [".", "clacoto"]`, `tests/conftest.py`
+10. Сюита: `pyproject.toml` с `pythonpath = [".", ".clacoto", ".clacoto/core"]`, `tests/conftest.py`
     на общей обвязке (`tests_panel.md`). ⚠⚠ Порядок строк в нём критичен — §10.
 11. `CLAUDE.md` и `.claude/docs/`: обзор, запуск, ключевые файлы, индекс доков.
 12. Если проект ходит к соседу — завести там служебную учётку с узкой ролью и

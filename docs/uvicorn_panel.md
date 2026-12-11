@@ -4,7 +4,7 @@
 > (JSON-телом — форма даёт 422), не перепутать домен куки, перелогиниться после
 > рестарта. `uvicorn_panel_client()` делает это за вызывающего: адрес из
 > `BASE_URL` или `compose ps`, вход под учёткой из `.env`, автоперелогин на 401.
-> Инструмент — `clacoto/uvicorn_/uvicorn_panel.py`,
+> Инструмент — `.clacoto/core/uvicorn_/uvicorn_panel.py`,
 > CLI: `python3 -m uvicorn_.uvicorn_panel GET /api/...`.
 
 ## 1. Адрес панели берут из факта, а не из головы

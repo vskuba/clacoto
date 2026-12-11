@@ -22,7 +22,7 @@
   (`--from`), вливает неслитое линией через временную ветку, как это делают
   руками, и оставляет кончик на объединении.
 
-Коммит указателя остаётся человеком: модуль называет sha, а `git add clacoto`
+Коммит указателя остаётся человеком: модуль называет sha, а `git add .clacoto/core`
 и сообщение — дело того, кто коммитит.
 
 От 05.12.2026 модуль сперва отвечает и на вопрос **против какого проекта** он
@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 # Порядок строк тут значим: модуль запускают и прямым путём
-# (`python clacoto/project_/project_submodule.py`), а тогда в `sys.path`
+# (`python .clacoto/core/project_/project_submodule.py`), а тогда в `sys.path`
 # лежит его каталог, а не корень слоя, — импорт соседа обязан идти ПОСЛЕ
 # починки пути, иначе `project_` не пакет и ModuleNotFoundError.
 if __package__ in (None, ''):
@@ -51,8 +51,8 @@ from project_.project_ import project_git
 
 # Имя submodule одинаково во всех проектах: указатель лежит в корне репозитория
 # по этому пути; по нему и ищем gitlink и чекаут.
-PROJECT_SUBMODULE_DIR = 'clacoto'                                  # папка слоя в проекте
-PROJECT_SUBMODULE_DIRS = (PROJECT_SUBMODULE_DIR, 'py_modules')       # новая и прежняя
+PROJECT_SUBMODULE_DIR = '.clacoto/core'                # папка слоя: свежая раскладка
+PROJECT_SUBMODULE_DIRS = ('.clacoto/core', 'clacoto', 'py_modules')  # свежая, каноническая, прежняя
 
 
 def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
@@ -122,7 +122,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     Танец целиком: `--from` (второй чекаут) — fetch цели оттуда; если HEAD
     чекаута не предок цели, HEAD вливается в `<line>` слиянием и итог —
     объединение обеих линий. Указатель проекта после этого правят руками
-    (`git add clacoto`), модуль лишь называет sha.
+    (`git add .clacoto/core`), модуль лишь называет sha.
 
     Ищут словами: обновить подмодуль clacoto; подтянуть коммит clacoto
     в проект; bump submodule; сдвинуть указатель clacoto на свежий коммит;
@@ -182,7 +182,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             f'чекаут на коммит, отсоединяя HEAD — ветки после него не '
             f'останется. Двигать линию здесь надо руками, слиянием: cd {sub} && '
             f'git merge {line}. Если нужен submodule-чекаут проекта — покажите '
-            f'проект: cd <каталог проекта> && PYTHONPATH=clacoto '
+            f'проект: cd <каталог проекта> && PYTHONPATH=.clacoto/core '
             f'python3 -m project_.project_submodule bump --project <каталог '
             f'проекта>')
     head = project_git(sub, 'rev-parse', 'HEAD')
@@ -354,7 +354,7 @@ def _target(project: str) -> tuple[Path, Path]:
         f'проекта с указателем clacoto нет, и cwd — не такой проект; сам '
         f'этот чекаут — самостоятельный, не submodule. Здесь линию правят '
         f'напрямую, а не указатель. Покажите проект: cd <каталог проекта> && '
-        f'PYTHONPATH=clacoto python3 -m project_.project_submodule '
+        f'PYTHONPATH=.clacoto/core python3 -m project_.project_submodule '
         f'state|bump … либо --project <каталог проекта>')
 
 
@@ -406,9 +406,11 @@ def _layer_of(where: Path) -> Path:
     выглядело как «линии разошлись» там, где они одинаковы.
     """
     here = where.resolve()
-    inner = here / Path(__file__).resolve().parents[1].name
-
-    return inner if (inner / '.git').exists() else here
+    for name in PROJECT_SUBMODULE_DIRS:                # любая раскладка: своя, каноническая или прежняя
+        inner = here / name
+        if (inner / '.git').exists():
+            return inner
+    return here
 
 
 def _merge_why(sub: Path, line: str) -> str:

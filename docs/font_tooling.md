@@ -5,7 +5,7 @@
 > тот же шрифт?» отвечают `font_compare` — контуры, нормированные по
 > unitsPerEm, потому что подмножества перекодируются и масштабируются.
 > Инструмент — `clacoto/font_`, CLI: `python3 -m font_.font_`;
-> зависимости — `pip install -r clacoto/requirements-doc.txt` (импорт
+> зависимости — `pip install -r .clacoto/core/requirements-doc.txt` (импорт
 > модуля пройдёт и без них, упадёт вызов функции).
 
 ## 1. Анатомия: паспорт через `font_info`
