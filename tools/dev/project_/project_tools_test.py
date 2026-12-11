@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 
 from project_.project_ import CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY, \
-    CLACOTO_SUBMODULE_HOME, PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_layout_legacy_notice
+    CLACOTO_SRC_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY, \
+    clacoto_tool_dirs, project_layout_legacy_notice
 from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
@@ -518,17 +519,18 @@ def test_migrate_apply_moves_tools_entry_and_edits_text(tmp_path):
                                      apply=True)
     assert rc == 0, text
 
-    assert not (root / 'src').exists() and (root / '.clacoto' / 'hello_' / 'hello_world.py').is_file()
+    assert not (root / 'src').exists() \
+        and (root / '.clacoto' / CLACOTO_SRC_NAME / 'hello_' / 'hello_world.py').is_file()
     entry = root / CLACOTO_ENTRY
     assert entry.is_file() and entry.stat().st_mode & 0o111     # вход перенесён и свеж по шаблону
     assert '/../..' in entry.read_text(encoding='utf-8')        # путь к корню по новой глубине
     assert not (root / PROJECT_LEGACY_ENTRY).exists() and not (root / 'bin').exists()
     assert f"ROOT / '{CLACOTO_DIR}'" in (root / 'conftest.py').read_text(encoding='utf-8')
-    find = (root / CLACOTO_DIR / 'clacoto_' / 'clacoto_find.py').read_text(encoding='utf-8')
+    find = (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'clacoto_' / 'clacoto_find.py').read_text(encoding='utf-8')
     assert 'return clacoto_tool_dirs(ROOT)' in find
     assert find.count('clacoto_tool_dirs') == 2              # правка идемпотентна по импорту
     tracked = subprocess.run(['git', 'ls-files'], cwd=str(root), capture_output=True, text=True).stdout
-    assert f'{CLACOTO_DIR}/hello_/hello_world.py' in tracked.split()
+    assert f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}/hello_/hello_world.py' in tracked.split()
     assert f'{CLACOTO_ENTRY}' in tracked.split()             # и перенос, и содержимое — в индексе
     assert project_layout_legacy_notice(root) == ''
 
@@ -829,6 +831,150 @@ def test_migrate_creates_conftest_when_absent(tmp_path):
     assert 'import clacoto_path' in (root / 'conftest.py').read_text(encoding='utf-8')
 
 
+# ------------------------------------------------ migrate: внутренность src-переезда
+
+
+def test_migrate_core_only_project_gets_entry_and_find(tmp_path):
+    """core-only проект: перенос слоя заводит рабочий вход и поиск — без примера и секции.
+
+    Инструментов у проекта не было вовсе; оставить слой, нечем звать `cct`, после
+    переноса нельзя. Но `hello_`, `.env` и секцию CLAUDE.md перенос не навязывает —
+    это работа `init`, её человек заводит сам, когда решает.
+    """
+    root = _consumer(tmp_path)
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
+    assert rc == 0, text
+    entry = root / CLACOTO_ENTRY
+    assert entry.is_file() and entry.stat().st_mode & 0o111              # вход — исполняемый
+    assert '$ROOT/.clacoto/core' in entry.read_text(encoding='utf-8')    # и видит слой на новом месте
+    find = (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'clacoto_' / 'clacoto_find.py')
+    assert 'class ClacotoFind(ToolFindProject)' in find.read_text(encoding='utf-8')
+    assert not (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'hello_').exists()   # пример — не сюда
+    assert not (root / 'CLAUDE.md').exists()                                  # и секция — не сюда
+    staged = subprocess.run(['git', 'status', '--porcelain'], cwd=str(root),
+                            capture_output=True, text=True).stdout
+    assert not any(line.startswith('??') for line in staged.splitlines())   # новое — в индексе
+    text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
+    assert rc == 0 and 'переносить нечего' in text                           # повтор — пустой
+
+
+def test_migrate_apply_survives_module_moving_with_layer(tmp_path):
+    """Core-only migrate изнутри слоя: шаблоны сняты до первого шага, перенос не падает.
+
+    В живом проекте `migrate` исполняет код переносимого слоя — после `git mv clacoto
+    .clacoto/core` шаблонов на прежнем пути уже нет. В процессе этого не поймать:
+    модуль здесь загружен из REPO и не уезжает, поэтому перенос идёт subprocess-ом.
+    """
+    import shutil
+    root = tmp_path / 'live'
+    root.mkdir()
+    _git(root, 'init', '-q')
+    _git(root, 'config', 'user.name', 't')
+    _git(root, 'config', 'user.email', 't@t')
+    (root / 'README.md').write_text('PYTHONPATH=clacoto python3 -m project_.project_tools\n',
+                                    encoding='utf-8')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'start')
+    layer = tmp_path / 'layer'
+    layer.mkdir()
+    shutil.copytree(REPO / 'tools' / 'dev' / 'project_', layer / 'project_')
+    (layer / '.gitignore').write_text('__pycache__/\n*.pyc\n', encoding='utf-8')
+    _git(layer, 'init', '-qb', 'main')
+    _git(layer, 'add', '-A')
+    _git(layer, 'commit', '-qm', 'слой')
+    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(layer), 'clacoto')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'подмодуль')
+    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '-q')
+    proc = subprocess.run([sys.executable, '-m', 'project_.project_tools', '--root', str(root),
+                           'migrate', '--submodule', '--apply'], cwd=str(root),
+                          env=dict(os.environ, PYTHONPATH=str(root / 'clacoto'),
+                                   PYTHONDONTWRITEBYTECODE='1'),
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert (root / CLACOTO_ENTRY).is_file()
+    assert '$ROOT/.clacoto/core' in (root / CLACOTO_ENTRY).read_text(encoding='utf-8')
+    assert 'class ClacotoFind' in (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'clacoto_' /
+                                   'clacoto_find.py').read_text(encoding='utf-8')
+
+
+def test_migrate_roots_fix_bumps_levels_and_shows_the_rest(tmp_path):
+    """Перенесённые .py: простая форма корня дотягивается ссылкой, остальное — file:line человеку."""
+    root = _skeleton(tmp_path / 'roots', CLACOTO_DIR)
+    _write(root / CLACOTO_DIR / 'db_' / 'db_query.py', '''
+        """Запустить запрос к базе."""
+        import os
+        from pathlib import Path
+
+        ROOT = Path(__file__).resolve().parents[2]
+        HERE = Path(__file__).resolve().parent.parent
+        OLD = os.path.dirname(os.path.dirname(__file__))
+    ''')
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 1, text                                          # есть что проверить руками
+    body = (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'db_' / 'db_query.py').read_text(encoding='utf-8')
+    assert 'Path(__file__).resolve().parents[3]' in body           # путь к корню — той же ссылкой
+    assert 'Path(__file__).resolve().parent.parent.parent' in body
+    assert 'OLD = os.path.dirname(os.path.dirname(__file__))' in body    # непростую форму не трогали
+    assert f'{CLACOTO_TOOLS_DIR}/db_/db_query.py:7 — корень вычислен не простой формой' in text
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 0 and 'переносить нечего' in text                  # повтор — пустой
+
+
+def test_migrate_pytest_pythonpath_moves_bare_token(tmp_path):
+    """pytest-ini: голый `.clacoto` в pythonpath становится `.clacoto/src`; корень строки — при своём."""
+    root = _skeleton(tmp_path / 'ini3', CLACOTO_DIR)
+    _write(root / 'pytest.ini', """
+        [pytest]
+        pythonpath = . .clacoto
+        """)
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0, text
+    assert 'pythonpath = . .clacoto/src' in (root / 'pytest.ini').read_text(encoding='utf-8')
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0 and 'переносить нечего' in text                  # правка однократна
+
+
+def test_migrate_conftest_list_gains_src_and_root_ref_moves(tmp_path):
+    """conftest: элементу списка добавляют пару `src`; путь в скобках — переписан; присваивание — целое."""
+    root = _skeleton(tmp_path / 'conf', CLACOTO_DIR)
+    _write(root / 'conftest.py', f'''
+        import sys
+        from pathlib import Path
+
+        ROOT = Path(__file__).resolve().parent
+        TOOLS = (ROOT / '{CLACOTO_DIR}')
+        KEEP = Path('{CLACOTO_DIR}')
+        for _p in (ROOT / '{CLACOTO_DIR}', ROOT / 'py_modules'):
+            if _p.is_dir() and str(_p) not in sys.path:
+                sys.path.insert(0, str(_p))
+    ''')
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 0, text
+    conf = (root / 'conftest.py').read_text(encoding='utf-8')
+    assert "TOOLS = (ROOT / '.clacoto' / 'src')" in conf               # путь в скобках — правило корня
+    assert "ROOT / '.clacoto', ROOT / '.clacoto' / 'src', ROOT / 'py_modules'" in conf
+    assert "KEEP = Path('.clacoto')" in conf                            # не элемент списка — не тронуто
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 0 and 'переносить нечего' in text                     # повтор — пустой
+
+
+def test_migrate_edited_entry_warns_and_stays_byte_for_byte(tmp_path):
+    """Правленый руками вход раскладочная часть не затирает: предупреждение, rc 1, файл цел."""
+    root = _skeleton(tmp_path / 'ent', CLACOTO_DIR)
+    entry = root / CLACOTO_ENTRY
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(TEMPLATE_ENTRY.replace('$ROOT/.clacoto/src:$ROOT/.clacoto', '$ROOT/.clacoto')
+                     .replace('exec "$PY"', 'echo своё\nexec "$PY"'), encoding='utf-8')
+    before = entry.read_bytes()
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 1 and 'правился руками' in text
+    assert f'{CLACOTO_TOOLS_DIR}' in text and 'PYTHONPATH' in text
+    assert entry.read_bytes() == before                                # не затёрт, не дописан
+    assert (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'hello_' / 'hello_world.py').is_file()
+    assert 'hello_' not in entry.read_text(encoding='utf-8')          # и правок в него не внесено
+
+
 def _git(root, *args):
     subprocess.run(['git', *args], cwd=str(root), check=True, capture_output=True)
 
@@ -843,10 +989,10 @@ def test_init_creates_and_is_idempotent(tmp_path):
     first = dict(project_tools_init(root))
     assert first[CLACOTO_ENTRY] == 'created' and first['CLAUDE.md'] == 'appended'
     assert (root / CLACOTO_ENTRY).stat().st_mode & 0o111          # исполняемый
-    find = (root / CLACOTO_DIR / 'clacoto_' / 'clacoto_find.py').read_text(encoding='utf-8')
+    find = (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'clacoto_' / 'clacoto_find.py').read_text(encoding='utf-8')
     assert 'class ClacotoFind(ToolFindProject)' in find
-    assert first[f'{CLACOTO_DIR}/clacoto_/__init__.py'] == 'created'   # обвязка в пакете, не рядом с ним
-    assert (root / CLACOTO_DIR / 'clacoto_' / '__init__.py').exists()
+    assert first[f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}/clacoto_/__init__.py'] == 'created'   # обвязка в пакете, не рядом с ним
+    assert (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'clacoto_' / '__init__.py').exists()
     assert ('${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}'
             in (root / CLACOTO_ENTRY).read_text(encoding='utf-8'))        # env-цепочка на месте
     assert 'CLACOTO_NAME' in (root / '.env.example').read_text(encoding='utf-8')
@@ -857,9 +1003,9 @@ def test_init_creates_and_is_idempotent(tmp_path):
     assert (root / 'CLAUDE.md').read_text(encoding='utf-8').count('## Инструменты') == 1
     assert (root / '.gitignore').read_text(encoding='utf-8').count('.env.local') == 1
     # своё не перезаписывается: правка человека остаётся
-    (root / CLACOTO_DIR / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
-    assert dict(project_tools_init(root))[f'{CLACOTO_DIR}/hello_/hello_world.py'] == 'skipped'
-    assert 'правка' in (root / CLACOTO_DIR / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
+    (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'hello_' / 'hello_world.py').write_text('# правка\n', encoding='utf-8')
+    assert dict(project_tools_init(root))[f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}/hello_/hello_world.py'] == 'skipped'
+    assert 'правка' in (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'hello_' / 'hello_world.py').read_text(encoding='utf-8')
 
 
 def test_init_keeps_legacy_entry_where_it_stands(tmp_path):
@@ -904,8 +1050,8 @@ def test_init_scans_existing_namespaces(tmp_path):
     (root / CLACOTO_DIR / 'text_').mkdir(parents=True)
     report = dict(project_tools_init(root))
     assert report[f'{CLACOTO_DIR}/text_/__init__.py'] == 'created'
-    assert f'{CLACOTO_DIR}/hello_/__init__.py' in report     # hello_ создан scaffold-ом, не glue'ом
-    assert 'extend_path' not in (root / CLACOTO_DIR / 'hello_' / '__init__.py').read_text(encoding='utf-8')
+    assert f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}/hello_/__init__.py' in report     # hello_ создан scaffold-ом, не glue'ом
+    assert 'extend_path' not in (root / CLACOTO_DIR / CLACOTO_SRC_NAME / 'hello_' / '__init__.py').read_text(encoding='utf-8')
 
 
 def test_namespace_glue_makes_both_halves_importable(tmp_path):

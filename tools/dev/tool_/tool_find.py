@@ -59,10 +59,10 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
-                               CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
+                               CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_NAME, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, clacoto_tool_dirs)
-from tool_.tool_catalog import (TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_cli_mark,
-                                tool_catalog_namespace)
+from tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,
+                                tool_catalog_cli_mark, tool_catalog_namespace)
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
@@ -608,6 +608,21 @@ def tool_find_map_text(chart: dict) -> str:
     return '\n'.join(lines)
 
 
+def _declaration_only_root(base: Path) -> bool:
+    """Корень с одними проектными объявлениями: тем проекта в нём нет и быть не обещано.
+
+    Core-only проект после переноса слоя: `.clacoto/src` заведён под объявление
+    поиска, реальных `*_`-тем в нём пока не появилось, — индексируемого содержимого
+    нет, но это не ошибка раскладки. Пустой или призрачный корень предупреждения
+    не теряет: без объявлений он и остаётся пустым.
+    """
+    try:
+        kids = [p for p in base.iterdir() if p.is_dir() and p.name.endswith('_')]
+    except OSError:
+        return False
+    return bool(kids) and all(p.name in TOOL_CATALOG_NESTED_SRC for p in kids)
+
+
 def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
     """Корни поиска: проектные вперёд, общий слой последним.
 
@@ -648,7 +663,7 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
 
         records = _scan(base)
         if not records:
-            if is_project:
+            if is_project and not _declaration_only_root(base):
                 skipped.append(str(base))
             continue
 
@@ -718,6 +733,8 @@ def _tag(base: Path) -> str:
     base = Path(base).resolve()
     if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
         return base.name                                    # checkout слоя: коротко, по имени
+    if base.parent.name == CLACOTO_DIR and base.name == CLACOTO_SRC_NAME:
+        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/src` — два верха
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 

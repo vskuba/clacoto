@@ -31,17 +31,39 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Имена папок раскладки задаёт конфиг слоя `plugin/config/layout.json` (единственная
+# строка на весь слой). Читатель живёт в корне слоя; нет его (плоская выкладка, корень
+# слоя не на пути) — те же значения по умолчанию, вписанные ниже: раскладка от этого
+# не меняется, меняется только место, где её подкрутить.
+try:
+    from clacoto_layout import clacoto_layout
+except ImportError:
+    clacoto_layout = None
+
+_LAYOUT = (clacoto_layout() if clacoto_layout else
+           {'dir': '.clacoto', 'bin': 'bin', 'core': 'core', 'src': 'src', 'report': 'report'})
+
 # Потолок на один вопрос к git. Секунды: `rev-parse` отвечает мгновенно, а
 # git в каталоге на сетевой шаре или с битым индексом висит — и вешает точку
 # входа, которая всего лишь спросила, где корень.
 PROJECT_GIT_TIMEOUT = 10.0
 
-# Корневая папка проекта для всего, чем правит общий слой (Clacoto): свои инструменты
-# проекта (`.clacoto/<ns>_/<ns>_<дело>.py`, `.clacoto/clacoto_*/`) и артефакты слоя —
-# отчёты, скрипты, данные, которые слой создаёт для проекта. Это бывший `src/`:
-# раскладка переехала сюда, у немигрированных проектов инструменты ещё в `src/`
-# (см. `PROJECT_LEGACY_TOOLS_DIR`). Не таблицы и не прочий код проекта.
-CLACOTO_DIR = '.clacoto'
+# Корневая папка проекта для всего, чем правит общий слой (Clacoto): в ней точка входа
+# (`<dir>/bin/cct`), submodule слоя (`<dir>/core/`), свои инструменты проекта
+# (`<dir>/src/<ns>_/`) и артефакты слоя — отчёты, скрипты, данные, которые слой создаёт
+# для проекта. Имя задаёт конфиг (`dir`); у немигрированных проектов инструменты ещё
+# лежат прямо в `.clacoto/` (переберёт `clacoto_tool_dirs`), а до того — в `src/` и
+# `project_ai/` (см. `PROJECT_LEGACY_TOOLS_DIR`). Не таблицы и не прочий код проекта.
+CLACOTO_DIR = _LAYOUT['dir']
+
+# Подпапка инструментов проекта внутри `.clacoto/`: `<dir>/src/<тема>_/`. У проекта,
+# не перенёсшего раскладку, темы лежат прямо в `.clacoto/` — их видит
+# `clacoto_tool_dirs` вторым корнем и переносит `project_.project_tools migrate`.
+CLACOTO_SRC_NAME = _LAYOUT['src']
+CLACOTO_TOOLS_DIR = f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}'
+
+# Имя подпапки точки входа: `<dir>/bin/cct`.
+CLACOTO_BIN_NAME = _LAYOUT['bin']
 
 # Папка-прежник инструментов проекта — где `.clacoto/` жила до переименования. Живая
 # там, где проект ещё не мигрировал: слой читает её вторым повсюду и переносит
@@ -49,8 +71,9 @@ CLACOTO_DIR = '.clacoto'
 CLACOTO_LEGACY_DIR = 'project_ai'
 
 # Подпапки `.clacoto/`, которые слой создаёт под свои артефакты: они не namespace-ы
-# инструментов и не должны попадать в опись, поиск и заставы — их перечисляют здесь.
-CLACOTO_ARTIFACT_DIRS = ('report',)
+# инструментов и не должны попадать в опись, поиск и заставы — их перечисляет конфиг
+# (`report`).
+CLACOTO_ARTIFACT_DIRS = (_LAYOUT['report'],)
 
 # Устаревший корень инструментов проекта — то, чем `.clacoto/` был до переезда.
 # Живой там, где проект ещё не мигрировал: корни поиска и точка входа включают его
@@ -66,19 +89,18 @@ CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[3]
 # `.clacoto/core/`, рядом с проектными инструментами; канонической была `clacoto/`
 # в корне, прежней — `py_modules/`. Все три ищет поиск и переставляет
 # `migrate --submodule`; порядок обхода — этот же: свежая первой.
-CLACOTO_SUBMODULE_HOME = f'{CLACOTO_DIR}/core'
+# Имя папки слоя при свежей раскладке (`core` внутри `.clacoto/`, из конфига): по нему
+# (плюс признак checkout внутри) слой отсекают обходы проектных инструментов.
+CLACOTO_CORE_NAME = _LAYOUT['core']
+CLACOTO_SUBMODULE_HOME = f'{CLACOTO_DIR}/{CLACOTO_CORE_NAME}'
 CLACOTO_SUBMODULE_DIR = 'clacoto'
 PROJECT_LEGACY_SUBMODULE_DIR = 'py_modules'
 CLACOTO_SUBMODULE_DIRS = (CLACOTO_SUBMODULE_HOME, CLACOTO_SUBMODULE_DIR,
                           PROJECT_LEGACY_SUBMODULE_DIR)
 
-# Имя папки слоя при свежей раскладке — `core` внутри `.clacoto/`: по нему
-# (плюс признак checkout внутри) слой отсекают обходы проектных инструментов.
-CLACOTO_CORE_NAME = 'core'
-
 # Точка входа инструментов проекта — общее имя во всех проектах: после переезда
 # внутри `.clacoto/`, рядом с корнями инструментов (`../..` от неё — корень проекта).
-CLACOTO_ENTRY = f'{CLACOTO_DIR}/bin/cct'
+CLACOTO_ENTRY = f'{CLACOTO_DIR}/{CLACOTO_BIN_NAME}/cct'
 
 # Прежние адреса точки входа: в папке-прежнике и, ещё раньше, в корне `bin/`
 # немигрировавшего проекта; строки запуска и застольные приметы включают их следом.
@@ -232,8 +254,8 @@ def project_layer_label() -> str:
 
 def clacoto_dir(root=None, part: str = '') -> Path:
     """
-    Папка `.clacoto/` в корне проекта — где живёт всё общее со слоем: свои
-    инструменты проекта и артефакты слоя — отчёты, скрипты и данные, созданные
+    Папка раскладки `.clacoto/` в корне проекта: вход `bin/`, слой `core/`, свои
+    инструменты `src/` и артефакты слоя — отчёты, скрипты и данные, созданные
     слоем для этого проекта.
 
     Args:
@@ -253,12 +275,15 @@ def clacoto_dir(root=None, part: str = '') -> Path:
 
 def clacoto_tool_dirs(root=None) -> list:
     """
-    Каталоги инструментов проекта, существующие на диске: `.clacoto/`, `project_ai/`, `src/`.
+    Каталоги инструментов проекта, существующие на диске: `.clacoto/src/`, `.clacoto/`,
+    `project_ai/`, `src/`.
 
     Единая точка для всего слоя, кому нужны namespace-ы проекта: диспетчеру, поиску,
-    описи и заставам. Порядок важен: `.clacoto/` первым — у частично мигрированного
-    проекта его записи перекрывают унаследованные. Ни одного из трёх каталогов — пустой
-    список: проекта без инструментов это не ошибка, это библиотека.
+    описи и заставам. Порядок важен: `.clacoto/src/` первым — там свежие инструменты;
+    `.clacoto/` вторым — у неперенёсшего проект тем внутри проекта его записи
+    перекрывают унаследованные, а перенесённые (`src/` первым) только перекрываются
+    именами, но не теряются. Ни одного из каталогов — пустой список: проекта без
+    инструментов это не ошибка, это библиотека.
 
     Args:
         root: корень проекта; пусто — `project_root()`.
@@ -267,10 +292,41 @@ def clacoto_tool_dirs(root=None) -> list:
         list[Path]: существующие каталоги; новых директорий эта функция не создаёт.
     """
     base = Path(root) if root else project_root()
-    return [d for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
-            for d in (base / name,) if d.is_dir() and not (
-                name == CLACOTO_LEGACY_DIR and (base / CLACOTO_DIR).is_dir()
-                and not any(d.glob('*_/')))]     # от переехавшей папки остался только старый вход
+    dirs = [d for d in (base / CLACOTO_TOOLS_DIR,) if d.is_dir()]
+    for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR):
+        d = base / name
+        if not d.is_dir():
+            continue
+        if (name == CLACOTO_DIR and (base / CLACOTO_TOOLS_DIR).is_dir()
+                and not any(d.glob('*_/'))):
+            continue                                 # перенесённый `.clacoto/`: темы уже в `src/`
+        if (name == CLACOTO_LEGACY_DIR and (base / CLACOTO_DIR).is_dir()
+                and not any(d.glob('*_/'))):
+            continue                                 # от переехавшей папки остался только старый вход
+        dirs.append(d)
+    return dirs
+
+
+def clacoto_src_leftovers(root=None) -> list:
+    """Имена того, что лежит в `.clacoto/` вне раскладки: темы и файлы ждут переезда в `src/`.
+
+    Раскладка оставляет в `.clacoto/` только `bin/`, `core/`, `src/`, папки-артефакты
+    и dot-файлы (`.gitignore`); всё остальное — хвосты прежней раскладки, их переносит
+    `project_.project_tools migrate`.
+
+    Args:
+        root: корень проекта; пусто — `project_root()`.
+
+    Returns:
+        list[str]: имена детей `.clacoto/` по алфавиту; нет папки — пустой список.
+    """
+    base = Path(root) if root else project_root()
+    keep = {CLACOTO_BIN_NAME, CLACOTO_CORE_NAME, CLACOTO_SRC_NAME, *CLACOTO_ARTIFACT_DIRS}
+    try:
+        return sorted(e.name for e in (base / CLACOTO_DIR).iterdir()
+                      if e.name not in keep and not e.name.startswith('.'))
+    except OSError:
+        return []
 
 
 # Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде.
@@ -285,8 +341,8 @@ def project_layout_legacy_notice(root=None) -> str:
     Проект живёт и по-старому (`project_ai/` или инструменты в `src/` со входом
     в `bin/project_ai`), но слой помнит, куда это переехало, и напоминает ровно один
     раз на запуск — не пилой, а строкой с готовой командой. Есть новый вход
-    (`.clacoto/bin/cct`) — раскладка свежая и в частично переехавшем проекте: чинить
-    `migrate` там уже нечего, кроме хвостов.
+    (`.clacoto/bin/cct`), но в `.clacoto/` ещё лежат темы вне `src/` — раскладка
+    наполовину свежая: перенести их просит той же строкой.
 
     Args:
         root: корень проекта; пусто — `project_root()`.
@@ -296,7 +352,10 @@ def project_layout_legacy_notice(root=None) -> str:
     """
     base = Path(root) if root else project_root()
     if (base / CLACOTO_ENTRY).is_file():
-        return ''                                    # вход на новом месте — проект свеж
+        if clacoto_src_leftovers(base):
+            return (f'⚠ устаревшая раскладка: {CLACOTO_DIR}/<тема>_/ → {CLACOTO_TOOLS_DIR}/ — '
+                    'project_.project_tools migrate')
+        return ''                                    # вход и темы на местах — проект свеж
     if (base / CLACOTO_LEGACY_ENTRY).is_file() or (base / CLACOTO_LEGACY_DIR).is_dir():
         return (f'⚠ устаревшая раскладка: {CLACOTO_LEGACY_DIR}/ → {CLACOTO_DIR}/ — '
                 'project_.project_tools migrate --layout')

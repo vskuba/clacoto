@@ -24,8 +24,9 @@ description: Развернуть общий слой Clacoto в этом про
    cct_setup --claude-hooks
    ```
 
-   Она заводит `.clacoto/` с точкой входа `.clacoto/bin/cct`, `.env`-скелет, секцию в
-   `CLAUDE.md`, при голом python заведёт `.venv` и ставит `requirements-tools.txt`.
+   Она заводит `.clacoto/`: точку входа `.clacoto/bin/cct`, `src/` с примером инструмента,
+   `.env`-скелет, секцию в `CLAUDE.md`; при голом python заведёт `.venv` и ставит
+   `requirements-tools.txt`.
    Если включён плагин clacoto, `--claude-hooks` сам скажет «хуки не нужны» и пропустит
    запись в settings.json — это нормально, плагин их уже принёс.
 

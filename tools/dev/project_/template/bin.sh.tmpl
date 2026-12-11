@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Точка входа инструментов проекта: .clacoto/bin/cct <модуль> [args…]
 # Файл одинаков во всех проектах — имя проекта здесь ни при чём, оно в CLACOTO_NAME.
-# Короткое имя ищется в .clacoto/ (у немигрированных — в project_ai/ или src/) как
-# <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
+# Короткое имя ищется в .clacoto/src/ (у немигрированных — в .clacoto/, project_ai/ или
+# src/) как <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
 # Полное `ns_.module` — как есть, тем же именем зовутся и модули Clacoto.
 # `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
 # `usage` — статистика запусков. Механика — Clacoto: project_.project_tools.py.
@@ -13,5 +13,5 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 [ -n "$PY" ] || PY=python3
-export PYTHONPATH="$ROOT/.clacoto:$ROOT/.clacoto/core:$ROOT/project_ai:$ROOT/src:$ROOT/clacoto:$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/.clacoto/src:$ROOT/.clacoto:$ROOT/.clacoto/core:$ROOT/project_ai:$ROOT/src:$ROOT/clacoto:$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m project_.project_tools --root "$ROOT" "$@"

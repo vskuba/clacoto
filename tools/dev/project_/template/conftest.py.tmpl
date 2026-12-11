@@ -11,8 +11,8 @@ from pathlib import Path
 collect_ignore = ['.clacoto/core', 'clacoto', 'py_modules']
 
 ROOT = Path(__file__).resolve().parent
-for _p in (ROOT / '.clacoto', ROOT / '.clacoto' / 'core', ROOT / 'project_ai', ROOT / 'src',
-           ROOT / 'clacoto', ROOT / 'py_modules'):
+for _p in (ROOT / '.clacoto', ROOT / '.clacoto' / 'src', ROOT / '.clacoto' / 'core',
+           ROOT / 'project_ai', ROOT / 'src', ROOT / 'clacoto', ROOT / 'py_modules'):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

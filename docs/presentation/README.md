@@ -19,7 +19,7 @@ python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
 
 **Clacoto — двухэтажная кладовая готовых функций для AI-сессий.** Верхний этаж —
 общий слой `.clacoto/core/*_/` (браузер, PDF, картинки, база, git, CI — сотни функций),
-подключаемый submodule. Нижний — этаж проекта `.clacoto/<имя>_/`: то, что нужно только здесь.
+подключаемый submodule. Нижний — этаж проекта `.clacoto/src/<имя>_/`: то, что нужно только здесь.
 У каждого инструмента в докстринге строка «Ищут словами:», поэтому ищут его **намерением**,
 а не угадыванием имени:
 
@@ -38,7 +38,7 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 .clacoto/core/tools/dev/project_/bin/cct_setup          # + --claude-hooks, + --with-rerank
 ```
 
-`cct_setup` раскладывает шаблон (точки входа `.clacoto/bin/cct`, каркас `.clacoto/clacoto_*/`,
+`cct_setup` раскладывает шаблон (точки входа `.clacoto/bin/cct`, каркас `.clacoto/src/clacoto_*/`,
 строки в CLAUDE.md) и печатает **doctor-чек-лист**: что уже есть ✅, чего нет ❌ и что зачём
 (`↳`). Первым делом — чтобы был venv с `python-dotenv`, тогда инструменты сами берут `.env`
 проекта. Красные строки setup не прячет — он говорит, до чего не дотянулся.

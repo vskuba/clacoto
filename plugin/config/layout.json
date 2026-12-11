@@ -1,0 +1,7 @@
+{
+  "dir": ".clacoto",
+  "bin": "bin",
+  "core": "core",
+  "src": "src",
+  "report": "report"
+}

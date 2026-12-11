@@ -26,7 +26,7 @@ import re
 import shutil
 from pathlib import Path
 
-from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
                                CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
@@ -177,7 +177,8 @@ def _tool_usage_bash_bases(roots: list, cds: list) -> list:
             bases.append((root.resolve(), 'clacoto'))
             continue
         name = tool_usage_bash_owner(root)
-        for sub, project in ((root / CLACOTO_DIR, name),
+        for sub, project in ((root / CLACOTO_TOOLS_DIR, name),
+                            (root / CLACOTO_DIR, name),
                             (root / CLACOTO_LEGACY_DIR, name),
                             (root / PROJECT_LEGACY_TOOLS_DIR, name),
                             (root / CLACOTO_SUBMODULE_HOME, 'clacoto'),

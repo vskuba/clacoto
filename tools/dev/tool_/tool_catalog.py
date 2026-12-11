@@ -43,9 +43,9 @@ if __package__ in (None, ''):
 
 from file_.file_walk import file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
-                               CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY,
-                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR,
-                               project_is_layer_dir)
+                               CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_NAME,
+                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,
+                               PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir)
 
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[3]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
@@ -73,10 +73,11 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v6'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v8'                       # формат записей; правка полей — +1
                                                        # (v3: опись не берёт `docs/presentation/`
                                                        # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
-                                                       # v5: вложенный проект узнаётся по всем трём входам)
+                                                       # v5: вложенный проект узнаётся по всем трём входам;
+                                                       # v8: `.clacoto/src` не индексируется дважды)
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
 # `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
@@ -109,7 +110,8 @@ def tool_catalog_namespace(where: str) -> str:
     if parts[0] == 'plugin' and len(parts) > 1:
         return parts[1]
     return parts[0]
-TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_DIR),
+TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_TOOLS_DIR),
+                       (CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
 TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы проектных объявлений
@@ -129,6 +131,9 @@ def _prune_branch(path: Path) -> bool:
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
         return True                                    # выход слоя, а не инструмент
+    if path.name == CLACOTO_SRC_NAME and path.parent.name in (CLACOTO_DIR,
+                                                              CLACOTO_LEGACY_DIR):
+        return True                                    # `.clacoto/src` обходится своим корнем, не дважды
     if project_is_layer_dir(path):
         return True                                    # submodule слоя: он индексируется сам
     try:

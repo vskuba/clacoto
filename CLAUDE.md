@@ -201,7 +201,7 @@ namespace-папок, которые проекты импортируют на�
 ```bash
 PYTHONPATH=. python -m tool_.tool_find "что нужно сделать"   # ← первый ход: функции и темы по намерению
 PYTHONPATH=. python -m tool_.tool_find --map                 # не нашлось словами — карта namespace
-.clacoto/bin/cct find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из .clacoto первыми, слой ниже (docs/project_tools.md)
+.clacoto/bin/cct find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из .clacoto/src первыми, слой ниже (docs/project_tools.md)
 cat docs/readme.md                              # оглавление тем: строка на файл
 ls                                              # namespace-папки: актуальнее любой таблицы
 grep -rnP '^(async )?def [a-z]' --include=*.py . | grep -v '\.venv\|__pycache__'

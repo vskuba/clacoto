@@ -182,6 +182,26 @@ def test_missing_and_empty_roots_warn_once_not_raise(tmp_path, layer, capsys):
     assert any(h['name'] == 'ns_thing' for h in hits)
 
 
+def test_declaration_only_root_is_quiet(tmp_path, layer, capsys):
+    """Корень с одним объявлением поиска — молчание: core-only проекту не о чем предупреждать.
+
+    `.clacoto/src` заведён переносом ради `clacoto_/clacoto_find.py`; тем в проекте
+    ещё нет. Пустой корень без объявлений — по-прежнему ошибка раскладки, ему
+    предупреждение сохраняется (он в `test_missing_and_empty_roots_warn_once_not_raise`).
+    """
+    declared = tmp_path / 'declared'
+    empty = tmp_path / 'empty'
+    _write(declared / 'clacoto_' / 'clacoto_find.py', '"""Поиск проекта."""\n')
+    empty.mkdir()
+
+    hits = tool_find('полезного', root=layer, roots=[declared, empty])
+
+    err = capsys.readouterr().err
+    assert str(declared) not in err          # объявленный корень — не «пустой»
+    assert str(empty) in err and 'Корни пропущены' in err   # а настоящий пустой — по-прежнему
+    assert any(h['name'] == 'ns_thing' for h in hits)
+
+
 def test_map_lists_namespaces_per_root(project, layer):
     """`--map` раскладывает namespace-ы по корням, а не сваливает в одну кучу."""
     chart = tool_find_map(root=layer, roots=[project])

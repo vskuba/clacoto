@@ -152,12 +152,14 @@ def test_probe_async_flag_false_beats_await_word(tmp_path, monkeypatch):
 
 def test_probe_sets_pythonpath_of_the_project(tmp_path, monkeypatch):
     calls, _ = _scene(tmp_path, monkeypatch)
+    (tmp_path / '.clacoto' / 'src' / 'hello_').mkdir(parents=True)   # раскладка перенесена
     pp.project_probe('print(1)', root=tmp_path)
     env = calls[0][1]['env']
     assert env['PYTHONPATH'] == os.pathsep.join(
         [str(tmp_path), str(tmp_path / '.clacoto' / 'core'), str(tmp_path / 'clacoto'),
-         str(tmp_path / 'py_modules'), str(tmp_path / '.clacoto')])
-    # submodule — новым путём и прежними именами, и раскладка слоя
+         str(tmp_path / 'py_modules'), str(tmp_path / '.clacoto' / 'src')])
+    # submodule — новым путём и прежними именами, и раскладка слоя; каталоги инструментов —
+    # только существующие: правленого `.clacoto/` рядом с `src/` нет, в списке ему не место
     assert env['MYSQL_HOST'] == '127.0.0.1'                   # окружение панели — с хоста
 
 

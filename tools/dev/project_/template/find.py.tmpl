@@ -17,14 +17,16 @@ from project_.project_ import clacoto_tool_dirs
 from project_.project_tools import project_tools_find_local, project_tools_index
 from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 class ClacotoFind(ToolFindProject):
     """Поиск словами проекта: общий слой clacoto плюс докстринги модулей инструментов."""
 
     def roots(self) -> list:
-        """Инструменты репозитория — `.clacoto/` (у немигрированных ещё `src/`); его подкаталоги и есть namespace-ы описи."""
+        """Инструменты репозитория — `.clacoto/src/` (у немигрированных — и прежние каталоги,
+        их перечисляет `clacoto_tool_dirs`); подкаталоги этих корней и есть namespace-ы описи.
+        """
         return clacoto_tool_dirs(ROOT)
 
     def local(self, query: str, limit: int) -> list[dict]:

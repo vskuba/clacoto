@@ -25,8 +25,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
-from project_.project_ import (CLACOTO_DIR, CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
-                               PROJECT_LEGACY_SUBMODULE_DIR,
+from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+                               PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs,
                                project_main_root, project_python)
 
 
@@ -127,7 +127,7 @@ def project_probe(code: str, service: str = 'uvicorn', root=None,
     env = project_probe_env(service, root)
     env['PYTHONPATH'] = os.pathsep.join(                    # слой: раскладка, submodule (прежним тоже)
         [str(base), str(base / CLACOTO_SUBMODULE_HOME), str(base / CLACOTO_SUBMODULE_DIR),
-         str(base / PROJECT_LEGACY_SUBMODULE_DIR), str(base / CLACOTO_DIR)])
+         str(base / PROJECT_LEGACY_SUBMODULE_DIR), *map(str, clacoto_tool_dirs(base))])
     done = subprocess.run([str(python), '-u', '-c', source], cwd=str(base),
                           env=env, capture_output=True, text=True, timeout=120)
     if done.returncode != 0:

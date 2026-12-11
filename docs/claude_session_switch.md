@@ -64,7 +64,7 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # �
 он разбирает команду агента и пишет `python3 -m пакет.модуль`, импорты в скриптах
 (`from web_.web_shot import web_shot_capture` — модуль и функция) и консольные скрипты из
 venv (`dsh-board` → проект `claude-shell`). Инструментом считается только модуль с файлом в
-`clacoto` или в `.clacoto/` проекта (у немигрированных — `src/`) — stdlib и
+`clacoto` или в `.clacoto/src/` проекта (у немигрированных — и в прежних каталогах) — stdlib и
 сторонние пакеты отсеиваются сами. Служебные модули
 самого поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`: `tool_.tool_usage*`, `tool_.tool_find*`,
 `tool_.recipe.*`) запусками не считаются — диагностика не работа инструментами, а находка уже учтена

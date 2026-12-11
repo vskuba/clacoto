@@ -320,6 +320,26 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
     assert 'report_gen_run' not in got and 'shop_do' not in got
 
 
+def test_catalog_prunes_src_under_tools_dir(tmp_path):
+    """Папка `src/` под `.clacoto/` обрезана: она обходится своим корнем — дублей в описи нет.
+
+    Ранжирование считает покрытие по всей описи, и та же тема, попавшая дважды,
+    сдвинула бы веса находок. Здесь — срез механики: из контейнера `src` не виден.
+    """
+    tools = tmp_path / '.clacoto'
+    _write(tools / 'src' / 'shop_' / 'shop_do.py', '''
+        def shop_do():
+            """Делает своё."""
+    ''')
+    _write(tools / 'db_' / 'db_tool.py', '''                         # тема прежней раскладки — видна
+        def db_tool():
+            """К базе сходит."""
+    ''')
+
+    assert {r['name'] for r in tool_catalog(tools) if r['kind'] == 'func'} == {'db_tool'}
+    assert {r['name'] for r in tool_catalog(tools / 'src') if r['kind'] == 'func'} == {'shop_do'}
+
+
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')

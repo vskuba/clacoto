@@ -37,11 +37,11 @@ for hit in tool_find('разовый запрос к базе'):
 
 ## 2. Слои поиска: общий слой и корни проекта
 
-`clacoto` не знает инструментов проекта: своего `.clacoto/ci_/acme_ci_which.py` он не
+`clacoto` не знает инструментов проекта: своего `.clacoto/src/ci_/acme_ci_which.py` он не
 видит, и агент угадывает имена модулей. Поиск наводят на корень проекта:
 
 ```bash
-# из корня проекта: свой слой (`.clacoto/`) и общий (`clacoto`) — одним запросом
+# из корня проекта: свой каталог (`.clacoto/src/`) и общий (`clacoto`) — одним запросом
 PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "какой CI собирает репозиторий"
 PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map   # namespace-ы по каждому корню
 ```
@@ -50,12 +50,13 @@ PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map
 `os.pathsep`). Переменную читает сама `tool_find()`, поэтому хуки и вызовы из кода
 видят слой проекта без правок.
 
-Ни `--root`, ни переменной — корень берётся сам: каталоги инструментов (`.clacoto/`,
-у немигрированных ещё `src/`) git toplevel-а от текущего каталога, если в них есть
+Ни `--root`, ни переменной — корень берётся сам: каталоги инструментов (`.clacoto/src/`,
+у немигрированных ещё `.clacoto/`, `project_ai/` и `src/`) git toplevel-а от текущего
+каталога, если в них есть
 каталоги вида `dashboard_/`. Обычный вызов из проекта
 (`PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "…"`) видит свои инструменты без
 наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
-прошли поиск (`Корни поиска: [acme-service-ai/.clacoto], [clacoto]`): слепоту на
+прошли поиск (`Корни поиска: [acme-service-ai/.clacoto/src], [clacoto]`): слепоту на
 проектный слой видно сразу, а не через час по молчаливо написанному велосипеду. Нет
 git или в нём нет namespace-ов — молчание, не предупреждение: cwd бывает любым.
 
@@ -72,7 +73,7 @@ git или в нём нет namespace-ов — молчание, не преду
 Выдача у каждого попадания указывает, откуда оно и как его звать:
 
 ```
-🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto]  (вес 6.0)
+🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto/src]  (вес 6.0)
     запуск: .clacoto/bin/cct ci_.acme_ci_which
 ```
 
@@ -206,10 +207,10 @@ traceback. Зря не пугаем: запасной импорт, свёрну
 Разводить такие ранжировщики по репозиториям нельзя: их было бы по одному на проект, и
 каждый склеивал бы свой ответ с общим по-своему. Механика собрана в базе
 `ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); от наследника зависит одно слово — где
-лежат его инструменты (файл фиксирован: `.clacoto/clacoto_/clacoto_find.py`, §6 docs/project_tools.md):
+лежат его инструменты (файл фиксирован: `.clacoto/src/clacoto_/clacoto_find.py`, §6 docs/project_tools.md):
 
 ```python
-# .clacoto/clacoto_/clacoto_find.py — весь проектный поиск
+# .clacoto/src/clacoto_/clacoto_find.py — весь проектный поиск
 class ClacotoFind(ToolFindProject):
     def roots(self): return clacoto_tool_dirs(ROOT)    # уходят в tool_find как roots
 

@@ -112,7 +112,7 @@ def test_setup_is_idempotent(tmp_path):
     _capture(root)
     code, text = _capture(root)
     assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_ENTRY}') == 1   # второе — только '='
-    assert (root / '.clacoto' / 'hello_' / 'hello_world.py').is_file()       # своё на месте
+    assert (root / '.clacoto' / 'src' / 'hello_' / 'hello_world.py').is_file()   # своё на месте
     assert code == 1                                                    # хуки всё ещё ждём
 
 
@@ -133,7 +133,7 @@ def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
 def test_missing_keys_report_names_only(tmp_path, monkeypatch):
     root = _project(tmp_path)
     _capture(root)
-    _write(root / '.clacoto' / 'clacoto_' / 'clacoto_env.py', '''
+    _write(root / '.clacoto' / 'src' / 'clacoto_' / 'clacoto_env.py', '''
         from project_.project_env import EnvRegistry
 
         ACME_ENV = EnvRegistry(
