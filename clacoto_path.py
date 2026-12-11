@@ -168,8 +168,10 @@ def clacoto_path_module_path(module: str, core=None):
     core = Path(core) if core else CLACOTO_PATH_CORE
     for base in [core, *clacoto_path_topic_dirs(core)]:
         target = base.joinpath(*parts)
-        if target.with_suffix('.py').is_file() or (target / '__init__.py').is_file():
-            return target
+        if target.with_suffix('.py').is_file():
+            return target.with_suffix('.py')    # модуль — файл
+        if (target / '__init__.py').is_file():
+            return target                       # модуль — пакет
     return None
 
 
