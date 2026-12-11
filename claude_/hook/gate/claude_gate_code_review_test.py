@@ -7,6 +7,7 @@
 нельзя — проверок на протухание нет, они в `claude_gate_test.py`).
 """
 import json
+from pathlib import Path
 
 import pytest
 
@@ -206,3 +207,10 @@ def _touch(tmp_path, name):
 
 if __name__ == '__main__':
     raise SystemExit(pytest.main([__file__, '-q']))
+
+
+def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):
+    """В папке без слоя путь к правилам — полный, в самом слое: застава не падает молча."""
+    import claude_.hook.gate.claude_gate_code_review as gate
+    monkeypatch.chdir(tmp_path)
+    assert Path(gate._rules_rel()).is_file()

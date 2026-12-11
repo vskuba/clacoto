@@ -119,7 +119,7 @@ def _rules_rel() -> str:
     for folder in CLAUDE_GATE_CODE_REVIEW_RULES_DIRS:
         if (Path(folder) / 'code_rules.md').exists():
             return f'{folder}/code_rules.md'
-    return f'{CLAUDE_SUBMODULE_DIR}/docs/code_rules.md'
+    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # слоя рядом нет
 # Инструменты правки — они же матчер в `settings.json` и отсечка в обвязке хука.
 CLAUDE_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # Что считаем кодом, а не прозой и не вёрсткой. ⚠ `.md`, `.json`, `.html` здесь нет
