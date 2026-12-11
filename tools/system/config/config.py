@@ -13,8 +13,8 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # один слой, поведение прежнее.
 #
 # Корень проекта берём **от себя**, а не обходом вверх от рабочего каталога.
-# Модуль лежит в `<корень>/clacoto/config/config.py`, поэтому третий родитель —
-# всегда корень проекта, откуда бы процесс ни запустили.
+# Слой стоит в проекте как `<корень>/.clacoto/core` (прежде — `<корень>/clacoto`),
+# поэтому корень проекта — над ним, откуда бы процесс ни запустили (`_base_dir`).
 #
 # Так было не всегда, и прежний способ (`find_dotenv(usecwd=True)`) стоил дорого.
 # Обход поднимается вверх до первого встреченного `.env` и границы репозитория не
@@ -30,8 +30,18 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # клонов (`~/projects`), а не хозяин, и её `.env` читать нельзя. Копия без
 # `.git` (образ контейнера) — по-прежнему корень над clacoto (2026-12-07).
 ENV_MODULES_DIR = Path(__file__).resolve().parents[3]
-ENV_BASE_DIR = (ENV_MODULES_DIR if (ENV_MODULES_DIR / '.git').is_dir()
-                else ENV_MODULES_DIR.parent)
+
+
+def _base_dir(modules: Path) -> Path:
+    """Корень проекта по корню слоя; `.clacoto` — папка инструментов, а не корень."""
+    if (modules / '.git').is_dir():
+        return modules
+    if modules.name == 'core' and modules.parent.name == '.clacoto':
+        return modules.parent.parent
+    return modules.parent
+
+
+ENV_BASE_DIR = _base_dir(ENV_MODULES_DIR)
 ENV_PATH = str(ENV_BASE_DIR / '.env')
 ENV_LOCAL_PATH = str(ENV_BASE_DIR / '.env.local')
 

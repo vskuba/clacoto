@@ -1,4 +1,9 @@
 """Тесты слоёв окружения: корень проекта главный, корень clacoto — запасной."""
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 from config import config as cfg
 
 
@@ -32,7 +37,30 @@ def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
     if (cfg.ENV_MODULES_DIR / '.git').is_dir():
         assert cfg.ENV_BASE_DIR == cfg.ENV_MODULES_DIR
     else:
-        assert cfg.ENV_BASE_DIR == cfg.ENV_MODULES_DIR.parent
+        assert cfg.ENV_BASE_DIR == cfg._base_dir(cfg.ENV_MODULES_DIR)
+
+
+def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
+    """`.env` ищется в корне проекта, а не в `.clacoto/`; отдельный клон — сам себе корень."""
+    new, old, clone = tmp_path / 'p/.clacoto/core', tmp_path / 'q/clacoto', tmp_path / 'clones/clacoto'
+    for path in (new, old, clone / '.git'):
+        path.mkdir(parents=True)
+    (new / '.git').write_text('gitdir: ../../.git/modules/core')
+    assert cfg._base_dir(new) == tmp_path / 'p'
+    assert cfg._base_dir(old) == tmp_path / 'q'
+    assert cfg._base_dir(clone) == clone
+
+
+def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
+    """Живой импорт: слой скопирован в `.clacoto/core` — ключ берётся из `.env` корня проекта."""
+    target = tmp_path / '.clacoto/core/tools/system/config'
+    shutil.copytree(Path(cfg.__file__).parent, target)
+    (tmp_path / '.env').write_text('CFG_PROBE=root')
+    (tmp_path / '.clacoto/.env').write_text('CFG_PROBE=wrong')
+    got = subprocess.run([sys.executable, '-c', 'import config.config as c; print(c.config_get("CFG_PROBE"))'],
+                         cwd='/', capture_output=True, text=True,
+                         env={'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
+    assert got.stdout.strip() == 'root', got.stderr
 
 
 def _write(path, text):
