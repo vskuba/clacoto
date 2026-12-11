@@ -108,6 +108,7 @@ class TestItHoldsUntilSearched:
         ('Bash', {'command': '/srv/app/.clacoto/bin/cct find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),
+        ('Skill', {'skill': 'clacoto-first'}, 60),
     ])
     def test_project_search_and_skill_count(self, tmp_path, search):
         got = claude_gate_find_first_check(

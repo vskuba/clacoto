@@ -5,7 +5,7 @@
 проектов. Видит, что ход **пишет код** (файл `.py`/`.sh`/`.sql`/`.js`/…) или **выбирает
 команду к чужой машине** (`ssh`, `docker exec`, `gh run`), и, если за последний час сессия
 не звала `tool_find` (или `.clacoto/bin/cct find` своего проекта, или навык
-`py-modules-first`), — отменяет
+`clacoto-first`), — отменяет
 вызов, пока поиск не случится.
 
 ## ⚠⚠ Зачем, когда есть `claude_gate_tool_exists_check`
@@ -92,7 +92,7 @@ CLAUDE_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_modules
 CLAUDE_GATE_FIND_FIRST_SEARCH = re.compile(
     rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|(?<![\w.-])cct\s+find\b|'
     rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
-CLAUDE_GATE_FIND_FIRST_SKILLS = ('py-modules-first',)
+CLAUDE_GATE_FIND_FIRST_SKILLS = ('clacoto-first', 'py-modules-first')   # второе — прежнее имя навыка
 
 # Команды «к чужой машине»: выбор команды — такой же повод спросить, как код.
 CLAUDE_GATE_FIND_FIRST_OPS = re.compile(r'(?:^|[\s;&|(`$"\'])(?:ssh|scp)\s|docker\s+exec\s|\bgh\s+run\b')

@@ -185,9 +185,9 @@ ln -s ../.clacoto/core/docs .claude/docs-common
 Актуальный список — всегда `ls .clacoto/core/`. Таблицы выше называют назначение, а не
 перечисляют всё до последней функции: сигнатуры смотрят в коде.
 
-### Навык `py-modules-first`
+### Навык `clacoto-first`
 
-`.clacoto/core/harness_skills/py-modules-first/` — навык Claude Code: «перед тем как писать своё,
+`.clacoto/core/harness_skills/clacoto-first/` — навык Claude Code: «перед тем как писать своё,
 спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
 открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
 
@@ -197,7 +197,7 @@ ln -s ../.clacoto/core/docs .claude/docs-common
 ```bash
 # из корня отдельного checkout репозитория слоя; цель — абсолютной,
 # иначе симлинк из ~/.claude/skills будет смотреть в никуда
-ln -sfn "$PWD/harness_skills/py-modules-first" ~/.claude/skills/py-modules-first
+ln -sfn "$PWD/harness_skills/clacoto-first" ~/.claude/skills/clacoto-first
 ```
 
 ⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык
