@@ -34,9 +34,9 @@ def test_bin_cai_and_find_are_skipped_they_log_themselves():
 def test_bin_entry_line_is_skipped_it_logs_itself(tmp_path):
     """Строка с точкой входа — вне счёта целиком: диспетчер пишет журнал сам, с rc.
 
-    Обе раскладки: прежняя `bin/project_ai` и новая `.clacoto/bin/cct`.
+    Входы: прежние `bin/project_ai`, `.clacoto/bin/cct` и нынешний `cct`.
     """
-    for entry in ('bin/project_ai', '.clacoto/bin/cct'):
+    for entry in ('bin/project_ai', '.clacoto/bin/cct', 'cct'):
         proj = tmp_path / 'proj'
         (proj / entry).parent.mkdir(parents=True, exist_ok=True)
         (proj / entry).write_text('#!/usr/bin/env bash\n'

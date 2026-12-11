@@ -7,8 +7,8 @@
 
 ## clacoto
 
-Прежде чем писать функцию — искать готовое: `.clacoto/bin/cct find "<что нужно>"`.
+Прежде чем писать функцию — искать готовое: `cct find "<что нужно>"`.
 Инструменты слоя по этому проекту: `project_.project_db` (запрос в базу среды),
 `project_.project_logs` (поиск по журналам), `project_.project_report` (отчёт md/PDF),
-`project_.project_release` (лестница релиза). Свои — `.clacoto/bin/cct list`.
+`project_.project_release` (лестница релиза). Свои — `cct list`.
 Объявления проекта — в `src/clacoto_/`: среды, сервисы, журналы, релиз.

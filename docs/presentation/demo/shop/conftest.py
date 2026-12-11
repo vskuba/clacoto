@@ -1,5 +1,5 @@
 # Импорты для `pytest .clacoto`: свои инструменты и общий слой без установки.
-# Точку входа (`.clacoto/bin/cct`) PYTHONPATH задаёт сама; этот файл — для тестов.
+# Точку входа (`cct`) PYTHONPATH задаёт сама; этот файл — для тестов.
 import sys
 from pathlib import Path
 

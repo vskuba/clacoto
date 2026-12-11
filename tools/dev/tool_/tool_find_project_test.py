@@ -49,16 +49,16 @@ def test_base_requires_roots_only_and_names_the_common_entry():
         def roots(self):
             return []
 
-    assert One().entry() == '.clacoto/bin/cct find'
+    assert One().entry() == 'cct find'
 
 
 def test_default_runner_is_the_common_entry():
-    """Класс, не переопределивший `entry()`, зовёт найденное `.clacoto/bin/cct <module>`."""
+    """Класс, не переопределивший `entry()`, зовёт найденное `cct <module>`."""
     class Plain(ToolFindProject):
         def roots(self):
             return []
 
-    assert Plain()._runner() == '.clacoto/bin/cct'
+    assert Plain()._runner() == 'cct'
 
 
 def test_journal_label_prefers_project_name(monkeypatch):

@@ -31,7 +31,7 @@ git add -A && git commit -m "Clacoto: инструменты агента"
   ➖ что необязательно. Выход без ❌ — ноль, идемпотентно: повторный запуск
   добавляет только недостающее и обновляет устаревшее.
 
-Дальше — обычная работа: `.clacoto/bin/cct find "<словами>"`, список
+Дальше — обычная работа: `cct find "<словами>"`, список
 команд — `docs/project_tools.md`.
 
 Коллеге, клонирующему проект, достаточно рекурсивного клона и той же команды —
@@ -45,7 +45,7 @@ cd <репозиторий> && .clacoto/core/tools/dev/project_/bin/cct_setup --
 (клон без `--recursive` чинится `git submodule update --init --recursive`).
 
 Если слой в проекте уже есть, но лежит по-старому — как `clacoto/` или `py_modules/`
-submodule в корне, — переезд одной командой: `.clacoto/bin/cct migrate` покажет план,
+submodule в корне, — переезд одной командой: `cct migrate` покажет план,
 `--apply` выполнит: `git mv` в `.clacoto/core`, `.gitmodules`, пути в текстах (включая
 контейнерные `/app/clacoto`), снятие прежнего compat-симлинка; запущенные docker-контейнеры
 со старыми `PYTHONPATH`/монтированиями инструмент назовёт отдельно — их стоит перезапустить.
@@ -64,23 +64,23 @@ rm -rf .git/modules/.clacoto/core
 (тяжёлые половины — `ai_vision`, `pdf_` — требуют своих зависимостей и
 подключаются лениво, см. `docs/readme.md`, §Зависимости).
 
-## 2. Поиск по своим модулям: `ToolFindProject` + `.clacoto/bin/cct`
+## 2. Поиск по своим модулям: `ToolFindProject` + `cct`
 
 `tool_find` видит только тот корень, откуда запущен. Чтобы поиск знал и ваши
 модули, в проекте заводится поисковый класс — наследник `ToolFindProject`
-(`tools/dev/tool_/tool_find_project.py`) и точка входа `.clacoto/bin/cct` — с общим именем во
+(`tools/dev/tool_/tool_find_project.py`) и точка входа `cct` — с общим именем во
 всех проектах.
 
 Всё это разом заводится одной командой: `.clacoto/core/tools/dev/project_/bin/cct_setup` разворачивает
-`.clacoto/bin/cct`, поисковый класс, пример инструмента с
+`cct`, поисковый класс, пример инструмента с
 тестом и конфиги, а следом печатает чеклист, что ещё осталось (ключи, хуки, реранкер);
 идемпотентно, существующее не трогает. Устройство точки входа,
-её команд и правила `.clacoto/src/` — `docs/project_tools.md`; здесь — что внутри и как
+её команд и правила `.clacoto/tools/` — `docs/project_tools.md`; здесь — что внутри и как
 править руками.
 
 ### 2.1 Класс
 
-Файл `.clacoto/src/clacoto_/clacoto_find.py` (путь фиксированный — диспетчер ищет класс там):
+Файл `.clacoto/tools/clacoto_/clacoto_find.py` (путь фиксированный — диспетчер ищет класс там):
 
 ```python
 """Поиск инструментов проекта: общий слой clacoto + свои модули."""
@@ -104,20 +104,20 @@ if __name__ == '__main__':
     tool_find_project_main(ClacotoFind)
 ```
 
-Обязательный метод один — `roots()`: имя входа общее (`.clacoto/bin/cct`), называть его
+Обязательный метод один — `roots()`: имя входа общее (`cct`), называть его
 классу нечего. Ранжирование, склейка слоёв, откат без общего слоя, `--map` и разбор
 аргументов — в базе.
 
 ### 2.2 Точка входа
 
-Файл `.clacoto/bin/cct` — один и тот же в каждом проекте, имя проекта в нём ни при чём
+Файл `cct` — один и тот же в каждом проекте, имя проекта в нём ни при чём
 (оно в `CLACOTO_NAME`, §7):
 
 ```bash
 #!/usr/bin/env bash
-# Точка входа инструментов проекта: .clacoto/bin/cct <модуль> [args…]
+# Точка входа инструментов проекта: cct <модуль> [args…]
 # Файл одинаков во всех проектах — имя проекта здесь ни при чём, оно в CLACOTO_NAME.
-# Короткое имя ищется в .clacoto/src/ (у немигрированных — в .clacoto/, project_ai/ или
+# Короткое имя ищется в .clacoto/tools/ (у немигрированных — в .clacoto/, project_ai/ или
 # src/) как <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
 # Полное `ns_.module` — как есть, тем же именем зовутся и модули Clacoto.
 # `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
@@ -132,24 +132,24 @@ export PYTHONPATH="$ROOT/.clacoto:$ROOT/.clacoto/core${PYTHONPATH:+:$PYTHONPATH}
 exec "$PY" -m project_.project_tools --root "$ROOT" "$@"
 ```
 
-`chmod +x .clacoto/bin/cct`, и поиск живёт в проекте:
+`chmod +x cct`, и поиск живёт в проекте:
 
 ```bash
-.clacoto/bin/cct find "разовый запрос к базе"
-.clacoto/bin/cct find --map         # карта namespace-ов и тем
+cct find "разовый запрос к базе"
+cct find --map         # карта namespace-ов и тем
 ```
 
 Строка запуска в находках печать берёт тоже отсюда: рядом с корнем ищется сперва
-общее имя `.clacoto/bin/cct`, потом — единственный запускаемый скрипт (или поисковый
+общее имя `cct`, потом — единственный запускаемый скрипт (или поисковый
 класс назвал свою точку входа — для старых проектов), находка печатается как
-`.clacoto/bin/cct <модуль>`, иначе — `python3 -m <модуль>`.
+`cct <модуль>`, иначе — `python3 -m <модуль>`.
 
-## 3. Свои инструменты: `.clacoto/src/<ns>_/`
+## 3. Свои инструменты: `.clacoto/tools/<ns>_/`
 
 Инструмент проекта — обычная модуль-функция в namespace-папке с CLI-разбором:
 
 ```python
-# .clacoto/src/<ваше>_/hello_.py
+# .clacoto/tools/<ваше>_/hello_.py
 """Сказать привет человеку; CLI: python3 -m <ваше>_.hello_ Вася."""
 import sys
 
@@ -195,7 +195,7 @@ PYTHONPATH=".clacoto:.clacoto/core" python3 -m tool_.recipe.tool_recipe_save \
 - **`--force`** — сохранить, даже если сверка с поиском сказала «и так найдётся»;
   иначе такой случай — код возврата 1 без записи.
 
-Показывается рецепт сам: `.clacoto/bin/cct find` находит задачу — лучший рецепт
+Показывается рецепт сам: `cct find` находит задачу — лучший рецепт
 печатается над находками, мёртвые шаги помечаются, но не скрываются (`tools/dev/tool_/recipe/`).
 
 ## 5. Реранкер: перестановка кандидатов локальной моделью
@@ -270,7 +270,7 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "найти похожие �
 ```bash
 # <ваш-проект>/.env.local
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
-TOOL_FIND_ROOTS=<ваш-проект>/.clacoto/src  # разделитель os.pathsep
+TOOL_FIND_ROOTS=<ваш-проект>/.clacoto/tools  # разделитель os.pathsep
 ```
 
 Значения, которые стоит держать в `.env` (пустые — функция выключена или берёт
@@ -285,7 +285,7 @@ TOOL_FIND_ROOTS=<ваш-проект>/.clacoto/src  # разделитель os.
 | `TOOL_USAGE_OFF` | `1` — гасит журнал статистики (§8) |
 | `CLACOTO_NAME` | имя проекта для журнала и подписей; пусто — имя каталога корня (§2, docs/project_tools.md §7) |
 
-`CLACOTO_PYTHON` — не отсюда: его читает сам `.clacoto/bin/cct` до запуска Python,
+`CLACOTO_PYTHON` — не отсюда: его читает сам `cct` до запуска Python,
 из окружения шелла, а не из `.env` (§2.2).
 
 ## 8. Журналы и статистика
@@ -385,7 +385,7 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
   `pre-bash`, `post-bash`).
 
 - `claude_gate_find_first.py` (`pre-write`, `pre-bash`) — перед правкой кода и перед
-  командой агент обязан поискать готовое (`tool_find`/`.clacoto/bin/cct find`/навык),
+  командой агент обязан поискать готовое (`tool_find`/`cct find`/навык),
   иначе вызов отменяется одним показом подсказки. Клапан разового прохода:
   `CLAUDE_GATE_FIND_FIRST_PASS=1`.
 - `claude_gate_tool_exists_check.py` (`pre-write`) — в записываемом коде ищет приметы
@@ -415,8 +415,8 @@ echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_
   | python3 .clacoto/core/plugin/claude_/hook/claude_hook_tool_usage.py
 
 # recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
-CLAUDE_CODE_SESSION_ID=demo .clacoto/bin/cct find "<что-нибудь>" >/dev/null
-echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":".clacoto/bin/cct find"}}' \
+CLAUDE_CODE_SESSION_ID=demo cct find "<что-нибудь>" >/dev/null
+echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"cct find"}}' \
   | python3 .clacoto/core/plugin/claude_/hook/claude_hook_recipe_show.py   # systemMessage с находкой
 
 # find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
@@ -448,20 +448,20 @@ echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_
 ## clacoto
 
 Прежде чем писать функцию — искать готовое: `PYTHONPATH=.clacoto/core python3 -m
-tool_.tool_find "<что нужно>"` (или `.clacoto/bin/cct find`). Не нашлось — писать своё в
-`.clacoto/src/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `.clacoto/core/docs/`.
+tool_.tool_find "<что нужно>"` (или `cct find`). Не нашлось — писать своё в
+`.clacoto/tools/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `.clacoto/core/docs/`.
 ```
 
 ## 11. Частые грабли
 
 - **`ImportError: No module named 'tool_'`** — нет `PYTHONPATH` (в проекте —
-  `.clacoto/core`, со своими модулями — `.clacoto/src`; у немигрированных работают и
+  `.clacoto/core`, со своими модулями — `.clacoto/tools`; у немигрированных работают и
   прежние каталоги, и прежние `clacoto`, `py_modules`); из checkout — запускать из его корня.
 - **Поиск не видит мои модули** — не тот корень: `roots()` обязан указывать на
-  каталог, чьи подкаталоги — namespace-ы (`.clacoto/src`, у немигрированных — и прежние),
+  каталог, чьи подкаталоги — namespace-ы (`.clacoto/tools`, у немигрированных — и прежние),
   а не на корень репозитория;
   заголовок «Корни поиска:» показывает, что реально прошло поиск.
-- **Находки есть, а `.clacoto/bin/cct` в строке запуска нет** — в `bin/` нет файла с
+- **Находки есть, а `cct` в строке запуска нет** — в `bin/` нет файла с
   общим именем: единственный скрипт зовётся сам, а если скриптов несколько и ни один
   не помечен как диспетчер (содержимое не ссылается на `tool_`/`-m`) — честное
   `python -m`; в старых проектах точку входа называли `entry()`.

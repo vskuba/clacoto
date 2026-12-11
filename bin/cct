@@ -1,40 +1,46 @@
 #!/usr/bin/env bash
-# Точка входа слоя для любого каталога: `cct find "<что нужно>"`, `cct list`, `cct <модуль>`.
-# Кладётся в PATH самим Claude Code: bin/ в корне плагина добавляется к PATH, пока
-# плагин включён (вне Claude Code это обычный скрипт — тот же путь в ~/.local/bin).
+# Точка входа инструментов проекта из любого каталога: `cct find "<что нужно>"`,
+# `cct list`, `cct <модуль>`. Кладётся в PATH самим плагином Clacoto: bin/ в корне
+# плагина добавляется к PATH, пока плагин включён; вне плагина тот же файл —
+# `~/.local/bin/cct`, symlink на него, который `/clacoto:setup` заводит один раз
+# на машину. Вход больше не лежит в проекте: у проекта есть только раскладка.
 #
-# Порядок поиска входа (сверху вниз от текущего каталога):
-#   1. <проект>/.clacoto/bin/cct            — проект развёрнут, зовём его вход как есть;
-#   2. <проект>/project_ai/bin/project_ai   — прежняя раскладка немигрированного проекта;
-#   3. <проект>/.clacoto/core (или старый clacoto/, py_modules/) без развёрнутого входа —
-#      инструменты слоя с корнем этого проекта: поиск видит и слой, и свои модули;
-#   4. иначе — вход самого слоя из каталога плагина: `find`/`list` по универсальным
-#      инструментам работают и без подключения к проекту.
+# Порядок поиска (сверху вверх от текущего каталога):
+#   1. <проект>/.clacoto/bin/cct, <проект>/project_ai/bin/project_ai или
+#      <проект>/bin/project_ai — приметы перехода, проект ещё не мигрирован:
+#      зовём его прежний вход как есть, его PYTHONPATH настроен по-старому;
+#   2. <проект>/.clacoto (слой в .clacoto/core, старый submodule clacoto/ или
+#      py_modules/) — проект без входа, нынешняя раскладка: зовём
+#      project_.project_tools сами, PYTHONPATH = .clacoto/tools проекта + слой;
+#   3. иначе — инструменты самого слоя из каталога плагина: `find`/`list` по
+#      универсальным инструментам работают и без подключения к проекту.
 #
-# Интерпретатор для п. 4: .venv проекта по дороге наверх, venv плагина в data-каталоге
+# Интерпретатор: CLACOTO_PYTHON (или прежний PROJECT_AI_PYTHON), затем .venv
+# проекта по дороге наверх, затем venv плагина в data-каталоге
 # (${CLAUDE_PLUGIN_DATA} есть только процессам хуков, поэтому плюс glob по имени
-# каталога), иначе python3 — поиск работает голом python3, зависимости нужны только
-# самим инструментам.
+# каталога), иначе python3 — поиск работает голом python3, зависимости нужны
+# только самим инструментам.
 set -euo pipefail
 PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 d="$PWD"
 VENV=""
-LAYER=""
 PROOT=""
+CORE=""
 while :; do
     [ -x "$d/.clacoto/bin/cct" ] && exec "$d/.clacoto/bin/cct" "$@"
     [ -x "$d/project_ai/bin/project_ai" ] && exec "$d/project_ai/bin/project_ai" "$@"
-    # Раскладка слоя: пакет `project_` лежит в корне (прежняя) или на этаже `tools/dev/` (нынешняя).
-    [ -z "$LAYER" ] && { [ -f "$d/.clacoto/core/tools/dev/project_/project_.py" ] \
-            || [ -f "$d/.clacoto/core/project_/project_.py" ]; } \
-        && LAYER="$d/.clacoto/core" && PROOT="$d"
-    [ -z "$LAYER" ] && { [ -f "$d/clacoto/tools/dev/project_/project_.py" ] \
+    [ -x "$d/bin/project_ai" ] && exec "$d/bin/project_ai" "$@"
+    # Раскладка проекта: пакет `project_` — в слое, на этаже tools/dev/ или в его корне.
+    [ -z "$PROOT" ] && { [ -d "$d/.clacoto/core/tools" ] || [ -d "$d/.clacoto/core/project_" ] \
+            || [ -d "$d/.clacoto/core/tools/dev/project_" ]; } \
+        && PROOT="$d" && CORE="$d/.clacoto/core"
+    [ -z "$PROOT" ] && { [ -f "$d/clacoto/tools/dev/project_/project_.py" ] \
             || [ -f "$d/clacoto/project_/project_.py" ]; } \
-        && LAYER="$d/clacoto" && PROOT="$d"
-    [ -z "$LAYER" ] && { [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
+        && PROOT="$d" && CORE="$d/clacoto"                    # прежний submodule-каталог
+    [ -z "$PROOT" ] && { [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
             || [ -f "$d/py_modules/project_/project_.py" ]; } \
-        && LAYER="$d/py_modules" && PROOT="$d"
+        && PROOT="$d" && CORE="$d/py_modules"
     [ -z "$VENV" ] && [ -x "$d/.venv/bin/python" ] && VENV="$d/.venv/bin/python"
     [ "$d" = "/" ] && break
     d=$(dirname "$d")
@@ -52,9 +58,9 @@ if [ -z "$PY" ]; then
     done
 fi
 [ -n "$PY" ] || PY=python3
-if [ -n "$LAYER" ]; then               # проект со submodule, но без развёрнутого входа
-    export PYTHONPATH="$LAYER${PYTHONPATH:+:$PYTHONPATH}"
+if [ -n "$PROOT" ]; then                 # проект: свои инструменты первыми, слой — база
+    export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
 fi
-export PYTHONPATH="$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$PLUGIN/tools/dev:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m project_.project_tools --root "$PLUGIN" "$@"

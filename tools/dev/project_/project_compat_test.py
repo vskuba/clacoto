@@ -114,7 +114,7 @@ class TestDotFolderIsVisible:
         assert named.returncode == 0 and '1 passed' in named.stdout, named.stdout
 
     def test_tool_cost_counts_both_entries(self):
-        for command in ('.clacoto/bin/cct report run', 'project_ai/bin/project_ai report run',
+        for command in ('cct report run', 'project_ai/bin/project_ai report run',
                         'bin/project_ai report run'):
             assert any(one[0] == 'bin:report' for one in tool_cost_detect(command)), command
 

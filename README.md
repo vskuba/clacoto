@@ -18,11 +18,11 @@ git submodule update --init --recursive
 ```
 
 Развернуть под ключ — одной командой: `.clacoto/core/tools/dev/project_/bin/cct_setup` заведёт
-`.clacoto/` с точкой входа `.clacoto/bin/cct`, зарегистрирует хуки Claude Code
+`.clacoto/` с точкой входа `cct`, зарегистрирует хуки Claude Code
 и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0). Слой живёт
-в `.clacoto/core/` (git submodule), инструменты проекта — рядом, в `.clacoto/src/<тема>_/`:
+в `.clacoto/core/` (git submodule), инструменты проекта — рядом, в `.clacoto/tools/<тема>_/`:
 в корне проекта больше ничего, кроме `.clacoto/`. Если слой уже лежит как `clacoto/`
-или `py_modules/` — переезд одной командой: `.clacoto/bin/cct migrate` (`--apply`).
+или `py_modules/` — переезд одной командой: `cct migrate` (`--apply`).
 
 Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
 
@@ -58,10 +58,10 @@ cd .clacoto/core && PYTHONPATH=. python3 -m tool_.tool_find "снять скри
 ## Куда дальше
 
 - [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
-  модулям (`ToolFindProject` + точка входа `.clacoto/bin/`), свои инструменты рядом,
+  модулям (`ToolFindProject` + `cct`, который плагин кладёт в PATH), свои инструменты рядом,
   рецепты, статистика, хуки Claude Code, реранкер и смысловой поиск.
-- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `.clacoto/bin/cct`:
-  диспетчер `project_.project_tools`, `init`, layout `.clacoto/src/<ns>_/`, поиск и журнал.
+- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `cct`:
+  диспетчер `project_.project_tools`, `init`, layout `.clacoto/tools/<ns>_/`, поиск и журнал.
 - [`docs/plugin.md`](docs/plugin.md) — установка плагином Claude Code: `cct` в PATH,
   заставы на все проекты, обновление и защита от двойных хуков.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,

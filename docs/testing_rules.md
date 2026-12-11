@@ -42,7 +42,7 @@
 namespace, что и сама функция:
 
 ```
-test_task_state_late_round_skips_closed_subtask   # .clacoto/src/project/task/task_state.py
+test_task_state_late_round_skips_closed_subtask   # .clacoto/tools/project/task/task_state.py
 test_llm_reasoning_disable_falls_back_to_minimal  # llm.reasoning_disable
 ```
 

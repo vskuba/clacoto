@@ -9,8 +9,8 @@
 Проект объявляет свой список в `.clacoto/clacoto_/clacoto_doctor.py`; нет —
 гоняются общие проверки, выведенные из реестров:
 
-    .clacoto/bin/cct project_.project_doctor          # всё, что видит проект
-    .clacoto/bin/cct project_.project_doctor --env stage --only db
+    cct project_.project_doctor          # всё, что видит проект
+    cct project_.project_doctor --env stage --only db
 
 Коды возврата: 0 — всё живое живо, 1 — есть ❌ (чинить, а не повторять), 2 — проверять
 нечего (ни объявленных проверок, ни реестра сред).

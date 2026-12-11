@@ -8,8 +8,8 @@
 делегает общему бэкенду: `opensearch_.opensearch_hits` для OpenSearch, чтение файла — для
 `kind='file'`. Своих клиентов Dashboards или парсеров файла слой не заводит.
 
-    .clacoto/bin/cct project_.project_logs "order AND timeout" --env stage --service orders
-    .clacoto/bin/cct project_.project_logs "5xx" --env prod --since 2h --limit 20
+    cct project_.project_logs "order AND timeout" --env stage --service orders
+    cct project_.project_logs "5xx" --env prod --since 2h --limit 20
 
 Cookie сессии за SSO обновляют не руками: браузер «Copy as cURL» →
 `project_logs_curl_cookie(curl_text)` разбирает текст на url/заголовки/cookie; значений

@@ -29,7 +29,7 @@ def test_missing_file_gives_defaults(monkeypatch, tmp_path):
 
 
 def test_values_come_from_file(monkeypatch, tmp_path):
-    want = {'dir': '.cct', 'bin': 'bin', 'core': 'core', 'src': 'tools', 'report': 'out'}
+    want = {'dir': '.cct', 'core': 'core', 'tools': 'tools', 'report': 'out'}
     got = _read(monkeypatch, tmp_path, json.dumps(want))
     assert got == want
 

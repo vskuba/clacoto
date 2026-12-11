@@ -2,7 +2,7 @@
 Развернуть и проверить проект поверх clacoto одной командой: файлы плюс готовность.
 
 `init` раскладывает scaffold, но одних файлов мало: у каждой половины готовности свой
-отказ — бит исполнения у `.clacoto/bin/cct`, раскомментированный реестр, ключ в
+отказ — нет `cct` под рукой, раскомментированный реестр, ключ в
 `.env.local`, хук в `settings.json`. Раньше это находили по одному руками; здесь —
 `setup`: тот же идемпотентный `init` (своё не трогает, всё созданное — списком) плюс
 чеклист готовности на механизме `project_.project_doctor`:
@@ -42,12 +42,12 @@ from pathlib import Path
 
 from project_.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
-from project_.project_ import (CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
+from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
                               clacoto_submodule_dirs, clacoto_tool_dirs)
 from project_.project_venv import project_venv_ensure
 from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
-                                    PROJECT_TOOLS_ENTRY, PROJECT_TOOLS_ENV_FILE,
+                                    PROJECT_TOOLS_ENV_FILE,
                                     PROJECT_TOOLS_FIND_FILE, PROJECT_TOOLS_GITIGNORE,
                                     PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NAME_ENV,
                                     PROJECT_TOOLS_NS, PROJECT_TOOLS_RELEASE_FILE,
@@ -60,9 +60,9 @@ from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOC
 
 # Каталог Clacoto, из которого исполняется этот модуль: им и мержатся пути хуков.
 PROJECT_SETUP_MODULES_DIR = Path(__file__).resolve().parents[3]
-# Файл bin-скрипта и его шаблон: сверка «байт в байт» и починка по `--force-bin`.
-PROJECT_SETUP_BIN_FILE = PROJECT_TOOLS_ENTRY
-PROJECT_SETUP_BIN_TEMPLATE = 'bin.sh.tmpl'
+# Вход `cct` в проект не кладётся: его даёт плагин. Setup заводит одну ссылку на
+# машину — `~/.local/bin/cct` на вход плагина; `--force-bin` пересоздаёт её.
+PROJECT_SETUP_CCT_NAME = 'cct'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
 # Имя плагина в `enabledPlugins` и метка его хуков в чеклисте: включённый плагин
@@ -72,7 +72,7 @@ PROJECT_SETUP_PLUGIN_LABEL = 'плагин clacoto'
 # Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
 # знак в окружении не даёт второму прогону устроить цикл.
 PROJECT_SETUP_REBOOT_ENV = 'PROJECT_SETUP_VENV_REBOOT'
-# Интерпретатора .clacoto/bin/cct мало найти — обязан импортировать слой и его:
+# Интерпретатора `cct` мало найти — обязан импортировать слой и его:
 # проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
 # модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости
 # (dotenv — с него начинается падение на голом python3).
@@ -97,7 +97,7 @@ PROJECT_SETUP_DISPATCH_FILE = 'plugin/claude_/hook/claude_hook_dispatch.py'
 # ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
 # раз — шум. Запуск самих инструментов не разрешаем ничего: инструмент может тронуть
 # базу, это решает человек на месте.
-PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({CLACOTO_ENTRY} {verb}:*)'
+PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
                                  for verb in ('find', 'list'))
 
 
@@ -188,11 +188,11 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
     """
     root = Path(root).resolve()
     checks = [
-        DoctorCheck(name=PROJECT_TOOLS_ENTRY, group='файлы',
-                    run=lambda: _project_setup_bin(root),
-                    hint='создаст setup (он же init); отличается от шаблона — '
-                         'setup --force-bin (пересоздаёт только bin)'),
-        DoctorCheck(name=f'интерпретатор {PROJECT_TOOLS_ENTRY}', group='файлы',
+        DoctorCheck(name=PROJECT_SETUP_CCT_NAME, group='файлы',
+                    run=lambda: _project_setup_cct_link(root),
+                    hint='ссылка `~/.local/bin/cct` на вход плагина — одна на машину; '
+                         'создаст setup, пересоздать — setup --force-bin (чужой файл не тронет)'),
+        DoctorCheck(name=f'интерпретатор {PROJECT_SETUP_CCT_NAME}', group='файлы',
                     run=lambda: _project_setup_interpreter(root),
                     hint='CLACOTO_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
                          'ставит сам setup в .venv (requirements-tools.txt); починка руками: '
@@ -214,7 +214,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
         name='поиск словами', group='поиск',
         run=lambda: _project_setup_search(root),
         hint=f'корни задаются в {PROJECT_TOOLS_FIND_FILE}; проверка руками: '
-             f'{PROJECT_TOOLS_ENTRY} find "поздороваться"'))
+             f'{PROJECT_SETUP_CCT_NAME} find "поздороваться"'))
     checks.append(DoctorCheck(
         name='ключи окружения', group='ключи',
         run=lambda: _project_setup_keys(root),
@@ -319,7 +319,7 @@ def project_setup_plugin_enabled(root='.') -> bool:
 def project_setup_python(root='.') -> str:
     """Интерпретатор проекта для точек входа и хуков: CLACOTO_PYTHON, .venv, этот процесс.
 
-    Тот же порядок, что у `.clacoto/bin/cct`: хук, записанный setup-ом, обязан
+    Тот же порядок, что у `cct`: хук, записанный setup-ом, обязан
     исполняться проектовым python-ом, а не тем, который оказался под рукой в момент
     запуска setup-а (голый system python3 не импортирует ни dotenv, ни сам слой).
     """
@@ -513,8 +513,8 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
         root: корень проекта.
         claude_hooks: '' — хуки только проверить; 'project'/'user' — дописать в
             соответствующий settings.json (флаг `--claude-hooks[=...]`).
-        force_bin: пересоздать .clacoto/bin/cct из шаблона (его одного, —
-            как у init: существующее не трогается).
+        force_bin: пересоздать ссылку `~/.local/bin/cct` на вход плагина (чужой
+            файл не трогает).
         with_rerank: поставить реранкер в текущий venv и сделать его обязательным.
         as_json: наружу один JSON вместо текста.
         no_venv: не создавать .venv и не ставить зависимости (флаг `--no-venv`).
@@ -531,12 +531,7 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск, до чеклиста
     if notice:
         print(notice, file=sys.stderr)
-    if force_bin:
-        file = root / PROJECT_SETUP_BIN_FILE
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes((PROJECT_SETUP_MODULES_DIR / 'tools' / 'dev' / 'project_' / 'template' /
-                          PROJECT_SETUP_BIN_TEMPLATE).read_bytes())
-        file.chmod(file.stat().st_mode | 0o755)
+    cct_fix = _project_setup_cct_ensure(force=force_bin)
     hooks_report = {}
     if claude_hooks:
         try:
@@ -557,7 +552,9 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
                          ensure_ascii=False, default=str, indent=2))
         return rc
     print(project_tools_init_text(report))
-    print(f'готово: {PROJECT_TOOLS_ENTRY} list; проверка — {PROJECT_TOOLS_ENTRY} '
+    if cct_fix:
+        print(cct_fix, file=sys.stderr)
+    print(f'готово: {PROJECT_SETUP_CCT_NAME} list; проверка — {PROJECT_SETUP_CCT_NAME} '
           'hello_world && pytest', file=sys.stderr)
     print()
     print(project_doctor_text(results))
@@ -585,7 +582,7 @@ def project_setup_main(root, argv=None) -> int:
                     help='дописать хуки Claude Code: в .claude/settings.local.json проекта '
                          '(по умолчанию) или в ~/.claude/settings.json')
     ap.add_argument('--force-bin', action='store_true',
-                    help='пересоздать .clacoto/bin/cct из шаблона (его одного)')
+                    help='пересоздать ссылку ~/.local/bin/cct на вход плагина (чужой файл не тронет)')
     ap.add_argument('--with-rerank', action='store_true',
                     help='поставить реранкер в текущий venv и сделать его обязательным')
     ap.add_argument('--no-venv', action='store_true',
@@ -603,8 +600,8 @@ def project_setup_main(root, argv=None) -> int:
     if venv['reboot'] and not os.environ.get(PROJECT_SETUP_REBOOT_ENV):
         os.environ[PROJECT_SETUP_REBOOT_ENV] = '1'
         path = os.environ.get('PYTHONPATH', '')
-        extra = ':'.join([str(Path(ns.root).resolve() / '.clacoto'), str(PROJECT_SETUP_MODULES_DIR)]
-                         + ([path] if path else []))
+        extra = ':'.join([str(d) for d in clacoto_tool_dirs(ns.root)]
+                         + [str(PROJECT_SETUP_MODULES_DIR)] + ([path] if path else []))
         try:
             os.execve(venv['python'], [venv['python'], '-m', 'project_.project_setup', *args,
                                        '--root', str(Path(ns.root).resolve())],
@@ -618,31 +615,73 @@ def project_setup_main(root, argv=None) -> int:
 
 # ----------------------------------------------------------------- проверки чеклиста
 
-def _project_setup_bin(root: Path):
-    """`.clacoto/bin/cct`: есть, исполняется, байт в байт с шаблоном слоя.
+def _project_setup_plugin_bin() -> Path:
+    """Вход плагина — файл, на который setup наводит ссылку `~/.local/bin/cct`.
 
-    Унаследованный вход (`bin/project_ai`, когда нового нет) — тоже вход: проверяем его,
-    но ровно «есть и исполняется»: шаблон новой раскладки старому файлу не образец.
+    Порядок: `CLACOTO_PLUGIN_BIN` (так указывают тесты и обвязка), вход слоя, из
+    которого исполняется этот модуль, и, в последнюю очередь, найденный в PATH `cct`.
     """
-    file = root / PROJECT_SETUP_BIN_FILE
-    if not file.is_file():                       # унаследованный вход — любой прежний путь
-        for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY):
-            if (root / rel).is_file():
-                if not os.access(root / rel, os.X_OK):
-                    return False, f'нет бита исполнения: chmod +x {rel}'
-                return None, 'старый вход на месте — перенесёт migrate'
-        return False, 'файла нет'
-    if not os.access(file, os.X_OK):
-        return False, f'нет бита исполнения: chmod +x {PROJECT_SETUP_BIN_FILE}'
-    template = (PROJECT_SETUP_MODULES_DIR / 'tools' / 'dev' / 'project_' / 'template' /
-                PROJECT_SETUP_BIN_TEMPLATE).read_bytes()
-    if file.read_bytes() != template:
-        return False, 'отличается от шаблона слоя'
-    return True, 'байт в байт с шаблоном слоя'
+    env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
+    for cand in (Path(env) if env else None, PROJECT_SETUP_MODULES_DIR / 'bin' / 'cct'):
+        if cand and cand.is_file():
+            return cand
+    found = shutil.which(PROJECT_SETUP_CCT_NAME)
+    return Path(found) if found else None
+
+
+def _project_setup_cct_link(root: Path):
+    """Ссылка `~/.local/bin/cct` на вход плагина: одна на машину, в проекте входа нет.
+
+    Прежний вход проекта (`bin/project_ai`, `.clacoto/bin/cct`) — ещё не поломка, а
+    примета перехода: проверка мягкая, снесёт migrate. Свой `.clacoto/bin/` — ошибка:
+    раскладка вход не создаёт, папка из прошлого.
+    """
+    if (root / CLACOTO_DIR / 'bin').exists():
+        return False, f'{CLACOTO_DIR}/bin/ — вход упразднён, снесёт migrate (`git rm -r`)'
+    for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY):
+        if (root / rel).is_file():
+            return None, 'старый вход на месте — перенесёт migrate'
+    link = Path.home() / '.local' / 'bin' / PROJECT_SETUP_CCT_NAME
+    want = _project_setup_plugin_bin()
+    if want is None:
+        return False, 'вход плагина не найден — плагин clacoto или CLACOTO_PLUGIN_BIN'
+    if link.is_symlink() and link.resolve() == want.resolve():
+        return True, f'{link} -> {want}'
+    if link.is_symlink():
+        return False, f'{link} — ссылка на другой вход ({os.readlink(link)}); setup --force-bin'
+    if link.exists():
+        return False, f'{link} — чужой файл, не перетираем; разберитесь руками'
+    return False, f'нет ссылки {link} — создаст setup (он же init)'
+
+
+def _project_setup_cct_ensure(force=False) -> str:
+    """Завести (или починить по `force`) ссылку `~/.local/bin/cct`; строка — что сделано.
+
+    Идемпотентно: своя ссылка на тот же вход остаётся как есть; чужой файл или ссылка
+    на другой вход без `force` не трогаются вовсе — проверка расскажет человеку.
+    """
+    link = Path.home() / '.local' / 'bin' / PROJECT_SETUP_CCT_NAME
+    want = _project_setup_plugin_bin()
+    if want is None:
+        return ''
+    if link.is_symlink() and link.resolve() == want.resolve():
+        return ''
+    if link.exists() and not link.is_symlink():
+        return f'⚠ {link} — не ссылка, перенос его не тронет; решите руками'
+    if link.is_symlink() and not force:
+        return ''
+    try:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(want)
+    except OSError as exc:
+        return f'⚠ {link}: {exc}'
+    return f'- {link} -> {want}'
 
 
 def _project_setup_interpreter(root: Path):
-    """Какой python возьмёт bin/project_ai: CLACOTO_PYTHON, .venv проекта, python3.
+    """Какой python возьмёт `cct`: CLACOTO_PYTHON, .venv проекта, venv плагина, python3.
 
     Исполнимого мало: проба проверяет, что выбранный интерпретатор импортирует слой и его
     зависимости, — иначе первый запуск любого инструмента падает с ModuleNotFoundError.
@@ -672,7 +711,7 @@ def _project_setup_interpreter(root: Path):
 
 
 def _project_setup_interpreter_probe(py: str, root: Path):
-    """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у bin/project_ai."""
+    """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у `cct`."""
     env = dict(os.environ, PYTHONPATH=':'.join(
         [str(d) for d in clacoto_tool_dirs(root)] +
         [str(d) for d in clacoto_submodule_dirs(root)] +
@@ -741,7 +780,7 @@ def _project_setup_search(root: Path):
     finder = project_tools_find_class(root)
     roots = [str(r) for r in finder.roots()]
     if not roots:
-        return False, f'roots() пуст — {PROJECT_TOOLS_ENTRY} find увидит только общий слой'
+        X
     query = _project_setup_probe(root)
     try:
         hits = finder.search(query)

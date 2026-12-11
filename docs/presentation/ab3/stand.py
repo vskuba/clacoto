@@ -233,7 +233,7 @@ def ops_repos(dest: Path) -> None:
 def _strip_tool_sections(dest: Path) -> None:
     """Из README выкладки B вырезаются разделы про инструменты A.
 
-    Иначе B читает про `.clacoto/bin/cct`, которого у неё нет, — и сравнение
+    Иначе B читает про `cct`, которого у неё нет, — и сравнение
     перестаёт быть сравнением инструментов, а не подсказок.
     """
     drop = ('.clacoto', 'clacoto', 'Инструменты')
@@ -326,13 +326,13 @@ def build(name: str, variant: str, dest: Path, layer: Path = None) -> Path:
     if variant == 'B':
         # B — тот же проект, но без слоя: объявленные инструменты и диспетчер не видно
         shutil.rmtree(dest / 'src/clacoto_', ignore_errors=True)
-        (dest / '.clacoto/bin/cct').unlink(missing_ok=True)
+        (dest / 'cct').unlink(missing_ok=True)
         shutil.rmtree(dest / '.claude', ignore_errors=True)
         _strip_tool_sections(dest)
     else:
         shutil.copytree(layer or REPO, dest / '.clacoto' / 'core', symlinks=True, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', *CLEAN_DIRS))
-        # разворачивает сам слой: `.clacoto/bin/cct`, хуки в `.claude/settings.json`
+        # разворачивает сам слой: `cct`, хуки в `.claude/settings.json`
         setup = subprocess.run(['bash', str(dest / '.clacoto/core/tools/dev/project_/bin/cct_setup'),
                                 '--claude-hooks'],
                                capture_output=True, text=True, cwd=dest,
@@ -378,7 +378,7 @@ def parity(name: str, dest: Path) -> dict:
     if (dest / '.clacoto' / 'core').exists():
         got['clacoto'] = (dest / '.clacoto' / 'core' / '.git').exists() or 'copy'
         # A обязан не просто иметь слой, а звать из него живую команду:
-        tool = subprocess.run([str(dest / '.clacoto/bin/cct'), 'find', 'отчёт'], cwd=dest,
+        tool = subprocess.run([str(dest / 'cct'), 'find', 'отчёт'], cwd=dest,
                               capture_output=True, text=True,
                               env={**os.environ, 'PATH': f'{venv.parent}:{os.environ["PATH"]}',
                                    'CLACOTO_PYTHON': str(venv)})

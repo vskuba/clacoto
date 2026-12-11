@@ -102,10 +102,11 @@ class TestItHoldsUntilSearched:
 
     @pytest.mark.parametrize('search', [
         ('Bash', {'command': 'cd /p && bin/project_ai find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cd /p && .clacoto/bin/cct find "войти на прод"'}, 60),
+        ('Bash', {'command': 'cd /p && cct find "войти на прод"'}, 60),
+        ('Bash', {'command': 'cct tool_.tool_find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /var/www/app && bin/cai find "войти на прод"'}, 60),
         ('Bash', {'command': 'cct find "войти на прод"'}, 60),
-        ('Bash', {'command': '/srv/app/.clacoto/bin/cct find "войти на прод"'}, 60),
+        ('Bash', {'command': '/srv/app/cct find "войти на прод"'}, 60),
         ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),
         ('Skill', {'skill': 'clacoto-first'}, 60),

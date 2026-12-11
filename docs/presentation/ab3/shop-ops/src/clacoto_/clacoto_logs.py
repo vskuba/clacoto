@@ -3,7 +3,7 @@
 Поиску не надо угадывать путь: источник назван по среде, `path` — шаблон от среды и
 сервиса, `service_filter` — та же подстрока, что в реестре сервисов.
 
-    .clacoto/bin/cct project_.project_logs "payment timeout" --env stage --service billing
+    cct project_.project_logs "payment timeout" --env stage --service billing
 """
 from project_.project_logs import LogSource
 

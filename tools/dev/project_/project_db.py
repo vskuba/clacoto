@@ -10,7 +10,7 @@
 Запускается полным именем — коротким его не найти, диспетчер ищет файлом только
 в каталогах инструментов (`.clacoto/`, у немигрированных — `src/`):
 
-    .clacoto/bin/cct project_.project_db --env stage --service orders "select id from orders limit 5"
+    cct project_.project_db --env stage --service orders "select id from orders limit 5"
 
 Коды возврата: 0 — ответ есть, 1 — реестр не пустил (например, правка на проде),
 2 — неверная среда, сервис или нет ключа, 70 — упало (дефект, чинить, а не повторять).

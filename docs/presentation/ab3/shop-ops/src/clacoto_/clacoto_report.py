@@ -4,7 +4,7 @@
 url — `file://` на собранное. Правила вида говорят, какие шаги обязаны быть в
 отчёте, — их проверяет `project_report_check`, а не читатель.
 
-    .clacoto/bin/cct project_.project_report publish report.json --yes
+    cct project_.project_report publish report.json --yes
 """
 from pathlib import Path
 

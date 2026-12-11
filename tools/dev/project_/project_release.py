@@ -8,10 +8,10 @@
 смысл шагов `deploy` и `verify` знает только проект: он объявляет флоу в
 `.clacoto/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
 
-    .clacoto/bin/cct project_.project_release plan SHOP-42
-    .clacoto/bin/cct project_.project_release status SHOP-42 --env stage
-    .clacoto/bin/cct project_.project_release run SHOP-42 --until merge --apply
-    .clacoto/bin/cct project_.project_release run SHOP-42 --until deploy --env stage --apply
+    cct project_.project_release plan SHOP-42
+    cct project_.project_release status SHOP-42 --env stage
+    cct project_.project_release run SHOP-42 --until merge --apply
+    cct project_.project_release run SHOP-42 --until deploy --env stage --apply
 
 Безопасность — суть модуля. `run` без `--apply` ничего не меняет: он печатает план
 (dry-run по умолчанию). Исполнение доходит ровно до ступени `--until`, не дальше. Шаг в

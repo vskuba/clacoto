@@ -5,7 +5,7 @@
 базой `orders_db`, доменом `api.shop.example`. Инструмент, который сверяет эти имена
 списками в трёх местах, разойдётся с реальностью при первом переименовании. `ServiceRegistry`
 описывает каждый сервис один раз (каноническое имя → поля), а `project_service` разворачивает
-вспять любое из его имён — так `.clacoto/bin/cct db "orders_db"` и `db "orders"` попадают
+вспять любое из его имён — так `cct db "orders_db"` и `db "orders"` попадают
 в один и тот же сервис.
 
 Проект объявляет реестр в `.clacoto/clacoto_/clacoto_services.py`:
@@ -19,7 +19,7 @@
 набор договаривается проектом со своими инструментами; слой гарантирует только разрешение
 имён и понятный отказ на чужом имени.
 
-    .clacoto/bin/cct project_services [--root DIR]   # что объявлено в реестре
+    cct project_services [--root DIR]   # что объявлено в реестре
 """
 import sys
 from dataclasses import dataclass, field

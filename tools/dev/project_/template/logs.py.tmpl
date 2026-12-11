@@ -6,7 +6,7 @@ OpenSearch делегирует общему `opensearch_` (cookie — по кл
 из `.env.local`), файл читает сам. Фильтр по сервису — тот же, что в `log_filter`
 реестра сервисов; `kind='command'` — точка расширения, исполнителя объявляешь ты сам.
 
-    .clacoto/bin/cct project_.project_logs "order AND timeout" --env stage --service orders
+    cct project_.project_logs "order AND timeout" --env stage --service orders
 """
 # from project_.project_logs import LogSource
 #

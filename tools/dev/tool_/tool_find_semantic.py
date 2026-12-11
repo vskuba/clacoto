@@ -42,7 +42,8 @@ import sys
 from pathlib import Path
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
-from project_.project_ import (CLACOTO_DIR, CLACOTO_SRC_NAME, CLACOTO_SUBMODULE_DIR,
+from project_.project_ import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME,
+                               CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_SUBMODULE_DIR, project_is_layer_dir)
 
 TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # выключатель добора: `0` — блок не печатается
@@ -216,10 +217,10 @@ class ToolFindSemanticIndex:
                 continue  # пустой корень — пропускаем молча
             base = Path(item)  # корень может прийти строкой или путём
             is_shared = base.resolve() == shared_root
-            # метка корня: `.clacoto/src` называют целиком — голое `src` неотличимо
-            # от старого `src/` немигрированного проекта.
-            tag = (f'{CLACOTO_DIR}/{CLACOTO_SRC_NAME}' if base.name == CLACOTO_SRC_NAME
-                   and base.parent.name == CLACOTO_DIR else base.name)
+            # метка корня: `.clacoto/tools` называют целиком — голое `tools`/`src` неотличимо
+            # от прежних каталогов немигрированного проекта.
+            tag = (f'{CLACOTO_DIR}/{base.name}' if base.parent.name == CLACOTO_DIR
+                   and base.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) else base.name)
             try:
                 catalog = tool_catalog(base)
             except Exception:

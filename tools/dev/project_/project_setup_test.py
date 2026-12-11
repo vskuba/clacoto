@@ -20,7 +20,7 @@ from project_.project_doctor import project_doctor_run
 from project_.project_setup import (_project_setup_interpreter, _project_setup_interpreter_probe,
                                     project_setup_checks, project_setup_claude_hooks,
                                     project_setup_main)
-from project_.project_tools import PROJECT_TOOLS_ENTRY
+from project_.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_FIND_FILE
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -100,40 +100,45 @@ def _rows_by_group(rows, group):
 def test_setup_on_bare_project_builds_and_reports(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root)
-    assert text.startswith(f'+ {PROJECT_TOOLS_ENTRY}')   # scaffold развёрнут и показан
-    assert f'✅ {PROJECT_TOOLS_ENTRY}' in text and '✅ поиск словами' in text
+    assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # scaffold развёрнут и показан
+    assert '✅ cct' in text and '✅ поиск словами' in text
     # обязательные хуки ещё не зарегистрированы — есть что чинить, rc ненулевой:
     assert code == 1 and '❌ хук: застава' in text
-    assert (root / PROJECT_TOOLS_ENTRY).is_file()
+    # вход в проект кладёт symlink в HOME, самого `.clacoto/bin/` больше нет:
+    assert (Path(os.environ['HOME']) / '.local' / 'bin' / 'cct').is_symlink()
+    assert not (root / '.clacoto' / 'bin').exists()
 
 
 def test_setup_is_idempotent(tmp_path):
     root = _project(tmp_path)
     _capture(root)
     code, text = _capture(root)
-    assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_ENTRY}') == 1   # второе — только '='
-    assert (root / '.clacoto' / 'src' / 'hello_' / 'hello_world.py').is_file()   # своё на месте
+    assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_FIND_FILE}') == 1   # второе — только '='
+    assert (root / '.clacoto' / 'tools' / 'hello_' / 'hello_world.py').is_file()   # своё на месте
     assert code == 1                                                    # хуки всё ещё ждём
 
 
-def test_bin_drift_fails_and_force_bin_fixes_it(tmp_path):
+def test_cct_link_drift_fails_and_force_bin_fixes_it(tmp_path):
     root = _project(tmp_path)
     _capture(root)
-    entry = root / PROJECT_TOOLS_ENTRY
-    drift = entry.read_bytes() + b'# local edit\n'
-    entry.write_bytes(drift)
+    link = Path(os.environ['HOME']) / '.local' / 'bin' / 'cct'
+    other = tmp_path / 'elsewhere/bin/cct'
+    other.parent.mkdir(parents=True)
+    other.write_text('#!/bin/sh\n', encoding='utf-8')
+    link.unlink()
+    link.symlink_to(other)
     rows = {row['name']: row for row in _rows(root)}
-    assert rows[PROJECT_TOOLS_ENTRY]['ok'] is False and 'шаблона' in rows[PROJECT_TOOLS_ENTRY]['detail']
+    assert rows['cct']['ok'] is False and 'другой' in rows['cct']['detail']
     code, text = _capture(root, ['--force-bin'])
-    assert entry.read_bytes() != drift and f'✅ {PROJECT_TOOLS_ENTRY}' in text
-    # починка коснулась только bin: example проекта не перетёрт
+    assert link.resolve() == (REPO / 'bin' / 'cct').resolve() and '✅ cct' in text
+    # починка коснулась только symlink: example проекта не перетёрт
     assert (root / '.env.example').is_file()
 
 
 def test_missing_keys_report_names_only(tmp_path, monkeypatch):
     root = _project(tmp_path)
     _capture(root)
-    _write(root / '.clacoto' / 'src' / 'clacoto_' / 'clacoto_env.py', '''
+    _write(root / PROJECT_TOOLS_ENV_FILE, '''
         from project_.project_env import EnvRegistry
 
         ACME_ENV = EnvRegistry(
@@ -185,7 +190,8 @@ def test_json_shape(tmp_path):
     code, text = _capture(root, ['--json'])
     payload = json.loads(text)
     assert payload['ok'] is (code == 0)
-    assert any(item['file'] == PROJECT_TOOLS_ENTRY for item in payload['init'])
+    assert any(item['file'] == PROJECT_TOOLS_FIND_FILE for item in payload['init'])
+    assert not any(item['file'].endswith('/bin/cct') for item in payload['init'])
     checks = {(row['group'], row['name']): row for row in payload['checks']}
     assert ('ключи', 'ключи окружения') in checks
     assert all(row['ok'] in (True, False, None) for row in payload['checks'])
@@ -234,12 +240,12 @@ def test_claude_hooks_grants_read_only_permissions(tmp_path):
 
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert report['permissions'] == ['Bash(.clacoto/bin/cct find:*)',
-                                     'Bash(.clacoto/bin/cct list:*)']
+    assert report['permissions'] == ['Bash(cct find:*)',
+                                     'Bash(cct list:*)']
     assert data['permissions']['allow'] == report['permissions']
     assert not [cmd for cmd in data['permissions']['allow']
-                if not cmd.startswith(('Bash(.clacoto/bin/cct find',
-                                       'Bash(.clacoto/bin/cct list'))], \
+                if not cmd.startswith(('Bash(cct find',
+                                       'Bash(cct list'))], \
         'права шире чтения — запуск инструментов решает человек'
 
     before = settings.read_bytes()
@@ -252,16 +258,16 @@ def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, '''
-        {"permissions": {"allow": ["Bash(.clacoto/bin/cct find:*)",
+        {"permissions": {"allow": ["Bash(cct find:*)",
                                    "Bash(git status:*)"]}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert report['permissions'] == ['Bash(.clacoto/bin/cct list:*)']
-    assert data['permissions']['allow'] == ['Bash(.clacoto/bin/cct find:*)',
+    assert report['permissions'] == ['Bash(cct list:*)']
+    assert data['permissions']['allow'] == ['Bash(cct find:*)',
                                             'Bash(git status:*)',
-                                            'Bash(.clacoto/bin/cct list:*)']
+                                            'Bash(cct list:*)']
     before = settings.read_bytes()
     assert project_setup_claude_hooks(root, 'project')['permissions'] == []
     assert settings.read_bytes() == before
@@ -373,13 +379,12 @@ def test_entry_from_bare_submodule_project(tmp_path):
         pytest.skip('в HEAD ещё нет cct_setup — заработает после коммита переименования')
     done = subprocess.run([str(setup)], cwd=root, env=env,
                           capture_output=True, text=True, timeout=120)
-    assert done.stdout.startswith('+ .clacoto/bin/cct'), done.stdout + done.stderr
-    assert 'итог:' in done.stdout and done.stdout.count('❌') >= 0
-    # тот же чеклист из-под bash: обязательные хуки — ❌, реранкер — ➖
-    entry = root / PROJECT_TOOLS_ENTRY
-    assert entry.is_file()
-    check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
-                           capture_output=True, text=True, timeout=120)
+    # scaffold — как в HEAD submodule-слоя: имя первого файла раскладки не называем
+    assert '+ .clacoto' in done.stdout, done.stdout + done.stderr
+    assert 'итог:' in done.stdout
+    # тот же чеклист из-под bash-входа плагина: проект узнаётся по папке `.clacoto/`
+    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'поздороваться'], cwd=root,
+                           env=env, capture_output=True, text=True, timeout=120)
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
@@ -403,13 +408,11 @@ def test_entry_from_bare_nested_submodule(tmp_path):
         pytest.skip('в HEAD ещё нет раскладки .clacoto/core')
     done = subprocess.run([str(setup)], cwd=root, env=env,
                           capture_output=True, text=True, timeout=120)
-    assert done.stdout.startswith('+ .clacoto/bin/cct'), done.stdout + done.stderr
+    assert '+ .clacoto' in done.stdout, done.stdout + done.stderr
     assert '«shop»' in done.stdout, done.stdout          # корень — проект, а не .clacoto
     assert not (root / '.clacoto' / '.clacoto').exists()
-    entry = root / PROJECT_TOOLS_ENTRY
-    assert entry.is_file()
-    check = subprocess.run([str(entry), 'find', 'поздороваться'], cwd=root, env=env,
-                           capture_output=True, text=True, timeout=120)
+    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'поздороваться'], cwd=root,
+                           env=env, capture_output=True, text=True, timeout=120)
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
@@ -583,7 +586,7 @@ def test_venv_failure_is_a_red_line_but_files_stay(tmp_path, monkeypatch):
                          'reboot': False})
     code, text = _capture(root)
     assert code == 1 and '❌ зависимости в .venv не встали' in text
-    assert (root / PROJECT_TOOLS_ENTRY).is_file()             # файлы к этому моменту на месте
+    assert (root / PROJECT_TOOLS_FIND_FILE).is_file()         # файлы к этому моменту на месте
 
 
 def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):

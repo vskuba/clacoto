@@ -6,9 +6,9 @@
 Файл логов объявлен источником в `.clacoto/clacoto_/clacoto_logs.py`, читает его
 слой (`project_.project_logs`); номера заказов — токеном `order=…` из тех же строк.
 
-    .clacoto/bin/cct log_errors                     # все ERROR за всё время
-    .clacoto/bin/cct log_errors "timeout"           # подстрока внутри ERROR
-    .clacoto/bin/cct log_errors --orders            # только номера заказов
+    cct log_errors                     # все ERROR за всё время
+    cct log_errors "timeout"           # подстрока внутри ERROR
+    cct log_errors --orders            # только номера заказов
 """
 import argparse
 import re

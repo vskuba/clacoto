@@ -147,7 +147,7 @@ namespace-папок, которые проекты импортируют на�
 | `tools/web/x402_/x402_serve.py` | `docs/x402_serve.md` — платный 402-челлендж на FastAPI-маршрутах; ⚠ network каноническим id (eip155:84532 — testnet), price строкой |
 | `tools/dev/project_/project_submodule.py` | `docs/project_submodule.md` — указатель Clacoto: state и bump без воровства линии |
 | `tools/dev/project_/project_test.py` | `docs/project_test.md` — сюита интерпретатором панели, код возврата |
-| `tools/dev/project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `.clacoto/bin/cct` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `tools/dev/project_/bin/cct_setup`, §0), шаблоны в `tools/dev/project_/template/` |
+| `tools/dev/project_/project_tools.py`, `project_setup.py` | `docs/project_tools.md` — механика точки входа `cct` (общее имя во всех проектах) для проекта-потребителя: list/find/usage/запуск, идемпотентный `init`, чеклист готовности `setup` (вход `tools/dev/project_/bin/cct_setup`, §0), шаблоны в `tools/dev/project_/template/` |
 | `tools/dev/project_/project_keys.py`, `project_env.py`, `project_services.py`, `project_db.py`, `project_run_artifact.py` | `docs/project_tools.md` §7–8 — факты проекта: ключи `<PREFIX>_<ENV>_<FIELD>`, реестры сред и сервисов, разовые запросы к базе, след прогонов в runs |
 | `tools/dev/project_/project_report.py`, `project_release.py` | `docs/project_tools.md` §17–18 — отчёт о задаче (spec, проверка, md/PDF, публикация только по `--yes`) и релиз задачи по сервисам (plan/status/run, прод только по `--yes-prod`) |
 | `tools/media/comfyui_/comfyui_gen.py`, `tools/media/comfyui_/trainer/` | `docs/comfyui_trainer.md` — база монолитом не папка, энкодеры с явным конфигом, идемпотентный старт трейна |
@@ -201,7 +201,7 @@ namespace-папок, которые проекты импортируют на�
 ```bash
 PYTHONPATH=. python -m tool_.tool_find "что нужно сделать"   # ← первый ход: функции и темы по намерению
 PYTHONPATH=. python -m tool_.tool_find --map                 # не нашлось словами — карта namespace
-.clacoto/bin/cct find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из .clacoto/src первыми, слой ниже (docs/project_tools.md)
+cct find "что нужно сделать"              # из проекта-потребителя — его точка входа: свои из .clacoto/tools первыми, слой ниже (docs/project_tools.md)
 cat docs/readme.md                              # оглавление тем: строка на файл
 ls                                              # namespace-папки: актуальнее любой таблицы
 grep -rnP '^(async )?def [a-z]' --include=*.py . | grep -v '\.venv\|__pycache__'
@@ -290,7 +290,7 @@ CLI есть у модулей, которыми пользуются «рука
 | `project_.project_run` | `-c` / `-a` / `-m` / `<файл>` / `-` (stdin) |
 | `project_.project_submodule` | `state`, `bump [--line --from]` → gitlink против чекаута, слияние двух линий |
 | `project_.project_test` | `[цели pytest] [--k -k-фильтр] [--m маркер]` → код возврата сюиты |
-| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `setup [--claude-hooks --force-bin --with-rerank --json]` / `<модуль>` — то же, что делает `.clacoto/bin/cct` проекта; `init` разворачивает точку входа с шаблонов идемпотентно, `setup` к нему добавляет чеклист готовности (в голом проекте — `clacoto/project_/bin/cct_setup`) |
+| `project_.project_tools` | `list` / `find "<…>"` / `usage` / `init [--root]` / `setup [--claude-hooks --force-bin --with-rerank --json]` / `<модуль>` — то же, что делает `cct` проекта; `init` разворачивает точку входа с шаблонов идемпотентно, `setup` к нему добавляет чеклист готовности (в голом проекте — `clacoto/project_/bin/cct_setup`) |
 | `project_.project_db` | `"sql" --env СРЕДА --service СЕРВИС [--param V …] [--allow-write] [--save]` → адрес и база из реестров проекта, прод только на чтение; зовётся полным именем |
 | `project_.project_probe` | `-a «код» [--service uvicorn --root]` → домен окружением поднятой панели снаружи |
 | `setting_.setting_state` | `read`/`patch`/`clear <ключ> [--defaults '{}'] [--patch '{}']` → состояние JSON |

@@ -5,8 +5,8 @@
 в стенде подменный — примитивы `GithubOps` заменены целиком на `bin/pr` (локальные
 голые репозитории `remotes/`), даты коммитов фиксированы, хеши предсказуемы.
 
-    .clacoto/bin/cct project_.project_release run SHOP-77 --env stage --until deploy --apply
-    .clacoto/bin/cct project_.project_release status SHOP-77 --env stage
+    cct project_.project_release run SHOP-77 --env stage --until deploy --apply
+    cct project_.project_release status SHOP-77 --env stage
 """
 import json
 import subprocess

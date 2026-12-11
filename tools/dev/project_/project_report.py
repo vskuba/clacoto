@@ -10,9 +10,9 @@
 который проект объявляет сам в `.clacoto/clacoto_/clacoto_report.py`
 (`clacoto_report_publisher()`; правила по видам отчёта — `clacoto_report_rules()`).
 
-    .clacoto/bin/cct project_.project_report check spec.json
-    .clacoto/bin/cct project_.project_report render spec.json --out out/ --formats md,pdf
-    .clacoto/bin/cct project_.project_report publish spec.json --out out/ --yes
+    cct project_.project_report check spec.json
+    cct project_.project_report render spec.json --out out/ --formats md,pdf
+    cct project_.project_report publish spec.json --out out/ --yes
 
 Слоя для Jira/Confluence тут нет намеренно: у каждого проекта своя площадка и свои
 обязательные шаги; в слое живёт только переносимый `ReportFolderPublisher` — копия

@@ -3,7 +3,7 @@
 
 Песочница — учебный магазин «Удалой» (всё вымышлено): скрипт разворачивает его в
 временной папке, делает git-репозиторием, подключает clacoto подмодулем в `.clacoto/core` и
-прогоняет настоящие команды — `cct_setup`, `.clacoto/bin/cct find`,
+прогоняет настоящие команды — `cct_setup`, `cct find`,
 рецепты, хуки. Никакого интернета на просмотр презентации не нужно; для
 ПЕРЕЗАПУСКА этого скрипта нужны headless Chrome и pip (venv с зависимостями).
 
@@ -234,15 +234,15 @@ def shot_setup_after(st):
 
 def shot_find(st):
     st.tool('.clacoto/core/tools/dev/project_/bin/cct_setup >/dev/null 2>&1')
-    out, _ = st.tool('.clacoto/bin/cct find "скриншот главной страницы сайта"')
-    return st.term_shot('find-project', [('.clacoto/bin/cct find "скриншот главной страницы сайта"', out)])
+    out, _ = st.tool('cct find "скриншот главной страницы сайта"')
+    return st.term_shot('find-project', [('cct find "скриншот главной страницы сайта"', out)])
 
 
 def shot_find_steps(st):
     st.tool('.clacoto/core/tools/dev/project_/bin/cct_setup >/dev/null 2>&1')
     phrase = 'снять скриншот главной страницы сайта, поставить на него стрелку, собрать сводку в pdf'
-    out, _ = st.tool(f'.clacoto/bin/cct tool_.tool_find_steps "{phrase}"')
-    return st.term_shot('find-steps', [(f'.clacoto/bin/cct tool_.tool_find_steps "{phrase}"', out)])
+    out, _ = st.tool(f'cct tool_.tool_find_steps "{phrase}"')
+    return st.term_shot('find-steps', [(f'cct tool_.tool_find_steps "{phrase}"', out)])
 
 
 def _recipes(st):
@@ -267,22 +267,22 @@ def _recipes(st):
 
 def shot_recipes(st):
     out = _recipes(st)
-    return st.term_shot('recipes-save', [('.clacoto/bin/cct tool_.tool_recipe_save --task … --step '
+    return st.term_shot('recipes-save', [('cct tool_.tool_recipe_save --task … --step '
                                           '«шаг=файл:функция» …', out)])
 
 
 def shot_recipe_chain(st):
     """Рецепт, найденный словами: find показывает цепочку шагов до того, как что-то писано."""
     _recipes(st)
-    out, _ = st.tool('.clacoto/bin/cct find "главную страницу сайта со стрелками в pdf-отчёт"')
-    return st.term_shot('recipe-chain', [('.clacoto/bin/cct find "главную страницу сайта со стрелками в pdf-отчёт"', out)])
+    out, _ = st.tool('cct find "главную страницу сайта со стрелками в pdf-отчёт"')
+    return st.term_shot('recipe-chain', [('cct find "главную страницу сайта со стрелками в pdf-отчёт"', out)])
 
 
 def shot_hook_panel(st):
     """Панель Claude Code: точный stdout хука `claude_hook_recipe_show` на живом журнале сессии."""
     _recipes(st)
-    st.tool('.clacoto/bin/cct find "разобрать упавший заказ" >/dev/null 2>&1')
-    st.tool('.clacoto/bin/cct tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него '
+    st.tool('cct find "разобрать упавший заказ" >/dev/null 2>&1')
+    st.tool('cct tool_.tool_find_steps "снять скриншот главной страницы сайта, поставить на него '
             'стрелку, собрать сводку в pdf" >/dev/null 2>&1')
     journal = st.home / '.cache/claude_recipe_show/recipes.jsonl'
     session = ''
@@ -290,7 +290,7 @@ def shot_hook_panel(st):
         for line in journal.read_text(encoding='utf-8').splitlines():
             session = json.loads(line).get('session') or session
     payload = json.dumps({'session_id': session, 'tool_name': 'Bash',
-                          'tool_input': {'command': '.clacoto/bin/cct find "разобрать упавший заказ"'}},
+                          'tool_input': {'command': 'cct find "разобрать упавший заказ"'}},
                          ensure_ascii=False)
     env = st.env(TOOL_FIND_JOURNAL_FILE=str(journal))
     proc = subprocess.run(f"printf '%s' {shlex_quote(payload)} | PYTHONPATH=.clacoto/core \"$CLACOTO_PYTHON\" "
@@ -336,8 +336,8 @@ def shot_gate(st):
 
 
 def _site_arrows(st):
-    st.tool('.clacoto/bin/cct site_shot site/index.html --out out/site.png --size 1280,800')
-    st.tool('.clacoto/bin/cct image_.image_arrow out/site.png reports/shop-week.png '
+    st.tool('cct site_shot site/index.html --out out/site.png --size 1280,800')
+    st.tool('cct image_.image_arrow out/site.png reports/shop-week.png '
             '--mark "32,118,1215,38=промо-неделя" --mark "887,171,360,162=SKU-77: нет на складе"')
 
 
@@ -353,7 +353,7 @@ def shot_report_page(st):
         return None
     st.tool('.clacoto/core/tools/dev/project_/bin/cct_setup >/dev/null 2>&1')
     _site_arrows(st)
-    out, _ = st.tool('.clacoto/bin/cct report_pdf reports/summary.md')
+    out, _ = st.tool('cct report_pdf reports/summary.md')
     if 'ok' not in out:
         print(f'  ⚠ report-page: отчёт не прошёл проверку: {out.strip()[-80:]}')
     return st.img_shot('report-page', st.shop / 'reports/summary-out/page-0.png')

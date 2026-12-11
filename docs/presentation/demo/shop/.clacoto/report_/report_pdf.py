@@ -6,8 +6,8 @@ Markdown-отчёт в PDF: печать через headless Chrome с пров�
 Механика — Clacoto, `pdf_/pdf_report`: после печати страницы проверяются
 на пустоту, запрещённые значения — по тексту PDF.
 
-    .clacoto/bin/cct report_pdf reports/summary.md            # → reports/summary.pdf
-    .clacoto/bin/cct report_pdf reports/summary.md --out out/summary.pdf
+    cct report_pdf reports/summary.md            # → reports/summary.pdf
+    cct report_pdf reports/summary.md --out out/summary.pdf
 """
 import argparse
 import sys

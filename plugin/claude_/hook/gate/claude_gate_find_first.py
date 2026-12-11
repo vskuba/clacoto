@@ -4,7 +4,7 @@
 Работает хуком `PreToolUse` на `Write`/`Edit`/`NotebookEdit`/`Bash`, общим для всех
 проектов. Видит, что ход **пишет код** (файл `.py`/`.sh`/`.sql`/`.js`/…) или **выбирает
 команду к чужой машине** (`ssh`, `docker exec`, `gh run`), и, если за последний час сессия
-не звала `tool_find` (или `.clacoto/bin/cct find` своего проекта, или навык
+не звала `tool_find` (или `cct find` своего проекта, или навык
 `clacoto-first`), — отменяет
 вызов, пока поиск не случится.
 
@@ -56,7 +56,7 @@ from claude_.hook.claude_hook import CLAUDE_HOOK_TAIL_BYTES, claude_hook_journal
 from claude_.hook.claude_hook import claude_hook_run, claude_hook_tool_calls             # noqa: E402
 from claude_.hook.claude_hook import claude_hook_transcript_rows                         # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off                         # noqa: E402
-from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,  # noqa: E402
+from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # Инструменты, на которые поставлена застава.
@@ -85,10 +85,10 @@ CLAUDE_GATE_FIND_FIRST_SUFFIXES = ('py', 'sh', 'sql', 'js', 'ts', 'php')
 # Пути-черновики: там нечего искать.
 CLAUDE_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_modules/')
 
-# Чем ищут: CLI общего слоя, поиск проекта (bin-скрипт с подкомандой `find` — общее имя
-# `.clacoto/bin/cct`, у немигрированных — `bin/project_ai`, попутно старые
-# `bin/<имя>` и `cai find` из прежних стенограмм; голый `cct find` кладёт в PATH плагин,
-# а полный путь до `cct` годится любой) и навык. Префикс раскладки — факультативом:
+# Чем ищут: CLI общего слоя, поиск проекта (`cct find` — его кладёт в PATH плагин,
+# полный путь до `cct` годится любой; у немигрированных — прежний вход с подкомандой
+# `find` — `bin/project_ai` или `.clacoto/bin/cct`, попутно старые `bin/<имя>` и
+# `cai find` из прежних стенограмм) и навык. Префикс раскладки — факультативом:
 # старая строка есть окончание новой, а вид спереди не даёт посчитать один вызов дважды.
 CLAUDE_GATE_FIND_FIRST_SEARCH = re.compile(
     rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|(?<![\w.-])cct\s+find\b|'
@@ -103,7 +103,7 @@ CLAUDE_GATE_FIND_FIRST_OPS = re.compile(r'(?:^|[\s;&|(`$"\'])(?:ssh|scp)\s|docke
 # строка — чем заменить; `<env>` и прочее в ней агент подставляет сам.
 CLAUDE_GATE_FIND_FIRST_INSTEAD = (
     (re.compile(r'\bmysql(?:db|-client)?\b'),
-     f'{CLACOTO_ENTRY} project_db "SELECT …" --env <env>'),
+     'cct project_db "SELECT …" --env <env>'),
 )
 
 _CODE_PATH = re.compile(r'[\w./~-]+\.(?:' + '|'.join(CLAUDE_GATE_FIND_FIRST_SUFFIXES) + r')\b')

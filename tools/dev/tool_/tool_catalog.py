@@ -19,7 +19,10 @@
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
 
 Обрезается на корню и не индексируется: `docs/presentation/` — демо-проекты показа —
-и вложенные проекты, у которых свой вход `.clacoto/bin/cct` (у немигрированных — `bin/project_ai`) или проектные объявления `.clacoto/clacoto_*`, — равно как и подпапки-артефакты (`report/`) под каталогом инструментов
+и вложенные проекты, у которых своя раскладка `.clacoto/core` (у немигрированных — прежний
+вход `project_ai/bin/project_ai` или `bin/project_ai`) или проектные объявления
+`clacoto_*` в каталоге инструментов, — равно как и подпапки-артефакты (`report/`)
+под каталогом инструментов
 (§ `tool_find_project`): и те и другие живут своей точкой входа, а в описи слоя их
 докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
 """
@@ -43,7 +46,8 @@ if __package__ in (None, ''):
 
 from file_.file_walk import file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
-                               CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_NAME,
+                               CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
+                               CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,
                                PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir)
 
@@ -76,17 +80,17 @@ TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеши
 TOOL_CATALOG_CACHE_SCHEMA = 'v8'                       # формат записей; правка полей — +1
                                                        # (v3: опись не берёт `docs/presentation/`
                                                        # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
-                                                       # v5: вложенный проект узнаётся по всем трём входам;
+                                                       # v5: вложенный проект узнаётся по всем прежним приметам;
                                                        # v8: `.clacoto/src` не индексируется дважды)
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
 # `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
-# и в выдаче дороже настоящих инструментов; вложенный проект (свой вход
-# `.clacoto/bin/cct`, у немигрированных — `bin/project_ai`) ищется своей
+# и в выдаче дороже настоящих инструментов; вложенный проект (своя раскладка
+# `.clacoto/core`, у немигрированных — прежний вход) ищется своей
 # точкой входа, в описи слоя он — дубль; подпапки-артефакты (`report/`) под
 # каталогом инструментов — выход слоя, а не инструменты.
 TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
-# Вложенный проект — по любому из трёх входов либо по проектным объявлениям
+# Вложенный проект — по любой из примет раскладки либо по проектным объявлениям
 # (`clacoto_*`, у немигрированных — `project_ai_*`) в любом каталоге инструментов.
 # В корнях обхода — корень самого слоя: его файлы запуска (обвязка путей) не инструменты.
 TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
@@ -110,7 +114,10 @@ def tool_catalog_namespace(where: str) -> str:
     if parts[0] == 'plugin' and len(parts) > 1:
         return parts[1]
     return parts[0]
-TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_TOOLS_DIR),
+TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
+                       (CLACOTO_SUBMODULE_HOME, CLACOTO_SRC_LEGACY_DIR),
+                       (CLACOTO_ENTRY, CLACOTO_TOOLS_DIR),
+                       (CLACOTO_ENTRY, CLACOTO_SRC_LEGACY_DIR),
                        (CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
@@ -118,22 +125,22 @@ TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы про
 
 
 def _prune_branch(path: Path) -> bool:
-    """Обрезать ветку: показ под `docs/presentation/`, вложенный проект с своим входом,
+    """Обрезать ветку: показ под `docs/presentation/`, вложенный проект со своей раскладкой,
     артефакты (`report/`) под каталогом инструментов.
 
     Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
     демо и чужой проект отличаются не именем каталога, а признаком внутри него.
-    Корень обхода предикату не показывается (`file_walk` не передаёт): свой вход
-    `.clacoto/bin/cct` у обходимого репозитория ветку не отменяет.
+    Корень обхода предикату не показывается (`file_walk` не передаёт): своя раскладка
+    у обходимого репозитория ветку не отменяет.
     """
     if (path.name, path.parent.name) == TOOL_CATALOG_PRESENTATION:
         return True
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
         return True                                    # выход слоя, а не инструмент
-    if path.name == CLACOTO_SRC_NAME and path.parent.name in (CLACOTO_DIR,
-                                                              CLACOTO_LEGACY_DIR):
-        return True                                    # `.clacoto/src` обходится своим корнем, не дважды
+    if path.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) \
+            and path.parent.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR):
+        return True                          # `.clacoto/tools` обходится своим корнем, не дважды
     if project_is_layer_dir(path):
         return True                                    # submodule слоя: он индексируется сам
     try:

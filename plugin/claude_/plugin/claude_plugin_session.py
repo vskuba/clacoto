@@ -51,14 +51,14 @@ CLAUDE_PLUGIN_SESSION_PROBE_TIMEOUT = 2
 CLAUDE_PLUGIN_SESSION_REMINDER = (
     'Плагин clacoto: этот проект к общему слою не подключён — заставы тут молчат.\n'
     'Быстрое из любого каталога: `cct find "<что нужно>"` — поиск по слою, `cct list` — список.\n'
-    'Подключить слой к проекту — `/clacoto:setup` (git submodule + `.clacoto/bin/cct`).')
+    'Подключить слой к проекту — `/clacoto:setup` (git submodule + `cct`).')
 
 # Блок для проектов Clacoto (когда в CLAUDE.md нет своей секции).
 CLAUDE_PLUGIN_SESSION_CONTEXT = (
     'Плагин clacoto — общий слой инструментов; порядок тот же, что в CLAUDE.md слоя:\n'
     '1. Перед правкой кода и вместо новых хелперов: `cct find "<что нужно>"` (в проекте '
-    '— `.clacoto/bin/cct find`, если он есть); `cct list` — весь список.\n'
-    '2. Инструменты проекта — `.clacoto/src/<тема>_/`, универсальные — submodule '
+    '— `cct find`, если он есть); `cct list` — весь список.\n'
+    '2. Инструменты проекта — `.clacoto/tools/<тема>_/`, универсальные — submodule '
     '`.clacoto/core/` '
     '(установленный плагин — его read-only кэш: правки только в git-копию слоя).\n'
     '3. Новый инструмент — `/clacoto:tool-new`, развернуть слой в проект — `/clacoto:setup`.')

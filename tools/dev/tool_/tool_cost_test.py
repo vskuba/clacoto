@@ -74,7 +74,7 @@ def test_detect_ai_and_new_layout():
     repo = '/unused'
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect('bin/project_ai find логир', repo)
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect(
-        '.clacoto/bin/cct find что', repo)
+        'cct find что', repo)
     # диспетчерский вызов без адреса модуля — шаг-инструмент, а не модуль репозитория.
     assert ('bin:db', {''}) in tc.tool_cost_detect('bin/project_ai db --sql "select 1"', repo)
 

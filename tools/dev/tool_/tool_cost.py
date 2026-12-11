@@ -54,9 +54,9 @@ from pathlib import Path
 # ------------------------------------------------------------------ разбор транскрипта
 
 # Шаги-инструменты в bash-команде: диспетчер проекта, модуль общего слоя, вызов его
-# функции. Новый layout (`.clacoto/bin/cct …`) накрывается префиксом пути к `bin/`.
+# функции. Вход `cct` — голый или с путём до `bin/` любого прежнего входа.
 TOOL_COST_AI_RE = re.compile(
-    r'(?:^|[\s;|&(])(?:\S*/)?(?:bin/cct|bin/project_ai)\s+([A-Za-z0-9_.-]+)')
+    r'(?:^|[\s;|&(])(?:\S*/)?(?:(?:bin/)?cct|bin/project_ai)\s+([A-Za-z0-9_.-]+)')
 TOOL_COST_PY_M_RE = re.compile(r'-m\s+([A-Za-z_][A-Za-z0-9_.]*)')
 TOOL_COST_FROM_RE = re.compile(
     r'from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+([A-Za-z_][A-Za-z0-9_]*)')
@@ -105,7 +105,7 @@ def tool_cost_detect(command: str, repo: str = '') -> list:
 
     Ищут словами: какие инструменты вызвала команда; чем запущен инструмент.
 
-    Видит `bin/project_ai <mod|find>` (и новый layout `.clacoto/bin/cct …`),
+    Видит `bin/project_ai <mod|find>` (и новый layout `cct …`),
     `python3 -m ns_.mod`, `from ns_.mod import func` внутри `python -c`. С `repo` чужие
     импорты отсекаются: инструмент — только тот модуль, файл которого лежит в репозитории.
     """

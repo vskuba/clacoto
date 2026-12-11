@@ -58,9 +58,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
-from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
-                               CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_NAME, CLACOTO_SUBMODULE_DIR,
-                               PROJECT_LEGACY_ENTRY, clacoto_tool_dirs)
+from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
+                               CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
+                               PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_entry_shown)
 from tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_namespace)
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
@@ -71,8 +71,9 @@ from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_tex
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_CARD_TOP = 3          # сколько находок показывает короткая карточка (обычный вызов)
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
-# Точка входа проекта: общее имя во всех проектах — и в строках запуска, и в подсказках.
-TOOL_FIND_ENTRY = CLACOTO_ENTRY
+# Прошлый вход проекта — адрес приметы: его наличие в папке значит «проект тут»,
+# но зовут уже `cct` из плагина (`project_entry_shown`).
+TOOL_FIND_ENTRY = 'cct'        # имя входа общее: его кладёт в PATH плагин
 TOOL_FIND_MIN_STEM = 5          # общий кусок, с которого слова считаются роднёй
 TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после снятия окончания
 TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
@@ -343,7 +344,7 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `.clacoto/bin/cct find «намерение»` в проекте (или `python3 -m
+    """CLI: `cct find «намерение»` в проекте (или `python3 -m
     tool_.tool_find` в выкачке слоя) `[--limit N] [--root DIR] [--map] [--tests]
     [--flat] [--all] [--sem]`.
 
@@ -611,7 +612,7 @@ def tool_find_map_text(chart: dict) -> str:
 def _declaration_only_root(base: Path) -> bool:
     """Корень с одними проектными объявлениями: тем проекта в нём нет и быть не обещано.
 
-    Core-only проект после переноса слоя: `.clacoto/src` заведён под объявление
+    Core-only проект после переноса слоя: `.clacoto/tools` заведён под объявление
     поиска, реальных `*_`-тем в нём пока не появилось, — индексируемого содержимого
     нет, но это не ошибка раскладки. Пустой или призрачный корень предупреждения
     не теряет: без объявлений он и остаётся пустым.
@@ -729,21 +730,21 @@ def _roots_line(bases: list[dict]) -> str:
 
 
 def _tag(base: Path) -> str:
-    """Короткая метка корня для выдачи: `acme-service-ai/src`, `clacoto`."""
+    """Короткая метка корня для выдачи: `acme-service-ai/.clacoto/tools`, `clacoto`."""
     base = Path(base).resolve()
     if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
         return base.name                                    # checkout слоя: коротко, по имени
-    if base.parent.name == CLACOTO_DIR and base.name == CLACOTO_SRC_NAME:
-        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/src` — два верха
+    if base.parent.name == CLACOTO_DIR \
+            and base.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME):
+        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/tools` — два верха
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
 def _run(base: Path, where: str, runner: str = '') -> str:
     """Как запустить найденный модуль: `<bin> <module>` или `python3 -m <ns>.<module>`.
 
-    `runner` — точка входа проекта (первое слово `entry()` поискового класса); без него
-    ищем её сами рядом с корнем — сперва общее имя `.clacoto/bin/cct`, — а не
-    находим — остаётся `python3 -m`.
+    `runner` — точка входа проекта (первое слово `entry()` поискового класса); без неё
+    ищем сами: над корнем есть проект — `cct` из плагина, нет — `python3 -m`.
     """
     from clacoto_path import clacoto_path_module_name
     module = clacoto_path_module_name(where) if where.endswith('.py') else where
@@ -752,41 +753,22 @@ def _run(base: Path, where: str, runner: str = '') -> str:
 
 
 def _bin_runner(base: Path) -> str:
-    """Точка входа проекта рядом с корнем инструментов: общее имя `.clacoto/bin/cct`
-    (у немигрированных — `project_ai/bin/project_ai` или `bin/project_ai`), затем
-    диспетчер namespace-ов, иначе —
-    единственный запускаемый файл; диспетчеров несколько — молчим (`python3 -m`).
+    """Чем звать инструменты проекта: `cct` из плагина — если вверх от корня инструментов
+    встречается проект (папка `.clacoto/` раскладки либо прежний вход как примета
+    перехода). Вне проекта — пустая строка: вызывающий остаётся на `python3 -m`.
 
-    ⚠ Слой лежит в проекте двояко: checkout каталога `.clacoto/` или submodule
-    `clacoto/` рядом с `.clacoto/bin/cct` — во втором случае строка
-    запуска всё равно ведёт от корня проекта, а не от `python3 -m`.
+    Вход в проекте упразднён: `cct` кладёт в PATH плагин и сам находит проект с
+    этого места, поэтому строка запуска одинакова во всех проектах и не зависит от
+    того, лежат инструменты в `tools/`, в прежних папках или в самом проекте слой.
     """
-    base = Path(base)
-    name = TOOL_FIND_ENTRY.rsplit('/', 1)[-1]
-    legacy_name = CLACOTO_LEGACY_ENTRY.rsplit('/', 1)[-1]
-    if base.name == CLACOTO_DIR and _bin_executable(base / 'bin' / name):
-        return CLACOTO_ENTRY
-    if base.parent.name == CLACOTO_DIR and _bin_executable(base.parent / 'bin' / name):
-        return CLACOTO_ENTRY                             # слой внутри раскладки: .clacoto/core
-    if base.name != CLACOTO_DIR and _bin_executable(base.parent / CLACOTO_ENTRY):
-        return CLACOTO_ENTRY
-    if base.name == CLACOTO_LEGACY_DIR and _bin_executable(base / 'bin' / legacy_name):
-        return CLACOTO_LEGACY_ENTRY                      # немигрированный: project_ai/bin/project_ai
-    if base.name not in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) \
-            and _bin_executable(base.parent / CLACOTO_LEGACY_ENTRY):
-        return CLACOTO_LEGACY_ENTRY
-    if _bin_executable(base.parent / PROJECT_LEGACY_ENTRY):
-        return PROJECT_LEGACY_ENTRY                      # старый standalone: bin/project_ai
-    bin_dir = base.parent / 'bin'
-    try:
-        names = sorted(p.name for p in bin_dir.iterdir()
-                       if p.is_file() and (os.access(p, os.X_OK) or p.open('rb').read(2) == b'#!'))
-    except OSError:
-        return ''
-    dispatch = [name for name in names if _bin_dispatches(bin_dir / name)]
-    if len(dispatch) == 1:
-        return f'bin/{dispatch[0]}'
-    return f'bin/{names[0]}' if len(names) == 1 and not dispatch else ''
+    for d in [Path(base)] + list(Path(base).resolve().parents):
+        if (d / CLACOTO_DIR).is_dir() or _bin_executable(d / CLACOTO_ENTRY) \
+                or _bin_executable(d / CLACOTO_LEGACY_ENTRY) \
+                or _bin_executable(d / PROJECT_LEGACY_ENTRY):
+            return project_entry_shown()
+        if (d / '.git').exists() or d.parent == d:
+            return ''                                    # репозиторий-слой: проект не мы
+    return ''
 
 
 def _bin_executable(path: Path) -> bool:
@@ -795,15 +777,6 @@ def _bin_executable(path: Path) -> bool:
         return path.is_file() and (os.access(path, os.X_OK) or path.open('rb').read(2) == b'#!')
     except OSError:
         return False
-
-
-def _bin_dispatches(path: Path) -> bool:
-    """Файл зовёт namespace-ы clacoto (`tool_…`, запуск `… -m …`) — значит, диспетчер."""
-    try:
-        head = path.read_bytes()[:4096]
-    except OSError:
-        return False
-    return b'tool_' in head or b'-m ' in head
 
 
 def _namespaces(records: list[dict]) -> list[tuple]:

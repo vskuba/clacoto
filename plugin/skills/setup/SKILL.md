@@ -24,7 +24,7 @@ description: Развернуть общий слой Clacoto в этом про
    cct_setup --claude-hooks
    ```
 
-   Она заводит `.clacoto/`: точку входа `.clacoto/bin/cct`, `src/` с примером инструмента,
+   Она заводит `.clacoto/`: точку входа `cct`, `src/` с примером инструмента,
    `.env`-скелет, секцию в `CLAUDE.md`; при голом python заведёт `.venv` и ставит
    `requirements-tools.txt`.
    Если включён плагин clacoto, `--claude-hooks` сам скажет «хуки не нужны» и пропустит
@@ -34,7 +34,7 @@ description: Развернуть общий слой Clacoto в этом про
    `.env.local`, права), в каждой — команда починки. Повтори `cct_setup`, пока ❌ не
    кончатся.
 
-4. Проверь: `.clacoto/bin/cct find "снимок страницы"` должен вернуть кандидатов.
+4. Проверь: `cct find "снимок страницы"` должен вернуть кандидатов.
 
 Подробности — `docs/getting_started.md` и `docs/plugin.md` слоя (ссылка в кэше плагина:
 `${CLAUDE_PLUGIN_ROOT}/docs/`).

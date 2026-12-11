@@ -32,7 +32,7 @@ def tool_usage_session_counts(path: str = '') -> dict:
     """
     Инструменты по сессиям Claude Code: сколько запусков и поисков сделала каждая и чего именно.
 
-    Запуски пишут точка входа проекта (`.clacoto/bin/cct`, с кодом возврата) и хук Bash
+    Запуски пишут точка входа проекта (`cct`, с кодом возврата) и хук Bash
     (`tool_usage_bash`: `python -m`, импорты в скриптах, консольные скрипты — без кода
     возврата); поиски — `ToolFindProject.search` и `tool_find`. Ошибка чтения — пустой
     словарь, не исключение: счёт — подсказка.
@@ -106,7 +106,7 @@ def _tool_usage_session_add(item: dict, event: dict) -> None:
         item['runs'] += 1
         item['failed'] += 1 if event.get('rc') else 0
         item['tools'][name] += 1
-        # Проект запуска: имя проекта (`.clacoto/bin/cct`) или `clacoto` (хук Bash) —
+        # Проект запуска: имя проекта (`cct`) или `clacoto` (хук Bash) —
         # подсказка рисует инструменты проекта сверху, универсальные ниже.
         item['projects'].setdefault(str(event.get('project') or '?'), Counter())[name] += 1
     elif event.get('kind') == 'find':

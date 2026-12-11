@@ -4,13 +4,16 @@
 Один файл `.clacoto/` проекта устроен одинаково во всех проектах, и задаётся раскладка
 один раз — `plugin/config/layout.json` в checkout слоя:
 
-    {"dir": ".clacoto", "bin": "bin", "core": "core", "src": "src", "report": "report"}
+    {"dir": ".clacoto", "core": "core", "tools": "tools", "report": "report"}
 
     dir     — папка проекта, где живёт всё, что относится к слою;
-    bin     — подпапка с точкой входа (`<dir>/<bin>/cct`);
     core    — submodule слоя (`<dir>/<core>/`);
-    src     — инструменты проекта (`<dir>/<src>/<тема>_/`);
+    tools   — инструменты проекта (`<dir>/<tools>/<тема>_/`);
     report  — артефакты слоя, в git не входят (`<dir>/<report>/`).
+
+Точки входа в проекте нет: `cct` кладёт в PATH плагин и сам находит проект по
+`core`. Прежний вход (`<dir>/bin/cct`) — только примета перехода, её снимает
+`project_.project_tools migrate`.
 
 Файл читают все, кому нужны эти имена (`project_.project_` и через него весь слой).
 Читается один раз за процесс, с кешем; файла нет, файл битый или значения не годятся —
@@ -24,8 +27,8 @@ import os
 import re
 
 # Значения по умолчанию: они же — эталон, которому обязаны годиться значения из файла.
-CLACOTO_LAYOUT_DEFAULTS = {'dir': '.clacoto', 'bin': 'bin', 'core': 'core',
-                           'src': 'src', 'report': 'report'}
+CLACOTO_LAYOUT_DEFAULTS = {'dir': '.clacoto', 'core': 'core', 'tools': 'tools',
+                           'report': 'report'}
 
 # Файл конфига в этом checkout слоя: `plugin/config/layout.json` рядом с этим файлом.
 CLACOTO_LAYOUT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -47,7 +50,7 @@ def clacoto_layout() -> dict:
     набор по умолчанию: половины «из конфига, половины из головы» не бывает.
 
     Returns:
-        dict: те же пять ключей, что `CLACOTO_LAYOUT_DEFAULTS`.
+        dict: тот же набор ключей, что `CLACOTO_LAYOUT_DEFAULTS`.
     """
     global _LAYOUT
     if _LAYOUT is None:

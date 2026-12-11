@@ -68,11 +68,12 @@ def _write(path, body):
 
 
 def test_project_hit_found_with_tag_and_run(project, layer):
-    """Находка своего корня помечена корнем и строкой запуска через `bin/cai`."""
+    """Находка своего корня помечена корнем; вход упразднён, `bin/cai` — не примета
+    перехода: модуль зовётся как обычный пакет."""
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
     assert hit['root'] == 'proj/src'
-    assert hit['run'] == 'bin/cai ci_.acme_ci_which'
+    assert hit['run'] == 'python3 -m ci_.acme_ci_which'
 
 
 def test_run_line_is_python3_m_without_bin_cai(project, layer):
@@ -84,25 +85,26 @@ def test_run_line_is_python3_m_without_bin_cai(project, layer):
 
 
 def test_run_line_names_any_single_bin_script(project, layer):
-    """Строка запуска не привязана к имени: один запускаемый файл в `bin` — он и есть точка."""
+    """Одинокий скрипт в `bin` точкой входа не считается: строка — `python3 -m`."""
     (project.parent / 'bin/cai').unlink()
     _write(project.parent / 'bin/proj', '#!/bin/sh\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
-    assert hit['run'] == 'bin/proj ci_.acme_ci_which'
+    assert hit['run'] == 'python3 -m ci_.acme_ci_which'
 
 
 def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
-    """Файлов в `bin` несколько: строку запуска даёт тот, что зовёт namespace-ы."""
+    """Полумигрированный проект: `.clacoto/bin/cct` — примета перехода, зовём `cct`."""
     _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
-    _write(project.parent / 'bin/deploy', '#!/bin/sh\nrsync -a build/ server:/srv\n')
+    _write(project.parent / '.clacoto/bin/cct',
+           '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
-    assert hit['run'] == 'bin/cai ci_.acme_ci_which'
+    assert hit['run'] == 'cct ci_.acme_ci_which'
 
 
 def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
-    """Два диспетчера на namespace-ы — угадываем не можем: `python3 -m`."""
+    """Скрипты в `bin` без узнаваемых имён входа ничего не меняют: `python3 -m`."""
     _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
@@ -111,32 +113,27 @@ def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
 
 
 def test_run_line_of_layer_submodule_uses_project_entry(tmp_path):
-    """Submodule-раскладка: `clacoto/` лежит рядом с `.clacoto/bin/cct` —
-    строка запуска слоя ведёт от входа проекта, а не от `python3 -m`."""
-    from project_.project_ import CLACOTO_ENTRY
-    mods = tmp_path / 'proj/clacoto'
+    """Submodule-раскладка: слой под `.clacoto/core` — строка запуска ведёт от `cct`."""
+    mods = tmp_path / 'proj/.clacoto/core'
     _write(mods / 'tool_/tool_x.py', 'def tool_x():\n    """Открыть портал."""\n')
-    entry = tmp_path / 'proj/.clacoto/bin/cct'
-    _write(entry, '#!/bin/sh\n')
-    entry.chmod(0o755)
-    assert tf_module._bin_runner(mods) == CLACOTO_ENTRY
+    assert tf_module._bin_runner(mods) == 'cct'
 
 
 def test_run_line_prefers_the_common_entry_name(project, layer):
-    """`bin/project_ai` важнее эвристик: общее имя точки входа узнают без гадания по каталогу."""
+    """`bin/project_ai` — примета перехода: строка запуска уже общая, `cct`."""
     (project.parent / 'bin/cai').unlink()
     _write(project.parent / 'bin/project_ai',
            '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
-    assert hit['run'] == 'bin/project_ai ci_.acme_ci_which'
+    assert hit['run'] == 'cct ci_.acme_ci_which'
 
 
 def test_runner_argument_beats_bin_folder(project, layer):
     """Поисковый класс назвал точку входа — берут её, до `bin` дела нет."""
-    assert tf_module._run(project, 'ci_/acme_ci_which.py', runner='bin/proj') == \
-        'bin/proj ci_.acme_ci_which'
+    assert tf_module._run(project, 'ci_/acme_ci_which.py', runner='cct') == \
+        'cct ci_.acme_ci_which'
 
 
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
@@ -185,7 +182,7 @@ def test_missing_and_empty_roots_warn_once_not_raise(tmp_path, layer, capsys):
 def test_declaration_only_root_is_quiet(tmp_path, layer, capsys):
     """Корень с одним объявлением поиска — молчание: core-only проекту не о чем предупреждать.
 
-    `.clacoto/src` заведён переносом ради `clacoto_/clacoto_find.py`; тем в проекте
+    `.clacoto/tools` заведён переносом ради `clacoto_/clacoto_find.py`; тем в проекте
     ещё нет. Пустой корень без объявлений — по-прежнему ошибка раскладки, ему
     предупреждение сохраняется (он в `test_missing_and_empty_roots_warn_once_not_raise`).
     """
@@ -229,7 +226,7 @@ def test_contract_cli_from_project_dir(project, tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert 'ci_/acme_ci_which.py' in proc.stdout
     assert '[proj/src]' in proc.stdout
-    assert 'bin/cai ci_.acme_ci_which' in proc.stdout
+    assert 'python3 -m ci_.acme_ci_which' in proc.stdout
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='нет /dev/zero')
@@ -470,7 +467,7 @@ def test_cli_from_project_without_root_prints_roots_and_weights(project):
     head = proc.stdout.splitlines()[0]
     assert head.startswith('Корни поиска:') and '[proj/src]' in head
     assert 'ci_/acme_ci_which.py' in proc.stdout
-    assert 'bin/cai ci_.acme_ci_which' in proc.stdout
+    assert 'python3 -m ci_.acme_ci_which' in proc.stdout
     weights = [float(n) for n in re.findall(r'\(вес ([\d.]+)\)', proc.stdout)]
     assert weights and weights == sorted(weights, reverse=True)
 

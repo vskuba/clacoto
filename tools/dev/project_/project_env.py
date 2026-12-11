@@ -18,7 +18,7 @@
 Опечатка в имени среды падает словами «среды нет, вот какие есть», а не молчаливым
 `prod`: неверная среда опаснее отсутствующей.
 
-    .clacoto/bin/cct project_env [--root DIR]   # что объявлено в реестре
+    cct project_env [--root DIR]   # что объявлено в реестре
 """
 import sys
 from dataclasses import dataclass, field

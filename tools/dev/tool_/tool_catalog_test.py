@@ -308,7 +308,7 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
         def report_gen_run():
             """Собрать pdf отчёт."""
     ''')
-    _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # вложенный, новая
+    _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # вложенный, ещё не мигрирован
     _write(root / 'vendor/shop/.clacoto/shop_/shop_do.py', '''
         def shop_do():
             """Чужой проект."""

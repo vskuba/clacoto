@@ -6,8 +6,8 @@
 Страница раздаётся с своего каталога (`site/`) временным сервером, поэтому
 относительные ссылки живут; механика — Clacoto, `web_/web_shot`.
 
-    .clacoto/bin/cct site_shot                      # site/index.html → out/site.png
-    .clacoto/bin/cct site_shot site/cart.html --out out/cart.png --size 1280,800
+    cct site_shot                      # site/index.html → out/site.png
+    cct site_shot site/cart.html --out out/cart.png --size 1280,800
 """
 import argparse
 import sys

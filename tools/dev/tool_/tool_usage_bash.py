@@ -2,7 +2,7 @@
 Запуски инструментов, увиденные в команде Bash агента, — в журнал статистики (`tool_usage`).
 
 Сами пишут в журнал только две точки: bin-скрипт проекта, запускающий инструменты с кодом
-возврата (общее имя `.clacoto/bin/cct`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
+возврата (общее имя `cct`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
 через `python -m`, импорт в скрипте (`python - <<EOF … from web_.web_shot import …`),
 консольный скрипт (`dsh-board`). 02.12 так из статистики выпали `web_shot`, `code_import`,
 `dsh-board` и `mysql_query` за целую задачу — а статистика нужна по **всем** инструментам.
@@ -22,6 +22,7 @@
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
         | python3 plugin/claude_/hook/claude_hook_tool_usage.py
 """
+import os
 import re
 import shutil
 from pathlib import Path
@@ -46,6 +47,7 @@ _IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
 _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
 _BIN_PREFIX = '(?:' + '|'.join(re.escape(d) + '/' for d in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)) + ')?'
 _BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ и прежний project_ai/
+_CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')             # вход `cct` — голый или с путём
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -149,10 +151,21 @@ def _tool_usage_bash_code(command: str) -> list:
 
 
 def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
-    """Строка зовёт bin-скрипт, который пишет журнал сам: диспетчер namespace-ов проекта."""
+    """Строка зовёт вход, который пишет журнал сам: диспетчер namespace-ов проекта."""
     for name in _BIN_CALL.findall(line):
         if any(_tool_usage_bash_dispatches(where / 'bin' / name)
                for root, _ in bases for where in (root, root.parent)):
+            return True
+    if _CCT_CALL.search(line):
+        # вход вне проекта: `cct` из PATH или из env — и прежний файл входа у корня.
+        cands = [where / 'cct' for root, _ in bases for where in (root, root.parent)]
+        env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
+        if env:
+            cands.append(Path(env))
+        found = shutil.which('cct')
+        if found:
+            cands.append(Path(found))
+        if any(_tool_usage_bash_dispatches(cand) for cand in cands):
             return True
     return False
 

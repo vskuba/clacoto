@@ -40,8 +40,8 @@ def sh(dest: Path, *argv: str, env: dict = None) -> str:
 
 
 def ai(dest: Path, *argv: str) -> str:
-    """Инструмент проекта: `.clacoto/bin/cct …` — тот же вход, что у выкладки A."""
-    return sh(dest, './.clacoto/bin/cct', *argv)
+    """Инструмент проекта: `cct …` — тот же вход, что у выкладки A."""
+    return sh(dest, './cct', *argv)
 
 
 def py(dest: Path, code: str) -> str:

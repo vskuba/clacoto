@@ -7,8 +7,8 @@
 учётка — из `.env.local` ключами `SHOP_DEV_MYSQL_*`. Механика — Clacoto,
 `project_.project_db`: правки сюда не относятся, только чтение.
 
-    .clacoto/bin/cct db_query "select * from orders where no='ORD-1008'"
-    .clacoto/bin/cct db_query "select status, count(*) from orders group by status" --env dev
+    cct db_query "select * from orders where no='ORD-1008'"
+    cct db_query "select status, count(*) from orders group by status" --env dev
 """
 import argparse
 import sys
