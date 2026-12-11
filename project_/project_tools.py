@@ -997,14 +997,20 @@ _PROJECT_MIGRATE_SUB_RULES = [
 ]
 # Правила переезда папки слоя в контейнер раскладки: сама папка, `/app/` внутри
 # контейнера, `PYTHONPATH`, `.gitmodules` и пути в текстах. Идемпотентны: `.clacoto`
-# и `./.clacoto/core` ни под одно правило не попадают.
+# и `./.clacoto/core` ни под одно правило не попадают. ⚠ Голое `clacoto` — ещё и имя
+# библиотеки, и метка секции CLAUDE.md (`clacoto:begin`): в обычном тексте его не трогаем,
+# папкой оно считается только в пути, в кавычках кода и аргументом команды.
 _PROJECT_MIGRATE_CORE_RULES = [
     (re.compile(r'(?m)(^[\t ]*path\s*=\s*)clacoto$'), r'\1.clacoto/core'),      # .gitmodules, path
     (re.compile(r'(?m)(\[submodule ")clacoto(")\]', re.M), r'\1.clacoto/core\2]'),  # .gitmodules, имя
     (re.compile(r'(?<=PYTHONPATH=)clacoto\b'), '.clacoto/core'),
     (re.compile(r'(?<=\./)clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),        # ./clacoto в скриптах
     (re.compile(r'(?<![\w.-])clacoto/'), '.clacoto/core/'),                       # пути, включая /app/…
-    (re.compile(r'(?<=["\'`(=:/ \t])clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),
+    (re.compile(r'(?<=/)clacoto(?=["\'`\s),;:]|$)'), '.clacoto/core'),              # хвост пути: /app/clacoto
+    (re.compile(r'(?<=["\'])clacoto(?=["\'])'), '.clacoto/core'),                   # ROOT / 'clacoto' в коде
+    (re.compile(r'((?:\s-C|\badd|\bcd|\bls|\bCOPY|\bADD|--init|--remote|\s--)\s+)clacoto(?=["\'`\s);&|]|$)'),
+     r'\1.clacoto/core'),                                                           # аргумент команды
+    (re.compile(r'^([ \t]*)clacoto([ \t]*)$'), r'\1.clacoto/core\2'),              # строка .dockerignore
 ]
 
 _PROJECT_MIGRATE_LAYOUT_RULES = [

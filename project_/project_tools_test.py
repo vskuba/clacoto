@@ -641,8 +641,23 @@ def test_migrate_core_rules_keep_urls_and_new_paths(tmp_path):
     assert text.splitlines() == [
         'https://github.com/vskuba/clacoto.git', 'https://github.com/vskuba/clacoto/blob/x.md',
         'git clone https://github.com/vskuba/clacoto', '.clacoto/core/x', './.clacoto/core',
-        'PYTHONPATH=.clacoto/core python3', '/app/.clacoto/core/x', '`.clacoto/core`',
+        'PYTHONPATH=.clacoto/core python3', '/app/.clacoto/core/x', '`clacoto`',
         'path = .clacoto/core', '[submodule ".clacoto/core"]']
+
+
+def test_migrate_core_rules_keep_library_name(tmp_path):
+    """Голое `clacoto` — имя библиотеки и метка секции: правится только в пути, коде и команде."""
+    from project_.project_tools import _PROJECT_MIGRATE_CORE_RULES, _project_migrate_rewritten
+    same = ['<!-- clacoto:begin -->', 'без clacoto никак (clacoto): clacoto, и всё', '`clacoto` — имя',
+            'git commit -m "clacoto: bump"']
+    moved = {'git -C clacoto pull && git add clacoto': 'git -C .clacoto/core pull && git add .clacoto/core',
+             "ROOT / 'clacoto'": "ROOT / '.clacoto/core'", 'COPY clacoto /app/clacoto':
+             'COPY .clacoto/core /app/.clacoto/core', 'clacoto': '.clacoto/core',
+             'git submodule update --init clacoto': 'git submodule update --init .clacoto/core'}
+    file = tmp_path / 'a.md'
+    file.write_text('\n'.join(same + list(moved)), encoding='utf-8')
+    text, _ = _project_migrate_rewritten(file, _PROJECT_MIGRATE_CORE_RULES, tmp_path)
+    assert text.split('\n') == same + list(moved.values())
 
 
 def test_migrate_submodule_refuses_dirty_core_checkout(tmp_path):
