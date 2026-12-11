@@ -89,8 +89,8 @@ def test_pythonpath_mode_topics_stay_after_core(tmp_path):
     done = _run(_py_code(
         'import clacoto_path as cp, sys\n'
         'i = sys.path.index(str(cp.CLACOTO_PATH_CORE))\n'
-        't = sys.path.index(str(cp.CLACOTO_PATH_CORE / "tools" / "t1"))\n'
-        'p = sys.path.index(str(cp.CLACOTO_PATH_CORE / "plugin"))\n'
+        't = sys.path.index(cp.clacoto_path_topic_dirs()[1])\n'
+        'p = sys.path.index(cp.clacoto_path_topic_dirs()[0])\n'
         'print(i < p, i < t, cp.clacoto_path_expand() == [])\n', ''), env)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['True', 'True', 'True']

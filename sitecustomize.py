@@ -25,12 +25,15 @@ try:
     _here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
     _rest = [entry for entry in sys.path
              if os.path.realpath(entry or os.getcwd()) != _here]
-    import importlib.machinery
-    import importlib.util
+    # Кандидат ищем файлом (`importlib` на пустом месте не дорожим — старт дешевле),
+    # а зовём уже через `PathFinder`: у чужого файла может быть свой loader.
+    if any(os.path.isfile(os.path.join(entry, 'sitecustomize.py')) for entry in _rest):
+        import importlib.machinery
+        import importlib.util
 
-    _spec = importlib.machinery.PathFinder.find_spec('sitecustomize', _rest)
-    if _spec is not None and _spec.loader is not None:
-        _other = importlib.util.module_from_spec(_spec)
-        _spec.loader.exec_module(_other)
+        _spec = importlib.machinery.PathFinder.find_spec('sitecustomize', _rest)
+        if _spec is not None and _spec.loader is not None:
+            _other = importlib.util.module_from_spec(_spec)
+            _spec.loader.exec_module(_other)
 except Exception:
     pass
