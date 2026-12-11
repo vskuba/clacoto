@@ -785,7 +785,12 @@ def _namespaces(records: list[dict]) -> list[tuple]:
     for record in records:
         if record['kind'] != 'func':
             continue
-        space = record['where'].split('/')[0]
+        parts = record['where'].split('/')
+        space = parts[0]
+        if space == 'tools' and len(parts) > 2:    # этаж тем: namespace — пакет под темой
+            space = parts[2]
+        elif space == 'plugin' and len(parts) > 1:  # этаж плагина: namespace — пакет под ним
+            space = parts[1]
         row = counts.setdefault(space, [0, 0])
         row[0] += 1
         row[1] += 1 if record['cli'] else 0

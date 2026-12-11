@@ -87,6 +87,9 @@ TOOL_CATALOG_CACHE_SCHEMA = 'v6'                       # формат запис
 TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
 # Вложенный проект — по любому из трёх входов либо по проектным объявлениям
 # (`clacoto_*`, у немигрированных — `project_ai_*`) в любом каталоге инструментов.
+# В корнях обхода — корень самого слоя: его файлы запуска (обвязка путей) не инструменты.
+TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
+                          'conftest.py')
 TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
@@ -456,6 +459,8 @@ def _functions(base: Path) -> list[dict]:
             continue
 
         where = path.relative_to(base).as_posix()
+        if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
+            continue                               # обвязка путей слоя, не инструмент
         guard, subs, called, imports = _cli_map(tree)
 
         for node in tree.body:
