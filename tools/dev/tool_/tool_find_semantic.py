@@ -37,6 +37,7 @@
 """
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -49,6 +50,9 @@ TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» пос�
 TOOL_FIND_SEMANTIC_SHARED = 2    # находок общего слоя следом за своими: блок проектного поиска делится по слоям
 TOOL_FIND_SEMANTIC_MIN = 0.20    # нижний порог косинуса: ниже — шум, а не смысловая близость
 TOOL_FIND_SEMANTIC_BRIEF = 80    # символов строчки описания в блоке: строка — не абзац
+
+# этажи выкладки в путях прозы — тот же рез, что в `tool_find`: вектор описания не зависит от раскладки
+TOOL_FIND_SEMANTIC_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugin)/')
 TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX в кэше HF
 TOOL_FIND_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_find_semantic' / 'vectors.npz'
 TOOL_FIND_SEMANTIC_MAXLEN = 96   # обрезка токенизатора: юнит описания — строка-две, больше не нужно
@@ -262,7 +266,8 @@ class ToolFindSemanticIndex:
         """Юниты описания записи: первая строка докстринга и каждая фраза «Ищут словами:»."""
         parts = [record.get('summary') or '']
         parts += [part.strip() for part in (record.get('search') or '').split(';')]
-        return [part for part in parts if part]
+        # пути в прозе — без этажей: вектор описания не должен зависеть от раскладки
+        return [TOOL_FIND_SEMANTIC_FLOOR.sub('', part) for part in parts if part]
 
     def _load_cache(self) -> dict:
         """Хэш → вектор из файла кэша; пусто, когда файла нет или он чужой модели."""

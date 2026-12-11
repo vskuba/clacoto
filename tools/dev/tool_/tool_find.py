@@ -264,8 +264,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     # Вес умножается на покрытие, а не складывается с ним. Иначе одно слово,
     # попавшее в имя функции (вес 5), перевешивает три слова, попавшие в описание
     # темы, — и лучший ответ уезжает вниз, что и случилось на «разовый запрос к базе».
-    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i], rank_of[i],
-                                          records[i]['where']))
+    # третий ключ — путь без этажей: при равных весах порядок словесный,
+    # а не «кто на каком этаже живёт» (иначе переезд пакета перетасует хвост выдачи)
+    tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
+    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i], rank_of[i], tie[i]))
 
     out = []
     for index in ranked[:limit]:
