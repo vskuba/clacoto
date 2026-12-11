@@ -115,10 +115,10 @@ a{color:var(--acc)}
 
 <!-- 2a. установка плагином Claude Code -->
 <section>
-<h1>Плагин Claude Code — submodule не нужен, две команды</h1>
+<h1>Плагин Claude Code — установка двумя командами</h1>
 <pre>/plugin marketplace add vskuba/clacoto
 /plugin install clacoto@clacoto</pre>
-<p>Один раз на машину — <b>10 секунд</b>. Перезапуск сессии: в PATH появляется <code>cct</code>,
+<p>Один раз на машину — <b>10 секунд</b>. Затем <code>/reload-plugins</code>: в PATH появляется <code>cct</code>,
 а в списке команд — <code>/clacoto:find</code>, <code>/clacoto:setup</code> и
 <code>/clacoto:tool-new</code>.</p>
 <div class="cols">
@@ -127,7 +127,7 @@ a{color:var(--acc)}
 <ul>
 <li><b><code>cct find "…"</code> из любого каталога</b> — через вход проекта, а где слоя
 нет — по общему этажу.</li>
-<li><b>Заставы на все проекты сразу</b> — «сначала поиск», рецепты, журнал; с хуками
+<li><b>Заставы в проектах с Clacoto</b> — «сначала поиск», рецепты, журнал; с хуками
 submodule не удваиваются.</li>
 <li><b>Навыки</b> — <code>/clacoto:find</code>, <code>/clacoto:setup</code>,
 <code style="white-space:nowrap">/clacoto:tool-new</code>.</li>
