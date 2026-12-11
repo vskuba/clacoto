@@ -90,6 +90,11 @@ TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог пока
 # В корнях обхода — корень самого слоя: его файлы запуска (обвязка путей) не инструменты.
 TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
                           'conftest.py')
+
+# Служебные этажи выкладки в путях: `tools/<тема>/` и `plugin/`. Порядок обхода и
+# слова путей для поиска считаются без них — опись одного дерева не зависит от того,
+# лежат пакеты плоско или по этажам (тот же порядок — те же совпадения при равных весах).
+TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w/.-])(?:tools/[a-z0-9_]+|plugin)/(?=\w+_/|[\w.-]+\.)')
 TOOL_CATALOG_NESTED = ((CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
@@ -487,6 +492,9 @@ def _functions(base: Path) -> list[dict]:
                 'line': node.lineno,
             })
 
+    # порядок — по пути без этажей: переезд пакета на этаж не меняет очерёдность записей,
+    # а с ней и разрешения равных весов в `tool_find` (сортировка устойчивая)
+    out.sort(key=lambda record: (TOOL_CATALOG_FLOOR.sub('', record['where']), record['line']))
     return out
 
 

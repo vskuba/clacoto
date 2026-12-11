@@ -95,6 +95,9 @@ def tool_find_is_self(where: str) -> bool:
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
 TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
+# этажи выкладки внутри путей в прозе (тот же рез, что `_where_text` для поля пути)
+TOOL_FIND_FLOOR = re.compile(r'(?<![\w/.-])(?:tools/[a-z0-9_]+|plugin)/(?=\w+_/|[\w.-]+\.)')
+
 # Русские окончания, снимаемые перед сравнением слов — только те, за которыми
 # корень остаётся не короче `TOOL_FIND_MIN_ROOT`; порядок: от длинных к коротким.
 # Чередования корней («закрыть»/«закрывается») окончаний не боятся — для них
@@ -208,6 +211,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
             text = str(record.get(field, ''))
             if field == 'where':
                 text = _where_text(text)
+            elif field != 'name':
+                # в прозе путевые этажи — не слова: `tools/<тема>/pkg/` читается как `pkg/`,
+                # иначе переезд раскладки двигает частоты слов во всех описях
+                text = TOOL_FIND_FLOOR.sub('', text)
             for token in set(_tokens(text)):
                 owners = vocab.setdefault(token, {})
                 if owners.get(index, 0.0) < weight:
