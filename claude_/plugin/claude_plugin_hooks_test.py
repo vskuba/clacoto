@@ -29,6 +29,8 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
     monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
     monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_PYTHON', raising=False)
 
 
 def _project(tmp_path, name='acme'):
@@ -84,6 +86,17 @@ def test_hook_silent_in_foreign_project(tmp_path, monkeypatch):
     calls = _spawner(monkeypatch, code=2)
     assert claude_plugin_hook.claude_plugin_hook_main('pre-write', stdin=_payload(tmp_path)) == 0
     assert calls == []
+
+
+def test_hook_everywhere_by_env(tmp_path, monkeypatch):
+    """`CLACOTO_PLUGIN_EVERYWHERE=1`: застава работает и без слоя, питоном из CLACOTO_PLUGIN_PYTHON."""
+    calls = _spawner(monkeypatch)
+    monkeypatch.setenv('CLACOTO_PLUGIN_EVERYWHERE', '1')
+    monkeypatch.setenv('CLACOTO_PLUGIN_PYTHON', sys.executable)
+    foreign = tmp_path / 'foreign'
+    foreign.mkdir()
+    claude_plugin_hook.claude_plugin_hook_main('pre-write', _payload(foreign))
+    assert any(str(c[0]) == sys.executable and c[-1] == 'pre-write' for c in calls)
 
 
 def test_hook_silent_when_registered_in_settings(tmp_path, monkeypatch):

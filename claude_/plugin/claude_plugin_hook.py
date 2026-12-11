@@ -20,8 +20,10 @@ stderr. Хук плагина не имеет права ломать сесси
 процессом как есть; разбор JSON в самом хуке от этого не меняется.
 """
 import json
+import os
 import subprocess
 import sys
+from pathlib import Path
 
 from claude_.plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_project,
@@ -32,6 +34,13 @@ from claude_.plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
 _GROUP_TARGETS = {'pre-write': 'claude_/hook/claude_hook_dispatch.py',
                   'pre-bash': 'claude_/hook/claude_hook_dispatch.py',
                   'post-bash': 'claude_/hook/claude_hook_dispatch.py'}
+
+# Заставы — во всех папках, а не только в проектах Clacoto: решает хозяин машины,
+# строкой `env` в своём ~/.claude/settings.json.
+CLAUDE_PLUGIN_HOOK_EVERYWHERE_ENV = 'CLACOTO_PLUGIN_EVERYWHERE'
+# Чем исполнять хуки: без неё выбирает `claude_plugin_launcher_python`, а он первым берёт
+# .venv проекта — чужой .venv без зависимостей слоя молча выключал бы заставы.
+CLAUDE_PLUGIN_HOOK_PYTHON_ENV = 'CLACOTO_PLUGIN_PYTHON'
 
 
 
@@ -66,15 +75,18 @@ def _route(arg: str, payload: bytes) -> int:
     cwd = str(data.get('cwd') or '') or None
     root = claude_plugin_launcher_project(cwd)
     if root is None:                                  # чужой проект — заставы молчат
-        return 0
+        if os.environ.get(CLAUDE_PLUGIN_HOOK_EVERYWHERE_ENV, '') != '1':
+            return 0                                  # …если хозяин не попросил везде
+        root = Path(cwd or Path.cwd())
     if claude_plugin_launcher_registered(root, arg):  # хук уже зовётся из settings.json
         return 0
 
     group = arg if arg in _GROUP_TARGETS else ''
     target = str(CLAUDE_PLUGIN_ROOT / (_GROUP_TARGETS[arg] if group else arg))
     # Заставе без зависимостей делать нечего: импорт слоя и dotenv — условие запуска.
-    py = claude_plugin_launcher_python(root) if group else \
-        claude_plugin_launcher_python(root, need_deps=False)
+    own = os.environ.get(CLAUDE_PLUGIN_HOOK_PYTHON_ENV, '')
+    py = own if own and os.access(own, os.X_OK) else \
+        claude_plugin_launcher_python(root, need_deps=bool(group))
     if not py:                                          # venv-а нет — заставе нечем работать
         return 0
     code = subprocess.run([py, *([target, arg] if group else [target])],
