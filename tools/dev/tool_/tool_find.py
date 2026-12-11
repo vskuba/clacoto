@@ -209,6 +209,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     vocab: dict[str, dict[int, float]] = {}
 
     for index, record in enumerate(records):
+        if not tests and _is_test(record):
+            # файлы тестов — не слова: перенос тестов в корень (или из корня) не
+            # должен двигать частоты слов — и веса — во всех описях, как и этажи путей
+            continue
         for field, weight in TOOL_FIND_WEIGHT.items():
             text = str(record.get(field, ''))
             if field == 'where':
@@ -225,7 +229,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     score: dict[int, float] = {}
     covered: dict[int, dict] = {}
     stems = {token: _stem(token) for token in vocab}
-    total = len(records)
+    # знаменатель редкости — тот корпус, что дал словарь: иначе сам факт, сколько
+    # тестов лежит (или не лежит) в корнях, сдвигает веса всей выдачи
+    total = len(records) if tests else sum(1 for one in records if not _is_test(one))
 
     for want in set(wanted):
         variants = None  # слова синонимной группы; зовутся, только если прямое родство не вышло
