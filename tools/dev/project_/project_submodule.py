@@ -45,9 +45,10 @@ from pathlib import Path
 # лежит его каталог, а не корень слоя, — импорт соседа обязан идти ПОСЛЕ
 # починки пути, иначе `project_` не пакет и ModuleNotFoundError.
 if __package__ in (None, ''):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
-from project_.project_ import project_git
+from project_.project_ import project_git, project_layer_up
 
 # Имя submodule одинаково во всех проектах: указатель лежит в корне репозитория
 # по этому пути; по нему и ищем gitlink и чекаут.
@@ -341,7 +342,10 @@ def _target(project: str) -> tuple[Path, Path]:
     sub = _sub_of(cwd_root) if cwd_root else None
     if sub is not None:
         return cwd_root, sub
-    here = Path(__file__).resolve().parents[1]
+    # корень чекаута, где лежит модуль, — git-ом, а не этажём раскладки: так же
+    # считается и для старой плоской выкладки, и для новой (`tools/dev/project_/`)
+    here = (_git_root(Path(__file__).resolve().parent)
+            or Path(__file__).resolve().parents[project_layer_up(__file__)])
     # ни cwd, ни модуль не указывают на проект прямо: можем стоять **внутри**
     # submodule-чекаута — тогда проект над ним, своим или чужим
     for guess in (cwd_root, here):

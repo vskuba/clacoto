@@ -13,7 +13,7 @@ import pytest
 
 from proc_.proc_mem import proc_mem_stat
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _stub_meminfo(monkeypatch, tmp_path, text=None, missing=False):

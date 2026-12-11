@@ -37,7 +37,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from project_.project_ import CLACOTO_DIR, PROJECT_LEGACY_TOOLS_DIR
 from tool_.tool_find import _kinship, _tokens

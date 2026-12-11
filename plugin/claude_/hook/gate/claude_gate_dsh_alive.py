@@ -15,7 +15,7 @@
 
 ```bash
 echo '{"session_id":"…","tool_name":"Read","tool_input":{"file_path":"x.py"}}' \
-  | python3 claude_/hook/gate/claude_gate_dsh_alive.py
+  | python3 plugin/claude_/hook/gate/claude_gate_dsh_alive.py
 ```
 
 ⚠⚠ Своя поломка (нет хоста, битые метки) пропускает вызов: застава, встав на каждом
@@ -33,7 +33,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_is_tool, claude_hook_wanted  # noqa: E402
 from claude_.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read  # noqa: E402

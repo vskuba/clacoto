@@ -15,7 +15,7 @@ from PIL import Image
 import adb_.adb_crop as crop_mod
 from adb_.adb_crop import ADB_CROP_PAD, adb_crop_box, adb_crop_on, adb_crop_part, adb_crop_point
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 SCREEN = (200, 400)
 

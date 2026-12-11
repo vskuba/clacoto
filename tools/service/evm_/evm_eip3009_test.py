@@ -18,7 +18,7 @@ from evm_.evm_eip3009 import (EVM_EIP3009_FUNCS, EVM_EIP3009_TYPES,
                               evm_eip3009_authorize, evm_eip3009_calldata)
 from evm_.evm_keys import evm_keys_address
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 PRIV = 0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318
 ADDR = '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'

@@ -9,6 +9,7 @@ import base64
 import json
 import re
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import pytest
 
 from sql_.sql_build import sql_build_insert, sql_build_update, sql_build_value
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— значение —————
@@ -158,8 +159,9 @@ def test_insert_long_value_goes_base64_inside_values():
 # ————— CLI —————
 
 def _cli(*args):
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # слой: PYTHONPATH, остальное — из наследуемых
     return subprocess.run([sys.executable, '-m', 'sql_.sql_build', *args],
-                          cwd=REPO, capture_output=True, text=True, timeout=30)
+                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
 
 
 def test_cli_insert_prints_one_line_per_row():

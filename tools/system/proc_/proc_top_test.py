@@ -15,7 +15,7 @@ import pytest
 from proc_ import proc_top
 from proc_.proc_top import proc_top_mem
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _stub_proc(monkeypatch, tmp_path, procs, page=4096, fail_listdir=False):

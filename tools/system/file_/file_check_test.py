@@ -13,7 +13,7 @@ from pathlib import Path
 
 from file_.file_check import file_check
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 # головы честных файлов: те же константы, что в таблице магий, плюс хвост
 HEADS = {'png': b'\x89PNG\r\n\x1a\n', 'jpg': b'\xff\xd8\xff\xe0',

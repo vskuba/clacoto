@@ -13,7 +13,7 @@ from pathlib import Path
 from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, _log as tool_find_steps_log,
                                    tool_find_steps, tool_find_steps_split, tool_find_steps_text)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— нарезка на шаги —————

@@ -15,7 +15,7 @@ from Crypto.Hash import keccak
 from evm_.evm_typed import (_encode, evm_typed_digest, evm_typed_domain,
                             evm_typed_type_hash)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 # Из спецификации EIP-712 (раздел про domainSeparator) и из Circle EIP3009.sol.
 EIP712_DOMAIN_TYPEHASH = '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f'

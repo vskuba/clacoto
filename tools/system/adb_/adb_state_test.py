@@ -18,7 +18,7 @@ from adb_.adb_state import (ADB_STATE_SETTLE_STEP, ADB_STATE_SETTLE_TIMEOUT, adb
                             adb_state_diff_text, adb_state_last, adb_state_read, adb_state_save,
                             adb_state_settle)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 APP = {'package': 'ua.gov.diia.app', 'activity': '.MainActivity'}
 
 

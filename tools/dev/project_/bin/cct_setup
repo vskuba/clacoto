@@ -9,7 +9,7 @@
 # .venv слоя, python3; своего venv нет — setup заведёт .venv проекта и поставит
 # requirements-tools.txt сам (--no-venv выключает).
 set -euo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"          # каталог clacoto
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"    # каталог clacoto
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then        # submodule слоя: корень выше
     case "$HERE" in

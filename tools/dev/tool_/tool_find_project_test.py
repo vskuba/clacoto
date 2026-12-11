@@ -18,7 +18,7 @@ import tool_.tool_find_project as base_module
 import tool_.tool_find_steps as steps_module
 import tool_.tool_usage as usage_module
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture

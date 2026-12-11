@@ -17,7 +17,7 @@ from comfyui_.trainer.comfyui_trainer_base import (COMFYUI_TRAINER_BASE_REPO,
                                                    comfyui_trainer_base,
                                                    comfyui_trainer_wrap)
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 
 
 # ————— обёртка команды фермы —————

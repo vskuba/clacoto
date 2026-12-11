@@ -14,7 +14,7 @@ import pytest
 import comfyui_.trainer.comfyui_trainer_toolkit as tkl
 from comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 WHOLE = '2 0 2'
 
 

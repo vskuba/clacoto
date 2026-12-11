@@ -19,7 +19,7 @@ from comfyui_.trainer.comfyui_trainer_lora import (COMFYUI_TRAINER_MEM_MARGIN,
                                                    comfyui_trainer_lora_alive,
                                                    comfyui_trainer_lora_progress)
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 OUT_DIR = '/opt/ComfyUI/output/train'
 TOOLKIT = '/opt/ComfyUI/tools/ai-toolkit'
 WEIGHTS = f'{OUT_DIR}/nova/nova-000001.safetensors'

@@ -71,7 +71,8 @@ def tool_usage_key(hit: dict) -> str:
     where = str(hit.get('where') or '')
     if not where.endswith('.py'):
         return ''
-    return where[:-3].replace('/', '.')
+    from clacoto_path import clacoto_path_module_name
+    return clacoto_path_module_name(where)
 
 
 def tool_usage_func_key(hit: dict) -> str:
@@ -98,7 +99,8 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
     from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
     from tool_.tool_find import TOOL_FIND_SELF, tool_find
     base = root or TOOL_CATALOG_ROOT
-    inventory = [{'module': f'{r["where"][:-3].replace("/", ".")}:{r["name"]}', 'summary': r.get('summary', '')}
+    from clacoto_path import clacoto_path_module_name
+    inventory = [{'module': f'{clacoto_path_module_name(r["where"])}:{r["name"]}', 'summary': r.get('summary', '')}
                  for r in tool_catalog(base)
                  if r.get('kind') == 'func' and r.get('summary') and not r['name'].startswith(('_', 'test_'))
                  and not r['where'].endswith('_test.py')

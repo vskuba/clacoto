@@ -16,7 +16,7 @@ import email_.email_ as mod
 from email_.email_ import (EMAIL_TAILS, EMAIL_TAILS_FORCED, EMAIL_YEAR_FROM,
                            EMAIL_YEAR_TO, email_latin, email_local, email_make)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 # Хвост: один разделитель (чаще всего пустой) и до четырёх цифр — год длиннее всего.
 TAIL = r'(?:[._-]?\d{1,4})?'

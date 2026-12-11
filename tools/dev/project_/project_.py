@@ -59,7 +59,7 @@ PROJECT_LEGACY_TOOLS_DIR = 'src'
 # Каталог слоя внутри проекта: submodule теперь `clacoto/`, прежде был `py_modules/` —
 # имя берём от места этого модуля, а не из константы: оно верно и в checkout самого
 # Clacoto, и в submodule под любым из двух имён.
-CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[1]
+CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[3]
 
 # Имя папки submodule у потребителя: свежая раскладка прячет слой в контейнере —
 # `.clacoto/core/`, рядом с проектными инструментами; канонической была `clacoto/`
@@ -138,6 +138,18 @@ def clacoto_env_value(name: str) -> str:
     return ''
 
 
+def project_layer_up(path) -> int:
+    """Сколько этажей вверх от файла модуля слоя до корня слоя — по хвосту пути, без диска.
+
+    В прежней плоской выкладке модуль лежит `<слой>/<пакет>/файл.py` (один этаж), в
+    нынешней — `<слой>/tools/<тема>/<пакет>/файл.py` (три). Проверки `tools` на своём
+    месте хватает: зовут только для файлов самого слоя, чужие файлы сюда не попадают.
+    Арифметика не трогает диск — работает и для стендовых путей, которых нет на свете.
+    """
+    parts = Path(str(path)).resolve().parts
+    return 3 if len(parts) >= 4 and parts[-4] == 'tools' else 1
+
+
 def project_root() -> Path:
     """
     Корень проекта, в который подключён Clacoto.
@@ -152,7 +164,7 @@ def project_root() -> Path:
     Returns:
         Абсолютный путь к корню. Для выкладки — корень самой выкладки.
     """
-    layer = Path(__file__).resolve().parents[1]
+    layer = Path(__file__).resolve().parents[project_layer_up(__file__)]
     if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
         return layer.parent.parent                      # `<корень>/.clacoto/core/`
     return layer.parent                                 # `<корень>/clacoto/` или checkout
@@ -193,8 +205,12 @@ def project_is_layer_dir(path) -> bool:
         bool: True — ветку обхода срезать: это слой, его судят в нём самом.
     """
     path = Path(path)
-    return (path.name == CLACOTO_CORE_NAME and path.parent.name == CLACOTO_DIR
-            and (path / 'project_' / 'project_.py').exists())
+    if path.name != CLACOTO_CORE_NAME or path.parent.name != CLACOTO_DIR:
+        return False
+    # Признак checkout слоя: прежняя раскладка — пакет в корне, нынешняя — на этаже
+    # `tools/dev/`, а с переездом вернее всего корневой `clacoto_path.py`.
+    return any((path / one).exists() for one in
+               ('clacoto_path.py', 'project_/project_.py', 'tools/dev/project_/project_.py'))
 
 
 def project_layer_label() -> str:

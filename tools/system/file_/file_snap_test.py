@@ -14,7 +14,7 @@ import pytest
 import file_.file_snap as mod
 from file_.file_snap import file_snap_diff, file_snap_load, file_snap_save
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 ISO = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
 

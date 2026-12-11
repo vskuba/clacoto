@@ -20,7 +20,7 @@ from pathlib import Path
 TOOL_RUN_CRASH = 70        # EX_SOFTWARE: внутренняя ошибка программы
 TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, как у шелла
 # Требования слоя: команда починки для отсутствующей зависимости указывает на них.
-TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[1] / 'requirements.txt'
+TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[3] / 'requirements.txt'
 
 
 def tool_run(module: str, argv: list) -> int:

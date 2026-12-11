@@ -20,13 +20,14 @@ Goal сессии не останавливается сама собой: хо�
 Иначе — модель остановилась, не назначив себе круга, — ход не отпускается, и модель
 получает указание продолжать. Loop (`l …`) хук не держит: тот работает кругами с паузами. Поломка хука ход отпускает (`claude_hook_stop_run`).
 
-    echo '{"session_id":"s"}' | python3 claude_/hook/claude_hook_session_goal_stop.py
+    echo '{"session_id":"s"}' | python3 plugin/claude_/hook/claude_hook_session_goal_stop.py
 """
 import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_claude_pid, claude_hook_stop_run  # noqa: E402
 from claude_.session.claude_session_goal_plan import claude_session_goal_plan_next  # noqa: E402

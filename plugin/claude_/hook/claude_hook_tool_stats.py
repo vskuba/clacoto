@@ -7,7 +7,7 @@
 ни одного токена. Хук читает только журналы и опись — транскрипты и сеть не трогает.
 
     echo '{"prompt":"/tool-stats 30 html","cwd":"/proj"}' \\
-      | python3 claude_/hook/claude_hook_tool_stats.py
+      | python3 plugin/claude_/hook/claude_hook_tool_stats.py
 
 После команды можно указать число дней (`/tool-stats 30`) и формат файла (`html` или `pdf`):
 отчёт ещё и запишется в `<корень проекта>/.clacoto/report/`, а путь к файлу — последней строкой.
@@ -24,7 +24,7 @@ import sys
 import time
 
 # Хук живёт в `claude_/hook/` внутри Clacoto: корень пакета — на три уровня выше файла.
-_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 

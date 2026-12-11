@@ -1,8 +1,8 @@
 """
 Точка входа каждого хука плагина: прочесть stdin, решить «звать ли», звать одним запуском.
 
-Команду на каждое событие пишет `claude_plugin_hooks` в `hooks/hooks.json`; исполняет её
-`hooks/claude_plugin_hook.sh`, который доходит до этого файла. Дальше — один проход:
+Команду на каждое событие пишет `claude_plugin_hooks` в `plugin/hooks/hooks.json`; исполняет её
+`plugin/hooks/claude_plugin_hook.sh`, который доходит до этого файла. Дальше — один проход:
 
     stdin прочитан         → что бы ни решилось, трубу не бросаем
     не проект Clacoto      → молча 0 (заставы не должны шуметь в чужих проектах)
@@ -31,9 +31,9 @@ from claude_.plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_registered)
 
 # Группа — одна команда диспетчера вместо отдельных проверок той же группы.
-_GROUP_TARGETS = {'pre-write': 'claude_/hook/claude_hook_dispatch.py',
-                  'pre-bash': 'claude_/hook/claude_hook_dispatch.py',
-                  'post-bash': 'claude_/hook/claude_hook_dispatch.py'}
+_GROUP_TARGETS = {'pre-write': 'plugin/claude_/hook/claude_hook_dispatch.py',
+                  'pre-bash': 'plugin/claude_/hook/claude_hook_dispatch.py',
+                  'post-bash': 'plugin/claude_/hook/claude_hook_dispatch.py'}
 
 # Заставы — во всех папках, а не только в проектах Clacoto: решает хозяин машины,
 # строкой `env` в своём ~/.claude/settings.json.

@@ -5,12 +5,13 @@
 Дымовой CLI — один: `--help` не падает (`%%` в help), вывод и код возврата.
 """
 import subprocess
+import os
 import sys
 from pathlib import Path
 
 from html_.html_scan import html_scan_globals, html_scan_pairs
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— html_scan_pairs: классы и id —————
@@ -238,8 +239,9 @@ def test_globals_several_pages_sorted(tmp_path):
 # ————— CLI —————
 
 def _cli(*args):
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # слой: PYTHONPATH, остальное — из наследуемых
     return subprocess.run([sys.executable, '-m', 'html_.html_scan', *args],
-                          cwd=REPO, capture_output=True, text=True,
+                          cwd=REPO, env=env, capture_output=True, text=True,
                           encoding='utf-8', timeout=30)
 
 

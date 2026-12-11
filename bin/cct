@@ -25,11 +25,15 @@ PROOT=""
 while :; do
     [ -x "$d/.clacoto/bin/cct" ] && exec "$d/.clacoto/bin/cct" "$@"
     [ -x "$d/project_ai/bin/project_ai" ] && exec "$d/project_ai/bin/project_ai" "$@"
-    [ -z "$LAYER" ] && [ -f "$d/.clacoto/core/project_/project_.py" ] \
+    # Раскладка слоя: пакет `project_` лежит в корне (прежняя) или на этаже `tools/dev/` (нынешняя).
+    [ -z "$LAYER" ] && { [ -f "$d/.clacoto/core/tools/dev/project_/project_.py" ] \
+            || [ -f "$d/.clacoto/core/project_/project_.py" ]; } \
         && LAYER="$d/.clacoto/core" && PROOT="$d"
-    [ -z "$LAYER" ] && [ -f "$d/clacoto/project_/project_.py" ] \
+    [ -z "$LAYER" ] && { [ -f "$d/clacoto/tools/dev/project_/project_.py" ] \
+            || [ -f "$d/clacoto/project_/project_.py" ]; } \
         && LAYER="$d/clacoto" && PROOT="$d"
-    [ -z "$LAYER" ] && [ -f "$d/py_modules/project_/project_.py" ] \
+    [ -z "$LAYER" ] && { [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
+            || [ -f "$d/py_modules/project_/project_.py" ]; } \
         && LAYER="$d/py_modules" && PROOT="$d"
     [ -z "$VENV" ] && [ -x "$d/.venv/bin/python" ] && VENV="$d/.venv/bin/python"
     [ "$d" = "/" ] && break

@@ -20,7 +20,7 @@
 ⚠ Аргументы команды в журнал не попадают — только имя модуля, функции и проект.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
-        | python3 claude_/hook/claude_hook_tool_usage.py
+        | python3 plugin/claude_/hook/claude_hook_tool_usage.py
 """
 import re
 import shutil
@@ -36,7 +36,7 @@ from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 # модули поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) не считаются запусками и здесь.
 TOOL_USAGE_BASH_SELF = ('tool_.tool_find', 'tool_.tool_usage', 'tool_.tool_usage_bash')
 # Корень общего слоя — проект `clacoto` в журнале.
-TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parent.parent
+TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[3]
 # Сколько байт консольного скрипта читать в поисках его модуля.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 
@@ -209,9 +209,9 @@ def _tool_usage_bash_project(module: str, bases: list) -> str:
     parts = module.split('.')
     if len(parts) < 2:
         return ''                              # инструменты слоя и проектов живут в пакетах `x_.x_y`
+    from clacoto_path import clacoto_path_module_path
     for base, project in bases:
-        target = base.joinpath(*parts)
-        if target.with_suffix('.py').is_file() or (target / '__init__.py').is_file():
+        if clacoto_path_module_path('.'.join(parts), core=base):
             return project
     return ''
 

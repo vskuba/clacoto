@@ -27,8 +27,8 @@ from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_c
                                     project_tools_project, project_tools_resolve,
                                     project_tools_run, project_tools_usage)
 
-REPO = Path(__file__).resolve().parents[1]
-TEMPLATE_ENTRY = (REPO / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
+REPO = Path(__file__).resolve().parents[3]
+TEMPLATE_ENTRY = (REPO / 'tools' / 'dev' / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
 
 NOTICE = ('⚠ устаревшая раскладка: src/ и bin/project_ai → .clacoto/ и '
           '.clacoto/bin/cct — project_.project_tools migrate --layout --from-src')
@@ -78,7 +78,7 @@ def _legacy(tmp_path, name='old', git: bool = False):
         from project_.project_tools import project_tools_find_local, project_tools_index
         from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
-        ROOT = Path(__file__).resolve().parents[2]
+        ROOT = Path(__file__).resolve().parents[4]
 
 
         class ClacotoFind(ToolFindProject):

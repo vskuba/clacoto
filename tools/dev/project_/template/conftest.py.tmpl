@@ -15,3 +15,11 @@ for _p in (ROOT / '.clacoto', ROOT / '.clacoto' / 'core', ROOT / 'project_ai', R
            ROOT / 'clacoto', ROOT / 'py_modules'):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+
+# Вставка корня слоя в sys.path ещё не раскладывает его этажи (`tools/<тема>/`, `plugin/`):
+# корневой `clacoto_path` делает это сам, если слой свежей выкладки уже на пути.
+# Плоской выкладке модуля нет — оттуда и ImportError, это норма.
+try:
+    import clacoto_path  # noqa: F401
+except ImportError:
+    pass

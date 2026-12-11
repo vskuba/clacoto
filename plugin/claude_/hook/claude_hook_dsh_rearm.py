@@ -28,7 +28,7 @@
 (`cd /tmp && dsh-board wait --out-dir <каталог>` фоном). Нечего сказать — молчит.
 
     echo '{"session_id":"s","hook_event_name":"SessionStart"}' \\
-      | python3 claude_/hook/claude_hook_dsh_rearm.py
+      | python3 plugin/claude_/hook/claude_hook_dsh_rearm.py
 
 ⚠ Хук при своей поломке молчит и пишет в `stderr` — старту сессии он не враг ни при
 каком раскладе (тот же договор, что у `claude_hook_stop_run`).
@@ -50,7 +50,8 @@ import threading
 import time
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_input  # noqa: E402
 from dsh_.dsh_api import DSH_API_HOME_DEFAULT  # noqa: E402

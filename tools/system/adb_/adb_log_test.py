@@ -14,7 +14,7 @@ import adb_.adb_log as log_mod
 from adb_.adb_log import (ADB_LOG_LEVELS, ADB_LOG_LINES, adb_log_clear, adb_log_crash,
                           adb_log_pid, adb_log_read)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— хвост журнала —————

@@ -4,6 +4,7 @@
 которые тест сам пишет в `tmp_path`; проверяется разбор декораторов и поиск дыр.
 """
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import pytest
 
 from page_.page_wire import page_wire_check
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _project(tmp_path, routers_text, templates, nav_text, routers_name='main.py'):
@@ -140,9 +141,10 @@ def test_cli_marks_holes(tmp_path):
     routers, tpl, nav = _project(
         tmp_path, ROUTER, ['admin/users.html'],
         "<a href='/users'>u</a><a href='/orders/export'>e</a>")
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # слой: PYTHONPATH, остальное — из наследуемых
     proc = subprocess.run([sys.executable, '-m', 'page_.page_wire',
                            str(routers), '--templates', str(tpl), '--nav', str(nav)],
-                          cwd=REPO, capture_output=True, text=True, timeout=30)
+                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0
     users_line = [ln for ln in proc.stdout.splitlines() if '/users' in ln][0]
     export_line = [ln for ln in proc.stdout.splitlines() if '/orders/export' in ln][0]

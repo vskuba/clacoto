@@ -29,7 +29,7 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # каталог, а не файл-ссылка подмодуля) сам себе проект: над ним лежит общая папка
 # клонов (`~/projects`), а не хозяин, и её `.env` читать нельзя. Копия без
 # `.git` (образ контейнера) — по-прежнему корень над clacoto (2026-12-07).
-ENV_MODULES_DIR = Path(__file__).resolve().parents[1]
+ENV_MODULES_DIR = Path(__file__).resolve().parents[3]
 ENV_BASE_DIR = (ENV_MODULES_DIR if (ENV_MODULES_DIR / '.git').is_dir()
                 else ENV_MODULES_DIR.parent)
 ENV_PATH = str(ENV_BASE_DIR / '.env')

@@ -10,14 +10,15 @@
 Заодно любой другой промпт человека — знак, что сессию смотрят: снимается «Ready»
 (`claude_session_ready_seen`).
 
-    echo '{"prompt":"t Мой проект","session_id":"x"}' | python3 claude_/hook/claude_hook_session_name.py
+    echo '{"prompt":"t Мой проект","session_id":"x"}' | python3 plugin/claude_/hook/claude_hook_session_name.py
 """
 import json
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_claude_pid  # noqa: E402
 from claude_.session.claude_session_name import claude_session_name_set  # noqa: E402

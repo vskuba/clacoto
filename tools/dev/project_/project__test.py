@@ -34,7 +34,7 @@ def _git_answer(monkeypatch, answer: str):
 def test_root_is_derived_from_module_place_not_from_cwd(tmp_path, monkeypatch):
     """Корень — от места модуля, обход вверх от рабочего каталога в нём не участвует."""
     monkeypatch.chdir(tmp_path)
-    assert mod.project_root() == Path(mod.__file__).resolve().parents[2]
+    assert mod.project_root() == Path(mod.__file__).resolve().parents[4]
 
 
 @pytest.mark.parametrize('common, expect', [
@@ -156,7 +156,7 @@ def test_env_extra_can_override_pythonpath(tmp_path, monkeypatch):
 
 def test_git_answers_from_the_real_repo():
     """Локальный `rev-parse` в этом репозитории — 40 hex, без сети."""
-    assert re.fullmatch(r'[0-9a-f]{40}', mod.project_git(Path(mod.__file__).resolve().parents[1],
+    assert re.fullmatch(r'[0-9a-f]{40}', mod.project_git(Path(mod.__file__).resolve().parents[3],
                                                          'rev-parse', 'HEAD'))
 
 
@@ -165,7 +165,7 @@ def test_git_is_silent_outside_a_repository(tmp_path):
 
 
 def test_git_is_silent_when_command_fails():
-    root = Path(mod.__file__).parents[2]
+    root = Path(mod.__file__).resolve().parents[4]
     assert mod.project_git(root, 'rev-parse', '--verify', 'definitely-missing-ref') == ''
 
 

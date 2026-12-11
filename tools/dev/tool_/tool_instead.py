@@ -46,7 +46,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from tool_.tool_catalog import tool_catalog
 # ⚠ Приватные помощники соседа взяты намеренно и осознанно. Своё сведение слов здесь
@@ -269,7 +270,9 @@ def _pick(catalog, where, words) -> list[dict]:
             continue
 
         place = row.get('where', '')
-        if where and not any(place.startswith(one) for one in where):
+        # граница темы — сегмент пути, а не префикс: в выкладке по темам путь
+        # начинается с `tools/<тема>/`, и `startswith` не находил бы ничего
+        if where and not any('/' + one.rstrip('/') + '/' in '/' + place for one in where):
             continue
 
         stack = set(_tokens(f"{row.get('name', '')} {row.get('summary', '')} {place}"))

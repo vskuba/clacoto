@@ -353,7 +353,8 @@ def _tool_stats_funcs(catalog: list) -> list:
         if (row.get('kind') == 'func' and row.get('summary') and name
                 and not name.startswith(('test_', '_')) and name != 'main'
                 and not where.endswith('_test.py')):
-            keys.add((where[:-3].replace('/', '.') + '.' + name) if where else name)
+            from clacoto_path import clacoto_path_module_name
+            keys.add((clacoto_path_module_name(where) + '.' + name) if where else name)
     return sorted(keys)
 
 

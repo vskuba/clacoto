@@ -14,7 +14,7 @@ from deploy_.deploy_proof import (DEPLOY_PROOF_MIN, deploy_proof_format,
                                   deploy_proof_markers, deploy_proof_seen,
                                   deploy_proof_verify)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— литералы строки —————

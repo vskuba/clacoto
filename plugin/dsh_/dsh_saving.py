@@ -290,7 +290,7 @@ def _report_spawn(owner: str, base: str) -> None:
     import sys
     code = ('import sys; from dsh_.dsh_saving import dsh_saving_refresh; '
             'dsh_saving_refresh(sys.argv[1], base=sys.argv[2])')
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     env = {**os.environ, 'PYTHONPATH': root + os.pathsep + os.environ.get('PYTHONPATH', '')}
     subprocess.Popen([sys.executable, '-c', code, owner, base], env=env, start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

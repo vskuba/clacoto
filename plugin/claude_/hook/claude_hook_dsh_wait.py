@@ -14,12 +14,13 @@
 Все метки под ждунами или меток нет — ход свободен. Поломка самой заставы ход отпускает
 (`claude_hook_stop_run`): застава держит только то, в чём уверена.
 
-    echo '{"session_id":"s"}' | python3 claude_/hook/claude_hook_dsh_wait.py
+    echo '{"session_id":"s"}' | python3 plugin/claude_/hook/claude_hook_dsh_wait.py
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_stop_run  # noqa: E402
 from dsh_.dsh_wait import dsh_wait_dir, dsh_wait_waiter_gaps  # noqa: E402

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from file_.file_walk import file_walk
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _tree(tmp_path):

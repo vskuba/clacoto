@@ -23,7 +23,7 @@
 
     "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
       "hooks": [{"type": "command",
-        "command": "/usr/bin/python3 clacoto/claude_/hook/gate/claude_gate_code_review.py",
+        "command": "/usr/bin/python3 clacoto/plugin/claude_/hook/gate/claude_gate_code_review.py",
         "timeout": 60}]}]
 
 ## Партия = три файла, о которых ещё не говорили
@@ -83,7 +83,8 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 from claude_.hook.claude_hook import (claude_hook_is_tool, claude_hook_journal_path,      # noqa: E402
                                       claude_hook_run, claude_hook_tool_calls,
                                       claude_hook_transcript_rows)
@@ -119,7 +120,7 @@ def _rules_rel() -> str:
     for folder in CLAUDE_GATE_CODE_REVIEW_RULES_DIRS:
         if (Path(folder) / 'code_rules.md').exists():
             return f'{folder}/code_rules.md'
-    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # слоя рядом нет
+    return str(Path(__file__).resolve().parents[4] / 'docs' / 'code_rules.md')   # слоя рядом нет
 # Инструменты правки — они же матчер в `settings.json` и отсечка в обвязке хука.
 CLAUDE_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # Что считаем кодом, а не прозой и не вёрсткой. ⚠ `.md`, `.json`, `.html` здесь нет

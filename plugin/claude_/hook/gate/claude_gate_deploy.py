@@ -5,7 +5,7 @@
 `@deepseek-ai/dsh-hooks-claude-code`), и той же командой — руками:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\
-      | python3 claude_/hook/gate/claude_gate_deploy.py
+      | python3 plugin/claude_/hook/gate/claude_gate_deploy.py
 
 ## ⚠⚠ События `pre_deploy` в Claude Code нет, и это устройство, а не обход
 
@@ -50,7 +50,8 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 from claude_.hook.claude_hook import claude_hook_run                     # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off                # noqa: E402
 

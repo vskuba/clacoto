@@ -1,10 +1,11 @@
 import subprocess
+import os
 import sys
 from pathlib import Path
 
 from tool_.tool_run import TOOL_RUN_CRASH, tool_run
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def module(tmp_path, monkeypatch, body):
@@ -49,5 +50,7 @@ def test_module_sees_main_and_argv(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_without_module_is_usage():
-    done = subprocess.run([sys.executable, '-m', 'tool_.tool_run'], cwd=ROOT, capture_output=True, text=True)
+    env = {**os.environ, 'PYTHONPATH': str(ROOT)}    # слой: PYTHONPATH, остальное — из наследуемых
+    done = subprocess.run([sys.executable, '-m', 'tool_.tool_run'], cwd=ROOT, env=env,
+                          capture_output=True, text=True)
     assert done.returncode == 2 and 'usage' in done.stderr

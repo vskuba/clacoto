@@ -70,7 +70,7 @@
 пропустить лишнее чтение.
 
     echo '{"tool_name":"Read","tool_input":{"file_path":"a.py"},"session_id":"s"}' \\
-      | python3 claude_/hook/gate/claude_gate_dsh_delegate.py
+      | python3 plugin/claude_/hook/gate/claude_gate_dsh_delegate.py
 """
 import json
 import re
@@ -79,7 +79,8 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_journal_path, \
     claude_hook_tool_calls, claude_hook_transcript_rows, claude_hook_wanted  # noqa: E402

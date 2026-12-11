@@ -7,12 +7,13 @@
 записи молчит, статистика — подсказка, а не застава.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
-        | python3 claude_/hook/claude_hook_tool_usage.py
+        | python3 plugin/claude_/hook/claude_hook_tool_usage.py
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_run  # noqa: E402
 from tool_.tool_usage_bash import tool_usage_bash_log  # noqa: E402

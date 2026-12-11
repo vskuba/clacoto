@@ -19,7 +19,7 @@ import pytest
 from claude_.plugin import claude_plugin_hook, claude_plugin_hooks, claude_plugin_launcher
 from project_.project_setup import PROJECT_SETUP_HOOKS
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(autouse=True)

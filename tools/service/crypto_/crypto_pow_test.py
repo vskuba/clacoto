@@ -15,7 +15,7 @@ import pytest
 import crypto_.crypto_pow as pow_mod
 from crypto_.crypto_pow import crypto_pow_leading_zero_bits, crypto_pow_solve
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— счёт битов —————

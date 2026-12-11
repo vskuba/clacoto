@@ -4,7 +4,7 @@ from pathlib import Path
 from tool_ import tool_usage_bash
 from tool_.tool_usage_bash import tool_usage_bash_log, tool_usage_bash_runs
 
-ROOT = Path(tool_usage_bash.__file__).resolve().parent.parent
+ROOT = Path(tool_usage_bash.__file__).resolve().parents[3]
 
 
 def test_module_cli_of_shared_layer_is_a_run():

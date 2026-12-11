@@ -405,7 +405,7 @@ def main(argv=None) -> int:
             print(f'  {r.get("tool", "?"):<32} {r["complexity"]:>7} пунктов '
                   f'{r["minutes"]:>7} мин  невязка {r["residual"]:+}')
         return 0
-    repo = args.repo or str(Path(__file__).resolve().parents[1])
+    repo = args.repo or str(Path(__file__).resolve().parents[3])
     report = tool_cost_run_report(args.paths, repo=repo,
                                   calibration=tool_cost_load_calibration(args.calibration),
                                   coverage_dirs=args.coverage, blame=not args.no_blame)

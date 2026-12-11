@@ -50,7 +50,8 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 from claude_.hook.claude_hook import claude_hook_run                               # noqa: E402
 from claude_.hook.gate.claude_gate import (claude_gate_asked, claude_gate_forget,  # noqa: E402
                                       claude_gate_off, claude_gate_remember,

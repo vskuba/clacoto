@@ -22,7 +22,7 @@ from project_.project_setup import (_project_setup_interpreter, _project_setup_i
                                     project_setup_main)
 from project_.project_tools import PROJECT_TOOLS_ENTRY
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(autouse=True)
@@ -270,16 +270,16 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
         {{"hooks": {{
           "PreToolUse": [
             {{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
               {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
           "PostToolUse": [
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/claude_hook_recipe_show.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/claude_hook_recipe_show.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')
@@ -360,7 +360,10 @@ def test_entry_from_bare_submodule_project(tmp_path):
     env.pop('PYTHONPATH', None)
     # чекаут submodule — из HEAD репозитория: пока в нём прежний setup-скрипт,
     # связка «старый скрипт + новая папка» не обещана — сценаря не бывает.
-    setup = root / 'clacoto' / 'project_' / 'bin' / 'cct_setup'
+    setup = next((one for one in
+                  (root / 'clacoto' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup',
+                   root / 'clacoto' / 'project_' / 'bin' / 'cct_setup') if one.is_file()),
+                 root / 'clacoto' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup')
     if not setup.is_file():
         pytest.skip('в HEAD ещё нет cct_setup — заработает после коммита переименования')
     done = subprocess.run([str(setup)], cwd=root, env=env,
@@ -387,7 +390,10 @@ def test_entry_from_bare_nested_submodule(tmp_path):
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
-    setup = root / '.clacoto' / 'core' / 'project_' / 'bin' / 'cct_setup'
+    setup = next((one for one in
+                  (root / '.clacoto' / 'core' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup',
+                   root / '.clacoto' / 'core' / 'project_' / 'bin' / 'cct_setup') if one.is_file()),
+                 root / '.clacoto' / 'core' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup')
     if not setup.is_file():
         pytest.skip('в HEAD ещё нет раскладки .clacoto/core')
     done = subprocess.run([str(setup)], cwd=root, env=env,
@@ -516,7 +522,7 @@ def _stale_settings(root, python='/usr/bin/python3'):
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
         {'type': 'command', 'command': (
-            f'{shlex.quote(python)} {shlex.quote(str(REPO / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
+            f'{shlex.quote(python)} {shlex.quote(str(REPO / "plugin" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
         encoding='utf-8')
     return settings
 

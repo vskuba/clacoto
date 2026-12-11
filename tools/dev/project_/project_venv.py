@@ -33,7 +33,7 @@ from pathlib import Path
 from project_.project_ import clacoto_submodule_dirs, clacoto_tool_dirs
 
 # Каталог Clacoto: от него — путь к requirements-tools.txt, где бы проект ни стоял.
-PROJECT_VENV_MODULES_DIR = Path(__file__).resolve().parents[1]
+PROJECT_VENV_MODULES_DIR = Path(__file__).resolve().parents[3]
 # Что ставим: инструменты слоя (dotenv, PIL, numpy, …) — не тощее ядро requirements.txt.
 PROJECT_VENV_REQUIREMENTS = PROJECT_VENV_MODULES_DIR / 'requirements-tools.txt'
 # Имя venv в корне проекта — его читают bin.sh.tmpl, hooks и `project_python`.

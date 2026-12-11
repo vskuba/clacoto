@@ -16,7 +16,7 @@ from tool_.tool_catalog import (TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_search_typos,
                                 tool_catalog_subcommand)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_subs_are_declared_vocabulary(layer):
 def test_repo_cli_marker_is_per_function():
     """Живой репозиторий, тот самый дефект: `issue-create` в CLI нет, `issue-text` — есть."""
     got = {r['name']: r for r in tool_catalog(REPO)
-           if r['kind'] == 'func' and r['where'] == 'jira_/jira_api.py'}
+           if r['kind'] == 'func' and r['where'].endswith('jira_/jira_api.py')}
     assert got['jira_api_issue_create']['cli'] is False
     assert got['jira_api_issue_describe']['cli'] is False
     assert got['jira_api_issue_text']['cli'] is True

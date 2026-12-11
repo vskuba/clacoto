@@ -59,7 +59,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 # Имя каталога инструментов берётся единственно откуда — из константы слоя; здесь же
 # список подпапок-артефактов и унаследованный корень.
@@ -180,8 +181,9 @@ def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
     """Обход одного каталога инструментов один раз за процесс; наружу — список, кэш не пачкается правками."""
     from tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
 
+    from clacoto_path import clacoto_path_layer_dirs
     records = []
-    for file in sorted(Path(src).glob('*/*.py')):
+    for file in sorted(f for pkg in clacoto_path_layer_dirs(Path(src)) for f in pkg.glob('*.py')):
         if skip_artifacts and file.parent.name in CLACOTO_ARTIFACT_DIRS:
             continue                                     # выход слоя, а не инструмент
         if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
@@ -378,7 +380,9 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
         pool.add(record['name'])
         pool.add(record['module'])
     if records is None:
-        for file in sorted(_project_tools_layer(root).glob('*/*.py')):
+        from clacoto_path import clacoto_path_layer_dirs
+        layer_dirs = clacoto_path_layer_dirs(_project_tools_layer(root))
+        for file in sorted(f for pkg in layer_dirs for f in pkg.glob('*.py')):
             if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
                 pool.add(f'{file.parent.name}.{file.stem}')
                 pool.add(file.stem)              # короткое имя слоя тоже подсказывается
@@ -718,9 +722,10 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
         tuple: `(путь относительно корня, 'created' | 'appended' | 'skipped')`;
         `skipped` — ни коллизии, ни правки не нужно (glue уже в файле).
     """
+    from clacoto_path import clacoto_path_layer_dirs
     root = Path(root).resolve()
-    layer = Path(__file__).resolve().parents[1]
-    if not (layer / ns).is_dir():
+    layer = Path(__file__).resolve().parents[3]
+    if not any(d.name == ns for d in clacoto_path_layer_dirs(layer)):
         return (f'{CLACOTO_DIR}/{ns}/__init__.py', 'skipped')   # коллизии нет — править нечего
     for src in clacoto_tool_dirs(root):
         file = src / ns
@@ -1591,7 +1596,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
     try:
         from project_.project_setup import project_setup_main
     except ImportError as exc:  # без dotenv machinery доктора не поднимется — сказать, а не трусбак
-        req = Path(__file__).resolve().parents[1] / 'requirements-tools.txt'
+        req = Path(__file__).resolve().parents[3] / 'requirements-tools.txt'
         print(f'для setup не хватает зависимости ({exc}): '
               f'{sys.executable} -m pip install -r {req}', file=sys.stderr)
         return 1
@@ -1680,21 +1685,23 @@ def _project_tools_short(flat: str, root) -> str:
     Слой ищется последним: своё имя проекта всегда сильнее однофамильца в `clacoto`;
     внутри проекта порядок корней задаёт `clacoto_tool_dirs`.
     """
+    from clacoto_path import clacoto_path_layer_dirs
     for base in (*clacoto_tool_dirs(root), _project_tools_layer(root)):
-        for suffix in ('.py', '_.py'):
-            for file in sorted(base.glob(f'*/{flat}{suffix}')):
-                if file.stem in PROJECT_TOOLS_SKIP:
-                    continue
-                if base.name == CLACOTO_DIR and file.parent.name in CLACOTO_ARTIFACT_DIRS:
-                    continue                                   # выход слоя, а не инструмент
-                return f'{file.parent.name}.{file.stem}'
+        for pkg in clacoto_path_layer_dirs(base):
+            for suffix in ('.py', '_.py'):
+                for file in sorted(pkg.glob(f'{flat}{suffix}')):
+                    if file.stem in PROJECT_TOOLS_SKIP:
+                        continue
+                    if base.name == CLACOTO_DIR and pkg.name in CLACOTO_ARTIFACT_DIRS:
+                        continue                               # выход слоя, а не инструмент
+                    return f'{file.parent.name}.{file.stem}'
     return ''
 
 
 def _project_tools_layer(root) -> Path:
     """Каталог слоя для коротких имён: `clacoto` проекта, иначе слой, где живёт этот модуль."""
     local = Path(root) / 'clacoto'
-    return local if local.is_dir() else Path(__file__).resolve().parents[1]
+    return local if local.is_dir() else Path(__file__).resolve().parents[3]
 
 
 def _project_tools_short_records(flat: str, records) -> str:

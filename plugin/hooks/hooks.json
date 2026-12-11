@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" pre-write"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" pre-write"
           }
         ]
       },
@@ -15,7 +15,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" pre-bash"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" pre-bash"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_alive.py"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_delegate.py"
           }
         ]
       }
@@ -26,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" post-bash"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" post-bash"
           }
         ]
       },
@@ -35,7 +48,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" claude_/hook/gate/claude_gate_code_review.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_code_review.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_nudge.py"
           }
         ]
       }
@@ -45,15 +67,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" claude_/hook/claude_hook_session_name.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_session_name.py"
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" claude_/hook/claude_hook_session_goal.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_session_goal.py"
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" claude_/hook/claude_hook_tool_stats.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_tool_stats.py"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_mode.py"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_prefix.py"
           }
         ]
       }
@@ -63,7 +93,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" claude_/hook/claude_hook_session_goal_stop.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_session_goal_stop.py"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_wait.py"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_design_review_live.py"
           }
         ]
       }
@@ -73,7 +111,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/claude_plugin_hook.sh\" session"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" session"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_rearm.py"
           }
         ]
       }

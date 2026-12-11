@@ -13,7 +13,7 @@ import pytest
 import adb_.adb_file as file_mod
 from adb_.adb_file import adb_file_latest, adb_file_ls, adb_file_pull, adb_file_push
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 # Реальный вывод toybox `ls -l`: права, ссылки, владелец, группа, размер,
 # дата [время], имя — у старых файлов времени нет.

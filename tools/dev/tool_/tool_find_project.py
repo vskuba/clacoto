@@ -50,7 +50,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 # ⚠ Приватные `_roots`/`_roots_line` взяты намеренно: заголовок `Корни поиска:` обязан
 # быть тем же текстом, что печатает CLI общего слоя, а не его вторым вариантом (там же и
@@ -610,7 +611,7 @@ def tool_find_project_main(cls: type, argv=None) -> None:
     Проектный файл поиска:
 
         class ClacotoFind(ToolFindProject):
-            def roots(self): return [Path(__file__).resolve().parents[2] / '.clacoto']
+            def roots(self): return [Path(__file__).resolve().parents[4] / '.clacoto']
             def local(self, query, limit): return project_find_local(query, limit=limit)
 
         if __name__ == '__main__':

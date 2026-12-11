@@ -7,13 +7,14 @@
 сам: пишет режим сессии до того, как модель его прочтёт, — модели остаётся подтвердить.
 Поломка хука ход не держит: молча пусто.
 
-    echo '{"session_id":"s","prompt":"/dsh free"}' | python3 claude_/hook/claude_hook_dsh_mode.py
+    echo '{"session_id":"s","prompt":"/dsh free"}' | python3 plugin/claude_/hook/claude_hook_dsh_mode.py
 """
 import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from dsh_.dsh_mode import (DSH_MODE_RULE_INSIDE, dsh_mode_get, dsh_mode_inside, dsh_mode_rule,  # noqa: E402
                            dsh_mode_set, dsh_mode_switch)

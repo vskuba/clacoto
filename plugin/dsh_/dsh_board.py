@@ -1407,7 +1407,7 @@ def dsh_board_worktree_test_ask(tree: dict) -> str:
     # ⚠ Слой — тот, откуда загружен сам dsh_board, а не `clacoto` проекта: чекаут проекта
     # бывает старше, и команды `test` в нём нет — субагент тогда собирал круг руками на
     # общем сервере задачи (:8013), который делит с QA конвейера.
-    layer = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    layer = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if not os.path.isfile(os.path.join(layer, 'project_', 'project_worktree.py')):
         return ''
     root = tree.get('root') or ''

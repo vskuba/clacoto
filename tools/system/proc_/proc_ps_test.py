@@ -16,7 +16,7 @@ from proc_ import proc_ps
 from proc_.proc_ps import (proc_ps_ancestors, proc_ps_find, proc_ps_kill, proc_ps_list,
                            proc_ps_port_owners, proc_ps_stat, proc_ps_tree)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 TCP_HEADER = ('  sl  local_address rem_address   st tx_queue rx_queue '
               'tr tm->when retrnsmt   uid  timeout inode')

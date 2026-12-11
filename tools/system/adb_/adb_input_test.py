@@ -16,7 +16,7 @@ from adb_.adb_input import (ADB_INPUT_EDGE, adb_input_key, adb_input_scroll, adb
                             adb_input_tap, adb_input_tap_on, adb_input_text, adb_input_wake,
                             adb_input_wake_full)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 SCREEN = (1080, 2400)
 

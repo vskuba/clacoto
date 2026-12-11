@@ -119,8 +119,9 @@ def _literals(line: str) -> list[str]:
 
 
 if __name__ == '__main__':
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1])) \
-        if __package__ in (None, '') else None
+    if __package__ in (None, ''):                     # запуск файлом, не пакетом
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+        import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
     ap = argparse.ArgumentParser(
         description='Видно ли с прода, что правила новые: приметы правки в журнале.')

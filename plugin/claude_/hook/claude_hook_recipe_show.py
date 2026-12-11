@@ -36,14 +36,15 @@ Bash-вызове и молчит, когда показывать нечего.
 разобралось, то и показано. Цвет гасит `CLAUDE_RECIPE_SHOW_COLOR=0`.
 
     echo '{"session_id":"abc","tool_name":"Bash"}' \\
-        | python3 claude_/hook/claude_hook_recipe_show.py
+        | python3 plugin/claude_/hook/claude_hook_recipe_show.py
 """
 import json
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
 from tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402

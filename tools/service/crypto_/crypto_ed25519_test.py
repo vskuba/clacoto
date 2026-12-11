@@ -14,7 +14,7 @@ import pytest
 
 from crypto_.crypto_ed25519 import crypto_ed25519_pair, crypto_ed25519_sign, crypto_ed25519_verify
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 # RFC 8032 §7.1, векторы 1 и 2: seed → pub → подпись, взяты из стандарта.
 RFC_SEED_1 = bytes.fromhex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')

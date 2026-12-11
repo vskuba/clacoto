@@ -4,12 +4,13 @@
 `tmp_path`; проверяются регулярки ключей, позиции `файл:строка` и коды выхода CLI.
 """
 import subprocess
+import os
 import sys
 from pathlib import Path
 
 from page_.page_contract import page_contract
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _write(tmp_path, name, text):
@@ -91,14 +92,15 @@ def test_cli_exit_code_counts_the_gap(tmp_path):
     """CLI: чистый контракт — 0; одно расхождение — код возврата 1, счёт в выводе."""
     good_js = _write(tmp_path, 'good.js', "use(got['rows']);\n")
     router = _write(tmp_path, 'router.py', "return {'rows': rows}\n")
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # слой: PYTHONPATH, остальное — из наследуемых
     ok = subprocess.run([sys.executable, '-m', 'page_.page_contract',
                          '--router', str(router), '--js', str(good_js)],
-                        cwd=REPO, capture_output=True, text=True, timeout=30)
+                        cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert ok.returncode == 0 and 'совпало ключей: 1' in ok.stdout
 
     dead_router = _write(tmp_path, 'dead.py', "return {'ghost': 1}\n")
     quiet_js = _write(tmp_path, 'quiet.js', "const got = await api();\n")
     bad = subprocess.run([sys.executable, '-m', 'page_.page_contract',
                           '--router', str(dead_router), '--js', str(quiet_js)],
-                         cwd=REPO, capture_output=True, text=True, timeout=30)
+                         cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert bad.returncode == 1 and 'расшлось: 1' in bad.stdout

@@ -37,7 +37,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT
 
@@ -122,11 +123,12 @@ def _resolve(name: str, table: dict) -> str:
 def _imports(bases: tuple) -> Counter:
     """Строки импорта между разными областями всех корней, по парам."""
     from file_.file_walk import file_walk
-    known = {p.name for base in bases for p in Path(base).iterdir() if p.is_dir()}
+    from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
+    known = {p.name for base in bases for p in clacoto_path_layer_dirs(base)}
     found = Counter()
     for base in bases:
         for path in file_walk(base, suffixes=('.py',)):
-            own = path.relative_to(base).parts[0]
+            own = clacoto_path_owner(base, path)
             if own not in known or len(path.relative_to(base).parts) < 2:
                 continue
             try:
@@ -158,12 +160,13 @@ def _wraps(bases: tuple) -> dict:
     попадают наравне и не мешают: в описи поиска их нет.
     """
     from file_.file_walk import file_walk
+    from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
     found = {}
     for base in bases:
-        known = {p.name for p in Path(base).iterdir() if p.is_dir()}
+        known = {p.name for p in clacoto_path_layer_dirs(base)}
         for path in sorted(file_walk(base, suffixes=('.py',))):
             rel = path.relative_to(base)
-            if len(rel.parts) < 2 or rel.parts[0] not in known:
+            if len(rel.parts) < 2 or clacoto_path_owner(base, path) not in known:
                 continue
             try:
                 tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))

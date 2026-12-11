@@ -111,7 +111,7 @@ def test_standalone_checkout_without_project_refused(tmp_path, monkeypatch):
     outside = tmp_path / 'outside'
     outside.mkdir()
     monkeypatch.chdir(outside)
-    here = Path(psm.__file__).resolve().parents[1]     # самостоятельный чекаут слоя
+    here = Path(psm.__file__).resolve().parents[3]     # самостоятельный чекаут слоя
     head = _head_ref(here)                             # и на ветке, и на отсоединённом HEAD
     for call in (lambda: psm.project_submodule_state(fetch=False),
                  lambda: psm.project_submodule_bump()):
@@ -178,8 +178,8 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     сцены: контракт не зависит от того, где тесты запущены (в submodule-чекауте хоста
     PYTHONPATH на живой слой уводил бы CLI в проект хоста вместо сцены)."""
     _, standalone, project, c1, _ = _scene(tmp_path)
-    shutil.copytree(Path(psm.__file__).resolve().parents[1] / 'project_',
-                    standalone / 'project_')       # standalone сцены — полноценный слой
+    shutil.copytree(Path(psm.__file__).resolve().parents[3] / 'tools' / 'dev' / 'project_',
+                    standalone / 'project_')       # standalone сцены — слой плоской выкладки
     outside = tmp_path / 'outside'
     outside.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}

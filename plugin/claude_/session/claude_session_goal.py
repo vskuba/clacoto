@@ -60,7 +60,7 @@ CLAUDE_SESSION_GOAL_NOTES = '~/.cache/claude-goal'
 # (`<корень>/claude_/session/claude_session_goal.py`); окружение перебивает.
 CLAUDE_SESSION_GOAL_PYPATH = os.environ.get(
     'CLAUDE_SESSION_GOAL_PYPATH',
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 # Итог круга в подсказке — не длиннее.
 CLAUDE_SESSION_GOAL_LAST = 300
 # Предохранитель: с такой доли окна подписки круги цели спят до его сброса — обычной

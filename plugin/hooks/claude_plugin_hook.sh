@@ -5,13 +5,22 @@
 #
 # Интерпретатор: .venv проекта (он под рукой в cwd), venv плагина в data-каталоге
 # (из CLAUDE_PLUGIN_DATA, а без неё — glob-ом по имени каталога), иначе python3:
-# логика запускателя (`claude_/plugin/claude_plugin_hook.py`) — stdlib-овая, на ней
+# логика запускателя (`plugin/claude_/plugin/claude_plugin_hook.py`) — stdlib-овая, на ней
 # держится и «в чужом проекте молчать», и «такой хук уже в settings.json — молчать».
 #
 # Хук не имеет права ломать сессию: не запустилось решительно ничего — 0 и тишина.
 set -u
 SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname -- "$SELF")
+
+# Факультативные хуки (таблица CLAUDE_PLUGIN_HOOKS_OPTIONAL): пока переменная не
+# выставлена в 1 — молча 0, ещё до выбора интерпретатора. Имена проверяет тест.
+case "${1:-}" in
+    */claude_gate_design_review_live.py)
+        [ "${CLACOTO_PLUGIN_DESIGN_REVIEW:-}" = "1" ] || exit 0 ;;
+    */claude_gate_dsh_*|*/claude_hook_dsh_*)
+        [ "${CLACOTO_PLUGIN_DSH:-}" = "1" ] || exit 0 ;;
+esac
 
 PY=""
 [ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
@@ -28,4 +37,4 @@ fi
 # Корень плагина в PYTHONPATH: логика зовётся файлом, а ей нужен пакет `claude_`
 # (те же пути дальше подхватят дочерние хуки — PYTHONPATH наследуется).
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
-exec "$PY" "$ROOT/claude_/plugin/claude_plugin_hook.py" "$@" || exit 0
+exec "$PY" "$ROOT/plugin/claude_/plugin/claude_plugin_hook.py" "$@" || exit 0

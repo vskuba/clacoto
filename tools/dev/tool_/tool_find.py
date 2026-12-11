@@ -55,7 +55,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
                                CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
@@ -199,7 +200,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     for index, record in enumerate(records):
         for field, weight in TOOL_FIND_WEIGHT.items():
-            for token in set(_tokens(str(record.get(field, '')))):
+            text = str(record.get(field, ''))
+            if field == 'where':
+                text = _where_text(text)
+            for token in set(_tokens(text)):
                 owners = vocab.setdefault(token, {})
                 if owners.get(index, 0.0) < weight:
                     owners[index] = weight
@@ -709,7 +713,8 @@ def _run(base: Path, where: str, runner: str = '') -> str:
     ищем её сами рядом с корнем — сперва общее имя `.clacoto/bin/cct`, — а не
     находим — остаётся `python3 -m`.
     """
-    module = where[:-3].replace('/', '.') if where.endswith('.py') else where
+    from clacoto_path import clacoto_path_module_name
+    module = clacoto_path_module_name(where) if where.endswith('.py') else where
     runner = runner or _bin_runner(base)
     return f'{runner} {module}' if runner else f'python3 -m {module}'
 
@@ -788,6 +793,22 @@ def _warn_roots(skipped: list[str]) -> None:
     """Одна строка про пропущенные корни: отсутствие корня — не ошибка запуска."""
     if skipped:
         print(f'⚠ Корни пропущены (нет или пусты): {", ".join(skipped)}', file=sys.stderr)
+
+
+def _where_text(where: str) -> str:
+    """Искать путь по пакету и файлу, этажи архива — не слова.
+
+    `tools/<тема>/` и `plugin/` — служебные этажи выкладки: слова `tools`, `web`,
+    `plugin` есть у каждого второго пути, частоту слов (`_idf`) они размывают —
+    редкое слово запроса, зацепившее через подстроку это общее, теряет вес.
+    Срезаем этажи, остаётся прежний вид пути: `<пакет>/<файл>`.
+    """
+    parts = str(where).split('/')
+    if parts and parts[0] == 'tools' and len(parts) > 2:
+        parts = parts[2:]                           # tools/<тема>/<пакет>/<файл> → пакет и файл
+    elif parts and parts[0] == 'plugin' and len(parts) > 1:
+        parts = parts[1:]                           # plugin/<пакет>/… → без этажа плагина
+    return '/'.join(parts)
 
 
 def _tokens(text: str) -> list[str]:

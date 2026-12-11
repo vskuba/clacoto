@@ -22,8 +22,8 @@ from project_.project_tools import (PROJECT_TOOLS_GITIGNORE, project_tools_find_
                                     project_tools_list_text, project_tools_usage)
 from tool_.tool_cost import tool_cost_detect
 
-REPO = Path(__file__).resolve().parents[1]
-TEMPLATE_ENTRY = (REPO / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
+REPO = Path(__file__).resolve().parents[3]
+TEMPLATE_ENTRY = (REPO / 'tools' / 'dev' / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
 
 HELLO = '''
 """Поздороваться с человеком и выбрать язык по имени — пример инструмента."""
@@ -181,7 +181,7 @@ class TestOldLayoutRunsUntouched:
         assert done.returncode == 0 and 'hello_world' in done.stdout, done.stdout
 
     def test_setup_shim_forwards_to_cct_setup(self):
-        shim = REPO / 'project_' / 'bin' / 'project_ai_setup'
+        shim = REPO / 'tools' / 'dev' / 'project_' / 'bin' / 'project_ai_setup'
 
         assert shim.is_file() and 'cct_setup' in shim.read_text(encoding='utf-8')
 

@@ -38,7 +38,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from file_.file_walk import file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
@@ -46,7 +47,7 @@ from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR,
                                project_is_layer_dir)
 
-TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[1]
+TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[3]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
 
 # Строка таблицы «Состав» в индексе документации: | `имя.md` | описание |
@@ -72,7 +73,7 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v5'                       # формат записей; правка полей — +1
+TOOL_CATALOG_CACHE_SCHEMA = 'v6'                       # формат записей; правка полей — +1
                                                        # (v3: опись не берёт `docs/presentation/`
                                                        # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
                                                        # v5: вложенный проект узнаётся по всем трём входам)

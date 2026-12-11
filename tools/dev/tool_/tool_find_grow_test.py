@@ -9,7 +9,7 @@ from tool_.tool_find_grow import (tool_find_grow, tool_find_grow_orphans,
                                   tool_find_grow_propose, tool_find_grow_text,
                                   tool_find_grow_vocab, tool_find_grow_weak)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 QUERY = 'переписать канцелярит попроще'
 
 

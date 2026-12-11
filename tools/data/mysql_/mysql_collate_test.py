@@ -5,6 +5,7 @@
 патчим. Остальное (diff, риски, формат) — чистые функции над текстом.
 """
 import subprocess
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +14,8 @@ from types import SimpleNamespace
 # о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 import pytest
 
@@ -154,7 +156,8 @@ def test_format_warns_on_both_at_once():
 
 
 def test_cli_help_exits_zero():
-    root = str(Path(__file__).resolve().parents[1])
+    root = str(Path(__file__).resolve().parents[3])
     got = subprocess.run([sys.executable, '-m', 'mysql_.mysql_collate', '--help'],
-                         cwd=root, capture_output=True, text=True, timeout=60)
+                         cwd=root, env={**os.environ, 'PYTHONPATH': root},
+                         capture_output=True, text=True, timeout=60)
     assert got.returncode == 0 and 'usage' in got.stdout.lower()

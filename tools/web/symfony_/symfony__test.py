@@ -16,7 +16,7 @@ import pytest
 
 import symfony_.symfony_ as mod
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 
 COMPOSE_PLAIN = """services:
     php-fpm:

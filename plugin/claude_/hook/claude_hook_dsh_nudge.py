@@ -27,7 +27,7 @@
 реплика человека, обнуляли серию на каждом ответе субагента.
 
     echo '{"transcript_path":"…/x.jsonl","session_id":"s"}' \\
-      | python3 claude_/hook/claude_hook_dsh_nudge.py
+      | python3 plugin/claude_/hook/claude_hook_dsh_nudge.py
 """
 import hashlib
 import json
@@ -35,7 +35,8 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_is_tool, \
     claude_hook_journal_path, claude_hook_tool_calls, claude_hook_transcript_rows  # noqa: E402

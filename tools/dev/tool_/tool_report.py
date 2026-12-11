@@ -24,7 +24,8 @@ from pathlib import Path
 from claude_.hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
 
 # Макет по умолчанию: <Clacoto>/project_/report/tool_report.html, считается от этого файла.
-TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[1] / 'project_' / 'report' / 'tool_report.html')
+TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[3] / 'tools' / 'dev'
+                                   / 'project_' / 'report' / 'tool_report.html')
 TOOL_REPORT_TIME_FORMAT = '%d.%m.%Y %H:%M'
 TOOL_REPORT_FOOTER_DEFAULT = 'Собрано tool_.tool_report по единому макету.'
 
