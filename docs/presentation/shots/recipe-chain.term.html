@@ -1,5 +1,5 @@
 <p class="cmd"><b>you@dev:~/shop$</b> .clacoto/bin/cct find "главную страницу сайта со стрелками в pdf-отчёт"</p>
-<pre>Корни поиска: [shop/.clacoto], [clacoto]
+<pre>Корни поиска: [shop/.clacoto], [.clacoto/core]
 
 рецепты (без реранкера):
   ℞ показать-главную-страницу-сайта-с-пометками-в-отчете  (лексика) — показать главную страницу сайта с пометками в отчёте
@@ -16,9 +16,9 @@
 ⚠ общий поиск не видит докстрингов модулей — местный индекс добавляет первыми:
   report_pdf           Markdown-отчёт в PDF: печать через headless Chrome с проверкой вёрстки.
 
-  🔧 site_/site_shot.py:site_shot_capture  [CLI]  [shop/.clacoto]  (вес 5.1)  (.clacoto/bin/cct site_.site_shot) — Скриншот главной страницы сайта: отрендерить страницу проекта в PNG; вернуть путь и кадр.
-  🔧 pdf_/pdf_report.py:pdf_report_build  [CLI]  [clacoto]  (вес 8.5) — Собрать PDF-отчёт из `src` (каталог с report.html/report.md/sections.json или файл); вернуть сводку.
-  🔧 browser_/browser_read.py:browser_read_page  [clacoto]  (вес 8.4) — Видимый текст страницы (или её части) с сохранённой структурой.
+  🔧 site_/site_shot.py:site_shot_capture  [CLI]  [shop/.clacoto]  (вес 5.0)  (.clacoto/bin/cct site_.site_shot) — Скриншот главной страницы сайта: отрендерить страницу проекта в PNG; вернуть путь и кадр.
+  🔧 pdf_/pdf_report.py:pdf_report_build  [CLI]  [.clacoto/core]  (вес 8.4)  (.clacoto/bin/cct pdf_.pdf_report) — Собрать PDF-отчёт из `src` (каталог с report.html/report.md/sections.json или файл); вернуть сводку.
+  🔧 browser_/browser_read.py:browser_read_page  [.clacoto/core]  (вес 8.4)  (.clacoto/bin/cct browser_.browser_read) — Видимый текст страницы (или её части) с сохранённой структурой.
   ещё 9 — `--all`
   по смыслу — `--sem`
 </pre>

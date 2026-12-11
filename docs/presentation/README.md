@@ -50,6 +50,20 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 Механика — [docs/project_tools.md](../project_tools.md), путь подключения целиком —
 [docs/getting_started.md](../getting_started.md).
 
+## 2a. Установка плагином Claude Code: две команды на машину
+
+```
+/plugin marketplace add vskuba/clacoto
+/plugin install clacoto@clacoto
+```
+
+Плагин ставится один раз на машину — 10 секунд: `cct find` и заставы «сначала поиск»
+работают с первой сессии в любом репозитории. Что даёт, кроме поиска: `cct` в PATH,
+заставы на все проекты сразу (с хуками submodule не удваиваются) и навыки
+`/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`. Инструменты конкретного проекта
+подключает `/clacoto:setup` внутри проекта — по проекту это 90 секунд. Подробно —
+[docs/plugin.md](../plugin.md).
+
 ## 3. Поиск внутри проекта
 
 ![find-project](shots/find-project.png)

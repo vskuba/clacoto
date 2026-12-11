@@ -57,7 +57,7 @@ a{color:var(--acc)}
 <div>
 <h2>Два этажа</h2>
 <ul>
-<li><b>Общий слой</b> — <code>clacoto/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
+<li><b>Общий слой</b> — <code>.clacoto/core/*_/</code>: ~1500 функций (браузер, PDF, база, картинки, CI…).
 Подключается <code>git submodule</code>.</li>
 <li><b>Этаж проекта</b> — <code>.clacoto/&lt;имя&gt;_/</code>: то, что нужно только здесь
 (свой запрос в базу, свой отчёт). У каждого — докстринг с «Ищут словами:».</li>
@@ -94,7 +94,7 @@ a{color:var(--acc)}
 <!-- 2. установка -->
 <section>
 <h1>Установка — две команды</h1>
-<pre>git submodule add https://github.com/vskuba/clacoto clacoto
+<pre>git submodule add https://github.com/vskuba/clacoto .clacoto/core
 .clacoto/core/project_/bin/cct_setup          # разложить шаблон + чек-лист</pre>
 <p><code>cct_setup</code> заводит <code>.venv</code> проекта с <code>requirements-tools.txt</code>,
 создаёт <code>.clacoto/bin/cct</code> (единый вход в инструменты
@@ -111,6 +111,36 @@ a{color:var(--acc)}
 <p class="mut">Подробнее: <a href="../project_tools.md">docs/project_tools.md</a> и
 <a href="../getting_started.md">docs/getting_started.md</a>. Все кадры — из песочницы
 <code>demo/shop</code>, их пересобирает <a href="make_shots.py">make_shots.py</a>.</p>
+</section>
+
+<!-- 2a. установка плагином Claude Code -->
+<section>
+<h1>Плагин Claude Code — submodule не нужен, две команды</h1>
+<pre>/plugin marketplace add vskuba/clacoto
+/plugin install clacoto@clacoto</pre>
+<p>Один раз на машину — <b>10 секунд</b>. Перезапуск сессии: в PATH появляется <code>cct</code>,
+а в списке команд — <code>/clacoto:find</code>, <code>/clacoto:setup</code> и
+<code>/clacoto:tool-new</code>.</p>
+<div class="cols">
+<div>
+<h2>Что даёт с первой сессии</h2>
+<ul>
+<li><b><code>cct find "…"</code> из любого каталога</b> — через вход проекта, а где слоя
+нет — по общему этажу.</li>
+<li><b>Заставы на все проекты сразу</b> — «сначала поиск», рецепты, журнал; с хуками
+submodule не удваиваются.</li>
+<li><b>Навыки</b> — <code>/clacoto:find</code>, <code>/clacoto:setup</code>,
+<code style="white-space:nowrap">/clacoto:tool-new</code>.</li>
+</ul>
+</div>
+<div>
+<h2>Этаж проекта — через setup</h2>
+<p>Инструменты и <code>.env</code> живут в проекте: <code>/clacoto:setup</code> подключает
+слой submodule, разворачивает <code>.clacoto/</code> и прогоняет чек-лист — по проекту
+это <b>90 секунд</b>.</p>
+<p class="mut" style="font-size:14px">Подробности: <a href="../plugin.md">docs/plugin.md</a>.</p>
+</div>
+</div>
 </section>
 
 <!-- 3. поиск -->
@@ -257,7 +287,7 @@ a{color:var(--acc)}
 <!-- 7. финал -->
 <section>
 <h1>Начать — три команды</h1>
-<pre>git submodule add https://github.com/vskuba/clacoto clacoto
+<pre>git submodule add https://github.com/vskuba/clacoto .clacoto/core
 .clacoto/core/project_/bin/cct_setup --claude-hooks
 .clacoto/bin/cct find "то, что я собрался писать"</pre>
 <ul>
