@@ -677,6 +677,24 @@ def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
     assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']
 
 
+def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
+    """Имя в `shadowed()` этажей не знает: запись `tools/<тема>/…` уходит так же."""
+    import tool_.tool_find_project as tfp
+
+    hits = [{'where': 'tools/dev/project_/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
+            {'where': 'plugin/dsh_/dsh_wait.py', 'name': 'dsh_wait', 'summary': 'логи'},
+            {'where': 'tools/data/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['project_.project_logs', 'dsh_.dsh_wait']
+
+    _, shared, failed = Find()._halves('логи', 5)
+    assert failed is None
+    assert [hit['where'] for hit in shared] == ['tools/data/mysql_/mysql_query.py']
+
+
 def test_show_card_flag_matches_shared_cli(project, monkeypatch):
     """Проектная выдача — тот же закон, что у общего CLI: без флага карточка, с `--all` — список."""
     shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]

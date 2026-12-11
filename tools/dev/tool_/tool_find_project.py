@@ -62,6 +62,7 @@ from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMI
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text,
                              tool_find_semantic_needed, tool_find_text)
+from tool_.tool_catalog import TOOL_CATALOG_FLOOR
 from tool_.tool_find_affinity import tool_find_wraps
 
 # Цепочка берётся у `tool_find_steps` как есть: нарезка шагов, голосование формулировок и
@@ -271,8 +272,8 @@ class ToolFindProject(ABC):
             for hit in found:
                 if hit['kind'] != 'func' or 'run' in hit:  # тема, своя или уже проектная
                     continue
-                way = (wraps.get((hit['where'], hit.get('name', '')))
-                       or wraps.get((hit['where'], '*')))
+                where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # импорт этажей не знает
+                way = wraps.get((where, hit.get('name', ''))) or wraps.get((where, '*'))
                 if not way:
                     continue
                 alt = next((a for a in found if a['where'] == way and a is not hit), None)
@@ -561,7 +562,7 @@ class ToolFindProject(ABC):
             shared, failed = [], exc
 
         hidden = {name.replace('.', '/') + '.py' for name in self.shadowed()}
-        shared = [hit for hit in shared if _hit_path(hit, roots) not in hidden]
+        shared = [hit for hit in shared if _hit_key(hit, roots) not in hidden]
 
         hits = self.local(query, cap)
 
@@ -580,8 +581,8 @@ class ToolFindProject(ABC):
             if any(hit is f for f in fresh):
                 top.append(hit)
                 continue
-            path = _hit_path(hit, roots)
-            lifted = next((h for h in shared if _hit_path(h, roots) == path
+            path = _hit_key(hit, roots)
+            lifted = next((h for h in shared if _hit_key(h, roots) == path
                            and not any(h is t for t in top)), None)
             if lifted is not None:
                 top.append(lifted)
@@ -640,6 +641,11 @@ def _name_words(hit: dict, wrapped: dict) -> bool:
     return bool(mine & theirs)
 
 
+def _hit_key(hit: dict, roots) -> str:
+    """Путь находки для сравнения: без этажей слоя — `shadowed()` и импорты их не знают."""
+    return TOOL_CATALOG_FLOOR.sub('', _hit_path(hit, roots))
+
+
 def _hit_path(hit: dict, roots) -> str:
     """Путь модуля находки относительно корня: `where` общего слоя или `path`/`module` своего."""
     raw = str(hit.get('where') or hit.get('path') or '')
@@ -669,12 +675,12 @@ def _unseen(hits: list[dict], shared: list[dict], roots) -> list[dict]:
     пустое) либо **ту же функцию** (находка про функцию). Иначе местный индекс
     повторял бы то, что человек уже видит ниже, и называл это своим.
     """
-    pairs = {(_hit_path(hit, roots), hit.get('name', '')) for hit in shared}
+    pairs = {(_hit_key(hit, roots), hit.get('name', '')) for hit in shared}
     modules = {path for path, _ in pairs}
 
     out = []
     for hit in hits:
-        path, name = _hit_path(hit, roots), hit.get('name', '')
+        path, name = _hit_key(hit, roots), hit.get('name', '')
         about_module = not name or name == Path(path).stem
         if (path, name) in pairs or (about_module and path in modules):
             continue
