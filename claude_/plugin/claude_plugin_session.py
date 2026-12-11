@@ -95,6 +95,8 @@ def claude_plugin_session_say(cwd=None) -> str:
     """
     root = claude_plugin_launcher_project(cwd)
     if root is None:
+        if os.environ.get('CLACOTO_PLUGIN_EVERYWHERE', '') == '1':   # заставы включены везде
+            return CLAUDE_PLUGIN_SESSION_REMINDER.replace('заставы тут молчат', 'но заставы работают и тут')
         return CLAUDE_PLUGIN_SESSION_REMINDER
     parts = []
     if not _has_claude_section(root):
