@@ -134,6 +134,10 @@ PROJECT_SETUP_HOOKS = (
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'plugin/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
+    # тот же файл страховкой: на AskUserQuestion свои `prompt` нет — хук только гасит тревогу.
+    {'file': 'plugin/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+     'event': 'PostToolUse', 'matcher': 'AskUserQuestion', 'required': False, 'group': '',
+     'timeout': 10},
     {'file': 'plugin/claude_/hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'plugin/claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
@@ -458,8 +462,11 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         if not hook_path.is_file():
             skipped.append(spec['label'])      # хука в этом checkout нет — писать нечего
             continue
-        entries.append({'type': 'command',
-                        'command': f'{shlex.quote(python)} {shlex.quote(str(hook_path))}'})
+        entry = {'type': 'command',
+                 'command': f'{shlex.quote(python)} {shlex.quote(str(hook_path))}'}
+        if spec.get('timeout'):
+            entry['timeout'] = spec['timeout']
+        entries.append(entry)
         added.append(spec['label'])
 
     env_added = ''

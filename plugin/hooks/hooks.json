@@ -24,11 +24,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_alive.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_alive.py",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_delegate.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_dsh_delegate.py",
+            "timeout": 10
           }
         ]
       }
@@ -53,11 +55,22 @@
         ]
       },
       {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_session_goal.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Read|Grep|Glob|Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_nudge.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_nudge.py",
+            "timeout": 5
           }
         ]
       }
@@ -79,11 +92,13 @@
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_mode.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_mode.py",
+            "timeout": 5
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_prefix.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_prefix.py",
+            "timeout": 5
           }
         ]
       }
@@ -97,11 +112,13 @@
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_wait.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_wait.py",
+            "timeout": 15
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_design_review_live.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/gate/claude_gate_design_review_live.py",
+            "timeout": 30
           }
         ]
       }
@@ -115,7 +132,8 @@
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_rearm.py"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/plugin/hooks/claude_plugin_hook.sh\" plugin/claude_/hook/claude_hook_dsh_rearm.py",
+            "timeout": 10
           }
         ]
       }

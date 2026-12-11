@@ -23,10 +23,9 @@ import re
 import sys
 import time
 
-# Хук живёт в `claude_/hook/` внутри Clacoto: корень пакета — на три уровня выше файла.
-_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-if _ROOT not in sys.path:
-    sys.path.insert(0, _ROOT)
+# Хук живёт в `plugin/claude_/hook/` внутри Clacoto: корень слоя — на три уровня выше файла.
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[3]))
+import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
 
 from tool_.tool_stats import (  # noqa: E402  (путь добавлен выше)
     tool_stats_collect, tool_stats_html, tool_stats_report, tool_stats_reports_dir)

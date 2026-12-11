@@ -34,22 +34,22 @@ CLAUDE_PLUGIN_HOOKS_SESSION = {'event': 'SessionStart', 'matcher': '', 'arg': 's
 # шаблоны проверки живёт в `plugin/hooks/claude_plugin_hook.sh` (сверяет тест).
 CLAUDE_PLUGIN_HOOKS_OPTIONAL = (
     {'file': 'plugin/claude_/hook/claude_hook_dsh_mode.py', 'label': 'режим dsh',
-     'event': 'UserPromptSubmit', 'matcher': '', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'UserPromptSubmit', 'matcher': '', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/claude_hook_dsh_prefix.py', 'label': 'префикс dsh',
-     'event': 'UserPromptSubmit', 'matcher': '', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'UserPromptSubmit', 'matcher': '', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/claude_hook_dsh_nudge.py', 'label': 'пинание dsh',
-     'event': 'PostToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'PostToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/claude_hook_dsh_wait.py', 'label': 'ожидание dsh',
-     'event': 'Stop', 'matcher': '', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'Stop', 'matcher': '', 'timeout': 15, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/claude_hook_dsh_rearm.py', 'label': 'перезаряд dsh',
-     'event': 'SessionStart', 'matcher': '', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'SessionStart', 'matcher': '', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/gate/claude_gate_dsh_alive.py', 'label': 'застава живости dsh',
-     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/gate/claude_gate_dsh_delegate.py', 'label': 'застава делегирования dsh',
-     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'env': 'CLACOTO_PLUGIN_DSH'},
+     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
     {'file': 'plugin/claude_/hook/gate/claude_gate_design_review_live.py',
      'label': 'застава живого design-review', 'event': 'Stop', 'matcher': '',
-     'env': 'CLACOTO_PLUGIN_DESIGN_REVIEW'},
+     'timeout': 30, 'env': 'CLACOTO_PLUGIN_DESIGN_REVIEW'},
 )
 
 
@@ -75,7 +75,10 @@ def claude_plugin_hooks_build() -> dict:
                    % (CLAUDE_PLUGIN_HOOKS_LAUNCHER, spec.get('group') or spec.get('arg')
                       or spec['file']))
         if command not in [one['command'] for one in group['hooks']]:
-            group['hooks'].append({'type': 'command', 'command': command})
+            hook = {'type': 'command', 'command': command}
+            if spec.get('timeout'):
+                hook['timeout'] = spec['timeout']   # хозяин ждёт именно эти потолки
+            group['hooks'].append(hook)
     return {'hooks': events}
 
 

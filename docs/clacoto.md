@@ -197,7 +197,7 @@ ln -s ../.clacoto/core/docs .claude/docs-common
 ```bash
 # из корня отдельного checkout репозитория слоя; цель — абсолютной,
 # иначе симлинк из ~/.claude/skills будет смотреть в никуда
-ln -sfn "$PWD/harness_skills/clacoto-first" ~/.claude/skills/clacoto-first
+ln -sfn "$PWD/plugin/skills/clacoto-first" ~/.claude/skills/clacoto-first
 ```
 
 ⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык

@@ -210,8 +210,13 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
         ['post-bash', 'pre-bash', 'pre-write']
     assert _glob_commands(data, 'claude_gate_deploy.py') == []
-    # вне групп — по-прежнему отдельной командой
-    assert len(_glob_commands(data, 'claude_hook_session_goal.py')) == 1
+    # вне групп — по-прежнему отдельной командой; goal-хук теперь дважды: на промпт
+    # и страховкой после AskUserQuestion (там он только гасит тревогу, оттого timeout)
+    goal = [entry for event in ('UserPromptSubmit', 'PostToolUse')
+            for group in data['hooks'].get(event, [])
+            for entry in group['hooks'] if 'claude_hook_session_goal.py' in entry['command']]
+    assert len(goal) == 2
+    assert [one.get('timeout') for one in goal] == [None, 10]
     assert report['backup'] and Path(report['backup']).is_file()
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')
