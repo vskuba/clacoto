@@ -86,10 +86,11 @@ CLAUDE_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_modules
 
 # Чем ищут: CLI общего слоя, поиск проекта (bin-скрипт с подкомандой `find` — общее имя
 # `.clacoto/bin/cct`, у немигрированных — `bin/project_ai`, попутно старые
-# `bin/<имя>` и `cai find` из прежних стенограмм) и навык. Префикс раскладки — факультативом:
+# `bin/<имя>` и `cai find` из прежних стенограмм; голый `cct find` кладёт в PATH плагин,
+# а полный путь до `cct` годится любой) и навык. Префикс раскладки — факультативом:
 # старая строка есть окончание новой, а вид спереди не даёт посчитать один вызов дважды.
 CLAUDE_GATE_FIND_FIRST_SEARCH = re.compile(
-    rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|'
+    rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|(?<![\w.-])cct\s+find\b|'
     rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 CLAUDE_GATE_FIND_FIRST_SKILLS = ('py-modules-first',)
 

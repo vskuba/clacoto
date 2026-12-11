@@ -228,3 +228,13 @@ class TestGitNeverHidesTools:
         subprocess.run(git + ['add', CLACOTO_DIR], check=True)
         assert 'A' in subprocess.run(git + ['status', '--porcelain'],
                                      capture_output=True, text=True).stdout
+
+
+def test_find_cmd_from_plugin_cache(monkeypatch, tmp_path):
+    """Слой из кэша плагина: подсказка — голый `cct`, путь `<версия>` человеку не выполнить."""
+    from project_ import project_
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(project_, 'CLACOTO_MODULES_DIR',
+                        tmp_path / '.claude' / 'plugins' / 'cache' / 'clacoto' / 'abc')
+    assert project_.project_find_cmd() == 'cct find'
+    assert project_.project_exec('tool_.tool_find_steps', '"x"') == 'cct tool_.tool_find_steps "x"'

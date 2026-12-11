@@ -102,6 +102,8 @@ def project_find_cmd() -> str:
     entry = _project_entry_rel()
     if entry:
         return f'{entry} find'
+    if _project_in_plugin():
+        return 'cct find'
     return f'PYTHONPATH={project_layer_label()} python3 -m tool_.tool_find'
 
 
@@ -117,6 +119,8 @@ def project_exec(module: str, *args: str) -> str:
     entry = _project_entry_rel()
     if entry:
         return f'{entry} {module}{tail}'
+    if _project_in_plugin():
+        return f'cct {module}{tail}'
     return f'PYTHONPATH={project_layer_label()} python3 -m {module}{tail}'
 
 
@@ -418,6 +422,11 @@ def _project_entry_rel() -> str:
         if os.access(rel, os.X_OK):
             return rel
     return ''
+
+
+def _project_in_plugin() -> bool:
+    """Слой исполняется из кэша плагина Claude Code: `cct` в PATH, а относительного пути к слою нет."""
+    return '/.claude/plugins/' in CLACOTO_MODULES_DIR.as_posix()
 
 
 def _executable(path: Path) -> bool:
