@@ -729,6 +729,8 @@ def _bin_runner(base: Path) -> str:
     legacy_name = CLACOTO_LEGACY_ENTRY.rsplit('/', 1)[-1]
     if base.name == CLACOTO_DIR and _bin_executable(base / 'bin' / name):
         return CLACOTO_ENTRY
+    if base.parent.name == CLACOTO_DIR and _bin_executable(base.parent / 'bin' / name):
+        return CLACOTO_ENTRY                             # слой внутри раскладки: .clacoto/core
     if base.name != CLACOTO_DIR and _bin_executable(base.parent / CLACOTO_ENTRY):
         return CLACOTO_ENTRY
     if base.name == CLACOTO_LEGACY_DIR and _bin_executable(base / 'bin' / legacy_name):
