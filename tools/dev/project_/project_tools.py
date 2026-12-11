@@ -917,7 +917,8 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             lines.append(f'~ {what}')
             touched.append(CLACOTO_ENTRY)
         elif kind == 'rewrite':
-            rules = _project_migrate_rules(arg)
+            rules = (_project_migrate_floor_rules(root) if arg == 'floor'
+                     else _project_migrate_rules(arg))
             changed, diffs, skipped_dirty = [], [], []
             for rel in _project_migrate_texts(root):
                 text, file_diffs = _project_migrate_rewritten(root / rel, rules, root)
@@ -975,6 +976,12 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                     lines.append(f'~ {what}')
                     touched.append(rel)
                     break
+        elif kind == 'conftest':
+            action = _project_tools_conftest_layer(root)
+            lines.append(f'~ conftest.py: import clacoto_path ({action})')
+            if 'conftest.py' not in state['dirty']:
+                _project_migrate_stage(root, 'conftest.py')
+            touched.append('conftest.py')
         elif kind == 'ignore':
             rel = f'{CLACOTO_DIR}/.gitignore'
             action = _project_tools_core_ignore(root)
@@ -1153,9 +1160,15 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
     if not old_dir.is_dir() and not (from_src and src_dir.is_dir()) \
             and not (root / PROJECT_LEGACY_ENTRY).is_file() \
             and not (root / CLACOTO_LEGACY_ENTRY).is_file():
-        # без переездов остаётся одна ревизия имён в текстах — она нужна, если токены ещё прежние
+        # без переездов остаётся ревизия имён в текстах да этажно-конфтестные шаги:
+        # проект уже на `.clacoto/core`, но адреса ещё плоские либо pytest ждёт обвязки
+        floor = _project_migrate_floor_rules(root)
         if not any(_project_migrate_file_hits(root / r, _PROJECT_MIGRATE_LAYOUT_RULES)
-                   for r in _project_migrate_texts(root)):
+                   for r in _project_migrate_texts(root)) \
+                and not (floor and any(_project_migrate_file_hits(root / r, floor)
+                                       for r in _project_migrate_texts(root))) \
+                and not (_project_tools_pytest_needs_layer(root)
+                         and not _project_tools_conftest_layer_has(root)):
             return []
     moved: list[tuple] = []          # куда переезжают папки: проекция путей для остальных шагов
     if old_dir.is_dir():
@@ -1208,9 +1221,126 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
     for file, rel, old, _ in _project_tools_migrate_edits(root):
         if file.is_file() and old in file.read_text(encoding='utf-8', errors='replace'):
             plan.append(('layout', 'edit', f'{rel}: путь к инструментам станет {CLACOTO_DIR}', rel))
+    floor = _project_migrate_floor_rules(root)
+    if floor and any(_project_migrate_file_hits(root / r, floor)
+                     for r in _project_migrate_texts(root)):
+        plan.append(('layout', 'rewrite', 'адреса этажей раскладки в текстах проекта', 'floor'))
+    if _project_tools_pytest_needs_layer(root) and not _project_tools_conftest_layer_has(root):
+        plan.append(('layout', 'conftest',
+                     'conftest.py: import clacoto_path — pytest видит этажи слоя', ''))
     if not any(k == 'check' for _, k, _, _ in plan):
         plan.append(('layout', 'claude', 'CLAUDE.md', ''))
     return plan
+
+
+_PYTEST_INI_FILES = ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
+
+
+def _project_tools_pytest_needs_layer(root) -> bool:
+    """В pytest-ini проекта `pythonpath` упоминает `.clacoto/core`: тесты идут режимом c."""
+    for name in _PYTEST_INI_FILES:
+        file = Path(root) / name
+        if file.is_file() and re.search(r'(?m)^\s*pythonpath\b[^\n]*\.clacoto/core',
+                                        file.read_text(encoding='utf-8', errors='replace')):
+            return True
+    return False
+
+
+def _project_tools_conftest_layer_has(root) -> bool:
+    """В корневом conftest строка `import clacoto_path` уже есть — второй раз не надо."""
+    conftest = Path(root) / 'conftest.py'
+    if not conftest.is_file():
+        return False
+    return bool(re.search(r'(?m)^\s*import clacoto_path\b',
+                          conftest.read_text(encoding='utf-8', errors='replace')))
+
+
+def _project_tools_conftest_layer(root) -> str:
+    """Поставить в корневой conftest `import clacoto_path`: нет файла — создать, нет строки — вписать.
+
+    Строка встаёт после последней строки с `sys.path` (обвязка пути обязана случиться
+    до раскладки: `clacoto_path` вставляет этажи за записью корня, а корень в пути уже
+    лежит — его кладёт pytest `pythonpath`); когда `sys.path` в файле нет — после
+    заголовочных импортов. Идемпотентна: готовый файл не меняется вовсе.
+    """
+    conftest = Path(root) / 'conftest.py'
+    line = ('import clacoto_path  # noqa: E402,F401  '
+            '— сам раскладывает этажи слоя по sys.path')
+    if not conftest.is_file():
+        conftest.write_text('"""Пути слоя для тестов: `pythonpath` в ini кладёт корень, '
+                            'этажи раскладывает этот импорт."""\n' + line + '\n',
+                            encoding='utf-8')
+        return 'создан'
+    text = conftest.read_text(encoding='utf-8', errors='replace')
+    if _project_tools_conftest_layer_has(root):
+        return 'skipped'
+    lines = text.split('\n')
+    index = max((i for i, one in enumerate(lines)
+                 if 'sys.path' in one and not one.lstrip().startswith('#')), default=-1)
+    if index < 0:                               # sys.path-строк нет — после заголовочных импортов
+        block = -1
+        in_doc = False
+        for i, one in enumerate(lines):
+            stripped = one.strip()
+            if not stripped or stripped.startswith('#'):
+                continue
+            if stripped[:3] in ('"""', "'''"):
+                quote = stripped[:3]
+                one_line = stripped.endswith(quote) and stripped.count(quote) == 2
+                if not one_line:
+                    in_doc = not in_doc
+                continue
+            if in_doc:
+                continue
+            if stripped.startswith(('import ', 'from ')):
+                block = i
+                continue
+            break
+        index = block
+    lines.insert(index + 1, '\n' + line)
+    conftest.write_text('\n'.join(lines), encoding='utf-8')
+    return 'дописан'
+
+
+def _project_migrate_floor_map(root) -> dict:
+    """Как адреса пакетов слоя меняются с плоской раскладки на этажную — по реальному layout.
+
+    Ключ — имя пакета по-старому, значение — новый путь от корня слоя. Список строится
+    списком каталогов `.clacoto/core/` (этажом плагинов и темами), а не списком из головы:
+    новая тема — папка, а не правка этого файла. Пакета нет на новом месте, или старый
+    плоский каталог ещё стоит в слое (submodule не обновлён) — имени в списке нет:
+    переписывать на несуществующий адрес нельзя. `harness_skills` — исключение: отдельной
+    папкой её в новом слое нет уже никогда, она слилась в `plugin/skills`.
+    """
+    core = Path(root) / CLACOTO_SUBMODULE_HOME
+    if not core.is_dir():
+        return {}
+    mapping = {}
+    for entry in _project_migrate_dirs(core / 'plugin'):
+        mapping.setdefault(entry, 'plugin/' + entry)
+    for topic in _project_migrate_dirs(core / 'tools'):
+        for pkg in _project_migrate_dirs((core / 'tools') / topic):
+            mapping.setdefault(pkg, f'tools/{topic}/{pkg}')
+    if (core / 'plugin' / 'skills').is_dir():
+        mapping.setdefault('harness_skills', 'plugin/skills')
+    return {name: target for name, target in mapping.items()
+            if name not in ('plugin', 'tools') and not (core / name).is_dir()}
+
+
+def _project_migrate_dirs(base) -> list[str]:
+    """Неслужебные подкаталоги каталога (имена): без скрытых и без `__pycache__`."""
+    try:
+        with os.scandir(base) as it:
+            return sorted(e.name for e in it
+                          if e.is_dir() and not e.name.startswith(('__', '.')))
+    except OSError:
+        return []
+
+
+def _project_migrate_floor_rules(root) -> list:
+    """Правила этажей для текстов проекта: `.clacoto/core/<пакет>` → `.clacoto/core/<этаж>/<пакет>`."""
+    return [(re.compile(r'(?<=\.clacoto/core/)' + re.escape(name) + r'(?![\w.-])'), target)
+            for name, target in sorted(_project_migrate_floor_map(root).items())]
 
 
 def _project_migrate_sub_paths(root) -> list[str]:
@@ -1425,6 +1555,8 @@ def _project_migrate_rules(arg: str) -> list:
         return _PROJECT_MIGRATE_CORE_RULES
     if arg == 'subcore':
         return _PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
+    if arg == 'floor':
+        raise ValueError('правила этажей зависят от раскладки — их считает вызывающий')
     return _PROJECT_MIGRATE_LAYOUT_RULES
 
 
@@ -1464,7 +1596,8 @@ def _project_migrate_rewrite_diffs(root, plan) -> list[str]:
     for part, kind, what, arg in plan:
         if kind != 'rewrite':
             continue
-        rules = _project_migrate_rules(arg)
+        rules = (_project_migrate_floor_rules(root) if arg == 'floor'
+                 else _project_migrate_rules(arg))
         out.append(f'    строки, которые поменяет «{what}»:')
         for rel in _project_migrate_texts(root):
             _text, diffs = _project_migrate_rewritten(root / rel, rules, root)

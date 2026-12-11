@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from project_.project_ import CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY, \
-    PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_layout_legacy_notice
+    CLACOTO_SUBMODULE_HOME, PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_layout_legacy_notice
 from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
@@ -768,6 +768,65 @@ def test_migrate_never_touches_keys_or_symlinks(tmp_path):
     (tmp_path / 'link.md').symlink_to('/etc/hostname')
     (tmp_path / 'a.md').write_text('x')
     assert _project_migrate_texts(tmp_path) == ['a.md']
+
+
+def test_migrate_floor_rewrites_layer_addresses(tmp_path):
+    """Проект на `.clacoto/core`: плоские адреса пакетов в текстах — в этажи; SQL — нет; повтор — пусто."""
+    root = _skeleton(tmp_path / 'lay', CLACOTO_DIR)
+    core = root / CLACOTO_SUBMODULE_HOME
+    for d in ('tools/dev/tool_', 'plugin/claude_/hook', 'plugin/skills'):
+        (core / d).mkdir(parents=True)
+    (core / 'report_').mkdir()                       # плоский каталог ещё стоит — слой не переехал
+    _write(root / 'run.sh', """
+        cat "$PWD/.clacoto/core/tool_/tool_find.py"
+        ln -s "$PWD/.clacoto/core/harness_skills/clacoto-first" .claude/skills/clacoto-first
+        grep x .clacoto/core/claude_/hook/claude_hook_files.py .clacoto/core/report_/x.md
+        """)
+    _write(root / 'migrations' / '0001_init.sql', 'INSERT INTO t VALUES (\'/app/.clacoto/core/tool_\');\n')
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0, text
+    run = (root / 'run.sh').read_text(encoding='utf-8')
+    assert 'core/tools/dev/tool_/tool_find.py' in run and 'core/plugin/skills/clacoto-first' in run
+    assert 'core/plugin/claude_/hook' in run and 'harness_skills' not in run
+    assert '.clacoto/core/report_/x.md' in run       # куда переезжать — неизвестно, не трогаем
+    assert "'/app/.clacoto/core/tool_'" in (root / 'migrations' / '0001_init.sql').read_text()
+    text, rc = project_tools_migrate(root, apply=True)
+    assert 'переносить нечего' in text                # идемпотентно
+
+
+def test_migrate_conftest_gets_layer_import(tmp_path):
+    """pytest-ini зовёт `.clacoto/core` — conftest обязан получить `import clacoto_path`."""
+    root = _skeleton(tmp_path / 'ini', CLACOTO_DIR)
+    _write(root / 'pytest.ini', """
+        [pytest]
+        pythonpath = . .clacoto/core
+        """)
+    _write(root / 'conftest.py', """
+        import sys
+        from pathlib import Path
+
+        ROOT = Path(__file__).resolve().parent
+        sys.path.insert(0, str(ROOT))
+        """)
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0, text
+    conf = (root / 'conftest.py').read_text(encoding='utf-8')
+    assert conf.index('import clacoto_path') > conf.index('sys.path.insert')
+    assert conf.count('import clacoto_path') == 1
+    text, rc = project_tools_migrate(root, apply=True)
+    assert 'переносить нечего' in text
+
+
+def test_migrate_creates_conftest_when_absent(tmp_path):
+    """Нет conftest-а, а `pythonpath` зовёт слой — файл создают с одной строкой обвязки."""
+    root = _skeleton(tmp_path / 'ini2', CLACOTO_DIR)
+    _write(root / 'pytest.ini', """
+        [pytest]
+        pythonpath = .clacoto/core
+        """)
+    text, rc = project_tools_migrate(root, apply=True)
+    assert rc == 0, text
+    assert 'import clacoto_path' in (root / 'conftest.py').read_text(encoding='utf-8')
 
 
 def _git(root, *args):
