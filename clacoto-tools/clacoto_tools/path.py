@@ -7,6 +7,10 @@
 попал в `PYTHONPATH`), из корневого `conftest.py` (свои тесты) и из обвязок файлов-хуков
 (когда хук запускают как файл). Повторный импорт ничего не делает.
 
+⚠ Этот файл импортируется на старте каждого python-а, у которого корень слоя на пути
+(`sitecustomize`), поэтому здесь только `os`/`sys`: `pathlib` подключается лениво внутри
+функций, которым нужен `Path`, — на старте он не грузится вовсе.
+
 Порядок записей — записью позже корня слоя: собственные пакеты проекта остаются
 главными, `import config` в проекте находит проект `config`, а не слой (тень
 `pkgutil.extend_path` при этом работает как раньше).
@@ -22,10 +26,9 @@
 """
 import os
 import sys
-from pathlib import Path
 
-# Корень этого checkout слоя: файл лежит в нём самом.
-CLACOTO_PATH_CORE = Path(__file__).resolve().parent
+# Корень этого checkout слоя: файл лежит в нём самом. Строка, не Path — старт дешевле.
+CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
 
 # Каталог раскладки тем и каталог кода Claude Code — имена этого checkout, не наследуются.
 CLACOTO_PATH_TOOLS = 'tools'
@@ -51,23 +54,25 @@ def clacoto_path_expand(core=None) -> list:
     Returns:
         list: строки sys.path, добавленные этим вызовом (пусто — всё уже стояло).
     """
-    core = Path(core) if core else CLACOTO_PATH_CORE
-    core_entry = str(core)
+    core_entry = str(core) if core else CLACOTO_PATH_CORE
     added = []
+    # множество реализованных путей считаем один раз: realpath по всему sys.path на каждую
+    # запись — это те самые лишние миллисекунды старта
+    have = _real_paths()
 
     # Корень слоя — сам на пути: без него `import clacoto_path` следующего круга не найдёт.
-    if not _on_path(core_entry):
+    if os.path.realpath(core_entry) not in have:
         sys.path.append(core_entry)
 
-    wanted = [str(d) for d in clacoto_path_topic_dirs(core)]
-    for entry in wanted:
-        if not _on_path(entry):
+    for entry in clacoto_path_topic_dirs(core):
+        if os.path.realpath(entry) not in have:
             added.append(entry)
             _insert_after(core_entry, entry)
+            have.add(os.path.realpath(entry))
     return added
 
 
-def clacoto_path_layer_root(start=None) -> Path:
+def clacoto_path_layer_root(start=None):
     """Корень слоя по файлу или каталогу внутри него; старый плоский checkout тоже.
 
     Новый checkout узнаётся по этому файлу, старый (проекты держат pinned submodule) —
@@ -80,35 +85,40 @@ def clacoto_path_layer_root(start=None) -> Path:
     Returns:
         Path: корень слоя; при пустом входе — корень этого файла.
     """
+    from pathlib import Path    # лениво: на старте этот путь не проходит
+
     if not start:
-        return CLACOTO_PATH_CORE
-    here = Path(start).resolve()
-    if here.is_file():
-        here = here.parent
-    for base in (here, *here.parents):
-        if (base / _MARKER_NEW).is_file():
-            return base
-        if all((base / part).exists() for part in _MARKER_OLD):
-            return base
-    return CLACOTO_PATH_CORE
+        return Path(CLACOTO_PATH_CORE)
+    here = os.path.abspath(str(start))
+    if os.path.isfile(here):
+        here = os.path.dirname(here)
+    for base in _ancestors(here):
+        if os.path.isfile(os.path.join(base, _MARKER_NEW)):
+            return Path(base)
+        if all(os.path.exists(os.path.join(base, part)) for part in _MARKER_OLD):
+            return Path(base)
+    return Path(CLACOTO_PATH_CORE)
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
     """Каталоги этой раскладки, которые должны стоять на пути: `plugin/` и каждая тема `tools/`.
 
-    Темы находятся списком каталогов, а не списком из головы: новая тема — это папка, а не
-    правка этого файла. Старая плоская раскладка даёт пустой список: там всё и так лежит
-    в корне.
+    Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы находятся списком
+    каталогов, а не списком из головы: новая тема — это папка, а не правка этого файла.
+    Старая плоская раскладка даёт пустой список: там всё и так лежит в корне.
     """
-    core = Path(core) if core else CLACOTO_PATH_CORE
+    core = str(core) if core else CLACOTO_PATH_CORE
     dirs = []
-    plugin = core / CLACOTO_PATH_PLUGIN
-    if plugin.is_dir():
+    plugin = os.path.join(core, CLACOTO_PATH_PLUGIN)
+    if os.path.isdir(plugin):
         dirs.append(plugin)
-    tools = core / CLACOTO_PATH_TOOLS
-    if tools.is_dir():
+    tools = os.path.join(core, CLACOTO_PATH_TOOLS)
+    if os.path.isdir(tools):
         try:
-            dirs.extend(sorted(p for p in tools.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))))
+            with os.scandir(tools) as it:
+                dirs.extend(sorted(
+                    entry.path for entry in it
+                    if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
     return dirs
@@ -120,11 +130,13 @@ def clacoto_path_layer_dirs(core=None) -> list:
     Новая раскладка выставляет пакеты с обоих этажей (`plugin/*`, `tools/<тема>/*`) плюс
     то, что всегда лежало в корне (`docs`, `bin`); старая — детей корня как раньше.
     """
-    core = Path(core) if core else CLACOTO_PATH_CORE
+    from pathlib import Path    # лениво: список пакетов нужен спискам, не старту
+
+    core = Path(str(core) if core else CLACOTO_PATH_CORE)
     dirs = _child_dirs(core)
     if (core / CLACOTO_PATH_TOOLS).is_dir() or (core / CLACOTO_PATH_PLUGIN).is_dir():
         dirs = [d for d in dirs if d.name not in (CLACOTO_PATH_TOOLS, CLACOTO_PATH_PLUGIN)]
-        for base in clacoto_path_topic_dirs(core):
+        for base in (Path(one) for one in clacoto_path_topic_dirs(str(core))):
             dirs.extend(_child_dirs(base))
     return sorted(set(dirs), key=lambda p: p.name)
 
@@ -162,18 +174,19 @@ def clacoto_path_module_path(module: str, core=None):
     Тот же адрес, что печатает `module_name`, в обе стороны и для обеих раскладок — по нему
     статистика решает, чей модуль (слой или этот проект).
     """
+    from pathlib import Path    # лениво: адрес модуля статистике нужен, не старту
+
     parts = str(module).split('.')
     if not parts or parts == ['']:
         return None
-    core = Path(core) if core else CLACOTO_PATH_CORE
+    core = str(core) if core else CLACOTO_PATH_CORE
     for base in [core, *clacoto_path_topic_dirs(core)]:
-        target = base.joinpath(*parts)
-        if target.with_suffix('.py').is_file():
-            return target.with_suffix('.py')    # модуль — файл
-        if (target / '__init__.py').is_file():
-            return target                       # модуль — пакет
+        target = os.path.join(base, *parts)
+        if os.path.isfile(target + '.py'):
+            return Path(target + '.py')         # модуль — файл
+        if os.path.isfile(os.path.join(target, '__init__.py')):
+            return Path(target)                 # модуль — пакет
     return None
-
 
 
 def clacoto_path_owner(base, path) -> str:
@@ -182,7 +195,8 @@ def clacoto_path_owner(base, path) -> str:
     Считает область по относительному пути: `tools/dev/tool_/tool_find.py` → `tool_`,
     `plugin/claude_/hook/...` → `claude_`, плоский путь → первый компонент, как раньше.
     """
-    parts = Path(path).relative_to(Path(base)).parts
+    rel = os.path.relpath(str(path), str(base)).replace(os.sep, '/')
+    parts = [p for p in rel.split('/') if p not in ('', '.')]
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
     if parts and parts[0] == CLACOTO_PATH_PLUGIN:
@@ -193,25 +207,37 @@ def clacoto_path_owner(base, path) -> str:
 # ------------------------------------------------------------------ internals
 
 
-def _on_path(entry: str) -> bool:
-    """Запись уже стоит на пути — сравнение реализованных путей (PYTHONPATH бывает относительным)."""
-    want = os.path.realpath(entry)
-    return any(os.path.realpath(item or os.getcwd()) == want for item in sys.path)
+def _real_paths() -> set:
+    """Реализованные пути всего sys.path (PYTHONPATH бывает относительным)."""
+    cwd = os.getcwd()
+    return {os.path.realpath(item or cwd) for item in sys.path}
 
 
 def _insert_after(anchor: str, entry: str):
     """Вставить `entry` сразу за записью `anchor`; нет якоря — в конец (тень проекта важнее порядка)."""
-    try:
-        want = os.path.realpath(anchor)
-        index = max(i for i, item in enumerate(sys.path)
-                    if os.path.realpath(item or os.getcwd()) == want)
-    except ValueError:
+    want = os.path.realpath(anchor)
+    index = -1
+    for i, item in enumerate(sys.path):
+        if os.path.realpath(item or os.getcwd()) == want:
+            index = i
+    if index < 0:
         sys.path.append(entry)
         return
     sys.path.insert(index + 1, entry)
 
 
-def _child_dirs(base: Path) -> list:
+def _ancestors(here: str) -> list:
+    """Каталог и все его родители до корня файловой системы."""
+    out = [here]
+    while True:
+        parent = os.path.dirname(here)
+        if parent == here:
+            return out
+        out.append(parent)
+        here = parent
+
+
+def _child_dirs(base):
     """Неслужебные подкаталоги: без скрытых и без `__pycache__`."""
     try:
         return [p for p in base.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
