@@ -5,7 +5,7 @@
 > `grep` по APK молчит не потому, что «там нечего искать». `apk_` отвечает на
 > вопросы «какой ресурс чем задан» и «что рисует этот вектор» вызовами `aapt2`
 > с машины: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
-> Инструмент — `clacoto/apk_` (модуль `apk_`), CLI: `python3 -m apk_.apk_`.
+> Инструмент — `.clacoto/core/apk_` (модуль `apk_`), CLI: `python3 -m apk_.apk_`.
 > Стянуть APK с устройства — `adb_app_pull_apk` (`mobile_control.md`, § 4).
 
 ## 1. Записи архива и таблица ресурсов

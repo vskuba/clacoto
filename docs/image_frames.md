@@ -6,7 +6,7 @@
 > полосам (`image_frames_drift`), скорость бегущей строки — корреляцией
 > колоночных профилей полосы (`image_frames_shift`), визуальная сверка десятка
 > кропов — монтажом (`image_frames_grid`).
-> Инструмент — `clacoto/image_` (модуль `image_frames`), CLI:
+> Инструмент — `.clacoto/core/image_` (модуль `image_frames`), CLI:
 > `python3 -m image_.image_frames`. Управление самим телефоном —
 > `mobile_control.md`, серия кадров с метками времени — `mobile_device.md`
 > (`adb_burst`).

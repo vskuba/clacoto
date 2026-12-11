@@ -6,7 +6,7 @@
 функции работает голым `python3`** — без pip, без venv, без конфигурации.
 
 **Презентация для команды** — что умеет слой, как ищутся инструменты, рецепты,
-заставы и замеры A/B: <https://vskuba.github.io/py-modules-slides/>
+заставы и замеры скорости: [docs/presentation/](docs/presentation/)
 
 ## Быстрый старт за минуту
 
@@ -42,7 +42,7 @@ cd .clacoto/core && python3 -m tool_.tool_find "снять скриншот ст
 
 ## Без submodule — как плагин Claude Code
 
-Тот же репозиторий ставится и плагином Claude Code — один раз на машину, без
+Тот же репозиторий ставится и плагином Claude Code — один раз на машину (10 с), без
 `git submodule add`:
 
 ```
@@ -51,8 +51,8 @@ cd .clacoto/core && python3 -m tool_.tool_find "снять скриншот ст
 ```
 
 Поиск `cct find` из любого каталога и заставы «сначала поиск» работают с первой
-сессии; инструменты конкретного проекта по-прежнему приносит submodule.
-Подробно — [`docs/plugin.md`](docs/plugin.md).
+сессии; инструменты конкретного проекта по-прежнему приносит submodule — подключает
+их в проекте `/clacoto:setup` (90 с). Подробно — [`docs/plugin.md`](docs/plugin.md).
 
 ## Куда дальше
 
@@ -66,7 +66,7 @@ cd .clacoto/core && python3 -m tool_.tool_find "снять скриншот ст
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
 - [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,
-  рецепты, хуки, замеры реранка и A/B на живых headless-сессиях.
+  рецепты, хуки, замеры реранка и скорости на живых headless-сессиях.
 - [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
 - [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.
 

@@ -59,8 +59,8 @@ PYTHONPATH=.clacoto/core python -m tool_.tool_find --map
 значит, что у модуля есть точка входа: `python -m <модуль> --help`.
 
 Нашлось — открыть файл и прочитать докстринг целиком (блок `⚠` там про грабли), а тему
-из `docs/` — прочитать прежде, чем звать. Импорт короткий, без префикса `Clacoto.`:
-`from config.config import config_get`.
+из `docs/` — прочитать прежде, чем звать. Импорт короткий, без префикса папки слоя
+(`clacoto.`): `from config.config import config_get`.
 
 ## 4. Когда действительно ничего нет
 

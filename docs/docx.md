@@ -2,7 +2,7 @@
 
 > `.docx` правят без `python-docx` и `lxml`: это обычный zip с XML-частями, поэтому
 > достаточно `zipfile` + `xml.dom.minidom` из стандартной библиотеки. Инструмент —
-> `clacoto/docx_`, CLI: `python3 -m docx_.docx_ info`, `python3 -m docx_.docx_page
+> `.clacoto/core/docx_`, CLI: `python3 -m docx_.docx_ info`, `python3 -m docx_.docx_page
 > setup|number`, `python3 -m docx_.docx_toc fill`; зависимостей нет вовсе.
 
 ## 1. Устройства папки

@@ -178,7 +178,7 @@ if __name__ == '__main__':
 `.recipe/` вашего проекта, в git не попадают.
 
 ```bash
-PYTHONPATH=".clacoto:clacoto" python3 -m tool_.recipe.tool_recipe_save \
+PYTHONPATH=".clacoto:.clacoto/core" python3 -m tool_.recipe.tool_recipe_save \
     --task 'поздороваться с клиентом и записать в журнал' \
     --step 'сказать привет=<ваше>_/hello_.py:hello_greet' \
     --why order --why-text 'запись обязана идти после приветствия'

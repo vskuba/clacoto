@@ -16,7 +16,8 @@
 
 (локальный checkout: `/plugin marketplace add /путь/к/clacoto`). Перезапуск сессии —
 и в PATH появляется `cct`, а `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new` —
-в списке команд. Проверить: `/plugin list`.
+в списке команд. Проверить: `/plugin list`. По времени: установка — 10 с, один раз на
+машину; подключение проекта через `/clacoto:setup` — 90 с.
 
 ## Что даёт и чего не даёт
 

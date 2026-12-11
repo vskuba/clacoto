@@ -18,8 +18,9 @@ code-map a/ b/ --out /tmp/map --title App
 на skill стоят в `~/.local/bin/code-map` и `~/.claude/skills/code-map`; на новой машине:
 
 ```bash
-ln -sfn clacoto/harness_skills/code-map/code-map ~/.local/bin/code-map
-ln -sfn clacoto/harness_skills/code-map ~/.claude/skills/code-map
+# из корня проекта; цель симлинка — абсолютная, иначе ссылка смотрит в никуда
+ln -sfn "$PWD/.clacoto/core/harness_skills/code-map/code-map" ~/.local/bin/code-map
+ln -sfn "$PWD/.clacoto/core/harness_skills/code-map" ~/.claude/skills/code-map
 ```
 
 ⚠ Время — почти всё на описаниях: новая папка — минуты (gx10, ~15 с на функцию, по две
