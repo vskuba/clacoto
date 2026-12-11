@@ -667,6 +667,7 @@ def test_migrate_core_rules_keep_library_name(tmp_path):
     moved = {'git -C clacoto pull && git add clacoto': 'git -C .clacoto/core pull && git add .clacoto/core',
              "ROOT / 'clacoto'": "ROOT / '.clacoto/core'", 'COPY clacoto /app/clacoto':
              'COPY .clacoto/core /app/.clacoto/core', 'clacoto': '.clacoto/core',
+             'PYTHONPATH=.:clacoto python3': 'PYTHONPATH=.:.clacoto/core python3',
              'pythonpath = .clacoto clacoto': 'pythonpath = .clacoto .clacoto/core',
              'git submodule update --init clacoto': 'git submodule update --init .clacoto/core'}
     file = tmp_path / 'a.md'

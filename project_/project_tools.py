@@ -1026,6 +1026,7 @@ _PROJECT_MIGRATE_CORE_RULES = [
     (re.compile(r'(?<=["\'])clacoto(?=["\'])'), '.clacoto/core'),                   # ROOT / 'clacoto' в коде
     (re.compile(r'((?:\s-C|\badd|\bcd|\bls|\bCOPY|\bADD|--init|--remote|\s--)\s+)clacoto(?=["\'`\s);&|]|$)'),
      r'\1.clacoto/core'),                                                           # аргумент команды
+    (re.compile(r'(?<=\.:)clacoto(?=[\s"\':]|$)'), '.clacoto/core'),                   # PYTHONPATH=.:clacoto
     (re.compile(r'^(pythonpath\s*=(?:.*\s)?)clacoto(?=\s|$)'), r'\1.clacoto/core'),     # pytest.ini
     (re.compile(r'^([ \t]*)clacoto([ \t]*)$'), r'\1.clacoto/core\2'),              # строка .dockerignore
 ]
