@@ -128,7 +128,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${CLACOTO_PYTHON:-}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 [ -n "$PY" ] || PY=python3
-export PYTHONPATH="$ROOT/.clacoto:$ROOT/src:$ROOT/clacoto${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/.clacoto:$ROOT/.clacoto/core${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m project_.project_tools --root "$ROOT" "$@"
 ```
 

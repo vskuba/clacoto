@@ -604,6 +604,8 @@ def test_migrate_submodule_part_moves_folder_to_core(tmp_path):
 def _consumer_clacoto(tmp_path):
     """Проект канонической раскладки: submodule в `clacoto/`, контейнерные пути `/app/clacoto`."""
     root = _consumer(tmp_path, where='clacoto')
+    (root / '.clacoto' / 'bin').mkdir(parents=True)      # вход прежней раскладки: слой в clacoto/
+    (root / '.clacoto' / 'bin' / 'cct').write_text('PYTHONPATH="$ROOT/clacoto"\n', encoding='utf-8')
     (root / 'docker-compose.yml').write_text(
         'services:\n  app:\n    volumes:\n      - ./clacoto:/app/clacoto\n'
         '    environment:\n      - PYTHONPATH=/app/clacoto:$PYTHONPATH\n', encoding='utf-8')
@@ -620,6 +622,11 @@ def test_migrate_submodule_from_clacoto_to_core(tmp_path):
     assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
     assert not (root / 'clacoto').exists() and not (root / 'py_modules').exists()
     compose = (root / 'docker-compose.yml').read_text(encoding='utf-8')
+    entry = (root / '.clacoto' / 'bin' / 'cct').read_text(encoding='utf-8')
+    assert '$ROOT/.clacoto/core' in entry and entry.startswith('#!')     # вход видит новое место
+    state = subprocess.run(['git', 'submodule', 'status'], cwd=str(root),
+                           capture_output=True, text=True).stdout
+    assert state and not state.startswith('-')                          # submodule подключён
     assert '- ./.clacoto/core:/app/.clacoto/core' in compose
     assert 'PYTHONPATH=/app/.clacoto/core' in compose
     gitmodules = (root / '.gitmodules').read_text(encoding='utf-8')
@@ -667,7 +674,7 @@ def test_migrate_submodule_refuses_dirty_core_checkout(tmp_path):
     text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
     assert rc == 1 and ('незаконченных' in text or 'незакоммиченные' in text)
     assert (root / 'clacoto' / 'project_' / 'project_.py').is_file()
-    assert not (root / '.clacoto').exists()
+    assert not (root / '.clacoto' / 'core').exists()
 
 
 def test_migrate_submodule_compat_link_keeps_old_path(tmp_path):

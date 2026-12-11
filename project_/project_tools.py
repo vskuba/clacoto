@@ -885,7 +885,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
     if refusals:
         return '\n'.join(['✗ перенос не начат:'] + [f'  {r}' for r in refusals]), 1
     state = _project_migrate_state(root)
-    lines, rc, touched, untracked_edits = [], 0, [], []
+    lines, rc, touched, untracked_edits, inits = [], 0, [], [], []
 
     for part, kind, what, arg in plan:
         if kind == 'mv':
@@ -896,6 +896,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             else:
                 lines.append(f'+ {what}' + (' — перемещением без git' if move == -1 else ''))
                 touched.append(arg[1])
+                inits += [arg[1]] if part == 'core' and (root / '.gitmodules').is_file() else []
         elif kind == 'rm':
             _project_tools_migrate_rm(root / arg, str(root))
             lines.append(f'- {what}')
@@ -905,6 +906,8 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(_project_tools_template('bin.sh.tmpl').read_bytes())
             file.chmod(file.stat().st_mode | 0o755)
+            if CLACOTO_ENTRY not in state['dirty']:
+                _project_migrate_stage(root, CLACOTO_ENTRY)
             lines.append(f'~ {what}')
             touched.append(CLACOTO_ENTRY)
         elif kind == 'rewrite':
@@ -971,6 +974,11 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             lines.append(f'⚠ {what}')
             rc = 1
 
+    if inits:
+        import subprocess
+    for rel in inits:            # имя в .gitmodules сменилось: без init submodule «не подключён»
+        subprocess.run(['git', 'submodule', '--quiet', 'init', '--', rel], cwd=str(root),
+                       capture_output=True)
     if untracked_edits:
         lines.append('~ правки вне git (коммиту не подлежат): '
                      + ', '.join(sorted(set(untracked_edits))))
@@ -1041,13 +1049,18 @@ def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
              if (root / name).is_symlink() and name not in dead]
     rules = (_PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
              if src == PROJECT_LEGACY_SUBMODULE_DIR else _PROJECT_MIGRATE_CORE_RULES)
-    if not src and not links and not _project_migrate_any_hit(root, rules):
+    entry = root / CLACOTO_ENTRY               # вход с прежним PYTHONPATH слоя в core не найдёт
+    stale = ((src or moved) and entry.is_file()
+             and entry.read_bytes() != _project_tools_template('bin.sh.tmpl').read_bytes())
+    if not src and not links and not stale and not _project_migrate_any_hit(root, rules):
         return []                             # и папок старых нет, и в текстах нечего править
     if src and moved:
         plan.append(('core', 'check', f'{home}/ соседствует с {src}/ — сними лишнее и повтори', ''))
         return plan
     if src:
         plan.append(('core', 'mv', f'git mv {src} {home}', (src, home)))
+    if stale:
+        plan.append(('core', 'entry', f'{CLACOTO_ENTRY} — по свежему шаблону слоя', ''))
     if links and not compat_link:
         plan.append(('core', 'unlink', 'compat-симлинк прежней папки: ' + ', '.join(links), links))
     if src or (moved and _project_migrate_any_hit(root, rules)):
