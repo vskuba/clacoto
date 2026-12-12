@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 import claude_.session.claude_session_tokens as tokens
-from dsh_.dsh_saving import DSH_SAVING_WEIGHTS
+
+WEIGHTS = tokens.CLAUDE_SESSION_TOKENS_WEIGHTS
 
 NOW = time.time() // 600 * 600 + 300  # середина 10-минутной корзины: окно NOW+60 не перескакивает границу
 SID = 'sess-1'
@@ -20,11 +21,15 @@ SID = 'sess-1'
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Транскрипт и кэш сводки — файлы временного каталога; обход `~/.claude` не нужен."""
+    """Транскрипт и кэш сводки — файлы временного каталога; обход `~/.claude` не нужен.
+
+    Точек расширения нет: веса — база прайса, без надстроек чужих харнесов.
+    """
     path = tmp_path / 'transcript.jsonl'
     path.write_text('', encoding='utf-8')
     monkeypatch.setattr(tokens, 'CLAUDE_SESSION_TOKENS_CACHE', str(tmp_path / 'cache.json'))
     monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': str(path))
+    monkeypatch.setattr(tokens.claude_ext, 'claude_ext_modules', lambda prefix='': [])
     return path
 
 
@@ -52,13 +57,13 @@ def test_every_token_kind_carries_its_price_weight(field, weight):
     usage = {'input_tokens': 0, 'cache_write': 0, 'output': 0, 'cache_read': 0}
     usage[field] = 1000
     _transcript(_reply(**usage))
-    assert _summary()['units'] == pytest.approx(1000 * DSH_SAVING_WEIGHTS[weight])
+    assert _summary()['units'] == pytest.approx(1000 * WEIGHTS[weight])
 
 
 def test_units_sum_all_kinds_of_one_reply():
     _transcript(_reply(input_tokens=100, cache_write=200, output=10, cache_read=1000))
-    expected = (100 * DSH_SAVING_WEIGHTS['input'] + 200 * DSH_SAVING_WEIGHTS['cache_write']
-                + 10 * DSH_SAVING_WEIGHTS['output'] + 1000 * DSH_SAVING_WEIGHTS['cache_read'])
+    expected = (100 * WEIGHTS['input'] + 200 * WEIGHTS['cache_write']
+                + 10 * WEIGHTS['output'] + 1000 * WEIGHTS['cache_read'])
     assert _summary()['units'] == pytest.approx(expected)
 
 

@@ -24,7 +24,7 @@ SID = 'sid-1'
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(goal, 'CLAUDE_SESSION_GOAL_FILE', str(tmp_path / 'goals.json'))
     monkeypatch.setattr(goal, 'CLAUDE_SESSION_GOAL_NOTES', str(tmp_path / 'notes'))
-    monkeypatch.setattr(goal, 'DSH_SAVING_RATE_DIR', str(tmp_path / 'rate'))
+    monkeypatch.setattr(goal, 'CLAUDE_SESSION_RATE_DIR', str(tmp_path / 'rate'))
     return tmp_path
 
 
@@ -345,10 +345,7 @@ def test_cli_flow(monkeypatch, capsys, sandbox):
     import claude_.session.claude_session_goal as fresh_src  # noqa: F401
     goal.claude_session_goal_set('цель', SID, kind='goal')
 
-    real = (goal.CLAUDE_SESSION_GOAL_FILE, goal.CLAUDE_SESSION_GOAL_NOTES, goal.DSH_SAVING_RATE_DIR)
-    import dsh_.dsh_saving as saving
-    monkeypatch.setattr(saving, 'DSH_SAVING_RATE_DIR', real[2])
-    # Свежий __main__ перечитает константы: направим их на tmp через HOME.
+    # Свежий __main__ перечитает константы: направим их на tmp через HOME (и каталог снимков тоже).
     monkeypatch.setenv('HOME', str(sandbox / 'home'))
     (sandbox / 'home' / '.cache').mkdir(parents=True)
     (sandbox / 'home' / '.cache' / 'claude-session-goals.json').write_text(

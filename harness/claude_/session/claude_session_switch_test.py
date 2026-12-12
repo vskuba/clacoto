@@ -2,7 +2,15 @@
 import json
 import re
 
+import pytest
+
 from claude_.session import claude_session_switch as switch
+
+
+@pytest.fixture(autouse=True)
+def no_extensions(monkeypatch):
+    """Расширений харнеса нет: значки и подсказки колонки «фон» — нейтральные, без чужих моторов."""
+    monkeypatch.setattr(switch.claude_ext, 'claude_ext_modules', lambda prefix='': [])
 
 
 def _row(**over):
@@ -91,15 +99,15 @@ def test_tools_column_cells_and_tip_zones(monkeypatch, tmp_path):
     assert row[after + 28:after + 40] == '    1k/345  '            # токены сессии
     assert row[after + 41:after + 53] == '    8k/900  '            # окно подписки
     assert row[after + 54:after + 58] == ' 42%'                    # доля окна
-    assert row[after + 60] == '2'                                  # мотор субагента
+    assert row[after + 60] == '2'                                  # значок субагента: нейтральная плашка с номером
     assert orphan[after + 18:after + 27] == ' ' * 9                # сирота: те же 9 пустых клеток
-    assert orphan[after + 60] == '–'                               # моторов нет — прочерк
+    assert orphan[after + 60] == '–'                               # фоновых работ нет — прочерк
     tips = json.loads((tmp_path / 'titles.json').read_text(encoding='utf-8'))
     tools_tip = next(tip for tip in tips if tip['full'].startswith('<html><b>Эта сессия</b>'))
     assert (tools_tip['from'], tools_tip['to']) == (switch.CLAUDE_SESSION_SWITCH_NAME + 18,
                                                     switch.CLAUDE_SESSION_SWITCH_NAME + 27)
-    motor_tip = next(tip for tip in tips if 'Мотор 2' in tip['full'])
-    assert (motor_tip['from'], motor_tip['to']) == (switch.CLAUDE_SESSION_SWITCH_NAME + 60,
+    agent_tip = next(tip for tip in tips if tip['full'].startswith('<html><b>2</b>'))
+    assert (agent_tip['from'], agent_tip['to']) == (switch.CLAUDE_SESSION_SWITCH_NAME + 60,
                                                     switch.CLAUDE_SESSION_SWITCH_NAME + 61)
 
 

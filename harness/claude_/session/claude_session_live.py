@@ -19,17 +19,15 @@ import os
 import threading
 import time
 
+from claude_ import claude_ext
 from claude_.session.claude_session_tokens import claude_session_tokens, claude_session_tokens_since
 from claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from claude_.session.claude_session_host import claude_session_host
 from claude_.session.claude_session_goal import claude_session_goal_get
 from claude_.session.claude_session_name import claude_session_name_get
+from claude_.session.claude_session_rate import CLAUDE_SESSION_RATE_DIR, CLAUDE_SESSION_RATE_DRIFT
 from claude_.session.claude_session_ready import claude_session_ready_mark
 from proc_.proc_ps import proc_ps_ancestors
-from dsh_.dsh_board import dsh_board_motors_busy
-from dsh_.dsh_saving import dsh_saving_calibrate, dsh_saving_owner_of
-from dsh_.dsh_session import dsh_session_asking
-from dsh_.dsh_wait import dsh_wait_owner_of
 from tmux_.tmux_ import tmux_clients, tmux_pane_label, tmux_pane_of_pid, tmux_panes
 from tool_.tool_usage_session import tool_usage_session_counts
 
@@ -37,20 +35,20 @@ from tool_.tool_usage_session import tool_usage_session_counts
 CLAUDE_SESSION_LIVE_DIR = '~/.claude/sessions'
 
 # Сбросы недельного окна ближе этого — один аккаунт (Anthropic сдвигает сброс на час-другой).
-# ⚠ Суточный допуск склеил два аккаунта со сбросами в 9 ч друг от друга (окна 48% и 96%);
-# у калибровки субагентов (`DSH_SAVING_ACCOUNT_DRIFT`) теперь те же 4 ч.
-CLAUDE_SESSION_LIVE_ACCOUNT_DRIFT = 4 * 3600
+# ⚠ Суточный допуск склеил два аккаунта со сбросами в 9 ч друг от друга (окна 48% и 96%).
+CLAUDE_SESSION_LIVE_ACCOUNT_DRIFT = CLAUDE_SESSION_RATE_DRIFT
 
 # Панель снимает «Ready», только если её терминал трогали (клавиши, мышь) за эти секунды.
 CLAUDE_SESSION_LIVE_SEEN_ACTIVE = 20
 
 # Порядок статусов в списке: ждёт ответа, работает, фоновая команда, ждёт сообщения.
 CLAUDE_SESSION_LIVE_ORDER = ('waiting', 'busy', 'shell', 'idle')
-# Колонка субагентов DSH: сколько секунд ждать хост. Таблицу обрывает `timeout 8` статусной
-# строки, а у запросов к хосту свои 10 с каждый: медленный хост останавливал всю таблицу
-# (и с ней новое название `t …`). Не успел — берётся прошлый удачный ответ из кэша.
+# Колонка фоновых субагентов: сколько секунд ждать ответ расширения (при DSH — его хоста).
+# Таблицу обрывает `timeout 8` статусной строки, а у запросов к хосту свои 10 с каждый:
+# медленный хост останавливал всю таблицу (и с ней новое название `t …`). Не успел —
+# берётся прошлый удачный ответ из кэша.
 CLAUDE_SESSION_LIVE_AGENTS_WAIT = 3.0
-# Ключ «хозяина» мотора, чей хозяин неизвестен: `card:<карточка>` — строка «ничей» внизу.
+# Ключ фона, чей хозяин неизвестен: `card:<работа>` — строка «ничей» внизу таблицы.
 CLAUDE_SESSION_LIVE_NO_OWNER = 'card:'
 CLAUDE_SESSION_LIVE_AGENTS_CACHE = '~/.cache/claude-session-agents.json'
 # Прошлый ответ старше этого — уже не правда: колонка пустеет.
@@ -70,10 +68,10 @@ def claude_session_live_list() -> list:
         `window_pct` — сколько процентов 5-часового окна подписки обошлась сессия (как
         процент экономии субагентов: взвешенные токены / цена 1% окна её аккаунта);
         `None` — калибровки ещё нет;
-        `agents` — субагенты DSH, работающие сейчас по заданиям этой сессии:
-        `[{motor, name, question}]` (мотор и подпись — как в строке «DSH 4/4: …»;
-        `question` — субагент стоит и ждёт ответа человека); хост DSH не
-        отвечает — пусто у всех;
+        `agents` — фоновые субагенты (расширение харнеса), работающие сейчас по
+        заданиям этой сессии: `[{motor, name, question, queued}]` (номер и подпись —
+        как в строке над таблицей; `question` — субагент стоит и ждёт ответа
+        человека); расширение не ответило — пусто у всех;
         `question` — сессия стоит и ждёт ввода (`status: waiting`): причина из
         `waitingFor` («input needed»); нет — пусто;
         `job` — окно смотрит в фоновую сессию (`/resume` фоновой изнутри сессии): её
@@ -171,7 +169,7 @@ def claude_session_live_list() -> list:
 
 def claude_session_live_orphans(rows: list) -> list:
     """Сессии, которых не видно в таблице, но которые живы или работают: скрытые (в tmux без
-    вкладки) и хозяева субагентов DSH, закрытые или скрытые. Иначе после перезапуска IDE
+    вкладки) и хозяева фоновых субагентов, закрытые или скрытые. Иначе после перезапуска IDE
     их не находили и открывали те же беседы заново `/resume` — выходили двойники.
 
     Args:
@@ -205,7 +203,7 @@ def claude_session_live_orphans(rows: list) -> list:
             orphans[owner]['agents'] = agents
             continue
         if owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER):
-            # Мотор без известного хозяина: подпись — его задача, проекта нет.
+            # Фон без известного хозяина: подпись — его задача, проекта нет.
             orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents, 'state': 'ничей',
                               'project': '—', 'title': agents[0].get('name') or owner[len(CLAUDE_SESSION_LIVE_NO_OWNER):]}
             continue
@@ -239,7 +237,9 @@ def _claude_session_live_pct(session_id: str, digest: dict):
     # сессии разных аккаунтов, и цена процента у них своя. Кэш калибровки — 5 минут.
     # ⚠ Только расход в **текущем** 5-часовом окне (с `resets_at` − 5 ч, по корзинам сводки):
     # за всю жизнь долгая сессия набирала сотни процентов — цену многих окон и аккаунтов.
-    per_pct = (dsh_saving_calibrate(session_id).get('five_hour') or {}).get('per_pct')
+    per_pct = (claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'calibrate',
+                                           session_id, default={}) or {}).get('five_hour') or {}
+    per_pct = per_pct.get('per_pct')
     start = _claude_session_live_window_start(session_id)
     if not per_pct or not start:
         return None
@@ -251,7 +251,7 @@ def _claude_session_live_window_start(session_id: str) -> float:
     # Начало текущего 5-часового окна — из снимка `rate_limits`, который статусная строка
     # кладёт на сессию; своего снимка нет — свежайший (окно у аккаунта общее).
     snapshots = []
-    for path in glob.glob(os.path.expanduser('~/.cache/claude-rate/*.json')):
+    for path in glob.glob(os.path.join(os.path.expanduser(CLAUDE_SESSION_RATE_DIR), '*.json')):
         try:
             with open(path, encoding='utf-8') as handle:
                 snapshots.append(json.load(handle))
@@ -272,8 +272,8 @@ _CLAUDE_SESSION_LIVE_AGENTS = {}
 
 
 def _claude_session_live_agents() -> dict:
-    # Субагенты DSH с потолком по времени: опрос хоста — в фоновой нити, которую выход
-    # процесса не ждёт. Один опрос на прогон: список и «скрытые» зовут его оба.
+    # Фоновые субагенты с потолком по времени: опрос расширения — в фоновой нити, которую
+    # выход процесса не ждёт. Один опрос на прогон: список и «скрытые» зовут его оба.
     if 'value' in _CLAUDE_SESSION_LIVE_AGENTS:
         return _CLAUDE_SESSION_LIVE_AGENTS['value']
     result = {}
@@ -303,35 +303,18 @@ def _claude_session_live_agents() -> dict:
 
 
 def _claude_session_live_agents_fetch():
-    # Занятые моторы DSH и чья это работа: хозяин карточки — сессия Claude, что её завела.
-    # Хост лёг — None (не «субагентов нет»): тогда берётся кэш, таблица из-за него не ломается.
-    try:
-        busy = dsh_board_motors_busy()
-        working = busy['working']
-        asking = dsh_session_asking([item.get('session') or '' for item in working])
-    except Exception:
+    # Фоновые субагенты — у расширения харнеса (`agents_working`, см. docs/claude_ext.md).
+    # Хост расширения лёг — ответ None (не «субагентов нет»): тогда берётся кэш, таблица
+    # из-за него не ломается. Расширений нет — колонка пустая, это норма.
+    results = claude_ext.claude_ext_call(claude_ext.CLAUDE_EXT_SESSION, 'agents_working')
+    if not results:
+        return {}
+    if any(row is None for row in results):
         return None
     agents = {}
-    for item in working:
-        # Хозяин — кто сейчас ждёт ответа (последним дал задание), иначе — кто завёл карточку.
-        owner = dsh_wait_owner_of(item.get('session') or '') or dsh_saving_owner_of(item.get('session') or '')
-        # ⚠ Хозяин неизвестен (карточку завели не из Claude Code или без записи хозяина —
-        # так бывает у проверок `verify`): мотор не теряется, а идёт серой строкой «ничей»
-        # внизу таблицы — иначе «DSH 3/4» над таблицей, а в колонке только два значка.
-        owner = owner or f"{CLAUDE_SESSION_LIVE_NO_OWNER}{item.get('session') or ''}"
-        if owner:
-            agents.setdefault(owner, []).append({
-                'motor': item.get('motor'),
-                'question': asking.get(item.get('session') or '', ''),
-                'name': item.get('goal') or item.get('title') or item.get('session'),
-                'session': item.get('session') or '', 'title': item.get('title') or ''})
-    # Очередь моторов — тем же списком с пометкой `queued` (мотора ещё нет): «+N» в колонке.
-    for item in busy.get('waiting') or []:
-        owner = dsh_wait_owner_of(item.get('session') or '') or dsh_saving_owner_of(item.get('session') or '')
-        if owner:
-            agents.setdefault(owner, []).append({'motor': None, 'question': '', 'queued': True,
-                                                 'name': item.get('goal') or item.get('session'),
-                                                 'session': item.get('session') or ''})
+    for row in results:
+        for owner, items in (row or {}).items():
+            agents.setdefault(owner, []).extend(items)
     return agents
 
 

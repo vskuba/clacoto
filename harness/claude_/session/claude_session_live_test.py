@@ -1,9 +1,10 @@
 """Тесты `claude_session_live`: таблица живых сессий, скрытые сироты, окно подписки, субагенты.
 
 `~/.claude/sessions`, снимки `rate_limits` и кэш субагентов — во временном `HOME`; `tmux`,
-`/proc`, транскрипты, журнал инструментов и хост DSH — двойники. Проверяется своя логика
-модуля: отбор живых файлов, порядок строк, признаки видимости и скрытости, окно в фоновую
-сессию, аккаунт по сбросу недельного окна, доля 5-часового окна, разбор занятых моторов.
+`/proc`, транскрипты, журнал инструментов и точки расширения — двойники. Проверяется своя
+логика модуля: отбор живых файлов, порядок строк, признаки видимости и скрытости, окно в
+фоновую сессию, аккаунт по сбросу недельного окна, доля 5-часового окна, сводка колонки
+«фон». Разбор карточек DSH — тест плагина `plugins/clacoto-dsh`: логика переехала туда.
 """
 import json
 import os
@@ -20,9 +21,14 @@ DAY = 86400
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Весь `~` — во временном каталоге; кэш субагентов одного прогона не наследуется."""
+    """Весь `~` — во временном каталоге; кэш субагентов одного прогона не наследуется.
+
+    Discovery точек расширения глушится: conftest плагина кладёт свой этаж на `sys.path`
+    на весь прогон, а здесь Clacoto живёт один — без чужих карточек и калибровок.
+    """
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setattr(live, '_CLAUDE_SESSION_LIVE_AGENTS', {})
+    monkeypatch.setattr(live.claude_ext, 'claude_ext_modules', lambda prefix='': [])
     return tmp_path
 
 
@@ -80,47 +86,25 @@ def test_nested_launch_is_not_a_person_session(monkeypatch):
     assert live._claude_session_live_nested({'entrypoint': 'cli', 'pid': 502}, {700}) is False
 
 
-# ————— субагенты DSH —————
+# ————— фоновые работы (колонка «фон») —————
 
-def test_agents_grouped_by_owner_who_waits_wins_over_founder(monkeypatch):
-    """Моторы раскладываются по хозяевам: кто сейчас ждёт ответа карточки, тот и хозяин."""
-    _patch_board(monkeypatch,
-                 working=[{'session': 'card-1', 'motor': 1, 'goal': 'Разобрать лог'},
-                          {'session': 'card-2', 'motor': 2, 'title': 'Проверить правки'}],
-                 owners={'card-1': 'sess-founder', 'card-2': 'sess-waiter'},
-                 asking={'card-2': 'Продолжать?'})
-    agents = live._claude_session_live_agents_fetch()
-    assert agents['sess-founder'] == [{'motor': 1, 'question': '', 'name': 'Разобрать лог',
-                                       'session': 'card-1', 'title': ''}]
-    assert agents['sess-waiter'][0]['question'] == 'Продолжать?'
-    assert agents['sess-waiter'][0]['name'] == 'Проверить правки', 'цели нет — подпись из заголовка'
+def test_agents_empty_without_extensions():
+    """Расширений харнеса нет — колонка пустая: это норма, Clacoto живёт один."""
+    assert live._claude_session_live_agents_fetch() == {}
 
 
-def test_agents_waiting_queue_goes_to_known_owner_flagged(monkeypatch):
-    """Очередь — те же субагенты без мотора и с пометкой `queued`; без хозяина — не считается."""
-    _patch_board(monkeypatch, working=[],
-                 waiting=[{'session': 'card-3', 'goal': 'Дождаться отчёта'}, {'session': 'card-x'}],
-                 owners={'card-3': 'sess-owner'})
-    agents = live._claude_session_live_agents_fetch()
-    assert list(agents) == ['sess-owner']
-    assert agents['sess-owner'] == [{'motor': None, 'question': '', 'queued': True,
-                                     'name': 'Дождаться отчёта', 'session': 'card-3'}]
-
-
-def test_agents_of_unowned_card_get_gray_key_and_task_name(monkeypatch):
-    """Карточку завели не из Claude Code — мотор не теряется: ключ `card:…`, подпись — задача."""
-    _patch_board(monkeypatch, working=[{'session': 'card-9', 'motor': 3, 'title': 'Проверка заставы'}])
-    agents = live._claude_session_live_agents_fetch()
-    assert agents['card:card-9'][0]['motor'] == 3
-    assert agents['card:card-9'][0]['name'] == 'Проверка заставы'
+def test_agents_merge_extension_results(monkeypatch):
+    """Что дало каждое расширение — складывается по хозяевам, порядок списков за расширением."""
+    monkeypatch.setattr(live.claude_ext, 'claude_ext_call',
+                        lambda prefix, name, *a, **k: [{'sess-a': [{'motor': 1}], 'sess-b': [{'motor': 2}]},
+                                                       {'sess-b': [{'motor': 3}]}])
+    assert live._claude_session_live_agents_fetch() == {
+        'sess-a': [{'motor': 1}], 'sess-b': [{'motor': 2}, {'motor': 3}]}
 
 
 def test_agents_fetch_returns_none_when_host_unreachable(monkeypatch):
-    """Хост DSH лёг — None, а не пустой словарь: иначе таблица скажет «субагентов нет»."""
-    def down():
-        raise ConnectionError('host down')
-
-    monkeypatch.setattr(live, 'dsh_board_motors_busy', down)
+    """Хост расширения лёг — None, а не пустой словарь: иначе таблица скажет «субагентов нет»."""
+    monkeypatch.setattr(live.claude_ext, 'claude_ext_call', lambda prefix, name, *a, **k: [None])
     assert live._claude_session_live_agents_fetch() is None
 
 
@@ -185,7 +169,7 @@ def test_window_start_survives_broken_snapshot(tmp_path):
 
 def test_session_pct_counts_only_current_window(monkeypatch):
     """Доля окна — расход с начала текущего окна, поделенный на цену процента этого аккаунта."""
-    monkeypatch.setattr(live, 'dsh_saving_calibrate', lambda owner=None: {'five_hour': {'per_pct': 250.0}})
+    _calibrate(monkeypatch, {'five_hour': {'per_pct': 250.0}})
     monkeypatch.setattr(live, '_claude_session_live_window_start', lambda session_id: NOW - 1800)
     buckets = {NOW - 3600: 100.0, NOW - 60: 50.0}          # корзина час назад — вне окна
     assert live._claude_session_live_pct('sess-a', {'buckets': buckets}) == pytest.approx(50.0 / 250.0)
@@ -194,9 +178,9 @@ def test_session_pct_counts_only_current_window(monkeypatch):
 def test_session_pct_empty_without_calibration_or_spending(monkeypatch):
     """Ни калибровки, ни расхода — пусто: процент без цены процента не выводится."""
     monkeypatch.setattr(live, '_claude_session_live_window_start', lambda session_id: NOW - 1800)
-    monkeypatch.setattr(live, 'dsh_saving_calibrate', lambda owner=None: {'five_hour': {'per_pct': None}})
+    _calibrate(monkeypatch, {'five_hour': {'per_pct': None}})
     assert live._claude_session_live_pct('sess-a', {'buckets': {NOW: 10.0}}) is None
-    monkeypatch.setattr(live, 'dsh_saving_calibrate', lambda owner=None: {'five_hour': {'per_pct': 250.0}})
+    _calibrate(monkeypatch, {'five_hour': {'per_pct': 250.0}})
     assert live._claude_session_live_pct('sess-a', {'buckets': {}}) is None
     monkeypatch.setattr(live, '_claude_session_live_window_start', lambda session_id: 0.0)
     assert live._claude_session_live_pct('sess-a', {'buckets': {NOW: 10.0}}) is None
@@ -506,14 +490,10 @@ def _agents_cache(tmp_path, data=None):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def _patch_board(monkeypatch, working=(), waiting=(), owners=None, asking=None):
-    """Хост DSH: занятые моторы, очередь, хозяева карточек и вопросы человеку."""
-    monkeypatch.setattr(live, 'dsh_board_motors_busy',
-                        lambda: {'working': [dict(row) for row in working],
-                                 'waiting': [dict(row) for row in waiting]})
-    monkeypatch.setattr(live, 'dsh_session_asking', lambda sessions: dict(asking or {}))
-    monkeypatch.setattr(live, 'dsh_wait_owner_of', lambda session: (owners or {}).get(session, ''))
-    monkeypatch.setattr(live, 'dsh_saving_owner_of', lambda session: '')
+def _calibrate(monkeypatch, data):
+    """Калибровка окна — от точки расширения (`calibrate`); прочие запросы к ней молчат."""
+    monkeypatch.setattr(live.claude_ext, 'claude_ext_first',
+                        lambda prefix, name, *a, default=None, **k: data if name == 'calibrate' else default)
 
 
 def _patch_table(monkeypatch, *, alive=(), panes=(), clients=(), pane_of=None, digest=None,
@@ -546,7 +526,7 @@ def _patch_table(monkeypatch, *, alive=(), panes=(), clients=(), pane_of=None, d
     monkeypatch.setattr(live, 'claude_session_name_get', _first_of(names or {}, 'name'))
     monkeypatch.setattr(live, 'claude_session_host', lambda pid, tmux_session='', c=None: host)
     monkeypatch.setattr(live, 'proc_ps_ancestors', lambda pid, *a: [])
-    monkeypatch.setattr(live, 'dsh_saving_calibrate', lambda owner=None, force=False: {})
+    _calibrate(monkeypatch, {})
     monkeypatch.setattr(live, '_claude_session_live_born', lambda pid: born)
     monkeypatch.setattr(live, 'claude_session_ready_mark',
                         lambda rows, shown: calls['shown'].append(set(shown)))

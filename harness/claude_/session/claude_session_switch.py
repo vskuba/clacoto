@@ -32,7 +32,7 @@ from claude_.session.claude_session_restore import claude_session_restore_snapsh
 from claude_.session.claude_session_goal_plan import claude_session_goal_plan_summary
 from claude_.session.claude_session_live import claude_session_live_find, claude_session_live_list, \
     claude_session_live_orphans
-from dsh_.dsh_motor_badge import dsh_motor_badge, dsh_motor_badge_ask
+from claude_ import claude_ext
 from gnome_.gnome_window import gnome_window_activate
 from jetbrains_.jetbrains_tab import jetbrains_tab_attach, jetbrains_tab_new, jetbrains_tab_select
 from tmux_.tmux_ import tmux_focus, tmux_pane_title, tmux_window_new
@@ -61,13 +61,17 @@ CLAUDE_SESSION_SWITCH_TITLES = '~/.cache/claude-session-titles.json'
 # висит над спиннером «фон» (`_claude_session_switch_tip_bg`) — его кадры меняются.
 # Слово в колонке цели по её виду: круги без конца (`/loop`) или цель с концом.
 CLAUDE_SESSION_SWITCH_GOAL_WORD = {'loop': 'Loop', 'goal': 'Goal'}
+# Плашка «вопрос» — субагент ждёт ответа человека: оранжевая, читается глазами по колонке.
+CLAUDE_SESSION_SWITCH_BADGE_ASK = '\x1b[1;38;5;16;48;5;208m?\x1b[0m'
+# Нейтральная плашка фонового работника, когда расширение харнеса молчит: серая, одна клетка.
+CLAUDE_SESSION_SWITCH_BADGE_PLATE = '\x1b[1;38;5;16;48;5;245m{}\x1b[0m'
 CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>⚑ — Перенести сессию в проект этого окна (два клика).<br>'
                                                       't &lt;текст&gt; — Сменить текст заголовка сессии.<br>'
                                                       'd &lt;задача&gt; — Задача будет выполняться саб-агентом.<br>'
                                                       'l &lt;задача&gt; — Loop: делать кругами без конца.<br>'
                                                       'g &lt;цель&gt; — Goal: делать кругами до достижения цели.<br>'
                                                       'g+ / l+ — Поднять круги (после паузы или перезапуска).<br>'
-                                                      'g= / l= — Пауза: круги стоят, субагенты снимаются с моторов.<br>'
+                                                      'g= / l= — Пауза: круги стоят, фоновые работы сессии снимаются.<br>'
                                                       'l- / g- — Снять Loop / Goal: круги останавливаются.</html>'},
                               # «⚑» стоит левее названия, а зоны `from`/`to` плагин меряет вправо
                               # от него — поэтому зона — сам значок, и подсказка одна на все строки.
@@ -94,7 +98,7 @@ CLAUDE_SESSION_SWITCH_TOOLS_WIDTH = 9
 CLAUDE_SESSION_SWITCH_TOOLS_RUNS_MAX = 10000
 CLAUDE_SESSION_SWITCH_TOOLS_FINDS_MAX = 1000
 
-# Подсказка над цифрой мотора — до стольких знаков на задачу субагента: кратко, не промпт.
+# Подсказка над значком фоновой работы — до стольких знаков на задачу: кратко, не промпт.
 CLAUDE_SESSION_SWITCH_AGENT_TIP = 160
 
 # Сколько строк таблицы в статусной строке.
@@ -235,7 +239,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
     lines, tips = [], list(CLAUDE_SESSION_SWITCH_TIPS)
     for row in sessions[:rows]:
         color, state = _CLAUDE_SESSION_SWITCH_LOOK.get(row['status'], _CLAUDE_SESSION_SWITCH_LOOK['idle'])
-        # «Ready» — ход закончен и ждёт человека; пока на сессию работают субагенты DSH,
+        # «Ready» — ход закончен и ждёт человека; пока на сессию работают фоновые субагенты,
         # ход по сути не закончен — это «фон», а не «Ready».
         if row.get('ready'):
             color, state = _CLAUDE_SESSION_SWITCH_LOOK['shell' if row['agents'] else 'ready']
@@ -271,7 +275,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
             _claude_session_switch_tip_bg(tips, name, row)
         if row.get('goal'):
             _claude_session_switch_tip_goal(tips, name, row['goal'], row.get('wakeup') or {})
-        # Колонка моторов: за названием 60 клеток (цель, состояние, инструменты, токены,
+        # Колонка фонового: за названием 60 клеток (цель, состояние, инструменты, токены,
         # окно, доля) и « bg». Колонку рецептов «℞» сняли 2026-12-07: рецепт теперь
         # показывает сам хук `claude_hook_recipe_show`, счётчик стал лишним.
         _claude_session_switch_tip_agents(tips, name, row['agents'],
@@ -309,7 +313,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                      f"{_claude_session_switch_pct(row['window_pct'])}\x1b[90m{bg}\x1b[0m"
                      f"  {_claude_session_switch_agents(row['agents'])}"
                      f"{_claude_session_switch_question(question)}")
-    # Моторы, чей хозяин закрыт или скрыт, — внизу, тусклым: иначе работа пропала бы с глаз.
+    # Фон, чей хозяин закрыт или скрыт, — внизу, тусклым: иначе работа пропала бы с глаз.
     for orphan in claude_session_live_orphans(every):
         # Та же сетка, что у строки сессии: крестика, радиокнопки, значка IDE и токенов нет —
         # пустые клетки их ширины; «закрыта»/«скрыта» — в колонке состояния.
@@ -398,7 +402,7 @@ def _claude_session_switch_state(color: str, state: str, question: str) -> str:
     # Колонка состояния, 8 клеток. Сессия ждёт ответа — впереди мигающий «?»: состояние
     # читают глазами по колонке (за названием знак убран — дублировал).
     if question:
-        return f"{dsh_motor_badge_ask()} {color}{state:<6}"
+        return f"{CLAUDE_SESSION_SWITCH_BADGE_ASK} {color}{state:<6}"
     if state == _CLAUDE_SESSION_SWITCH_LOOK['ready'][1]:
         # «R» мигает сам терминал (SGR 5): статусная строка перерисовывается раз в секунду,
         # быстрее ею не мигнуть.
@@ -454,7 +458,9 @@ def _claude_session_switch_tip_bg(tips: list, name: str, row: dict) -> None:
     # одно), зона — колонка состояния: за названием (`CLAUDE_SESSION_SWITCH_NAME` клеток)
     # правый отступ плашки и два пробела, 4 клетки цели и два пробела, дальше 8 клеток состояния.
     items = [f'⏵ {html.escape(desc)}' for desc in row.get('shells') or []]
-    items += [f'DSH: {html.escape(agent.get("name") or "")}' + (' (в очереди)' if agent.get('queued') else '')
+    label = _claude_session_switch_label()
+    items += [f'{html.escape(label)}: {html.escape(agent.get("name") or "")}'
+              + (' (в очереди)' if agent.get('queued') else '')
               for agent in row.get('agents') or []]
     if not items:
         return
@@ -525,30 +531,43 @@ def _claude_session_switch_tools_title(project: str) -> str:
 
 
 def _claude_session_switch_tip_agents(tips: list, name: str, agents: list, start: int) -> None:
-    # Подсказка над цифрой мотора: что делает субагент — кратко (цель карточки, а не промпт),
-    # и его вопрос, если ждёт ответа. Зоны — клетки значков в том порядке и той ширины, что
-    # рисует `_claude_session_switch_agents`: цифра (1), с вопросом « ?» (+2), пробел между.
+    # Подсказка над значком фоновой работы: что делает работник — кратко (цель задачи,
+    # а не промпт), и его вопрос, если ждёт ответа. Зоны — клетки значков в том порядке
+    # и той ширины, что рисует `_claude_session_switch_agents`: значок (1), с вопросом
+    # « ?» (+2), пробел между.
     working = sorted((agent for agent in agents or [] if not agent.get('queued')),
-                     key=lambda agent: str(agent['motor']))
+                     key=lambda agent: str(agent.get('motor') if agent.get('motor') is not None
+                                           else agent.get('name') or ''))
     cell = start
     for agent in working:
         width = 3 if agent.get('question') else 1
-        text = f"<html><b>Мотор {html.escape(str(agent.get('motor') or '?'))}</b>"
-        if agent.get('session'):
-            text += f" · {html.escape(agent['session'])}"
-        text += '<br>' + html.escape(_claude_session_switch_short(agent.get('name') or '',
-                                                                   CLAUDE_SESSION_SWITCH_AGENT_TIP))
-        if agent.get('question'):
-            text += ('<br><b><font color="#ff8700">Ждёт ответа</font></b>: '
-                     + html.escape(_claude_session_switch_short(agent['question'], CLAUDE_SESSION_SWITCH_AGENT_TIP)))
-        tips.append({'shown': name, 'full': text + '</html>', 'from': cell, 'to': cell + width})
+        text = _claude_session_switch_agent_tip(agent)
+        tips.append({'shown': name, 'full': text, 'from': cell, 'to': cell + width})
         cell += width + 1
     queued = [agent for agent in agents or [] if agent.get('queued')]
     if queued:
         items = [html.escape(_claude_session_switch_short(agent.get('name') or agent.get('session') or '',
                                                           CLAUDE_SESSION_SWITCH_AGENT_TIP)) for agent in queued]
-        tips.append({'shown': name, 'full': '<html><b>В очереди моторов:</b><br>' + '<br>'.join(items) + '</html>',
+        tips.append({'shown': name, 'full': '<html><b>В очереди:</b><br>' + '<br>'.join(items) + '</html>',
                      'from': cell, 'to': cell + len(f'+{len(queued)}')})
+
+
+def _claude_session_switch_agent_tip(agent: dict) -> str:
+    # Подсказка на значке фоновой работы: её рисует расширение харнеса (`agent_tip` — у DSH
+    # это карточка мотора); расширения нет — нейтральная подпись: номер или первая буква.
+    text = claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'agent_tip', agent, default='')
+    if text:
+        return text
+    caption = str(agent.get('motor')) if agent.get('motor') is not None else _claude_session_switch_label()
+    text = f'<html><b>{html.escape(caption)}</b>'
+    if agent.get('session'):
+        text += f" · {html.escape(agent['session'])}"
+    text += '<br>' + html.escape(_claude_session_switch_short(agent.get('name') or '',
+                                                              CLAUDE_SESSION_SWITCH_AGENT_TIP))
+    if agent.get('question'):
+        text += ('<br><b><font color="#ff8700">Ждёт ответа</font></b>: '
+                 + html.escape(_claude_session_switch_short(agent['question'], CLAUDE_SESSION_SWITCH_AGENT_TIP)))
+    return text + '</html>'
 
 
 def _claude_session_switch_goal(goal: dict) -> str:
@@ -673,19 +692,41 @@ def _claude_session_switch_spent(tokens_in: int, tokens_out: int) -> str:
 
 
 def _claude_session_switch_agents(agents: list) -> str:
-    # Субагенты DSH этой сессии — значками их моторов, теми же, что в строке «DSH 4/4: …»:
-    # подписи там, здесь только «чьи». Последняя колонка — ширина своя. Нет — прочерк.
+    # Фоновые работы этой сессии — значками работников, теми же, что в сводной строке
+    # над таблицей: подписи там, здесь только «чьи». Последняя колонка — ширина своя.
+    # Нет — прочерк.
     if not agents:
         return '\x1b[90m–\x1b[0m'
-    # Между цифрой мотора и «?» — пробел: вплотную две плашки сливаются в одну.
+    # Между значком работника и «?» — пробел: вплотную две плашки сливаются в одну.
     working = [agent for agent in agents if not agent.get('queued')]
-    badges = [dsh_motor_badge(agent['motor']) + (' ' + dsh_motor_badge_ask() if agent.get('question') else '')
-              for agent in sorted(working, key=lambda agent: str(agent['motor']))]
-    # Задачи в очереди моторов — «+N» цветом мотора 4 (215), как «DSH 4/4 +N» в строке выше.
+    badges = [_claude_session_switch_agent_badge(agent)
+              for agent in sorted(working, key=lambda agent: str(agent.get('motor') if agent.get('motor') is not None
+                                                                  else agent.get('name') or ''))]
+    # Задачи в очереди — «+N» оранжевым (215), как «+N» в сводной строке над таблицей.
     queued = len(agents) - len(working)
     if queued:
         badges.append(f'\x1b[38;5;215m+{queued}\x1b[0m')
     return ' '.join(badges)
+
+
+def _claude_session_switch_agent_badge(agent: dict) -> str:
+    # Значок фоновой работы — у расширения харнеса (`agent_badge`, docs/claude_ext.md):
+    # у DSH это цветная плашка мотора. Расширения нет — серая плашка: номер работника
+    # или первая буква названия; вопрос человека — оранжевый «?» доплашкой.
+    badge = claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'agent_badge', agent, default='')
+    if badge:
+        return badge
+    mark = (str(agent.get('motor'))[:1] if agent.get('motor') is not None
+            else (str(agent.get('name') or '?').strip()[:1].upper() or '?'))
+    badge = CLAUDE_SESSION_SWITCH_BADGE_PLATE.format(mark)
+    if agent.get('question'):
+        badge += ' ' + CLAUDE_SESSION_SWITCH_BADGE_ASK
+    return badge
+
+
+def _claude_session_switch_label() -> str:
+    # Имя харнеса, чьи субагенты показывает расширение (`harness_label`); без расширения — просто «фон».
+    return claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'harness_label', default='фон')
 
 
 def _claude_session_switch_pct(pct) -> str:

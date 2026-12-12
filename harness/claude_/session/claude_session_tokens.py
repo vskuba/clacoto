@@ -3,7 +3,8 @@
 Транскрипт находит `claude_session_transcript_path`; у каждого ответа модели
 `message.usage`. Считается раздельно: «вход» — вход без кэша + запись в кэш, «выход» —
 что модель написала. Вдобавок — взвешенная цена сессии (`units`, веса прайса
-`DSH_SAVING_WEIGHTS`, с чтением кэша): из неё процент окна подписки, как у субагентов.
+`CLAUDE_SESSION_TOKENS_WEIGHTS`, с чтением кэша): из неё процент окна подписки.
+Расширение харнеса доканчивает свои веса (`savings_weights`, см. `docs/claude_ext.md`).
 Чтение из кэша (`cache_read_input_tokens`) не входит: оно повторяет весь контекст на
 каждом шаге и за час набегает в десятки миллионов, ничего не говоря о работе.
 
@@ -35,10 +36,14 @@ import re
 import time
 from datetime import datetime
 
+from claude_ import claude_ext
 from claude_.session.claude_session_transcript import claude_session_transcript_path
-from dsh_.dsh_saving import DSH_SAVING_WEIGHTS
 
 # Состояние дочитывания: {sessionId: {path, offset, tin, tout, units, buckets, ids_tail, ai, custom}}.
+
+# Цены прайса Anthropic за единицу токена относительно входа (кэш — доли цены): база
+# взвешенной корзины `units`. Расширение харнеса доканчивает свои — см. `_weights` ниже.
+CLAUDE_SESSION_TOKENS_WEIGHTS = {'input': 1.0, 'output': 5.0, 'cache_read': 0.1, 'cache_write': 1.25}
 
 # Корзины взвешенных токенов по времени записи: ширина и сколько хранить (окно подписки — 5 ч).
 CLAUDE_SESSION_TOKENS_BUCKET = 600
@@ -104,6 +109,13 @@ def _claude_session_tokens_bucket(stamp) -> int:
     return int(moment - moment % CLAUDE_SESSION_TOKENS_BUCKET)
 
 
+def _claude_session_tokens_weights() -> dict:
+    # К базе прайса доканчиваются веса расширения харнеса (`savings_weights`,
+    # docs/claude_ext.md): расширение битое или его нет — остаётся база.
+    return claude_ext.claude_ext_merge(claude_ext.CLAUDE_EXT_SESSION, 'savings_weights',
+                                       default=CLAUDE_SESSION_TOKENS_WEIGHTS)
+
+
 def _claude_session_tokens_read(path: str, state: dict) -> dict:
     offset, tin, tout = int(state.get('offset') or 0), int(state.get('tin') or 0), int(state.get('tout') or 0)
     units = float(state.get('units') or 0)
@@ -130,6 +142,7 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
                 'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
                 'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup, **titles}
     end = chunk.rfind(b'\n') + 1  # недописанную строку оставить до следующего раза
+    weights = _claude_session_tokens_weights()  # расширение зовём раз на дочитывание, не на строку
     for line in chunk[:end].splitlines():
         if b'<task-notification>' in line:
             for number in re.findall(r'<task-id>(\w+)</task-id>', line.decode('utf-8', 'replace')):
@@ -161,8 +174,8 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
         fresh, write = int(usage.get('input_tokens') or 0), int(usage.get('cache_creation_input_tokens') or 0)
         out, read = int(usage.get('output_tokens') or 0), int(usage.get('cache_read_input_tokens') or 0)
         tin, tout = tin + fresh + write, tout + out
-        cost = (fresh * DSH_SAVING_WEIGHTS['input'] + write * DSH_SAVING_WEIGHTS['cache_write']
-                + out * DSH_SAVING_WEIGHTS['output'] + read * DSH_SAVING_WEIGHTS['cache_read'])
+        cost = (fresh * weights['input'] + write * weights['cache_write']
+                + out * weights['output'] + read * weights['cache_read'])
         units += cost
         bucket = str(_claude_session_tokens_bucket(entry.get('timestamp')))
         buckets[bucket] = buckets.get(bucket, 0.0) + cost

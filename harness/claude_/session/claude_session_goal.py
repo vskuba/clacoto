@@ -48,7 +48,7 @@ import os
 import sys
 import time
 
-from dsh_.dsh_saving import DSH_SAVING_RATE_DIR, dsh_saving_account_same
+from claude_.session.claude_session_rate import CLAUDE_SESSION_RATE_DIR, claude_session_rate_same
 
 # Цели: {ключ: {goal, kind, at, sid, last, last_at, alert, alert_at, done_at, asking, asking_at,
 #               paused_until, paused_why}}; ключ — `sessionId` или `pid:<номер процесса>`.
@@ -259,7 +259,8 @@ def claude_session_goal_loop(goal: str, session_id: str, kind: str = 'loop') -> 
             f"delay at 3600 s — use min(<seconds>, 3600)) and say nothing. `GO` — continue.\n"
             f"2. Read notes of previous rounds: {claude_session_goal_notes_path(session_id)} (may be absent).\n"
             f"3. Do the next useful step toward the goal. Bulky work (reading logs, searching, research) — "
-            f"to DSH subagents (dsh-board). To watch logs, arm the Monitor tool on the log with a filter for "
+            f"to background subagents (subagent tools or background Bash tasks), not into your own turn. "
+            f"To watch logs, arm the Monitor tool on the log with a filter for "
             f"the lines that matter, instead of polling.\n"
             f"4. Nothing irreversible on your own (commits, push, prod, deleting, restarting services): "
             f"ask the human instead.\n"
@@ -316,17 +317,16 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
             f"memory as `answer`. Options you offer are directions of ACTIVE work — never «watch passively», "
             f"«wait» or «close the goal»: only the human stops a goal (`g -`).\n"
             f"4. SUBAGENTS FIRST: every bulky step — search, research, reading, comparing, drafting, checking "
-            f"— goes to DSH subagents (`dsh-board new … --out` / independent steps of the plan at once via "
-            f"`dsh-board fanout`), answers checked with `dsh-board verify`. You only decide, keep the plan, "
-            f"and accept results. NEVER block the turn waiting for them: every dsh-board command that waits "
-            f"(`fanout`, `new … --wait`, `wait`) runs with run_in_background: true in the Bash tool — never "
-            f"in the foreground. Then do other independent steps or end the turn: the background task wakes "
-            f"you when the answers are in (the session shows as «фон»), and the human's messages are read at "
-            f"once meanwhile. A step handed to subagents keeps its handover on the node: `{plan} set "
-            f"{session_id} <n> doing \"subagents: <out-dir>\"`, one stable out-dir per step. Before launching "
-            f"anything for a step, read its node: already handed over — re-run the SAME fanout with the SAME "
-            f"out-dir (it re-attaches to the live cards instead of creating duplicates) or `dsh-board collect "
-            f"<out-dir>`; never a new out-dir for the same work.\n"
+            f"— goes to background subagents (subagent tools or background Bash tasks), never into your own "
+            f"turn. You only decide, keep the plan, and accept results. NEVER block the turn waiting for "
+            f"them: every command that waits for background work runs with run_in_background: true in the "
+            f"Bash tool — never in the foreground. Then do other independent steps or end the turn: the "
+            f"background task wakes you when the answers are in (the session shows as «фон»), and the "
+            f"human's messages are read at once meanwhile. A step handed to subagents keeps its handover on "
+            f"the node: `{plan} set {session_id} <n> doing \"subagents: <task ids>\"`, one stable handover "
+            f"per step. Before launching anything for a step, read its node: already handed over — do not "
+            f"start the same work again, wait it out or collect it by the SAME ids; never a fresh copy for "
+            f"the same work.\n"
             f"5. Nothing irreversible on your own (payments, registrations, messages to people, commits, prod): "
             f"a question on the step instead. Code belongs to the session's own project repository; the "
             f"`{CLAUDE_SESSION_GOAL_PYPATH}` checkout is only for running these commands.\n"
@@ -348,7 +348,7 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
             f"<domain> fact \"fake bounty site, no payouts\"`), a dead end with the reason (`dead_end`), what "
             f"worked (`works`), a resource, every human answer (`answer`), 1-5 lessons at each retrospective "
             f"(`lesson`). Always `--tags` in English, lowercase (kyc, scam, bounty, payout) and `--goal \"<the goal in English>\"`.\n"
-            f"- SUBAGENTS: put into every DSH task touching sites/services: \"Before working with a site run "
+            f"- SUBAGENTS: put into every background task touching sites/services: \"Before working with a site run "
             f"`{memory} check <domain>`; record what you learn with `{memory} add <domain> fact|dead_end|works "
             f"\\\"...\\\" --tags ...`\".")
 
@@ -356,7 +356,7 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
 def _claude_session_goal_limits(session_id: str) -> dict:
     # `rate_limits` самого свежего снимка аккаунта этой сессии; своего снимка нет — самый свежий вообще.
     snapshots = []
-    for path in glob.glob(os.path.join(os.path.expanduser(DSH_SAVING_RATE_DIR), '*.json')):
+    for path in glob.glob(os.path.join(os.path.expanduser(CLAUDE_SESSION_RATE_DIR), '*.json')):
         try:
             with open(path, encoding='utf-8') as handle:
                 snapshots.append(json.load(handle))
@@ -366,7 +366,7 @@ def _claude_session_goal_limits(session_id: str) -> dict:
     mine = next((row for row in snapshots if row.get('session_id') == session_id), None)
     if mine:
         account = str((mine['rate_limits'].get('seven_day') or {}).get('resets_at') or '')
-        snapshots = [row for row in snapshots if dsh_saving_account_same(
+        snapshots = [row for row in snapshots if claude_session_rate_same(
             str((row['rate_limits'].get('seven_day') or {}).get('resets_at') or ''), account)]
     if not snapshots:
         return {}
