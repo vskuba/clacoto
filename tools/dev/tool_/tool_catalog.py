@@ -3,12 +3,13 @@
 
 Реестра и точки входа у clacoto нет, соседний namespace не виден, пока в него не
 заглянешь. Опись собирается обходом дерева; переименованная вчера функция видна сегодня
-же. Обход долог — секунды на слой целиком, поэтому его результат кладётся в кеш под
-`~/.cache/tool_catalog/`, а перед повтором дерево сверяется по отпечатку — размерам и
-меткам времени файлов (обход только за `stat`, десятки миллисекунд). Изменился хоть один
-файл — отпечаток другой, опись собирается заново: **устаревший ответ кеш не отдаёт
-никогда**, сбой кеша (нет прав, битый файл) — молча обход заново. Выключается
-`TOOL_CATALOG_CACHE=0`, каталог кеширования — `TOOL_CATALOG_CACHE_DIR`.
+же. Обход долог — секунды на слой целиком, поэтому его результат кладётся в pickle-кеш
+`~/.cache/clacoto/tool_catalog.pickle`, а перед повтором дерево сверяется не обходом, а
+одним `stat` каждой записанной папки и файла — десятки миллисекунд. Любая пропавшая или
+сдвинувшаяся метка, другой корень или другая версия формата — опись собирается заново:
+**устаревший ответ кеш не отдаёт никогда**, сбой кеша (нет прав, битый файл) — молча
+обход заново. Путь кеша задаёт `TOOL_CATALOG_CACHE` (пустое значение или `0` — кеш
+выключен), каталог имени по умолчанию — `TOOL_CATALOG_CACHE_DIR`.
 
 Две половины описи отвечают на разные вопросы. Функция говорит «чем это делают»
 (`uvicorn_panel_request`), тема из `docs/readme.md` — «как это устроено и обо что уже
@@ -28,10 +29,10 @@
 докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
 """
 import ast
-import hashlib
 import importlib.util
 import json
 import os
+import pickle
 import re
 import sys
 
@@ -45,7 +46,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
-from file_.file_walk import file_walk
+from file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
@@ -74,16 +75,15 @@ TOOL_CATALOG_SEARCH_NEAR = re.compile(
 # Подкоманд, показываемых у находки, чьё имя не совпало ни с одной: дальше — «+N».
 TOOL_CATALOG_SUBS_SHOWN = 6
 
-# Кеш описи на диске. Отпечаток дерева — размеры и метки времени файлов; любой сбой
-# кеша (нет прав, битый файл, чужой диск) — молча обход заново.
-TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
-TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v9'                       # формат записей; правка полей — +1
-                                                       # (v3: опись не берёт демо показа
-                                                       # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
-                                                       # v5: вложенный проект узнаётся по всем прежним приметам;
-                                                       # v8: `.clacoto/src` не индексируется дважды;
-                                                       # v9: этаж `harness/` вместо `plugin/`)
+# Кеш описи на диске: pickle-файл с записями и метками дерева (папки — `mtime_ns`,
+# файлы — `(mtime_ns, размер)`). Годность кеша — только `stat` записанного, без обхода:
+# изменившийся файл ловит его метка, новая или удалённая под папкой — метка времени
+# самой папки. Любой сбой кеша (нет прав, битый файл) — молча обход заново, ответ не меняется.
+TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # путь к файлу; '' или `0` — кеш выключен
+TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # каталог для имени по умолчанию (тесты)
+TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
+TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
+TOOL_CATALOG_CACHE_VERSION = 1    # формат кеша; правка полей записи — +1
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
 # каталог показа `presentation/` (прежний `docs/presentation/`) — демо-проекты, их докстринги написаны для иллюстрации
@@ -207,11 +207,13 @@ def tool_catalog(root=None) -> list[dict]:
     ⚠ Файл с синтаксической ошибкой молча пропускается: опись — вспомогательная
     вещь и падать из-за чужой недописанной правки не должна.
 
-    ⚠ Повтор того же дерева берётся из дискового кеша по отпечатку (размеры и метки
-    времени файлов, см. `TOOL_CATALOG_CACHE_ENV`): правка любого файла меняет
-    отпечаток, и следующий вызов видит её — кеш устаревших записей не отдаёт. Кеш —
-    только ускорение: его отсутствие, сбой или выключатель меняют скорость, но не
-    ответ.
+    ⚠ Повтор того же дерева берётся из дискового кеша (`TOOL_CATALOG_CACHE_FILE`,
+    путь задаёт `TOOL_CATALOG_CACHE_ENV`): перед ответом сверяются метки времени и
+    размеры записанных папок и файлов — только `stat`, без обхода; правка любого
+    файла меняет метку, и следующий вызов видит её — кеш устаревших записей не отдаёт.
+    Кеш — только ускорение: его отсутствие, сбой или выключатель меняют скорость, но
+    не ответ. Возвращённый список новый на каждый вызов; записи внутри менять на месте
+    нельзя — кому нужна своя копия записи, делает `dict(record)` (так делает `tool_find`).
 
     ⚠ В опись попадают только **обычные** файлы: ссылку на устройство или fifo
     (`zero.py -> /dev/zero`) читали бы до конца памяти, а не до конца файла.
@@ -344,25 +346,24 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
 def _catalog(base: Path) -> list[dict]:
     """Опись корня с переиспользованием прошлого обхода: дерево то же — записи из кеша.
 
-    Отпечаток меняется от любой правки файла (размер или `mtime`), поэтому ветка
-    «кеш годен» не может устареть: сомнение — и есть повод собрать опись заново.
-    Любой сбой кеша — путь, права, битый JSON — ответа не меняет: обход как при
-    выключенном кеше.
+    Годность кеша — по меткам записанного дерева (папки и файлы), только `stat`, без
+    обхода: пропавшая или сдвинувшаяся метка, другой корень или версия — и опись
+    собирается заново, поэтому ветка «кеш годен» не может устареть: сомнение — и есть
+    повод собрать опись заново. Любой сбой кеша — путь, права, битый pickle — ответа
+    не меняет: обход как при выключенном кеше.
     """
-    path = _cache_path(base) if _cache_on() else None
-    stamp = _fingerprint(base) if path is not None else ''
-
+    path = _cache_path(base)
     if path is not None:
         saved = _cache_load(path)
-        if (saved is not None and saved.get('schema') == TOOL_CATALOG_CACHE_SCHEMA
-                and saved.get('fingerprint') == stamp):
+        if saved is not None and _cache_fresh(saved, base):
             # метку зависимостей ставим заново и на попадании: дерево то же, а
             # окружение (venv, пути) могло смениться — кеш об этом не знает
-            return _mark_missing(_restore(saved.get('records')), base)
+            return _mark_missing(saved['entries'], base)
 
     records = _build(base)
     if path is not None:
-        _cache_store(path, stamp, records)      # в кеш — без меток: они от окружения
+        dirs, files = _stamps(base)
+        _cache_store(path, base, records, dirs, files)   # в кеш — без меток: они от окружения
 
     return _mark_missing(records, base)
 
@@ -407,101 +408,156 @@ def _build(base: Path) -> list[dict]:
     return _functions(base) + _topics(base)
 
 
-def _cache_on() -> bool:
-    """Кеш включён: выключается `TOOL_CATALOG_CACHE=0` (тесты, разбор «кеш ли виноват»)."""
-    return str(os.environ.get(TOOL_CATALOG_CACHE_ENV, '1')).strip() not in ('0', '')
-
-
 def _cache_path(base: Path) -> Path | None:
-    """Файл кеша этого корня — `<каталог>/<хэш пути>-v1.json`; None — кеш некуда писать.
+    """Файл кеша этого корня; None — кеш выключен или некуда писать.
 
-    Имя по хэшу полного пути: два checkout одного слоя не делят файл, а каталог
-    читается в момент вызова (`TOOL_CATALOG_CACHE_DIR`) — иначе тест не подменит
-    его на свой. Под pytest без явного каталога — None: тесты не пишут в домашний
-    `~/.cache` (то же правило, что у `tool_find_journal`); тесту про кеш достаточно
-    назвать каталог.
+    Пустой путь: `TOOL_CATALOG_CACHE` — готовый путь к файлу (пустое значение или `0`
+    — кеш выключен), иначе каталог `TOOL_CATALOG_CACHE_DIR` с именем по умолчанию,
+    иначе `TOOL_CATALOG_CACHE_FILE`. Один файл на все корни: чужой корень не проходит
+    сверку `roots` и просто перезаписывается — два checkout одного слоя делят файл по
+    очереди, каждый берёт из кеша только свой. Каталог читается в момент вызова —
+    иначе тест не подменит его на свой. Под pytest без явного пути — None: тесты не
+    пишут в домашний `~/.cache` (то же правило, что у `tool_find_journal`).
     """
-    raw = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
-    if not raw and 'PYTEST_CURRENT_TEST' in os.environ:
-        return None                                # тесты не пишут в домашний ~/.cache
-    try:
-        directory = Path(raw) if raw else Path.home() / '.cache' / 'tool_catalog'
-        stem = hashlib.sha256(str(base.resolve()).encode('utf-8')).hexdigest()[:16]
-    except (OSError, RuntimeError):   # каталог недоступен — обход без кеша
-        return None
+    raw = os.environ.get(TOOL_CATALOG_CACHE_ENV)
+    if raw is not None:
+        raw = raw.strip()
+        if raw in ('', '0'):
+            return None                                # пустое значение — кеш выключен
+        if raw:
+            return Path(raw)
+    directory = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
+    if directory:
+        return Path(directory) / TOOL_CATALOG_CACHE_FILENAME
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None                                    # тесты не пишут в домашний ~/.cache
+    return TOOL_CATALOG_CACHE_FILE
 
-    return directory / f'{stem}-{TOOL_CATALOG_CACHE_SCHEMA}.json'
 
+def _cache_fresh(saved: dict, base: Path) -> bool:
+    """Кеш годен: версия и корень те же, каждая записанная метка держится.
 
-def _fingerprint(base: Path) -> str:
-    """Отпечаток дерева: хэш по «путь|размер|mtime» каждого файла, что читает опись.
-
-    Только `stat`, ни байта содержимого — весь слой за десятки миллисекунд. Файлы
-    обходятся `file_walk` в порядке сортировки: отпечаток не зависит от порядка
-    обхода и от того, кто и когда строил кеш. `docs/readme.md` (темы) — тоже файл
-    описи, он в отпечатке.
+    Сверка — только `stat` записанных папок и файлов, без обхода и чтения байтов:
+    изменившийся файл ловит его метка, новая или удалённая под папкой — метка времени
+    самой папки (её каталог меняет mtime при любом добавлении и удалении внутри).
+    Пропала метка, сдвинулась, другой корень или версия — кеш годен не будет:
+    сомнение и есть повод собрать опись заново.
     """
-    digest = hashlib.sha256()
-    paths = list(file_walk(base, ('.py',), prune=_prune_branch))
-    paths.append(base / TOOL_CATALOG_TOPICS)      # `.md` обход за `.py` не берёт
-
-    for path in paths:
+    if not isinstance(saved, dict):
+        return False
+    if saved.get('version') != TOOL_CATALOG_CACHE_VERSION:
+        return False
+    if saved.get('roots') != [str(base.resolve())]:
+        return False
+    if not isinstance(saved.get('entries'), list):
+        return False
+    for rel, mtime in (saved.get('dirs') or {}).items():
         try:
-            stat = path.stat()
-            mark = f'{stat.st_size}\0{stat.st_mtime_ns}' if stat.st_size or stat.st_mtime_ns else '-'
+            if (base / rel).stat().st_mtime_ns != mtime:
+                return False
         except OSError:
-            mark = '-'                                # пропал между обходом и stat
+            return False
+    for rel, mark in (saved.get('files') or {}).items():
         try:
-            rel = path.relative_to(base).as_posix()
-        except ValueError:
-            rel = str(path)
-        digest.update(f'{rel}\0{mark}\n'.encode('utf-8'))
+            stat = (base / rel).stat()
+        except OSError:
+            return False
+        if (stat.st_mtime_ns, stat.st_size) != tuple(mark):
+            return False
+    return True
 
-    return digest.hexdigest()
+
+def _stamps(base: Path) -> tuple[dict, dict]:
+    """Метки дерева для кеша: папки `{путь: mtime_ns}` и файлы `{путь: (mtime_ns, размер)}`.
+
+    Один `os.walk` по тем же правилам, что и `file_walk` (служебные ветки и точки —
+    мимо, `prune` — на месте), плюс файл тем `docs/readme.md`. Записываются все
+    обходимые папки — в том числе обрезанные (`_prune_branch`): содержимое обрезанной
+    ветки может сменить решение обрезки. Пути — от корня; переезд корня ловит сверка
+    `roots`, а не эти пути. Недоступная метка не пишется: проверка её не найдёт и
+    соберёт опись заново.
+    """
+    dirs: dict[str, int] = {}
+    files: dict[str, tuple] = {}
+    if base.is_file():
+        mark = _file_mark(base)
+        return dirs, ({base.name: mark} if mark else files)
+
+    for folder, subdirs, names in os.walk(base):
+        _stamp_dir(dirs, base, Path(folder))
+        kept = []
+        for name in subdirs:
+            if (name in FILE_WALK_SKIP
+                    or (name.startswith('.') and name not in FILE_WALK_DOT_KEEP)):
+                continue                               # служебная ветка: на опись не влияет
+            path = Path(folder) / name
+            if _prune_branch(path):
+                _stamp_dir(dirs, base, path)           # обрезанная ветка: решение может перевернуться
+                continue
+            kept.append(name)
+        subdirs[:] = kept
+        for name in names:
+            if os.path.splitext(name)[1] == '.py':
+                mark = _file_mark(Path(folder) / name)
+                if mark:
+                    files[(Path(folder) / name).relative_to(base).as_posix()] = mark
+
+    mark = _file_mark(base / TOOL_CATALOG_TOPICS)      # `.md` обход за `.py` не берёт
+    if mark:
+        files[TOOL_CATALOG_TOPICS] = mark
+    return dirs, files
+
+
+def _stamp_dir(dirs: dict, base: Path, path: Path) -> None:
+    """Метка времени папки в словарь кеша; путь — от корня, posix."""
+    try:
+        dirs[path.relative_to(base).as_posix()] = path.stat().st_mtime_ns
+    except (OSError, ValueError):
+        pass
+
+
+def _file_mark(path: Path) -> tuple | None:
+    """Метка файла для кеша: `(mtime_ns, размер)`; недоступный файл — None."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
 
 
 def _cache_load(path: Path) -> dict | None:
     """Содержимое файла кеша; None — файла нет или он битый (чинить нечем, обойдём)."""
     try:
-        with open(path, encoding='utf-8') as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
+        with open(path, 'rb') as handle:
+            data = pickle.load(handle)
+    except (OSError, ValueError, EOFError, AttributeError, ImportError, IndexError,
+            pickle.UnpicklingError, MemoryError, TypeError):
         return None
 
     return data if isinstance(data, dict) else None
 
 
-def _cache_store(path: Path, stamp: str, records: list[dict]) -> None:
+def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files: dict) -> None:
     """Записать кеш атомарно: временный файл и `os.replace` — читатель видит либо
     старый файл, либо новый, но не полосу из середины записи. Параллельные сборщики
     при этом не мешают друг другу: победитель последний, а содержимое у обоих одно.
+    Любой сбой записи проглотён: кеш — ускорение, опись от него не зависит.
     """
-    payload = {'schema': TOOL_CATALOG_CACHE_SCHEMA, 'fingerprint': stamp,
-               'python': sys.executable, 'records': records}
+    payload = {'version': TOOL_CATALOG_CACHE_VERSION,
+               'roots': [str(base.resolve())],
+               'dirs': dirs, 'files': files, 'entries': records}
     tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            json.dump(payload, handle, ensure_ascii=False)
+        with os.fdopen(fd, 'wb') as handle:
+            pickle.dump(payload, handle)
         os.replace(tmp, path)
-    except OSError:
+    except (OSError, TypeError, pickle.PicklingError):
         try:
             os.unlink(tmp)
         except OSError:
             pass                       # кеш — ускорение; не записался — не беда
-
-
-def _restore(records) -> list[dict]:
-    """Записи из JSON обратно видом, как их вернул бы обход: списки полей — кортежи."""
-    out = []
-    for record in records or ():
-        if isinstance(record, dict):
-            record = {**record, 'subs': tuple(record.get('subs') or ()),
-                      'imports': tuple(record.get('imports') or ())}
-            out.append(record)
-
-    return out
 
 
 def _functions(base: Path) -> list[dict]:
