@@ -67,8 +67,9 @@
     tool_name           DSH зовёт инструмент строчными: `edit` вместо `Edit`
                         → сравнение имён — без учёта регистра (`claude_hook_is_tool`)
     transcript_path     мост не заполняет её вовсе, журнал сжат
-                        → `claude_hook_journal_path` добирает файл по `session_id`,
-                          а `claude_hook_transcript_rows` умеет читать `.jsonl.zstd`
+                        → журнал добирает точка расширения харнеса (`journal`,
+                          `docs/claude_ext.md`), а `claude_hook_transcript_rows`
+                          умеет читать `.jsonl.zstd`
 
 ## Чем ещё занят модуль
 
@@ -89,7 +90,11 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import clacoto_path  # noqa: E402,F401  — сам раскладывает harness/ и tools/* по пути
+
+from claude_ import claude_ext  # noqa: E402
 
 # Коды возврата по договору Claude Code. ⚠ Не `1`: единица значит «сам хук сломался»,
 # и вызов при ней проходит — то есть замечание до агента не дойдёт.
@@ -100,10 +105,9 @@ CLAUDE_HOOK_BLOCK = 2
 # строка с выводом инструмента весит мегабайты, поэтому окно меряем байтами.
 CLAUDE_HOOK_TAIL_BYTES = 2 * 1024 * 1024
 
-# Журнал сессии DeepSeek Harness: `<корень>/sessions/<проект>/session-<id>/session.v*.jsonl.zstd`.
-CLAUDE_HOOK_DSH_SESSIONS = Path.home() / '.dsh' / 'sessions'
-CLAUDE_HOOK_DSH_JOURNAL = 'session.v*.jsonl.zstd'
-CLAUDE_HOOK_DSH_CALL = 'tool/call'       # запись DSH: зов инструмента, в `data.name`/`data.arguments`
+# Запись журнала моста `dsh-hooks-claude-code`: зов инструмента, в `data.name`/`data.arguments`.
+# Где такой журнал лежит — дело харнеса, его точка расширения (`journal`); здесь только форма строки.
+CLAUDE_HOOK_BRIDGE_CALL = 'tool/call'
 
 # Секунд на распаковку журнала. Застава не обязана ждать вечно: не успела — молчим.
 CLAUDE_HOOK_ZSTD_TIMEOUT = 20
@@ -167,12 +171,12 @@ def claude_hook_journal_path(data) -> str:
         пусто — журнала нет, и заставе, которой мало одного вызова, надо молчать.
 
     Claude Code кладёт путь в `transcript_path`. Мост `dsh-hooks-claude-code`
-    **не заполняет его вовсе** — сегмент сохранения DSH не отдаёт путей, а журнал
-    сжат; поэтому для DSH журнал добирается по `session_id`. Без этого две заставы,
+    **не заполняет его вовсе**, а журнал ещё и сжат: файл добирает по `session_id`
+    точка расширения харнеса (`journal`, `docs/claude_ext.md`). Без неё две заставы,
     которые смотрят на правки (`claude_gate_design_review_live`,
-    `claude_gate_code_review`), в DSH ослепли бы.
+    `claude_gate_code_review`), в таком харнесе ослепли бы.
 
-    ⚠ Пусто отдаётся **молча**: DSH может писать журнал в другую сторону, а id
+    ⚠ Пусто отдаётся **молча**: харнес может писать журнал в другую сторону, а id
     сессии может оказаться чужим — это не поломка, а «сегодня без истории».
     """
     stated = str((data or {}).get('transcript_path') or '')
@@ -180,7 +184,8 @@ def claude_hook_journal_path(data) -> str:
     if stated:
         return stated
 
-    return _dsh_journal(str((data or {}).get('session_id') or ''))
+    return claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_HOOK, 'journal',
+                                       str((data or {}).get('session_id') or ''), default='')
 
 
 def claude_hook_run(tools, look) -> int:
@@ -321,7 +326,7 @@ def claude_hook_tool_calls(rows) -> list:
     в них нет.
 
     ⚠ Форма записи зависит от харнеса: у Claude Code зов живёт в
-    `message.content[]` с `type: tool_use`, у DSH — отдельной строкой `tool/call`
+    `message.content[]` с `type: tool_use`, у моста — отдельной строкой `tool/call`
     с `data.name` и `data.arguments` (**строкой** JSON, а не словарём). Разбор
     двух форм здесь, а не в каждой заставе: наружу выходит один список.
     """
@@ -331,7 +336,7 @@ def claude_hook_tool_calls(rows) -> list:
         if not isinstance(row, dict):
             continue
 
-        if row.get('type') == CLAUDE_HOOK_DSH_CALL:
+        if row.get('type') == CLAUDE_HOOK_BRIDGE_CALL:
             body = row.get('data') or {}
 
             out.append({'name': str(body.get('name') or ''),
@@ -387,7 +392,7 @@ def _tail_bytes(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
 
 
 def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
-    """Хвост сжатого журнала DSH — распаковкой в pipe, целиком в память не берём."""
+    """Хвост сжатого журнала — распаковкой в pipe, целиком в память не берём."""
     try:
         got = subprocess.run(
             ['sh', '-c', 'zstd -dc "$1" 2>/dev/null | tail -c "$2"', 'claude_hook',
@@ -401,45 +406,8 @@ def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
     return chunk, len(chunk.encode('utf-8')) >= CLAUDE_HOOK_TAIL_BYTES
 
 
-def _dsh_journal(session_id) -> str:
-    """Файл журнала DSH по id сессии; пусто — файла нет.
-
-    ⚠ `session_id` из ввода хука — это **уже** имя каталога: DSH называет сессию
-    `session-<uuid>` и тем же id подписывает первую строку своего журнала. Ищем обеими
-    формами — с префиксом и без: отдавал ли мост id голым uuid, зависит от сборки, а на
-    одной из них заставка ослепла бы молча.
-    """
-    key = str(session_id or '').removeprefix('session-')
-
-    if not key or set(key.lower()) - set('0123456789abcdef-'):
-        return ''                                    # id с спецсимволами сломал бы glob
-
-    seats = []
-
-    for name in (key, f'session-{key}'):
-        try:
-            seats += list(CLAUDE_HOOK_DSH_SESSIONS.glob(f'*/{name}'))
-        except OSError:                              # homes с правами на чтение
-            continue
-
-    newest = ''
-    stamp = -1.0
-
-    for seat in seats:
-        for found in seat.glob(CLAUDE_HOOK_DSH_JOURNAL):
-            try:
-                seen = found.stat().st_mtime
-            except OSError:
-                continue
-
-            if seen > stamp:
-                newest, stamp = str(found), seen
-
-    return newest
-
-
 def _row_args(arguments) -> dict:
-    """Доводы зова из журнала DSH: там JSON строкой, а не разобранным словарём."""
+    """Доводы зова из журнала моста: там JSON строкой, а не разобранным словарём."""
     if isinstance(arguments, dict):
         return arguments
 

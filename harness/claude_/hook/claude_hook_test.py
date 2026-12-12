@@ -7,7 +7,6 @@
 """
 import io
 import json
-import os
 import sys
 
 import pytest
@@ -149,40 +148,36 @@ class TestStopRun:
         assert 'ход отпущен' in capsys.readouterr().err
 
 
-# ————— журнал сессии: Claude Code и DSH —————
+# ————— журнал сессии: транскрипт и расширения харнеса —————
 
 class TestJournalPath:
-    def test_stated_transcript_path_wins(self, tmp_path):
+    def test_stated_transcript_path_wins(self, tmp_path, monkeypatch):
+        """Путь прислан вводом — расширение не зовётся даже когда оно есть."""
+        asked = []
+        monkeypatch.setattr(hook.claude_ext, 'claude_ext_first',
+                            lambda prefix, name, *a, **k: asked.append((prefix, name)) or '')
         data = {'transcript_path': str(tmp_path / 'a.jsonl'), 'session_id': UUID}
         assert hook.claude_hook_journal_path(data) == str(tmp_path / 'a.jsonl')
+        assert asked == []
 
-    def test_dsh_journal_found_by_both_id_forms(self, tmp_path, monkeypatch):
-        """Мост не даёт `transcript_path` — журнал добирается по `session_id`, с префиксом и без."""
-        monkeypatch.setattr(hook, 'CLAUDE_HOOK_DSH_SESSIONS', tmp_path)
-        seat = tmp_path / 'proj' / f'session-{UUID}'
-        seat.mkdir(parents=True)
-        journal = seat / 'session.v3.jsonl.zstd'
-        journal.write_text('x', encoding='utf-8')
+    def test_without_transcript_extension_asked(self, monkeypatch):
+        """Мост не даёт `transcript_path` — файл добирает точка расширения (`journal`)."""
+        seen = []
 
-        for session_id in (UUID, f'session-{UUID}'):
-            assert hook.claude_hook_journal_path({'session_id': session_id}) == str(journal), session_id
+        def fake(prefix, name, *args, **kw):
+            seen.append((prefix, name, args, kw))
 
-    def test_newest_journal_version_wins(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(hook, 'CLAUDE_HOOK_DSH_SESSIONS', tmp_path)
-        old = tmp_path / 'proj' / UUID / 'session.v1.jsonl.zstd'
-        fresh = tmp_path / 'proj2' / f'session-{UUID}' / 'session.v2.jsonl.zstd'
-        for path in (old, fresh):
-            path.parent.mkdir(parents=True)
-            path.write_text('x', encoding='utf-8')
-        os.utime(old, (1_000_000, 1_000_000))
+            return '/x/session.v1.jsonl.zstd'
 
-        assert hook.claude_hook_journal_path({'session_id': UUID}) == str(fresh)
+        monkeypatch.setattr(hook.claude_ext, 'claude_ext_first', fake)
+        assert hook.claude_hook_journal_path({'session_id': UUID}) == '/x/session.v1.jsonl.zstd'
+        assert seen == [(hook.claude_ext.CLAUDE_EXT_HOOK, 'journal', (UUID,), {'default': ''})]
 
-    def test_unsafe_missing_or_card_id_stays_silent(self, tmp_path, monkeypatch):
-        """Спецсимволы сломали бы glob, чужой id — просто «сегодня без истории»."""
-        monkeypatch.setattr(hook, 'CLAUDE_HOOK_DSH_SESSIONS', tmp_path)
-        for session_id in ('', None, f'../../etc/{UUID}', 'session-no-such',
-                           'continuous-aaaa1111-2222-3333-4444-555566667777'):
+    def test_without_extensions_says_no_history(self, monkeypatch):
+        """Ни транскрипта, ни расширения — «сегодня без истории», молча и без броска."""
+        monkeypatch.setattr(hook.claude_ext, 'claude_ext_modules', lambda prefix='': [])
+
+        for session_id in ('', None, UUID, 'session-no-such'):
             assert hook.claude_hook_journal_path({'session_id': session_id}) == '', session_id
 
 
