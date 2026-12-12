@@ -1,0 +1,17 @@
+{
+  "name": "clacoto-dsh",
+  "description": "DeepSeek Harness поверх слоя clacoto: хуки и заставы режима DSH (делегирование разведки субагентам), доска промптов `dsh-board` и навык `dsh`. Работает вместе с плагином `clacoto`, без него молчит.",
+  "author": {
+    "name": "vskuba",
+    "url": "https://github.com/vskuba"
+  },
+  "repository": "https://github.com/vskuba/clacoto.git",
+  "dependencies": ["clacoto"],
+  "defaultEnabled": false,
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "subagents",
+    "board"
+  ]
+}

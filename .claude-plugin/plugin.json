@@ -1,7 +1,5 @@
 {
   "name": "clacoto",
-  "hooks": "./plugin/hooks/hooks.json",
-  "skills": "./plugin/skills/",
   "description": "Общий слой Python-инструментов: поиск готового до правки кода (`cct find`), заставы вместо новых хелперов, навыки find/setup/tool-new и точка входа `cct` в PATH. Репозиторий — и submodule, и плагин Claude Code.",
   "author": {
     "name": "vskuba",
