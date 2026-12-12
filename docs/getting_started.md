@@ -349,7 +349,7 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_code_review.py"}]
+                   "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py"}]
       }
     ],
     "UserPromptSubmit": [
@@ -384,17 +384,17 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
 - `claude_hook_dispatch.py` — он и есть: аргументом задаёт группу (`pre-write`,
   `pre-bash`, `post-bash`).
 
-- `claude_gate_find_first.py` (`pre-write`, `pre-bash`) — перед правкой кода и перед
+- `claude_hook_gate_find_first.py` (`pre-write`, `pre-bash`) — перед правкой кода и перед
   командой агент обязан поискать готовое (`tool_find`/`cct find`/навык),
   иначе вызов отменяется одним показом подсказки. Клапан разового прохода:
   `CLAUDE_GATE_FIND_FIRST_PASS=1`.
-- `claude_gate_tool_exists_check.py` (`pre-write`) — в записываемом коде ищет приметы
+- `claude_hook_gate_tool_exists_check.py` (`pre-write`) — в записываемом коде ищет приметы
   ремесла (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с
   кандидатами; второй вызов по тому же файлу проходит.
   Клапан: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
-- `claude_gate_deploy.py` (`pre-bash`) — выкладка: узнаёт команду выкладки по тексту и
+- `claude_hook_gate_deploy.py` (`pre-bash`) — выкладка: узнаёт команду выкладки по тексту и
   не пускает с находками «стоп». Клапан: `CLAUDE_GATE_DEPLOY_PASS=1`.
-- `claude_gate_code_review.py` — партия из 3+ файлов кода: сверь затронутое с
+- `claude_hook_gate_code_review.py` — партия из 3+ файлов кода: сверь затронутое с
   `code_rules.md` (правку не отменяет). Клапан: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
 - `claude_hook_recipe_show.py` (`post-bash`) — показывает человеку рецепты, найденные
   поиском (из журнала §8, курсор по сессиям).
@@ -426,19 +426,19 @@ echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","too
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ .clacoto"}}]}}' > /tmp/tr.jsonl
 echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_find_first.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_find_first.py; echo "exit=$?  # 2"
 
 # tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
 printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_tool_exists_check.py; echo "exit=$?  # 2"
+  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
 # deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
 echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_deploy.py; echo "exit=$?  # 0"
+  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
 Свои пути и имена подставьте. Заставы помнят показанное (память — в
-`~/.cache/claude_gate_*`): второй вызов по тому же файлу проходит.
+`~/.cache/claude_hook_gate_*`): второй вызов по тому же файлу проходит.
 Подробнее о договорённости хука (stdin, коды возврата, транскрипт) —
 `docs/claude/hook/readme.md` и `claude_hook.md`.
 

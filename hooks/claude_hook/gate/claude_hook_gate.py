@@ -11,11 +11,11 @@
 
 Предмет этого модуля — **политика прерывания**, а не проверка: что именно смотрят,
 знают `tool_instead`, `deploy_precheck` и правила вёрстки, каждый у себя. Разбор ввода
-хука и коды возврата — этажом ниже, в `claude_/hook/claude_hook.py`.
+хука и коды возврата — этажом ниже, в `hooks/claude_hook/claude_hook.py`.
 
 ## ⚠⚠ Это уже писали дважды, и копии разошлись
 
-`claude_gate_tool_exists_check` помнил `{путь: epoch}` — голое число, — а `claude_gate_design_review_live`
+`claude_hook_gate_tool_exists_check` помнил `{путь: epoch}` — голое число, — а `claude_hook_gate_design_review_live`
 `{сессия: {asks, at}}` — запись. Из-за числа счётчик придирок не помещался вовсе, а
 чистка протухшего стояла у одного при записи, у другого при чтении. Здесь взята
 запись: счётчик без отметки времени не гаснет никогда, и эпизод, один раз отпущенный,
@@ -26,20 +26,20 @@
 
 ## Как этим пользуются
 
-    if claude_gate_off(CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS):
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS):
         return ''
 
-    if claude_gate_asked(path, CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN) >= 1:
+    if claude_hook_gate_asked(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN) >= 1:
         return ''
 
     said = <своя проверка>
 
     if not said:
-        claude_gate_forget(path, CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN)      # придираться не к чему
+        claude_hook_gate_forget(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)      # придираться не к чему
 
         return ''
 
-    claude_gate_remember(path, CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN)
+    claude_hook_gate_remember(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
 
     return said
 
@@ -50,8 +50,8 @@
 
 Под счётчиком лежит общая пара, и застава вправе звать её напрямую:
 
-    claude_gate_note(корень, память, {'web': True})      # запомнить на сутки
-    claude_gate_noted(корень, память).get('web')         # вспомнить
+    claude_hook_gate_note(корень, память, {'web': True})      # запомнить на сутки
+    claude_hook_gate_noted(корень, память).get('web')         # вспомнить
 
 Так застава дизайна помнит вердикт «вебовой ли это проект»: обход дерева на каждом
 конце хода стоит дороже самой проверки, а состав проекта за сутки не меняется.
@@ -66,14 +66,14 @@ from pathlib import Path
 
 # Сколько живёт память о придирке. ⚠ Сутки: за сессию застава не должна мешать дважды,
 # а через день сказать стоит снова — материал с тех пор изменился.
-CLAUDE_GATE_SEEN_FOR = 24 * 60 * 60
+CLAUDE_HOOK_GATE_SEEN_FOR = 24 * 60 * 60
 
 
-def claude_gate_off(name) -> bool:
+def claude_hook_gate_off(name) -> bool:
     """Снята ли застава переменной окружения — спускной клапан.
 
     Args:
-        name: имя переменной, например `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS`.
+        name: имя переменной, например `CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS`.
 
     ⚠ Имя переменной каждая застава называет **своё и длинное**: короткое однажды
     окажется выставленным в общем окружении, и застава замолчит навсегда, а заметить
@@ -83,17 +83,17 @@ def claude_gate_off(name) -> bool:
 
 
 # Свой каталог для памяти: место, где заставе можно писать, когда обычное закрыто.
-# Имя длинное и явное — как у клапанов, см. `claude_gate_off`.
-CLAUDE_GATE_SPOT_DIR = 'CLAUDE_GATE_SPOT_DIR'
+# Имя длинное и явное — как у клапанов, см. `claude_hook_gate_off`.
+CLAUDE_HOOK_GATE_SPOT_DIR = 'CLAUDE_GATE_SPOT_DIR'
 
 
-def claude_gate_spot(spot):
+def claude_hook_gate_spot(spot):
     """Где память заставы лежит на самом деле — первое записываемое место из трёх.
 
     Args:
-        spot: куда её положил автор заставы, обычно `~/.cache/claude_gate_*.json`.
+        spot: куда её положил автор заставы, обычно `~/.cache/claude_hook_gate_*.json`.
 
-    Порядок: каталог из `CLAUDE_GATE_SPOT_DIR`, если назван; место автора; каталог
+    Порядок: каталог из `CLAUDE_HOOK_GATE_SPOT_DIR`, если назван; место автора; каталог
     застав внутри git-репозитория. Различаются они молчанием — ⚠ под песочницей
     харнеса запись в домашний каталог падает с `Errno 30`, `_dump` её глотает,
     счётчик вопросов не растёт и застава спрашивает на каждый вызов. Проверяется
@@ -101,7 +101,7 @@ def claude_gate_spot(spot):
     песочнице — нет.
     """
     spot = Path(spot)
-    named = os.environ.get(CLAUDE_GATE_SPOT_DIR)
+    named = os.environ.get(CLAUDE_HOOK_GATE_SPOT_DIR)
     gitdir = _git_gate_dir()
 
     for place in ((Path(named) / spot.name) if named else None, spot,
@@ -112,7 +112,7 @@ def claude_gate_spot(spot):
     return spot
 
 
-def claude_gate_noted(key, seen_path, now=None) -> dict:
+def claude_hook_gate_noted(key, seen_path, now=None) -> dict:
     """Что застава запомнила про этот ключ за сутки.
 
     Args:
@@ -127,11 +127,11 @@ def claude_gate_noted(key, seen_path, now=None) -> dict:
     return dict(_load(seen_path, now=now).get(str(key)) or {})
 
 
-def claude_gate_note(key, seen_path, value, now=None) -> None:
+def claude_hook_gate_note(key, seen_path, value, now=None) -> None:
     """Запомнить про этот ключ на сутки.
 
     Args:
-        key: эпизод — тот же, что у `claude_gate_noted`.
+        key: эпизод — тот же, что у `claude_hook_gate_noted`.
         seen_path: файл памяти; у каждой заставы свой.
         value: что помнить — словарь полей заставы (счётчик придирок, вердикт обхода).
         now: отметка времени вместо текущей — для тестов.
@@ -151,42 +151,42 @@ def claude_gate_note(key, seen_path, value, now=None) -> None:
     _dump(seen_path, seen)
 
 
-def claude_gate_asked(key, seen_path, now=None) -> int:
+def claude_hook_gate_asked(key, seen_path, now=None) -> int:
     """Сколько раз застава уже придиралась по этому эпизоду за сутки.
 
     Args:
-        key: эпизод — тот же, что у `claude_gate_noted`.
+        key: эпизод — тот же, что у `claude_hook_gate_noted`.
         seen_path: файл памяти; у каждой заставы свой.
         now: отметка времени вместо текущей — для тестов.
 
     Returns:
         int: ноль, если не придиралась или придирка протухла.
     """
-    return int(claude_gate_noted(key, seen_path, now=now).get('asks') or 0)
+    return int(claude_hook_gate_noted(key, seen_path, now=now).get('asks') or 0)
 
 
-def claude_gate_remember(key, seen_path, now=None) -> None:
+def claude_hook_gate_remember(key, seen_path, now=None) -> None:
     """Запомнить, что застава придралась по этому эпизоду: счётчик на единицу вверх.
 
     Args:
-        key: эпизод — тот же, что у `claude_gate_noted`.
+        key: эпизод — тот же, что у `claude_hook_gate_noted`.
         seen_path: файл памяти; у каждой заставы свой.
         now: отметка времени вместо текущей — для тестов.
 
     ⚠ Прочие поля записи сохраняются: счётчик придирок и вердикт обхода живут под
     одним ключом, и наращивание первого не должно стирать второй.
     """
-    record = claude_gate_noted(key, seen_path, now=now)
+    record = claude_hook_gate_noted(key, seen_path, now=now)
     record['asks'] = int(record.get('asks') or 0) + 1
 
-    claude_gate_note(key, seen_path, record, now=now)
+    claude_hook_gate_note(key, seen_path, record, now=now)
 
 
-def claude_gate_forget(key, seen_path) -> None:
+def claude_hook_gate_forget(key, seen_path) -> None:
     """Забыть эпизод: придираться стало не к чему, счётчик сброшен.
 
     Args:
-        key: эпизод — тот же, что у `claude_gate_asked`.
+        key: эпизод — тот же, что у `claude_hook_gate_asked`.
         seen_path: файл памяти; у каждой заставы свой.
 
     ⚠ Зовётся, когда **проверка ничего не нашла**, а не когда застава промолчала по
@@ -199,20 +199,41 @@ def claude_gate_forget(key, seen_path) -> None:
         _dump(seen_path, seen)
 
 
+def _read_seen(spot):
+    """Память из файла; `None` — файла нет или прочитать не вышло: память сочтётся пустой."""
+    try:
+        return json.loads(Path(spot).read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+
+
+def _seen_legacy(spot):
+    """Один релиз: прежнее имя памяти `claude_gate_*_seen.json` для нового `claude_hook_gate_*`."""
+    path = Path(spot)
+    if not path.name.startswith('claude_hook_gate_'):
+        return None
+    return path.with_name(path.name.replace('claude_hook_gate_', 'claude_gate_', 1))
+
+
 def _load(seen_path, now=None) -> dict:
     """Память о придирках: `{эпизод: {'asks': N, 'at': epoch}}`, протухшее выброшено.
 
     ⚠ Нет файла, битый файл, чужая форма — пустая память, а не исключение: застава
     стоит на каждом ходе, и упади она на своей памяти — работа встанет целиком.
+
+    Один релиз на переименование: под новым именем `claude_hook_gate_*` памяти нет —
+    читается старая `claude_gate_*`, чтобы сутки-одноразовая память переименования
+    не потеряла; запись уже идёт под новым именем.
     """
     moment = float(time.time() if now is None else now)
 
-    try:
-        got = json.loads(Path(seen_path).read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return {}
+    got = _read_seen(seen_path)
+    if got is None:
+        legacy = _seen_legacy(seen_path)
+        if legacy is not None:
+            got = _read_seen(legacy)
 
-    if not isinstance(got, dict):
+    if got is None or not isinstance(got, dict):
         return {}
 
     fresh = {}
@@ -222,7 +243,7 @@ def _load(seen_path, now=None) -> dict:
             continue
 
         try:
-            if (moment - float(value.get('at') or 0)) < CLAUDE_GATE_SEEN_FOR:
+            if (moment - float(value.get('at') or 0)) < CLAUDE_HOOK_GATE_SEEN_FOR:
                 fresh[key] = value
         except (TypeError, ValueError):
             continue
@@ -231,9 +252,9 @@ def _load(seen_path, now=None) -> dict:
 
 
 def _dump(seen_path, seen) -> None:
-    """Записать память. ⚠ Ошибка проглатывается — см. ⚠⚠ в `claude_gate_remember`.
+    """Записать память. ⚠ Ошибка проглатывается — см. ⚠⚠ в `claude_hook_gate_remember`.
 
-    Место под неё выбирает `claude_gate_spot`, а не автор заставы: проглоченная
+    Место под неё выбирает `claude_hook_gate_spot`, а не автор заставы: проглоченная
     ошибка здесь потому и безопасна, что записываемое место заранее проверено.
     """
     spot = Path(seen_path)

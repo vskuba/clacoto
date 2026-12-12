@@ -114,21 +114,21 @@ def _legacy_read_allow(root) -> tuple:
 # `claude_hook_dispatch.py <group>`; пустая строка — хук идёт отдельной командой
 # (свои события, свой разбор ввода).
 PROJECT_SETUP_HOOKS = (
-    {'file': 'hooks/claude_hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
      'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
      'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py', 'label': 'застава deploy',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
     {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py', 'label': 'застава code-review',
      'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
     {'file': 'hooks/claude_hook/claude_hook_session_name.py', 'label': 'имя сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
@@ -996,9 +996,11 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
     Заодно переезд раскладки: submodule обновился, а команда зовёт старый адрес
     `harness/claude_/hook/`, `plugin/claude_/hook/` или плоский `claude_/hook/` — если
     того файла нет, а новый (`hooks/claude_hook/`) на месте, правим путь. В чужих
-    командах наш путь не наш — не трогаем.
+    командах наш путь не наш — не трогаем. Имена застав переехали вместе с раскладкой
+    (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): старое имя правим на новое там
+    же — если старого файла уже нет, а новый на месте.
     """
-    if str(modules) not in cmd or '/claude_/hook/' not in cmd:
+    if str(modules) not in cmd or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd):
         return ''
     try:
         tokens = shlex.split(cmd)
@@ -1009,6 +1011,7 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
         better = token.replace('/harness/claude_/hook/', '/hooks/claude_hook/')
         better = better.replace('/plugin/claude_/hook/', '/hooks/claude_hook/')
         better = better.replace(f'{modules}/claude_/hook/', f'{modules}/hooks/claude_hook/')
+        better = better.replace('/gate/claude_gate_', '/gate/claude_hook_gate_')
         if token != better and not Path(token).exists() and Path(better).exists():
             tokens[i] = better
             moved = True

@@ -14,9 +14,9 @@ from pathlib import Path
 import claude_hook.claude_hook_dispatch as dispatch
 import claude_hook.claude_hook_recipe_show as recipe_show
 import claude_hook.claude_hook_tool_usage as tool_usage
-import claude_hook.gate.claude_gate_deploy as deploy
-import claude_hook.gate.claude_gate_find_first as find_first
-import claude_hook.gate.claude_gate_tool_exists_check as tool_exists
+import claude_hook.gate.claude_hook_gate_deploy as deploy
+import claude_hook.gate.claude_hook_gate_find_first as find_first
+import claude_hook.gate.claude_hook_gate_tool_exists_check as tool_exists
 
 BASH = {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': '.'}
 WRITE = {'tool_name': 'Edit', 'tool_input': {'file_path': 'a.py'}, 'cwd': '.'}
@@ -36,11 +36,11 @@ def test_groups_cover_grouped_hooks_of_the_table():
 def test_check_tools_match_their_own_gate():
     """Инструменты в таблице диспетчера — те же, что у самой заставы: проводка не ширит и не сузит."""
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['find_first']['tools'] \
-        == find_first.CLAUDE_GATE_FIND_FIRST_TOOLS
+        == find_first.CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['tool_exists']['tools'] \
-        == tool_exists.CLAUDE_GATE_TOOL_EXISTS_CHECK_TOOLS
+        == tool_exists.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['deploy']['tools'] \
-        == deploy.CLAUDE_GATE_DEPLOY_TOOLS
+        == deploy.CLAUDE_HOOK_GATE_DEPLOY_TOOLS
 
 
 def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
@@ -102,7 +102,7 @@ def test_broken_check_does_not_silence_the_group(monkeypatch, capsys):
 def test_broken_module_still_passes_group(monkeypatch, capsys):
     """Застава, которую даже не импортировать, — та же судьба: stderr и следующие проверки."""
     monkeypatch.setitem(dispatch.CLAUDE_HOOK_DISPATCH_CHECKS, 'deploy',
-                        {'file': 'claude_/hook/gate/claude_gate_deploy.py',
+                        {'file': 'claude_/hook/gate/claude_hook_gate_deploy.py',
                          'module': 'no_such_module_zz9', 'look': '_look', 'tools': ('Bash',)})
     monkeypatch.setattr(find_first, '_look', lambda data: '')
 

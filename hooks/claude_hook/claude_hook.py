@@ -12,7 +12,7 @@
 
 Предмет этого модуля — **протокол хуков Claude Code**, а не «инструмент»: отсюда
 папка `claude_/` (см. `code_rules.md` § 0.1 — папку называют по предмету). До этого
-модуля обвязка стояла дважды — в `claude_gate_deploy` и `claude_gate_tool_exists_check` — и
+модуля обвязка стояла дважды — в `claude_hook_gate_deploy` и `claude_hook_gate_tool_exists_check` — и
 расходилась уже на второй правке: одна застава проверяла имя инструмента как
 `not in (None, 'Bash')`, другая как `not in ('Write', 'Edit')`, то есть по-разному
 отвечала на пустое имя.
@@ -56,7 +56,7 @@
 Инструмент уже отработал, поэтому двойка здесь **не отменяет** вызов — она отдаёт
 `stderr` агенту замечанием к состоявшемуся. Обвязка та же, `claude_hook_run(tools, look)`;
 меняется одна формулировка замечания: не «не пущу», а «не отменять, посмотреть». Так
-стоит `claude_gate_code_review`.
+стоит `claude_hook_gate_code_review`.
 
 ## Когда харнес — не Claude Code
 
@@ -175,8 +175,8 @@ def claude_hook_journal_path(data) -> str:
     Claude Code кладёт путь в `transcript_path`. Мост другого харнеса к хукам
     Claude Code **не заполняет его вовсе**, а журнал ещё и сжат: файл добирает по
     `session_id` точка расширения харнеса (`journal`, `docs/claude_plugin_ext.md`). Без неё
-    две заставы, которые смотрят на правки (`claude_gate_design_review_live`,
-    `claude_gate_code_review`), в таком харнесе ослепли бы.
+    две заставы, которые смотрят на правки (`claude_hook_gate_design_review_live`,
+    `claude_hook_gate_code_review`), в таком харнесе ослепли бы.
 
     ⚠ Пусто отдаётся **молча**: харнес может писать журнал в другую сторону, а id
     сессии может оказаться чужим — это не поломка, а «сегодня без истории».
@@ -291,7 +291,7 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
     двадцати минутах назад и на сотой строке. Заставе, которой нужно «чем кончался
     ход», этого хватает; заставе, которая отвечает за **окно времени**, фиксированный
     хвост не верит — та зовёт читалку несколько раз, наращивая `tail`, пока не
-    накроет окно целиком (см. `claude_gate_find_first._rows`).
+    накроет окно целиком (см. `claude_hook_gate_find_first._rows`).
     """
     chunk, cut = _tail_bytes(str(path), CLAUDE_HOOK_TAIL_BYTES if tail is None else int(tail))
     rows = []

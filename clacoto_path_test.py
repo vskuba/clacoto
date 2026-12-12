@@ -323,7 +323,7 @@ def test_pytest_ini_mode(tmp_path):
 @pytest.mark.parametrize('where, want', [
     ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),
     ('hooks/claude_hook/claude_hook.py', 'claude_hook.claude_hook'),
-    ('hooks/claude_hook/gate/claude_gate.py', 'claude_hook.gate.claude_gate'),
+    ('hooks/claude_hook/gate/claude_hook_gate.py', 'claude_hook.gate.claude_hook_gate'),
     ('plugin/claude_/hook/claude_hook.py', 'claude_hook.claude_hook'),   # прежний этаж: строки статистики старых лет
     ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),
     ('browser_/browser_tab.py', 'browser_.browser_tab'),      # старая плоская раскладка
@@ -353,6 +353,11 @@ def test_module_path_round_trip_on_real_repo():
     assert found == REPO / 'hooks' / 'claude_hook' / 'claude_hook.py'
     # прежнее имя из строк статистики возвращается на новый адрес тем же шагом
     assert clacoto_path_module_path('claude_.hook.claude_hook', core=REPO) == found
+    # застава переехала один раз: строки статистики с прежним именем сводятся к новому адресу
+    gate = clacoto_path_module_path('claude_hook.gate.claude_hook_gate_deploy', core=REPO)
+    assert gate == REPO / 'hooks' / 'claude_hook' / 'gate' / 'claude_hook_gate_deploy.py'
+    assert clacoto_path_module_path('claude_hook.gate.claude_gate_deploy', core=REPO) == gate
+    assert clacoto_path_module_path('claude_.hook.gate.claude_gate_deploy', core=REPO) == gate
 
 
 @pytest.mark.parametrize('rel, want', [

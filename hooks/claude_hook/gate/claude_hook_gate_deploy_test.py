@@ -1,5 +1,5 @@
 """
-Тесты заставы выкладки (`claude_gate_deploy`): приметы выкладки и разбор корня — без
+Тесты заставы выкладки (`claude_hook_gate_deploy`): приметы выкладки и разбор корня — без
 сети, без git и без настоящих проверок: `subprocess` и `deploy_precheck` подменены,
 репозиторий — фиктивный путь в `tmp_path`.
 
@@ -12,11 +12,11 @@ import sys
 
 import pytest
 
-from claude_hook.gate import claude_gate_deploy as gate
-from claude_hook.gate.claude_gate_deploy import (CLAUDE_GATE_DEPLOY_MARKS,
-                                                  claude_gate_deploy,
-                                                  claude_gate_deploy_format,
-                                                  claude_gate_deploy_marks)
+from claude_hook.gate import claude_hook_gate_deploy as gate
+from claude_hook.gate.claude_hook_gate_deploy import (CLAUDE_HOOK_GATE_DEPLOY_MARKS,
+                                                  claude_hook_gate_deploy,
+                                                  claude_hook_gate_deploy_format,
+                                                  claude_hook_gate_deploy_marks)
 
 PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
@@ -34,35 +34,35 @@ def test_marks_recognize_deploy_forms():
                     'git push origin master', 'git -C clacoto push', 'docker compose up -d',
                     'docker compose -f docker/ci.yml up -d', 'ssh user@prod docker compose up -d',
                     'ls && ./deploy.sh', 'git add -A; git push', 'FOO=1 git push'):
-        assert claude_gate_deploy_marks(command), command
+        assert claude_hook_gate_deploy_marks(command), command
 
 
 def test_marks_stay_quiet_on_everything_else():
     """Не выкладка — пусто: застава стоит на каждом `Bash` и не имеет права шуметь на `ls`."""
     for command in ('ls', 'git status', 'git commit -m push', 'git pushy', 'digit push',
                     'docker compose up', 'npm run build', 'cat deploy.sh', 'make coffee'):
-        assert claude_gate_deploy_marks(command) == '', command
+        assert claude_hook_gate_deploy_marks(command) == '', command
 
 
 def test_mark_inside_argument_is_not_deploy():
     """⚠ Историческая самоблокировка: `echo` с `git push` внутри довода — не выкладка."""
-    assert claude_gate_deploy_marks('echo "git push" | tee log') == ''
-    assert claude_gate_deploy_marks('python -m x --cmd "./deploy.sh"') == ''
+    assert claude_hook_gate_deploy_marks('echo "git push" | tee log') == ''
+    assert claude_hook_gate_deploy_marks('python -m x --cmd "./deploy.sh"') == ''
 
 
 def test_mark_after_separator_and_in_case_insensitive():
     """Примета ищет команду после разделителей и без учёта регистра — как оболочка."""
-    assert claude_gate_deploy_marks('git push')
-    assert claude_gate_deploy_marks('git status\ngit push')
-    assert claude_gate_deploy_marks('a || git push')
-    assert claude_gate_deploy_marks('GIT PUSH')
+    assert claude_hook_gate_deploy_marks('git push')
+    assert claude_hook_gate_deploy_marks('git status\ngit push')
+    assert claude_hook_gate_deploy_marks('a || git push')
+    assert claude_hook_gate_deploy_marks('GIT PUSH')
 
 
 def test_not_deploy_never_runs_prechecks(monkeypatch):
     """Нет приметы — проверок нет вовсе: две секунды precheck на каждый `ls` — не застава, а тормоз."""
     monkeypatch.setattr(gate, 'deploy_precheck', _boom)
 
-    verdict = claude_gate_deploy('pytest -q', root='.')
+    verdict = claude_hook_gate_deploy('pytest -q', root='.')
 
     assert verdict == {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': ''}
 
@@ -72,7 +72,7 @@ def test_valve_releases_without_prechecks(monkeypatch):
     monkeypatch.setenv(PASS, '1')
     monkeypatch.setattr(gate, 'deploy_precheck', _boom)
 
-    verdict = claude_gate_deploy('git push', root='.')
+    verdict = claude_hook_gate_deploy('git push', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
     assert PASS in verdict['why']
@@ -82,7 +82,7 @@ def test_clean_deploy_passes(monkeypatch):
     """Выкладка без державших находок проходит; в `why` — примета и проверенный корень."""
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
 
-    verdict = claude_gate_deploy('./deploy.sh', root='.')
+    verdict = claude_hook_gate_deploy('./deploy.sh', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
     assert 'примета выкладки' in verdict['why']
@@ -96,7 +96,7 @@ def test_stop_findings_counted_on_verdict(monkeypatch):
         {'check': 'js', 'level': 'взгляд', 'where': 'c.js', 'what': 'глянь'},
     ])
 
-    verdict = claude_gate_deploy('git push', root='.')
+    verdict = claude_hook_gate_deploy('git push', root='.')
 
     assert verdict['stopped'] == 2
 
@@ -107,7 +107,7 @@ def test_root_is_repo_of_command_not_of_session(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_gate_deploy('cd sub && git push', root='/session')
+    verdict = claude_hook_gate_deploy('cd sub && git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
     assert calls and calls[-1][1:3] == ['-C', '/session/sub']
@@ -119,7 +119,7 @@ def test_root_last_change_of_directory_wins(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
 
-    verdict = claude_gate_deploy('cd a && cd deeper && git push', root='.')
+    verdict = claude_hook_gate_deploy('cd a && cd deeper && git push', root='.')
 
     assert verdict['root'] == '/real/deep'
     assert calls[-1][1:3] == ['-C', 'a/deeper']
@@ -131,7 +131,7 @@ def test_root_explicit_dash_capital_c(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
 
-    verdict = claude_gate_deploy('git -C clacoto push', root='.')
+    verdict = claude_hook_gate_deploy('git -C clacoto push', root='.')
 
     assert verdict['root'] == '/real/py'
     assert calls[-1][1:3] == ['-C', 'clacoto']
@@ -143,7 +143,7 @@ def test_root_quotes_stripped(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_gate_deploy("cd 'sub' && git push", root='.')
+    verdict = claude_hook_gate_deploy("cd 'sub' && git push", root='.')
 
     assert calls[-1][1:3] == ['-C', 'sub']
 
@@ -153,7 +153,7 @@ def test_root_falls_back_when_git_says_no(monkeypatch):
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('', returncode=1))
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
 
-    verdict = claude_gate_deploy('cd sub && ./deploy.sh', root='/session')
+    verdict = claude_hook_gate_deploy('cd sub && ./deploy.sh', root='/session')
 
     assert verdict['root'] == '/session/sub'
 
@@ -164,7 +164,7 @@ def test_root_pushd_moves_working_directory(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/web', calls))
 
-    verdict = claude_gate_deploy(
+    verdict = claude_hook_gate_deploy(
         'pushd web && git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/web'
@@ -177,7 +177,7 @@ def test_root_cd_semicolon_moves_working_directory(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_gate_deploy('cd sub; git push', root='/session')
+    verdict = claude_hook_gate_deploy('cd sub; git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
     assert calls[-1][1:3] == ['-C', '/session/sub']
@@ -189,7 +189,7 @@ def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
 
-    verdict = claude_gate_deploy('git push && cd other', root='/session')
+    verdict = claude_hook_gate_deploy('git push && cd other', root='/session')
 
     assert verdict['root'] == '/real/session'
     assert calls[-1][1:3] == ['-C', '/session']
@@ -201,7 +201,7 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
 
-    verdict = claude_gate_deploy(
+    verdict = claude_hook_gate_deploy(
         'git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/session'
@@ -210,9 +210,9 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
 
 def test_format_empty_when_nothing_stops():
     """Не держим — не говорим: пустая строка и при чистой выкладке, и не при выкладке."""
-    assert claude_gate_deploy_format({'deploy': False, 'stopped': 0, 'found': [],
+    assert claude_hook_gate_deploy_format({'deploy': False, 'stopped': 0, 'found': [],
                                       'why': '', 'root': ''}) == ''
-    assert claude_gate_deploy_format({'deploy': True, 'stopped': 0, 'found': [],
+    assert claude_hook_gate_deploy_format({'deploy': True, 'stopped': 0, 'found': [],
                                       'why': 'чисто', 'root': 'r'}) == ''
 
 
@@ -221,8 +221,8 @@ def test_format_names_count_valve_and_why(monkeypatch):
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [
         {'check': 'cyrillic', 'level': 'стоп', 'where': 'a.py:3', 'what': 'кириллица'}])
 
-    verdict = claude_gate_deploy('git push', root='.')
-    text = claude_gate_deploy_format(verdict)
+    verdict = claude_hook_gate_deploy('git push', root='.')
+    text = claude_hook_gate_deploy_format(verdict)
 
     assert 'находок «стоп» — 1' in text and PASS in text
     assert 'кириллица' in text
@@ -230,10 +230,10 @@ def test_format_names_count_valve_and_why(monkeypatch):
 
 def test_main_marks_lists_the_patterns(monkeypatch, capsys):
     """`--marks` печатает список примет — самопроверка заставы идёт по нему, а не копипастой."""
-    monkeypatch.setattr(sys, 'argv', ['claude_gate_deploy.py', '--marks'])
+    monkeypatch.setattr(sys, 'argv', ['claude_hook_gate_deploy.py', '--marks'])
 
     assert gate.main() == 0
-    assert capsys.readouterr().out.splitlines() == list(CLAUDE_GATE_DEPLOY_MARKS)
+    assert capsys.readouterr().out.splitlines() == list(CLAUDE_HOOK_GATE_DEPLOY_MARKS)
 
 
 def test_look_passes_harmless_command():

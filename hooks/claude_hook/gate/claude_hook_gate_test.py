@@ -1,9 +1,9 @@
 """
-Тесты общей политики застав (`claude_gate`): протухание памяти, счётчик придирок и
+Тесты общей политики застав (`claude_hook_gate`): протухание памяти, счётчик придирок и
 выбор записываемого места — без сети, живых хуков и настоящего `~/.cache`.
 
 Память — обычный json под `tmp_path`, часы — параметром `now`; единственная ветка,
-где часы некуда подставить (`claude_gate_forget`), проверяется на свежей записи.
+где часы некуда подставить (`claude_hook_gate_forget`), проверяется на свежей записи.
 `_git_gate_dir` проверяется под фиктивным git-каталогом в `tmp_path`, а не под
 настоящим репозиторием сюиты.
 """
@@ -11,11 +11,11 @@ import json
 
 import pytest
 
-from claude_hook.gate import claude_gate
-from claude_hook.gate.claude_gate import (CLAUDE_GATE_SEEN_FOR, claude_gate_asked,
-                                           claude_gate_forget, claude_gate_note,
-                                           claude_gate_noted, claude_gate_off,
-                                           claude_gate_remember, claude_gate_spot)
+from claude_hook.gate import claude_hook_gate
+from claude_hook.gate.claude_hook_gate import (CLAUDE_HOOK_GATE_SEEN_FOR, claude_hook_gate_asked,
+                                           claude_hook_gate_forget, claude_hook_gate_note,
+                                           claude_hook_gate_noted, claude_hook_gate_off,
+                                           claude_hook_gate_remember, claude_hook_gate_spot)
 
 NOW = 1_700_000_000.0
 KEY = 'session-abc'
@@ -24,61 +24,75 @@ KEY = 'session-abc'
 @pytest.fixture(autouse=True)
 def _no_spot_env(monkeypatch):
     """Никаких клапанов и подмен из окружения хозяина: memory-тесты герметичны."""
-    monkeypatch.delenv(claude_gate.CLAUDE_GATE_SPOT_DIR, raising=False)
+    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
 
 
 def test_valve_reads_own_env_name(monkeypatch):
     """Спускной клапан — своя длинная переменная: выставлена — застава молчит."""
-    assert claude_gate_off('CLAUDE_GATE_SOMETHING_CHECK_PASS') is False
-    monkeypatch.setenv('CLAUDE_GATE_SOMETHING_CHECK_PASS', '1')
-    assert claude_gate_off('CLAUDE_GATE_SOMETHING_CHECK_PASS') is True
+    assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is False
+    monkeypatch.setenv('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS', '1')
+    assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is True
 
 
 def test_note_round_trip_keeps_gate_fields(tmp_path):
-    """Записанное возвращается полем заставы; `at` ставит память, а не вызывающий."""
-    seen = tmp_path / 'seen.json'
-    claude_gate_note(KEY, seen, {'web': True}, now=NOW)
+    """Записанное возвращается полем заставы; `at` ставит память, а не вызывающий.
 
-    got = claude_gate_noted(KEY, seen, now=NOW)
+    Один релиз на переименование: память под прежним именем `claude_gate_*` читается
+    под новым `claude_hook_gate_*`, а следующая запись уже кладётся под новым именем.
+    """
+    seen = tmp_path / 'seen.json'
+    claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
+
+    got = claude_hook_gate_noted(KEY, seen, now=NOW)
 
     assert got['web'] is True and got['at'] == NOW
+
+    legacy = tmp_path / 'claude_gate_seen.json'
+    claude_hook_gate_note('old-key', legacy, {'asks': 2}, now=NOW)
+    new = tmp_path / 'claude_hook_gate_seen.json'
+
+    assert claude_hook_gate_asked('old-key', new, now=NOW) == 2
+
+    claude_hook_gate_note('old-key', new, {'asks': 3}, now=NOW)
+
+    assert json.loads(new.read_text(encoding='utf-8'))['old-key']['asks'] == 3
 
 
 def test_record_expires_exactly_on_the_day_boundary(tmp_path):
     """Сутки живём, на сутки ровно — протухло: за сессию не мешать, завтра сказать снова."""
     seen = tmp_path / 'seen.json'
-    claude_gate_note(KEY, seen, {'asks': 1}, now=NOW)
+    claude_hook_gate_note(KEY, seen, {'asks': 1}, now=NOW)
 
-    assert claude_gate_noted(KEY, seen, now=NOW + CLAUDE_GATE_SEEN_FOR - 1) != {}
-    assert claude_gate_noted(KEY, seen, now=NOW + CLAUDE_GATE_SEEN_FOR) == {}
-    assert claude_gate_asked(KEY, seen, now=NOW + CLAUDE_GATE_SEEN_FOR) == 0
+    assert claude_hook_gate_noted(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR - 1) != {}
+    assert claude_hook_gate_noted(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR) == {}
+    assert claude_hook_gate_asked(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR) == 0
 
 
 def test_remember_increments_and_keeps_other_fields(tmp_path):
     """Счётчик на единицу вверх, вердикт обхода под тем же ключом не стёрт."""
     seen = tmp_path / 'seen.json'
-    claude_gate_note(KEY, seen, {'web': True}, now=NOW)
-    claude_gate_remember(KEY, seen, now=NOW)
-    claude_gate_remember(KEY, seen, now=NOW)
+    claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
+    claude_hook_gate_remember(KEY, seen, now=NOW)
+    claude_hook_gate_remember(KEY, seen, now=NOW)
 
-    got = claude_gate_noted(KEY, seen, now=NOW)
+    got = claude_hook_gate_noted(KEY, seen, now=NOW)
 
     assert got['asks'] == 2 and got['web'] is True
-    assert claude_gate_asked(KEY, seen, now=NOW) == 2
+    assert claude_hook_gate_asked(KEY, seen, now=NOW) == 2
 
 
 def test_forget_drops_episode_and_releaves_file_untouched(tmp_path):
     """Забыли эпизод — счётчик сброшен; чужого ключа forget не трогает вовсе."""
     seen = tmp_path / 'seen.json'
-    claude_gate_note(KEY, seen, {'asks': 1})
-    claude_gate_note('other-key', seen, {'asks': 5})
-    claude_gate_forget('missing-key', seen)                       # чужого нет — файл цел
+    claude_hook_gate_note(KEY, seen, {'asks': 1})
+    claude_hook_gate_note('other-key', seen, {'asks': 5})
+    claude_hook_gate_forget('missing-key', seen)                       # чужого нет — файл цел
 
-    assert set(claude_gate._load(seen)) == {KEY, 'other-key'}
-    claude_gate_forget(KEY, seen)
+    assert set(claude_hook_gate._load(seen)) == {KEY, 'other-key'}
+    claude_hook_gate_forget(KEY, seen)
 
-    assert claude_gate_asked(KEY, seen) == 0
-    assert claude_gate_asked('other-key', seen) == 5
+    assert claude_hook_gate_asked(KEY, seen) == 0
+    assert claude_hook_gate_asked('other-key', seen) == 5
 
 
 def test_broken_memory_reads_empty(tmp_path):
@@ -90,7 +104,7 @@ def test_broken_memory_reads_empty(tmp_path):
         seen = tmp_path / 'seen.json'
         seen.write_text(raw, encoding='utf-8')
 
-        assert claude_gate_noted('a', seen, now=NOW) == {}
+        assert claude_hook_gate_noted('a', seen, now=NOW) == {}
 
 
 def test_note_swallows_unwritable_spot(tmp_path):
@@ -98,22 +112,22 @@ def test_note_swallows_unwritable_spot(tmp_path):
     afile = tmp_path / 'afile'
     afile.write_text('x', encoding='utf-8')
 
-    claude_gate_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # родить нечего
+    claude_hook_gate_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # родить нечего
 
-    assert claude_gate_noted(KEY, afile / 'mem.json', now=NOW) == {}
+    assert claude_hook_gate_noted(KEY, afile / 'mem.json', now=NOW) == {}
 
 
 def test_spot_prefers_named_dir(tmp_path, monkeypatch):
-    """Названный `CLAUDE_GATE_SPOT_DIR` — первое место, независимо от места автора."""
+    """Названный `CLAUDE_HOOK_GATE_SPOT_DIR` — первое место, независимо от места автора."""
     named = tmp_path / 'spot'
-    monkeypatch.setenv(claude_gate.CLAUDE_GATE_SPOT_DIR, str(named))
+    monkeypatch.setenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, str(named))
 
-    assert claude_gate_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
+    assert claude_hook_gate_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
 
 
 def test_spot_takes_author_place_when_writable(tmp_path):
     """Клапана нет, место автора записываемо — автор и есть, git не трогая."""
-    assert claude_gate_spot(tmp_path / 'mem.json') == tmp_path / 'mem.json'
+    assert claude_hook_gate_spot(tmp_path / 'mem.json') == tmp_path / 'mem.json'
 
 
 def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
@@ -124,7 +138,7 @@ def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(repo)
 
-    assert claude_gate_spot(blocked / 'mem.json') == repo / '.git' / 'claude_gate' / 'mem.json'
+    assert claude_hook_gate_spot(blocked / 'mem.json') == repo / '.git' / 'claude_gate' / 'mem.json'
 
 
 def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
@@ -138,7 +152,7 @@ def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(work)
 
-    assert claude_gate_spot(blocked / 'mem.json') == \
+    assert claude_hook_gate_spot(blocked / 'mem.json') == \
         main / '.git' / 'worktrees' / 'w1' / 'claude_gate' / 'mem.json'
 
 
@@ -148,14 +162,14 @@ def test_spot_returns_author_when_nothing_writable(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(tmp_path)                                   # не git-репозиторий
 
-    assert claude_gate_spot(blocked / 'mem.json') == blocked / 'mem.json'
+    assert claude_hook_gate_spot(blocked / 'mem.json') == blocked / 'mem.json'
 
 
 def test_note_cleans_stale_entries_on_write(tmp_path):
     """Запись чистит протухшее: файл памяти не разрастается пережитыми эпизодами."""
     seen = tmp_path / 'seen.json'
-    claude_gate_note('old', seen, {'asks': 1}, now=NOW - CLAUDE_GATE_SEEN_FOR - 1)
-    claude_gate_note('fresh', seen, {'asks': 1}, now=NOW)
+    claude_hook_gate_note('old', seen, {'asks': 1}, now=NOW - CLAUDE_HOOK_GATE_SEEN_FOR - 1)
+    claude_hook_gate_note('fresh', seen, {'asks': 1}, now=NOW)
 
     assert set(json.loads(seen.read_text(encoding='utf-8'))) == {'fresh'}
 
@@ -166,7 +180,7 @@ def test_writable_touches_nothing(tmp_path):
     spot.write_text('{"keep": 1}', encoding='utf-8')
     before = spot.stat().st_mtime_ns
 
-    assert claude_gate._writable(spot) is True
+    assert claude_hook_gate._writable(spot) is True
 
     assert spot.read_text(encoding='utf-8') == '{"keep": 1}'
     assert spot.stat().st_mtime_ns == before

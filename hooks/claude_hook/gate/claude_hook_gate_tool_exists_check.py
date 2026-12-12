@@ -29,9 +29,9 @@
 задача — не запретить своё, а не дать написать его **не посмотрев**. Посмотрел и
 решил, что не то (половина «не тех» оказывается теми — но не все), — пиши.
 
-⚠ Память о показанном живёт сутки и лежит на диске (`CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN`): через
+⚠ Память о показанном живёт сутки и лежит на диске (`CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN`): через
 день та же запись снова покажет кандидатов. Файл потерялся — потеряется и память, и
-одна лишняя отмена. Это дешевле, чем обратное. Устройство памяти — `claude_gate`.
+одна лишняя отмена. Это дешевле, чем обратное. Устройство памяти — `claude_hook_gate`.
 
 ## Чего застава не делает
 
@@ -53,30 +53,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
 from claude_hook.claude_hook import claude_hook_run                               # noqa: E402
-from claude_hook.gate.claude_gate import (claude_gate_asked, claude_gate_forget,  # noqa: E402
-                                      claude_gate_off, claude_gate_remember,
-                                      claude_gate_spot)
+from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
+                                      claude_hook_gate_off, claude_hook_gate_remember,
+                                      claude_hook_gate_spot)
 from tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
 from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # Где помнится показанное. ⚠ Не в проекте: застава общая, а проектов много.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_gate_tool_exists_check_seen.json'
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
 
 # Сколько отмен на один файл. Одна: см. ⚠⚠ «отменяет один раз» выше.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_ASKS = 1
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS = 1
 
 # Инструменты, на которые поставлена застава.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'NotebookEdit')
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'NotebookEdit')
 
 # Переменная окружения, снимающая заставу целиком. ⚠ Имя своё и длинное: клапан —
 # договор с человеком, он записан в документации и нужен в три часа ночи. Чужое
 # короткое имя из чужого неймспейса теряется в выводе `env` рядом с десятками чужих.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'
 
 # Что застава смотрит: код, и только его.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 
 # Пути, на которые застава не смотрит.
 #
@@ -85,20 +85,20 @@ CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 # к себе, куда бы её ни положили.
 # Каталоги общего слоя: слепы по СЕГМЕНТУ пути — подстрока 'clacoto/' слепила бы
 # и рабочую папку '.clacoto/' проекта.
-CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
-CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
                           'node_modules/', 'migrations/',
                           f'{CLACOTO_SUBMODULE_HOME}/',   # слой в контейнере раскладки
                           f'{Path(__file__).resolve().parent}/')
 
 
-def claude_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
+def claude_hook_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
     """Пропускать ли эту запись.
 
     Args:
         path: куда пишут.
         code: что пишут — текст целиком либо новый кусок правки.
-        seen_path: где лежит память; пусто — `CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN`.
+        seen_path: где лежит память; пусто — `CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN`.
         now: epoch «сейчас»; только для тестов.
 
     Returns:
@@ -115,16 +115,16 @@ def claude_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
     память хозяина.
     """
     where = str(path or '')
-    seen = claude_gate_spot(seen_path or CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN)
+    seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
 
-    if claude_gate_off(CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS):
-        return {'block': False, 'found': [], 'why': f'снята через {CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS}'}
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS):
+        return {'block': False, 'found': [], 'why': f'снята через {CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS}'}
 
-    if not where.endswith(CLAUDE_GATE_TOOL_EXISTS_CHECK_SUFFIXES):
+    if not where.endswith(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES):
         return {'block': False, 'found': [], 'why': 'не код'}
 
-    if any(one in where for one in CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND) or (
-            set(where.split('/')) & set(CLAUDE_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS)):
+    if any(one in where for one in CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND) or (
+            set(where.split('/')) & set(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS)):
         return {'block': False, 'found': [], 'why': 'слепой путь'}
 
     found = tool_instead(code)
@@ -132,19 +132,19 @@ def claude_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
     if not found:
         # ⚠ Эпизод закрыт: примет в файле больше нет. Вернутся завтра — застава снова
         # отменит один раз, а не промолчит по вчерашней памяти.
-        claude_gate_forget(where, seen)
+        claude_hook_gate_forget(where, seen)
 
         return {'block': False, 'found': [], 'why': 'примет нет'}
 
-    if claude_gate_asked(where, seen, now=now) >= CLAUDE_GATE_TOOL_EXISTS_CHECK_ASKS:
+    if claude_hook_gate_asked(where, seen, now=now) >= CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS:
         return {'block': False, 'found': found, 'why': 'кандидаты уже показаны'}
 
-    claude_gate_remember(where, seen, now=now)
+    claude_hook_gate_remember(where, seen, now=now)
 
     return {'block': True, 'found': found, 'why': 'кандидаты показаны впервые'}
 
 
-def claude_gate_tool_exists_check_format(verdict) -> str:
+def claude_hook_gate_tool_exists_check_format(verdict) -> str:
     """Замечание для агента: что уже умеет слой и что теперь делать."""
     if not verdict.get('block'):
         return ''
@@ -166,17 +166,17 @@ def main() -> int:
     """Хук `PreToolUse` на `Write`/`Edit`: код 2 отменяет запись, 0 — пропускает.
 
     ⚠ Разбор ввода, коды возврата и «при своей поломке пропускать» — в `claude_hook`;
-    клапан, бюджет и память — в `claude_gate`. Здесь только вопрос: что за запись и
+    клапан, бюджет и память — в `claude_hook_gate`. Здесь только вопрос: что за запись и
     стоит ли её задержать.
     """
-    return claude_hook_run(CLAUDE_GATE_TOOL_EXISTS_CHECK_TOOLS, _look)
+    return claude_hook_run(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS, _look)
 
 
 def _look(data: dict) -> str:
     """Замечание по этой записи либо пусто. Вид проверки для `claude_hook_run`."""
     where, code = _written(data)
 
-    return claude_gate_tool_exists_check_format(claude_gate_tool_exists_check(where, code))
+    return claude_hook_gate_tool_exists_check_format(claude_hook_gate_tool_exists_check(where, code))
 
 
 def _written(data: dict) -> tuple:

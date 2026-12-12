@@ -1,5 +1,5 @@
 """
-Тесты заставы «сперва поиск» (`claude_gate_find_first`).
+Тесты заставы «сперва поиск» (`claude_hook_gate_find_first`).
 
 Стенограмма — настоящий `.jsonl` во временном каталоге той же формы, что пишет Claude
 Code: строка `assistant` с `message.content[].type == 'tool_use'`. Время — отметкой строки.
@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from claude_hook.gate import claude_gate_find_first as gate
-from claude_hook.gate.claude_gate_find_first import (claude_gate_find_first_check,
-                                                      claude_gate_find_first_format,
-                                                      claude_gate_find_first_kind)
+from claude_hook.gate import claude_hook_gate_find_first as gate
+from claude_hook.gate.claude_hook_gate_find_first import (claude_hook_gate_find_first_check,
+                                                      claude_hook_gate_find_first_format,
+                                                      claude_hook_gate_find_first_kind)
 
 NOW = 1_800_000_000.0
 
@@ -48,7 +48,7 @@ def _call(tool: str, given: dict, transcript: str) -> dict:
 
 @pytest.fixture(autouse=True)
 def _no_valve(monkeypatch):
-    monkeypatch.delenv(gate.CLAUDE_GATE_FIND_FIRST_PASS, raising=False)
+    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
 
 
 EARLIER = [('Bash', {'command': 'ls'}, 30)]
@@ -75,26 +75,26 @@ class TestWhatItWatches:
         ('Bash', {'command': 'python run.py > out.txt'}, ''),
     ])
     def test_kind(self, tool, given, kind):
-        assert claude_gate_find_first_kind({'tool_name': tool, 'tool_input': given}) == kind
+        assert claude_hook_gate_find_first_kind({'tool_name': tool, 'tool_input': given}) == kind
 
 
 class TestItHoldsUntilSearched:
     def test_code_without_search_is_held(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True
-        assert 'tool_find' in claude_gate_find_first_format(got)
+        assert 'tool_find' in claude_hook_gate_find_first_format(got)
 
     def test_second_try_is_still_held(self, tmp_path):
         """⚠⚠ Не «один раз»: напоминание здесь уже не сработало."""
         data = _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER))
 
-        assert claude_gate_find_first_check(data, now=NOW)['block'] is True
-        assert claude_gate_find_first_check(data, now=NOW)['block'] is True
+        assert claude_hook_gate_find_first_check(data, now=NOW)['block'] is True
+        assert claude_hook_gate_find_first_check(data, now=NOW)['block'] is True
 
     def test_a_fresh_search_lets_it_through(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER + SEARCHED)),
             now=NOW)
 
@@ -112,15 +112,15 @@ class TestItHoldsUntilSearched:
         ('Skill', {'skill': 'clacoto-first'}, 60),
     ])
     def test_project_search_and_skill_count(self, tmp_path, search):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': 'gh run list'}, _transcript(tmp_path, [search])), now=NOW)
 
         assert got['block'] is False
 
     def test_an_old_search_does_not_count(self, tmp_path):
         old = [('Bash', {'command': 'python -m tool_.tool_find "x"'},
-                gate.CLAUDE_GATE_FIND_FIRST_WINDOW + 60)]
-        got = claude_gate_find_first_check(
+                gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 60)]
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, old)), now=NOW)
 
         assert got['block'] is True
@@ -136,7 +136,7 @@ class TestTheHourIsNotByteLimited:
                                  [('Bash', {'command': 'project_ai/bin/project_ai find "опубликовать страницу"'}, 2280)]
                                  + _bulky(3 * 1024 * 1024))
 
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': "sed -i 's/a/b/' src/app.py"}, transcript), now=NOW)
 
         assert got['block'] is False and got['why'] == 'поиск был'
@@ -146,7 +146,7 @@ class TestTheHourIsNotByteLimited:
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is True
@@ -155,10 +155,10 @@ class TestTheHourIsNotByteLimited:
         """Рост хвоста не отменяет окно: поиск полчаса назад принят, поиск два часа назад — нет."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'tool_.tool_find "x"'},
-                                     gate.CLAUDE_GATE_FIND_FIRST_WINDOW + 600),
+                                     gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 600),
                                     ('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is True
@@ -166,10 +166,10 @@ class TestTheHourIsNotByteLimited:
     def test_window_too_deep_to_read_releases(self, tmp_path, monkeypatch):
         """⚠ До края окна не достали даже на потолке хвоста — застава отпускает: держать то,
         чего не видели, она не вправе."""
-        monkeypatch.setattr(gate, 'CLAUDE_GATE_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
+        monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
         transcript = _transcript(tmp_path, _bulky(4 * 1024 * 1024) + [('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is False and 'окна не видно' in got['why']
@@ -177,20 +177,20 @@ class TestTheHourIsNotByteLimited:
 
 class TestItNeverBreaksWork:
     def test_prose_passes(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/README.md'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
 
     def test_no_transcript_passes(self):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             {'tool_name': 'Write', 'tool_input': {'file_path': '/p/a.py'}}, now=NOW)
 
         assert got['block'] is False
 
     def test_valve_passes(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(gate.CLAUDE_GATE_FIND_FIRST_PASS, '1')
-        got = claude_gate_find_first_check(
+        monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, '1')
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
@@ -200,31 +200,31 @@ class TestItNamesTheReadyTool:
     """Если застава держит путь к чужой машине — неливо не сказать, чем заменить."""
 
     def test_mysql_via_docker_shows_the_query_tool(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': 'docker exec app mysql -e "SELECT 1"'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True
-        assert 'project_db "SELECT …" --env' in claude_gate_find_first_format(got)
+        assert 'project_db "SELECT …" --env' in claude_hook_gate_find_first_format(got)
 
     def test_code_block_adds_no_replacement(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True and got['instead'] == ''
-        assert 'project_db' not in claude_gate_find_first_format(got)
+        assert 'project_db' not in claude_hook_gate_find_first_format(got)
 
     def test_ops_without_ready_tool_stays_generic(self, tmp_path):
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': 'gh run list -L 3'}, _transcript(tmp_path, EARLIER)),
             now=NOW)
 
         assert got['block'] is True and got['instead'] == ''
-        assert 'tool_find' in claude_gate_find_first_format(got)
+        assert 'tool_find' in claude_hook_gate_find_first_format(got)
 
     def test_mysqldump_takes_no_bait(self, tmp_path):
         """Дамп — не запрос: подмену-запрос навязывать неверно, строка остаётся общей."""
-        got = claude_gate_find_first_check(
+        got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': 'docker exec db mysqldump main > dump.sql'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 

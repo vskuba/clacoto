@@ -136,7 +136,7 @@ def test_hook_silent_on_legacy_direct_call(tmp_path, monkeypatch):
     (root / '.claude' / 'settings.json').write_text(json.dumps(
         {'hooks': {'PreToolUse': [{'hooks': [{'type': 'command',
                                               'command': 'python3 /x/claude_/hook/'
-                                                         'claude_gate_find_first.py'}]}]}}),
+                                                         'claude_hook_gate_find_first.py'}]}]}}),
         encoding='utf-8')
     calls = _spawner(monkeypatch, code=2)
     assert claude_plugin_hook.claude_plugin_hook_main('pre-write', stdin=_payload(root)) == 0

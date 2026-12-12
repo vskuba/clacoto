@@ -20,7 +20,7 @@
 либо мешает каждой второй команде. Примета шире нужного — застава лезет в каждую
 вторую команду; уже нужного — выкладка уходит непроверенной.
 
-⚠ Без привязки к позиции (`CLAUDE_GATE_DEPLOY_HEAD`: начало строки или после
+⚠ Без привязки к позиции (`CLAUDE_HOOK_GATE_DEPLOY_HEAD`: начало строки или после
 разделителя команд) застава ловила сама себя: `echo "…git push…"` — это `echo`, а не
 выкладка, и первая же проверка заставы оказалась заблокирована собственной приметой.
 
@@ -42,7 +42,7 @@
 
 Выкладку повторяют до успеха, и «второй раз пропускаем» означало бы «выложить
 непроверенным со второй попытки». Здесь работает только клапан
-`CLAUDE_GATE_DEPLOY_PASS=1` (см. `claude_gate.md`).
+`CLAUDE_GATE_DEPLOY_PASS=1` (см. `claude_hook_gate.md`).
 
 ## Грабли
 
@@ -57,8 +57,8 @@
 ## Чем проверить
 
 ```bash
-python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_deploy.py --marks   # список примет
+python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py --marks   # список примет
 echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_deploy.py       # выход 0 или 2
-python3 -m pytest tests/test_claude_gate_deploy.py
+  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py       # выход 0 или 2
+python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_deploy_test.py
 ```

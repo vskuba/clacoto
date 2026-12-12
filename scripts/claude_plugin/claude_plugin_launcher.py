@@ -50,10 +50,10 @@ CLAUDE_PLUGIN_LAUNCHER_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules
 # (равенство сверяет `claude_plugin_hooks_test`; здесь таблица переписана руками,
 # чтобы хук не тянул тяжёлый импорт `project_setup` на каждый вызов).
 CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
-    'pre-write': ('hooks/claude_hook/gate/claude_gate_find_first.py',
-                  'hooks/claude_hook/gate/claude_gate_tool_exists_check.py'),
-    'pre-bash': ('hooks/claude_hook/gate/claude_gate_find_first.py',
-                 'hooks/claude_hook/gate/claude_gate_deploy.py'),
+    'pre-write': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
+                  'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py'),
+    'pre-bash': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
+                 'hooks/claude_hook/gate/claude_hook_gate_deploy.py'),
     'post-bash': ('hooks/claude_hook/claude_hook_recipe_show.py',
                   'hooks/claude_hook/claude_hook_tool_usage.py'),
 }

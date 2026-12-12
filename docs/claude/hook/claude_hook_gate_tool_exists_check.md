@@ -20,7 +20,7 @@
 Застава, отменяющая всегда, — это застава, которую снимут: писать-то надо. Её задача —
 не запретить своё, а не дать написать его **не посмотрев**. Посмотрел и решил, что не
 то (половина «не тех» оказывается теми — но не все), — пиши. Память о показанном
-живёт сутки и лежит вне проектов (`~/.cache/claude_gate_tool_exists_check_seen.json`);
+живёт сутки и лежит вне проектов (`~/.cache/claude_hook_gate_tool_exists_check_seen.json`);
 забыть записать придирку внутри самой проверки — значит встать насмерть.
 
 ## 3. Чего застава не делает
@@ -49,5 +49,5 @@
 ## Чем проверить
 
 ```bash
-python3 -m pytest tests/test_claude_gate_tool_exists_check.py
+python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
 ```

@@ -46,7 +46,7 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "hooks/claude_hook/gate/claude_gate_code_review.py"
+              "hooks/claude_hook/gate/claude_hook_gate_code_review.py"
             ]
           }
         ]

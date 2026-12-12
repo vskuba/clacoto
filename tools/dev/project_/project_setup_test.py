@@ -215,7 +215,7 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     # групповые хуки — одной командой диспетчера на группу, дублей нет
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
         ['post-bash', 'pre-bash', 'pre-write']
-    assert _glob_commands(data, 'claude_gate_deploy.py') == []
+    assert _glob_commands(data, 'claude_hook_gate_deploy.py') == []
     # вне групп — по-прежнему отдельной командой; goal-хук теперь дважды: на промпт
     # и страховкой после AskUserQuestion (там он только гасит тревогу, оттого timeout)
     goal = [entry for event in ('UserPromptSubmit', 'PostToolUse')
@@ -298,8 +298,8 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
     data = json.loads(settings.read_text(encoding='utf-8'))
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
         ['post-bash', 'pre-bash', 'pre-write']
-    for gone in ('claude_gate_find_first.py', 'claude_gate_tool_exists_check.py',
-                 'claude_gate_deploy.py', 'claude_hook_recipe_show.py', 'claude_hook_tool_usage.py'):
+    for gone in ('claude_hook_gate_find_first.py', 'claude_hook_gate_tool_exists_check.py',
+                 'claude_hook_gate_deploy.py', 'claude_hook_recipe_show.py', 'claude_hook_tool_usage.py'):
         assert _glob_commands(data, gone) == [], gone          # свои выметены, группа — под диспетчером
     assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # чужое стоит
     assert report['backup'] and Path(report['backup']).is_file()

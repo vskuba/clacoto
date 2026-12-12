@@ -10,7 +10,7 @@
 ## 1. Точка `PostToolUse`: правку не отменить
 
 `PreToolUse` на `Write`/`Edit`/`NotebookEdit` занят заставой
-`claude_gate_tool_exists_check`, поэтому эта стоит **после** записи. Отсюда два правила,
+`claude_hook_gate_tool_exists_check`, поэтому эта стоит **после** записи. Отсюда два правила,
 которых нет у застав отмены:
 
 * замечание приходит агенту как ответ на **успешный** вызов — в тексте прямо сказано
@@ -24,11 +24,11 @@
 ```json
 "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
   "hooks": [{"type": "command",
-    "command": "/usr/bin/python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_code_review.py",
+    "command": "/usr/bin/python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py",
     "timeout": 60}]}]
 ```
 
-⚠ Соседство с `claude_gate_tool_exists_check` — не дубль, а два разных вопроса: та
+⚠ Соседство с `claude_hook_gate_tool_exists_check` — не дубль, а два разных вопроса: та
 отменяет **первое** прикосновение к файлу, пока не показано, чем это уже делают; эта
 смотрит на **итог** партии, когда файлы уже написаны. На одном ходе работают обе.
 
@@ -41,10 +41,10 @@
 набралось трёх — молчит; набралось — спрашивает и дописывает партию в память под id
 сессии, чтобы следующий вызов спрашивал о новых файлах, а не пережёвывал эту.
 
-    CLAUDE_GATE_CODE_REVIEW_SEEN → ~/.cache/claude_gate_code_review_seen.json
+    CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN → ~/.cache/claude_hook_gate_code_review_seen.json
     {сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}        # живёт сутки
 
-Три вопроса на сутки (`CLAUDE_GATE_CODE_REVIEW_ASKS`), дальше — тишина. Без вычитания
+Три вопроса на сутки (`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`), дальше — тишина. Без вычитания
 застава кричала бы на каждую правку после третьей; с одним лишь счётчиком придирок
 молчала бы до конца суток после первого вопроса.
 
@@ -54,7 +54,7 @@
 
 ⚠ Файлы, не попавшие в код (`.md`, `.json`, `.html`), в партию не входят намеренно:
 правка текста и правка страницы — не правка функционала, у них свои заставы
-(`claude_gate_tool_exists_check`, `claude_gate_design_review_live`). `.ipynb` — код:
+(`claude_hook_gate_tool_exists_check`, `claude_hook_gate_design_review_live`). `.ipynb` — код:
 блокнот правят `NotebookEdit`, и разъезжается он по файлам не лучше модуля.
 
 ## 3. Что застава считает сама
@@ -119,9 +119,9 @@ PHP-файлы партии разбираются тем же инструме�
 
 1. **Своя поломка и неразобранный ввод отпускают вызов** (договор — `claude_hook.md`):
    на `PostToolUse` держать нечего, инструмент уже отработал
-2. **Незаписанная память = повтор вопроса.** Сбой записи глотается (`claude_gate.md`), и
+2. **Незаписанная память = повтор вопроса.** Сбой записи глотается (`claude_hook_gate.md`), и
    в среде с недоступной на запись `~/.cache` застава держит каждую новую партию заново.
-   Место под память ищет `claude_gate_spot`, а после записи застава сверяет счётчик с
+   Место под память ищет `claude_hook_gate_spot`, а после записи застава сверяет счётчик с
    прошлым: не вырос — выпускает вызов, крик без памяти хуже молчания
 3. **Точка `PostToolUse` зовётся на каждую правку** — порог по файлам, а не по вызовам,
    иначе голос звучал бы на каждом нажатии
@@ -142,5 +142,5 @@ python3 -c "import json, pathlib; pathlib.Path('/tmp/t.jsonl').write_text('\n'.j
     'input': {'file_path': p}}]}}) for p in ('/проект/a.py', '/проект/b.py')))"
 printf '{"tool_name":"Edit","tool_input":{"file_path":"/проект/c.py"},
         "session_id":"s","transcript_path":"/tmp/t.jsonl"}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_gate_code_review.py; echo $?
+  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py; echo $?
 ```

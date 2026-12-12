@@ -1,5 +1,5 @@
 """
-Тесты заставы «сперва посмотри, нет ли этого в общем слое» (`claude_gate_tool_exists_check`).
+Тесты заставы «сперва посмотри, нет ли этого в общем слое» (`claude_hook_gate_tool_exists_check`).
 
 Память заставы везде указана — в `tmp_path`: настоящая `~/.cache/` в тестах не
 трогается. Приметы (`tool_instead`) подставлены почти везде — иначе каждый тест
@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from claude_hook.gate import claude_gate_tool_exists_check as gate
-from claude_hook.gate.claude_gate import CLAUDE_GATE_SEEN_FOR
-from claude_hook.gate.claude_gate_tool_exists_check import (claude_gate_tool_exists_check,
-                                                             claude_gate_tool_exists_check_format)
+from claude_hook.gate import claude_hook_gate_tool_exists_check as gate
+from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SEEN_FOR
+from claude_hook.gate.claude_hook_gate_tool_exists_check import (claude_hook_gate_tool_exists_check,
+                                                             claude_hook_gate_tool_exists_check_format)
 
 NOW = 1_800_000_000.0
 
@@ -34,7 +34,7 @@ CANDIDATES = [{'mark': 'страница скрипт снимок вход', 'l
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     """Ни клапана, ни чужого места памяти из окружения — застава смотрит только на аргументы."""
-    monkeypatch.delenv(gate.CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
+    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
 
 
@@ -58,7 +58,7 @@ def _seen(tmp_path) -> Path:
 
 
 def _check(tmp_path, path=FILE, code=CODE_WITH_MARK, now=NOW) -> dict:
-    return claude_gate_tool_exists_check(path, code, seen_path=_seen(tmp_path), now=now)
+    return claude_hook_gate_tool_exists_check(path, code, seen_path=_seen(tmp_path), now=now)
 
 
 def _memory(tmp_path) -> dict:
@@ -105,11 +105,11 @@ class TestWhatItWatches:
         assert stub_marks == []                     # ⚠⚠ о себя приметы не ищутся
 
     def test_valve_passes(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(gate.CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS, '1')
+        monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, '1')
         got = _check(tmp_path)
 
         assert got['block'] is False
-        assert gate.CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS in got['why']
+        assert gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS in got['why']
 
 
 class TestItHoldsOnlyOnce:
@@ -144,7 +144,7 @@ class TestItHoldsOnlyOnce:
         """Через сутки тот же файл снова отменяется один раз — эпизод заново."""
         assert _check(tmp_path)['block'] is True
         assert _check(tmp_path)['block'] is False
-        assert _check(tmp_path, now=NOW + CLAUDE_GATE_SEEN_FOR + 60)['block'] is True
+        assert _check(tmp_path, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR + 60)['block'] is True
 
     def test_forgotten_when_markers_leave(self, tmp_path, stub_marks):
         """Эпизод закрыт (примет больше нет) — завтра та же запись опять отменена."""
@@ -156,10 +156,10 @@ class TestItHoldsOnlyOnce:
 
 class TestWhatItSays:
     def test_silent_when_passing(self):
-        assert claude_gate_tool_exists_check_format({'block': False, 'found': []}) == ''
+        assert claude_hook_gate_tool_exists_check_format({'block': False, 'found': []}) == ''
 
     def test_shows_candidates_and_way_out(self):
-        said = claude_gate_tool_exists_check_format({'block': True, 'found': CANDIDATES})
+        said = claude_hook_gate_tool_exists_check_format({'block': True, 'found': CANDIDATES})
 
         assert 'Запись отменена' in said
         assert 'web_/web_drive_page.py:web_drive_page' in said
@@ -191,7 +191,7 @@ class TestHookView:
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, 'CLAUDE_GATE_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
+        monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
 
     def test_first_write_warned_second_allowed(self, stub_marks):
         data = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}

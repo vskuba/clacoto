@@ -58,14 +58,14 @@ from claude_hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # no
 # и заменяет старые отдельные команды. `look` — видимость пакета: тем же `_look`
 # пользуется и `main()` своего модуля.
 CLAUDE_HOOK_DISPATCH_CHECKS = {
-    'find_first': {'file': 'hooks/claude_hook/gate/claude_gate_find_first.py',
-                   'module': 'claude_hook.gate.claude_gate_find_first',
+    'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
+                   'module': 'claude_hook.gate.claude_hook_gate_find_first',
                    'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit', 'Bash')},
-    'tool_exists': {'file': 'hooks/claude_hook/gate/claude_gate_tool_exists_check.py',
-                    'module': 'claude_hook.gate.claude_gate_tool_exists_check',
+    'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
+                    'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},
-    'deploy': {'file': 'hooks/claude_hook/gate/claude_gate_deploy.py',
-               'module': 'claude_hook.gate.claude_gate_deploy',
+    'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
+               'module': 'claude_hook.gate.claude_hook_gate_deploy',
                'look': '_look', 'tools': ('Bash',)},
     'recipe_show': {'file': 'hooks/claude_hook/claude_hook_recipe_show.py',
                     'module': 'claude_hook.claude_hook_recipe_show',

@@ -4,7 +4,7 @@
 Работает хуком Claude Code, общим для всех проектов, и той же командой — руками:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\
-      | python3 hooks/claude_hook/gate/claude_gate_deploy.py
+      | python3 hooks/claude_hook/gate/claude_hook_gate_deploy.py
 
 ## ⚠⚠ События `pre_deploy` в Claude Code нет, и это устройство, а не обход
 
@@ -12,7 +12,7 @@
 `UserPromptSubmit`, `Stop` и прочие. Выкладка для них — обычный запуск `Bash`,
 ничем не отличимый от `ls`. Поэтому «перед выкладкой» здесь получается так:
 застава стоит на каждом `Bash`, смотрит **текст команды** и просыпается только на
-приметах выкладки (`CLAUDE_GATE_DEPLOY_MARKS`). На всё остальное отвечает мгновенно
+приметах выкладки (`CLAUDE_HOOK_GATE_DEPLOY_MARKS`). На всё остальное отвечает мгновенно
 и молча.
 
 ⚠ Отсюда цена ошибки в приметах: примета шире нужного — застава лезет в каждую
@@ -32,7 +32,7 @@
 
 ## ⚠⚠ Заставу можно обойти, и это намеренно
 
-`CLAUDE_GATE_DEPLOY_PASS` в окружении снимает проверку целиком. Выкладка бывает срочной —
+`CLAUDE_HOOK_GATE_DEPLOY_PASS` в окружении снимает проверку целиком. Выкладка бывает срочной —
 починка прода в три часа ночи не должна упираться в порядок функций. Но обход
 **виден**: он записан здесь, его надо назвать явно, и он не случается сам.
 
@@ -52,7 +52,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
 from claude_hook.claude_hook import claude_hook_run                     # noqa: E402
-from claude_hook.gate.claude_gate import claude_gate_off                # noqa: E402
+from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                # noqa: E402
 
 # Имена проверок — на месте только после первой настоящей выкладки: `deploy_precheck`
 # тянет за собой `tool_find` с httpx на 0.11 с, а застава стоит на КАЖДОМ `Bash` и
@@ -77,10 +77,10 @@ def _precheck() -> None:
 # человеком, он записан в документации и нужен в три часа ночи. Чужое короткое имя
 # однажды окажется выставленным в общем окружении по чужому делу, и застава замолчит
 # навсегда.
-CLAUDE_GATE_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
+CLAUDE_HOOK_GATE_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
 # Инструменты, на которые поставлена застава.
-CLAUDE_GATE_DEPLOY_TOOLS = ('Bash',)
+CLAUDE_HOOK_GATE_DEPLOY_TOOLS = ('Bash',)
 
 # Приметы выкладки в тексте команды.
 #
@@ -91,7 +91,7 @@ CLAUDE_GATE_DEPLOY_TOOLS = ('Bash',)
 # ⚠ Отправка в удалённый репозиторий — есть, и не только из-за самого прода: у этих
 # проектов `clacoto` подмодулем, и порядок отправок значим (сперва общий слой,
 # потом проект). Проверка в этой точке — последняя, где правка ещё дешева.
-CLAUDE_GATE_DEPLOY_MARKS = (
+CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
     r'\./deploy\.sh',
     r'make\s+deploy\b',
     r'git\s+(?:-C\s+\S+\s+)?push\b',
@@ -106,28 +106,28 @@ CLAUDE_GATE_DEPLOY_MARKS = (
 # не выкладка, и первая же проверка заставы оказалась заблокирована собственной
 # приметой. Кавычки при этом не разбираются (полного разбора оболочки здесь не будет),
 # но «выкладка внутри довода» отсекается именно позицией.
-CLAUDE_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S+\s+)*'
+CLAUDE_HOOK_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S+\s+)*'
 
 # Разделители команд оболочки: команда режется на сегменты, чтобы смена каталога
 # искалась до отправки, а не после неё (`git push && cd other` — отправка в каталоге
 # сессии, а не в `other`).
-CLAUDE_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
+CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
 
 # Смена каталога в позиции команды: `cd <dir>` или `pushd <dir>` — обе ведут себя
 # одинаково, и застава обязана читать обе.
-CLAUDE_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S+\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
+CLAUDE_HOOK_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S+\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
 
 # Отправка с явно названным репозиторием: `git -C <dir> push`. `-C` без `push`
 # (`git -C a status && git push`) — это каталог только для status, и отправку не меняет.
-CLAUDE_GATE_DEPLOY_PUSH = re.compile(
+CLAUDE_HOOK_GATE_DEPLOY_PUSH = re.compile(
     r'\s*(?:[A-Z_]+=\S+\s+)*git\s+(?:-C\s+([^\s&;|]+)\s+)?push\b', re.IGNORECASE)
 
 # Проверки, которые застава не гоняет. ⚠ `pages` требует разбора всех роутеров, и
 # на нетронутых шаблонах отвечает шумом; на выкладке её зовут руками.
-CLAUDE_GATE_DEPLOY_SKIP = ()
+CLAUDE_HOOK_GATE_DEPLOY_SKIP = ()
 
 
-def claude_gate_deploy(command, root='.') -> dict:
+def claude_hook_gate_deploy(command, root='.') -> dict:
     """Пропускать ли эту команду.
 
     Args:
@@ -156,19 +156,19 @@ def claude_gate_deploy(command, root='.') -> dict:
 
     where = _root_of(text, root)
 
-    if claude_gate_off(CLAUDE_GATE_DEPLOY_PASS):
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
         return {'deploy': True, 'stopped': 0, 'found': [], 'root': where,
-                'why': f'застава снята через {CLAUDE_GATE_DEPLOY_PASS}'}
+                'why': f'застава снята через {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
 
     _precheck()  # сюда доходит только выкладка: на остальном выходе имена не нужны
-    found = deploy_precheck(where, skip=CLAUDE_GATE_DEPLOY_SKIP)
+    found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
     stopped = deploy_precheck_stopped(found)
 
     return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where,
             'why': f'примета выкладки: {mark} (проверен {where})'}
 
 
-def claude_gate_deploy_format(verdict) -> str:
+def claude_hook_gate_deploy_format(verdict) -> str:
     """Замечание для агента: почему выкладка не пошла и что с этим делать."""
     if not verdict.get('stopped'):
         return ''
@@ -181,11 +181,11 @@ def claude_gate_deploy_format(verdict) -> str:
         deploy_precheck_format(verdict['found']),
         '',
         'Починить найденное и повторить. Если выкладка срочная и починка ждёт — '
-        f'запустить с {CLAUDE_GATE_DEPLOY_PASS}=1, назвав это человеку.',
+        f'запустить с {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1, назвав это человеку.',
     ))
 
 
-def claude_gate_deploy_marks(command) -> str:
+def claude_hook_gate_deploy_marks(command) -> str:
     """Какая примета выкладки нашлась в команде. Пусто — не выкладка.
 
     ⚠ Вынесено наружу для проверки самих примет: список короткий, но ошибка в нём
@@ -198,22 +198,22 @@ def main() -> int:
     """Хук `PreToolUse`: код 2 отменяет команду, 0 — пропускает.
 
     ⚠ Разбор ввода, коды возврата и «при своей поломке пропускать» — в `claude_hook`;
-    клапан — в `claude_gate`. Здесь только `--marks` и вопрос про команду.
+    клапан — в `claude_hook_gate`. Здесь только `--marks` и вопрос про команду.
     """
     if len(sys.argv) > 1 and sys.argv[1] == '--marks':
-        for one in CLAUDE_GATE_DEPLOY_MARKS:
+        for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
             print(one)
 
         return 0
 
-    return claude_hook_run(CLAUDE_GATE_DEPLOY_TOOLS, _look)
+    return claude_hook_run(CLAUDE_HOOK_GATE_DEPLOY_TOOLS, _look)
 
 
 def _look(data: dict) -> str:
     """Замечание по этой команде либо пусто. Вид проверки для `claude_hook_run`."""
     command = (data.get('tool_input') or {}).get('command', '')
 
-    return claude_gate_deploy_format(claude_gate_deploy(command, data.get('cwd') or '.'))
+    return claude_hook_gate_deploy_format(claude_hook_gate_deploy(command, data.get('cwd') or '.'))
 
 
 def _root_of(text: str, cwd) -> str:
@@ -235,12 +235,12 @@ def _root_of(text: str, cwd) -> str:
     """
     here = Path(str(cwd or '.'))
 
-    for one in re.split(CLAUDE_GATE_DEPLOY_SEGMENTS, text):
-        step = CLAUDE_GATE_DEPLOY_STEP.match(one)
+    for one in re.split(CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS, text):
+        step = CLAUDE_HOOK_GATE_DEPLOY_STEP.match(one)
         if step:
             here = _place_of(here, step.group(1))
 
-        push = CLAUDE_GATE_DEPLOY_PUSH.match(one)
+        push = CLAUDE_HOOK_GATE_DEPLOY_PUSH.match(one)
         if push:
             if push.group(1):
                 here = _place_of(here, push.group(1))
@@ -264,8 +264,8 @@ def _place_of(here: Path, word: str) -> Path:
 
 def _mark_of(text: str) -> str:
     """Первая примета выкладки, стоящая в позиции команды, — она же объяснение."""
-    for one in CLAUDE_GATE_DEPLOY_MARKS:
-        if re.search(CLAUDE_GATE_DEPLOY_HEAD + one, text, re.IGNORECASE):
+    for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
+        if re.search(CLAUDE_HOOK_GATE_DEPLOY_HEAD + one, text, re.IGNORECASE):
             return one
 
     return ''
