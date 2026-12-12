@@ -697,6 +697,50 @@ def test_migrate_core_rules_keep_library_name(tmp_path):
     assert text.split('\n') == same + list(moved.values())
 
 
+def test_migrate_layout_rules_rewrite_absolute_cct_entry(tmp_path):
+    """Вызов упразднённого входа путём: `<корень>/…` → `cd <корень> && cct`, чужой путь → `cct`;
+    относительную форму и url-и правила раскладки оставляют как есть."""
+    from project_.project_tools import _project_migrate_layout_rules, _project_migrate_rewritten
+    root = tmp_path / 'proj'
+    file = tmp_path / 'runbook.md'
+    file.write_text(
+        f'run `{root}/.clacoto/bin/cct logs -f`\n'
+        'see `/srv/other/.clacoto/bin/cct deploy`\n'
+        'in place `.clacoto/bin/cct list`\n'
+        'link https://git.example/x/.clacoto/bin/cct\n', encoding='utf-8')
+    text, diffs = _project_migrate_rewritten(file, _project_migrate_layout_rules(root), root)
+    assert text.splitlines() == [
+        f'run `cd {root} && cct logs -f`', 'see `cct deploy`', 'in place `cct list`',
+        'link https://git.example/x/.clacoto/bin/cct']
+    assert diffs, 'правки строк видны диффом — их перечисляет dry-run'
+
+
+def test_migrate_rewrites_absolute_cct_and_skips_core(tmp_path):
+    """Применение: строки `<корень>/.clacoto/bin/cct …` переписаны (в dry-run перечислены),
+    `.clacoto/core/` — исходники слоя, там ни одной правки; повтор пуст."""
+    root = _legacy(tmp_path, git=True)
+    (root / 'docs').mkdir()
+    (root / 'docs' / 'runbook.md').write_text(
+        f'run: `{root}/.clacoto/bin/cct logs -f`\n', encoding='utf-8')
+    core = root / CLACOTO_SUBMODULE_HOME / 'notes.md'      # слой: чужое дерево, не правим
+    core.parent.mkdir(parents=True, exist_ok=True)
+    core.write_text(f'`{root}/.clacoto/bin/cct logs`\n', encoding='utf-8')
+    _git(root, 'add', '-A')
+    _git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'runbook')
+
+    text, rc = project_tools_migrate(root, submodule=False, layout=True)
+    assert rc == 0, text
+    assert f'cd {root} && cct logs -f' in text             # dry-run перечислил строку
+    before = core.read_text(encoding='utf-8')
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, apply=True)
+    assert rc == 0, text
+    assert (root / 'docs' / 'runbook.md').read_text(encoding='utf-8') == \
+        f'run: `cd {root} && cct logs -f`\n'
+    assert core.read_text(encoding='utf-8') == before      # `.clacoto/core` не тронут
+    text, rc = project_tools_migrate(root, submodule=False, layout=True)
+    assert 'переносить нечего' in text                     # повтор — пусто, идемпотентно
+
+
 def test_migrate_submodule_refuses_dirty_core_checkout(tmp_path):
     """Из `clacoto/` перенос так же боится грязного submodule — gitlink под защитой."""
     root = _consumer_clacoto(tmp_path)

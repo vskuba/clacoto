@@ -1142,6 +1142,34 @@ _PROJECT_MIGRATE_CORE_RULES = [
     (re.compile(r'^([ \t]*)clacoto([ \t]*)$'), r'\1.clacoto/core\2'),              # строка .dockerignore
 ]
 
+# Упразднённый вход, вызванный абсолютным путём: `…/.clacoto/bin/cct …` — путь с любым
+# префиксом до `.clacoto`; скобки, кавычки, пробел, url-двоеточие и знак присваивания
+# префиксом не считаются: url-и и `ИМЯ=путь` правка оставляет как есть.
+_PROJECT_MIGRATE_CCT_ENTRY = re.compile(r'(?<![\w.:/=-])(?:[^\s"\'`()<>|;&=:]+/)\.clacoto/bin/cct\b')
+
+
+def _project_migrate_layout_rules(root) -> list:
+    """Правила раскладки под этот корень: общие плюс вызовы упразднённого входа путём."""
+    return _project_migrate_cct_entry_rules(root) + _PROJECT_MIGRATE_LAYOUT_RULES
+
+
+def _project_migrate_cct_entry_rules(root) -> list:
+    """Абсолютные вызовы упразднённого входа, привязанные к переносимому корню.
+
+    `<корень>/.clacoto/bin/cct …` → `cd <корень> && cct …` — строка остаётся исполнимой;
+    любой другой `<путь>/.clacoto/bin/cct …` → просто `cct …` (вход кладёт в PATH плагин,
+    путь в нём — шум), и такие строки видны в диффе dry-run. Относительную форму
+    (`.clacoto/bin/cct` без пути перед точкой) правило не трогает — она ниже общим правилом.
+    """
+    base = str(Path(root)).rstrip('/')
+
+    def sub(m):
+        head = m.group(0)[: -len('.clacoto/bin/cct')].rstrip('/')
+        return f'cd {base} && cct' if base and head == base else 'cct'
+
+    return [(_PROJECT_MIGRATE_CCT_ENTRY, sub)]
+
+
 _PROJECT_MIGRATE_LAYOUT_RULES = [
     (re.compile(r'(?<![\w./-])\.clacoto/bin/cct\b'), 'cct'),    # упразднённый вход: команды — просто `cct`
     (re.compile(r"(\.clacoto['\"]\s*/\s*)['\"]src['\"]"), r"\1'tools'"),
@@ -1287,7 +1315,7 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
         # без переездов остаётся ревизия имён в текстах да этажно-конфтестные шаги:
         # проект уже на `.clacoto/core`, но адреса ещё плоские либо pytest ждёт обвязки
         floor = _project_migrate_floor_rules(root)
-        if not any(_project_migrate_file_hits(root / r, _PROJECT_MIGRATE_LAYOUT_RULES)
+        if not any(_project_migrate_file_hits(root / r, _project_migrate_layout_rules(root))
                    for r in _project_migrate_texts(root)) \
                 and not (floor and any(_project_migrate_file_hits(root / r, floor)
                                        for r in _project_migrate_texts(root))) \
@@ -1366,7 +1394,7 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
                 plan.append(('layout', 'rm', f'git rm {rel} — вход упразднён, работает `cct` '
                                             'из плагина', rel))
             break
-    if any(_project_migrate_file_hits(root / r, _PROJECT_MIGRATE_LAYOUT_RULES)
+    if any(_project_migrate_file_hits(root / r, _project_migrate_layout_rules(root))
            for r in _project_migrate_texts(root)):
         plan.append(('layout', 'rewrite', 'имена и пути прежней раскладки в текстах проекта', 'layout'))
     src_names = {rel_src.rsplit('/', 1)[-1] for rel_src, _ in src_moves}
@@ -1559,7 +1587,7 @@ def _project_migrate_step_rules(root, arg) -> list:
         return _project_migrate_src_topic_rules(arg[1])
     if isinstance(arg, tuple) and arg and arg[0] == 'tests':
         return tests_rules(arg[1])
-    return _project_migrate_rules(arg)
+    return _project_migrate_rules(arg, root)
 
 
 def _project_migrate_entry_kind(root, rel: str = CLACOTO_ENTRY) -> str:
@@ -2197,6 +2225,10 @@ def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[s
     for i, line in enumerate(lines, 1):
         new = line
         for rx, rep in rules:
+            if callable(rep):
+                # правило с корнем в замыкании: чужие пути оно разбирает само
+                new = rx.sub(rep, new)
+                continue
             new = rx.sub(lambda m, rep=rep: m.group(0)
                          if _project_migrate_foreign(m.string, m.start(), str(root))
                          else m.expand(rep), new)
@@ -2213,8 +2245,12 @@ def _project_migrate_file_hits(file, rules) -> list[str]:
     return diffs if text is not None else []
 
 
-def _project_migrate_rules(arg: str) -> list:
-    """Набор правил по метке шага: прежняя переписка, новая, обе подряд, раскладка."""
+def _project_migrate_rules(arg: str, root=None) -> list:
+    """Набор правил по метке шага: прежняя переписка, новая, обе подряд, раскладка.
+
+    `root` — корень переноса: у раскладки правила с абсолютными вызовами упразднённого
+    входа; без корня набор остаётся общим (тесты правил, план без проекта).
+    """
     if arg == 'sub':
         return _PROJECT_MIGRATE_SUB_RULES
     if arg == 'core':
@@ -2223,7 +2259,7 @@ def _project_migrate_rules(arg: str) -> list:
         return _PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
     if arg == 'floor':
         raise ValueError('правила этажей зависят от раскладки — их считает вызывающий')
-    return _PROJECT_MIGRATE_LAYOUT_RULES
+    return _project_migrate_layout_rules(root) if root else _PROJECT_MIGRATE_LAYOUT_RULES
 
 
 def _project_migrate_docker_warning(root) -> list[str]:
