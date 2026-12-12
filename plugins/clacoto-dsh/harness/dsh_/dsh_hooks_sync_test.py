@@ -97,6 +97,15 @@ def test_run_is_idempotent(tmp_path, capsys):
     assert '.bak' not in out
 
 
+def test_restart_note_after_write(tmp_path, capsys):
+    """После записи — строка о перезапуске хоста: файл читается только на старте."""
+    dsh_hooks_sync_run(root=PLUGIN, home=tmp_path)
+    out = capsys.readouterr().out
+    assert 'перезапустите' in out and 'только на старте' in out
+    dsh_hooks_sync_run(root=PLUGIN, home=tmp_path)        # не писал — нечего и напоминать
+    assert 'перезапустите' not in capsys.readouterr().out
+
+
 def test_existing_file_gets_backup(tmp_path):
     """Старый файл хуков сохраняется в `.bak` перед перезаписью."""
     target = tmp_path / DSH_HOOKS_SYNC_FILE

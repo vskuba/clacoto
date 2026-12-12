@@ -112,9 +112,15 @@ PYTHONPATH=. python3 -m dsh_.dsh_board edit <goal> [--text …] [--status paused
 PYTHONPATH=. python3 -m dsh_.dsh_board drop <goal>
 PYTHONPATH=. python3 -m dsh_.dsh_board motors example.net/Qwen3.8-Flash-Next 4
 PYTHONPATH=. python3 -m dsh_.dsh_board pause | resume              # рубильник доски
-# машинная настройка плагина (хост не трогает)
+# машинная настройка плагина (файл хуков, а сам хост — перезапуском, см. ниже)
 PYTHONPATH=. python3 -m dsh_.dsh_board hooks-sync [--dry-run] [--force]  # ~/.dsh/claude-hooks.json из путей плагина + ссылка ~/.local/bin/dsh-board
 ```
+
+⚠ `hooks-sync` пишет `~/.dsh/claude-hooks.json`, а хост читает этот файл **только на
+старте**: чтобы новые хуки применились, перезапустите службу хоста (например,
+`sudo systemctl restart dsh-host`) или сам хост, как он запущен. До перезапуска хост
+держит в памяти прежний список хуков, а хук, указывающий на прежний (удалённый) путь,
+завершается кодом 2 — то есть блокирует каждый вызов.
 
 Текст промпта у `ask`, `add`, `edit --text`, `new --ask` и файл `fanout` можно дать `-` —
 тогда он читается из stdin. `--json` (до или после подкоманды) — ответ JSON вместо текста,

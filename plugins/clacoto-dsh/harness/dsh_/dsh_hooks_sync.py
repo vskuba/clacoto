@@ -13,6 +13,8 @@
   сохраняется в `claude-hooks.json.bak`.
   Из clacoto сюда не едет только группа `session` (SessionStart): это обслуживание
   venv, не заступа, и живым домом она никогда не регистрировалась.
+  ⚠ Хост читает `claude-hooks.json` только на старте: после записи печатаем напоминание
+  перезапустить хост — до перезапуска он держит в памяти прежний список хуков.
 * `~/.local/bin/dsh-board` — ссылка на `bin/dsh-board` плагина: одна на машину;
   чужой существующий файл не перетирается (про ошибку сообщаем, `--force`
   пересоздаёт).
@@ -185,6 +187,10 @@ def dsh_hooks_sync_run(root=None, home=None, dry_run=False, force=False) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(want, encoding='utf-8')
         print(f'- {target} — записан из {root}')
+        print('⚠ хост читает этот файл только на старте: чтобы хуки применились, перезапустите\n'
+              '  службу хоста (например, `sudo systemctl restart dsh-host`) или сам хост, как\n'
+              '  он запущен, — до перезапуска хуки идут по старому списку, а указывающие на\n'
+              '  прежние пути завершаются кодом 2, то есть блокируют каждый вызов')
     _dsh_hooks_sync_link(home / DSH_HOOKS_SYNC_BIN, root / 'bin' / 'dsh-board',
                          dry_run=dry_run, force=force)
     return 0

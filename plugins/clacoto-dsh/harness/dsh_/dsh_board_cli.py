@@ -531,7 +531,8 @@ def _parser(prog: str) -> argparse.ArgumentParser:
     command('pause', 'рубильник: остановить всю работу доски')
     command('resume', 'рубильник: продолжить работу доски')
 
-    sync = command('hooks-sync', 'машинная настройка: ~/.dsh/claude-hooks.json и ссылка dsh-board')
+    sync = command('hooks-sync', 'машинная настройка: ~/.dsh/claude-hooks.json и ссылка dsh-board '
+                                 '(хост читает файл на старте — после записи перезапустите его)')
     sync.add_argument('--home', default='', metavar='КАТАЛОГ',
                       help='HOME вместо настоящего (тесты; по умолчанию — домашний каталог)')
     sync.add_argument('--root', default='', metavar='КАТАЛОГ',
