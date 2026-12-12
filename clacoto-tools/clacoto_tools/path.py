@@ -364,10 +364,24 @@ _LEGACY_MODULE_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
 
 
 def _legacy_module_parts(parts: list) -> list:
-    """Свёрнутые прежние имена: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → новый адрес."""
-    for old, new in _LEGACY_MODULE_PREFIXES.items():
-        if tuple(parts[:len(old)]) == old:
-            return list(new) + parts[len(old):]
+    """Свёрнутые прежние имена: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → новый адрес.
+
+    Проход до насыщения: сворачивание прежнего адреса может открыть следующий переезд —
+    заставы переехали один раз: `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
+    (и в прежней раскладке `claude_.hook.gate.claude_gate_*` — сначала этаж, потом имя).
+    """
+    parts = list(parts)
+    changed = True
+    while changed:
+        changed = False
+        for old, new in _LEGACY_MODULE_PREFIXES.items():
+            if tuple(parts[:len(old)]) == old:
+                parts = list(new) + parts[len(old):]
+                changed = True
+        if (len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate')
+                and str(parts[2]).startswith('claude_gate')):
+            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_gate', 1)
+            changed = True
     return parts
 
 
@@ -376,7 +390,9 @@ def clacoto_path_module_alias(module) -> str:
 
     `claude_.hook.*` → `claude_hook.*`, `claude_.plugin.*` → `claude_plugin.*`,
     `claude_.claude_ext` → `claude_plugin.claude_plugin_ext`; `claude_.session.*`
-    и прочие — как были. Читатели статистики сводят старые и новые ключи в один.
+    и прочие — как были. Заставы переехали один раз: `claude_hook.gate.claude_gate_*`
+    → `claude_hook.gate.claude_hook_gate_*`. Читатели статистики сводят старые и новые
+    ключи в один.
     """
     return '.'.join(_legacy_module_parts(str(module).split('.')))
 
