@@ -110,6 +110,32 @@ def test_pick_ignores_words_shorter_than_limit():
     assert got == ['real_hit']
 
 
+def test_pick_skips_test_files_and_functions():
+    """Тесты — не кандидаты: ни `*_test.py`, ни pytest-имена `test_*.py`, ни функция `test_*`."""
+    rows = [
+        _func('ssh_/ssh_x.py', 'ssh_x_run', 'скрипт на удалённом хосте контейнере'),
+        _func('ssh_/ssh_fleet_test.py', 'test_answers_are_keyed_by_targets',
+              'скрипт на удалённом хосте контейнере — ответы по целям'),
+        _func('ssh_/test_answers.py', 'check_answers', 'скрипт на удалённом хосте, ответы'),
+        _func('ssh_/ssh_notes.py', 'test_helper_runs', 'скрипт на удалённом хосте, заметки'),
+    ]
+    got = [one['where'] for one in instead._pick(rows, ('ssh_/',), 'скрипт на удалённом хосте')]
+    assert got == ['ssh_/ssh_x.py']
+
+
+def test_ssh_mark_never_reports_test_candidate(monkeypatch):
+    """Главный случай из жизни: `subprocess.run(['ssh', 'h'])` — кандидат инструмент,
+    а не его проверка из `ssh_fleet_test.py`."""
+    _catalog(monkeypatch, [
+        _func('ssh_/ssh_x.py', 'ssh_x_run', 'скрипт на удалённом хосте контейнере.'),
+        _func('ssh_/ssh_fleet_test.py', 'test_answers_are_keyed_by_targets',
+              'скрипт на удалённом хосте контейнере — ответы по целям.'),
+    ])
+    found = tool_instead("subprocess.run(['ssh', 'h'])")
+    assert found, 'примета обязана сработать'
+    assert [t['where'] for hit in found for t in hit['tools']] == ['ssh_/ssh_x.py']
+
+
 # ————— отчёт —————
 
 def test_format_empty_points_to_tool_find():

@@ -338,6 +338,25 @@ def test_test_function_stays_out_and_lends_no_weight(tmp_path):
     assert 'test_qz_do_closes_stuck' in [h['name'] for h in shown]
 
 
+def test_pytest_named_test_file_stays_out(tmp_path):
+    """Файл `test_*.py` — тест при любом имени функции: ни в выдаче, ни в весах."""
+    layer = tmp_path / 'pym'
+    _write(layer / 'qz_/qz_do.py', '''
+        def qz_do(page):
+            """Делает дело молча — описание ничего не обещает."""
+    ''')
+    _write(layer / 'qz_/test_qz_do.py', '''
+        def answers_are_keyed_by_targets():
+            """Зависшая вкладка закрывается, живая остаётся."""
+    ''')
+
+    hits = tool_find('зависшая вкладка закрывается', root=layer)
+    assert not [h for h in hits if h['where'].endswith('test_qz_do.py')]
+
+    shown = tool_find('зависшая вкладка закрывается', root=layer, tests=True)
+    assert 'answers_are_keyed_by_targets' in [h['name'] for h in shown]
+
+
 # ————— живые формулировки на настоящем репозитории: из-за них и правился поиск —————
 
 

@@ -24,9 +24,9 @@
 список, как было до цепочек. `tool_find()` из кода остаётся списком: цепочка — свойство
 входа, а не ранжировщика.
 
-Функций из `*_test.py` и с именем `test_*` в выдаче нет: заголовок теста описывает
-проверку, а не инструмент. Совпал тест — его вес передаётся функциям проверяемого
-модуля (`--tests` возвращает тесты в выдачу как есть).
+Функций из тестовых файлов — `*_test.py` и `test_*.py` — и с именем `test_*` в выдаче
+нет: заголовок теста описывает проверку, а не инструмент. Совпал тест — его вес
+передаётся функциям проверяемого модуля (`--tests` возвращает тесты в выдачу как есть).
 
 Ищем по нескольким слоям: кроме самого `clacoto` — корни проекта (`--root DIR`
 повторяемо или `TOOL_FIND_ROOTS` через `os.pathsep`). Корень — каталог, чьи подкаталоги
@@ -147,8 +147,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
             читаются и из `TOOL_FIND_ROOTS`, параметр их дополняет, а не заменяет.
             Ни здесь, ни в переменной — авто-поиск: `.clacoto/` (у немигрированных —
             `src/`) git toplevel-а от cwd, если в нём есть каталоги вида `dashboard_/`.
-        tests: держать ли в выдаче функции из `*_test.py` и `test_*`; по умолчанию нет —
-            их вес вместо этого передаётся функциям проверяемого модуля.
+        tests: держать ли в выдаче функции из тестовых файлов (`*_test.py`, `test_*.py`)
+            и с именем `test_*`; по умолчанию нет — их вес вместо этого передаётся
+            функциям проверяемого модуля.
 
     Returns:
         list[dict]: записи описи (см. `tool_catalog`) с добавленными `score`,
@@ -896,9 +897,10 @@ def _expand(word: str) -> list[str]:
 
 
 def _is_test(record: dict) -> bool:
-    """Тестовая ли запись: файл `*_test.py` или имя `test_*`."""
-    return record['where'].endswith('_test.py') or (
-        record['kind'] == 'func' and record['name'].startswith('test_'))
+    """Тестовая ли запись: файл `*_test.py` или `test_*.py`, либо имя `test_*`."""
+    file = record['where'].rsplit('/', 1)[-1]
+    return (file.endswith('_test.py') or (file.startswith('test_') and file.endswith('.py'))
+            or (record['kind'] == 'func' and record['name'].startswith('test_')))
 
 
 def _drop_tests(records: list[dict], score: dict[int, float],
