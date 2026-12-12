@@ -11,5 +11,18 @@
     "find-first",
     "python",
     "library"
-  ]
+  ],
+  "userConfig": {
+    "everywhere": {
+      "type": "boolean",
+      "title": "Заставы везде",
+      "description": "Пускать заставы хуков в папках, где нет слоя Clacoto (по умолчанию — только в проектах Clacoto). Заменяет устаревшую переменную окружения CLACOTO_PLUGIN_EVERYWHERE.",
+      "default": false
+    },
+    "python": {
+      "type": "file",
+      "title": "Python для хуков и cct",
+      "description": "Интерпретатор для хуков плагина и команды `cct` (необязательно). Без ответа порядок тот же: CLACOTO_PYTHON, .venv проекта, venv плагина в data-каталоге, python3. Заменяет устаревшую переменную окружения CLACOTO_PLUGIN_PYTHON."
+    }
+  }
 }

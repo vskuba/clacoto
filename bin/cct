@@ -16,7 +16,8 @@
 #   3. иначе — инструменты самого слоя из каталога плагина: `find`/`list` по
 #      универсальным инструментам работают и без подключения к проекту.
 #
-# Интерпретатор: CLACOTO_PYTHON (или прежний PROJECT_AI_PYTHON), затем .venv
+# Интерпретатор: ответ userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) или устаревшие
+# env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON, прежний PROJECT_AI_PYTHON), затем .venv
 # проекта по дороге наверх, затем venv плагина в data-каталоге
 # (${CLAUDE_PLUGIN_DATA} есть только процессам хуков, поэтому плюс glob по имени
 # каталога), иначе python3 — поиск работает голом python3, зависимости нужны
@@ -48,7 +49,7 @@ while :; do
     d=$(dirname "$d")
 done
 
-PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"
+PY="${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}"
 [ -n "$PY" ] || PY="$VENV"
 if [ -z "$PY" ]; then
     [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ] \

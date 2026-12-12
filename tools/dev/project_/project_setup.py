@@ -317,12 +317,15 @@ def project_setup_plugin_enabled(root='.') -> bool:
 
 
 def project_setup_python(root='.') -> str:
-    """Интерпретатор проекта для точек входа и хуков: CLACOTO_PYTHON, .venv, этот процесс.
+    """Интерпретатор проекта для точек входа и хуков: userConfig `python`, CLACOTO_PYTHON, .venv, этот процесс.
 
     Тот же порядок, что у `cct`: хук, записанный setup-ом, обязан
     исполняться проектовым python-ом, а не тем, который оказался под рукой в момент
     запуска setup-а (голый system python3 не импортирует ни dotenv, ни сам слой).
     """
+    option_py = os.environ.get('CLAUDE_PLUGIN_OPTION_PYTHON', '').strip()
+    if option_py:
+        return option_py
     env_py = clacoto_env_value('CLACOTO_PYTHON').strip()
     if env_py:
         return env_py
@@ -681,16 +684,18 @@ def _project_setup_cct_ensure(force=False) -> str:
 
 
 def _project_setup_interpreter(root: Path):
-    """Какой python возьмёт `cct`: CLACOTO_PYTHON, .venv проекта, venv плагина, python3.
+    """Какой python возьмёт `cct`: userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) или
+    CLACOTO_PYTHON, .venv проекта, venv плагина, python3.
 
     Исполнимого мало: проба проверяет, что выбранный интерпретатор импортирует слой и его
     зависимости, — иначе первый запуск любого инструмента падает с ModuleNotFoundError.
     """
-    env_py = clacoto_env_value('CLACOTO_PYTHON').strip()
+    env_py = (os.environ.get('CLAUDE_PLUGIN_OPTION_PYTHON', '').strip()
+              or clacoto_env_value('CLACOTO_PYTHON').strip())
     if env_py:
         if not (Path(env_py).is_file() and os.access(env_py, os.X_OK)):
-            return False, f'CLACOTO_PYTHON={env_py} — не исполняется'
-        source, py = 'CLACOTO_PYTHON', env_py
+            return False, (f'CLAUDE_PLUGIN_OPTION_PYTHON/CLACOTO_PYTHON={env_py} — не исполняется')
+        source, py = 'userConfig python / CLACOTO_PYTHON', env_py
     else:
         venv = root / '.venv' / 'bin' / 'python'
         if venv.is_file() and os.access(venv, os.X_OK):

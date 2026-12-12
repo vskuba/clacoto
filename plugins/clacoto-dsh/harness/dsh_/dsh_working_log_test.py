@@ -20,7 +20,7 @@ ROW = {'session': 's-1', 'title': 'Разбор логов', 'motor': 2,
 
 @pytest.fixture
 def dialog(monkeypatch):
-    """ДIALOG по умолчанию; счётчик вызовов и подмену ответов вешают сами тесты."""
+    """Диалог по умолчанию; счётчик вызовов и подмену ответов вешают сами тесты."""
     box = {'rows': DIALOG, 'calls': [], 'fail': False}
 
     def fake(session, count, *, base=None):

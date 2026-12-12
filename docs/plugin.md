@@ -46,9 +46,11 @@ settings.json, плагиновая копия **не удваивает** пр�
 не должен блокировать запись кода там, где никто его не звал, — там остаётся только
 подсказка в начале сессии.
 
-Хотите заставы во всех папках — строка в `~/.claude/settings.json`:
-`"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`. Рядом можно задать `CLACOTO_PLUGIN_PYTHON` —
-чем исполнять хуки (по умолчанию `.venv` проекта, затем venv плагина, затем python3).
+Хотите заставы во всех папках — ответ userConfig `everywhere` плагина (галка при
+установке; устаревший эквивалент — строка в `~/.claude/settings.json`:
+`"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). Чем исполнять хуки — userConfig `python`
+(устаревший эквивалент — `CLACOTO_PLUGIN_PYTHON`); без ответа порядок тот же:
+`CLACOTO_PYTHON` → `.venv` проекта → venv плагина → python3.
 
 `hooks/hooks.json` генерится от той же таблицы `PROJECT_SETUP_HOOKS`, что и запись
 setup-а (`python3 -m claude_.plugin.claude_plugin_hooks` после правки таблицы; тест
@@ -56,13 +58,15 @@ setup-а (`python3 -m claude_.plugin.claude_plugin_hooks` после правк�
 
 ## Окружение
 
-Плагин ничего не ставит при установке. При первом запуске, если ни `.venv` проекта, ни
-venv плагина нет, SessionStart поднимает фоновую установку
-`python -m venv ~/.claude/plugins/data/clacoto*/venv` c `requirements-tools.txt`
+Плагин ничего не ставит при установке. SessionStart держит venv плагина свежим: при
+первом запуске (и после смены `requirements-tools.txt` / `requirements-doc.txt` —
+хеш требований лежит в `venv-requirements.sha256` там же) поднимается фоновая
+установка `python -m venv ~/.claude/plugins/data/clacoto*/venv` c `requirements-tools.txt`
 (лог — `venv-install.log` там же; lock-файл от параллельных сессий). До конца установки
 `cct find` работает на голом python3 — поиск зависимостей не требует, они нужны
 инструментам и заставам с dotenv/PIL. Интерпретатор выбирается одинаково везде:
-`CLACOTO_PYTHON` → `.venv` проекта → venv плагина → python3.
+userConfig `python` (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → `.venv` проекта →
+venv плагина → python3.
 
 ## Обновление и удаление
 

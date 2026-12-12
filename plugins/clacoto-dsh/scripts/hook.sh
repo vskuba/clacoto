@@ -9,24 +9,31 @@ SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # запускатель лежит на этаж ниже корня плагина: <clacoto-dsh>/scripts/
 ROOT=$(dirname -- "$SELF")
 
-# Факультативные группы: выключатель — здесь, в sh, а не в json — без переменной
-# не поднимаем даже интерпретатор, а hooks.json перечисляет все записи всегда.
+# Выключатели — здесь, в sh, а не в json: без них не поднимаем даже интерпретатор,
+# а hooks.json перечисляет все записи всегда. Хуки dsh больше не спрашивают env —
+# включённость плагина и есть их выключатель; по-прежнему факультативна только
+# застава дизайна: её включает userConfig `design_review` (или устаревший env).
 case "${1:-}" in
     */claude_gate_design_review_live.py)
-        [ "${CLACOTO_PLUGIN_DESIGN_REVIEW:-}" = "1" ] || exit 0 ;;
-    */claude_gate_dsh_*|*/claude_hook_dsh_*)
-        [ "${CLACOTO_PLUGIN_DSH:-}" = "1" ] || exit 0 ;;
+        opt=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_DESIGN_REVIEW:-${CLACOTO_PLUGIN_DESIGN_REVIEW:-}}" \
+              | tr 'A-Z' 'a-z')
+        case $opt in 1|true|yes|on) ;; *) exit 0 ;; esac ;;
 esac
 
 CLACOTO_DSH_ROOT=$ROOT
 . "$SELF/clacoto_root.sh"
 CLACOTO=$(clacoto_root) || exit 0
 
-# Интерпретатор — тем же порядком, что у clacoto: .venv проекта (он под рукой в cwd),
-# venv clacoto в data-каталоге (из CLAUDE_PLUGIN_DATA — для хука этого плагина она
-# указывает на каталог clacoto-dsh, поэтому плюс glob по имени), иначе python3.
+# Интерпретатор — тем же порядком, что у clacoto: ответ userConfig `python`
+# (CLAUDE_PLUGIN_OPTION_PYTHON) или устаревшие env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON),
+# .venv проекта (он под рукой в cwd), venv clacoto в data-каталоге (из CLAUDE_PLUGIN_DATA —
+# для хука этого плагина она указывает на каталог clacoto-dsh, поэтому плюс glob по имени),
+# иначе python3.
 PY=""
-[ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
+for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" "${CLACOTO_PYTHON:-}"; do
+    [ -n "$cand" ] && [ -x "$cand" ] && PY="$cand" && break
+done
+[ -z "$PY" ] && [ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
 if [ -z "$PY" ]; then
     for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
         case $c in *clacoto-dsh*) continue ;; esac   # venv соседа (clacoto-dsh) не наш

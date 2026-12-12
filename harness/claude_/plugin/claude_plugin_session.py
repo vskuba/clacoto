@@ -2,8 +2,8 @@
 SessionStart плагина: одна подсказка в контекст сессии, без единой лишней секунды.
 
 Хук обязан уложиться в секунду — он стоит в начале каждой сессии на любой машине.
-Поэтому здесь ровно три расхода: разобрать stdin, найти признаки проекта и (только
-когда нужно) одна короткая проба импорта. Ничего долгого — только фоном.
+Поэтому здесь ровно два расхода: разобрать stdin и найти признаки проекта; всё
+дорогое — фоном, отдельным процессом.
 
 Что попадает в `additionalContext`:
 
@@ -16,14 +16,16 @@ SessionStart плагина: одна подсказка в контекст с�
   универсальные инструменты и куда их коммитить (копия плагина — read-only кэш).
   Если в `CLAUDE.md` уже есть секция `clacoto:begin` (её раскладывает `cct_setup`),
   повторять нечего — блок пропускается;
-* **нет ни одного пригодного интерпретатора со зависимостями** — одна строка, что
-  окружение ставится в фоне в data-каталог плагина (лог там же), со ссылкой на лог.
-  Ставка идёт отдельным процессом с lock-файлом: одновременных сессий много, venv
-  должен завестись один раз.
+* **venv data-каталога ещё не свежий** (хеш требований не совпал или не записан) —
+  одна строка, что окружение ставится в фоне в data-каталог плагина (лог там же),
+  со ссылкой на лог; переустановка — только при смене хеша требований, venv
+  переиспользуется. Ставка идёт отдельным процессом с lock-файлом: одновременных
+  сессий много, venv должен завестись один раз.
 
 ⚠ `CLAUDE.md` плагина Claude Code не грузит — это и есть канал коротких инструкций
 вместе с навыками `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -33,9 +35,8 @@ from pathlib import Path
 
 from claude_.plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_data_dir,
-                                                   claude_plugin_launcher_project,
-                                                   claude_plugin_launcher_python,
-                                                   claude_plugin_launcher_python_ready)
+                                                   claude_plugin_launcher_everywhere,
+                                                   claude_plugin_launcher_project)
 
 # Маркер секции инструментов в CLAUDE.md — тот же, что у `project_tools` (сверяется
 # подстрокой, чтобы не тянуть тяжёлый модуль ради одной константы).
@@ -44,8 +45,12 @@ CLAUDE_PLUGIN_SESSION_CLAUDE_MARK = 'clacoto:begin'
 # Age lock-файла, после которого ставка считается брошенной (сессия умерла в середине).
 CLAUDE_PLUGIN_SESSION_LOCK_STALE = 4 * 3600
 
-# Сколько ждать ответа уже установленного интерпретатора; timeout — «не готов».
-CLAUDE_PLUGIN_SESSION_PROBE_TIMEOUT = 2
+# Файл в data-каталоге: sha256 требований, под которые поставлен venv. Не совпал —
+# фоновая переустановка (venv переиспользуется, pip доставляет недостающее).
+CLAUDE_PLUGIN_SESSION_HASH_FILE = 'venv-requirements.sha256'
+
+# Файлы требований, под которые ставится venv плагина (docs подключается `-r` из tools).
+CLAUDE_PLUGIN_SESSION_REQUIREMENTS = ('requirements-tools.txt', 'requirements-doc.txt')
 
 # Напоминание для проектов без Clacoto: коротко и по делу.
 CLAUDE_PLUGIN_SESSION_REMINDER = (
@@ -94,15 +99,19 @@ def claude_plugin_session_say(cwd=None) -> str:
     Returns:
         str: текст `additionalContext` (пусто — выводить нечего).
     """
+    # venv data-каталога заводится в любой сессии — хуки и `cct` берут его из любого проекта.
+    venv_line = _ensure_venv()
     root = claude_plugin_launcher_project(cwd)
     if root is None:
-        if os.environ.get('CLACOTO_PLUGIN_EVERYWHERE', '') == '1':   # заставы включены везде
-            return CLAUDE_PLUGIN_SESSION_REMINDER.replace('заставы тут молчат', 'но заставы работают и тут')
-        return CLAUDE_PLUGIN_SESSION_REMINDER
+        if claude_plugin_launcher_everywhere():       # заставы включены везде
+            reminder = CLAUDE_PLUGIN_SESSION_REMINDER.replace(
+                'заставы тут молчат', 'но заставы работают и тут')
+        else:
+            reminder = CLAUDE_PLUGIN_SESSION_REMINDER
+        return '\n'.join(part for part in (reminder, venv_line) if part)
     parts = []
     if not _has_claude_section(root):
         parts.append(CLAUDE_PLUGIN_SESSION_CONTEXT)
-    venv_line = _ensure_venv(root)
     if venv_line:
         parts.append(venv_line)
     return '\n'.join(parts)
@@ -119,33 +128,54 @@ def _has_claude_section(root: Path) -> bool:
         return False
 
 
-def _ensure_venv(root: Path) -> str:
-    """Строка о фоновой ставке venv (или ''), если пригодного интерпретатора нет.
+def _ensure_venv() -> str:
+    """Строка о фоновой ставке venv (или ''), если ставку пора запустить.
 
-    Годным считается тот, что импортирует слой и dotenv: на голом python3 заставы
-    молчат, а инструменты с зависимостями падают. Ставка — один процесс на машину:
-    lock-файл в data-каталоге, бросившийся старше `..._LOCK_STALE` — брошенная ставка.
+    venv data-каталога заводится всегда:requirements ставятся под его хеш, хеш лежит
+    рядом — совпал, venv свежий и молчим; не совпал (требования поменялись) — фоновая
+    переустановка, venv переиспользуется. Ставка — один процесс на машину: lock-файл
+    в data-каталоге, бросившийся старше `..._LOCK_STALE` — брошенная ставка.
     """
-    py = claude_plugin_launcher_python(root)
-    if py and claude_plugin_launcher_python_ready(py, timeout=CLAUDE_PLUGIN_SESSION_PROBE_TIMEOUT):
-        return ''
     data = claude_plugin_launcher_data_dir()
     try:
         data.mkdir(parents=True, exist_ok=True)
     except OSError:
         return ''
+    want = _venv_requirements_hash()
+    if want and _venv_hash_stored(data) == want:
+        return ''                                    # venv свежий — строка не нужна
     lock = data / 'venv-install.lock'
     log = data / 'venv-install.log'
     if not _acquire_lock(lock):
         return f'Слой clacoto: окружение уже ставится в фоне — {log}.'
     script = (f'trap "rm -f {lock}" EXIT; {sys.executable} -m venv {data}/venv && '
-              f'{data}/venv/bin/pip install -q -r {CLAUDE_PLUGIN_ROOT}/requirements-tools.txt')
+              f'{data}/venv/bin/pip install -q -r {CLAUDE_PLUGIN_ROOT}/requirements-tools.txt && '
+              f"printf %s '{want}' > {data}/{CLAUDE_PLUGIN_SESSION_HASH_FILE}")
     with open(log, 'ab') as log_file:
         subprocess.Popen(['/bin/sh', '-c', script], stdout=log_file, stderr=log_file,
                          stdin=subprocess.DEVNULL, start_new_session=True,
                          env={**os.environ, 'HOME': str(Path.home())})
     return (f'Слой clacoto: venv с зависимостями ставится в фоне в {data}/venv '
             f'(лог {log.name}, ~минута); до этого `cct find` работает на голом python3.')
+
+
+def _venv_requirements_hash() -> str:
+    """sha256 файлов требований (tools и подключаемый им docs); пусто — читать нечего."""
+    parts = []
+    for name in CLAUDE_PLUGIN_SESSION_REQUIREMENTS:
+        try:
+            parts.append((CLAUDE_PLUGIN_ROOT / name).read_bytes())
+        except OSError:
+            continue
+    return hashlib.sha256(b'\n'.join(parts)).hexdigest() if parts else ''
+
+
+def _venv_hash_stored(data: Path) -> str:
+    """Какой хеш требований записан рядом с venv (пусто — не записан или не читается)."""
+    try:
+        return (data / CLAUDE_PLUGIN_SESSION_HASH_FILE).read_text(encoding='utf-8').strip()
+    except OSError:
+        return ''
 
 
 def _acquire_lock(lock: Path) -> bool:
