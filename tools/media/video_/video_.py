@@ -8,7 +8,8 @@
 каком качестве» видно одной картинкой, а не перебором.
 
 Детектор — YuNet (ONNX внутри OpenCV, модель ~230 КБ качается один раз в
-`~/.dsh/models`): на мелком лице 370p-исходника, где Haar-каскады дают один
+кэш `~/.cache/clacoto/models`, а уже скачанное в прежнем домашнем кэше только
+читается): на мелком лице 370p-исходника, где Haar-каскады дают один
 два срабатывания, ловит устойчиво; insightface (`ai_face`) для этого не нужен
 — там сверка с якорем, здесь только «найти и вырезать».
 
@@ -37,7 +38,10 @@ VIDEO_FACES_MARGIN = 0.55  # отступ бокса как доля сторо�
 
 YUNET_URL = ('https://github.com/opencv/opencv_zoo/raw/main/models/'
              'face_detection_yunet/face_detection_yunet_2023mar.onnx')
-YUNET_PATH = Path.home() / '.dsh' / 'models' / 'yunet2023.onnx'
+YUNET_PATH = Path.home() / '.cache' / 'clacoto' / 'models' / 'yunet2023.onnx'
+# Прежний домашний кэш моделей: если модель уже скачана там, второй копии нет —
+# она читается оттуда, а новое качается только в кэш слоя.
+YUNET_PATH_OLD = Path.home() / '.dsh' / 'models' / 'yunet2023.onnx'
 
 
 def video_duration(video) -> float:
@@ -164,13 +168,19 @@ def video_main(argv: list[str] | None = None) -> int:
 
 
 
-def _yunet_faces(cv2, img):
-    """Все лица кадра: строки `x, y, w, h, conf` YuNet'а."""
+def _yunet_model():
+    """Файл модели YuNet: кэш слоя, прежний домашний кэш либо первая закачка в кэш слоя."""
+    if not YUNET_PATH.is_file() and YUNET_PATH_OLD.is_file():
+        return YUNET_PATH_OLD                      # скачано давно — второй копии нет
     if not YUNET_PATH.is_file():
         YUNET_PATH.parent.mkdir(parents=True, exist_ok=True)
         urllib.request.urlretrieve(YUNET_URL, YUNET_PATH)
+    return YUNET_PATH
 
-    det = cv2.FaceDetectorYN_create(str(YUNET_PATH), '', (0, 0), VIDEO_FACES_SCORE)
+
+def _yunet_faces(cv2, img):
+    """Все лица кадра: строки `x, y, w, h, conf` YuNet'а."""
+    det = cv2.FaceDetectorYN_create(str(_yunet_model()), '', (0, 0), VIDEO_FACES_SCORE)
     det.setInputSize((img.shape[1], img.shape[0]))
     _, rows = det.detect(img)
 

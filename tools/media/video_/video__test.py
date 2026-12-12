@@ -232,11 +232,13 @@ class _FakeCv2:
 
     def __init__(self, rows):
         self.dets = []
+        self.models = []
         self._rows = rows
 
     def FaceDetectorYN_create(self, *a, **k):
         det = _FakeDet(self._rows)
         self.dets.append(det)
+        self.models.append(a[0] if a else '')
         return det
 
 
@@ -246,6 +248,9 @@ def _model_at(monkeypatch, tmp_path, name='yunet2023.onnx', exists=True):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b'onnx')
     monkeypatch.setattr(video, 'YUNET_PATH', p)
+    # прежний домашний кэш — в несуществующий tmp: тесты не должны видеть модель
+    # живой машины там, где ждут закачку в кэш слоя
+    monkeypatch.setattr(video, 'YUNET_PATH_OLD', tmp_path / 'нет-прежнего-кэша' / 'm.onnx')
     return p
 
 
@@ -272,6 +277,34 @@ def test_yunet_downloads_model_when_absent(monkeypatch, tmp_path):
     monkeypatch.setattr(video.urllib.request, 'urlretrieve', fake_retrieve)
     _yunet_faces(_FakeCv2([]), _textured(60))
     assert got['url'] == video.YUNET_URL and p.is_file()
+
+
+def test_yunet_falls_back_to_old_cache(monkeypatch, tmp_path):
+    """Модель уже скачана в прежнем домашнем кэше — качаем мимо: детектор смотрит в неё."""
+    monkeypatch.setattr(video, 'YUNET_PATH', tmp_path / 'cache' / 'yunet2023.onnx')
+    old = tmp_path / 'old-cache' / 'yunet2023.onnx'
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b'onnx')
+    monkeypatch.setattr(video, 'YUNET_PATH_OLD', old)
+    monkeypatch.setattr(video.urllib.request, 'urlretrieve',
+                        lambda *a, **k: pytest.fail('re-downloaded despite old cache'))
+    cv2f = _FakeCv2([])
+    _yunet_faces(cv2f, _textured(60))
+    assert cv2f.models == [str(old)]
+
+
+def test_yunet_model_dirs_from_home(tmp_path, monkeypatch):
+    """Кэш модели — `~/.cache/clacoto/models`, прежний домашний кэш — только чтение."""
+    import importlib
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))     # Path.home() на случай windows-хоста
+    try:
+        fresh = importlib.reload(video)
+        assert fresh.YUNET_PATH == tmp_path / '.cache' / 'clacoto' / 'models' / 'yunet2023.onnx'
+        assert fresh.YUNET_PATH_OLD == tmp_path / '.dsh' / 'models' / 'yunet2023.onnx'
+    finally:
+        monkeypatch.undo()
+        importlib.reload(video)
 
 
 def test_yunet_no_faces_is_empty(monkeypatch, tmp_path):
