@@ -20,7 +20,7 @@
 ⚠ Аргументы команды в журнал не попадают — только имя модуля, функции и проект.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
-        | python3 plugin/claude_/hook/claude_hook_tool_usage.py
+        | python3 harness/claude_/hook/claude_hook_tool_usage.py
 """
 import os
 import re

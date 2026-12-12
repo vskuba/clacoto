@@ -29,8 +29,8 @@ CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
 def _layer(base: Path) -> Path:
     """Игрушечный слой новой раскладки: копии обвязки + пакет на каждом этаже."""
     core = base / 'layer'
-    (core / 'plugin' / 'pkg_a').mkdir(parents=True)
-    (core / 'plugin' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
+    (core / 'harness' / 'pkg_a').mkdir(parents=True)
+    (core / 'harness' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
     (core / 'tools' / 't1' / 'pkg_b').mkdir(parents=True)
     (core / 'tools' / 't1' / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
     (core / 'tools' / 't1' / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
@@ -52,7 +52,7 @@ def _py_code(snippet: str, code: str) -> str:
 
 
 def test_pythonpath_mode_imports_both_floors(tmp_path):
-    """ PYTHONPATH=слой — и `plugin/`, и тема из `tools/` импортируются без правок."""
+    """ PYTHONPATH=слой — и `harness/`, и тема из `tools/` импортируются без правок."""
     core = _layer(tmp_path)
     env = {**CLEAN, 'PYTHONPATH': str(core)}
     done = _run('import pkg_a, pkg_b.mod; print(pkg_a.MARK, pkg_b.mod.MARK)', env)
@@ -181,8 +181,9 @@ def test_pytest_ini_mode(tmp_path):
 
 @pytest.mark.parametrize('where, want', [
     ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),
-    ('plugin/claude_/hook/claude_hook.py', 'claude_.hook.claude_hook'),
-    ('plugin/claude_/hook/gate/claude_gate.py', 'claude_.hook.gate.claude_gate'),
+    ('harness/claude_/hook/claude_hook.py', 'claude_.hook.claude_hook'),
+    ('harness/claude_/hook/gate/claude_gate.py', 'claude_.hook.gate.claude_gate'),
+    ('plugin/claude_/hook/claude_hook.py', 'claude_.hook.claude_hook'),   # прежний этаж: строки статистики старых лет
     ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),
     ('browser_/browser_tab.py', 'browser_.browser_tab'),      # старая плоская раскладка
     ('tools/dev/ai/ai_llm.py', 'ai.ai_llm'),
@@ -205,8 +206,7 @@ def test_module_path_round_trip_on_real_repo():
 @pytest.mark.parametrize('rel, want', [
     ('tools/dev/tool_/tool_find.py', 'tool_'),
     ('tools/data/mysql_/mysql_query.py', 'mysql_'),
-    ('plugin/claude_/hook/claude_hook.py', 'claude_'),
-    ('plugin/claude_/plugin/hooks.py', 'claude_'),
+    ('harness/claude_/hook/claude_hook.py', 'claude_'),
     ('docs/tool_typo.md', 'docs'),
     ('browser_/browser_tab.py', 'browser_'),                  # старая плоская раскладка
 ])
@@ -239,4 +239,4 @@ def test_layer_dirs_lists_packages_of_both_floors(tmp_path):
     from clacoto_path import clacoto_path_layer_dirs
     names = [p.name for p in clacoto_path_layer_dirs(core)]
     assert 'pkg_a' in names and 'pkg_b' in names
-    assert 'tools' not in names and 'plugin' not in names
+    assert 'tools' not in names and 'harness' not in names

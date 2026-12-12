@@ -37,7 +37,7 @@ from pathlib import Path
 # репозитория — и `browser_.browser_pool` не находится. Правим первым делом,
 # до собственных импортов.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 from browser_.browser_capture import browser_capture_pdf, browser_capture_shot  # noqa: E402
 from browser_.browser_pool import (browser_pool_session_close, browser_pool_session_get,  # noqa: E402

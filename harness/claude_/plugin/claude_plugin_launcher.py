@@ -35,7 +35,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Каталог слоя (корень плагина) — отсюда: claude_/plugin/<этот файл>.
+# Каталог слоя (корень плагина) — отсюда: harness/claude_/plugin/<этот файл>.
 CLAUDE_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 # Имя плагина и шаблоны его data-каталога: id вида `clacoto@clacoto` кладётся на диск
@@ -50,12 +50,12 @@ CLAUDE_PLUGIN_LAUNCHER_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules
 # (равенство сверяет `claude_plugin_hooks_test`; здесь таблица переписана руками,
 # чтобы хук не тянул тяжёлый импорт `project_setup` на каждый вызов).
 CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
-    'pre-write': ('plugin/claude_/hook/gate/claude_gate_find_first.py',
-                  'plugin/claude_/hook/gate/claude_gate_tool_exists_check.py'),
-    'pre-bash': ('plugin/claude_/hook/gate/claude_gate_find_first.py',
-                 'plugin/claude_/hook/gate/claude_gate_deploy.py'),
-    'post-bash': ('plugin/claude_/hook/claude_hook_recipe_show.py',
-                  'plugin/claude_/hook/claude_hook_tool_usage.py'),
+    'pre-write': ('harness/claude_/hook/gate/claude_gate_find_first.py',
+                  'harness/claude_/hook/gate/claude_gate_tool_exists_check.py'),
+    'pre-bash': ('harness/claude_/hook/gate/claude_gate_find_first.py',
+                 'harness/claude_/hook/gate/claude_gate_deploy.py'),
+    'post-bash': ('harness/claude_/hook/claude_hook_recipe_show.py',
+                  'harness/claude_/hook/claude_hook_tool_usage.py'),
 }
 
 # Файлы настроек, где живёт регистрация хуков и включённые плагины.

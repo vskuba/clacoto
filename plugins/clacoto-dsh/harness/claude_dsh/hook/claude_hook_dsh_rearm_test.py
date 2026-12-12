@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from claude_.hook import claude_hook_dsh_rearm as hook
+from claude_dsh.hook import claude_hook_dsh_rearm as hook
 from dsh_ import dsh_wait
 
 SID = 'e1b5b2cc-09f8-40e2-9295-fd8893da7643'

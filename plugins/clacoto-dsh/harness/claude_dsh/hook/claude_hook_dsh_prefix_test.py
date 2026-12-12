@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from claude_.hook import claude_hook_dsh_prefix as hook
+from claude_dsh.hook import claude_hook_dsh_prefix as hook
 
 TASK = 'посмотри новости за 24 часа'
 

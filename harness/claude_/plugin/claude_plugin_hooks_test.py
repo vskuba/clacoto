@@ -1,6 +1,6 @@
 """`claude_plugin_hooks_test`: hooks.json живёт от общей таблицы, запускатель молчит где надо.
 
-Три вещи, за которые здесь держатся: файл `plugin/hooks/hooks.json` в репозитории обязан
+Три вещи, за которые здесь держатся: файл `hooks/hooks.json` в репозитории обязан
 оставаться перегенерированным от `PROJECT_SETUP_HOOKS` байт в байт (иначе «plugin» и
 «submodule» установки разойдутся наборами застав); группы запускателя — те же файлы,
 что у таблицы; и маршрут хука — молчание в чужом проекте и при уже записанном в
@@ -9,9 +9,7 @@ settings.json хуке, один запуск на группу и проход 
 Домашний каталог подменный, `subprocess.run` подменный: тесты не ставят venv-ов, не
 бегают git-ов и не трогают настоящую `~/.claude`.
 """
-import fnmatch
 import json
-import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -188,19 +186,3 @@ def test_plugin_enabled_reads_enabled_plugins(tmp_path):
     (settings / 'settings.json').write_text(json.dumps(
         {'enabledPlugins': {'clacoto@clacoto@x': True}}), encoding='utf-8')
     assert claude_plugin_launcher.claude_plugin_launcher_plugin_enabled(tmp_path)
-
-def test_optional_hooks_are_gated_in_the_launcher():
-    """Факультативные группы: выключатель — в `case` у sh, а не в json.
-
-    hooks.json всегда перечисляет все записи — молчание группы значит, что sh
-    без переменной не поднял даже интерпретатор. Значит, записать надо дважды:
-    имя переменной каждой группы и маску её файла стоят в запускателе, файл жив.
-    """
-    text = (REPO / 'plugin' / 'hooks' / 'claude_plugin_hook.sh').read_text(encoding='utf-8')
-    gates = re.findall(r'\*/([^|\s)]+)', text)   # маски case: `*/<имя>*|*/...`
-    assert gates
-    for spec in claude_plugin_hooks.CLAUDE_PLUGIN_HOOKS_OPTIONAL:
-        assert '${' + spec['env'] + ':-}' in text, spec['env']
-        name = Path(spec['file']).name
-        assert any(fnmatch.fnmatch(name, mask) for mask in gates), name
-        assert (REPO / spec['file']).is_file(), spec['file']

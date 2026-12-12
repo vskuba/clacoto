@@ -1,6 +1,6 @@
 """
 Каждый хук и заставу Claude Code вызывает файлом по абсолютному пути — без
-PYTHONPATH и из попавшегося каталога (`python3 <слой>/plugin/claude_/hook/x.py`).
+PYTHONPATH и из попавшегося каталога (`python3 <слой>/harness/claude_/hook/x.py`).
 Требование к каждому файлу: на пустом JSON-вводе молча (или своим штатным
 решением) выйти, без traceback — обвязка `import clacoto_path` обязательна.
 """

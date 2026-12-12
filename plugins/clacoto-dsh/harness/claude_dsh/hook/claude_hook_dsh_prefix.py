@@ -9,7 +9,7 @@
 остаётся за моделью — хук ничего не запускает и ничего не блокирует.
 
     echo '{"prompt":"d посмотри новости за 24 часа","cwd":"/proj"}' \\
-      | python3 plugin/claude_/hook/claude_hook_dsh_prefix.py
+      | python3 plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_prefix.py
 """
 import json
 import re

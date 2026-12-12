@@ -63,7 +63,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 # Имя каталога инструментов берётся единственно откуда — из константы слоя; здесь же
 # список подпапок-артефактов, каталог своих инструментов и унаследованные корни.
@@ -1961,21 +1961,24 @@ def _project_migrate_floor_map(root) -> dict:
     новая тема — папка, а не правка этого файла. Пакета нет на новом месте, или старый
     плоский каталог ещё стоит в слое (submodule не обновлён) — имени в списке нет:
     переписывать на несуществующий адрес нельзя. `harness_skills` — исключение: отдельной
-    папкой её в новом слое нет уже никогда, она слилась в `plugin/skills`.
+    папкой её в новом слое нет уже никогда, она переехала в `skills` на корень слоя.
     """
     core = Path(root) / CLACOTO_SUBMODULE_HOME
     if not core.is_dir():
         return {}
     mapping = {}
-    for entry in _project_migrate_dirs(core / 'plugin'):
-        mapping.setdefault(entry, 'plugin/' + entry)
+    for entry in _project_migrate_dirs(core / 'harness'):
+        mapping.setdefault(entry, 'harness/' + entry)
     for topic in _project_migrate_dirs(core / 'tools'):
         for pkg in _project_migrate_dirs((core / 'tools') / topic):
             mapping.setdefault(pkg, f'tools/{topic}/{pkg}')
-    if (core / 'plugin' / 'skills').is_dir():
-        mapping.setdefault('harness_skills', 'plugin/skills')
+    if (core / 'skills').is_dir():
+        mapping.setdefault('harness_skills', 'skills')
+    # TEMP: removed in the decoupling step — пакет `dsh_` уехал в соседний плагин.
+    if (core / 'plugins' / 'clacoto-dsh' / 'harness' / 'dsh_').is_dir():
+        mapping.setdefault('dsh_', 'plugins/clacoto-dsh/harness/dsh_')
     return {name: target for name, target in mapping.items()
-            if name not in ('plugin', 'tools') and not (core / name).is_dir()}
+            if name not in ('harness', 'plugin', 'tools') and not (core / name).is_dir()}
 
 
 def _project_migrate_dirs(base) -> list[str]:

@@ -76,7 +76,7 @@ PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (н
 
 | Место | Что делает |
 |-------|------------|
-| `PROJECT_SETUP_HOOKS` в `tools/dev/project_/project_setup.py` | запись `plugin/claude_/hook/claude_hook_tool_stats.py`, событие `UserPromptSubmit`, факультативная |
+| `PROJECT_SETUP_HOOKS` в `tools/dev/project_/project_setup.py` | запись `harness/claude_/hook/claude_hook_tool_stats.py`, событие `UserPromptSubmit`, факультативная |
 | `project_.project_setup setup --claude-hooks` | дописывает хук в `.claude/settings.local.json` проекта или `--claude-hooks=user` в `~/.claude/settings.json`; мерж без дублей, с копией файла |
 | `~/.claude/settings.json` | глобальная регистрация вручную: команда — абсолютный путь к хуку; ⚠ вне репозитория, переносится только вместе с хостом |
 
@@ -161,7 +161,7 @@ PYTHONPATH=. python3 -m tool_.tool_report --data data.json --layout свой_м�
 ## Проверка
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q tools/dev/tool_/tool_stats_test.py tools/dev/tool_/tool_report_test.py plugin/claude_/hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m pytest -q tools/dev/tool_/tool_stats_test.py tools/dev/tool_/tool_report_test.py harness/claude_/hook/claude_hook_tool_stats_test.py
 PYTHONPATH=. python3 -m tool_.tool_stats --days 7 | head      # живой прогон против ~/.cache
 PYTHONPATH=. python3 -m tool_.tool_report --example | python3 -m json.tool > /dev/null && echo форма цела
 PYTHONPATH=. python3 -m tool_.tool_typo                        # проза перед коммитом

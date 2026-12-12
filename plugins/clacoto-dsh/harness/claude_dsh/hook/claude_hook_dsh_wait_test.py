@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from claude_.hook import claude_hook_dsh_wait as gate
+from claude_dsh.hook import claude_hook_dsh_wait as gate
 from dsh_ import dsh_board, dsh_saving, dsh_session, dsh_wait
 
 OWNER = 'orch-1'

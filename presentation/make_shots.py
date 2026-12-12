@@ -7,8 +7,8 @@
 рецепты, хуки. Никакого интернета на просмотр презентации не нужно; для
 ПЕРЕЗАПУСКА этого скрипта нужны headless Chrome и pip (venv с зависимостями).
 
-    python3 docs/presentation/make_shots.py            # все кадры
-    python3 docs/presentation/make_shots.py hook-panel # один кадр
+    python3 presentation/make_shots.py            # все кадры
+    python3 presentation/make_shots.py hook-panel # один кадр
 
 Переменные: `SHOT_CHROME` — путь к Chrome (по умолчанию `google-chrome`).
 
@@ -28,7 +28,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]                       # корень копии clacoto
+REPO = HERE.parent                           # корень копии clacoto
 DEMO = HERE / 'demo' / 'shop'
 SHOTS = HERE / 'shots'
 PROMPT = 'you@dev:~/shop$'

@@ -14,13 +14,13 @@ code-map a/ b/ --out /tmp/map --title App
 ```
 
 В Claude Code — `/code-map <папка>`: строит, публикует `artifact.html` артефактом и присылает
-ссылку (skill `plugin/skills/code-map/SKILL.md`). Команда — `plugin/skills/code-map/code-map`, ссылки на неё и
+ссылку (skill `skills/code-map/SKILL.md`). Команда — `skills/code-map/code-map`, ссылки на неё и
 на skill стоят в `~/.local/bin/code-map` и `~/.claude/skills/code-map`; на новой машине:
 
 ```bash
 # из корня проекта; цель симлинка — абсолютная, иначе ссылка смотрит в никуда
-ln -sfn "$PWD/.clacoto/core/plugin/skills/code-map/code-map" ~/.local/bin/code-map
-ln -sfn "$PWD/.clacoto/core/plugin/skills/code-map" ~/.claude/skills/code-map
+ln -sfn "$PWD/.clacoto/core/skills/code-map/code-map" ~/.local/bin/code-map
+ln -sfn "$PWD/.clacoto/core/skills/code-map" ~/.claude/skills/code-map
 ```
 
 ⚠ Время — почти всё на описаниях: новая папка — минуты (gx10, ~15 с на функцию, по две

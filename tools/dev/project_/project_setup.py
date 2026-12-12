@@ -66,7 +66,7 @@ PROJECT_SETUP_CCT_NAME = 'cct'
 # Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
 # Имя плагина в `enabledPlugins` и метка его хуков в чеклисте: включённый плагин
-# приносит хуки собой (`plugin/hooks/hooks.json`), и setup своих строк не пишет.
+# приносит хуки собой (`hooks/hooks.json`), и setup своих строк не пишет.
 PROJECT_SETUP_PLUGIN_NAME = 'clacoto'
 PROJECT_SETUP_PLUGIN_LABEL = 'плагин clacoto'
 # Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
@@ -91,7 +91,7 @@ if missing:
     sys.exit(1)
 '''
 # Диспетчер хуков: одна команда на событие вместо перечня застав того же события.
-PROJECT_SETUP_DISPATCH_FILE = 'plugin/claude_/hook/claude_hook_dispatch.py'
+PROJECT_SETUP_DISPATCH_FILE = 'harness/claude_/hook/claude_hook_dispatch.py'
 
 # Право на чтение, которое setup даёт вместе с хуками: поиск и список инструментов
 # ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
@@ -114,33 +114,33 @@ def _legacy_read_allow(root) -> tuple:
 # `claude_hook_dispatch.py <group>`; пустая строка — хук идёт отдельной командой
 # (свои события, свой разбор ввода).
 PROJECT_SETUP_HOOKS = (
-    {'file': 'plugin/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'harness/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
      'group': 'pre-write'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
+    {'file': 'harness/claude_/hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
      'group': 'pre-write'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'harness/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
+    {'file': 'harness/claude_/hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
-    {'file': 'plugin/claude_/hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
+    {'file': 'harness/claude_/hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'plugin/claude_/hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
+    {'file': 'harness/claude_/hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
+    {'file': 'harness/claude_/hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
      'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
-    {'file': 'plugin/claude_/hook/claude_hook_session_name.py', 'label': 'имя сессии',
+    {'file': 'harness/claude_/hook/claude_hook_session_name.py', 'label': 'имя сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'plugin/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    {'file': 'harness/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     # тот же файл страховкой: на AskUserQuestion свои `prompt` нет — хук только гасит тревогу.
-    {'file': 'plugin/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    {'file': 'harness/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'PostToolUse', 'matcher': 'AskUserQuestion', 'required': False, 'group': '',
      'timeout': 10},
-    {'file': 'plugin/claude_/hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
+    {'file': 'harness/claude_/hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'plugin/claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
+    {'file': 'harness/claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
      'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
 
@@ -299,7 +299,7 @@ def project_setup_hook_state(root='.') -> dict:
 def project_setup_plugin_enabled(root='.') -> bool:
     """Включён ли плагин clacoto в настройках Claude Code (`enabledPlugins: "clacoto@…": true`).
 
-    Включённый плагин приносит хуки таблицы собой — из `plugin/hooks/hooks.json`, — а копия
+    Включённый плагин приносит хуки таблицы собой — из `hooks/hooks.json`, — а копия
     хука в плагине с записью в settings.json не дедуплицируется: каждая застава
     звалась бы дважды. Поэтому setup по этому признаку хуки не пишет, а чеклист
     помечает их зарегистрированными со ссылкой на плагин.
@@ -989,8 +989,8 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
     """Своя хуковая команда этого checkout-а с новым интерпретатором; чужая — ''.
 
     Заодно переезд раскладки: submodule обновился, а команда зовёт старый адрес
-    `claude_/hook/` — если того файла нет, а новый на месте, правим путь. В чужих
-    командах наш путь не наш — не трогаем.
+    `claude_/hook/` или `plugin/claude_/hook/` — если того файла нет, а новый на
+    месте, правим путь. В чужих командах наш путь не наш — не трогаем.
     """
     if str(modules) not in cmd or '/claude_/hook/' not in cmd:
         return ''
@@ -1000,9 +1000,9 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
         return ''
     moved = False
     for i, token in enumerate(tokens):
-        better = token.replace('/claude_/hook/', '/plugin/claude_/hook/')
-        if token != better and '/claude_/hook/' in token and not Path(token).exists() \
-                and Path(better).exists():
+        better = token.replace('/plugin/claude_/hook/', '/harness/claude_/hook/')
+        better = better.replace(f'{modules}/claude_/hook/', f'{modules}/harness/claude_/hook/')
+        if token != better and not Path(token).exists() and Path(better).exists():
             tokens[i] = better
             moved = True
     if len(tokens) < 2 or (tokens[0] == python and not moved):

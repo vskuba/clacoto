@@ -7,7 +7,7 @@
 """
 import pytest
 
-from claude_.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read, \
+from claude_dsh.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read, \
     claude_hook_dsh_nudge_read_series
 
 # Команды, которые читают: разведка, сделанная руками.

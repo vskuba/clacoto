@@ -7,12 +7,12 @@
 
 | Модуль | Что делает |
 |--------|-----------|
-| `plugin/claude_/session/claude_session_live.py` | живые сессии из `~/.claude/sessions/<pid>.json`: имя, статус, вид, панель tmux |
-| `plugin/claude_/session/claude_session_tokens.py` | сводка сессии по транскрипту, с дочитыванием: токены и заголовок |
-| `plugin/claude_/session/claude_session_switch.py` | таблица со ссылками и сервер `GET /switch/<sessionId>` на `127.0.0.1:8797` |
-| `plugin/claude_/session/claude_session_pin.py` | перенос сессии в проект окна («⚑», §28): стоп, переезд транскрипта, подъём с `--resume` |
+| `harness/claude_/session/claude_session_live.py` | живые сессии из `~/.claude/sessions/<pid>.json`: имя, статус, вид, панель tmux |
+| `harness/claude_/session/claude_session_tokens.py` | сводка сессии по транскрипту, с дочитыванием: токены и заголовок |
+| `harness/claude_/session/claude_session_switch.py` | таблица со ссылками и сервер `GET /switch/<sessionId>` на `127.0.0.1:8797` |
+| `harness/claude_/session/claude_session_pin.py` | перенос сессии в проект окна («⚑», §28): стоп, переезд транскрипта, подъём с `--resume` |
 | `tools/system/tmux_/tmux_.py` | панели и клиенты tmux, панель процесса, вывести панель на экран, новое окно |
-| `plugin/claude_/session/claude_session_host.py` | где видна сессия: PyCharm, PhpStorm, терминал — по предкам процесса |
+| `harness/claude_/session/claude_session_host.py` | где видна сессия: PyCharm, PhpStorm, терминал — по предкам процесса |
 
 ```bash
 PYTHONPATH=. python3 -m claude_.session.claude_session_live                 # список
@@ -60,7 +60,7 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # �
 над «⚒»: «запусков …, поисков …, рецептов …».
 
 Запуски в журнал пишут две точки: диспетчер проекта (`cct`, с кодом возврата) и хук
-`PostToolUse` на Bash (`plugin/claude_/hook/claude_hook_tool_usage.py` → `tools/dev/tool_/tool_usage_bash.py`):
+`PostToolUse` на Bash (`harness/claude_/hook/claude_hook_tool_usage.py` → `tools/dev/tool_/tool_usage_bash.py`):
 он разбирает команду агента и пишет `python3 -m пакет.модуль`, импорты в скриптах
 (`from web_.web_shot import web_shot_capture` — модуль и функция) и консольные скрипты из
 venv (`dsh-board` → проект `claude-shell`). Инструментом считается только модуль с файлом в
@@ -89,7 +89,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
   `null`. Данные берутся из того, что поиск уже посчитал: реранкер второй раз не зовётся.
   `TOOL_USAGE_OFF=1` журнал не пишет, сбой записи молчалив, файл — 0600. Читать:
   `tool_find_journal_load(path=None, session='', since=0.0)`.
-- **Показывает хук** (`plugin/claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
+- **Показывает хук** (`harness/claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
   своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, печатает одним
   JSON-полем `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост
   обрезается «…») — его харнес показывает в терминале: заголовок `Рецепт: «запрос»`, по строке
@@ -104,7 +104,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
   ```json
   "PostToolUse": [{"matcher": "Bash|bash", "hooks": [{
     "type": "command", "timeout": 5,
-    "command": "/usr/bin/python3 .clacoto/core/plugin/claude_/hook/claude_hook_recipe_show.py"}]}]
+    "command": "/usr/bin/python3 .clacoto/core/harness/claude_/hook/claude_hook_recipe_show.py"}]}]
   ```
 
   ⚠ Журнал и курсор — чужие файлы: битая строка журнала пропускается, а не роняет показ; курсор
@@ -147,7 +147,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
 
 | Модуль | Что делает |
 |--------|-----------|
-| `plugin/claude_/session/claude_session_transcript.py` | путь к транскрипту сессии |
+| `harness/claude_/session/claude_session_transcript.py` | путь к транскрипту сессии |
 | `tools/system/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` во все IDE на портах 63342… — выбрать вкладку |
 | `tools/system/gnome_/gnome_window.py` | вывести окно вперёд по заголовку — через расширение GNOME `claude-window@local` |
 
@@ -252,7 +252,7 @@ venv (`dsh-board` → проект `claude-shell`). Инструментом с�
 
 ## 8. Колонка «где открыта»
 
-PyCharm, PhpStorm, … — `plugin/claude_/session/claude_session_host.py`: предки процесса сессии
+PyCharm, PhpStorm, … — `harness/claude_/session/claude_session_host.py`: предки процесса сессии
 (`proc_ps_ancestors`), приложение — по пути исполняемого файла предка
 (`/snap/phpstorm/733/bin/phpstorm` → PhpStorm). ⚠ Сессия в tmux — потомок сервера tmux,
 не IDE: смотрятся предки **клиента** tmux её сессии (`tmux_clients`).
@@ -346,7 +346,7 @@ tmux, `-p`, роли конвейера, без терминала, `CLAUDE_SHEL
 
 ## 13. «✕» — закрыть сессию
 
-Перед радиокнопкой — тусклый жирный `✖` (`plugin/claude_/session/claude_session_close.py`, адрес
+Перед радиокнопкой — тусклый жирный `✖` (`harness/claude_/session/claude_session_close.py`, адрес
 `/close/<sessionId>`). **Два клика:** первый взводит (крестик белый на красном), второй в
 течение 10 с закрывает; нет второго — взвод гаснет. Крестик вплотную к радиокнопке —
 одного промаха не должно хватать. **У своей строки крестика нет:** свою сессию отсюда не
@@ -460,7 +460,7 @@ IDE сессии не находили и открывали заново `/resu
 ## 22. Своё название: `t …`
 
 Сообщение `t Ссылки в статусной строке` в сессии — её название (хук `UserPromptSubmit`
-`plugin/claude_/hook/claude_hook_session_name.py`, хранилище `claude_session_name`). Хук **не
+`harness/claude_/hook/claude_hook_session_name.py`, хранилище `claude_session_name`). Хук **не
 пускает сообщение к модели** (`decision: block`) — показывает «Название сессии: «…»».
 Название сильнее заголовка Claude Code. Строчная `t` и пробел: заглавная «T» — обычное
 начало фразы. Ключи — `session_id` из ввода хука и процесс `claude` (после `/resume`
@@ -527,7 +527,7 @@ set -s extended-keys-format csi-u    # ESC[13;2u — этот вид Claude Code
 ## 10. Переключатель бэкенда справа от «＋»
 
 `○ Claude ● Qwen4` на строке кнопки — бэкенд этого окна; клик — `GET /backend?pid=<claude>&to=<имя>`.
-Сервер передаёт просьбу обёртке claude-shell (`plugin/claude_/session/claude_session_backend.py`:
+Сервер передаёт просьбу обёртке claude-shell (`harness/claude_/session/claude_session_backend.py`:
 файл `~/.cache/claude-shell-backend/<pid обёртки>` + `SIGUSR1`), та перезапускает `claude`
 на новом бэкенде с `--resume` той же беседы. Что значат имена бэкендов — знает только
 claude-shell (`src/backend/backend_switch.py`, `.claude/docs/backend.md` там).
@@ -543,7 +543,7 @@ claude-shell (`src/backend/backend_switch.py`, `.claude/docs/backend.md` там)
 ## 27. Возврат сессий после перезагрузки и закрытия IDE
 
 Перезагрузка гасит все сессии разом; закрытие IDE их не гасит (живут в tmux), но вкладки
-пропадают. Возвращает их `plugin/claude_/session/claude_session_restore.py`:
+пропадают. Возвращает их `harness/claude_/session/claude_session_restore.py`:
 
 - **Снимок** — каждая сборка таблицы (`claude_session_switch_table`) отмечает сессии,
   открытые **во вкладках** (`visible`), в `~/.cache/claude-session-snapshot.json`: id беседы,
@@ -578,7 +578,7 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach        # �
 
 ## 28. «⚑» — перенести сессию в проект этого окна
 
-Между «✖» и радиокнопкой — `⚑` (`plugin/claude_/session/claude_session_pin.py`, адрес
+Между «✖» и радиокнопкой — `⚑` (`harness/claude_/session/claude_session_pin.py`, адрес
 `/pin/<sessionId>?to=<cwd>`). Перенос — туда, куда **смотрит окно**, где стоит значок: таблица
 одна на все окна, папку она не знает — в ссылке метка `@PIN_TO@`, и статусная строка каждого
 окна подставляет вместо неё свою (url-encoded). **Два клика, как у ✖:** первый взводит (значок

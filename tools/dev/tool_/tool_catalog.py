@@ -18,7 +18,8 @@
 вызвана (прямо или через помощников) из блока `__main__`, либо названа так же, как одна
 из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
 
-Обрезается на корню и не индексируется: `docs/presentation/` — демо-проекты показа —
+Обрезается на корню и не индексируется: `presentation/` (бывший `docs/presentation/`) —
+демо-проекты показа —
 и вложенные проекты, у которых своя раскладка `.clacoto/core` (у немигрированных — прежний
 вход `project_ai/bin/project_ai` или `bin/project_ai`) или проектные объявления
 `clacoto_*` в каталоге инструментов, — равно как и подпапки-артефакты (`report/`)
@@ -42,7 +43,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 from file_.file_walk import file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
@@ -77,42 +78,46 @@ TOOL_CATALOG_SUBS_SHOWN = 6
 # кеша (нет прав, битый файл, чужой диск) — молча обход заново.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'          # `0` — выключить совсем
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'  # каталог кеширования (тесты)
-TOOL_CATALOG_CACHE_SCHEMA = 'v8'                       # формат записей; правка полей — +1
-                                                       # (v3: опись не берёт `docs/presentation/`
+TOOL_CATALOG_CACHE_SCHEMA = 'v9'                       # формат записей; правка полей — +1
+                                                       # (v3: опись не берёт демо показа
                                                        # и вложенные проекты; v4: раскладка .clacoto/ — кеш старых правок негоден;
                                                        # v5: вложенный проект узнаётся по всем прежним приметам;
-                                                       # v8: `.clacoto/src` не индексируется дважды)
+                                                       # v8: `.clacoto/src` не индексируется дважды;
+                                                       # v9: этаж `harness/` вместо `plugin/`)
 
 # Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
-# `docs/presentation/` — демо-проекты показа, их докстринги написаны для иллюстрации
+# каталог показа `presentation/` (прежний `docs/presentation/`) — демо-проекты, их докстринги написаны для иллюстрации
 # и в выдаче дороже настоящих инструментов; вложенный проект (своя раскладка
 # `.clacoto/core`, у немигрированных — прежний вход) ищется своей
 # точкой входа, в описи слоя он — дубль; подпапки-артефакты (`report/`) под
 # каталогом инструментов — выход слоя, а не инструменты.
-TOOL_CATALOG_PRESENTATION = ('presentation', 'docs')   # каталог показа: имя и родитель
+TOOL_CATALOG_PRESENTATION = 'presentation'             # каталог показа: имя ветки
 # Вложенный проект — по любой из примет раскладки либо по проектным объявлениям
 # (`clacoto_*`, у немигрированных — `project_ai_*`) в любом каталоге инструментов.
 # В корнях обхода — корень самого слоя: его файлы запуска (обвязка путей) не инструменты.
 TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
                           'conftest.py')
 
-# Служебные этажи выкладки в путях: `tools/<тема>/` и `plugin/`. Порядок обхода и
+# Служебные этажи выкладки в путях: `tools/<тема>/`, `harness/` и этаж соседнего
+# плагина (TEMP: removed in the decoupling step). Порядок обхода и
 # слова путей для поиска считаются без них — опись одного дерева не зависит от того,
 # лежат пакеты плоско или по этажам (тот же порядок — те же совпадения при равных весах).
-TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugin)/')
+TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/clacoto-dsh/harness|harness|plugin)/')
 
 
 def tool_catalog_namespace(where: str) -> str:
     """Namespace записи: пакет, а не этаж выкладки.
 
-    `tools/<тема>/pkg/…` и `plugin/pkg/…` сворачиваются в `pkg` — карта, фильтры
-    и связанность областей остаются прежними при переходе с плоской раскладки.
+    `tools/<тема>/pkg/…`, `harness/pkg/…` и этаж соседнего плагина сворачиваются в
+    `pkg` — карта, фильтры и связанность областей остаются прежними при переездах.
     """
     parts = str(where).split('/')
+    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
+        parts = parts[3:]        # TEMP: removed in the decoupling step — пакет в соседнем плагине
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
-    if parts[0] == 'plugin' and len(parts) > 1:
-        return parts[1]
+    if parts[0] in ('harness', 'plugin') and len(parts) > 1:
+        return parts[1]                        # прежний этаж `plugin/` — ради старых записей
     return parts[0]
 TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
                        (CLACOTO_SUBMODULE_HOME, CLACOTO_SRC_LEGACY_DIR),
@@ -125,7 +130,7 @@ TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы про
 
 
 def _prune_branch(path: Path) -> bool:
-    """Обрезать ветку: показ под `docs/presentation/`, вложенный проект со своей раскладкой,
+    """Обрезать ветку: показ (`presentation/` где бы ни лежал), вложенный проект со своей раскладкой,
     артефакты (`report/`) под каталогом инструментов.
 
     Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
@@ -133,7 +138,7 @@ def _prune_branch(path: Path) -> bool:
     Корень обхода предикату не показывается (`file_walk` не передаёт): своя раскладка
     у обходимого репозитория ветку не отменяет.
     """
-    if (path.name, path.parent.name) == TOOL_CATALOG_PRESENTATION:
+    if path.name == TOOL_CATALOG_PRESENTATION:
         return True
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):

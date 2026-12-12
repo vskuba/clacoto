@@ -2,7 +2,7 @@
 Раскладка проекта: имена папок `.clacoto/` — из одного конфига, а не из десятка строк.
 
 Один файл `.clacoto/` проекта устроен одинаково во всех проектах, и задаётся раскладка
-один раз — `plugin/config/layout.json` в checkout слоя:
+один раз — `config/layout.json` в checkout слоя:
 
     {"dir": ".clacoto", "core": "core", "tools": "tools", "report": "report"}
 
@@ -30,9 +30,9 @@ import re
 CLACOTO_LAYOUT_DEFAULTS = {'dir': '.clacoto', 'core': 'core', 'tools': 'tools',
                            'report': 'report'}
 
-# Файл конфига в этом checkout слоя: `plugin/config/layout.json` рядом с этим файлом.
+# Файл конфига в этом checkout слоя: `config/layout.json` рядом с этим файлом.
 CLACOTO_LAYOUT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   'plugin', 'config', 'layout.json')
+                                   'config', 'layout.json')
 
 # Имя папки — один сегмент пути: буква/цифра/точка/дефис/подчёркивание, не `..`.
 # Пути с разделителями и точки-две в конфиге — не настройка, а поломка.
@@ -43,7 +43,7 @@ _LAYOUT: dict | None = None
 
 
 def clacoto_layout() -> dict:
-    """Имена папок раскладки: из `plugin/config/layout.json`, иначе — по умолчанию.
+    """Имена папок раскладки: из `config/layout.json`, иначе — по умолчанию.
 
     Значение берётся одно за процесс (кеш); чтение и разбор — в первый вызов. Битый
     JSON, отсутствующий файл, неизвестные или недостойные значения — молча полный

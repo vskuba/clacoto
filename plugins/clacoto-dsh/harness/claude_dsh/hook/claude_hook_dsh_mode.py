@@ -7,14 +7,20 @@
 сам: пишет режим сессии до того, как модель его прочтёт, — модели остаётся подтвердить.
 Поломка хука ход не держит: молча пусто.
 
-    echo '{"session_id":"s","prompt":"/dsh free"}' | python3 plugin/claude_/hook/claude_hook_dsh_mode.py
+    echo '{"session_id":"s","prompt":"/dsh free"}' | python3 plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_mode.py
 """
 import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.normpath(os.path.join(_HERE, '..', '..')))   # harness этого плагина
+try:
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи родительского слоя
+except ImportError:
+    # рабочая копия: корень clacoto — на пять уровней выше файла (`harness/claude_dsh/<папка>/`).
+    sys.path.insert(0, os.path.normpath(os.path.join(_HERE, *(['..'] * 5))))
+    import clacoto_path  # noqa: F401,E402
 
 from dsh_.dsh_mode import (DSH_MODE_RULE_INSIDE, dsh_mode_get, dsh_mode_inside, dsh_mode_rule,  # noqa: E402
                            dsh_mode_set, dsh_mode_switch)

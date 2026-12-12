@@ -51,7 +51,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 TOOL_RECIPE_DIR_ENV = 'TOOL_RECIPE_DIR'      # обход: абсолютный путь самой папки рецептов
 TOOL_RECIPE_FOLDER = '.recipe'               # папка рецептов в корню проекта

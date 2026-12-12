@@ -15,7 +15,7 @@
 
 ```bash
 echo '{"session_id":"…","tool_name":"Read","tool_input":{"file_path":"x.py"}}' \
-  | python3 plugin/claude_/hook/gate/claude_gate_dsh_alive.py
+  | python3 plugins/clacoto-dsh/harness/claude_dsh/gate/claude_gate_dsh_alive.py
 ```
 
 ⚠⚠ Своя поломка (нет хоста, битые метки) пропускает вызов: застава, встав на каждом
@@ -33,11 +33,17 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+_HERE = Path(__file__).resolve()
+sys.path.insert(0, str(_HERE.parents[2]))          # harness этого плагина
+try:
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи родительского слоя
+except ImportError:
+    # рабочая копия: корень clacoto — на пять уровней выше файла (`harness/claude_dsh/<папка>/`).
+    sys.path.insert(0, str(_HERE.parents[5]))
+    import clacoto_path  # noqa: F401,E402
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_is_tool, claude_hook_wanted  # noqa: E402
-from claude_.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read  # noqa: E402
+from claude_dsh.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read  # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off  # noqa: E402
 from dsh_.dsh_wait import dsh_wait_answered, dsh_wait_dir, dsh_wait_key, dsh_wait_marks  # noqa: E402
 
@@ -87,7 +93,7 @@ def claude_gate_dsh_alive_check(data: dict, marks: dict = None, answered: list =
     Живой субагент — карточка из меток этой сессии, у которой ответа ещё нет и которая
     занимает мотор доски или у которой идёт круг (`running`). Признака «в очереди» отдельно
     не достать: очередь промптов карточки наружу не видна, но пока в ней что-то разбирают,
-    карточка `running`, а промпты `dsh-board` идут мимо очереди вовсе (`docs/dsh_board.md`,
+    карточка `running`, а промпты `dsh-board` идут мимо очереди вовсе (`plugins/clacoto-dsh/docs/dsh_board.md`,
     §1, §3). Круг, отданный секунду назад, ещё не дал ни одного признака — один вызов
     застава может пропустить, следующий — нет.
     """

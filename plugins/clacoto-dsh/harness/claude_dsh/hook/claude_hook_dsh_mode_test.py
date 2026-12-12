@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from claude_.hook import claude_hook_dsh_mode as hook
+from claude_dsh.hook import claude_hook_dsh_mode as hook
 from dsh_ import dsh_mode
 from dsh_.dsh_mode import DSH_MODE_RULE_INSIDE, dsh_mode_get, dsh_mode_rule, dsh_mode_set
 

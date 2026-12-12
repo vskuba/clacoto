@@ -589,7 +589,7 @@ PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
   молчалив (журнал не имеет права держать поиск), файл — 0600. Читать:
   `tool_find_journal_load(path=None, session='', since=0.0)`. Шаг с `reranker_none` дописывается
   ещё и в реестр промахов — `tool_missing`, §6.7.
-- **Показывает хук** (`plugin/claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
+- **Показывает хук** (`harness/claude_/hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
   своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, одним полем
   `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост — «…»).
   Заголовок `Рецепт: «запрос»`, по строке на шаг, у плоской выдачи — одна строка
@@ -737,5 +737,5 @@ PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_steps_test.py tools/dev
 PYTHONPATH=. python3 -m pytest tools/dev/tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
 PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
 PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
-PYTHONPATH=. python3 -m pytest plugin/claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
+PYTHONPATH=. python3 -m pytest harness/claude_/hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
 ```

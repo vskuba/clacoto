@@ -70,7 +70,7 @@
 пропустить лишнее чтение.
 
     echo '{"tool_name":"Read","tool_input":{"file_path":"a.py"},"session_id":"s"}' \\
-      | python3 plugin/claude_/hook/gate/claude_gate_dsh_delegate.py
+      | python3 plugins/clacoto-dsh/harness/claude_dsh/gate/claude_gate_dsh_delegate.py
 """
 import json
 import re
@@ -79,12 +79,18 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+_HERE = Path(__file__).resolve()
+sys.path.insert(0, str(_HERE.parents[2]))          # harness этого плагина
+try:
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи родительского слоя
+except ImportError:
+    # рабочая копия: корень clacoto — на пять уровней выше файла (`harness/claude_dsh/<папка>/`).
+    sys.path.insert(0, str(_HERE.parents[5]))
+    import clacoto_path  # noqa: F401,E402
 
 from claude_.hook.claude_hook import claude_hook_input, claude_hook_journal_path, \
     claude_hook_tool_calls, claude_hook_transcript_rows, claude_hook_wanted  # noqa: E402
-from claude_.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read, \
+from claude_dsh.hook.claude_hook_dsh_nudge import claude_hook_dsh_nudge_is_read, \
     claude_hook_dsh_nudge_read_series, CLAUDE_HOOK_DSH_NUDGE_ROWS  # noqa: E402
 from claude_.hook.gate.claude_gate import claude_gate_off  # noqa: E402
 from dsh_.dsh_mode import DSH_MODE_HIGH, dsh_mode_get  # noqa: E402

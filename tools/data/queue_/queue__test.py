@@ -16,7 +16,7 @@ import pytest
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 from queue_.queue_ import queue_get, queue_get_all, queue_init
 

@@ -281,16 +281,16 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
         {{"hooks": {{
           "PreToolUse": [
             {{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
               {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
           "PostToolUse": [
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/claude_hook_recipe_show.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'plugin' / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/claude_hook_recipe_show.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')
@@ -530,7 +530,7 @@ def _stale_settings(root, python='/usr/bin/python3'):
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
         {'type': 'command', 'command': (
-            f'{shlex.quote(python)} {shlex.quote(str(REPO / "plugin" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
+            f'{shlex.quote(python)} {shlex.quote(str(REPO / "harness" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
         encoding='utf-8')
     return settings
 

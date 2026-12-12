@@ -795,7 +795,7 @@ def test_migrate_floor_rewrites_layer_addresses(tmp_path):
     """Проект на `.clacoto/core`: плоские адреса пакетов в текстах — в этажи; SQL — нет; повтор — пусто."""
     root = _skeleton(tmp_path / 'lay', CLACOTO_DIR)
     core = root / CLACOTO_SUBMODULE_HOME
-    for d in ('tools/dev/tool_', 'plugin/claude_/hook', 'plugin/skills'):
+    for d in ('tools/dev/tool_', 'harness/claude_/hook', 'skills'):
         (core / d).mkdir(parents=True)
     (core / 'report_').mkdir()                       # плоский каталог ещё стоит — слой не переехал
     _write(root / 'run.sh', """
@@ -807,8 +807,8 @@ def test_migrate_floor_rewrites_layer_addresses(tmp_path):
     text, rc = project_tools_migrate(root, apply=True)
     assert rc == 0, text
     run = (root / 'run.sh').read_text(encoding='utf-8')
-    assert 'core/tools/dev/tool_/tool_find.py' in run and 'core/plugin/skills/clacoto-first' in run
-    assert 'core/plugin/claude_/hook' in run and 'harness_skills' not in run
+    assert 'core/tools/dev/tool_/tool_find.py' in run and 'core/skills/clacoto-first' in run
+    assert 'core/harness/claude_/hook' in run and 'harness_skills' not in run
     assert '.clacoto/core/report_/x.md' in run       # куда переезжать — неизвестно, не трогаем
     assert "'/app/.clacoto/core/tool_'" in (root / 'migrations' / '0001_init.sql').read_text()
     text, rc = project_tools_migrate(root, apply=True)

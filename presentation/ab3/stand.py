@@ -27,10 +27,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]
+REPO = HERE.parents[1]
 SCRATCH = Path(os.environ.get('AB3_SCRATCH', '/tmp/claude-1000/ab3'))
 
-FIXTURES = {'u': REPO / 'docs/presentation/demo/shop',
+FIXTURES = {'u': REPO / 'presentation/demo/shop',
             'ops': HERE / 'shop-ops'}
 OVERLAYS = {'u': HERE / 'u-shop', 'ops': HERE / 'shop-ops'}
 

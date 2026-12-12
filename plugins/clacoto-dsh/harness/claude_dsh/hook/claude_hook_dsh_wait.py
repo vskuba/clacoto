@@ -14,13 +14,19 @@
 Все метки под ждунами или меток нет — ход свободен. Поломка самой заставы ход отпускает
 (`claude_hook_stop_run`): застава держит только то, в чём уверена.
 
-    echo '{"session_id":"s"}' | python3 plugin/claude_/hook/claude_hook_dsh_wait.py
+    echo '{"session_id":"s"}' | python3 plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_wait.py
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.normpath(os.path.join(_HERE, '..', '..')))   # harness этого плагина
+try:
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи родительского слоя
+except ImportError:
+    # рабочая копия: корень clacoto — на пять уровней выше файла (`harness/claude_dsh/<папка>/`).
+    sys.path.insert(0, os.path.normpath(os.path.join(_HERE, *(['..'] * 5))))
+    import clacoto_path  # noqa: F401,E402
 
 from claude_.hook.claude_hook import claude_hook_stop_run  # noqa: E402
 from dsh_.dsh_wait import dsh_wait_dir, dsh_wait_waiter_gaps  # noqa: E402

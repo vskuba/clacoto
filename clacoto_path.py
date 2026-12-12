@@ -1,5 +1,5 @@
 """
-Раскладка слоя: как находят namespace-пакеты clacoto, когда они разложены по `plugin/` и `tools/<тема>/`.
+Раскладка слоя: как находят namespace-пакеты clacoto, когда они разложены по `harness/` и `tools/<тема>/`.
 
 Проект кладёт на путь только корень слоя (переменной `PYTHONPATH`, строкой `sys.path.insert`
 или `pythonpath` в pytest-ini) — а пакеты слоя лежат этажом глубже. Этот файл один раз
@@ -21,7 +21,7 @@
     как зовётся модуль по пути → `module_name` (тот же адрес и в старой раскладке).
 
 Сама раскладка:
-    <слой>/plugin/            код Claude Code: `claude_`, `dsh_`
+    <слой>/harness/           код Claude Code: `claude_`
     <слой>/tools/<тема>/      универсальные пакеты шести тем (data, web, media, service, system, dev)
 """
 import os
@@ -30,9 +30,9 @@ import sys
 # Корень этого checkout слоя: файл лежит в нём самом. Строка, не Path — старт дешевле.
 CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
 
-# Каталог раскладки тем и каталог кода Claude Code — имена этого checkout, не наследуются.
+# Каталог раскладки тем и этаж кода Claude Code — имена этого checkout, не наследуются.
 CLACOTO_PATH_TOOLS = 'tools'
-CLACOTO_PATH_PLUGIN = 'plugin'
+CLACOTO_PATH_PLUGIN = 'harness'
 
 # Признаки checkout слоя: новые — эти файлы, старые — плоская раскладка до переезда.
 _MARKER_NEW = 'clacoto_path.py'
@@ -101,7 +101,7 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Каталоги этой раскладки, которые должны стоять на пути: `plugin/` и каждая тема `tools/`.
+    """Каталоги этой раскладки, которые должны стоять на пути: `harness/` и каждая тема `tools/`.
 
     Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы находятся списком
     каталогов, а не списком из головы: новая тема — это папка, а не правка этого файла.
@@ -121,13 +121,18 @@ def clacoto_path_topic_dirs(core=None) -> list:
                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
+    # TEMP: removed in the decoupling step — общие модули `claude_` ещё зовут `dsh_`,
+    # а пакет переехал в соседний плагин; после разъезда этаж уберётся.
+    dsh_harness = os.path.join(core, 'plugins', 'clacoto-dsh', 'harness')
+    if os.path.isdir(dsh_harness):
+        dirs.append(dsh_harness)
     return dirs
 
 
 def clacoto_path_layer_dirs(core=None) -> list:
     """Каталоги-пакеты слоя для списков и меток: та же витрина, что была у плоского корня.
 
-    Новая раскладка выставляет пакеты с обоих этажей (`plugin/*`, `tools/<тема>/*`) плюс
+    Новая раскладка выставляет пакеты с обоих этажей (`harness/*`, `tools/<тема>/*`) плюс
     то, что всегда лежало в корне (`docs`, `bin`); старая — детей корня как раньше.
     """
     from pathlib import Path    # лениво: список пакетов нужен спискам, не старту
@@ -161,8 +166,14 @@ def clacoto_path_module_name(where, core=None) -> str:
     parts = [p for p in text.split('/') if p not in ('', '.')]
     if parts and parts[-1] == '__init__':
         parts = parts[:-1]
+    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
+        # TEMP: removed in the decoupling step — адрес модуля `dsh_` не должен меняться
+        # от переезда пакета в соседний плагин.
+        parts = parts[3:]
     if parts and parts[0] == CLACOTO_PATH_PLUGIN:
         parts = parts[1:]
+    elif parts and parts[0] == 'plugin':
+        parts = parts[1:]                           # прежний этаж: строки статистики старых лет
     elif len(parts) > 2 and parts[0] == CLACOTO_PATH_TOOLS:
         parts = parts[2:]
     return '.'.join(parts)
@@ -193,10 +204,13 @@ def clacoto_path_owner(base, path) -> str:
     """Имя области-пакета, которой принадлежит файл внутри корня (слой или каталог инструментов).
 
     Считает область по относительному пути: `tools/dev/tool_/tool_find.py` → `tool_`,
-    `plugin/claude_/hook/...` → `claude_`, плоский путь → первый компонент, как раньше.
+    `harness/claude_/hook/...` → `claude_`, плоский путь → первый компонент, как раньше.
     """
     rel = os.path.relpath(str(path), str(base)).replace(os.sep, '/')
     parts = [p for p in rel.split('/') if p not in ('', '.')]
+    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
+        # TEMP: removed in the decoupling step — пакет `dsh_` лежит в соседнем плагине.
+        parts = parts[3:]
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
     if parts and parts[0] == CLACOTO_PATH_PLUGIN:

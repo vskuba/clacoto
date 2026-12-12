@@ -53,7 +53,7 @@ TOOL_FIND_SEMANTIC_MIN = 0.20    # нижний порог косинуса: н�
 TOOL_FIND_SEMANTIC_BRIEF = 80    # символов строчки описания в блоке: строка — не абзац
 
 # этажи выкладки в путях прозы — тот же рез, что в `tool_find`: вектор описания не зависит от раскладки
-TOOL_FIND_SEMANTIC_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugin)/')
+TOOL_FIND_SEMANTIC_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/clacoto-dsh/harness|harness|plugin)/')
 TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX в кэше HF
 TOOL_FIND_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_find_semantic' / 'vectors.npz'
 TOOL_FIND_SEMANTIC_MAXLEN = 96   # обрезка токенизатора: юнит описания — строка-две, больше не нужно

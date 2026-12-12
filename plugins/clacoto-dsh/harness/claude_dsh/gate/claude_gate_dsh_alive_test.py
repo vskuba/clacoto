@@ -28,8 +28,8 @@ from pathlib import Path
 
 import pytest
 
-from claude_.hook.gate import claude_gate_dsh_alive
-from claude_.hook.gate.claude_gate_dsh_alive import claude_gate_dsh_alive_check, claude_gate_dsh_alive_format
+from claude_dsh.gate import claude_gate_dsh_alive
+from claude_dsh.gate.claude_gate_dsh_alive import claude_gate_dsh_alive_check, claude_gate_dsh_alive_format
 from dsh_.dsh_api import DshApiError
 from dsh_.dsh_wait import dsh_wait_expect
 

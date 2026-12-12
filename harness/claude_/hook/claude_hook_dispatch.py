@@ -3,7 +3,7 @@
 
 Вместо перечня команд в settings.json — одна команда диспетчера с именем группы:
 
-    python3 plugin/claude_/hook/claude_hook_dispatch.py pre-bash
+    python3 harness/claude_/hook/claude_hook_dispatch.py pre-bash
 
 Смысл: каждый хук — это заново запущенный python, свой stdin и свой разбор JSON, а
 событие — это **один** JSON на трубе. Диспетчер разбирает его один раз и идёт по
@@ -49,7 +49,7 @@ from pathlib import Path
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 from claude_.hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # noqa: E402
                                       claude_hook_input, claude_hook_wanted)
 
@@ -57,19 +57,19 @@ from claude_.hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # n
 # и заменяет старые отдельные команды. `look` — видимость пакета: тем же `_look`
 # пользуется и `main()` своего модуля.
 CLAUDE_HOOK_DISPATCH_CHECKS = {
-    'find_first': {'file': 'plugin/claude_/hook/gate/claude_gate_find_first.py',
+    'find_first': {'file': 'harness/claude_/hook/gate/claude_gate_find_first.py',
                    'module': 'claude_.hook.gate.claude_gate_find_first',
                    'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit', 'Bash')},
-    'tool_exists': {'file': 'plugin/claude_/hook/gate/claude_gate_tool_exists_check.py',
+    'tool_exists': {'file': 'harness/claude_/hook/gate/claude_gate_tool_exists_check.py',
                     'module': 'claude_.hook.gate.claude_gate_tool_exists_check',
                     'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},
-    'deploy': {'file': 'plugin/claude_/hook/gate/claude_gate_deploy.py',
+    'deploy': {'file': 'harness/claude_/hook/gate/claude_gate_deploy.py',
                'module': 'claude_.hook.gate.claude_gate_deploy',
                'look': '_look', 'tools': ('Bash',)},
-    'recipe_show': {'file': 'plugin/claude_/hook/claude_hook_recipe_show.py',
+    'recipe_show': {'file': 'harness/claude_/hook/claude_hook_recipe_show.py',
                     'module': 'claude_.hook.claude_hook_recipe_show',
                     'look': 'claude_hook_recipe_show_say', 'tools': ('Bash', 'bash')},
-    'tool_usage': {'file': 'plugin/claude_/hook/claude_hook_tool_usage.py',
+    'tool_usage': {'file': 'harness/claude_/hook/claude_hook_tool_usage.py',
                    'module': 'claude_.hook.claude_hook_tool_usage',
                    'look': 'claude_hook_tool_usage_check', 'tools': ('Bash', 'bash')},
 }

@@ -250,7 +250,7 @@ def test_repo_search_lines_are_clean():
 
 
 def test_catalog_skips_presentation_and_nested_projects(tmp_path):
-    """Опись слоя не берёт показ под `docs/presentation/` и вложенные проекты.
+    """Опись слоя не берёт показ (`presentation/` где бы ни лежал) и вложенные проекты.
 
     Дефект 12.2026: демо-магазин показа встал №1 на запрос «собрать pdf из
     markdown» — его докстринг со строкой «Ищут словами» написан для витрины,
@@ -261,7 +261,7 @@ def test_catalog_skips_presentation_and_nested_projects(tmp_path):
         def ns_own_do():
             """Делает своё."""
     ''')
-    _write(base / 'docs/presentation/demo/shop/src/report_/report_pdf.py', '''
+    _write(base / 'presentation/demo/shop/src/report_/report_pdf.py', '''
         def report_pdf_render(src):
             """Собрать PDF из markdown-источника."""
     ''')
@@ -382,7 +382,7 @@ def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
 def test_catalog_order_ignores_floors(tmp_path):
     """Очерёдность записей — по пути без этажей: переезд пакета порядок не меняет."""
     base = tmp_path / 'pym'
-    _write(base / 'plugin/browser_/browser_a.py', """
+    _write(base / 'harness/browser_/browser_a.py', """
         \"\"\"Браузер.\"\"\"
         def browser_a():
             \"\"\"Дело браузера.\"\"\"

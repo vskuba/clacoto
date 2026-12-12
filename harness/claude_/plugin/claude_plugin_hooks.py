@@ -2,13 +2,13 @@
 hooks.json плагина — он же таблица `PROJECT_SETUP_HOOKS`: один источник, две выкладки.
 
 `cct_setup --claude-hooks` пишет хуки в settings.json проекта, плагин — в
-`plugin/hooks/hooks.json`. Разойтись двумя таблицами — значит получить разные наборы застав
+`hooks/hooks.json`. Разойтись двумя таблицами — значит получить разные наборы застав
 на «plugin» и «submodule» установках, поэтому таблица одна: файл генерится отсюда, а
-`claude_plugin_hooks_test` сверяет прочитанный `plugin/hooks/hooks.json` с перегенерированным
+`claude_plugin_hooks_test` сверяет прочитанный `hooks/hooks.json` с перегенерированным
 байт в байт. Правь таблицу — перегенерируй файл (`python3 -m claude_.plugin.claude_plugin_hooks`).
 
 Отличие формата — команда: вместо абсолютных путей этой машины (как в settings.json)
-`${CLAUDE_PLUGIN_ROOT}` и запускатель `plugin/hooks/claude_plugin_hook.sh`; аргументом идёт
+`${CLAUDE_PLUGIN_ROOT}` и запускатель `scripts/hook.sh`; аргументом идёт
 или имя группы диспетчера, или путь хука из таблицы, или `session`. Пути в плагине
 меняются с каждым обновлением — путь в команде живёт только в этой переменной.
 
@@ -22,36 +22,12 @@ from pathlib import Path
 from project_.project_setup import PROJECT_SETUP_HOOKS
 
 # Куда пишется файл (от корня слоя) и как зовут запускатель из команд.
-CLAUDE_PLUGIN_HOOKS_FILE = Path('plugin/hooks/hooks.json')
-CLAUDE_PLUGIN_HOOKS_LAUNCHER = 'plugin/hooks/claude_plugin_hook.sh'
+CLAUDE_PLUGIN_HOOKS_FILE = Path('hooks/hooks.json')
+CLAUDE_PLUGIN_HOOKS_LAUNCHER = 'scripts/hook.sh'
 
 # Хук плагина, которого в таблице setup-а нет: начало сессии.
 CLAUDE_PLUGIN_HOOKS_SESSION = {'event': 'SessionStart', 'matcher': '', 'arg': 'session',
                                'label': 'подсказка в начале сессии'}
-
-# Факультативные хуки хозяина машины: в плагине есть, по умолчанию выключены.
-# Пока переменная `env` не равна `1`, запускатель выходит молча, не поднимая python;
-# шаблоны проверки живёт в `plugin/hooks/claude_plugin_hook.sh` (сверяет тест).
-CLAUDE_PLUGIN_HOOKS_OPTIONAL = (
-    {'file': 'plugin/claude_/hook/claude_hook_dsh_mode.py', 'label': 'режим dsh',
-     'event': 'UserPromptSubmit', 'matcher': '', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/claude_hook_dsh_prefix.py', 'label': 'префикс dsh',
-     'event': 'UserPromptSubmit', 'matcher': '', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/claude_hook_dsh_nudge.py', 'label': 'пинание dsh',
-     'event': 'PostToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 5, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/claude_hook_dsh_wait.py', 'label': 'ожидание dsh',
-     'event': 'Stop', 'matcher': '', 'timeout': 15, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/claude_hook_dsh_rearm.py', 'label': 'перезаряд dsh',
-     'event': 'SessionStart', 'matcher': '', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_dsh_alive.py', 'label': 'застава живости dsh',
-     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_dsh_delegate.py', 'label': 'застава делегирования dsh',
-     'event': 'PreToolUse', 'matcher': 'Read|Grep|Glob|Bash', 'timeout': 10, 'env': 'CLACOTO_PLUGIN_DSH'},
-    {'file': 'plugin/claude_/hook/gate/claude_gate_design_review_live.py',
-     'label': 'застава живого design-review', 'event': 'Stop', 'matcher': '',
-     'timeout': 30, 'env': 'CLACOTO_PLUGIN_DESIGN_REVIEW'},
-)
-
 
 def claude_plugin_hooks_build() -> dict:
     """Снимок hooks.json из таблицы: тот самый JSON, что лежит в репозитории.
@@ -64,7 +40,7 @@ def claude_plugin_hooks_build() -> dict:
         dict: {'hooks': {событие: [{matcher?, hooks:[{type, command}]}]}}.
     """
     events: dict = {}
-    for spec in (list(PROJECT_SETUP_HOOKS) + [CLAUDE_PLUGIN_HOOKS_SESSION] + list(CLAUDE_PLUGIN_HOOKS_OPTIONAL)):
+    for spec in list(PROJECT_SETUP_HOOKS) + [CLAUDE_PLUGIN_HOOKS_SESSION]:
         groups = events.setdefault(spec['event'], [])
         group = next((g for g in groups if g.get('matcher', '') == spec['matcher']), None)
         if group is None:

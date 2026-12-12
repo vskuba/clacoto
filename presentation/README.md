@@ -8,7 +8,7 @@
 «Удалой» из [`demo/shop/`](demo/shop/). Кадры пересобираются одной командой:
 
 ```bash
-python3 docs/presentation/make_shots.py        # Chrome headless, PNG в shots/
+python3 presentation/make_shots.py        # Chrome headless, PNG в shots/
 ```
 
 Стенд подключает слой как submodule из **закоммиченного** HEAD этого репозитория:

@@ -13,8 +13,8 @@ import sys
 
 import pytest
 
-from claude_.hook.gate import claude_gate_dsh_delegate as gate
-from claude_.hook.gate.claude_gate_dsh_delegate import claude_gate_dsh_delegate_check, \
+from claude_dsh.gate import claude_gate_dsh_delegate as gate
+from claude_dsh.gate.claude_gate_dsh_delegate import claude_gate_dsh_delegate_check, \
     claude_gate_dsh_delegate_format
 
 # Режим, в котором застава стоит на пути.

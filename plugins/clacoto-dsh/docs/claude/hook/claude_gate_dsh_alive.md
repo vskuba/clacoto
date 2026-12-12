@@ -31,7 +31,7 @@
 Отдельного признака «задача в очереди» застава не достаёт: задачи бокса (`ask --wait`,
 `fanout`) лежат на доске целями (`dsh-board board`), а застава их не читает; очередь
 промптов карточки наружу не видна, но пока в ней что-то разбирают, карточка `running`, а
-цель, ждущая мотора в боксе, держит карточку свободной (`docs/dsh_board.md`, §2, §3).
+цель, ждущая мотора в боксе, держит карточку свободной (`plugins/clacoto-dsh/docs/dsh_board.md`, §2, §3).
 Круг, отданный секунду назад, ещё не дал ни одного признака — один вызов застава может
 пропустить, следующий — нет.
 
@@ -91,9 +91,9 @@
 ## Чем проверить
 
 ```bash
-python3 -m pytest plugin/claude_/hook/gate/claude_gate_dsh_alive_test.py \
-                 plugin/claude_/hook/gate/claude_gate_dsh_delegate_test.py \
-                 plugin/claude_/hook/claude_hook_dsh_nudge_test.py
+python3 -m pytest plugins/clacoto-dsh/harness/claude_dsh/gate/claude_gate_dsh_alive_test.py \
+                 plugins/clacoto-dsh/harness/claude_dsh/gate/claude_gate_dsh_delegate_test.py \
+                 plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_nudge_test.py
 ```
 
 Метки, «входящие» и моторы тестам подставляют аргументами `…_check` — живого `dsh-board`

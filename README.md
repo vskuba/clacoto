@@ -66,7 +66,7 @@ cd .clacoto/core && PYTHONPATH=. python3 -m tool_.tool_find "снять скри
   заставы на все проекты, обновление и защита от двойных хуков.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
   метки.
-- [`docs/presentation/`](docs/presentation/) — слайды и пост о слое: установка, поиск,
+- [`presentation/`](presentation/) — слайды и пост о слое: установка, поиск,
   рецепты, хуки, замеры реранка и скорости на живых headless-сессиях.
 - [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
 - [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.

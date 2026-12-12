@@ -10,7 +10,7 @@
 Вешается на точку `Stop` в `~/.claude/settings.json`:
 
     "Stop": [{"hooks": [{"type": "command",
-        "command": "/usr/bin/python3 clacoto/plugin/claude_/hook/gate/claude_gate_design_review_live.py",
+        "command": "/usr/bin/python3 clacoto/plugins/clacoto-dsh/harness/claude_dsh/gate/claude_gate_design_review_live.py",
         "timeout": 30}]}]
 
 ## Что она видит и чего не видит
@@ -56,8 +56,14 @@ from pathlib import Path
 
 # ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
 # слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+_HERE = Path(__file__).resolve()
+sys.path.insert(0, str(_HERE.parents[2]))          # harness этого плагина
+try:
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи родительского слоя
+except ImportError:
+    # рабочая копия: корень clacoto — на пять уровней выше файла (`harness/claude_dsh/<папка>/`).
+    sys.path.insert(0, str(_HERE.parents[5]))
+    import clacoto_path  # noqa: F401,E402
 from claude_.hook.claude_hook import (claude_hook_is_tool, claude_hook_journal_path,      # noqa: E402
                                       claude_hook_stop_run,
                                       claude_hook_tool_calls, claude_hook_transcript_rows)

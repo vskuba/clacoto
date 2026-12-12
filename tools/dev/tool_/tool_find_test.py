@@ -748,7 +748,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     assert asked == [] and 'по смыслу' not in out
 
 def test_map_namespaces_collapse_floors(tmp_path):
-    """Карта сворачивает этажи: `tools/<тема>/pkg/` и `plugin/pkg/` показаны как `<pkg>`."""
+    """Карта сворачивает этажи: `tools/<тема>/pkg/` и `harness/pkg/` показаны как `<pkg>`."""
     base = tmp_path / 'core'
     _write(base / 'tools/web/browser_/browser_tab.py', """
         \"\"\"Вкладки.\"\"\"
@@ -756,7 +756,7 @@ def test_map_namespaces_collapse_floors(tmp_path):
             \"\"\"Открыть вкладку.\"\"\"
             return x
     """)
-    _write(base / 'plugin/claude_/claude_boot.py', """
+    _write(base / 'harness/claude_/claude_boot.py', """
         \"\"\"Запуск хука.\"\"\"
         def claude_boot_hook(x):
             \"\"\"Сработает.\"\"\"
@@ -778,7 +778,7 @@ def test_equal_weights_keep_floorless_word_order(tmp_path):
             \"\"\"Открыть окно.\"\"\"
             return x
     """)
-    _write(base / 'plugin/pager_/pager_tab.py', """
+    _write(base / 'harness/pager_/pager_tab.py', """
         \"\"\"Страницы.\"\"\"
         def pager_tab_open(x):
             \"\"\"Открыть окно.\"\"\"

@@ -682,7 +682,7 @@ def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
     import tool_.tool_find_project as tfp
 
     hits = [{'where': 'tools/dev/project_/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
-            {'where': 'plugin/dsh_/dsh_wait.py', 'name': 'dsh_wait', 'summary': 'логи'},
+            {'where': 'plugins/clacoto-dsh/harness/dsh_/dsh_wait.py', 'name': 'dsh_wait', 'summary': 'логи'},
             {'where': 'tools/data/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
     monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
 

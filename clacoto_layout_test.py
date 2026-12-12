@@ -1,6 +1,6 @@
 """`clacoto_layout_test`: читатель раскладки — имена из файла, любой сбой — полный набор по умолчанию.
 
-Читатель знает единственный `plugin/config/layout.json` этого checkout слоя, поэтому
+Читатель знает единственный `config/layout.json` этого checkout слоя, поэтому
 тест подсовывает ему временный файл и обнуляет кеш между сценами. Правило, за которое
 здесь держатся: половины «из конфига, половины из головы» не бывает — либо все пять
 имён из файла, либо все пять по умолчанию.
@@ -67,12 +67,12 @@ def test_cache_survives_file_change(monkeypatch, tmp_path):
 
 
 def test_shipped_config_matches_defaults():
-    """Родной `plugin/config/layout.json` обязан равняться значениям по умолчанию:
+    """Родной `config/layout.json` обязан равняться значениям по умолчанию:
 
     раскладка пока не настраивается ничем, и весь слой живёт на эталоне; если файл
     разъедется с эталоном — тест напомнит, что дефолты пора править вместе с ним.
     """
-    file = REPO / 'plugin' / 'config' / 'layout.json'
+    file = REPO / 'config' / 'layout.json'
     assert json.loads(file.read_text(encoding='utf-8')) == clacoto_layout.CLACOTO_LAYOUT_DEFAULTS
 
 

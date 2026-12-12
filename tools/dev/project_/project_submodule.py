@@ -46,7 +46,7 @@ from pathlib import Path
 # починки пути, иначе `project_` не пакет и ModuleNotFoundError.
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает plugin/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
 from project_.project_ import project_git, project_layer_up
 

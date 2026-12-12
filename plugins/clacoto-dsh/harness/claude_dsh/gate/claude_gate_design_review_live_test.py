@@ -11,8 +11,8 @@ import json
 import pytest
 
 from claude_.hook.gate import claude_gate
-from claude_.hook.gate import claude_gate_design_review_live as gate
-from claude_.hook.gate.claude_gate_design_review_live import (
+from claude_dsh.gate import claude_gate_design_review_live as gate
+from claude_dsh.gate.claude_gate_design_review_live import (
     claude_gate_design_review_live, claude_gate_design_review_live_edits,
     claude_gate_design_review_live_format, _is_layout, _web_project)
 
