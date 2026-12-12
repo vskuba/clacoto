@@ -113,6 +113,6 @@
 ## Чем проверить
 
 ```bash
-echo '{}' | python3 .clacoto/core/harness/claude_/hook/claude_hook.py    # живого ввода нет — молчит
-python3 -m pytest harness/claude_/hook/claude_hook_test.py               # договор хука
+echo '{}' | python3 .clacoto/core/hooks/claude_hook/claude_hook.py    # живого ввода нет — молчит
+python3 -m pytest hooks/claude_hook/claude_hook_test.py               # договор хука
 ```

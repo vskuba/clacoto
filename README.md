@@ -49,7 +49,7 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "отправить сооб
 - [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `cct`:
   диспетчер `project_.project_tools`, `init`, layout `.clacoto/tools/<ns>_/`.
 - [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, этажи, метки.
-- [`presentation/`](presentation/) — слайды и пост о слое.
+- <https://vskuba.github.io/clacoto-slides/> — слайды и пост о слое (отдельный репозиторий слайдов).
 - [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
 - [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.
 
@@ -61,10 +61,11 @@ clacoto/
 ├── clacoto_path.py    адрес раскладки: где корень слоя и как зовётся модуль с любого этажа
 ├── sitecustomize.py   режим (a): стоит корню слоя попасть в PYTHONPATH — этажи сами на пути
 ├── conftest.py        свои тесты стартуют из чистого шелла тем же механизмом
-├── harness/claude_/   код Claude Code: хуки, заставы (hook/gate/), сессии, статистика
-├── hooks/             hooks.json + sh-запускатель: хуки зовутся файлами, PYTHONPATH не нужен
+├── hooks/             hooks.json + sh-запускатель (hook.sh) и код хуков с застав (claude_hook/, gate/)
+├── scripts/           claude_plugin/ — запускатель плагина: диспетчер хуков и точки расширения
 ├── skills/            навыки: /clacoto:setup, /code-map и остальные
-├── scripts/ · config/ запускатель хуков и layout раскладки (.clacoto/{core,tools,report})
+├── config/            layout раскладки проектов (.clacoto/{core,tools,report})
+├── LICENSE            MIT — слой открытый
 ├── tools/             универсальные пакеты, разложены по шести темам:
 │   ├── data/          базы и данные: mysql_, sql_, json_, journal_, redis_ …
 │   ├── web/           веб: web_, browser_, page_, html_, uvicorn_ …
@@ -72,6 +73,7 @@ clacoto/
 │   ├── service/       обвязка сервисов: telegram_, github_, whatsapp_ …
 │   ├── system/        среда: config, state, tmux_, docker_, adb_ …
 │   └── dev/           разработка: tool_, project_, ai, commit_, tests_e2e …
+├── tools/dev/claude_/ сессии и статистика Claude Code
 ├── docs/              документация: тема — файл, оглавление — docs/readme.md
 └── .claude-plugin/    манифест плагина и маркетплейса
 ```
@@ -86,9 +88,10 @@ clacoto/
 ## Плагины-расширения слоя
 
 Любой плагин Claude Code расширяет этот слой: если его манифест `.claude-plugin/plugin.json`
-перечисляет зависимость от `clacoto`, каталог `harness/` установки становится этажом плагина —
+перечисляет зависимость от `clacoto`, каталоги `hooks/` и `scripts/` установки становятся этажами плагина
+(прежний `harness/` принимается ещё один релиз) —
 точки расширения сессий (`claude_session_ext_*`) и хуков (`claude_hook_ext_*`) кладутся туда,
-механизм описан в [`docs/claude_ext.md`](docs/claude_ext.md). Этаж кладётся на путь только
+механизм описан в [`docs/claude_plugin_ext.md`](docs/claude_plugin_ext.md). Этаж кладётся на путь только
 включённым плагином; адрес с этажа складывается и у выключенного. Пример такого плагина —
 `clacoto-dsh` (субагентный харнес): свой репозиторий, свой маркетплейс, в этом репозитории
 только строка-указатель.

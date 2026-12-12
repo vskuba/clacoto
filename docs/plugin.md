@@ -37,7 +37,7 @@
 
 Если проект уже подключён как submodule и его `cct_setup` записал хуки в
 settings.json, плагиновая копия **не удваивает** проверку: запускатель
-(`scripts/hook.sh`) на каждом вызове смотрит, не значится ли тот же хук в
+(`hooks/hook.sh`) на каждом вызове смотрит, не значится ли тот же хук в
 `.claude/settings.local.json`, `.claude/settings.json` проекта или
 `~/.claude/settings.json` (по имени скрипта или по группе диспетчера), — значится,
 молчит. Обратная сторона: `cct_setup --claude-hooks` на машине с включённым плагином
@@ -53,7 +53,7 @@ settings.json, плагиновая копия **не удваивает** пр�
 `CLACOTO_PYTHON` → `.venv` проекта → venv плагина → python3.
 
 `hooks/hooks.json` генерится от той же таблицы `PROJECT_SETUP_HOOKS`, что и запись
-setup-а (`python3 -m claude_.plugin.claude_plugin_hooks` после правки таблицы; тест
+setup-а (`python3 -m claude_plugin.claude_plugin_hooks` после правки таблицы; тест
 сверяет файл с таблицей байт в байт).
 
 ## Окружение
@@ -100,8 +100,9 @@ Claude Code предложит включить плагин при довери
 
 Любой плагин Claude Code расширяет этот слой: если его манифест `.claude-plugin/plugin.json`
 перечисляет зависимость от `clacoto` (строкой `clacoto` или `clacoto@<маркетплейс>`, либо
-объектом с полем `name`), каталог `harness/` его установки становится этажом плагина —
-точки расширения сессий и хуков описаны в [`docs/claude_ext.md`](claude_ext.md). Реестр
+объектом с полем `name`), каталоги `hooks/` и `scripts/` его установки становятся этажами плагина
+(прежний `harness/` принимается ещё один релиз) —
+точки расширения сессий и хуков описаны в [`docs/claude_plugin_ext.md`](claude_plugin_ext.md). Реестр
 установок `~/.claude/plugins/installed_plugins.json` хранит `installPath` плагина; этаж
 кладётся на путь только у включённого плагина (`enabledPlugins` в настройках), а адрес
 модуля с этажа складывается независимо от включения. Плагин без зависимости от clacoto
@@ -122,3 +123,9 @@ Claude Code предложит включить плагин при довери
   SessionStart и навыки, полное — `docs/` (в кэше: `${CLAUDE_PLUGIN_ROOT}/docs/`).
 * CLAUDE_PLUGIN_DATA видна только процессам хуков; `bin/cct` и Bash-инструмент ищут
   data-каталог по имени (`~/.claude/plugins/data/clacoto*`).
+
+## Лицензия
+
+MIT — файл [`LICENSE`](../LICENSE) в корне репозитория; он же объявлен в манифестах
+(`"license": "MIT"` в `.claude-plugin/plugin.json` и в записи маркетплейса), чтобы
+витрина Claude Code показывала лицензию без чтения репозитория.
