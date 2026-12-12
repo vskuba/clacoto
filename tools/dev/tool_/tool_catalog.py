@@ -98,22 +98,22 @@ TOOL_CATALOG_PRESENTATION = 'presentation'             # каталог пока
 TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
                           'conftest.py')
 
-# Служебные этажи выкладки в путях: `tools/<тема>/`, `harness/` и этаж соседнего
-# плагина (TEMP: removed in the decoupling step). Порядок обхода и
+# Служебные этажи выкладки в путях: `tools/<тема>/`, `harness/` и этаж плагина
+# `plugins/<имя>/harness/`. Порядок обхода и
 # слова путей для поиска считаются без них — опись одного дерева не зависит от того,
 # лежат пакеты плоско или по этажам (тот же порядок — те же совпадения при равных весах).
-TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/clacoto-dsh/harness|harness|plugin)/')
+TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/harness|harness|plugin)/')
 
 
 def tool_catalog_namespace(where: str) -> str:
     """Namespace записи: пакет, а не этаж выкладки.
 
-    `tools/<тема>/pkg/…`, `harness/pkg/…` и этаж соседнего плагина сворачиваются в
+    `tools/<тема>/pkg/…`, `harness/pkg/…` и этаж плагина сворачиваются в
     `pkg` — карта, фильтры и связанность областей остаются прежними при переездах.
     """
     parts = str(where).split('/')
-    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
-        parts = parts[3:]        # TEMP: removed in the decoupling step — пакет в соседнем плагине
+    if parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
+        parts = parts[3:]                    # plugins/<плагин>/harness/<пакет>/… → пакет и файл
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
     if parts[0] in ('harness', 'plugin') and len(parts) > 1:

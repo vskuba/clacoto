@@ -60,6 +60,21 @@ def test_pythonpath_mode_imports_both_floors(tmp_path):
     assert done.stdout.split() == ['a', 'b']
 
 
+def test_pythonpath_mode_imports_plugin_floor(tmp_path):
+    """`plugins/<плагин>/harness` — тоже этаж: плагин — папка, а не правка раскладки."""
+    core = _layer(tmp_path)
+    (core / 'plugins' / 'p1' / 'harness').mkdir(parents=True)
+    (core / 'plugins' / 'p1' / 'harness' / 'pkg_c.py').write_text('MARK = "c"\n',
+                                                                  encoding='utf-8')
+    (core / 'plugins' / 'p2').mkdir(parents=True)      # плагин без этажа — не этаж
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    done = _run('import pkg_c; print(pkg_c.MARK)', env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == 'c'
+    from clacoto_path import clacoto_path_topic_dirs
+    assert not any('p2' in d for d in clacoto_path_topic_dirs(str(core)))
+
+
 def test_pythonpath_mode_project_shadows_layer(tmp_path):
     """Пакет проекта перекрывает слой: порядок — проект, корень слоя, темы слоя."""
     core = _layer(tmp_path)
@@ -188,6 +203,7 @@ def test_pytest_ini_mode(tmp_path):
     ('browser_/browser_tab.py', 'browser_.browser_tab'),      # старая плоская раскладка
     ('tools/dev/ai/ai_llm.py', 'ai.ai_llm'),
     ('tools/web/web_/__init__.py', 'web_'),
+    ('plugins/p1/harness/pkg/mod.py', 'pkg.mod'),                # этаж плагина — не адрес
 ])
 def test_module_name_both_layouts(where, want):
     """Имя на печати — всегда `pkg.module`, с любого этажа и в старой раскладке тоже."""
@@ -201,6 +217,9 @@ def test_module_path_round_trip_on_real_repo():
     found = clacoto_path_module_path('tool_.tool_find', core=REPO)
     assert found == REPO / 'tools' / 'dev' / 'tool_' / 'tool_find.py'
     assert clacoto_path_module_name(str(found.relative_to(REPO)), core=REPO) == 'tool_.tool_find'
+    # этаж плагина — часть раскладки: адрес пакета с него находится тем же шагом
+    found = clacoto_path_module_path('dsh_.dsh_wait', core=REPO)
+    assert found == REPO / 'plugins' / 'clacoto-dsh' / 'harness' / 'dsh_' / 'dsh_wait.py'
 
 
 @pytest.mark.parametrize('rel, want', [
@@ -209,6 +228,7 @@ def test_module_path_round_trip_on_real_repo():
     ('harness/claude_/hook/claude_hook.py', 'claude_'),
     ('docs/tool_typo.md', 'docs'),
     ('browser_/browser_tab.py', 'browser_'),                  # старая плоская раскладка
+    ('plugins/p1/harness/pkg/mod.py', 'pkg'),                 # этаж плагина — не область
 ])
 def test_owner_by_relative_path(rel, want):
     """Область-владелец — по сегменту пути, этаж в неё не входит."""

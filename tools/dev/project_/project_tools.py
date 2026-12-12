@@ -1974,9 +1974,10 @@ def _project_migrate_floor_map(root) -> dict:
             mapping.setdefault(pkg, f'tools/{topic}/{pkg}')
     if (core / 'skills').is_dir():
         mapping.setdefault('harness_skills', 'skills')
-    # TEMP: removed in the decoupling step — пакет `dsh_` уехал в соседний плагин.
-    if (core / 'plugins' / 'clacoto-dsh' / 'harness' / 'dsh_').is_dir():
-        mapping.setdefault('dsh_', 'plugins/clacoto-dsh/harness/dsh_')
+    # Этажи плагинов этого слоя: `plugins/<имя>/harness/<пакет>` — мигрируют вместе со слоем.
+    for plugin in _project_migrate_dirs(core / 'plugins'):
+        for pkg in _project_migrate_dirs((core / 'plugins') / plugin / 'harness'):
+            mapping.setdefault(pkg, f'plugins/{plugin}/harness/{pkg}')
     return {name: target for name, target in mapping.items()
             if name not in ('harness', 'plugin', 'tools') and not (core / name).is_dir()}
 

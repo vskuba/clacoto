@@ -98,7 +98,7 @@ TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'sea
 TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
 # этажи выкладки внутри путей в прозе (тот же рез, что `_where_text` для поля пути)
-TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/clacoto-dsh/harness|harness|plugin)/')
+TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/harness|harness|plugin)/')
 
 # Русские окончания, снимаемые перед сравнением слов — только те, за которыми
 # корень остаётся не короче `TOOL_FIND_MIN_ROOT`; порядок: от длинных к коротким.
@@ -809,7 +809,7 @@ def _warn_roots(skipped: list[str]) -> None:
 def _where_text(where: str) -> str:
     """Искать путь по пакету и файлу, этажи архива — не слова.
 
-    `tools/<тема>/`, `harness/` и этаж соседнего плагина — служебные этажи
+    `tools/<тема>/`, `harness/` и этаж плагина `plugins/<имя>/harness/` — служебные этажи
     выкладки: слова `tools`, `web`, `harness` есть у каждого второго пути, частоту слов (`_idf`) они размывают —
     редкое слово запроса, зацепившее через подстроку это общее, теряет вес.
     Срезаем этажи, остаётся прежний вид пути: `<пакет>/<файл>`.
@@ -817,8 +817,8 @@ def _where_text(where: str) -> str:
     parts = str(where).split('/')
     if parts and parts[0] == 'tools' and len(parts) > 2:
         parts = parts[2:]                           # tools/<тема>/<пакет>/<файл> → пакет и файл
-    elif parts[:3] == ['plugins', 'clacoto-dsh', 'harness'] and len(parts) > 3:
-        parts = parts[3:]              # TEMP: removed in the decoupling step — этаж соседнего плагина
+    elif parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
+        parts = parts[3:]                    # plugins/<плагин>/harness/<пакет>/… → пакет и файл
     elif parts and parts[0] in ('harness', 'plugin') and len(parts) > 1:
         parts = parts[1:]                 # harness/<пакет>/… → без этажа; прежний `plugin/` — ради старых путей
     return '/'.join(parts)

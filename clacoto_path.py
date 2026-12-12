@@ -23,6 +23,7 @@
 Сама раскладка:
     <слой>/harness/           код Claude Code: `claude_`
     <слой>/tools/<тема>/      универсальные пакеты шести тем (data, web, media, service, system, dev)
+    <слой>/plugins/<плагин>/harness/   этажи плагинов: их точки расширения видны слою
 """
 import os
 import sys
@@ -30,9 +31,10 @@ import sys
 # Корень этого checkout слоя: файл лежит в нём самом. Строка, не Path — старт дешевле.
 CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
 
-# Каталог раскладки тем и этаж кода Claude Code — имена этого checkout, не наследуются.
+# Каталог раскладки тем, этаж кода Claude Code и каталог плагинов — имена этого checkout, не наследуются.
 CLACOTO_PATH_TOOLS = 'tools'
 CLACOTO_PATH_PLUGIN = 'harness'
+CLACOTO_PATH_PLUGINS = 'plugins'
 
 # Признаки checkout слоя: новые — эти файлы, старые — плоская раскладка до переезда.
 _MARKER_NEW = 'clacoto_path.py'
@@ -101,11 +103,12 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Каталоги этой раскладки, которые должны стоять на пути: `harness/` и каждая тема `tools/`.
+    """Каталоги этой раскладки, которые должны стоять на пути: `harness/`, каждая тема `tools/`, этаж каждого плагина.
 
-    Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы находятся списком
-    каталогов, а не списком из головы: новая тема — это папка, а не правка этого файла.
-    Старая плоская раскладка даёт пустой список: там всё и так лежит в корне.
+    Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы и плагины находятся
+    списком каталогов, а не списком из головы: новая тема или новый плагин — это папка,
+    а не правка этого файла. Старая плоская раскладка даёт пустой список: там всё и так
+    лежит в корне.
     """
     core = str(core) if core else CLACOTO_PATH_CORE
     dirs = []
@@ -121,11 +124,18 @@ def clacoto_path_topic_dirs(core=None) -> list:
                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    # TEMP: removed in the decoupling step — общие модули `claude_` ещё зовут `dsh_`,
-    # а пакет переехал в соседний плагин; после разъезда этаж уберётся.
-    dsh_harness = os.path.join(core, 'plugins', 'clacoto-dsh', 'harness')
-    if os.path.isdir(dsh_harness):
-        dirs.append(dsh_harness)
+    # Этажи плагинов этого слоя: `plugins/<имя>/harness`. Тот же принцип, что у тем:
+    # плагин — это папка, а не правка этого файла. Его точки расширения (`claude_ext`)
+    # ищутся по sys.path — без этой раскладки плагин невидим панелям и хукам слоя.
+    plugins = os.path.join(core, CLACOTO_PATH_PLUGINS)
+    try:
+        with os.scandir(plugins) as it:
+            dirs.extend(sorted(
+                os.path.join(entry.path, CLACOTO_PATH_PLUGIN) for entry in it
+                if entry.is_dir() and not entry.name.startswith(('__', '.'))
+                and os.path.isdir(os.path.join(entry.path, CLACOTO_PATH_PLUGIN))))
+    except OSError:
+        pass
     return dirs
 
 
@@ -166,9 +176,9 @@ def clacoto_path_module_name(where, core=None) -> str:
     parts = [p for p in text.split('/') if p not in ('', '.')]
     if parts and parts[-1] == '__init__':
         parts = parts[:-1]
-    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
-        # TEMP: removed in the decoupling step — адрес модуля `dsh_` не должен меняться
-        # от переезда пакета в соседний плагин.
+    if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
+        # Этаж плагина — не часть адреса: адрес модуля не меняется от переезда
+        # пакета в соседний плагин.
         parts = parts[3:]
     if parts and parts[0] == CLACOTO_PATH_PLUGIN:
         parts = parts[1:]
@@ -208,8 +218,8 @@ def clacoto_path_owner(base, path) -> str:
     """
     rel = os.path.relpath(str(path), str(base)).replace(os.sep, '/')
     parts = [p for p in rel.split('/') if p not in ('', '.')]
-    if parts[:3] == ['plugins', 'clacoto-dsh', 'harness']:
-        # TEMP: removed in the decoupling step — пакет `dsh_` лежит в соседнем плагине.
+    if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
+        # Этаж плагина — не часть адреса: область — пакет под ним.
         parts = parts[3:]
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
