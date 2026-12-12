@@ -35,6 +35,8 @@ DSH_HOOKS_SYNC_BIN = Path('.local') / 'bin' / 'dsh-board'
 # Суффикс резервной копии существующего файла хуков.
 DSH_HOOKS_SYNC_BACKUP = '.bak'
 # Группы, в мост не идущие: `session` — обслуживание venv, не заступа (см. докстринг).
+# Потолок времени записи, у которой в hooks.json своего нет (раскрытые группы).
+DSH_HOOKS_SYNC_TIMEOUT = 30
 DSH_HOOKS_SYNC_SKIP = ('session',)
 
 
@@ -142,9 +144,11 @@ def _rows_into(hooks, hooks_file, base, launcher, notes):
                     if one in seen:
                         continue
                     seen.add(one)
-                    entry = {'command': f'sh "{launcher}" "{(base / one).resolve()}"'}
-                    if hook.get('timeout'):
-                        entry['timeout'] = hook['timeout']
+                    # `type` — обязательное поле формата хуков Claude Code; потолок времени
+                    # раскрытой группы не наследуется построчно — берём свой или 30 с.
+                    entry = {'type': 'command',
+                             'command': f'sh "{launcher}" "{(base / one).resolve()}"',
+                             'timeout': hook.get('timeout') or DSH_HOOKS_SYNC_TIMEOUT}
                     row['hooks'].append(entry)
             if row['hooks']:
                 hooks.setdefault(event, []).append(row)

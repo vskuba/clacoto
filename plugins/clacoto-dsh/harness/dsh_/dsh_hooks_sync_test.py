@@ -115,3 +115,10 @@ def test_foreign_file_not_touched_without_force(tmp_path):
     assert link.read_text(encoding='utf-8') == '#!/bin/sh\n'
     dsh_hooks_sync_run(root=PLUGIN, home=tmp_path, force=True)
     assert link.is_symlink() and link.resolve() == (PLUGIN / 'bin' / 'dsh-board').resolve()
+
+def test_entries_have_type_and_timeout():
+    """Каждая запись — по формату хуков Claude Code: `type` и потолок времени."""
+    from dsh_.dsh_hooks_sync import dsh_hooks_sync_text
+    data = json.loads(dsh_hooks_sync_text(PLUGIN, CORE))
+    rows = [hook for groups in data['hooks'].values() for group in groups for hook in group['hooks']]
+    assert rows and all(h['type'] == 'command' and h['timeout'] for h in rows)
