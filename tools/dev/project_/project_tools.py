@@ -701,7 +701,7 @@ def project_tools_claude_update(root='.', append: bool = True) -> str:
     root = Path(root).resolve()
     file = root / 'CLAUDE.md'
     have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
-    body = _project_tools_template_bytes('claude_section.md.tmpl').decode('utf-8').rstrip('\n')
+    body = _project_tools_claude_body()
 
     if PROJECT_TOOLS_CLAUDE_BEGIN in have and PROJECT_TOOLS_CLAUDE_END in have:
         start, end = have.index(PROJECT_TOOLS_CLAUDE_BEGIN), have.index(PROJECT_TOOLS_CLAUDE_END)
@@ -738,7 +738,7 @@ def project_tools_claude_state(root='.') -> tuple:
     """
     file = Path(root).resolve() / 'CLAUDE.md'
     have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
-    body = _project_tools_template_bytes('claude_section.md.tmpl').decode('utf-8').rstrip('\n')
+    body = _project_tools_claude_body()
     if PROJECT_TOOLS_CLAUDE_BEGIN in have and PROJECT_TOOLS_CLAUDE_END in have:
         start, end = have.index(PROJECT_TOOLS_CLAUDE_BEGIN), have.index(PROJECT_TOOLS_CLAUDE_END)
         return True, end >= start and have[start:end + len(PROJECT_TOOLS_CLAUDE_END)] == body
@@ -1040,6 +1040,14 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                 if rel not in state['dirty']:
                     _project_migrate_stage(root, rel)
                 touched.append(rel)
+        elif kind == 'testpaths':
+            changed = _project_migrate_pytest_testpaths(root)
+            lines.append('~ pytest-ini: testpaths — ' + (', '.join(changed) if changed
+                                                         else 'трогать нечего'))
+            for rel in changed:
+                if rel not in state['dirty']:
+                    _project_migrate_stage(root, rel)
+                touched.append(rel)
         elif kind == 'rootsfix':
             fixed, warns = _project_migrate_roots_fix(root)
             lines.append(f'~ {CLACOTO_TOOLS_DIR}: корень проекта в перенесённых .py — '
@@ -1097,6 +1105,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         bin_dir.rmdir()
     lines += warnings
     touched = [p for p in touched if p not in state['dirty']]   # чужие правки в коммит не уносим
+    touched = _project_migrate_touched_real(root, touched)
     if touched:
         lines.append('коммит — только перенесённое (перенос сам не коммитит):')
         lines.append('  git commit -m "Clacoto: перенос раскладки" -- '
@@ -1234,6 +1243,27 @@ def _project_migrate_tracked(root, rel: str) -> list[str]:
 
     return subprocess.run(['git', '-C', str(root), 'ls-files', '--', rel],
                           capture_output=True, text=True).stdout.split('\n')[:-1]
+
+
+def _project_migrate_touched_real(root, paths: list) -> list:
+    """Из путей, тронутых переносом, — те, где git правда видит изменение.
+
+    Шаг мог пройти впустую (правило сработало, а текст остался прежним) — в команду
+    коммита такой файл идти не должен. Каталог считается изменённым, если git
+    показывает что-то внутри него.
+    """
+    import subprocess
+
+    names = list(dict.fromkeys(paths))
+    git_status = ''
+    for i in range(0, len(names), 40):          # pathspec'ами, порциями — не раздувать команду
+        shown = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '--']
+                               + names[i:i + 40], capture_output=True, text=True).stdout
+        git_status += shown
+    entries = [ln[3:].split(' -> ')[-1].strip('"')          # XY + пробел, дальше путь (`R old -> new`)
+               for ln in git_status.splitlines() if ln.strip()]
+    return [p for p in names
+            if any(e == p or e.startswith(p + '/') or p.startswith(e + '/') for e in entries)]
 
 
 def _project_migrate_any_hit(root, rules) -> bool:
@@ -1379,6 +1409,10 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
                for r in _project_migrate_texts(root)):
             plan.append(('layout', 'rewrite', 'пути к тестам тем: tests/<тема> → '
                                               f'{CLACOTO_TOOLS_DIR}/<тема>', ('tests', tests_names)))
+    tools_tests = bool(tests_moves) or _project_migrate_tests_reach_tools(root, moved)
+    if _project_migrate_pytest_testpaths_pending(root, tools_tests):
+        plan.append(('layout', 'testpaths',
+                     f'pytest-ini: testpaths — {CLACOTO_TOOLS_DIR} в список сбора тестов', ''))
     if not any(k == 'check' for _, k, _, _ in plan):
         have, fresh = project_tools_claude_state(root)
         if have and not fresh:                 # секция есть — освежить пути; не было — не вписывать
@@ -1610,6 +1644,151 @@ def _project_migrate_pytest_path(root) -> list:
                                        CLACOTO_TOOLS_DIR, m.group(2))
 
         new = re.sub(r'(?m)^(\s*pythonpath\b[ \t]*=[ \t]*)(.*)$', fix, text)
+        if new != text:
+            file.write_text(new, encoding='utf-8')
+            changed.append(name)
+    return changed
+
+
+# Секция, где у каждого конфига живёт настройка pytest: в ini-файлах — `[pytest]`
+# (`[tool:pytest]` в setup.cfg), в pyproject — `[tool.pytest.ini_options]`.
+_PYTEST_INI_SECTIONS = {'pytest.ini': '[pytest]', 'tox.ini': '[pytest]',
+                        'setup.cfg': '[tool:pytest]',
+                        'pyproject.toml': '[tool.pytest.ini_options]'}
+
+
+def _project_migrate_has_tests(path: Path) -> bool:
+    """Есть ли в каталоге тестовый файл (эталон слою — `*_test.py` / `test_*.py`)."""
+    if not path.is_dir():
+        return False
+    return any(f.suffix == '.py' and (f.stem.endswith('_test') or f.stem.startswith('test_'))
+               for f in path.rglob('*.py') if '__pycache__' not in f.parts)
+
+
+def _project_migrate_tests_reach_tools(root, moved: list[tuple]) -> bool:
+    """Доедет ли тестовый файл до каталога инструментов: план ещё не выполнен, путь
+    проецируем в координаты после переездов — тема в `src/` с тестом рядом это тест
+    в `tools`, даже когда сама папка переезжает в два прыжка."""
+    for src, _dst in moved:
+        base = root / src
+        if not base.is_dir() or src.startswith(f'{CLACOTO_TOOLS_DIR}/'):
+            continue
+        for file in base.rglob('*.py'):
+            if '__pycache__' not in file.parts and (file.stem.endswith('_test')
+                                                    or file.stem.startswith('test_')):
+                if _project_migrate_proj(str(file.relative_to(root)),
+                                         moved).startswith(f'{CLACOTO_TOOLS_DIR}/'):
+                    return True
+    return False
+
+
+def _project_migrate_testpaths_span(text: str, section: str, toml: bool):
+    """`(номера строк начала и конца, токены)` ключа `testpaths` в секции; None — ключа нет.
+
+    Значение может занять несколько строк: в ini — отступ-продолжение, в toml —
+    массив, закрытый не на первой строке. Токены — как их видит pytest.
+    """
+    lines = text.splitlines(keepends=True)
+    in_section = False
+    for i, line in enumerate(lines):
+        head = line.strip()
+        if head.startswith('['):
+            in_section = head == section
+            continue
+        if not in_section:
+            continue
+        m = re.match(r'[ \t]*testpaths[ \t]*=', line)
+        if not m:
+            continue
+        j, value = i, line[m.end():]
+        if toml:
+            while value.count('[') > value.count(']') and j + 1 < len(lines):
+                j += 1
+                value += lines[j]
+            tokens = [a or b for a, b in re.findall(r'"([^"]*)"|\'([^\']*)\'', value)]
+        else:
+            while j + 1 < len(lines) and re.match(r'[ \t]+\S', lines[j + 1]):
+                j += 1
+                value += lines[j]
+            tokens = [t for t in re.split(r'[,\s]+', value.strip()) if t]
+        return i, j, tokens
+    return None
+
+
+def _project_migrate_testpaths_fix(root, tokens: list, tools_tests: bool | None = None) -> list:
+    """Токены testpaths по-новому; пустой список — правки нет.
+
+    `tools` дописываем, когда в нём есть тесты (`tools_tests` — ответ на тот же
+    вопрос до переезда, когда тесты ещё лежат по прежним адресам); токены прежних
+    раскладок (`.clacoto`, `.clacoto/src`, `project_ai`, `src`) меняем на каталог
+    инструментов — темы оттуда переехали; `tests` держим, пока в нём ещё есть тесты.
+    Прочие токены — чужие, их перенос не трогает. Идемпотентно: вида с `tools` не даёт.
+    """
+    if CLACOTO_TOOLS_DIR in [t.strip('/').replace('\\', '/') for t in tokens]:
+        return []
+    legacy = (CLACOTO_DIR, CLACOTO_SRC_LEGACY_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
+    out: list = []
+    mapped = False
+    for token in tokens:
+        norm = token.strip('/').replace('\\', '/')
+        if norm in legacy:
+            mapped = True
+            continue
+        if norm == 'tests' and not _project_migrate_has_tests(Path(root) / norm):
+            continue
+        out.append(token)
+    has = (_project_migrate_has_tests(Path(root) / CLACOTO_TOOLS_DIR)
+           if tools_tests is None else tools_tests)
+    if not mapped and not has:
+        return []
+    return out + [CLACOTO_TOOLS_DIR]
+
+
+def _project_migrate_pytest_testpaths_pending(root, tools_tests: bool = False) -> bool:
+    """Есть ли конфиг pytest с `testpaths`, куда после переезда стоит добавить каталог тем.
+
+    `tools_tests` — будут ли после переезда тесты в каталоге инструментов: dry-run
+    спрашивает план (темы с тестами ещё на прежних адресах), apply проверяет сам.
+    """
+    for name in _PYTEST_INI_FILES:
+        file = Path(root) / name
+        if not file.is_file():
+            continue
+        span = _project_migrate_testpaths_span(
+            file.read_text(encoding='utf-8', errors='replace'),
+            _PYTEST_INI_SECTIONS[name], name == 'pyproject.toml')
+        if span and _project_migrate_testpaths_fix(root, span[2], tools_tests):
+            return True
+    return False
+
+
+def _project_migrate_pytest_testpaths(root) -> list:
+    """Дописать `testpaths` конфигов pytest: темы с тестами переехали в каталог инструментов.
+
+    Конфига нет или `testpaths` в нём нет — pytest и так ходит от корня, правки не нужно.
+    Возвращает изменённые файлы.
+    """
+    changed = []
+    for name in _PYTEST_INI_FILES:
+        file = Path(root) / name
+        if not file.is_file():
+            continue
+        toml = name == 'pyproject.toml'
+        text = file.read_text(encoding='utf-8', errors='replace')
+        span = _project_migrate_testpaths_span(text, _PYTEST_INI_SECTIONS[name], toml)
+        if not span:
+            continue
+        start, end, tokens = span
+        fixed = _project_migrate_testpaths_fix(root, tokens)
+        if not fixed:
+            continue
+        lines = text.splitlines(keepends=True)
+        indent = re.match(r'[ \t]*', lines[start])[0]
+        value = ('[' + ', '.join(f'"{t}"' for t in fixed) + ']') if toml else ' '.join(fixed)
+        lines[start:end + 1] = [f'{indent}testpaths = {value}\n']
+        new = ''.join(lines)
+        if not text.endswith('\n'):
+            new = new.rstrip('\n')              # файл без перевода в конце — таким и остаётся
         if new != text:
             file.write_text(new, encoding='utf-8')
             changed.append(name)
@@ -2268,6 +2447,17 @@ def _project_tools_template_bytes(name: str) -> bytes:
     return _project_tools_template(name).read_bytes()
 
 
+def _project_tools_claude_body() -> str:
+    """Секция инструментов для `CLAUDE.md`: шаблон, где адреса раскладки подставлены из конфига.
+
+    Метки шаблона — `{tools}` и `{core}`: имена папок берутся из `layout.json`, и
+    секция не стареет, когда раскладка настроена иначе эталонной.
+    """
+    return (_project_tools_template_bytes('claude_section.md.tmpl').decode('utf-8')
+            .rstrip('\n')
+            .replace('{tools}', CLACOTO_TOOLS_DIR).replace('{core}', CLACOTO_SUBMODULE_HOME))
+
+
 def _project_tools_write_template(root, rel: str, name: str) -> str:
     """Разложить один файл из шаблона, если его ещё нет; вернуть действие для отчёта init."""
     file = Path(root) / rel
@@ -2281,8 +2471,7 @@ def _project_tools_write_template(root, rel: str, name: str) -> str:
 def _project_tools_appended(rel: str, missing: list) -> list:
     """Строки дописки: секция `CLAUDE.md` берётся из шаблона, `.gitignore` — просто имена."""
     if rel == 'CLAUDE.md':
-        text = _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8')
-        return [text.rstrip('\n')]
+        return [_project_tools_claude_body()]
     return list(missing)
 
 

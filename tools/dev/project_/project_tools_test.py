@@ -1223,3 +1223,71 @@ def test_conftest_ignores_the_layer_dir(tmp_path):
     project_tools_init(root)
     have = (root / 'conftest.py').read_text(encoding='utf-8')
     assert "collect_ignore = ['.clacoto/core', 'clacoto', 'py_modules']" in have
+
+
+def test_migrate_testpaths_keeps_tests_and_adds_tools(tmp_path):
+    """pytest `testpaths` после переноса: `tests` остаётся (тесты в нём есть), темы — добавлены.
+
+    Сюжет кассира: темы с тестами уехали в `.clacoto/tools/`, тесты проекта остались
+    в `tests/`.pytest-ini, не тронутый переносом, собирает только `tests` — тесты тем
+    молча перестают участвовать в прогоне.
+    """
+    root = _legacy(tmp_path, git=True)
+    _write(root / 'pytest.ini', """
+        [pytest]
+        python_files = *_test.py
+        testpaths = tests
+    """)
+    _write(root / 'tests' / 'smoke_test.py', 'def test_smoke():\n    assert True\n')
+    _write(root / 'src' / 'hello_' / 'hello_helper_test.py', 'def test_helper():\n    assert True\n')
+
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, from_src=True, apply=True)
+    assert rc == 0, text
+    ini = (root / 'pytest.ini').read_text(encoding='utf-8')
+    assert f'testpaths = tests {CLACOTO_TOOLS_DIR}' in ini
+    assert f'{CLACOTO_DIR}/hello_' not in ini               # путь темы — каталогом, не темой
+
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, from_src=True,
+                                     apply=True)
+    assert rc == 0 and 'переносить нечего' in text
+    assert f'testpaths = tests {CLACOTO_TOOLS_DIR}' in (root / 'pytest.ini').read_text(encoding='utf-8')
+
+
+def test_migrate_testpaths_pyproject_drops_empty_tests(tmp_path):
+    """`testpaths` в pyproject: пустой `tests` из списка уходит, каталог инструментов приходит."""
+    root = _legacy(tmp_path, git=True)
+    _write(root / 'pyproject.toml', '''
+        [project]
+        name = "acme"
+
+        [tool.pytest.ini_options]
+        testpaths = ["tests"]
+    ''')
+    _write(root / 'src' / 'hello_' / 'hello_helper_test.py', 'def test_helper():\n    assert True\n')
+
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, from_src=True, apply=True)
+    assert rc == 0, text
+    toml = (root / 'pyproject.toml').read_text(encoding='utf-8')
+    assert f'testpaths = ["{CLACOTO_TOOLS_DIR}"]' in toml        # tests пуст — не держим
+    assert '[tool.pytest.ini_options]' in toml and '[project]' in toml
+
+
+def test_migrate_testpaths_without_tests_token_is_untouched(tmp_path):
+    """Чужой `testpaths` (не про раскладку) — правим только допиской каталога, адреса чужие целы."""
+    root = _legacy(tmp_path, git=True)
+    _write(root / 'setup.cfg', '''
+        [flake8]
+        max-line-length = 120
+
+        [tool:pytest]
+        testpaths = packages/core/tests
+    ''')
+    _write(root / 'src' / 'hello_' / 'hello_helper_test.py', 'def test_helper():\n    assert True\n')
+    (root / 'packages' / 'core' / 'tests').mkdir(parents=True)
+    _write(root / 'packages' / 'core' / 'tests' / 'core_test.py', 'def test_core():\n    assert True\n')
+
+    text, rc = project_tools_migrate(root, submodule=False, layout=True, from_src=True, apply=True)
+    assert rc == 0, text
+    cfg = (root / 'setup.cfg').read_text(encoding='utf-8')
+    assert f'testpaths = packages/core/tests {CLACOTO_TOOLS_DIR}' in cfg
+    assert 'max-line-length' in cfg
