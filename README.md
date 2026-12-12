@@ -1,14 +1,22 @@
-# clacoto — общий слой библиотек
+# Clacoto
 
-Подмодуль helper-модулей для любого проекта: сотни функций по namespace-ам
-(`tool_`, `web_`, `mysql_`, `ai`, `adb_`…). Здесь нет приложения, точки входа
-и обязательной установки: модули импортируются напрямую, а **поиск нужной
-функции работает голым `python3`** — без pip, без venv, без конфигурации.
+**Clacoto — общий слой helper-библиотек и инструментов для разработки.** Сотни функций
+по namespace-ам (`tool_`, `web_`, `mysql_`, `ai`, `adb_`…) и их поиск по намерению:
+`cct find "отправить сообщение в telegram"` отвечает кандидатами — путь, описание,
+готовая строка запуска. Поиск работает голым `python3`: без pip, без venv, без конфигурации.
 
-**Презентация для команды** — что умеет слой, как ищутся инструменты, рецепты,
-заставы и замеры скорости: <https://vskuba.github.io/clacoto-slides/>
+## Установка плагина Claude Code — один раз на машину
 
-## Быстрый старт за минуту
+```
+/plugin marketplace add vskuba/clacoto
+/plugin install clacoto@clacoto
+```
+
+Запустите `/clacoto:setup` — он проверит окружение и подключит инструменты этого
+проекта. С первой сессии работают поиск `cct find` из любого каталога и заставы
+«сначала поиск». Подробно — [`docs/plugin.md`](docs/plugin.md).
+
+## Установка submodule — в каждый проект
 
 ```bash
 cd <ваш-проект>
@@ -17,71 +25,33 @@ git commit -m "clacoto submodule"
 git submodule update --init --recursive
 ```
 
-Развернуть под ключ — одной командой: `.clacoto/core/tools/dev/project_/bin/cct_setup` заведёт
-`.clacoto/` с точкой входа `cct`, зарегистрирует хуки Claude Code
-и покажет чеклист, что осталось доделать (`docs/project_tools.md`, §0). Слой живёт
-в `.clacoto/core/` (git submodule), инструменты проекта — рядом, в `.clacoto/tools/<тема>_/`:
-в корне проекта больше ничего, кроме `.clacoto/`. Если слой уже лежит как `clacoto/`
-или `py_modules/` — переезд одной командой: `cct migrate` (`--apply`).
+Развернуть под ключ — `.clacoto/core/tools/dev/project_/bin/cct_setup`: заведёт
+`.clacoto/` с точкой входа `cct`, зарегистрирует хуки Claude Code и покажет чеклист
+остатка (`docs/project_tools.md`, §0). Слой живёт в `.clacoto/core/`, инструменты
+проекта — в `.clacoto/tools/<тема>_/`: в корне проекта больше ничего, кроме `.clacoto/`.
 
-Сразу проверить, что живое (тот самый голый python3, ничего ставить не нужно):
+Проверить, что живое (тот самый голый python3):
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "отправить сообщение в telegram"
 ```
 
-Ответ — кандидатов из общего слоя: путь к функции, описание и готовая строка
-запуска. Из самого checkout clacoto достаточно точки в `PYTHONPATH` — она поднимает
-`sitecustomize`, тот раскладывает этажи раскладки:
-
-```bash
-cd .clacoto/core && PYTHONPATH=. python3 -m tool_.tool_find "снять скриншот страницы"
-```
-
-Не нашлось — `python3 -m tool_.tool_find --map` покажет карту namespace-ов:
-что где лежит и какими словами описано.
-
-## Без submodule — как плагин Claude Code
-
-Тот же репозиторий ставится и плагином Claude Code — один раз на машину (10 с), без
-`git submodule add`:
-
-```
-/plugin marketplace add vskuba/clacoto
-/plugin install clacoto@clacoto
-```
-
-Поиск `cct find` из любого каталога и заставы «сначала поиск» работают с первой
-сессии; инструменты конкретного проекта по-прежнему приносит submodule — подключает
-их в проекте `/clacoto:setup` (90 с). Подробно — [`docs/plugin.md`](docs/plugin.md).
+Не нашлось — `cct find --map` покажет карту namespace-ов: что где лежит и какими
+словами описано.
 
 ## Куда дальше
 
 - [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
-  модулям (`ToolFindProject` + `cct`, который плагин кладёт в PATH), свои инструменты рядом,
-  рецепты, статистика, хуки Claude Code, реранкер и смысловой поиск.
+  модулям (`ToolFindProject` + `cct`), свои инструменты рядом, рецепты, статистика,
+  хуки Claude Code, реранкер и смысловой поиск.
+- [`docs/plugin.md`](docs/plugin.md) — плагины: `clacoto` (этот слой) и необязательный
+  `clacoto-dsh`.
 - [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `cct`:
-  диспетчер `project_.project_tools`, `init`, layout `.clacoto/tools/<ns>_/`, поиск и журнал.
-- [`docs/plugin.md`](docs/plugin.md) — установка плагином Claude Code: `cct` в PATH,
-  заставы на все проекты, обновление и защита от двойных хуков.
-- [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, слои,
-  метки.
-- [`presentation/`](presentation/) — слайды и пост о слое: установка, поиск,
-  рецепты, хуки, замеры реранка и скорости на живых headless-сессиях.
+  диспетчер `project_.project_tools`, `init`, layout `.clacoto/tools/<ns>_/`.
+- [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, этажи, метки.
+- [`presentation/`](presentation/) — слайды и пост о слое.
 - [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
 - [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.
-
-## Два необязательных апгрейда поиска
-
-Поиск лексический и работает всегда. Поверх него — два добора, каждый выключается
-сам при отсутствии всего нужного:
-
-- **Реранкер** — перестановка кандидатов локальной моделью (llama.cpp с
-  `--reranking`): `pip install -r .clacoto/core/requirements-rerank.txt`, сервер —
-  одной командой, адрес — в `.env` проекта. Настройка — в
-  [`docs/getting_started.md`](docs/getting_started.md), раздел «Реранкер».
-- **Смысловой добор** — `onnxruntime` + `tokenizers` + модель bge-m3 (int8, CPU,
-  ~560 МБ из кэша huggingface); ловит синонимы, которых нет в докстрингах.
 
 ## Как устроен репозиторий
 
@@ -91,29 +61,34 @@ clacoto/
 ├── clacoto_path.py    адрес раскладки: где корень слоя и как зовётся модуль с любого этажа
 ├── sitecustomize.py   режим (a): стоит корню слоя попасть в PYTHONPATH — этажи сами на пути
 ├── conftest.py        свои тесты стартуют из чистого шелла тем же механизмом
-├── plugin/            код Claude Code — его видит plugin.json
-│   ├── hooks.json …   hooks/hooks.json + sh-запускатель: хуки зовутся файлами, PYTHONPATH не нужен
-│   ├── claude_/       хуки, заставы (hook/gate/), диспетчер, статистика
-│   ├── dsh_/          DeepSeek Harness: доска промптов, карточки, worktree
-│   └── skills/        навыки: /clacoto:setup, /code-map и остальные
+├── harness/claude_/   код Claude Code: хуки, заставы (hook/gate/), сессии, статистика
+├── hooks/             hooks.json + sh-запускатель: хуки зовутся файлами, PYTHONPATH не нужен
+├── skills/            навыки: /clacoto:setup, /code-map и остальные
+├── scripts/ · config/ запускатель хуков и layout раскладки (.clacoto/{core,tools,report})
 ├── tools/             универсальные пакеты, разложены по шести темам:
 │   ├── data/          базы и данные: mysql_, sql_, json_, journal_, redis_ …
 │   ├── web/           веб: web_, browser_, page_, html_, uvicorn_ …
 │   ├── media/         картинка, звук, видео: image_, pdf_, video_, translator_ …
 │   ├── service/       обвязка сервисов: telegram_, github_, whatsapp_ …
-│   ├── system/          среда: config, state, tmux_, docker_, adb_ …
+│   ├── system/        среда: config, state, tmux_, docker_, adb_ …
 │   └── dev/           разработка: tool_, project_, ai, commit_, tests_e2e …
+├── plugins/           соседние плагины над слоем: clacoto-dsh — см. ниже
 ├── docs/              документация: тема — файл, оглавление — docs/readme.md
 └── .claude-plugin/    манифест плагина и маркетплейса
 ```
 
-Импорты от переезда не поменялись: `from mysql_.mysql_query import …`,
-`python -m tool_.tool_find`, `import config.config` работают везде, где корень слоя
-попал на путь — переменной `PYTHONPATH` (режим a), строчкой `sys.path.insert` в
-обвязке файла (режим b) или `pythonpath` в pytest-ini с одной строкой импорта
-`clacoto_path` в conftest (режим c). Этажи `plugin/` и `tools/<тема>/` дописываются
-после записи корня слоя, поэтому собственные пакеты проекта остаются главными:
-`import config` в проекте находит проект `config`, а не слой.
+Импорты от раскладки не меняются: `from mysql_.mysql_query import …`,
+`python -m tool_.tool_find` работают везде, где корень слоя попал на путь —
+переменной `PYTHONPATH` (режим a), `sys.path.insert` в обвязке файла (режим b) или
+`pythonpath` в pytest-ini с импортом `clacoto_path` в conftest (режим c). Этажи дописываются
+после корня слоя, поэтому собственные пакеты проекта главные: `import config` в проекте
+находит проект `config`, а не слой.
+
+## Необязательный плагин `clacoto-dsh`
+
+[`plugins/clacoto-dsh/`](plugins/clacoto-dsh/) — надстройка фоновых субагентов над слоем:
+свои хуки, заставы и доска промптов. Ставится вместе с `clacoto` (`/plugin install
+clacoto-dsh@clacoto`), по умолчанию выключен; без него clacoto работает целиком.
 
 ## Для тех, кто правит слой
 

@@ -1,6 +1,6 @@
 # Инструменты агента: всё, что модули слоя импортируют сверх ядра, — кроме тяжёлого
 # ML-стека (torch, diffusers, insightface: он в requirements-vision.txt и ставится отдельно).
-# Нужен venv, из которого их зовут: `.clacoto/bin/cct` проектов, хуки, dsh-board.
+# Нужен venv, из которого их зовут: `cct` проектов, хуки плагинов.
 # Пересоздать venv слоя целиком:
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt
 -r requirements-doc.txt

@@ -31,12 +31,12 @@ from sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_copy_readonly
 
 SLACK_API_BASE = 'https://api.slack.com/api'  # api.slack.com/api/<method>, НЕ slack.com
 SLACK_WEB_BASE = 'https://slack.com'  # Origin/Referer управляемого браузера
-SLACK_TOKEN_DIR = '/tmp/.dsh-slack'  # каталог тикетницы; каталог 0700, файлы 0600
+SLACK_TOKEN_DIR = '/tmp/.clacoto-slack'  # каталог тикетницы; каталог 0700, файлы 0600
 SLACK_TOKEN_DIR_MODE = 0o700
 SLACK_TOKEN_FILE = 'tokens'  # имя файла токенов в каталоге
 SLACK_TOKEN_MODE = 0o600
 SLACK_TOKEN_PREFIX_LEN = 10  # «значение обрезать до <=10 символов»
-SLACK_TMP_DIR = '/tmp/.dsh-slack-profile'  # read-only копии хранилищ
+SLACK_TMP_DIR = '/tmp/.clacoto-slack-profile'  # read-only копии хранилищ
 SLACK_TOKEN_KEYS = ('xoxc', 'xoxb', 'xoxp', 'xoxa', 'xoxe', 'xoxd', 'd', 'b', 'x', 'ss')
 # «channel >100k сообщений → list=2000+ сообщений не впихнуть в один
 #  tool_execute — реплей по oldest+latest=true,inclusive=true пока не упёрся»

@@ -183,7 +183,7 @@ def test_other_turn_or_far_frame_kept_whole():
 
 
 def _textured(size=200):
-    """Кадр с фактурой (косые полосы): Лапласian даёт ненулевую резкость."""
+    """Кадр с фактурой (косые полосы): фильтр Лапласа даёт ненулевую резкость."""
     g = (np.indices((size, size)).sum(axis=0) * 3 % 200).astype('uint8')
     return np.dstack([g] * 3)
 
@@ -261,7 +261,7 @@ def test_yunet_reuses_cached_model(monkeypatch, tmp_path):
 
 
 def test_yunet_downloads_model_when_absent(monkeypatch, tmp_path):
-    """Модели нет — один качаем в ~/.dsh/models (здесь — в tmp), каталог создаём."""
+    """Модели нет — один качаем в каталог кэша моделей (здесь — в tmp), каталог создаём."""
     got = {}
     p = _model_at(monkeypatch, tmp_path, name='fresh.onnx', exists=False)
 

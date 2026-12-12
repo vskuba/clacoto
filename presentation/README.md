@@ -47,8 +47,8 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 |---|---|
 | ![setup-first](shots/setup-first.png) | ![setup-after](shots/setup-after.png) |
 
-Механика — [docs/project_tools.md](../project_tools.md), путь подключения целиком —
-[docs/getting_started.md](../getting_started.md).
+Механика — [docs/project_tools.md](../docs/project_tools.md), путь подключения целиком —
+[docs/getting_started.md](../docs/getting_started.md).
 
 ## 2a. Установка плагином Claude Code: две команды на машину
 
@@ -62,7 +62,7 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 заставы на все проекты сразу (с хуками submodule не удваиваются) и навыки
 `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`. Инструменты конкретного проекта
 подключает `/clacoto:setup` внутри проекта — по проекту это 90 секунд. Подробно —
-[docs/plugin.md](../plugin.md).
+[docs/plugin.md](../docs/plugin.md).
 
 ## 3. Поиск внутри проекта
 
@@ -95,7 +95,7 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 ## 4. Хуки Claude Code: подсказки в бою и заставы на границах
 
 Установка одной кнопкой: `cct_setup --claude-hooks` (или руками — шаблон JSON в
-[getting_started, § 9](../getting_started.md#9-хуки-claude-code-заставы-и-подсказки)).
+[getting_started, § 9](../docs/getting_started.md#9-хуки-claude-code-заставы-и-подсказки)).
 
 | событие | хук | что делает |
 |---|---|---|
@@ -124,7 +124,7 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 
 Что реально промерено на этом стенде (8 декабря): `tool_.tool_find_bench` — **25/25**
 и с включённым реранкером, и с `TOOL_FIND_RERANK=0`: словарь слоя держит бенчмарк без
-перестановки. Где реранк решал — замер 7 декабря, [docs/tool_find.md § 6.3](../tool_find.md):
+перестановки. Где реранк решал — замер 7 декабря, [docs/tool_find.md § 6.3](../docs/tool_find.md):
 пошаговый реранк цепочек поднимал точность **72% → 88%** при медиане вызова ~270 мс;
 реранк всей строкой сразу и «контекст всей задачи» проигрывают. На этом стенде сервис
 `LLM_RERANK_API_URL` не поднят, поэтому «до/после» по порядку выдачи здесь показать нельзя
@@ -151,6 +151,6 @@ git submodule add https://github.com/vskuba/clacoto .clacoto/core
 cct find "то, что я собрался писать"
 ```
 
-Дальше: [getting_started.md](../getting_started.md) ·
-[project_tools.md](../project_tools.md) ·
-[tool_find.md](../tool_find.md).
+Дальше: [getting_started.md](../docs/getting_started.md) ·
+[project_tools.md](../docs/project_tools.md) ·
+[tool_find.md](../docs/tool_find.md).

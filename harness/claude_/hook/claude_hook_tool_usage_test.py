@@ -73,7 +73,7 @@ def test_broken_journal_never_holds_the_call(monkeypatch, capsys):
 
 
 def test_hook_fires_on_both_harness_spellings_of_the_tool(monkeypatch):
-    """DSH зовёт инструмент строчными: `bash` — тоже наш вызов."""
+    """Другой харнес зовёт инструмент строчными: `bash` — тоже наш вызов."""
     seen = []
     monkeypatch.setattr(gate, 'tool_usage_bash_log', lambda data: seen.append(data['tool_input']['command']))
     monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'bash', 'tool_input': {'command': 'ls'}})))

@@ -117,10 +117,9 @@ namespace-папок, которые проекты импортируют на�
 | `tools/dev/tool_/` | `docs/tool_find.md` — поиск инструмента по намерению; качество поиска = качество первых строк докстрингов |
 | `tools/dev/tool_/tool_report.py` | `docs/tool_report.md` — отчёт по данным по единому макету: `tool_report_html(data)` отдаёт standalone HTML из словаря (`kpis`, `cards`, `footer`), вся вёрстка — в `tools/dev/project_/report/tool_report.html`; ⚠ значения экранируются, оставшийся `{{` — `ValueError` |
 | `harness/claude_/hook/claude_hook.py` | `docs/claude/hook/claude_hook.md` — договор хуков Claude Code: разбор ввода, коды возврата, хвост транскрипта; ⚠ застава при своей поломке пропускает, а не держит |
-| `plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_prefix.py` | Префикс `d ` в сообщении человека — задача субагенту DeepSeek Harness: хук `UserPromptSubmit` добавляет модели инструкцию отдать её через `dsh-board` (`plugins/clacoto-dsh/docs/dsh_board.md`) и проверить ответ; ⚠ ничего не запускает и не блокирует — решает модель |
+| `plugins/clacoto-dsh/` | необязательный плагин субагентов над слоем: хуки, заставы, доска задач — описание и инвентарь в `plugins/clacoto-dsh/README.md`; без него clacoto работает целиком |
 | `harness/claude_/hook/claude_hook_tool_stats.py` | Команда `/tool-stats` (или «статистика инструментов», `stats [N] [html\|pdf]`) — сводный отчёт по инструментам проекта за N дней целиком на экран человека, без токенов модели: выход 2, вход потреблён; файл отчёта — добавка, сбой записи его не держит (`docs/tool_report.md`) |
-| `plugins/clacoto-dsh/harness/claude_dsh/hook/claude_hook_dsh_nudge.py` | Напоминание «отдай разведку субагенту» в режиме `free`; здесь же **общее правило чтения** (`claude_hook_dsh_nudge_is_read`) и счёт серии чтений — их зовёт и застава `claude_gate_dsh_delegate` (`plugins/clacoto-dsh/docs/claude/hook/claude_gate_dsh_delegate.md`); ⚠ правило судит по **каждому куску** составной команды, а не по началу строки; нить разведки (одна метка — uuid, trace id, ключ задачи — в двух чтениях подряд) счёта отмены не двигает, и это уже у заставы |
-| `plugins/clacoto-dsh/harness/claude_dsh/gate/` | `docs/claude/hook/claude_gate.md` — политика прерывания: клапан, бюджет придирок, память сутки (плюс страница каждой заставы рядом); ⚠ ключ и бюджет застава выбирает сама, память — общая |
+| `harness/claude_/hook/gate/` | `docs/claude/hook/claude_gate.md` — политика прерывания: клапан, бюджет придирок, память сутки (плюс страница каждой заставы рядом); ⚠ ключ и бюджет застава выбирает сама, память — общая |
 | `tools/system/file_/file_check.py` | `docs/file_check.md` — цел ли файл: пустышка, огрызок, подмена головы; ⚠ `is_file()` ≠ «цел» |
 | `tools/system/file_/file_walk.py` | `docs/file_walk.md` — обход дерева без `.venv`/`.git`/`node_modules`: общий низ описи, вычитки и поиска по слоям; ⚠ фильтр после обхода не экономит ничего |
 | `tools/dev/tool_/tool_typo.py` | `docs/tool_typo.md` — проверка прозы перед коммитом (py, js-семейство, md); ⚠ орфографию без словаря не ловит |
@@ -136,8 +135,7 @@ namespace-папок, которые проекты импортируют на�
 | `tools/system/proc_/` | `docs/proc_mem.md` — память машины из /proc без колонок `free`, топ держателей по RSS |
 | `tools/web/net_/net_port.py` | `docs/net_port.md` — порт свободен ли, дождаться занятия/освобождения; ⚠ `up` ≠ «сервис здоров» |
 | `harness/claude_/session/`, `tools/system/tmux_/tmux_.py`, `tools/system/jetbrains_/jetbrains_tab.py` | `docs/claude_session_switch.md` — сессии Claude Code таблицей (статус, токены) и переключение кликом: панель tmux или вкладка JetBrains (плагин Claude Tab Switch); ⚠ терминал JetBrains открывает только `http://`-ссылки |
-| `plugins/clacoto-dsh/harness/dsh_/dsh_api.py` | `plugins/clacoto-dsh/docs/dsh_api.md` — метод хоста harness'а: cookie из секрета на диске, конверт, alive, GET/POST ручек плагинов; ⚠ `_request` с подчёркиванием |
-| `plugins/clacoto-dsh/harness/dsh_/dsh_session.py`, `plugins/clacoto-dsh/harness/dsh_/dsh_board.py`, `plugins/clacoto-dsh/harness/dsh_/dsh_board_cli.py`, `plugins/clacoto-dsh/harness/dsh_/dsh_worktree.py` | `plugins/clacoto-dsh/docs/dsh_board.md` — агенты harness'а субагентами: карточки, промпт, ответ по `turn/end` журнала, раздача N задач, доска промптов и моторы (параллельные цепочки, по умолчанию 4); ⚠ журнал — `session/page` с засечкой `asOfSeq`, без вебсокета |
+| `plugins/clacoto-dsh/harness/claude_dsh/` | хуки и заставы плагина субагентов: инвентарь — `plugins/clacoto-dsh/docs/hooks.md`, доска и API — `plugins/clacoto-dsh/docs/` |
 | `tools/media/text_/text_emoji.py` | `docs/text_emoji.md` — эмодзи, разобранные чужим кодом неверно: зовётся на границе входа; ⚠ греческий с цифрой вплотную |
 | `tools/media/text_/text_cyrillic.py` | `docs/text_cyrillic.md` — кириллица в строке, есть знак или нет: весь блок, а не `[а-я]`; ⚠ марка алфавита — не язык; имена кода судит `code_cyrillic` |
 | `tools/dev/project_/`, `tools/data/mysql_/mysql_host.py`, `mysql_query.py`, `tools/system/docker_/compose_x.py`, `tools/system/docker_/docker_echo.py`, `tools/system/state/state_watch.py` | `docs/project_runtime.md` |
@@ -305,8 +303,6 @@ CLI есть у модулей, которыми пользуются «рука
 | `proc_.proc_mem` | → JSON-сводка памяти машины из `/proc/meminfo` (байты) |
 | `proc_.proc_top` | `[-n N]` → тяжелейшие процессы по RSS, JSON |
 | `net_.net_port` | `free\|wait PORT [--down --timeout --host]` → свободен ли / дождаться; код возврата 0 — правда |
-| `dsh_.dsh_api` | `alive` / `call МЕТОД [--args '{json}']` / `get ПУТЬ [--base host:port]` → метод хоста harness'а, cookie сама |
-| `dsh_.dsh_board` | `sessions` / `new` / `ask [--wait]` / `fanout tasks.json` / `history` / `board` / `add` / `edit` / `drop` / `motors МОДЕЛЬ N` → задачи агентам harness'а и доска промптов |
 | `docker_.docker_echo` | `<файл> --must признак [--must …] --service СЕРВИС` → числом: видит ли поднятый контейнер правку |
 | `state.state_watch` | `ТАБЛИЦА КОЛОНКА --where к=в [--where …]` → значение строки сейчас + готовая проба сторожу |
 | `evm_.evm_keys` | `address КЛЮЧ` / `sign КЛЮЧ --digest …` → адрес EIP-55; подпись с самопроверкой signer==recovered |

@@ -353,7 +353,7 @@ def main() -> int:
 
 def _look(data) -> str:
     """Замечание на эту правку либо пусто. Вид проверки для `claude_hook_run`."""
-    transcript = claude_hook_journal_path(data)         # путь DSH: в его вводе его нет
+    transcript = claude_hook_journal_path(data)         # путь журнала: в этом вводе его нет
     session = str(data.get('session_id') or '')
     tool_input = data.get('tool_input') or {}
     where = str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')

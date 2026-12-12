@@ -44,8 +44,8 @@ def test_edits_keeps_code_files_once_each_in_order(tmp_path):
         [str(tmp_path / 'a.py'), str(tmp_path / 'b.js')]
 
 
-def test_edits_reads_notebook_and_dsh_rows():
-    """`notebook_path` — тоже правка; форма строк DSH (имя в нижнем регистре) разбирается так же."""
+def test_edits_reads_notebook_and_other_harness_rows():
+    """`notebook_path` — тоже правка; форма строк другого харнеса (имя в нижнем регистре) разбирается так же."""
     rows = [
         {'type': 'tool/call', 'data': {'name': 'edit',
                                        'arguments': json.dumps({'file_path': 'srv/deep.py'})}, 'time': '1'},

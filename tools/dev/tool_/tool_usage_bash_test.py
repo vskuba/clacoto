@@ -57,13 +57,13 @@ def test_project_src_module_gets_project_name(tmp_path):
 
 
 def test_console_script_from_a_venv_names_its_project(tmp_path, monkeypatch):
-    venv_bin = tmp_path / 'claude-shell' / '.venv' / 'bin'
+    venv_bin = tmp_path / 'board-tools' / '.venv' / 'bin'
     venv_bin.mkdir(parents=True)
-    script = venv_bin / 'dsh-board'
-    script.write_text(f'#!{venv_bin}/python3\nfrom src.dsh.dsh_board import main\n')
-    monkeypatch.setattr(tool_usage_bash.shutil, 'which', lambda word: str(script) if word == 'dsh-board' else None)
-    runs = tool_usage_bash_runs('dsh-board new /tmp "x" --ask "y" --wait | tail -3', [ROOT])
-    assert [(run['name'], run['project'], run['via']) for run in runs] == [('dsh-board', 'claude-shell', 'script')]
+    script = venv_bin / 'board-cli'
+    script.write_text(f'#!{venv_bin}/python3\nfrom src.board.board_cli import main\n')
+    monkeypatch.setattr(tool_usage_bash.shutil, 'which', lambda word: str(script) if word == 'board-cli' else None)
+    runs = tool_usage_bash_runs('board-cli new /tmp "x" --ask "y" --wait | tail -3', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [('board-cli', 'board-tools', 'script')]
 
 
 def test_heredoc_written_to_a_file_is_not_a_run():

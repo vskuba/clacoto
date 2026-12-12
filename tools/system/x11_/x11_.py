@@ -19,7 +19,7 @@ import socket
 X11_DISPLAY_FALLBACKS = (':1', ':0')  # обход, если DISPLAY пуст: gdm-сессия сидит на :1
 X11_XAUTH_CANDIDATES = ('/run/user/{uid}/gdm/Xauthority', '/run/gdm/Xauthority',
                         '/run/lightdm/Xauthority', '/home/{user}/.Xauthority')
-X11_TMP_PROFILE_ROOT = '/tmp/.dsh-x11-profile'  # временные профили headed-браузеров
+X11_TMP_PROFILE_ROOT = '/tmp/.clacoto-x11-profile'  # временные профили headed-браузеров
 
 # ── публичный API модуля ──
 

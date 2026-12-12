@@ -18,7 +18,7 @@ import sqlite3
 
 # ── константы ──
 
-SQLLITE3_TMP_DIR = '/tmp/.dsh-sqlite'  # каталог read-only копий; не в /tmp без прав 0700
+SQLLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # каталог read-only копий; не в /tmp без прав 0700
 
 # ── публичный API модуля ──
 

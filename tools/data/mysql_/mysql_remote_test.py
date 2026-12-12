@@ -78,7 +78,7 @@ def test_script_loads_env_on_host_and_keeps_secret_out(monkeypatch):
     assert 'docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" prod-mysql mysql' in script
     assert '--default-character-set=utf8mb4' in script  # без неё кириллица в JSON бьётся
     assert script.endswith(' -u"$MYSQL_USER" "$MYSQL_DATABASE"')
-    assert seen['args'] == {'DSH_SQL': 'SELECT 1'}      # SQL не светится в argv
+    assert seen['args'] == {'CLACOTO_SQL': 'SELECT 1'}      # SQL не светится в argv
     assert seen['quiet'] == mod.MYSQL_REMOTE_QUIET
 
 
@@ -98,7 +98,7 @@ def test_sql_with_dollar_on_start_goes_untouched(monkeypatch):
     seen = _capture_ssh(monkeypatch)
     mod.mysql_remote_sql('$REPLACE INTO t VALUES (1)', 'prod', write=True)
 
-    assert seen['args']['DSH_SQL'].startswith('\n')
+    assert seen['args']['CLACOTO_SQL'].startswith('\n')
 
 
 # ————— разведка —————
@@ -176,7 +176,7 @@ def _capture_ssh(monkeypatch, answer=None):
 
     def fake(target, script, *, args=None, quiet=None, **kw):
         seen.update(target=target, script=list(script), args=dict(args or {}), quiet=quiet)
-        seen['sql'] = (args or {}).get('DSH_SQL', '')
+        seen['sql'] = (args or {}).get('CLACOTO_SQL', '')
         return dict(answer)
 
     monkeypatch.setattr(mod, 'ssh_x', fake)

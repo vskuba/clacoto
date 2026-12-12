@@ -25,7 +25,7 @@ import urllib.request
 RABBITMQ_MGMT_PORT = 15672
 RABBITMQ_MGMT_AUTH = ('guest', 'guest')  # дефолт-креды: хост и юзер берутся из env проекта
 RABBITMQ_MGMT_TIMEOUT = 10
-RABBITMQ_MGMT_USER_AGENT = 'python-urllib (dsh tool)'  # «User-Agent вида python-urllib/3.x»
+RABBITMQ_MGMT_USER_AGENT = 'python-urllib (clacoto tool)'  # «User-Agent вида python-urllib/3.x»
 
 # ── публичный API модуля ──
 

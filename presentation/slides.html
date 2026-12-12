@@ -108,8 +108,8 @@ a{color:var(--acc)}
 <figure><img src="shots/setup-after.png" alt="setup после"><figcaption>Раскомментировали реестр сред,
 дописали <code>.env.local</code>, поставили <code>--claude-hooks</code> — тех же ❌ нет.</figcaption></figure>
 </div>
-<p class="mut">Подробнее: <a href="../project_tools.md">docs/project_tools.md</a> и
-<a href="../getting_started.md">docs/getting_started.md</a>. Все кадры — из песочницы
+<p class="mut">Подробнее: <a href="../docs/project_tools.md">docs/project_tools.md</a> и
+<a href="../docs/getting_started.md">docs/getting_started.md</a>. Все кадры — из песочницы
 <code>demo/shop</code>, их пересобирает <a href="make_shots.py">make_shots.py</a>.</p>
 </section>
 
@@ -138,7 +138,7 @@ submodule не удваиваются.</li>
 <p>Инструменты и <code>.env</code> живут в проекте: <code>/clacoto:setup</code> подключает
 слой submodule, разворачивает <code>.clacoto/</code> и прогоняет чек-лист — по проекту
 это <b>90 секунд</b>.</p>
-<p class="mut" style="font-size:14px">Подробности: <a href="../plugin.md">docs/plugin.md</a>.</p>
+<p class="mut" style="font-size:14px">Подробности: <a href="../docs/plugin.md">docs/plugin.md</a>.</p>
 </div>
 </div>
 </section>
@@ -209,7 +209,7 @@ submodule не удваиваются.</li>
 <tr><td>UserPromptSubmit</td><td>session_name · session_goal</td><td>имя сессии и её цель</td></tr>
 <tr><td>Stop</td><td>retrospective</td><td>чем кончился ход, «поисков N»</td></tr>
 </table>
-<p class="mut" style="font-size:14px">Список и шаблоны — <a href="../getting_started.md#9-хуки-claude-code-заставы-и-подсказки">getting_started, § 9</a>.
+<p class="mut" style="font-size:14px">Список и шаблоны — <a href="../docs/getting_started.md#9-хуки-claude-code-заставы-и-подсказки">getting_started, § 9</a>.
 Клапан любой заставы — переменная <code>*_PASS=1</code>.</p>
 </div>
 <figure><img src="shots/gate-write.png" alt="gate"><figcaption>Работа заставы: сессия тянется писать
@@ -248,7 +248,7 @@ submodule не удваиваются.</li>
 <ul>
 <li><b>Что измерялось этим стендом</b> (8 декабря): <code>tool_find_bench</code> — <b class="ok">25/25</b>
 и с реранкером, и с <code>TOOL_FIND_RERANK=0</code>: словарь слоя держит строки без перестановки.</li>
-<li><b>Где реранк решал</b> (замер 7 декабря, <a href="../tool_find.md">docs/tool_find.md § 6.3</a>):
+<li><b>Где реранк решал</b> (замер 7 декабря, <a href="../docs/tool_find.md">docs/tool_find.md § 6.3</a>):
 пошаговый реранк цепочек <b class="warn">72% → 88%</b> точности, медиана вызова ~270 мс; реранк всей
 строкой и контекст всей задачи проигрывают.</li>
 <li>В этой сборке сервис реранкера не поднят — поиск честно пишет «смысловой добор пропущен»
@@ -291,10 +291,10 @@ submodule не удваиваются.</li>
 .clacoto/core/project_/bin/cct_setup --claude-hooks
 .clacoto/bin/cct find "то, что я собрался писать"</pre>
 <ul>
-<li><a href="../getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>
-<li><a href="../project_tools.md">project_tools.md</a> — как устроен <code>.clacoto/bin/cct</code>
+<li><a href="../docs/getting_started.md">getting_started.md</a> — путь подключения по шагам, хуки § 9.</li>
+<li><a href="../docs/project_tools.md">project_tools.md</a> — как устроен <code>.clacoto/bin/cct</code>
 и чек-лист setup.</li>
-<li><a href="../tool_find.md">tool_find.md</a> — как поиск ранжирует, § 6.1 цепочки, § 6.3 реранк.</li>
+<li><a href="../docs/tool_find.md">tool_find.md</a> — как поиск ранжирует, § 6.1 цепочки, § 6.3 реранк.</li>
 <li>Песочница этого стенда: <a href="demo/shop/">demo/shop</a>, пересборка кадров —
 <code>python3 presentation/make_shots.py</code>.</li>
 </ul>
