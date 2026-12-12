@@ -31,6 +31,9 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
     monkeypatch.delenv('CLACOTO_PLUGIN_EVERYWHERE', raising=False)
     monkeypatch.delenv('CLACOTO_PLUGIN_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_DESIGN_REVIEW', raising=False)
 
 
 def _project(tmp_path, name='acme'):
@@ -94,6 +97,17 @@ def test_hook_everywhere_by_env(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_PLUGIN_EVERYWHERE', '1')
     monkeypatch.setenv('CLACOTO_PLUGIN_PYTHON', sys.executable)
     foreign = tmp_path / 'foreign'
+    foreign.mkdir()
+    claude_plugin_hook.claude_plugin_hook_main('pre-write', _payload(foreign))
+    assert any(str(c[0]) == sys.executable and c[-1] == 'pre-write' for c in calls)
+
+
+def test_hook_everywhere_by_option(tmp_path, monkeypatch):
+    """Ответ userConfig `everywhere` (`CLAUDE_PLUGIN_OPTION_EVERYWHERE=true`) — то же везде."""
+    calls = _spawner(monkeypatch)
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', 'true')
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', sys.executable)
+    foreign = tmp_path / 'foreign-option'
     foreign.mkdir()
     claude_plugin_hook.claude_plugin_hook_main('pre-write', _payload(foreign))
     assert any(str(c[0]) == sys.executable and c[-1] == 'pre-write' for c in calls)
@@ -174,6 +188,14 @@ def test_python_order(monkeypatch, tmp_path):
     assert claude_plugin_launcher.claude_plugin_launcher_python(tmp_path) == ''
     assert claude_plugin_launcher.claude_plugin_launcher_python(tmp_path, need_deps=False) == \
         sys.executable
+
+
+def test_python_order_option_wins(monkeypatch, tmp_path):
+    """Ответ userConfig `python` важнее устаревших env — первое исполняемое значение."""
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', sys.executable)
+    monkeypatch.setenv('CLACOTO_PLUGIN_PYTHON', '/no/such/python')
+    monkeypatch.setenv('CLACOTO_PYTHON', '/no/such/python-either')
+    assert claude_plugin_launcher.claude_plugin_launcher_python(tmp_path) == sys.executable
 
 
 def test_plugin_enabled_reads_enabled_plugins(tmp_path):

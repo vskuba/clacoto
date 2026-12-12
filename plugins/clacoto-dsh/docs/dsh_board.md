@@ -112,6 +112,8 @@ PYTHONPATH=. python3 -m dsh_.dsh_board edit <goal> [--text …] [--status paused
 PYTHONPATH=. python3 -m dsh_.dsh_board drop <goal>
 PYTHONPATH=. python3 -m dsh_.dsh_board motors example.net/Qwen3.8-Flash-Next 4
 PYTHONPATH=. python3 -m dsh_.dsh_board pause | resume              # рубильник доски
+# машинная настройка плагина (хост не трогает)
+PYTHONPATH=. python3 -m dsh_.dsh_board hooks-sync [--dry-run] [--force]  # ~/.dsh/claude-hooks.json из путей плагина + ссылка ~/.local/bin/dsh-board
 ```
 
 Текст промпта у `ask`, `add`, `edit --text`, `new --ask` и файл `fanout` можно дать `-` —

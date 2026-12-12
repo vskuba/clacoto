@@ -12,6 +12,11 @@ hooks.json плагина — он же таблица `PROJECT_SETUP_HOOKS`: о
 или имя группы диспетчера, или путь хука из таблицы, или `session`. Пути в плагине
 меняются с каждым обновлением — путь в команде живёт только в этой переменной.
 
+Форма записи — exec (`args`), а не shell: документация hooks рекомендует `args`
+всегда, когда хук ссылается на плейсхолдер пути, — путь к запускателю может
+содержать пробелы, и shell-строка с ними ломается. В exec-форме `command` —
+только исполняемый файл, аргументы отдельно; кавычки и `sh` не нужны.
+
 Плюс к таблице — хук, которого в setup-а нет: `SessionStart` (подсказка в контекст и
 фоновая ставка venv) — его в settings.json `setup` не пишет.
 """
@@ -47,13 +52,14 @@ def claude_plugin_hooks_build() -> dict:
             group = ({'matcher': spec['matcher'], 'hooks': []} if spec['matcher']
                      else {'hooks': []})
             groups.append(group)
-        command = ('sh "${CLAUDE_PLUGIN_ROOT}/%s" %s'
-                   % (CLAUDE_PLUGIN_HOOKS_LAUNCHER, spec.get('group') or spec.get('arg')
-                      or spec['file']))
-        if command not in [one['command'] for one in group['hooks']]:
-            hook = {'type': 'command', 'command': command}
-            if spec.get('timeout'):
-                hook['timeout'] = spec['timeout']   # хозяин ждёт именно эти потолки
+        # Exec-форма: `command` — путь запускателя (плейсхолдер), аргумент — в `args`.
+        target = spec.get('group') or spec.get('arg') or spec['file']
+        hook = {'type': 'command',
+                'command': '${CLAUDE_PLUGIN_ROOT}/' + CLAUDE_PLUGIN_HOOKS_LAUNCHER,
+                'args': [target]}
+        if spec.get('timeout'):
+            hook['timeout'] = spec['timeout']       # хозяин ждёт именно эти потолки
+        if hook not in group['hooks']:
             group['hooks'].append(hook)
     return {'hooks': events}
 

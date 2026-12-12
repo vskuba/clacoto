@@ -6,12 +6,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/gate/claude_gate_dsh_alive.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/gate/claude_gate_dsh_alive.py"
+            ],
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/gate/claude_gate_dsh_delegate.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/gate/claude_gate_dsh_delegate.py"
+            ],
             "timeout": 10
           }
         ]
@@ -23,7 +29,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/hook/claude_hook_dsh_nudge.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/hook/claude_hook_dsh_nudge.py"
+            ],
             "timeout": 5
           }
         ]
@@ -34,12 +43,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/hook/claude_hook_dsh_mode.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/hook/claude_hook_dsh_mode.py"
+            ],
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/hook/claude_hook_dsh_prefix.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/hook/claude_hook_dsh_prefix.py"
+            ],
             "timeout": 5
           }
         ]
@@ -50,12 +65,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/hook/claude_hook_dsh_wait.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/hook/claude_hook_dsh_wait.py"
+            ],
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/gate/claude_gate_design_review_live.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/gate/claude_gate_design_review_live.py"
+            ],
             "timeout": 30
           }
         ]
@@ -66,7 +87,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh\" harness/claude_dsh/hook/claude_hook_dsh_rearm.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "harness/claude_dsh/hook/claude_hook_dsh_rearm.py"
+            ],
             "timeout": 10
           }
         ]

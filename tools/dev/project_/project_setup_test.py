@@ -475,7 +475,21 @@ def test_interpreter_check_env_python_wins(tmp_path, monkeypatch):
     monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
                         lambda py, root: (True, ''))
     ok, detail = _project_setup_interpreter(root)
-    assert ok and detail == f'CLACOTO_PYTHON → {sys.executable}'
+    assert ok and detail == f'userConfig python / CLACOTO_PYTHON → {sys.executable}'
+
+
+def test_interpreter_check_user_option_python_wins_over_env(tmp_path, monkeypatch):
+    """Ответ userConfig `python` важнее устаревшего CLACOTO_PYTHON."""
+    root = _project(tmp_path)
+    option_py = tmp_path / 'option-python'
+    option_py.write_text('#!/bin/sh\n', encoding='utf-8')
+    option_py.chmod(0o755)
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', str(option_py))
+    monkeypatch.setenv('CLACOTO_PYTHON', '/usr/bin/python3')
+    monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
+                        lambda py, root: (True, ''))
+    ok, detail = _project_setup_interpreter(root)
+    assert ok and detail == f'userConfig python / CLACOTO_PYTHON → {option_py}'
 
 
 def test_interpreter_check_unexecutable_env_python_is_an_error(tmp_path, monkeypatch):

@@ -64,11 +64,27 @@ CLAUDE_PLUGIN_LAUNCHER_SETTINGS = ('.claude/settings.local.json', '.claude/setti
 # Команда диспетчера в settings.json: по ней и по имени группы узнаётся групповая запись.
 CLAUDE_PLUGIN_LAUNCHER_DISPATCH = 'claude_hook_dispatch.py'
 
-# Переменные окружения с явным интерпретатором — нынешняя и прежняя.
-CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV = ('CLACOTO_PYTHON', 'PROJECT_AI_PYTHON')
+# Переменные окружения с явным интерпретатором — ответ userConfig `python` первым,
+# затем устаревшие env (оба читаются, порядок — от нового к старому).
+CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV = ('CLAUDE_PLUGIN_OPTION_PYTHON', 'CLACOTO_PLUGIN_PYTHON',
+                                     'CLACOTO_PYTHON', 'PROJECT_AI_PYTHON')
 
 # Сколько секунд ждать пробу импорта: сорванный venv не должен подвешивать хук.
 CLAUDE_PLUGIN_LAUNCHER_PROBE_TIMEOUT = 3
+
+# Опция userConfig `everywhere` и прежний env, который она заменяет: правдивые значения
+# булевой опции (Claude Code экспортирует их строкой — «1», «true», «yes», «on»).
+CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS = ('CLAUDE_PLUGIN_OPTION_EVERYWHERE',
+                                          'CLACOTO_PLUGIN_EVERYWHERE')
+CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE = ('1', 'true', 'yes', 'on')
+
+
+def claude_plugin_launcher_everywhere() -> bool:
+    """Включены ли заставы во всех папках: ответ userConfig или устаревший env."""
+    for name in CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS:
+        if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
+            return True
+    return False
 
 
 def claude_plugin_launcher_project(cwd=None) -> Path:

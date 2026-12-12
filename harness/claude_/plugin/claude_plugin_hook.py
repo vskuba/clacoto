@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from claude_.plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
+                                                   claude_plugin_launcher_everywhere,
                                                    claude_plugin_launcher_project,
                                                    claude_plugin_launcher_python,
                                                    claude_plugin_launcher_registered)
@@ -35,13 +36,20 @@ _GROUP_TARGETS = {'pre-write': 'harness/claude_/hook/claude_hook_dispatch.py',
                   'pre-bash': 'harness/claude_/hook/claude_hook_dispatch.py',
                   'post-bash': 'harness/claude_/hook/claude_hook_dispatch.py'}
 
-# Заставы — во всех папках, а не только в проектах Clacoto: решает хозяин машины,
-# строкой `env` в своём ~/.claude/settings.json.
-CLAUDE_PLUGIN_HOOK_EVERYWHERE_ENV = 'CLACOTO_PLUGIN_EVERYWHERE'
-# Чем исполнять хуки: без неё выбирает `claude_plugin_launcher_python`, а он первым берёт
-# .venv проекта — чужой .venv без зависимостей слоя молча выключал бы заставы.
+# Чем исполнять хуки: userConfig `python` (env `CLAUDE_PLUGIN_OPTION_PYTHON`); без неё
+# выбирает `claude_plugin_launcher_python`, а он первым берёт .venv проекта — чужой .venv
+# без зависимостей слоя молча выключал бы заставы. Прежний env — устаревшая поддержка.
+CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV = 'CLAUDE_PLUGIN_OPTION_PYTHON'
 CLAUDE_PLUGIN_HOOK_PYTHON_ENV = 'CLACOTO_PLUGIN_PYTHON'
 
+
+def _option_env(*names: str) -> str:
+    """Первое непустое значение из перечисленных env; порядок — от нового к старому."""
+    for name in names:
+        value = os.environ.get(name, '').strip()
+        if value:
+            return value
+    return ''
 
 
 def claude_plugin_hook_main(arg: str, stdin=None) -> int:
@@ -75,7 +83,7 @@ def _route(arg: str, payload: bytes) -> int:
     cwd = str(data.get('cwd') or '') or None
     root = claude_plugin_launcher_project(cwd)
     if root is None:                                  # чужой проект — заставы молчат
-        if os.environ.get(CLAUDE_PLUGIN_HOOK_EVERYWHERE_ENV, '') != '1':
+        if not claude_plugin_launcher_everywhere():
             return 0                                  # …если хозяин не попросил везде
         root = Path(cwd or Path.cwd())
     if claude_plugin_launcher_registered(root, arg):  # хук уже зовётся из settings.json
@@ -84,7 +92,7 @@ def _route(arg: str, payload: bytes) -> int:
     group = arg if arg in _GROUP_TARGETS else ''
     target = str(CLAUDE_PLUGIN_ROOT / (_GROUP_TARGETS[arg] if group else arg))
     # Заставе без зависимостей делать нечего: импорт слоя и dotenv — условие запуска.
-    own = os.environ.get(CLAUDE_PLUGIN_HOOK_PYTHON_ENV, '')
+    own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
     py = own if own and os.access(own, os.X_OK) else \
         claude_plugin_launcher_python(root, need_deps=bool(group))
     if not py:                                          # venv-а нет — заставе нечем работать

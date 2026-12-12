@@ -368,7 +368,7 @@ def test_saving_text_reports_saved_tokens():
 
 
 def test_stats_text_tokens_in_k():
-    """Токены — вk с пробелами вместо разрядов; пустой топ — не падает."""
+    """Токены — в k с пробелами вместо разрядов; пустой топ — не падает."""
     stats = {'sessions': 3, 'uncachedInputTokens': 12345, 'outputTokens': 890,
              'cacheReadTokens': 1048576, 'cacheWriteTokens': 0,
              'top': [{'tokens': 1200, 'title': 'Разбор', 'session': ''}]}

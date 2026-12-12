@@ -3,10 +3,12 @@
 # Строки в hooks.json — только про этот файл: пути кэша меняются с каждым обновлением
 # плагина, адрес внутри — всегда собственный (${CLAUDE_PLUGIN_ROOT} сюда же подставлен).
 #
-# Интерпретатор: .venv проекта (он под рукой в cwd), venv плагина в data-каталоге
-# (из CLAUDE_PLUGIN_DATA, а без неё — glob-ом по имени каталога), иначе python3:
-# логика запускателя (`harness/claude_/plugin/claude_plugin_hook.py`) — stdlib-овая, на ней
-# держится и «в чужом проекте молчать», и «такой хук уже в settings.json — молчать».
+# Интерпретатор: ответ userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) или устаревшие env
+# (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON), затем .venv проекта (он под рукой в cwd),
+# venv плагина в data-каталоге (из CLAUDE_PLUGIN_DATA, а без неё — glob-ом по имени
+# каталога), иначе python3: логика запускателя
+# (`harness/claude_/plugin/claude_plugin_hook.py`) — stdlib-овая, на ней держится и
+# «в чужом проекте молчать», и «такой хук уже в settings.json — молчать».
 #
 # Хук не имеет права ломать сессию: не запустилось решительно ничего — 0 и тишина.
 set -u
@@ -15,7 +17,11 @@ SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname -- "$SELF")
 
 PY=""
-[ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
+# Явный интерпретатор: userConfig `python`, затем устаревшие env — первое исполняемое.
+for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" "${CLACOTO_PYTHON:-}"; do
+    [ -n "$cand" ] && [ -x "$cand" ] && PY="$cand" && break
+done
+[ -z "$PY" ] && [ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
 if [ -z "$PY" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ]; then
     PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
 fi

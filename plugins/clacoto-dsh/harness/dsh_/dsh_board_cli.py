@@ -42,6 +42,7 @@ from dsh_.dsh_fanout_log import (dsh_fanout_log_collect, dsh_fanout_log_done, ds
                                  dsh_fanout_log_start)
 from dsh_.dsh_wait import DSH_WAIT_OWNER_ENV, dsh_wait_answer_taken, dsh_wait_done, \
     dsh_wait_expect, dsh_wait_key, dsh_wait_run
+from dsh_.dsh_hooks_sync import dsh_hooks_sync_run
 from dsh_.dsh_mode import DSH_MODE_ALL, dsh_mode_get, dsh_mode_set
 from dsh_.dsh_saving import DSH_SAVING_OWNER_ENV, dsh_saving_badge, dsh_saving_report
 from dsh_.dsh_session import dsh_session_answer_last, dsh_session_asking, \
@@ -100,6 +101,11 @@ def _run(args) -> int:
 
     if command == 'sessions':
         return _print(args, dsh_board_sessions(args.all, base=base), _sessions_text)
+
+    if command == 'hooks-sync':
+        # Машинная настройка — без хоста и карточек: пути печатаются, решений не нужно.
+        return dsh_hooks_sync_run(root=args.root or None, home=args.home or None,
+                                  dry_run=args.dry_run, force=args.force)
 
     if command == 'new':
         cwd = args.cwd
@@ -524,6 +530,16 @@ def _parser(prog: str) -> argparse.ArgumentParser:
 
     command('pause', 'рубильник: остановить всю работу доски')
     command('resume', 'рубильник: продолжить работу доски')
+
+    sync = command('hooks-sync', 'машинная настройка: ~/.dsh/claude-hooks.json и ссылка dsh-board')
+    sync.add_argument('--home', default='', metavar='КАТАЛОГ',
+                      help='HOME вместо настоящего (тесты; по умолчанию — домашний каталог)')
+    sync.add_argument('--root', default='', metavar='КАТАЛОГ',
+                      help='корень плагина (по умолчанию — там, где лежит этот пакет)')
+    sync.add_argument('--dry-run', dest='dry_run', action='store_true',
+                      help='показать диф и ничего не менять')
+    sync.add_argument('--force', action='store_true',
+                      help='пересоздать ссылку dsh-board, даже если она ведёт на другой вход')
     return parser
 
 
