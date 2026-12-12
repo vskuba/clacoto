@@ -34,11 +34,13 @@ except Exception:
 def walk(node):
     if isinstance(node, dict):
         for key, val in node.items():
-            if key == 'clacoto@clacoto' and isinstance(val, dict):
-                path = val.get('installPath') or val.get('path')
-                if path:
-                    print(path)
-                    sys.exit(0)
+            if key == 'clacoto@clacoto':
+                # Карточка — словарь или список установок по областям (user, project…).
+                for card in (val if isinstance(val, list) else [val]):
+                    path = isinstance(card, dict) and (card.get('installPath') or card.get('path'))
+                    if path and os.path.isdir(path):
+                        print(path)
+                        sys.exit(0)
             walk(val)
     elif isinstance(node, list):
         for val in node:
@@ -48,6 +50,12 @@ walk(data)
 sys.exit(1)
 PY
 ) && clacoto_is_root "$installed" && { printf '%s\n' "$installed"; return 0; }
+    fi
+    # Кэш Claude Code: <кэш>/<маркетплейс>/clacoto-dsh/<версия> рядом с <кэш>/<маркетплейс>/clacoto/<версия>.
+    cached=$(CDPATH= cd -- "$CLACOTO_DSH_ROOT/../../clacoto/$(basename "$CLACOTO_DSH_ROOT")" 2>/dev/null && pwd) || cached=''
+    if [ -n "$cached" ] && clacoto_is_root "$cached"; then
+        printf '%s\n' "$cached"
+        return 0
     fi
     sibling=$(CDPATH= cd -- "$CLACOTO_DSH_ROOT/../.." 2>/dev/null && pwd) || sibling=''
     if [ -n "$sibling" ] && grep -qs '"name": *"clacoto"' "$sibling/.claude-plugin/plugin.json" \
