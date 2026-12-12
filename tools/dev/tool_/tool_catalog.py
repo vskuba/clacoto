@@ -127,11 +127,32 @@ TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
 TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы проектных объявлений
+# Каталог плагинов раскладки — то же имя, что `CLACOTO_PATH_PLUGINS` в обвязке путей.
+TOOL_CATALOG_PLUGINS = 'plugins'
+
+
+def _plugin_unindexed(path: Path) -> bool:
+    """Каталог `plugins/<имя>` — плагин, которого настройки не включают.
+
+    Правило то же, что у раскладки путей (`clacoto_path_plugin_enabled`): репозиторий
+    приезжает целиком каждой установкой, и инструменты чужого плагина не должны
+    попадать в выдачу там, где их не включали. Плагин узнаётся по этажу `harness/`
+    либо по манифесту `.claude-plugin/` — случайная папка `plugins/` в глубине дерева
+    под правило не попадает. Без обвязки путей (старый checkout) — не обрезаем:
+    прежнее поведение лучше выдуманного.
+    """
+    if not ((path / 'harness').is_dir() or (path / '.claude-plugin').is_dir()):
+        return False
+    try:
+        from clacoto_path import clacoto_path_plugin_enabled
+    except ImportError:
+        return False
+    return not clacoto_path_plugin_enabled(path.name)
 
 
 def _prune_branch(path: Path) -> bool:
     """Обрезать ветку: показ (`presentation/` где бы ни лежал), вложенный проект со своей раскладкой,
-    артефакты (`report/`) под каталогом инструментов.
+    артефакты (`report/`) под каталогом инструментов, не включённый плагин из `plugins/`.
 
     Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
     демо и чужой проект отличаются не именем каталога, а признаком внутри него.
@@ -140,6 +161,8 @@ def _prune_branch(path: Path) -> bool:
     """
     if path.name == TOOL_CATALOG_PRESENTATION:
         return True
+    if path.parent.name == TOOL_CATALOG_PLUGINS and _plugin_unindexed(path):
+        return True             # инструменты чужого плагина в выдачу не лезут
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
         return True                                    # выход слоя, а не инструмент

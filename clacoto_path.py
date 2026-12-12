@@ -24,6 +24,12 @@
     <слой>/harness/           код Claude Code: `claude_`
     <слой>/tools/<тема>/      универсальные пакеты шести тем (data, web, media, service, system, dev)
     <слой>/plugins/<плагин>/harness/   этажи плагинов: их точки расширения видны слою
+
+⚠ Этаж плагина сам по себе слою НЕ кладётся: маркетплейс несёт весь репозиторий
+каждой установкой, поэтому каталог чужого плагина есть у всех, а расширение,
+замеченное молча, работало бы в процессах, где его никто не просил. Этаж виден
+только когда плагин включён (`clacoto_path_plugin_enabled`) либо когда его собственный
+запускатель положил его на `PYTHONPATH` — тогда раскладка его лишь не дублирует.
 """
 import os
 import sys
@@ -41,6 +47,66 @@ _MARKER_NEW = 'clacoto_path.py'
 _MARKER_OLD = ('requirements.txt', 'project_/project_.py')
 
 _SETUP_DONE = '_clacoto_path_done'
+
+# Где Claude Code хранит решение «плагин включён»: файл пользователя (каталог можно
+# переназначить переменной `CLAUDE_CONFIG_DIR`), затем файлы проекта — по возрастанию
+# приоритета. Ключ вида `<имя>@<что угодно>` в словаре `enabledPlugins`.
+CLAUDE_SETTINGS_DIR_ENV = 'CLAUDE_CONFIG_DIR'
+CLAUDE_SETTINGS_PROJECT = ('.claude/settings.json', '.claude/settings.local.json')
+_CLAUDE_SETTINGS_TRUE = ('1', 'true', 'yes', 'on')
+_PLUGIN_ENABLED = {}          # кеш решения: настройки за прогон не меняются
+
+
+def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
+    """Включён ли плагин `name` в настройках Claude Code — по имени каталога, без имён плагинов.
+
+    Места, по возрастанию приоритета: `~/.claude/settings.json` пользователя (каталог
+    может переназначать `CLAUDE_CONFIG_DIR`), затем `.claude/settings.json` и
+    `.claude/settings.local.json` проекта — проект перекрывает пользователя. Ключ —
+    `enabledPlugins`, имя вида `<name>@<что угодно>`; значение из более позднего места
+    перекрывает прежнее, явный false выключает. Ключа нет нигде — выключен: «включено
+    по умолчанию» и есть та поломка, из-за которой чужое расширение попадало в чужие
+    процессы.
+
+    Args:
+        name: имя плагина — имя каталога под `plugins/`.
+        cwd: проект, чьи настройки смотреть; пусто — текущий каталог.
+        home: дом, чьи настройки смотреть; пусто — `$HOME`.
+
+    Returns:
+        bool: включён ли плагин настройками.
+    """
+    try:
+        here = str(cwd) if cwd else os.getcwd()
+    except OSError:                       # каталог исчез — остаётся домашнее решение
+        here = ''
+    key = (str(name), here, str(home) if home else '')
+    if key in _PLUGIN_ENABLED:
+        return _PLUGIN_ENABLED[key]
+    config = os.environ.get(CLAUDE_SETTINGS_DIR_ENV, '').strip()
+    files = [os.path.join(config or os.path.join(str(home) if home else
+                                                 os.path.expanduser('~'), '.claude'),
+                          'settings.json')]
+    if here:
+        files.extend(os.path.join(here, *rel.split('/')) for rel in CLAUDE_SETTINGS_PROJECT)
+    import json                           # лениво: настройки читают процессы с этажами плагинов
+    state = False
+    for setting in files:
+        try:
+            with open(setting, encoding='utf-8', errors='replace') as fh:
+                plugins = json.load(fh).get('enabledPlugins')
+        except (OSError, ValueError, AttributeError):     # нет файла / не JSON / не словарь
+            continue
+        if not isinstance(plugins, dict):
+            continue
+        prefix = f'{name}@'
+        for one, value in plugins.items():
+            if str(one).startswith(prefix):
+                state = (value is True or
+                         (isinstance(value, str) and value.strip().lower()
+                          in _CLAUDE_SETTINGS_TRUE))
+    _PLUGIN_ENABLED[key] = state
+    return state
 
 
 def clacoto_path_expand(core=None) -> list:
@@ -103,7 +169,7 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Каталоги этой раскладки, которые должны стоять на пути: `harness/`, каждая тема `tools/`, этаж каждого плагина.
+    """Каталоги этой раскладки, которые должны стоять на пути: `harness/`, каждая тема `tools/`, этаж включённого плагина.
 
     Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы и плагины находятся
     списком каталогов, а не списком из головы: новая тема или новый плагин — это папка,
@@ -124,18 +190,15 @@ def clacoto_path_topic_dirs(core=None) -> list:
                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    # Этажи плагинов этого слоя: `plugins/<имя>/harness`. Тот же принцип, что у тем:
-    # плагин — это папка, а не правка этого файла. Его точки расширения (`claude_ext`)
-    # ищутся по sys.path — без этой раскладки плагин невидим панелям и хукам слоя.
-    plugins = os.path.join(core, CLACOTO_PATH_PLUGINS)
-    try:
-        with os.scandir(plugins) as it:
-            dirs.extend(sorted(
-                os.path.join(entry.path, CLACOTO_PATH_PLUGIN) for entry in it
-                if entry.is_dir() and not entry.name.startswith(('__', '.'))
-                and os.path.isdir(os.path.join(entry.path, CLACOTO_PATH_PLUGIN))))
-    except OSError:
-        pass
+    # Этажи плагинов этого слоя: `plugins/<имя>/harness` — тот же принцип, что у тем:
+    # плагин — это папка, а не правка этого файла. Но кладётся на путь этаж только
+    # включённого плагина (`clacoto_path_plugin_enabled`): репозиторий приезжает
+    # целиком каждой установкой, и без этого правила точки расширения чужих плагинов молча
+    # попадали бы в процессы слоя, где их никто не включал. Свой запускатель плагина
+    # кладёт этаж через PYTHONPATH сам — там раскладка его просто не дублирует.
+    for floor in _plugin_floors(core):
+        if clacoto_path_plugin_enabled(os.path.basename(os.path.dirname(floor))):
+            dirs.append(floor)
     return dirs
 
 
@@ -201,7 +264,11 @@ def clacoto_path_module_path(module: str, core=None):
     if not parts or parts == ['']:
         return None
     core = str(core) if core else CLACOTO_PATH_CORE
-    for base in [core, *clacoto_path_topic_dirs(core)]:
+    # Этажи плагинов складываются в адреса независимо от включения: адрес по известному
+    # имени обязан найтись, даже когда этаж не лежит на пути, — раскладка здесь не для импорта.
+    floors = clacoto_path_topic_dirs(core)
+    floors += [one for one in _plugin_floors(core) if one not in floors]
+    for base in [core, *floors]:
         target = os.path.join(base, *parts)
         if os.path.isfile(target + '.py'):
             return Path(target + '.py')         # модуль — файл
@@ -229,6 +296,23 @@ def clacoto_path_owner(base, path) -> str:
 
 
 # ------------------------------------------------------------------ internals
+
+
+def _plugin_floors(core=None) -> list:
+    """Все этажи `plugins/<имя>/harness` раскладки, по имени плагина: каталоги, не `sys.path`."""
+    core = str(core) if core else CLACOTO_PATH_CORE
+    out = []
+    try:
+        with os.scandir(os.path.join(core, CLACOTO_PATH_PLUGINS)) as it:
+            entries = sorted((e.path for e in it if e.is_dir()
+                              and not e.name.startswith(('__', '.'))))
+    except OSError:
+        entries = []
+    for one in entries:
+        floor = os.path.join(one, CLACOTO_PATH_PLUGIN)
+        if os.path.isdir(floor):
+            out.append(floor)
+    return out
 
 
 def _real_paths() -> set:

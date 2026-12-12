@@ -12,6 +12,7 @@
 слоя, stdlib — ниже всех. Старая плоская раскладка обязана переживать и импорт,
 и `expand` — проекты держат pinned submodule.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -60,19 +61,76 @@ def test_pythonpath_mode_imports_both_floors(tmp_path):
     assert done.stdout.split() == ['a', 'b']
 
 
-def test_pythonpath_mode_imports_plugin_floor(tmp_path):
-    """`plugins/<плагин>/harness` — тоже этаж: плагин — папка, а не правка раскладки."""
+def test_pythonpath_mode_plugin_floor_needs_enable(tmp_path):
+    """`plugins/<плагин>/harness` — этаж включённого плагина: без настройки он не виден.
+
+    Репозиторий приезжает целиком каждой установкой, поэтому молчаливая видимость
+    чужого этажа — это чужое расширение в чужих процессах; включение настраивается
+    в `settings.json` (пользователя или проекта), а адрес с этажа складывается и так.
+    """
     core = _layer(tmp_path)
     (core / 'plugins' / 'p1' / 'harness').mkdir(parents=True)
     (core / 'plugins' / 'p1' / 'harness' / 'pkg_c.py').write_text('MARK = "c"\n',
                                                                   encoding='utf-8')
     (core / 'plugins' / 'p2').mkdir(parents=True)      # плагин без этажа — не этаж
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    done = _run('import pkg_c; print(pkg_c.MARK)', env)
+    done = _run('import importlib.util; print(importlib.util.find_spec("pkg_c") is None)', env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == 'True'               # выключен — пакета на пути нет
+    proj = tmp_path / 'proj'                           # проект включил плагин — этаж виден
+    (proj / '.claude').mkdir(parents=True)
+    (proj / '.claude' / 'settings.json').write_text('{"enabledPlugins": {"p1@mp": true}}',
+                                                    encoding='utf-8')
+    done = _run('import pkg_c; print(pkg_c.MARK)', env, cwd=proj)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'c'
-    from clacoto_path import clacoto_path_topic_dirs
+    from clacoto_path import clacoto_path_module_path, clacoto_path_topic_dirs
     assert not any('p2' in d for d in clacoto_path_topic_dirs(str(core)))
+    # адрес с выключенного этажа складывается: статистика находит модуль по имени всегда
+    assert clacoto_path_module_path('pkg_c', core=str(core)) == \
+        core / 'plugins' / 'p1' / 'harness' / 'pkg_c.py'
+
+
+def test_plugin_enabled_settings_rule(tmp_path):
+    """Правило включения: пользователь, проект поверх, `local` поверх проекта, явный false — false."""
+    from clacoto_path import clacoto_path_plugin_enabled
+
+    home = tmp_path / 'home'
+    (home / '.claude').mkdir(parents=True)
+    (home / '.claude' / 'settings.json').write_text(json.dumps({'enabledPlugins': {
+        'p1@mp': True, 'p2@mp': True, 'p3@mp': True, 'p4@mp': True}}), encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / '.claude').mkdir(parents=True)
+    (proj / '.claude' / 'settings.json').write_text(json.dumps({'enabledPlugins': {
+        'p2@mp': False, 'p3@mp': True, 'p4@mp': True, 'p5@mp': 'true', 'p7@mp': 'false',
+        'p6@mp': 'false'}}), encoding='utf-8')
+    (proj / '.claude' / 'settings.local.json').write_text(json.dumps({'enabledPlugins': {
+        'p3@mp': False, 'p6@mp': True}}), encoding='utf-8')
+    enabled = lambda name: clacoto_path_plugin_enabled(name, cwd=proj, home=home)
+    assert enabled('p1')                              # пользовательская истина живёт
+    assert not enabled('p2')                          # проект выключает своего пользователя
+    assert not enabled('p3')                          # local перекрывает проект
+    assert enabled('p4')                              # просто включённый
+    assert enabled('p5') and not enabled('p7')        # строковые значения — как строки
+    assert enabled('p6')                              # local перекрывает проектную false
+    assert not enabled('p8')                          # ключа нет нигде — выключен
+    # каталог проекта исчез — решение остаётся домашним
+    assert clacoto_path_plugin_enabled('p1', cwd=tmp_path / 'void', home=home)
+    assert not clacoto_path_plugin_enabled('nope', cwd=proj, home=tmp_path / 'nohome')
+
+
+def test_plugin_enabled_survives_broken_settings(tmp_path):
+    """Битый или чужой `settings.json` — не включён, но и не падение: хук живёт без настроек."""
+    from clacoto_path import clacoto_path_plugin_enabled
+
+    home = tmp_path / 'home'
+    (home / '.claude').mkdir(parents=True)
+    (home / '.claude' / 'settings.json').write_text('{битый', encoding='utf-8')
+    assert not clacoto_path_plugin_enabled('p1', cwd=tmp_path, home=home)
+    (home / '.claude' / 'settings.json').write_text('{"enabledPlugins": "не словарь"}',
+                                                    encoding='utf-8')
+    assert not clacoto_path_plugin_enabled('p1', cwd=tmp_path, home=home)
+    assert not clacoto_path_plugin_enabled('p1', cwd=tmp_path, home=tmp_path / 'нет-дома')
 
 
 def test_pythonpath_mode_project_shadows_layer(tmp_path):
