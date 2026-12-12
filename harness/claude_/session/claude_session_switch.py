@@ -553,8 +553,9 @@ def _claude_session_switch_tip_agents(tips: list, name: str, agents: list, start
 
 
 def _claude_session_switch_agent_tip(agent: dict) -> str:
-    # Подсказка на значке фоновой работы: её рисует расширение харнеса (`agent_tip` — у DSH
-    # это карточка мотора); расширения нет — нейтральная подпись: номер или первая буква.
+    # Подсказка на значке фоновой работы: её рисует расширение харнеса (`agent_tip` —
+    # у плагина субагентов карточка задачи на месте исполнения); расширения нет —
+    # нейтральная подпись: номер или первая буква.
     text = claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'agent_tip', agent, default='')
     if text:
         return text
@@ -711,8 +712,8 @@ def _claude_session_switch_agents(agents: list) -> str:
 
 def _claude_session_switch_agent_badge(agent: dict) -> str:
     # Значок фоновой работы — у расширения харнеса (`agent_badge`, docs/claude_ext.md):
-    # у DSH это цветная плашка мотора. Расширения нет — серая плашка: номер работника
-    # или первая буква названия; вопрос человека — оранжевый «?» доплашкой.
+    # например, цветная плашка места исполнения. Расширения нет — серая плашка: номер
+    # работника или первая буква названия; вопрос человека — оранжевый «?» доплашкой.
     badge = claude_ext.claude_ext_first(claude_ext.CLAUDE_EXT_SESSION, 'agent_badge', agent, default='')
     if badge:
         return badge

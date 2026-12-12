@@ -204,7 +204,7 @@ Payco впервые ~11 мин (55 функций, ~15 с каждая, 2 по�
   схемой (`payco_session_token`, `payco_relation_transaction_id`, `payco_user_payment_option_id`);
   находки — `validateNotification()` выброшен (настоящий дефект), чтения `PPP_TransactionID`,
   `acsTransID` и `required_fields` без проверки, исключения наружу.
-- `clacoto/tool_` + `dsh_` (Python): 9 сценариев, 2 находки, без шума.
+- `clacoto/tool_` и смежные namespace (Python): 9 сценариев, 2 находки, без шума.
 
 ## Границы
 

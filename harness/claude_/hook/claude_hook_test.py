@@ -1,7 +1,7 @@
 """Тесты обвязки хуков Claude Code: ввод, коды возврата, журнал сессии, разбор транскрипта.
 
 Ввод — `StringIO` вместо stdin, транскрипты и журнал — файлы во `tmp_path`, `zstd` и
-дерево процессов подменены: ни сети, ни живого харнеса, ни `~/.dsh`. Проверяется договор:
+дерево процессов подменены: ни сети, ни живого харнеса, ни его внутреннего состояния. Проверяется договор:
 сломанный ввод и собственная поломка заставы **пропускают** вызов, замечание — код `2`
 с текстом в `stderr`, чужой инструмент — мгновенный выход без проверки.
 """
@@ -67,7 +67,7 @@ class TestInput:
 
 class TestToolMatch:
     def test_name_matched_ignoring_case(self):
-        """Claude зовёт `Edit`, DSH — `edit`: застава одна на оба харнеса."""
+        """Claude зовёт `Edit`, другой харнес — `edit`: застава одна на оба харнеса."""
         assert hook.claude_hook_is_tool('edit', ('Write', 'Edit'))
         assert hook.claude_hook_is_tool('WRITE', ['write'])
         assert not hook.claude_hook_is_tool('Bash', ('Write', 'Edit'))
@@ -217,7 +217,7 @@ class TestTranscriptRows:
         assert hook.claude_hook_transcript_rows(str(tmp_path / 'нет.jsonl'), 10) == []
 
     def test_zstd_journal_unpacked_by_external_tool(self, monkeypatch):
-        """Сжатый журнал DSH — unpack'ом в pipe, путь уходит аргументом, а не в shell-строку."""
+        """Сжатый журнал моста — unpack'ом в pipe, путь уходит аргументом, а не в shell-строку."""
         calls = []
 
         class Got:
@@ -262,7 +262,7 @@ class TestToolCalls:
         assert hook.claude_hook_tool_calls(rows) == [
             {'name': 'Edit', 'input': {'file_path': '/a.py'}, 'at': '2026-09-25T11:49:26.264Z'}]
 
-    def test_dsh_row_is_one_line_with_arguments_as_json_string(self):
+    def test_bridge_row_is_one_line_with_arguments_as_json_string(self):
         rows = [{'type': 'tool/call', 'time': '2026-09-25T12:00:00Z',
                  'data': {'name': 'edit', 'arguments': '{"file_path":"/a.py"}'}}]
         assert hook.claude_hook_tool_calls(rows) == [
@@ -281,7 +281,7 @@ class TestToolCalls:
         assert hook.claude_hook_tool_calls(rows) == []
         assert hook.claude_hook_tool_calls(None) == []
 
-    def test_dsh_arguments_dict_or_garbage(self):
+    def test_bridge_arguments_dict_or_garbage(self):
         rows = [{'type': 'tool/call', 'data': {'name': 'a', 'arguments': {'x': 1}}},
                 {'type': 'tool/call', 'data': {'name': 'b', 'arguments': 'не json'}},
                 {'type': 'tool/call', 'data': {'name': 'c'}}]

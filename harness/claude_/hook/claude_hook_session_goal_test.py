@@ -149,7 +149,7 @@ def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch, capsys):
 
 
 def test_pause_stops_rounds_and_names_detached_work(monkeypatch, capsys):
-    # Что снято с фона — отвечает расширение; здесь его подменяем (у DSH — карточки с моторов).
+    # Что снято с фона — отвечает расширение; здесь его подменяем (у плагина субагентов — снятые задачи).
     monkeypatch.setattr(hook, '_claude_hook_session_goal_detached', lambda session_id: [CARD_A, CARD_B])
     _say(monkeypatch, capsys, 'g Держать релиз зелёным')
     got = _say(monkeypatch, capsys, 'g =')
