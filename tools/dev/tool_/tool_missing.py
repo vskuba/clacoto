@@ -35,7 +35,7 @@ import sys
 import time
 from pathlib import Path
 
-from claude_.hook.claude_hook import claude_hook_transcript_rows
+from claude_hook.claude_hook import claude_hook_transcript_rows
 from claude_.session.claude_session_transcript import claude_session_transcript_path
 from tool_.tool_find_journal import tool_find_journal_load
 from tool_.tool_usage import tool_usage_session_id

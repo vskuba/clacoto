@@ -249,21 +249,18 @@ def test_repo_search_lines_are_clean():
     assert tool_catalog_search_typos(REPO) == []
 
 
-def test_catalog_skips_presentation_and_nested_projects(tmp_path):
-    """Опись слоя не берёт показ (`presentation/` где бы ни лежал) и вложенные проекты.
+def test_catalog_skips_nested_projects(tmp_path):
+    """Опись слоя не берёт вложенные проекты.
 
-    Дефект 12.2026: демо-магазин показа встал №1 на запрос «собрать pdf из
-    markdown» — его докстринг со строкой «Ищут словами» написан для витрины,
-    плотнее настоящего, и в выдаче он дорожал настоящей сборки PDF.
+    Дефект 12.2026: демо чужого проекта вставал №1 на запрос «собрать pdf из
+    markdown» — его докстринг написан для витрины, плотнее настоящего, и в выдаче
+    он дорожал настоящей сборки PDF. Показ (`presentation/`) с переездом в свой
+    репозиторий слайдов из слоя ушёл — отдельная обрезка под него не нужна.
     """
     base = tmp_path / 'pym'
     _write(base / 'ns_/ns_own.py', '''
         def ns_own_do():
             """Делает своё."""
-    ''')
-    _write(base / 'presentation/demo/shop/src/report_/report_pdf.py', '''
-        def report_pdf_render(src):
-            """Собрать PDF из markdown-источника."""
     ''')
     _write(base / 'vendor/shop_tool/bin/project_ai', '#!/bin/sh\n')     # вход вложенного проекта
     _write(base / 'vendor/shop_tool/src/shop_ai_/shop_report.py', '''
@@ -278,9 +275,9 @@ def test_catalog_skips_presentation_and_nested_projects(tmp_path):
     got = _by_name(base)
 
     assert 'ns_own_do' in got
-    assert 'report_pdf_render' not in got and 'shop_ai_report' not in got and 'x_run' not in got
+    assert 'shop_ai_report' not in got and 'x_run' not in got
     assert not [r for r in tool_catalog(base)
-                if 'presentation' in r['where'] or 'shop_tool' in r['where'] or 'inner' in r['where']]
+                if 'shop_tool' in r['where'] or 'inner' in r['where']]
 
 
 def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):

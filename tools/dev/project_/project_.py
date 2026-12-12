@@ -32,15 +32,15 @@ import sys
 from pathlib import Path
 
 # Имена папок раскладки задаёт конфиг слоя `config/layout.json` (единственная
-# строка на весь слой). Читатель живёт в корне слоя; нет его (плоская выкладка, корень
-# слоя не на пути) — те же значения по умолчанию, вписанные ниже: раскладка от этого
-# не меняется, меняется только место, где её подкрутить.
+# строка на весь слой). Читатель — сосед по пакету (`project_/project_layout.py`); нет
+# его (плоская выкладка, корень слоя не на пути) — те же значения по умолчанию,
+# вписанные ниже: раскладка от этого не меняется, меняется только место, где её подкрутить.
 try:
-    from clacoto_layout import clacoto_layout
+    from project_.project_layout import project_layout
 except ImportError:
-    clacoto_layout = None
+    project_layout = None
 
-_LAYOUT = (clacoto_layout() if clacoto_layout else
+_LAYOUT = (project_layout() if project_layout else
            {'dir': '.clacoto', 'core': 'core', 'tools': 'tools', 'report': 'report'})
 
 # Потолок на один вопрос к git. Секунды: `rev-parse` отвечает мгновенно, а

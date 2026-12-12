@@ -30,8 +30,10 @@ CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
 def _layer(base: Path) -> Path:
     """Игрушечный слой новой раскладки: копии обвязки + пакет на каждом этаже."""
     core = base / 'layer'
-    (core / 'harness' / 'pkg_a').mkdir(parents=True)
-    (core / 'harness' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
+    (core / 'hooks' / 'pkg_a').mkdir(parents=True)
+    (core / 'hooks' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
+    (core / 'scripts' / 'pkg_s').mkdir(parents=True)
+    (core / 'scripts' / 'pkg_s' / '__init__.py').write_text('MARK = "s"\n', encoding='utf-8')
     (core / 'tools' / 't1' / 'pkg_b').mkdir(parents=True)
     (core / 'tools' / 't1' / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
     (core / 'tools' / 't1' / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
@@ -53,12 +55,12 @@ def _py_code(snippet: str, code: str) -> str:
 
 
 def test_pythonpath_mode_imports_both_floors(tmp_path):
-    """ PYTHONPATH=слой — и `harness/`, и тема из `tools/` импортируются без правок."""
+    """PYTHONPATH=слой — и этажи `hooks/`/`scripts/`, и тема из `tools/` импортируются без правок."""
     core = _layer(tmp_path)
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    done = _run('import pkg_a, pkg_b.mod; print(pkg_a.MARK, pkg_b.mod.MARK)', env)
+    done = _run('import pkg_a, pkg_s, pkg_b.mod; print(pkg_a.MARK, pkg_s.MARK, pkg_b.mod.MARK)', env)
     assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ['a', 'b']
+    assert done.stdout.split() == ['a', 's', 'b']
 
 
 def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch):
@@ -77,9 +79,13 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     core = _layer(tmp_path)
     home = tmp_path / 'home'
     plug = tmp_path / 'plugins-cache'
-    # p1: список записей по объёмам, зависимость от clacoto — этаж есть
-    (plug / 'p1' / 'harness').mkdir(parents=True)
-    (plug / 'p1' / 'harness' / 'pkg_c.py').write_text('MARK = "c"\n', encoding='utf-8')
+    # p1: список записей по объёмам, зависимость от clacoto — этажи есть
+    for one in ('hooks', 'scripts'):
+        (plug / 'p1' / one).mkdir(parents=True)
+    (plug / 'p1' / 'hooks' / 'pkg_c.py').write_text('MARK = "c"\n', encoding='utf-8')
+    (plug / 'p1' / 'scripts' / 'pkg_k.py').write_text('MARK = "k"\n', encoding='utf-8')
+    (plug / 'p1' / 'harness').mkdir(parents=True)        # прежний этаж: резерв ещё один релиз
+    (plug / 'p1' / 'harness' / 'pkg_e.py').write_text('MARK = "e"\n', encoding='utf-8')
     (plug / 'p1' / '.claude-plugin').mkdir(parents=True)
     (plug / 'p1' / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': 'p1', 'dependencies': ['clacoto']}), encoding='utf-8')
@@ -89,7 +95,7 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     (plug / 'p2' / '.claude-plugin').mkdir(parents=True)
     (plug / 'p2' / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': 'p2', 'dependencies': [{'name': 'other'}]}), encoding='utf-8')
-    # p3: включён, но без `harness/` — этажа нет
+    # p3: включён, но без этажных каталогов — этажа нет
     (plug / 'p3').mkdir(parents=True)
     (home / '.claude' / 'plugins').mkdir(parents=True)
     (home / '.claude' / 'plugins' / 'installed_plugins.json').write_text(json.dumps({
@@ -104,18 +110,22 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     monkeypatch.setenv('HOME', str(home))
     clacoto_path._PLUGIN_FLOORS.clear()
 
-    floors = dict(clacoto_path_plugin_floors())
-    assert floors.get('p1') == str(plug / 'p1' / 'harness')   # зависимость есть, этаж найден
-    assert 'p2' not in floors and 'p3' not in floors          # без зависимости и без этажа — нет
-    # включённый p1: этаж на пути; адрес с этажа складывается независимо от включения
-    assert str(plug / 'p1' / 'harness') in clacoto_path_topic_dirs(str(core))
-    assert clacoto_path_module_name(str(plug / 'p1' / 'harness' / 'pkg_c.py')) == 'pkg_c'
-    assert clacoto_path_module_path('pkg_c', core=str(core)) == plug / 'p1' / 'harness' / 'pkg_c.py'
+    floors = {(name, floor) for name, floor in clacoto_path_plugin_floors()}
+    assert floors == {(name, str(plug / 'p1' / one)) for name in ('p1',)
+                      for one in ('hooks', 'scripts', 'harness')}   # каждый каталог — пара
+    # без зависимости и без этажа — пусто
+    assert not any(name in ('p2', 'p3') for name, _ in floors)
+    # включённый p1: этажи на пути; адрес с этажа складывается независимо от включения
+    path_dirs = clacoto_path_topic_dirs(str(core))
+    assert str(plug / 'p1' / 'hooks') in path_dirs and str(plug / 'p1' / 'scripts') in path_dirs
+    assert str(plug / 'p1' / 'harness') in path_dirs    # резервный прежний этаж — ещё один релиз
+    assert clacoto_path_module_name(str(plug / 'p1' / 'hooks' / 'pkg_c.py')) == 'pkg_c'
+    assert clacoto_path_module_path('pkg_c', core=str(core)) == plug / 'p1' / 'hooks' / 'pkg_c.py'
 
     env = {**CLEAN, 'HOME': str(home), 'PYTHONPATH': str(core)}
-    done = _run('import pkg_c; print(pkg_c.MARK)', env)       # включённый — пакет виден
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == 'c'
+    done = _run('import pkg_c, pkg_k, pkg_e; print(pkg_c.MARK, pkg_k.MARK, pkg_e.MARK)', env)
+    assert done.returncode == 0, done.stderr                    # включённый — пакеты видны
+    assert done.stdout.split() == ['c', 'k', 'e']
     done = _run('import importlib.util; print(importlib.util.find_spec("pkg_d") is None)', env)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'True'                      # p2 без зависимости — этажа нет
@@ -124,7 +134,9 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     shutil.copytree(home, off)
     (off / '.claude' / 'settings.json').write_text(
         json.dumps({'enabledPlugins': {'p1@mp': False, 'p2@mp': True}}), encoding='utf-8')
-    done = _run('import importlib.util; print(importlib.util.find_spec("pkg_c") is None)',
+    done = _run('import importlib.util\n'
+                'print(all(importlib.util.find_spec(one) is None\n'
+                '          for one in ("pkg_c", "pkg_k", "pkg_e")))',
                 {**CLEAN, 'HOME': str(off), 'PYTHONPATH': str(core)})
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'True'
@@ -134,7 +146,8 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     (flat / '.claude' / 'plugins' / 'installed_plugins.json').write_text(
         json.dumps({'p1@mp': {'installPath': str(plug / 'p1')}}), encoding='utf-8')
     monkeypatch.setenv('HOME', str(flat))
-    assert dict(clacoto_path_plugin_floors()).get('p1') == str(plug / 'p1' / 'harness')
+    assert {f for n, f in clacoto_path_plugin_floors() if n == 'p1'} == {
+        str(plug / 'p1' / one) for one in ('hooks', 'scripts', 'harness')}
 
     bad = tmp_path / 'home-bad'                               # битый реестр — пусто, но не падение
     (bad / '.claude' / 'plugins').mkdir(parents=True)
@@ -309,14 +322,19 @@ def test_pytest_ini_mode(tmp_path):
 
 @pytest.mark.parametrize('where, want', [
     ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),
-    ('harness/claude_/hook/claude_hook.py', 'claude_.hook.claude_hook'),
-    ('harness/claude_/hook/gate/claude_gate.py', 'claude_.hook.gate.claude_gate'),
-    ('plugin/claude_/hook/claude_hook.py', 'claude_.hook.claude_hook'),   # прежний этаж: строки статистики старых лет
+    ('hooks/claude_hook/claude_hook.py', 'claude_hook.claude_hook'),
+    ('hooks/claude_hook/gate/claude_gate.py', 'claude_hook.gate.claude_gate'),
+    ('plugin/claude_/hook/claude_hook.py', 'claude_hook.claude_hook'),   # прежний этаж: строки статистики старых лет
     ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),
     ('browser_/browser_tab.py', 'browser_.browser_tab'),      # старая плоская раскладка
     ('tools/dev/ai/ai_llm.py', 'ai.ai_llm'),
     ('tools/web/web_/__init__.py', 'web_'),
-    ('plugins/p1/harness/pkg/mod.py', 'pkg.mod'),                # этаж плагина — не адрес
+    ('plugins/p1/harness/pkg/mod.py', 'pkg.mod'),                # прежний этаж плагина — не адрес
+    ('plugins/p1/hooks/pkg/mod.py', 'pkg.mod'),                  # этаж плагина новой раскладки
+    ('scripts/claude_plugin/claude_plugin_ext.py', 'claude_plugin.claude_plugin_ext'),
+    ('claude_/hook/claude_hook.py', 'claude_hook.claude_hook'),  # прежняя плоская — строки старых лет
+    ('claude_/claude_ext.py', 'claude_plugin.claude_plugin_ext'),
+    ('hooks/hooks.py', 'hooks.hooks'),                           # каталог проекта `hooks/` — не этаж
 ])
 def test_module_name_both_layouts(where, want):
     """Имя на печати — всегда `pkg.module`, с любого этажа и в старой раскладке тоже."""
@@ -330,17 +348,23 @@ def test_module_path_round_trip_on_real_repo():
     found = clacoto_path_module_path('tool_.tool_find', core=REPO)
     assert found == REPO / 'tools' / 'dev' / 'tool_' / 'tool_find.py'
     assert clacoto_path_module_name(str(found.relative_to(REPO)), core=REPO) == 'tool_.tool_find'
-    # пакет с этажа `harness/` находится тем же шагом (внешние этажи плагинов — см. отдельный тест)
-    assert clacoto_path_module_path('claude_.hook.claude_hook', core=REPO) is not None
+    # пакет с этажа `hooks/` находится тем же шагом (внешние этажи плагинов — см. отдельный тест)
+    found = clacoto_path_module_path('claude_hook.claude_hook', core=REPO)
+    assert found == REPO / 'hooks' / 'claude_hook' / 'claude_hook.py'
+    # прежнее имя из строк статистики возвращается на новый адрес тем же шагом
+    assert clacoto_path_module_path('claude_.hook.claude_hook', core=REPO) == found
 
 
 @pytest.mark.parametrize('rel, want', [
     ('tools/dev/tool_/tool_find.py', 'tool_'),
     ('tools/data/mysql_/mysql_query.py', 'mysql_'),
-    ('harness/claude_/hook/claude_hook.py', 'claude_'),
+    ('hooks/claude_hook/claude_hook.py', 'claude_hook'),
+    ('scripts/claude_plugin/claude_plugin_ext.py', 'claude_plugin'),
+    ('tools/dev/claude_/session/claude_session.py', 'claude_'),
     ('docs/tool_typo.md', 'docs'),
     ('browser_/browser_tab.py', 'browser_'),                  # старая плоская раскладка
     ('plugins/p1/harness/pkg/mod.py', 'pkg'),                 # этаж плагина — не область
+    ('plugins/p1/hooks/pkg/mod.py', 'pkg'),                   # этаж плагина новой раскладки
 ])
 def test_owner_by_relative_path(rel, want):
     """Область-владелец — по сегменту пути, этаж в неё не входит."""
@@ -366,9 +390,9 @@ def test_layer_root_finds_new_and_old(tmp_path):
 
 
 def test_layer_dirs_lists_packages_of_both_floors(tmp_path):
-    """Витрина пакетов слоя: с обоих этажей, этажей раскладки в списке нет."""
+    """Витрина пакетов слоя: со всех этажей, этажей раскладки в списке нет."""
     core = _layer(tmp_path)
     from clacoto_path import clacoto_path_layer_dirs
     names = [p.name for p in clacoto_path_layer_dirs(core)]
-    assert 'pkg_a' in names and 'pkg_b' in names
-    assert 'tools' not in names and 'harness' not in names
+    assert 'pkg_a' in names and 'pkg_s' in names and 'pkg_b' in names
+    assert 'tools' not in names and 'hooks' not in names and 'scripts' not in names

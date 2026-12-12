@@ -67,7 +67,8 @@ def tool_usage_session_id() -> str:
 def tool_usage_key(hit: dict) -> str:
     """Ключ инструмента из находки поиска: `package.module`; пусто — находка не про модуль."""
     if hit.get('module'):
-        return str(hit['module'])
+        from clacoto_path import clacoto_path_module_alias
+        return clacoto_path_module_alias(hit['module'])   # прежние имена — к нынешним ключам
     where = str(hit.get('where') or '')
     if not where.endswith('.py'):
         return ''

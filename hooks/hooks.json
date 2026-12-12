@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
               "pre-write"
             ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
               "pre-bash"
             ]
@@ -32,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
               "post-bash"
             ]
@@ -44,9 +44,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/gate/claude_gate_code_review.py"
+              "hooks/claude_hook/gate/claude_gate_code_review.py"
             ]
           }
         ]
@@ -56,9 +56,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/claude_hook_session_goal.py"
+              "hooks/claude_hook/claude_hook_session_goal.py"
             ],
             "timeout": 10
           }
@@ -70,23 +70,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/claude_hook_session_name.py"
+              "hooks/claude_hook/claude_hook_session_name.py"
             ]
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/claude_hook_session_goal.py"
+              "hooks/claude_hook/claude_hook_session_goal.py"
             ]
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/claude_hook_tool_stats.py"
+              "hooks/claude_hook/claude_hook_tool_stats.py"
             ]
           }
         ]
@@ -97,9 +97,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "harness/claude_/hook/claude_hook_session_goal_stop.py"
+              "hooks/claude_hook/claude_hook_session_goal_stop.py"
             ]
           }
         ]
@@ -110,7 +110,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
               "session"
             ]

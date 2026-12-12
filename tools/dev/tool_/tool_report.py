@@ -21,7 +21,7 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from claude_.hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
+from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
 
 # Макет по умолчанию: <Clacoto>/project_/report/tool_report.html, считается от этого файла.
 TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[3] / 'tools' / 'dev'

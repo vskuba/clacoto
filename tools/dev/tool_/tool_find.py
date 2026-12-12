@@ -56,7 +56,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
 
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
@@ -94,11 +94,14 @@ TOOL_FIND_SELF = 'tool_/tool_find.py'
 def tool_find_is_self(where: str) -> bool:
     """Это сам поиск? Путь — нынешний, из проекта-подмодуля или старой плоской раскладки."""
     return str(where) == TOOL_FIND_SELF or str(where).endswith('/' + TOOL_FIND_SELF)
+# Пакеты, свёрнутые на этажах новой раскладки: `scripts/deploy.py` проекта — не этаж.
+_WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
+
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
 TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
 # этажи выкладки внутри путей в прозе (тот же рез, что `_where_text` для поля пути)
-TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/harness|harness|plugin)/')
+TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 # Русские окончания, снимаемые перед сравнением слов — только те, за которыми
 # корень остаётся не короче `TOOL_FIND_MIN_ROOT`; порядок: от длинных к коротким.
@@ -810,7 +813,8 @@ def _warn_roots(skipped: list[str]) -> None:
 def _where_text(where: str) -> str:
     """Искать путь по пакету и файлу, этажи архива — не слова.
 
-    `tools/<тема>/`, `harness/` и этаж плагина `plugins/<имя>/harness/` — служебные этажи
+    `tools/<тема>/`, этажи `hooks/` и `scripts/` (плюс прежние `harness/`, `plugin/`) и
+    этаж плагина — служебные этажи
     выкладки: слова `tools`, `web`, `harness` есть у каждого второго пути, частоту слов (`_idf`) они размывают —
     редкое слово запроса, зацепившее через подстроку это общее, теряет вес.
     Срезаем этажи, остаётся прежний вид пути: `<пакет>/<файл>`.
@@ -820,6 +824,10 @@ def _where_text(where: str) -> str:
         parts = parts[2:]                           # tools/<тема>/<пакет>/<файл> → пакет и файл
     elif parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
         parts = parts[3:]                    # plugins/<плагин>/harness/<пакет>/… → пакет и файл
+    elif parts and parts[0] == 'plugins' and len(parts) > 4 and parts[2] in ('hooks', 'scripts'):
+        parts = parts[3:]              # plugins/<плагин>/<этаж>/… → пакет и файл
+    elif parts and parts[0] in ('hooks', 'scripts') and tuple(parts[1:2]) == _WHERE_FLOORS.get(parts[0]):
+        parts = parts[1:]                  # этаж новой раскладки, свернутый за своим пакетом
     elif parts and parts[0] in ('harness', 'plugin') and len(parts) > 1:
         parts = parts[1:]                 # harness/<пакет>/… → без этажа; прежний `plugin/` — ради старых путей
     return '/'.join(parts)

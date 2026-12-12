@@ -91,7 +91,7 @@ if missing:
     sys.exit(1)
 '''
 # Диспетчер хуков: одна команда на событие вместо перечня застав того же события.
-PROJECT_SETUP_DISPATCH_FILE = 'harness/claude_/hook/claude_hook_dispatch.py'
+PROJECT_SETUP_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
 
 # Право на чтение, которое setup даёт вместе с хуками: поиск и список инструментов
 # ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
@@ -114,33 +114,33 @@ def _legacy_read_allow(root) -> tuple:
 # `claude_hook_dispatch.py <group>`; пустая строка — хук идёт отдельной командой
 # (свои события, свой разбор ввода).
 PROJECT_SETUP_HOOKS = (
-    {'file': 'harness/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
      'group': 'pre-write'},
-    {'file': 'harness/claude_/hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
+    {'file': 'hooks/claude_hook/gate/claude_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
      'group': 'pre-write'},
-    {'file': 'harness/claude_/hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_gate_find_first.py', 'label': 'застава «сначала поиск»',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
-    {'file': 'harness/claude_/hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
+    {'file': 'hooks/claude_hook/gate/claude_gate_deploy.py', 'label': 'застава deploy',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
-    {'file': 'harness/claude_/hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
+    {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'harness/claude_/hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
+    {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'harness/claude_/hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
+    {'file': 'hooks/claude_hook/gate/claude_gate_code_review.py', 'label': 'застава code-review',
      'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
-    {'file': 'harness/claude_/hook/claude_hook_session_name.py', 'label': 'имя сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_name.py', 'label': 'имя сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'harness/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     # тот же файл страховкой: на AskUserQuestion свои `prompt` нет — хук только гасит тревогу.
-    {'file': 'harness/claude_/hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'цель сессии',
      'event': 'PostToolUse', 'matcher': 'AskUserQuestion', 'required': False, 'group': '',
      'timeout': 10},
-    {'file': 'harness/claude_/hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
+    {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'harness/claude_/hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
      'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
 
@@ -994,8 +994,9 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
     """Своя хуковая команда этого checkout-а с новым интерпретатором; чужая — ''.
 
     Заодно переезд раскладки: submodule обновился, а команда зовёт старый адрес
-    `claude_/hook/` или `plugin/claude_/hook/` — если того файла нет, а новый на
-    месте, правим путь. В чужих командах наш путь не наш — не трогаем.
+    `harness/claude_/hook/`, `plugin/claude_/hook/` или плоский `claude_/hook/` — если
+    того файла нет, а новый (`hooks/claude_hook/`) на месте, правим путь. В чужих
+    командах наш путь не наш — не трогаем.
     """
     if str(modules) not in cmd or '/claude_/hook/' not in cmd:
         return ''
@@ -1005,8 +1006,9 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
         return ''
     moved = False
     for i, token in enumerate(tokens):
-        better = token.replace('/plugin/claude_/hook/', '/harness/claude_/hook/')
-        better = better.replace(f'{modules}/claude_/hook/', f'{modules}/harness/claude_/hook/')
+        better = token.replace('/harness/claude_/hook/', '/hooks/claude_hook/')
+        better = better.replace('/plugin/claude_/hook/', '/hooks/claude_hook/')
+        better = better.replace(f'{modules}/claude_/hook/', f'{modules}/hooks/claude_hook/')
         if token != better and not Path(token).exists() and Path(better).exists():
             tokens[i] = better
             moved = True
@@ -1022,8 +1024,10 @@ def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
     Строка регистрации — `python .../claude_hook_dispatch.py <group>`; проверяется и
     файл, и группа: без имени группы одна команда диспетчера покрыла бы любое событие.
     """
-    return bool(spec.get('group')) and PROJECT_SETUP_DISPATCH_FILE in cmd \
-        and cmd.endswith(f' {spec["group"]}')
+    if not spec.get('group') or not cmd.endswith(f' {spec["group"]}'):
+        return False
+    # прежнее расположение диспетчера — тот же свой хук (старые установки проектов).
+    return PROJECT_SETUP_DISPATCH_FILE in cmd or 'claude_/hook/claude_hook_dispatch.py' in cmd
 
 
 def _project_setup_event_commands(groups) -> list:

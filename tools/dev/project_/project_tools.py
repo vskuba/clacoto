@@ -63,7 +63,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
 
 # Имя каталога инструментов берётся единственно откуда — из константы слоя; здесь же
 # список подпапок-артефактов, каталог своих инструментов и унаследованные корни.
@@ -1995,6 +1995,21 @@ def _project_migrate_floor_map(root) -> dict:
     if not core.is_dir():
         return {}
     mapping = {}
+    # Пакеты новой раскладки: `claude_` переехал целиком — заставы в `hooks/claude_hook`,
+    # запускатель в `scripts/claude_plugin`, сессии остались `claude_` (темы `tools/`).
+    # Правила с `/` внутри имени конкретнее общих, потому идут первыми (см. сортировку
+    # в `_project_migrate_floor_rules`).
+    for old_name, new_path in (('claude_/hook', 'hooks/claude_hook'),
+                               ('claude_/plugin', 'scripts/claude_plugin'),
+                               ('claude_/claude_ext', 'scripts/claude_plugin/claude_plugin_ext')):
+        # адрес на месте: каталог пакета либо хотя бы его этаж-родитель;
+        # переписывать на несуществующий адрес нельзя
+        if (core / new_path).is_dir() or (core / new_path).parent.is_dir():
+            mapping.setdefault(old_name, new_path)
+    for entry in _project_migrate_dirs(core / 'hooks'):
+        mapping.setdefault(entry, 'hooks/' + entry)
+    for entry in _project_migrate_dirs(core / 'scripts'):
+        mapping.setdefault(entry, 'scripts/' + entry)
     for entry in _project_migrate_dirs(core / 'harness'):
         mapping.setdefault(entry, 'harness/' + entry)
     for topic in _project_migrate_dirs(core / 'tools'):
@@ -2022,8 +2037,14 @@ def _project_migrate_dirs(base) -> list[str]:
 
 def _project_migrate_floor_rules(root) -> list:
     """Правила этажей для текстов проекта: `.clacoto/core/<пакет>` → `.clacoto/core/<этаж>/<пакет>`."""
-    return [(re.compile(r'(?<=\.clacoto/core/)' + re.escape(name) + r'(?![\w.-])'), target)
-            for name, target in sorted(_project_migrate_floor_map(root).items())]
+    # Конкретные правила (с `/` в имени) — раньше общих: иначе короткое `claude_`
+    # съест префикс у `claude_/hook` раньше, чем сработает длинное.
+    # Правило с `/` внутри имени ловит и файл на новом месте (`claude_/claude_ext.py`),
+    # поэтому перед ним допустима точка; общее имя с точкой не сливается.
+    return [(re.compile(r'(?<=\.clacoto/core/)' + re.escape(name)
+                        + (r'(?![\w-])' if '/' in name else r'(?![\w.-])')), target)
+            for name, target in sorted(_project_migrate_floor_map(root).items(),
+                                       key=lambda item: (-len(item[0]), item[0]))]
 
 
 def _project_migrate_sub_paths(root) -> list[str]:

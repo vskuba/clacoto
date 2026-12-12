@@ -767,7 +767,8 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     assert asked == [] and 'по смыслу' not in out
 
 def test_map_namespaces_collapse_floors(tmp_path):
-    """Карта сворачивает этажи: `tools/<тема>/pkg/` и `harness/pkg/` показаны как `<pkg>`."""
+    """Карта сворачивает этажи: `tools/<тема>/pkg/`, `hooks/<pkg>/`, `scripts/<pkg>/`
+    (и прежний `harness/pkg/`) показаны как `<pkg>`."""
     base = tmp_path / 'core'
     _write(base / 'tools/web/browser_/browser_tab.py', """
         \"\"\"Вкладки.\"\"\"
@@ -775,16 +776,29 @@ def test_map_namespaces_collapse_floors(tmp_path):
             \"\"\"Открыть вкладку.\"\"\"
             return x
     """)
-    _write(base / 'harness/claude_/claude_boot.py', """
+    _write(base / 'hooks/claude_hook/claude_hook_boot.py', """
         \"\"\"Запуск хука.\"\"\"
-        def claude_boot_hook(x):
+        def claude_hook_boot_hook(x):
+            \"\"\"Сработает.\"\"\"
+            return x
+    """)
+    _write(base / 'scripts/claude_plugin/claude_plugin_boot.py', """
+        \"\"\"Запуск плагина.\"\"\"
+        def claude_plugin_boot_hook(x):
+            \"\"\"Сработает.\"\"\"
+            return x
+    """)
+    _write(base / 'harness/pager_/pager_boot.py', """
+        \"\"\"Прежний этаж.\"\"\"
+        def pager_boot_hook(x):
             \"\"\"Сработает.\"\"\"
             return x
     """)
 
     chart = tool_find_map(root=base)
 
-    assert [name for name, _, _ in chart['namespaces']] == ['browser_', 'claude_']
+    assert [name for name, _, _ in chart['namespaces']] == [
+        'browser_', 'claude_hook', 'claude_plugin', 'pager_']
 
 
 def test_equal_weights_keep_floorless_word_order(tmp_path):
