@@ -35,9 +35,12 @@ def claude_ext_modules(prefix: str = CLAUDE_EXT_SESSION) -> list:
     for entry in sys.path:
         try:
             # Префикс — сами: `iter_modules` своим `prefix` не фильтрует, а клеит его
-            # к найденному имени (он для пакетов вида `pkg.`).
+            # к найденному имени (он для пакетов вида `pkg.`). Тестовые модули (`*_test`)
+            # отсекаем: под префикс они попадают, а расширению в панели и хуке место
+            # не в pytest-фикстурах.
             names.update(name for _, name, _ in pkgutil.iter_modules([entry])
-                         if name.startswith(prefix) and not name.startswith('__'))
+                         if name.startswith(prefix) and not name.startswith('__')
+                         and not name.endswith('_test'))
         except (OSError, ValueError, ImportError):      # этаж недоступен, кривой path hook
             continue
 
@@ -104,3 +107,11 @@ def claude_ext_merge(prefix: str, name: str, *args, default=None, **kwargs) -> d
             out.update(value)
 
     return out
+
+
+if __name__ == '__main__':
+    # Что видно на текущем sys.path: имя расширения и откуда файл — отладка этажей
+    # и запускателей. Пусто — расширений нет, поведение везде нейтральное.
+    for _family in (CLAUDE_EXT_SESSION, CLAUDE_EXT_HOOK):
+        for _module in claude_ext_modules(_family):
+            print(f'{_module.__name__}: {getattr(_module, "__file__", "?")}')

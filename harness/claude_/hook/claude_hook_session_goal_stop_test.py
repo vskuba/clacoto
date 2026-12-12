@@ -1,7 +1,7 @@
 """Тесты заставы `Stop`: Goal сессии не отпускает ход, пока не достигнута.
 
 Проверяется одно решение — какие обстоятельства ход отпускают, а какие держат.
-Соседи (Goal, круг, план, ждуны, wakeup) подставлены: живого состояния нет,
+Соседи (Goal, круг, план, расширение харнеса, wakeup) подставлены: живого состояния нет,
 `~/.dsh` и доска не трогаются.
 """
 import time
@@ -12,7 +12,11 @@ GOAL = {'goal': 'Разобрать тесты хуков', 'kind': 'goal', 'sid
 
 
 def _wire(monkeypatch, goal=None, state='go', plan='go', pending=(), gaps=(), wakeup=None, pid=4242):
-    """Соседи подставные: цель, круг, план, ждуны и wakeup — какие захотим."""
+    """Соседи подставные: цель, круг, план, расширение харнеса и wakeup — какие захотим.
+
+    `pending`/`gaps` — как отвечает расширение на `awaiting`: есть метки и под живыми
+    ждунами нет дыр. Голой Clacoto (без расширений) всегда «нет» — `pending=()`.
+    """
     seen = {'keys': []}
 
     def get(*keys):
@@ -23,8 +27,9 @@ def _wire(monkeypatch, goal=None, state='go', plan='go', pending=(), gaps=(), wa
     monkeypatch.setattr(gate, 'claude_session_goal_get', get)
     monkeypatch.setattr(gate, 'claude_session_goal_round', lambda sid: {'state': state})
     monkeypatch.setattr(gate, 'claude_session_goal_plan_next', lambda sid: {'state': plan})
-    monkeypatch.setattr(gate, 'dsh_wait_pending', lambda session: list(pending))
-    monkeypatch.setattr(gate, 'dsh_wait_waiter_gaps', lambda session, marks=None: list(gaps))
+    monkeypatch.setattr(gate.claude_ext, 'claude_ext_call',
+                        lambda prefix, name, *a, **k: [bool(pending) and not gaps]
+                        if name == 'awaiting' else [])
     monkeypatch.setattr(gate, 'claude_session_tokens',
                         lambda rows: {'s-1': {'wakeup': wakeup}} if wakeup is not None else {})
     return seen
@@ -57,14 +62,21 @@ def test_plan_with_every_open_step_asking_releases(monkeypatch):
     assert _check() == ''
 
 
-def test_subagents_all_under_live_waiters_release(monkeypatch):
+def test_background_work_under_live_waiters_releases(monkeypatch):
     _wire(monkeypatch, pending=['continuous-aaaa1111'], gaps=[])
     assert _check() == ''
 
 
-def test_pending_mark_without_a_waiter_holds_the_turn(monkeypatch):
-    """Ответ субагента уходит в никуда: ждун умер — ход не отпускать."""
+def test_background_without_a_live_waiter_holds_the_turn(monkeypatch):
+    """Расширение говорит «нет»: ждун мёртв, ответ фона уйдёт в никуда — ход не отпускать."""
     _wire(monkeypatch, pending=['continuous-aaaa1111'], gaps=['continuous-aaaa1111'])
+    assert 'GOAL is not achieved' in _check()
+
+
+def test_session_without_extensions_holds_on_own_grounds(monkeypatch):
+    """Голой Clacoto расширения нет — основание «фон ждётся» не срабатывает никогда."""
+    _wire(monkeypatch)
+    monkeypatch.setattr(gate.claude_ext, 'claude_ext_call', lambda prefix, name, *a, **k: [])
     assert 'GOAL is not achieved' in _check()
 
 

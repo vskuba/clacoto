@@ -7,8 +7,9 @@
 её текст, — и сообщение идёт к модели с указанием запустить `/loop` с текстом круга
 (`claude_session_goal_loop`). `g -` снимает цель и велит остановить круги; `g +` —
 поднять круги по сохранённой цели (после перезапуска Claude Code они не живут); `g =` —
-пауза: цель остаётся, круги стоят до `g +`, а субагенты DSH, которых сессия ждёт, снимаются
-с моторов (`dsh_board_cancel`) — иначе сессия стоит, а моторы работают вхолостую.
+пауза: цель остаётся, круги стоят до `g +`, а фоновые работы, которых ждёт сессия,
+снимаются (точка расширения хука `pause`; у DSH — карточки с моторов) — иначе сессия
+стоит, а фон работает вхолостую.
 Ключи — `session_id` из ввода хука и процесс `claude`, предок хука, как у префикса `t`.
 Любое сообщение человека гасит тревогу по цели (`claude_session_goal_seen`). Ответ в окне
 `AskUserQuestion` сообщением не считается — `UserPromptSubmit` не приходит, и тревога висела
@@ -25,6 +26,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
+from claude_ import claude_ext  # noqa: E402
 from claude_.hook.claude_hook import claude_hook_claude_pid  # noqa: E402
 from claude_.session.claude_session_goal import (  # noqa: E402
     claude_session_goal_get, claude_session_goal_hold, claude_session_goal_loop, claude_session_goal_loop_brief,
@@ -42,7 +44,7 @@ CLAUDE_HOOK_SESSION_GOAL_KIND = {'l': 'loop', 'g': 'goal'}
 CLAUDE_HOOK_SESSION_GOAL_OFF = ('-', 'стоп', 'stop')
 # Поднять круги по сохранённой цели: `g +`.
 CLAUDE_HOOK_SESSION_GOAL_RESUME = '+'
-# Пауза: `g =` — цель остаётся, круги и субагенты сессии стоят до `g +`.
+# Пауза: `g =` — цель остаётся, круги и фоновые работы сессии стоят до `g +`.
 CLAUDE_HOOK_SESSION_GOAL_HOLD = '='
 
 # Длиннее — уже не цель, а документ: пусть идёт обычным сообщением.
@@ -112,41 +114,34 @@ def main() -> int:
 
 
 def _claude_hook_session_goal_hold(session_id: str, pid: int) -> int:
-    # `g =`: отметка паузы, снять с моторов карточки, ответа которых ждёт сессия, и велеть
+    # `g =`: отметка паузы, снять фоновые работы, ответа которых ждёт сессия, и велеть
     # модели остановить круги и фоновых ждунов.
     try:
         if not claude_session_goal_hold(session_id, pid):
             print(json.dumps({'decision': 'block', 'reason': 'Цели у сессии нет — ставить на паузу нечего'},
                              ensure_ascii=False))
             return 0
-        cancelled = _claude_hook_session_goal_motors(session_id)
+        detached = _claude_hook_session_goal_detached(session_id)
     except Exception as error:  # noqa: BLE001 — хук при своей поломке пропускает, а не держит
         print(f'claude_hook_session_goal: {error}', file=sys.stderr)
-        cancelled = []
+        detached = []
     context = ('The message is `g =`/`l =`: the human PAUSED the session goal/loop (it stays saved; `g +` '
-               'resumes). Subagent cards this session was waiting for are already cancelled on the motors: '
-               + (', '.join(cancelled) or 'none') + '. Now: stop the /loop (ScheduleWakeup with stop: true), '
-               'stop your background dsh-board waiters/fanouts (TaskStop), start nothing new. On `g +` the '
-               'handed-over steps are re-run with the same out-dir. Reply in one short line in Russian.')
+               'resumes). Background work this session was waiting for is already detached: '
+               + (', '.join(detached) or 'none') + '. Now: stop the /loop (ScheduleWakeup with stop: true), '
+               'stop your background waiters and subagent tasks (TaskStop), start nothing new. On `g +` the '
+               'handed-over steps are re-run with the SAME handover ids. Reply in one short line in Russian.')
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': context}},
                      ensure_ascii=False))
     return 0
 
 
-def _claude_hook_session_goal_motors(session_id: str) -> list:
-    # Карточки, ответа которых ждёт сессия (метки `dsh_wait`), — отменить: прервать круг и
-    # снять очередь. Ленивый импорт: хук целей не тянет dsh_ на каждое сообщение.
-    from dsh_.dsh_board import dsh_board_cancel
-    from dsh_.dsh_wait import dsh_wait_done, dsh_wait_pending
-    cancelled = []
-    for card in dsh_wait_pending(session_id) if session_id else []:
-        try:
-            dsh_board_cancel(card)
-            cancelled.append(card)
-        except Exception as error:  # noqa: BLE001 — одна карточка не держит остальные
-            print(f'claude_hook_session_goal: {card}: {error}', file=sys.stderr)
-        dsh_wait_done(card)
-    return cancelled
+def _claude_hook_session_goal_detached(session_id: str) -> list:
+    # Что из фона сессии снято — у расширения харнеса (`pause`, docs/claude_ext.md): у DSH
+    # это карточки с метками `dsh_wait`, отменённые на моторах. Расширений нет — снимать нечего.
+    detached = []
+    for names in claude_ext.claude_ext_call(claude_ext.CLAUDE_EXT_HOOK, 'pause', session_id):
+        detached += [str(name) for name in names or []]
+    return detached
 
 
 if __name__ == '__main__':

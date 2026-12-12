@@ -1,8 +1,8 @@
 """Тесты хука цели сессии `l `/`g `: разбор префикса, постановка, снятие, пауза и подъём.
 
 Дом — `tmp_path` через `HOME` (таблица целей и записи кругов идут в `~/.cache`), процесс
-`claude` и карточки на моторах подменены: живого хоста, `dsh-board` и настоящего кэша не
-трогаем. Проверяется решение хука — что легло в таблицу целей и что увидела модель в
+`claude` подменён, расширения харнеса заглушены: живого хоста, доски и настоящего кэша
+не трогаем. Проверяется решение хука — что легло в таблицу целей и что увидела модель в
 `additionalContext`, — а не то, что моки были вызваны.
 """
 import io
@@ -13,7 +13,6 @@ import pytest
 
 from claude_.hook import claude_hook_session_goal as hook
 from claude_.session import claude_session_goal as store
-from dsh_ import dsh_board, dsh_wait
 
 SID = 'sid-1'
 PID = 4242
@@ -23,26 +22,19 @@ CARD_B = 'continuous-bbbb1111-2222-3333-4444-555566667777'
 
 @pytest.fixture(autouse=True)
 def stage(tmp_path, monkeypatch):
-    """⚠ Autouse: без подмены `HOME` тесты пишут в настоящий `~/.cache` таблицы целей."""
+    """⚠ Autouse: без подмены `HOME` тесты пишут в настоящий `~/.cache` таблицы целей.
+
+    Расширения харнеса заглушены: у голой Clacoto на паузе снимать нечего, а снимать
+    карточки с моторов — дело плагина, его тесты живут при плагине.
+    """
     monkeypatch.setenv('HOME', str(tmp_path))
     # Второй слой изоляции: файлы целей и записей кругов — прямо в tmp, а не только через `HOME`.
     monkeypatch.setattr(store, 'CLAUDE_SESSION_GOAL_FILE', str(tmp_path / 'goals.json'))
     monkeypatch.setattr(store, 'CLAUDE_SESSION_GOAL_NOTES', str(tmp_path / 'notes'))
     monkeypatch.delenv('DSH_PERMISSION_MODE', raising=False)
     monkeypatch.setattr(hook, 'claude_hook_claude_pid', lambda: PID)
-    cards = {'pending': [CARD_A, CARD_B], 'cancelled': [], 'done': [], 'broken': set()}
-
-    def cancel(card):
-        if card in cards['broken']:
-            raise RuntimeError('хост недоступен')
-        cards['cancelled'].append(card)
-        return {'state': 'cancelled'}
-
-    monkeypatch.setattr(dsh_board, 'dsh_board_cancel', cancel)
-    monkeypatch.setattr(dsh_wait, 'dsh_wait_pending', lambda owner: list(cards['pending']) if owner else [])
-    monkeypatch.setattr(dsh_wait, 'dsh_wait_done', lambda card: cards['done'].append(card))
-    cards['set'] = lambda *names: cards['broken'].update(names)
-    return cards
+    monkeypatch.setattr(hook.claude_ext, 'claude_ext_modules', lambda prefix='': [])
+    return {}
 
 
 def _run(monkeypatch, capsys, **data):
@@ -156,32 +148,38 @@ def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch, capsys):
     assert _record() == {}
 
 
-def test_pause_stops_rounds_and_cancels_waited_cards(stage, monkeypatch, capsys):
+def test_pause_stops_rounds_and_names_detached_work(monkeypatch, capsys):
+    # Что снято с фона — отвечает расширение; здесь его подменяем (у DSH — карточки с моторов).
+    monkeypatch.setattr(hook, '_claude_hook_session_goal_detached', lambda session_id: [CARD_A, CARD_B])
     _say(monkeypatch, capsys, 'g Держать релиз зелёным')
     got = _say(monkeypatch, capsys, 'g =')
     assert 'held_at' in _record()
     assert store.claude_session_goal_round(SID)['state'] == 'stop'   # круги действительно стоят
-    assert sorted(stage['cancelled']) == sorted([CARD_A, CARD_B])
-    assert sorted(stage['done']) == sorted([CARD_A, CARD_B])         # метки ждуна сняты
     context = got['payload']['hookSpecificOutput']['additionalContext']
     assert 'PAUSED' in context and CARD_A in context and CARD_B in context
 
 
-def test_one_unreachable_card_does_not_hold_the_others(stage, monkeypatch, capsys):
-    stage['set'](CARD_A)
-    _say(monkeypatch, capsys, 'l Следить за логами')
-    got = _say(monkeypatch, capsys, 'l =')
-    assert stage['cancelled'] == [CARD_B] and sorted(stage['done']) == sorted([CARD_A, CARD_B])
-    assert CARD_B in got['payload']['hookSpecificOutput']['additionalContext']
-    assert CARD_A not in got['payload']['hookSpecificOutput']['additionalContext']
+def test_pause_detached_merges_extension_results(monkeypatch, capsys):
+    seen = []
+
+    def call(prefix, name, *args, **kwargs):
+        seen.append((prefix, name, args))
+        return [[CARD_A], [CARD_B]]
+
+    monkeypatch.setattr(hook.claude_ext, 'claude_ext_call', call)
+    _say(monkeypatch, capsys, 'g Держать релиз зелёным')
+    got = _say(monkeypatch, capsys, 'g =')
+    context = got['payload']['hookSpecificOutput']['additionalContext']
+    assert seen == [(hook.claude_ext.CLAUDE_EXT_HOOK, 'pause', (SID,))]
+    assert CARD_A in context and CARD_B in context
 
 
-def test_pause_with_no_waited_cards_says_none(stage, monkeypatch, capsys):
-    stage['pending'] = []
+def test_pause_without_extensions_says_none(monkeypatch, capsys):
+    # Расширений нет (заглушены в `stage`) — голой Clacoto снимать нечего, но пауза всё равно ставится.
     _say(monkeypatch, capsys, 'g Держать релиз зелёным')
     got = _say(monkeypatch, capsys, 'g =')
     assert 'none' in got['payload']['hookSpecificOutput']['additionalContext']
-    assert stage['cancelled'] == []
+    assert 'held_at' in _record()
 
 
 # ————— подъём `g +` —————

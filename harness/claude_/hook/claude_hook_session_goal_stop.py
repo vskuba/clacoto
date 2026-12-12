@@ -7,11 +7,11 @@ Goal сессии не останавливается сама собой: хо�
 * цель достигнута (`done`) или снята;
 * висит вопрос человеку (`ask`) — ответ придёт следующим сообщением; или по плану
   (`claude_session_goal_plan_next` → `wait`) все открытые шаги ждут ответов на узлах;
-* модель **ждёт субагентов DSH фоном**: у сессии есть метки «ждём ответ», и все они под
-  живыми ждунами `dsh-board wait` (`dsh_wait_waiter_gaps` пусто) — ждун разбудит её с
-  ответами. ⚠ `fanout` ждёт ответы всегда сам: фоном надо запускать саму команду
-  (`run_in_background`), а не убирать `--wait`. Ждать прямо в ходе — ход занят: ответ человека модель
-  прочтёт лишь после субагентов;
+* модель **ждёт фоновые работы** — расширение харнеса говорит «да» на `awaiting`
+  (у DSH: у сессии есть метки «ждём ответ», и все они под живыми ждунами — ждун
+  разбудит её с ответами). ⚠ команду, которая ждёт ответы, надо запускать фоном
+  (`run_in_background`), а не ждать в ходе: ход занят — ответ человека модель
+  прочтёт лишь после фона;
 * модель **сама взяла паузу** — назначила следующий круг (`ScheduleWakeup`, время в
   будущем; ждёт сборку, внешнее событие): Goal технически — Loop до полного достижения;
 * сработал предохранитель по расходу подписки (`round` → `PAUSE`): круги `/loop` поднимут
@@ -29,9 +29,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 import clacoto_path  # noqa: F401,E402  — сам раскладывает harness/ и tools/* по пути
 
+from claude_ import claude_ext  # noqa: E402
 from claude_.hook.claude_hook import claude_hook_claude_pid, claude_hook_stop_run  # noqa: E402
 from claude_.session.claude_session_goal_plan import claude_session_goal_plan_next  # noqa: E402
-from dsh_.dsh_wait import dsh_wait_pending, dsh_wait_waiter_gaps  # noqa: E402
 from claude_.session.claude_session_tokens import claude_session_tokens  # noqa: E402
 from claude_.session.claude_session_goal import (  # noqa: E402
     CLAUDE_SESSION_GOAL_PYPATH, claude_session_goal_get, claude_session_goal_round)
@@ -43,7 +43,7 @@ CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
     '  achieved — {module} done {sid} "<what was achieved>"\n'
     '  every open step waits for the human — {plan} ask {sid} <step> "<question>" on each, then the '
     'AskUserQuestion tool (never plain text in the chat)\n'
-    '  subagents are working — their dsh-board command (fanout / new --wait / wait) runs with '
+    '  background work is running — the command waiting for its answers runs with '
     'run_in_background: true, never in the foreground\n'
     '  a pause makes sense (waiting for a build or an external event) — schedule the next round '
     'with ScheduleWakeup first')
@@ -61,9 +61,8 @@ def claude_hook_session_goal_stop_check(data: dict) -> str:
         return ''
     if claude_session_goal_plan_next(sid)['state'] == 'wait':
         return ''
-    # Субагенты работают, и ждуны на месте — пусть спит до их ответа.
-    pending = dsh_wait_pending(session_id)
-    if pending and not dsh_wait_waiter_gaps(session_id, pending):
+    # Фон работает и ждун на месте — пусть спит до их ответа (`awaiting`, docs/claude_ext.md).
+    if claude_ext.claude_ext_any(claude_ext.CLAUDE_EXT_HOOK, 'awaiting', session_id):
         return ''
     # Пауза на усмотрение модели: следующий круг уже назначен — пусть спит до него.
     wakeup = claude_session_tokens([{'sessionId': session_id, 'cwd': data.get('cwd') or ''}]).get(

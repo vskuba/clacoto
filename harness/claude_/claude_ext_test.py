@@ -53,6 +53,13 @@ class TestDiscovery:
         # Ни одно расширение не кладёт модуля с таким префиксом — пусто, без броска.
         assert claude_ext.claude_ext_modules('claude_session_ext_нет_такой_семьи_') == []
 
+    def test_test_module_not_an_extension(self, tmp_path, monkeypatch):
+        # Суффикс `_test` — pytest-файл, хоть и попадает под префикс: импорт тестового
+        # модуля как расширения — это фикстуры и двойной импорт в каждом хуке и панели.
+        _floor(tmp_path, monkeypatch, flag='FLAG = 1\n', trap_test='FLAG = 2\n')
+        found = claude_ext.claude_ext_modules(claude_ext.CLAUDE_EXT_SESSION)
+        assert [m.FLAG for m in found if hasattr(m, 'FLAG')] == [1]
+
 
 class TestCalls:
 
