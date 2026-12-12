@@ -2,7 +2,7 @@
 
 Профили настоящими sqlite-файлами рисует сам тест (Firefox `moz_cookies`, Chromium
 `Cookies`, v10-BLOB у localStorage), поэтому читается реальный код чтения, а не
-заглушка. Единственная подмена — каталог read-only копий: в `/tmp/.dsh-*` тесты
+заглушка. Единственная подмена — каталог read-only копий: в `/tmp/.clacoto-*` тесты
 не пишут.
 """
 import json
@@ -92,7 +92,7 @@ def _profile(tmp_path, ls: dict = None, cookies: str = 'none'):
 
 @pytest.fixture
 def copies_in_tmp(monkeypatch, tmp_path):
-    """Read-only копии чужих БД — в tmp_path; общий `/tmp/.dsh-*` тесты не трогают."""
+    """Read-only копии чужих БД — в tmp_path; общий `/tmp/.clacoto-*` тесты не трогают."""
     real = sqllite3_mod.sqllite3_connect_readonly
     target = str(tmp_path / 'copies')
 

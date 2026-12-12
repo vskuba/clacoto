@@ -19,7 +19,7 @@ from sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_read_localsto
 
 # ── константы ──
 
-BROWSER_PROFILE_TMP_DIR = '/tmp/.dsh-browser-profile'  # каталог read-only копий профилей
+BROWSER_PROFILE_TMP_DIR = '/tmp/.clacoto-browser-profile'  # каталог read-only копий профилей
 BROWSER_PROFILE_COOKIE_TABLES = (('moz_cookies', 'host'), ('cookies', 'host_key'))
 BROWSER_PROFILE_SECRET_PREFIXES = ('xoxc-', 'xoxb-', 'xoxp-', 'xoxa-', 'xoxd-', 'xoxe-',
                                    'xoxs-', 'xoxr-', 'dc-', 'hc-', 'ct-', 'ss-', 'ssda-',

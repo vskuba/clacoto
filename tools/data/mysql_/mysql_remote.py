@@ -145,10 +145,10 @@ def _mysql_remote_exec(sql: str, target: str, *, container: str = 'mysql',
         head.append(_cd(app_dir))
     head += ['set -a', f'. {_dot(env_file)}', 'set +a']
     flags = '-N -B' if rows else '-t'
-    tail = (f'printf %s "$DSH_SQL" | docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" '
+    tail = (f'printf %s "$CLACOTO_SQL" | docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" '
             f'{shlex.quote(container)} mysql --default-character-set=utf8mb4 '
             f'{flags} -u"$MYSQL_USER" "$MYSQL_DATABASE"')
-    return ssh_x(target, head + [tail], args={'DSH_SQL': _dollar(sql)},
+    return ssh_x(target, head + [tail], args={'CLACOTO_SQL': _dollar(sql)},
                  quiet=quiet)
 
 

@@ -33,7 +33,7 @@ WEB_RPC_SECRET_PATTERNS = (rb'xox[abprdec]-[A-Za-z0-9\-]{16,}',
                            rb'[?&"](?:d|b|x|ss)=\d{10,}-[A-Za-z0-9]{8,}',
                            rb'[Bb]earer\s+[A-Za-z0-9._\-]{16,}')  # «token в value лежит raw байтами»
 WEB_RPC_LEVELDB_FILES = ('LOG', 'LOG-OLD', 'MANIFEST-000003')  # .log/.ldb чужих хранилищ
-WEB_RPC_TMP_DIR = '/tmp/.dsh-web-rpc'  # каталог read-only копий хранилищ
+WEB_RPC_TMP_DIR = '/tmp/.clacoto-web-rpc'  # каталог read-only копий хранилищ
 
 # ── публичный API модуля ──
 

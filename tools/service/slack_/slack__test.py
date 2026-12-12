@@ -272,7 +272,7 @@ def test_ls_db_path_reports_missing_storage(tmp_path):
 
 
 def _readonly_in_tmp(monkeypatch, tmp_path):
-    """Read-only копии sqllite3_ — в tmp_path: дефолт /tmp/.dsh-sqlite наружу писать не должен."""
+    """Read-only копии sqllite3_ — в tmp_path: дефолт /tmp/.clacoto-sqlite наружу писать не должен."""
     monkeypatch.setattr(slack, 'sqllite3_connect_readonly',
                         lambda db, tmp_dir=None: sqllite3_mod.sqllite3_connect_readonly(
                             db, str(tmp_path / 'ro')))

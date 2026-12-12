@@ -28,7 +28,7 @@ def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
 
 
 def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
-    """Номер сессии несёт та консоль, из которой звали: Claude Code, DeepSeek Harness или payload хука."""
+    """Номер сессии несёт та консоль, из которой звали: Claude Code, консоль субагентов или payload хука."""
     from tool_.tool_usage import TOOL_USAGE_SESSION_ENV, tool_usage_session_id
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     for name in TOOL_USAGE_SESSION_ENV:
@@ -37,7 +37,7 @@ def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
     assert tool_usage_session_id() == ''
     tool_usage_log('find', 'tool_find', str(path), query='plain', hits=[])
     monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
-    tool_usage_log('find', 'tool_find', str(path), query='dsh', hits=[])
+    tool_usage_log('find', 'tool_find', str(path), query='board', hits=[])
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
     tool_usage_log('run', 'clacoto', str(path), name='x', session='from-hook')
     events = tool_usage_load(str(path))

@@ -52,7 +52,7 @@ def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str
     code = _wrap(code)
     script = [
         'TMP=$(mktemp)',
-        'printf %s "$DSH_CODE" > "$TMP"',
+        'printf %s "$CLACOTO_CODE" > "$TMP"',
         f'NAME=$(docker inspect -f "{{{{.Name}}}}" {shlex.quote(container)} '
         '2>/dev/null | tr -d /)',
         f'[ -n "$NAME" ] || NAME=$(docker ps --format "{{{{.Names}}}}" | '
@@ -65,7 +65,7 @@ def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str
         'rm -f "$TMP"',
         'exit $rc',
     ]
-    answer = ssh_x(target, script, args={'DSH_CODE': _dollar(code)})
+    answer = ssh_x(target, script, args={'CLACOTO_CODE': _dollar(code)})
     if answer['code'] != 0:
         raise RuntimeError(f"прод ответил {answer['code']}: "
                            f"{(answer['error'] or answer['output']).strip()[-500:]}")

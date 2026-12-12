@@ -1,7 +1,7 @@
 """`project_probe_ssh_test`: `ssh_x` подставлен — проверяется скрипт, упаковка кода и хвост ошибки.
 
 Сам ssh/docker на чужой машине здесь не нужны: важны решения модуля — код едет
-значением `DSH_CODE` (в скрипте его нет), тело с `await` оборачивается тем же
+значением `CLACOTO_CODE` (в скрипте его нет), тело с `await` оборачивается тем же
 правилом, что у `project_probe`, имя контейнера в скрипте экранировано, код с `$`
 на начале не разбирается как ссылка окружения, а чужий код возврата — `RuntimeError`
 с хвостом stderr.
@@ -30,17 +30,17 @@ def test_plain_code_delivered_as_value_not_in_script(tmp_path, monkeypatch):
     answer = mod.project_probe_ssh('print(1)', 'host')
     target, script, args = seen[0]
     assert answer == 'ok\n' and target == 'host'
-    assert args == {'DSH_CODE': 'print(1)'}
+    assert args == {'CLACOTO_CODE': 'print(1)'}
     joined = '\n'.join(script)
     assert 'print(1)' not in joined                           # код — только значением
-    assert 'printf %s "$DSH_CODE" > "$TMP"' in joined
+    assert 'printf %s "$CLACOTO_CODE" > "$TMP"' in joined
     assert 'rm -f "$TMP"' in joined and 'exit $rc' in joined  # временный файл убран
 
 
 def test_await_body_is_wrapped_in_coroutine(tmp_path, monkeypatch):
     seen = _ssh(monkeypatch)
     mod.project_probe_ssh('x = await f()', 'host')
-    code = seen[0][2]['DSH_CODE']
+    code = seen[0][2]['CLACOTO_CODE']
     assert 'async def _main():\n    x = await f()' in code
     assert 'asyncio.run(_main())' in code
 

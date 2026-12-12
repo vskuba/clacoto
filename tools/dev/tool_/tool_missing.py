@@ -320,9 +320,9 @@ def _last_human_text(rows, before=None) -> str:
 
 
 def _row_is_human(row: dict) -> bool:
-    """Реплика человека, а не вставка харнеса: формы Claude Code и журнала DSH."""
+    """Реплика человека, а не вставка харнеса: формы Claude Code и журнала субагентного харнеса."""
     kind = str(row.get('type') or '')
-    if kind == 'user/message':                       # форма DSH: реплика — в `data.message`
+    if kind == 'user/message':                       # форма журнала: реплика — в `data.message`
         return ((row.get('data') or {}).get('source') or {}).get('kind') == 'user'
     if kind != 'user' or row.get('isMeta'):
         return False

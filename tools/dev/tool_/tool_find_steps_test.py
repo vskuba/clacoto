@@ -310,9 +310,9 @@ def test_affinity_picks_candidate_from_linked_area():
     result = tool_find_steps(
         'разбудить телефон, потом снять экран',
         search=_search_by({'разбудить телефон': [_rec('adb_wake', where='adb_/adb_input.py')],
-                           'снять экран': [_rec('dsh_ask', where='dsh_/dsh_board.py'),
+                           'снять экран': [_rec('board_ask', where='board_/board_cli.py'),
                                            _rec('adb_shot', where='adb_/adb_.py')]}),
-        affinity=_table(adb___dsh_=0))
+        affinity=_table(adb___board_=0))
     second = result['steps'][1]
     assert second['found'][0]['name'] == 'adb_shot' and second['moved'] is True
 
