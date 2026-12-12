@@ -167,6 +167,32 @@ def test_hook_broken_input_is_silent(tmp_path, monkeypatch):
     assert calls == []
 
 
+# ------------------------------------------------------------------ два плагина: без пересечений
+
+def _files(root):
+    """Записи `hooks/hooks.json` корня — события в множества конкретных файлов (группы раскрыты)."""
+    data = json.loads((root / 'hooks' / 'hooks.json').read_text(encoding='utf-8'))
+    groups = claude_plugin_launcher.CLAUDE_PLUGIN_LAUNCHER_GROUPS
+    out = {}
+    for event, rows in (data.get('hooks') or {}).items():
+        for row in rows:
+            for hook in row.get('hooks') or []:
+                arg = (hook.get('args') or [''])[0] or hook.get('command', '')
+                files = groups.get(arg) or ([arg] if '/' in arg else [])
+                out.setdefault(event, set()).update(files)
+    return out
+
+
+def test_plugins_do_not_share_hooks_and_targets_exist():
+    """Один хук — один плагин: цели hooks.json не пересекаются, файлы на месте."""
+    mine, other = _files(REPO), _files(REPO / 'plugins' / 'clacoto-dsh')
+    assert not {(event, f) for event, fs in mine.items() for f in fs if f in other.get(event, set())}
+    for root, rows in ((REPO, mine), (REPO / 'plugins' / 'clacoto-dsh', other)):
+        for event, files in rows.items():
+            for one in files:
+                assert (root / one).is_file(), f'{root.name}/{event}: нет {one}'
+
+
 # ------------------------------------------------------------------ запускатель
 
 def test_data_dir_from_env_and_glob(tmp_path, monkeypatch):
