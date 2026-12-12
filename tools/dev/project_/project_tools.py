@@ -117,27 +117,45 @@ PROJECT_TOOLS_SUGGEST = 6        # потолок подсказок «did you m
 def project_tools_declaration(root, rel: str) -> Path:
     """Файл объявления проекта по каноническому пути: где он лежит на деле.
 
-    Константы `PROJECT_TOOLS_*_FILE` задают свежий путь (`src/clacoto_/` внутри
+    Константы `PROJECT_TOOLS_*_FILE` задают свежий путь (`tools/clacoto_/` внутри
     `.clacoto/`); у проекта, который ещё не перенёс раскладку, тот же файл лежит
     прямо в `.clacoto/` или под унаследованным корнем — и под прежним именем
     namespace-а. Возвращается тот вариант, что есть на диске (при нескольких —
     свежайший); отсутствующий файл опционален, грузчик на него не обижается.
 
     Args:
-        root: корень проекта.
+        root: корень проекта; если он указывает внутрь `.clacoto/` — объявления
+            ищутся и в корне проекта над ним (см. `_project_tools_roots`).
         rel: канонический путь объявления (`clacoto_/clacoto_find.py` в `.clacoto/tools/`).
 
     Returns:
         Path: путь от корня — существующий, если хотя бы один вариант есть.
     """
-    for stem in _project_tools_stems(rel):
-        for name in (CLACOTO_TOOLS_DIR, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
-                     PROJECT_LEGACY_TOOLS_DIR):
-            for cand in _project_tools_tails(stem):
-                file = Path(root) / name / cand
-                if file.is_file():
-                    return file
+    for base in _project_tools_roots(root):
+        for stem in _project_tools_stems(rel):
+            for name in (CLACOTO_TOOLS_DIR, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+                         PROJECT_LEGACY_TOOLS_DIR):
+                for cand in _project_tools_tails(stem):
+                    file = base / name / cand
+                    if file.is_file():
+                        return file
     return Path(root) / CLACOTO_TOOLS_DIR / _project_tools_stems(rel)[0]
+
+
+def _project_tools_roots(root) -> list:
+    """Корни, где искать объявления: данный плюс корень проекта над ним.
+
+    Проекты выводят путь к себе из `__file__` инструментов (`Path(mod.__file__).parents[2]`);
+    с переездом инструментов на этаж глубже такой корень указывает внутрь `.clacoto/tools/`.
+    Объявления лежат и там, но грузчик ждёт корень проекта — выше последнего `.clacoto/`.
+    """
+    probe = Path(root)
+    parts = probe.parts
+    name = CLACOTO_DIR.strip('/')
+    if name in parts:  # только внутрь `.clacoto/`: чужие деревья вверх по дереву не трогаем
+        cut = len(parts) - 1 - parts[::-1].index(name)
+        return [probe, Path(*parts[:cut])]
+    return [probe]
 
 
 def _project_tools_stems(rel: str) -> list:

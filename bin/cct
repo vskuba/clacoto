@@ -8,7 +8,8 @@
 # Порядок поиска (сверху вверх от текущего каталога):
 #   1. <проект>/.clacoto/bin/cct, <проект>/project_ai/bin/project_ai или
 #      <проект>/bin/project_ai — приметы перехода, проект ещё не мигрирован:
-#      зовём его прежний вход как есть, его PYTHONPATH настроен по-старому;
+#      это примета корня, не вход — прежний вход упразднён, его работу делает
+#      этот скрипт, и `migrate` идёт свежим кодом плагина;
 #   2. <проект>/.clacoto (слой в .clacoto/core, старый submodule clacoto/ или
 #      py_modules/) — проект без входа, нынешняя раскладка: зовём
 #      project_.project_tools сами, PYTHONPATH = .clacoto/tools проекта + слой;
@@ -28,9 +29,10 @@ VENV=""
 PROOT=""
 CORE=""
 while :; do
-    [ -x "$d/.clacoto/bin/cct" ] && exec "$d/.clacoto/bin/cct" "$@"
-    [ -x "$d/project_ai/bin/project_ai" ] && exec "$d/project_ai/bin/project_ai" "$@"
-    [ -x "$d/bin/project_ai" ] && exec "$d/bin/project_ai" "$@"
+    # Приметы перехода — это примета корня, не вход: прежний вход проекта упразднён.
+    [ -z "$PROOT" ] && { [ -x "$d/.clacoto/bin/cct" ] || [ -x "$d/project_ai/bin/project_ai" ] \
+            || [ -x "$d/bin/project_ai" ]; } \
+        && PROOT="$d" && CORE="$d/.clacoto/core"
     # Раскладка проекта: пакет `project_` — в слое, на этаже tools/dev/ или в его корне.
     [ -z "$PROOT" ] && { [ -d "$d/.clacoto/core/tools" ] || [ -d "$d/.clacoto/core/project_" ] \
             || [ -d "$d/.clacoto/core/tools/dev/project_" ]; } \
@@ -59,6 +61,7 @@ if [ -z "$PY" ]; then
 fi
 [ -n "$PY" ] || PY=python3
 if [ -n "$PROOT" ]; then                 # проект: свои инструменты первыми, слой — база
+    [ -d "$CORE" ] || CORE="$PLUGIN"     # у переходного проекта без .clacoto/core слой берём из плагина
     export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
 fi

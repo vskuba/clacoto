@@ -20,7 +20,9 @@ import pytest
 from project_.project_ import CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY, \
     CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY, \
     clacoto_tool_dirs, project_layout_legacy_notice
-from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, project_tools_find_class,
+from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS_NS,
+                                    PROJECT_TOOLS_SERVICES_FILE,
+                                    project_tools_declaration, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
                                     project_tools_list_text, project_tools_main,
@@ -237,6 +239,17 @@ def test_index_accepts_tools_dir_itself(tmp_path):
     from_root = {r['module'] for r in project_tools_index(root)}
     from_dir = {r['module'] for r in project_tools_index(root / CLACOTO_DIR)}
     assert from_root == from_dir == {'hello_.hello_world'}
+
+
+def test_declaration_found_from_tools_dir_root(tmp_path):
+    """ROOT, вычисленный из `__file__` инструмента, после переезда указывает внутрь
+    `.clacoto/tools/` — объявление находится и от такого корня."""
+    root = _project(tmp_path)
+    decl = root / CLACOTO_DIR / CLACOTO_TOOLS_DIR / PROJECT_TOOLS_NS / 'clacoto_services.py'
+    _write(decl, 'X = 1\n')
+    found = project_tools_declaration(root / CLACOTO_DIR / CLACOTO_TOOLS_DIR,
+                                      PROJECT_TOOLS_SERVICES_FILE)
+    assert found == decl
 
 
 def test_index_skips_artifact_dirs(tmp_path):
