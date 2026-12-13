@@ -1,57 +1,57 @@
-# Page slice — страница списка одним ответом
+# Page slice — a list page with one answer
 
-> Арифметика страниц выглядит на три строки и пишется заново в каждом списке. К
-> моменту появления этого модуля она лежала **в шести местах трёх проектов** —
-> покупатели, отпечатки, сессии, блоки, намерения, журнал, — и везде чуть
-> по-разному.
+> Page arithmetic looks like three lines and gets rewritten in every list. By
+> the moment this module appeared it lay **in six places of three projects** —
+> buyers, fingerprints, sessions, blocks, intents, the journal — and slightly
+> differently everywhere.
 
-## 1. Как звать
+## 1. How to call
 
 ```python
 from page_.page_slice import page_answer, page_slice
 
-bounds = page_slice(page, per_page)          # offset, limit, подрезанный page
+bounds = page_slice(page, per_page)          # offset, limit, trimmed page
 rows = await db.fetch(..., bounds['limit'], bounds['offset'])
 return page_answer(rows, total, bounds['page'], bounds['per_page'], live=9)
 ```
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
 | `page_slice(page, per_page, total=None)` | `{page, per_page, offset, limit, pages}` |
-| `page_count(total, per_page)` | сколько страниц; пустой список — одна |
-| `page_answer(rows, total, page, per_page, **extra)` | конверт для общего пейджера |
+| `page_count(total, per_page)` | how many pages; an empty list — one |
+| `page_answer(rows, total, page, per_page, **extra)` | an envelope for the shared pager |
 
-## 2. ⚠⚠ Беда не в объёме, а в краях
+## 2. ⚠⚠ The trouble is not in the volume but in the edges
 
-Страница меньше единицы, нулевой `per_page`, пустой список, номер больше, чем
-страниц, `?page=abc` из адресной строки. Каждая копия ошибается в своём крае, и
-ошибка видна не сразу — список просто показывает не то.
+A page below one, a zero `per_page`, an empty list, a number greater than
+the pages there are, `?page=abc` from the address bar. Every copy errs at its own edge, and
+the error is not visible at once — the list simply shows the wrong thing.
 
-| Край | Ответ |
+| Edge | Answer |
 |------|-------|
-| пустой список | **одна** страница, не ноль: она существует, просто пуста |
-| `page` больше, чем есть | подрезается последней, а не отказ |
-| `page=abc`, `per_page=''` | первая страница, умолчание |
-| `per_page=100000` | потолок `PAGE_SLICE_PER_PAGE_MAX` |
+| an empty list | **one** page, not zero: it exists, it is just empty |
+| `page` greater than there are | trimmed to the last, not a refusal |
+| `page=abc`, `per_page=''` | the first page, the default |
+| `per_page=100000` | the ceiling `PAGE_SLICE_PER_PAGE_MAX` |
 
-⚠ Номер подрезается, а не отвергается: человек нажал «вперёд», список за это
-время ужался — отказ показал бы пустой экран вместо списка, который никуда не
-делся.
+⚠ The number is trimmed, not rejected: a person pressed "forward", the list shrank
+meanwhile — a refusal would show an empty screen instead of a list that did not go
+anywhere.
 
-⚠ Деление вверх целыми (`-(-a // b)`), а не `math.ceil`: тот переводит в float,
-и на миллионах строк последняя страница терялась бы на погрешности.
+⚠ Ceil division with integers (`-(-a // b)`), not `math.ceil`: the latter converts to float,
+and on millions of rows the last page would be lost to the error.
 
-## 3. Конверт одной формы
+## 3. An envelope of one shape
 
-`page_answer` собирает то, что ждёт общий пейджер панели
-(`dashboard/js/pager.js`): `rows`, `total`, `page`, `pages`, `per_page`,
-`shown`. Своя форма у каждого списка означала бы свой пейджер у каждой
-страницы — ровно то, от чего уходим.
+`page_answer` assembles what the panel's shared pager
+expects (`dashboard/js/pager.js`): `rows`, `total`, `page`, `pages`, `per_page`,
+`shown`. Its own shape at every list would mean its own pager at every
+page — exactly what we are leaving behind.
 
-⚠⚠ `total` в конверте — это **то, по чему считаются страницы**. У списка с
-фильтром это найденное, а не вся база; размер базы едет своим полем (`whole` у
-покупателей). Положи туда базу — и «вперёд» уводила бы на страницы, которых в
-отборе нет.
+⚠⚠ `total` in the envelope is **what the pages are counted by**. For a list with a
+filter that is the found, not the whole database; the database's size rides by its own field (`whole` at
+the buyers). Put the database there — and "forward" would lead to pages that do not exist in
+the selection.
 
-⚠ `shown` — длина `rows`, а не `per_page`: на последней странице их меньше, и
-подпись «показано 50 из 137» на семи строках была бы ложью.
+⚠ `shown` — the length of `rows`, not `per_page`: on the last page there are fewer of them, and
+the caption "shown 50 of 137" over seven rows would be a lie.

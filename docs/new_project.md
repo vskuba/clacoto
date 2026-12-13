@@ -1,106 +1,106 @@
-# New Project — каркас нового проекта
+# New Project — the scaffold of a new project
 
-> Проекты экосистемы устроены одинаково: FastAPI + SSR-страницы, MySQL с миграциями yoyo,
-> сессионная авторизация, общий submodule библиотек, docker-compose с одинаковым набором
-> сервисов. Новый проект **не придумывается с нуля** — берётся этот каркас, а своим в нём
-> остаётся предметная часть.
+> The ecosystem's projects are built the same way: FastAPI + SSR pages, MySQL with yoyo migrations,
+> session authorization, a shared submodule of libraries, docker-compose with an identical set
+> of services. A new project is **not invented from scratch** — this scaffold is taken, and only the
+> domain part stays custom in it.
 >
-> Документ собран сравнением трёх работающих проектов: то, что совпало у всех, и есть
-> каркас; где они разошлись — сказано отдельно и с причиной.
+> The document is assembled by comparing three working projects: what matched in all of them is the
+> scaffold; where they diverged — it is said separately and with a reason.
 
-## 1. Что копируется, а что пишется заново
+## 1. What is copied and what is written anew
 
-| Слой | Откуда берётся |
+| Layer | Where it comes from |
 |------|----------------|
-| Общие библиотеки | submodule `clacoto` — подключается, не копируется (`clacoto.md`) |
-| **Страницы панели целиком** | **submodule `dashboard` — подключается, не копируется** (§1.1) |
-| Универсальные правила | симлинк на `.clacoto/core/docs` — не копируется (§7) |
-| Каркас приложения | `main_uvicorn.py` соседнего проекта — правится под свои роутеры |
-| Раскладка папок | §2, повторяется без изменений |
-| Compose и Dockerfile | §4, меняются имена сервисов и порты |
-| Каталог прав и ролей | **пишется свой** — предметное знание (§1.1) |
-| **Предметная область** | **пишется заново — это и есть новый проект** |
+| Shared libraries | submodule `clacoto` — connected, not copied (`clacoto.md`) |
+| **The panel's pages whole** | **submodule `dashboard` — connected, not copied** (§1.1) |
+| Universal rules | a symlink to `.clacoto/core/docs` — not copied (§7) |
+| The app's scaffold | a neighboring project's `main_uvicorn.py` — edited to your own routers |
+| The folder layout | §2, repeated unchanged |
+| Compose and Dockerfile | §4, the service names and ports change |
+| The rights and roles catalog | **your own is written** — domain knowledge (§1.1) |
+| **The domain** | **is written anew — that is what a new project is** |
 
-Правило простое: **если код не про предметную область — он уже написан.** Ищи в
-`clacoto`, в `dashboard` и у соседей, прежде чем писать.
+The rule is simple: **if the code is not about the domain — it is already written.** Look it up in
+`clacoto`, in `dashboard` and at the neighbors before writing.
 
-### 1.1 ⚠⚠ Вход, люди, настройки, seed и бэкапы писать НЕ надо
+### 1.1 ⚠⚠ Do NOT write the login, people, settings, seed and backups
 
-Их больше не копируют из соседа — они приезжают submodule-ом `dashboard` вместе
-со своими страницами, ручками и хранилищем. Замерено на последней установке:
-**подключение занимает ~40 строк в `main_uvicorn.py` и пять роутов** против
-нескольких сотен строк, которые копировались раньше.
+They are no longer copied from a neighbor — they arrive by the `dashboard` submodule together
+with their pages, handlers and storage. Measured on the latest installation:
+**connecting takes ~40 lines in `main_uvicorn.py` and five routes** against
+several hundred lines that were copied before.
 
-| Что даёт `dashboard` | Готовое |
+| What `dashboard` gives | Ready-made |
 |----------------------|---------|
-| `panel_auth*` | вход сессией и токеном, зависимости роутов, три точки `/auth` |
-| `panel_user*` | страница `/admin/user`, ручки `/api/users`, запреты домена |
-| `panel_setting_api` | значения установки, часовой пояс панели |
-| `panel_seed_api`, `panel_backup_api` | перенос таблиц и дамп базы со страницами |
-| `panel_static`, `panel_template` | раздача и шаблоны «свой каталог первым» |
-| `panel_access`, `panel_store` | **механизм** прав и хранения |
+| `panel_auth*` | login with a session and a token, route dependencies, three `/auth` points |
+| `panel_user*` | the `/admin/user` page, the `/api/users` handlers, domain bans |
+| `panel_setting_api` | the installation's values, the panel's time zone |
+| `panel_seed_api`, `panel_backup_api` | table transfer and a database dump with pages |
+| `panel_static`, `panel_template` | delivery and templates "your own directory first" |
+| `panel_access`, `panel_store` | the **mechanism** of rights and storage |
 
-Проект пишет к ним ровно три вещи:
+The project writes exactly three things onto them:
 
-1. **каталог прав** — какие права бывают и что входит в роль (`PanelAccess`).
-   ⚠⚠ В общий слой он не уезжает ни при каких условиях: `panel:work`,
-   `install:manage` — имена чужой предметной области;
-2. **`base.html` со своим меню** — общая страница делает `{% extends "base.html" %}`
-   и берёт **его**, поэтому своё меню не мешает ей быть общей;
-3. **то, что каркас просит, но не имеет** — см. §3.2. Это и есть главный
-   источник тихих поломок на новой установке.
+1. **the rights catalog** — what rights exist and what a role includes (`PanelAccess`).
+   ⚠⚠ It does not move into the shared layer under any conditions: `panel:work`,
+   `install:manage` — names of someone else's domain;
+2. **`base.html` with your own menu** — the shared page does `{% extends "base.html" %}`
+   and takes **its** one, therefore your own menu does not stop it from being shared;
+3. **what the scaffold asks for but does not have** — see §3.2. That is the main
+   source of silent breakages on a new installation.
 
-Своё хранилище людей (`PanelUserStore`) нужно, только если схема разошлась с
-умолчанием «роль строкой в `user.role`».
+Your own people store (`PanelUserStore`) is needed only if the schema diverged from
+the "role as a string in `user.role`" default.
 
-⚠ Копировать `.clacoto/tools/auth/` у соседа целиком не надо: там двери-переходники к
-каркасу под его число вызовов. Новой установке хватит `auth_access.py`
-(каталог) и тонкого `auth.py` (короткие имена) — см. §3.1.
+⚠ Copying a neighbor's `.clacoto/tools/auth/` whole is not needed: there are adapter-doors to the
+scaffold for their call count there. A new installation will suffice with `auth_access.py`
+(the catalog) and a thin `auth.py` (short names) — see §3.1.
 
-## 2. Раскладка папок
+## 2. The folder layout
 
 ```
 <project>/
-    CLAUDE.md                    точка входа для агента: что за проект, куда смотреть
-    main_uvicorn.py              сборка приложения: middleware, роутеры, статика, миграции
-    docker-compose.yml           сервисы
-    docker-compose.override.yml  локальные отличия, в git не идёт
-    docker-compose.override.yml.dist   образец override для нового разработчика
-    pyproject.toml               зависимости и настройки pytest
-    deploy.sh                    выкладка на прод
+    CLAUDE.md                    the agent's entry point: what the project is, where to look
+    main_uvicorn.py              the app's assembly: middleware, routers, statics, migrations
+    docker-compose.yml           services
+    docker-compose.override.yml  local differences, does not go into git
+    docker-compose.override.yml.dist   an override sample for a new developer
+    pyproject.toml               dependencies and pytest settings
+    deploy.sh                    laying out to prod
 
     .claude/
-        docs/                    устройство этого проекта
-        docs-common/             универсальные правила (копия, см. §7)
+        docs/                    how this project is built
+        docs-common/             universal rules (a copy, see §7)
 
     .clacoto/
         src/
-            auth/                вход, сессии, роли, пароли
-            tools/data/mysql_/repository/    репозитории поверх AbstractRepository
-            uvicorn/routers/     HTTP-точки, по файлу на подсистему
-            <domain>/            предметная логика — своя у каждого проекта
-        worker/                  фоновые обработчики (если нужны)
+            auth/                login, sessions, roles, passwords
+            tools/data/mysql_/repository/    repositories over AbstractRepository
+            uvicorn/routers/     HTTP points, one file per subsystem
+            <domain>/            the domain logic — custom for every project
+        worker/                  background handlers (if needed)
 
     data/
-        uvicorn/template/        Jinja2-шаблоны SSR-страниц
-        uvicorn/public/          статика: js, css, vendor
-        seeds/                   SQL-снимки данных
-        backups/                 дампы базы
-        logs/                    журналы
+        uvicorn/template/        Jinja2 templates of SSR pages
+        uvicorn/public/          statics: js, css, vendor
+        seeds/                   SQL snapshots of data
+        backups/                 database dumps
+        logs/                    journals
 
-    migrations/                  SQL-миграции yoyo, имя — метка времени
-    scripts/                     разовые и служебные скрипты
-    docker/uvicorn/              dockerfile и requirements.txt
-    tests/                       интеграционная сюита
+    migrations/                  yoyo SQL migrations, the name — a time stamp
+    scripts/                     one-off and service scripts
+    docker/uvicorn/              dockerfile and requirements.txt
+    tests/                       the integration suite
 ```
 
-Папки `data/`, `logs/`, `backups/` держат **данные, а не код**: их пути задаются
-переменными (`DATA_DIR`, `LOG_DIR`), чтобы в контейнере и на хосте они не расходились.
+The `data/`, `logs/`, `backups/` folders hold **data, not code**: their paths are set by
+variables (`DATA_DIR`, `LOG_DIR`) so that in the container and on the host they do not diverge.
 
-## 3. Каркас приложения
+## 3. The app's scaffold
 
-`main_uvicorn.py` собирается по одному шаблону — у двух соседних проектов он совпадает
-почти построчно, включая имя функции middleware:
+`main_uvicorn.py` is assembled on one pattern — at two neighboring projects it matches
+almost line by line, including the middleware function's name:
 
 ```python
 middleware = [
@@ -111,11 +111,11 @@ middleware = [
 app = FastAPI(lifespan=lifespan, middleware=middleware)
 ```
 
-### 3.1 Подключение каркаса панели — это весь «готовый» слой
+### 3.1 Connecting the panel's scaffold — that is the whole "ready-made" layer
 
 ```python
-# ⚠⚠ Шаблоны и статика ищутся в ДВУХ каталогах: свой первым, общий следом.
-#    Без `shared` общая страница просто не находится.
+# ⚠⚠ Templates and statics are searched in TWO directories: your own first, the shared one next.
+#    Without `shared` a shared page is simply not found.
 app.state.jinja2_template = panel_template_env(
     os.path.join(DATA, 'template'), shared=os.path.join(ROOT, 'dashboard', 'template'))
 app.mount('/static', panel_static_files(PUBLIC_DIR, shared=SHARED_DIR), name='static')
@@ -129,75 +129,75 @@ app.include_router(panel_seed_api_router(runtime_tables=(...), title='<project>'
 app.include_router(panel_backup_api_router())
 ```
 
-⚠⚠ **Пара каталогов `(PUBLIC_DIR, SHARED_DIR)` считается один раз и называется
-именем.** Раздача статики и метка её версии обязаны смотреть в одни и те же
-каталоги в одном порядке: разойдись они — метка считается по одному файлу, а
-отдаётся другой, и ES-модуль из `dashboard` застревает в кэше вкладки навсегда
-(`panel.md`, §11). Два одинаковых `os.path.join` в двух вызовах держат это на
-внимательности правящего, а расходятся такие пары молча.
+⚠⚠ **The pair of directories `(PUBLIC_DIR, SHARED_DIR)` is computed once and named by a
+variable.** Static delivery and its version mark must look into the same
+directories in the same order: should they diverge — the mark is computed by one file, while
+another is served, and the ES module from `dashboard` gets stuck in the tab's cache forever
+(`panel.md`, §11). Two identical `os.path.join`s in two calls hold this on
+the editor's attention, and such pairs diverge silently.
 
-⚠ Роутеры каркаса отдаются **функцией**, а не переменной модуля: два приложения
-в одном процессе (так живут тесты) получили бы один объект с уже навешенными
-роутами.
+⚠ The scaffold's routers are given by a **function**, not a module variable: two applications
+in one process (that is how tests live) would get one object with routes
+already hung on it.
 
-⚠⚠ **Каталог прав и хранилище подключаются на импорте `.clacoto/tools/auth/auth.py`, а не в
-`lifespan`.** Зависимости вроде `auth_required` зовут и тесты, которые приложение
-не поднимают: подключи договор на старте — в таких прогонах права останутся
-незаведёнными, то есть **полными у всех**, и тест на отказ позеленеет, ничего не
-проверив.
+⚠⚠ **The rights catalog and the storage are connected on the import of `.clacoto/tools/auth/auth.py`, not in
+`lifespan`.** Dependencies like `auth_required` are also called by tests that do not
+raise the application: connect the contract at start — in such runs rights remain
+unregistered, that is **full for everyone**, and the refusal test will turn green, having
+checked nothing.
 
-### 3.2 ⚠⚠ Чего каркас просит у проекта — и не получив, молчит
+### 3.2 ⚠⚠ What the scaffold asks of the project — and, not getting it, stays silent
 
-Самый дорогой класс ошибок новой установки: страница отдаёт `200`, рисуется
-целиком и **не работает**. Ни отказа, ни записи в журнале.
+The most expensive class of new-installation errors: a page serves `200`, draws
+itself fully and **does not work**. Neither a refusal nor a journal entry.
 
-| Страница | Чего ждёт | Не дали — что видно |
+| Page | What it expects | Not given — what you see |
 |----------|-----------|---------------------|
-| `/admin/user` | ручку `GET /role/list` → `{'result':[{'id','name'}]}` | выбор роли **пуст**, роль не назначить |
-| `/admin/user` | ключ `email` в ответе `/api/users` | в поле строка **`undefined`** |
-| `/admin/seed` | `runtime_tables` доводом | рабочие таблицы отмечены к переносу |
-| любая | `base.html` проекта с меню **и `groupMap`** | раздел в шапке не подсвечен |
+| `/admin/user` | a `GET /role/list` handler → `{'result':[{'id','name'}]}` | the role choice is **empty**, a role cannot be assigned |
+| `/admin/user` | the `email` key in the `/api/users` answer | the string **`undefined`** in the field |
+| `/admin/seed` | `runtime_tables` as an argument | the work tables are marked for transfer |
+| any | the project's `base.html` with a menu **and `groupMap`** | a section in the header is not highlighted |
 
-⚠⚠ `email` **нельзя убрать своей копией шаблона**: `user.js` пишет в поле без
-проверки на `null`, и удаление элемента роняет открытие карточки целиком. Проще
-завести столбец — `extra_fields=('email',)` плюс своё хранилище.
+⚠⚠ `email` **cannot be removed by your own copy of the template**: `user.js` writes into the field
+without a `null` check, and removing the element drops opening the card entirely. It is simpler
+to raise a column — `extra_fields=('email',)` plus your own storage.
 
-⚠ Ручки, которых у установки нет (`/node/list`), страница спрашивает мягко и
-отказ глотает. Это замысел, но он же и прячет забытую ручку: **проверяй кадром и
-консолью, а не кодом ответа**.
+⚠ Handlers the installation does not have (`/node/list`) a page asks softly and
+swallows the refusal. That is by design, but it is also what hides a forgotten handler: **check by a frame and
+the console, not by the response code**.
 
-Обязательный минимум:
+The required minimum:
 
-1. **Сессии** — `SessionMiddleware` с секретом из `.env`; своё имя cookie, иначе проекты
-   на одном домене затирают сессии друг друга.
-2. **Авторизация одним middleware** — `main_uvicorn_auth_middleware`: закрывает всё, кроме
-   белого списка путей (логин, статика, health).
-3. **Миграции при старте** — `mysql_migration_up()` в `lifespan`, до подъёма роутеров.
-4. **Единый формат ошибок** — обработчик `RequestValidationError`, чтобы клиент получал
-   один и тот же контракт (`api_rules.md`).
-5. **Статика и шаблоны** — `StaticFiles` + `Jinja2Templates`, страницы рендерятся на
-   сервере (`frontend_rules.md`).
+1. **Sessions** — `SessionMiddleware` with a secret from `.env`; your own cookie name, otherwise projects
+   on one domain erase each other's sessions.
+2. **Authorization by one middleware** — `main_uvicorn_auth_middleware`: closes everything but
+   a whitelist of paths (login, statics, health).
+3. **Migrations at start** — `mysql_migration_up()` in `lifespan`, before raising the routers.
+4. **A single error format** — a `RequestValidationError` handler, so the client gets
+   the same contract (`api_rules.md`).
+5. **Statics and templates** — `StaticFiles` + `Jinja2Templates`, pages render on
+   the server (`frontend_rules.md`).
 
-⚠️ **Голый JSON в браузер не отдаём.** Ответ на неавторизованный запрос страницы — редирект
-на вход, а не `{"detail": "Not authenticated"}`: человек видит белый экран с текстом и не
-понимает, что делать.
+⚠️ **Bare JSON is not served into the browser.** The answer to an unauthorized request for a page — a redirect
+to the login, not `{"detail": "Not authenticated"}`: a person sees a white screen with text and does not
+understand what to do.
 
-## 4. Контейнеры
+## 4. Containers
 
-Минимальный набор сервисов, общий для всех проектов:
+The minimal set of services shared by all projects:
 
-| Сервис | Зачем |
+| Service | Why |
 |--------|-------|
-| `<prefix>_uvicorn` | само приложение |
-| `<prefix>_mysql` | база |
-| `<prefix>_phpmyadmin` | смотреть базу глазами |
-| `<prefix>_redis` | очереди и кэш — если есть фоновая работа |
-| `<prefix>_caddy` | HTTPS наружу — если проект смотрит в интернет сам |
+| `<prefix>_uvicorn` | the application itself |
+| `<prefix>_mysql` | the database |
+| `<prefix>_phpmyadmin` | looking at the database by eye |
+| `<prefix>_redis` | queues and cache — if there is background work |
+| `<prefix>_caddy` | HTTPS outside — if the project looks into the internet itself |
 
-**Имена сервисов с префиксом проекта.** На сервере проекты живут рядом, и `mysql` без
-префикса — это столкновение имён и чужой контейнер под рукой. То же с томами.
+**Service names with the project's prefix.** On a server projects live side by side, and `mysql` without
+a prefix — that is a name collision and someone else's container at hand. Same with volumes.
 
-База образа одна на все проекты — `python:3.11-slim`. Общее ядро зависимостей:
+The base image is one for all projects — `python:3.11-slim`. The shared dependency core:
 
 ```
 fastapi uvicorn jinja2 python-multipart python-dotenv
@@ -206,227 +206,227 @@ bcrypt cryptography itsdangerous
 httpx python-json-logger
 ```
 
-Порты наружу публикует **один** проект — тот, что стоит фронтом. Остальные ходят через
-его reverse proxy: два Caddy на одном хосте подерутся за 80/443.
+Ports are published outside by **one** project — the one standing as the front. The rest go through
+its reverse proxy: two Caddies on one host will fight over 80/443.
 
-## 5. Настройки
+## 5. Settings
 
-Три слоя, порядок важен (`env_config_rules.md`):
+Three layers, the order matters (`env_config_rules.md`):
 
-| Файл | Что в нём | В git |
+| File | What is in it | In git |
 |------|-----------|-------|
-| `.env` | рабочие значения установки | **нет** |
-| `.env.local` | секреты и локальные отличия | **нет** |
-| `.env.dist` | образец: все ключи, значения пустые | **да** |
+| `.env` | the working values of the installation | **no** |
+| `.env.local` | secrets and local differences | **no** |
+| `.env.dist` | a sample: all keys, values empty | **yes** |
 
-Проверено во всех трёх проектах: в `.gitignore` стоят `.env`, `.env.local`, `.env.prod`, а
-под версией только `.env.dist`. Отсюда правило: **завёл новую переменную — впиши её в
-`.env.dist`**, иначе о ней узнает только тот, кто полезет читать код. Прод свой `.env`
-получает не из репозитория (`deploy_rules.md`).
+Checked in all three projects: `.gitignore` holds `.env`, `.env.local`, `.env.prod`, and
+under version only `.env.dist`. Hence the rule: **raised a new variable — write it into
+`.env.dist`**, otherwise only the one who goes to read the code will learn about it. Prod gets its `.env`
+not from the repository (`deploy_rules.md`).
 
-Переменные, которые есть у каждого проекта:
+The variables every project has:
 
 ```bash
-DATA_DIR=  LOG_DIR=      # где лежат данные и журналы
+DATA_DIR=  LOG_DIR=      # where data and journals lie
 MYSQL_HOST= MYSQL_PORT= MYSQL_PORT_HOST= MYSQL_USER= MYSQL_PASSWORD= MYSQL_DATABASE=
 PHPMYADMIN_PORT=
-SESSION_SECRET_KEY=      # свой у каждого проекта
+SESSION_SECRET_KEY=      # your own per project
 ADMIN_USERNAME= ADMIN_PASSWORD=
 ```
 
-`MYSQL_PORT` — **контейнерный** (3306), `MYSQL_PORT_HOST` — тот, что виден с хоста. Путать
-их — классика: приложение в контейнере ходит по внутреннему, скрипты с хоста по внешнему.
+`MYSQL_PORT` is **container's** (3306), `MYSQL_PORT_HOST` — the one visible from the host. Mixing
+them up is a classic: the app in the container walks by the inner one, scripts from the host by the outer one.
 
-`APP_ENV` (`local` / `prod`) заводится, когда появляется первая ветка «только на проде» —
-прод-заглушка, другой адрес, отключённый прогон. Пока таких нет, переменная не нужна: из
-трёх проектов она есть у одного.
+`APP_ENV` (`local` / `prod`) is raised when the first "only on prod" branch appears —
+a prod stub, another address, a disabled run. While there are none, the variable is not needed: of
+the three projects one has it.
 
-Проект, который пользуется соседним, добавляет его адрес и токен:
+A project that uses a neighboring one adds its address and token:
 
 ```bash
-RHAPSODY_URL=            # адрес проекта-хаба
-RHAPSODY_TOKEN=          # токен служебной учётки с узкими правами
+RHAPSODY_URL=            # the hub project's address
+RHAPSODY_TOKEN=          # a service account's token with narrow rights
 ```
 
-**Служебная учётка узкая.** Не админ: сосед получает роль ровно под то, что вызывает
-(`auth_rules.md`).
+**The service account is narrow.** Not an admin: a neighbor gets a role exactly under what it
+calls (`auth_rules.md`).
 
-## 6. База и миграции
+## 6. The database and migrations
 
-- Схема и данные — **только миграциями** yoyo (`database_rules.md`), применяются при
-  старте приложения.
-- Имя файла — метка времени с секундами: `date +%Y%m%d%H%M%S`, дальше короткое описание.
-  Два файла на одну метку yoyo применит в неопределённом порядке.
-  ⚠️ Порядковая нумерация (`0001.sql`, `0002.sql`) в одном из проектов осталась
-  исторически и **для нового не годится**: над проектом работают параллельно, две ветки
-  займут один номер, и конфликт вскроется только при слиянии. Метка времени расходится сама.
-- Начальная схема — один файл `<метка>_initial_schema.sql`, дальше только правки поверх.
-- Каждая миграция **идемпотентна**: `ADD COLUMN IF NOT EXISTS` MySQL не умеет, поэтому
-  через `information_schema` + `PREPARE`, а `UPDATE` сторожит себя признаком «уже
-  применено».
-- Данные для разработки — `data/seeds/`, снимок отдельно от схемы (`backup_rules.md`).
+- The schema and data — **only by migrations** yoyo (`database_rules.md`), applied at
+  application start.
+- The file name — a time stamp with seconds: `date +%Y%m%d%H%M%S`, then a short description.
+  Two files on one stamp yoyo will apply in an undefined order.
+  ⚠️ Sequential numbering (`0001.sql`, `0002.sql`) remained in one of the projects
+  historically and **does not do for a new one**: work on a project goes on in parallel, two branches
+  will take one number, and the conflict will reveal itself only at the merge. A time stamp diverges by itself.
+- The initial schema — one file `<stamp>_initial_schema.sql`, then only edits on top.
+- Every migration is **idempotent**: `ADD COLUMN IF NOT EXISTS` MySQL cannot do, therefore
+  through `information_schema` + `PREPARE`, and an `UPDATE` guards itself by a flag "already
+  applied".
+- Data for development — `data/seeds/`, a snapshot separate from the schema (`backup_rules.md`).
 
-## 7. Документация
+## 7. Documentation
 
 ```
-.claude/docs-common ->   симлинк на ../.clacoto/core/docs — общие правила, один источник
-.claude/docs/            устройство этого проекта
-CLAUDE.md                точка входа: что за проект, ключевые файлы, индекс документации
+.claude/docs-common ->   a symlink to ../.clacoto/core/docs — shared rules, one source
+.claude/docs/            how this project is built
+CLAUDE.md                the entry point: what the project is, key files, the docs index
 ```
 
-Общие правила **не копируются**, а подключаются вместе с submodule:
+The shared rules are **not copied** but connected together with the submodule:
 
 ```bash
 ln -s ../.clacoto/core/docs .claude/docs-common
 ```
 
-`CLAUDE.md` строится одинаково: обзор проекта → как запустить → ключевые файлы → индекс
-`docs/` и `docs-common/`. Агент читает его первым, поэтому индекс — не украшение: без него
-он ищет по grep и находит не то.
+`CLAUDE.md` is built the same way: a project overview → how to run → key files → an index of
+`docs/` and `docs-common/`. The agent reads it first, therefore the index is not decoration: without it
+it searches by grep and finds the wrong thing.
 
-Так было не всегда, и причина переноса именно в этом: пока папку копировали, копии
-расходились. Живьём `code_rules.md` разъехался между проектами на 67 строк — правку внесли
-в одном и не перенесли. Теперь источник один, и правка приезжает обновлением submodule.
+That was not always so, and the reason for the move is exactly this: while the folder was copied, copies
+diverged. Live, `code_rules.md` drove apart between projects by 67 lines — an edit was made
+in one and not carried over. Now the source is one, and an edit arrives as a submodule update.
 
-⚠️ **Правка через симлинк — правка общего репозитория.** Файл, открытый как
-`.claude/docs-common/code_rules.md`, физически лежит в `clacoto`: коммит идёт туда, и
-изменение увидят все проекты. Проектной конкретике здесь не место.
+⚠️ **An edit through the symlink — an edit of the shared repository.** A file opened as
+`.claude/docs-common/code_rules.md` physically lies in `clacoto`: the commit goes there, and
+every project will see the change. Project specifics have no place here.
 
-## 8. Деплой
+## 8. Deploy
 
-Схема одна на все проекты: **архив → ssh → сборка образа → подъём → проверка**
-(`deploy_rules.md`). В `deploy.sh` соседнего проекта она уже написана — берётся оттуда,
-меняются имена и адреса.
+The scheme is one for all projects: **archive → ssh → image build → raise → check**
+(`deploy_rules.md`). In a neighboring project's `deploy.sh` it is already written — it is taken from there,
+names and addresses are changed.
 
-Что важно не потерять при копировании:
+What matters not to lose when copying:
 
-- **`.env` не уезжает** в архиве: на проде свой, и перезапись сотрёт прод-секреты.
-- Не тащить `.git`, `logs`, `backups`, `node_modules` — архив раздувается на порядок.
-- Образ собирается **до** остановки контейнеров: сборка падает чаще, чем подъём, и
-  падать она должна на работающем проекте.
-- После подъёма — проверка живьём, а не «команда отработала»: код ответа страницы.
+- **`.env` does not ride** in the archive: prod has its own, and overwriting will erase prod secrets.
+- Not to drag `.git`, `logs`, `backups`, `node_modules` — the archive inflates by an order.
+- The image is built **before** stopping the containers: the build fails more often than the raise, and
+  it must fail on a working project.
+- After the raise — a live check, not "the command ran": the page's response code.
 
-Проект под общим reverse proxy своих портов наружу не публикует — он получает имя на
-домене соседа.
+A project under a shared reverse proxy does not publish its ports outside — it gets a name on
+a neighbor's domain.
 
-## 9. Чек-лист заведения
+## 9. A setup checklist
 
-Порядок проверен на живом заведении: от пустой папки до работающей панели со
-страницами людей, настроек, seed и бэкапов — около часа.
+The order was checked on a live setup: from an empty folder to a working panel with
+people, settings, seed and backups pages — about an hour.
 
-1. Репозиторий и **два** submodule:
+1. The repository and **two** submodules:
    ```bash
    git init -b master
    git submodule add <url>/clacoto .clacoto/core
    git submodule add <url>/dashboard dashboard
    ln -s ../.clacoto/core/docs .claude/docs-common
    ```
-   ⚠ Симлинк, а не копия: копии расходятся, проверено.
-2. Разложить папки по §2; пустые `data/*` завести с `.gitkeep`.
-3. Скопировать из соседа и переименовать: `docker/uvicorn/`, `docker-compose*.yml`,
-   `main_uvicorn.py`, `pyproject.toml`. **Заменить имя проекта везде**: сервисы
-   compose, тома, cookie сессии, `SESSION_SECRET_KEY`.
-4. Написать `.env` и `.env.dist`; пароли — в `.env.local` (он в `.gitignore`).
-   ⚠⚠ **Порты — в `.env`, не в `.env.local`**: подстановку `${...}` делает docker,
-   а `.env.local` он не читает вовсе. Свободные порты смотреть заранее:
+   ⚠ A symlink, not a copy: copies diverge, checked.
+2. Lay out the folders per §2; raise empty `data/*` with a `.gitkeep`.
+3. Copy from a neighbor and rename: `docker/uvicorn/`, `docker-compose*.yml`,
+   `main_uvicorn.py`, `pyproject.toml`. **Replace the project's name everywhere**: compose
+   services, volumes, the session cookie, `SESSION_SECRET_KEY`.
+4. Write `.env` and `.env.dist`; passwords — into `.env.local` (it is in `.gitignore`).
+   ⚠⚠ **Ports — in `.env`, not in `.env.local`**: the `${...}` substitution is done by docker,
+   and it does not read `.env.local` at all. Look at free ports in advance:
    `ss -ltn | awk '{print $4}' | grep -oE '[0-9]+$' | sort -nu`.
-5. Каталог прав: `.clacoto/tools/auth/auth_access.py` (`PanelAccess`) и тонкий `auth.py`
-   (§1.1, §3.1). Хранилище — только если схема разошлась с умолчанием.
-6. Первая миграция `<метка>_initial_schema.sql`: `user`, `user_access_token`,
-   `setting`. ⚠⚠ `token` — `VARCHAR(64)`: значение 43 знака, столбец уже режет
-   **молча** (`panel.md`, §3).
-7. Подключить каркас панели и свои роуты страниц (§3.1), не забыв §3.2.
-8. Поднять и **войти глазами**: `docker compose up -d`, страница входа,
-   учётка из посева, каждая страница каркаса.
-9. **`.venv` на хосте** — без него не идут ни сюита, ни инструменты осмотра:
+5. The rights catalog: `.clacoto/tools/auth/auth_access.py` (`PanelAccess`) and a thin `auth.py`
+   (§1.1, §3.1). The storage — only if the schema diverged from the default.
+6. The first migration `<stamp>_initial_schema.sql`: `user`, `user_access_token`,
+   `setting`. ⚠⚠ `token` — `VARCHAR(64)`: the value is 43 characters, a narrower column cuts it
+   **silently** (`panel.md`, §3).
+7. Connect the panel's scaffold and your own page routes (§3.1), not forgetting §3.2.
+8. Raise it and **log in by eye**: `docker compose up -d`, the login page,
+   an account from the seed, every scaffold page.
+9. **`.venv` on the host** — without it neither the suite nor the inspection tools run:
    ```bash
    python3 -m venv .venv
    .venv/bin/pip install -r docker/uvicorn/requirements.txt -r requirements-dev.txt
    ```
-   ⚠ Системный питон закрыт для установки (PEP 668), и пакеты проекта ему не нужны.
-10. Сюита: `pyproject.toml` с `pythonpath = [".", ".clacoto", ".clacoto/core"]`, `tests/conftest.py`
-    на общей обвязке (`tests_panel.md`). ⚠⚠ Порядок строк в нём критичен — §10.
-11. `CLAUDE.md` и `.claude/docs/`: обзор, запуск, ключевые файлы, индекс доков.
-12. Если проект ходит к соседу — завести там служебную учётку с узкой ролью и
-    положить её токен в свой `.env.local`.
+   ⚠ The system python is closed to installing (PEP 668), and the project's packages are not needed in it.
+10. The suite: `pyproject.toml` with `pythonpath = [".", ".clacoto", ".clacoto/core"]`, `tests/conftest.py`
+    on the shared harness (`tests_panel.md`). ⚠⚠ The order of lines in it is critical — §10.
+11. `CLAUDE.md` and `.claude/docs/`: an overview, running, key files, the docs index.
+12. If the project walks to a neighbor — raise a service account there with a narrow role and
+    put its token into your `.env.local`.
 
-## 10. ⚠⚠ `conftest.py`: три строки, порядок которых решает всё
+## 10. ⚠⚠ `conftest.py`: three lines whose order decides everything
 
-Сюита ходит по HTTP в поднятую панель, и две вещи читаются **на уровне модуля**,
-то есть при первом же импорте чего угодно:
+The suite walks by HTTP into a raised panel, and two things are read **at the module
+level**, that is at the very first import of anything:
 
 ```python
-from config.config import config_get          # ← ПЕРВЫМ: он и читает `.env`
+from config.config import config_get          # ← FIRST: it is what reads `.env`
 
 CONFTEST_DB_PORT = config_get('MYSQL_PORT_HOST', '')
 CONFTEST_PORT = config_get('UVICORN_PORT', '')
 if not CONFTEST_DB_PORT or not CONFTEST_PORT:
-    raise RuntimeError('нет MYSQL_PORT_HOST/UVICORN_PORT: сюите нужен `.env`')
+    raise RuntimeError('no MYSQL_PORT_HOST/UVICORN_PORT: the suite needs `.env`')
 
 from tests_.tests_db import tests_db_reachable
-tests_db_reachable(CONFTEST_DB_PORT)                                    # адрес базы
-os.environ.setdefault('BASE_URL', f'http://localhost:{CONFTEST_PORT}')  # адрес панели
+tests_db_reachable(CONFTEST_DB_PORT)                                    # the database's address
+os.environ.setdefault('BASE_URL', f'http://localhost:{CONFTEST_PORT}')  # the panel's address
 ```
 
-⚠⚠ **`config_get` импортируется первым, и это не вкусовщина.** Он на импорте
-читает `.env`; без него `os.getenv('MYSQL_PORT_HOST')` на чистой оболочке
-**пуст** — окружение сюите не даёт никто (контейнеру конфиг кладёт compose,
-хосту нет). Поймано опытом: порт брался из запасного числа в коде и совпадал с
-`.env` случайно, а поменяй его в `.env` — сюита молча шла по старому адресу.
+⚠⚠ **`config_get` is imported first, and this is not a matter of taste.** On import
+it reads `.env`; without it `os.getenv('MYSQL_PORT_HOST')` on a clean shell is
+**empty** — nobody gives the environment to the suite (compose lays the config into the container,
+not to the host). Caught by experience: the port was taken from a fallback number in the code and matched
+`.env` by accident, and change it in `.env` — the suite silently walked to the old address.
 
-⚠⚠ **`BASE_URL` обязателен.** Умолчание обвязки — `http://localhost:8000`, то
-есть порт **внутри** контейнера, которого с хоста не видно.
+⚠⚠ **`BASE_URL` is required.** The harness's default is `http://localhost:8000`, that
+is the port **inside** the container, which is not visible from the host.
 
-⚠ **Запасных значений у портов быть не должно**: единственный их адрес — `.env`,
-второе число в коде это «одно значение в двух местах». Пусто — падать словами.
+⚠ **The ports must have no fallback values**: their only address is `.env`,
+a second number in the code is "one value in two places". Empty — fall with words.
 
-⚠ Сторожу сети надо **разрешить свою панель**: умолчание `http_mock_guard` —
-пустой список, то есть «никуда», и без разрешения он валит каждый тест на первом
-же запросе.
+⚠ The network watcher must be made **to allow your own panel**: `http_mock_guard`'s default is
+an empty list, that is "nowhere", and without the allowance it drops every test at the very first
+request.
 
-## Грабли
+## Rakes
 
-1. **Имена сервисов без префикса проекта** — на общем сервере столкнутся с чужими
-2. **Общий секрет сессии или общее имя cookie** — проекты на одном домене выбивают друг
-   друга из сессии
-3. **Два reverse proxy на одном хосте** — драка за 80/443; наружу смотрит один
-4. **`.env` уехал в деплое** — затёрты прод-секреты, и узнаётся это по отвалившимся
-   интеграциям
-5. **`MYSQL_PORT` перепутан с `MYSQL_PORT_HOST`** — приложение в контейнере не видит базу
-   либо скрипты с хоста не видят её
-6. **`docs-common` заведён копией, а не симлинком** — копии расходятся, проверено
-7. **Копирование `clacoto` вместо submodule** — правки перестают доезжать до соседей
-8. **Своя реализация того, что есть в `clacoto`** — вторая дорога, которая разойдётся
-   с первой на первой же правке
-9. **Вход и люди написаны руками** — они готовы в `dashboard` (§1.1); сотни
-   скопированных строк, которые с первой же правкой каркаса разойдутся
-10. **`dashboard` положен в `PYTHONPATH`** — его `src/` сливается с `.clacoto/tools/` проекта
-    в один namespace-пакет, и файл с совпавшим именем молча перекрывает чужой.
-    Импорт идёт **от корня проекта**: `from dashboard.src.panel… import …`
-11. **Каркас подключён, а §3.2 забыт** — страница отдаёт `200`, рисуется и не
-    работает: пустой выбор роли, `undefined` в поле. Ни ошибки, ни журнала
-12. **`.main-wrapper` взят как обёртка обычной страницы** — в общем `common.css`
-    это `display: flex; height: 95%`, контейнер двухпанельной страницы: заголовок
-    и содержимое встают в ряд и растягиваются на весь экран
-13. **Имя своего файла статики совпало с общим** — проект выигрывает, и общая
-    страница молча получает чужой скрипт. Сверять до переноса:
-    `ls dashboard/css/<имя>.css dashboard/js/<имя>.js`
-14. **`.venv` не заведён** — инструменты осмотра падают `ModuleNotFoundError: httpx`,
-    и это выглядит как поломка слоя, а не как незаведённое окружение
-15. **Проверено кодом ответа, а не кадром** — `200 OK` ничего не говорит о том,
-    что увидел человек; половина поломок страницы молчит и в консоли, и в журнале
+1. **Service names without the project's prefix** — on a shared server they will collide with others'
+2. **A shared session secret or a shared cookie name** — projects on one domain knock each
+   other out of the session
+3. **Two reverse proxies on one host** — a fight over 80/443; outside looks one
+4. **`.env` rode out in the deploy** — prod secrets are overwritten, and this is learned by the
+   fallen integrations
+5. **`MYSQL_PORT` confused with `MYSQL_PORT_HOST`** — the app in the container does not see the database
+   or scripts from the host do not see it
+6. **`docs-common` raised as a copy, not a symlink** — copies diverge, checked
+7. **Copying `clacoto` instead of a submodule** — edits stop reaching the neighbors
+8. **Your own implementation of what exists in `clacoto`** — a second road that will diverge
+   from the first at the very first edit
+9. **Login and people written by hand** — they are ready in `dashboard` (§1.1); hundreds
+   of copied lines that will diverge at the very first scaffold edit
+10. **`dashboard` put into `PYTHONPATH`** — its `src/` merges with the project's `.clacoto/tools/`
+     into one namespace package, and a file with a matching name silently overrides someone else's.
+     The import goes **from the project's root**: `from dashboard.src.panel… import …`
+11. **The scaffold is connected, but §3.2 forgotten** — a page serves `200`, draws and does not
+     work: an empty role choice, `undefined` in the field. Neither an error nor a journal
+12. **`.main-wrapper` taken as an ordinary page's wrapper** — in the shared `common.css`
+     it is `display: flex; height: 95%`, a two-panel page's container: the title
+     and the content stand in a row and stretch over the whole screen
+13. **Your own static file's name matched the shared one** — the project wins, and a shared
+     page silently gets someone else's script. Compare before moving:
+     `ls dashboard/css/<name>.css dashboard/js/<name>.js`
+14. **`.venv` not raised** — the inspection tools fall with `ModuleNotFoundError: httpx`,
+     and this looks like a broken layer, not like an environment that was not raised
+15. **Checked by a response code, not by a frame** — `200 OK` says nothing about what
+     a person saw; half of the page breakages are silent both in the console and in the journal
 
-### ⚠ `docker compose up` падает `all predefined address pools have been fully subnetted`
+### ⚠ `docker compose up` falls with `all predefined address pools have been fully subnetted`
 
-Не поломка проекта: на машине кончились адреса docker. Демон без `daemon.json`
-раздаёт сети из `172.17.0.0/12` по /16 (пятнадцать штук) и из `192.168.0.0/16`
-кусками — там, где рядом живут три десятка проектов, свободных не остаётся.
+Not a project breakage: the machine ran out of docker addresses. A daemon without a `daemon.json`
+hands out networks from `172.17.0.0/12` by /16s (fifteen of them) and from `192.168.0.0/16`
+in pieces — where three dozen projects live nearby, none are left free.
 
-Расширять `default-address-pools` дёшево нельзя: пулы перечитываются **полным
-рестартом демона**, то есть даунтаймом всех контейнеров машины, включая чужие.
+Expanding `default-address-pools` cannot be done cheaply: the pools are re-read by a **full daemon
+restart**, that is a downtime of all the machine's containers, including others'.
 
-Лечится адресом сети явно, и **в локальной накладке**, а не в прод-файле — это
-свойство машины, а на проде пулы свободны:
+It is cured by an explicit network address, and **in a local overlay**, not in the prod file — that is
+a property of the machine, and on prod the pools are free:
 
 ```yaml
 networks:
@@ -436,26 +436,26 @@ networks:
         - subnet: 172.28.0.0/24
 ```
 
-⚠ Диапазон `10.x` берут не наугад: пулы docker его не трогают вовсе. Проверить,
-что он свободен, — `ip route`; `192.168.0.0/16` часто настоящая сеть машины, и
-захват её адресов оставит хост без интернета.
+⚠ The `10.x` range is taken not at random: docker's pools do not touch it at all. Check
+that it is free — `ip route`; `192.168.0.0/16` is often the machine's real network, and
+seizing its addresses will leave the host without the internet.
 
-## Что читать рядом
+## What to read nearby
 
-| Вопрос | Файл |
+| Question | File |
 |--------|------|
-| Что уже есть в общем слое | `clacoto.md` |
-| **Устройство скелета панели: договоры, посев, запреты** | **`panel.md`** |
-| **Что лежит в каркасе страниц и на каких правах** | **`dashboard/README.md`** (в самом submodule) |
-| **Обвязка сюиты: клиенты, сторожа, уборка** | **`tests_panel.md`** |
-| Куда писать: библиотека или инструмент | `tool_rules.md`, §1 |
-| Именование, дробление файлов | `code_rules.md` |
-| Контракт ответов и ошибок | `api_rules.md` |
-| Сессии, роли, права | `auth_rules.md` |
-| Миграции, DDL, идемпотентность | `database_rules.md` |
-| Seed против бэкапа | `backup_rules.md` |
-| Слои `.env`, секреты | `env_config_rules.md` |
-| SSR-страницы, зависимости локально | `frontend_rules.md` |
-| Порядок выкладки, откат | `deploy_rules.md` |
-| Тестовая сюита и учётка | `testing_rules.md` |
-| Формат самой документации | `docs_rules.md` |
+| What already exists in the shared layer | `clacoto.md` |
+| **How the panel's skeleton is built: contracts, seed, bans** | **`panel.md`** |
+| **What lies in the pages' scaffold and on what rights** | **`dashboard/README.md`** (in the submodule itself) |
+| **The suite's harness: clients, watchers, cleanup** | **`tests_panel.md`** |
+| Where to write: a library or a tool | `tool_rules.md`, §1 |
+| Naming, splitting files | `code_rules.md` |
+| The contract of answers and errors | `api_rules.md` |
+| Sessions, roles, rights | `auth_rules.md` |
+| Migrations, DDL, idempotency | `database_rules.md` |
+| Seed against backup | `backup_rules.md` |
+| The `.env` layers, secrets | `env_config_rules.md` |
+| SSR pages, dependencies locally | `frontend_rules.md` |
+| The layout order, rollback | `deploy_rules.md` |
+| The test suite and the account | `testing_rules.md` |
+| The format of the documentation itself | `docs_rules.md` |
