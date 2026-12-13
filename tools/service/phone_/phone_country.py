@@ -1,24 +1,24 @@
-"""Страновой номер: канон вида +380XXXXXXXXX, код оператора — одними руками,
-там же и генератор живого украинского номера.
+"""Country number: a canon like +380XXXXXXXXX, the operator code in one place,
+with a generator of plausible Ukrainian numbers alongside.
 
-Номер читают отовсюду — подписчик из Telegram, карточка заказа, выгрузка из
-таблицы, — и везде ему нужен один и тот же канон и один и тот же код оператора.
-Держать разбор у каждого хозяина — значит через месяц иметь две таблицы, которые
-молча разошлись. Здесь они одни: проект знает, КУДА сохранять номер, а как он
-выглядит канонно — здесь. Страна пока одна, украинская; чужие номера тоже
-получают канон, просто без кода.
+Numbers are read everywhere — a Telegram subscriber, an order card, a table
+export — and each place needs the same canon and the same operator code. Keeping
+the parsing per project means two tables that silently drifted apart within a
+month. Here they are one: a project knows WHERE to store the number, and what it
+looks like canonically lives here. There is one country for now, Ukraine; foreign
+numbers also get a canon, just without a code.
 """
 import argparse
 import random
 
 from json_.json_out import json_out
 
-# Украинский мобильный: 12 цифр с +380, код оператора — 3-я и 4-я цифры.
+# Ukrainian mobile: 12 digits with +380, the operator code is digits 3-4.
 PHONE_UA_COUNTRY = '380'
 
-# Коды украинских мобильных операторов (план нумерации). Генератор берёт только
-# отсюда: городские (`044` Киев, `056` Днепр) и сервисные (`0800`) номера в
-# заказе на доставку выглядят чужеродно — там ждут мобильный.
+# Ukrainian mobile operator codes (the numbering plan). The generator takes them
+# only from here: landline (`044` Kyiv, `056` Dnipro) and service (`0800`) numbers
+# look alien in a delivery order — they expect a mobile there.
 PHONE_UA_OPERATORS = (
     '039', '050', '063', '066', '067', '068', '073', '075', '077', '091',
     '092', '093', '094', '095', '096', '097', '098', '099',
@@ -26,25 +26,25 @@ PHONE_UA_OPERATORS = (
 
 
 def phone_parse(raw: str) -> dict:
-    """Нормализовать номер к канону и вынуть код оператора; ничего не бросает.
+    """Normalize a number to canon and extract the operator code; raises nothing.
 
-    Принимает что угодно: с пробелами и черточками, `+380…` и местный `0XX…` —
-    всё, из чего остались цифры, станет номером. Чужой стране канон тоже
-    положит (`+998…`, `+47…`), но кода украинской таблицы ей не даст.
+    Accepts anything: with spaces and dashes, `+380…` and local `0XX…` — whatever
+    digits survive becomes the number. A foreign country also gets a canon
+    (`+998…`, `+47…`), but no code from the Ukrainian table.
 
     Args:
-        raw: номер как пришёл — из контакта, из чата, из выгрузки.
+        raw: the number as it arrived — from a contact, a chat, an export.
 
     Returns:
-        {'phone': '+…' канон; пусто — если из строки не осталось ни одной
-        цифры, там был не номер; 'operator_code': '0XX' для украинских,
-        пусто для чужих стран; 'valid': украинский ли это мобильный (ровно
-        +380 и 12 цифр) — чужой номер каноничен, но не valid; сохранять ли
-        такой — решает вызывающий, здесь он просто описан}.
+        {'phone': the '+…' canon; empty when no digit survived, the string was not
+        a number; 'operator_code': '0XX' for Ukrainian, empty for foreign
+        countries; 'valid': whether this is a Ukrainian mobile (exactly +380 and
+        12 digits) — a foreign number is canonical but not valid; whether to store
+        it is the caller's call, here it is only described}.
     """
     digits = ''.join(c for c in str(raw) if c.isdigit())
     if len(digits) == 10 and digits.startswith('0'):
-        digits = PHONE_UA_COUNTRY + digits[1:]   # местный вид '067…' → '38067…'
+        digits = PHONE_UA_COUNTRY + digits[1:]   # local form '067…' -> '38067…'
     ua = digits.startswith(PHONE_UA_COUNTRY) and len(digits) == 12
     return {'phone': f'+{digits}' if digits else '',
             'operator_code': f'0{digits[3:5]}' if ua else '',
@@ -52,23 +52,23 @@ def phone_parse(raw: str) -> dict:
 
 
 def phone_ua_make(rand: random.Random = None) -> str:
-    """Сгенерировать живой украинский мобильный — канонный +380… с настоящим
-    кодом оператора.
+    """Generate a plausible Ukrainian mobile — canonical +380… with a real
+    operator code.
 
-    Нужен там, где номер не читают у подписчика, а заводят сами: резерв
-    покупателей, тестовая пачка. Форма та же, что вернул бы `phone_parse` для
-    настоящего номера: 12 цифр, код из таблицы плана нумерации, семь цифр
-    абонента случайные.
+    Needed where the number is not read from a subscriber but created: a buyer
+    reserve, a test batch. Same shape `phone_parse` would return for a real
+    number: 12 digits, a code from the numbering-plan table, seven random
+    subscriber digits.
 
-    ⚠ Уникальность — дело вызывающего: пространство 1,8 × 10⁸ номеров, и на
-    пачке в тысячи повтор маловероятен, но возможен. Вставка с проверкой на
-    дубль здесь же, а не внутри генератора.
+    ⚠ Uniqueness is the caller's business: the space is 1.8 × 10⁸ numbers, and in
+    a batch of thousands a repeat is unlikely but possible. Deduplicate on insert,
+    here at the call site, not inside the generator.
 
     Args:
-        rand: источник случайности; свой нужен тестам на воспроизводимость.
+        rand: the randomness source; tests pass their own for reproducibility.
 
     Returns:
-        str: номер в каноне, вида '+380671234567'.
+        str: the number in canon, like '+380671234567'.
     """
     rand = rand or random
     code = rand.choice(PHONE_UA_OPERATORS)
@@ -79,10 +79,10 @@ def phone_ua_make(rand: random.Random = None) -> str:
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Номер к канону и код оператора: что пришло — то и разобрано.')
-    p.add_argument('phone', nargs='*', help='номера как есть: +380…, 0…, с черточками')
+        description='Number to canon plus operator code: parses what came in.')
+    p.add_argument('phone', nargs='*', help='numbers as-is: +380…, 0…, with dashes')
     p.add_argument('--make', type=int, default=0,
-                   help='сгенерировать N живых украинских номеров вместо разбора')
+                   help='generate N plausible Ukrainian numbers instead of parsing')
     ns = p.parse_args()
 
     if ns.make:
