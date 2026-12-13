@@ -35,7 +35,8 @@ BENCH_FLAT = (
     ('сравнить два кадра', 'image_diff_zones'),
     ('снять скриншот телефона', 'adb_capture'),
     ('разницу между скриншотами', 'image_diff_zones'),
-    ('разовый запрос к базе', 'mysql_remote'),
+    # у разового запроса к базе нет единственного инструмента — №1 верен любой из набора
+    ('разовый запрос к базе', ('mysql_remote', 'mysql_remote_sql', 'mysql_query_run', 'project_db_query')),
     ('обновить подмодуль Clacoto', 'project_submodule_bump'),
     ('закрыть зависшую вкладку браузера', 'browser_cdp_unstick'),
     ('запрос к базе mysql', 'mysql_remote_sql'),
