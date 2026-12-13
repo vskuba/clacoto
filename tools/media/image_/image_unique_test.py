@@ -1,10 +1,10 @@
-"""Тесты `image_unique` — перцептивные хеши, точки-приметы и цена обработки.
+"""Tests for `image_unique` — perceptual hashes, landmark points and the processing price.
 
-Каждый кадр собирается в памяти и пишется только в `tmp_path`; `cv2` работает
-над синтетикой, ни сети, ни живых кадров тесты не знают. Меряем настоящие
-числа: инвариантность хешей к яркости, дополнение битов при отражении,
-выживание ORB-точек при повороте и сверку зерен/резкости на ОБЩИХ пикселях
-после кропа.
+Each frame is assembled in memory and written only to `tmp_path`; `cv2` works
+on synthetics, the tests know neither the network nor live frames. We measure
+real numbers: hash invariance to luma, bit complementation under mirroring,
+ORB-point survival under rotation, and grain/sharpness reconciliation on the
+COMMON pixels after a crop.
 """
 
 import numpy as np
@@ -16,7 +16,7 @@ from image_.image_unique import image_unique_cost, image_unique_diff, image_uniq
 
 FLAT_GRAY = 120
 FLAT_AHASH = '0' * 16
-FLAT_PHASH = '8' + '0' * 15          # только DC-бит: медиана считается без него
+FLAT_PHASH = '8' + '0' * 15          # the DC bit only: the median skips it
 
 
 def _write(tmp_path, name, arr):
@@ -26,13 +26,13 @@ def _write(tmp_path, name, arr):
 
 
 def _noise(tmp_path, name, shape=(64, 64), seed=7, lo=60, hi=170):
-    """Пиксельный шум в среднем тоне — ни обреза, ни провалов в чёрный."""
+    """Pixel noise in a mid tone — no clipping, no dips to black."""
     arr = np.random.default_rng(seed).integers(lo, hi, shape, dtype='uint8')
     return _write(tmp_path, name, arr)
 
 
 def _scene(tmp_path, name, seed=7, shape=(256, 256)):
-    """Кадр с реальными углами: размытый шум плюс случайные плашки — под ORB."""
+    """A frame with real corners: blurred noise plus random plates — for ORB."""
     rng = np.random.default_rng(seed)
     im = np.clip(np.round(rng.normal(128, 12, shape)), 0, 255).astype('uint8')
     im = cv2.GaussianBlur(im, (0, 0), 2)
@@ -52,7 +52,7 @@ def _brighten(path, delta):
 # -------------------------------------------------------------------- hash
 
 def test_hash_format_and_determinism(tmp_path):
-    """Три ключа, по 16 шестнадцатеричных цифр; второй замер — тот же."""
+    """Three keys, 16 hex digits each; the second measurement is the same."""
     path = _noise(tmp_path, 'a.png')
     res, again = image_unique_hash(path), image_unique_hash(path)
     assert set(res) == {'ahash', 'dhash', 'phash'}
@@ -62,18 +62,18 @@ def test_hash_format_and_determinism(tmp_path):
 
 
 def test_hash_flat_frame_is_all_zeros_but_dc(tmp_path):
-    """Плоский кадр: `ahash`/`dhash` нулевые, в `phash` горит только DC-бит."""
+    """A flat frame: `ahash`/`dhash` are zero, `phash` lights only the DC bit."""
     res = image_unique_hash(_write(tmp_path, 'flat.png', np.full((64, 64), FLAT_GRAY, np.uint8)))
     assert res['ahash'] == FLAT_AHASH and res['dhash'] == FLAT_AHASH
     assert res['phash'] == FLAT_PHASH
 
 
 def test_hash_invariant_to_uniform_brightness(tmp_path):
-    """Осветление на константу не двигает ни один из трёх хешей.
+    """A constant brightening moves none of the three hashes.
 
-    Порог `ahash` и `phash` считается от средней/медианы самого кадра, а знак
-    перепада `dhash` от константы не меняется: сдвинулась бы яркость хоть на
-    сорок — дедупликация обязана видеть тот же кадр.
+    The `ahash` and `phash` thresholds come from the frame's own mean/median,
+    and the `dhash` step sign does not change from a constant: even if luma
+    shifted by forty, deduplication must see the same frame.
     """
     before = _noise(tmp_path, 'a.png')
     assert image_unique_hash(before) == image_unique_hash(
@@ -81,14 +81,14 @@ def test_hash_invariant_to_uniform_brightness(tmp_path):
 
 
 def test_hash_unreadable_frame_raises(tmp_path):
-    with pytest.raises(ValueError, match='не прочитан кадр'):
+    with pytest.raises(ValueError, match='cannot read the frame'):
         image_unique_hash(str(tmp_path / 'nope.png'))
 
 
 # -------------------------------------------------------------------- diff
 
 def test_diff_same_frame_is_zero_and_fully_matched(tmp_path):
-    """Тот же кадр: нули по всем хешам и все точки совпавшими."""
+    """The same frame: zeros on all hashes and all points matched."""
     path = _scene(tmp_path, 'a.png')
     res = image_unique_diff(path, path)
     assert set(res) == {'ahash', 'dhash', 'phash', 'mean_of', 'points',
@@ -100,10 +100,10 @@ def test_diff_same_frame_is_zero_and_fully_matched(tmp_path):
 
 
 def test_diff_rotation_breaks_hashes_and_keeps_points(tmp_path):
-    """Поворот: хеши сыпятся (дедупликация их не узнаёт), точки — держатся все.
+    """Rotation: the hashes crumble (deduplication will not recognize them), the points all hold.
 
-    Ровно та пара чисел, ради которой модуль и пишут: по хешам кадр кажется
-    другим, а ORB-дескрипторы, нормированные по углу, совпадают один в один.
+    Exactly the pair of numbers the module is written for: by hashes the frame
+    looks different, while angle-normalized ORB descriptors match one to one.
     """
     before = _scene(tmp_path, 'a.png')
     res = image_unique_diff(before, _write(
@@ -114,7 +114,7 @@ def test_diff_rotation_breaks_hashes_and_keeps_points(tmp_path):
 
 
 def test_diff_unrelated_scenes_not_recognizable(tmp_path):
-    """Два разных кадра: среднее расстояние далеко за порогом, точек мало."""
+    """Two different frames: the mean distance far beyond the bar, few points."""
     res = image_unique_diff(_scene(tmp_path, 'a.png', seed=7),
                             _scene(tmp_path, 'b.png', seed=99))
     assert res['recognizable'] is False and res['mean_of'] > res['threshold']
@@ -122,11 +122,11 @@ def test_diff_unrelated_scenes_not_recognizable(tmp_path):
 
 
 def test_diff_gradient_and_flip_are_bit_complements(tmp_path):
-    """Градиент и его отражение: `ahash`/`dhash` — полные дополнение, `phash` слеп.
+    """A gradient and its mirror: `ahash`/`dhash` — full complements, `phash` is blind.
 
-    Знаки перепада и половина яркого переворачиваются — все биты, а низкие
-    частоты DCT от зеркалирования почти не меняются — видно, что хеши тянут
-    вердикт в разные стороны и `mean_of` берётся между ними.
+    The step signs and half the bright pixels flip — every bit — while the low
+    DCT frequencies barely change from mirroring: you can see the hashes pull
+    the verdict apart and `mean_of` is taken between them.
     """
     grad = np.tile(np.linspace(0, 255, 64).astype('uint8'), (64, 1))
     res = image_unique_diff(_write(tmp_path, 'g.png', grad),
@@ -137,7 +137,7 @@ def test_diff_gradient_and_flip_are_bit_complements(tmp_path):
 
 
 def test_diff_crop_breaks_hashes(tmp_path):
-    """Кроп той же сцены — по хешам уже «другой кадр»: композиция поехала."""
+    """A crop of the same scene — by hashes already "another frame": the composition moved."""
     big = _scene(tmp_path, 'big.png', seed=11, shape=(480, 640))
     crop = _write(tmp_path, 'crop.png', cv2.imread(big)[120:360, 160:480])
     res = image_unique_diff(big, crop)
@@ -145,7 +145,7 @@ def test_diff_crop_breaks_hashes(tmp_path):
 
 
 def test_diff_flat_frames_have_no_points(tmp_path):
-    """Плоские кадры: хеши равны, а претектов ORB нет вовсе — ветка пустого списка."""
+    """Flat frames: hashes are equal, ORB has no pretects at all — the empty-list branch."""
     flat = np.full((64, 64), FLAT_GRAY, np.uint8)
     res = image_unique_diff(_write(tmp_path, 'a.png', flat), _write(tmp_path, 'b.png', flat))
     assert res['mean_of'] == 0.0 and res['recognizable'] is True
@@ -155,7 +155,7 @@ def test_diff_flat_frames_have_no_points(tmp_path):
 # -------------------------------------------------------------------- cost
 
 def test_cost_same_frame_costs_nothing(tmp_path):
-    """Тот же кадр: отношение зерна и резкости ровно 1, вердикт — фотореалистично."""
+    """The same frame: the grain and sharpness ratios are exactly 1, the verdict — photorealistic."""
     path = _noise(tmp_path, 'a.png')
     res = image_unique_cost(path, path)
     assert res['grain'] == res['sharpness'] == 1.0
@@ -164,7 +164,7 @@ def test_cost_same_frame_costs_nothing(tmp_path):
 
 
 def test_cost_blur_costs_sharpness_and_grain(tmp_path):
-    """Размытие — цена: резкость и зерно падают, кадр «глаже оригинала»."""
+    """Blur is the price: sharpness and grain drop, the frame is "smoother than the original"."""
     before = _noise(tmp_path, 'a.png')
     res = image_unique_cost(before, _write(
         tmp_path, 'b.png', cv2.GaussianBlur(cv2.imread(before), (0, 0), 4)))
@@ -173,7 +173,7 @@ def test_cost_blur_costs_sharpness_and_grain(tmp_path):
 
 
 def test_cost_uniform_brightness_is_free(tmp_path):
-    """Осветление не трогает зерно и резкость: ядра меряют только перепады."""
+    """Brightening leaves grain and sharpness alone: the kernels measure steps only."""
     before = _noise(tmp_path, 'a.png')
     res = image_unique_cost(before, _write(tmp_path, 'b.png', _brighten(before, 40)))
     assert res['grain'] == res['sharpness'] == 1.0 and res['photoreal'] is True
@@ -181,10 +181,10 @@ def test_cost_uniform_brightness_is_free(tmp_path):
 
 
 def test_cost_crop_measured_on_shared_pixels(tmp_path):
-    """Кроп находится в исходном и сверяется на тех же пикселях: цена нулевая.
+    """The crop is located in the original and reconciled on the same pixels: zero price.
 
-    Без привязки по `matchTemplate` кроп раздувался бы до размера исходного,
-    и резкость показала бы интерполяцию, а не обработку.
+    Without the `matchTemplate` anchoring the crop would balloon to the
+    original's size, and sharpness would show interpolation, not processing.
     """
     before = _scene(tmp_path, 'big.png', seed=11, shape=(480, 640))
     crop = _write(tmp_path, 'crop.png', cv2.imread(before)[120:360, 160:480])
@@ -193,7 +193,7 @@ def test_cost_crop_measured_on_shared_pixels(tmp_path):
 
 
 def test_cost_upscaled_after_is_rescaled_back(tmp_path):
-    """Увеличенный вдвое кадр приводится к исходному размеру — цена та же."""
+    """A frame scaled up twofold is brought back to the original size — the same price."""
     before = _scene(tmp_path, 'a.png', seed=11, shape=(480, 640))
     up = cv2.resize(cv2.imread(before), (1280, 960), interpolation=cv2.INTER_AREA)
     res = image_unique_cost(before, _write(tmp_path, 'up.png', up))
@@ -202,9 +202,9 @@ def test_cost_upscaled_after_is_rescaled_back(tmp_path):
 
 
 def test_cost_unreadable_frame_raises(tmp_path):
-    """Не читается любой из пары — тот же ValueError, что и у хешей."""
+    """Either of the pair unreadable — the same ValueError as the hashes'."""
     good = _noise(tmp_path, 'a.png')
-    with pytest.raises(ValueError, match='не прочитан один из кадров'):
+    with pytest.raises(ValueError, match='cannot read one of the frames'):
         image_unique_cost(good, str(tmp_path / 'nope.png'))
-    with pytest.raises(ValueError, match='не прочитан один из кадров'):
+    with pytest.raises(ValueError, match='cannot read one of the frames'):
         image_unique_cost(str(tmp_path / 'nope.png'), good)

@@ -1,4 +1,4 @@
-"""Тесты `image_layout` — поле фона, границы карточек, строка точек, вырез с альфой."""
+"""Tests for `image_layout` — the background field, card borders, the dot row, the alpha cutout."""
 import sys
 
 import numpy as np
@@ -11,11 +11,11 @@ from image_.image_layout import (image_layout_alpha, image_layout_bgfield,
 
 
 def _card_img():
-    """Кадр 200x400: монотонный фон-градиент по x и белая карточка в центре."""
+    """A 200x400 frame: a monotone background gradient along x and a white card in the center."""
     x = np.arange(400)
     bg = 100 + 0.12 * x
     img = np.repeat(bg[None, :, None], 200, axis=0).repeat(3, axis=2)
-    img[60:140, 100:300, :] = 255.0                     # карточка в центре кадра
+    img[60:140, 100:300, :] = 255.0                     # the card in the frame's center
     return np.clip(np.round(img), 0, 255).astype(np.uint8)
 
 
@@ -32,8 +32,8 @@ def test_bgfield_rebuilds_background_under_card(tmp_path):
     field = image_layout_bgfield(_png(tmp_path, 'c.png', src))
     assert field.shape == (200, 400, 3) and field.dtype == np.float32
     truth = 100 + 0.12 * np.arange(400)
-    assert abs(field[0, 200, 0] - truth[200]) <= 1.0    # вне карточки — точно
-    assert abs(field[100, 200, 0] - truth[200]) <= 3.0  # под карточкой — достройка
+    assert abs(field[0, 200, 0] - truth[200]) <= 1.0    # outside the card — exact
+    assert abs(field[100, 200, 0] - truth[200]) <= 3.0  # under the card — completion
     assert abs(field[100, 380, 0] - truth[380]) <= 1.0
 
 
@@ -56,30 +56,30 @@ def test_edge_finds_card_rows_and_columns(tmp_path):
 
 def test_edge_rejects_bad_axis(tmp_path):
     path = _png(tmp_path, 'c.png', _card_img())
-    with pytest.raises(ValueError, match='ждут'):
+    with pytest.raises(ValueError, match='expected'):
         image_layout_edge(path, axis='z')
 
 
 # --------------------------------------------------------------------- dots
 
 def _dots_img():
-    """Полоса точек: фон 100, неактивные 140, активная 180; плюс тонкий помех-столбец."""
+    """A dot band: background 100, inactive 140, active 180; plus a thin interference column."""
     img = np.full((60, 200, 3), 100, np.uint8)
     yy, xx = np.mgrid[0:60, 0:200]
-    for cx, col in ((60, 140), (100, 180), (140, 140)):     # три диска d=12
+    for cx, col in ((60, 140), (100, 180), (140, 140)):     # three discs d=12
         img[(yy - 30) ** 2 + (xx - cx) ** 2 <= 36] = col
-    img[24:37, 180] = 140                                   # 1px штрих — не точка
+    img[24:37, 180] = 140                                   # a 1px stroke — not a dot
     return img
 
 
 def test_dots_centers_pitch_and_active(tmp_path):
     path = _png(tmp_path, 'd.png', _dots_img())
     res = image_layout_dots(path, (24, 36))
-    assert len(res['dots']) == 3                        # 1px штрих отсеян по ширине
+    assert len(res['dots']) == 3                        # the 1px stroke is cut by width
     centers = [d['center'] for d in res['dots']]
     assert all(abs(c - e) <= 2 for c, e in zip(centers, (60, 100, 140)))
     assert res['pitch'] == 40
-    assert res['active'] == 1                           # ярче всех — средняя точка
+    assert res['active'] == 1                           # brightest of all — the middle dot
     assert res['dots'][1]['peak'] > res['dots'][0]['peak']
 
 
@@ -94,9 +94,9 @@ def test_dots_no_dots_and_narrow_band(tmp_path):
 def test_alpha_is_sdf_fade():
     a = image_layout_alpha(64, 64, (16, 16, 48, 48), radius=4)
     assert a.dtype == np.uint8 and a.shape == (64, 64)
-    assert a[32, 32] == 255                             # центр плиты
-    assert a[4, 4] == 0                                 # далеко — ноль
-    assert 0 < a[32, 16] < 255                          # граница — перо
+    assert a[32, 32] == 255                             # the plate's center
+    assert a[4, 4] == 0                                 # far away — zero
+    assert 0 < a[32, 16] < 255                          # the border — the feather
 
 
 # ------------------------------------------------------------------- cutout
@@ -108,14 +108,14 @@ def test_cutout_alpha_and_hidden_pixels(tmp_path):
     assert res['size'] == (64, 64) and res['bytes'] > 0
     assert 0 < res['opaque_pct'] < 100
     arr = np.asarray(Image.open(res['file']))
-    assert arr[32, 32, 3] == 255                        # в плите — непрозрачно
-    assert arr[4, 4, 3] == 0                            # снаружи — прозрачно
-    assert tuple(arr[4, 4, :3]) == (0, 0, 0)            # zero_hidden под альфой
+    assert arr[32, 32, 3] == 255                        # inside the plate — opaque
+    assert arr[4, 4, 3] == 0                            # outside — transparent
+    assert tuple(arr[4, 4, :3]) == (0, 0, 0)            # zero_hidden under alpha
 
 
 def test_cutout_rejects_jpeg(tmp_path):
     src = _png(tmp_path, 's.png', np.full((64, 64, 3), 200, np.uint8))
-    with pytest.raises(ValueError, match='ждут .webp или .png'):
+    with pytest.raises(ValueError, match='expected .webp or .png'):
         image_layout_cutout(src, str(tmp_path / 'o.jpg'), (16, 16, 48, 48), radius=4)
 
 
@@ -126,7 +126,7 @@ def test_cli_bgfield_prints_points(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['prog', 'bgfield', path, '--xy', '200,100'])
     main()
     out = capsys.readouterr().out
-    assert 'поле фона в (200,100)' in out and 'rgb(' in out
+    assert 'background field at (200,100)' in out and 'rgb(' in out
 
 
 def test_cli_edge_reports_bounds(tmp_path, monkeypatch, capsys):
@@ -134,7 +134,7 @@ def test_cli_edge_reports_bounds(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['prog', 'edge', path])
     main()
     out = capsys.readouterr().out
-    assert 'начало 60' in out and 'конец 140' in out
+    assert 'start 60' in out and 'end 140' in out
 
 
 def test_cli_dots_needs_band(tmp_path, monkeypatch, capsys):
@@ -144,7 +144,7 @@ def test_cli_dots_needs_band(tmp_path, monkeypatch, capsys):
         main()
     monkeypatch.setattr(sys, 'argv', ['prog', 'dots', path, '--band', '24,36'])
     main()
-    assert 'точек 3, активный слот 2' in capsys.readouterr().out
+    assert 'dots 3, active slot 2' in capsys.readouterr().out
 
 
 def test_cli_cutout_writes_and_reports(tmp_path, monkeypatch, capsys):
@@ -153,12 +153,12 @@ def test_cli_cutout_writes_and_reports(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['prog', 'cutout', src, '--rect',
                                       '16,16,48,48', '--out', out])
     main()
-    assert 'непрозрачно' in capsys.readouterr().out
+    assert 'opaque' in capsys.readouterr().out
     assert Image.open(out).mode == 'RGBA'
 
 
 def test_cli_error_wrapped(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['prog', 'cutout', str(tmp_path / 'no.png'),
                                       '--rect', '0,0,4,4', '--out', 'x.jpg'])
-    with pytest.raises(SystemExit, match='ошибка:'):
+    with pytest.raises(SystemExit, match='error:'):
         main()
