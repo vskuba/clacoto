@@ -1,33 +1,33 @@
 """
-Развернуть и проверить проект поверх clacoto одной командой: файлы плюс готовность.
+Deploy and check a project over clacoto with one command: the files plus readiness.
 
-`init` раскладывает scaffold, но одних файлов мало: у каждой половины готовности свой
-отказ — нет `cct` под рукой, раскомментированный реестр, ключ в
-`.env.local`, хук в `settings.json`. Раньше это находили по одному руками; здесь —
-`setup`: тот же идемпотентный `init` (своё не трогает, всё созданное — списком) плюс
-чеклист готовности на механизме `project_.project_doctor`:
+`init` lays out the scaffold, but files alone are not enough: each half of readiness fails its
+own way — no `cct` at hand, a commented-out registry, a key missing from
+`.env.local`, a hook absent from `settings.json`. People used to find these one by one by hand;
+here it is `setup`: the same idempotent `init` (our own is untouched, everything created is
+listed) plus a readiness checklist on the `project_.project_doctor` machinery:
 
-* ✅ — работает;
-* ❌ — сломано или не сделано обязательное; под строкой — точная команда починки или
-  файл, который править;
-* ➖ — необязательное и ещё не сделанное (реранкер, пример-объявление, факультативный
-  хук); чинить не обязано, на код возврата не влияет.
+* ✅ — it works;
+* ❌ — something is broken or a required thing is not done; below the line — the exact command
+  to fix it or the file to edit;
+* ➖ — optional and not done yet (the reranker, a declaration example, an optional
+  hook); fixing is not required, the exit code does not change.
 
-Ключи чеклист считает именами (`<PREFIX>_<ENV>_<FIELD>` из реестра сред и auth-ключей
-`LogSource`) и проверяет их наличие в слоях `.env`/`.env.local`; значений не печатает
-никогда. Хуки Claude Code (шаблон — `docs/getting_started.md`, §9) по флагу
-`--claude-hooks` дописывает в `settings.json` сам: JSON-мерж без дублей, чужие ключи и
-хуки остаются байт в байт, перед правкой — резервная копия; команды пишутся проектовым
-python-ом (`.venv`), а не тем, что оказался под рукой. Зависимости — тоже забота setup-а:
-на голом python он заводит `.venv` и ставит `requirements-tools.txt` сам
-(`project_.project_venv`), продолжая работу уже в нём; `--no-venv` выключает это.
+The checklist counts keys by name (`<PREFIX>_<ENV>_<FIELD>` from the environment registry and the
+`LogSource` auth keys) and checks they are present in the `.env`/`.env.local` layers; it never
+prints values. With the `--claude-hooks` flag it appends the Claude Code hooks (the template is
+`docs/getting_started.md`, §9) into `settings.json` itself: a JSON merge without duplicates,
+foreign keys and hooks stay byte for byte, a backup goes before the edit; commands are written
+with the project's python (`.venv`), not with whatever happened to be at hand. Dependencies are
+setup's business too: on bare python it creates `.venv` and installs `requirements-tools.txt`
+itself (`project_.project_venv` and carries on inside it; `--no-venv` turns this off.
 
     python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
-    .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks   # то же с голого проекта (bash-вход)
+    .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks   # the same from a bare project (the bash entry)
 
-Коды возврата: 0 — ни одного ❌, 1 — есть что чинить (текст строк сам говорит что);
-несозданный/.недоустановленный `.venv` — красная строка и 1, файлы при этом разложены.
+Exit codes: 0 — no ❌ at all, 1 — there is something to fix (the lines themselves say what);
+a `.venv` never created or half installed — a red line and 1, the files being laid out all the same.
 """
 import argparse
 import importlib
@@ -58,24 +58,24 @@ from project_.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOC
                                     project_tools_init_text, project_tools_legacy_notice,
                                     project_tools_load, project_tools_project)
 
-# Каталог Clacoto, из которого исполняется этот модуль: им и мержатся пути хуков.
+# The Clacoto directory this module runs from: its paths are what hooks merge against.
 PROJECT_SETUP_MODULES_DIR = Path(__file__).resolve().parents[3]
-# Вход `cct` в проект не кладётся: его даёт плагин. Setup заводит одну ссылку на
-# машину — `~/.local/bin/cct` на вход плагина; `--force-bin` пересоздаёт её.
+# The `cct` entry point is not put into the project: the plugin gives it. Setup creates one link
+# per machine — `~/.local/bin/cct` to the plugin's entry point; `--force-bin` recreates it.
 PROJECT_SETUP_CCT_NAME = 'cct'
-# Переменная окружения, которую читают хуки целей сессии: настройка машины, а не секреты.
+# The environment variable the session-goal hooks read: a machine setting, not a secret.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
-# Имя плагина в `enabledPlugins` и метка его хуков в чеклисте: включённый плагин
-# приносит хуки собой (`hooks/hooks.json`), и setup своих строк не пишет.
+# The plugin's name in `enabledPlugins` and the label of its hooks in the checklist: an enabled
+# plugin brings the hooks with it (`hooks/hooks.json`), and setup writes no lines of its own.
 PROJECT_SETUP_PLUGIN_NAME = 'clacoto'
-PROJECT_SETUP_PLUGIN_LABEL = 'плагин clacoto'
-# Страж перезапуска: setup, создавший .venv, продолжает себя уже новым python-ом;
-# знак в окружении не даёт второму прогону устроить цикл.
+PROJECT_SETUP_PLUGIN_LABEL = 'the clacoto plugin'
+# The restart guard: a setup that created .venv continues itself with the new python;
+# a marker in the environment keeps a second run from looping.
 PROJECT_SETUP_REBOOT_ENV = 'PROJECT_SETUP_VENV_REBOOT'
-# Интерпретатора `cct` мало найти — обязан импортировать слой и его:
-# проба запускает выбранный python с тем же PYTHONPATH, что и bin.sh.tmpl, и импортирует эти
-# модули; первое имя — сам слой (ловит и слишком старый интерпретатор), остальные — зависимости
-# (dotenv — с него начинается падение на голом python3).
+# Finding a `cct` interpreter is not enough — it must import the layer and its parts:
+# the probe runs the chosen python with the same PYTHONPATH as bin.sh.tmpl and imports these
+# modules; the first name is the layer itself (it catches an interpreter that is too old), the
+# rest are dependencies (dotenv — where a run on bare python3 starts failing).
 PROJECT_SETUP_INTERPRETER_MODULES = ('project_.project_tools', 'dotenv', 'PIL', 'numpy',
                                      'cryptography', 'Crypto')
 PROJECT_SETUP_INTERPRETER_PROBE = '''
@@ -90,83 +90,82 @@ if missing:
     print('; '.join(missing))
     sys.exit(1)
 '''
-# Диспетчер хуков: одна команда на событие вместо перечня застав того же события.
+# The hook dispatcher: one command per event instead of a list of gates for the same event.
 PROJECT_SETUP_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
 
-# Право на чтение, которое setup даёт вместе с хуками: поиск и список инструментов
-# ничего не меняют, агент зовёт их на каждом ходу и спрашивать разрешение каждый
-# раз — шум. Запуск самих инструментов не разрешаем ничего: инструмент может тронуть
-# базу, это решает человек на месте.
+# The read permission setup grants together with the hooks: searching and listing tools change
+# nothing, the agent calls them every turn and asking for leave every time is noise. Running the
+# tools themselves is granted nothing: a tool may touch the database — a person decides that on the spot.
 PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
                                  for verb in ('find', 'list'))
 
 
 def _legacy_read_allow(root) -> tuple:
-    """Если вход остался прежним путём — право на чтение дают и ему (до migrate)."""
+    """If the entry point still lives at the old path — the read permission covers it too (before migrate)."""
     return tuple(f'Bash({rel} {verb}:*)'
                  for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY)
                  for verb in ('find', 'list') if (Path(root) / rel).is_file())
 
-# Хуки, которые нужны проекту поверх Clacoto: шаблон — docs/getting_started.md, §9.
-# required — без них смысл слоя теряется (поиск-сначала, подсказка рецептов, журнал);
-# факультативные помечаются ➖, пока не зарегистрированы.
-# `group` — имя группы диспетчера: такие хуки пишутся одной командой
-# `claude_hook_dispatch.py <group>`; пустая строка — хук идёт отдельной командой
-# (свои события, свой разбор ввода).
+# The hooks a project needs on top of Clacoto: the template is docs/getting_started.md, §9.
+# required — without them the layer loses its point (search first, the recipe hint, the journal);
+# optional ones are marked ➖ while they are not registered.
+# `group` — the dispatcher group's name: such hooks are written as one command
+# `claude_hook_dispatch.py <group>`; an empty string — the hook goes as its own command
+# (its own events, its own reading of the input).
 PROJECT_SETUP_HOOKS = (
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'the "search first" gate',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
      'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py', 'label': 'застава «есть ли готовое»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py', 'label': 'the "is there something ready" gate',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
      'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'застава «сначала поиск»',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'the "search first" gate',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py', 'label': 'застава deploy',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py', 'label': 'the deploy gate',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'подсказка рецептов',
+    {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'the recipe hint',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'журнал tool_usage',
+    {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'the tool_usage journal',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py', 'label': 'застава code-review',
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py', 'label': 'the code-review gate',
      'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_name.py', 'label': 'имя сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_name.py', 'label': 'the session name',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'the session goal',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    # тот же файл страховкой: на AskUserQuestion свои `prompt` нет — хук только гасит тревогу.
-    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'цель сессии',
+    # the same file as insurance: on AskUserQuestion its own `prompt` has none — the hook only damps the alarm.
+    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'the session goal',
      'event': 'PostToolUse', 'matcher': 'AskUserQuestion', 'required': False, 'group': '',
      'timeout': 10},
-    {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'команда статистики инструментов',
+    {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'the tool statistics command',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_goal_stop.py', 'label': 'цель сессии',
+    {'file': 'hooks/claude_hook/claude_hook_session_goal_stop.py', 'label': 'the session goal',
      'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
 
-# Файлы объявлений проекта: путь, подпись, чем проверить «объявлено», обязательно ли.
-# `probe` получает загруженный модуль; instance-маркеры сверяются по имени класса —
-# экземпляр мог быть построен копией импорта (тот же приём, что в project_logs).
+# The project's declaration files: a path, a label, what proves "declared", whether it is required.
+# `probe` gets the loaded module; instance markers are compared by the class name —
+# an instance may have been built by a copy of the import (the same trick as in project_logs).
 PROJECT_SETUP_DECLARATIONS = (
-    {'file': PROJECT_TOOLS_FIND_FILE, 'label': 'поисковый класс', 'required': True,
+    {'file': PROJECT_TOOLS_FIND_FILE, 'label': 'the search class', 'required': True,
      'probe': lambda m: _project_setup_subclass(m, 'ToolFindProject')},
-    {'file': PROJECT_TOOLS_RESOLVE_FILE, 'label': 'хук переименований', 'required': False,
+    {'file': PROJECT_TOOLS_RESOLVE_FILE, 'label': 'the rename hook', 'required': False,
      'probe': lambda m: callable(getattr(m, 'clacoto_resolve', None)) or
                        callable(getattr(m, 'project_ai_resolve', None))},
-    {'file': PROJECT_TOOLS_ENV_FILE, 'label': 'реестр сред', 'required': False,
+    {'file': PROJECT_TOOLS_ENV_FILE, 'label': 'the environment registry', 'required': False,
      'probe': lambda m: _project_setup_instance(m, 'EnvRegistry')},
-    {'file': PROJECT_TOOLS_SERVICES_FILE, 'label': 'реестр сервисов',
+    {'file': PROJECT_TOOLS_SERVICES_FILE, 'label': 'the service registry',
      'required': False, 'probe': lambda m: _project_setup_instance(m, 'ServiceRegistry')},
-    {'file': PROJECT_TOOLS_DOCTOR_FILE, 'label': 'проверки доктора', 'required': False,
+    {'file': PROJECT_TOOLS_DOCTOR_FILE, 'label': 'the doctor checks', 'required': False,
      'probe': lambda m: callable(getattr(m, 'clacoto_doctor_checks', None)) or
                        callable(getattr(m, 'project_ai_doctor_checks', None))},
-    {'file': PROJECT_TOOLS_LOGS_FILE, 'label': 'источники логов', 'required': False,
+    {'file': PROJECT_TOOLS_LOGS_FILE, 'label': 'the log sources', 'required': False,
      'probe': lambda m: _project_setup_instance(m, 'LogSource')},
-    {'file': PROJECT_TOOLS_REPORT_FILE, 'label': 'издатель отчётов', 'required': False,
+    {'file': PROJECT_TOOLS_REPORT_FILE, 'label': 'the report publisher', 'required': False,
      'probe': lambda m: any(callable(getattr(m, name, None)) for name in
                             ('clacoto_report_publisher', 'clacoto_report_rules',
                              'project_ai_report_publisher', 'project_ai_report_rules'))},
-    {'file': PROJECT_TOOLS_RELEASE_FILE, 'label': 'флоу релиза', 'required': False,
+    {'file': PROJECT_TOOLS_RELEASE_FILE, 'label': 'the release flow', 'required': False,
      'probe': lambda m: callable(getattr(m, 'clacoto_release_flow', None)) or
                        callable(getattr(m, 'project_ai_release_flow', None))},
 )
@@ -174,76 +173,76 @@ PROJECT_SETUP_DECLARATIONS = (
 
 def project_setup_checks(root='.', with_rerank=False) -> list:
     """
-    Список проверок готовности проекта — по строке чеклиста на каждый `DoctorCheck`.
+    The list of the project's readiness checks — one checklist line per `DoctorCheck`.
 
-    Ищут словами: проверка готовности проекта; чеклист после установки clacoto;
-    что не настроено в проекте.
+    Search: checking a project's readiness; the checklist after installing clacoto;
+    what the project has not configured.
 
     Args:
-        root: корень проекта.
-        with_rerank: сделать реранкер обязательным (установка — до вызова, см. main).
+        root: the project root.
+        with_rerank: make the reranker required (installing it — before the call, see main).
 
     Returns:
-        list[DoctorCheck]: порядок — файлы, объявления, поиск, ключи, claude code, опции.
+        list[DoctorCheck]: the order — files, declarations, search, keys, claude code, options.
     """
     root = Path(root).resolve()
     checks = [
-        DoctorCheck(name=PROJECT_SETUP_CCT_NAME, group='файлы',
+        DoctorCheck(name=PROJECT_SETUP_CCT_NAME, group='files',
                     run=lambda: _project_setup_cct_link(root),
-                    hint='ссылка `~/.local/bin/cct` на вход плагина — одна на машину; '
-                         'создаст setup, пересоздать — setup --force-bin (чужой файл не тронет)'),
-        DoctorCheck(name=f'интерпретатор {PROJECT_SETUP_CCT_NAME}', group='файлы',
+                    hint='the `~/.local/bin/cct` link to the plugin entry point — one per machine; '
+                         'setup creates it, setup --force-bin recreates it (a foreign file is untouched)'),
+        DoctorCheck(name=f'interpreter of {PROJECT_SETUP_CCT_NAME}', group='files',
                     run=lambda: _project_setup_interpreter(root),
-                    hint='CLACOTO_PYTHON, .venv/bin/python или python3 в PATH; зависимости '
-                         'ставит сам setup в .venv (requirements-tools.txt); починка руками: '
+                    hint='CLACOTO_PYTHON, .venv/bin/python or python3 in PATH; the dependencies '
+                         'setup installs itself into .venv (requirements-tools.txt); by hand: '
                          'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
                          'clacoto/requirements-tools.txt'),
-        DoctorCheck(name='.gitignore', group='файлы',
+        DoctorCheck(name='.gitignore', group='files',
                     run=lambda: _project_setup_gitignore(root),
-                    hint='setup допишет недостающие строки'),
-        DoctorCheck(name='CLAUDE.md: секция инструментов', group='файлы',
+                    hint='setup appends the missing lines'),
+        DoctorCheck(name='CLAUDE.md: the tools section', group='files',
                     run=lambda: _project_setup_claude_md(root),
-                    hint='setup допишет или заменит секцию текстом из шаблона слоя'),
+                    hint='setup appends the section or replaces it with the template of the layer'),
     ]
     for decl in PROJECT_SETUP_DECLARATIONS:
         checks.append(DoctorCheck(
-            name=f'объявление: {decl["label"]}', group='объявления',
+            name=f'declaration: {decl["label"]}', group='declarations',
             run=_project_setup_declaration(root, decl),
             hint=_project_setup_declaration_hint(decl)))
     checks.append(DoctorCheck(
-        name='поиск словами', group='поиск',
+        name='search by words', group='search',
         run=lambda: _project_setup_search(root),
-        hint=f'корни задаются в {PROJECT_TOOLS_FIND_FILE}; проверка руками: '
-             f'{PROJECT_SETUP_CCT_NAME} find "поздороваться"'))
+        hint=f'the roots are set in {PROJECT_TOOLS_FIND_FILE}; by hand: '
+             f'{PROJECT_SETUP_CCT_NAME} find "greet"'))
     checks.append(DoctorCheck(
-        name='ключи окружения', group='ключи',
+        name='environment keys', group='keys',
         run=lambda: _project_setup_keys(root),
-        hint='имена ключей — в .env.local корня проекта (в git не входит), права 0600'))
+        hint='the key names go in .env.local of the project root (not in git), mode 0600'))
     checks.extend(_project_setup_hook_checks(root))
     checks.append(DoctorCheck(
-        name='CLACOTO_NAME', group='опции',
+        name='CLACOTO_NAME', group='options',
         run=lambda: _project_setup_name(root),
-        hint='впиши CLACOTO_NAME в .env, если имя каталога и имя проекта расходятся'))
+        hint='write CLACOTO_NAME into .env if the directory name and the project name disagree'))
     checks.append(DoctorCheck(
-        name='реранкер поиска', group='опции',
+        name='the search reranker', group='options',
         run=lambda: _project_setup_rerank(with_rerank),
         hint=f'{sys.executable} -m pip install -r '
-             f'{PROJECT_SETUP_MODULES_DIR / "requirements-rerank.txt"} (только в venv) '
-             '+ llama-server --reranking, адрес — LLM_RERANK_API_URL в .env.local; '
-             'или setup --with-rerank'))
+             f'{PROJECT_SETUP_MODULES_DIR / "requirements-rerank.txt"} (in a venv only) '
+             '+ llama-server --reranking, the address is LLM_RERANK_API_URL in .env.local; '
+             'or setup --with-rerank'))
     return checks
 
 
 def project_setup_settings_files(root='.') -> list:
     """
-    Файлы настроек Claude Code, где живут хуки: проектный и пользовательский.
+    The Claude Code settings files where hooks live: the project's and the user's.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        list[Path]: [.claude/settings.local.json и .claude/settings.json проекта, ~/.claude/settings.json]; файл,
-        которого нет, в списке остаётся — проверка различает «нет файла» и «пусто».
+        list[Path]: [.claude/settings.local.json and the project's .claude/settings.json, ~/.claude/settings.json]; a file
+        that does not exist stays on the list — the check tells "no such file" from "empty".
     """
     return [Path(root) / '.claude' / 'settings.local.json', Path(root) / '.claude' / 'settings.json',
             Path.home() / '.claude' / 'settings.json']
@@ -251,31 +250,31 @@ def project_setup_settings_files(root='.') -> list:
 
 def project_setup_hook_state(root='.') -> dict:
     """
-    Где из хуков таблицы уже зарегистрирован: по файлу — в каком settings.json или плагине.
+    Which of the table's hooks are already registered: per file — in which settings.json or in the plugin.
 
-    Ищут словами: проверить хуки проекта; зарегистрирован ли hook в settings.json.
+    Search: check a project's hooks; whether a hook is registered in settings.json.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        dict: {'where': {файл хука: 'проектный'|'пользовательский'|PROJECT_SETUP_PLUGIN_LABEL|''},
-               'files': {путь: 'нет файла' | '' | 'не JSON'},
-               'commands': {файл хука: найденная команда},} — разбор по подстроке
-        пути хука в командах (для групповых — по команде диспетчера с именем группы),
-        порядок регистрации и чужие хуки на результат не влияют; хуков, не найденных
-        ни в одном settings.json, но включённых вместе с плагином clacoto, касается
-        метка плагина.
+        dict: {'where': {the hook's file: 'project local'|'project'|'user'|''|PROJECT_SETUP_PLUGIN_LABEL},
+               'files': {a path: 'no such file' | '' | 'not JSON'},
+               'commands': {the hook's file: the command found},} — matched by the
+        hook path as a substring of commands (for grouped ones — by the dispatcher command with the group
+        name), the order of registration and foreign hooks change nothing; hooks found
+        in no settings.json yet enabled together with the clacoto plugin get the plugin
+        label.
     """
     where, files, commands = {}, {}, {}
-    for file, label in zip(project_setup_settings_files(root), ('проектном локальном', 'проектном', 'пользовательском')):
+    for file, label in zip(project_setup_settings_files(root), ('project local', 'project', 'user')):
         if not file.is_file():
-            files[str(file)] = 'нет файла'
+            files[str(file)] = 'no such file'
             continue
         try:
             found_commands = _project_setup_settings_commands(json.loads(file.read_text(encoding='utf-8')))
         except (ValueError, TypeError):
-            files[str(file)] = 'не JSON'
+            files[str(file)] = 'not JSON'
             continue
         files[str(file)] = ''
         for spec in PROJECT_SETUP_HOOKS:
@@ -288,8 +287,8 @@ def project_setup_hook_state(root='.') -> dict:
     for spec in PROJECT_SETUP_HOOKS:
         where.setdefault(spec['file'], '')
     if project_setup_plugin_enabled(root):
-        # Плагин включает те же хуки из своего hooks.json — для чеклиста это тоже
-        # «зарегистрирован», и команда в settings.json ради этого не нужна.
+        # The plugin enables the same hooks from its own hooks.json — for the checklist that is
+        # "registered" too, and a command in settings.json is not needed for it.
         for spec in PROJECT_SETUP_HOOKS:
             if not where.get(spec['file']):
                 where[spec['file']] = PROJECT_SETUP_PLUGIN_LABEL
@@ -297,12 +296,12 @@ def project_setup_hook_state(root='.') -> dict:
 
 
 def project_setup_plugin_enabled(root='.') -> bool:
-    """Включён ли плагин clacoto в настройках Claude Code (`enabledPlugins: "clacoto@…": true`).
+    """Whether the clacoto plugin is enabled in the Claude Code settings (`enabledPlugins: "clacoto@…": true`).
 
-    Включённый плагин приносит хуки таблицы собой — из `hooks/hooks.json`, — а копия
-    хука в плагине с записью в settings.json не дедуплицируется: каждая застава
-    звалась бы дважды. Поэтому setup по этому признаку хуки не пишет, а чеклист
-    помечает их зарегистрированными со ссылкой на плагин.
+    An enabled plugin brings the table's hooks with it — from `hooks/hooks.json` — and a copy of
+    a plugin hook alongside a settings.json entry is not deduplicated: every gate would be
+    called twice. So setup writes no hooks by this sign, and the checklist marks them registered
+    with a reference to the plugin.
     """
     for file in project_setup_settings_files(root):
         try:
@@ -317,11 +316,11 @@ def project_setup_plugin_enabled(root='.') -> bool:
 
 
 def project_setup_python(root='.') -> str:
-    """Интерпретатор проекта для точек входа и хуков: userConfig `python`, CLACOTO_PYTHON, .venv, этот процесс.
+    """The project's interpreter for entry points and hooks: userConfig `python`, CLACOTO_PYTHON, .venv, this process.
 
-    Тот же порядок, что у `cct`: хук, записанный setup-ом, обязан
-    исполняться проектовым python-ом, а не тем, который оказался под рукой в момент
-    запуска setup-а (голый system python3 не импортирует ни dotenv, ни сам слой).
+    The same order as `cct` uses: a hook setup wrote must run with the project's python, not with
+    whatever was at hand when setup started (bare system python3 imports neither dotenv nor the
+    layer itself).
     """
     option_py = os.environ.get('CLAUDE_PLUGIN_OPTION_PYTHON', '').strip()
     if option_py:
@@ -338,50 +337,50 @@ def project_setup_python(root='.') -> str:
 def project_setup_claude_hooks(root='.', target='project', settings_file=None,
                                python=None, modules=None) -> dict:
     """
-    Дописать хуки слоя в settings.json: JSON-мерж без дублей, с копией перед правкой.
+    Append the layer's hooks to settings.json: a JSON merge without duplicates, with a copy before the edit.
 
-    Чужие ключи и хуки остаются как были: файл читается целиком, дописываются только
-    отсутствующие записи (отсутствие — по подстроке пути хука в команде, для групповых
-    — по команде диспетчера с именем группы). Сгруппированные хуки (поле `group`)
-    пишутся одной командой `claude_hook_dispatch.py <group>` на событие, а свои прежние
-    раздельные записи той же группы выметаются — миграция старого формата; чужие
-    команды не трогает. Если после мержа активен хук целей сессии, в блок `env`
-    дописывается `CLAUDE_SESSION_GOAL_PYPATH` — путь к clacoto этого проекта
-    (только когда ключа в файле ещё нет). Команды хуков — абсолютные: python проекта
-    (CLACOTO_PYTHON, иначе `.venv/bin/python`, иначе текущий) и этот checkout
-    clacoto; свои записи с устаревшим интерпретатором переписываются на месте.
+    Foreign keys and hooks stay as they were: the file is read whole, only missing entries are
+    appended (missing — by the hook path as a substring of a command, for grouped ones — by the
+    dispatcher command with the group name). Grouped hooks (the `group` field) are written as one
+    command `claude_hook_dispatch.py <group>` per event, and our own previous separate entries of
+    the same group are swept away — the migration of the old format; foreign commands are left
+    alone. If, after the merge, the session-goal hook is active, `CLAUDE_SESSION_GOAL_PYPATH` —
+    the path to this project's clacoto — is appended to the `env` block (only when the file has
+    no such key yet). Hook commands are absolute: the project's python (CLACOTO_PYTHON, else
+    `.venv/bin/python`, else the current one) and this clacoto checkout; our own entries with a
+    stale interpreter are rewritten in place.
 
     Args:
-        root: корень проекта.
-        target: 'project' — `<root>/.claude/settings.local.json` (не в git), 'user' — `~/.claude/settings.json`.
-        settings_file: явный файл вместо выбора по target (для тестов).
-        python: интерпретатор в командах хуков; пусто — python проекта (`project_setup_python`).
-        modules: каталог clacoto для абсолютных путей хуков.
+        root: the project root.
+        target: 'project' — `<root>/.claude/settings.local.json` (not in git), 'user' — `~/.claude/settings.json`.
+        settings_file: an explicit file instead of the choice by target (for tests).
+        python: the interpreter in hook commands; empty — the project's python (`project_setup_python`).
+        modules: the clacoto directory for the hooks' absolute paths.
 
     Returns:
-        dict: {'file', 'added': [метки дописанных], 'skipped': [метки уже бывших],
-               'updated': сколько своих записей переписано с новым интерпретатором,
-               'backup': файл копии или '', 'env': добавленная переменная или '',
-               'permissions': [команды права на чтение, дописанные сейчас]} — либо
-        {'plugin': True, 'skipped': все метки}: включён плагин clacoto, файл не тронут.
-        Файл не меняется, когда дописывать нечего, — повторный вызов не создаёт
-        ни записи, ни копии.
+        dict: {'file', 'added': [labels of what was appended], 'skipped': [labels of what already was],
+               'updated': how many of our own entries were rewritten with the new interpreter,
+               'backup': the copy file or '', 'env': the variable added or '',
+               'permissions': [the read-permission commands appended now]} — or
+        {'plugin': True, 'skipped': every label}: the clacoto plugin is enabled, the file untouched.
+        The file does not change when there is nothing to append — a repeated call creates
+        neither an entry nor a copy.
 
     Raises:
-        ValueError: settings.json не разбирается как JSON — чужой битый файл setup
-            не правит, человек чинит его сам.
+        ValueError: settings.json does not parse as JSON — setup does not edit someone else's
+            broken file, a person fixes it themselves.
     """
     modules = Path(modules or PROJECT_SETUP_MODULES_DIR)
     root = Path(root).resolve()
     if project_setup_plugin_enabled(root):
-        # Плагин уже включает эти хуки собой, а с записью в settings.json его копия
-        # не дедуплицируется — каждая застава звалась бы дважды. Файл не трогаем.
+        # The plugin already enables these hooks itself, and alongside a settings.json entry its
+        # copy is not deduplicated — every gate would be called twice. The file stays untouched.
         return {'file': '', 'added': [], 'skipped': [spec['label'] for spec in PROJECT_SETUP_HOOKS],
                 'updated': 0, 'backup': '', 'env': '', 'permissions': [], 'plugin': True}
     python = str(python or project_setup_python(root))
     file = Path(settings_file) if settings_file else (
-        # проектный уровень — settings.local.json: в командах абсолютные пути этой машины,
-        # а settings.json проекта обычно коммитят, и у соседа они не совпадут
+        # the project level is settings.local.json: its commands hold this machine's absolute
+        # paths, and a project's settings.json is usually committed — a neighbour's would not match
         Path(root) / '.claude' / 'settings.local.json' if target == 'project'
         else Path.home() / '.claude' / 'settings.json')
     had = file.is_file()
@@ -390,17 +389,17 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         try:
             data = json.loads(file.read_text(encoding='utf-8') or '{}')
         except ValueError as exc:
-            raise ValueError(f'{file}: не JSON ({exc}) — почини руками, setup его не трогает')
+            raise ValueError(f'{file}: not JSON ({exc}) — fix it by hand, setup leaves it alone')
         if not isinstance(data, dict):
-            raise ValueError(f'{file}: ожидается объект настроек')
+            raise ValueError(f'{file}: a settings object is expected')
     hooks = data.setdefault('hooks', {})
     if not isinstance(hooks, dict):
-        raise ValueError(f'{file}: ключ hooks — не объект')
+        raise ValueError(f'{file}: the hooks key is not an object')
 
-    # Наши прежние записи могут держать интерпретатор прошлых дней (setup иногда бегает
-    # голым system python-ом) — сверяем и переписываем только первый токен своих команд,
-    # чужие строки остаются байт в байт. Дедуп по пути хука этого не делает: запись
-    # «уже есть» для него равна записи «с верным python-ом».
+    # Our own older entries may hold an interpreter from past days (setup sometimes runs on bare
+    # system python) — we compare and rewrite only the first token of our own commands, foreign
+    # lines stay byte for byte. Deduplication by the hook path does not do this: an entry
+    # "already there" is, to it, the same as an entry "with the right python".
     refreshed = 0
     for event_groups in hooks.values():
         for group in event_groups if isinstance(event_groups, list) else []:
@@ -414,11 +413,11 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
 
     added, skipped, replaced = [], [], []
     dispatch = modules / PROJECT_SETUP_DISPATCH_FILE
-    registered: set = set()                 # группы, чью команду этот файл уже видит
+    registered: set = set()                 # the groups whose command this file already sees
     for spec in PROJECT_SETUP_HOOKS:
         groups = hooks.setdefault(spec['event'], [])
         if not isinstance(groups, list):
-            raise ValueError(f'{file}: hooks.{spec["event"]} — не список')
+            raise ValueError(f'{file}: hooks.{spec["event"]} is not a list')
         group = next((g for g in groups
                       if isinstance(g, dict) and g.get('matcher', '') == spec['matcher']), None)
         if group is None:
@@ -426,12 +425,12 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             groups.append(group)
         entries = group.setdefault('hooks', [])
         if not isinstance(entries, list):
-            raise ValueError(f'{file}: hooks.{spec["event"]} — элемент без списка hooks')
+            raise ValueError(f'{file}: hooks.{spec["event"]} — an item with no hooks list')
 
         if spec.get('group') and dispatch.is_file():
-            # Одна команда на группу вместо отдельных застав; свои прежние записи того же
-            # события при этом выметаются — иначе проверки события побеждают дважды.
-            # Чужие команды (не из таблицы хуков) остаются как были.
+            # One command per group instead of separate gates; our own previous entries of the
+            # same event are swept then — otherwise the event's checks would run twice.
+            # Foreign commands (not from the hook table) stay as they were.
             group_name = spec['group']
             own = [one['file'] for one in PROJECT_SETUP_HOOKS if one.get('group') == group_name]
             stale = [e for e in entries if isinstance(e, dict)
@@ -444,9 +443,9 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             if group_name in registered:
                 skipped.append(spec['label'])
                 continue
-            # регистрация ищется по всему событию, а не по одной matcher-группе: своя
-            # запись прошлых дней могла стоять под другим matcher — вторая команда той
-            # же группы заставляла бы проверку срабатывать дважды.
+            # registration is searched over the whole event, not one matcher group: our own entry
+            # from past days could sit under a different matcher — a second command of the
+            # same group would make the check fire twice.
             if any(PROJECT_SETUP_DISPATCH_FILE in cmd and cmd.endswith(' ' + group_name)
                    for cmd in _project_setup_event_commands(groups)):
                 registered.add(group_name)
@@ -463,7 +462,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             continue
         hook_path = modules / spec['file']
         if not hook_path.is_file():
-            skipped.append(spec['label'])      # хука в этом checkout нет — писать нечего
+            skipped.append(spec['label'])      # this checkout has no such hook — nothing to write
             continue
         entry = {'type': 'command',
                  'command': f'{shlex.quote(python)} {shlex.quote(str(hook_path))}'}
@@ -480,8 +479,9 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             env[PROJECT_SETUP_SESSION_PYPATH] = str(modules)
             env_added = PROJECT_SETUP_SESSION_PYPATH
 
-    # Право на `find`/`list` без спроса — в permissions.allow того же файла; чужие
-    # записи остаются, дублей не бывает. Структура не та (ручной файл) — не правим.
+    # The right to `find`/`list` without asking goes to permissions.allow of the same file;
+    # foreign entries stay, duplicates never happen. The structure is different (a hand-made
+    # file) — hands off.
     perms_added = []
     perms = data.get('permissions')
     if perms is None:
@@ -510,28 +510,28 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
 def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=False,
                       as_json=False, no_venv=False, venv=None) -> int:
     """
-    Одна команда «развернуть и проверить»: venv, init, потом чеклист готовности.
+    One command to "deploy and check": venv, init, then the readiness checklist.
 
     Args:
-        root: корень проекта.
-        claude_hooks: '' — хуки только проверить; 'project'/'user' — дописать в
-            соответствующий settings.json (флаг `--claude-hooks[=...]`).
-        force_bin: пересоздать ссылку `~/.local/bin/cct` на вход плагина (чужой
-            файл не трогает).
-        with_rerank: поставить реранкер в текущий venv и сделать его обязательным.
-        as_json: наружу один JSON вместо текста.
-        no_venv: не создавать .venv и не ставить зависимости (флаг `--no-venv`).
-        venv: уже готовый разбор `project_venv_ensure` (CLI передаёт свой, с перезапуском);
-            пусто — сделать разбор здесь, без перезапуска.
+        root: the project root.
+        claude_hooks: '' — only check the hooks; 'project'/'user' — append them to the
+            matching settings.json (the `--claude-hooks[=...]` flag).
+        force_bin: recreate the `~/.local/bin/cct` link to the plugin entry point (a
+            foreign file is untouched).
+        with_rerank: install the reranker into the current venv and make it required.
+        as_json: one JSON out instead of text.
+        no_venv: do not create .venv and do not install dependencies (the `--no-venv` flag).
+        venv: an already finished `project_venv_ensure` verdict (the CLI passes its own, with a restart);
+            empty — do the verdict here, without restarting.
 
     Returns:
-        int: 0 — ни одного ❌; 1 — есть что чинить (и что — видно в строках).
+        int: 0 — no ❌ at all; 1 — there is something to fix (the lines show what).
     """
     root = Path(root).resolve()
     if venv is None:
         venv = project_venv_ensure(root, no_venv=no_venv)
     report = project_tools_init(root)
-    notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск, до чеклиста
+    notice = project_tools_legacy_notice(root)   # exactly one line per run, before the checklist
     if notice:
         print(notice, file=sys.stderr)
     cct_fix = _project_setup_cct_ensure(force=force_bin)
@@ -546,7 +546,7 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     results = project_doctor_run(project_setup_checks(root, with_rerank=with_rerank))
     rc = project_doctor_rc(results)
     if venv['error']:
-        rc = rc or 1                       # файлы разложены, но окружение не довезли — не 0
+        rc = rc or 1                       # the files are laid out, the environment is not — not 0
     if as_json:
         print(json.dumps({'ok': rc == 0, 'root': str(root),
                           'init': [{'file': rel, 'action': action} for rel, action in report],
@@ -557,48 +557,48 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     print(project_tools_init_text(report))
     if cct_fix:
         print(cct_fix, file=sys.stderr)
-    print(f'готово: {PROJECT_SETUP_CCT_NAME} list; проверка — {PROJECT_SETUP_CCT_NAME} '
+    print(f'done: {PROJECT_SETUP_CCT_NAME} list; check it with {PROJECT_SETUP_CCT_NAME} '
           'hello_world && pytest', file=sys.stderr)
     print()
     print(project_doctor_text(results))
     if venv['error']:
-        # красная строка — часть чеклиста: окружение не довезли, даже когда файлы на месте
+        # a red line is part of the checklist: the environment is not there, even with the files in place
         print(f'❌ {venv["error"]}')
     if hooks_report.get('error'):
-        print(f'⚠ хуки не записаны: {hooks_report["error"]}', file=sys.stderr)
+        print(f'⚠ hooks are not written: {hooks_report["error"]}', file=sys.stderr)
     if hooks_report.get('plugin'):
-        print('  хуки не записаны: включён плагин clacoto — те же заставы приносит он сам, '
-              'вторая копия в settings.json звала бы каждую вдвое')
+        print('  hooks are not written: the clacoto plugin is enabled — it brings the same gates itself, '
+              'a second copy in settings.json would call each of them twice')
     if hooks_report.get('permissions'):
-        print('  права без спроса — только чтение: ' + ', '.join(hooks_report['permissions']))
+        print('  permissions without asking — read only: ' + ', '.join(hooks_report['permissions']))
     return rc
 
 
 def project_setup_main(root, argv=None) -> int:
-    """CLI `setup`: разбор флагов готовности поверх `project_setup_run`."""
+    """CLI `setup`: the readiness flags parsed on top of `project_setup_run`."""
     ap = argparse.ArgumentParser(
         prog='project_tools setup',
-        description='Развернуть tools идемпотентно и показать готовность: ✅/❌/➖ '
-                    'с командой починки на каждой упавшей строке.')
+        description='Deploy tools idempotently and show readiness: ✅/❌/➖ '
+                    'with a fix command on every failed line.')
     ap.add_argument('--claude-hooks', nargs='?', const='project', default='',
                     choices=('project', 'user'),
-                    help='дописать хуки Claude Code: в .claude/settings.local.json проекта '
-                         '(по умолчанию) или в ~/.claude/settings.json')
+                    help='append the Claude Code hooks: to the project .claude/settings.local.json '
+                         '(by default) or to ~/.claude/settings.json')
     ap.add_argument('--force-bin', action='store_true',
-                    help='пересоздать ссылку ~/.local/bin/cct на вход плагина (чужой файл не тронет)')
+                    help='recreate the ~/.local/bin/cct link to the plugin entry point (a foreign file is untouched)')
     ap.add_argument('--with-rerank', action='store_true',
-                    help='поставить реранкер в текущий venv и сделать его обязательным')
+                    help='install the reranker into the current venv and make it required')
     ap.add_argument('--no-venv', action='store_true',
-                    help='не создавать .venv и не ставить зависимости (только диагноз)')
-    ap.add_argument('--json', action='store_true', dest='as_json', help='ответ одним JSON')
-    # --root после команды тоже принимается (обещан докстрингом модуля): по умолчанию —
-    # корень, переданный диспетчером, поверх — указанный после `setup`.
-    ap.add_argument('--root', default=str(root), help='корень проекта')
+                    help='do not create .venv and do not install dependencies (diagnosis only)')
+    ap.add_argument('--json', action='store_true', dest='as_json', help='the answer as one JSON')
+    # --root is accepted after the command too (the module docstring promises it): the default is
+    # the root the dispatcher passed, overridden by what follows `setup`.
+    ap.add_argument('--root', default=str(root), help='the project root')
     args = list(sys.argv[1:] if argv is None else argv)
     ns = ap.parse_args(args)
-    # Зависимости — на совести setup-а, не человека: голой system python-овой запуск
-    # сначала заводит .venv (см. project_.project_venv), а продолжает себя уже в нём —
-    # иначе чеклист и хуки проверяли бы interpreter, в котором пока ничего нет.
+    # Dependencies are setup's business, not a person's: a run on bare system python
+    # first creates .venv (see project_.project_venv) and continues itself inside it —
+    # otherwise the checklist and the hooks would probe an interpreter that has nothing yet.
     venv = project_venv_ensure(ns.root, no_venv=ns.no_venv)
     if venv['reboot'] and not os.environ.get(PROJECT_SETUP_REBOOT_ENV):
         os.environ[PROJECT_SETUP_REBOOT_ENV] = '1'
@@ -609,20 +609,20 @@ def project_setup_main(root, argv=None) -> int:
             os.execve(venv['python'], [venv['python'], '-m', 'project_.project_setup', *args,
                                        '--root', str(Path(ns.root).resolve())],
                       dict(os.environ, PYTHONPATH=extra))
-        except OSError as exc:                        # execv не смог — продолжим этим python-ом
-            print(f'⚠ перезапуск в .venv не удался: {exc}', file=sys.stderr)
+        except OSError as exc:                        # execv failed — we carry on with this python
+            print(f'⚠ restarting into .venv failed: {exc}', file=sys.stderr)
     return project_setup_run(ns.root, claude_hooks=ns.claude_hooks, force_bin=ns.force_bin,
                              with_rerank=ns.with_rerank, as_json=ns.as_json, no_venv=ns.no_venv,
                              venv=venv)
 
 
-# ----------------------------------------------------------------- проверки чеклиста
+# -------------------------------------------------------------- the checklist checks
 
 def _project_setup_plugin_bin() -> Path:
-    """Вход плагина — файл, на который setup наводит ссылку `~/.local/bin/cct`.
+    """The plugin entry point — the file setup points the `~/.local/bin/cct` link at.
 
-    Порядок: `CLACOTO_PLUGIN_BIN` (так указывают тесты и обвязка), вход слоя, из
-    которого исполняется этот модуль, и, в последнюю очередь, найденный в PATH `cct`.
+    The order: `CLACOTO_PLUGIN_BIN` (tests and plumbing point this way), the entry point of the
+    layer this module runs from, and, last of all, a `cct` found in PATH.
     """
     env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
     for cand in (Path(env) if env else None, PROJECT_SETUP_MODULES_DIR / 'bin' / 'cct'):
@@ -633,35 +633,35 @@ def _project_setup_plugin_bin() -> Path:
 
 
 def _project_setup_cct_link(root: Path):
-    """Ссылка `~/.local/bin/cct` на вход плагина: одна на машину, в проекте входа нет.
+    """The `~/.local/bin/cct` link to the plugin entry point: one per machine, no entry point in the project.
 
-    Прежний вход проекта (`bin/project_ai`, `.clacoto/bin/cct`) — ещё не поломка, а
-    примета перехода: проверка мягкая, снесёт migrate. Свой `.clacoto/bin/` — ошибка:
-    раскладка вход не создаёт, папка из прошлого.
+    A former project entry point (`bin/project_ai`, `.clacoto/bin/cct`) is not a breakdown yet but
+    a migration marker: the check is soft, migrate sweeps it. A `.clacoto/bin/` of its own is an
+    error: the layout creates no entry point there, the folder is from the past.
     """
     if (root / CLACOTO_DIR / 'bin').exists():
-        return False, f'{CLACOTO_DIR}/bin/ — вход упразднён, снесёт migrate (`git rm -r`)'
+        return False, f'{CLACOTO_DIR}/bin/ — the entry point is retired, migrate sweeps it (`git rm -r`)'
     for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY):
         if (root / rel).is_file():
-            return None, 'старый вход на месте — перенесёт migrate'
+            return None, 'the old entry point is in place — migrate moves it'
     link = Path.home() / '.local' / 'bin' / PROJECT_SETUP_CCT_NAME
     want = _project_setup_plugin_bin()
     if want is None:
-        return False, 'вход плагина не найден — плагин clacoto или CLACOTO_PLUGIN_BIN'
+        return False, 'the plugin entry point was not found — the clacoto plugin or CLACOTO_PLUGIN_BIN'
     if link.is_symlink() and link.resolve() == want.resolve():
         return True, f'{link} -> {want}'
     if link.is_symlink():
-        return False, f'{link} — ссылка на другой вход ({os.readlink(link)}); setup --force-bin'
+        return False, f'{link} — a link to a different entry point ({os.readlink(link)}); setup --force-bin'
     if link.exists():
-        return False, f'{link} — чужой файл, не перетираем; разберитесь руками'
-    return False, f'нет ссылки {link} — создаст setup (он же init)'
+        return False, f'{link} — a foreign file, we do not overwrite it; sort it out by hand'
+    return False, f'there is no link {link} — setup (which is init as well) creates it'
 
 
 def _project_setup_cct_ensure(force=False) -> str:
-    """Завести (или починить по `force`) ссылку `~/.local/bin/cct`; строка — что сделано.
+    """Create (or, with `force`, repair) the `~/.local/bin/cct` link; the line says what was done.
 
-    Идемпотентно: своя ссылка на тот же вход остаётся как есть; чужой файл или ссылка
-    на другой вход без `force` не трогаются вовсе — проверка расскажет человеку.
+    Idempotent: our own link to the same entry point stays as it is; a foreign file or a link to
+    another entry point is left completely alone without `force` — the check tells a person.
     """
     link = Path.home() / '.local' / 'bin' / PROJECT_SETUP_CCT_NAME
     want = _project_setup_plugin_bin()
@@ -670,7 +670,7 @@ def _project_setup_cct_ensure(force=False) -> str:
     if link.is_symlink() and link.resolve() == want.resolve():
         return ''
     if link.exists() and not link.is_symlink():
-        return f'⚠ {link} — не ссылка, перенос его не тронет; решите руками'
+        return f'⚠ {link} — not a link, a move leaves it alone; decide by hand'
     if link.is_symlink() and not force:
         return ''
     try:
@@ -684,39 +684,39 @@ def _project_setup_cct_ensure(force=False) -> str:
 
 
 def _project_setup_interpreter(root: Path):
-    """Какой python возьмёт `cct`: userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) или
-    CLACOTO_PYTHON, .venv проекта, venv плагина, python3.
+    """Which python `cct` takes: userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) or
+    CLACOTO_PYTHON, the project .venv, the plugin venv, python3.
 
-    Исполнимого мало: проба проверяет, что выбранный интерпретатор импортирует слой и его
-    зависимости, — иначе первый запуск любого инструмента падает с ModuleNotFoundError.
+    An executable is not enough: the probe checks that the chosen interpreter imports the layer and
+    its dependencies — otherwise the first run of any tool dies with ModuleNotFoundError.
     """
     env_py = (os.environ.get('CLAUDE_PLUGIN_OPTION_PYTHON', '').strip()
               or clacoto_env_value('CLACOTO_PYTHON').strip())
     if env_py:
         if not (Path(env_py).is_file() and os.access(env_py, os.X_OK)):
-            return False, (f'CLAUDE_PLUGIN_OPTION_PYTHON/CLACOTO_PYTHON={env_py} — не исполняется')
+            return False, (f'CLAUDE_PLUGIN_OPTION_PYTHON/CLACOTO_PYTHON={env_py} — not executable')
         source, py = 'userConfig python / CLACOTO_PYTHON', env_py
     else:
         venv = root / '.venv' / 'bin' / 'python'
         if venv.is_file() and os.access(venv, os.X_OK):
-            source, py = '.venv проекта', str(venv)
+            source, py = 'the project .venv', str(venv)
         else:
             which = shutil.which('python3')
             if not which:
-                return False, 'ни CLACOTO_PYTHON, ни .venv/bin/python, ни python3 в PATH'
+                return False, 'neither CLACOTO_PYTHON, nor .venv/bin/python, nor python3 in PATH'
             source, py = 'python3', which
     ok, detail = _project_setup_interpreter_probe(py, root)
     if not ok:
-        return False, (f'{source} → {py}: зависимости слоя не импортируются ({detail}); '
-                       'setup без --no-venv заведёт .venv и поставит их сам; починка руками: '
+        return False, (f'{source} → {py}: the layer dependencies do not import ({detail}); '
+                       'setup without --no-venv creates .venv and installs them; by hand: '
                        'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
-                       'clacoto/requirements-tools.txt — либо CLACOTO_PYTHON='
-                       '<интерпретатор с зависимостями>')
+                       'clacoto/requirements-tools.txt — or CLACOTO_PYTHON='
+                       '<an interpreter with the dependencies>')
     return True, f'{source} → {py}'
 
 
 def _project_setup_interpreter_probe(py: str, root: Path):
-    """Проба: выбранный python импортирует слой и зависимости с PYTHONPATH как у `cct`."""
+    """The probe: the chosen python imports the layer and the dependencies with the PYTHONPATH of `cct`."""
     env = dict(os.environ, PYTHONPATH=':'.join(
         [str(d) for d in clacoto_tool_dirs(root)] +
         [str(d) for d in clacoto_submodule_dirs(root)] +
@@ -726,61 +726,61 @@ def _project_setup_interpreter_probe(py: str, root: Path):
                                *PROJECT_SETUP_INTERPRETER_MODULES],
                               capture_output=True, text=True, timeout=120, env=env, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return False, f'проба не запустилась: {exc}'
+        return False, f'the probe did not start: {exc}'
     if done.returncode != 0:
         detail = done.stdout.strip() or (done.stderr.strip().splitlines() or [''])[-1]
-        return False, detail or f'код возврата {done.returncode}'
+        return False, detail or f'exit code {done.returncode}'
     return True, ''
 
 
 def _project_setup_gitignore(root: Path):
-    """`.gitignore` закрывает всё локальное: ключи, рецепты, venv."""
+    """`.gitignore` closes off everything local: keys, recipes, venv."""
     file = root / '.gitignore'
     have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
     missing = [mark for mark in PROJECT_TOOLS_GITIGNORE if mark not in have]
     if missing:
-        return False, 'не закрыто: ' + ', '.join(missing)
+        return False, 'not covered: ' + ', '.join(missing)
     return True, ', '.join(PROJECT_TOOLS_GITIGNORE)
 
 
 def _project_setup_claude_md(root: Path):
-    """Секция `CLAUDE.md` про инструменты: агент проекта обязан её видеть — и свежей."""
+    """The tools section of `CLAUDE.md`: the project agent must see it — and a current one."""
     found, fresh = project_tools_claude_state(root)
     if not found:
-        return False, ('секции «Инструменты» нет' if (root / 'CLAUDE.md').is_file()
-                       else 'файла нет')
+        return False, ('the "Tools" section is missing' if (root / 'CLAUDE.md').is_file()
+                       else 'no such file')
     if not fresh:
-        return None, 'секция устарела — setup заменит её текст, остальное не тронет'
-    return True, 'секция на месте, текст совпадает с шаблоном слоя'
+        return None, 'the section is stale — setup replaces its text, the rest is untouched'
+    return True, 'the section is in place, its text matches the layer template'
 
 
 def _project_setup_declaration(root: Path, decl):
-    """Одна проверка объявления: объявлено / пример / не грузится / файла нет."""
+    """One declaration check: declared / an example / does not load / no such file."""
     def run():
-        file = project_tools_declaration(root, decl['file'])   # новый путь или, до migrate, src/
+        file = project_tools_declaration(root, decl['file'])   # the new path or, before migrate, src/
         if not file.is_file():
             if decl['required']:
-                return False, 'файла нет'
-            return None, 'файла нет (необязательно)'
+                return False, 'no such file'
+            return None, 'no such file (optional)'
         module = project_tools_load(file, f'{PROJECT_TOOLS_NS}{file.stem}')
         if module is None:
-            return False, 'файл есть, но не загружается (причина выше)'
+            return False, 'the file is there but does not load (the reason is above)'
         if decl['probe'](module):
-            return True, 'объявлено'
-        return None, 'всё ещё закомментированный пример'
+            return True, 'declared'
+        return None, 'still a commented-out example'
     return run
 
 
 def _project_setup_declaration_hint(decl) -> str:
-    """Подсказка объявления: обязательное чинят сразу, факультативное — по надобности."""
+    """The hint of a declaration: required things are fixed at once, optional ones as needed."""
     if decl['required']:
-        return f'создаст setup; устройство — docs/project_tools.md'
-    return f'раскомментируй и заполни {decl["file"]} (пример в файле); ' \
-           'не нужно — пусть остаётся примером'
+        return f'setup creates it; the design — docs/project_tools.md'
+    return f'uncomment and fill in {decl["file"]} (the example is in the file); ' \
+           'not needed — let it stay an example'
 
 
 def _project_setup_search(root: Path):
-    """Поиск словами в деле: прогон проектного класса на зонде из примера/имени проекта."""
+    """Search by words in action: the project class run on a probe taken from the example or the project name."""
     from project_.project_tools import project_tools_find_class
     finder = project_tools_find_class(root)
     roots = [str(r) for r in finder.roots()]
@@ -789,16 +789,16 @@ def _project_setup_search(root: Path):
     query = _project_setup_probe(root)
     try:
         hits = finder.search(query)
-    except Exception as exc:  # noqa: BLE001 — причина отказа важнее трейсбака
-        return False, f'поиск упал: {type(exc).__name__}: {exc}'
+    except Exception as exc:  # noqa: BLE001 — the reason beats a traceback
+        return False, f'search broke: {type(exc).__name__}: {exc}'
     if not hits:
-        return False, f'по зонду «{query}» — ни одной находки'
-    found = _project_setup_plural(len(hits), 'находка', 'находки', 'находок')
-    return True, f'{found} по зонду «{query}»; корни: {", ".join(roots)}'
+        return False, f'probe "{query}" — not a single hit'
+    found = _project_setup_plural(len(hits), 'hit', 'hits', 'hits')
+    return True, f'{found} by probe "{query}"; roots: {", ".join(roots)}'
 
 
 def _project_setup_probe(root: Path) -> str:
-    """Зонд поиска: первое слово описания примера-инструмента, иначе имя проекта."""
+    """The search probe: the first word of the example tool's summary, else the project name."""
     for rec in project_tools_index(root):
         if rec['module'] == 'hello_.hello_world' and rec['summary']:
             return rec['summary'].split()[0].strip('.,;:!?')
@@ -806,41 +806,41 @@ def _project_setup_probe(root: Path) -> str:
 
 
 def _project_setup_keys(root: Path):
-    """Имена обязательных ключей против слоёв .env/.env.local; значений не печатает."""
+    """The required key names against the .env/.env.local layers; values are never printed."""
     names, why = _project_setup_key_names(root)
     if names is None:
         return None, why
     if why:
         return False, why
     if not names:
-        return True, 'реестр сред без ключевых полей — спрашивать нечего'
+        return True, 'the environment registry has no key fields — there is nothing to ask for'
     try:
         from project_.project_keys import project_keys
         values = project_keys(str(root))
     except ImportError as exc:
-        return False, f'{exc.name} не импортируется — слои .env не прочесть: ' \
+        return False, f'{exc.name} does not import — the .env layers cannot be read: ' \
                       f'{sys.executable} -m pip install -r ' \
                       f'{PROJECT_SETUP_MODULES_DIR / "requirements-tools.txt"}'
     missing = [name for name in names if not str(values.get(name, '')).strip()]
     mode_note = _project_setup_env_mode(root)
     if missing:
-        return False, (f'не заданы {len(missing)}: ' + ', '.join(missing) + mode_note)
-    return True, f'все {len(names)} имён заданы' + mode_note
+        return False, (f'{len(missing)} are not set: ' + ', '.join(missing) + mode_note)
+    return True, f'all {len(names)} names are set' + mode_note
 
 
 def _project_setup_key_names(root: Path):
-    """Требуемые имена `<PREFIX>_<ENV>_<FIELD>`: mysql-поля реестра + auth-ключи логов."""
+    """The required names `<PREFIX>_<ENV>_<FIELD>`: the registry mysql fields + the log auth keys."""
     try:
         from project_.project_env import project_env_registry
         from project_.project_logs import project_logs_sources
     except ImportError as exc:
-        return None, f'{exc.name} не импортируется — слои .env не прочесть'
+        return None, f'{exc.name} does not import — the .env layers cannot be read'
     reg = project_env_registry(str(root))
     if reg is None:
-        return None, 'реестр сред ещё не раскомментирован — имена ключей вывести не из чего'
+        return None, 'the environment registry is not uncommented yet — there is nothing to derive key names from'
     prefix = str(getattr(reg, 'key_prefix', '') or '').upper()
     if not prefix:
-        return None, 'в EnvRegistry не задан key_prefix — имена ключей вывести не из чего'
+        return None, 'EnvRegistry has no key_prefix — there is nothing to derive key names from'
     names = set()
     if reg.databases:
         names |= {f'{prefix}_{env.upper()}_{field.upper()}'
@@ -854,104 +854,104 @@ def _project_setup_key_names(root: Path):
 
 
 def _project_setup_env_mode(root: Path) -> str:
-    """Заметка о правах .env.local: файл с секретами обязан быть 0600."""
+    """A note about the mode of .env.local: a file with secrets must be 0600."""
     local = root / '.env.local'
     if local.is_file() and local.stat().st_mode & 0o077:
-        return f' (права .env.local {oct(local.stat().st_mode & 0o777)} — сузи: ' \
+        return f' (the mode of .env.local is {oct(local.stat().st_mode & 0o777)} — narrow it: ' \
                'chmod 0600 .env.local)'
     return ''
 
 
 def _project_setup_hook_checks(root: Path) -> list:
-    """По строке на хук из таблицы: где зарегистрирован, что дописать, если нет."""
+    """One line per hook of the table: where it is registered, what to append if it is not."""
     state = project_setup_hook_state(root)
-    # Зарегистрирован — не значит жив: запись прошлых дней может звать system python,
-    # в котором зависимостей слоя нет; пахнет этим refresh — он меняет только своё и
-    # только когда первый токен отличается от python-а проекта.
+    # Registered is not the same as alive: an entry from past days may call a system python
+    # without the layer dependencies; refresh is what clears that — it changes only our own and
+    # only when the first token differs from the project python.
     python = project_setup_python(root)
     state['stale'] = {file for file, cmd in state['commands'].items()
                       if cmd and _project_setup_command_refresh(cmd, python,
                                                                 PROJECT_SETUP_MODULES_DIR)}
-    broken = [path for path, note in state['files'].items() if note == 'не JSON']
+    broken = [path for path, note in state['files'].items() if note == 'not JSON']
     checks = []
     if broken:
         checks.append(DoctorCheck(
-            name='settings.json читается', group='claude code',
-            run=lambda: (False, 'не разбирается: ' + ', '.join(broken)),
-            hint='почини JSON руками — setup битый файл не правит'))
+            name='settings.json parses', group='claude code',
+            run=lambda: (False, 'it does not parse: ' + ', '.join(broken)),
+            hint='fix the JSON by hand — setup does not touch a broken file'))
     for spec in PROJECT_SETUP_HOOKS:
         checks.append(_project_setup_hook_check(spec, state))
     return checks
 
 
 def _project_setup_hook_check(spec, state) -> DoctorCheck:
-    """Один хук: ✅ где найден, ❌ обязательного нет, ➖ факультативного нет."""
+    """One hook: ✅ where it was found, ❌ a required one is missing, ➖ an optional one is missing."""
     def run():
         found = state['where'].get(spec['file'], '')
         if found == PROJECT_SETUP_PLUGIN_LABEL:
-            return True, 'из плагина clacoto (enabledPlugins)'
+            return True, 'from the clacoto plugin (enabledPlugins)'
         if found:
             if spec['file'] in state.get('stale', ()):
-                return None, (f'в {found} settings.json, интерпретатор в команде устарел — '
-                              'перепишет setup --claude-hooks')
-            return True, f'в {found} settings.json'
+                return None, (f'in the {found} settings.json, the interpreter in the command is stale — '
+                              'setup --claude-hooks rewrites it')
+            return True, f'in the {found} settings.json'
         if spec['required']:
-            return False, 'не зарегистрирован'
-        return None, 'не зарегистрирован (необязательно)'
+            return False, 'not registered'
+        return None, 'not registered (optional)'
     return DoctorCheck(
-        name=f'хук: {spec["label"]} ({spec["event"]}{" " + spec["matcher"] if spec["matcher"] else ""})',
+        name=f'hook: {spec["label"]} ({spec["event"]}{" " + spec["matcher"] if spec["matcher"] else ""})',
         group='claude code', run=run,
-        hint='допишет setup --claude-hooks (в .claude/settings.local.json проекта; '
-             '--claude-hooks=user — в ~/.claude/settings.json)')
+        hint='setup --claude-hooks appends it (to the project .claude/settings.local.json; '
+             '--claude-hooks=user — to ~/.claude/settings.json)')
 
 
 def _project_setup_name(root: Path):
-    """Эффективное имя проекта и откуда оно: .env, окружение (значение ≠ каталога), каталог.
+    """The effective project name and where it comes from: .env, the environment (a value ≠ the directory), the directory.
 
-    Диспетчер сам пишет `CLACOTO_NAME` в окружение до запуска, так что одно лишь
-    присутствие переменной ни о чём не говорит: явным считается значение из
-    `.env`/`.env.local` или такое значение окружения, что отличается от имени каталога.
+    The dispatcher itself writes `CLACOTO_NAME` into the environment before starting, so the
+    variable being present says nothing: an explicit name is a value from `.env`/`.env.local` or
+    an environment value that differs from the directory name.
     """
     value = project_tools_project(root)
     try:
         from project_.project_keys import project_keys
         if str(project_keys(str(root)).get(PROJECT_TOOLS_NAME_ENV, '')).strip():
-            return True, f'«{value}» — из .env/.env.local'
+            return True, f'"{value}" — from .env/.env.local'
     except ImportError:
         pass
     if os.environ.get(PROJECT_TOOLS_NAME_ENV, '').strip() and value != root.name:
-        return True, f'«{value}» — из окружения'
-    return None, f'«{value}» — по имени каталога, явно не задано'
+        return True, f'"{value}" — from the environment'
+    return None, f'"{value}" — by the directory name, not set explicitly'
 
 
 def _project_setup_rerank(with_rerank: bool):
-    """Реранкер доводки: по умолчанию факультативный, с `--with-rerank` — обязательный."""
+    """The reranking reranker: optional by default, required with `--with-rerank`."""
     try:
         rerank = importlib.import_module('ai.ai_llm_rerank')
     except ImportError as exc:
         if with_rerank:
-            return False, f'после установки не импортируется: {exc.name}'
-        return None, 'не установлен — поиск работает и без него'
+            return False, f'it does not import after installing: {exc.name}'
+        return None, 'not installed — search works without it too'
     try:
         from config.config import config_get
         url = str(config_get('LLM_RERANK_API_URL') or '')
-    except Exception:  # noqa: BLE001 — без dotenv адрес просто не задан
+    except Exception:  # noqa: BLE001 — without dotenv the address is simply unset
         url = os.environ.get('LLM_RERANK_API_URL', '')
-    verdict = rerank.ai_llm_rerank('тест', ['текст'])    # модуль бросать не умеет
+    verdict = rerank.ai_llm_rerank('test', ['text'])    # the module never raises
     if url:
-        detail = f'адрес {url}: ' + ('отвечает, доводка живая' if verdict else
-                                     'не ответил — поиск идёт без доводки')
+        detail = f'the address {url}: ' + ('answers, reranking is alive' if verdict else
+                                          'did not answer — search runs without reranking')
         return True, detail
-    return True, ('импортируется; адрес не задан (LLM_RERANK_API_URL пуст) — '
-                  'поиск работает, доводка выключена')
+    return True, ('it imports; the address is unset (LLM_RERANK_API_URL is empty) — '
+                  'search works, reranking is off')
 
 
 def _project_setup_rerank_install() -> None:
-    """Ставка реранкера в текущий интерпретатор: команда — до прогона, venv — обязателен."""
+    """Installing the reranker into the current interpreter: the command goes before the run, a venv is required."""
     req = PROJECT_SETUP_MODULES_DIR / 'requirements-rerank.txt'
     if sys.prefix == sys.base_prefix:
-        print(f'⚠ --with-rerank отказ: интерпретатор {sys.executable} — системный python, '
-              'не venv. Заведи .venv проекта и повтори из него: '
+        print(f'⚠ --with-rerank refused: the interpreter {sys.executable} is system python, '
+              'not a venv. Create the project .venv and repeat from it: '
               'python3 -m venv .venv && .clacoto/core/tools/dev/project_/bin/cct_setup --with-rerank',
               file=sys.stderr)
         return
@@ -959,11 +959,11 @@ def _project_setup_rerank_install() -> None:
     print('+', ' '.join(cmd), file=sys.stderr, flush=True)
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
-        print(f'⚠ pip не прошёл (код {done.returncode}): {done.stderr.strip()[-300:]}',
+        print(f'⚠ pip did not pass (code {done.returncode}): {done.stderr.strip()[-300:]}',
               file=sys.stderr)
         return
-    print('  модель реранкера (Qwen3-Reranker-0.6B, Q8, ~0.6 ГБ) скачивается один раз '
-          'для llama-server --reranking; адрес — LLM_RERANK_API_URL в .env.local',
+    print('  the reranker model (Qwen3-Reranker-0.6B, Q8, ~0.6 GB) downloads once '
+          'for llama-server --reranking; the address is LLM_RERANK_API_URL in .env.local',
           file=sys.stderr)
     importlib.invalidate_caches()
 
@@ -971,34 +971,34 @@ def _project_setup_rerank_install() -> None:
 # ------------------------------------------------------------------ internals
 
 def _project_setup_plural(n: int, one: str, few: str, many: str) -> str:
-    """Число с русским склонением: 1 находка, 2 находки, 5 находок."""
+    """A count with the right form of the noun: 1 hit, 2 hits, 5 hits."""
     tail = n % 10
     form = one if tail == 1 and n != 11 else few if 2 <= tail <= 4 and n not in (12, 13, 14) else many
     return f'{n} {form}'
 
 
 def _project_setup_subclass(module, name: str) -> bool:
-    """В модуле определён класс-потомок `name` (по MRO, без импорта базы)."""
+    """The module defines a subclass of `name` (by MRO, without importing the base)."""
     return any(isinstance(value, type) and value.__module__ == module.__name__
                and any(getattr(base, '__name__', '') == name for base in value.__mro__[1:])
                for value in vars(module).values())
 
 
 def _project_setup_instance(module, name: str) -> bool:
-    """В модуле есть экземпляр класса `name` (сверка по имени класса, не isinstance)."""
+    """The module has an instance of class `name` (compared by class name, not isinstance)."""
     return any(not isinstance(value, type) and type(value).__name__ == name
                for value in vars(module).values())
 
 
 def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
-    """Своя хуковая команда этого checkout-а с новым интерпретатором; чужая — ''.
+    """This checkout's own hook command with the new interpreter; a foreign one — ''.
 
-    Заодно переезд раскладки: submodule обновился, а команда зовёт старый адрес
-    `harness/claude_/hook/`, `plugin/claude_/hook/` или плоский `claude_/hook/` — если
-    того файла нет, а новый (`hooks/claude_hook/`) на месте, правим путь. В чужих
-    командах наш путь не наш — не трогаем. Имена застав переехали вместе с раскладкой
-    (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): старое имя правим на новое там
-    же — если старого файла уже нет, а новый на месте.
+    The layout move goes with it: the submodule updated but the command calls the old address
+    `harness/claude_/hook/`, `plugin/claude_/hook/` or the flat `claude_/hook/` — if that file is
+    gone and the new one (`hooks/claude_hook/`) is in place, the path is fixed. In foreign
+    commands our path is not ours — hands off. Gate names moved with the layout
+    (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): the old name becomes the new one in the
+    same place — when the old file is already gone and the new one is in place.
     """
     if str(modules) not in cmd or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd):
         return ''
@@ -1022,19 +1022,19 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
 
 
 def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
-    """Свой ли это хук в командной строке: путь диспетчера + имя группы на конце.
+    """Whether a command line is our own hook: the dispatcher path + the group name at the end.
 
-    Строка регистрации — `python .../claude_hook_dispatch.py <group>`; проверяется и
-    файл, и группа: без имени группы одна команда диспетчера покрыла бы любое событие.
+    The registration line is `python .../claude_hook_dispatch.py <group>`; both the file and the
+    group are checked: without the group name one dispatcher command would cover any event.
     """
     if not spec.get('group') or not cmd.endswith(f' {spec["group"]}'):
         return False
-    # прежнее расположение диспетчера — тот же свой хук (старые установки проектов).
+    # the dispatcher's former location — the same own hook (older project installs).
     return PROJECT_SETUP_DISPATCH_FILE in cmd or 'claude_/hook/claude_hook_dispatch.py' in cmd
 
 
 def _project_setup_event_commands(groups) -> list:
-    """Команды хуков одного события — по всем matcher-группам: регистрация ищется по событию."""
+    """The hook commands of one event — across every matcher group: registration is sought by event."""
     commands = []
     for group in groups if isinstance(groups, list) else []:
         entries = group.get('hooks', []) if isinstance(group, dict) else []
@@ -1045,7 +1045,7 @@ def _project_setup_event_commands(groups) -> list:
 
 
 def _project_setup_settings_commands(data) -> list:
-    """Все команды хуков настроек одним списком — по ним и ищется регистрация."""
+    """Every settings hook command in one list — registration is looked for in them."""
     commands = []
     hooks = data.get('hooks') if isinstance(data, dict) else None
     for groups in (hooks or {}).values() if isinstance(hooks, dict) else []:
