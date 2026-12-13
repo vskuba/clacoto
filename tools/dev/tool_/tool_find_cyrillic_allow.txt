@@ -1,0 +1,31 @@
+# Allowlist for the Cyrillic guard (tool_find_cyrillic_test.py).
+# Every line is a glob (fnmatch) matched against a full hit line "path:line: text";
+# "#" starts a comment. A hit is allowed when any pattern matches.
+# STEP 1 translates tools/dev/tool_ and docs/tool_find.md only — the other areas are
+# other agents' scope. Remove an area entry as it goes English; when nothing is left
+# to allow, drop the xfail mark and the guard becomes a real gate.
+
+# Areas not yet translated (other agents' scope):
+tools/web/*
+tools/media/*
+tools/service/*
+tools/system/*
+tools/data/*
+hooks/*
+scripts/*
+plugins/*
+tools/dev/ai/*
+tools/dev/claude_/*
+tools/dev/code_/*
+tools/dev/commit_/*
+tools/dev/deploy_/*
+tools/dev/mcp_/*
+tools/dev/project_/*
+tools/dev/tests_/*
+tools/dev/tests_e2e/*
+
+# tools/dev/tool_: Russian is allowed here in comments (global AGENTS.md keeps comments
+# Russian-able), in fixture data (queries, docstrings of fake tools) and in language data
+# (stopwords, morphology suffixes, ru-en map examples). Tighten to per-file entries once
+# comments are uniformly English and fixtures are named.
+tools/dev/tool_/*
