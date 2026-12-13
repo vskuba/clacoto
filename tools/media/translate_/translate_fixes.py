@@ -1,27 +1,28 @@
-"""Свести списки правок перевода в один — без конфликтов, промахов и порчи цифр и латиницы.
+"""Merge translation fix lists into one — without conflicts, misses, or damage to digits and latin.
 
-Правки приходят из нескольких рук: `text_grammar` (LanguageTool),
-`translate_falsefriend` (словарь), `translate_review` (модель), субагенты по
-кускам страницы. Прежде чем `text_grammar apply`, их надо свести, и каждый
-раз всплывают одни и те же грабли — здесь они закрыты:
+Fixes come from several hands: `text_grammar` (LanguageTool),
+`translate_falsefriend` (dictionary), `translate_review` (the model),
+subagents per page chunk. Before `text_grammar apply` they must be merged, and
+the same rake shows up every time — this module closes them:
 
-- **порядок**: короткая правка («Кіев→Київ»), применённая раньше длинной
-  («Кіев, тел.→Київ, тел.»), делает длинную промахом. Сортировка — от
-  длинного `from` к короткому;
-- **конфликты**: одинаковый `from` с разными `to` — в отчёт, побеждает первый;
-- **апостроф**: прямой `'` между буквами — в типографский `’` (и так
-  выглядит украинский текст, и `'` в JS-литерале не ломает скрипт);
-- **охрана**: правка, меняющая цифры, латиницу, IP или домен, — отброшена:
-  перевод не трогает факты, а модель иной раз «чинит» и их;
-- **попадания**: с `--file` каждая правка пробуется `apply --dry-run`; ноль
-  попаданий — отбрасывается с пометкой.
+- **order**: a short fix («Кіев→Київ») applied before a longer one
+  («Кіев, тел.→Київ, тел.») makes the long one a miss. Sorting — from the
+  longest `from` to the shortest;
+- **conflicts**: the same `from` with different `to` — reported, the first wins;
+- **apostrophe**: a straight `'` between letters — turned into a typographic
+  `’` (Ukrainian text looks right that way, and a `'` in a JS literal does not
+  break the script);
+- **guard**: a fix that changes digits, latin, an IP or a domain is dropped:
+  translation does not touch facts, and the model sometimes "fixes" those too;
+- **hits**: with `--file` every fix is tried with `apply --dry-run`; zero hits —
+  dropped with a note.
 
 ```bash
 python -m translate_.translate_fixes merge a.json b.json --file site/index.html --out merged.json
 python -m text_.text_grammar apply site/index.html --fixes merged.json
 ```
 
-Вход — JSON-списки `[{from, to, ...}]`; лишние поля (`why`, `line`) едут дальше.
+Input — JSON lists `[{from, to, ...}]`; extra fields (`why`, `line`) travel on.
 """
 from __future__ import annotations
 
@@ -40,33 +41,33 @@ _FACT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")
 
 
 def translate_fixes_guard(fix: dict) -> str:
-    """Причина отказа правке ('' — годна): пустая, без изменений, или трогает цифры/латиницу."""
+    """The refusal reason for a fix ('' — usable): empty, no change, or it touches digits/latin."""
     a, b = fix.get('from', ''), fix.get('to', '')
-    # пустая замена — не правка, а удаление `from` из текста; её ловит та же причина
+    # an empty replacement is not a fix but deleting `from` from the text; the same reason catches it
     if not a.strip() or not isinstance(b, str) or not b.strip():
-        return 'пустая правка'
+        return 'empty fix'
     if a == b:
         return 'from == to'
     if sorted(_FACT.findall(a)) != sorted(_FACT.findall(b)):
-        return 'меняет цифры/латиницу'
+        return 'changes digits/latin'
     if len(b) > 3 * len(a) + 20:
-        return 'замена несоразмерно длиннее'
+        return 'replacement disproportionately longer'
     if len(a) > 160:
-        # Модель иной раз возвращает весь абзац «исправленным»: такую правку не проверить
-        # глазами и не применить точечно — пусть назовёт само место.
-        return 'from длиннее 160 знаков'
+        # The model sometimes returns a whole paragraph "fixed": such a fix cannot
+        # be eyeballed or applied precisely — let it name the spot itself.
+        return 'from longer than 160 chars'
     return ''
 
 
 def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> tuple[list[dict], list[dict]]:
-    """Свести списки правок: (годные — от длинных к коротким, отброшенные — с причиной `reason`)."""
+    """Merge fix lists: (usable ones — long to short, dropped ones — with a `reason`)."""
     kept: dict[str, dict] = {}
     dropped: list[dict] = []
     for fixes in lists:
         for f in fixes:
             f = dict(f)
-            # апостроф правим только в строке: `to: None` сводить к '' нельзя — охрана
-            # иначе не увидит отсутствующую замену и пропустит удаление слова
+            # the apostrophe is fixed in strings only: `to: None` must not collapse
+            # to '' — the guard would then miss the absent replacement and let a word deletion through
             if isinstance(f.get('to'), str):
                 f['to'] = _APOS.sub('’', f['to'])
             reason = translate_fixes_guard(f)
@@ -74,7 +75,7 @@ def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> t
                 dropped.append(dict(f, reason=reason))
             elif f['from'] in kept:
                 if kept[f['from']]['to'] != f['to']:
-                    dropped.append(dict(f, reason=f"конфликт: уже → {kept[f['from']]['to']}"))
+                    dropped.append(dict(f, reason=f"conflict: already → {kept[f['from']]['to']}"))
             else:
                 kept[f['from']] = f
     out = sorted(kept.values(), key=lambda x: -len(x['from']))
@@ -88,7 +89,7 @@ def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> t
             if h['hits']:
                 good.append(dict(f, hits=h['hits']))
             else:
-                dropped.append(dict(f, reason='нет в тексте'))
+                dropped.append(dict(f, reason='not in text'))
         out = good
     return out, dropped
 
@@ -96,9 +97,9 @@ def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> t
 def main(argv: list[str] | None = None) -> int:
     ap = ToolArgumentParser(prog='python -m translate_.translate_fixes', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
-    mg = sub.add_parser('merge', help='свести списки правок')
+    mg = sub.add_parser('merge', help='merge fix lists')
     mg.add_argument('inputs', nargs='+')
-    mg.add_argument('--file', help='проверить попадания на этом файле (dry-run)')
+    mg.add_argument('--file', help='check hits against this file (dry-run)')
     mg.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     lists = [json.load(open(p, encoding='utf-8')) for p in a.inputs]
@@ -106,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     json.dump(good, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for d in dropped:
         print(f"  ✗ {d['reason']}: {d.get('from')} → {d.get('to')}")
-    print(f"правок {sum(map(len, lists))} → годных {len(good)}, отброшено {len(dropped)} → {a.out}")
+    print(f"fixes {sum(map(len, lists))} → usable {len(good)}, dropped {len(dropped)} → {a.out}")
     return 0
 
 

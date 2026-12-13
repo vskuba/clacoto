@@ -1,9 +1,9 @@
-"""Тесты `translate_fixes`: охрана правки, сведение списков, проверка попаданий, CLI — офлайн.
+"""Tests for `translate_fixes`: fix guard, list merging, hit checking, CLI — offline.
 
-LanguageTool и сеть не нужны: `text_grammar_apply` подменён там, где merge пробуется на файле,
-и копия файла для dry-run живёт в tmp_path. Проверяется решение — годна правка или отброшена и
-почему, — и порядок, от которого зависит применение: короткая правка, применённая первой,
-делает длинную промахом."""
+No LanguageTool, no network: `text_grammar_apply` is substituted where merge tries fixes on a
+file, and the dry-run copy lives in tmp_path. What gets checked is the verdict — usable or
+dropped, and why — and the order application depends on: a short fix applied first makes the
+long one a miss."""
 import json
 
 import pytest
@@ -12,159 +12,159 @@ import translate_.translate_fixes as fixes_mod
 from translate_.translate_fixes import main, translate_fixes_guard, translate_fixes_merge
 
 
-# ————— охрана правки —————
+# ————— fix guard —————
 
 def test_guard_accepts_pure_word_form():
-    """Словоформа без цифр и латиницы годна; цифра, сохранённая как была, не мешает."""
+    """A word form without digits or latin is usable; a digit kept as is does not hinder it."""
     assert translate_fixes_guard({'from': 'версія', 'to': 'версії'}) == ''
     assert translate_fixes_guard({'from': 'версія 2.0', 'to': 'версії 2.0'}) == ''
     assert translate_fixes_guard({'from': 'П`ятниця', 'to': 'П’ятниця'}) == ''
 
 
 def test_guard_rejects_empty_from_or_non_string_to():
-    """Пустой или пробельный `from`, `to` не строка — «пустая правка», в файл такая не поедет."""
+    """Empty or blank `from`, non-string `to` — "empty fix"; such a fix never reaches the file."""
     for bad in [{'from': '', 'to': 'х'}, {'from': '   ', 'to': 'х'}, {'to': 'х'}, {'from': 'х', 'to': None}]:
-        assert translate_fixes_guard(bad) == 'пустая правка', bad
+        assert translate_fixes_guard(bad) == 'empty fix', bad
 
 
 def test_guard_rejects_empty_replacement_as_text_deletion():
-    """`to: ''` (или поле `to` забыли) — это не правка, а удаление: охрана обязана отказать."""
-    assert translate_fixes_guard({'from': 'Кіев', 'to': ''}) == 'пустая правка'
-    assert translate_fixes_guard({'from': 'Кіев'}) == 'пустая правка'
+    """`to: ''` (or the `to` field forgotten) — not a fix but a deletion: the guard must refuse."""
+    assert translate_fixes_guard({'from': 'Кіев', 'to': ''}) == 'empty fix'
+    assert translate_fixes_guard({'from': 'Кіев'}) == 'empty fix'
 
 
 def test_guard_rejects_fix_that_changes_nothing():
-    """`from == to` — правка без смысла: она заняла бы место в списке, заменив ноль знаков."""
+    """`from == to` — a fix with no point: it would take a slot in the list while replacing zero characters."""
     assert translate_fixes_guard({'from': 'Київ', 'to': 'Київ'}) == 'from == to'
 
 
 def test_guard_protects_numbers_latin_domains_and_ips():
-    """Факты не переводятся: версия, IP, домен, латинское слово и почта — отказ."""
+    """Facts are not translated: a version, an IP, a domain, a latin word and an email — refused."""
     for fix in [{'from': 'версія 2.0', 'to': 'версія 2'},
                 {'from': 'IP 10.0.0.1', 'to': 'IP 10.0.0.2'},
                 {'from': 'домен.ua', 'to': 'домен.юа'},
                 {'from': 'abc-def', 'to': 'абв-гд'},
                 {'from': 'email@site.com', 'to': 'пошта@site.com'}]:
-        assert translate_fixes_guard(fix) == 'меняет цифры/латиницу', fix
+        assert translate_fixes_guard(fix) == 'changes digits/latin', fix
 
 
 def test_guard_rejects_disproportionate_replacement():
-    """Замена длиннее `from` более чем втрое (плюс 20) — модель переписывает, а не чинит."""
+    """A replacement more than three times (plus 20) longer than `from` — the model rewrites instead of fixing."""
     assert translate_fixes_guard({'from': 'а' * 10, 'to': 'б' * 50}) == ''
-    assert translate_fixes_guard({'from': 'а' * 10, 'to': 'б' * 51}) == 'замена несоразмерно длиннее'
+    assert translate_fixes_guard({'from': 'а' * 10, 'to': 'б' * 51}) == 'replacement disproportionately longer'
 
 
 def test_guard_rejects_from_wider_than_a_fix():
-    """`from` длиннее 160 знаков — правку не проверить глазами; граница включительно."""
+    """`from` longer than 160 chars — the fix cannot be eyeballed; the boundary is inclusive."""
     assert translate_fixes_guard({'from': 'а' * 160, 'to': 'б' * 160}) == ''
-    assert translate_fixes_guard({'from': 'а' * 161, 'to': 'б' * 161}) == 'from длиннее 160 знаков'
+    assert translate_fixes_guard({'from': 'а' * 161, 'to': 'б' * 161}) == 'from longer than 160 chars'
 
 
-# ————— сведение списков —————
+# ————— merging lists —————
 
 def test_merge_orders_longest_from_first():
-    """Порядок от длинного `from` к короткому: иначе короткая правка съест часть длинной."""
+    """Order from long `from` to short: otherwise the short fix eats part of the long one."""
     good, _ = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ'},
                                       {'from': 'Кіев, тел. 12', 'to': 'Київ, тел. 12'}]])
     assert [g['from'] for g in good] == ['Кіев, тел. 12', 'Кіев']
 
 
 def test_merge_first_wins_conflict_and_names_the_winner():
-    """Один `from` с разными `to` — побеждает первый, второй уходит в отчёт с причиной."""
+    """One `from` with different `to` — the first wins, the second goes to the report with a reason."""
     good, dropped = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ'}],
                                            [{'from': 'Кіев', 'to': 'Кіїв'}]])
     assert [g['to'] for g in good] == ['Київ']
-    assert dropped == [{'from': 'Кіев', 'to': 'Кіїв', 'reason': 'конфликт: уже → Київ'}]
+    assert dropped == [{'from': 'Кіев', 'to': 'Кіїв', 'reason': 'conflict: already → Київ'}]
 
 
 def test_merge_same_fix_twice_is_deduped_without_noise():
-    """Повтор той же правки от двух рук — не конфликт и не отброшенная: в списке она одна."""
+    """The same fix from two hands — neither a conflict nor a drop: it appears once in the list."""
     good, dropped = translate_fixes_merge([[{'from': 'очки', 'to': 'окуляри'}]] * 2)
     assert len(good) == 1 and dropped == []
 
 
 def test_merge_turns_typographic_apostrophe_into_curly():
-    """Прямой `'` между кириллическими буквами — в `’`: и текст по-украински, и JS-литерал цел."""
+    """A straight `'` between Cyrillic letters — into `’`: the text reads Ukrainian and the JS literal stays whole."""
     good, _ = translate_fixes_merge([[{'from': 'П`ятниця', 'to': "П'ятниця"}]])
     assert good == [{'from': 'П`ятниця', 'to': 'П’ятниця'}]
 
 
 def test_merge_apostrophe_needs_cyrillic_on_both_sides():
-    """`’` ставится только между кириллическими буквами: у латинской буквы апостроф остаётся `'`."""
+    """`’` goes only between Cyrillic letters: next to a latin letter the apostrophe stays `'`."""
     good, _ = translate_fixes_merge([[{'from': 'web’сайт', 'to': "web'сайт"},
                                       {'from': "abc''def", 'to': "abc'def"}]])
     assert [g['to'] for g in good] == ["web'сайт", "abc'def"]
 
 
 def test_merge_drops_fix_that_would_erase_the_word():
-    """Правка без замены не должна сводиться к удалению: `to: null` обязан быть отброшен."""
+    """A fix without a replacement must not collapse into deletion: `to: null` must be dropped."""
     good, dropped = translate_fixes_merge([[{'from': 'Кіев', 'to': None}, {'from': 'Кіев, місто'}]])
     assert good == []
-    assert [d['reason'] for d in dropped] == ['пустая правка', 'пустая правка']
+    assert [d['reason'] for d in dropped] == ['empty fix', 'empty fix']
 
 
 def test_merge_drops_guarded_fixes_with_their_reasons():
-    """Охрана работает и на сведении: каждая отброшенная названа причиной, годные целы."""
+    """The guard works during merging too: every dropped fix names its reason, the usable ones are intact."""
     good, dropped = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ'},
                                            {'from': 'версія 2.0', 'to': 'версія 2'},
                                            {'from': '', 'to': 'х'},
                                            {'from': 'х', 'to': 'х'}]])
     assert [g['from'] for g in good] == ['Кіев']
     assert [(d['from'], d['reason']) for d in dropped] == [
-        ('версія 2.0', 'меняет цифры/латиницу'), ('', 'пустая правка'), ('х', 'from == to')]
+        ('версія 2.0', 'changes digits/latin'), ('', 'empty fix'), ('х', 'from == to')]
 
 
 def test_merge_carries_extra_fields_through():
-    """Лишние поля (`why`, `line`) едут дальше — их читает человек перед `text_grammar apply`."""
+    """Extra fields (`why`, `line`) travel on — a human reads them before `text_grammar apply`."""
     [fix] = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ', 'why': 'місто', 'line': 12}]])[0]
     assert fix == {'from': 'Кіев', 'to': 'Київ', 'why': 'місто', 'line': 12}
 
 
 def test_merge_leaves_input_lists_untouched():
-    """Сведение не правит вход: словари вызывающего (файл модели) остаются как были."""
+    """Merging does not edit the input: the caller's dictionaries (the model's file) stay as they were."""
     source = [{'from': "П'ятниця", 'to': "П'ятниця"}]
     translate_fixes_merge([source])
     assert source == [{'from': "П'ятниця", 'to': "П'ятниця"}]
 
 
-# ————— проверка попаданий по файлу —————
+# ————— hit checking against a file —————
 
 def test_merge_without_file_never_opens_the_page(monkeypatch):
-    """Без `--file` файл не открывается и правки не пробуются: чистое сведение списков."""
+    """Without `--file` the file is never opened and fixes are never tried: pure list merging."""
     monkeypatch.setattr(fixes_mod, 'text_grammar_apply', _never_apply)
     good, dropped = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ'}]])
     assert len(good) == 1 and dropped == []
 
 
 def test_merge_with_file_drops_zero_hit_and_records_hits(tmp_path, monkeypatch):
-    """С `--file` правка без попаданий отбрасывается, попавшая получает число hits; probe — по копии."""
+    """With `--file` a fix without hits is dropped, a hitting one gets its hits count; the probe runs on a copy."""
     page = tmp_path / 'index.html'
     page.write_text('<p>Київ, тел. 12</p>', encoding='utf-8')
     seen = _apply_probe(monkeypatch, tmp_path, hit_when=lambda f: 'тел.' in f['from'])
     good, dropped = translate_fixes_merge([[{'from': 'Кіев, тел. 12', 'to': 'Київ, тел. 12'},
                                            {'from': 'Кіев', 'to': 'Київ'}]], file=str(page))
     assert [(g['from'], g['hits']) for g in good] == [('Кіев, тел. 12', 1)]
-    assert dropped == [{'from': 'Кіев', 'to': 'Київ', 'reason': 'нет в тексте'}]
+    assert dropped == [{'from': 'Кіев', 'to': 'Київ', 'reason': 'not in text'}]
     assert seen['dry'] is True and seen['order'] == ['Кіев, тел. 12', 'Кіев']
     assert seen['path'] != str(page) and seen['text'] == '<p>Київ, тел. 12</p>'
-    assert page.read_text(encoding='utf-8') == '<p>Київ, тел. 12</p>', 'исходник трогать нельзя'
+    assert page.read_text(encoding='utf-8') == '<p>Київ, тел. 12</p>', 'the source file must stay untouched'
 
 
 def test_merge_with_file_names_fixes_that_miss_whole_list(tmp_path, monkeypatch):
-    """Все правки мимо текста — годных нет, каждая названа «нет в тексте», а не молча снята."""
+    """All fixes miss the text — no usable ones, each named "not in text", none removed in silence."""
     page = tmp_path / 'page.txt'
     page.write_text('инший текст без змін', encoding='utf-8')
     _apply_probe(monkeypatch, tmp_path, hit_when=lambda f: False)
     good, dropped = translate_fixes_merge([[{'from': 'Кіев', 'to': 'Київ'},
                                            {'from': 'Хмельницьк', 'to': 'Хмельницький'}]], file=str(page))
     assert good == []
-    assert [d['reason'] for d in dropped] == ['нет в тексте', 'нет в тексте']
+    assert [d['reason'] for d in dropped] == ['not in text', 'not in text']
 
 
 # ————— CLI —————
 
 def test_main_merge_writes_out_and_reports_counts(tmp_path, capsys):
-    """CLI `merge a.json b.json --out`: годные в файл, отброшенные в stdout, счётчик внизу."""
+    """CLI `merge a.json b.json --out`: usable ones to the file, dropped ones to stdout, a counter below."""
     a, b, out = _write_lists(tmp_path, [{'from': 'Кіев', 'to': 'Київ', 'why': 'місто'}],
                              [{'from': 'Кіев', 'to': 'Кіїв'}, {'from': '', 'to': 'х'}],
                              tmp_path / 'merged.json')
@@ -172,12 +172,12 @@ def test_main_merge_writes_out_and_reports_counts(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert rc == 0
     assert json.loads(out.read_text(encoding='utf-8')) == [{'from': 'Кіев', 'to': 'Київ', 'why': 'місто'}]
-    assert 'конфликт: уже → Київ' in printed and 'пустая правка' in printed
-    assert 'правок 3 → годных 1, отброшено 2' in printed
+    assert 'conflict: already → Київ' in printed and 'empty fix' in printed
+    assert 'fixes 3 → usable 1, dropped 2' in printed
 
 
 def test_main_merge_with_file_keeps_only_hits(tmp_path, monkeypatch, capsys):
-    """CLI `--file`: пробы идут по копии файла, в `--out` попадает только нашедшая текст правка."""
+    """CLI `--file`: the tries run on a copy of the file, only the hitting fix lands in `--out`."""
     page = tmp_path / 'index.html'
     page.write_text('<p>Київ</p>', encoding='utf-8')
     a, out = _write_lists(tmp_path, [{'from': 'Кієв', 'to': 'Київ'},
@@ -187,14 +187,14 @@ def test_main_merge_with_file_keeps_only_hits(tmp_path, monkeypatch, capsys):
     rc = main(['merge', str(a), '--file', str(page), '--out', str(out)])
     assert rc == 0
     assert json.loads(out.read_text(encoding='utf-8')) == [{'from': 'Кієв', 'to': 'Київ', 'hits': 1}]
-    assert 'правок 2 → годных 1, отброшено 1' in capsys.readouterr().out
+    assert 'fixes 2 → usable 1, dropped 1' in capsys.readouterr().out
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _write_lists(tmp_path, *args):
-    """JSON-списки правок во временных файлах; последний аргумент — путь `--out`."""
+    """JSON fix lists in temp files; the last argument is the `--out` path."""
     out = args[-1]
     paths = []
     for i, fixes in enumerate(args[:-1]):
@@ -205,7 +205,7 @@ def _write_lists(tmp_path, *args):
 
 
 class _TmpIn:
-    """`NamedTemporaryFile`, кладущий файл в tmp_path: тест не пишет в системный /tmp."""
+    """A `NamedTemporaryFile` that puts the file in tmp_path: the test never writes to system /tmp."""
 
     def __init__(self, directory):
         self.directory = directory
@@ -215,7 +215,7 @@ class _TmpIn:
 
 
 def _apply_probe(monkeypatch, tmp_path, hit_when):
-    """`text_grammar_apply`-подделка: считает hits по `hit_when` и запоминает, куда и с каким порядком её позвали."""
+    """A `text_grammar_apply` fake: counts hits via `hit_when` and records where it was called and in what order."""
     seen = {}
 
     def fake_apply(path, fixes, dry_run=False):
@@ -229,4 +229,4 @@ def _apply_probe(monkeypatch, tmp_path, hit_when):
 
 
 def _never_apply(path, fixes, dry_run=False):
-    raise AssertionError(f'файл открывать нельзя: {path}')
+    raise AssertionError(f'the file must not be opened: {path}')
