@@ -1,75 +1,75 @@
-"""База в сюите: откуда её звать и как не утащить её в закрытый цикл событий.
+"""Database in a suite: where to call it from and how not to drag it into a closed event loop.
 
-Две вещи, которые нужны каждой сюите, ходящей в настоящую базу, и которые у всех
-получались по-своему: адрес базы, годный с хоста, и уборка после теста.
+Two things every suite walking into a real database needs, and everyone
+did them their own way: a database address valid from the host, and cleanup after the test.
 
-## ⚠⚠ Адрес: имя контейнера с хоста не резолвится
+## ⚠⚠ Address: the container name does not resolve from the host
 
-`MYSQL_HOST` в `.env` — имя в сети compose (`dating_mysql`), и внутри контейнера
-оно верное. Сюита же идёт с хоста, а там этого имени нет; наружу база выходит
-опубликованным портом.
+`MYSQL_HOST` in `.env` is a name in the compose network (`dating_mysql`), and inside the container
+it is correct. But the suite runs from the host, where that name does not exist; the database comes out
+through the published port.
 
-⚠ Правится **до всякого импорта** из проекта: слой читает адрес на уровне модуля,
-то есть при первом же импорте чего угодно. Поправь позже — поправишь уже
-прочитанное.
+⚠ Fixed **before any import** from the project: the layer reads the address at module level,
+that is, at the very first import of anything. Fix it later — you fix what was already
+read.
 
-⚠ Проверкой, а не безусловно: в контейнере (если сюиту однажды запустят там) имя
-резолвится, и подменять его нечем и незачем.
+⚠ By check, not unconditionally: in a container (if the suite is ever run there) the name
+resolves, and there is nothing and no reason to substitute it.
 
-## ⚠⚠ Одного `os.environ` мало — адрес закрепляется и на модуле
+## ⚠⚠ One `os.environ` is not enough — the address is also pinned on the module
 
-`config.config` накатывает `.env.local` с `override=True`, то есть **позже**
-возвращает в окружение то, что мы только что поправили. А `mysql_.mysql_` читает
-адрес один раз, на импорте. Порядок выходит такой, что правка окружения живёт до
-первого обращения к конфигу и молча отменяется.
+`config.config` applies `.env.local` with `override=True`, that is, **later**
+it returns into the environment what we just fixed. And `mysql_.mysql_` reads
+the address once, at import. The order turns out such that the environment fix lives until
+the first config access and is silently cancelled.
 
-Поэтому адрес ставится дважды: в окружение (для всего, что прочитает конфиг
-позже) и прямо на уже импортированный модуль базы. Поймано в проекте, где
-`.env.local` есть; там, где его нет, второй шаг просто ничего не меняет.
+So the address is set twice: into the environment (for everything that reads the config
+later) and directly onto the already imported database module. Caught in a project where
+`.env.local` exists; where it does not, the second step simply changes nothing.
 
-## ⚠⚠ `.env` читается с приоритетом над окружением
+## ⚠⚠ `.env` is read with priority over the environment
 
-Контейнеру конфиг передаёт compose, а сюите на хосте его не передаёт никто —
-доменным модулям, которые тесты импортируют напрямую, нужны то же имя базы и тот
-же пароль, что видит панель. Случайное окружение процесса (чужая
-`MYSQL_DATABASE`) молча увело бы тесты не в ту базу.
+The container gets the config from compose, but nobody passes it to the suite on the host —
+the domain modules the tests import directly need the same database name and the
+same password the panel sees. A random process environment (a foreign
+`MYSQL_DATABASE`) would silently lead the tests into the wrong database.
 
-## ⚠⚠ Уборка: сперва задачи, потом пул, и порядок не переставить
+## ⚠⚠ Cleanup: first tasks, then pool, and the order cannot be swapped
 
-Пул привязан к циклу событий, а цикл у каждого теста свой: первый тест, позвавший
-базу, создаёт пул на своём цикле, второй получает соединения от цикла, которого
-уже нет, — и падает «Event loop is closed» на ровном месте.
+The pool is bound to the event loop, and each test has its own loop: the first test that called
+the database creates a pool on its loop, the second gets connections from a loop that
+is already gone — and falls with "Event loop is closed" out of nowhere.
 
-А закрывать пул, не погасив фоновые задачи, нельзя: ручки заводят работу намеренно
-и не ждут её — в этом весь смысл. Брошенная задача держит соединение, закрытие
-пула ждёт, пока его вернут, и сюита встаёт намертво **без единого сообщения**.
+And closing the pool without extinguishing background tasks is impossible: handles start work deliberately
+and do not wait for it — that is the whole point. An abandoned task holds a connection, pool closure
+waits for it to be returned, and the suite hangs dead **without a single message**.
 """
 
 import asyncio
 import os
 import socket
 
-# Куда ходить, когда имя из `.env` с хоста не резолвится. Локальная петля и
-# опубликованный наружу порт — то, как compose выставляет базу на хост.
+# Where to go when the name from `.env` does not resolve from the host. The local loop and
+# the port published outside — how compose exposes the database to the host.
 TESTS_DB_LOCAL_HOST = '127.0.0.1'
 
-# Имя переменной, в которой лежит опубликованный порт. ⚠ Не сам порт: он у
-# каждой установки свой, чтобы две базы на одной машине не сталкивались.
+# The name of the variable holding the published port. ⚠ Not the port itself: each
+# installation has its own, so two databases on one machine do not collide.
 TESTS_DB_PORT_ENV = 'MYSQL_PORT_HOST'
 
 
 def tests_db_reachable(default_port: str = '3306') -> bool:
-    """Поправить адрес базы, если имя из `.env` отсюда не резолвится.
+    """Fix the database address if the name from `.env` does not resolve from here.
 
     Args:
-        default_port: порт, если `MYSQL_PORT_HOST` не задан.
+        default_port: port if `MYSQL_PORT_HOST` is not set.
 
     Returns:
-        `True` — адрес подменён (сюита идёт с хоста); `False` — имя резолвится,
-        трогать нечего.
+        `True` — the address was substituted (the suite runs from the host); `False` — the name resolves,
+        nothing to touch.
 
-    ⚠ Зовётся **первой строкой `conftest.py`**, до импортов из проекта: иначе
-    адрес уже прочитан на уровне модуля и правка опоздала.
+    ⚠ Called **as the first line of `conftest.py`**, before imports from the project: otherwise
+    the address is already read at module level and the fix is late.
     """
     tests_db_env_load()
 
@@ -90,15 +90,15 @@ def tests_db_reachable(default_port: str = '3306') -> bool:
 
 
 def tests_db_pin(host: str, port: str) -> None:
-    """Закрепить адрес **на самом модуле базы**, а не только в окружении.
+    """Pin the address **on the database module itself**, not only in the environment.
 
-    ⚠⚠ Без этого правка отменяется молча: `config.config` накатывает `.env.local`
-    с `override=True` уже **после** нас, а `mysql_.mysql_` читает адрес один раз,
-    на импорте. Поймано в проекте, где `.env.local` есть; там, где его нет,
-    второй шаг просто ничего не меняет.
+    ⚠⚠ Without this the fix is silently cancelled: `config.config` applies `.env.local`
+    with `override=True` already **after** us, and `mysql_.mysql_` reads the address once,
+    at import. Caught in a project where `.env.local` exists; where it does not,
+    the second step simply changes nothing.
 
-    Модуль ещё не импортирован — не делаем ничего: он прочитает уже поправленное
-    окружение сам.
+    The module is not imported yet — do nothing: it will read the already fixed
+    environment itself.
     """
     import sys
 
@@ -111,25 +111,25 @@ def tests_db_pin(host: str, port: str) -> None:
 
 
 def tests_db_env_load() -> None:
-    """Прочитать `.env` установки **поверх** окружения процесса.
+    """Read the installation `.env` **over** the process environment.
 
-    ⚠ Именно поверх: случайная `MYSQL_DATABASE` в окружении молча увела бы тесты
-    не в ту базу, и красным стало бы не то, что сломалось.
+    ⚠ Exactly over: a random `MYSQL_DATABASE` in the environment would silently lead the tests
+    into the wrong database, and what went red would not be what broke.
 
-    ⚠⚠ **Оба слоя и в том же порядке, что у `config.config`: `.env`, затем
-    `.env.local`.** Читался один `.env` поверх всего — и он молча затирал
-    `.env.local`, который `config.config` уже накатил на импорте. Пустой ключ в
-    `.env` (образец держит пароли пустыми, а настоящие кладёт в `.env.local`)
-    превращал пароль в пустую строку: сюита шла входить с `''` и падала
-    «Заполните пароль» при живой панели и верной учётке. Поймано на свежем
-    проекте TelegramAI; у соседей не проявлялось, потому что пароли у них лежат
-    в самом `.env`.
+    ⚠⚠ **Both layers and in the same order as `config.config`: `.env`, then
+    `.env.local`.** Only one `.env` was read over everything — and it silently overwrote
+    `.env.local`, which `config.config` had already applied at import. An empty key in
+    `.env` (the sample keeps passwords empty and puts the real ones in `.env.local`)
+    turned the password into an empty string: the suite went to log in with `''` and fell
+    with "Fill in the password" while the panel was alive and the account correct. Caught on a fresh
+    TelegramAI project; neighbours did not show it because their passwords lie
+    in `.env` itself.
 
-    Пути — те же, что у `config.config` (корень проекта от модуля, а не обход
-    от рабочего каталога): два способа найти `.env` однажды нашли бы разные.
+    Paths — the same as `config.config` (project root from the module, not a walk
+    from the working directory): two ways to find `.env` would one day find different ones.
 
-    Нет `python-dotenv` — тихо ничего: сюита, которой он не нужен, не обязана его
-    ставить.
+    No `python-dotenv` — quietly nothing: a suite that does not need it is not obliged
+    to install it.
     """
     try:
         from dotenv import load_dotenv
@@ -143,11 +143,11 @@ def tests_db_env_load() -> None:
 
 
 async def tests_db_after() -> None:
-    """Уборка после теста: погасить фоновые задачи и закрыть пул.
+    """Cleanup after the test: extinguish background tasks and close the pool.
 
-    ⚠⚠ Порядок не переставить — см. ⚠⚠ в заголовке модуля.
+    ⚠⚠ The order cannot be swapped — see ⚠⚠ in the module header.
 
-    Ставится фикстурой с `autouse=True`:
+    Installed by a fixture with `autouse=True`:
 
     ```python
     @pytest.fixture(autouse=True)
@@ -156,9 +156,9 @@ async def tests_db_after() -> None:
         await tests_db_after()
     ```
 
-    Цена — новое соединение на тест; база локальная, это доли миллисекунды.
-    Тестов, которые её вовсе не трогают, это не касается: гасить и закрывать
-    нечего.
+    The price — a new connection per test; the database is local, it is fractions of a millisecond.
+    Tests that do not touch it at all are unaffected: nothing to extinguish
+    or close.
     """
     from mysql_.mysql_ import mysql_pool_close
 
@@ -167,11 +167,11 @@ async def tests_db_after() -> None:
 
 
 async def tests_db_tasks_stop() -> None:
-    """Отменить всё, что тест оставил работать в фоне, и дождаться конца.
+    """Cancel everything the test left running in the background and wait for the end.
 
-    ⚠ Ждать после отмены **обязательно**: отмена доходит до задачи только на
-    следующем шаге цикла, и без ожидания она успевает пожаловаться уже после
-    того, как тест прошёл, — то есть красит собой следующий.
+    ⚠ Waiting after cancellation is **mandatory**: cancellation reaches the task only at
+    the next loop step, and without waiting it manages to complain already after
+    the test passed — that is, it paints the next one red.
     """
     mine = asyncio.current_task()
     tasks = [task for task in asyncio.all_tasks()

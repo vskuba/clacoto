@@ -1,8 +1,8 @@
-"""Тесты tests_panel: клиент, кэш сессий на прогон и порт панели — без сети.
+"""Tests for tests_panel: client, session cache per run and panel port — without network.
 
-Живой панели нет: вход подменяет фейк uvicorn_panel_login, а проверка живости
-куки — фейковым клиентом со скриптованным кодом ответа. Настоящий httpx
-создается только для проверки его настроек и закрывается на месте.
+No live panel: login is stubbed by a fake uvicorn_panel_login, and cookie aliveness
+by a fake client with a scripted response code. Real httpx
+is created only to check its settings and closed on the spot.
 """
 import asyncio
 import types
@@ -12,11 +12,11 @@ import pytest
 import tests_.tests_panel as panel
 
 
-# ————— клиент —————
+# ————— client —————
 
 
 def test_client_does_not_follow_redirects():
-    """Панель отказывает переходом на вход; идущий по переходу клиент зеленеет впустую."""
+    """The panel refuses with a redirect to login; a client following the redirect goes green in vain."""
     client = panel.tests_panel_client(base_url='http://127.0.0.1:9')
     try:
         assert client.follow_redirects is False
@@ -26,7 +26,7 @@ def test_client_does_not_follow_redirects():
 
 
 def test_client_passes_cookies_and_base_url_through():
-    """Куки и адрес доезжают до httpx как даны; без кук — клиент анонимный."""
+    """Cookies and address reach httpx as given; without cookies — an anonymous client."""
     client = panel.tests_panel_client(cookies={'session': 'abc'}, base_url='http://127.0.0.1:9')
     try:
         assert client.cookies.get('session') == 'abc'
@@ -36,7 +36,7 @@ def test_client_passes_cookies_and_base_url_through():
 
 
 def test_client_timeout_override(monkeypatch):
-    """Долгую ручку зовут со своим таймаутом; ноль — значит дефолт константы."""
+    """A long handle is called with its own timeout; zero — means the constant default."""
     client = panel.tests_panel_client(timeout=5.0)
     try:
         assert client.timeout.read == 5.0
@@ -44,11 +44,11 @@ def test_client_timeout_override(monkeypatch):
         _close(client)
 
 
-# ————— вход и кэш сессий —————
+# ————— login and session cache —————
 
 
 def test_first_login_enters_once_and_caches(sessions, monkeypatch):
-    """Первый вход — один uvicorn_panel_login на пару «адрес, логин»; кука в кэше."""
+    """First login — one uvicorn_panel_login per "address, login" pair; the cookie in the cache."""
     logins: list = []
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
     monkeypatch.setattr(panel, 'tests_panel_client', _no_client)
@@ -61,7 +61,7 @@ def test_first_login_enters_once_and_caches(sessions, monkeypatch):
 
 
 def test_live_session_reused_without_relogin(sessions, monkeypatch):
-    """Кука в кэше и probe отвечает 200 — вход не повторяем, экономим 309 мс."""
+    """Cookie in the cache and probe answers 200 — do not repeat login, save 309 ms."""
     sessions[('http://p:8000', 'admin')] = {'sid': 'old'}
     logins: list = []
     seen = {'probes': []}
@@ -75,7 +75,7 @@ def test_live_session_reused_without_relogin(sessions, monkeypatch):
 
 
 def test_dead_session_triggers_relogin(sessions, monkeypatch):
-    """Probe ответил не 200 — сессия мертва, входим заново и обновляем кэш."""
+    """Probe answered not 200 — the session is dead, log in again and refresh the cache."""
     sessions[('http://p:8000', 'admin')] = {'sid': 'stale'}
     logins: list = []
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
@@ -89,7 +89,7 @@ def test_dead_session_triggers_relogin(sessions, monkeypatch):
 
 
 def test_probe_route_is_overridable(sessions, monkeypatch):
-    """Дешевую ручку проверки можно сменить аргументом — скриптованный путь доехал."""
+    """The cheap check handle can be changed by argument — the scripted path arrived."""
     sessions[('http://x:1', 'u')] = {'sid': 's'}
     seen = {'probes': []}
     monkeypatch.setattr(panel, 'tests_panel_client', _probe_client(200, seen))
@@ -100,7 +100,7 @@ def test_probe_route_is_overridable(sessions, monkeypatch):
 
 
 def test_each_url_and_login_cached_separately(sessions, monkeypatch):
-    """Пары «адрес, логин» — разные ключи: третий тот же вход из кэша, не заново."""
+    """"Address, login" pairs — different keys: the third same login from the cache, not anew."""
     logins: list = []
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
     monkeypatch.setattr(panel, 'tests_panel_client', _probe_client(200, {'probes': []}))
@@ -117,7 +117,7 @@ def test_each_url_and_login_cached_separately(sessions, monkeypatch):
 
 
 def test_forget_drops_cached_sessions(sessions, monkeypatch):
-    """Забытые сессии — снова один вход: разовым скриптам нужен чистый старт."""
+    """Forgotten sessions — again one login: one-off scripts need a clean start."""
     logins: list = []
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
 
@@ -130,7 +130,7 @@ def test_forget_drops_cached_sessions(sessions, monkeypatch):
 
 
 def test_default_url_comes_from_constant(sessions, monkeypatch):
-    """Без base_url — адрес из TESTS_PANEL_URL: env читается один раз на прогон."""
+    """Without base_url — the address from TESTS_PANEL_URL: env is read once per run."""
     monkeypatch.setattr(panel, 'TESTS_PANEL_URL', 'http://localhost:8123')
     logins: list = []
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
@@ -141,11 +141,11 @@ def test_default_url_comes_from_constant(sessions, monkeypatch):
     assert ('http://localhost:8123', 'u') in sessions
 
 
-# ————— клиент с сессией —————
+# ————— client with session —————
 
 
 def test_as_returns_client_carrying_session_cookies(sessions, monkeypatch):
-    """tests_panel_as = вход + клиент: куки учётки доехали до httpx."""
+    """tests_panel_as = login + client: the account cookies reached httpx."""
     monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login([]))
     made: dict = {}
 
@@ -161,17 +161,17 @@ def test_as_returns_client_carrying_session_cookies(sessions, monkeypatch):
     assert made == {'cookies': {'sid': 'fresh1'}, 'base_url': 'http://p:1'}
 
 
-# ————— порт панели —————
+# ————— panel port —————
 
 
 def test_port_from_urls_with_port():
-    """Порт из адреса с портом — и с путем, и без: путь за портом не мешает."""
+    """Port from an address with a port — both with and without a path: the path after the port does not interfere."""
     assert panel.tests_panel_port('http://127.0.0.1:8000') == 8000
     assert panel.tests_panel_port('http://panel.local:8123/api') == 8123
 
 
 def test_port_from_default_constant(monkeypatch):
-    """Без args — порт той установки, куда ходит прогон."""
+    """Without args — the port of the installation the run walks into."""
     monkeypatch.setattr(panel, 'TESTS_PANEL_URL', 'http://localhost:8000')
 
     assert panel.tests_panel_port() == 8000
@@ -181,12 +181,12 @@ def test_port_falls_back_to_80_when_url_has_no_port():
     assert panel.tests_panel_port('https://panel.example.com') == 80
 
 
-# ————— служебное —————
+# ————— helpers —————
 
 
 @pytest.fixture
 def sessions(monkeypatch):
-    """Свежий кэш сессий на тест: порядок файлов не должен решать, входился ли «до»."""
+    """Fresh session cache per test: file order must not decide whether "before" logged in."""
     store: dict = {}
     monkeypatch.setattr(panel, '_sessions', store)
 
@@ -194,7 +194,7 @@ def sessions(monkeypatch):
 
 
 def _close(client):
-    """Доктринг обещает незакрытый клиент — закрываем здесь, вручную."""
+    """The docstring promises an unclosed client — we close it here, manually."""
     async def drain():
         await client.aclose()
 
@@ -202,7 +202,7 @@ def _close(client):
 
 
 def _fake_login(calls):
-    """Подмена uvicorn_panel_login: помнит вызовы, выдаёт свежую куку за каждый."""
+    """uvicorn_panel_login stub: remembers calls, gives a fresh cookie for each."""
     async def login(url, username, password):
         calls.append((url, username, password))
         return {'sid': f'fresh{len(calls)}'}
@@ -211,7 +211,7 @@ def _fake_login(calls):
 
 
 def _probe_client(status, seen):
-    """Фабрика клиентов для проверки живости: get() помнит маршрут и отдаёт status."""
+    """Client factory for the aliveness check: get() remembers the route and returns status."""
     def client(cookies=None, base_url='', timeout=0):
         seen['cookies'] = cookies
 
@@ -232,4 +232,4 @@ def _probe_client(status, seen):
 
 
 def _no_client(cookies=None, base_url='', timeout=0):
-    raise AssertionError('при первом входе клиента быть не должно')
+    raise AssertionError('there must be no client at the first login')

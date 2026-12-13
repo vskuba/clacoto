@@ -1,41 +1,41 @@
-"""Клиент к поднятой панели: вход один раз на прогон, клиент свой у теста.
+"""Client to a running panel: login once per run, each test has its own client.
 
-Сюита панели ходит по HTTP в **работающее** приложение, а не поднимает его в
-памяти: половина того, что стоит проверять, живёт не в коде — сессия в куке, срез
-префикса прокси, права на странице. Тест против объекта `app` их не увидит.
+The panel suite walks over HTTP into a **running** application, it does not raise it
+in memory: half of what is worth checking lives not in code — the session in a cookie, the
+proxy prefix slice, page permissions. A test against the `app` object will not see them.
 
-Отсюда и обвязка: войти, запомнить куки, раздать тестам клиентов.
+Hence the rigging: log in, remember cookies, hand clients to tests.
 
-## ⚠⚠ Клиент свой у каждого теста, а сессия общая на прогон
+## ⚠⚠ Each test has its own client, but the session is shared per run
 
-Свой клиент нужен: у него свой пул соединений, и один на все тесты держал бы его
-открытым между ними.
+Own client is needed: it has its own connection pool, and one for all tests would keep it
+open between them.
 
-А вот входить заново незачем, и это не экономия на спичках. **Замерено:**
-`/auth/login` идёт 309 мс против 10 мс у обычного запроса — пароль проверяется
-намеренно медленным хешем. Для прода это правильно, здесь разорительно: полторы
-тысячи тестов, берущих сессию каждый заново, дают **~470 секунд одних только
-входов** при 426 секундах фактического прогона (часть тестов входит не под всеми
-ролями). Сессия — подписанная кука, живёт час, а прогон идёт минуты.
+But logging in again is pointless, and this is not saving on matches. **Measured:**
+`/auth/login` takes 309 ms versus 10 ms for an ordinary request — the password is checked
+by a deliberately slow hash. For prod that is right, here it is ruinous: a thousand and a half
+tests taking a session each anew give **~470 seconds of logins alone**
+against 426 seconds of the actual run (some tests do not log in under all
+roles). The session is a signed cookie, lives an hour, and the run takes minutes.
 
-## ⚠ Живость куки проверяется, а не предполагается
+## ⚠ Cookie aliveness is checked, not assumed
 
-Кука живёт час-другой, и длинный прогон её переживает. Протухла — входим заново;
-без этой проверки сюита падает 401-ми **на последних файлах**, и причину ищут в
-правках, которые к делу не относятся.
+The cookie lives an hour or two, and a long run outlives it. Stale — log in again;
+without this check the suite falls with 401s **on the last files**, and the cause is sought in
+changes that have nothing to do with it.
 
-Проба — дешёвая ручка, которая есть у любой панели: «кто я». Проект, у которого
-она зовётся иначе, передаёт свою.
+The probe is a cheap handle every panel has: "who am I". A project where
+it is called differently passes its own.
 
-## ⚠⚠ Сам вход берётся из `uvicorn_/uvicorn_panel.py`, а не пишется здесь
+## ⚠⚠ The login itself is taken from `uvicorn_/uvicorn_panel.py`, not written here
 
-Там он и жил: JSON-тело, а не форма — на форму панель отвечает 422. Знание это
-одно, и второй копии у него быть не должно.
+There it lived: a JSON body, not a form — the panel answers a form with 422. This knowledge
+is one, and it must not have a second copy.
 
-Разная у них **политика**, а не способ. `uvicorn_panel_client` входит заново на
-каждый вызов и сам перелогинивается на 401 — это правильно для разовой проверки
-живьём и негодно для сюиты: вход стоит 309 мс (см. выше), а автоперелогин
-превратил бы 401 в 200 и у теста, который 401 как раз и проверяет.
+Their **policy** differs, not the method. `uvicorn_panel_client` logs in anew on
+each call and re-logins itself on 401 — that is right for a one-off live check
+and unfit for a suite: login costs 309 ms (see above), and auto-relogin
+would turn 401 into 200 even for a test that checks exactly 401.
 """
 
 import os
@@ -43,24 +43,24 @@ import os
 import httpx
 from uvicorn_.uvicorn_panel import uvicorn_panel_login
 
-# Куда стучаться. ⚠ Из окружения: на проде у панели своё имя, локально порт.
+# Where to knock. ⚠ From the environment: in prod the panel has its own name, locally a port.
 TESTS_PANEL_URL = os.getenv('BASE_URL', 'http://localhost:8000').rstrip('/')
 
-# Сколько ждём ответа. Ручки, которые водят браузер или модель, сюда не входят —
-# их сюита не трогает: они стоят минуту и требуют живого соседа.
+# How long we wait for an answer. Handles that drive a browser or model are not here —
+# the suite does not touch them: they take a minute and need a live neighbour.
 TESTS_PANEL_TIMEOUT = 30.0
 
-# Чем проверяем, что кука ещё жива. ⚠ Дешёвая ручка общего скелета панели: она
-# есть у всех и не трогает предметных таблиц.
+# What we check that the cookie is still alive with. ⚠ A cheap handle of the common panel skeleton: it
+# exists in all and does not touch domain tables.
 TESTS_PANEL_PROBE = '/auth/me'
 
 
 def tests_panel_client(cookies=None, base_url: str = '',
                         timeout: float = 0) -> httpx.AsyncClient:
-    """Клиент к панели. Без кук — им проверяется, что закрытое закрыто.
+    """Client to the panel. Without cookies — by it we check that closed is closed.
 
-    Отдаётся **незакрытым**: вызывающий держит его `async with`, как и положено
-    фикстуре.
+    Returned **unclosed**: the caller holds it `async with`, as befits
+    a fixture.
 
     ```python
     @pytest.fixture
@@ -69,9 +69,9 @@ def tests_panel_client(cookies=None, base_url: str = '',
             yield http
     ```
 
-    ⚠ `follow_redirects=False` намеренно: панель отвечает отказом переходом на
-    вход, и клиент, идущий по нему, превращает 401 в 200 со страницей входа —
-    тест зеленеет, ничего не проверив.
+    ⚠ `follow_redirects=False` on purpose: the panel answers refusal with a redirect to
+    login, and a client following it turns 401 into 200 with the login page —
+    the test goes green having checked nothing.
     """
     return httpx.AsyncClient(base_url=base_url or TESTS_PANEL_URL,
                              timeout=timeout or TESTS_PANEL_TIMEOUT,
@@ -81,22 +81,22 @@ def tests_panel_client(cookies=None, base_url: str = '',
 
 async def tests_panel_login(username: str, password: str, base_url: str = '',
                              probe: str = '') -> httpx.Cookies:
-    """Куки роли: берём готовые, а нет — входим один раз на весь прогон.
+    """Role cookies: take ready ones, if none — log in once for the whole run.
 
     Args:
-        username: логин.
-        password: пароль.
-        base_url: адрес панели; пусто — `BASE_URL` из окружения.
-        probe: чем проверять живость куки; пусто — «кто я».
+        username: login.
+        password: password.
+        base_url: panel address; empty — `BASE_URL` from the environment.
+        probe: what to check cookie aliveness with; empty — "who am I".
 
     Returns:
-        Куки сессии.
+        Session cookies.
 
     Raises:
-        RuntimeError: войти не вышло, с кодом и началом ответа. ⚠ Падаем
-            **здесь**, а не в середине проверки: «оператор не может открыть
-            бэкапы» одинаково выглядит и когда права работают, и когда учётки
-            просто нет.
+        RuntimeError: login failed, with the code and the answer start. ⚠ We fall
+            **here**, not in the middle of a check: "the operator cannot open
+            backups" looks the same both when permissions work and when the account
+            simply does not exist.
     """
     url = base_url or TESTS_PANEL_URL
     probe = probe or TESTS_PANEL_PROBE
@@ -115,7 +115,7 @@ async def tests_panel_login(username: str, password: str, base_url: str = '',
 
 async def tests_panel_as(username: str, password: str, base_url: str = '',
                           probe: str = '') -> httpx.AsyncClient:
-    """Клиент **с сессией** названной учётки. Вход — один раз на прогон.
+    """Client **with a session** of the named account. Login — once per run.
 
     ```python
     @pytest.fixture
@@ -130,9 +130,9 @@ async def tests_panel_as(username: str, password: str, base_url: str = '',
 
 
 def tests_panel_port(base_url: str = '') -> int:
-    """Порт панели из её адреса — нужен сторожу сети, чтобы её не запретить."""
-    # адрес чистится от схемы и от пути целиком: `rsplit(':')` резал и по
-    # двоеточию схемы — адрес без порта вместо запасного 80 давал ValueError
+    """Panel port from its address — the network guard needs it not to forbid the panel."""
+    # the address is cleaned of the scheme and the path whole: `rsplit(':')` cut also by
+    # the scheme colon — an address without a port instead of the fallback 80 gave ValueError
     host = (base_url or TESTS_PANEL_URL).split('://', 1)[-1].split('/', 1)[0]
     _, sep, tail = host.rpartition(':')
 
@@ -140,12 +140,12 @@ def tests_panel_port(base_url: str = '') -> int:
 
 
 def tests_panel_forget() -> None:
-    """Забыть запомненные сессии. Нужно разовым скриптам, не сюите."""
+    """Forget remembered sessions. Needed by one-off scripts, not the suite."""
     _sessions.clear()
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ────────────────────────────────────────────────────────────────
 
-# Куки на прогон, ключ — пара «адрес панели, логин». ⚠ Адрес в ключе потому, что
-# один прогон может ходить в две установки, и кука от одной к другой не подойдёт.
+# Cookies per run, key — the pair "panel address, login". ⚠ The address is in the key because
+# one run may walk into two installations, and a cookie from one will not fit the other.
 _sessions: dict = {}
