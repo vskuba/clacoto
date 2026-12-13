@@ -381,7 +381,7 @@ def test_entry_from_bare_submodule_project(tmp_path):
                           capture_output=True, text=True, timeout=120)
     # the scaffold is as in the submodule layer HEAD: the first layout file is not named
     assert '+ .clacoto' in done.stdout, done.stdout + done.stderr
-    assert 'итог:' in done.stdout
+    assert 'summary:' in done.stdout
     # the same checklist under the plugin bash entry: the project is recognised by the `.clacoto/` folder
     check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'greet'], cwd=root,
                            env=env, capture_output=True, text=True, timeout=120)

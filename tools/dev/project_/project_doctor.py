@@ -1,19 +1,19 @@
 """
-Доктор проекта: жив ли каждый доступ — ключ, хост, база, команда — одной командой, до релиза.
+The project doctor: whether every access is alive — a key, a host, a database, a command — with one command, before a release.
 
-«Прогон встал на 401/тунель/битом ключе» — дешевле проверить заранее, чем обнаружить на
-релизе. Реестры (среды, сервисы, ключи) уже знают, *что* должно быть живым; доктор ходит по
-этому списку дешёвыми read-only пробами и печатает ✅/❌ с подсказкой. Значений ключей он не
-печатает никогда: в отчёте имена ключей, хосты и причины отказа.
+"A run stopped on a 401/a tunnel/a broken key" is cheaper to check in advance than to discover on a
+release. The registries (environments, services, keys) already know *what* has to be alive; the doctor
+walks that list with cheap read-only probes and prints ✅/❌ with a hint. It never prints key values:
+the report holds key names, hosts and refusal reasons.
 
-Проект объявляет свой список в `.clacoto/clacoto_/clacoto_doctor.py`; нет —
-гоняются общие проверки, выведенные из реестров:
+The project declares its own list in `.clacoto/clacoto_/clacoto_doctor.py`; if it has none, the
+shared checks derived from the registries run:
 
-    cct project_.project_doctor          # всё, что видит проект
+    cct project_.project_doctor          # everything the project can see
     cct project_.project_doctor --env stage --only db
 
-Коды возврата: 0 — всё живое живо, 1 — есть ❌ (чинить, а не повторять), 2 — проверять
-нечего (ни объявленных проверок, ни реестра сред).
+Return codes: 0 — everything that is alive is alive, 1 — there is a ❌ (fix it, do not repeat it),
+2 — there is nothing to check (neither declared checks nor an environment registry).
 """
 import argparse
 import inspect
@@ -31,28 +31,28 @@ from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
                                     project_tools_declaration, project_tools_legacy_notice,
                                     project_tools_load)
 
-# Функция объявления: `clacoto_doctor_checks()` (может принять именованный `env`).
+# The declaration function: `clacoto_doctor_checks()` (it may take a named `env`).
 PROJECT_DOCTOR_LOADS = 'clacoto_doctor_checks'
-# Проба базы: сервер обязан ответить, данные не читаем.
+# The database probe: the server must answer, the data is not read.
 PROJECT_DOCTOR_DB_SQL = 'select 1'
-# Поля учётки mysql по конвенции `project_.project_db` — их и спрашиваем в общей проверке.
+# The mysql credential fields by the `project_.project_db` convention — the shared check asks exactly those.
 PROJECT_DOCTOR_MYSQL_FIELDS = ('mysql_user', 'mysql_password')
 
 
-# ------------------------------------------------------------------- проверка
+# ------------------------------------------------------------------- the check
 
 @dataclass(frozen=True)
 class DoctorCheck:
-    """Одна проверка доктора: как спросить, что значит ответ и что делать при ❌.
+    """One doctor check: how to ask, what the answer means and what to do on a ❌.
 
     Args:
-        name: имя в таблице; подстрока `--only` сравнивается с ним и с `group`.
-        run: вызывается без аргументов и возвращает `(ok, detail)`; бросить исключение
-            можно — доктор засчитает ❌ с причиной; значений секретов в `detail` быть не
-            должно (фабрики ниже этому учат). `ok=None` — третье состояние: не поломка,
-            а необязательное, ещё не сделанное (➖); на код возврата оно не влияет.
-        hint: что делать при ❌; печатается только на упавшей проверке.
-        group: секция отчёта — обычно среда (`stage`) или тема (`secrets`).
+        name: the name in the table; the `--only` substring is compared with it and with `group`.
+        run: called with no arguments, returns `(ok, detail)`; it may raise — the doctor counts a ❌
+            with the reason; `detail` must hold no secret values (the factories below teach this).
+            `ok=None` is a third state: not a breakage but an optional thing not done yet (➖); it
+            does not affect the return code.
+        hint: what to do on a ❌; printed only on a failed check.
+        group: the report section — usually an environment (`stage`) or a topic (`secrets`).
     """
     name: str
     run: Callable = field(default_factory=lambda: (lambda: (True, '')))
@@ -62,19 +62,19 @@ class DoctorCheck:
 
 def project_doctor_run(checks: list, only: str = '') -> list[dict]:
     """
-    Прогнать проверки по очереди; вернуть отчёт [{name, group, ok, detail, hint}].
+    Run the checks one by one; return the report [{name, group, ok, detail, hint}].
 
-    Ищут словами: прогнать проверки доступов; док-чек по ключам и хостам; список
-    результатов doctor.
+    Search: run the access checks; the doctor over keys and hosts; the list of
+    doctor results; whether every credential is alive.
 
     Args:
-        checks: список `DoctorCheck`.
-        only: подстрока; проверять только те, у кого она есть в имени или группе
-            (регистр не важен). Пусто — все.
+        checks: a list of `DoctorCheck`.
+        only: a substring; check only the ones that have it in their name or group (case does not
+            matter). Empty — all of them.
 
     Returns:
-        list[dict]: по строке на каждую выполненную проверку, в порядке списка;
-            исключение из `run` становится ❌ с именем класса ошибки в `detail`.
+        list[dict]: one line per executed check, in the order of the list; an exception out of
+            `run` becomes a ❌ with the error class name in `detail`.
     """
     results = []
     for check in checks:
@@ -88,13 +88,13 @@ def project_doctor_run(checks: list, only: str = '') -> list[dict]:
 
 def project_doctor_text(results: list[dict]) -> str:
     """
-    Отчёт доктора текстом: ✅/❌/➖ по строке на проверку, hint — под всем, что не ✅.
+    The doctor report as text: ✅/❌/➖ one line per check, the hint under everything that is not ✅.
 
     Args:
-        results: отчёт `project_doctor_run`; `ok is None` — третья строка, ➖.
+        results: the report of `project_doctor_run`; `ok is None` — the third kind of line, ➖.
 
     Returns:
-        str: готовые к печати строки с итогом «N ok, M fail» последней.
+        str: lines ready to print, with the "N ok, M fail" summary last.
     """
     lines, last_group = [], None
     for row in results:
@@ -107,34 +107,34 @@ def project_doctor_text(results: list[dict]) -> str:
             lines.append(f'   ↳ {row["hint"]}')
     ok = sum(1 for row in results if row['ok'])
     skip = sum(1 for row in results if row['ok'] is None)
-    lines.append(f'итог: {ok} ok, {len(results) - ok - skip} fail'
-                 + (f', {skip} опц.' if skip else ''))
+    lines.append(f'summary: {ok} ok, {len(results) - ok - skip} fail'
+                 + (f', {skip} optional' if skip else ''))
     return '\n'.join(lines)
 
 
 def project_doctor_rc(results: list[dict]) -> int:
-    """Код возврата: 1 — хоть одна проверка упала, иначе 0 (пустой список — 0).
+    """The return code: 1 if at least one check failed, otherwise 0 (an empty list — 0).
 
-    Третье состояние (`ok is None`, ➖ — необязательное не сделано) в код не входит:
-    его не за что чинить, иначе каждый optional-блок становился бы падением.
+    The third state (`ok is None`, ➖ — an optional thing not done) is not in the code: there is
+    nothing to fix there, otherwise every optional block would become a failure.
     """
     return 1 if any(row['ok'] is False for row in results) else 0
 
 
-# ------------------------------------------------- готовые проверки-фабрики
+# ------------------------------------------------- the ready-made factory checks
 
 def project_doctor_key(env_reg, env: str, field: str, root: str = '') -> DoctorCheck:
     """
-    Жив ли ключ `<PREFIX>_<ENV>_<FIELD>` в `.env`/`.env.local` главной выкладки.
+    Whether the key `<PREFIX>_<ENV>_<FIELD>` is alive in the `.env`/`.env.local` of the main checkout.
 
     Args:
-        env_reg: реестр сред — из него `key_prefix`.
-        env: среда.
-        field: поле ключа (`mysql_user`, `token`).
-        root: чужой checkout; пусто — выкладка этого Clacoto.
+        env_reg: the environment registry — `key_prefix` comes from it.
+        env: the environment.
+        field: the key field (`mysql_user`, `token`).
+        root: a foreign checkout; empty — the checkout of this Clacoto.
 
     Returns:
-        DoctorCheck: имя — само имя ключа (значения наружу не печатаются никогда).
+        DoctorCheck: the name is the key name itself (values are never printed outward).
     """
     key = '_'.join(p for p in (env_reg.key_prefix, env, field) if p).upper()
 
@@ -143,117 +143,117 @@ def project_doctor_key(env_reg, env: str, field: str, root: str = '') -> DoctorC
             project_env_key(env_reg, env, field, root=root)
         except ValueError as exc:
             return False, str(exc)
-        return True, 'значение есть'
+        return True, 'the value is there'
     return DoctorCheck(name=key, run=run, group=env,
-                       hint='впиши значение в .env.local главной выкладки '
+                       hint='write the value into the .env.local of the main checkout '
                             '(docs/env_config_rules.md)')
 
 
 def project_doctor_host(env_reg, env: str, role: str, port: int = 0,
                         timeout: float = NET_PORT_PROBE) -> DoctorCheck:
     """
-    Достижим ли хост роли: имя разворачивается и резолвится, с `port` — ещё и коннект.
+    Whether the host of a role is reachable: the name expands and resolves, with `port` also a connect.
 
     Args:
-        env_reg: реестр сред.
-        env: среда.
-        role: роль хоста (`api`, `db`, `opensearch`).
-        port: 0 — только DNS; иначе ещё и TCP-коннект к этому порту.
-        timeout: потолок попытки (для порта) — `net_.net_port`.
+        env_reg: the environment registry.
+        env: the environment.
+        role: the host role (`api`, `db`, `opensearch`).
+        port: 0 — DNS only; otherwise also a TCP connect to this port.
+        timeout: the attempt ceiling (for a port) — `net_.net_port`.
 
     Returns:
-        DoctorCheck: detail — хост, адрес из реестра, не секрет.
+        DoctorCheck: the detail is a host, an address from the registry, not a secret.
     """
     def run():
         host = project_env_host(env_reg, env, role)
         if not port:
             socket.getaddrinfo(host, None)
-            return True, f'{host} — резолвится'
+            return True, f'{host} — resolves'
         if net_port_free(port, host=host, timeout=timeout):
-            return False, f'{host}:{port} — не отвечает'
-        return True, f'{host}:{port} — принимает'
+            return False, f'{host}:{port} — no answer'
+        return True, f'{host}:{port} — accepts'
     return DoctorCheck(name=f'host {role}', run=run, group=env,
-                       hint='проверь туннель (WG) и хост в реестре сред')
+                       hint='check the tunnel (WG) and the host in the environment registry')
 
 
 def project_doctor_database(env_reg, services=None, env: str = '', service: str = '',
                             sql: str = PROJECT_DOCTOR_DB_SQL, root: str = '') -> DoctorCheck:
     """
-    Отвечает ли база сервиса: `select 1` через `project_.project_db` (адрес и учётка — оттуда же).
+    Whether the database of a service answers: `select 1` through `project_.project_db` (the address and the credentials come from there too).
 
     Args:
-        env_reg: реестр сред.
-        services: реестр сервисов; пусто — подгрузится из проекта.
-        env: среда.
-        service: сервис в любом из имён.
-        sql: проба; по умолчанию `select 1`.
-        root: корень проекта.
+        env_reg: the environment registry.
+        services: the service registry; empty — it loads from the project.
+        env: the environment.
+        service: the service by any of its names.
+        sql: the probe; `select 1` by default.
+        root: the project root.
 
     Returns:
-        DoctorCheck: ошибка соединения становится ❌ с причиной; значений ключей
-            в отчёте не появляется.
+        DoctorCheck: a connection error becomes a ❌ with the reason; key values never appear in
+            the report.
     """
     def run():
-        from project_.project_db import project_db_query  # поздно: mysql-стек нужен не всем
+        from project_.project_db import project_db_query  # late: not everyone needs the mysql stack
         project_db_query(sql, env=env, service=service,
                          env_reg=env_reg, services=services, root=root)
-        return True, f'{sql} — сервер ответил'
+        return True, f'{sql} — the server answered'
     return DoctorCheck(name=f'db {service}', run=run, group=env,
-                       hint=f'проверь ключи <PREFIX>_{env.upper()}_MYSQL_* в .env и маршрут до хоста')
+                       hint=f'check the <PREFIX>_{env.upper()}_MYSQL_* keys in .env and the route to the host')
 
 
 def project_doctor_command(name: str = '', command: str = '') -> DoctorCheck:
     """
-    Есть ли команда в PATH: `git`, `docker`, `mysqldump` — чем пользуется проект.
+    Whether a command is in PATH: `git`, `docker`, `mysqldump` — whatever the project uses.
 
     Args:
-        name: имя в отчёте; пусто — само `command`.
-        command: команда; пусто — `name`.
+        name: the name in the report; empty — `command` itself.
+        command: the command; empty — `name`.
 
     Returns:
-        DoctorCheck: detail — путь находки либо «не найдена в PATH».
+        DoctorCheck: the detail is the found path or "not found in PATH".
     """
     command = command or name
 
     def run():
         path = shutil.which(command)
-        return (True, path) if path else (False, f'{command} — не найдена в PATH')
+        return (True, path) if path else (False, f'{command} — not found in PATH')
     return DoctorCheck(name=name or command, run=run, group='commands',
-                       hint='поставь утилиту или добавь её каталог в PATH')
+                       hint='install the utility or add its directory to PATH')
 
 
 def project_doctor_file(name: str = '', path: str = '') -> DoctorCheck:
     """
-    На месте ли файл: конфиг, ключ, смонтированный том — «файл есть» как факт.
+    Whether a file is in place: a config, a key, a mounted volume — "the file is there" as a fact.
 
     Args:
-        name: имя в отчёте; пусто — путь.
-        path: путь (допускается `~`).
+        name: the name in the report; empty — the path.
+        path: the path (`~` is allowed).
 
     Returns:
-        DoctorCheck: detail — путь.
+        DoctorCheck: the detail is the path.
     """
     def run():
         got = Path(path).expanduser()
-        return (True, f'{got} — есть') if got.exists() else (False, f'{got} — файла нет')
+        return (True, f'{got} — there') if got.exists() else (False, f'{got} — no such file')
     return DoctorCheck(name=name or path, run=run, group='files',
-                       hint='проверь монтирование и путь в объявлении проверки')
+                       hint='check the mount and the path in the check declaration')
 
 
 def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list:
     """
-    Общие проверки из реестра сред: хосты резолвятся, учётка mysql объявлена где есть базы.
+    The shared checks from the environment registry: hosts resolve, the mysql credentials are declared where there are databases.
 
-    Так гоняет доктор проекта, который своих проверок ещё не объявил.
+    This is how the doctor of a project that has not declared its own checks runs.
 
     Args:
-        env_reg: реестр сред; пусто — подгрузить из объявления сред (`.clacoto/`,
-            у немигрированных — `src/`).
-        env: только эта среда; пусто — все из реестра.
-        root: корень проекта.
+        env_reg: the environment registry; empty — load it from the environment declaration
+            (`.clacoto/`, for a non-migrated one — `src/`).
+        env: this environment only; empty — all of them from the registry.
+        root: the project root.
 
     Returns:
-        list[DoctorCheck]: пусто — реестра сред нет (требующий вызывающий откажет сам).
+        list[DoctorCheck]: empty — there is no environment registry (a demanding caller refuses on its own).
     """
     env_reg = env_reg if env_reg is not None else project_env_registry(root)
     if env_reg is None:
@@ -268,22 +268,22 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
     return checks
 
 
-# ------------------------------------------------------------------- запуск
+# ------------------------------------------------------------------- the run
 
 def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     """
-    Проверки проекта из `.clacoto/clacoto_/clacoto_doctor.py` (у
-    немигрированных — из `src/...`); нет файла — None.
+    The checks of the project from `.clacoto/clacoto_/clacoto_doctor.py` (for a non-migrated
+    project — from `src/...`); no file — None.
 
-    Функция `clacoto_doctor_checks` может принять именованный `env` — тогда доктор
-    отдаёт ей среду из `--env`.
+    The `clacoto_doctor_checks` function may take a named `env` — then the doctor hands it the
+    environment from `--env`.
 
     Args:
-        root: корень проекта.
-        env: среда для объявляющей функции, если она её просит.
+        root: the project root.
+        env: the environment for the declaring function, if it asks for one.
 
     Returns:
-        list[DoctorCheck] либо None — файл не объявлен (ошибку загрузки видно на stderr).
+        list[DoctorCheck] or None — the file is not declared (the load error is visible on stderr).
     """
     module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_DOCTOR_FILE),
                                 f'{PROJECT_TOOLS_NS}clacoto_doctor')
@@ -297,7 +297,7 @@ def project_doctor_load(root: str = '.', env: str = '') -> list | None:
 
 
 def _project_doctor_takes_env(fn) -> bool:
-    """Принимает ли объявляющая функция именованный `env` (`**kwargs` считается)."""
+    """Whether the declaring function takes a named `env` (`**kwargs` counts)."""
     try:
         params = inspect.signature(fn).parameters
     except (TypeError, ValueError):
@@ -306,35 +306,35 @@ def _project_doctor_takes_env(fn) -> bool:
 
 
 def _project_doctor_call(check: DoctorCheck):
-    """Один вызов `run` с превращением исключения в пару (False, причина)."""
+    """One `run` call that turns an exception into the pair (False, reason)."""
     try:
         ok, detail = check.run()
-        # `None` — третье состояние: не падение, а «необязательное ещё не сделано» (➖).
+        # `None` is the third state: not a failure but "an optional thing not done yet" (➖).
         return (None if ok is None else bool(ok)), str(detail)
-    except Exception as exc:  # noqa: BLE001 — битый ключ не должен гасить остальные
+    except Exception as exc:  # noqa: BLE001 — a broken key must not switch off the rest
         return False, f'{type(exc).__name__}: {exc}'
 
 
 def _main(argv=None) -> int:
-    """CLI: загрузить проверки проекта (или общие из реестра), прогнать, напечатать, rc."""
+    """CLI: load the checks of the project (or the shared ones from the registry), run, print, rc."""
     parser = argparse.ArgumentParser(
         prog=f'{project_entry_shown()} project_.project_doctor',
-        description='доктор проекта: жив ли каждый доступ — ключ, хост, база, команда')
-    parser.add_argument('--env', default='', help='среда (фильтр общих проверок и аргумент объявления)')
-    parser.add_argument('--only', default='', help='подстрока: гнать только совпавшие проверки')
-    parser.add_argument('--root', default='.', help='корень проекта')
+        description='the project doctor: whether every access is alive — a key, a host, a database, a command')
+    parser.add_argument('--env', default='', help='the environment (a filter of the shared checks and a declaration argument)')
+    parser.add_argument('--only', default='', help='a substring: run only the checks that matched')
+    parser.add_argument('--root', default='.', help='the project root')
     ns = parser.parse_args(argv)
 
     root = Path(ns.root).resolve()
-    notice = project_tools_legacy_notice(root)   # ровно одна строка на запуск
+    notice = project_tools_legacy_notice(root)   # exactly one line per run
     if notice:
         print(notice, file=sys.stderr)
     checks = project_doctor_load(root, env=ns.env)
     if checks is None:
         checks = project_doctor_generic(env=ns.env, root=ns.root)
         if not checks:
-            print(f'проверок нет: объявь {PROJECT_TOOLS_DOCTOR_FILE} '
-                  f'(clacoto_doctor_checks) или реестр сред', file=sys.stderr)
+            print(f'there are no checks: declare {PROJECT_TOOLS_DOCTOR_FILE} '
+                  f'(clacoto_doctor_checks) or an environment registry', file=sys.stderr)
             return 2
     results = project_doctor_run(checks, only=ns.only)
     print(project_doctor_text(results))
