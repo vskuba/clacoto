@@ -1,8 +1,8 @@
-"""Тесты разового CLI `browser_`: разбор команд, коды возврата, запись кадра — офлайн.
+"""Tests for the one-off CLI `browser_`: command parsing, exit codes, frame writing — offline.
 
-Пула и браузера нет: старт/стоп, сессия и сами команды подменены. Проверяется то,
-что CLI решает сам: какой код вернуть, что положить на диск, что напечатать, и
-гасится ли сессия при любой развилке.
+No pool and no browser: start/stop, the session and the commands themselves are stubbed.
+What is checked is what the CLI decides itself: which code to return, what to put on
+disk, what to print, and whether the session is closed at any fork.
 """
 import asyncio
 import base64
@@ -13,7 +13,7 @@ import pytest
 import browser_.browser_ as cli
 
 
-# ————— запись data:-строки на диск —————
+# ————— writing a data: string to disk —————
 
 def test_data_write_decodes_payload(tmp_path):
     target = tmp_path / 'shot.jpg'
@@ -24,14 +24,14 @@ def test_data_write_decodes_payload(tmp_path):
 
 
 def test_data_write_without_comma_writes_empty(tmp_path):
-    """Строка без запятой — пустой файл, а не падение на разборе."""
+    """A string without a comma — an empty file, not a crash on parsing."""
     target = tmp_path / 'empty.bin'
-    cli._data_write('не-строка', str(target))
+    cli._data_write('not-a-uri', str(target))
 
     assert target.read_bytes() == b''
 
 
-# ————— развилки команд —————
+# ————— command forks —————
 
 def test_shot_success_writes_file_and_returns_zero(tmp_path, harness):
     target = tmp_path / 'page.jpg'
@@ -44,12 +44,12 @@ def test_shot_success_writes_file_and_returns_zero(tmp_path, harness):
     assert rc == 0
     assert target.read_bytes() == raw
     assert harness.calls[-1] == 'stop'
-    # `--full` дошёл до capture-модуля флагом, а не потерялся в разборе
+    # `--full` reached the capture module as a flag, not lost in parsing
     assert harness.capture_kwargs['full_page'] is True
 
 
 def test_shot_error_returns_one_and_still_closes(tmp_path, harness):
-    harness.capture = {'image': '', 'bytes': 0, 'error': 'элемент не найден'}
+    harness.capture = {'image': '', 'bytes': 0, 'error': 'element not found'}
 
     rc = cli.browser_main(['shot', 'https://example.com', str(tmp_path / 'x.jpg')])
 
@@ -59,10 +59,10 @@ def test_shot_error_returns_one_and_still_closes(tmp_path, harness):
 
 @pytest.mark.parametrize('command', ['read', 'shot', 'snapshot'])
 def test_every_command_goes_to_the_same_url_and_closes(command, tmp_path, harness):
-    """Все одиночные команды идут через один goto с module-таймаутом и гасят сессию."""
+    """Every single-shot command goes through one goto with the module timeout and closes the session."""
     harness.read_result = {'error': '', 'title': 'T', 'url': 'u', 'text': 'x', 'links': []}
     harness.snapshot_result = {'snapshot': '-', 'elements': []}
-    harness.capture = {'image': '', 'bytes': 0, 'error': 'нет'}
+    harness.capture = {'image': '', 'bytes': 0, 'error': 'none'}
 
     args = [command, 'https://example.com'] + (
         [str(tmp_path / 'f.jpg')] if command == 'shot' else [])
@@ -73,36 +73,36 @@ def test_every_command_goes_to_the_same_url_and_closes(command, tmp_path, harnes
 
 
 def test_command_prints_title_text_and_links(capsys, harness):
-    harness.read_result = {'error': '', 'title': 'Заголовок', 'url': 'https://e.com',
-                           'text': 'тело',
+    harness.read_result = {'error': '', 'title': 'Title', 'url': 'https://e.com',
+                           'text': 'body',
                            'links': [{'text': '', 'href': 'https://a'},
-                                     {'text': 'сю', 'href': 'https://b'}]}
+                                     {'text': 'hi', 'href': 'https://b'}]}
 
     rc = cli.browser_main(['read', 'https://e.com', '--links'])
 
     out = capsys.readouterr().out
     assert rc == 0
-    assert '# Заголовок' in out and 'тело' in out
-    assert '- (без текста) → https://a' in out
-    assert '- сю → https://b' in out
+    assert '# Title' in out and 'body' in out
+    assert '- (no text) → https://a' in out
+    assert '- hi → https://b' in out
 
 
 def test_command_error_returns_one(capsys, harness):
-    harness.read_result = {'error': 'страница мертва', 'title': '', 'url': '',
+    harness.read_result = {'error': 'page is dead', 'title': '', 'url': '',
                            'text': '', 'links': []}
 
     assert cli.browser_main(['read', 'https://e.com']) == 1
 
 
 def test_run_maps_vars_skips_garbage_and_returns_status(tmp_path, capsys, harness):
-    """`--var a=b` доезжает до движка, строка без `=` молча отброшена, `failed` → 1."""
+    """`--var a=b` reaches the engine, a line without `=` is silently dropped, `failed` → 1."""
     scenario_file = tmp_path / 's.json'
     scenario_file.write_text(json.dumps(
-        {'name': 'проба', 'steps': [{'action': 'wait_ms', 'value': '1'}]}), encoding='utf-8')
+        {'name': 'trial', 'steps': [{'action': 'wait_ms', 'value': '1'}]}), encoding='utf-8')
     harness.scenario_result = {'status': 'failed', 'steps': [], 'duration_ms': 7,
                                'url': 'u', 'extract': {}}
 
-    rc = cli.browser_main(['run', str(scenario_file), '--var', 'login=demo', '--var', 'беззнака'])
+    rc = cli.browser_main(['run', str(scenario_file), '--var', 'login=demo', '--var', 'novalue'])
 
     assert rc == 1
     assert harness.variables == {'login': 'demo'}
@@ -117,7 +117,7 @@ def test_run_ok_returns_zero(capsys, tmp_path, harness):
                                'url': 'u', 'extract': {'a': 'b'}}
 
     assert cli.browser_main(['run', str(scenario_file)]) == 0
-    assert 'собрано' in capsys.readouterr().out
+    assert 'collected' in capsys.readouterr().out
 
 
 def test_keyboard_interrupt_exits_130(harness, monkeypatch):
@@ -126,10 +126,10 @@ def test_keyboard_interrupt_exits_130(harness, monkeypatch):
     assert cli.browser_main(['read', 'https://e.com']) == 130
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Harness:
-    """Слепок пула сессий: вызовы в `calls`, настройки результатов — полями."""
+    """A mold of the session pool: calls in `calls`, result settings as fields."""
 
     def __init__(self):
         self.calls = []
@@ -177,7 +177,7 @@ class _Harness:
         return self.capture
 
     async def capture_pdf(self, page):
-        return {'pdf': '', 'bytes': 0, 'error': 'нет'}
+        return {'pdf': '', 'bytes': 0, 'error': 'none'}
 
     async def scenario_run(self, scenario, variables=None):
         self.variables = variables
