@@ -1,47 +1,47 @@
-"""Ожидания по признаку, а не по часам.
+"""Waits by a sign, not by the clock.
 
-Пауза в миллисекундах — самый дорогой вид ожидания в сценарии, потому что она
-ошибается всегда: на быстрой странице тратит время впустую, на медленной не
-дожидается. И второе хуже — сценарий падает через день после того, как его
-написали и проверили, на чужой загруженной сети.
+A pause in milliseconds is the dearest kind of wait in a scenario, because it
+is always wrong: on a fast page it wastes time, on a slow one it
+does not wait through. And the second is worse — the scenario falls a day after it was
+written and checked, on someone else's loaded network.
 
-Здесь три ожидания, каждое со своим признаком конца:
+Here are three waits, each with its own end sign:
 
-  * `browser_wait_dom_stable` — **DOM перестал меняться.** Отвечает на вопрос «она
-    закончила рисовать?». Именно его задают одностраничным приложениям: событие
-    загрузки у них давно прошло, а список ещё пуст, потому что данные придут
-    третьим запросом и отрисуются четвёртым.
-  * `browser_wait_network_idle` — **страница перестала спрашивать сервер.** Тот же
-    вопрос со стороны сети; годится там, где отрисовка идёт непрерывно (анимация,
-    бегущий таймер) и покоя DOM не будет никогда.
-  * `browser_wait_text` — **на странице появился текст.** Самый точный признак из
-    трёх, когда известно, чего ждём: «Сохранено», имя вошедшего, номер заказа.
+  * `browser_wait_dom_stable` — **the DOM stopped changing.** It answers the question "did it
+    finish drawing?". Exactly this is asked of single-page applications: their
+    load event passed long ago, and the list is still empty, because the data will come
+    with the third request and draw with the fourth.
+  * `browser_wait_network_idle` — **the page stopped asking the server.** The same
+    question from the network side; it fits where drawing runs continuously (an animation,
+    a running timer) and the DOM will never be at rest.
+  * `browser_wait_text` — **text appeared on the page.** The most precise sign of
+    the three, when you know what you wait for: "Saved", the logged-in name, the order number.
 
-Приём тот же, что у замера покоя экрана телефона (`adb_step`): ждём не события, а
-**окна тишины** — столько-то миллисекунд, в которые ничего не произошло. Событие
-«загрузка кончилась» врёт, окно тишины — нет.
+The approach is the same as in measuring a phone screen's rest (`adb_step`): we wait not for an event, but for
+a **window of silence** — so many milliseconds in which nothing happened. The
+"load finished" event lies, a window of silence does not.
 """
 
 import asyncio
 import time
 
-# Сколько миллисекунд без единого изменения считать покоем. Полсекунды: меньше
-# ловит паузу между двумя кадрами отрисовки одного и того же списка, больше —
-# добавляет полсекунды к каждому шагу сценария.
+# How many milliseconds without a single change count as rest. Half a second: less
+# catches a pause between two frames of drawing the very same list, more
+# adds half a second to every scenario step.
 BROWSER_WAIT_QUIET_MS = 500
 
-# Общий предел ожидания. Дольше ждать нечего: страница, которая не успокоилась за
-# десять секунд, не успокоится и за минуту — она либо крутит анимацию, либо
-# опрашивает сервер по кругу.
+# The overall wait cap. Waiting longer is pointless: a page that has not calmed down in
+# ten seconds will not calm down in a minute either — it either spins an animation, or
+# polls the server roundly.
 BROWSER_WAIT_TIMEOUT_MS = 10000
 
-# Как часто проверяем, наступила ли тишина. 50 мс — на порядок мельче самого
-# короткого разумного окна покоя, и при этом не жжёт процессор.
+# How often we check whether silence came. 50 ms is an order finer than the
+# shortest reasonable rest window, and it does not burn the processor.
 BROWSER_WAIT_POLL_MS = 50
 
-# Наблюдатель покоя живёт внутри страницы: считать мутации из Python значило бы
-# гнать через мост каждое изменение DOM — на живой странице это тысячи сообщений
-# в секунду, и сам замер стал бы главной нагрузкой.
+# The rest observer lives inside the page: counting mutations from Python would mean
+# driving every DOM change across the bridge — on a live page that is thousands of messages
+# per second, and the measurement itself would become the main load.
 BROWSER_WAIT_STABLE_JS = """
 ([quiet, timeout, poll]) => new Promise((resolve) => {
   const started = performance.now();
@@ -71,19 +71,19 @@ BROWSER_WAIT_STABLE_JS = """
 async def browser_wait_dom_stable(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
                                   timeout_ms: int = BROWSER_WAIT_TIMEOUT_MS) -> dict:
     """
-    Ждёт, пока DOM не перестанет меняться на `quiet_ms`.
+    Waits until the DOM stops changing for `quiet_ms`.
 
     Returns:
-        dict: `waited_ms` — сколько прождали, `mutations` — сколько изменений
-        насчитали, `calm` — дождались тишины (`False` — вышел общий предел).
+        dict: `waited_ms` — how long we waited, `mutations` — how many changes
+        we counted, `calm` — we waited out the silence (`False` — the overall cap expired).
 
-    ⚠ **Не дождаться — не ошибка.** Страница с анимацией или бегущими часами не
-    успокоится никогда, и падать на ней значило бы запретить сценарии на половине
-    современных сайтов. Вызывающий смотрит на `calm` и решает сам.
+    ⚠ **Not waiting out is not an error.** A page with an animation or running clocks
+    will never calm down, and falling on it would mean banning scenarios on half of
+    modern sites. The caller looks at `calm` and decides itself.
 
-    Свой предел поверх страничного (`asyncio.wait_for`) — не перестраховка: обещание
-    внутри страницы разрешает её же поток исполнения, и страница, вставшая намертво
-    на своём JavaScript, не досчитает до конца никогда.
+    One's own cap over the page's (`asyncio.wait_for`) — not over-caution: the promise
+    inside the page resolves on the page's own execution thread, and a page dead-set stuck on
+    its own JavaScript will never finish counting.
     """
     started = time.monotonic()
     try:
@@ -103,20 +103,20 @@ async def browser_wait_dom_stable(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
 async def browser_wait_network_idle(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
                                     timeout_ms: int = BROWSER_WAIT_TIMEOUT_MS) -> dict:
     """
-    Ждёт, пока страница не перестанет спрашивать сервер на `quiet_ms`.
+    Waits until the page stops asking the server for `quiet_ms`.
 
-    Считаем сами, а не `wait_for_load_state('networkidle')`, по двум причинам. Тот
-    ждёт «ноль запросов в течение 500 мс» и не даёт ни настроить окно, ни узнать,
-    дождался он или сдался; и он привязан к навигации — после клика по кнопке,
-    которая не уводит страницу, его вызов возвращается сразу.
+    We count ourselves, not `wait_for_load_state('networkidle')`, for two reasons. That one
+    waits for "zero requests for 500 ms" and lets you neither tune the window nor learn
+    whether it waited it out or gave up; and it is tied to navigation — after a click on a button
+    that does not take the page away, its call returns at once.
 
-    Считаем **запросы в полёте**, а не все подряд: страница, которая раз в секунду
-    опрашивает сервер, никогда не даст «ни одного запроса за полсекунды», но между
-    опросами она в покое, и именно этот покой нужен.
+    We count **requests in flight**, not all at once: a page that polls the server once
+    a second will never give "not one request for half a second", but between
+    polls it is at rest, and it is exactly this rest that is needed.
 
     Returns:
-        dict: `waited_ms`, `requests` — сколько запросов ушло за время ожидания,
-        `idle` — дождались покоя.
+        dict: `waited_ms`, `requests` — how many requests left during the wait,
+        `idle` — we waited out the rest.
     """
     state = {'flight': 0, 'total': 0, 'last': time.monotonic()}
 
@@ -126,8 +126,8 @@ async def browser_wait_network_idle(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
         state['last'] = time.monotonic()
 
     def on_done(_request):
-        # Ниже нуля не опускаемся: запрос, начатый до нашей подписки, приходит сюда
-        # без пары, и отрицательный счётчик держал бы ожидание до самого предела.
+        # We do not go below zero: a request started before our subscription arrives here
+        # without a pair, and a negative counter would hold the wait until the very cap.
         state['flight'] = max(0, state['flight'] - 1)
         state['last'] = time.monotonic()
 
@@ -145,8 +145,8 @@ async def browser_wait_network_idle(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
                 break
             await asyncio.sleep(BROWSER_WAIT_POLL_MS / 1000)
     finally:
-        # Слушателей снимаем обязательно: сессию переиспользуют, и оставленная
-        # тройка досчитывала бы чужие запросы до конца жизни страницы.
+        # We remove the listeners for sure: sessions are reused, and a left
+        # trio would keep counting foreign requests for the whole life of the page.
         for event, handler in (('request', on_request), ('requestfinished', on_done),
                                ('requestfailed', on_done)):
             try:
@@ -161,22 +161,22 @@ async def browser_wait_network_idle(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
 async def browser_wait_text(page, text: str, selector: str = '',
                             timeout_ms: int = BROWSER_WAIT_TIMEOUT_MS) -> bool:
     """
-    Ждёт появления текста на странице (или внутри `selector`).
+    Waits for text to appear on the page (or inside `selector`).
 
-    Текст уезжает **аргументом**, а не подстановкой в код: кавычка, обратный слэш
-    или скобка в ожидаемой строке иначе сломали бы сам селектор — а ждут обычно
-    ровно то, что написал сайт, со всей его пунктуацией. По той же причине здесь не
-    `:has-text()`: его строку тоже пришлось бы экранировать.
+    The text leaves as an **argument**, not a substitution into code: a quote, a backslash
+    or a bracket in the awaited string would otherwise break the selector itself — and one usually waits for
+    exactly what the site wrote, with all its punctuation. For the same reason this is not
+    `:has-text()`: its string would also have to be escaped.
 
-    Сравнение идёт по `innerText`, то есть по видимому тексту: скрытый шаблон в
-    разметке (`display: none`) совпадением не считается, иначе ожидание
-    заканчивалось бы на заготовке сообщения, которую страница ещё не показала.
+    The comparison goes by `innerText`, that is by the visible text: a hidden template in
+    the markup (`display: none`) does not count as a match, otherwise the wait
+    would end on a message draft the page has not shown yet.
 
     Raises:
-        TimeoutError: текст не появился за отведённое время.
+        TimeoutError: the text did not appear within the allotted time.
     """
     if not str(text or '').strip():
-        raise ValueError('wait_text: нечего ждать — текст пуст')
+        raise ValueError('wait_text: nothing to wait for — the text is empty')
 
     try:
         await page.wait_for_function(
@@ -186,7 +186,7 @@ async def browser_wait_text(page, text: str, selector: str = '',
             '}',
             arg=[selector, str(text)], timeout=timeout_ms)
     except Exception as e:
-        raise TimeoutError(f'текст «{str(text)[:80]}» не появился за {timeout_ms} мс: '
+        raise TimeoutError(f'text "{str(text)[:80]}" did not appear within {timeout_ms} ms: '
                            f'{str(e).splitlines()[0] if str(e) else type(e).__name__}')
 
     return True
