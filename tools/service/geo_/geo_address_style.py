@@ -1,15 +1,15 @@
-"""Адрес одной строкой — такой, каким его пишет человек в форме заказа.
+"""One-line addresses — the way a person writes them in an order form.
 
-Задача выглядит как «склеить улицу, дом и квартиру», и в этом виде решается
-одной строкой. Беда та же, что у почты (`email_make.md`): одна строка даёт
-**однообразие**, а однообразие видно сразу. Пятьсот заказов вида
-`вул. Теремська, 12, кв. 45` отличаются только цифрами и читаются как список,
-сделанный скриптом.
+The task looks like "glue street, house and flat together", and in that form
+it is solved in one line. The trouble is the mail one again (`email_make.md`):
+one line gives **uniformity**, and uniformity shows at once. Five hundred
+orders like `вул. Теремська, 12, кв. 45` differ only in digits and read like
+a list made by a script.
 
-Живые люди пишут иначе — и каждый по-своему:
+Living people write differently — each in their own way:
 
 ```
-вул. Теремська, 12, кв. 45      ← самый частый вид
+вул. Теремська, 12, кв. 45      ← the most common form
 Теремська 12/45
 вулиця Теремська, буд. 12, кв. 45
 м. Київ, вул. Теремська 12, кв 45
@@ -17,48 +17,48 @@
 Теремська, 12, кв. 45
 ```
 
-Модуль перебирает ровно те формы, которые встречаются живьём, и смешивает их
-случайно. Что в них меняется:
+The module uses exactly the forms met in the wild and mixes them at random.
+What changes in them:
 
-| Что | Варианты |
+| What | Variants |
 |-----|----------|
-| тип улицы | `вул.` · `вулиця` · `вул` · опущен совсем |
-| запятая после улицы | есть · нет |
-| слово перед домом | нет · `буд.` · `б.` |
-| квартира | `кв. 45` · `кв.45` · `кв 45` · `/45` · `, 45` · `квартира 45` |
-| город в начале | нет · `Київ, ` · `м. Київ, ` |
-| пробел после точки | `вул. Х` · `вул.Х` |
+| street type | `вул.` · `вулиця` · `вул` · dropped entirely |
+| comma after the street | yes · no |
+| word before the house | none · `буд.` · `б.` |
+| flat | `кв. 45` · `кв.45` · `кв 45` · `/45` · `, 45` · `квартира 45` |
+| city at the start | none · `Київ, ` · `м. Київ, ` |
+| space after the dot | `вул. Х` · `вул.Х` |
 
-## ⚠⚠ Доли не равномерные, и это главное
+## ⚠⚠ The shares are not uniform, and that is the point
 
-Равномерный выбор из шести форм — такой же признак генератора, как одна форма:
-в живом потоке «вул. Теремська, 12, кв. 45» встречается вдесятеро чаще, чем
-«Теремська 12/45». Веса в таблицах подобраны под это, и ровнять их нельзя.
+A uniform pick of six forms is as much a generator tell as a single form: in
+a live feed "вул. Теремська, 12, кв. 45" shows up ten times as often as
+"Теремська 12/45". The table weights are tuned to this and must not be evened.
 
-## ⚠⚠ Город в строке — РЕДКО
+## ⚠⚠ The city in the line — RARELY
 
-У формы магазина есть отдельное поле «Місто», и город в адресной строке его
-дублирует. Люди всё же иногда пишут — отсюда малая доля
-(`GEO_ADDRESS_STYLE_CITY`), а не ноль и не треть.
+The shop form has a separate "Місто" field, and a city in the address line
+duplicates it. People still write it sometimes — hence the small share
+(`GEO_ADDRESS_STYLE_CITY`), neither zero nor a third.
 
-## ⚠ Улицы с типом в конце не трогаются
+## ⚠ Streets with the type at the end are left alone
 
-«Андріївський узвіз», «Паркова алея» — тип там стоит после названия, и
-переставлять его нельзя (`geo_osm_address_street` знает то же правило). Такие
-улицы идут как есть, меняется только остальное.
+"Андріївський узвіз", "Паркова алея" — the type stands after the name there,
+and it must not be moved (`geo_osm_address_street` knows the same rule). Such
+streets go as they are; only the rest changes.
 
-## ⚠ Почему `rand` — довод, а не глобальный `random`
+## ⚠ Why `rand` is an argument, not a global `random`
 
-Разнообразие проверяют счётом: «на двухстах адресах вышло столько-то разных
-форм». Такой проверке нужен повторяемый источник случайности, иначе тест то
-проходит, то нет. То же правило, что в `email_` и `person_ua`.
+Diversity is checked by counting: "two hundred addresses gave so many
+different forms". Such a check needs repeatable randomness, or the test
+passes and fails by turns. The same rule as in `email_` and `person_ua`.
 """
 
 import random
 import re
 
-# Как человек пишет тип улицы. ⚠ Доли не равномерные: сокращение с точкой —
-# то, что подставляет половина браузеров из автозаполнения.
+# How a person writes the street type. ⚠ Shares are not uniform: the dotted
+# abbreviation is what half of browsers fill in from autocomplete.
 GEO_ADDRESS_STYLE_KINDS = (
     ('short', 58),    # вул. Теремська
     ('none', 20),     # Теремська
@@ -66,30 +66,30 @@ GEO_ADDRESS_STYLE_KINDS = (
     ('bare', 8),      # вул Теремська
 )
 
-# Полная форма сокращения — для варианта `long`.
-# cyrillic-key: сокращения типов улиц — данные языка, а не имена кода
+# The full form of each abbreviation — for the `long` variant.
+# cyrillic-key: street-type abbreviations are language data, not code names
 GEO_ADDRESS_STYLE_LONG = {
     'вул.': 'вулиця', 'просп.': 'проспект', 'пров.': 'провулок',
     'бульв.': 'бульвар', 'пл.': 'площа', 'наб.': 'набережна',
     'туп.': 'тупик',
 }
 
-# Типы, которые в украинском стоят ПОСЛЕ названия: их не переставляют.
+# Types that stand AFTER the name in Ukrainian: do not move them.
 GEO_ADDRESS_STYLE_TAIL_KINDS = ('узвіз', 'алея', 'дорога', 'шосе')
 
-# Чем отделяют улицу от дома.
+# What separates the street from the house.
 GEO_ADDRESS_STYLE_HOUSE = (
     (', ', 72),       # вул. Теремська, 12
     (' ', 28),        # вул. Теремська 12
 )
 
-# Слово перед номером дома. Пусто — обычный случай.
+# A word before the house number. Empty is the usual case.
 GEO_ADDRESS_STYLE_HOUSE_WORD = (
     ('', 86), ('буд. ', 9), ('б. ', 5),
 )
 
-# Как пишут квартиру. ⚠ `/45` и `, 45` — формы без слова: так пишут, когда
-# поле одно и места мало.
+# How the flat is written. ⚠ `/45` and `, 45` are wordless forms: written
+# when there is one field and little room.
 GEO_ADDRESS_STYLE_FLAT = (
     (', кв. {flat}', 54),
     (', кв.{flat}', 14),
@@ -100,41 +100,41 @@ GEO_ADDRESS_STYLE_FLAT = (
     (' кв. {flat}', 2),
 )
 
-# Как пишут город, когда пишут. См. шапку — это редкий случай.
+# How the city is written, when it is written. See the header — rare.
 GEO_ADDRESS_STYLE_CITY_FORMS = (
     ('{city}, ', 62), ('м. {city}, ', 38),
 )
 
-# Доля адресов, где город всё-таки написан в строке.
+# The share of addresses where the city was written in the line anyway.
 GEO_ADDRESS_STYLE_CITY = 0.12
 
-# Доля адресов, где после сокращения забыт пробел: «вул.Теремська».
+# The share where the space after the abbreviation is forgotten: «вул.Теремська».
 GEO_ADDRESS_STYLE_TIGHT = 0.09
 
 
 def geo_address_style(street: str, house: str, flat: str = '', city: str = '',
                       rand: random.Random = None) -> str:
-    """Собрать адрес одной строкой — в одной из живых форм записи.
+    """Build the address in one line — in one of the living written forms.
 
     Args:
-        street: улица в канонической форме, как её отдаёт
-            `geo_osm_address_street`: «вул. Теремська».
-        house: номер дома — «12», «6-В», «53/80».
-        flat: номер квартиры; пусто — частный дом, квартиры не будет вовсе.
-        city: город; попадёт в строку редко (см. шапку) — пусто означает «не
-            писать никогда».
-        rand: `random.Random` для повторяемости; `None` — обычный случай.
+        street: the street in canonical form, as the
+            `geo_osm_address_street` returns it: "вул. Теремська".
+        house: the house number — "12", "6-В", "53/80".
+        flat: the flat number; empty — a private house, no flat at all.
+        city: the city; lands in the line rarely (see the header) — empty
+            means "never write it".
+        rand: `random.Random` for repeatability; `None` — plain chance.
 
     Returns:
-        Готовая строка для поля «Адреса 1». Пустая улица или пустой дом —
-        пустая строка: собирать не из чего.
+        The finished line for the "Адреса 1" field. An empty street or house
+        — an empty line: nothing to build from.
 
-    ⚠⚠ Зовётся ОДИН раз на карточку, а результат записывается. Вызови её
-    дважды на тот же дом — получишь две разные строки, и человек увидел бы в
-    отчёте одно, а в магазине другое.
+    ⚠⚠ Called ONCE per card, and the result is recorded. Call it twice on
+    the same house and you get two different lines — and the person would
+    see one thing in the report and another in the shop.
 
-    ⚠ В примерах ниже seed задан, и потому вид записи предсказуем. Без него
-    тот же дом даёт разные строки — в этом и смысл модуля.
+    ⚠ The examples below set a seed, so the written form is predictable.
+    Without it the same house gives different lines — that is the point.
 
     >>> geo_address_style('вул. Теремська', '12', '45', 'Київ',
     ...                   random.Random(3))
@@ -156,9 +156,9 @@ def geo_address_style(street: str, house: str, flat: str = '', city: str = '',
     whole += _pick(GEO_ADDRESS_STYLE_HOUSE_WORD, rand) + house
 
     if flat:
-        # ⚠⚠ Слэш-форма («12/45») не годится дому, в номере которого слэш уже
-        # есть: «53/80» — это корпусный номер, и «53/80/45» читается как
-        # опечатка, а не как квартира. Таким домам достаются формы со словом.
+        # ⚠⚠ The slash form ("12/45") does not suit a house whose number
+        # already has a slash: "53/80" is a building number, and "53/80/45"
+        # reads as a typo, not a flat. Such houses get worded forms.
         forms = GEO_ADDRESS_STYLE_FLAT
         if '/' in house:
             forms = tuple((one, weight) for one, weight in forms
@@ -173,13 +173,13 @@ def geo_address_style(street: str, house: str, flat: str = '', city: str = '',
     return whole
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────────
 
 def _style_street(street: str, rand: random.Random) -> str:
-    """Улица в одной из форм записи: с типом, без типа, полным словом.
+    """The street in one of the written forms: with type, without, in full word.
 
-    ⚠ Улица, у которой тип стоит в конце («Андріївський узвіз»), отдаётся как
-    есть: перестановка её портит, а отбрасывание типа превращает в фамилию.
+    ⚠ A street whose type stands at the end ("Андріївський узвіз") comes back
+    as is: moving it ruins it, dropping the type turns it into a surname.
     """
     low = street.lower()
     if any(mark in low for mark in GEO_ADDRESS_STYLE_TAIL_KINDS):
@@ -199,14 +199,14 @@ def _style_street(street: str, rand: random.Random) -> str:
     if shape == 'bare':
         return f'{short.rstrip(".")} {name}'
 
-    # ⚠ Пропущенный пробел — не опечатка кода, а то, как печатают в спешке.
+    # ⚠ A missing space is not a code typo but how people type in a hurry.
     gap = '' if rand.random() < GEO_ADDRESS_STYLE_TIGHT else ' '
 
     return f'{short}{gap}{name}'
 
 
 def _pick(weighted, rand: random.Random):
-    """Случайный элемент из `((значение, вес), …)` с учётом весов."""
+    """A random element of `((value, weight), …)` honoring the weights."""
     values = [value for value, _ in weighted]
     weights = [weight for _, weight in weighted]
 
