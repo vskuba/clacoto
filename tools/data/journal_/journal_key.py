@@ -1,61 +1,61 @@
-"""Отпечаток ошибки: стабильный ключ из меняющегося текста.
+"""Error fingerprint: a stable key from changing text.
 
-Сломавшийся цикл даёт одну и ту же ошибку каждую секунду. Строка на каждую —
-десятки тысяч одинаковых записей за ночь и таблица, в которой ничего не найти.
-Поэтому строка одна на отпечаток, а повторы считаются счётчиком.
+A broken loop produces the same error every second. A line per occurrence —
+tens of thousands of identical records per night and a table where nothing can be
+found. So there is one line per fingerprint, and repeats are counted by a counter.
 
-## ⚠⚠ Зачем вычёркивать меняющиеся куски
+## ⚠⚠ Why changing pieces are struck out
 
-Текст ошибки почти никогда не повторяется дословно: в нём номер задачи, uuid
-сессии, адрес объекта в памяти. Считай отпечаток по тексту как есть — и «задача
-5219 не найдена» с «задача 5220 не найдена» станут разными ошибками, а счётчик
-повторов потеряет смысл: вместо одной строки журнал скопит по строке на задачу.
+Error text almost never repeats verbatim: it carries a task number, a session uuid,
+an object address in memory. Compute the fingerprint on the text as is — and "task
+5219 not found" and "task 5220 not found" become different errors, and the repeat
+counter loses its meaning: instead of one line the journal piles up a line per task.
 
-Поэтому из текста вычёркиваются uuid, адреса (`0x7f…`) и числа от трёх знаков.
-Два знака оставлены намеренно: «код 42» и «код 43» — чаще всего правда разные
-ошибки, а «задача 5219» и «задача 5220» — одна.
+So uuids, addresses (`0x7f…`) and numbers of three or more digits are struck out of
+the text. Two digits are kept on purpose: "code 42" and "code 43" are most often
+genuinely different errors, while "task 5219" and "task 5220" are one.
 
-## ⚠ Только первая строка
+## ⚠ First line only
 
-Логгер часто получает текст вместе с приклеенной трассировкой, и её адреса
-развели бы одинаковые ошибки по разным строкам. Берём первую строку: она и есть
-то, что человек читает в списке.
+The logger often receives text with a traceback glued on, and its addresses would
+spread identical errors across different lines. We take the first line: it is what
+a human reads in the list.
 """
 
 import hashlib
 import re
 
-# Длина текста, участвующего в отпечатке. Та же, что обычно хранит столбец
-# сообщения: считать отпечаток по тому, чего в базе не окажется, незачем.
+# Length of the text taking part in the fingerprint. The same as the message column
+# usually stores: no point computing the fingerprint on what the database will not hold.
 JOURNAL_KEY_MESSAGE_MAX = 2000
 
-# Что вычёркиваем: меняющиеся куски — см. ⚠⚠ в заголовке.
+# What we strike out: changing pieces — see ⚠⚠ in the header.
 JOURNAL_KEY_VARIABLE = (
-    # uuid целиком
+    # a whole uuid
     re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
                re.I),
-    # адреса в памяти (`at 0x7f…`)
+    # memory addresses (`at 0x7f…`)
     re.compile(r'\b0x[0-9a-f]+\b', re.I),
-    # числа от трёх знаков: id, порты, миллисекунды
+    # numbers of three or more digits: ids, ports, milliseconds
     re.compile(r'\b\d{3,}\b'),
 )
 
 
 def journal_key(*parts: str, message: str = '') -> str:
-    """Отпечаток «той же самой ошибки» — по нему повтор находит свою строку.
+    """Fingerprint of "the very same error" — a repeat finds its line by it.
 
     Args:
-        parts: что отличает ошибки помимо текста: процесс, имя логгера, сайт.
-            Берутся как есть, без вычёркивания: это ключи, а не проза.
-        message: текст ошибки. Из него вычёркиваются меняющиеся куски, и
-            берётся только первая строка.
+        parts: what distinguishes errors besides the text: process, logger name, site.
+            Taken as is, without striking out: these are keys, not prose.
+        message: error text. Changing pieces are struck out of it, and only the first
+            line is taken.
 
     Returns:
-        32 шестнадцатеричных знака (md5).
+        32 hexadecimal characters (md5).
 
-    ⚠ `md5` здесь не про стойкость: отпечаток не подписывает и не скрывает,
-    он только сводит одинаковое к одному ключу. Выбран за длину — 32 знака
-    влезают в короткий индексируемый столбец.
+    ⚠ `md5` here is not about resistance: the fingerprint neither signs nor hides,
+    it only folds the identical into one key. Chosen for length — 32 characters fit
+    a short indexed column.
     """
     head = str(message or '').strip().split('\n', 1)[0]
     for pattern in JOURNAL_KEY_VARIABLE:

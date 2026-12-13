@@ -1,20 +1,20 @@
-"""Тесты `event_`: подписка, рассылка, изоляция типов и ошибки обработчиков — офлайн.
+"""Tests for `event_`: subscription, broadcast, type isolation and handler errors — offline.
 
-Ни сети, ни живых подписок между тестами: реестр подменён пустым, обработчики —
-корутины, пишущие в локальный список. Проверяется реальная логика: кто куда подписан,
-что прилетает в `Event`, что делает ошибка обработчика.
+No network, no live subscriptions across tests: the registry is replaced with an empty
+one, the handlers are coroutines writing to a local list. The real logic is checked:
+who is subscribed where, what arrives in `Event`, what a handler error does.
 """
 import asyncio
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import event_` спотыкается
-# о соседний `event_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import event_` trips over the
+# sibling `event_.py`; we rearrange the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
@@ -22,10 +22,10 @@ import event_.event_ as event_mod
 from event_.event_ import Event, event_emit, event_subscribe
 
 
-# ————— подписка и рассылка —————
+# ————— subscription and broadcast —————
 
 def test_handler_receives_event_type_and_payload():
-    """Подписанный обработчик получает `Event` с тем же типом и тем же payload."""
+    """A subscribed handler gets an `Event` with the same type and the same payload."""
     seen, handler = _sink()
     event_subscribe('file.saved', handler)
 
@@ -38,7 +38,7 @@ def test_handler_receives_event_type_and_payload():
 
 
 def test_payload_omitted_becomes_empty_dict():
-    """`payload=None` — в событии пустой словарь, а не None: обработчик читает `.payload` без проверки."""
+    """`payload=None` — an empty dict in the event, not None: the handler reads `.payload` without a check."""
     seen, handler = _sink()
     event_subscribe('tick', handler)
 
@@ -51,14 +51,14 @@ def test_payload_omitted_becomes_empty_dict():
 
 
 def test_event_payload_not_shared_between_instances():
-    """Свежий `dict` на каждый `Event`: правка payload одного события не видна в другом."""
+    """A fresh `dict` per `Event`: editing one event's payload is not visible in another."""
     first = Event(type='a')
     first.payload['k'] = 1
     assert Event(type='b').payload == {}
 
 
 def test_only_matching_type_fires():
-    """Событие уходит только подписчикам своего типа; чужой молчит, свой получает верный `type`."""
+    """The event goes only to subscribers of its type; the foreign stays silent, the own gets the right `type`."""
     seen_a, handler_a = _sink()
     seen_b, handler_b = _sink()
     event_subscribe('a', handler_a)
@@ -74,16 +74,16 @@ def test_only_matching_type_fires():
 
 
 def test_emit_without_subscribers_is_noop_even_outside_loop():
-    """Типа нет ни у кого — пустая операция; без работающего loop тоже не падает (create_task не зовётся)."""
+    """No one has the type — a no-op; without a running loop it does not fail either (create_task is not called)."""
     seen, handler = _sink()
     event_subscribe('other', handler)
-    event_emit('nobody')  # вне asyncio.run: create_task не зовётся, working loop и не нужен
+    event_emit('nobody')  # outside asyncio.run: create_task is not called, a working loop is not needed
     assert seen == []
 
 
 @pytest.mark.filterwarnings("ignore:coroutine '_event_handler_run' was never awaited:RuntimeWarning")
 def test_emit_with_subscribers_outside_loop_raises():
-    """С подписчиками из синхронного кода вне loop вызов обязан упасть — контракт докстринга про работающий loop."""
+    """With subscribers, from synchronous code outside a loop, the call must fail — the docstring contract about a running loop."""
     _, handler = _sink()
     event_subscribe('sync.probe', handler)
     with pytest.raises(RuntimeError):
@@ -91,7 +91,7 @@ def test_emit_with_subscribers_outside_loop_raises():
 
 
 def test_duplicate_subscribe_fires_same_handler_twice():
-    """Отписки нет: второй `event_subscribe` тем же обработчиком — событие приходит дважды."""
+    """There is no unsubscribe: a second `event_subscribe` with the same handler — the event arrives twice."""
     seen, handler = _sink()
     event_subscribe('dup', handler)
     event_subscribe('dup', handler)
@@ -105,7 +105,7 @@ def test_duplicate_subscribe_fires_same_handler_twice():
 
 
 def test_handlers_run_in_subscription_order():
-    """Подписчики одного типа отрабатывают в порядке подписки."""
+    """Subscribers of one type run in subscription order."""
     marks = []
 
     async def first(event):
@@ -126,7 +126,7 @@ def test_handlers_run_in_subscription_order():
 
 
 def test_two_emits_deliver_two_events_in_order():
-    """Каждый `event_emit` — своё событие с своим payload; порядок доставки сохранён."""
+    """Each `event_emit` is its own event with its own payload; delivery order is kept."""
     seen, handler = _sink()
     event_subscribe('seq', handler)
 
@@ -139,10 +139,10 @@ def test_two_emits_deliver_two_events_in_order():
     assert [e.payload for e in seen] == [{'n': 1}, {'n': 2}]
 
 
-# ————— ошибки обработчиков —————
+# ————— handler errors —————
 
 def test_handler_error_is_logged_and_neighbour_still_runs(monkeypatch):
-    """Исключение обработчика не улетает в звонящего и не глушит соседей: оно записано в журнал с типом события и стеком."""
+    """A handler exception does not fly back to the caller and does not silence neighbours: it is written to the journal with the event type and the stack."""
     lines: list[str] = []
     monkeypatch.setattr(event_mod, 'logger_info', lambda msg, **kw: lines.append(msg))
     seen, good = _sink()
@@ -150,18 +150,18 @@ def test_handler_error_is_logged_and_neighbour_still_runs(monkeypatch):
     event_subscribe('boom', good)
 
     async def main():
-        event_emit('boom', {'n': 7})  # не бросает — ошибка только в журнале
+        event_emit('boom', {'n': 7})  # does not raise — the error is only in the journal
         await asyncio.sleep(0.01)
 
     asyncio.run(main())
     assert [e.payload for e in seen] == [{'n': 7}]
     assert len(lines) == 1
     assert "'boom'" in lines[0] and 'bad handler' in lines[0]
-    assert 'ValueError' in lines[0]  # в журнал лёг полный стек
+    assert 'ValueError' in lines[0]  # the full stack landed in the journal
 
 
 def test_handler_run_awaits_handler_to_completion():
-    """Приватная обёртка дожидает корутину до конца — не fire-and-forget на первом await."""
+    """The private wrapper waits for the coroutine to finish — not fire-and-forget at the first await."""
     marks: list[str] = []
 
     async def sleepy(event: Event):
@@ -173,23 +173,23 @@ def test_handler_run_awaits_handler_to_completion():
 
 
 def test_handler_run_swallows_and_logs_failure(monkeypatch):
-    """Прямой вызов обёртки: ошибка обработчика не пробивается наружу, журнал её видит."""
+    """Direct call of the wrapper: the handler error does not break through outward, the journal sees it."""
     lines: list[str] = []
     monkeypatch.setattr(event_mod, 'logger_info', lambda msg, **kw: lines.append(msg))
     asyncio.run(event_mod._event_handler_run(_boom(), Event(type='crash')))
     assert lines and "'crash'" in lines[0] and 'ValueError' in lines[0]
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 @pytest.fixture(autouse=True)
 def _fresh_registry(monkeypatch):
-    """Реестр подписок пуст на каждый тест: модульное состояние не течёт между тестами."""
+    """The subscription registry is empty for each test: module state does not leak between tests."""
     monkeypatch.setattr(event_mod, '_subscribers', defaultdict(list))
 
 
 def _sink():
-    """Подставной обработчик: `(список событий, корутинный handler)`."""
+    """A stand-in handler: `(list of events, coroutine handler)`."""
     seen: list[Event] = []
 
     async def handler(event: Event):
@@ -199,7 +199,7 @@ def _sink():
 
 
 def _boom():
-    """Обработчик-падение: кидает `ValueError` на каждом событии."""
+    """A crashing handler: raises `ValueError` on every event."""
     async def handler(event: Event):
         raise ValueError('bad handler')
 

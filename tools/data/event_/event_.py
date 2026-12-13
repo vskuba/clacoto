@@ -18,29 +18,29 @@ class Event:
 
 
 def event_subscribe(event_type: str, handler: EventHandler):
-    """Подписать корутину-обработчик на тип события.
+    """Subscribe a coroutine handler to an event type.
 
     Args:
-        event_type: имя события — произвольная строка, реестра типов нет.
-        handler: корутинная функция, принимает `Event`.
+        event_type: event name — an arbitrary string, there is no type registry.
+        handler: coroutine function, takes an `Event`.
 
-    ⚠ Подписки лежат в модульном словаре и живут до конца процесса: отписки не
-    существует, а повторный вызов добавит тот же обработчик вторым — и событие
-    придёт в него дважды.
+    ⚠ Subscriptions live in a module dict and last until the end of the process: there
+    is no unsubscribe, and a repeated call adds the same handler a second time — and
+    the event arrives there twice.
     """
     _subscribers[event_type].append(handler)
 
 
 def event_emit(event_type: str, payload: dict[str, Any] | None = None):
-    """Разослать событие подписчикам, не дожидаясь, пока они отработают.
+    """Broadcast an event to subscribers without waiting for them to finish.
 
     Args:
-        event_type: имя события; без подписчиков вызов — пустая операция.
-        payload: полезная нагрузка, ложится в `Event.payload`.
+        event_type: event name; without subscribers the call is a no-op.
+        payload: payload, lands in `Event.payload`.
 
-    ⚠ Обработчики уходят в `asyncio.create_task`, поэтому нужен **работающий event
-    loop** — из синхронного кода вне loop вызов упадёт. Исключение обработчика
-    сюда не вернётся: оно только запишется в журнал.
+    ⚠ Handlers go through `asyncio.create_task`, so a **running event loop** is needed —
+    a call from synchronous code outside a loop will fail. A handler exception does not
+    come back here: it is only written to the journal.
     """
     event = Event(type=event_type, payload=payload or {})
 
@@ -54,5 +54,5 @@ async def _event_handler_run(handler: EventHandler, event: Event):
     except Exception as e:
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Ошибка в обработчике события '{event.type}': {e}. Полный стек вызовов:\n{backtrace}"
+            f"❌ Error in event handler '{event.type}': {e}. Full traceback:\n{backtrace}"
         )

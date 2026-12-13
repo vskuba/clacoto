@@ -1,8 +1,8 @@
-"""Тесты реестра очередей `queue_`: заведение, ленивый спрос, живой реестр — офлайн.
+"""Tests for the `queue_` queue registry: creation, lazy demand, live registry — offline.
 
-Модуль держит словарь «имя → queue.Queue» в переменной процесса, поэтому каждый
-тест изолирован снапшотом реестра: что натестировали — то и убрали, соседей по
-процессу (например `ai_thread`) не закоцаем.
+The module keeps an "name → queue.Queue" dict in a process variable, so every test is
+isolated by a registry snapshot: whatever was tested is removed after, neighbours in
+the process (e.g. `ai_thread`) are not locked up.
 """
 import queue
 import sys
@@ -11,19 +11,19 @@ from pathlib import Path
 
 import pytest
 
-# pytest подсовывает в sys.path каталог этого файла, и `import queue_` спотыкается
-# о соседний `queue_.py`; разворачиваем пути так же, как `mysql__test`.
+# pytest puts this file's directory into sys.path, and `import queue_` trips over the
+# sibling `queue_.py`; we rearrange the paths the same way `mysql__test` does.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 from queue_.queue_ import queue_get, queue_get_all, queue_init
 
 
 @pytest.fixture(autouse=True)
 def _registry_isolated():
-    """Реестр на время теста — чистый, после теста — как был: глобальное состояние не течёт."""
+    """The registry during the test is clean, after the test — as it was: global state does not leak."""
     registry = queue_get_all()
     saved = dict(registry)
     registry.clear()
@@ -35,7 +35,7 @@ def _registry_isolated():
 # ————— queue_init —————
 
 def test_queue_init_creates_every_named_queue():
-    """Список имён на старте — в реестре по настоящей очереди под каждое имя."""
+    """A list of names at start — a real queue per name in the registry."""
     registry = queue_init(['inbox', 'outbox'])
     assert set(registry) == {'inbox', 'outbox'}
     assert all(isinstance(q, queue.Queue) for q in registry.values())
@@ -44,7 +44,7 @@ def test_queue_init_creates_every_named_queue():
 
 
 def test_queue_init_keeps_existing_queue_and_pending_items():
-    """Повторный init на живом имени — не пересоздание: та же очередь, её очередь встанет в хвост."""
+    """A repeated init on a live name — no recreation: the same queue, its items stay in line."""
     inbox = queue_get('inbox')
     inbox.put('pending')
     queue_init(['inbox', 'fresh'])
@@ -53,7 +53,7 @@ def test_queue_init_keeps_existing_queue_and_pending_items():
 
 
 def test_queue_init_returns_whole_registry():
-    """init отдаёт весь реестр — и заведённые прежде через queue_get тоже."""
+    """init hands back the whole registry — including ones created earlier via queue_get."""
     queue_get('earlier')
     registry = queue_init(['newcomer'])
     assert set(registry) == {'earlier', 'newcomer'}
@@ -61,14 +61,14 @@ def test_queue_init_returns_whole_registry():
 
 
 def test_queue_init_empty_list_changes_nothing():
-    """Пустой список — реестр не тронут, новых имён не появилось."""
+    """An empty list — the registry untouched, no new names appeared."""
     queue_get('keeper')
     registry = queue_init([])
     assert set(registry) == {'keeper'}
 
 
 def test_queue_init_repeated_name_creates_one_queue():
-    """Дубль имени в одном списке — одна очередь, а не вторая поверх."""
+    """A duplicate name in one list — one queue, not a second on top."""
     registry = queue_init(['dup', 'dup'])
     assert set(registry) == {'dup'}
     first = registry['dup']
@@ -78,7 +78,7 @@ def test_queue_init_repeated_name_creates_one_queue():
 # ————— queue_get —————
 
 def test_queue_get_creates_queue_on_first_demand():
-    """queue_get без init: имя появляется в реестре ровно после первого спроса."""
+    """queue_get without init: the name appears in the registry exactly after the first demand."""
     assert queue_get_all() == {}
     q = queue_get('lazy')
     assert set(queue_get_all()) == {'lazy'}
@@ -86,7 +86,7 @@ def test_queue_get_creates_queue_on_first_demand():
 
 
 def test_queue_get_repeats_same_object_for_same_name():
-    """Второй спрос того же имени — тот же объект, а не пустая очередь заново."""
+    """A second demand for the same name — the same object, not a fresh empty queue."""
     first = queue_get('stable')
     first.put('kept')
     second = queue_get('stable')
@@ -95,25 +95,25 @@ def test_queue_get_repeats_same_object_for_same_name():
 
 
 def test_queue_init_and_queue_get_share_one_object_per_name():
-    """Имя, заведённое init и спрашиваемое get, — один объект на весь процесс."""
+    """A name created by init and asked by get — one object for the whole process."""
     from_init = queue_init(['shared'])['shared']
     assert queue_get('shared') is from_init
 
 
-# ————— реестр целиком —————
+# ————— the whole registry —————
 
 def test_queue_get_all_returns_live_registry():
-    """get_all — сам словарь, а не копия: запись в него становится реестром (контракт из докстринга)."""
+    """get_all — the dict itself, not a copy: writing into it becomes the registry (the docstring contract)."""
     registry = queue_get_all()
     registry['injected'] = queue.Queue()
     assert queue_get('injected') is registry['injected']
     assert queue_get_all() is registry
 
 
-# ————— очереди рабочие, а не заглушки —————
+# ————— the queues work, they are not stubs —————
 
 def test_queue_roundtrip_keeps_fifo_order():
-    """Через реестр проходит порядок: что первым положили, то первым и вышел."""
+    """Order passes through the registry: what was put first comes out first."""
     q = queue_get('ordered')
     q.put('first')
     q.put('second')
@@ -122,14 +122,14 @@ def test_queue_roundtrip_keeps_fifo_order():
 
 
 def test_queue_get_nowait_raises_empty_when_idle():
-    """Пустая очередь из реестра — стандартный queue.Empty, без блокировки."""
+    """An empty queue from the registry — the standard queue.Empty, without blocking."""
     q = queue_get('idle')
     with pytest.raises(queue.Empty):
         q.get_nowait()
 
 
 def test_registry_queue_delivers_to_another_thread():
-    """Очередь из реестра общая на процесс: положенная через queue_get, выходит в другом потоке."""
+    """A registry queue is shared per process: put via queue_get, it comes out in another thread."""
     q = queue_get('worker_box')
     received: list[str] = []
 

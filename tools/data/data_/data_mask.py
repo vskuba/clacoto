@@ -1,34 +1,34 @@
 """
-Маска чувствительных данных (PAN/CVV/токены) в дампах логов и HTTP-дампов.
+Mask sensitive data (PAN/CVV/tokens) in log dumps and HTTP dumps.
 
-«В тикетах и дампе логов видны PAN и CVV в открытом виде (`card_cvv2=145`,
-`"cardExpireDate":"3024"`)» и «Bearer-токены уходят в LLM-провайдер» — перед
-публикацией дампа (в тикет, в чат, в LLM) текст прогоняется через `data_mask_text`:
-номера карт и CVV режутся по маске, сессионные токены (xoxc-/xoxd-/Bearer) —
-тоже; наружу из модуля секреты не кладутся: в отпечаток уходит не более
-`value_prefix_len` символов значения (по умочалению 10).
+"Tickets and log dumps show PAN and CVV in plain text (`card_cvv2=145`,
+`"cardExpireDate":"3024"`)" and "Bearer tokens leak to the LLM provider" —
+before publishing a dump (to a ticket, a chat, an LLM) run the text through
+`data_mask_text`: card numbers and CVV are cut by the mask, session tokens
+(xoxc-/xoxd-/Bearer) too; secrets never leave the module: the fingerprint keeps
+at most `value_prefix_len` characters of the value (default 10).
 
-Правило маски: «маска первыми символами» — значение заменяется префиксом 4
-символов + `*` × остаток + хвостом 4 символов; короткие значения (≤8 символов)
-маскируются целиком. Имена ключей (`x-api-key:`, `Authorization:`) остаются
-чистыми — режется только значение.
+Masking rule: "first characters mask" — the value is replaced by a 4-character
+prefix + `*` × the remainder + a 4-character tail; short values (≤8 chars) are
+masked entirely. Key names (`x-api-key:`, `Authorization:`) stay clean — only
+the value is cut.
 """
 import json
 import re
 from pathlib import Path
 
-# ── константы ──
+# ── constants ──
 
-DATA_MASK_MAX_VALUE = 10  # «значение обрезать до <=10 символов»
-# Расширения, которые `data_mask_sweep` читает как текст (PDF — отдельно, через
-# текстовый слой); PNG и прочие растры не сканируются: слоя с символами нет.
+DATA_MASK_MAX_VALUE = 10  # "truncate value to <=10 characters"
+# Extensions that `data_mask_sweep` reads as text (PDF — separately, via its
+# text layer); PNG and other rasters are not scanned: they have no text layer.
 DATA_MASK_SWEEP_SUFFIXES = ('.html', '.htm', '.json', '.md', '.txt', '.log',
                             '.csv', '.pdf', '.py', '.sh', '.yaml', '.yml')
 DATA_MASK_KEEP_PREFIX = 4
 DATA_MASK_KEEP_SUFFIX = 4
 DATA_MASK_PAN_RE = re.compile(
     r'(?<![-\w])(?:5[1-5]|4[0-9]|6011|6759|3755|9792|1556|50\d{2}|56\d{2}|65\d{2}|62\d{2})'
-    r'\d{12,15}(?![-\d])')  # PAN по BIN-префиксам Visa/MC/Discover/JCB/Amex/UMir
+    r'\d{12,15}(?![-\d])')  # PAN by BIN prefixes Visa/MC/Discover/JCB/Amex/UMir
 DATA_MASK_CVV_RE = re.compile(
     r'(?P<key>\b(?:card[_-]?cvv2?|cvv2?)\b[\'"]?\s*[=:]\s*[\'"]?)(?P<cvv>\d{3,4})',
     re.IGNORECASE)
@@ -40,42 +40,43 @@ DATA_MASK_TOKEN_RE = re.compile(
     r'|Bearer\s+[A-Za-z0-9._\-]{16,}|eyJ[A-Za-z0-9_\-]{9,}\.[A-Za-z0-9_\-]{9,}'
     r'\.[A-Za-z0-9._\-]{9,})|[Aa]uthorization[:=]\s*[\'"]?[Bb]earer\s+[A-Za-z0-9._\-]{16,})',
     re.IGNORECASE)
-# ⚠ Сравнение с ключом дампа — без учёта регистра (`_DATA_MASK_SECRET_KEYS_LOWER`):
-# `cardExpireDate` лежал здесь в camelCase и против `key.lower()` не совпадал никогда.
-# OAuth-пары (`accessToken`/`refreshToken`) — ответ токен-эндпоинтов, их сеть
-# браузера пишет телом ответа (поймано на GraphQL-запросе токена платёжной страницы).
+# ⚠ Comparison with the dump key is case-insensitive (`_DATA_MASK_SECRET_KEYS_LOWER`):
+# `cardExpireDate` lived here in camelCase and never matched `key.lower()`.
+# OAuth pairs (`accessToken`/`refreshToken`) are the token-endpoint response; the
+# browser network writes them in the response body (caught on a GraphQL token
+# request of the payment page).
 DATA_MASK_SECRET_KEYS = ('card_cvv2', 'cvv2', 'cvv', 'cvc', 'cardExpireDate', 'card_expire_date',
                          'authorization', 'x-api-key', 'x-signature', 'x-api-key-test',
                          'apikey', 'api_key', 'x-app-signature', 'x-idempotency-key',
                          'accessToken', 'access_token', 'refreshToken', 'refresh_token',
                          'id_token', 'client_secret', 'password', 'secret',
-                         # Ключ подписи callback-а: по нему подделывают уведомление о
-                         # статусе, а в дампах бренда он лежит открыто в таблице `account`.
+                         # Callback signature key: status notifications are forged with
+                         # it, and in brand dumps it lies openly in the `account` table.
                          'signature_key',
-                         # Голые имена из настроек stage-контуров: `token`, `api_token`,
-                         # `encryption_key` и `signature` — то же, что составные ключи выше,
-                         # только в конфиге бренда лежат под коротким именем.
+                         # Bare names from stage-environment settings: `token`,
+                         # `api_token`, `encryption_key` and `signature` — the same as
+                         # the composite keys above, just under a short name in the brand config.
                          'token', 'api_token', 'encryption_key', 'signature')
 _DATA_MASK_SECRET_KEYS_LOWER = frozenset(key.lower() for key in DATA_MASK_SECRET_KEYS)
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 
 def data_mask_find(text: 'str | bytes', value_prefix_len: int = DATA_MASK_MAX_VALUE) -> tuple:
-    """Найти в дампе PAN/CVV/токены; значения вернуть обрезаными (≤10 символов).
+    """Find PAN/CVV/tokens in a dump; return values truncated (≤10 characters).
 
     Args:
-        text: текст дампа (str) либо сырые байты (bytes — для `curl -v` дампов).
-        value_prefix_len: сколько символов значения оставлять в отпечатке.
+        text: dump text (str) or raw bytes (bytes — for `curl -v` dumps).
+        value_prefix_len: how many value characters to keep in the fingerprint.
 
     Returns:
         ([{'kind', 'position', 'value_prefix_len', 'value_prefix'}], None) —
-        полные значения наружу не кладут; либо (None, 'текст ошибки').
+        full values are not exposed; or (None, 'error text').
     """
     if not isinstance(text, (str, bytes)):
-        return None, f'текст должен быть str|bytes, а {type(text).__name__}'
+        return None, f'text must be str|bytes, got {type(text).__name__}'
     if not 0 < value_prefix_len <= DATA_MASK_MAX_VALUE:
-        return None, f'value_prefix_len={value_prefix_len} вне 1..{DATA_MASK_MAX_VALUE}'
+        return None, f'value_prefix_len={value_prefix_len} outside 1..{DATA_MASK_MAX_VALUE}'
     src = text if isinstance(text, str) else text.decode('latin-1')
     found = []
     for kind, pattern, group in (('PAN', DATA_MASK_PAN_RE, None),
@@ -92,20 +93,20 @@ def data_mask_find(text: 'str | bytes', value_prefix_len: int = DATA_MASK_MAX_VA
 
 
 def data_mask_text(text: 'str | bytes') -> tuple:
-    """Заменить в дампе PAN/CVV/токены «первыми символами» (маска, не удаление).
+    """Replace PAN/CVV/tokens in a dump with "first characters" (mask, not deletion).
 
-    Значение → префикс 4 символа + `*` × остаток + хвост 4 символа; короче
-    8 символов — маска целиком. Имена ключей (`x-api-key:`, `Authorization:`)
-    остаются чистыми, режется только значение.
+    Value → 4-character prefix + `*` × the remainder + 4-character tail; shorter
+    than 8 characters — the whole mask. Key names (`x-api-key:`, `Authorization:`)
+    stay clean, only the value is cut.
 
     Args:
-        text: текст дампа (str) либо сырые байты (bytes).
+        text: dump text (str) or raw bytes (bytes).
 
     Returns:
-        (masked, None) того же типа, что text; либо (None, 'текст ошибки').
+        (masked, None) of the same type as text; or (None, 'error text').
     """
     if not isinstance(text, (str, bytes)):
-        return None, f'текст должен быть str|bytes, а {type(text).__name__}'
+        return None, f'text must be str|bytes, got {type(text).__name__}'
     is_text = isinstance(text, str)
     src = text if is_text else text.decode('latin-1')
     masked = _data_mask_sub(DATA_MASK_PAN_RE, src)
@@ -115,20 +116,20 @@ def data_mask_text(text: 'str | bytes') -> tuple:
 
 
 def data_mask_json(obj: 'dict | list | tuple') -> tuple:
-    """Обойти дамп dict/list (JSON-разбор) и замаскать секретные поля и токены-строки.
+    """Walk a dict/list dump (JSON parse) and mask secret fields and token strings.
 
-    Для строк применяет data_mask_text; для ключей из DATA_MASK_SECRET_KEYS
-    значение меняет на `***` (ключ «cvv2»/«x-api-key» — уже признак секрета).
+    For strings it applies data_mask_text; for keys from DATA_MASK_SECRET_KEYS
+    it replaces the value with `***` (a "cvv2"/"x-api-key" key is already a secret marker).
 
     Args:
-        obj: размеченный JSON дампа (dict/list/tuple/scalars).
+        obj: parsed JSON dump (dict/list/tuple/scalars).
 
     Returns:
-        (masked, None) — копия с маской, исходный obj не трогается;
-        либо (None, 'текст ошибки').
+        (masked, None) — a masked copy, the original obj is untouched;
+        or (None, 'error text').
     """
     if not isinstance(obj, (dict, list, tuple)):
-        return None, f'obj должен быть dict|list|tuple, а {type(obj).__name__}'
+        return None, f'obj must be dict|list|tuple, got {type(obj).__name__}'
 
     def _walk(node):
         if isinstance(node, dict):
@@ -150,14 +151,14 @@ def data_mask_json(obj: 'dict | list | tuple') -> tuple:
 
 
 def data_mask_values(source) -> tuple:
-    """Список запрещённых значений: из файла (JSON-массив или построчно) либо из готового списка.
+    """List of forbidden values: from a file (JSON array or line by line) or from a ready list.
 
     Args:
-        source: путь к файлу значений или сам итерабл значений.
+        source: path to a values file or the values iterable itself.
 
     Returns:
-        ([str, …], None); либо (None, 'текст ошибки') — пустой список значений
-        это ошибка, а не PASS: проверять нечем.
+        ([str, …], None); or (None, 'error text') — an empty values list is an
+        error, not PASS: there is nothing to check against.
     """
     if isinstance(source, (str, Path)):
         text = Path(source).read_text(encoding='utf-8')
@@ -169,53 +170,54 @@ def data_mask_values(source) -> tuple:
     else:
         vals = [str(v) for v in source]
     vals = [v for v in vals if v]
-    return (vals, None) if vals else (None, 'список значений пуст: сравнивать не с чем')
+    return (vals, None) if vals else (None, 'value list is empty: nothing to compare against')
 
 
 def data_mask_sweep_text(text: str, values) -> tuple:
-    """Нет ли в тексте запрещённых значений; вернуть их обрезанными (≤10 символов).
+    """Are forbidden values present in the text; return them truncated (≤10 characters).
 
-    Страховка после маскиратора: маскиратор чинит значения по ИМЕНИ ключа, а
-    сюда передают сами значения из настроек (ключи stage-контуров, подписи) —
-    совпало ли хоть одно, независимо от того, как оно в текст попало.
+    A safety net after the masker: the masker fixes values by key NAME, while
+    here the values themselves from settings are passed in (stage-environment
+    keys, signatures) — whether any of them matched, regardless of how it got
+    into the text.
 
     Args:
-        text: текст артефакта (HTML, JSON-спека, склейка текста PDF).
-        values: реальные значения, которым в тексте быть нельзя.
+        text: artifact text (HTML, JSON spec, concatenated PDF text).
+        values: real values that must not appear in the text.
 
     Returns:
-        ([{'value', 'count'}], None) — значение в отчёте обрезано до
-        `DATA_MASK_MAX_VALUE`, чтобы сам отчёт проверки ничего не выдавал;
-        либо (None, 'текст ошибки').
+        ([{'value', 'count'}], None) — the value in the report is truncated to
+        `DATA_MASK_MAX_VALUE` so the check report itself leaks nothing;
+        or (None, 'error text').
     """
     vals, err = data_mask_values(values)
     if err:
         return None, err
     if not isinstance(text, str):
-        return None, f'текст должен быть str, а {type(text).__name__}'
+        return None, f'text must be str, got {type(text).__name__}'
     hits = [{'value': value[:DATA_MASK_MAX_VALUE], 'count': text.count(value)}
             for value in vals if value in text]
     return hits, None
 
 
 def data_mask_sweep(paths, values) -> tuple:
-    """Нет ли запрещённых значений в артефактах: файлы и деревья, PDF — по текстовому слою.
+    """Are forbidden values present in artifacts: files and trees, PDF — via its text layer.
 
-    Общая страховка сборщиков (карточка `http_.http_card`, отчёт
-    `pdf_.pdf_report`) и прогон «вручную перед публикацией»: PNG не сканируется
-    (текстового слоя нет), сканируются входы — JSON-спеки, HTML, Markdown, и
-    PDF, из которого сначала вынимается текст. Деревья обходятся `file_walk` —
-    без `.venv` и служебных веток.
+    A shared safety net for builders (the `http_.http_card` card, the
+    `pdf_.pdf_report` report) and a "manual run before publishing": PNG is not
+    scanned (no text layer), the inputs are scanned — JSON specs, HTML, Markdown, and
+    PDF, from which the text is first extracted. Trees are walked with `file_walk` —
+    without `.venv` and service branches.
 
     Args:
-        paths: файлы и/или каталоги (элементы списка либо строка).
-        values: реальные значения, которым в артефактах быть нельзя.
+        paths: files and/or directories (list elements or a string).
+        values: real values that must not appear in the artifacts.
 
     Returns:
         ({'scanned': int, 'hits': [{'file', 'value', 'count'}]}, None) — PASS
-        это пустой `hits`; либо (None, 'текст ошибки').
+        is an empty `hits`; or (None, 'error text').
     """
-    from file_.file_walk import file_walk  # лениво: data_ ядром не тянет file_
+    from file_.file_walk import file_walk  # lazy: data_ does not pull file_ into the core
 
     vals, vals_err = data_mask_values(values)
     if vals_err:
@@ -230,13 +232,13 @@ def data_mask_sweep(paths, values) -> tuple:
         elif path.is_file():
             files.append(path)
         else:
-            return None, f'пути нет: {path}'
-    # один файл мог приехать дважды (явно и в составе каталога) — скан один раз
+            return None, f'no such path: {path}'
+    # one file could arrive twice (explicitly and inside a directory) — scan it once
     files = list(dict.fromkeys(Path(f).resolve() for f in files))
     scanned, hits = 0, []
     for f in files:
         if str(f).lower().endswith('.pdf'):
-            from pdf_.pdf_ import pdf_text  # лениво: колёса pdf_ не в ядре data_
+            from pdf_.pdf_ import pdf_text  # lazy: pdf_ wheels are not in the data_ core
             text = pdf_text(str(f))
         else:
             text = Path(f).read_bytes().decode('utf-8', 'replace')
@@ -249,19 +251,19 @@ def data_mask_sweep(paths, values) -> tuple:
 
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _data_mask_sub(pattern: 're.Pattern', text: str, group: str = None) -> str:
-    """Заменить значения под группой `group` маскированным префикс+`*`+хвост.
+    """Replace the values under group `group` with a masked prefix+`*`+tail.
 
     Args:
-        pattern: собранный regex с группой секрета (либо без — секрет = весь матчер).
-        text: текст дампа.
-        group: имя группы со секретом; None — секрет = весь матчер (PAN, токены-ключи).
+        pattern: compiled regex with a secret group (or without — the secret is the whole match).
+        text: dump text.
+        group: name of the secret group; None — the secret is the whole match (PAN, key tokens).
 
     Returns:
-        текст с маской.
+        masked text.
     """
 
     def repl(match):
@@ -289,41 +291,41 @@ if __name__ == '__main__':
     import sys
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
-    _P.add_argument('cmd', choices=('find', 'mask', 'sweep'), help='что показать')
+    _P.add_argument('cmd', choices=('find', 'mask', 'sweep'), help='what to show')
     _P.add_argument('--path', default=['-'], nargs='+',
-                    help='файл дампа ('' — stdin) либо, для sweep, файлы/каталоги')
+                    help='dump file ('' — stdin) or, for sweep, files/directories')
     _P.add_argument('--values', default='', metavar='FILE',
-                    help='sweep: список запрещённых значений (JSON-массив или построчно)')
+                    help='sweep: list of forbidden values (JSON array or line by line)')
     _C = _P.parse_args()
     if _C.cmd == 'sweep':
         _vals, _err = data_mask_values(_C.values)
         if _vals is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         _got, _err = data_mask_sweep(_C.path, _vals)
         if _got is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         for _h in _got['hits']:
             print(f"FAIL {_h['file']}: {_h['value']}… x{_h['count']}")
-        print(f"{'FAIL' if _got['hits'] else 'PASS'}: проверено файлов {_got['scanned']}, "
-              f"значений {len(_vals)}")
+        print(f"{'FAIL' if _got['hits'] else 'PASS'}: files checked {_got['scanned']}, "
+              f"values {len(_vals)}")
         raise SystemExit(1 if _got['hits'] else 0)
     if _C.cmd == 'find':
         _text = open(_C.path[0], 'rb').read() if _C.path[0] != '-' else sys.stdin.buffer.read()
         _rows, _err = data_mask_find(_text)
         if _rows is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         for _r in _rows:
             print(f"offset={_r['position']:<10} {_r['kind']:<6} "
-                  f"value={_r['value_prefix']!r}… ({_r['value_prefix_len']}б)")
+                  f"value={_r['value_prefix']!r}… ({_r['value_prefix_len']} chars)")
     else:
         _text = open(_C.path[0], 'r', encoding='utf-8').read() if _C.path[0] != '-' \
             else sys.stdin.read()
         _masked, _err = data_mask_text(_text)
         if _masked is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         sys.stdout.write(_masked)
     raise SystemExit(0)

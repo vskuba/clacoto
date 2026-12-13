@@ -1,20 +1,20 @@
-"""Тесты `journal_sink`: дисциплина записи — без базы, без сети, без исключений наружу.
+"""Tests for `journal_sink`: write discipline — no database, no network, no exceptions outward.
 
-`mysql_conn_get` и `logger_info` подменены: проверяется поведение обвязки —
-соединение под замком, пинг перед записью, забывание сокета после неудачи и
-жалоба строго на INFO.
+`mysql_conn_get` and `logger_info` are replaced: the plumbing behaviour is checked —
+connection under a lock, ping before the write, socket forgetting after a failure and
+the complaint strictly at INFO.
 """
 import sys
 import threading
 import time
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import journal_` спотыкается
-# о соседние модули; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import journal_` trips over the
+# sibling modules; we rearrange the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
@@ -23,7 +23,7 @@ from journal_.journal_sink import journal_sink_close, journal_sink_write
 
 
 class _FakeConn:
-    """Соединение-pymysql подделка: курсор-контекст, счётчики, сбои по флагу."""
+    """A fake pymysql connection: context cursor, counters, failures by flag."""
 
     def __init__(self, fail_execute=False, fail_commit=False, fail_ping=False,
                  fail_close=False, gate=None, order=None, tag=''):
@@ -76,7 +76,7 @@ class _FakeConn:
 
 @pytest.fixture
 def fake_db(monkeypatch):
-    """Замены наружу: соединение — из очереди подделок, жалоба — в список."""
+    """External replacements: connection from a queue of fakes, complaint into a list."""
     journal_sink_close()
     made = []
     logs = []
@@ -93,7 +93,7 @@ def fake_db(monkeypatch):
     journal_sink_close()
 
 
-# ————— удачная запись —————
+# ————— successful write —————
 
 def test_write_success_commits_and_returns_true(fake_db):
     made, logs, queue = fake_db
@@ -107,20 +107,20 @@ def test_write_success_commits_and_returns_true(fake_db):
 
 
 def test_reused_connection_is_pinged_first(fake_db):
-    """Ночная ошибка не должна уйти в разорванный простаиванием сокет: пинг до записи."""
+    """A nightly error must not go into a socket broken by idleness: ping before the write."""
     made, logs, queue = fake_db
     queue.append(_FakeConn())
 
     assert journal_sink_write('INSERT 1', ()) is True
     assert journal_sink_write('INSERT 2', ()) is True
 
-    assert len(made) == 1               # второе обращение — к тому же соединению
+    assert len(made) == 1               # second use goes to the same connection
     [conn] = made
     assert conn.pings == 1
     assert len(conn.executed) == 2
 
 
-# ————— неудачная запись: False, молчание наружу, сокет забыт —————
+# ————— failed write: False, silence outward, socket forgotten —————
 
 def test_execute_failure_returns_false_and_drops_connection(fake_db):
     made, logs, queue = fake_db
@@ -128,10 +128,10 @@ def test_execute_failure_returns_false_and_drops_connection(fake_db):
     queue.append(conn)
 
     assert journal_sink_write('INSERT', (1,)) is False
-    assert mod._conn is None            # иначе оборванный сокет хоронил бы журнал
+    assert mod._conn is None            # otherwise a broken socket would bury the journal
     assert conn.closes == 1
     assert len(logs) == 1 and logs[0].startswith('[journal]')
-    assert 'не записалась' in logs[0] and 'Lost connection' in logs[0]
+    assert 'did not reach the journal' in logs[0] and 'Lost connection' in logs[0]
 
 
 def test_commit_failure_also_counts_as_failure(fake_db):
@@ -143,7 +143,7 @@ def test_commit_failure_also_counts_as_failure(fake_db):
 
 
 def test_ping_failure_forces_new_connection_next_time(fake_db):
-    """Упал пинг — соединение выбрасывается; следующая запись заводит свежее."""
+    """Ping failed — the connection is dropped; the next write creates a fresh one."""
     made, logs, queue = fake_db
     conn_a = _FakeConn()
     queue.append(conn_a)
@@ -159,20 +159,20 @@ def test_ping_failure_forces_new_connection_next_time(fake_db):
 
 
 def test_connection_getter_failure_never_raises(fake_db):
-    """Даже отказ создать соединение — `False` и строка в app.log, не исключение."""
+    """Even a failure to create a connection — `False` and a line in app.log, not an exception."""
     made, logs, queue = fake_db
 
     def broken():
         raise OSError('no route to mysql')
 
-    mod.mysql_conn_get = broken        # monkeypatch из fixture вернёт как было
+    mod.mysql_conn_get = broken        # the fixture monkeypatch restores it afterwards
     assert journal_sink_write('INSERT', (1,)) is False
     assert mod._conn is None
     assert logs and '[journal]' in logs[0]
 
 
 def test_what_names_the_owner_in_complaint(fake_db):
-    """Чей журнал — видно из жалобы: `what` в префиксе строки."""
+    """Whose journal — visible from the complaint: `what` in the line prefix."""
     made, logs, queue = fake_db
     queue.append(_FakeConn(fail_execute=True))
 
@@ -188,13 +188,13 @@ def test_close_forgets_connection_and_swallows_close_error(fake_db):
 
     journal_sink_close()
     assert mod._conn is None
-    journal_sink_close()                 # без соединения — тоже молча
+    journal_sink_close()                 # without a connection — silently too
 
 
-# ————— замок: пишут из разных потоков —————
+# ————— lock: writes come from different threads —————
 
 def test_writes_from_two_threads_are_serialized(fake_db):
-    """Соединение не потокобезопасно: пока один пишет, второй ждёт за замком."""
+    """The connection is not thread-safe: while one writes, the other waits behind the lock."""
     made, logs, queue = fake_db
     gate = threading.Event()
     order = []
@@ -209,13 +209,13 @@ def test_writes_from_two_threads_are_serialized(fake_db):
     first = threading.Thread(target=write, args=('1',), name='1')
     first.start()
     deadline = time.monotonic() + 5
-    while not order or order[0] != 'in-1':          # первый занял соединение
+    while not order or order[0] != 'in-1':          # the first one took the connection
         assert time.monotonic() < deadline, order
         time.sleep(0.005)
 
     second = threading.Thread(target=write, args=('2',), name='2')
     second.start()
-    second.join(1)                       # заперт до релиза: поток жив, записи нет
+    second.join(1)                       # locked until release: thread alive, no write yet
     assert second.is_alive() and 'in-2' not in order
 
     gate.set()

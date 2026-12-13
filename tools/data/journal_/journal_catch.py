@@ -1,68 +1,67 @@
-"""Застава на корневом логгере: всё, что пишется как ошибка, попадает в журнал.
+"""A gate on the root logger: everything written as an error lands in the journal.
 
-Журнал можно наполнять вызовами по месту — «поймал исключение, записал». Так его
-наполняют ровно до первой забытой ветки: пишущий код занят своей работой, а
-строчку про журнал в нём надо **помнить**. Напоминание, зависящее от памяти
-того, кому оно адресовано, не работает.
+The journal can be filled with ad-hoc calls — "caught an exception, wrote it down".
+That works only until the first forgotten branch: the writing code is busy with its
+own job, and the journal line in it has to be **remembered**. A reminder that depends
+on the memory of the person it is addressed to does not work.
 
-Поэтому источник один и внешний: обработчик, подвешенный к корневому логгеру на
-уровне ERROR. Любой `logger_exception`, `logging.error`, `logging.exception` и
-необработанное исключение asyncio-задачи (его печатает сам asyncio через свой
-логгер) оставляют строку в журнале **без единой строчки про журнал в коде**.
+So the source is one and external: a handler attached to the root logger at the
+ERROR level. Any `logger_exception`, `logging.error`, `logging.exception` and an
+unhandled asyncio task exception (printed by asyncio itself through its own logger)
+leave a line in the journal **without a single journal-related line in the code**.
 
-## ⚠ Ставится один раз на процесс, и его надо поставить
+## ⚠ Installed once per process, and it must be installed
 
-Обработчик не появляется сам: `logging_init()` про таблицы проекта не знает.
-Поэтому каждая точка входа зовёт `journal_catch_install` рядом со своим
-`logging_init()`: сервер, воркеры, кронджобы. Забытая точка входа не ломается —
-она просто молчит в журнале.
+The handler does not appear by itself: `logging_init()` knows nothing about project
+tables. So every entry point calls `journal_catch_install` next to its
+`logging_init()`: server, workers, cron jobs. A forgotten entry point does not break —
+it is just silent in the journal.
 
-## ⚠⚠ Не все логгеры доходят до корня
+## ⚠⚠ Not all loggers reach the root
 
-Uvicorn настраивает свои (`uvicorn.error`) с `propagate = False`: его
-собственные ошибки до корневого обработчика не доходят вовсе. Поэтому установка
-проходит по списку оторванных и подвешивается к каждому. Тем, кто до корня
-доходит, второй обработчик не вешается: запись задвоилась бы — и стала бы двумя
-повторами на одно падение.
+Uvicorn configures its own (`uvicorn.error`) with `propagate = False`: its own
+errors never reach the root handler. So the installation walks the list of detached
+loggers and attaches to each. Those that reach the root do not get a second handler:
+the record would be doubled — two repetitions for one failure.
 
-## ⚠⚠ Защита от круга обязательна
+## ⚠⚠ Recursion guard is mandatory
 
-Запись в базу сама зовёт код, который может пожаловаться в тот же логгер. Без
-флага потока это уходит в бесконечную рекурсию, а не в журнал.
+Writing to the database itself calls code that may complain to the same logger.
+Without the thread flag this goes into infinite recursion instead of the journal.
 
-## ⚠ Куда класть этот обработчик нельзя
+## ⚠ Where this handler must not go
 
-В процесс без базы. Если у контейнера нет доступа к базе журнала, застава
-молча копила бы неудачи записи: ставить её туда не надо вовсе.
+Into a process without a database. If the container has no access to the journal
+database, the gate would silently pile up write failures: do not install it there.
 """
 
 import logging
 import threading
 import traceback as traceback_module
 
-# Уровень, с которого пишем. Ниже ERROR — не ошибки: WARNING обычно означает
-# «странно, но работаем», и журнал бы им затопило.
+# The level we write from. Below ERROR is not errors: WARNING usually means
+# "strange, but working", and the journal would be flooded with them.
 JOURNAL_CATCH_LEVEL = logging.ERROR
 
-# Логгеры, которые бывают оторваны от корня своими настройками. Подвешиваемся к
-# ним, только если `propagate` действительно выключен — иначе задвоение.
+# Loggers that may be detached from the root by their own settings. We attach to
+# them only if `propagate` is really off — otherwise duplication.
 JOURNAL_CATCH_LOGGERS = ('uvicorn.error', 'rq.worker')
 
-# Приметы чужого кода в пути файла. По ним из трассировки выбирается последний
-# **свой** кадр (`_frame`).
+# Marks of foreign code in the file path. They pick the last **own** frame
+# (`_frame`) out of the traceback.
 JOURNAL_CATCH_FOREIGN = ('/site-packages/', '/dist-packages/', '/lib/python')
 
-# Примета самого общего слоя. ⚠ Он тоже «чужой» для выбора кадра, хотя код наш:
-# почти весь слой — тонкие обёртки, и на ошибке запроса кадр остановился бы на
-# `mysql_.py:111 execute`, одинаковом у всех запросов проекта.
+# Mark of the most common layer. ⚠ It is also "foreign" for frame selection, though
+# the code is ours: almost the whole layer is thin wrappers, and on a query error the
+# frame would stop at `mysql_.py:111 execute`, identical for every project query.
 JOURNAL_CATCH_LAYER = '/clacoto/'
 
 
 class JournalCatch(logging.Handler):
-    """Обработчик журнала: строка уровня ERROR — строка в таблице проекта.
+    """Journal handler: an ERROR-level record is a row in the project table.
 
-    Заводится не напрямую, а через `journal_catch_install`: тот следит, чтобы
-    обработчик на процесс был один.
+    It is not created directly but via `journal_catch_install`: that one makes sure
+    there is exactly one handler per process.
     """
 
     def __init__(self, source: str, write, skip: tuple = (),
@@ -73,9 +72,9 @@ class JournalCatch(logging.Handler):
         self.skip = tuple(skip)
 
     def emit(self, record: logging.LogRecord) -> None:
-        """Пишет запись в журнал. Не бросает — как и положено обработчику."""
-        # ⚠ `getattr`, а не `.flag`: `threading.local` заводит значение своё на
-        # поток, и в потоке, который его не ставил, атрибута попросту нет.
+        """Write a record to the journal. Does not raise — as a handler should not."""
+        # ⚠ `getattr`, not `.flag`: `threading.local` creates the value per
+        # thread, and in a thread that never set it the attribute simply does not exist.
         if getattr(_busy, 'flag', False):
             return
 
@@ -91,7 +90,7 @@ class JournalCatch(logging.Handler):
                        traceback_text=journal_catch_traceback(record),
                        context=journal_catch_context(record))
         except Exception:
-            # Обработчик журнала не имеет права уронить того, кто журналит.
+            # A journal handler has no right to break the one who journals.
             self.handleError(record)
         finally:
             _busy.flag = False
@@ -100,29 +99,27 @@ class JournalCatch(logging.Handler):
 def journal_catch_install(source: str, write, *, skip: tuple = (),
                           loggers: tuple = JOURNAL_CATCH_LOGGERS,
                           level: int = JOURNAL_CATCH_LEVEL) -> JournalCatch | None:
-    """Подвесить журнал к логгерам процесса. Зовётся рядом с `logging_init()`.
+    """Attach the journal to the process loggers. Called next to `logging_init()`.
 
     Args:
-        source: чей это процесс — «сервер», «воркер», «кронджоб». Уезжает в
-            строку журнала как есть: журнал не место для проверки словаря,
-            потерянная запись хуже незнакомой подписи.
-        write: чем писать. Зовётся как
+        source: whose process this is — "server", "worker", "cron job". It goes into
+            the journal line as is: the journal is not the place for a vocabulary
+            check, a lost record is worse than an unfamiliar label.
+        write: what to write with. Called as
             `write(source=, message=, level=, logger_name=, traceback_text=,
-            context=)` — то есть проект сам решает, в какую таблицу и с каким
-            отпечатком.
-        skip: чьи записи пропускать мимо журнала — по началу имени логгера.
-            ⚠ Сюда обязан попасть сам модуль журнала проекта: о своих неудачах
-            он говорит на уровне INFO, но пожалуйся он когда-нибудь на ERROR —
-            запись о недоступной базе пошла бы в ту же недоступную базу.
-        loggers: оторванные от корня — см. ⚠⚠ в заголовке.
-        level: с какого уровня писать.
+            context=)` — the project decides which table and with what fingerprint.
+        skip: whose records to skip past the journal — by logger name prefix.
+            ⚠ The project journal module itself must be listed here: it reports its
+            own failures at INFO level, but if it ever complains at ERROR — a record
+            about an unavailable database would go to the same unavailable database.
+        loggers: detached from the root — see ⚠⚠ in the header.
+        level: from which level to write.
 
     Returns:
-        Поставленный обработчик; `None` — если он уже стоял.
+        The installed handler; `None` if one was already installed.
 
-    ⚠ **Идемпотентна.** Второй вызов не ставит второй обработчик: у uvicorn
-    lifespan запускается заново при перезагрузке кода, и каждая ошибка считалась
-    бы дважды.
+    ⚠ **Idempotent.** A second call does not install a second handler: uvicorn
+    lifespan restarts on code reload, and every error would be counted twice.
     """
     global _current
 
@@ -145,7 +142,7 @@ def journal_catch_install(source: str, write, *, skip: tuple = (),
 
 
 def journal_catch_remove() -> None:
-    """Снять обработчик — нужно тестам и разовым скриптам, не приложению."""
+    """Remove the handler — needed by tests and one-off scripts, not by the app."""
     global _current
 
     if _current is None:
@@ -160,7 +157,7 @@ def journal_catch_remove() -> None:
 
 
 def journal_catch_traceback(record: logging.LogRecord) -> str:
-    """Трассировка записи: из исключения, а если его нет — из стека вызова."""
+    """Traceback of the record: from the exception, or from the call stack if none."""
     if journal_catch_failed(record):
         return ''.join(traceback_module.format_exception(*record.exc_info))
 
@@ -168,16 +165,16 @@ def journal_catch_traceback(record: logging.LogRecord) -> str:
 
 
 def journal_catch_context(record: logging.LogRecord) -> dict:
-    """Где случилось. Поля выбраны так, чтобы по ним можно было открыть файл.
+    """Where it happened. Fields chosen so a file can be opened from them.
 
-    ⚠⚠ **Место берётся из трассировки, а не из полей записи**, когда исключение
-    есть. Поля записи показывают, кто позвал логгер, а зовут его через обёртку
-    общего слоя (`logger_exception`) — и в журнале у каждой второй ошибки стояло
-    бы одно и то же `logging_.py:49`. Последний кадр трассировки показывает, где
-    на самом деле сломалось.
+    ⚠⚠ **The location is taken from the traceback, not from the record fields**,
+    when there is an exception. Record fields show who called the logger, and it is
+    called through the common layer wrapper (`logger_exception`) — then every second
+    error in the journal would carry the same `logging_.py:49`. The last traceback
+    frame shows where it actually broke.
 
-    `trace_id` кладёт в запись `logger_info`/`logger_exception` общего слоя — по
-    нему ошибка сходится с остальными строками того же прогона.
+    `trace_id` is put into the record by the common layer `logger_info`/`logger_exception` —
+    it ties the error to the other lines of the same run.
     """
     context = {'module': record.module,
                'func': record.funcName,
@@ -200,42 +197,41 @@ def journal_catch_context(record: logging.LogRecord) -> dict:
 
 
 def journal_catch_failed(record: logging.LogRecord) -> bool:
-    """Есть ли в записи настоящее исключение.
+    """Whether the record carries a real exception.
 
-    ⚠ Проверять `record.exc_info` мало: `logger_exception` зовут и вне `except`,
-    и тогда logging кладёт в запись `(None, None, None)` — форматирование такой
-    «трассировки» даёт строку `NoneType: None`, которую мы бы сохранили как
-    трассировку ошибки.
+    ⚠ Checking `record.exc_info` alone is not enough: `logger_exception` is called
+    even outside `except`, and then logging puts `(None, None, None)` into the record —
+    formatting such a "traceback" gives the line `NoneType: None`, which we would save
+    as an error traceback.
     """
     return bool(record.exc_info and record.exc_info[1] is not None)
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ───────────────────────────────────────────────────────────────────
 
-# Обработчик процесса: он один, и повторная установка это знает.
+# The process handler: there is one, and a repeated install knows that.
 _current: JournalCatch | None = None
 
-# К каким оторванным логгерам подвесились — их же и снимаем.
+# Which detached loggers we attached to — those are the ones we remove.
 _installed_loggers: list = []
 
-# Флаг «мы сейчас внутри записи» — свой на поток: пишут из разных.
+# The "we are inside a write now" flag — per thread: writes come from different ones.
 _busy = threading.local()
 _busy.flag = False
 
 
 def _frame(frames: list):
-    """Кадр трассировки, который стоит показать в строке журнала.
+    """The traceback frame that should be shown in the journal line.
 
-    ⚠⚠ **Не последний кадр, а последний свой.** Последний — почти всегда чужая
-    библиотека: у ошибки базы это `pymysql/err.py:154 raise_mysql_exception`,
-    одинаковое у всех запросов и ни о чём не говорящее. Человеку нужна строка
-    **его** кода, из которой чужую библиотеку позвали, — она и открывается в
-    редакторе. Сама чужая часть никуда не девается: трассировка хранится
-    целиком.
+    ⚠⚠ **Not the last frame, but the last own one.** The last is almost always a
+    foreign library: for a database error it is `pymysql/err.py:154 raise_mysql_exception`,
+    identical for all queries and telling nothing. A human needs a line of **their**
+    code that called the foreign library — that is the one opened in the editor. The
+    foreign part does not go anywhere: the traceback is stored whole.
 
-    ⚠⚠ Общий слой в этом смысле тоже «чужой», хотя код свой, — см.
-    `JOURNAL_CATCH_LAYER`. Поэтому предпочтение трёхступенчатое: код проекта →
-    общий слой → чужая библиотека.
+    ⚠⚠ The common layer is also "foreign" in this sense, though the code is ours — see
+    `JOURNAL_CATCH_LAYER`. So the preference is three-tier: project code →
+    common layer → foreign library.
     """
     if not frames:
         return None
