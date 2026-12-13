@@ -1,97 +1,97 @@
-# Tool Cost — сколько агент делал бы инструменты сам
+# Tool Cost — how long the agent would have taken to make a tool itself
 
-> Вопрос «а был ли смысл держать общий слой?» становится измеримым, если уметь оценить
-> обратный прогон: тот же запуск **без** готовых инструментов. Каждый вызванный инструмент
-> агенту пришлось бы сочинять под задачу заново — не «наколяка за шаг» (так не выходит
-> рабочего), но и не полноценный общий инструмент (разовый под статью задачи годится и
-> непригоден для следующих, а общий слой всё равно допиливается дальше). Поэтому цена
-> инструмента — **сложность той его части, которую задача реально выполнила**, умноженная
-> на коэффициент из замеров. Считает `tools/dev/tool_/tool_cost.py` по транскриптам Claude Code.
+> The question "was there sense in keeping a common layer?" becomes measurable if you can estimate
+> the reverse run: the same launch **without** the ready tools. Each called tool
+> the agent would have had to compose for the task anew — not "a scribble in one step" (a working
+> one does not come out that way), but nor a full common tool (a one-off under an article of the task is fit and
+> unfit for the next ones, while the common layer is polished further anyway). Therefore a tool's
+> price is **the complexity of that part of it the task actually executed**, multiplied
+> by a coefficient from measurements. It is counted by `tools/dev/tool_/tool_cost.py` over Claude Code transcripts.
 
-## 1. Как звать
+## 1. How to call
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # отчет по папке транскриптов
-PYTHONPATH=. python3 -m tool_.tool_cost run.jsonl --calibration cal.json --json       # с коэффициентом, машиной
-PYTHONPATH=. python3 -m tool_.tool_cost fit calibration.json                          # фит k по замерам
+PYTHONPATH=. python3 -m tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # a report over a folder of transcripts
+PYTHONPATH=. python3 -m tool_.tool_cost run.jsonl --calibration cal.json --json       # with a coefficient, by machine
+PYTHONPATH=. python3 -m tool_.tool_cost fit calibration.json                          # a fit of k over measurements
 ```
 
-Без `--calibration` (или без `k` в ней) коэффициент не выдуман: отчет печатает
-«коэффициент не откалиброван» и ограничивается сложностью по инструментам.
+Without a `--calibration` (or without a `k` in it) the coefficient is not invented: the report prints
+"the coefficient is not calibrated" and limits itself to the complexity over tools.
 
-## 2. Формула
+## 2. The formula
 
 ```
-points(инструмент)  = строки + 2·ветвления + 8·интеграции + 2·ловушки
-минуты(инструмент)  = k · points
-без инструментов    = замер − время_на_шаги_инструментов + Σ минуты_создания
+points(tool)      = lines + 2·branches + 8·integrations + 2·pitfalls
+minutes(tool)     = k · points
+without tools     = measurement − time_for_tool_steps + Σ creation_minutes
 ```
 
-Веса — константы `TOOL_COST_W_*` в модуле, меняются только там:
+The weights — the `TOOL_COST_W_*` constants in the module, changed only there:
 
-| Множитель | Что считается | Почему так |
+| Multiplier | What is counted | Why so |
 |---|---|---|
-| `строки` | логические строки выполненного кода (пустые и комментные строки не в счет) | объем, который надо написать |
-| `2·ветвления` | цикломатика выполненных функций: `if`/`for`/`while`/`except`/тернарник/comprehension по 1, `and`/`or` по (членов − 1), плюс 1 на функцию | в ветвлениях сосредоточена отладка |
-| `8·интеграции` | сколько разнородных внешних миров трогает код (ssh, база, http, браузер, pdf, картинка, git, docker…) — по корням импортов и константам `git …` | чужой мир стоит дороже сотни строк своего |
-| `2·ловушки` | выполненные строки, чей последний коммит — исправление (`fix`, «исправ…», «почин…», «не падает», «регресс»…) | это знание куплено прежними ошибками, и новый автор купит его заново |
+| `lines` | logical lines of executed code (empty and comment lines do not count) | the volume one has to write |
+| `2·branches` | the cyclomatics of executed functions: `if`/`for`/`while`/`except`/a ternary/comprehension 1 each, `and`/`or` (of members − 1) each, plus 1 per function | the debugging is concentrated in branches |
+| `8·integrations` | how many heterogeneous external worlds the code touches (ssh, a database, http, a browser, pdf, a picture, git, docker…) — by import roots and `git …` constants | a foreign world costs more than a hundred lines of your own |
+| `2·pitfalls` | executed lines whose last commit is a fix (`fix`, «исправ…», «почин…», «не падает», «регресс»… — Russian fix-words in commit messages) | this knowledge was bought by the former errors, and a new author will buy it anew |
 
-Коэффициент `k` (минут на пункт) — из калибровки: прогоны шаг-в-шаг **без** инструментов
-дают пары (сложность, минуты), по ним `tool_cost_fit` считает наименьшие квадраты через
-ноль: `k = Σ c·m / Σ c²` (при нулевой сложности и нулевого времени — через ноль идем
-сознательно: ноль сложности стоит ноль минут). `fit` печатает `rms` и невязку построчно.
+The coefficient `k` (minutes per point) — from a calibration: step-by-step runs **without** tools
+give pairs (a complexity, minutes), over them `tool_cost_fit` counts the least squares through
+zero: `k = Σ c·m / Σ c²` (with a zero complexity and a zero time — we go through zero
+deliberately: a zero of complexity costs a zero of minutes). `fit` prints `rms` and the residual line by line.
 
-## 3. Откуда берется «выполненная часть»
+## 3. Where the "executed part" comes from
 
-1. **Покрытие** — точнее статики. Если рядом с запуском лежат `.coverage*` или экспорт
-   `coverage json` (их рождает `COVERAGE_PROCESS_START` в стенде), файл инструмента
-   берется из него: `файл → выполненные строки`. Формат sqlite (`.coverage`,
-   таблица `context`, колонка `line_bits`: `CTR_` + zlib-сжатые интервалы `1,3-7`)
-   разворачивается на месте.
-2. **Статика** — покрытие важнее, но его чаще нет: транзитивный граф вызовов **внутри
-   репозитория** от вызванной функции входа (названной в `from … import …`, иначе `main`,
-   иначе функций модуля). Строки верха каждого достигнутого файла считаются выполненными
-   (import исполняет модуль); факультативные импорты (`try: … except ImportError`) в граф
-   не идут — там, где библиотека не стоит, код не исполнялся. Поле `source`:
-   `coverage`, `static` или `mixed`.
+1. **Coverage** — more precise than statics. If `.coverage*` or a `coverage json` export lie
+   near the run (a `COVERAGE_PROCESS_START` in the stand gives birth to them), a tool's file
+   is taken from it: `file → executed lines`. The sqlite format (a `.coverage`,
+   a `context` table, a `line_bits` column: `CTR_` + zlib-compressed intervals `1,3-7`)
+   is unfolded in place.
+2. **Statics** — coverage is more important, but more often there is none: a transitive call graph **inside
+   the repository** from the called entry function (named in a `from … import …`, else `main`,
+   else the module's functions). The head lines of each reached file count as executed
+   (an import executes the module); optional imports (`try: … except ImportError`) do not go into the graph —
+   where the library does not stand, the code did not execute. The `source` field:
+   `coverage`, `static`, or `mixed`.
 
-Статика завышает: она не знает, какие ветки не пошли в этом прогоне. Для честной цифры —
-покрытие из стенда; для порядка величины годится и `static`, если читать его как верхнюю
-оценку.
+Statics overstate: they do not know which branches did not go in this run. For an honest figure —
+the coverage from the stand; for an order of magnitude a `static` is fine, if you read it as an upper
+estimate.
 
-## 4. Разбор транскрипта
+## 4. The transcript's parse
 
-Шаг-инструмент — `tool_use` имени `Bash`, в команде которого видно:
-`bin/project_ai <модуль|find>` (новый layout `cct …` тоже),
-`python3 -m ns_.mod` или `from ns_.mod import …` внутри `python -c`. С `--repo` чужие
-импорты отсекаются: инструмент — только модуль, чей файл лежит в репозитории. Время шага —
-между timestamp строки `tool_use` и его `tool_result`; в версиях лога, где у `assistant`
-нет timestamp, началом служит последний timestamp до него. Замер прогона — `duration_ms`
-строки `result`, крайняя дата — иначе разрыв первых-последних timestamp. Шаги, отданные
-одним сообщением (несколько инструментов в одном `tool_use`-блоке), делят свое время
-между инструментами поровну.
+A tool-step — a `tool_use` named `Bash` in whose command you can see:
+`bin/project_ai <module|find>` (the new layout `cct …` too),
+a `python3 -m ns_.mod` or a `from ns_.mod import …` inside a `python -c`. With a `--repo` foreign
+imports are cut: a tool is only a module whose file lies in the repository. A step's time —
+between the timestamp of the `tool_use` line and its `tool_result`; in log versions where an `assistant`
+has no timestamp, the beginning serves as the last timestamp before it. A run's measurement — the `duration_ms`
+of the `result` line, the last date — otherwise the gap of the first-last timestamps. Steps given
+by one message (several tools in one `tool_use` block) divide their time
+among the tools evenly.
 
-## 5. Калибровка
+## 5. Calibration
 
-`calibration.json` — либо `{"k": 0.4, "rms": 1.2}`, либо строки
-`[{"tool": …, "complexity": …, "minutes": …}, …]` — они фитятся на месте. Строки
-рождаются прогоном-близнецом: та же задача, инструменты запрещены, агент пишет одноразовое
-— минуты из `duration_ms` замера, сложность тем же `tool_cost` по созданному одноразовому
-файлу. Несколько пар — точнее; `fit` без `--`-опций печатает невязки: если какая строка
-взрывается, это не «инструмент дорогой», а прогон сбился — смотреть его транскрипт.
+A `calibration.json` — either `{"k": 0.4, "rms": 1.2}`, or lines
+`[{"tool": …, "complexity": …, "minutes": …}, …]` — they are fit in place. The lines
+are born by a twin run: the same task, tools forbidden, the agent writes a one-off
+— minutes from the `duration_ms` measurement, the complexity by the same `tool_cost` over the created one-off
+file. Several pairs — more precise; a `fit` without `--` options prints the residuals: if some line
+explodes, that is not "the tool is expensive", but the run went astray — look at its transcript.
 
-## 6. Грабли
+## 6. Pitfalls
 
-- **Статика считает весь доходимый код, а не выполненный** — без покрытия `points` это верхняя
-  оценка; в отчете видно по `source: static`, и не надо ею торговаться как фактом.
-- **`cct find` — инструмент `tool_.tool_find`**, а не «sha диспетчера»: цена
-  создания считается по модулю-исполнителю, иначе все найденное вечно висело бы на входе.
-- **Дележ шага** (`&&` с двумя инструментами в одной команде): время шага делится
-  поровну, `seconds` у инструментов складываются — шаг не должен учитываться дважды.
-- **blame — последний коммит строки, а не вся история**: строку, тронутую фиксом, потом
-  переписавшая правка, снимает ее с учета; `-w` игнорирует правку пробелов, `-l` — полный
-  sha (с `-t` blame показывает секунды коммита вместо sha — ловушка проверена).
-- **Импорты верха файла исполняются всегда**, поэтому они в сложности есть у любого
-  достигнутого файла; у факультативных — строки `try` остаются, а сам чужой модуль нет.
-- Фит **через ноль**: если данные говорят, что нулевая сложность занимала минуты, k
-  завысится — это честная цена линейной модели без перехлеста, а не баг.
+- **Statics counts the whole reachable code, not the executed** — without coverage the `points` is an upper
+  estimate; in the report it is visible by `source: static`, and do not trade with it as a fact.
+- **A `cct find` is the `tool_.tool_find` tool**, not "the dispatcher's sha": the price
+  of creation is counted over the executor-module, otherwise everything found would hang forever at the entrance.
+- **A step's sharing** (`&&` with two tools in one command): the step's time is divided
+  evenly, the tools' `seconds` add up — a step must not be counted twice.
+- **The blame is a line's last commit, not the whole history**: a line touched by a fix, then
+  rewritten by an edit, is taken off the accounting; `-w` ignores a whitespace edit, `-l` — a full
+  sha (with `-t` the blame shows the commit's seconds instead of a sha — the pitfall is verified).
+- **A file's head imports execute always**, therefore they are in the complexity of any
+  reached file; for optional ones — the `try` lines stay, but the foreign module itself does not.
+- A fit **through zero**: if the data say a zero complexity took minutes, the k
+  will be inflated — that is an honest price of a linear model without overshoot, not a bug.

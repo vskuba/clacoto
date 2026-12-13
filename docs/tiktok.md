@@ -1,53 +1,53 @@
-# tiktok_ — TikTok без входа
+# tiktok_ — TikTok without a login
 
-Три вещи, которые TikTok отдаёт анониму, и больше ничего: жива ли ручка,
-что в карточке профиля, кого находит поиск по имени/городу.
+Three things TikTok gives to an anonymous one, and nothing more: whether a handle is alive,
+what is in the profile card, whom the search by name/city finds.
 
-## 1. Каналы (замерено живьём, 2026-10)
+## 1. Channels (measured live, 2026-10)
 
-* **oembed** (`/oembed?url=…/@ручка`) — работает с хоста без браузера: `200`
-  с `author_name` — профиль жив, `400` — ручки нет; пачка гипотез проверяется
-  за секунды, это `tiktok_exists`;
-* **страница профиля** — только через браузер-контейнер; с адресов, которые
-  TikTok знает, прямой `/@ручка` ловит слайдер-капчу — переживает её тот,
-  кто пришёл из `search/user?q=`, поэтому `tiktok_profile` при пустом
-  прямом заходе повторяет его через поиск (`_search_hit`);
-* **поиск пользователей** (`/search/user?q=`) — дорисовывается на глазу,
-  ждать надо признаком (`Followers`), а не паузой; карточки отдают ссылки
-  **без href** (клик вешается на обработчик) — читают текст страницы, где
-  строка кандидата выглядит как `![Avatar for ручка]`, имя, ручка, счётчик.
+* **oembed** (`/oembed?url=…/@handle`) — works from the host without a browser: a `200`
+  with an `author_name` — the profile is alive, a `400` — there is no such handle; a batch of hypotheses is checked
+  in seconds, this is `tiktok_exists`;
+* **the profile page** — only through a browser container; from addresses TikTok
+  knows, a direct `/@handle` catches a slider captcha — it survives only for
+  one who came from `search/user?q=`, which is why `tiktok_profile`, on an empty
+  direct visit, repeats it through the search (`_search_hit`);
+* **the user search** (`/search/user?q=`) is drawn in before your eyes,
+  you must wait by a sign (`Followers`), not by a pause; the cards give links
+  **without href** (the click is hung on a handler) — they read the page's text, where
+  a candidate's line looks like `![Avatar for handle]`, the name, the handle, a counter.
 
-Счётчики страница пишет слитно (`148Following`) — шаблоны `\s*`, не `\s+`.
-Выдача поиска шумная и короткая (6–12 кандидатов, без прокрутки): близко
-сидящие по буквам имена всплывают выше точного совпадения — это список
-кандидатов, а не вердикт.
+The page writes counters glued (`148Following`) — the templates are `\s*`, not `\s+`.
+The search's output is noisy and short (6–12 candidates, without scrolling): names
+close in letters float above an exact match — this is a candidate
+list, not a verdict.
 
-## 2. API (транспорт — `browser_http`, адрес контейнера из `BROWSER_URL`)
+## 2. API (the transport is `browser_http`, the container's address from `BROWSER_URL`)
 
-| Функция | Что делает |
+| Function | What it does |
 |---------|-----------|
-| `tiktok_exists(handles)` | `{ручка: True/False}` через oembed, без браузера |
-| `tiktok_search(query, proxy, browser)` | кандидаты `[{handle, name, followers, likes}]` |
-| `tiktok_profile(handle, proxy, browser)` | карточка `{name, bio, followers, following, videos}`; `videos=0` — «has not published» |
+| `tiktok_exists(handles)` | `{handle: True/False}` through oembed, without a browser |
+| `tiktok_search(query, proxy, browser)` | candidates `[{handle, name, followers, likes}]` |
+| `tiktok_profile(handle, proxy, browser)` | a card `{name, bio, followers, following, videos}`; `videos=0` — "has not published" |
 
-`proxy` — когда адрес хоста уже спалится; `browser` — адрес контейнера, когда
-`.env` не наш (с хоста это проброшенный порт, а не докерное имя).
+`proxy` — when the host's address is already burned; `browser` — the container's address, when
+the `.env` was not found (from the host this is a forwarded port, not a docker name).
 
 ## 3. CLI
 
 ```bash
 python3 -m tiktok_.tiktok_ exists a quad77 handle_x
-python3 -m tiktok_.tiktok_ search "Михайло Черновцы" --browser http://127.0.0.1:8014
+python3 -m tiktok_.tiktok_ search "Mykhailo Chernivtsi" --browser http://127.0.0.1:8014
 python3 -m tiktok_.tiktok_ profile webtechnics24
 ```
 
-## 4. Грабли
+## 4. Pitfalls
 
-* `search/user` по точной ручке может её **не показать** (ранжирование), а
-  прямой goto — показать; молчаливый `found: False` после «ручка жива по
-  oembed» значит капчу, а не смерть профиля — смотреть `exists`;
-* капча живёт на адресе: смена прокси (`proxy` у функций) снимает её чаще,
-  чем повторный заход с тем же адресом;
-* `videos` — не Likes: на профиле без роликов пишется `0Likes` и
-  «has not published any videos»; шаблон по `videos` сработал бы на
-  заголовке таба, поэтому ноль ищется по тексту публикации.
+* a `search/user` by an exact handle may **not show** it (ranking), while a
+  direct goto — will show it; a silent `found: False` after "the handle is alive by
+  oembed" means a captcha, not the profile's death — look at `exists`;
+* a captcha lives on an address: changing a proxy (`proxy` on the functions) removes it more often
+  than a repeat visit with the same address;
+* `videos` is not Likes: on a profile without videos it writes `0Likes` and
+  "has not published any videos"; a template on `videos` would have fired on
+  a tab's heading, which is why the zero is searched by the publication's text.

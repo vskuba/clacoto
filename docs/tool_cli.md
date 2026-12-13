@@ -1,56 +1,56 @@
-# Tool CLI — подсказка «did you mean» вместо сухих отказов argparse
+# Tool CLI — a "did you mean" hint instead of argparse's dry refusals
 
-> `invalid choice: 'issue_text' (choose from issue, issue-text, …)` и
-> `unrecognized arguments: --slgu` — тупик для вызывающего: список choices глазами
-> не сканируют, и команду перезапускают наугад. `ToolArgumentParser` — подкласс
-> `argparse.ArgumentParser`, который на таких отказах дописывает `did you mean:
-> <ближайшее>` по difflib, а однозначный вариант имени, где `_` стоит вместо `-`
-> (и наоборот), принимает сам: `issue_text` прогоняется как `issue-text`.
-> Инструмент — `.clacoto/core/tools/dev/tool_/tool_cli.py`.
+> `invalid choice: 'issue_text' (choose from issue, issue-text, …)` and
+> `unrecognized arguments: --slgu` — a dead end for the caller: a list of choices is not
+> scanned by eye, and the command is restarted at random. `ToolArgumentParser` is a subclass
+> of `argparse.ArgumentParser` that on such refusals appends `did you mean:
+> <nearest>` by difflib, and takes unambiguously a name variant where `_` stands instead of `-`
+> (and the reverse) itself: `issue_text` runs as `issue-text`.
+> The tool is `.clacoto/core/tools/dev/tool_/tool_cli.py`.
 
-## 1. Как подключается
+## 1. How it connects
 
-Одна замена класса у корневого парсера:
+One replacement of the root parser's class:
 
 ```python
-from tool_.tool_cli import ToolArgumentParser     # clacoto на PYTHONPATH
+from tool_.tool_cli import ToolArgumentParser     # clacoto on PYTHONPATH
 
-parser = ToolArgumentParser(description='…')       # вместо argparse.ArgumentParser
-sub = parser.add_subparsers(dest='cmd')            # дети наследуют подсказку сами
+parser = ToolArgumentParser(description='…')       # instead of argparse.ArgumentParser
+sub = parser.add_subparsers(dest='cmd')            # children inherit the hint themselves
 ```
 
-Ничего больше менять не нужно: разбор тех же аргументов идёт тем же argparse,
-меняются только тексты отказов и молчаливое исправление `_`/`-`-варианта. Для чужих
-проектов (acme-service-ai и другие с `clacoto` submodule) — та же строка
-импорта; если свой парсер собирается не в этом модуле, подставьте класс в нём.
+Nothing more needs changing: the same arguments are parsed by the same argparse,
+only the refusal's texts and the silent fixing of a `_`/`-` variant change. For foreign
+projects (acme-service-ai and others with a `clacoto` submodule) — the same import
+line; if your own parser is assembled not in this module, substitute the class there.
 
-## 2. Что именно чинится
+## 2. What exactly is fixed
 
-| Отказ argparse | Что делает подкласс |
+| The argparse refusal | What the subclass does |
 |---|---|
-| `invalid choice: 'issue_text'` при единственном варианте `issue-text` | принимает молча, в stderr пометка `issue_text → issue-text` |
-| `invalid choice: 'issue_textx'` | обычный отказ (код 2) + `did you mean: issue-text` |
-| `unrecognized arguments: --jsonn` | подсказка по строкам опций, включая опции подкоманд |
-| токен ни на что не похож (`x`) | никакой выдуманной подсказки — обычный отказ |
-| вариант неоднозначен (`a-b_c` и `a_b-c` оба есть) | не принимает, перечисляет обоих в подсказке |
+| `invalid choice: 'issue_text'` with the single variant `issue-text` | takes it silently, a mark in stderr `issue_text → issue-text` |
+| `invalid choice: 'issue_textx'` | the usual refusal (code 2) + `did you mean: issue-text` |
+| `unrecognized arguments: --jsonn` | a hint over the option lines, including the subcommands' options |
+| a token unlike anything (`x`) | no invented hint — the usual refusal |
+| the variant is ambiguous (`a-b_c` and `a_b-c` both exist) | does not take, lists both in the hint |
 
-Ровно этот набор закрывает разбор отказов tool-запусков: опечатки `issue_text` vs
-`issue-text`, `payment_gateway` vs `payment-gateway`, `job_log` vs `job-log`.
+Exactly this set closes the parsing of tool-run refusals: the `issue_text` vs
+`issue-text`, `payment_gateway` vs `payment-gateway`, `job_log` vs `job-log` typos.
 
-## 3. Грабли
+## 3. Pitfalls
 
-⚠ Автопринятие трогает **только позицию подкоманды** (или позиционного `choices`) и
-только когда вариант один: значения опций (`--root dev_box`) и пользовательские
-позиционные значения — JQL, текст комментария, путь — не переписываются никогда.
+⚠ The auto-taking touches **only the subcommand's position** (or a positional `choices`) and
+only when the variant is one: options' values (`--root dev_box`) and user's
+positional values — a JQL, a comment's text, a path — are never rewritten.
 
-⚠ Подсказка — диффлибсове близкое, а не «то, что вы хотели»: у мусорного токена
-подсказки нет, и это правильно. Решение о перезапуске всё равно за вызывающим.
+⚠ The hint is a difflibb's nearest, not "what you meant": a garbage token has
+no hint, and this is right. The decision on restarting still belongs to the caller.
 
-## 4. Где уже стоит
+## 4. Where it already stands
 
-В clacoto класс стоит во всех CLI с subparsers и в circleci_ (у тех, что без
-подкоманд, лечится хотя бы `unrecognized arguments` по флагам): `tools/service/jira_/jira_api.py`,
+In clacoto the class stands in all CLIs with subparsers and in circleci_ (for those without
+subcommands, at least the `unrecognized arguments` over flags is fixed): `tools/service/jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser_`, `pdf_`, `font_`, `video_`, `tiktok_`,
 `whatsapp_`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,
 `opensearch_`, `image_manifest`, `text_grammar`, `translate_*`, `claude_session_switch`.
-Новый CLI с подкомандами пишется сразу на нём.
+A new CLI with subcommands is written on it right away.

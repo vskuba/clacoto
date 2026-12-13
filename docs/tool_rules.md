@@ -1,202 +1,202 @@
-# Tool Rules — автообнаруживаемые инструменты для LLM
+# Tool Rules — auto-discoverable tools for an LLM
 
-> Инструмент — обычная функция в специальной ветке кода. Её **докстринг — это контракт для
-> LLM**, а не комментарий для человека. Ошибки возвращаются, а не выбрасываются.
+> A tool is an ordinary function in a special branch of code. Its **docstring is a contract for
+> the LLM**, not a comment for a human. Errors are returned, not thrown.
 >
-> Слоёв переиспользуемого кода два: инструменты знают проект и видны LLM, общие библиотеки
-> переносимы и не видны. **Универсальное пишется в библиотеку, а не в ветку инструментов**
-> (§1) — иначе соседний проект напишет то же самое заново.
+> There are two layers of reusable code: tools know the project and are visible to the LLM, common libraries
+> are portable and invisible. **The universal is written into a library, not into the tools' branch**
+> (§1) — otherwise a neighboring project will write the same thing anew.
 
-## 1. Куда писать: два слоя переиспользуемого кода
+## 1. Where to write: two layers of reusable code
 
-Прежде чем писать функцию, реши, в какой слой она идёт. Слоя два, и в разговоре
-инструментами называют оба — но устроены они по-разному, и ошибка слоя обходится дорого.
+Before writing a function, decide which layer it goes into. There are two layers, and in conversation
+both are called tools — but they are built differently, and a layer mistake is expensive.
 
-| | Инструменты | Общие библиотеки |
+| | Tools | Common libraries |
 |---|---|---|
-| Где | ветка инструментов (`<root>/tool/**`) | общий модуль проектов (здесь — `.clacoto/core/`) |
-| Привязка к проекту | **да**: знают его таблицы, роли, логику | **нет**: про проект не знают ничего |
-| Видит ли LLM | **да**, выбирает по докстрингу | **нет**, это обычный импорт |
-| Реестр в БД | заводится автоматически | не заводится |
-| Кто вызывает | движок сценариев и агенты | код проекта, в том числе инструменты |
-| Git | часть репозитория проекта | обычно отдельный репозиторий (submodule) |
+| Where | the tools' branch (`<root>/tool/**`) | the projects' common module (here — `.clacoto/core/`) |
+| Tied to the project | **yes**: they know its tables, roles, logic | **no**: they know nothing about a project |
+| Does the LLM see it | **yes**, it chooses by the docstring | **no**, it is an ordinary import |
+| A registry in the DB | is built automatically | is not built |
+| Who calls it | the scenario engine and agents | the project's code, tools included |
+| Git | part of the project's repository | usually a separate repository (a submodule) |
 
-Ниже по тексту «инструмент» означает первое — то, что видит LLM: остальные разделы про
-контракт, докстринг и реестр относятся только к нему. Что уже лежит в общем слое и как с
-ним обращаться — `clacoto.md`.
+Below, "a tool" means the first one — what the LLM sees: the other sections are about
+the contract, the docstring, and the registry and apply only to it. What already lies in the common layer and how to
+handle it — `clacoto.md`.
 
-**Прежде чем писать в любой из слоёв — перечисли существующее.** `ls` по пакетам общей
-библиотеки и докстринги кандидатов дешевле самописного аналога: половина кода, который
-пишут руками (обход устройств, снимки, пробуждение экрана, поиск по дампу), уже лежит
-в библиотеке, работает и имеет CLI.
+**Before writing into either layer — list what exists.** An `ls` over the common library's packages
+and the candidates' docstrings are cheaper than a self-made analog: half of the code people
+write by hand (walking devices, snapshots, waking the screen, a search over a dump) already lies
+in the library, works, and has a CLI.
 
-**Зависимость односторонняя: инструменты пользуются библиотеками, наоборот — никогда.**
-Обычным импортом, без обёрток:
+**The dependency is one-way: tools use libraries, the reverse — never.**
+By an ordinary import, without wrappers:
 
 ```python
-from mysql_.mysql_ import mysql_get_db_async     # общая библиотека
+from mysql_.mysql_ import mysql_get_db_async     # a common library
 from logging_.logging_ import logger_info
 
 
 async def fact_collection_add(name: str) -> dict:
-    """Инструмент проекта — знает его таблицы, пользуется общим доступом к базе."""
+    """A project's tool — knows its tables, uses the common access to the database."""
     async with mysql_get_db_async() as db:
         ...
 ```
 
-### Универсальное — в общую библиотеку
+### The universal — into the common library
 
-**Правило: написал код, который пригодится другому проекту, — ему место в общей
-библиотеке, а не в ветке инструментов.** Признаки такого кода:
+**The rule: you wrote code another project would find useful — it belongs in the common
+library, not in the tools' branch.** The signs of such code:
 
-- не упоминает таблицы, роли, состояния и понятия конкретного проекта;
-- решает задачу целиком своими силами: разбор формата, работа с хранилищем, время,
-  очередь, обёртка над внешним API;
-- объясним без контекста проекта — «клиент Redis», а не «очередь задач конвейера».
+- it does not mention the tables, roles, states, and concepts of a specific project;
+- it solves a task entirely on its own: parsing a format, working with a storage, time,
+  a queue, a wrapper over an external API;
+- it is explainable without the project's context — "a Redis client", not "the pipeline's task queue".
 
-Смешанный случай разделяется: общая часть уходит в библиотеку, проектная остаётся
-инструментом и её импортирует. Инструмент при этом худеет до своего смысла — что именно
-он делает **в этом** проекте.
+A mixed case is split: the common part leaves into the library, the project part stays
+a tool and imports it. A tool thereby thins down to its meaning — what exactly
+it does **in this** project.
 
-Обратное правило жёстче: **в общей библиотеке не должно быть знания о проекте.** Она
-уезжает во все проекты, которые её подключают, и одна проектная подробность делает её
-непереносимой для всех остальных.
+The reverse rule is stricter: **the common library must have no knowledge of a project.** It
+leaves into all the projects that connect it, and one project detail makes it
+unportable for all the rest.
 
-### Чего слои не умеют
+### What the layers cannot do
 
-- **Функция в общей библиотеке инструментом не станет.** Автообнаружение сканирует только
-  ветку инструментов; положенная в библиотеку функция в реестр не попадёт и LLM её не
-  увидит, сколько бы правильный докстринг ей ни написали.
-- **Правка библиотеки — правка чужого репозитория.** Она приедет во все проекты сразу, а
-  их сюиты здесь не гоняются. Менять сигнатуры и имена — осторожно: соседи сломаются
-  молча. Коммит в библиотеку отдельный, указатель submodule обновляется сознательно.
-- **Проектная логика в ветке инструментов — норма, обычная бизнес-логика — нет.** Всё,
-  что лежит в ветке, становится инструментом автоматически и попадает в выбор LLM.
+- **A function in the common library will not become a tool.** The auto-discovery scans only
+  the tools' branch; a function put into a library will not get into the registry and the LLM will not
+  see it, however correct a docstring you write for it.
+- **An edit of a library is an edit of someone else's repository.** It will arrive into all the projects at once, and
+  their suites are not run here. Changing signatures and names — carefully: the neighbors will break
+  silently. A commit into the library is separate, the submodule pointer is updated deliberately.
+- **Project logic in the tools' branch is the norm, ordinary business logic — is not.** Everything
+  that lies in the branch becomes a tool automatically and gets into the LLM's choice.
 
-## 2. Требования к функции
+## 2. Requirements to a function
 
-1. **Место** — только в ветке инструментов (`<root>/tool/**`). Всё, что туда положено,
-   становится инструментом автоматически; обычную бизнес-логику там держать нельзя.
-2. **Асинхронная** — движок вызывает инструменты в общем цикле событий.
-3. **Имя уникально глобально**, а не внутри файла или категории (см. раздел 4).
-4. **Аннотации типов у всех параметров** — по ним строится схема, которую видит LLM.
-   Параметр без аннотации превращается в «строку неизвестного назначения».
-5. **Значения по умолчанию** у всех необязательных параметров.
-6. **Возвращает `dict`** — всегда словарь, даже если результат одно значение.
-7. **Не выбрасывает исключения наружу.** Ошибка — часть результата:
+1. **Place** — only in the tools' branch (`<root>/tool/**`). Everything put there
+  becomes a tool automatically; ordinary business logic cannot be kept there.
+2. **Asynchronous** — the engine calls tools in a common event loop.
+3. **The name is unique globally**, not inside a file or a category (see section 4).
+4. **Type annotations on all parameters** — the schema the LLM sees is built by them.
+   A parameter without an annotation turns into "a string of unknown purpose".
+5. **Default values** on all optional parameters.
+6. **Returns a `dict`** — always a dictionary, even if the result is one value.
+7. **Does not throw exceptions outward.** An error is part of the result:
    ```python
-   return {"success": False, "error": "понятное описание"}
+   return {"success": False, "error": "a clear description"}
    ```
-   Причина: исключение обрывает выполнение сценария, а LLM должна иметь возможность
-   прочитать ошибку и попробовать иначе.
-8. **Идемпотентность там, где возможно.** LLM повторяет вызовы: при таймауте, при
-   непонятном ответе, просто «на всякий случай».
-9. **Никаких побочных эффектов, не описанных в докстринге.** Если функция что-то удаляет
-   или отправляет наружу — это первая строка описания.
+   The reason: an exception cuts the scenario's execution, and the LLM must have the chance
+   to read the error and try differently.
+8. **Idempotency where possible.** An LLM repeats calls: on a timeout, on an
+   unclear answer, just "just in case".
+9. **No side effects that are not described in the docstring.** If a function deletes something
+   or sends something outward — that is the description's first line.
 
-## 3. Докстринг — контракт
+## 3. The docstring is a contract
 
-Докстринг попадает в промпт. Он одновременно документация и спецификация:
+A docstring lands in the prompt. It is documentation and a specification at once:
 
 ```python
 async def <domain>_<action>(target: str, limit: int = 10) -> dict:
     """
-    Одна строка: что инструмент делает и когда его выбирать.
+    One line: what the tool does and when to choose it.
 
     Args:
-        target: что обрабатываем — в терминах, понятных без чтения кода
-        limit: сколько элементов вернуть максимум (по умолчанию 10)
+        target: what is processed — in terms understandable without reading the code
+        limit: how many elements to return at most (10 by default)
 
     Returns:
-        success: удалось ли выполнить
-        items: найденные элементы
-        error: описание ошибки, если success = false
+        success: whether it was possible to execute
+        items: the found elements
+        error: an error's description, if success = false
     """
 ```
 
-- **Первая строка — критерий выбора.** LLM выбирает инструмент по ней. «Обрабатывает
-  данные» не помогает выбрать; «Ищет пользователя по email» помогает.
-- **`Args:` — не пересказ имени параметра**, а смысл и допустимые значения.
-- **`Returns:` разбирается в перечень выходных ключей** — то, что там перечислено,
-  становится доступным дальше в сценарии. Ключ, которого нет в докстринге, невидим,
-  даже если функция его возвращает.
-- Описывать **ограничения**: лимиты, форматы, что будет при отсутствии данных.
+- **The first line is the choice criterion.** An LLM chooses a tool by it. "Processes
+  data" does not help choose; "Searches a user by email" helps.
+- **`Args:` is not a retelling of a parameter's name**, but its meaning and allowed values.
+- **`Returns:` is parsed into a list of output keys** — what is listed there
+  becomes available further in the scenario. A key that is not in the docstring is invisible,
+  even if the function returns it.
+- Describe **limits**: limits, formats, what will happen when data are absent.
 
-## 4. Автообнаружение
+## 4. Auto-discovery
 
-Типичный механизм: обход файлов ветки инструментов, разбор синтаксического дерева
-(без импорта — импорт исполняет код и требует всех зависимостей), извлечение публичных
-функций, их сигнатур и докстрингов, синхронизация в реестр (таблицу БД).
+A typical mechanism: walking the files of the tools' branch, parsing the syntax tree
+(without an import — an import executes code and demands all dependencies), extracting public
+functions, their signatures, and docstrings, synchronizing into the registry (a DB table).
 
-Практические следствия:
+The practical consequences:
 
-- реестр — **производная от кода**, его не правят руками (правки затрутся)
-- реестр в seed не попадает (см. `backup_rules.md`)
-- удалённая из кода функция должна **исчезать или помечаться неактивной** при синхронизации,
-  иначе LLM продолжает вызывать несуществующее
-- синхронизация запускается при старте и/или вручную; после правки инструмента её надо
-  выполнить, иначе изменения не видны движку
+- the registry is **a derivative of the code**, it is not edited by hand (edits get overwritten)
+- the registry does not get into a seed (see `backup_rules.md`)
+- a function deleted from the code must **disappear or be marked inactive** at synchronization,
+  otherwise the LLM keeps calling something nonexistent
+- synchronization starts at boot and/or manually; after an edit of a tool it must be
+  run, otherwise the changes are not visible to the engine
 
-## 5. Уникальность имени
+## 5. A name's uniqueness
 
-> ⚠️ Если имя инструмента хранится в колонке с уникальным индексом и ограничением длины,
-> **два инструмента с совпадающим префиксом схлопнутся** — и синхронизация может
-> обрезать/перезаписать записи. Симптом непропорционально страшный: часть реестра
-> исчезает.
+> ⚠️ If a tool's name is stored in a column with a unique index and a length limit,
+> **two tools with a matching prefix will collapse** — and synchronization may
+> trim/overwrite the records. The symptom is disproportionately scary: part of the registry
+> disappears.
 
-Правило: имена короче лимита колонки и различаются в начале, а не в конце.
-Правило префикса из `code_rules.md` работает и здесь — оно же и даёт различимость.
+The rule: names shorter than the column's limit and differing at the beginning, not at the end.
+The prefix rule from `code_rules.md` works here too — and it is what gives the distinctness.
 
-## 6. Приведение типов
+## 6. Coercion of types
 
-Параметры приходят из LLM и из определения сценария **строками**. Движок приводит их к
-аннотированным типам. Отсюда:
+Parameters arrive from an LLM and from a scenario's definition **as strings**. The engine coerces them to
+the annotated types. Hence:
 
-- `bool` из строки — сравнение с набором истинных значений, а не `bool("false")`
-  (непустая строка всегда истинна)
-- пустая строка для числа — это «не задано», а не `0`
-- **проверка «значение задано» через «истинность» ломается на `0`, `""`, `False`, `[]`.**
-  Различать «не передано» и «передано пустым» нужно явно (`is None`)
-- сложные структуры передавать как JSON-строку с явным разбором внутри функции
+- a `bool` from a string — a comparison with a set of true values, not `bool("false")`
+  (a non-empty string is always true)
+- an empty string for a number — that is "not set", not `0`
+- **a "the value is set" check through "truthiness" breaks on `0`, `""`, `False`, `[]`.**
+  You must tell "not passed" from "passed empty" explicitly (`is None`)
+- pass complex structures as a JSON string with an explicit parse inside the function
 
-## 7. Чек-лист нового инструмента
+## 7. A new tool's checklist
 
-1. **Слой выбран осознанно** (§1): универсальная часть — в общую библиотеку, проектная —
-   в ветку инструментов. Смешанное разделено.
-2. Файл — в ветке инструментов, имя по правилу префикса.
-3. Функция асинхронная, все параметры аннотированы, необязательные — с дефолтами.
-4. Докстринг: первая строка = критерий выбора; `Args:` со смыслом; `Returns:` со всеми
-   ключами, которые нужны дальше.
-5. Возврат — `dict`; ошибки — `{"success": False, "error": ...}` без исключений.
-6. Проведена синхронизация реестра; инструмент появился и параметры разобраны верно.
-7. Вызов проверен вручную с валидным и с заведомо плохим входом.
-8. Опасные действия (удаление, отправка наружу, трата денег) — явно названы в докстринге
-   и по возможности требуют подтверждения.
+1. **The layer is chosen deliberately** (§1): the universal part — into the common library, the project part —
+   into the tools' branch. The mixed one is split.
+2. The file — in the tools' branch, a name by the prefix rule.
+3. The function is asynchronous, all parameters are annotated, the optional ones — with defaults.
+4. The docstring: the first line = a choice criterion; `Args:` with meaning; `Returns:` with all the
+   keys that are needed further.
+5. The return — a `dict`; errors — `{"success": False, "error": ...}` without exceptions.
+6. The registry's synchronization was done; the tool appeared and the parameters were parsed correctly.
+7. The call was verified manually with a valid and with a knowingly bad input.
+8. Dangerous actions (deletion, sending outward, spending money) — are named explicitly in the docstring
+   and where possible demand confirmation.
 
-## Грабли
+## Pitfalls
 
-1. **Бизнес-логика в ветке инструментов** — становится инструментом и предлагается LLM
-2. **Ключ не описан в `Returns:`** — недоступен в сценарии, «инструмент ничего не вернул»
-3. **Исключение вместо `{"success": False}`** — обрыв сценария вместо обработки
-4. **Забыта синхронизация** — правка не видна движку
-5. **Коллизия имён** — часть реестра пропадает
-6. **Проверка «задано» через истинность** — `0` и `""` считаются отсутствующими
-7. **Размытая первая строка докстринга** — LLM выбирает не тот инструмент
-8. **Универсальный код осел в ветке инструментов** — соседний проект пишет его заново
-9. **Функция положена в общую библиотеку в расчёте на LLM** — в реестр не попадёт, её
-   там никто не ищет
-10. **Проектная подробность просочилась в общую библиотеку** — та перестала быть
-    переносимой, и узнают об этом другие проекты
-11. **Самописный аналог функции, которая уже есть в общем слое** — одно и то же лежит
-    в двух местах и живёт своей жизнью в обоих; перед правкой — `ls` пакетов и докстринги
+1. **Business logic in the tools' branch** — becomes a tool and is offered to the LLM
+2. **A key is not described in `Returns:`** — unavailable in a scenario, "the tool returned nothing"
+3. **An exception instead of a `{"success": False}`** — a scenario's break instead of handling
+4. **The synchronization is forgotten** — the edit is not visible to the engine
+5. **A name collision** — part of the registry disappears
+6. **A "is set" check through truthiness** — a `0` and a `""` count as absent
+7. **A docstring's blurred first line** — the LLM chooses the wrong tool
+8. **Universal code settled in the tools' branch** — a neighboring project writes it anew
+9. **A function is put into the common library counting on the LLM** — it will not get into the registry, nobody
+   searches it there
+10. **A project detail leaked into the common library** — it stopped being
+   portable, and the other projects are the ones to learn about it
+11. **A self-made analog of a function that already exists in the common layer** — the same thing lies
+   in two places and lives its own life in both; before an edit — an `ls` of packages and docstrings
 
-## Переименование инструмента задевает базу
+## Renaming a tool touches the database
 
-Имя функции инструмента — ключ в реестре (`tool` в БД) и в шагах workflow, которые
-зовут его по имени. Переименовал функцию — сменился `tool_name`, и всё, что звало
-старое имя, перестанет работать.
+A tool's function name is a key in the registry (`tool` in the DB) and in the workflow steps
+that call it by name. You renamed the function — the `tool_name` changed, and everything that called
+the old name will stop working.
 
-Правка кода при этом обратима, правка базы — нет, а база у всех выкладок общая.
-Поэтому: SQL кладём **миграцией** и не применяем его по ходу работы — он приедет
-вместе с веткой и применится при старте. Подробности — `database_rules.md`, раздел
-«Изменение данных из задачи».
+An edit of code is thereby reversible, an edit of the database is not, and the database is common to all the deployments.
+Therefore: we put SQL as **a migration** and do not apply it in the course of work — it will arrive
+together with the branch and apply itself at start. The details — `database_rules.md`, the section
+"Changing data from a task".

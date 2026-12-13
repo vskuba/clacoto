@@ -1,168 +1,168 @@
-# Tool Report — данные → HTML по единому макету; первый потребитель — статистика инструментов
+# Tool Report — data → HTML by a single layout; the first consumer is the tools' statistics
 
-> `tools/dev/tool_/tool_report.py` собирает готовую HTML-страницу из словаря данных и общего макета
-> `tools/dev/project_/report/tool_report.html`: вёрстка живёт в одном файле, из Python приходит только
-> начинка. Первый потребитель — `tools/dev/tool_/tool_stats.py`: журналы `usage.jsonl` (поиски и
-> запуски), `recipes.jsonl` (что показывали) и `missing.jsonl` (что не нашлось) плюс опись
-> сводятся в один отчёт — опись против запусков, воронка поиска, рецепты, промахи, разбивка
-> по дням. Форматы — markdown в терминал, standalone HTML и PDF через хук-команду; хук
-> отвечает человеку без единого токена модели.
+> `tools/dev/tool_/tool_report.py` assembles a ready HTML page from a data dictionary and the common layout
+> `tools/dev/project_/report/tool_report.html`: the layout lives in one file, only the
+> filling comes from Python. The first consumer is `tools/dev/tool_/tool_stats.py`: the `usage.jsonl` journals (searches and
+> launches), `recipes.jsonl` (what was shown) and `missing.jsonl` (what was not found) plus the inventory
+> are summed into one report — the inventory against the launches, a search funnel, recipes, misses, a breakdown
+> by days. The formats — markdown to the terminal, standalone HTML, and PDF through a hook-command; the hook
+> answers a human without a single token of the model.
 
-## 1. Когда звать
+## 1. When to call it
 
-Когда нужно увидеть картину целиком: что из описи реально запускают, какие поиски слабы,
-что показывали и не запустили, что искали повторно. Не для одного вопроса — для него есть
-соседние CLI (`tool_usage.md`-строка в `tool_find.md` §6.6, `tool_missing` §6.7); `tool_stats`
-— для общего обзора.
+When you need to see the whole picture: what from the inventory is actually launched, which searches are weak,
+what was shown and not launched, what was searched repeatedly. Not for one question — for it there are
+neighboring CLIs (the `tool_usage.md` line in `tool_find.md` §6.6, `tool_missing` §6.7); `tool_stats`
+— for a general overview.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_stats                      # 7 дней, проект от cwd
-PYTHONPATH=. python3 -m tool_.tool_stats --days 30            # окно месяц
-PYTHONPATH=. python3 -m tool_.tool_stats --project /path      # чужой проект явным корнем
-PYTHONPATH=. python3 -m tool_.tool_stats --json               # словарь для своего кода
-PYTHONPATH=. python3 -m tool_.tool_stats --html out.html      # standalone-страница
-PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (нужен Chrome)
+PYTHONPATH=. python3 -m tool_.tool_stats                      # 7 days, the project from cwd
+PYTHONPATH=. python3 -m tool_.tool_stats --days 30            # a window of a month
+PYTHONPATH=. python3 -m tool_.tool_stats --project /path      # someone else's project by an explicit root
+PYTHONPATH=. python3 -m tool_.tool_stats --json               # a dictionary for your own code
+PYTHONPATH=. python3 -m tool_.tool_stats --html out.html      # a standalone page
+PYTHONPATH=. python3 -m tool_.tool_stats --pdf out.pdf        # HTML → PDF (Chrome is needed)
 ```
 
-Хук-команда — то же самое прямо в сессии Claude Code, без токенов: сообщение
-`/tool-stats`, `stats` или «статистика инструментов» (можно число дней и формат:
-`/tool-stats 30 pdf`) печатается человеку целиком через stderr, вход при этом потреблён
-(выход 2), модель не зовётся. Отчёт за 7 дней — первый ход перед ретроспективой
+A hook-command — the very same right in a Claude Code session, without tokens: the message
+`/tool-stats`, `stats`, or «статистика инструментов» (the Russian phrase "tool statistics" — a live trigger) (a number of days and a format are allowed:
+`/tool-stats 30 pdf`) is printed to a human in full through stderr, the input being thereby consumed
+(exit 2), the model is not called. A report for 7 days — the first move before a retrospective
 (`retrospective.md`, §2).
 
-## 2. Что в отчёте
+## 2. What is in the report
 
-| Раздел | Строки | Чем наполнен |
+| Section | Lines | What fills it |
 |--------|--------|-------------|
-| Статистика за N дней | опись, запущено %; поиски, пустые, слабые, доведённые до запуска %; запуски, сессии; рецепты; промахи | `tool_usage_stats` + опись + три журнала |
-| Инструменты | топ-25 по запускам: запусков, показан в поиске, показан но не запущен, последний запуск | `shown` из журналов против имён запусков |
-| Слабые и пустые поиски | раз, запрос, что лексика предлагала | слабые записи `find` журнала |
-| Рецепты | запрос, показан, сохранён, запущен, последний, зачем и **цепочка инструментов** рядом: «шаг» → выбор ✓, в расцветке хука (стрелка оранжевая, первый выбор жёлтый при смене реранкером, итог зелёный); знаки берёт `claude_hook_recipe_show_step_parts`, markdown — те же знаки без цвета | `recipes.jsonl` + запуски по имени |
-| Не найдено | раз, проект, запрос, сессий, последний, контекст | `missing.jsonl`, группировка как в `tool_missing_report` |
-| По дням | дата, поиски, запуски, промахи; нулевые дни дополнены | все три журнала по дате |
+| Statistics for N days | the inventory, launched %; searches, empty, weak, brought to a launch %; launches, sessions; recipes; misses | `tool_usage_stats` + the inventory + three journals |
+| Tools | a top-25 by launches: launches, shown in a search, shown but not launched, the last launch | `shown` from the journals against the launch names |
+| Weak and empty searches | times, query, what the lexic suggested | the `find` journal's weak records |
+| Recipes | a query, shown, saved, launched, the last one, why, and a **chain of tools** nearby: a "step" → a choice ✓, in the hook's coloring (the arrow orange, the first choice yellow on a reranker's change, the result green); the signs are taken by `claude_hook_recipe_show_step_parts`, the markdown — the same signs without color | `recipes.jsonl` + launches by name |
+| Not found | times, project, query, sessions, the last one, context | `missing.jsonl`, a grouping as in `tool_missing_report` |
+| By days | a date, searches, launches, misses; zero days are added | all three journals by date |
 
-«Показан, но не запущен» — главный сигнал для докстрингов: инструмент нашли и не позвали
-(или позвали другое). «Слабый поиск» — показали что-то, но не довели до запуска в окне
-`TOOL_USAGE_WINDOW_MIN` минут.
+"Shown but not launched" is the main signal for docstrings: a tool was found and not called
+(or another one was called). A "weak search" — something was shown, but it was not brought to a launch within the
+`TOOL_USAGE_WINDOW_MIN` minutes' window.
 
-## 3. Область видимости: чьие события
+## 3. The scope: whose events
 
-Исторически записи журнала не несут `cwd`: поиск пишется с меткой под-пакета (`tool_find_steps`
-— не проект), запуск — с меткой-владельцем. Поэтому область видимости строится в три слоя:
+Historically the journal's records carry no `cwd`: a search is written with a sub-package's label (`tool_find_steps`
+— not a project), a launch — with an owner's label. Therefore the scope is built in three layers:
 
-1. **Новые записи** несут `cwd` (пишет `tool_usage_log` для `find` и `run`) — событие
-   принадлежит проекту, если `cwd` под корнем или его basename равен короткому имени.
-2. **Карта сессий**: `session → cwd` из `recipes.jsonl` плюс `claude_session_transcript_cwd`
-   (slug-совпадение, без чтения содержимого — хук обязан быть быстрым). Покрывает поиски без `cwd`.
-3. **Метка**: у запусков метка — владелец `cwd` в момент запуска, ей верим первой; у поисков
-   метка ненадёжна и остаётся крайним слоем.
+1. **The new records** carry a `cwd` (`tool_usage_log` writes it for `find` and `run`) — an event
+   belongs to a project if the `cwd` is under the root or its basename equals the short name.
+2. **A map of sessions**: `session → cwd` from `recipes.jsonl` plus `claude_session_transcript_cwd`
+   (a slug match, without reading the content — a hook is obliged to be fast). Covers searches without a `cwd`.
+3. **A label**: for launches the label is the `cwd`'s owner at the moment of launch, we believe it first; for searches
+   the label is unreliable and stays as the last layer.
 
-Корень проекта: явный `--root`/`--project`, иначе git-вершина от cwd; worktree
-`…/<проект>/.claude/worktrees/<имя>` поднимается до `…/<проект>`, чтобы сессии из worktree
-причислялись к главному проекту.
+The project's root: an explicit `--root`/`--project`, else the git top from cwd; a worktree
+`…/<project>/.claude/worktrees/<name>` is raised to `…/<project>` so that sessions from a worktree
+are counted into the main project.
 
-## 4. Файлы и форматы
+## 4. Files and formats
 
-| Что | Где | Примечания |
+| What | Where | Notes |
 |-----|-----|------------|
-| markdown | stdout CLI; stderr хука | заголовок `# Инструменты — <проект> — за N дн.` |
-| HTML | `--html FILE`; хук `html` | standalone: инлайновый CSS, тёмная/светлая тема через `prefers-color-scheme`, строки-бары по дням — дивы, без внешних библиотек и CDN. **Вёрстка — макет `tools/dev/project_/report/tool_report.html`**: плитки-показатели, меню-кнопки, карточки разделов, шапка и правила печати живут там; `tool_stats_html` готовит начинку, HTML собирает движок (§ 7), правки вида — только в макете |
-| Движок «данные → HTML» | `tools/dev/tool_/tool_report.py` | `tool_report_html(data, layout='')` — страница из любого словаря по тому же макету; `tool_report_fill(page, tokens)` — подстановка `{{ИМЯ}}` с проверкой остатка; цепочки инструментов — `tool_report_chain_html/plain`; CLI с `--example` (§ 7) |
-| PDF | `--pdf FILE`; хук `pdf` | `pdf_.pdf_.pdf_print_html` (ленивый импорт внутри функции); хук кладёт файл в `<корень проекта>/.clacoto/report/tool-stats-<штамп>.<fmt>` и печатает путь последней строкой. Каталог переопределяется переменной `TOOL_STATS_REPORTS_DIR` (окружение, затем `.env.local` и `.env` корня проекта; относительное значение — от корня). В проекте каталог видимый намеренно: snap-браузеры (Firefox) не открывают файлы из скрытых `~/.cache` — «Access to the file was denied». В репозитории без `.clacoto` (и в самом чекауте слоя) папку раскладки не заводят: отчёты уходят в `~/.cache/clacoto/report/<проект>` |
+| markdown | the CLI's stdout; a hook's stderr | the header `# Инструменты — <проект> — за N дн.` (the code's Russian header: "Tools — <project> — over N days") |
+| HTML | `--html FILE`; a hook's `html` | standalone: inline CSS, a dark/light theme through `prefers-color-scheme`, bar lines by days — divs, without external libraries and a CDN. **The layout — the `tools/dev/project_/report/tool_report.html` layout**: the KPI tiles, the menu-buttons, the section cards, the header and the print rules live there; `tool_stats_html` prepares the filling, the engine assembles the HTML (§ 7), view edits — only in the layout |
+| The "data → HTML" engine | `tools/dev/tool_/tool_report.py` | `tool_report_html(data, layout='')` — a page from any dictionary by the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains of tools — `tool_report_chain_html/plain`; the CLI with `--example` (§ 7) |
+| PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import inside the function); the hook puts the file into `<the project's root>/.clacoto/report/tool-stats-<stamp>.<fmt>` and prints the path as the last line. The directory is overridden by the `TOOL_STATS_REPORTS_DIR` variable (the environment, then `.env.local` and the `.env` of the project's root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` — "Access to the file was denied". In a repository without a `.clacoto` (and in the layer's own checkout) the layout folder is not started: reports go into `~/.cache/clacoto/report/<project>` |
 
-Хук при сбое записи файла отчёт всё равно печатает: файл — добавка, не условие.
+On a file write failure the hook still prints the report: a file is an addition, not a condition.
 
-## 5. Регистрация
+## 5. Registration
 
-| Место | Что делает |
+| Place | What it does |
 |-------|------------|
-| `PROJECT_SETUP_HOOKS` в `tools/dev/project_/project_setup.py` | запись `hooks/claude_hook/claude_hook_tool_stats.py`, событие `UserPromptSubmit`, факультативная |
-| `project_.project_setup setup --claude-hooks` | дописывает хук в `.claude/settings.local.json` проекта или `--claude-hooks=user` в `~/.claude/settings.json`; мерж без дублей, с копией файла |
-| `~/.claude/settings.json` | глобальная регистрация вручную: команда — абсолютный путь к хуку; ⚠ вне репозитория, переносится только вместе с хостом |
+| `PROJECT_SETUP_HOOKS` in `tools/dev/project_/project_setup.py` | the record of `hooks/claude_hook/claude_hook_tool_stats.py`, the `UserPromptSubmit` event, optional |
+| `project_.project_setup setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates, with a copy of the file |
+| `~/.claude/settings.json` | a manual global registration: the command — an absolute path to the hook; ⚠ outside the repository, moved only together with the host |
 
-## 6. Код
+## 6. Code
 
 ```python
 from tool_.tool_stats import tool_stats_collect, tool_stats_report, tool_stats_html
 
-data = tool_stats_collect(days=7, project='clacoto')   # словарь: totals/tools/weak/recipes/misses/daily
+data = tool_stats_collect(days=7, project='clacoto')   # a dictionary: totals/tools/weak/recipes/misses/daily
 print(tool_stats_report(data))                             # markdown
-open('out.html', 'w').write(tool_stats_html(data))         # standalone-страница
+open('out.html', 'w').write(tool_stats_html(data))         # a standalone page
 ```
 
-Строка `tool_stats_html` — только про статистику: та же страница из своих данных —
+The `tool_stats_html` line — is only about statistics: the same page from your own data —
 `tool_report_html(...)`, § 7.
 
-Хук-команда: `claude_hook_tool_stats_command(prompt)` — разбор ввода (`None` — не команда,
-иначе `{'days': N, 'fmt': ''|'html'|'pdf'}`); `main()` — вход JSON из stdin, отчёт в stderr,
-выход 2 на команду и 0 на всё прочее, включая сбои (ввод человека хук не роняет).
+A hook-command: `claude_hook_tool_stats_command(prompt)` — the input's parse (`None` — not a command,
+else `{'days': N, 'fmt': ''|'html'|'pdf'}`); `main()` — a JSON input from stdin, a report to stderr,
+exit 2 on a command and 0 on everything else, including failures (a hook does not drop a human's input).
 
-## 7. Инструмент отчёта по данным
+## 7. The data's report tool
 
-`tool_report_html(data, layout='')` отдаёт ту же страницу, что печатает статистика, но из
-любых данных: макет знает семь токенов (`PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `KPI_TILES`,
-`CARDS`, `FOOTER`), а Python собирает из `data` только начинку. Свой отчёт — свой словарь,
-второй рендерер писать не за чем.
+`tool_report_html(data, layout='')` gives the same page the statistics print, but from
+any data: the layout knows seven tokens (`PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `KPI_TILES`,
+`CARDS`, `FOOTER`), and Python assembles only the filling from `data`. Your own report — your own dictionary,
+there is no reason to write a second renderer.
 
-Форма `data` — её же печатает `--example`:
+The `data`'s form — the `--example` prints it:
 
-| Ключ | Что |
+| Key | What |
 |------|-----|
-| `project`, `days`, `root` | заголовок и путь в шапке; `days` — число или строка |
-| `generated` | штамп «собрано»; пусто — текущее время |
-| `kpis` | `[(значение, подпись), …]` — плитки-показатели над карточками |
-| `cards` | карточки разделов трёх видов: `{'title', 'head', 'rows'}` — таблица, `{'title', 'bars': [{'date', 'value', 'label'}]}` — полосы по дням, `{'title', 'items': [str]}` — маркированный список |
-| `footer` | строка под чертой; пусто — общая подпись |
+| `project`, `days`, `root` | the title and the path in the header; `days` — a number or a string |
+| `generated` | the "collected" stamp; empty — the current time |
+| `kpis` | `[(value, caption), …]` — KPI tiles above the cards |
+| `cards` | section cards of three kinds: `{'title', 'head', 'rows'}` — a table, `{'title', 'bars': [{'date', 'value', 'label'}]}` — bars by days, `{'title', 'items': [str]}` — a bulleted list |
+| `footer` | a line under a rule; empty — the common caption |
 
-У карточки берётся первое непустое содержимое по порядку `rows` → `bars` → `items`; пустая
-карточка в страницу не попадает, поэтому раздел без данных — это отсутствие раздела, а не
-пустая таблица. Полосы масштабируются по максимальной `value`: ширина — процент от неё,
-`label` — подпись справа (так же живут «По дням» статистики).
+From a card the first non-empty content is taken by the order `rows` → `bars` → `items`; an empty
+card does not get into the page, which is why a section without data is the absence of a section, not
+an empty table. The bars scale by the maximum `value`: the width — a percent of it,
+the `label` — a caption on the right (this is how the statistics' "By days" lives too).
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_report --example > data.json   # форма данных, дальше править её
-PYTHONPATH=. python3 -m tool_.tool_report --data data.json               # страница в stdout
+PYTHONPATH=. python3 -m tool_.tool_report --example > data.json   # the data's form, edit it further
+PYTHONPATH=. python3 -m tool_.tool_report --data data.json               # the page to stdout
 PYTHONPATH=. python3 -m tool_.tool_report --data data.json --out report.html
-PYTHONPATH=. python3 -m tool_.tool_report --data data.json --layout свой_макет.html
+PYTHONPATH=. python3 -m tool_.tool_report --data data.json --layout my_layout.html
 ```
 
-Кодом — `tool_report_html({'project': 'acme', 'days': 30, 'root': '/srv/acme', 'kpis': [...],
-'cards': [...]})`; `tool_report_fill(page, tokens)` — та же подстановка `{{ИМЯ}}` отдельно:
-ею макет наполняет любой, кому нужен один токен.
+By code — `tool_report_html({'project': 'acme', 'days': 30, 'root': '/srv/acme', 'kpis': [...],
+'cards': [...]})`; `tool_report_fill(page, tokens)` — the same `{{NAME}}` substitution separately:
+by it any layout is filled by whoever needs a single token.
 
-`tool_stats` — один из потребителей: `tool_stats_html` только приводит статистику к этой
-форме (список «Итого», четыре таблицы, полосы «По дням»), а HTML собирает движок.
+`tool_stats` is one of the consumers: `tool_stats_html` only brings the statistics to this
+form (the "Totals" list, four tables, the "By days" bars), and the engine assembles the HTML.
 
-## Грабли
+## Pitfalls
 
-1. **`cwd` в старых записей поисков нет** — область видимости держится на карте сессий;
-   сессия без записи в `recipes.jsonl` и без транскрипта в область не попадает (прогон
-   замеров с пустой сессией — осознанный пробел, а не поломка).
-2. **Метка поиска — не проект**: `tool_find_steps` пишется из под-пакета, а не из корня;
-   по одной метке поиски чужого проекта не отсеиваются — поэтому карта сессий выше метки.
-3. **Контекст промаха — последняя реплика человека**, а не намерение запроса: между ними
-   мог лечь весь ход агента (`tool_find.md` §6.7).
-4. **Группировка промахов текстовая** (регистр, пробелы, пунктуация): синонимы — разные
-   строки, число повторов занижено честно, как нижний край.
-5. **PDF требует Chrome** на хосте; без него `--pdf` падает в `pdf_print_html` — вызывающий
-   решает сам (хук глотает и печатает markdown).
-6. **Выход 2 хука** означает «вход потреблён»: оркестратор дописывает к stderr-блоку
-   `Original prompt: <текст>` — учтите при чтении вывода в логах.
-7. **Дом может быть только для чтения** (контейнеры, CI): запись отчёта деградирует до
-   пустого пути, отчёт в терминале печатается.
-8. **Данные в страницу входят экранированными**: тег, попавший в ячейку или подпись, — текст,
-   а не разметка. Нужна HTML-вставка — правьте макет (или наполняйте его `tool_report_fill`
-   сами), а не подсуйте тег в строку данных.
-9. **Оставшийся `{{` после подстановки — `ValueError`**, а не страница с дырой: макет просит
-   токен, которого в данных нет; так же ловятся и случайные двойные скобки в CSS самого макета.
-10. **Слова шапки («Инструменты — … — за N дн.») в `data` нет** — это строка макета: отчёт на
-    другую тему правит её в макете или в копии, заданной `--layout`.
+1. **The old search records have no `cwd`** — the scope holds on the map of sessions;
+   a session without a record in `recipes.jsonl` and without a transcript does not get into the scope (a run
+   of measurements with an empty session — a deliberate gap, not a breakage).
+2. **A search's label is not a project**: `tool_find_steps` is written from a sub-package, not from the root;
+   by one label another project's searches are not filtered out — which is why the map of sessions stands above the label.
+3. **A miss's context is a human's last line**, not the query's intention: between them
+   the agent's whole course could have lain (`tool_find.md` §6.7).
+4. **The grouping of misses is textual** (case, spaces, punctuation): synonyms are different
+   strings, the number of repeats is honestly understated, as a lower edge.
+5. **A PDF requires Chrome** on the host; without it a `--pdf` falls in `pdf_print_html` — the caller
+   decides itself (a hook swallows it and prints markdown).
+6. **A hook's exit 2** means "the input is consumed": the orchestrator appends
+   `Original prompt: <text>` to the stderr block — take this into account when reading the output in logs.
+7. **The home may be read-only** (containers, CI): a report's write degrades to
+   an empty path, the report is printed in the terminal.
+8. **Data enter the page escaped**: a tag that got into a cell or a caption is text,
+   not markup. Need an HTML insert — edit the layout (or fill it with `tool_report_fill`
+   yourself), do not slip a tag into a data line.
+9. **A leftover `{{` after a substitution is a `ValueError`**, not a page with a hole: the layout asks for
+   a token that is not in the data; the same is how accidental double brackets in the layout's own CSS are caught.
+10. **The header's words ("Инструменты — … — за N дн.", the code's Russian header) are not in `data`** — that is the layout's line: a report on
+   another subject edits it in the layout or in a copy given by `--layout`.
 
-## Проверка
+## Check
 
 ```bash
 PYTHONPATH=. python3 -m pytest -q tools/dev/tool_/tool_stats_test.py tools/dev/tool_/tool_report_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
-PYTHONPATH=. python3 -m tool_.tool_stats --days 7 | head      # живой прогон против ~/.cache
-PYTHONPATH=. python3 -m tool_.tool_report --example | python3 -m json.tool > /dev/null && echo форма цела
-PYTHONPATH=. python3 -m tool_.tool_typo                        # проза перед коммитом
+PYTHONPATH=. python3 -m tool_.tool_stats --days 7 | head      # a live run against ~/.cache
+PYTHONPATH=. python3 -m tool_.tool_report --example | python3 -m json.tool > /dev/null && echo form intact
+PYTHONPATH=. python3 -m tool_.tool_typo                        # prose before a commit
 ```

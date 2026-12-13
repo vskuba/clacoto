@@ -1,79 +1,79 @@
-# Text Emoji — эмодзи к одному виду после чужого разбора
+# Text Emoji — emoji into one form after a foreign parse
 
-> Эмодзи в экранированном виде занимает **пять** шестнадцатеричных цифр, а `\uXXXX`
-> в JavaScript, JSON и шаблонизаторах читает ровно **четыре**. Пятая остаётся в тексте
-> буквой, и 😉 превращается в `ὠ9`. Текст при этом не ломается и ошибкой не
-> подсвечивается — он просто становится другим. `text_emoji_same` возвращает его назад.
+> An emoji in escaped form takes **five** hex digits, while `\uXXXX`
+> in JavaScript, JSON, and template engines reads exactly **four**. The fifth stays in the text
+> as a letter, and 😉 turns into `ὠ9`. The text meanwhile does not break and is not
+> highlighted as an error — it simply becomes a different one. `text_emoji_same` returns it back.
 
-## 1. Что именно происходит
+## 1. What exactly happens
 
-| Было | Номер | Стало | Почему |
+| Was | Number | Became | Why |
 |------|-------|-------|--------|
-| 😉 | `U+1F609` | `ὠ9` | взяты `1F60`, цифра `9` осталась буквой |
-| 👍 | `U+1F44D` | `ὄD` | взяты `1F44`, цифра `D` осталась буквой |
+| 😉 | `U+1F609` | `ὠ9` | `1F60` was taken, the digit `9` stayed a letter |
+| 👍 | `U+1F44D` | `ὄD` | `1F44` was taken, the digit `D` stayed a letter |
 
-Первая половина попадает в Greek Extended (`U+1F00`–`U+1FFF`) — политонический
-древнегреческий. Отсюда и признак, по которому искажение узнаётся однозначно: в
-переписке на английском, русском или украинском этого блока не бывает вовсе, а
-шестнадцатеричная цифра сразу за ним — тем более.
+The first half lands in Greek Extended (`U+1F00`–`U+1FFF`) — polytonic
+Ancient Greek. Hence the sign by which the distortion is recognized unambiguously: in
+correspondence in English, Russian, or Ukrainian this block does not happen at all, and a
+hex digit right after it — all the more so.
 
-Находка живая: наша же реплика, вернувшаяся из журнала стороннего сайта,
-перестала совпадать с отправленной.
+The find is a live one: our own reply, returned from a third-party site's journal,
+stopped matching the one sent.
 
-## 2. Как звать
+## 2. How to call it
 
 ```python
 from text_.text_emoji import text_emoji_same
 
-text = text_emoji_same(text)     # на границе: со страницы, из сценария, из чужого API
+text = text_emoji_same(text)     # at the border: from a page, from a script, from a foreign API
 ```
 
-| Функция | Когда |
+| Function | When |
 |---------|-------|
-| `text_emoji_same(text)` | **дверь по умолчанию**: привести текст к каноническому виду |
-| `text_emoji_fix(text)` | ровно починка разобранных пар, без «что найдётся завтра» |
+| `text_emoji_same(text)` | **the default door**: bring the text to canonical form |
+| `text_emoji_fix(text)` | exactly the repair of parsed pairs, without "whatever is found tomorrow" |
 
-Сегодня вторая просто зовёт первую. Разные они не ради симметрии: место вызова
-пишется под `_same` и не меняется, когда за этой дверью появится ещё один вид
-искажения.
+Today the second simply calls the first. They differ not for symmetry: the call site
+is written for `_same` and does not change when another kind of
+distortion appears behind this door.
 
-**Зовут на границе, где текст приходит снаружи.** Внутри своего кода звать уже
-незачем и вредно: привычка «на всякий случай» прячет место, где искажение возникло.
+**They call it at the border, where text comes from outside.** Inside your own code calling it is
+no longer needed and harmful: the "just in case" habit hides the place where the distortion arose.
 
-CLI у модуля нет — его зовут из кода на входе данных, а не руками.
+The module has no CLI — it is called from code at the data's entry, not by hand.
 
-## 3. Границы разбора
+## 3. The parse's boundaries
 
-| Что | Значение | Почему так |
+| What | Value | Why so |
 |-----|----------|------------|
-| голова пары | `U+1F00`–`U+1FAF` | развёрнутый номер попадает ровно в `U+1F000`–`U+1FAFF` — все блоки эмодзи и ничего сверх |
-| хвост пары | `0-9 a-f A-F` | номер мог быть записан в любой раскладке |
-| выше `U+1FAF` | не трогается | развернулось бы в «символы старых ЭВМ», которых в переписке не бывает |
+| the pair's head | `U+1F00`–`U+1FAF` | the expanded number lands exactly in `U+1F000`–`U+1FAFF` — all emoji blocks and nothing beyond |
+| the pair's tail | `0-9 a-f A-F` | the number could have been written in any layout |
+| above `U+1FAF` | untouched | it would expand into "symbols of old computers", which do not happen in correspondence |
 
-Проверено на границах: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAFF`, а
-`U+1FB0` уже не трогается.
+Verified on the boundaries: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAFF`, while
+`U+1FB0` is already untouched.
 
-## 4. Чего модуль не делает намеренно
+## 4. What the module deliberately does not do
 
-- **Не раскрывает `\uXXXX` из текста.** Текст сообщения — то, что человек написал:
-  захотел передать буквально `ὠ9` — обязаны сохранить. Чинится разбор, а не
-  содержание.
-- **Не выбрасывает эмодзи.** Приведение к одному виду — починка, а не зачистка.
-- **Не чинит суррогатные половины** (`U+D800`–`U+DFFF`): из `utf8mb4` и из `json`
-  они прийти не могут — первый их не кодирует, второй склеивает пару сам.
+- **It does not expand `\uXXXX` out of the text.** A message's text is what a person wrote:
+  they wanted to pass `ὠ9` literally — we are obliged to keep it. The parse is fixed, not the
+  content.
+- **It does not throw out emoji.** Bringing to one form is a repair, not a cleanup.
+- **It does not fix surrogate halves** (`U+D800`–`U+DFFF`): from `utf8mb4` and from `json`
+  they cannot come — the first does not encode them, the second glues the pair itself.
 
-## Грабли
+## Pitfalls
 
-1. **Искажение не выглядит ошибкой** — текст остаётся валидным, просто другим. Ловится
-   только сверкой «отправленное против вернувшегося», и потому чинить надо на входе,
-   а не когда расхождение уже заметили.
-2. **Настоящий греческий с цифрой вплотную портится.** Признак редкий, но не
-   невозможный: `'κείμενο ὄ7'` превращается в `'κείμενο 👇'`. Пробел между буквой и
-   цифрой спасает (`'ὠδή 4 песни'` цел), а вплотную — нет. Для переписки на
-   английском, русском и украинском риск нулевой; для текста, где греческий
-   встречается по делу, эту функцию на границе не вешают.
-3. **Не строка и строка короче двух знаков возвращаются как есть** — `None`, число,
-   список проходят насквозь без исключения. Удобно на границе, но означает, что
-   опечатка в типе здесь не всплывёт.
-4. **Когда чинить нечего, возвращается тот же объект**, а не копия: вызывать на каждом
-   сообщении дёшево, и на это можно опираться (`fixed is text` — признак «не тронуто»).
+1. **The distortion does not look like an error** — the text stays valid, just a different one. It is caught
+   only by comparing "what was sent against what returned", and therefore the fix belongs at the entry,
+   not when the divergence was already noticed.
+2. **Real Greek with a digit right next to it gets spoiled.** The sign is rare, but not
+   impossible: `'κείμενο ὄ7'` turns into `'κείμενο 👇'`. A space between the letter and
+   the digit saves (`'ὠδή 4 odes'` stays whole), while right next to it — does not. For correspondence in
+   English, Russian, and Ukrainian the risk is zero; for a text where Greek
+   occurs on business, this function is not hung at the border.
+3. **Not a string and a string shorter than two characters are returned as is** — `None`, a number,
+   a list pass straight through without an exception. Convenient at the border, but it means that
+   a typo in the type will not surface here.
+4. **When there is nothing to fix, the very object is returned**, not a copy: calling it on every
+   message is cheap, and you can rely on this (`fixed is text` is the sign of "untouched").

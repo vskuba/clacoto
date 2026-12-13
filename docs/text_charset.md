@@ -1,51 +1,51 @@
-# Алфавит проекта (text_charset)
+# The project's alphabet (text_charset)
 
-> Где у завелись чужие буквы: кириллица — только в комментариях и docstring,
-> иероглифов нет нигде. Один проход по дереву вместо ручного скан на каждый
-> «добавил файл — проверь язык».
+> Where foreign letters settled in: Cyrillic — only in comments and docstrings,
+> ideographs — nowhere. One pass over the tree instead of a manual scan for each
+> "added a file — check the language".
 
-## 1. Что судит и чем отличается от соседей
+## 1. What it judges and how it differs from the neighbors
 
-| Инструмент | Что видит | Чего не видит |
+| Tool | What it sees | What it does not see |
 |---|---|---|
-| `tools/dev/code_/code_cyrillic.py` | кириллицу в **именах** | строки и html |
-| `tools/dev/tool_/tool_typo.py --kind cjk` | иероглифы в **прозе** (докстринги, комментарии, md) | строки вне прозы, html целиком |
-| `tools/media/text_/text_charset.py` | **алфавит по ролям файла**: py-строки вне docstring, html целиком, sql-синтаксис, иероглифы где угодно | орфографию, стиль, сами тексты |
+| `tools/dev/code_/code_cyrillic.py` | Cyrillic in **names** | strings and html |
+| `tools/dev/tool_/tool_typo.py --kind cjk` | ideographs in **prose** (docstrings, comments, md) | strings outside prose, html entirely |
+| `tools/media/text_/text_charset.py` | **the alphabet by file role**: py-strings outside docstrings, html entirely, sql syntax, ideographs anywhere | spelling, style, the texts themselves |
 
-Правила по ролям:
+The rules by roles:
 
-- `.py`: строки вне docstring — чистая латиница; комментарии и docstring —
-  кириллица норма, иероглиф — находка.
-- `.html` — весь файл чист целиком, вплоть до inline-комментария в `<style>`.
-- `.sql`: синтаксис (после `sql_split_masked`) — латиница; `COMMENT '...'` и
-  комментарии — по-русски можно; иероглиф — везде находка.
-- `.md`, `.js`, `.css`, `.json`, `.yml` — иероглифы (след вставки).
+- `.py`: strings outside docstrings — pure Latin; comments and docstrings —
+  Cyrillic is the norm, an ideograph is a find.
+- `.html` — the whole file is judged clean, down to an inline comment in `<style>`.
+- `.sql`: syntax (after `sql_split_masked`) — Latin; `COMMENT '...'` and
+  comments — Russian is allowed; an ideograph — a find everywhere.
+- `.md`, `.js`, `.css`, `.json`, `.yml` — ideographs (a trace of an insert).
 
-## 2. Мера — чужой алфавит, а не «любой байт выше 0x7F»
+## 2. The measure is a foreign alphabet, not "any byte above 0x7F"
 
-Em dash, кавычки-лапки, `°`, `×` — типографика: фильтр по любому знаку выше
-ASCII выгнал бы их все из каждого английского текста. Судятся блок кириллицы
-`U+0400–U+04FF` (весь, с `ё`) и каны/хани/хангыль с CJK-пунктуацией.
+An em dash, guillemets, `°`, `×` are typography: a filter for any sign above
+ASCII would chase them all out of every English text. What is judged is the Cyrillic block
+`U+0400–U+04FF` (the whole of it, with `ё`) and kana/hangul/hanja with CJK punctuation.
 
 ## 3. CLI
 
 ```bash
-python3 -m text_.text_charset [root]            # находки; выход 1 — есть находки
-python3 -m text_.text_charset --no-strings      # проект с русским текстом как продуктом
-python3 -m text_.text_charset --json            # разбору
+python3 -m text_.text_charset [root]            # finds; exit 1 — there are finds
+python3 -m text_.text_charset --no-strings      # a project with Russian text as a product
+python3 -m text_.text_charset --json            # for parsing
 ```
 
-## Грабли
+## Pitfalls
 
-1. **Строка-класс букв не нарушение** — регулярка, целиком собранная из
-   диапазонов, это определение алфавита, а не текст; строки, целиком состоящие
-   из чужих букв и дефисов, из суда сняты.
-2. **`docs/*.md`, описывающие иероглифы, не нарушают их же** — код в обратных
-   кавычках и блоки-заборы из md вырезаются до поиска, как в `tool_typo`.
-3. **Кириллица в строках судится не всегда** — в проектах-панелях это
-   нарушение, в боте с русским текстом штат; флаг `--no-strings`.
-4. **Непарсящийся `.py` — молчание**, не находка: дерево не построить, а
-   кричать не на что; файл всё равно не импортируется.
-5. **Подмодули и минифицированный вендор не судятся**: имена веток берутся из
-   `.gitmodules` корня, `.min.js`/`.min.css` отсекаются по имени — чужой код
-   правится у себя, а в склейке глазами не разобраться.
+1. **A string that is a class of letters is not a violation** — a regex assembled entirely
+   from ranges is an alphabet's definition, not a text; strings consisting entirely
+   of foreign letters and hyphens are taken off the judgment.
+2. **`docs/*.md` describing ideographs do not violate them** — code in backquotes
+   and md fenced blocks are cut out before the search, as in `tool_typo`.
+3. **Cyrillic in strings is not always judged** — in panel projects it is a
+   violation, in a bot with Russian text it is the norm; the `--no-strings` flag.
+4. **An unparsable `.py` is silence**, not a find: a tree cannot be built, and there is nothing
+   to shout about; the file is not imported anyway.
+5. **Submodules and minified vendor are not judged**: branch names are taken from
+   the root's `.gitmodules`, `.min.js`/`.min.css` are cut by name — someone else's code
+   is fixed at its own place, and in a glued file you cannot sort it out by eye.
