@@ -1,15 +1,15 @@
-"""Разведка базы до запроса: где лежит нужная колонка и какие таблицы есть.
+"""Database reconnaissance before the query: where the wanted column lies and which tables exist.
 
-`Unknown column 'film' in cyber_order` и «таблицы cyber_customer не существует»
-— каждый такой промах стоит запрос и минуту на догадку, как тут называются
-данные. Схема базы в `information_schema` уже лежит, но запрос к ней каждый раз
-пишется заново и обычно с ошибкой в кавычках.
+`Unknown column 'film' in cyber_order` and "the table cyber_customer does not exist" —
+each such miss costs a query and a minute of guessing how the data is named here.
+The database schema already lies in `information_schema`, but the query to it is written
+afresh every time and usually with a quoting mistake.
 
-Три вопроса, которые закрывают модуль: какие таблицы (по маске), что за колонки
-в таблице, и — главное — в какой таблице вообще есть колонка/слово X. Всё на
-штатном соединении `mysql_get_db_async`, схемой берёт ту, что в `MYSQL_DATABASE`.
+Three questions the module closes: which tables (by mask), what columns a table
+has, and — the main one — which table at all has a column/word X. All of it on
+the standard connection `mysql_get_db_async`, taking as the schema the one in `MYSQL_DATABASE`.
 
-Сверку двух баз делает `mysql_schema_diff`; здесь — взгляд на одну.
+The comparing of two databases is done by `mysql_schema_diff`; here is a look at one.
 """
 import argparse
 import asyncio
@@ -21,13 +21,13 @@ from tool_.tool_cli import ToolArgumentParser
 
 
 async def mysql_schema_tables(mask: str = '*') -> list:
-    """Таблицы текущей базы: имя, строк, комментарий.
+    """The tables of the current database: name, rows, comment.
 
     Args:
-        mask: фильтр имени по маске, как в shell: `order*`, `*site*`.
+        mask: a name filter by mask, as in the shell: `order*`, `*site*`.
 
     Returns:
-        [{'table', 'rows', 'comment'}] — по алфавиту.
+        [{'table', 'rows', 'comment'}] — alphabetically.
     """
     async with mysql_get_db_async() as db:
         await db.execute(
@@ -42,19 +42,19 @@ async def mysql_schema_tables(mask: str = '*') -> list:
 
 
 async def mysql_schema_columns(table: str) -> list:
-    """Колонки таблицы: имя, тип, nullable, ключ, описание.
+    """The columns of a table: name, type, nullable, key, description.
 
     Raises:
-        KeyError: таблицы нет в текущей базе — чтобы ответ «её нет» предшествовал
-        запросу, а не следовал за ошибкой.
+        KeyError: the table is not in the current database — so that the answer "it is
+        not here" precedes the query instead of following an error.
     """
     async with mysql_get_db_async() as db:
         await db.execute('SELECT 1 FROM information_schema.tables'
                          ' WHERE table_schema = DATABASE() AND table_name = %s',
                          (table,))
         if not await db.fetchone():
-            raise KeyError(f'таблицы {table!r} в текущей базе нет —'
-                           ' посмотри mysql_schema_tables')
+            raise KeyError(f'table {table!r} is not in the current database —'
+                           ' look at mysql_schema_tables')
         await db.execute(
             'SELECT column_name AS name, column_type AS type,'
             '       is_nullable AS nullable, column_key AS kv,'
@@ -69,15 +69,15 @@ async def mysql_schema_columns(table: str) -> list:
 
 
 async def mysql_schema_find(needle: str) -> list:
-    """Где в базе встречается слово: колонки и таблицы по подстроке.
+    """Where a word occurs in the database: columns and tables by substring.
 
-    Ищут словами: в какой таблице лежит это поле; найти поле по всей схеме базы.
+They search in words: which table holds this field; find a field across the whole schema.
 
-    Отвечает на «в какой таблице лежит film» и на «таблиц с таким именем тут
-    нет вообще» — пустой список и есть ответ второй половины вопроса.
+    It answers "which table holds film" and "there is no table with such a name here
+    at all" — the empty list is the answer to the second half of the question.
 
     Returns:
-        [{'table', 'column'}] — имя колонки или таблицы, подошедшие игле.
+        [{'table', 'column'}] — a column or table name that suited the needle.
     """
     async with mysql_get_db_async() as db:
         await db.execute(
@@ -94,20 +94,20 @@ async def mysql_schema_find(needle: str) -> list:
 
 if __name__ == '__main__':
     ap = ToolArgumentParser(
-        description='Разведка схемы: таблицы, колонки, где лежит слово.')
+        description='Schema reconnaissance: tables, columns, where a word lies.')
     sub = ap.add_subparsers(dest='mode', required=True)
-    t = sub.add_parser('tables', help='какие таблицы (маска имени опциональна)')
+    t = sub.add_parser('tables', help='which tables (a name mask is optional)')
     t.add_argument('mask', nargs='?', default='*')
-    c = sub.add_parser('columns', help='колонки таблицы')
+    c = sub.add_parser('columns', help='the columns of a table')
     c.add_argument('table')
-    f = sub.add_parser('find', help='где встречается слово')
+    f = sub.add_parser('find', help='where a word occurs')
     f.add_argument('needle')
     ns = ap.parse_args()
 
     async def _main():
-        # CLI может идти с хоста: имя контейнера из `.env` отсюда не видно, а пул
-        # заводится один раз на процесс — заводим его рабочим адресом до первого
-        # запроса, дальше общий слой возьмёт именно его.
+        # The CLI may run off the host: the container name from `.env` is not visible from
+        # here, and the pool is started once per process — we start it with a working address
+        # before the first query, and further the shared layer will take exactly that one.
         from mysql_.mysql_ import mysql_pool_get
         from mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
@@ -130,7 +130,7 @@ if __name__ == '__main__':
             return 0
         hits = await mysql_schema_find(ns.needle)
         if not hits:
-            print(f'слова {ns.needle!r} нет ни в колонках, ни в таблицах текущей базы')
+            print(f'the word {ns.needle!r} is in neither columns nor tables of the current database')
             return 1
         for one in hits:
             print(json.dumps(one, ensure_ascii=False))
@@ -140,8 +140,8 @@ if __name__ == '__main__':
         try:
             return await _main()
         finally:
-            # пул живёт дольше этого запуска: не закрыть — соединения доедут до
-            # сборщика мусора после конца цикла и заорут «Event loop is closed»
+            # the pool outlives this run: not closing it, connections would reach the
+            # garbage collector after the loop ends and shout "Event loop is closed"
             from mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 
