@@ -1,4 +1,4 @@
-"""Проверки `code_import`: имена без чтения, источники, оговорки и `# noqa`."""
+"""Checks for `code_import`: names without a read, sources, caveats, and `# noqa`."""
 import textwrap
 
 from code_.code_import import code_import, code_import_format
@@ -10,7 +10,7 @@ def test_plain_import_without_use_flagged(tmp_path):
 
     found = code_import(tmp_path)
 
-    # судит каждый файл сам за себя: в a.py импорта нет ни одного чтения
+    # each file is judged for itself: in a.py the import has not a single read
     assert [(one['file'], one['line'], one['name'], one['source']) for one in found] == \
         [(str(path), 1, 'os', 'os')]
 
@@ -27,7 +27,7 @@ def test_dotted_and_alias_judge_the_binding(tmp_path):
 
     found = code_import(tmp_path)
 
-    # судят имя, которое связывает импорт: `a`, а не `a.b.c`; у `as` — новое.
+    # the name the import binds is judged: `a`, not `a.b.c`; with `as` — the new one.
     assert [(one['name'], one['source']) for one in found] == [('a', 'a.b.c')]
 
 
@@ -51,7 +51,7 @@ def test_future_star_and_package_lines_left_alone(tmp_path):
         from os import *
     ''')
 
-    # `__init__.py` — слой переэкспорта: его строки не судятся вовсе.
+    # `__init__.py` is a re-export layer: its lines are not judged at all.
     assert code_import(tmp_path) == []
 
 
@@ -102,17 +102,17 @@ def test_try_except_pair_dead_when_name_never_read(tmp_path):
 
 
 def test_format_sums_up_candidates():
-    assert code_import_format([]) == 'Мёртвых импортов не нашлось.'
+    assert code_import_format([]) == 'No dead imports were found.'
 
     report = code_import_format([{'file': 'a/b.py', 'line': 3, 'name': 'os',
                                   'source': 'os.path'}])
 
-    assert 'Кандидатов: 1.' in report
+    assert 'Candidates: 1.' in report
     assert '3' in report and 'os' in report and 'os.path' in report
     assert '# noqa' in report
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root, name: str, code: str):
     path = root / name

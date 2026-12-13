@@ -1,4 +1,4 @@
-"""Проверки `code_twin`: одно дело в нескольких местах, норма имён, порог размера."""
+"""Checks for `code_twin`: one deed in several places, name normalization, size threshold."""
 import textwrap
 
 import pytest
@@ -49,7 +49,7 @@ def test_async_and_sync_same_body_group(tmp_path):
 
     groups = code_twin(tmp_path)
 
-    # отпечаток — только тело: обёртка `async` дела не меняет.
+    # the fingerprint is only the body: the `async` wrapper does not change the deed.
     assert [[one['name'] for one in group] for group in groups] == [['pull_one', 'pull_two']]
 
 
@@ -77,7 +77,7 @@ def test_structural_difference_not_grouped(tmp_path):
 def test_docstrings_do_not_split_twins(tmp_path):
     _file(tmp_path, 't.py', '''
         def doc_one(client):
-            """Про первое."""
+            """About the first."""
             ready = check(client)
             flag = ready.ok
             note = log('x')
@@ -86,7 +86,7 @@ def test_docstrings_do_not_split_twins(tmp_path):
 
 
         def doc_two(agent):
-            """Про второе, совсем другими словами."""
+            """About the second, in completely different words."""
             done = check(agent)
             mark = done.ok
             note = log('x')
@@ -110,7 +110,7 @@ def test_min_nodes_threshold_gates_size(tmp_path):
     ''')
 
     assert code_twin(tmp_path) == []
-    # разные числа — тоже константы: таблица одна, имена нормализуются, тела совпадают.
+    # different numbers are constants too: one table, names normalized, bodies match.
     assert [[one['name'] for one in group] for group in code_twin(tmp_path, min_nodes=1)] == \
         [['tiny_one', 'tiny_two']]
 
@@ -165,21 +165,21 @@ def test_broken_file_skipped_others_still_grouped(tmp_path):
 
 
 def test_missing_path_raises(tmp_path):
-    with pytest.raises(RuntimeError, match='нет такого пути'):
+    with pytest.raises(RuntimeError, match='no such path'):
         code_twin(tmp_path / 'nope')
 
 
 def test_format_names_candidates_and_counts_them():
-    assert code_twin_format([]) == 'тел, совпавших деревом, нет'
+    assert code_twin_format([]) == 'no bodies matched by tree'
 
     report = code_twin_format([[{'file': '/x/a.py', 'line': 4, 'name': 'dup'}]])
 
-    assert 'кандидат 1' in report
-    assert 'dup (стр. 4) — /x/a.py' in report
-    assert 'групп: 1' in report
+    assert 'candidate 1' in report
+    assert 'dup (line 4) — /x/a.py' in report
+    assert 'groups: 1' in report
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root, name: str, code: str) -> None:
     (root / name).write_text(textwrap.dedent(code).lstrip(), encoding='utf-8')
