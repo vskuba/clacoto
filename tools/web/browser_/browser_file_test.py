@@ -1,8 +1,8 @@
-"""Тесты загрузки и скачивания файлов: проверка путей, два пути к полю, чистка имени.
+"""Tests for file upload and download: path checking, two paths to the field, name cleanup.
 
-Страница Playwright подставная: видно порядок вызовов (ожидание, клик, окно выбора).
-Проверяется решение, а не механика: файла нет — падать до обращения к странице;
-окно выбора ловить до клика; имя с сайта не должно уметь лезть в чужие каталоги.
+The Playwright page is a stand-in: the order of calls is visible (wait, click, file chooser).
+What is checked is the decision, not the mechanics: no file — fail before touching the page;
+catch the picker before clicking; a name from the site must not be able to climb into foreign directories.
 """
 import asyncio
 import re
@@ -17,7 +17,7 @@ def _run(coro):
 
 
 class _Info:
-    """То, что отдаёт `async with expect_*() as info`; `.value` — awaitable."""
+    """What `async with expect_*() as info` hands back; `.value` is awaitable."""
 
     def __init__(self, value):
         self._value = value
@@ -42,7 +42,7 @@ class _Locator:
 
     async def evaluate(self, js):
         if self.page.kind_raises:
-            raise RuntimeError('элемента нет')
+            raise RuntimeError('no such element')
         return self.page.kind
 
     async def set_input_files(self, files, timeout=0):
@@ -117,14 +117,14 @@ class _Page:
 
 @pytest.fixture
 def files(tmp_path):
-    first = tmp_path / 'фото.png'
+    first = tmp_path / 'photo.png'
     first.write_bytes(b'x')
     second = tmp_path / 'doc.pdf'
     second.write_bytes(b'y')
     return str(first), str(second)
 
 
-# ————— разбор и проверка путей —————
+# ————— path parsing and checking —————
 
 def test_paths_split_on_comma_and_strip(files):
     assert fl._paths_check(f'  {files[0]} , {files[1]}') == [files[0], files[1]]
@@ -147,20 +147,20 @@ def test_missing_files_are_named_before_touching_target(tmp_path, files):
     page = _Page()
 
     with pytest.raises(FileNotFoundError) as boom:
-        _run(fl.browser_file_upload(page, 'input', f'{files[0]}, {tmp_path}/нет1, {tmp_path}/нет2'))
+        _run(fl.browser_file_upload(page, 'input', f'{files[0]}, {tmp_path}/miss1, {tmp_path}/miss2'))
 
-    assert f'{tmp_path}/нет1' in str(boom.value)
-    assert page.order == [], 'проверка диска обязана предшествовать обращению к странице'
+    assert f'{tmp_path}/miss1' in str(boom.value)
+    assert page.order == [], 'the disk check must precede touching the page'
 
 
-# ————— загрузка: настоящее поле —————
+# ————— upload: a real field —————
 
 def test_upload_to_file_input_assigns_without_clicking(files):
     page = _Page(kind='file-input')
 
     answer = _run(fl.browser_file_upload(page, 'input#f', files[0]))
 
-    assert answer == {'files': ['фото.png'], 'count': 1, 'chooser': False}
+    assert answer == {'files': ['photo.png'], 'count': 1, 'chooser': False}
     assert page.assigned == [files[0]]
     assert 'click' not in page.order and not any('chooser' in step for step in page.order)
 
@@ -175,29 +175,29 @@ def test_upload_waits_for_element_before_deciding(files):
 
 
 def test_unidentifiable_element_goes_by_chooser_path(files):
-    """Элемент не опознан — идём дорожкой с окном выбора."""
+    """The element wasn't identified — go the picker route."""
     page = _Page(kind_raises=True)
 
-    answer = _run(fl.browser_file_upload(page, '#кнопка', files[0]))
+    answer = _run(fl.browser_file_upload(page, '#button', files[0]))
 
     assert answer['chooser'] is True
     assert page.assigned == [files[0]]
 
 
-# ————— загрузка: окно выбора —————
+# ————— upload: the picker —————
 
 def test_upload_via_chooser_listens_before_clicking(files):
     page = _Page(kind='other')
 
-    answer = _run(fl.browser_file_upload(page, '#кнопка', f'{files[0]}, {files[1]}'))
+    answer = _run(fl.browser_file_upload(page, '#button', f'{files[0]}, {files[1]}'))
 
     assert answer['chooser'] is True and answer['count'] == 2
-    assert answer['files'] == ['фото.png', 'doc.pdf']
-    assert page.order == ['locator:#кнопка', 'wait', 'chooser-enter', 'click',
+    assert answer['files'] == ['photo.png', 'doc.pdf']
+    assert page.order == ['locator:#button', 'wait', 'chooser-enter', 'click',
                           'chooser-exit', 'chooser-files']
 
 
-# ————— скачивание —————
+# ————— download —————
 
 @pytest.fixture
 def download_dir(tmp_path, monkeypatch):
@@ -207,15 +207,15 @@ def download_dir(tmp_path, monkeypatch):
 
 
 def test_download_clicks_and_saves_under_clean_name(download_dir):
-    page = _Page(download=_Download(suggested='отчёт июль.csv'))
+    page = _Page(download=_Download(suggested='report july.csv'))
 
     answer = _run(fl.browser_file_download(page, '#export'))
 
-    assert answer['name'] == 'отчёт_июль.csv'
+    assert answer['name'] == 'report_july.csv'
     assert answer['size'] == len(b'CSVDATA') and answer['url'] == 'https://a/x'
-    assert answer['suggested'] == 'отчёт июль.csv'
+    assert answer['suggested'] == 'report july.csv'
     assert 'click' in page.order
-    assert re.fullmatch(rf'{download_dir}/\d+_отчёт_июль\.csv', answer['path'])
+    assert re.fullmatch(rf'{download_dir}/\d+_report_july\.csv', answer['path'])
     assert open(answer['path'], 'rb').read() == b'CSVDATA'
 
 
@@ -224,15 +224,15 @@ def test_download_directory_default_is_the_module_one(download_dir):
 
     answer = _run(fl.browser_file_download(page, '#x'))
 
-    assert answer['path'].startswith(str(download_dir)), 'своя папка, а не системный /tmp'
+    assert answer['path'].startswith(str(download_dir)), 'its own folder, not the system /tmp'
 
 
 def test_download_without_selector_just_waits(download_dir):
-    page = _Page(download=_Download(suggested='уже-летит.bin'))
+    page = _Page(download=_Download(suggested='already-flying.bin'))
 
     answer = _run(fl.browser_file_download(page))
 
-    assert answer['name'] == 'уже-летит.bin'
+    assert answer['name'] == 'already-flying.bin'
     assert page.order == ['download-enter', 'download-exit']
 
 
@@ -243,17 +243,17 @@ def test_download_timeout_reports_first_line(download_dir):
     with pytest.raises(TimeoutError) as boom:
         _run(fl.browser_file_download(page, '#export'))
 
-    assert str(boom.value) == 'скачивание не началось: Timeout 60000ms exceeded.'
+    assert str(boom.value) == 'download did not start: Timeout 60000ms exceeded.'
 
 
 def test_download_any_failure_becomes_timeout(download_dir):
-    """Не важно, почему файл не начался, — снаружи это всегда «не начался»."""
-    page = _Page(click_raises=RuntimeError('элемента нет'))
+    """It doesn't matter why the file didn't start — from the outside it is always "didn't start"."""
+    page = _Page(click_raises=RuntimeError('no such element'))
 
     with pytest.raises(TimeoutError) as boom:
-        _run(fl.browser_file_download(page, '#нет'))
+        _run(fl.browser_file_download(page, '#none'))
 
-    assert 'элемента нет' in str(boom.value)
+    assert 'no such element' in str(boom.value)
 
 
 def test_download_nameless_falls_back_to_download(download_dir):
@@ -273,7 +273,7 @@ def test_download_suggested_field_capped(download_dir):
     assert len(answer['suggested']) == fl.BROWSER_FILE_NAME_LIMIT
 
 
-# ————— чистка имени с сайта —————
+# ————— cleaning a name from the site —————
 
 @pytest.mark.parametrize('raw, expected', [
     ('report-2024.csv', 'report-2024.csv'),
@@ -292,7 +292,7 @@ def test_safe_name(raw, expected):
 
 
 def test_safe_name_never_leaves_a_path():
-    """Главное свойство: каким бы ни было имя, в нём не остаётся ни одного `/`."""
+    """The main property: whatever the name is, not a single `/` survives in it."""
     for nasty in ('../' * 30 + 'evil', 'a/../../b', '%2e%2e/x', '..\\..\\windows'):
         cleaned = fl._safe_name(nasty)
 
