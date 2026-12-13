@@ -1,4 +1,4 @@
-"""Проверки db-инструмента: адрес из реестров, ключи из .env, правка — только где можно."""
+"""The checks of the db tool: the address from the registries, the keys from .env, an edit only where it is allowed."""
 import json
 
 import pytest
@@ -25,7 +25,7 @@ KEYS = ('SHOP_DEV_MYSQL_USER=root\nSHOP_DEV_MYSQL_PASSWORD=devpass\n'
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    """Проект без git: `.env` с ключами вымышленного магазина, реестры передаём руками."""
+    """A project without git: `.env` with the keys of an imaginary shop, the registries are passed by hand."""
     (tmp_path / '.env').write_text(KEYS, encoding='utf-8')
     pkg = tmp_path / 'src' / 'clacoto_'
     pkg.mkdir(parents=True)
@@ -70,19 +70,19 @@ def test_service_in_any_name_and_env_templated_db(project):
 
 def test_wrong_env_names_the_valid_ones(project):
     root, calls = project
-    with pytest.raises(ValueError, match=r'среды .qa.* нет.*dev, stage, prod'):
+    with pytest.raises(ValueError, match=r'no environment .qa.*there are dev, stage, prod'):
         query(root, env='qa', service='orders')
     assert not calls
 
 
 def test_unknown_service_and_absent_key_are_value_errors(project):
     root, _ = project
-    with pytest.raises(ValueError, match=r'сервиса .ledger.* нет'):
+    with pytest.raises(ValueError, match=r'no service .ledger'):
         query(root, env='dev', service='ledger')
     (root / '.env').write_text('SHOP_DEV_MYSQL_USER=root\n', encoding='utf-8')
     with pytest.raises(ValueError, match='SHOP_DEV_MYSQL_PASSWORD') as err:
         query(root, env='dev', service='orders')
-    assert 'devpass' not in str(err.value)            # значения ошибки не печатают
+    assert 'devpass' not in str(err.value)            # the errors do not print values
 
 
 def test_write_guard_by_flag_and_by_prod(project, monkeypatch):
@@ -93,13 +93,13 @@ def test_write_guard_by_flag_and_by_prod(project, monkeypatch):
     assert len(calls) == 1
 
     prod_read_only = EnvRegistry(**{**vars(ENV), 'envs': ('prod',)})
-    with pytest.raises(RuntimeError, match='прод'):
+    with pytest.raises(RuntimeError, match='is prod'):
         query(root, 'update orders set x = 1', env='prod', service='orders',
               allow_write=True, env_reg=prod_read_only)
     permissive = EnvRegistry(**{**vars(ENV), 'envs': ('prod',), 'prod_read_only': False})
     query(root, 'update orders set x = 1', env='prod', service='orders',
           allow_write=True, env_reg=permissive)
-    assert len(calls) == 2                             # прод без стража прошёл
+    assert len(calls) == 2                             # prod passed without the guard
 
 
 def test_no_registries_of_databases_goes_to_server(project):
@@ -115,12 +115,12 @@ def test_main_codes_and_output(project, capsys):
     rc = _main(['select 1', '--env', 'dev', '--service', 'orders', '--root', str(root)])
     assert rc == 0 and 'id' in capsys.readouterr().out
     rc = _main(['update t set a = 1', '--env', 'dev', '--service', 'orders', '--root', str(root)])
-    assert rc == 1                                     # реестр не пустил — отказ, не падение
+    assert rc == 1                                     # a registry refused — a refusal, not a crash
     rc = _main(['select 1', '--env', 'qa', '--service', 'orders', '--root', str(root)])
-    assert rc == 2                                     # среды нет
+    assert rc == 2                                     # there is no such environment
     with pytest.raises(SystemExit) as exits:
         _main(['select 1'])
-    assert exits.value.code == 2                       # не назвали среду — usage
+    assert exits.value.code == 2                       # the environment was not named — usage
 
 
 def test_save_writes_metadata_without_values(project, monkeypatch, tmp_path, capsys):

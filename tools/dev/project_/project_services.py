@@ -1,25 +1,24 @@
 """
-Реестр сервисов проекта: репозиторий, база, vhost, логи сервиса — в одном месте, имя одно.
+The service registry of a project: the repository, database, vhost, service logs — in one place, with one name.
 
-«Где код/orders база этого сервиса?» — сервис зовут по-разному: папкой `shop-service-orders`,
-базой `orders_db`, доменом `api.shop.example`. Инструмент, который сверяет эти имена
-списками в трёх местах, разойдётся с реальностью при первом переименовании. `ServiceRegistry`
-описывает каждый сервис один раз (каноническое имя → поля), а `project_service` разворачивает
-вспять любое из его имён — так `cct db "orders_db"` и `db "orders"` попадают
-в один и тот же сервис.
+"Where is the code/the database of this service?" — a service is called in different ways: by the
+folder `shop-service-orders`, by the database `orders_db`, by the domain `api.shop.example`. A tool
+that matches these names against lists in three places drifts from reality at the first rename.
+`ServiceRegistry` describes each service once (the canonical name → fields), and `project_service`
+expands any of its names back — so `cct db "orders_db"` and `db "orders"` land on the same service.
 
-Проект объявляет реестр в `.clacoto/clacoto_/clacoto_services.py`:
+The project declares the registry in `.clacoto/clacoto_/clacoto_services.py`:
 
     from project_.project_services import project_service, project_service_field
 
     project_service(SHOP_SERVICES, 'cash_register')['repo']   # 'shop-service-orders'
     project_service_field(SHOP_SERVICES, 'kassa', 'kind')     # 'php'
 
-Поля свободной формы: `repo`, `database`, `vhost`, `namespace`, `kind`, `log_filter` —
-набор договаривается проектом со своими инструментами; слой гарантирует только разрешение
-имён и понятный отказ на чужом имени.
+The fields are free-form: `repo`, `database`, `vhost`, `namespace`, `kind`, `log_filter` — the set
+is agreed between the project and its tools; the layer guarantees only name resolution and a
+clear refusal on a foreign name.
 
-    cct project_services [--root DIR]   # что объявлено в реестре
+    cct project_services [--root DIR]   # what the registry declares
 """
 import sys
 from dataclasses import dataclass, field
@@ -29,40 +28,41 @@ from project_.project_tools import (PROJECT_TOOLS_SERVICES_FILE, PROJECT_TOOLS_N
                                 project_tools_load)
 
 
-# ---------------------------------------------------------------------- реестр
+# ---------------------------------------------------------------------- the registry
 
 @dataclass(frozen=True)
 class ServiceRegistry:
-    """Сервисы проекта: каноническое имя → поля; как назваться ещё — знает префикс репозитория.
+    """The services of a project: the canonical name → fields; the repository prefix knows how else they are called.
 
     Args:
-        services: имя → поля (`{'orders': {'repo': ..., 'database': ..., 'vhost': ...}}`);
-            каноническое имя — короткое и человеческое, его печатают инструменты.
-        repo_prefix: общий префикс репозиториев (`'shop-service-'`); по нему из пути
-            `~/shop-service-orders` возвращается `orders`.
+        services: a name → fields (`{'orders': {'repo': ..., 'database': ..., 'vhost': ...}}`);
+            the canonical name is short and human, the tools print it.
+        repo_prefix: the common prefix of the repositories (`'shop-service-'`); by it the path
+            `~/shop-service-orders` returns `orders`.
     """
     services: dict = field(default_factory=dict)
     repo_prefix: str = ''
 
 
-# --------------------------------------------------------------- вопросы реестру
+# --------------------------------------------------------------- questions to the registry
 
 def project_service(reg: ServiceRegistry, name_or_alias: str) -> dict:
     """
-    Запись сервиса по любому его имени: каноническому, репозиторию, базе, vhost.
+    The record of a service by any of its names: canonical, repository, database, vhost.
 
-    Ищут словами: к какому сервису база; где код сервиса; найти сервис по домену.
+    Search: which service the database belongs to; where the code of a service is; find a
+    service by its domain.
 
     Args:
-        reg: реестр сервисов проекта.
-        name_or_alias: любое из имён — `orders`, `shop-service-orders`, `orders_db`,
-            `api.shop.example`; регистр хоста не важен.
+        reg: the service registry of the project.
+        name_or_alias: any of the names — `orders`, `shop-service-orders`, `orders_db`,
+            `api.shop.example`; the host case does not matter.
 
     Returns:
-        dict: поля сервиса плюс `name` — каноническое имя (его печатать).
+        dict: the fields of the service plus `name` — the canonical name (print that one).
 
     Raises:
-        ValueError: имени нет в реестре — в тексте канонические имена.
+        ValueError: the name is not in the registry — the text lists the canonical names.
     """
     for canon, fields in reg.services.items():
         if canon == name_or_alias:
@@ -75,46 +75,46 @@ def project_service(reg: ServiceRegistry, name_or_alias: str) -> dict:
             repo = fields.get('repo', '')
             if repo.startswith(reg.repo_prefix) and repo[len(reg.repo_prefix):] == name_or_alias:
                 return {'name': canon, **fields}
-    raise ValueError(f'сервиса {name_or_alias!r} нет в реестре; сервисы: '
-                     f'{", ".join(sorted(reg.services)) or "пусто"}')
+    raise ValueError(f'there is no service {name_or_alias!r} in the registry; services: '
+                     f'{", ".join(sorted(reg.services)) or "none"}')
 
 
 def project_service_field(reg: ServiceRegistry, name_or_alias: str, field_name: str) -> str:
     """
-    Одно поле сервиса: база, репозиторий, vhost — по любому из имён сервиса.
+    One field of a service: the database, the repository, the vhost — by any of its names.
 
     Args:
-        reg: реестр сервисов проекта.
-        name_or_alias: любое из имён сервиса (см. `project_service`).
-        field_name: поле (`database`, `repo`, `vhost`, ...).
+        reg: the service registry of the project.
+        name_or_alias: any of the names of the service (see `project_service`).
+        field_name: the field (`database`, `repo`, `vhost`, ...).
 
     Returns:
-        str: значение поля.
+        str: the value of the field.
 
     Raises:
-        ValueError: сервиса нет (список своих) либо у него нет такого поля (список полей).
+        ValueError: there is no such service (the known ones are listed) or it has no such field (the fields are listed).
     """
     record = project_service(reg, name_or_alias)
     if field_name not in record:
         known = sorted(k for k in record if k != 'name')
-        raise ValueError(f'поля {field_name!r} у сервиса {record["name"]} нет; поля: '
-                         f'{", ".join(known) or "пусто"}')
+        raise ValueError(f'the service {record["name"]} has no field {field_name!r}; fields: '
+                         f'{", ".join(known) or "none"}')
     return record[field_name]
 
 
 def project_service_registry(root='.') -> ServiceRegistry | None:
     """
-    Реестр сервисов проекта из `.clacoto/clacoto_/clacoto_services.py`; нет файла — None.
+    The service registry of the project from `.clacoto/clacoto_/clacoto_services.py`; no file — None.
 
-    Как и реестр сред: файл грузится по фиксированному пути, реестром считается первый
-    экземпляр `ServiceRegistry`. Незаполненный commented пример — то же None.
+    Like the environment registry: the file loads by a fixed path, the registry is the first
+    `ServiceRegistry` instance. An unfilled commented example is None as well.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        ServiceRegistry либо None — проект ещё не описал сервисы; требующий инструмент
-        откажет сам, назвав путь к файлу.
+        ServiceRegistry or None — the project has not described its services yet; a tool that needs
+        one refuses on its own, naming the path to the file.
     """
     file = project_tools_declaration(Path(root), PROJECT_TOOLS_SERVICES_FILE)
     module = project_tools_load(file, f'{PROJECT_TOOLS_NS}clacoto_services')
@@ -127,27 +127,27 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
 
 
 def project_services_main(argv=None) -> int:
-    """CLI `project_services [--root DIR]`: печать объявленного реестра сервисов.
+    """CLI `project_services [--root DIR]`: print the declared service registry.
 
-    Молчание — тоже отказ: без этой точки входа `project_services --help` не печатал
-    ничего, и непонятно было, жив ли реестр в проекте или не объявлен вовсе.
+    Silence is also a refusal: without this entry point `project_services --help` printed nothing,
+    and it was unclear whether the registry lives in the project or is not declared at all.
     """
     argv_in = list(sys.argv[1:] if argv is None else argv)
     args = [a for a in argv_in if a not in ('-h', '--help')]
     if len(argv_in) != len(args):
-        print('использование: project_services [--root DIR] — показать объявленный реестр '
-              'сервисов: имя и его ключи; реестр читают doctor, логи и db')
+        print('usage: project_services [--root DIR] — show the declared service registry: '
+              'a name and its keys; doctor, the logs and db read the registry')
     root = args[args.index('--root') + 1] if '--root' in args and len(args) > args.index('--root') + 1 else '.'
     reg = project_service_registry(root)
     if reg is None:
-        print(f'реестр сервисов не объявлен: распакуйте и заполните пример в '
-              f'{PROJECT_TOOLS_SERVICES_FILE} (файл кладёт setup)')
+        print(f'the service registry is not declared: unpack and fill the example in '
+              f'{PROJECT_TOOLS_SERVICES_FILE} (setup puts the file)')
         return 1
     for name in sorted(reg.services):
         fields = ', '.join(f'{key}={value}' for key, value in sorted(reg.services[name].items()))
         print(f'{name}: {fields}')
     if not reg.services:
-        print('реестр пуст: ни одного сервиса ещё не объявлено')
+        print('the registry is empty: no service has been declared yet')
     return 0
 
 
