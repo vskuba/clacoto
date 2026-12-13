@@ -1,8 +1,8 @@
-"""Тесты shell-хода к контейнеру-браузеру: перенос кодов, адрес сессии, ожидание.
+"""Tests for the shell route to the browser container: code pass-through, session address, waiting.
 
-Сетя не нужна: `urlopen` подменён, ответы — словари и исключения. Проверяется
-договор: чужой код ответа обязано оставаться текстом ошибки, адрес из `open` —
-помниться до `close`, а `wait` — листать страницу, а не спать наугад.
+No network is needed: `urlopen` is substituted, the answers are dicts and exceptions. What is
+checked is the contract: a foreign answer code must stay the error text, the address from `open` must
+be remembered until `close`, and `wait` must page through the page, not sleep at random.
 """
 import base64
 import io
@@ -34,7 +34,7 @@ def _http_error(code, reason='Bad Request', body=b''):
 
 
 class _Opener:
-    """Замена `urlopen`: помнит запросы и таймауты, отвечает по скрипту."""
+    """A replacement for `urlopen`: remembers requests and timeouts, answers by script."""
 
     def __init__(self, script):
         self.script = list(script)
@@ -49,7 +49,7 @@ class _Opener:
             raise item
         return item
 
-    # ————— разбор запомненного запроса —————
+    # ————— parsing the remembered request —————
 
     def url(self, i=0):
         return self.reqs[i].full_url
@@ -88,7 +88,7 @@ def clean_bases(monkeypatch):
 SESSION_OK = _Resp(json.dumps({'session': {'session_id': 'sid-1'}}).encode())
 
 
-# ————— один запрос: тело, коды, доступность —————
+# ————— one request: body, codes, availability —————
 
 def test_call_posts_json_and_parses_answer(opener):
     fake = opener(_Resp(b'{"ok": true}'))
@@ -104,7 +104,7 @@ def test_call_get_without_payload_sends_no_body(opener):
     fake = opener(_Resp(b''))
 
     assert bh.browser_http_call('GET', '/browser/session/x') == {}
-    assert fake.reqs[0].data is None, 'пустой ответ — пустой словарь, а не падение'
+    assert fake.reqs[0].data is None, 'an empty answer is an empty dict, not a crash'
 
 
 def test_call_token_header_appears_only_with_token(opener):
@@ -120,14 +120,14 @@ def test_call_token_header_appears_only_with_token(opener):
 
 
 def test_call_error_detail_survives_as_text(opener):
-    detail = json.dumps({'detail': 'нет такой сессии: sid-9'}).encode()
+    detail = json.dumps({'detail': 'no such session: sid-9'}).encode()
     opener(_http_error(404, 'Not Found', detail))
 
     with pytest.raises(bh.BrowserHttpError) as boom:
         bh.browser_http_call('POST', '/browser/session/sid-9/goto', {})
 
     assert boom.value.code == 404
-    assert boom.value.detail == 'нет такой сессии: sid-9'
+    assert boom.value.detail == 'no such session: sid-9'
     assert '404' in str(boom.value)
 
 
@@ -147,10 +147,10 @@ def test_call_unreachable_container_is_code_zero(opener):
         bh.browser_http_call('POST', '/x')
 
     assert boom.value.code == 0
-    assert 'контейнер-браузер недоступен' in boom.value.detail
+    assert 'browser container unreachable' in boom.value.detail
 
 
-# ————— сессия: адрес помнится до `close` —————
+# ————— session: the address is remembered until `close` —————
 
 def test_open_remembers_its_container_address(opener):
     fake = opener(SESSION_OK, _Resp(b'{}'))
@@ -179,7 +179,7 @@ def test_open_sends_proxy_only_when_named(opener):
 def test_close_forgets_the_session_even_when_it_was_gone(opener):
     bh.BROWSER_HTTP_BASES['sid-1'] = 'http://localhost:9001'
     fake = opener(_http_error(404, 'Not Found',
-                              json.dumps({'detail': 'нет сессии'}).encode()))
+                              json.dumps({'detail': 'no session'}).encode()))
 
     bh.browser_http_close('sid-1')
 
@@ -194,23 +194,23 @@ def test_close_raises_real_problems(opener):
     with pytest.raises(bh.BrowserHttpError):
         bh.browser_http_close('sid-1')
 
-    assert 'sid-1' not in bh.BROWSER_HTTP_BASES, 'забыть сессию надо в любом случае'
+    assert 'sid-1' not in bh.BROWSER_HTTP_BASES, 'forgetting the session is required either way'
 
 
 def test_unknown_session_goes_to_default_address(opener):
     fake = opener(_Resp(b'{}'))
 
-    bh.browser_http_goto('чужая', 'https://example.com')
+    bh.browser_http_goto('foreign', 'https://example.com')
 
-    assert fake.url() == 'http://container:8000/browser/session/чужая/goto'
+    assert fake.url() == 'http://container:8000/browser/session/foreign/goto'
     assert fake.payload() == {'url': 'https://example.com', 'wait_until': 'load',
                               'timeout_ms': 60000}
 
 
-# ————— переход и ожидание —————
+# ————— goto and waiting —————
 
 def test_goto_timeout_scales_with_command_timeout(opener):
-    """Транспорт ждёт дольше, чем команда: иначе обрыв соединения раньше ответа."""
+    """The transport waits longer than the command: otherwise the connection drops before the answer."""
     fake = opener(_Resp(b'{}'))
 
     bh.browser_http_goto('sid-1', 'https://example.com', wait_until='domcontentloaded',
@@ -222,7 +222,7 @@ def test_goto_timeout_scales_with_command_timeout(opener):
 
 @pytest.fixture
 def answers(monkeypatch):
-    """Подмена ответа `wait`: скрипт текстов по кругам."""
+    """A replacement for `wait`'s answer: a script of texts per round."""
 
     def _install(texts):
         calls = []
@@ -239,34 +239,34 @@ def answers(monkeypatch):
 
 
 def test_wait_returns_the_moment_sign_appears(answers):
-    calls = answers(['', 'ищемое слово'])
+    calls = answers(['', 'needle word'])
 
-    page = bh.browser_http_wait('sid-1', 'слово', tries=10)
+    page = bh.browser_http_wait('sid-1', 'word', tries=10)
 
-    assert page['text'] == 'ищемое слово'
-    assert len(calls) == 2, 'дожидали признака — дальше не листаем'
+    assert page['text'] == 'needle word'
+    assert len(calls) == 2, 'waited for the sign — no more paging'
 
 
 def test_wait_gives_last_snapshot_after_exhausting_tries(answers):
-    calls = answers(['пусто', 'почти', 'совсем готово'])
+    calls = answers(['empty', 'almost', 'quite ready'])
 
-    page = bh.browser_http_wait('sid-1', 'признак', tries=3)
+    page = bh.browser_http_wait('sid-1', 'sign', tries=3)
 
-    assert page['text'] == 'совсем готово'
-    assert len(calls) == 3, 'истощился — не ошибка, а последний снимок на решение'
+    assert page['text'] == 'quite ready'
+    assert len(calls) == 3, 'exhausted is not an error but the last snapshot for a decision'
 
 
 def test_wait_tolerates_answer_without_text(monkeypatch):
-    """Ответ мог прийти вообще без поля `text` — это пусто, а не сбой."""
+    """The answer may come with no `text` field at all — that is empty, not a failure."""
     monkeypatch.setattr(bh.time, 'sleep', lambda s: None)
     monkeypatch.setattr(bh, 'browser_http_read', lambda sid, selector='': {'url': 'u'})
 
-    page = bh.browser_http_wait('sid-1', 'признак', tries=2)
+    page = bh.browser_http_wait('sid-1', 'sign', tries=2)
 
     assert page == {'url': 'u'}
 
 
-# ————— кадр в файл —————
+# ————— a frame into a file —————
 
 def test_capture_decodes_image_onto_disk(opener, tmp_path):
     opener(_Resp(json.dumps({'image': 'data:image/jpeg;base64,' +
@@ -286,8 +286,8 @@ def test_capture_bare_base64_without_prefix_also_lands(opener, tmp_path):
 
 
 def test_capture_of_dead_target_lands_as_empty_file(opener, tmp_path):
-    """⚠ Кадр не снялся — на диске пустой файл вместо отказа; приём такой."""
-    opener(_Resp(json.dumps({'image': '', 'error': 'страница мертва'}).encode()))
+    """⚠ The frame didn't shoot — an empty file on disk instead of a refusal; that is the deal."""
+    opener(_Resp(json.dumps({'image': '', 'error': 'page is dead'}).encode()))
 
     out = bh.browser_http_capture('sid-1', str(tmp_path / 'shot.jpg'))
 

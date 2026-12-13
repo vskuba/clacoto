@@ -1,43 +1,43 @@
-"""Проверка входа на чужих сайтах в живом Chrome: срок cookie входа и «пускает ли страница».
+"""Login check on third-party sites in a live Chrome: login cookie expiry and "does the page let you in".
 
-Человек вошёл руками в обычный Chrome с отдельным профилем и портом отладки
-(`google-chrome --user-data-dir=… --remote-debugging-port=9223`). Дальше нужно знать две
-вещи, и обе здесь:
+A person logged in by hand in an ordinary Chrome with a separate profile and a debug port
+(`google-chrome --user-data-dir=… --remote-debugging-port=9223`). Two things need to be known,
+and both are here:
 
-* **когда умрёт вход** — по cookie, которые его держат (`li_at`, `master_access_token`), а
-  не по самой ранней из всех: `browser_cookie_expiry` берёт минимум по всему состоянию, и
-  аналитическая cookie на сутки кричит «скоро выход» там, где вход живёт год;
-* **жив ли он сейчас** — одна новая вкладка на закрытую страницу и взгляд на итоговый адрес:
-  форма входа — вышли, капча или `checkpoint` — сайт заподозрил, иначе — пускает.
+* **when the login will die** — by the cookies that hold it (`li_at`, `master_access_token`), not
+  by the earliest of all: `browser_cookie_expiry` takes the minimum over the whole state, and
+  an analytics cookie for a day shouts "logging out soon" where the login lives a year;
+* **whether it is alive right now** — one new tab to a closed page and a look at the final address:
+  a login form — logged out, a captcha or a `checkpoint` — the site got suspicious, otherwise — it lets you in.
 
-⚠ **Это проверка, а не удержание.** Срок cookie — только верхняя граница: сайт может
-отозвать сессию раньше (смена пароля, вход с другого устройства, подозрение), и по
-cookie этого не видно — видно только заходом. Скользящую сессию заход заодно продлевает,
-отдельного «продления» нет и пинг по таймеру не нужен.
+⚠ **This is a check, not a hold.** The cookie expiry is only an upper bound: the site may
+revoke the session earlier (a password change, a login from another device, suspicion), and
+the cookies do not show it — only a visit shows it. A visit also extends a sliding session on the way,
+there is no separate "renewal", and no timer ping is needed.
 
-⚠ **Редко.** Upwork и LinkedIn следят за ровной регулярностью запросов и запрещают
-автоматизацию условиями. Поэтому один заход на сайт, человеческая пауза между сайтами и
-замок на частоту: чаще `BROWSER_LOGIN_CHECK_MIN_SEC` (час) не пускает без `force`.
-Значения cookie наружу не выходят — только имена и сроки.
+⚠ **Rarely.** Upwork and LinkedIn watch for even regularity of requests and forbid
+automation in their terms. So: one visit per site, a human pause between sites, and
+a lock on frequency: more often than `BROWSER_LOGIN_CHECK_MIN_SEC` (an hour) it will not let you through without `force`.
+Cookie values never go out — only names and expiries.
 
-**Без браузера** — `browser_login_check_profile`: имена и сроки cookie лежат в файле
-`Cookies` профиля открытым текстом (значения зашифрованы ключом связки ключей — и не
-нужны). Срок так узнать можно, а «жив ли вход на сервере» — нет: для этого заход.
-Сессионные cookie (Upwork) без срока; лежат ли они в файле после закрытия Chrome — не
-гарантировано, пустой ответ тогда значит «в файле нет», а не «вышел».
+**Without a browser** — `browser_login_check_profile`: cookie names and expiries lie in the profile's
+`Cookies` file in plain text (the values are encrypted with a keychain key — and are not
+needed). An expiry can be learned this way, "whether the login is alive on the server" cannot: for that you need a visit.
+Session cookies (Upwork) have no expiry; whether they stay in the file after Chrome closes is not
+guaranteed — an empty answer then means "not in the file", not "logged out".
 
-⚠ **Сессионные cookie пережили перезапуск — замерено (Upwork, Chrome 155).** Обычный
-запуск их выбрасывает, и вход слетает при каждом закрытии браузера. С флагом
-`--restore-last-session` Chrome вернул их, но при трёх условиях: закрыт штатно (SIGTERM, не
-`kill -9` и не падение), на момент закрытия открыта вкладка сайта, запуск — с тем же
-`--user-data-dir`. Без вкладки или после убитого процесса вход придётся делать заново.
+⚠ **Session cookies survived a restart — measured (Upwork, Chrome 155).** An ordinary
+launch throws them away, and the login flies off at every browser close. With the
+`--restore-last-session` flag Chrome returned them, but under three conditions: closed properly (SIGTERM, not
+`kill -9` and not a crash), a site tab open at the moment of closing, the launch — with the same
+`--user-data-dir`. Without a tab or after a killed process the login must be done anew.
 
-Сайты — словарь `BROWSER_LOGIN_CHECK_SITES`; свой сайт добавляют параметром `sites`.
+Sites — the `BROWSER_LOGIN_CHECK_SITES` dict; your own site is added by the `sites` parameter.
 
 ```bash
-PYTHONPATH=. python -m browser_.browser_login_check --profile ~/.freelanceai-chrome  # без браузера
-PYTHONPATH=. python -m browser_.browser_login_check                 # все известные сайты
-PYTHONPATH=. python -m browser_.browser_login_check upwork --force  # один, мимо замка
+PYTHONPATH=. python -m browser_.browser_login_check --profile ~/.freelanceai-chrome  # without a browser
+PYTHONPATH=. python -m browser_.browser_login_check                 # all known sites
+PYTHONPATH=. python -m browser_.browser_login_check upwork --force  # one of them, past the lock
 ```
 """
 import argparse
@@ -57,12 +57,12 @@ BROWSER_LOGIN_CHECK_MIN_SEC = int(config_get('BROWSER_LOGIN_CHECK_MIN_SEC', '360
 BROWSER_LOGIN_CHECK_STATE = config_get(
     'BROWSER_LOGIN_CHECK_STATE', os.path.expanduser('~/.cache/browser_login_check.json'))
 
-# Пауза между сайтами, секунды: не ровная, чтобы заходы не складывались в метроном.
+# Pause between sites, seconds: not even, so visits do not stack into a metronome.
 BROWSER_LOGIN_CHECK_PAUSE = (4.0, 9.0)
 BROWSER_LOGIN_CHECK_SOON_DAYS = 3
 
-# cookies — те, что держат вход; goto — закрытая страница; logged_out / challenge — куски
-# итогового адреса. Upwork держит вход сессионными cookie (срока нет), LinkedIn — `li_at`.
+# cookies — those that hold the login; goto — a closed page; logged_out / challenge — pieces
+# of the final address. Upwork holds the login with session cookies (no expiry), LinkedIn — `li_at`.
 BROWSER_LOGIN_CHECK_SITES = {
     'upwork': {
         'cookies': ['master_access_token', 'master_refresh_token', 'auth_session'],
@@ -81,12 +81,12 @@ BROWSER_LOGIN_CHECK_SITES = {
 
 def browser_login_check_verdict(final_url: str, logged_out: list, challenge: list) -> str:
     """
-    Что сказала страница по итоговому адресу.
+    What the page said, by its final address.
 
     Returns:
-        str: `challenge` — сайт просит доказать, что человек (проверяется первым: страница
-        капчи нередко лежит под адресом входа); `logged_out` — отправил на форму входа;
-        `alive` — пустил.
+        str: `challenge` — the site asks you to prove you are a human (checked first: a captcha
+        page often lies under a login address); `logged_out` — sent you to a login form;
+        `alive` — let you in.
     """
     url = (final_url or '').lower()
     if any(mark in url for mark in challenge):
@@ -98,17 +98,17 @@ def browser_login_check_verdict(final_url: str, logged_out: list, challenge: lis
 
 def browser_login_check_cookies(cookies: list, names: list, now: float = None) -> list:
     """
-    Срок жизни cookie входа по именам — без значений.
+    Login cookie lifetimes by name — without values.
 
     Args:
-        cookies: список cookie как отдаёт Playwright (`name`, `expires`, `domain`).
-        names: имена, которые держат вход.
-        now: «сейчас» для тестов.
+        cookies: the cookie list as Playwright returns it (`name`, `expires`, `domain`).
+        names: the names that hold the login.
+        now: "now" for tests.
 
     Returns:
-        list: на каждое найденное имя `{name, session_only, in_days}` (`in_days` — None у
-        сессионной: срока у неё нет, она живёт, пока открыт браузер и не отозвал сервер).
-        Имя, которого в профиле нет, в ответ не попадает — об этом скажет пустой список.
+        list: for each name found `{name, session_only, in_days}` (`in_days` is None for
+        a session one: it has no expiry, it lives while the browser is open and the server has not revoked it).
+        A name absent from the profile does not make it into the answer — an empty list will say of that.
     """
     now = time.time() if now is None else now
     found = {}
@@ -119,7 +119,7 @@ def browser_login_check_cookies(cookies: list, names: list, now: float = None) -
         expires = float(cookie.get('expires') or -1)
         row = {'name': name, 'session_only': expires <= 0,
                'in_days': None if expires <= 0 else round((expires - now) / 86400, 1)}
-        # Одно имя на двух доменах: берём то, что умрёт раньше, — вход рвёт оно.
+        # One name on two domains: take the one that will die first — it is what tears the login.
         old = found.get(name)
         if old is None or (row['in_days'] is not None
                            and (old['in_days'] is None or row['in_days'] < old['in_days'])):
@@ -130,24 +130,24 @@ def browser_login_check_cookies(cookies: list, names: list, now: float = None) -
 def browser_login_check(names: list = None, *, force: bool = False, sites: dict = None,
                         cdp: str = BROWSER_LOGIN_CHECK_CDP) -> list:
     """
-    Проверить вход на сайтах: срок cookie и итог захода на закрытую страницу.
+    Check the logins on sites: cookie expiry and the outcome of visiting a closed page.
 
-    Ищут словами: проверить вход на linkedin и upwork; не вылетел ли логин на
-    сайтах; проверить страницы входа; срок жизни cookie входа.
+    Search: check login on linkedin and upwork; did the login fly off on the
+    sites; check login pages; login cookie lifetime.
 
     Args:
-        names: каких сайтов из словаря; пусто — всех.
-        force: идти мимо замка частоты.
-        sites: свой словарь сайтов вместо `BROWSER_LOGIN_CHECK_SITES`.
-        cdp: адрес порта отладки живого Chrome.
+        names: which sites from the dict; empty — all of them.
+        force: go past the frequency lock.
+        sites: your own sites dict instead of `BROWSER_LOGIN_CHECK_SITES`.
+        cdp: the address of a live Chrome's debug port.
 
     Returns:
-        list: на сайт `{site, status, url, cookies, soon, note}`; `status` — `alive`,
-        `logged_out`, `challenge` или `skipped` (замок частоты). `soon` — самая ранняя
-        cookie входа умрёт в пределах `BROWSER_LOGIN_CHECK_SOON_DAYS`.
+        list: per site `{site, status, url, cookies, soon, note}`; `status` is `alive`,
+        `logged_out`, `challenge` or `skipped` (the frequency lock). `soon` — the earliest
+        login cookie dies within `BROWSER_LOGIN_CHECK_SOON_DAYS`.
 
     Raises:
-        RuntimeError: к порту отладки не подключиться — Chrome не запущен с ним.
+        RuntimeError: cannot connect to the debug port — Chrome was not started with it.
     """
     from playwright.sync_api import sync_playwright
 
@@ -157,13 +157,13 @@ def browser_login_check(names: list = None, *, force: bool = False, sites: dict 
     report = []
 
     with sync_playwright() as playwright:
-        # Вкладка с зависшим JS вешает connect_over_cdp целиком (browser_cdp_unstick.py).
+        # A tab with hung JS hangs connect_over_cdp entirely (browser_cdp_unstick.py).
         for dead in browser_cdp_unstick(cdp):
-            print(f"browser_login_check: закрыта зависшая вкладка {dead['url'][:80]}", file=sys.stderr)
+            print(f"browser_login_check: closed a stuck tab {dead['url'][:80]}", file=sys.stderr)
         try:
             browser = playwright.chromium.connect_over_cdp(cdp)
         except Exception as exc:
-            raise RuntimeError(f'нет Chrome на {cdp}: запустить с --remote-debugging-port') from exc
+            raise RuntimeError(f'no Chrome at {cdp}: start it with --remote-debugging-port') from exc
         context = browser.contexts[0]
 
         for index, name in enumerate(wanted):
@@ -172,8 +172,8 @@ def browser_login_check(names: list = None, *, force: bool = False, sites: dict 
             if not force and waited < BROWSER_LOGIN_CHECK_MIN_SEC:
                 report.append({'site': name, 'status': 'skipped', 'url': '', 'cookies': [],
                                'soon': False,
-                               'note': f'заходили {round(waited / 60)} мин назад, замок '
-                                       f'{BROWSER_LOGIN_CHECK_MIN_SEC // 60} мин (force — мимо)'})
+                               'note': f'visited {round(waited / 60)} min ago, the lock is '
+                                       f'{BROWSER_LOGIN_CHECK_MIN_SEC // 60} min (force — past it)'})
                 continue
             if index:
                 time.sleep(random.uniform(*BROWSER_LOGIN_CHECK_PAUSE))
@@ -187,31 +187,31 @@ def browser_login_check(names: list = None, *, force: bool = False, sites: dict 
 def browser_login_check_profile(profile_dir: str, names: list = None, *,
                                 sites: dict = None) -> list:
     """
-    Срок cookie входа из файла профиля на диске — браузер не нужен, сайт не трогаем.
+    Login cookie expiry from the profile file on disk — no browser needed, the site untouched.
 
-    Ищут словами: когда истекут cookie входа; срок cookie из профиля chrome без
-    запуска браузера.
+    Search: when will login cookies expire; cookie expiry from the chrome profile without
+    starting a browser.
 
-    Читается **копия** `Cookies` (оригинал держит Chrome), значения не расшифровываются и
-    наружу не выходят.
+    A **copy** of `Cookies` is read (Chrome holds the original); values are not decrypted and
+    never go out.
 
     Args:
-        profile_dir: каталог `--user-data-dir` Chrome.
-        names: каких сайтов; пусто — всех.
-        sites: свой словарь сайтов.
+        profile_dir: the `--user-data-dir` Chrome directory.
+        names: which sites; empty — all of them.
+        sites: your own sites dict.
 
     Returns:
-        list: на сайт `{site, cookies, soon, note}`, как у `browser_login_check`, но без
-        `status`: жив ли вход на сервере, файл не знает.
+        list: per site `{site, cookies, soon, note}`, like `browser_login_check`'s but without
+        `status`: whether the login is alive on the server, a file does not know.
 
     Raises:
-        RuntimeError: файл `Cookies` не найден или не копируется.
+        RuntimeError: the `Cookies` file was not found or cannot be copied.
     """
     table = sites or BROWSER_LOGIN_CHECK_SITES
     path = browser_profile_cookies_db(profile_dir)
-    copy, error = browser_profile_copy_readonly(path) if path else (None, 'нет файла Cookies')
+    copy, error = browser_profile_copy_readonly(path) if path else (None, 'no Cookies file')
     if error:
-        raise RuntimeError(f'профиль {profile_dir}: {error}')
+        raise RuntimeError(f'profile {profile_dir}: {error}')
 
     connection = sqlite3.connect(copy)
     try:
@@ -229,14 +229,14 @@ def browser_login_check_profile(profile_dir: str, names: list = None, *,
         dated = [row['in_days'] for row in found if row['in_days'] is not None]
         report.append({'site': name, 'cookies': found,
                        'soon': bool(dated) and min(dated) <= BROWSER_LOGIN_CHECK_SOON_DAYS,
-                       'note': '' if found else 'cookie входа в файле профиля не найдены'})
+                       'note': '' if found else 'login cookies not found in the profile file'})
     return report
 
 
 def _chrome_cookie(row: tuple) -> dict:
-    """Строка таблицы Chrome → формат Playwright (`expires` в секундах Unix, -1 — сессионная)."""
+    """A Chrome table row → Playwright's format (`expires` in Unix seconds, -1 — session)."""
     _, name, expires_utc, persistent = row
-    # Chrome считает микросекунды от 1601-01-01; сессионная — is_persistent=0 или срок 0.
+    # Chrome counts microseconds from 1601-01-01; a session cookie — is_persistent=0 or expiry 0.
     expires = (expires_utc / 1e6) - 11644473600 if persistent and expires_utc else -1
     return {'name': name, 'expires': expires}
 
@@ -246,7 +246,7 @@ def _check_site(context, name: str, site: dict) -> dict:
     page = context.new_page()
     try:
         page.goto(site['goto'], wait_until='domcontentloaded', timeout=45000)
-        time.sleep(random.uniform(2.0, 4.0))  # дать редиректу сработать
+        time.sleep(random.uniform(2.0, 4.0))  # let the redirect fire
         url = page.url
     finally:
         page.close()
@@ -254,7 +254,7 @@ def _check_site(context, name: str, site: dict) -> dict:
     status = browser_login_check_verdict(url, site.get('logged_out', []), site.get('challenge', []))
     dated = [row['in_days'] for row in cookies if row['in_days'] is not None]
     soon = bool(dated) and min(dated) <= BROWSER_LOGIN_CHECK_SOON_DAYS
-    note = '' if cookies else 'cookie входа в профиле не найдены'
+    note = '' if cookies else 'login cookies not found in the profile'
     return {'site': name, 'status': status, 'url': url.split('?')[0], 'cookies': cookies,
             'soon': soon, 'note': note}
 
@@ -274,32 +274,32 @@ def _state_save(state: dict) -> None:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description='Проверка входа на сайтах в живом Chrome')
-    parser.add_argument('sites', nargs='*', help='имена сайтов; пусто — все')
-    parser.add_argument('--force', action='store_true', help='мимо замка частоты')
+    parser = argparse.ArgumentParser(description='Login check on sites in a live Chrome')
+    parser.add_argument('sites', nargs='*', help='site names; empty — all')
+    parser.add_argument('--force', action='store_true', help='past the frequency lock')
     parser.add_argument('--cdp', default=BROWSER_LOGIN_CHECK_CDP)
-    parser.add_argument('--profile', help='каталог профиля Chrome: только сроки, без браузера')
+    parser.add_argument('--profile', help='Chrome profile directory: expiries only, no browser')
     args = parser.parse_args()
 
     if args.profile:
         for row in browser_login_check_profile(os.path.expanduser(args.profile), args.sites or None):
-            print(f"{row['site']:10} (по файлу профиля, жив ли вход — не знаем)")
+            print(f"{row['site']:10} (by the profile file, whether the login lives — we do not know)")
             for cookie in row['cookies']:
-                life = 'сессионная' if cookie['session_only'] else f"{cookie['in_days']} дн."
+                life = 'session' if cookie['session_only'] else f"{cookie['in_days']} d"
                 print(f"           {cookie['name']:24} {life}")
-            print('           ⚠ вход истекает в ближайшие дни' if row['soon'] else '', end='')
+            print('           ⚠ the login expires in the coming days' if row['soon'] else '', end='')
             print(f"           {row['note']}" if row['note'] else '')
         return 0
 
     bad = 0
     for row in browser_login_check(args.sites or None, force=args.force, cdp=args.cdp):
-        mark = {'alive': 'ЖИВ', 'logged_out': 'ВЫШЕЛ', 'challenge': 'ПРОВЕРКА', 'skipped': '—'}
+        mark = {'alive': 'ALIVE', 'logged_out': 'OUT', 'challenge': 'CHECK', 'skipped': '—'}
         print(f"{row['site']:10} {mark[row['status']]:9} {row['url']}")
         for cookie in row['cookies']:
-            life = 'сессионная' if cookie['session_only'] else f"{cookie['in_days']} дн."
+            life = 'session' if cookie['session_only'] else f"{cookie['in_days']} d"
             print(f"           {cookie['name']:24} {life}")
         if row['soon']:
-            print('           ⚠ вход истекает в ближайшие дни')
+            print('           ⚠ the login expires in the coming days')
         if row['note']:
             print(f"           {row['note']}")
         bad += row['status'] in ('logged_out', 'challenge')

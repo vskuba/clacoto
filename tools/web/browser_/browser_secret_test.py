@@ -1,7 +1,7 @@
-"""Тесты шифрования секретных значений — офлайн, на настоящем Fernet.
+"""Secret-value encryption tests — offline, on real Fernet.
 
-Ключ всегда подставляется в окружение явно (или убирается), поэтому реальный
-`.env` разработчика в тесты не заглядывает и ничего, кроме памяти, не трогает.
+The key is always put into the environment explicitly (or removed), so the real developer
+`.env` does not peek into the tests and nothing but memory is touched.
 """
 import base64
 
@@ -20,7 +20,7 @@ from browser_.browser_secret import (
 
 
 def _key(seed: int) -> str:
-    """Рабочий ключ Fernet — 32 байта в base64, как требует формат."""
+    """A working Fernet key — 32 bytes in base64, as the format requires."""
     return base64.urlsafe_b64encode(bytes((seed * 7 + i) % 256 for i in range(32))).decode()
 
 
@@ -37,7 +37,7 @@ def test_roundtrip_returns_the_same_value(key1):
 
 
 def test_roundtrip_of_unicode_and_empty(key1):
-    assert browser_secret_decrypt(browser_secret_encrypt('пароль € #test')) == 'пароль € #test'
+    assert browser_secret_decrypt(browser_secret_encrypt('password € #test')) == 'password € #test'
     assert browser_secret_decrypt(browser_secret_encrypt('')) == ''
 
 
@@ -72,7 +72,7 @@ def test_is_encrypted_goes_by_marker_only():
 
 
 def test_plain_value_comes_back_untouched(key1):
-    # Так в одной колонке живут значения, заведённые до шифрования.
+    # That is how values created before encryption live in one column.
     assert browser_secret_decrypt('https://site.test') == 'https://site.test'
     assert browser_secret_decrypt('') == ''
     assert browser_secret_decrypt(None) == ''
@@ -104,7 +104,7 @@ def test_decrypt_with_foreign_key_says_unreadable(key1, monkeypatch):
 
 
 def test_decrypt_of_tampered_text_says_unreadable(key1):
-    # Подпись в Fernet не даёт молча выдать мусор из изменённой строки.
+    # The Fernet signature does not let silently hand out junk from a changed string.
     packed = browser_secret_encrypt('hunter2')
     body = packed[len(BROWSER_SECRET_PREFIX):]
     middle = len(body) // 2
@@ -113,12 +113,12 @@ def test_decrypt_of_tampered_text_says_unreadable(key1):
 
     assert tampered != packed
     assert browser_secret_decrypt(tampered) == BROWSER_SECRET_UNREADABLE
-    assert browser_secret_decrypt(BROWSER_SECRET_PREFIX + 'не base64') == BROWSER_SECRET_UNREADABLE
+    assert browser_secret_decrypt(BROWSER_SECRET_PREFIX + 'not base64') == BROWSER_SECRET_UNREADABLE
     assert browser_secret_decrypt(BROWSER_SECRET_PREFIX) == BROWSER_SECRET_UNREADABLE
 
 
 def test_unfit_key_is_no_key_at_all(monkeypatch):
-    for junk in ('', '   ', 'not-a-fernet-key', 'абе'):
+    for junk in ('', '   ', 'not-a-fernet-key', 'abc'):
         monkeypatch.setenv(BROWSER_SECRET_ENV_KEY, junk)
 
         assert browser_secret_ready() is False

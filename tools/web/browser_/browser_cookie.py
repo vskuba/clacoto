@@ -1,42 +1,42 @@
-"""Вход сессии: сохранить, вернуть, пересказать обычному HTTP-клиенту.
+"""The session login: save it, give it back, retell it to an ordinary HTTP client.
 
-`storage_state` — это cookie и `localStorage` контекста, то есть **сам факт того,
-что мы вошли**. Пул умеет отдать его и принять обратно (`browser_pool_storage_state`,
-`browser_pool_session_open`), и на этом круг замыкается: следующая сессия
-открывается уже авторизованной, без прохода по форме входа. Здесь — три вещи,
-которых в этом круге не хватало.
+`storage_state` is the context's cookies and `localStorage`, that is **the very fact
+that we are logged in**. The pool can hand it out and take it back (`browser_pool_storage_state`,
+`browser_pool_session_open`), and the circle closes there: the next session
+opens already authorized, without walking the login form. Here are three things
+that circle was missing.
 
-**Пережить рестарт.** Реестр сессий живёт в памяти, и вход умирает вместе с
-контейнером. Проход по форме входа стоит десятков секунд и иногда кода из письма —
-платить этим за каждый перезапуск не нужно, и файл со состоянием решает вопрос.
+**Survive a restart.** The session registry lives in memory, and the login dies with the
+container. Walking the login form costs tens of seconds and sometimes a code from an email —
+paying that for every restart is unnecessary, and a state file settles it.
 
-**Уйти из браузера.** Перехват сети (`net_watch`) отвечает на вопрос, каким
-запросом страница делает своё дело; ответ бесполезен, пока нечем повторить этот
-запрос от имени той же сессии. `browser_cookie_header` даёт ровно это: строку
-`Cookie:` для обычного HTTP-клиента. Дальше вкладка на 143 МБ заменяется запросом
-на десятки килобайт — та же экономия, ради которой заведён `browser_ws`.
+**Leave the browser.** Network interception (`net_watch`) answers which
+request the page uses to do its work; the answer is useless until that request can be repeated
+on behalf of the same session. `browser_cookie_header` gives exactly that: the
+`Cookie:` string for an ordinary HTTP client. Then a 143 MB tab is replaced by a
+tens-of-kilobytes request — the same economy `browser_ws` exists for.
 
-**Знать, когда вход умрёт.** У cookie есть срок, и «сценарий вдруг перестал
-работать» почти всегда означает «вход истёк вчера». `browser_cookie_expiry`
-отвечает на это до того, как сломается сценарий.
+**Know when the login dies.** Cookies have a term, and "the scenario suddenly stopped
+working" almost always means "the login expired yesterday". `browser_cookie_expiry`
+answers this before the scenario breaks.
 
-⚠ **Файл со входом равен паролю.** По нему входят без пароля и без второго
-фактора, поэтому каталог держат рядом с секретами, а не в общем томе, и наружу
-такой файл не отдают никогда — ни ответом API, ни в журнал.
+⚠ **The login file equals a password.** It logs you in without a password and without a
+second factor, so keep the directory next to secrets, not on a shared volume, and never
+hand such a file outward — neither as an API answer nor into the journal.
 
-## Рядом живёт второй отбор cookie, и это не случайность
+## A second cookie picker lives nearby, and that is no accident
 
-`http_heartbeat_cookies(storage_state, base)` делает то же самое для своего
-потребителя — держателя чужой сессии без браузера (`http_heartbeat.md`), — но
-отбирает **мягче**: по домену второго уровня, без проверки пути, `secure` и срока,
-и отдаёт словарь для `httpx`, а не строку заголовка.
+`http_heartbeat_cookies(storage_state, base)` does the same for its
+consumer — the holder of someone else's session without a browser (`http_heartbeat.md`) — but
+picks **softer**: by second-level domain, without checking path, `secure` or term,
+and returns a dict for `httpx`, not a header string.
 
-Разница не косметическая, и объединять их одним движением нельзя. Здесь правила
-браузера соблюдены строго (точка в начале домена — «и поддомены», иначе точное
-совпадение хоста), а там `site.com` намеренно совпадает с `www.site.com`: сайт
-кладёт cookie то на один хост, то на другой, и строгий отбор оставил бы живой
-heartbeat без нужной cookie. Пока у обеих свои потребители, обе и живут; сводить
-их — отдельная правка с проверкой на живом сайте, а не побочный эффект переноса.
+The difference is not cosmetic, and merging them in one move is not allowed. Here the
+browser's rules are held strictly (a leading dot means "and subdomains", otherwise an exact
+host match), there `site.com` deliberately matches `www.site.com`: the site
+drops the cookie now on one host, now on the other, and a strict pick would leave a live
+heartbeat without its needed cookie. While both have their own consumers, both live; merging
+them is a separate edit with a check on a live site, not a side effect of moving files.
 """
 
 import json
@@ -48,37 +48,37 @@ from urllib.parse import urlsplit
 from config.config import config_get
 from logging_.logging_ import logger_info
 
-# Куда складываем состояния входа. Отдельный каталог, а не общий с загрузками:
-# у файлов разная цена (см. предупреждение выше), и путать их не следует.
+# Where login states go. A separate directory, not shared with uploads:
+# the files differ in price (see the warning above), and shouldn't be mixed.
 BROWSER_COOKIE_DIR = config_get('BROWSER_STATE_DIR', '/tmp/browser_state')
 
-# Имя файла складывается из имени состояния; всё, чего в имени быть не должно,
-# заменяется. Имя приходит запросом, и `../` в нём означало бы запись куда угодно.
+# The file name is built from the state name; anything a name must not carry
+# is replaced. The name arrives by request, and `../` in it would mean writing anywhere.
 #
-# `\w` с флагом Unicode, а не латиница: состояния называет человек, и «проба»
-# превращалась в `_` целиком — файл получал пустое имя и запись отвергалась. Букв
-# алфавита бояться нечего, опасны разделители пути, и их здесь не остаётся.
+# `\w` with the Unicode flag, not Latin only: people name the states, and a Cyrillic name
+# turned into `_` entirely — the file got an empty name and the write was refused. Letters
+# of any alphabet are nothing to fear, separators are, and none are left here.
 BROWSER_COOKIE_NAME_RE = re.compile(r'[^\w.-]+', re.UNICODE)
 
 BROWSER_COOKIE_NAME_LIMIT = 60
 
-# Срок, ближе которого вход считается «скоро умрёт». Сутки: этого хватает, чтобы
-# заметить и обновить вход до того, как по нему упадёт ночной сценарий.
+# The term closer than which a login counts as "dies soon". A day: enough to
+# notice and refresh the login before a night scenario fails on it.
 BROWSER_COOKIE_SOON_SEC = 24 * 3600
 
 
 def browser_cookie_header(storage_state: dict, url: str) -> str:
     """
-    Строка `Cookie:` для обычного HTTP-клиента — те cookie, что браузер послал бы на `url`.
+    The `Cookie:` string for an ordinary HTTP client — the cookies a browser would send to `url`.
 
-    Отбор такой же, как у самого браузера, и каждое условие здесь не для порядка:
-    домен (иначе уедет чужая cookie, а вместе с ней чужая сессия), путь (у сайта
-    бывает своя cookie на `/admin`), признак `secure` (по http такую не
-    отправляют), и срок — истёкшую сервер не примет, но обязательно ответит так,
-    будто мы не вошли, и разбираться придётся с симптомом.
+    The pick is the browser's own, and every condition here is not for show:
+    domain (otherwise someone else's cookie leaves, and with it someone else's session), path (a site
+    can have its own cookie on `/admin`), the `secure` flag (over http such a cookie is not
+    sent), and the term — an expired one the server won't accept, but will surely answer
+    as if we weren't logged in, and you'd be debugging a symptom.
 
     Returns:
-        `name=value; name2=value2`. Пусто — на этот адрес cookie нет.
+        `name=value; name2=value2`. Empty — no cookies for this address.
     """
     parsed = urlsplit(str(url or ''))
     host = (parsed.hostname or '').lower()
@@ -106,26 +106,26 @@ def browser_cookie_header(storage_state: dict, url: str) -> str:
 
 def browser_cookie_netscape(storage_state: dict) -> str:
     """
-    Все cookie в формате `cookies.txt` — том, который понимают `curl` и его родня.
+    All cookies in `cookies.txt` format — the one `curl` and its kin understand.
 
-    Нужен там, где запрос делает не наш код: выкачать файл, который отдаётся только
-    вошедшему, проверить ответ сервера руками из консоли. Формат старый, но он
-    единственный общий у всех этих инструментов.
+    Needed where the request is made not by our code: pull a file that only logs
+    in to a logged-in client, check a server answer by hand from the console. The format is old, but it
+    is the only one common to all those tools.
 
-    Первая строка — обязательная метка формата: без неё `curl` файл не читает.
+    The first line is a mandatory format mark: without it `curl` doesn't read the file.
     """
-    lines = ['# Netscape HTTP Cookie File', '# сохранено browser_cookie']
+    lines = ['# Netscape HTTP Cookie File', '# saved by browser_cookie']
 
     for cookie in _cookies(storage_state):
         domain = str(cookie.get('domain') or '')
         if not domain:
             continue
-        # Второй столбец — «распространяется ли на поддомены». В формате это ровно
-        # то же, что точка в начале домена, но записано отдельным словом.
+        # The second column is "spreads to subdomains or not". In the format that is
+        # exactly what a leading dot in the domain means, written as a separate word.
         subdomains = 'TRUE' if domain.startswith('.') else 'FALSE'
         secure = 'TRUE' if cookie.get('secure') else 'FALSE'
         expires = int(float(cookie.get('expires') or 0))
-        # Сессионная cookie (срока нет) в этом формате пишется нулём.
+        # A session cookie (no term) is written as zero in this format.
         expires = expires if expires > 0 else 0
         lines.append('\t'.join([domain, subdomains, str(cookie.get('path') or '/'),
                                 secure, str(expires), str(cookie.get('name') or ''),
@@ -136,16 +136,16 @@ def browser_cookie_netscape(storage_state: dict) -> str:
 
 def browser_cookie_expiry(storage_state: dict) -> dict:
     """
-    Когда умрёт вход: по самой ранней cookie со сроком.
+    When the login dies: by the earliest dated cookie.
 
-    Считаем по **самой ранней**, а не по последней: сессию держит обычно одна
-    cookie, и её смерть означает выход, сколько бы ни осталось жить остальным.
+    We count by the **earliest**, not the last: a session is usually held by one
+    cookie, and its death means logging out, no matter how long the rest have to live.
 
     Returns:
-        dict: `expires_at` (строкой, пусто — все сессионные), `in_sec`, `in_days`,
-        `soon` — умрёт в пределах суток, `session_only` — сколько cookie без срока
-        (они умирают вместе с закрытием контекста, и файл их не спасёт),
-        `total`, `expired` — сколько уже истекло.
+        dict: `expires_at` (as a string, empty — all session-only), `in_sec`, `in_days`,
+        `soon` — dies within a day, `session_only` — how many cookies carry no term
+        (they die with closing the context, and a file won't save them),
+        `total`, `expired` — how many already expired.
     """
     now = time.time()
     soonest = 0.0
@@ -180,12 +180,12 @@ def browser_cookie_expiry(storage_state: dict) -> dict:
 
 def browser_cookie_state_save(storage_state: dict, name: str) -> str:
     """
-    Кладёт состояние входа в файл. Возвращает путь.
+    Puts the login state into a file. Returns the path.
 
-    Запись идёт через временный файл с переименованием: перезапись на месте
-    оставляет полуфайл, если процесс погасили посреди неё, — а полуфайл со входом
-    неотличим от испорченного, и обнаружится это на следующем запуске, когда войти
-    уже нужно.
+    The write goes through a temporary file with a rename: rewriting in place
+    leaves a half-file if the process was killed mid-write — and a half-file holding a login
+    is indistinguishable from a corrupted one, and that shows up on the next run, when you
+    already need to be logged in.
     """
     path = _path(name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -195,13 +195,13 @@ def browser_cookie_state_save(storage_state: dict, name: str) -> str:
         json.dump(storage_state or {}, f, ensure_ascii=False)
     os.replace(temporary, path)
 
-    # Права 600: файл равен паролю, и общий том его не должен показывать соседям.
+    # Rights 600: the file equals a password, and a shared volume must not show it to neighbors.
     try:
         os.chmod(path, 0o600)
     except OSError as e:
-        logger_info(f'[browser] права на файл входа не выставились: {e}')
+        logger_info(f'[browser] could not set rights on the login file: {e}')
 
-    logger_info(f'[browser] состояние входа сохранено: {os.path.basename(path)}, '
+    logger_info(f'[browser] login state saved: {os.path.basename(path)}, '
                 f'cookie {len(_cookies(storage_state))}')
 
     return path
@@ -209,12 +209,12 @@ def browser_cookie_state_save(storage_state: dict, name: str) -> str:
 
 def browser_cookie_state_load(name: str) -> dict:
     """
-    Читает состояние входа из файла. Нет файла — пустой словарь, а не исключение.
+    Reads the login state from a file. No file — an empty dict, not an exception.
 
-    Пустой словарь потому, что «входа нет» — это законный ответ, с которого
-    начинается любая первая сессия: вызывающий пройдёт по форме входа и сохранит
-    состояние сам. Исключение здесь заставляло бы каждого оборачивать вызов в
-    `try`, чтобы получить ровно этот же пустой словарь.
+    The empty dict because "there is no login" is a legitimate answer, the one
+    every first session starts from: the caller will walk the login form and save the
+    state itself. An exception here would force everyone to wrap the call in
+    `try` just to get exactly that same empty dict.
     """
     path = _path(name)
     if not os.path.isfile(path):
@@ -224,16 +224,16 @@ def browser_cookie_state_load(name: str) -> dict:
         with open(path, encoding='utf-8') as f:
             state = json.load(f)
     except Exception as e:
-        # Испорченный файл — это не «входа нет», и молчать здесь нельзя: сценарий
-        # пойдёт по форме входа и будет прав, но причину надо видеть в журнале.
-        logger_info(f'[browser] файл входа не прочитался: {e}')
+        # A broken file is not "there is no login", and silence here is wrong: the scenario
+        # will go by the login form and be right, but the reason must be visible in the journal.
+        logger_info(f'[browser] login file did not read: {e}')
         return {}
 
     return state if isinstance(state, dict) else {}
 
 
 def browser_cookie_state_list() -> list[dict]:
-    """Какие состояния входа лежат на диске: имя, размер, когда сохранено."""
+    """Which login states lie on the disk: name, size, when saved."""
     directory = BROWSER_COOKIE_DIR
     if not os.path.isdir(directory):
         return []
@@ -255,20 +255,20 @@ def browser_cookie_state_list() -> list[dict]:
 
 
 def _cookies(storage_state: dict) -> list[dict]:
-    """Список cookie из состояния. Чужая форма — пустой список, а не падение:
-    состояние приходит и телом запроса, и из файла, и из чужого браузера."""
+    """The cookie list out of a state. A foreign shape — an empty list, not a crash:
+    the state comes as a request body, from a file, and from someone else's browser."""
     cookies = (storage_state or {}).get('cookies')
 
     return [item for item in cookies if isinstance(item, dict)] if isinstance(cookies, list) else []
 
 
 def _domain_match(host: str, domain: str) -> bool:
-    """Подходит ли cookie этому хосту.
+    """Whether a cookie fits this host.
 
-    Точка в начале домена значит «и поддомены тоже»: `.example.com` уезжает и на
-    `api.example.com`. Без точки cookie принадлежит ровно одному хосту — так её и
-    сохранил браузер, и расширять это правило самим значило бы отдавать cookie
-    туда, куда её не отдал бы он.
+    A leading dot in the domain means "and subdomains too": `.example.com` goes to
+    `api.example.com` as well. Without the dot a cookie belongs to exactly one host — that's how the
+    browser saved it, and widening the rule ourselves would mean handing cookies
+    somewhere the browser itself would not send them.
     """
     domain = domain.lower().strip()
     if not domain or not host:
@@ -282,10 +282,10 @@ def _domain_match(host: str, domain: str) -> bool:
 
 
 def _path(name: str) -> str:
-    """Путь к файлу состояния по его имени. Имя чистится: оно приходит запросом."""
+    """The state file path from its name. The name is cleaned: it arrives by request."""
     clean = BROWSER_COOKIE_NAME_RE.sub('_', os.path.basename(str(name or '').strip()))
     clean = clean.strip('._')[:BROWSER_COOKIE_NAME_LIMIT]
     if not clean:
-        raise ValueError('имя состояния входа пусто')
+        raise ValueError('login state name is empty')
 
     return os.path.join(BROWSER_COOKIE_DIR, f'{clean}.json')

@@ -1,38 +1,38 @@
-"""Тесты слияния субтитров Meet — офлайн, браузера нет."""
+"""Tests for Meet caption merging — offline, no browser."""
 from browser_.browser_meet import browser_meet_format, browser_meet_merge
 
 
-def test_растущая_фраза_заменяет_а_не_дублирует():
+def test_growing_phrase_replaces_and_does_not_duplicate():
     t = []
-    browser_meet_merge(t, [['Анна', 'Привет, давайте']])
-    browser_meet_merge(t, [['Анна', 'Привет, давайте начнём встречу']])
-    assert t == [['Анна', 'Привет, давайте начнём встречу']]
+    browser_meet_merge(t, [['Anna', 'Hi there, let us']])
+    browser_meet_merge(t, [['Anna', 'Hi there, let us start the meeting']])
+    assert t == [['Anna', 'Hi there, let us start the meeting']]
 
 
-def test_другой_говорящий_добавляется():
+def test_another_speaker_is_appended():
     t = []
-    browser_meet_merge(t, [['Анна', 'Привет']])
-    browser_meet_merge(t, [['Анна', 'Привет'], ['Иван', 'Здравствуйте']])
-    assert t == [['Анна', 'Привет'], ['Иван', 'Здравствуйте']]
+    browser_meet_merge(t, [['Anna', 'Hello']])
+    browser_meet_merge(t, [['Anna', 'Hello'], ['Ivan', 'Good day']])
+    assert t == [['Anna', 'Hello'], ['Ivan', 'Good day']]
 
 
-def test_тот_же_снимок_без_изменений_пуст():
+def test_the_same_snapshot_unchanged_is_empty():
     t = []
-    browser_meet_merge(t, [['Анна', 'Привет всем']])
-    assert browser_meet_merge(t, [['Анна', 'Привет всем']]) == []
+    browser_meet_merge(t, [['Anna', 'Hello everyone']])
+    assert browser_meet_merge(t, [['Anna', 'Hello everyone']]) == []
 
 
-def test_правка_конца_фразы_не_дублирует():
+def test_an_end_edit_of_the_phrase_does_not_duplicate():
     t = []
-    browser_meet_merge(t, [['Анна', 'We need to review the contract terms today']])
-    browser_meet_merge(t, [['Анна', 'We need to review the contract terms today, okay?']])
+    browser_meet_merge(t, [['Anna', 'We need to review the contract terms today']])
+    browser_meet_merge(t, [['Anna', 'We need to review the contract terms today, okay?']])
     assert len(t) == 1 and t[0][1].endswith('okay?')
 
 
-def test_пустой_текст_пропускается():
+def test_empty_text_is_skipped():
     t = []
-    assert browser_meet_merge(t, [['Анна', '  ']]) == [] and t == []
+    assert browser_meet_merge(t, [['Anna', '  ']]) == [] and t == []
 
 
-def test_формат_имя_двоеточие_текст():
-    assert browser_meet_format([['Анна', 'Привет'], ['', 'эхо']]) == 'Анна: Привет\n?: эхо\n'
+def test_format_name_colon_text():
+    assert browser_meet_format([['Anna', 'Hello'], ['', 'echo']]) == 'Anna: Hello\n?: echo\n'

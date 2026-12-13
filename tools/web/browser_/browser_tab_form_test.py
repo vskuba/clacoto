@@ -1,8 +1,8 @@
-"""Тесты форм живой вкладки — офлайн: вкладка, CDP и страница подменены.
+"""Live-tab form tests — offline: the tab, CDP, and the page are substituted.
 
-Страница — `_Page`: мини-модель формы со значениями, галками, маской ввода и
-перехватом клика. Разбирается выражение `Runtime.evaluate`: по JS-константе видно,
-скан это или точечное действие, а аргументы — хвост выражения.
+The page is a `_Page`: a mini-model of a form with values, ticks, an input mask, and
+click interception. The `Runtime.evaluate` expression gets parsed: the JS constant shows whether
+it is a scan or a pinpoint action, and the arguments are the tail of the expression.
 """
 import copy
 import json
@@ -48,7 +48,7 @@ class _Sock:
 
 
 class _Page:
-    """Мини-модель формы: значения, галки, mask-поле, перехват клика, очередь мыши."""
+    """A mini-model of a form: values, ticks, a mask field, click interception, a mouse queue."""
 
     def __init__(self, masked=(), intercepted=False, option_hits=0, checks=None):
         self.spec = _fields()
@@ -61,7 +61,7 @@ class _Page:
         self.values = {f['index']: (f.get('value') or '') for f in self.spec if f['type'] not in ('checkbox', 'radio-group')}
         self.focused, self.on_mouse, self.log, self.calls = None, [], [], []
 
-    # -- разбитый CDP-вызов -----------------------------------------------------------
+    # -- a broken CDP call ------------------------------------------------------------
 
     def call(self, sock, call_id, method, params):
         self.calls.append((method, params))
@@ -72,11 +72,11 @@ class _Page:
                                             'fields': self.scan(), 'buttons': self.buttons}}}
             if form.BROWSER_TAB_FIELD_JS in expr:
                 return {'result': {'value': self.field(*_args(expr))}}
-            raise AssertionError('неожиданный JS в вызове')
+            raise AssertionError('unexpected JS in the call')
         if method == 'Input.insertText':
             self.log.append(('insert', params['text']))
             if self.focused is not None:
-                # маска ввода перевирает вставленный целиком текст — как в жизни
+                # an input mask garbles text pasted whole — like in life
                 self.values[self.focused] = (params['text'] + '*' if self.focused in self.masked else params['text'])
             return {}
         if method == 'Input.dispatchKeyEvent':
@@ -95,7 +95,7 @@ class _Page:
             return {}
         return {}
 
-    # -- поведение страницы -----------------------------------------------------------
+    # -- page behavior -----------------------------------------------------------
 
     def scan(self):
         out = copy.deepcopy(self.spec)
@@ -134,7 +134,7 @@ class _Page:
                         self.checked[(i, j)] = j == payload['choice']
                 else:
                     self.checks[i] = not self.checks.get(i, False)
-            if self.intercepted:      # elementFromPoint — чужой элемент: клик в JS
+            if self.intercepted:      # elementFromPoint — a foreign element: a click in JS
                 apply()
                 return {'found': True, 'real': False, 'x': 4, 'y': 8}
             self.on_mouse.append(apply)
@@ -153,11 +153,11 @@ class _Page:
             return {'found': True, 'hit': True, 'real': True, 'x': 4, 'y': 8}
         if mode == 'chips':
             return {'found': True, 'hit': False}
-        raise AssertionError(f'неизвестный режим {mode}')
+        raise AssertionError(f'unknown mode {mode}')
 
 
 def _args(expr: str) -> list:
-    """Аргументы из хвоста выражения: `(JS)([args])`."""
+    """Arguments from the expression tail: `(JS)([args])`."""
     return json.loads(expr.rsplit(')(', 1)[1][:-1])
 
 
@@ -168,13 +168,13 @@ def _attach(page: _Page, monkeypatch):
     monkeypatch.setattr(form, '_call', page.call)
 
 
-def test_форма_отдаёт_поля_радио_группу_кнопки_и_деньги(monkeypatch):
+def test_form_hands_fields_radio_group_buttons_and_money(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     report = form.browser_tab_form('up')
     assert report['url'] == 'https://up.test/jobs'
     types = [f['type'] for f in report['fields']]
-    assert types.count('radio-group') == 1, 'radio одной группы — одна строка'
+    assert types.count('radio-group') == 1, 'radios of one group — one line'
     group = report['fields'][2]
     assert [c['label'] for c in group['choices']] == ['Monthly', 'Yearly']
     assert report['money_fields'] == [{'label': 'Hourly rate', 'value': '$25'}]
@@ -183,7 +183,7 @@ def test_форма_отдаёт_поля_радио_группу_кнопки_�
                for m, p in page.calls if m == 'Runtime.evaluate')
 
 
-def test_заполнение_по_подстроке_подписи(monkeypatch):
+def test_fill_by_label_substring(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'email': 'a@b.co'})[0]
@@ -191,24 +191,24 @@ def test_заполнение_по_подстроке_подписи(monkeypatch
     assert page.values[1] == 'a@b.co'
 
 
-def test_неоднозначная_подпись_перечисляет_кандидатов(monkeypatch):
+def test_ambiguous_label_lists_candidates(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'name': 'Vasyl'})[0]
-    assert not result['ok'] and 'неоднозначно' in result['error']
+    assert not result['ok'] and 'ambiguous' in result['error']
     assert set(result['candidates']) == {'Full name', 'Company name'}
-    assert page.log == [], 'на неоднозначном поле стрраницей не работают'
+    assert page.log == [], 'an ambiguous field is not touched on the page'
 
 
-def test_нет_поля_показывает_что_есть_на_странице(monkeypatch):
+def test_missing_field_lists_what_the_page_has(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'telegram': '@vasyl'})[0]
-    assert not result['ok'] and 'не найдено' in result['error']
+    assert not result['ok'] and 'no field found' in result['error']
     assert 'Work email' in result['candidates']
 
 
-def test_маска_ввода_набирается_по_символам(monkeypatch):
+def test_input_mask_is_typed_character_by_character(monkeypatch):
     page = _Page(masked=(6,))
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'hourly rate': '35'})[0]
@@ -216,10 +216,10 @@ def test_маска_ввода_набирается_по_символам(monkey
     assert page.values[6] == '35'
     typed = [p for p in page.log if p[0] == 'key' and p[1] == 'char']
     assert [p[2] for p in typed] == ['3', '5']
-    assert ('key', 'keyDown', 'Tab') in page.log, 'после набора — blur через Tab'
+    assert ('key', 'keyDown', 'Tab') in page.log, 'after typing — blur via Tab'
 
 
-def test_radio_выбирается_кликом_по_варианту_и_проверяется(monkeypatch):
+def test_radio_is_picked_by_click_on_option_and_checked(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
@@ -228,17 +228,17 @@ def test_radio_выбирается_кликом_по_варианту_и_про
     assert ('mouse', 'mousePressed') in page.log
 
 
-def test_при_перехвате_клика_работает_запасной_клик_в_js(monkeypatch):
+def test_when_the_click_is_intercepted_the_js_fallback_click_works(monkeypatch):
     page = _Page(intercepted=True)
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
     assert result['ok'] and result['method'] == 'js-click'
-    assert not any(p[0] == 'mouse' for p in page.log), 'мышью не били'
+    assert not any(p[0] == 'mouse' for p in page.log), 'the mouse was not used'
     assert page.checked[(2, 1)]
 
 
-def test_combobox_печатает_и_выбирает_вариант(monkeypatch):
-    page = _Page(option_hits=1)     # список подсказок дорисовывается со второго опроса
+def test_combobox_types_and_picks_the_option(monkeypatch):
+    page = _Page(option_hits=1)     # the suggestion list is drawn in from the second poll
     _attach(page, monkeypatch)
     monkeypatch.setattr(form.time, 'sleep', lambda seconds: None)
     result = form.browser_tab_fill('up', {'client': {'type': 'Acme', 'pick': 'Acme Inc'}})[0]
@@ -247,7 +247,7 @@ def test_combobox_печатает_и_выбирает_вариант(monkeypatc
     assert page.values[4] == 'Acme Inc'
 
 
-def test_checkbox_не_трогается_когда_состояние_уже_нужное(monkeypatch):
+def test_checkbox_is_left_alone_when_state_already_fits(monkeypatch):
     page = _Page(checks={3: True})
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'terms': True})[0]
@@ -255,7 +255,7 @@ def test_checkbox_не_трогается_когда_состояние_уже_�
     assert page.log == []
 
 
-def test_select_ставится_по_тексту_варианта(monkeypatch):
+def test_select_is_set_by_option_text(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     result = form.browser_tab_fill('up', {'category': 'Design'})[0]
@@ -263,7 +263,7 @@ def test_select_ставится_по_тексту_варианта(monkeypatch)
     assert page.values[5] == 'Design'
 
 
-def test_js_константы_уходят_в_expression(monkeypatch):
+def test_js_constants_go_into_the_expression(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     form.browser_tab_fill('up', {'email': 'a@b.co', 'billing': 'Yearly'})
@@ -272,9 +272,9 @@ def test_js_константы_уходят_в_expression(monkeypatch):
     assert any(form.BROWSER_TAB_FIELD_JS in e for e in expressions)
 
 
-def test_заполнение_не_нажимает_отправить(monkeypatch):
+def test_fill_never_presses_submit(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
     form.browser_tab_fill('up', {'email': 'a@b.co'})
     assert not any(m in ('Page.navigate', 'Input.dispatchKeyEvent') and 'submit' in str(p).lower()
-                   for m, p in page.calls), 'кнопок fill не касается'
+                   for m, p in page.calls), 'fill touches no buttons'

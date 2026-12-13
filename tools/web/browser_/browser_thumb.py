@@ -1,32 +1,32 @@
-"""Миниатюра страницы сессии: один кадр, чтобы узнать вкладку в лицо.
+"""A session page's thumbnail: one frame to recognize a tab by face.
 
-Список сессий отвечает на вопрос «сколько их и куда они смотрят», но не на
-вопрос «что это». Адрес `chrome-error://chromewebdata/` не говорит, чем была
-страница до того, как сломалась, а два десятка строк с одинаковым именем
-неразличимы вовсе. Картинка отвечает на это одним взглядом.
+The session list answers "how many are there and where do they look", but not
+"what are they". The address `chrome-error://chromewebdata/` does not say what the
+page was before it broke, and two dozen lines with the same name are
+indistinguishable at all. The picture answers this in one glance.
 
-## Почему кадр, а не скринкаст
+## Why a frame, and not a screencast
 
-Живое окно (`browser_view`) берёт картинку из CDP-скринкаста: Chromium сам шлёт
-JPEG, когда на странице что-то изменилось. Для **одной** страницы это дешевле
-цикла со скриншотами.
+The live window (`browser_view`) takes the picture from a CDP screencast: Chromium itself sends
+JPEG when something on the page changed. For **one** page this is cheaper
+than a loop with screenshots.
 
-Здесь всё наоборот: карточек в колонке до `BROWSER_POOL_SESSION_LIMIT`, и держать
-столько скринкастов ради неподвижных превью значило бы гонять поток кадров с
-двух десятков страниц, на которые никто не смотрит. Поэтому — один снимок по
-запросу.
+Here everything is the opposite: there are up to `BROWSER_POOL_SESSION_LIMIT` cards in a column, and holding
+that many screencasts for still previews would mean running a frame stream from
+two dozen pages nobody is looking at. So — one shot on
+request.
 
-⚠ **Снимок стоит полного рендера страницы.** Поэтому он кэшируется
-(`BROWSER_THUMB_TTL_SEC`) и никогда не снимается сам по себе: только когда
-карточку показывают, и заново — только по кнопке. Круг обновления списка сессий
-миниатюры не трогает.
+⚠ **A shot costs a full page render.** That is why it is cached
+(`BROWSER_THUMB_TTL_SEC`) and never taken on its own: only when
+the card is being shown, and anew — only by the button. The session-list refresh cycle
+does not touch thumbnails.
 
-Отдаём `data:`-строкой внутри JSON, а не картинкой: до контейнера ходят прокси,
-который переносит JSON и код ответа как есть. Бинарный ответ потребовал бы
-отдельного пути через тот прокси ради двадцати килобайт.
+We hand it out as a `data:` string inside JSON, not as a picture: proxies
+walk up to the container, and they carry JSON and the status code as is. A binary answer would need
+a separate path through that proxy for the sake of twenty kilobytes.
 
-Кадр под свою задачу (вырезка по элементу, страница целиком, PDF) снимает
-`browser_capture` — там ни кэша, ни уменьшения: те снимки смотрят по одному.
+A frame for its own task (a cutout by element, the whole page, PDF) is taken by
+`browser_capture` — there is neither cache nor downscaling: those shots are looked at one by one.
 """
 
 import asyncio
@@ -38,48 +38,48 @@ from browser_.browser_pool import (BROWSER_POOL_VIEWPORT_HEIGHT,
                                    BROWSER_POOL_VIEWPORT_WIDTH,
                                    browser_pool_session_get)
 
-# ⚠ **Кадр уменьшается, а не обрезается.** Снимок области 520×325 из окна 1280×800
-# дал бы левый верхний угол страницы крупным планом — по нему вкладку не узнать,
-# а именно ради узнавания превью и заводится. Поэтому берём окно целиком и сжимаем
-# его втрое: `scale` умеет только CDP, у обёртки Playwright такого параметра нет.
+# ⚠ **The frame is downscaled, not cropped.** A 520×325 region shot from a 1280×800 window
+# would give the page's top left corner in close-up — a tab is unrecognizable by it,
+# and it is exactly for recognition that the preview exists. So we take the whole window and compress
+# it threefold: only CDP can `scale`, the Playwright wrapper has no such parameter.
 BROWSER_THUMB_SCALE = 0.4
 
-# JPEG и невысокое качество: превью показывает, **что** за страница, а не как она
-# свёрстана. PNG того же кадра весит впятеро больше без всякой пользы.
+# JPEG and modest quality: the preview shows **what** page it is, not how it is
+# laid out. A PNG of the same frame weighs five times more to no benefit.
 BROWSER_THUMB_QUALITY = 45
 
-# Сколько снятый кадр считается годным. Секунды, а не минуты: страница живая, и
-# показывать вчерашний её вид нельзя. Но и не ноль — карточки перерисовываются
-# кругом, и без выдержки каждый круг стоил бы полного рендера всех страниц пула.
+# How long a taken frame counts as fit. Seconds, not minutes: the page is live, and
+# showing yesterday's look of it is not on. But not zero either — the cards are redrawn
+# in a cycle, and without a hold every cycle would cost a full render of all the pool's pages.
 BROWSER_THUMB_TTL_SEC = 30
 
-# ⚠ Ждём кадр недолго. Страница в пуле бывает занята своим JavaScript намертво —
-# ровно такие и интересны в списке, — и снимок с неё не придёт никогда. Список
-# карточек не должен из-за одной такой висеть.
+# ⚠ We wait for the frame briefly. A page in the pool can be dead-set busy with its own JavaScript —
+# exactly such pages are interesting in the list — and a shot from it will never come. The list
+# of cards must not hang because of one such page.
 BROWSER_THUMB_TIMEOUT_MS = 5000
 
-# Снятые кадры: `session_id` → `(момент, строка data:)`. Монотонные часы: меряется
-# «сколько прошло», а не «который час».
+# Taken frames: `session_id` → `(moment, data: string)`. Monotonic clock: what is
+# measured is "how much passed", not "what time is it".
 _thumbs: dict[str, tuple[float, str]] = {}
 
 
 async def browser_thumb_get(session_id: str, fresh: bool = False) -> dict:
-    """Кадр страницы сессии строкой `data:image/jpeg;base64,…`.
+    """The session page's frame as a `data:image/jpeg;base64,…` string.
 
     Args:
-        session_id: сессия из пула.
-        fresh: снять заново, не дожидаясь конца выдержки. Ставит кнопка на карточке.
+        session_id: a session from the pool.
+        fresh: take anew without waiting out the hold. The card's button sets it.
 
     Returns:
-        dict: `thumb` — строка `data:` (пустая, если снять не вышло), `cached` —
-        отдан ли прежний кадр, `error` — почему не вышло.
+        dict: `thumb` — the `data:` string (empty if the shot failed), `cached` —
+        whether a previous frame was handed out, `error` — why it failed.
 
     Raises:
-        KeyError: нет такой сессии.
+        KeyError: no such session.
 
-    ⚠ **Неудачный снимок — не ошибка ручки.** Страница могла закрыться или зависнуть
-    на своём JavaScript; карточка тогда показывает адрес без картинки, и это
-    честнее, чем 500 на весь список.
+    ⚠ **A failed shot is not a handler error.** The page could have closed or hung
+    on its own JavaScript; the card then shows the address without a picture, and that is
+    fairer than a 500 over the whole list.
     """
     entry = browser_pool_session_get(session_id)
     if entry is None:
@@ -91,14 +91,14 @@ async def browser_thumb_get(session_id: str, fresh: bool = False) -> dict:
 
     page = entry['page']
     if page.is_closed():
-        return {'thumb': '', 'cached': False, 'error': 'страница закрыта'}
+        return {'thumb': '', 'cached': False, 'error': 'page is closed'}
 
     try:
         data = await asyncio.wait_for(_capture(page), BROWSER_THUMB_TIMEOUT_MS / 1000)
     except Exception as e:
-        # Прежний кадр при неудаче не выбрасываем: страница, снятая полминуты
-        # назад, узнаётся так же хорошо, а пустое место не говорит ничего.
-        logger_info(f'[browser] миниатюра {session_id} не снялась: {_short(e)}')
+        # A previous frame is not thrown away on a failure: a page shot half a minute
+        # ago is recognized just as well, and an empty space says nothing.
+        logger_info(f'[browser] thumbnail {session_id} did not come off: {_short(e)}')
 
         return {'thumb': hit[1] if hit else '', 'cached': bool(hit), 'error': _short(e)}
 
@@ -109,30 +109,30 @@ async def browser_thumb_get(session_id: str, fresh: bool = False) -> dict:
 
 
 def browser_thumb_forget(session_id: str) -> None:
-    """Забыть кадр погашенной сессии — иначе они копятся до перезапуска.
+    """Forget a killed session's frame — otherwise they pile up until a restart.
 
-    Номера сессий не повторяются, поэтому чужой кадр по ошибке не покажется; беда
-    была бы только в памяти, но за сутки работы это десятки мегабайт впустую.
+    Session numbers do not repeat, so someone else's frame will not show by mistake; the trouble
+    would only be memory, but over a day of work that is tens of megabytes wasted.
     """
     _thumbs.pop(session_id, None)
 
 
 def _short(error: Exception) -> str:
-    """Первая строка ошибки. У Playwright они многострочные, с «call log» на
-    полсотни строк — в карточке от него пользы нет."""
+    """The error's first line. Playwright's are multiline, with a "call log" of
+    fifty lines — a card has no use for it."""
     text = str(error).strip().splitlines()
 
     return (text[0] if text else type(error).__name__)[:200]
 
 
 async def _capture(page) -> str:
-    """Кадр окна целиком, уменьшенный, — уже в base64: его так отдаёт CDP.
+    """The whole window's frame, downscaled — already in base64: CDP hands it out that way.
 
-    Через CDP, а не `page.screenshot()`, ради `scale` в `clip`: обёртка Playwright
-    его не пробрасывает, и уменьшить кадр ею можно только обрезав.
+    Over CDP, not `page.screenshot()`, for the `scale` in `clip`: the Playwright wrapper
+    does not pass it through, and by it a frame can only be shrunk by cropping.
 
-    Сессия CDP заводится на один снимок и закрывается: держать её на каждой
-    странице пула — два десятка лишних каналов ради кадра раз в полминуты.
+    The CDP session is started for one shot and closed: holding one on every
+    pool page would be two dozen extra channels for a frame once per half minute.
     """
     cdp = await page.context.new_cdp_session(page)
     try:

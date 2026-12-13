@@ -1,18 +1,18 @@
-"""HTTP-API поверх открытой страницы: текст, снимок, наблюдатель, консоль, вход.
+"""HTTP-API over the open page: text, snapshot, watcher, console, login.
 
-Всё, что можно спросить у **уже живущей** сессии, не трогая ни её адрес, ни её
-состояние. Отдельно от `browser_api`, потому что вопрос там другой: тот файл про
-сессии как таковые (завести, увести, погасить), этот — про содержимое страницы.
+Everything you can ask an **already living** session without touching its address or its
+state. Separate from `browser_api` because the question there is different: that file is about
+sessions as such (open, point, kill), this one — about page contents.
 
-Ручки собраны в одном месте, а не разложены по своим модулям, намеренно: сами
-модули (`browser_read`, `browser_capture`, `browser_watch`, `browser_console`,
-`browser_cookie`) обходятся без FastAPI, и их можно звать из скрипта, из
-сценария, из чужого процесса — там, где никакого HTTP нет вовсе.
+The handles are gathered in one place, not spread over their own modules, on purpose: the
+modules themselves (`browser_read`, `browser_capture`, `browser_watch`, `browser_console`,
+`browser_cookie`) get by without FastAPI, and you can call them from a script, from a
+scenario, from someone else's process — anywhere there is no HTTP at all.
 
-Коды ответов — про запрос, а не про содержимое: нет сессии — 404, страница
-закрыта — 409. Неудача чтения или снимка приходит с кодом **200** и текстом в
-`error`: спрашивают такое обычно как раз тогда, когда со страницей что-то не так,
-и 500 отобрал бы единственный способ на неё посмотреть.
+Response codes are about the request, not the contents: no session — 404, page
+closed — 409. A failed read or snapshot comes with code **200** and text in
+`error`: you usually ask exactly when something is wrong with the page,
+and a 500 would take away the only way to look at it.
 """
 
 from fastapi import APIRouter, HTTPException
@@ -36,35 +36,35 @@ router = APIRouter()
 
 
 class BrowserPageRead(BaseModel):
-    selector: str = Field('body', max_length=500, description='Корень чтения — сузить дешевле, чем обрезать')
-    links: bool = Field(False, description='Собрать заодно ссылки страницы')
+    selector: str = Field('body', max_length=500, description='Reading root — narrowing is cheaper than trimming')
+    links: bool = Field(False, description='Collect the page links along the way')
     limit: int = Field(BROWSER_READ_TEXT_LIMIT, ge=100, le=200000)
 
 
 class BrowserPageCapture(BaseModel):
-    selector: str = Field('', max_length=500, description='Вырезка по элементу; пусто — окно')
-    full_page: bool = Field(False, description='Страница целиком, с прокруткой')
+    selector: str = Field('', max_length=500, description='Crop by element; empty — the window')
+    full_page: bool = Field(False, description='Whole page, with scrolling')
     quality: int = Field(BROWSER_CAPTURE_QUALITY, ge=10, le=100)
 
 
 class BrowserPageWatch(BaseModel):
-    selector: str = Field('body', max_length=500, description='За каким поддеревом смотреть')
-    attributes: bool = Field(False, description='Считать и правку атрибутов — обычно это шум')
-    limit: int = Field(0, ge=0, le=5000, description='0 — предел по умолчанию')
+    selector: str = Field('body', max_length=500, description='Which subtree to watch')
+    attributes: bool = Field(False, description='Count attribute edits too — usually that is noise')
+    limit: int = Field(0, ge=0, le=5000, description='0 — the default cap')
 
 
 class BrowserPageConsole(BaseModel):
-    filter: str = Field('', max_length=200, description='Писать только сообщения с этим текстом')
-    limit: int = Field(0, ge=0, le=5000, description='0 — предел по умолчанию')
+    filter: str = Field('', max_length=200, description='Record only messages containing this text')
+    limit: int = Field(0, ge=0, le=5000, description='0 — the default cap')
 
 
 class BrowserPageStateSave(BaseModel):
-    name: str = Field(..., min_length=1, max_length=60, description='Под каким именем сохранить вход')
+    name: str = Field(..., min_length=1, max_length=60, description='Name to save the login under')
 
 
 @router.post('/browser/session/{session_id}/read', dependencies=browser_api_auth)
 async def browser_api_page_read(session_id: str, data: BrowserPageRead):
-    """Читаемый текст страницы — то, что видит человек, без разметки."""
+    """Readable page text — what a person sees, without markup."""
     entry = _entry(session_id)
 
     return await browser_read_page(entry['page'], selector=data.selector,
@@ -73,7 +73,7 @@ async def browser_api_page_read(session_id: str, data: BrowserPageRead):
 
 @router.post('/browser/session/{session_id}/capture', dependencies=browser_api_auth)
 async def browser_api_page_capture(session_id: str, data: BrowserPageCapture):
-    """Кадр страницы или элемента строкой `data:`."""
+    """A frame of the page or of an element as a `data:` string."""
     entry = _entry(session_id)
 
     return await browser_capture_shot(entry['page'], selector=data.selector,
@@ -82,7 +82,7 @@ async def browser_api_page_capture(session_id: str, data: BrowserPageCapture):
 
 @router.post('/browser/session/{session_id}/pdf', dependencies=browser_api_auth)
 async def browser_api_page_pdf(session_id: str, landscape: bool = False):
-    """Страница как PDF: текст остаётся текстом, разбиение на страницы — за браузером."""
+    """The page as PDF: text stays text, pagination is up to the browser."""
     entry = _entry(session_id)
 
     return await browser_capture_pdf(entry['page'], landscape=landscape)
@@ -90,7 +90,7 @@ async def browser_api_page_pdf(session_id: str, landscape: bool = False):
 
 @router.post('/browser/session/{session_id}/watch/start', dependencies=browser_api_auth)
 async def browser_api_page_watch_start(session_id: str, data: BrowserPageWatch):
-    """Включает наблюдение за DOM. Повторный вызов начинает наблюдение заново."""
+    """Turns on DOM watching. A repeat call starts the watch over."""
     entry = _entry(session_id)
 
     options = {'selector': data.selector, 'attributes': data.attributes}
@@ -102,7 +102,7 @@ async def browser_api_page_watch_start(session_id: str, data: BrowserPageWatch):
 
 @router.post('/browser/session/{session_id}/watch/stop', dependencies=browser_api_auth)
 async def browser_api_page_watch_stop(session_id: str):
-    """Гасит наблюдение и отдаёт последнюю пачку — ту, ради которой обычно и гасят."""
+    """Stops the watch and returns the last batch — the one you usually stop for."""
     entry = _entry(session_id)
     rows = await browser_watch_stop(entry)
 
@@ -111,7 +111,7 @@ async def browser_api_page_watch_stop(session_id: str):
 
 @router.get('/browser/session/{session_id}/watch', dependencies=browser_api_auth)
 async def browser_api_page_watch_get(session_id: str, clear: bool = True):
-    """Что изменилось с прошлого опроса. `clear=false` — не забирать, только посмотреть."""
+    """What changed since the last poll. `clear=false` — don't take it away, just look."""
     entry = _entry(session_id)
     rows = browser_watch_take(entry, clear=clear)
 
@@ -120,7 +120,7 @@ async def browser_api_page_watch_get(session_id: str, clear: bool = True):
 
 @router.post('/browser/session/{session_id}/console/start', dependencies=browser_api_auth)
 async def browser_api_page_console_start(session_id: str, data: BrowserPageConsole):
-    """Включает журнал консоли на всю сессию — со всеми её окнами."""
+    """Turns on the console journal for the whole session — with all its windows."""
     entry = _entry(session_id)
 
     options = {'text_filter': data.filter}
@@ -133,7 +133,7 @@ async def browser_api_page_console_start(session_id: str, data: BrowserPageConso
 
 @router.post('/browser/session/{session_id}/console/stop', dependencies=browser_api_auth)
 async def browser_api_page_console_stop(session_id: str):
-    """Гасит журнал и отдаёт накопленное."""
+    """Stops the journal and returns what accumulated."""
     entry = _entry(session_id)
     rows = browser_console_session_stop(entry)
 
@@ -142,7 +142,7 @@ async def browser_api_page_console_stop(session_id: str):
 
 @router.get('/browser/session/{session_id}/console', dependencies=browser_api_auth)
 async def browser_api_page_console_get(session_id: str, filter: str = '', kinds: str = ''):
-    """Журнал страницы: `kinds=error,pageerror` — только то, из-за чего падают шаги."""
+    """The page journal: `kinds=error,pageerror` — only what makes steps fail."""
     entry = _entry(session_id)
     state = entry.get('console')
     rows = browser_console_rows(state, text_filter=filter, kinds=kinds)
@@ -153,19 +153,19 @@ async def browser_api_page_console_get(session_id: str, filter: str = '', kinds:
 @router.get('/browser/session/{session_id}/cookie', dependencies=browser_api_auth)
 async def browser_api_page_cookie(session_id: str, url: str = ''):
     """
-    Вход сессии в виде, пригодном для обычного HTTP-клиента.
+    The session login in a form usable by an ordinary HTTP client.
 
-    ⚠ **Здесь отдаётся сама сессия, а не сведения о ней.** Заголовок `Cookie` равен
-    паролю: по нему входят без пароля и без второго фактора. Ручка живёт за токеном
-    и предназначена своему же коду — тому, который заменяет дорогой прогон
-    сценария одним запросом (`net_watch` показывает, каким именно).
+    ⚠ **This hands out the session itself, not information about it.** The `Cookie` header
+    equals the password: you can log in with it without a password and without a second factor.
+    The handle lives behind the token and is meant for our own code — the code
+    that replaces an expensive scenario run with one request (`net_watch` shows which exactly).
     """
     _entry(session_id)
 
     try:
         state = await browser_pool_storage_state(session_id)
     except KeyError:
-        raise HTTPException(status_code=404, detail='сессия не найдена')
+        raise HTTPException(status_code=404, detail='session not found')
 
     return {
         'header': browser_cookie_header(state, url) if url else '',
@@ -177,17 +177,17 @@ async def browser_api_page_cookie(session_id: str, url: str = ''):
 @router.post('/browser/session/{session_id}/cookie/save', dependencies=browser_api_auth)
 async def browser_api_page_cookie_save(session_id: str, data: BrowserPageStateSave):
     """
-    Складывает вход сессии в файл — чтобы он пережил перезапуск контейнера.
+    Puts the session login into a file — so it survives a container restart.
 
-    Обратный ход — `state_name` при заведении сессии (`POST /browser/session`):
-    она откроется уже вошедшей, без прохода по форме.
+    The reverse trip is `state_name` when opening a session (`POST /browser/session`):
+    it will open already logged in, without walking the form.
     """
     _entry(session_id)
 
     try:
         state = await browser_pool_storage_state(session_id)
     except KeyError:
-        raise HTTPException(status_code=404, detail='сессия не найдена')
+        raise HTTPException(status_code=404, detail='session not found')
 
     try:
         path = browser_cookie_state_save(state, data.name)
@@ -199,19 +199,19 @@ async def browser_api_page_cookie_save(session_id: str, data: BrowserPageStateSa
 
 @router.get('/browser/cookie', dependencies=browser_api_auth)
 async def browser_api_page_cookie_list():
-    """Какие входы лежат на диске: имя, размер, когда сохранён."""
+    """Which logins lie on the disk: name, size, when saved."""
     states = browser_cookie_state_list()
 
     return {'states': states, 'total': len(states)}
 
 
 def _entry(session_id: str) -> dict:
-    """Запись сессии или отказ. Закрытая страница — 409: сессия есть, но работать
-    с ней нечем, и 404 сказал бы неправду."""
+    """The session record or a refusal. A closed page — 409: the session exists, but
+    there is nothing to work with it by, and 404 would lie."""
     entry = browser_pool_session_get(session_id)
     if entry is None:
-        raise HTTPException(status_code=404, detail='сессия не найдена')
+        raise HTTPException(status_code=404, detail='session not found')
     if entry['page'].is_closed():
-        raise HTTPException(status_code=409, detail='страница сессии закрыта')
+        raise HTTPException(status_code=409, detail='session page is closed')
 
     return entry

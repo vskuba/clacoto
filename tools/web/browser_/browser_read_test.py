@@ -1,10 +1,10 @@
-"""Тесты читаемого текста страницы — офлайн: страница подменена, браузер не нужен.
+"""Readable-page-text tests — offline: the page is substituted, no browser needed.
 
-Проверяются оба слоя. Со стороны Python — упаковка ответа `browser_read_page`
-(обрезка, счётчик знаков, флаг усечения, поведение при сбое) на подставной
-странице. Со стороны JavaScript — сам обход DOM: подставной DOM собирается в
-Node, который есть в системе; сам обход берётся дословно из модуля, поэтому
-проверяется рабочий код, а не его пересказ.
+Both layers get checked. From the Python side — the answer packaging of `browser_read_page`
+(the cut, the character counter, the truncation flag, the failure behavior) on a stand-in
+page. From the JavaScript side — the DOM walk itself: the stand-in DOM is assembled in
+Node, which the system has; the walk itself is taken verbatim from the module, so the
+working code gets checked, not its retelling.
 """
 import asyncio
 import json
@@ -26,14 +26,14 @@ from browser_.browser_read import (
 NODE = shutil.which('node')
 
 
-# ── слой Python: упаковка ответа ────────────────────────────────────────────
+# ── Python layer: answer packaging ─────────────────────────────────────────
 
 
 class _Page:
-    """Страница Playwright: только evaluate, title и адрес — остальное не нужно."""
+    """A Playwright page: only evaluate, title, and the address — the rest is not needed."""
 
-    def __init__(self, result=None, url='https://site.test/a', title='Страница', boom=''):
-        self._result = result if result is not None else {'text': 'Привет', 'links': []}
+    def __init__(self, result=None, url='https://site.test/a', title='Page', boom=''):
+        self._result = result if result is not None else {'text': 'Hello', 'links': []}
         self._title = title
         self._boom = boom
         self._url = url
@@ -51,32 +51,32 @@ class _Page:
 
     async def title(self):
         if self._title is None:
-            raise RuntimeError('контекст страницы разрушен')
+            raise RuntimeError('page context destroyed')
         return self._title
 
 
 class _UrlOnlyBrokenPage(_Page):
-    """Страница, адрес которой уже не прочитать — она закрыта."""
+    """A page whose address can no longer be read — it is closed."""
 
     @property
     def url(self):
-        raise RuntimeError('страница закрыта')
+        raise RuntimeError('page is closed')
 
 
 def test_read_page_returns_the_declared_shape():
-    page = _Page(result={'text': 'Первый\n\n\nвторой', 'links': [{'text': 'Дальше', 'href': '/x'}]})
+    page = _Page(result={'text': 'First\n\n\nsecond', 'links': [{'text': 'Next', 'href': '/x'}]})
 
     out = asyncio.run(browser_read_page(page))
 
-    assert out == {'title': 'Страница', 'url': 'https://site.test/a', 'text': 'Первый\n\nвторой',
-                   'chars': 14, 'truncated': False,
-                   'links': [{'text': 'Дальше', 'href': '/x'}], 'error': ''}
+    assert out == {'title': 'Page', 'url': 'https://site.test/a', 'text': 'First\n\nsecond',
+                   'chars': 13, 'truncated': False,
+                   'links': [{'text': 'Next', 'href': '/x'}], 'error': ''}
 
 
 def test_read_page_args_go_to_the_page_script():
     page = _Page()
 
-    asyncio.run(browser_read_page(page, selector='', links='да', limit=500))
+    asyncio.run(browser_read_page(page, selector='', links=True, limit=500))
 
     script, args = page.calls[0]
     assert script is BROWSER_READ_JS
@@ -92,20 +92,20 @@ def test_read_page_selector_and_flags_pass_through():
 
 
 def test_read_page_counts_and_flags_the_cut_text():
-    page = _Page(result={'text': 'а' * 50})
+    page = _Page(result={'text': 'x' * 50})
 
     out = asyncio.run(browser_read_page(page, limit=20))
 
-    assert out['text'] == 'а' * 20 and out['chars'] == 20
+    assert out['text'] == 'x' * 20 and out['chars'] == 20
     assert out['truncated'] is True
 
 
 def test_read_page_keeps_the_page_truncation_flag():
-    page = _Page(result={'text': 'короткий', 'truncated': True})
+    page = _Page(result={'text': 'short', 'truncated': True})
 
     out = asyncio.run(browser_read_page(page, limit=1000))
 
-    assert out['truncated'] is True and out['chars'] == 8
+    assert out['truncated'] is True and out['chars'] == 5
 
 
 def test_read_page_of_empty_result_is_empty_but_clean():
@@ -117,8 +117,8 @@ def test_read_page_of_empty_result_is_empty_but_clean():
 
 
 def test_read_page_failure_comes_back_as_error_not_exception():
-    # Страница могла уйти на другой адрес посреди обхода — ответ обязан остаться целым.
-    page = _Page(boom='Execution context was destroyed\nвторая строка стека')
+    # The page could have gone to another address mid-walk — the answer must stay whole.
+    page = _Page(boom='Execution context was destroyed\nsecond line of stack')
 
     out = asyncio.run(browser_read_page(page))
 
@@ -136,12 +136,12 @@ def test_read_page_error_line_is_cut_to_two_hundred():
 
 
 def test_read_page_survives_broken_title_and_address():
-    page = _UrlOnlyBrokenPage(result={'text': 'текст'}, title=None)
+    page = _UrlOnlyBrokenPage(result={'text': 'text'}, title=None)
 
     out = asyncio.run(browser_read_page(page))
 
     assert out['title'] == '' and out['url'] == '' and out['error'] == ''
-    assert out['text'] == 'текст'
+    assert out['text'] == 'text'
 
 
 def test_url_helper_is_silent_about_a_closed_page():
@@ -149,30 +149,30 @@ def test_url_helper_is_silent_about_a_closed_page():
     assert _url(_UrlOnlyBrokenPage()) == ''
 
 
-# ── слой Python: сжатие текста ───────────────────────────────────────────────
+# ── Python layer: text squeezing ─────────────────────────────────────────────
 
 
 def test_squeeze_collapses_blank_runs():
-    # Одна пустая строка остаётся: она разделяет абзацы, десять — лишнее.
-    assert browser_read_squeeze('а\n\n\n\n\nб') == 'а\n\nб'
+    # One empty line stays: it separates paragraphs, ten is excess.
+    assert browser_read_squeeze('a\n\n\n\n\nb') == 'a\n\nb'
 
 
 def test_squeeze_trims_line_whitespace_and_edges():
-    assert browser_read_squeeze('   а   б  \n\n   в   ') == 'а б\n\nв'
+    assert browser_read_squeeze('   a   b  \n\n   c   ') == 'a b\n\nc'
 
 
 def test_squeeze_drops_repeated_menu():
-    # То же меню, отрисованное для широкого и узкого экрана, — не два меню.
-    assert browser_read_squeeze('Меню\nПункт\nПункт\nПункт\nПодвал') == 'Меню\nПункт\nПодвал'
+    # The same menu drawn for a wide and a narrow screen is not two menus.
+    assert browser_read_squeeze('Menu\nItem\nItem\nItem\nFooter') == 'Menu\nItem\nFooter'
 
 
 def test_squeeze_keeps_repeats_divided_by_a_blank_line():
-    assert browser_read_squeeze('Меню\n\nМеню') == 'Меню\n\nМеню'
+    assert browser_read_squeeze('Menu\n\nMenu') == 'Menu\n\nMenu'
 
 
 def test_squeeze_drops_lone_list_marker():
-    assert browser_read_squeeze('- \nтекст списка') == 'текст списка'
-    assert browser_read_squeeze('а\n-\nб') == 'а\nб'
+    assert browser_read_squeeze('- \nlist text') == 'list text'
+    assert browser_read_squeeze('a\n-\nb') == 'a\nb'
 
 
 def test_squeeze_of_nothing_is_empty():
@@ -182,10 +182,10 @@ def test_squeeze_of_nothing_is_empty():
 
 
 def test_squeeze_leaves_single_newline_structure():
-    assert browser_read_squeeze('# Заголовок\n\n- раз\n- два\n\nПодвал') == '# Заголовок\n\n- раз\n- два\n\nПодвал'
+    assert browser_read_squeeze('# Heading\n\n- one\n- two\n\nFooter') == '# Heading\n\n- one\n- two\n\nFooter'
 
 
-# ── слой JavaScript: обход DOM на подставном дереве ─────────────────────────
+# ── JavaScript layer: the DOM walk on a stand-in tree ────────────────────────
 
 HARNESS = r"""
 const fs = require('fs');
@@ -229,29 +229,29 @@ function findAll(node, tag, out) {
 }
 
 const body = E('BODY', {}, [
-  E('H1', {}, [T('Отчёт   за   квартал')]),
+  E('H1', {}, [T('Quarter   Report')]),
   E('SCRIPT', {}, [T('var secret = 1;')]),
   E('STYLE', {}, [T('body { color: red }')]),
-  E('DIV', {}, [T('шаблон будущего сообщения')], {style: {display: 'none'}}),
-  E('DIV', {'aria-hidden': 'true'}, [T('заготовка модального окна')]),
-  E('SPAN', {}, [T('свернутое меню')], {style: {visibility: 'hidden'}}),
-  E('P', {}, [T('Первый   абзац'), E('BR'), T('вторая строка')]),
-  E('UL', {}, [E('LI', {}, [T('пункт один')]), E('LI', {}, [T('   ')])]),
-  E('H2', {}, [T('Профиль')]),
+  E('DIV', {}, [T('future message template')], {style: {display: 'none'}}),
+  E('DIV', {'aria-hidden': 'true'}, [T('modal window blank')]),
+  E('SPAN', {}, [T('collapsed menu')], {style: {visibility: 'hidden'}}),
+  E('P', {}, [T('First   paragraph'), E('BR'), T('second line')]),
+  E('UL', {}, [E('LI', {}, [T('item one')]), E('LI', {}, [T('   ')])]),
+  E('H2', {}, [T('Profile')]),
   E('FORM', {}, [
     E('INPUT', {type: 'text', name: 'login'}, [], {value: 'ivan'}),
-    E('INPUT', {type: 'password', name: 'pass'}, [], {value: 'секрет'}),
+    E('INPUT', {type: 'password', name: 'pass'}, [], {value: 'secret'}),
     E('INPUT', {type: 'checkbox', name: 'agree'}, [], {checked: true}),
     E('INPUT', {type: 'text', name: 'nick'}),
-    E('TEXTAREA', {placeholder: 'Комментарий'}, [], {value: 'обычный текст'}),
-    E('SELECT', {name: 'city'}, [E('OPTION', {}, [T('Москва')])], {value: 'Москва'}),
+    E('TEXTAREA', {placeholder: 'Comment'}, [], {value: 'ordinary text'}),
+    E('SELECT', {name: 'city'}, [E('OPTION', {}, [T('Moscow')])], {value: 'Moscow'}),
   ]),
-  E('IMG', {alt: 'Логотип'}),
-  E('A', {href: '/one'}, [T('Первая')]),
-  E('A', {href: '/one'}, [T('Дубль')]),
-  E('A', {href: 'javascript:void(0)'}, [T('Кнопка')]),
-  E('A', {}, [T('Без адреса')]),
-  E('A', {href: '/hidden'}, [T('Скрытая ссылка')], {style: {display: 'none'}}),
+  E('IMG', {alt: 'Logo'}),
+  E('A', {href: '/one'}, [T('First')]),
+  E('A', {href: '/one'}, [T('Duplicate')]),
+  E('A', {href: 'javascript:void(0)'}, [T('Button')]),
+  E('A', {}, [T('No address')]),
+  E('A', {href: '/hidden'}, [T('Hidden link')], {style: {display: 'none'}}),
 ]);
 
 const pick = (selector) => {
@@ -278,9 +278,9 @@ console.log(JSON.stringify(read(JSON.parse(process.argv[3]))));
 
 
 def _run_js(tmp_path, args):
-    """Собрать модуль обхода дословно из `BROWSER_READ_JS` и прогнать на подставном DOM."""
+    """Assemble the walk module verbatim from `BROWSER_READ_JS` and run it on a stand-in DOM."""
     if not NODE:
-        pytest.skip('node нужен, чтобы проверить обход DOM')
+        pytest.skip('node is needed to check the DOM walk')
     module = tmp_path / 'read.js'
     module.write_text('module.exports = ' + BROWSER_READ_JS + ';\n', encoding='utf-8')
     harness = tmp_path / 'harness.js'
@@ -295,7 +295,7 @@ def _run_js(tmp_path, args):
 
 def test_js_is_valid_javascript(tmp_path):
     if not NODE:
-        pytest.skip('node нужен, чтобы проверить синтаксис обхода')
+        pytest.skip('node is needed to check the walk syntax')
     script = tmp_path / 'read.js'
     script.write_text('module.exports = ' + BROWSER_READ_JS + ';\n', encoding='utf-8')
 
@@ -308,13 +308,13 @@ def test_js_keeps_structure_and_drops_the_invisible(tmp_path):
     out = _run_js(tmp_path, ['body', 20000, False, BROWSER_READ_LINK_LIMIT, BROWSER_READ_LINK_TEXT_LIMIT])
     text = out['text']
 
-    assert '# Отчёт за квартал' in text
-    assert '## Профиль' in text
-    assert '- пункт один' in text
-    assert 'Первый абзац' in text
-    assert 'шаблон будущего сообщения' not in text
-    assert 'заготовка модального окна' not in text
-    assert 'свернутое меню' not in text
+    assert '# Quarter Report' in text
+    assert '## Profile' in text
+    assert '- item one' in text
+    assert 'First paragraph' in text
+    assert 'future message template' not in text
+    assert 'modal window blank' not in text
+    assert 'collapsed menu' not in text
     assert 'var secret = 1;' not in text
     assert 'color: red' not in text
     assert out['links'] == []
@@ -325,25 +325,25 @@ def test_js_shows_field_values_but_never_a_password(tmp_path):
     text = out['text']
 
     assert '[login: ivan]' in text
-    assert '[nick: пусто]' in text
-    assert '[agree: да]' in text
-    assert '[Комментарий: обычный текст]' in text
-    assert '[city: Москва]' in text
-    assert 'секрет' not in text
+    assert '[nick: empty]' in text
+    assert '[agree: yes]' in text
+    assert '[Comment: ordinary text]' in text
+    assert '[city: Moscow]' in text
+    assert 'secret' not in text
     assert '[pass: ***]' in text
 
 
 def test_js_shows_alt_of_image(tmp_path):
     out = _run_js(tmp_path, ['body', 20000, False, 200, 120])
 
-    assert '![Логотип]' in out['text']
+    assert '![Logo]' in out['text']
 
 
 def test_js_collects_unique_visible_links(tmp_path):
     out = _run_js(tmp_path, ['body', 20000, True, BROWSER_READ_LINK_LIMIT, BROWSER_READ_LINK_TEXT_LIMIT])
 
     assert [link['href'] for link in out['links']] == ['/one']
-    assert out['links'][0]['text'] == 'Первая'
+    assert out['links'][0]['text'] == 'First'
 
 
 def test_js_respects_the_link_limit(tmp_path):
@@ -364,10 +364,10 @@ def test_js_stops_at_the_sign_limit_and_says_so(tmp_path):
 def test_js_reads_only_the_requested_part(tmp_path):
     out = _run_js(tmp_path, ['h2', 20000, False, 200, 120])
 
-    assert out['text'].strip() == '## Профиль'
+    assert out['text'].strip() == '## Profile'
 
 
 def test_js_of_unknown_selector_falls_back_to_body(tmp_path):
-    out = _run_js(tmp_path, ['.нет-такого-класса', 20000, False, 200, 120])
+    out = _run_js(tmp_path, ['.no-such-class', 20000, False, 200, 120])
 
-    assert '# Отчёт за квартал' in out['text']
+    assert '# Quarter Report' in out['text']

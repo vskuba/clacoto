@@ -1,9 +1,9 @@
-"""Тесты переменных сайта — офлайн: база — подмена с очередью ответов, шифрование настоящее.
+"""Site-variable tests — offline: the database is a substitute with an answer queue, encryption is real.
 
-Ключ Fernet — тестовый, из окружения теста, поэтому шифрование/расшифровка —
-настоящие, а не подставленные: проверяется маскировка секретов в списке, два
-кармана значений для прогона, нормализация имён и правила сохранения (пустое
-значение не затирает, смена флага переупаковывает).
+The Fernet key is a test one, from the test environment, so encryption/decryption are
+real, not substituted: what gets checked is secret masking in the list, the two
+value pockets for a run, name normalization, and the saving rules (an empty
+value does not overwrite, a flag change re-packs).
 """
 import asyncio
 
@@ -15,7 +15,7 @@ import browser_.browser_secret as secret
 
 
 class _Db:
-    """Коннект-подмена: запросы пишутся в лог, fetchone берёт ответы из очереди."""
+    """A connect substitute: queries are written to a log, fetchone takes answers from a queue."""
 
     def __init__(self, rows=None, fetchone=None):
         self.rows = rows if rows is not None else []
@@ -41,7 +41,7 @@ class _Db:
 
 @pytest.fixture
 def key(monkeypatch):
-    """Рабочий ключ секретов: шифрование настоящее, но ключ живёт только в тесте."""
+    """A working secrets key: encryption is real, but the key lives only in the test."""
     monkeypatch.setenv(secret.BROWSER_SECRET_ENV_KEY, Fernet.generate_key().decode())
 
 
@@ -62,7 +62,7 @@ def _row(id_=1, name='login', value='user', is_secret=0, position=0):
             'updated_at': None}
 
 
-# ————— список —————
+# ————— the list —————
 
 def test_list_always_masks_secret_values(monkeypatch, key):
     _db(monkeypatch, rows=[_row(), _row(id_=2, name='password',
@@ -76,9 +76,9 @@ def test_list_always_masks_secret_values(monkeypatch, key):
 
 
 def test_list_decrypts_unmarked_and_reports_unreadable(monkeypatch, key):
-    """Открытое значение проходит тот же разбор: метка есть — читаем, не читается — честно говорим."""
+    """A plain value goes through the same parsing: there is a marker — read it, it does not read — say so honestly."""
     _db(monkeypatch, rows=[_row(value=secret.browser_secret_encrypt('addr')),
-                           _row(id_=2, name='x', value='enc:v1:не-шифротекст')])
+                           _row(id_=2, name='x', value='enc:v1:not-ciphertext')])
 
     items = asyncio.run(sv.browser_site_variable_list(5))
     assert items[0]['value'] == 'addr'
@@ -95,7 +95,7 @@ def test_values_splits_plain_and_secret_both_decrypted(monkeypatch, key):
     assert secrets == {'password': 'pw'}
 
 
-# ————— сохранение: имя —————
+# ————— saving: the name —————
 
 @pytest.mark.parametrize('raw,clean', [('login', 'login'), (' {{my-var_1}} ', 'my-var_1')])
 def test_save_normalizes_name_for_reference(monkeypatch, key, raw, clean):
@@ -104,9 +104,9 @@ def test_save_normalizes_name_for_reference(monkeypatch, key, raw, clean):
     assert db.queries[-1][1][1] == clean
 
 
-@pytest.mark.parametrize('bad', ['', '   ', '{{}}', 'a b', 'a{b', 'имя', 'a.b'])
+@pytest.mark.parametrize('bad', ['', '   ', '{{}}', 'a b', 'a{b', 'ünïcode', 'a.b'])
 def test_save_rejects_name_unreachable_from_script(monkeypatch, key, bad):
-    """Имя — то, что стоит внутри `{{…}}`; пробел или скобка дали бы переменную-призрак."""
+    """The name is what stands inside `{{…}}`; a space or a bracket would give a ghost variable."""
     _db(monkeypatch, fetchone=[None])
     with pytest.raises(ValueError):
         asyncio.run(sv.browser_site_variable_save(0, 5, bad))
@@ -114,14 +114,14 @@ def test_save_rejects_name_unreachable_from_script(monkeypatch, key, bad):
 
 def test_save_rejects_duplicate_name_inside_site(monkeypatch, key):
     _db(monkeypatch, fetchone=[{'1': 1}])
-    with pytest.raises(ValueError, match='уже есть'):
+    with pytest.raises(ValueError, match='already exists'):
         asyncio.run(sv.browser_site_variable_save(0, 5, 'login'))
 
 
-# ————— сохранение: значение —————
+# ————— saving: the value —————
 
 def test_save_secret_without_key_refuses_loudly(monkeypatch, no_key):
-    """Молча положить пароль открытым текстом — худший исход; без ключа — отказ."""
+    """Silently laying a password in plain text is the worst outcome; without a key — a refusal."""
     _db(monkeypatch, fetchone=[None, {'next': 0}])
     with pytest.raises(ValueError, match=secret.BROWSER_SECRET_ENV_KEY):
         asyncio.run(sv.browser_site_variable_save(0, 5, 'pass', 'pw', is_secret=True))
@@ -138,7 +138,7 @@ def test_save_secret_stores_ciphertext_with_marker(monkeypatch, key):
 
 
 def test_save_keeps_stored_value_when_field_not_touched(monkeypatch, key):
-    """Пустое значение при прежнем флаге — «не меняли»: прежний шифротекст остаётся."""
+    """An empty value under the unchanged flag — "did not change it": the previous ciphertext stays."""
     row = _row(id_=4, value='old-stored', is_secret=0)
     db = _db(monkeypatch, fetchone=[row, None])
     asyncio.run(sv.browser_site_variable_save(4, 5, 'login', '', is_secret=False))
@@ -148,7 +148,7 @@ def test_save_keeps_stored_value_when_field_not_touched(monkeypatch, key):
 
 
 def test_save_rewraps_value_when_secret_flag_flips(monkeypatch, key):
-    """Сняли флажок — значение перекладывается в открытый текст, а не остаётся мусором."""
+    """The flag was taken off — the value re-lays into plain text, not staying as junk."""
     row = _row(id_=4, value=secret.browser_secret_encrypt('pw'), is_secret=1)
     db = _db(monkeypatch, fetchone=[row, None])
     asyncio.run(sv.browser_site_variable_save(4, 5, 'pass', '', is_secret=False))
@@ -178,12 +178,12 @@ def test_save_position_after_max_or_from_zero(monkeypatch, key):
     asyncio.run(sv.browser_site_variable_save(0, 5, 'a'))
     assert db.queries[-1][1][5] == 7
 
-    db = _db(monkeypatch, fetchone=[None, None])       # у пустого сайта первая — нулевая
+    db = _db(monkeypatch, fetchone=[None, None])       # on an empty site the first answer is a zero
     asyncio.run(sv.browser_site_variable_save(0, 5, 'a'))
     assert db.queries[-1][1][5] == 0
 
 
-# ————— удаление —————
+# ————— removal —————
 
 def test_remove_deletes_by_int_id(monkeypatch):
     db = _db(monkeypatch)

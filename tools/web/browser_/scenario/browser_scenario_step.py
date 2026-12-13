@@ -1,21 +1,21 @@
-"""Одно действие шага над страницей.
+"""One step's action upon the page.
 
-Развилка по `action` вынесена из прогона отдельно, потому что растёт она отдельно:
-новое умение сценария — это новая ветка здесь и строка в `BROWSER_SCENARIO_ACTIONS`,
-а цикл прогона, трасса и работа с сессией при этом не меняются ни на строку.
+The branch on `action` is spun out of the run separately, because it grows separately:
+a new scenario skill is a new branch here and a line in `BROWSER_SCENARIO_ACTIONS`,
+and the run's loop, the trace, and the session work stay unchanged by a single line.
 
-**Всё идёт через `page.locator`.** Он строгий: два совпадения селектора — это
-ошибка, а не «возьмём первое», — и сам ждёт появления элемента до таймаута.
-Отдельный `wait_for` перед кликом поэтому не нужен и только удлиняет сценарий.
-Строгость оставлена действиям над одним элементом: клик по двум кнопкам сразу и
-правда бессмыслен. Действиям над списком (`wait_for`, `extract`) она мешает, и там
-берётся `.first` или все совпадения разом. Одно исключение — клик в точку (`value`
-«x,y»): элемент находится тем же строгим локатором, а бьёт уже `page.mouse` по
-координатам — только так событие доходит до чужого кросс-доменного фрейма.
+**Everything goes through `page.locator`.** It is strict: two selector matches is an
+error, not "we take the first one" — and it waits for the element to appear until the timeout
+itself. A separate `wait_for` before a click is therefore unneeded and only lengthens the scenario.
+Strictness is kept for actions upon one element: a click on two buttons at once
+really is senseless. For actions upon a list (`wait_for`, `extract`) it gets in the way, and there
+`.first` or all matches at once is taken. One exception — a click into a point (`value`
+"x,y"): the element is found by the same strict locator, but what strikes is already `page.mouse` by
+coordinates — only this way the event reaches a foreign cross-domain frame.
 
-Состояние прогона (`state`) — это то, что живёт дольше одного шага и должно быть
-снято вместе с прогоном: перехват сети и журнал консоли. Держит его прогон, здесь
-оно только читается и пополняется.
+The run's state (`state`) is what lives longer than one step and must be
+taken down together with the run: the network capture and the console journal. The run
+holds it; here it is only read and added to.
 """
 
 import asyncio
@@ -36,49 +36,49 @@ from browser_.browser_wait import (BROWSER_WAIT_QUIET_MS, browser_wait_dom_stabl
                                    browser_wait_text)
 from cloudflare_.cloudflare import cloudflare_token_read, cloudflare_widget_click
 
-# Набор текста посимвольно: 20 мс между клавишами. Мгновенный ввод не замечают
-# поля с обработчиком на каждое нажатие — автодополнение, маска телефона.
+# Typing character by character: 20 ms between keys. Instant input goes unnoticed
+# by fields with a handler on every keystroke — autocompletion, a phone mask.
 BROWSER_SCENARIO_STEP_TYPE_DELAY_MS = 20
 
-# Сколько знаков читаемого текста берёт `read_text`. Меньше, чем отдаёт
-# `browser_read` по умолчанию: этот текст уезжает в журнал прогона, а там строка
-# на двадцать тысяч знаков делает журнал нечитаемым для человека.
+# How many characters of readable text `read_text` takes. Less than what
+# `browser_read` hands out by default: this text leaves into the run's journal, and there a line
+# of twenty thousand characters makes the journal unreadable for a person.
 BROWSER_SCENARIO_STEP_READ_LIMIT = 8000
 
-# Ожидание человека перед капчей (`wait_turnstile`).
+# Waiting for a human before the captcha (`wait_turnstile`).
 #
-# `grace` — сколько отвешиваем тихому прохождению: managed-раунд Turnstile чаще
-# всего выдаёт токен сам, без всякого человека, за пару секунд. Кончился срок,
-# поля пустые — значит вызов с чекбоксом, его решает только человек.
+# `grace` — how much we allow for a quiet pass: a managed Turnstile round most often
+# issues the token by itself, without any human, in a couple of seconds. The term ended,
+# the fields are empty — meaning it is a call with a checkbox, which only a human resolves.
 #
-# ⚠ Оба предела живут в `value` шага, а не в `timeout_ms`: движок срезает
-# `timeout_ms` до 45–120 секунд, а человеку на ввод нужно больше — бюджет
-# считается wall clock'ом от начала шага и в `timeout` не упирается.
+# ⚠ Both limits live in the step's `value`, not in `timeout_ms`: the engine cuts
+# `timeout_ms` down to 45–120 seconds, and a person needs more for typing — the budget
+# is counted wall clock from the step's start and does not hit the `timeout`.
 BROWSER_TURNSTILE_GRACE_MS = 15000
 BROWSER_TURNSTILE_BUDGET_MS = 240000
 
-# Чем опрашиваем поле в фазе grace (секунда — чаще бессмысленно: токен вписывает
-# движок, а не страница) и как часто в фазе человека (реже — заметнее отставание
-# от момента, когда человек кончил).
+# What we poll the field with in the grace phase (a second — more often senseless: the token is typed in by
+# the engine, not the page) and how often in the human phase (rarer — the lag from
+# the moment the human finished becomes more noticeable).
 BROWSER_TURNSTILE_READ_MS = 1000
 BROWSER_TURNSTILE_POLL_MS = 5000
 
-# Раз в сколько циклов опроса держать тёплым sticky-выход. Редкие HEAD-запросы
-# не дают NAT-у забыть маршрут прокси посреди минуты молчания; чаще — шуметь в
-# чужую сеть без нужды.
+# Once per how many polling cycles to keep the sticky egress warm. Rare HEAD requests
+# do not let the NAT forget the proxy's route in the middle of a silent minute; more often — to make noise in
+# someone else's network for no reason.
 BROWSER_TURNSTILE_WARM_EVERY = 3
 
-# Единственный JS ожидания: HEAD на свой же адрес. Пустой ответ ничего на
-# странице не меняет, а соединение с выходом держится живым.
+# The only expectation JS: a HEAD onto one's own address. An empty answer changes nothing on the
+# page, and the connection to the egress stays alive.
 BROWSER_TURNSTILE_WARM_JS = "fetch(location.href,{method:'HEAD'}).catch(()=>{})"
 
 
 async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: dict,
                                       state: dict | None = None) -> str | list:
-    """Выполняет действие шага. Возвращает то, что стоит показать в трассе.
+    """Performs the step's action. Returns what is worth showing in the trace.
 
-    Список в ответе означает записи: прогон положит их в `extract` и замажет в них
-    секреты. Строка — обычное значение шага.
+    A list in the answer means records: the run will put them into `extract` and mask the
+    secrets in them. A string — an ordinary step value.
     """
     action = step.action
     timeout = step.timeout_ms
@@ -97,13 +97,13 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
             await page.locator(selector).click(timeout=timeout)
             return ''
 
-        # Клик в точку элемента, а не в его центр. Так добираются до того, у чего
-        # нет доступных селекторов: чужой кросс-доменный iframe (виджет капчи),
-        # canvas, слайдер. Событие идёт через `page.mouse` — такое же, как от мыши
-        # человека, — и по hit-тесту попадает внутрь чужого фрейма, куда локатор
-        # не дотягивается: за границу фрейма и в закрытую shadow-оболочку он не
-        # заходит. Строгость та же, что у обычного клика: два совпадения — ошибка,
-        # а не клик по первому попавшему.
+        # A click into a point of the element, not into its center. That is how they reach what has
+        # no available selectors: a foreign cross-domain iframe (a captcha widget),
+        # a canvas, a slider. The event goes through `page.mouse` — the same as from a person's
+        # mouse — and by hit test lands inside a foreign frame, where a locator
+        # does not reach: past the frame's border and into a closed shadow shell it does not
+        # go. The strictness is the same as in an ordinary click: two matches — an error,
+        # not a click on the first thing met.
         locator = page.locator(selector)
         viewport = page.viewport_size or {}
         x = y = 0.0
@@ -111,25 +111,25 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
             box = await locator.bounding_box(timeout=timeout)
             if box is not None:
                 x, y = box['x'] + point[0], box['y'] + point[1]
-                # Проверка по самой точке, не по верхнему краю элемента: поймано
-                # на живом виджете — элемент касался вьюпорта краем, центр
-                # проверки это пропускал, и событие уходило за нижний край окна
-                # в никуда, без единой ошибки.
+                # The check is by the very point, not by the element's top edge: caught
+                # on a live widget — the element touched the viewport by an edge, the center
+                # of the check missed it, and the event left past the window's bottom edge
+                # into nowhere, without a single error.
                 if (x >= 0 and y >= 0 and x < viewport.get('width', 10 ** 9)
                         and y < viewport.get('height', 10 ** 9)):
                     await page.mouse.click(x, y)
                     return f'{round(x)},{round(y)}'
-            # Точка за краем (элемент под сгибом или скрыт) — наводим в поле
-            # зрения и меряем заново. Второй заход: здесь уже без поблажек.
+            # A point past the edge (the element under the fold or hidden) — we bring it into the
+            # field of view and measure anew. The second attempt: here already without concessions.
             await locator.scroll_into_view_if_needed(timeout=timeout)
         if box is None:
-            raise ValueError('click: у элемента нет координат — он скрыт?')
-        raise ValueError(f'click: точка {point[0]},{point[1]} не попадает в вьюпорт '
-                         'даже после прокрутки')
+            raise ValueError('click: the element has no coordinates — is it hidden?')
+        raise ValueError(f'click: the point {point[0]},{point[1]} does not land in the viewport '
+                         'even after scrolling')
 
     if action == 'hover':
-        # Наведение, а не клик: подменю и подсказки открываются по `mouseover`, и
-        # без этого шага клик по пункту падает раньше, чем пункт появится.
+        # Hovering, not a click: submenus and hints open by `mouseover`, and
+        # without this step a click on an item falls before the item appears.
         await page.locator(selector).hover(timeout=timeout)
         return ''
 
@@ -157,14 +157,14 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
         return ', '.join(chosen)
 
     if action == 'wait_for':
-        # `.first` по той же причине, что и в extract: ждут обычно появления списка,
-        # а селектор списка совпадает со всеми его строками сразу. Строгий режим
-        # Playwright счёл бы это ошибкой — «resolved to 70 elements» вместо ожидания.
+        # `.first` for the same reason as in extract: they usually wait for a list to appear,
+        # and the list's selector matches all of its rows at once. Playwright's strict mode
+        # would count that an error — "resolved to 70 elements" instead of waiting.
         await page.locator(selector).first.wait_for(state='visible', timeout=timeout)
         return ''
 
     if action == 'wait_url':
-        # Шаблон в стиле glob: `**/admin` совпадёт с любым хостом и портом.
+        # A glob-style pattern: `**/admin` will match any host and port.
         await page.wait_for_url(browser_scenario_render(step.url, values), timeout=timeout)
         return page.url
 
@@ -173,14 +173,14 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
         return ''
 
     if action == 'wait_stable':
-        # ⚠ Не дождаться покоя — не сбой шага. Страница с анимацией или бегущими
-        # часами не успокоится никогда, и падать на ней значило бы запретить
-        # сценарии на половине сайтов. В трассе остаётся, чем кончилось ожидание.
+        # ⚠ Not waiting out the rest is not a step breakdown. A page with an animation or running
+        # clocks will never calm down, and falling on it would mean banning
+        # scenarios on half of the sites. What the waiting ended with stays in the trace.
         quiet = int(value) if value.strip().isdigit() else BROWSER_WAIT_QUIET_MS
         result = await browser_wait_dom_stable(page, quiet_ms=quiet, timeout_ms=timeout)
         if result['calm']:
-            return f'покой через {result["waited_ms"]} мс, изменений {result["mutations"]}'
-        return f'не успокоилась за {result["waited_ms"]} мс, изменений {result["mutations"]}'
+            return f'calm after {result["waited_ms"]} ms, mutations {result["mutations"]}'
+        return f'did not calm in {result["waited_ms"]} ms, mutations {result["mutations"]}'
 
     if action == 'wait_text':
         await browser_wait_text(page, value, selector=selector, timeout_ms=timeout)
@@ -198,32 +198,32 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
         return ', '.join(result['files'])
 
     if action == 'download':
-        # Путь, а не имя: файл лежит в контейнере браузера, и следующему шагу (или
-        # вызывающему) нужен именно путь, чтобы его забрать.
+        # A path, not a name: the file lies in the browser's container, and the next step (or the
+        # caller) needs exactly the path to take it away.
         result = await browser_file_download(page, selector, timeout_ms=timeout)
-        return f'{result["path"]} ({result["size"]} байт)'
+        return f'{result["path"]} ({result["size"]} bytes)'
 
     if action == 'read_text':
         result = await browser_read_page(page, selector or 'body',
                                          limit=BROWSER_SCENARIO_STEP_READ_LIMIT)
         if result['error']:
-            raise RuntimeError(f'текст страницы не прочитался: {result["error"]}')
+            raise RuntimeError(f'the page text did not read: {result["error"]}')
         return result['text']
 
     if action == 'extract':
-        # Все совпадения, а не первое: собирают обычно список — строки таблицы,
-        # пункты меню, карточки. По одному селектору строк несколько, и `inner_text`
-        # на них падает строгим режимом Playwright вместо того, чтобы отдать список.
-        # Ждать приходится отдельно: `all_inner_texts` не ждёт ничего и на ещё не
-        # отрисованном списке молча вернул бы пусто.
+        # All matches, not the first: what they collect is usually a list — table rows,
+        # menu items, cards. There are several rows per one selector, and `inner_text`
+        # on them falls by Playwright's strict mode instead of handing out a list.
+        # Waiting must happen separately: `all_inner_texts` waits for nothing and on a not-yet
+        # drawn list would have silently returned empty.
         await page.locator(selector).first.wait_for(timeout=timeout)
 
-        # `@src` в значении — снять атрибут, а не текст. Без этого адрес картинки
-        # не достать: у `<img>` текста нет, и extract вернул бы пустоту.
+        # `@src` in the value — take an attribute, not text. Without this a picture's
+        # address cannot be reached: `<img>` has no text, and extract would return emptiness.
         #
-        # `@value` — особый случай: читаем свойство, а не атрибут. У поля, заполненного
-        # скриптом, атрибута в разметке нет вовсе, и `getAttribute` возвращает пусто,
-        # хотя значение на экране видно (`browser_scenario_rows`, та же развилка).
+        # `@value` — a special case: we read a property, not an attribute. Of a field filled by
+        # a script there is no attribute in the markup at all, and `getAttribute` returns empty,
+        # although the value is seen on screen (`browser_scenario_rows`, the same fork).
         if value.startswith(BROWSER_SCENARIO_ATTR_MARK):
             name = value[len(BROWSER_SCENARIO_ATTR_MARK):].strip()
             found = await page.locator(selector).evaluate_all(
@@ -243,22 +243,22 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
 
     if action == 'net_watch':
         if state.get('net') is None:
-            return 'перехват недоступен'
+            return 'capture unavailable'
         return browser_scenario_net_start(page, state['net'], value)
 
     if action == 'net_dump':
-        # Список — значит записи: прогон положит их в `extract` и **замажет
-        # секреты**. Это не побочный выигрыш, а условие: в теле запроса входа
-        # лежит пароль, и открытым текстом ему в базе места нет.
+        # A list — meaning records: the run will put them into `extract` and **mask the
+        # secrets**. This is not a side benefit but a condition: in the login request's body
+        # lies a password, and in our database it has no place in plain text.
         return browser_scenario_net_dump(state.get('net'), value)
 
     if action == 'console_watch':
-        # ⚠ Прежний журнал снимаем: второй `console_watch` — это «слушай заново».
-        # Иначе на странице повисли бы два набора слушателей, и каждое сообщение
-        # записалось бы дважды.
+        # ⚠ We remove the previous journal: the second `console_watch` is "listen anew".
+        # Otherwise two sets of listeners would hang on the page, and every message
+        # would be recorded twice.
         browser_console_stop(state.get('console'))
         state['console'] = browser_console_start(page, text_filter=value)
-        return f'слушаю консоль «{value}»' if value else 'слушаю консоль'
+        return f'listening to console "{value}"' if value else 'listening to console'
 
     if action == 'console_dump':
         return browser_console_rows(state.get('console'), text_filter=value)
@@ -266,19 +266,19 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
     if action == 'assert_text':
         text = (await page.locator(selector).inner_text(timeout=timeout)).strip()
         if value not in text:
-            raise AssertionError(f'ожидалось «{value}», на странице «{text[:200]}»')
+            raise AssertionError(f'expected "{value}", the page has "{text[:200]}"')
         return text
 
-    raise ValueError(f'неизвестное действие: {action}')
+    raise ValueError(f'unknown action: {action}')
 
 
 def _step_point(value: str):
-    """Точка «x,y» внутри элемента для клика; пусто — None, клик по центру.
+    """A "x,y" point inside an element for a click; empty — None, a click at the center.
 
-    Пиксели от левого верхнего угла элемента. Знак любой: у виджета капчи чекбокс
-    стоит левее центра, у слайдера ручка гуляет по ширине — запрещать отрицательные
-    означало бы запрещать их, а запрещать нужно только попадание мимо вьюпорта,
-    это проверяется уже по факту координат.
+    Pixels from the element's top left corner. The sign may be any: in a captcha widget the checkbox
+    stands left of the center, in a slider the knob walks across the width — banning negative
+    would mean banning them, and only a miss of the viewport must be banned,
+    which is checked already by the fact of the coordinates.
     """
     value = value.strip()
     if not value:
@@ -287,32 +287,32 @@ def _step_point(value: str):
         x, _, y = value.partition(',')
         return int(x), int(y)
     except ValueError:
-        raise ValueError(f'click: ждал точку «x,y» в пикселях, получил «{value}»') from None
+        raise ValueError(f'click: expected a "x,y" point in pixels, got "{value}"') from None
 
 
 async def _step_wait_turnstile(page, selector: str, value: str) -> str:
-    """Дождаться токен капчи: сначала тихого прохождения, не вышло — человека.
+    """Wait for the captcha token: first for a quiet pass, if that failed — for a human.
 
-    Две фазы, счёт wall clock'ом от начала шага; `timeout_ms` нарочно ни при
-    чём — движок режет его до 45–120 с, а бюджет жизни шага лежит в `value`:
+    Two phases, counted wall clock from the step's start; `timeout_ms` is deliberately out
+    of it — the engine cuts it to 45–120 s, and the step's life budget lies in `value`:
 
-    * **grace** — поле токена опрашивается секунду за секундой: managed-раунд
-      часто проходит сам;
-    * **фаза человека** — grace кончился полем пустым: в трассе шага — «нужен
-      человек», по виджету бьётся мышь (вдруг чекбокс и ждал нажатия), дальше
-      поле меряется раз в 5 с до конца бюджета. Раз в третий цикл страница
-      трогает свой же адрес HEAD-запросом: на длинном молчании sticky-выход
-      остывает, и токен, выданный человеком, приехал бы с другого адреса —
-      ровно тот отказ, из-за которого капча и вспыхнула.
+    * **grace** — the token field is polled second after second: a managed round
+      often passes by itself;
+    * **the human phase** — grace ended with the field empty: in the step's trace — "a human
+      is needed", a mouse beats on the widget (maybe it is a checkbox and was waiting for a click), further
+      the field is measured once per 5 s until the budget's end. Once in the third cycle the
+      page touches its own address with a HEAD request: on a long silence the sticky egress
+      cools down, and a token issued by the human would have arrived from another address —
+      exactly that refusal, because of which the captcha flared up.
 
-    Кончился бюджет, поля пусты — `TimeoutError('капча: человек не успел')`:
-    прогон встанет на этом шаге с этой строкой в трассе, и по ней будет видно,
-    что сценарий не сломан, а ждал и не дождался.
+    The budget ended, the fields are empty — `TimeoutError('captcha: the human did not make it')`:
+    the run will stop on this step with this line in the trace, and by it it will be seen
+    that the scenario is not broken, but waited and did not wait it out.
 
-    ⚠ Признак — **непустое** поле. `cloudflare_` считает годным токен длиннее
-    60 знаков; здесь мы не судим раунд, а констатируем, что поле кто-то вписал,
-    — и вписанное старое поле тоже признак: шаг стоял после него, больше ждать
-    нечего.
+    ⚠ The sign is a **non-empty** field. `cloudflare_` counts a token longer than
+    60 characters fit; here we do not judge the round, but state that someone typed into the field
+    — and an old typed-in field is also a sign: the step stood after it, there is
+    nothing more to wait for.
     """
     grace_ms, budget_ms = _turnstile_limits(value)
     started = time.monotonic()
@@ -324,10 +324,10 @@ async def _step_wait_turnstile(page, selector: str, value: str) -> str:
 
     note = ''
     if not token:
-        note = 'нужен человек'
+        note = 'human needed'
         try:
-            # Один честный клик мышью: доверенное событие, которого хочет виджет
-            # (`cloudflare_widget_click`); нет виджета — False, и это не беда.
+            # One honest mouse click: a trusted event the widget wants
+            # (`cloudflare_widget_click`); no widget — False, and that is no trouble.
             await cloudflare_widget_click(page)
         except Exception:
             pass
@@ -344,20 +344,20 @@ async def _step_wait_turnstile(page, selector: str, value: str) -> str:
             token = await _turnstile_token(page, selector)
 
     if not token:
-        raise TimeoutError('капча: человек не успел')
+        raise TimeoutError('captcha: the human did not make it')
 
     waited = round(time.monotonic() - started)
-    return f'токен через {waited} с' if not note else f'{note}, токен через {waited} с'
+    return f'token after {waited} s' if not note else f'{note}, token after {waited} s'
 
 
 async def _turnstile_token(page, selector: str) -> str:
-    """Поле токена на странице: сперва по `selector` шага, потом штатное поле.
+    """The token field on the page: first by the step's `selector`, then the stock field.
 
-    Поле ответа — почти всегда `input[name*="cf-turnstile-response"]`, и его
-    знает `cloudflare_token_read`; `selector` шага нужен для площадок, которые
-    переименовали поле или держат дубликата два — там первым меряется он.
-    Оба чтения — в тишину: шаг переживает страницу без капчи вовсе, где ни
-    локатора, ни штатного поля нет.
+    The answer field is almost always `input[name*="cf-turnstile-response"]`, and
+    `cloudflare_token_read` knows it; the step's `selector` is needed for sites that
+    renamed the field or keep two duplicates — there it is measured first.
+    Both readings — into silence: the step survives a page without any captcha, where neither
+    a locator nor the stock field is there.
     """
     if selector:
         try:
@@ -374,13 +374,13 @@ async def _turnstile_token(page, selector: str) -> str:
 
 
 def _turnstile_limits(value: str) -> tuple[int, int]:
-    """`value` шага «grace_ms,budget_ms» → пару чисел; пусто и мусор — умолчания.
+    """The step's `value` "grace_ms,budget_ms" into a pair of numbers; empty and junk — the defaults.
 
-    Разбор нарочно не привередничает: шаг мог приехать из редактора с хвостовой
-    запятой, с пробелами и с одним числом вместо двух. Число без пары — всегда
-    grace, бюджет тогда остаётся прежним. Бюджет никогда не короче
-    grace: иначе фаза человека не наступала бы вовсе, а шаг молча
-    превращался бы в обычное ожидание поля.
+    The parsing deliberately is not fussy: a step may arrive from the editor with a trailing
+    comma, with spaces, and with one number instead of two. A number without a pair is always
+    grace, the budget then stays the old one. The budget is never shorter than
+    grace: otherwise the human phase would never come, and the step would silently
+    turn into an ordinary field wait.
     """
     parts = [part.strip() for part in str(value or '').split(',')]
     grace = _turnstile_ms(parts[0], BROWSER_TURNSTILE_GRACE_MS)
@@ -391,5 +391,5 @@ def _turnstile_limits(value: str) -> tuple[int, int]:
 
 
 def _turnstile_ms(text: str, default: int) -> int:
-    """Одно число миллисекунд из строки; не число — молча своё умолчание."""
+    """One number of milliseconds from a string; not a number — silently one's own default."""
     return int(text) if text.isdigit() else default

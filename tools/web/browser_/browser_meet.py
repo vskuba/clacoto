@@ -1,22 +1,22 @@
-"""Google Meet из своего Chrome: войти беззвучно, включить субтитры, читать их в файл, писать в чат.
+"""Google Meet from your own Chrome: join silently, turn captions on, read them into a file, write into the chat.
 
-Участие «ступени 1»: микрофон и камера выключены, звука нет. Слушаем субтитры Meet —
-они приходят в странице растущими блоками «говорящий + текст», и один и тот же блок
-в снимках повторяется много раз, пока фраза дописывается. `browser_meet_merge` сводит
-снимки в расшифровку: растущий блок того же говорящего заменяет прежний, новый — добавляется.
+Ladder rung "step 1": microphone and camera off, no sound. We listen to Meet's captions —
+they arrive in the page as growing "speaker + text" blocks, and the same block
+repeats many times across snapshots while the phrase is being finished. `browser_meet_merge` folds
+snapshots into a transcript: a growing block of the same speaker replaces the old one, a new one — gets appended.
 
-⚠ **Селекторы Meet не документированы и меняются** — разведка на живой встрече:
-`python -m browser_.browser_meet dump <url>` сохраняет HTML области субтитров, по нему
-правятся `BROWSER_MEET_JS_ROWS` и кнопки входа. Субтитры Meet ошибаются в терминах и
-акцентах; точнее — собственная расшифровка звука (ступень 2, здесь не сделана).
+⚠ **Meet's selectors are undocumented and change** — reconnaissance on a live meeting:
+`python -m browser_.browser_meet dump <url>` saves the captions region HTML, and by it
+you fix `BROWSER_MEET_JS_ROWS` and the join buttons. Meet's captions get terms and
+accents wrong; more accurate is your own audio transcription (step 2, not done here).
 
-⚠ **Этика и правила:** присутствие ИИ-помощника на встрече с клиентом — только с его
-ведома. Скрытая запись может нарушать правила площадки и закон.
+⚠ **Ethics and rules:** an AI assistant's presence on a client meeting — only with the client's
+knowledge. Covert recording may violate the platform's rules and the law.
 
-Запуск (Chrome уже поднят с `--remote-debugging-port=9223`, вход в Google выполнен):
+Launch (Chrome already up with `--remote-debugging-port=9223`, signed in to Google):
 
     PYTHONPATH=. python3 -m browser_.browser_meet listen <url> --out meet.txt --minutes 30
-    PYTHONPATH=. python3 -m browser_.browser_meet say <url> "текст в чат"
+    PYTHONPATH=. python3 -m browser_.browser_meet say <url> "chat text"
 """
 import argparse
 import sys
@@ -24,9 +24,9 @@ import time
 
 BROWSER_MEET_CDP = 'http://127.0.0.1:9223'
 
-# Блоки субтитров: Meet кладёт область с aria-label «Captions»/«Субтитры»; в ней каждый
-# говорящий — отдельный блок, внутри имя и текст. Структура внутри не гарантирована,
-# поэтому берём строки блока: первая — имя, остальные — текст.
+# Caption blocks: Meet puts a region with aria-label "Captions"/«Субтитры»; inside it each
+# speaker is a separate block, with the name and the text inside. The structure inside is not
+# guaranteed, so we take the block's lines: the first is the name, the rest — the text.
 BROWSER_MEET_JS_ROWS = """() => {
   const region = document.querySelector(
     '[role="region"][aria-label*="aption"], [role="region"][aria-label*="убтитр"]');
@@ -43,16 +43,16 @@ BROWSER_MEET_JS_ROWS = """() => {
 
 def browser_meet_merge(transcript: list, rows: list) -> list:
     """
-    Свести снимок субтитров в расшифровку.
+    Fold a captions snapshot into the transcript.
 
     Args:
-        transcript: накопленное, `[[говорящий, текст], …]`; меняется на месте.
-        rows: текущий снимок, `[[говорящий, текст], …]` в порядке на экране.
+        transcript: what has accumulated, `[[speaker, text], …]`; changed in place.
+        rows: the current snapshot, `[[speaker, text], …]` in on-screen order.
 
     Returns:
-        list: новые и изменённые записи `[(говорящий, текст)]` — то, что стоит показать.
-        Блок того же говорящего, текст которого вырос (или перефразирован Meet'ом
-        в конце фразы), заменяет последнюю запись, а не дублирует её.
+        list: new and changed entries `[(speaker, text)]` — what is worth showing.
+        A block of the same speaker whose text grew (or was rephrased by Meet
+        at the phrase's end) replaces the last entry instead of duplicating it.
     """
     changed = []
     for speaker, text in rows:
@@ -72,13 +72,13 @@ def browser_meet_merge(transcript: list, rows: list) -> list:
 
 
 def _close(old: str, new: str) -> bool:
-    """Meet правит конец фразы: считаем тем же блоком, если начало (80%) совпало."""
+    """Meet edits the end of a phrase: we call it the same block if the beginning (80%) matched."""
     n = int(min(len(old), len(new)) * 0.8)
     return n >= 12 and old[:n] == new[:n]
 
 
 def browser_meet_format(transcript: list) -> str:
-    """Расшифровка текстом: «Имя: фраза» по строке."""
+    """The transcript as text: one "Name: phrase" per line."""
     return '\n'.join(f'{s or "?"}: {t}' for s, t in transcript) + '\n'
 
 
@@ -106,14 +106,14 @@ def _click_any(page, texts: list, timeout: int = 4000) -> str:
 
 def browser_meet_join(page, name: str = '') -> str:
     """
-    Войти в звонок беззвучно: микрофон и камера выключены, субтитры включены.
+    Join the call silently: microphone and camera off, captions on.
 
-    Ищут словами: войти в google meet и включить субтитры; зайти в встречу с
-    выключенным микрофоном; подключиться к chrome по cdp и войти в meet.
+    Search: join google meet and turn on captions; enter a meeting with the microphone
+    off; connect to chrome over cdp and join meet.
 
     Returns:
-        str: что нажато для входа — «Join now» / «Ask to join» и аналоги; пусто, если
-        кнопки не нашлись (тогда вход нужно доделать руками).
+        str: what was pressed to join — "Join now" / "Ask to join" and the like; empty if the
+        buttons were not found (then finishing the join is on human hands).
     """
     page.bring_to_front()
     page.wait_for_timeout(3000)
@@ -129,7 +129,7 @@ def browser_meet_join(page, name: str = '') -> str:
     return joined
 
 
-# Подпись кнопки, пока устройство ВКЛЮЧЕНО, начинается с глагола «выключить».
+# While the device is ON, the button's label starts with the verb "turn off".
 BROWSER_MEET_ON_PREFIX = ('turn off', 'вимкнути', 'выключить', 'отключить')
 
 
@@ -139,15 +139,15 @@ BROWSER_MEET_DEVICE_WORDS = {'mic': ('мікрофон', 'микрофон', 'mi
 
 def browser_meet_off(page, device: str) -> bool:
     """
-    Выключить микрофон (`'mic'`) или камеру (`'cam'`), только если они включены.
+    Turn off the microphone (`'mic'`) or the camera (`'cam'`), only if they are on.
 
-    ⚠ Клавиши Meet (`Ctrl+D`, `Ctrl+E`) — переключатели: вслепую нажатая `Ctrl+E` на
-    выключенной камере её ВКЛЮЧИТ. Поэтому смотрим на подпись кнопки, которая меняется
-    вместе с состоянием («Вимкнути мікрофон» — включён, «Увімкнути» — выключен).
-    ⚠ Подсказка `(ctrl + d)` в подписи видна только при наведении — искать по ней нельзя.
+    ⚠ Meet's keys (`Ctrl+D`, `Ctrl+E`) are toggles: `Ctrl+E` pressed blind on an
+    off camera will turn it ON. So we look at the button label, which changes
+    with the state («Вимкнути мікрофон» — on, «Увімкнути» — off).
+    ⚠ The `(ctrl + d)` hint in the label is visible only on hover — you cannot search by it.
 
     Returns:
-        bool: True — выключили сейчас; False — уже было выключено или кнопки нет.
+        bool: True — turned off just now; False — already off, or no such button.
     """
     for button in page.locator('button[aria-label]').all():
         label = (button.get_attribute('aria-label') or '').lower()
@@ -159,7 +159,7 @@ def browser_meet_off(page, device: str) -> bool:
 
 
 def browser_meet_captions(page) -> bool:
-    """Включить субтитры, если область субтитров ещё не видна. True — они на экране."""
+    """Turn captions on if the captions region is not visible yet. True — they are on screen."""
     if page.evaluate(BROWSER_MEET_JS_ROWS) is not None:
         return True
     for label in ('Увімкнути субтитри', 'Turn on captions', 'Включить субтитры'):
@@ -173,14 +173,14 @@ def browser_meet_captions(page) -> bool:
 
 def browser_meet_listen(page, out: str, minutes: float = 30, poll: float = 1.0) -> list:
     """
-    Читать субтитры в файл `out`, пока не кончится время или звонок.
+    Read captions into the file `out` until the time or the call runs out.
 
-    Ищут словами: расшифровка встречи google meet; прочитать субтитры разговора в
-    файл.
+    Search: google meet meeting transcript; read a conversation's captions into
+    a file.
 
     Returns:
-        list: расшифровка `[[говорящий, текст], …]`. Файл переписывается целиком при
-        каждом изменении, так что его можно читать, пока встреча идёт.
+        list: the transcript `[[speaker, text], …]`. The file is rewritten in full on
+        every change, so it can be read while the meeting is going.
     """
     transcript, end = [], time.time() + minutes * 60
     while time.time() < end:
@@ -195,10 +195,10 @@ def browser_meet_listen(page, out: str, minutes: float = 30, poll: float = 1.0) 
 
 
 def browser_meet_say(page, text: str) -> bool:
-    """Написать в чат встречи. False — чат или поле не нашлись."""
+    """Write into the meeting chat. False — the chat or its field were not found."""
     box = page.locator('textarea[aria-label*="message" i], textarea[placeholder*="message" i]').first
     if not box.count():
-        page.keyboard.press('Control+Alt+c')  # открыть чат
+        page.keyboard.press('Control+Alt+c')  # open the chat
         page.wait_for_timeout(1500)
     if not box.count():
         return False
@@ -224,18 +224,18 @@ def main(argv=None):
             page = _page(browser, args.url)
             page.set_default_timeout(8000)
             if args.action == 'join':
-                print('вход:', browser_meet_join(page, args.name) or 'кнопка не найдена')
+                print('join:', browser_meet_join(page, args.name) or 'button not found')
             elif args.action == 'listen':
-                print('вход:', browser_meet_join(page, args.name) or 'кнопка не найдена', file=sys.stderr)
+                print('join:', browser_meet_join(page, args.name) or 'button not found', file=sys.stderr)
                 t = browser_meet_listen(page, args.out, args.minutes)
-                print(f'записей: {len(t)} → {args.out}')
+                print(f'entries: {len(t)} → {args.out}')
             elif args.action == 'say':
-                print('отправлено' if browser_meet_say(page, args.text) else 'чат не найден')
+                print('sent' if browser_meet_say(page, args.text) else 'chat not found')
             else:
                 html = page.evaluate("() => (document.querySelector('[role=\"region\"][aria-label*=\"aption\"], "
                                      "[role=\"region\"][aria-label*=\"убтитр\"]') || document.body).outerHTML")
                 open(args.out, 'w', encoding='utf-8').write(html)
-                print(f'HTML субтитров → {args.out} ({len(html)} знаков)')
+                print(f'captions HTML → {args.out} ({len(html)} chars)')
         finally:
             browser.close()
 

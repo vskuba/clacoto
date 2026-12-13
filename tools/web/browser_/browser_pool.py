@@ -1,18 +1,18 @@
-"""Пул браузера: один Chromium на процесс, сессия — отдельный BrowserContext.
+"""Browser pool: one Chromium per process, a session is a separate BrowserContext.
 
-Почему контекст, а не отдельный браузер на сессию: контекст изолирует cookie,
-localStorage и кэш полностью — сессии друг друга не видят, — но стоит единицы
-мегабайт, тогда как процесс Chromium стоит ~150 МБ. Память съедают открытые
-страницы, и ограничивать надо именно их число.
+Why a context and not a separate browser per session: a context isolates cookies,
+localStorage and cache completely — sessions don't see each other, — yet costs
+single megabytes, while a Chromium process costs ~150 MB. Memory is eaten by open
+pages, so it is their number that must be limited.
 
-Состояние модульное, а не в классе: Chromium один на процесс, и контейнер этим
-пулом и является. Реестр живёт в памяти — контейнер упал, значит и сессий больше
-нет, и строка в БД говорила бы неправду до первой уборки.
+State is module-level, not in a class: Chromium is one per process, and the container
+is exactly this pool. The registry lives in memory — the container fell, so the sessions
+are gone too, and a DB row would lie until the first cleanup.
 
-⚠ **Запись сессии — общая тетрадь.** Кроме страницы и контекста в неё кладут своё
-состояние соседи: запись действий (`record`), инспектор (`inspect_*`), наблюдатель
-DOM (`watch`), журнал консоли (`console`). Так это состояние гаснет вместе с
-сессией само и не заводит второй реестр, который пришлось бы синхронизировать.
+⚠ **A session record is a shared notebook.** Besides the page and the context, neighbours
+keep their state in it: the action recorder (`record`), the inspector (`inspect_*`), the
+DOM watcher (`watch`), the console journal (`console`). That way the state dies with the
+session by itself and doesn't spawn a second registry that would need synchronizing.
 """
 
 import asyncio
@@ -27,111 +27,111 @@ from config.config import config_get
 from http_.http_proxy import http_proxy_hide
 from logging_.logging_ import logger_info
 
-# Предел на число живых страниц. Ограничение не Chromium-а — он выдержит больше, —
-# а предела памяти контейнера. Замер на 10 сессиях: сам браузер ~200 МБ, пустая
-# сессия +14 МБ, статья энциклопедии +83 МБ. То есть 4 ГБ — это ~45 страниц такого
-# веса, а страница чата (SPA живёт дольше и растёт) стоит вдвое дороже. 25 —
-# половина расчётного максимума: запас на разрастание долгоживущих страниц.
-# Меняется переменной, замерять — через `GET /browser/session`, там память.
+# A cap on the number of live pages. The limit is not Chromium's — it survives more, —
+# but the container's memory limit. Measurement over 10 sessions: the browser itself ~200 MB,
+# an empty session +14 MB, an encyclopedia article +83 MB. So 4 GB is ~45 pages of that
+# weight, and a chat page (an SPA lives longer and grows) costs twice as much. 25 —
+# half of the computed maximum: headroom for long-lived pages to grow into.
+# Changed by env var; take measurements via `GET /browser/session`, it has memory there.
 BROWSER_POOL_SESSION_LIMIT = int(config_get('BROWSER_SESSION_LIMIT', '25'))
 
-# Сколько сессия может жить без прикосновений, после чего пул закрывает её сам.
-# 0 — не закрывать.
+# How long a session may live untouched, after which the pool closes it itself.
+# 0 — never close.
 #
-# ⚠⚠ Правило против вкладок, переживших прогоны. Сценарий с `keep_session`
-# оставляет вкладку открытой после себя — и пока она открыта, сайт считает
-# анкету «в сети». Живьём: вкладка одного прогона держала анкету в сети шесть
-# часов после работы, когда сам прогон был давным-давно успешен и ни при чём.
+# ⚠⚠ The rule against tabs that outlived the runs. A scenario with `keep_session`
+# leaves its tab open behind — and while it is open, the site counts the profile
+# as "online". Live: one run's tab kept a profile online for six hours after the job,
+# when the run itself had long succeeded and had nothing to do with it.
 #
-# ⚠ Нужной сессии правило не грозит: любое прикосновение — переход, шаг
-# прогона, живое окно, любой запрос к сессии через `browser_pool_session_get` —
-# обновляет `used_at`. Закрывается только то, к чему давно никто не обращался;
-# сессии с живым слушателем (запись, наблюдение) — вне удара, см. `_pool_busy`.
+# ⚠ A session you need is not threatened by the rule: any touch — a navigation, a run
+# step, a live window, any request via `browser_pool_session_get` —
+# refreshes `used_at`. Only what nobody has touched for a long time closes;
+# sessions with a live listener (recording, watching) are out of reach, see `_pool_busy`.
 BROWSER_POOL_IDLE_SEC = int(config_get('BROWSER_SESSION_IDLE_MIN', '60')) * 60
 
-# С какой частотой смотреть холостые. Минута — не часы и не секунды: просрочка
-# срока не должна расти до суток, но и крутиться чаще минуты ради числа,
-# округлённого до минут, нечем.
+# How often to sweep for idle ones. A minute — not hours, not seconds: the overdue
+# must not grow to days, but there's no reason to spin faster than a minute
+# for a number that is rounded to minutes anyway.
 BROWSER_POOL_SWEEP_SEC = 60
 
-# Порог жертвы при переполнении: сессию, тронутую меньше минуты назад, не
-# вытесняем — с ней работают прямо сейчас.
+# Sacrifice threshold on overflow: a session touched less than a minute ago
+# is not evicted — someone is working with it right now.
 BROWSER_POOL_EVICT_GRACE_SEC = 60
 
 BROWSER_POOL_VIEWPORT_WIDTH = 1280
 BROWSER_POOL_VIEWPORT_HEIGHT = 800
 BROWSER_POOL_GOTO_TIMEOUT_MS = 30000
 
-# `--disable-dev-shm-usage` здесь сознательно нет: он уводит Chromium с /dev/shm
-# на диск и замедляет отрисовку. Ту же болезнь (64 МБ shm по умолчанию, на которых
-# тяжёлая страница роняет вкладку) лечит `shm_size` контейнера — правильно.
+# `--disable-dev-shm-usage` is deliberately absent here: it moves Chromium off /dev/shm
+# onto disk and slows rendering. The same disease (the default 64 MB of shm, on which
+# a heavy page kills the tab) is cured by the container's `shm_size` — correctly.
 BROWSER_POOL_LAUNCH_ARGS = [
-    '--no-sandbox',  # контейнер изолирован сам, а user namespaces внутри него недоступны
+    '--no-sandbox',  # the container is isolated by itself, and user namespaces inside it are unavailable
     '--disable-gpu',
-    # ⚠⚠ Без этого Chromium САМ объявляет себя роботом: `navigator.webdriver`
-    # равен `true`, и проверять больше нечего — ни отпечаток, ни прокси уже не
-    # помогут. Цена известна и описана в `x11_fingerprint_eval`: «тупой отказ
-    # капчи без ошибки». Замер на живой установке: тридцать заказов прошли,
-    # тридцать первый получил капчу.
+    # ⚠⚠ Without this Chromium declares itself a bot BY ITSELF: `navigator.webdriver`
+    # equals `true`, and there is nothing left to check — neither fingerprint nor proxy will
+    # help anymore. The cost is known and described in `x11_fingerprint_eval`: "a dumb captcha
+    # refusal with no error". Measurement on a live install: thirty orders went through,
+    # the thirty-first got a captcha.
     #
-    # ⚠ Это флаг ЗАПУСКА, не контекста: он действует на весь браузер, и чтобы
-    # применился — контейнер надо перезапустить, а не просто открыть сессию.
+    # ⚠ This is a LAUNCH flag, not a context one: it applies to the whole browser, and for it
+    # to take effect the container must be restarted, not just a session opened.
     '--disable-blink-features=AutomationControlled',
 ]
 
-# Что добавляется к аргументам запуска, когда браузер поднят С ВОКНОМ
-# (`BROWSER_POOL_HEADLESS=0`) — для ручной доводки сценария глазами: капча,
-# живое окно, куда человек дотянется сам.
+# What is added to launch args when the browser is up WITH A WINDOW
+# (`BROWSER_POOL_HEADLESS=0`) — for finishing a scenario by eye by hand: captcha,
+# a live window a person can reach themselves.
 #
-# ⚠ `--window-size` подогнан под вьюпорт контекста (константы выше): окно меньше
-# вьюпорта обрезает кадр, больше — рисует мёртвую полосу.
+# ⚠ `--window-size` is fitted to the context viewport (the constants above): a window smaller
+# than the viewport crops the frame, larger — draws a dead strip.
 BROWSER_POOL_HEADFUL_ARGS = [
     f'--window-size={BROWSER_POOL_VIEWPORT_WIDTH},{BROWSER_POOL_VIEWPORT_HEIGHT}',
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
 ]
 
-# Значения `BROWSER_POOL_HEADLESS`, которые значат «с окном». Всё прочее — включая
-# мусор и unset — headless: обратная совместность важнее догадки, никто и никогда
-# не поднимал окно молча.
+# Values of `BROWSER_POOL_HEADLESS` that mean "with a window". Everything else — including
+# garbage and unset — is headless: backward compatibility matters more than guessing, nobody
+# ever silently raised a window.
 BROWSER_POOL_HEADLESS_OFF = ('0', 'false', 'no', 'off')
 
-# Заголовки отпечатка, которые НЕЛЬЗЯ вешать на контекст.
+# Fingerprint headers that MUST NOT be hung on the context.
 #
-# ⚠⚠ Они осмысленны только для навигации, а `extra_http_headers` уходит с
-# КАЖДЫМ запросом — со стилями, скриптами, картинками, XHR. Страница после
-# этого открывается без стилей и без своего JS: разметка на месте, элементы
-# находятся, клики проходят — и не делают ничего. Разбор и замер —
+# ⚠⚠ They are meaningful for navigation only, while `extra_http_headers` goes out with
+# EVERY request — with styles, scripts, images, XHR. A page after
+# this opens without styles and without its own JS: markup is in place, elements
+# are found, clicks go through — and do nothing. Analysis and measurement —
 # `_pool_headers`.
 #
-# ⚠ Имена в нижнем регистре: заголовки регистронезависимы, а в снимке они
-# приходят то `Sec-Fetch-Dest`, то `sec-fetch-dest`.
+# ⚠ Names are lowercase: headers are case-insensitive, and in a capture they come
+# as `Sec-Fetch-Dest` sometimes, `sec-fetch-dest` other times.
 BROWSER_POOL_HEADERS_SKIP = frozenset({
-    # ⚠⚠ Эти четыре Chromium считает своими: подзапрос с заданным вручную
-    # `Sec-Fetch-*` он не отправляет вовсе — `net::ERR_INVALID_ARGUMENT`
-    # ещё до выхода в сеть. Именно они и гасят стили со скриптами.
+    # ⚠⚠ Chromium considers these four its own: it doesn't send a subrequest with a manually
+    # set `Sec-Fetch-*` at all — `net::ERR_INVALID_ARGUMENT`
+    # even before going out to the network. These are exactly what kill styles and scripts.
     'sec-fetch-dest', 'sec-fetch-mode', 'sec-fetch-site', 'sec-fetch-user',
-    # ⚠ Эти два запрос не ломают, но врут о нём: `Accept: text/html` на
-    # стиле и `Upgrade-Insecure-Requests` на XHR не бывают ни у одного
-    # живого браузера, то есть работают против подмены, а не на неё.
+    # ⚠ These two don't break the request but lie about it: `Accept: text/html` on
+    # a stylesheet and `Upgrade-Insecure-Requests` on an XHR happen in no
+    # real browser, so they work against the disguise, not for it.
     'accept',
     'upgrade-insecure-requests',
-    # ⚠ `User-Agent` тоже сюда: его задаёт свой довод контекста
-    # (`user_agent`), и вторая копия в заголовках спорила бы с ним.
+    # ⚠ `User-Agent` goes here too: it is set by the context's own argument
+    # (`user_agent`), and a second copy in the headers would argue with it.
     'user-agent',
 })
 
-# Что страница видит о себе до единой своей строки.
+# What the page sees about itself before its very first line.
 #
-# ⚠⚠ Ставится ТОЛЬКО вместе с `user_agent` — см. `_pool_mask`. Без него
-# подгонять не к чему, а выдуманный `platform` при честном UA создаёт то самое
-# противоречие, ради устранения которого всё и затевалось.
+# ⚠⚠ Installed ONLY together with `user_agent` — see `_pool_mask`. Without it
+# there is nothing to align to, and an invented `platform` under an honest UA creates the very
+# contradiction whose removal the whole thing was about.
 #
-# ⚠ Три правки, а не двадцать. `window.chrome` и непустой `navigator.plugins`
-# есть у любого настоящего Chrome, а `platform` обязан отвечать своему UA —
-# «Macintosh» в строке при `Linux x86_64` в свойстве не бывает ни у кого.
-# Дальше начинается гонка (canvas, WebGL, шрифты), которую подменой свойств не
-# выигрывают: это уровень процесса, а процесс Chromium у всех сессий один.
+# ⚠ Three edits, not twenty. `window.chrome` and a non-empty `navigator.plugins`
+# exist in any real Chrome, and `platform` must answer its own UA —
+# "Macintosh" in the string while the property says `Linux x86_64` happens to nobody.
+# Beyond that starts a race (canvas, WebGL, fonts) that is not won
+# by spoofing properties: that is process level, and the Chromium process is one for all sessions.
 BROWSER_POOL_MASK_JS = """(() => {
   const plat = %(platform)s;
   if (plat) Object.defineProperty(navigator, 'platform', {get: () => plat});
@@ -150,12 +150,12 @@ _sweeper: asyncio.Task | None = None
 
 
 async def browser_pool_start():
-    """Поднимает Chromium и обход холостых. Зовётся один раз из lifespan контейнера.
+    """Starts Chromium and the idle sweep. Called once from the container's lifespan.
 
-    Режим окна задаёт `BROWSER_POOL_HEADLESS` (см. `_pool_headless`): по умолчанию
-    и при всяком unset — headless, как было до этой переменной; `0` — браузер
-    поднимается с окном 1280x800 (свой X-дисплей контейнера). Вьюпорт контекста
-    при этом не меняется: `BROWSER_POOL_VIEWPORT_*` — те же 1280x800.
+    Window mode is set by `BROWSER_POOL_HEADLESS` (see `_pool_headless`): by default
+    and on any unset — headless, as it was before this variable; `0` — the browser
+    comes up with a 1280x800 window (the container's own X display). The context viewport
+    doesn't change then: `BROWSER_POOL_VIEWPORT_*` — the same 1280x800.
     """
     global _playwright, _browser, _sweeper
 
@@ -167,10 +167,10 @@ async def browser_pool_start():
 
     _playwright = await async_playwright().start()
     _browser = await _playwright.chromium.launch(headless=headless, args=args)
-    idle = (f', холостой ход {BROWSER_POOL_IDLE_SEC // 60} мин' if BROWSER_POOL_IDLE_SEC
-            else ', закрытие холостых выключено')
-    logger_info(f'[browser] Chromium запущен: {_browser.version}, режим '
-                f'{"headless" if headless else "с окном"}, предел сессий '
+    idle = (f', idle timeout {BROWSER_POOL_IDLE_SEC // 60} min' if BROWSER_POOL_IDLE_SEC
+            else ', idle closing disabled')
+    logger_info(f'[browser] Chromium started: {_browser.version}, '
+                f'{"headless" if headless else "windowed"} mode, session limit '
                 f'{BROWSER_POOL_SESSION_LIMIT}{idle}')
 
     if BROWSER_POOL_IDLE_SEC:
@@ -178,7 +178,7 @@ async def browser_pool_start():
 
 
 async def browser_pool_stop():
-    """Гасит обход, все сессии и сам браузер."""
+    """Shuts down the sweep, all sessions, and the browser itself."""
     global _playwright, _browser, _sweeper
 
     if _sweeper is not None:
@@ -195,7 +195,7 @@ async def browser_pool_stop():
         await _playwright.stop()
         _playwright = None
 
-    logger_info('[browser] Chromium остановлен')
+    logger_info('[browser] Chromium stopped')
 
 
 async def browser_pool_session_open(name: str = '', url: str = '', storage_state: dict | None = None,
@@ -203,56 +203,56 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
                                     locale: str = '', timezone_id: str = '',
                                     proxy: str = '', user_agent: str = '',
                                     extra_headers: dict | None = None) -> dict:
-    """Заводит сессию: свой контекст, одна страница в нём.
+    """Spawns a session: its own context, one page in it.
 
-    `storage_state` — сохранённые cookie и localStorage прошлой сессии: с ним
-    страница открывается уже авторизованной, без повторного прохода по форме входа.
+    `storage_state` — cookies and localStorage saved from a past session: with it
+    the page opens already authorized, without walking the login form again.
 
-    `locale` и `timezone_id` — не украшение: язык интерфейса решает, какую вёрстку
-    отдаст сайт, а вместе с ней — совпадут ли селекторы сценария и найдётся ли
-    текст в `assert_text`. Пусто — как настроен образ.
+    `locale` and `timezone_id` are not decoration: the UI language decides which markup
+    the site serves, and with it whether the scenario's selectors match and whether the
+    text is found by `assert_text`. Empty — as the image is configured.
 
-    `site_id` — метка вызывающего: чем он сам эту сессию помечает (у нас — закладка
-    сайта в его базе). Пул её не проверяет и ничего о ней не знает; в базу она не
-    уезжает и уезжать не должна — сессия живёт в памяти и умирает вместе с процессом.
+    `site_id` — the caller's label: how it marks this session for itself (for us — a site
+    bookmark in its database). The pool doesn't check it and knows nothing about it; it doesn't
+    go to the database and must not — the session lives in memory and dies with the process.
 
-    `proxy` — выход наружу для **этой** сессии: `socks5://user:pass@host:1080`.
+    `proxy` — the way out for **this** session: `socks5://user:pass@host:1080`.
 
-    `user_agent` и `extra_headers` — кем представляется эта сессия. ⚠⚠ Берут их
-    **вместе**: строка `User-Agent` без согласованных `Sec-CH-UA` и
-    `Accept-Language` выглядит хуже честного умолчания — сайт смотрит на набор,
-    а не на строку (`useragent_.py`). Пусто — как в образе.
+    `user_agent` and `extra_headers` — who this session pretends to be. ⚠⚠ Take them
+    **together**: a `User-Agent` string without matching `Sec-CH-UA` and
+    `Accept-Language` looks worse than an honest default — the site watches the set,
+    not the string (`useragent_.py`). Empty — as in the image.
 
-    ⚠⚠ Навигационную половину набора пул **отбрасывает** (`Accept`,
-    `Sec-Fetch-*`, `Upgrade-Insecure-Requests`, `User-Agent` — он задаётся своим
-    доводом): заголовки контекста уходят с КАЖДЫМ запросом страницы, а подзапрос
-    с заданным вручную `Sec-Fetch-*` Chromium не отправляет вовсе — страница
-    приезжает без стилей и без своего JS. Разбор и замер — `_pool_headers`.
-    Потери нет: на самих запросах `Sec-Fetch-*` ставит Chromium, и ставит верно.
+    ⚠⚠ The pool **drops** the navigational half of the set (`Accept`,
+    `Sec-Fetch-*`, `Upgrade-Insecure-Requests`, `User-Agent` — it is set by its own
+    argument): context headers go out with EVERY request of the page, and a subrequest
+    with a manual `Sec-Fetch-*` Chromium doesn't send at all — the page
+    arrives without styles and without its own JS. Analysis and measurement — `_pool_headers`.
+    Nothing is lost: on the requests themselves `Sec-Fetch-*` is set by Chromium, and set correctly.
 
-    ⚠ **Прокси на контекст, а не на браузер.** Chromium здесь один на процесс, и
-    задай мы выход при запуске — через него пошли бы все сессии разом. Сайтам
-    знакомств нужно обратное: учётки считаются по внешнему адресу, и у каждой
-    анкеты он должен быть свой. Контекст это и даёт, не поднимая второго браузера.
+    ⚠ **Proxy on the context, not on the browser.** Chromium here is one per process, and
+    had we set the exit at launch — all sessions would go through it at once. Dating
+    sites need the opposite: accounts are counted by external address, and each
+    profile must have its own. That is exactly what a context gives without a second browser.
 
-    ⚠ **Пароль сюда приезжает открытым** — иначе через прокси не пройти. В журнал
-    он не попадает: строка сессии пишет адрес без него.
+    ⚠ **The password arrives here in the clear** — otherwise you can't pass through the proxy. It does not
+    land in the journal: the session line writes the address without it.
     """
     if _browser is None:
-        raise RuntimeError('браузер не запущен')
+        raise RuntimeError('browser is not running')
 
     evicted: tuple[str, dict] | None = None
 
     async with _lock:
         if len(_sessions) >= BROWSER_POOL_SESSION_LIMIT:
-            # ⚠ Предел — это предел памяти, а не отказ работать. Прежде чем
-            # отказать, освобождаем самую долго висевшую без прикосновений
-            # сессию: пережившие прогоны вкладки накапливаются молча, и на
-            # отказ обречены сразу все занятия, а не одно. Отказ при этом
-            # остаётся честно: если вытеснять нечего — занято всё.
+            # ⚠ The limit is a memory limit, not a refusal to work. Before
+            # refusing, we free the session that sat untouched the longest:
+            # tabs that outlived the runs accumulate silently, and a refusal
+            # dooms every booking at once, not one. The refusal itself stays
+            # honest then: if there is nothing to evict — everything is busy.
             evicted = _pool_stale_session()
             if evicted is None:
-                raise RuntimeError(f'предел сессий исчерпан: {BROWSER_POOL_SESSION_LIMIT}')
+                raise RuntimeError(f'session limit reached: {BROWSER_POOL_SESSION_LIMIT}')
             _sessions.pop(evicted[0], None)
 
         session_id = uuid.uuid4().hex[:12]
@@ -260,9 +260,9 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
             'viewport': viewport or {'width': BROWSER_POOL_VIEWPORT_WIDTH,
                                      'height': BROWSER_POOL_VIEWPORT_HEIGHT},
             'storage_state': storage_state,
-            # Приём скачанного включён явно, хотя таково и умолчание Playwright:
-            # на него опирается `browser_file`, и молчаливая смена умолчания в
-            # библиотеке сломала бы шаг `download` без единой ошибки в коде.
+            # Downloading is enabled explicitly, though Playwright defaults to it:
+            # `browser_file` relies on it, and a silent default change in
+            # the library would break the `download` step without a single error in code.
             'accept_downloads': True,
         }
         if locale:
@@ -275,17 +275,17 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
             options['user_agent'] = user_agent
         headers = _pool_headers(extra_headers)
         if headers:
-            # ⚠ Заголовки на контекст, а не на запрос: их должны нести и
-            # переходы внутри сайта, и подзапросы страницы, иначе первый же
-            # XHR уедет с умолчанием образа и выдаст подмену.
+            # ⚠ Headers on the context, not on the request: in-site navigations and
+            # the page's subrequests must carry them too, otherwise the first
+            # XHR leaves with the image's default and gives the disguise away.
             options['extra_http_headers'] = headers
 
         context = await _browser.new_context(**options)
 
-        # ⚠⚠ Маскировка вешается на КОНТЕКСТ и до первой страницы: скрипт
-        # должен отработать раньше любого кода сайта, иначе тот успеет
-        # спросить `navigator.platform` до подмены. `add_init_script`
-        # выполняется при каждой навигации, включая переходы внутри сайта.
+        # ⚠⚠ The mask is hung on the CONTEXT and before the first page: the script
+        # must run before any site code, or the site gets to ask
+        # `navigator.platform` before the substitution. `add_init_script`
+        # runs on every navigation, including navigations within the site.
         mask = _pool_mask(user_agent)
         if mask:
             await context.add_init_script(mask)
@@ -302,63 +302,63 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
             'used_at': time.time(),
         }
 
-    # Выход пишем в строку журнала, но **без пароля**: `http_proxy_hide` оставляет
-    # схему, логин и хост — по ним видно, той ли прокси открылась сессия.
-    through = f', выход {http_proxy_hide(proxy)}' if proxy else ''
-    logger_info(f'[browser] сессия открыта: {session_id} ({name or "без имени"})'
-                f'{through}, всего {len(_sessions)}')
+    # The exit goes into the journal line, but **without the password**: `http_proxy_hide` keeps
+    # the scheme, login and host — by them you can see whether the session opened through the right proxy.
+    through = f', exit {http_proxy_hide(proxy)}' if proxy else ''
+    logger_info(f'[browser] session opened: {session_id} ({name or "unnamed"})'
+                f'{through}, total {len(_sessions)}')
 
     if evicted is not None:
-        # ⚠ Гасим жертву уже после открытия: реестр мы освободили под замком,
-        # а закрытие контекста — долгое, и держать из-за него замок значило бы
-        # поставить всю очередь открытия на паузу из-за чужой вкладки.
+        # ⚠ We kill the victim only after opening: we freed the registry under the lock,
+        # but closing a context is slow, and holding the lock for it would mean
+        # pausing the whole opening queue because of someone else's tab.
         victim_id, victim = evicted
-        logger_info(f'[browser] сессия {victim_id} вытеснена для места: "{victim["name"]}", '
-                    f'без прикосновений {(time.time() - victim["used_at"]) / 60:.0f} мин')
+        logger_info(f'[browser] session {victim_id} evicted for space: "{victim["name"]}", '
+                    f'untouched for {(time.time() - victim["used_at"]) / 60:.0f} min')
         await _pool_close_context(victim, victim_id)
 
     if url:
         try:
             await browser_pool_session_goto(session_id, url)
         except Exception as e:
-            # ⚠ **Сессию за собой убираем.** Опечатка в адресе и недоступный хост —
-            # обычное дело, а у вызывающего на руках ещё нет её номера: погасить её
-            # ему нечем, и каждая такая попытка съедала бы место в пуле до
-            # перезапуска контейнера. Живьём так и было: 500 в ответ и незакрытая
-            # вкладка на `chrome-error://chromewebdata/`.
+            # ⚠ **We clean up the session behind ourselves.** A typo in the address and an unavailable host are
+            # common, and the caller does not hold its id yet: it has nothing to kill it
+            # with, and every such attempt would eat a slot in the pool until
+            # the container restarts. Live, that is exactly what happened: a 500 in response and an unclosed
+            # tab on `chrome-error://chromewebdata/`.
             #
-            # ConnectionError, а не исходное исключение Playwright: «страница не
-            # открылась» — это сбой чужого хоста, и API отвечает на него 502, как
-            # и на отдельном переходе.
+            # ConnectionError, not the original Playwright exception: "page did not open" is a failure
+            # of someone else's host, and the API answers it with 502, just as
+            # on a standalone navigation.
             await browser_pool_session_close(session_id)
-            raise ConnectionError(f'страница не открылась: {e}')
+            raise ConnectionError(f'page did not open: {e}')
 
     return _session_info(_sessions[session_id])
 
 
 async def browser_pool_session_close(session_id: str) -> bool:
-    """Закрывает сессию. Возвращает False, если такой сессии не было."""
+    """Closes a session. Returns False if there was no such session."""
     async with _lock:
         entry = _sessions.pop(session_id, None)
 
     if entry is None:
         return False
 
-    # Закрытие контекста закрывает и страницы в нём; падать на уже мёртвом
-    # контексте (браузер уронил вкладку) незачем — запись из реестра уже снята.
+    # Closing the context closes its pages too; crashing on an already-dead
+    # context (the browser dropped the tab) is pointless — the registry entry is already removed.
     await _pool_close_context(entry, session_id)
 
-    logger_info(f'[browser] сессия закрыта: {session_id}, осталось {len(_sessions)}')
+    logger_info(f'[browser] session closed: {session_id}, {len(_sessions)} left')
     return True
 
 
 def browser_pool_session_get(session_id: str) -> dict | None:
-    """Внутренняя запись сессии (со страницей и контекстом) или None.
+    """The session's internal record (with page and context) or None.
 
-    ⚠ Одно то, что запись спросили, уже считается прикосновением: обновляет
-    `used_at`. Клики и чтение в сессию не ходят через `goto`, и без отметки здесь
-    сессия, которой ровно сейчас работают через API, выглядела бы холостой —
-    обход по сроку срезал бы её на ходу.
+    ⚠ The mere fact of asking for the record counts as a touch: it refreshes
+    `used_at`. Clicks and reads don't go through `goto`, and without a mark here
+    a session being worked through the API right now would look idle —
+    the timed sweep would cut it mid-flight.
     """
     entry = _sessions.get(session_id)
     if entry is not None:
@@ -368,20 +368,20 @@ def browser_pool_session_get(session_id: str) -> dict | None:
 
 
 def browser_pool_session_list() -> list[dict]:
-    """Список сессий для API — без объектов Playwright."""
+    """The session list for the API — without Playwright objects."""
     return [_session_info(entry) for entry in _sessions.values()]
 
 
 async def browser_pool_session_goto(session_id: str, url: str, wait_until: str = 'domcontentloaded',
                                     timeout_ms: int = BROWSER_POOL_GOTO_TIMEOUT_MS) -> dict:
-    """Переводит страницу сессии на URL."""
+    """Navigates the session's page to a URL."""
     entry = _sessions.get(session_id)
     if entry is None:
         raise KeyError(session_id)
 
     page = entry['page']
     if page.is_closed():
-        raise RuntimeError('страница сессии закрыта')
+        raise RuntimeError('session page is closed')
 
     await page.goto(url, wait_until=wait_until, timeout=timeout_ms)
     entry['used_at'] = time.time()
@@ -390,7 +390,7 @@ async def browser_pool_session_goto(session_id: str, url: str, wait_until: str =
 
 
 async def browser_pool_storage_state(session_id: str) -> dict:
-    """Cookie и localStorage сессии — чтобы открыть следующую уже авторизованной."""
+    """Cookies and localStorage of the session — to open the next one already authorized."""
     entry = _sessions.get(session_id)
     if entry is None:
         raise KeyError(session_id)
@@ -399,11 +399,11 @@ async def browser_pool_storage_state(session_id: str) -> dict:
 
 
 def browser_pool_pages(entry: dict) -> list:
-    """Живые страницы сессии: первая — сама сессия, дальше всплывшие дочерние.
+    """The session's live pages: the first is the session itself, then popped-up children.
 
-    Отдельной функцией, потому что спрашивают её все, кто ставит слушателей на
-    каждую страницу сессии (запись, инспектор, наблюдатель DOM, журнал консоли), и
-    у каждого своя копия этого обхода расходилась бы с прочими на первой правке.
+    A separate function because everyone who puts listeners on every page of
+    a session asks for it (recorder, inspector, DOM watcher, console journal), and
+    each party's copy of this traversal would drift from the others at the first edit.
     """
     try:
         return browser_pool_context_pages(entry['context'])
@@ -412,11 +412,11 @@ def browser_pool_pages(entry: dict) -> list:
 
 
 def browser_pool_context_pages(context) -> list:
-    """То же, но от самого контекста — для тех, у кого записи сессии под рукой нет
-    (живое окно работает с контекстом, а не с реестром).
+    """The same, but from the context itself — for those who don't have the session's record
+    at hand (the live window works with a context, not with the registry).
 
-    Закрытый контекст — пустой список, а не исключение: страниц могло не остаться
-    к моменту, когда слушатель до них добрался.
+    A closed context gives an empty list, not an exception: there may have been no
+    pages left by the time a listener got to them.
     """
     try:
         return [page for page in context.pages if not page.is_closed()]
@@ -425,7 +425,7 @@ def browser_pool_context_pages(context) -> list:
 
 
 def browser_pool_stat() -> dict:
-    """Сводка по пулу: запущен ли браузер и сколько сессий из предела занято."""
+    """Pool summary: whether the browser is running and how many of the limited sessions are taken."""
     return {
         'running': _browser is not None,
         'version': _browser.version if _browser is not None else '',
@@ -435,11 +435,11 @@ def browser_pool_stat() -> dict:
 
 
 def _session_info(entry: dict) -> dict:
-    """Запись сессии в виде, пригодном для JSON.
+    """The session record in a JSON-ready form.
 
-    `page.url` — свойство, а не запрос в браузер: список сессий не должен зависать
-    на странице, которая занята своим JavaScript. По той же причине здесь нет
-    `title()` — он уходит в браузер и ждёт ответа.
+    `page.url` is a property, not a round trip to the browser: the session list must not hang
+    on a page busy with its JavaScript. For the same reason there is no
+    `title()` here — it goes to the browser and waits for the answer.
     """
     page = entry['page']
     now = time.time()
@@ -451,25 +451,25 @@ def _session_info(entry: dict) -> dict:
         'url': page.url,
         'alive': not page.is_closed(),
         'uptime_sec': round(now - entry['created_at']),
-        # Календарное время открытия, помимо `uptime_sec`. Это не дубль: «жива
-        # 17 часов» отвечает на вопрос «давно ли», а «открыта в 06:27» — на вопрос
-        # «когда», и по нему вкладку сопоставляют с тем, что тогда делали.
+        # Calendar time of opening, besides `uptime_sec`. Not a duplicate: "alive
+        # for 17 hours" answers "was it a while ago", while "opened at 06:27" answers
+        # "when", and by it the tab is matched against what was being done then.
         'opened_at': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(entry['created_at'])),
         'idle_sec': round(now - entry['used_at']),
-        # Соседи кладут своё состояние в эту же запись (см. докстринг модуля).
-        # Здесь — только факты «идёт запись», «висит наблюдатель», для кнопок в
-        # списке: сами накопленные данные спрашивают у своих ручек.
+        # Neighbours keep their state in this same record (see the module docstring).
+        # Here — only the facts "recording in progress", "watcher attached", for the buttons
+        # in the list: the accumulated data itself is asked from the owning handles.
         'recording': entry.get('record') is not None,
         'watching': entry.get('watch') is not None,
     }
 
 
 async def _idle_sweep():
-    """Закрывает сессии, к которым никто не обращался дольше срока.
+    """Closes sessions nobody touched for longer than the timeout.
 
-    Живёт рядом с пулом с самого `browser_pool_start` и ходит минутой за
-    минутой. Заводить для этого круг в каждом вызывающем проекте — завести
-    круг на каждый проект, а дыра переживших прогоны вкладок у всех одна.
+    Lives next to the pool since `browser_pool_start` and walks minute by
+    minute. Spinning up such a loop in each calling project means spawning a
+    loop per project, and the hole of outlived tabs is the same for everyone.
     """
     while True:
         await asyncio.sleep(BROWSER_POOL_SWEEP_SEC)
@@ -480,19 +480,19 @@ async def _idle_sweep():
                  and not _pool_busy(entry)]
 
         for session_id, entry in stale:
-            logger_info(f'[browser] сессия {session_id} закрыта по холостому ходу: '
-                        f'"{entry["name"]}", {round((now - entry["used_at"]) / 60)} мин '
-                        'никто не трогал')
+            logger_info(f'[browser] session {session_id} closed on idle timeout: '
+                        f'"{entry["name"]}", {round((now - entry["used_at"]) / 60)} min '
+                        'untouched')
             await browser_pool_session_close(session_id)
 
 
 def _pool_busy(entry: dict) -> bool:
-    """Есть ли на сессии живое слушательское состояние — такое не закрывается.
+    """Whether the session carries live listener state — that does not close.
 
-    Запись, наблюдение DOM, журнал консоли и перехват сети накапливаются
-    между походами (`net_watch` в одном, `net_dump` в другом) и живут в записи
-    сессии нарочно, даже когда к сессии никто не обращается. Снять их молча —
-    обрезать чужую работу; такие сессии доживают до закрытия руками.
+    Recording, DOM watching, the console journal and network capture accumulate
+    between visits (`net_watch` in one, `net_dump` in another) and live in the session
+    record on purpose, even when nobody touches the session. Silently removing them means
+    cutting someone's work short; such sessions live until closed by hand.
     """
     net = (entry.get('scenario_watch') or {}).get('net') or {}
 
@@ -501,10 +501,10 @@ def _pool_busy(entry: dict) -> bool:
 
 
 def _pool_stale_session() -> tuple[str, dict] | None:
-    """Самая долго висящая без прикосновений сессия — жертва при переполнении.
+    """The session sitting untouched the longest — the sacrifice on overflow.
 
-    None — жертвы нет: всё занято работой или слушателями, и тогда переполнение
-    отвечает отказом честно.
+    None — there is no sacrifice: everything is busy with work or listeners, and then
+    the overflow answers with an honest refusal.
     """
     now = time.time()
     idle = [(session_id, entry) for session_id, entry in _sessions.items()
@@ -518,78 +518,78 @@ def _pool_stale_session() -> tuple[str, dict] | None:
 
 
 async def _pool_close_context(entry: dict, session_id: str = '') -> None:
-    """Гасит контекст записи; закрытый контекст закрывает и свои страницы.
+    """Kills the record's context; a closed context closes its pages too.
 
-    Исключение — строка в журнал, а не наружу: гасим то, чего реестр уже не
-    держит, и падать на этом нечем.
+    An exception is a line in the journal, not something raised: we kill what the
+    registry no longer holds, and there is nothing to crash with here.
     """
     try:
         await entry['context'].close()
     except Exception as e:
-        logger_info(f'[browser] сессия {session_id} закрыта с ошибкой: {e}')
+        logger_info(f'[browser] session {session_id} closed with error: {e}')
 
 
 def _pool_headers(extra_headers: dict | None) -> dict:
-    """Заголовки отпечатка, годные для ВСЕХ запросов; негодные отброшены.
+    """Fingerprint headers fit for ALL requests; unfit ones are dropped.
 
-    ⚠⚠ Самая дорогая ошибка этого модуля, и стоила она дня. Отпечаток
-    снимается с НАВИГАЦИИ, и в нём лежат заголовки, осмысленные только для
-    неё: `Accept: text/html,…`, `Sec-Fetch-Dest: document`, `Sec-Fetch-Mode:
-    navigate`, `Upgrade-Insecure-Requests`. Playwright вешает
-    `extra_http_headers` на КАЖДЫЙ запрос контекста — значит и на стили, и на
-    скрипты, и на XHR.
+    ⚠⚠ The costliest mistake of this module, and it cost a day. A fingerprint
+    is captured from a NAVIGATION, and in it lie headers that are meaningful
+    only for navigation: `Accept: text/html,…`, `Sec-Fetch-Dest: document`, `Sec-Fetch-Mode:
+    navigate`, `Upgrade-Insecure-Requests`. Playwright hangs
+    `extra_http_headers` on EVERY request of the context — so on styles, and on
+    scripts, and on XHR.
 
-    Как это выглядит: страница открывается, но без стилей и без своего JS.
-    Разметка на месте, элементы находятся, клики проходят — и не делают
-    ничего, потому что обработчики не привязаны. Замер на живом магазине:
+    How it looks: the page opens, but without styles and without its own JS.
+    Markup is in place, elements are found, clicks go through — and do
+    nothing, because handlers never bound. Measurement on a live store:
 
-        с этими заголовками   4 запроса (одни картинки), корзина пуста
-        без них              18 запросов, POST checkout/cart/add 200
+        with these headers   4 requests (just images), cart empty
+        without them         18 requests, POST checkout/cart/add 200
 
-    ⚠⚠ Ломает это **`Sec-Fetch-*`, и не на стороне сервера**: Chromium считает
-    их своими и подзапрос с заданными вручную не отправляет вовсе. Замер на
-    локальном сервере, по заголовку за раз (страница со стилем и скриптом):
+    ⚠⚠ What breaks it is **`Sec-Fetch-*`, and not on the server side**: Chromium considers
+    them its own and does not send a subrequest with manual ones at all. Measurement on a
+    local server, one header per run (a page with a style and a script):
 
-        только `Sec-Fetch-Dest`            дошла одна страница, стиль и
-        только `Sec-Fetch-Mode`            скрипт — `net::ERR_INVALID_ARGUMENT`
-        только `Accept: text/html`         дошло всё
-        только `Upgrade-Insecure-Requests` дошло всё
+        `Sec-Fetch-Dest` only       one page arrived, style and
+        `Sec-Fetch-Mode` only       script — `net::ERR_INVALID_ARGUMENT`
+        `Accept: text/html` only    everything arrived
+        `Upgrade-Insecure-Requests` only  everything arrived
 
-    То есть в сети запроса нет — и в журнале сервера нет тоже. Ни ошибки, ни
-    пустого ответа: сценарий честно падал на шаге формы, а виноватой выглядела
-    мобильная вёрстка.
+    That is, there is no request in the network — and none in the server journal either. No error, no
+    empty response: the scenario honestly failed on a form step, and the mobile
+    markup looked guilty.
 
-    ⚠ `Accept` и `Upgrade-Insecure-Requests` запрос не ломают, но отброшены
-    вместе с ними: `Accept: text/html` на стиле и `document` на картинке не
-    бывают ни у одного живого браузера — это не выбор зовущего, а протекшая
-    подробность снимка, работающая против подмены.
+    ⚠ `Accept` and `Upgrade-Insecure-Requests` don't break the request but are dropped
+    along with them: `Accept: text/html` on a stylesheet and `document` on an image happen
+    in no real browser — that is not the caller's choice, but a leaked
+    capture detail working against the disguise.
 
-    ⚠ Потери нет: на самой навигации `Sec-Fetch-*` ставит сам Chromium, и
-    ставит верно — `document`/`navigate` на странице, `style`/`no-cors` на
-    стиле. Зато `Accept-Language` и `Sec-CH-UA*` осмысленны везде и
-    остаются — в них весь смысл подмены.
+    ⚠ Nothing is lost: on the navigation itself `Sec-Fetch-*` is set by Chromium itself, and
+    set correctly — `document`/`navigate` on a page, `style`/`no-cors` on
+    a style. Meanwhile `Accept-Language` and `Sec-CH-UA*` are meaningful everywhere
+    and stay — they hold all the point of the disguise.
     """
     return {str(k): str(v) for k, v in (extra_headers or {}).items()
             if str(k).lower() not in BROWSER_POOL_HEADERS_SKIP}
 
 
 def _pool_mask(user_agent: str) -> str:
-    """Скрипт, подгоняющий свойства браузера под заявленный UA; пусто — не надо.
+    """A script fitting browser properties to the claimed UA; empty — not needed.
 
     Args:
-        user_agent: чем представилась сессия. Пусто — маскировки нет.
+        user_agent: who the session claimed to be. Empty — no masking.
 
     Returns:
-        Готовый JS для `add_init_script`; пустая строка — подгонять не к чему.
+        Ready JS for `add_init_script`; empty string — nothing to align to.
 
-    ⚠⚠ Пустой UA даёт пустой скрипт, и это главное правило здесь. Сессия без
-    подмены представляется честно: Chromium на Linux, `navigator.platform`
-    ему отвечает, и противоречия нет. Припиши ей «Win32» — противоречие
-    появится там, где его не было, и маскировка сработает против себя.
+    ⚠⚠ An empty UA gives an empty script, and that is the main rule here. A session without
+    a disguise presents itself honestly: Chromium on Linux, `navigator.platform`
+    matches it, and there is no contradiction. Append "Win32" to it — a contradiction
+    appears where there was none, and the masking works against itself.
 
-    ⚠ `platform` выводится из UA, а не задаётся отдельным доводом: два
-    независимых источника одного факта расходятся — это вопрос времени, а
-    цена расхождения здесь ровно та, от которой лечимся.
+    ⚠ `platform` is derived from the UA, not passed as a separate argument: two
+    independent sources of one fact drift apart — it is a matter of time, and
+    the cost of drift here is exactly the one we are curing.
     """
     if not user_agent:
         return ''
@@ -604,26 +604,26 @@ def _pool_mask(user_agent: str) -> str:
     elif 'macintosh' in low or 'mac os x' in low:
         platform = 'MacIntel'
     else:
-        # ⚠ Неузнанный UA — не повод выдумывать: `platform` остаётся своим,
-        # а `window.chrome` и плагины подправятся. Выдуманная платформа при
-        # незнакомой строке вероятнее создаст противоречие, чем уберёт.
+        # ⚠ An unrecognized UA is no reason to invent: `platform` stays native,
+        # while `window.chrome` and plugins get fixed up. An invented platform under
+        # an unfamiliar string is more likely to create a contradiction than remove one.
         platform = ''
 
     return BROWSER_POOL_MASK_JS % {'platform': json.dumps(platform)}
 
 
 def _proxy_options(url: str) -> dict:
-    """Адрес выхода → то, чего ждёт Playwright: `{server, username, password}`.
+    """An exit address → what Playwright expects: `{server, username, password}`.
 
-    ⚠ **Логин и пароль отдельными полями, а не внутри адреса.** Playwright
-    передаёт `server` в Chromium как есть, а тот учётные данные из URL прокси
-    игнорирует: выход молча оказался бы неавторизованным, и провайдер отвечал бы
-    407-м на каждый запрос страницы.
+    ⚠ **Login and password as separate fields, not inside the address.** Playwright
+    passes `server` to Chromium as is, and Chromium ignores credentials in the proxy
+    URL: the exit would silently turn out unauthorized, and the provider would answer
+    407 to every page request.
 
-    ⚠ **SOCKS5 с паролем Chromium не умеет вовсе** — это его давнее ограничение,
-    а не наше. Такой выход годится нашему HTTP-слою (httpx умеет), но не браузеру,
-    поэтому случай назван в журнале словами: иначе он выглядит как «сайт не
-    открывается», и искать причину будут в сценарии.
+    ⚠ **SOCKS5 with a password is entirely beyond Chromium** — its longtime limitation,
+    not ours. Such an exit suits our HTTP layer (httpx can), but not the browser,
+    so the case is named in the journal in words: otherwise it looks like "the site
+    doesn't open", and the cause would be searched in the scenario.
     """
     raw = str(url or '')
     scheme, rest = raw.split('://', 1) if '://' in raw else ('http', raw)
@@ -635,8 +635,8 @@ def _proxy_options(url: str) -> dict:
         username, password = unquote(username), unquote(password)
 
     if username and scheme.startswith('socks'):
-        logger_info(f'[browser] ⚠ {scheme} с логином: Chromium не умеет авторизацию SOCKS — '
-                    f'сессия пойдёт мимо выхода либо получит отказ провайдера')
+        logger_info(f'[browser] ⚠ {scheme} with a login: Chromium does not do SOCKS auth — '
+                    f'the session will go around the exit or take a provider refusal')
 
     options = {'server': f'{scheme}://{rest}'}
     if username:
@@ -648,14 +648,14 @@ def _proxy_options(url: str) -> dict:
 
 
 def _pool_headless() -> bool:
-    """Запускать ли Chromium без окна — по `BROWSER_POOL_HEADLESS` (умолчание '1').
+    """Whether to run Chromium without a window — via `BROWSER_POOL_HEADLESS` (default '1').
 
-    Читается при каждом `browser_pool_start`, а не на уровне модуля: переменная
-    приезжает из окружения контейнера, которое к моменту импорта ещё не собрано.
+    Read at every `browser_pool_start`, not at module level: the variable
+    arrives from the container's environment, which isn't assembled by import time.
 
-    ⚠ Значение «не из списка выключения» оставляет headless. Режим с окном
-    требует X-дисплея, которого в обычном образе нет, — молча поднимать браузер
-    на несуществующем экране после опечатки в настройке никто не должен.
+    ⚠ A value "not in the off list" keeps headless. Windowed mode
+    requires an X display, which a stock image doesn't have — nobody should silently
+    raise a browser on a nonexistent screen after a typo in the setting.
     """
     return str(config_get('BROWSER_POOL_HEADLESS', '1')).strip().lower() \
         not in BROWSER_POOL_HEADLESS_OFF

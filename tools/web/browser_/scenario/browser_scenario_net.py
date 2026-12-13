@@ -1,28 +1,28 @@
-"""Перехват сети на прогоне: чем страница разговаривает с сервером.
+"""Network capture on a run: what the page talks to the server with.
 
-⚠ **Заведён, чтобы сценарий можно было заменить HTTP-запросом.** Сценарий умеет
-нажать кнопку, но не умеет ответить «а куда она постит» — а именно это и нужно,
-когда прогон хотят убрать: страница чата, отправка сообщения, добавление в
-избранное сводятся к одному запросу, если этот запрос знать. Прогон стоит десятков
-секунд живого браузера и вкладки в общем пуле; запрос — миллисекунд. Подставить к
-такому запросу свой вход поможет `browser_cookie_header`.
+⚠ **It exists so that a scenario can be replaced with an HTTP request.** A scenario can
+click a button, but cannot answer "and where does it post" — and this is exactly what is needed
+when a run wants to be retired: a chat page, sending a message, adding to
+favorites come down to one request, if you know that request. A run costs tens of
+seconds of a live browser and a tab in the common pool; a request — milliseconds. `browser_cookie_header`
+will help attach your own login to such a request.
 
-⚠ **Состояние живёт на прогон, а не на страницу.** Сессию переиспользуют
-(`keep_session`, живое окно человека), и слушатель, оставленный на странице, дожил
-бы до следующего прогона: тот получил бы чужие записи, а список рос бы бесконечно.
-Поэтому состояние заводит прогон и снимает слушателя в своём `finally`.
+⚠ **The state lives per run, not per page.** A session is reused
+(`keep_session`, a person's live window), and a listener left on the page would have
+lived to the next run: that one would get foreign records, and the list would grow infinitely.
+That is why the run starts the state and removes the listener in its own `finally`.
 
-## ⚠⚠ Пишутся и запросы, и ОТВЕТЫ
+## ⚠⚠ Both requests AND ANSWERS get written
 
-Сперва слушались только запросы, и на главный вопрос разбора — «а что сервер
-на это сказал» — ответа не было: в записи стоял `status: None`. Поймано живым
-случаем: кнопка «Оформить заказ» нажималась, запрос уходил, форма через десять
-секунд возвращалась к исходному виду, а по записям нельзя было отличить отказ
-валидации от отказа защиты.
+At first only requests were listened to, and to the parsing's main question — "and what did the server
+say to this" — there was no answer: the record had `status: None`. Caught by a
+live case: the "Place order" button was pressed, the request left, the form after ten
+seconds returned to its initial look, and by the records one could not tell a refusal of
+validation from a refusal of protection.
 
-Ответ дописывается **в ту же запись**, а не ложится второй: разбирают их парой
-(«этот запрос — этот ответ»), и сшивать их потом по адресу значило бы ошибаться
-на повторах.
+The answer is appended **to the same record**, not laid down as a second: they are parsed in pairs
+("this request — this answer"), and stitching them later by address would mean making mistakes
+on repeats.
 """
 
 import asyncio
@@ -36,17 +36,17 @@ from browser_.scenario.browser_scenario import (BROWSER_SCENARIO_NET_BODY_LIMIT,
 
 
 def browser_scenario_net_new() -> dict:
-    """Пустое состояние перехвата — его держит у себя прогон."""
+    """An empty capture state — the run keeps it for itself."""
     return {'rows': [], 'filter': '', 'handler': None, 'answer': None}
 
 
 def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
     """
-    Начинает писать запросы страницы. Возвращает строку для трассы шага.
+    Starts writing the page's requests. Returns a line for the step's trace.
 
-    ⚠ **Повторный вызов — «смотри заново», а не «смотри вдвое»**: прежний слушатель
-    снимается, список обнуляется. Иначе записи первого наблюдения попали бы во
-    второй съём, и разобрать, что чему принадлежит, было бы нечем.
+    ⚠ **A repeated call is "watch anew", not "watch twice"**: the previous listener
+    is removed, the list is zeroed. Otherwise the first watching's records would have got into
+    the second capture, and there would be nothing to tell which is which.
     """
     browser_scenario_net_stop(page, net)
 
@@ -54,8 +54,8 @@ def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
     net['filter'] = str(url_filter or '').lower()
 
     def catch(request):
-        """Одна запись о запросе. ⚠ Ошибку глотаем: слушатель живёт внутри
-        Playwright, и исключение в нём уронило бы не шаг, а весь прогон."""
+        """One record about a request. ⚠ We swallow the error: the listener lives inside
+        Playwright, and an exception in it would drop not the step, but the whole run."""
         try:
             if len(net['rows']) >= BROWSER_SCENARIO_NET_LIMIT:
                 return
@@ -64,18 +64,18 @@ def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
 
             net['rows'].append(_row(request))
         except Exception as e:
-            logger_info(f'[browser] запрос не записался: {e}')
+            logger_info(f'[browser] the request was not recorded: {e}')
 
     def answer(response):
-        """Код и тело ответа — в запись его запроса.
+        """The answer's code and body — into the record of its request.
 
-        ⚠ Ищем запись С КОНЦА: один адрес дёргают по многу раз (опросы
-        статуса, повторы), и поиск с начала приписал бы ответ первому из них.
+        ⚠ We look for the record FROM THE END: one address is poked many times (status
+        polls, retries), and a search from the start would have appended the answer to the first of them.
 
-        ⚠⚠ Тело читается ОТДЕЛЬНОЙ ЗАДАЧЕЙ: `response.text()` — корутина, а
-        слушатель синхронный. Без тела `200` отвечает лишь «сервер нас
-        услышал»; отказ приложения живёт внутри (`{"error": …}`), и живой
-        случай был ровно такой — кнопка нажата, ответ 200, заказа нет.
+        ⚠⚠ The body is read by a SEPARATE TASK: `response.text()` is a coroutine, and the
+        listener is synchronous. Without a body `200` answers only "the server heard
+        us"; an application's refusal lives inside (`{"error": …}`), and a live
+        case was exactly such — button pressed, answer 200, no order.
         """
         try:
             url = str(response.url or '')
@@ -85,19 +85,19 @@ def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
                     _answer_body(response, row)
                     return
         except Exception as e:
-            logger_info(f'[browser] ответ не записался: {e}')
+            logger_info(f'[browser] the answer was not recorded: {e}')
 
     net['handler'] = catch
     net['answer'] = answer
     page.on('request', catch)
     page.on('response', answer)
 
-    return f'слежу за «{url_filter}»' if url_filter else 'слежу за всем'
+    return f'watching "{url_filter}"' if url_filter else 'watching everything'
 
 
 def browser_scenario_net_stop(page, net: dict | None) -> None:
-    """Снимает слушателя, если он стоял. Молча: слушатель — след прогона, и
-    неудача его снятия не должна ронять ответ, который уже собран."""
+    """Removes the listener if it stood. Silently: the listener is a run's trace, and
+    a failure to remove it must not drop the answer that is already collected."""
     if not net or not net.get('handler'):
         return
 
@@ -106,7 +106,7 @@ def browser_scenario_net_stop(page, net: dict | None) -> None:
         if net.get('answer'):
             page.remove_listener('response', net['answer'])
     except Exception as e:
-        logger_info(f'[browser] слушатель запросов не снялся: {e}')
+        logger_info(f'[browser] the request listener did not come off: {e}')
 
     net['handler'] = None
     net['answer'] = None
@@ -114,10 +114,10 @@ def browser_scenario_net_stop(page, net: dict | None) -> None:
 
 def browser_scenario_net_dump(net: dict | None, url_filter: str = '') -> list:
     """
-    Записанное — списком. `url_filter` отбирает поверх снятого.
+    What was recorded — as a list. `url_filter` selects on top of the taken.
 
-    Поверх, а не вместо: следить можно широко, а разбирать узко — так один прогон
-    отвечает и на «что вообще уходит», и на «а вот это куда».
+    On top, and not instead: one can watch wide and parse narrow — so one run
+    answers both "what leaves at all" and "but where does this go".
     """
     rows = list((net or {}).get('rows') or [])
     if not url_filter:
@@ -129,16 +129,16 @@ def browser_scenario_net_dump(net: dict | None, url_filter: str = '') -> list:
 
 
 def _answer_body(response, row: dict) -> None:
-    """Дочитать тело ответа в запись — задачей, не дожидаясь здесь.
+    """To finish reading the answer's body into the record — by a task, without waiting here.
 
-    ⚠⚠ Только для тех типов, у которых тело разбирают: JSON и текст. Качать
-    картинки и скрипты значило бы держать в памяти мегабайты ради записи в
-    журнале, которую никто не прочтёт.
+    ⚠⚠ Only for the types whose body is parsed: JSON and text. Downloading
+    pictures and scripts would mean holding megabytes in memory for a journal record
+    nobody will read.
 
-    ⚠ Задача живёт сама: слушатель синхронный и ждать её не может. К моменту
-    `net_dump` она обычно уже отработала — между ответом и снятием стоит шаг
-    ожидания. Не успела — в записи останется пустое тело, и это честнее, чем
-    задержка всего прогона ради журнала.
+    ⚠ The task lives on its own: the listener is synchronous and cannot wait for it. By the moment of
+    `net_dump` it has usually finished — a waiting step stands
+    between the answer and the taking. Did not make it — the record keeps an empty body, and that is fairer
+    than delaying the whole run for the journal's sake.
     """
     try:
         kind = str(response.headers.get('content-type') or '').lower()
@@ -151,8 +151,8 @@ def _answer_body(response, row: dict) -> None:
     async def read():
         try:
             row['answer'] = (await response.text())[:BROWSER_SCENARIO_NET_BODY_LIMIT]
-        except Exception as e:  # noqa: BLE001 — тело не стоит прогона
-            logger_info(f'[browser] тело ответа не прочиталось: {e}')
+        except Exception as e:  # noqa: BLE001 — the body is not worth the run
+            logger_info(f'[browser] the answer body did not read: {e}')
 
     try:
         asyncio.get_running_loop().create_task(read())
@@ -161,16 +161,16 @@ def _answer_body(response, row: dict) -> None:
 
 
 def _row(request) -> dict:
-    """Запрос в вид, годный для того, чтобы его повторить своими силами.
+    """A request in a form fit for repeating it by your own means.
 
-    ⚠ **Только синхронные свойства.** Слушатель `page.on('request')` вызывается
-    синхронно, и `await request.all_headers()` здесь недоступен — остаются
-    `headers`, `post_data`, `method`, `url`. Их хватает: чтобы повторить запрос,
-    нужны адрес, метод, тип тела и само тело.
+    ⚠ **Synchronous properties only.** The `page.on('request')` listener is called
+    synchronously, and `await request.all_headers()` is unavailable here — what is left
+    is `headers`, `post_data`, `method`, `url`. It suffices: to repeat a request you need
+    the address, the method, the body type, and the body itself.
 
-    ⚠ **Заголовки — по закрытому списку** (`BROWSER_SCENARIO_NET_HEADERS`): в них
-    живут `cookie` и `authorization`, то есть сама сессия. Уедь она в `extract`,
-    чужая сессия оказалась бы в нашей базе открытым текстом.
+    ⚠ **The headers go by a closed list** (`BROWSER_SCENARIO_NET_HEADERS`): `cookie` and `authorization`
+    live in them, that is the session itself. If it left into `extract`,
+    someone else's session would be in our database in plain text.
     """
     headers = {}
     try:
@@ -180,8 +180,8 @@ def _row(request) -> dict:
     except Exception:
         pass
 
-    # ⚠ Тело бывает недоступно (GET, загрузка файла) — это не ошибка, а отсутствие
-    # тела. Пустая строка честнее исключения посреди слушателя.
+    # ⚠ The body can be unavailable (GET, a file upload) — that is not an error but the absence
+    # of a body. An empty string is fairer than an exception in the middle of the listener.
     body = ''
     try:
         body = str(request.post_data or '')[:BROWSER_SCENARIO_NET_BODY_LIMIT]
@@ -194,9 +194,9 @@ def _row(request) -> dict:
     except Exception:
         kind = ''
 
-    # ⚠ `status: None` — «ответа ещё не было», а не «ответ пустой». Его
-    # дописывает слушатель ответов; `None` в готовой записи значит, что запрос
-    # остался без ответа — оборван, отменён или ушёл за границу наблюдения.
+    # ⚠ `status: None` — "there was no answer yet", not "the answer is empty". It is
+    # appended by the answers' listener; `None` in a finished record means the request
+    # stayed without an answer — cut off, canceled, or gone past the watching's bound.
     return {'method': str(request.method or ''), 'url': str(request.url or '')[:1000],
             'kind': kind, 'headers': headers, 'body': body, 'status': None,
             'answer': ''}

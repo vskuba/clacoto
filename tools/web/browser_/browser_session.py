@@ -1,46 +1,46 @@
-"""Живая сессия браузера со стороны клиента: снять кадр, закрыть.
+"""A live browser session from the client side: grab a frame, close it.
 
-Сценарий умеет ходить по странице, но не умеет показать, что на ней вышло.
-Между «прогон кончился» и «человек увидел» лежит кадр, а снимает его контейнер
-по номеру сессии — той самой, которую прогон оставил открытой
+A scenario can walk a page but cannot show what came out on it.
+Between "the run ended" and "a person saw it" lies a frame, and the container grabs it
+by session id — the very session the run left open
 (`keep_session=True`).
 
-## ⚠⚠ Открытая сессия — это вкладка Chromium, и её закрывают
+## ⚠⚠ An open session is a Chromium tab, and it must be closed
 
-Брошенная живёт до перезапуска контейнера. Два десятка таких съедают его
-память, и выглядит это как «браузер вдруг стал медленным», а не как забытый
-`close`. Поэтому у всякого `keep_session=True` обязана быть пара.
+An abandoned one lives until the container restarts. Two dozen of such eat its
+memory, and it looks like "the browser suddenly got slow", not like a forgotten
+`close`. So every `keep_session=True` must have a partner.
 
-## ⚠ Кадр приходит base64, и это осознанно
+## ⚠ The frame arrives base64, and this is deliberate
 
-Контейнер отдаёт картинку строкой в JSON, а не телом ответа: тем же вызовом
-приходят и ошибки, и признак пустой страницы. Разбирать два вида ответа ради
-экономии трети объёма дороже, чем эту треть заплатить.
+The container returns the picture as a string in JSON, not as a response body: errors
+and the empty-page flag come in the very same call. Parsing two kinds of response to
+save a third of the volume costs more than paying that third.
 """
 
 
 from image_.image_uri import image_uri_bytes
 from browser_.browser_upstream import browser_upstream_request
 
-# Сколько ждём кадр. Снимок большой страницы занимает секунды, а не миллисекунды:
-# контейнер ждёт отрисовки, иначе кадр выходит с недогруженными картинками.
+# How long we wait for a frame. A snapshot of a big page takes seconds, not milliseconds:
+# the container waits for rendering, otherwise the frame comes out with unloaded images.
 BROWSER_SESSION_SHOT_TIMEOUT = 60.0
 
 
 async def browser_session_shot(session_id: str, selector: str = '',
                                full_page: bool = False, base: str = '') -> bytes:
-    """Кадр открытой сессии — байтами PNG; пусто, если снять не вышло.
+    """A frame of the open session — as PNG bytes; empty if grabbing failed.
 
     Args:
-        session_id: номер сессии, оставленной прогоном.
-        selector: снять только этот элемент; пусто — видимую часть страницы.
-        full_page: снять страницу целиком, включая то, что ниже экрана.
-        base: адрес контейнера для этого похода (см. `browser_upstream_request`);
-            пусто — общий `BROWSER_UPSTREAM_URL`.
+        session_id: the session id the run left behind.
+        selector: capture only this element; empty — the visible part of the page.
+        full_page: capture the whole page, including what is below the fold.
+        base: the container address for this trip (see `browser_upstream_request`);
+            empty — the shared `BROWSER_UPSTREAM_URL`.
 
-    ⚠ Пустые байты, а не исключение: кадр — это свидетельство, и его
-    отсутствие не повод ронять работу, ради которой он снимался. Зовущий
-    решает сам, беда это или нет.
+    ⚠ Empty bytes, not an exception: a frame is an exhibit, and its
+    absence is no reason to kill the job it was grabbed for. The caller
+    decides itself whether it's trouble.
     """
     if not str(session_id or '').strip():
         return b''
@@ -58,23 +58,23 @@ async def browser_session_shot(session_id: str, selector: str = '',
         return b''
 
     try:
-        # Строка приходит и как `data:image/png;base64,…`, и голым base64 —
-        # зависит от версии контейнера. Берём хвост после запятой в обоих
-        # случаях: у голой строки запятой нет, и `split` вернёт её целиком.
+        # The string comes both as `data:image/png;base64,…` and as bare base64 —
+        # it depends on the container version. We take the tail after the comma in both
+        # cases: a bare string has no comma, and `split` returns it whole.
         return image_uri_bytes(image)
     except (ValueError, TypeError):
         return b''
 
 
 async def browser_session_close(session_id: str, base: str = '') -> None:
-    """Закрыть сессию; отказ глотается.
+    """Close the session; a refusal is swallowed.
 
-    `base` — адрес контейнера для этого похода (см. `browser_upstream_request`);
-    пусто — общий `BROWSER_UPSTREAM_URL`.
+    `base` — the container address for this trip (see `browser_upstream_request`);
+    empty — the shared `BROWSER_UPSTREAM_URL`.
 
-    ⚠ Молча: сессия могла закрыться сама по таймауту контейнера, и жаловаться
-    на это значит шуметь в журнале о том, что уже в порядке. А вот **не**
-    позвать эту функцию — беда настоящая (см. шапку).
+    ⚠ Silently: the session could have timed out in the container on its own, and
+    complaining about it means making journal noise about what is already fine. But **not**
+    calling this function is the real trouble (see the header).
     """
     if not str(session_id or '').strip():
         return

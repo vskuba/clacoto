@@ -1,8 +1,8 @@
-"""Тесты разбора ввода живого окна — офлайн: вместо страницы — самописец вызовов.
+"""Live window parsing tests — offline: instead of a page a self-recorder of calls.
 
-Никакого Chromium: проверяется то, что и решается без него — нормализация адреса,
-пересчёт нормированной точки в пиксели viewport, фильтры `null`/NaN и то, какое
-событие рождает каждое сообщение клиента (и не рождает ли лишнего).
+No Chromium: what gets checked is what is decided without it — address normalization,
+the recalculation of a normalized point into viewport pixels, `null`/NaN filters, and which
+event each client message gives birth to (and whether it gives birth to a spare one).
 """
 import asyncio
 
@@ -45,7 +45,7 @@ class _Keyboard:
 
 
 class _Page:
-    """Страница-самописец: вместо живых событий — строки в общий лог."""
+    """A self-recording page: instead of live events — lines into a common log."""
 
     def __init__(self):
         self.log = []
@@ -71,10 +71,10 @@ def _apply(message, metadata=None):
     return page.log
 
 
-# ————— адрес —————
+# ————— address —————
 
 def test_url_gets_https_scheme_not_rejection():
-    """Человек в адресной строке пишет «example.com» намеренно — схему дописываем."""
+    """A person writes "example.com" in the address bar deliberately — we append the scheme."""
     assert view_input.browser_view_input_url('example.com') == 'https://example.com'
     assert view_input.browser_view_input_url('  shop.test/cart  ') == 'https://shop.test/cart'
 
@@ -86,10 +86,10 @@ def test_url_keeps_explicit_scheme_and_skips_empty():
         assert view_input.browser_view_input_url(empty) == ''
 
 
-# ————— разбор чисел и точки —————
+# ————— parsing numbers and the point —————
 
 def test_number_null_and_garbage_become_default():
-    """`null` приходит буднично (NaN в JSON → null), и он не должен обнулять координату."""
+    """`null` comes routinely (NaN in JSON → null), and it must not zero out a coordinate."""
     assert view_input._number(None, 12.5) == 12.5
     assert view_input._number('abc') == 0.0
     assert view_input._number(float('nan'), 7.0) == 7.0
@@ -97,7 +97,7 @@ def test_number_null_and_garbage_become_default():
 
 
 def test_point_uses_frame_metadata_and_clamps_fraction():
-    """Доли кадра пересчитываются метаданными последнего кадра, край — не за край."""
+    """Frame fractions are recalculated by the last frame's metadata; an edge — not past the edge."""
     meta = {'deviceWidth': 900, 'deviceHeight': 500}
     assert view_input._point({'x': 0.5, 'y': 0.25}, meta) == (450.0, 125.0)
     assert view_input._point({'x': 2, 'y': -1}, meta) == (900.0, 0.0)
@@ -105,14 +105,14 @@ def test_point_uses_frame_metadata_and_clamps_fraction():
 
 
 def test_point_falls_back_to_window_size_and_adds_scroll_offset():
-    """Метаданных ещё нет — defaults равны размеру окна сессии; offsetTop сдвигает y."""
+    """There is no metadata yet — the defaults equal the session window size; offsetTop shifts y."""
     assert view_input._point({'x': 0.5, 'y': 0.5}, {}) == (640.0, 400.0)
     assert view_input._point({'x': 0.5, 'y': 0.5}, {'deviceWidth': 1280,
                                                     'deviceHeight': 800,
                                                     'offsetTop': 20}) == (640.0, 420.0)
 
 
-# ————— сообщение → событие —————
+# ————— message to event —————
 
 def test_mouse_move_only_moves():
     assert _apply({'type': 'mouse', 'action': 'move', 'x': 0.5, 'y': 0.5}) == \
@@ -126,13 +126,13 @@ def test_mouse_down_moves_then_presses_with_button():
 
 
 def test_mouse_up_does_not_move_first():
-    """Отпустить — не перетащить: `up` не двигает курсор, иначе drag уехал бы в сторону."""
+    """To release is not to drag: `up` does not move the cursor, otherwise a drag would run off."""
     log = _apply({'type': 'mouse', 'action': 'up', 'x': 0.5, 'y': 0.5, 'button': 'right'})
     assert log == [('mouse.up', {'button': 'right'})]
 
 
 def test_mouse_click_default_action_counts_clicks():
-    """Без `action` — обычный клик; `clicks` доходит до click_count (двойной клик)."""
+    """Without `action` — an ordinary click; `clicks` reaches click_count (a double click)."""
     log = _apply({'type': 'mouse', 'x': 0.1, 'y': 0.1, 'clicks': 2})
     assert log == [('mouse.click', {'x': 128.0, 'y': 80.0, 'button': 'left',
                                     'click_count': 2})]
@@ -151,13 +151,13 @@ def test_key_presses_and_empty_key_is_quiet():
 
 
 def test_text_types_and_empty_text_is_quiet():
-    assert _apply({'type': 'text', 'text': 'привет'}) == \
-        [('keyboard.type', {'text': 'привет'})]
+    assert _apply({'type': 'text', 'text': 'hi'}) == \
+        [('keyboard.type', {'text': 'hi'})]
     assert _apply({'type': 'text', 'text': ''}) == []
 
 
 def test_paste_inserts_whole_text_and_cuts_the_limit():
-    """Вставка — одно событие insert_text; мегабайтный буфер обрезается, а не едет целиком."""
+    """A paste — one insert_text event; a megabyte clipboard is cut, not sent whole."""
     huge = 'x' * (view_input.BROWSER_VIEW_INPUT_PASTE_LIMIT + 1)
     log = _apply({'type': 'paste', 'text': huge})
     assert len(log) == 1 and len(log[0][1]['text']) == view_input.BROWSER_VIEW_INPUT_PASTE_LIMIT

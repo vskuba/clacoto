@@ -1,25 +1,25 @@
-"""Наблюдатель DOM: страница сама говорит, что на ней появилось.
+"""A DOM watcher: the page itself says what appeared on it.
 
-⚠ **Это то, ради чего браузер вынесен в отдельный процесс и живёт неделями.**
-Всё остальное — снимок, сценарий, живое окно — работает по запросу: мы спросили,
-страница ответила. Наблюдатель работает наоборот: он молчит часами, а потом
-сообщает, что в чате пришло сообщение, в списке появилась новая строка, а на
-кнопке сменился текст. Опрашивать то же самое сценарием раз в минуту значило бы
-платить полным прогоном за ответ «ничего не изменилось».
+⚠ **This is what the browser is spun out into a separate process for and lives weeks on.**
+Everything else — snapshot, scenario, live window — works on request: we asked,
+the page answered. The watcher works the other way: it keeps silent for hours, then
+reports that a message arrived in the chat, a new row appeared in the list, and
+a button's text changed. Polling the same with a scenario once a minute would mean
+paying a full run for the answer "nothing changed".
 
-Считает изменения `MutationObserver` **внутри страницы**, и это единственный
-способ: из Python видно только результат, а не факт изменения — чтобы заметить
-новую строку опросом, её пришлось бы сравнивать с прошлым снимком, гоняя всю
-разметку через мост на каждой проверке.
+A `MutationObserver` counts changes **inside the page**, and that is the only
+way: from Python only the result is visible, not the fact of a change — to notice
+a new row by polling, it would have to be compared with the previous snapshot, driving all
+the markup across the bridge on every check.
 
-Записи копятся на стороне Python, а не в странице: страница живёт до первой
-навигации, а наблюдение должно её пережить — за тем оно и заводится.
+Records pile up on the Python side, not in the page: a page lives until the first
+navigation, and the watching must survive it — that is what it is started for.
 
-⚠ **Изменения приходят пачками, а не по одному.** Один клик по чужому сайту
-рождает десятки мутаций (перерисовка, анимация, вставка обёрток), а живой чат —
-сотни в минуту. Пачка раз в `BROWSER_WATCH_FLUSH_MS` вместо сообщения на каждую
-мутацию — разница между работающим наблюдателем и мостом, забитым служебным
-трафиком.
+⚠ **Changes come in batches, not one by one.** One click on a foreign site
+gives birth to dozens of mutations (redraw, animation, wrapper insertion), and a live chat —
+hundreds a minute. A batch per `BROWSER_WATCH_FLUSH_MS` instead of a message per each
+mutation — the difference between a working watcher and a bridge jammed with service
+traffic.
 """
 
 import asyncio
@@ -32,34 +32,34 @@ from browser_.browser_selector import BROWSER_SELECTOR_ONE_JS
 
 BROWSER_WATCH_BINDING = '__browserWatchEmit'
 
-# Ключ в `sessionStorage` страницы: в нём лежит настройка наблюдения. Нужен,
-# чтобы наблюдение пережило переход по ссылке — init-скрипт нового документа
-# прочитает его и включится сам, не дожидаясь команды из Python.
+# The key in the page's `sessionStorage`: the watching setting lives in it. It is needed
+# so that the watching survives a navigation by link — the new document's init script
+# will read it and switch itself on, without waiting for a command from Python.
 BROWSER_WATCH_KEY = '__browserWatch'
 
-# Сколько записей держим. Наблюдатель висит сутками, и без предела он съел бы
-# память контейнера — а нужны почти всегда последние: «что нового», а не «что
-# было во вторник».
+# How many records we keep. The watcher hangs for days, and without a cap it would eat
+# the container's memory — and almost always only the last ones are needed: "what is new", not "what
+# happened on Tuesday".
 BROWSER_WATCH_LIMIT = 500
 
-# Как часто страница отдаёт накопленное. Треть секунды: человек не заметит
-# задержки, а пачка вместо сотни сообщений экономит мост.
+# How often the page hands over what it accumulated. A third of a second: a person will not notice
+# the delay, and a batch instead of a hundred messages saves the bridge.
 BROWSER_WATCH_FLUSH_MS = 300
 
-# Сколько знаков текста берём с изменившегося узла. Пришедшее сообщение чата
-# укладывается в это с запасом, а вставленная реклама на полстраницы — нет, и не
-# должна.
+# How many characters of text we take from a changed node. An arrived chat message
+# fits into this with room to spare, and an inserted ad over half a page — does not, and
+# should not.
 BROWSER_WATCH_TEXT_LIMIT = 500
 
-# Сколько изменений отдаём одной пачкой. Перерисовка списка целиком — это тысяча
-# мутаций подряд, и все они об одном.
+# How many changes we hand over in one batch. A full list redraw is a thousand
+# mutations in a row, and they are all about one thing.
 BROWSER_WATCH_BATCH_LIMIT = 50
 
-# Ставится на каждый документ сессии — включая переходы и дочерние окна.
+# It is put on every session document — including navigations and child windows.
 BROWSER_WATCH_JS = """
 (() => {
-  // Флаг на документе, а не на окне: у всплывшего окна `window` переживает
-  // навигацию, а `document` — нет, и наблюдатель остался бы на прошлом документе.
+  // The flag is on the document, not on the window: a popped-up window's `window` survives
+  // navigation, its `document` does not, and the watcher would stay on the past document.
   if (document.__browserWatchOn) return;
   document.__browserWatchOn = true;
 
@@ -95,16 +95,16 @@ BROWSER_WATCH_JS = """
     if (timer === null) timer = setTimeout(flush, FLUSH);
   };
 
-  // Элемент, к которому имеет смысл считать селектор. У текстового узла своего
-  // селектора нет — берём родителя: именно он и есть «место, где изменилось».
+  // The element it makes sense to compute a selector for. A text node has no
+  // selector of its own — we take the parent: it is exactly the "place where it changed".
   const holder = (node) => (node.nodeType === 1 ? node : (node.parentElement || null));
 
-  // ⚠ У пришедшего сообщения чата **устойчивого селектора обычно нет**, и это
-  // норма, а не сбой: строк с классом `msg` на странице десяток, и ни одна не
-  // адресуется однозначно. Наблюдателю уникальность и не нужна — вопрос здесь
-  // «где изменилось», а не «за что нажать», — поэтому пустой селектор заменяется
-  // приметой места: тег с парой классов. Пустая строка в записи не говорила бы
-  // ничего вовсе.
+  // ⚠ An arrived chat message usually has **no stable selector**, and that is
+  // the norm, not a breakdown: there are a dozen rows with class `msg` on the page, and not one
+  // of them is addressable uniquely. The watcher does not need uniqueness — the question here
+  // is "where changed", not "what to click on" — so an empty selector is replaced
+  // with a place mark: a tag with a class pair. An empty string in the record would
+  // say nothing at all.
   const describe = (el) => {
     if (!el || !el.tagName) return '';
     const exact = selectorOf(el);
@@ -118,8 +118,8 @@ BROWSER_WATCH_JS = """
       if (record.type === 'childList') {
         for (const node of record.addedNodes) {
           const text = textOf(node);
-          // Пустая вставка — служебная обёртка, распорка, комментарий: сообщать о
-          // ней нечего. Наблюдают за содержимым, а не за деревом как таковым.
+          // An empty insertion is a service wrapper, a spacer, a comment: there is nothing
+          // to report about it. One watches the content, not the tree as such.
           if (!text) continue;
           add({kind: 'added', selector: describe(holder(node)), text: text});
         }
@@ -166,16 +166,16 @@ BROWSER_WATCH_JS = """
 
   window.__browserWatch = {start, stop, live: () => !!observer};
 
-  // Переход по ссылке наблюдение не гасит: настройка лежит в `sessionStorage`, и
-  // новый документ включает её сам. Ради этого наблюдатель и заводят — смотреть
-  // за страницей, по которой ходят.
+  // A navigation by link does not kill the watching: the setting lies in `sessionStorage`, and
+  // the new document switches it on itself. That is exactly why the watcher is started — to watch
+  // a page someone walks around.
   //
-  // ⚠ **Только после разбора разметки.** Init-скрипт достаётся документу раньше
-  // его собственных тегов: на этот момент ни `#chat`, ни даже `body` ещё нет, и
-  // `observe` было некому — наблюдение молча не переживало перезагрузку (поймано
-  // живьём: после `reload` записи переставали приходить вовсе). Отсюда ожидание
-  // `DOMContentLoaded`; цена — изменения, случившиеся до конца разбора разметки,
-  // в записи не попадут, но за ними и не наблюдают.
+  // ⚠ **Only after the markup is parsed.** The init script reaches the document earlier
+  // than its own tags: at this moment there is neither `#chat` nor even `body` yet, and
+  // there was nobody to `observe` — the watching silently did not survive a reload (caught
+  // live: after `reload` records stopped coming at all). Hence the waiting for
+  // `DOMContentLoaded`; the price — changes that happened before the markup finished parsing
+  // will not get into the record, but nobody was watching for them anyway.
   const autostart = () => {
     try {
       const saved = sessionStorage.getItem(KEY);
@@ -198,25 +198,25 @@ BROWSER_WATCH_JS = """
 async def browser_watch_start(entry: dict, selector: str = 'body', attributes: bool = False,
                               limit: int = BROWSER_WATCH_LIMIT) -> dict:
     """
-    Начинает наблюдение за поддеревом страницы во всей сессии.
+    Starts watching a page's subtree across the whole session.
 
     Args:
-        entry: запись сессии из пула.
-        selector: корень наблюдения. `body` — вся страница; сузить — главный способ
-            избавиться от шума: за списком сообщений (`.chat-list`) наблюдать
-            осмысленно, за всей страницей вместе с её анимацией — почти нет.
-        attributes: считать и правку атрибутов. По умолчанию нет: атрибуты меняются
-            на каждое движение мыши (`class="hover"`), и полезное в этом потоке
-            теряется.
-        limit: сколько записей держать.
+        entry: a session entry from the pool.
+        selector: the watching root. `body` — the whole page; narrowing is the main way
+            to get rid of noise: watching a message list (`.chat-list`) is
+            meaningful, watching the whole page together with its animation — almost not.
+        attributes: also count attribute edits. By default no: attributes change
+            on every mouse movement (`class="hover"`), and the useful is lost in that stream.
+            lost in that stream.
+        limit: how many records to keep.
 
     Returns:
-        dict: состояние наблюдения (`browser_watch_info` от него же).
+        dict: the watching state (`browser_watch_info` from it itself).
 
-    ⚠ **Повторный вызов — это «наблюдай заново», а не «наблюдай вдвое»**: прежний
-    наблюдатель снимается, накопленное обнуляется. Иначе записи прошлого
-    наблюдения смешались бы с новым, и разобрать, что чему принадлежит, было бы
-    нечем — та же причина, что у второго `net_watch` в сценарии.
+    ⚠ **A repeated call is "watch anew", not "watch twice"**: the previous
+    watcher is removed, the accumulated is zeroed. Otherwise the records of the past
+    watching would mix with the new ones, and there would be nothing to tell
+    which is which — the same reason as a second `net_watch` in a scenario.
     """
     await _install(entry)
 
@@ -228,17 +228,17 @@ async def browser_watch_start(entry: dict, selector: str = 'body', attributes: b
     for page in browser_pool_pages(entry):
         await _page_start(page, options)
 
-    logger_info(f"[browser] наблюдатель DOM включён: {entry['session_id']}, корень «{selector}»")
+    logger_info(f"[browser] DOM watcher on: {entry['session_id']}, root \"{selector}\"")
 
     return browser_watch_info(entry.get('watch'))
 
 
 async def browser_watch_stop(entry: dict) -> list:
     """
-    Гасит наблюдение и отдаёт накопленное.
+    Kills the watching and hands over what accumulated.
 
-    Записи возвращаются, а не выбрасываются: наблюдение обычно и гасят потому, что
-    дождались того, чего ждали, — и последняя пачка нужна как раз в этот момент.
+    The records are returned, not thrown away: the watching is usually killed precisely because
+    you waited out what you waited for — and the last batch is needed exactly at that moment.
     """
     state = entry.pop('watch', None)
 
@@ -249,20 +249,20 @@ async def browser_watch_stop(entry: dict) -> list:
         return []
 
     state['live'] = False
-    logger_info(f"[browser] наблюдатель DOM выключен: {entry['session_id']}, "
-                f"записей {len(state['rows'])}")
+    logger_info(f"[browser] DOM watcher off: {entry['session_id']}, "
+                f"records {len(state['rows'])}")
 
     return state['rows']
 
 
 def browser_watch_take(entry: dict, clear: bool = True) -> list:
     """
-    Забирает накопленное, не гася наблюдение.
+    Takes what accumulated without killing the watching.
 
-    `clear` по умолчанию **истина**, и это осознанно: спрашивают «что нового», а не
-    «что было всего». Оставлять забранное значило бы отдавать одно и то же
-    сообщение чата при каждом опросе, а отличить его от настоящего повтора
-    вызывающему нечем.
+    `clear` defaults to **true**, and that is deliberate: they ask "what is new", not
+    "what was there in total". Leaving taken things would mean handing out the same
+    chat message on every poll, and telling it apart from a real repeat is
+    nothing the caller has.
     """
     state = entry.get('watch')
     if not state:
@@ -277,7 +277,7 @@ def browser_watch_take(entry: dict, clear: bool = True) -> list:
 
 
 def browser_watch_info(state: dict | None) -> dict:
-    """Сводка: идёт ли наблюдение, за чем, сколько записей и сколько потеряно."""
+    """The summary: whether watching runs, over what, how many records and how many lost."""
     if not state:
         return {'live': False, 'rows': 0, 'dropped': 0, 'selector': '', 'uptime_sec': 0}
 
@@ -292,11 +292,11 @@ def browser_watch_info(state: dict | None) -> dict:
 
 
 async def _install(entry: dict) -> None:
-    """Привязка, init-скрипт и подписка на новые окна — один раз на сессию.
+    """The binding, the init script, and the subscription to new windows — once per session.
 
-    Ни привязку, ни init-скрипт Playwright снять не умеет, поэтому ставятся они
-    однажды, а «наблюдаем или нет» решает состояние: скрипт молчит, пока его не
-    попросили. Устройство то же, что у записи действий и инспектора.
+    Playwright can remove neither the binding nor the init script, so they are put
+    once, and "watch or not" is decided by the state: the script keeps silent until asked.
+    The setup is the same as in action recording and the inspector.
     """
     if entry.get('watch_installed'):
         return
@@ -309,9 +309,9 @@ async def _install(entry: dict) -> None:
     await context.expose_binding(BROWSER_WATCH_BINDING, emit)
     await context.add_init_script(BROWSER_WATCH_JS)
 
-    # Всплывшее окно получит init-скрипт само, но настройку наблюдения — нет: у
-    # окна чужого origin своё `sessionStorage`, и от родителя оно ничего не
-    # наследует. Подписка догоняет такое окно и включает наблюдение явно.
+    # A popped-up window gets the init script itself, but not the watching setting: a
+    # window of foreign origin has its own `sessionStorage`, and inherits nothing
+    # from the parent. The subscription catches up with such a window and switches watching on explicitly.
     def on_page(page):
         state = entry.get('watch')
         if state and state.get('live'):
@@ -322,7 +322,7 @@ async def _install(entry: dict) -> None:
 
 
 async def _page_arm(page, state: dict) -> None:
-    """Догоняет всплывшее окно: ждёт документ и включает в нём наблюдение."""
+    """Catches up with a popped-up window: waits for the document and switches watching on in it."""
     try:
         await page.wait_for_load_state('domcontentloaded')
     except Exception:
@@ -333,8 +333,8 @@ async def _page_arm(page, state: dict) -> None:
 
 
 async def _page_start(page, options: dict) -> None:
-    """Включает наблюдение на одной странице. Уже открытые init-скрипта не
-    получали — им он ставится тем же `evaluate`, что и команда на запуск."""
+    """Switches watching on one page. Already-open ones did not get the init
+    script — it is put on them by the same `evaluate` as the start command."""
     try:
         if page.is_closed():
             return
@@ -343,25 +343,25 @@ async def _page_start(page, options: dict) -> None:
             '(opts) => { const w = window.__browserWatch; return w ? w.start(opts) : false; }',
             options)
     except Exception as e:
-        logger_info(f'[browser] наблюдатель: страница не включилась: {e}')
+        logger_info(f'[browser] watcher: the page did not switch on: {e}')
 
 
 async def _page_stop(page) -> None:
-    """Гасит наблюдение на одной странице. Закрылась по дороге — не наша забота."""
+    """Kills watching on one page. If it closed on the way — not our concern."""
     try:
         if not page.is_closed():
             await page.evaluate('() => { const w = window.__browserWatch; if (w) w.stop(); }')
     except Exception as e:
-        logger_info(f'[browser] наблюдатель: страница не выключилась: {e}')
+        logger_info(f'[browser] watcher: the page did not switch off: {e}')
 
 
 def _batch_put(entry: dict, payload) -> None:
-    """Пачка изменений со страницы → записи сессии.
+    """A batch of changes from the page to the session's records.
 
-    Приходит она из привязки, то есть из потока Playwright: исключение здесь
-    уронило бы вызов внутри страницы, а не наш обход, поэтому разбор защищён
-    целиком. Сессии к этому моменту может уже не быть — страница живёт своей
-    жизнью и досылает последнюю пачку после того, как наблюдение погасили.
+    It comes from the binding, that is from the Playwright thread: an exception here
+    would drop a call inside the page, not our walk, so the parsing is protected
+    whole. The session may already be gone by this moment — the page lives its own
+    life and sends the last batch after the watching was killed.
     """
     state = entry.get('watch')
     if not state:
@@ -386,4 +386,4 @@ def _batch_put(entry: dict, payload) -> None:
                 'at': at,
             })
     except Exception as e:
-        logger_info(f'[browser] наблюдатель: пачка не разобралась: {e}')
+        logger_info(f'[browser] watcher: the batch did not parse: {e}')

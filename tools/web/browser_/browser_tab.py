@@ -1,26 +1,26 @@
-"""Уже открытая вкладка живого Chrome: найти по адресу, прочитать текст, снять кадр — не трогая её.
+"""An already open tab of live Chrome: find by address, read the text, take a frame — without touching it.
 
-Случай, ради которого модуль: человек **сам вошёл** на сайт (банк, Payoneer, почта —
-там, где вход с паролем, SMS и секретными вопросами агенту не доверяют) в Chrome,
-запущенном с `--remote-debugging-port`, и просит «посмотри». Остальные инструменты
-слоя открывают страницу заново (`page.goto`): для такого сайта это лишний переход,
-иногда — повторная проверка входа, а форма, которую человек заполнил, пропадает.
-Здесь — только чтение того, что уже на экране.
+The case the module exists for: a person **logged in themselves** to a site (bank, Payoneer, mail —
+where login with a password, SMS and secret questions is not trusted to an agent) in Chrome
+started with `--remote-debugging-port`, and asks "have a look". The other tools
+of the layer open the page anew (`page.goto`): for such a site that is an extra navigation,
+sometimes — a repeated login check, and the form a person filled in disappears.
+Here — only reading what is already on screen.
 
-Почему не Playwright, а голый CDP по websocket одной вкладки: `connect_over_cdp`
-опрашивает **все** вкладки, и одна зависшая вешает подключение целиком (подробно —
-`browser_cdp_unstick`). Здесь соединение идёт к одной нужной вкладке, остальные не
-трогаются вовсе.
+Why bare CDP over one tab's websocket, not Playwright: `connect_over_cdp`
+polls **all** tabs, and one hung tab freezes the connection whole (in detail —
+`browser_cdp_unstick`). Here the connection goes to the one needed tab, the others are
+not touched at all.
 
-Текст — тем же разбором, что `browser_read_page` (`BROWSER_READ_JS`): видимое, со
-структурой, без скрытых шаблонов.
+The text — by the same parsing as `browser_read_page` (`BROWSER_READ_JS`): the visible, with
+structure, without hidden templates.
 
-Кроме чтения вкладка умеет жить своей жизнью: `browser_tab_open` открывает адрес,
-дочитывается до стабильного текста и закрывает вкладку (тот же цикл «открыл — прочитал
-— закрыл», который раньше писали заново на каждый сайт); `browser_tab_chrome` поднимает
-сам Chrome так, чтобы он пережил окончание сессии агента (логин не теряется); формы —
-в `browser_tab_form` (читать `form`, заполнять `fill`): по одной вкладке, без
-Playwright и без нажатия «Отправить».
+Besides reading, the tab can live its own life: `browser_tab_open` opens an address,
+reads up to stable text and closes the tab (the same "opened — read
+— closed" loop that used to be written anew for every site); `browser_tab_chrome` brings up
+Chrome itself so that it survives the end of the agent's session (the login is not lost); forms are
+in `browser_tab_form` (read `form`, fill `fill`): one tab at a time, without
+Playwright and without pressing "Submit".
 
 ```bash
 PYTHONPATH=.clacoto/core python -m browser_.browser_tab list
@@ -31,8 +31,8 @@ PYTHONPATH=.clacoto/core python -m browser_.browser_tab fill upwork "Hourly rate
 PYTHONPATH=.clacoto/core python -m browser_.browser_tab open https://www.upwork.com
 ```
 
-⚠ Чтение вкладку не меняет; `fill` меняет поля, но кнопок не нажимает. ⚠ Текст
-таких страниц — личные данные: в память и внешние сервисы его не отправлять.
+⚠ Reading does not change the tab; `fill` changes fields but presses no buttons. ⚠ The text
+of such pages is personal data: do not send it to memory or external services.
 """
 import argparse
 import base64
@@ -52,16 +52,16 @@ from browser_.browser_read import (BROWSER_READ_JS, BROWSER_READ_LINK_LIMIT,
 BROWSER_TAB_CDP = 'http://127.0.0.1:9223'
 BROWSER_TAB_TIMEOUT = 20.0
 
-# Профиль, в котором человек держит живые входы; запуск без него — чистый Chrome
-# без cookies, и смысл всего модуля теряется.
+# The profile where the person keeps live logins; starting without it is a clean Chrome
+# without cookies, and the whole point of the module is lost.
 BROWSER_TAB_CHROME_PROFILE = '~/.freelanceai-chrome'
 BROWSER_TAB_CHROME_BIN = 'google-chrome'
-BROWSER_TAB_CHROME_WAIT = 20.0    # секунд, сколько ждём, пока Chrome поднимет DevTools
-BROWSER_TAB_OPEN_TIMEOUT = 30.0   # секунд на document.readyState == 'complete'
-BROWSER_TAB_STABLE = 1.5          # знаков текст не растёт — страница догрузилась
+BROWSER_TAB_CHROME_WAIT = 20.0    # seconds we wait for Chrome to bring up DevTools
+BROWSER_TAB_OPEN_TIMEOUT = 30.0   # seconds for document.readyState == 'complete'
+BROWSER_TAB_STABLE = 1.5          # characters the text does not grow — the page finished loading
 
-# Состояние загрузки одним вызовом: адрес, готовность и сколько знаков видно — по ним
-# видно, что SPA дорисовалась, не читая каждый раз страницу целиком.
+# Load state in one call: address, readiness, and how many characters are visible — by them
+# one sees that the SPA finished drawing without reading the whole page every time.
 BROWSER_TAB_PROGRESS_JS = r"""
 ([selector]) => {
   const el = document.querySelector(selector) || document.body;
@@ -73,10 +73,10 @@ BROWSER_TAB_PROGRESS_JS = r"""
 
 def browser_tab_list(cdp: str = BROWSER_TAB_CDP) -> list:
     """
-    Открытые вкладки живого Chrome: `[{id, url, title}]`.
+    The open tabs of live Chrome: `[{id, url, title}]`.
 
-    Ищут словами: какие вкладки открыты в chrome; список вкладок браузера по cdp;
-    найти открытую вкладку по адресу.
+    Search: which tabs are open in chrome; the browser's tab list over cdp;
+    find an open tab by address.
     """
     with urllib.request.urlopen(f"{cdp.rstrip('/')}/json", timeout=5) as answer:
         targets = json.load(answer)
@@ -87,17 +87,17 @@ def browser_tab_list(cdp: str = BROWSER_TAB_CDP) -> list:
 
 def browser_tab_find(match: str, cdp: str = BROWSER_TAB_CDP) -> dict:
     """
-    Вкладка, у которой в адресе или заголовке есть `match` (без учёта регистра).
+    The tab whose address or title contains `match` (case-insensitive).
 
-    Несколько подходящих — берётся первая в списке Chrome, то есть **последняя
-    активная**. Не нашлось — `LookupError` со списком того, что открыто.
+    Several fitting — the first in Chrome's list is taken, that is the **last
+    active** one. None found — a `LookupError` with a list of what is open.
     """
     tabs = browser_tab_list(cdp)
     needle = match.lower()
     for tab in tabs:
         if needle in tab['url'].lower() or needle in tab['title'].lower():
             return tab
-    raise LookupError(f'вкладки с «{match}» нет; открыты: '
+    raise LookupError(f'there is no tab with "{match}"; open: '
                       + '; '.join(t['url'][:80] for t in tabs))
 
 
@@ -105,19 +105,19 @@ def browser_tab_read(match: str, cdp: str = BROWSER_TAB_CDP, selector: str = 'bo
                      shot: str = '', full: bool = True,
                      limit: int = BROWSER_READ_TEXT_LIMIT) -> dict:
     """
-    Прочитать уже открытую вкладку: видимый текст со структурой и, по желанию, кадр.
+    Read an already open tab: the visible text with structure and, if wished, a frame.
 
-    Ищут словами: прочитать открытую вкладку chrome; посмотреть страницу, где
-    человек уже залогинен; текст текущей вкладки без перехода; скриншот открытой
-    вкладки через cdp; посмотри в хроме, я залогинился.
+    Search: read an open chrome tab; look at the page where
+    a person is already logged in; the current tab's text without navigating; a screenshot of an open
+    tab via cdp; look at chrome, I logged in.
 
     Args:
-        match: кусок адреса или заголовка вкладки (`payoneer`, `mail.google`).
-        cdp: адрес отладочного порта Chrome.
-        selector: корень чтения (`main` — без меню и подвала).
-        shot: путь PNG для кадра; пусто — без кадра.
-        full: кадр всей страницы, а не только видимой части.
-        limit: предел знаков текста.
+        match: a piece of the tab's address or title (`payoneer`, `mail.google`).
+        cdp: the address of Chrome's debug port.
+        selector: the reading root (`main` — without menus and footer).
+        shot: a PNG path for the frame; empty — no frame.
+        full: a frame of the whole page, not only the visible part.
+        limit: a cap on the text's characters.
 
     Returns:
         dict: `url`, `title`, `text`, `chars`, `truncated`, `shot`.
@@ -153,27 +153,27 @@ def browser_tab_open(url: str, cdp: str = BROWSER_TAB_CDP, read: bool = True,
                      close: bool = True, wait: float = 8.0,
                      selector: str = 'body') -> dict:
     """
-    Открыть адрес во временной вкладке, дождаться загрузки, прочитать и закрыть вкладку.
+    Open an address in a temporary tab, wait for loading, read, and close the tab.
 
-    Ищут словами: открыть ссылку и прочитать страницу не трогая свои вкладки; открыть
-    закрыть вкладку chrome по cdp; быстрый текст страницы без playwright; открыть url
-    подождать пока дорисуется и вернуть текст.
+    Search: open a link and read the page without touching your own tabs; open
+    close a chrome tab over cdp; quick page text without playwright; open a url
+    wait until it finishes drawing and return the text.
 
-    Цикл «открыл — подождал — прочитал — закрыл» вместо `page.goto`: свои вкладки и
-    входы не трогаются вовсе. Ждём два слоя: `document.readyState == 'complete'`, а
-    внутри него — пока видимый текст перестанет расти (SPA дорисовывается и после
-    readyState); расти перестал на `BROWSER_TAB_STABLE` секунд — хватит.
+    The "opened — waited — read — closed" loop instead of `page.goto`: your own tabs and
+    logins are not touched at all. We wait on two layers: `document.readyState == 'complete'`, and
+    inside it — until the visible text stops growing (an SPA keeps drawing after
+    readyState too); it stopped growing for `BROWSER_TAB_STABLE` seconds — enough.
 
     Args:
-        url: адрес страницы.
-        cdp: адрес отладочного порта Chrome.
-        read: прочитать страницу (`False` — просто открыть, например чтобы прогреть вход).
-        close: закрыть вкладку после чтения; `False` — оставить открытой.
-        wait: секунд, сколько максимум ждём дорисовку контента после readyState.
-        selector: корень чтения.
+        url: the page's address.
+        cdp: the address of Chrome's debug port.
+        read: read the page (`False` — just open, say to warm up a login).
+        close: close the tab after reading; `False` — leave it open.
+        wait: at most how many seconds we wait for content to finish drawing after readyState.
+        selector: the reading root.
 
     Returns:
-        dict: то же, что `browser_tab_read`, плюс `id` вкладки.
+        dict: the same as `browser_tab_read`, plus the tab's `id`.
     """
     target = _http_json('PUT', f"{cdp.rstrip('/')}/json/new?{quote(url, safe='')}")
     page = {'id': target.get('id', ''), 'url': target.get('url', '') or url,
@@ -191,8 +191,8 @@ def browser_tab_open(url: str, cdp: str = BROWSER_TAB_CDP, read: bool = True,
                 if prog.get('ready') == 'complete':
                     break
                 time.sleep(0.3)
-            # Контент: ждём, пока счётчик знаков замрёт; «ноль знаков» не считаем
-            # замранием — пустой текст страницы ещё может доехать.
+            # Content: we wait until the character counter freezes; "zero characters" we do not count
+            # as freezing — the page's empty text may still be on its way.
             stop, last, steady = time.monotonic() + max(wait, 0.0), -1, time.monotonic()
             while time.monotonic() < stop:
                 time.sleep(0.3)
@@ -228,13 +228,13 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
                           close: bool = True, wait: float = 8.0,
                           selector: str = 'body') -> list:
     """
-    Открыть и прочитать несколько адресов подряд, по одной вкладке за раз.
+    Open and read several addresses in a row, one tab at a time.
 
-    Ищут словами: открыть список ссылок и прочитать каждую; обойти пачку url по очереди
-    без playwright.
+    Search: open a list of links and read each one; walk a batch of urls in turn
+    without playwright.
 
-    Последовательно, параллельности нет: Chrome на одной машине тянет страницу
-    медленно, а десять вкладок ещё и мешают друг другу грузиться.
+    Sequentially, no parallelism: Chrome on one machine takes a page
+    slowly, and ten tabs also get in each other's way loading.
     """
     return [browser_tab_open(url, cdp, read, close, wait, selector) for url in urls]
 
@@ -242,25 +242,25 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
 def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = BROWSER_TAB_CHROME_PROFILE,
                        url: str = '') -> dict:
     """
-    Живой Chrome с портом отладки: если не поднят — поднять отвязанно, чтобы пережил
-    окончание сессии агента.
+    Live Chrome with a debug port: if not up — raise it detached, so it survives
+    the end of the agent's session.
 
-    Ищут словами: поднять хром с профилем и портом отладки; запустить гугл-хром чтобы
-    не умер вместе с сессией агента; хром с remote-debugging-port и профилем;
-    перезапустить chrome не теряя логины.
+    Search: bring up chrome with a profile and a debug port; start google-chrome so it
+    does not die with the agent's session; chrome with remote-debugging-port and a profile;
+    restart chrome without losing logins.
 
-    Профиль — тот же, где человек держит входы (`BROWSER_TAB_CHROME_PROFILE`), поэтому
-    cookies и сессии сохраняются между запусками. `start_new_session=True` — процесс
-    уходит из группы запускающих: конец сессии (или терминала) его не убивает, и логины
-    не теряются. Если Chrome уже отвечает на `cdp` — ничего не запускаем.
+    The profile is the same one where the person keeps logins (`BROWSER_TAB_CHROME_PROFILE`), so
+    cookies and sessions persist between runs. `start_new_session=True` — the process
+    leaves the launching group: the end of the session (or terminal) does not kill it, and logins
+    are not lost. If Chrome already answers on `cdp` — we launch nothing.
 
     Args:
-        cdp: адрес отладочного порта; порт из него уходит в аргументы Chrome.
-        profile: user-data-dir, `~` раскрывается.
-        url: адрес первой вкладки; пусто — обычная новая вкладка.
+        cdp: the debug port's address; the port from it goes into Chrome's arguments.
+        profile: the user-data-dir, `~` is expanded.
+        url: the first tab's address; empty — an ordinary new tab.
 
     Returns:
-        dict: `started` (запускали ли), `browser` (строка версии), `ws`, при запуске — `pid`.
+        dict: `started` (whether we launched), `browser` (version string), `ws`, on launch — `pid`.
     """
     version = _chrome_version(cdp)
     if version:
@@ -278,12 +278,12 @@ def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = BROWSER_TAB_CH
         version = _chrome_version(cdp)
     if not version:
         version = {'browser': '', 'ws': '',
-                   'error': f'chrome поднялся (pid {proc.pid}), но DevTools не отвечает'}
+                   'error': f'chrome came up (pid {proc.pid}), but DevTools does not answer'}
     return {'started': True, 'pid': proc.pid, 'argv': argv, **version}
 
 
 def _call(sock: socket.socket, call_id: int, method: str, params: dict) -> dict:
-    """Один вызов CDP: ждём ответ со своим `id`, события по дороге пропускаем."""
+    """One CDP call: we wait for the answer with our own `id`, events on the way are skipped."""
     adb_ws_send(sock, json.dumps({'id': call_id, 'method': method, 'params': params}))
     while True:
         message = json.loads(adb_ws_recv(sock))
@@ -295,22 +295,22 @@ def _call(sock: socket.socket, call_id: int, method: str, params: dict) -> dict:
 
 
 def _read_expr(selector: str, limit: int) -> str:
-    """Выражение чтения страницы — общее у `browser_tab_read` и `browser_tab_open`."""
+    """The page-reading expression — shared by `browser_tab_read` and `browser_tab_open`."""
     return (f'({BROWSER_READ_JS})('
             f'{json.dumps([selector or "body", int(limit), False, BROWSER_READ_LINK_LIMIT, BROWSER_READ_LINK_TEXT_LIMIT])})')
 
 
 def _js_eval(sock: socket.socket, call_id: int, js: str, args: list) -> dict:
-    """Вызвать JS-функцию в странице и вернуть её значение целиком."""
+    """Call a JS function in the page and return its value whole."""
     value = _call(sock, call_id, 'Runtime.evaluate', {
         'expression': f'({js})({json.dumps(args)})', 'returnByValue': True})
     return (value.get('result') or {}).get('value') or {}
 
 
 def _http_json(method: str, url: str, quiet: bool = False):
-    """Один HTTP-запрос к DevTools (список, new, close) и разобранный JSON.
+    """One HTTP request to DevTools (list, new, close) and parsed JSON.
 
-    `quiet` — сбой не важен: закрытие вкладки не должно ронять уже готовый ответ.
+    `quiet` — the failure does not matter: closing a tab must not drop an already ready answer.
     """
     try:
         with urllib.request.urlopen(urllib.request.Request(url, method=method), timeout=10) as answer:
@@ -322,7 +322,7 @@ def _http_json(method: str, url: str, quiet: bool = False):
 
 
 def _chrome_version(cdp: str) -> dict:
-    """Версия Chrome с порта отладки; пусто — на порту никого нет."""
+    """Chrome's version from the debug port; empty — nobody is on the port."""
     try:
         with urllib.request.urlopen(f"{cdp.rstrip('/')}/json/version", timeout=2) as answer:
             data = json.load(answer)
@@ -333,28 +333,28 @@ def _chrome_version(cdp: str) -> dict:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description='Открытая вкладка живого Chrome: список, чтение, формы.')
+    parser = argparse.ArgumentParser(description='Open tab of live Chrome: list, reading, forms.')
     parser.add_argument('--cdp', default=BROWSER_TAB_CDP)
     sub = parser.add_subparsers(dest='cmd', required=True)
-    sub.add_parser('list', help='открытые вкладки')
-    read = sub.add_parser('read', help='текст (и кадр) вкладки по куску адреса')
+    sub.add_parser('list', help='the open tabs')
+    read = sub.add_parser('read', help='the text (and frame) of a tab by a piece of address')
     read.add_argument('match')
     read.add_argument('--selector', default='body')
     read.add_argument('--shot', default='')
-    read.add_argument('--viewport', action='store_true', help='кадр только видимой части')
-    form = sub.add_parser('form', help='поля формы вкладки: подписи, значения, radio-группы')
+    read.add_argument('--viewport', action='store_true', help='frame of the visible part only')
+    form = sub.add_parser('form', help='form fields of the tab: labels, values, radio groups')
     form.add_argument('match')
     form.add_argument('--root', default='body')
-    fill = sub.add_parser('fill', help='заполнить поля; «Отправить» не нажимает')
+    fill = sub.add_parser('fill', help='fill the fields; never presses "Submit"')
     fill.add_argument('match')
-    fill.add_argument('pairs', nargs='*', help='«Подпись=значение»')
-    fill.add_argument('--json', dest='values_json', default='', help='значения JSON для сложных полей')
-    open_ = sub.add_parser('open', help='открыть адрес, прочитать, закрыть вкладку')
+    fill.add_argument('pairs', nargs='*', help='"label=value"')
+    fill.add_argument('--json', dest='values_json', default='', help='JSON values for complex fields')
+    open_ = sub.add_parser('open', help='open an address, read it, close the tab')
     open_.add_argument('urls', nargs='+')
-    open_.add_argument('--keep', action='store_true', help='не закрывать вкладку')
+    open_.add_argument('--keep', action='store_true', help='do not close the tab')
     open_.add_argument('--wait', type=float, default=8.0)
     open_.add_argument('--selector', default='body')
-    chrome = sub.add_parser('chrome', help='поднять Chrome с профилем, если не поднят')
+    chrome = sub.add_parser('chrome', help='raise Chrome with the profile, if not up')
     chrome.add_argument('--url', default='')
     args = parser.parse_args()
 
@@ -366,9 +366,9 @@ def _main() -> int:
     if args.cmd == 'chrome':
         state = browser_tab_chrome(args.cdp, url=args.url)
         if state['started']:
-            print(f"chrome запущен: pid {state.get('pid')} {state.get('browser', '')}")
+            print(f"chrome launched: pid {state.get('pid')} {state.get('browser', '')}")
         else:
-            print(f"chrome уже живёт: {state.get('browser', '')}")
+            print(f"chrome already alive: {state.get('browser', '')}")
         return 0 if not state.get('error') else 1
 
     if args.cmd == 'open':
@@ -376,7 +376,7 @@ def _main() -> int:
                                           wait=args.wait, selector=args.selector):
             print(f"URL {page['url']}\nTITLE {page['title']}\n")
             print(page['text'])
-            print(f"\nвкладка {page['id'][:8]} " + ('оставлена открытой' if args.keep else 'закрыта') + '\n')
+            print(f"\ntab {page['id'][:8]} " + ('left open' if args.keep else 'closed') + '\n')
         return 0
 
     if args.cmd == 'form':
@@ -390,34 +390,34 @@ def _main() -> int:
         results = browser_tab_fill(args.match, values, args.cdp)
         for res in results:
             mark = 'OK  ' if res['ok'] else 'FAIL'
-            line = f"{mark} {res.get('key')}: ждали «{res['wanted']}», получилось «{res['got']}» ({res['method']})"
+            line = f"{mark} {res.get('key')}: wanted \"{res['wanted']}\", got \"{res['got']}\" ({res['method']})"
             print(line + (f" — {res['error']}" if res.get('error') else ''))
             if res.get('candidates'):
-                print('      поля на странице: ' + '; '.join(res['candidates']))
+                print('      fields on the page: ' + '; '.join(res['candidates']))
         return 0 if all(r['ok'] for r in results) else 1
 
     page = browser_tab_read(args.match, args.cdp, args.selector, args.shot, not args.viewport)
     print(f"URL {page['url']}\nTITLE {page['title']}\n")
     print(page['text'])
     if page['shot']:
-        print(f"\nкадр: {page['shot']}")
+        print(f"\nframe: {page['shot']}")
     return 0
 
 
 def _fill_values(pairs: list, values_json: str) -> dict:
-    """«Подпись=значение» из командной строки плюс `--json` для сложных значений."""
+    """The "label=value" pairs from the command line plus `--json` for complex values."""
     values = {p.split('=', 1)[0]: p.split('=', 1)[1] for p in pairs if '=' in p}
     if values_json:
         values.update(json.loads(values_json))
     if not values:
-        raise SystemExit('скажите поля: fill <вкладка> "Подпись=значение" или --json \'{"Поле": "..."}\'')
+        raise SystemExit('name the fields: fill <tab> "Label=value" or --json \'{"Field": "..."}\'')
     return values
 
 
 def _print_form(report: dict) -> int:
-    """Таблица формы для терминала: поля, radio-группы, кнопки и денежные поля."""
+    """The form's table for the terminal: fields, radio groups, buttons, and money fields."""
     print(f"URL {report['url']}\nTITLE {report['title']}\n")
-    print('ПОЛЯ')
+    print('FIELDS')
     for fld in report['fields']:
         kind = fld['type'] + (' combo' if fld.get('combo') else '')
         if kind == 'radio-group':
@@ -425,16 +425,16 @@ def _print_form(report: dict) -> int:
                               for c in fld.get('choices', []))
             print(f"{fld['index']:>3}  {kind:<14} {fld['label']}: {marks}")
             continue
-        value = fld.get('value') if not isinstance(fld.get('value'), bool) else ('да' if fld['value'] else 'нет')
+        value = fld.get('value') if not isinstance(fld.get('value'), bool) else ('yes' if fld['value'] else 'no')
         if fld['type'] in ('checkbox', 'radio'):
-            value = '[x]' if fld.get('checked') else '[ ]'   # у галочки value — «on», смысл в checked
-        extra = ' (обязательно)' if fld.get('required') else ''
-        options = '  варианты: ' + ', '.join(o['text'] for o in fld['options'][:12]) if fld.get('options') else ''
+            value = '[x]' if fld.get('checked') else '[ ]'   # a checkbox's value is "on", the sense is in checked
+        extra = ' (required)' if fld.get('required') else ''
+        options = '  options: ' + ', '.join(o['text'] for o in fld['options'][:12]) if fld.get('options') else ''
         error = f"  ⚠ {fld['error']}" if fld.get('error') else ''
         print(f"{fld['index']:>3}  {kind:<14} {fld['label']:<38} = {value}{extra}{options}{error}")
     print('\nBUTTONS: ' + ' · '.join(b['text'] for b in report['buttons'][:30]))
     if report['money_fields']:
-        print('\n⚠ ДЕНЕЖНЫЕ ПОЛЯ (сверьте перед отправкой!):')
+        print('\n⚠ MONEY FIELDS (check them before submitting!):')
         for fld in report['money_fields']:
             print(f"   {fld['label']} = {fld['value']}")
     return 0

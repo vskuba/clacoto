@@ -1,18 +1,18 @@
-"""Правка сценария из shell: точечная операция вместо перезаписи всего списка.
+"""Editing a scenario from the shell: a pinpoint operation instead of rewriting the whole list.
 
-Каждая правка шагов руками — это `docker compose exec … python - <<'PY'`, в
-котором список dict'ов читают, шьют в него шаг позиционной вставкой и пишут
-обратно через `browser_scenario_save` со всеми полями. Обвязка длиннее смысла,
-а опечатка в номере шага перезаписывает не тот: сценарий живёт списком, и
-«поменять третий selector» наружу никак не выражено.
+Every edit of steps by hand is a `docker compose exec … python - <<'PY'` in
+which a list of dict's is read, an item is sewn in by a positional insert and written
+back through `browser_scenario_save` with all the fields. The harness is longer than the meaning,
+and a typo in a step number rewrites the wrong one: a scenario lives as a list, and
+"change the third selector" is expressed nowhere outward.
 
-Здесь три операции над списком шагов — `set` (править поля N-го), `insert`
-(вставить перед N-м), `rm` (убрать N-й) и `move` — и всё это с сохранением через
-`browser_scenario_save`, который проверяет шаги схемой контейнера. Номера шагов
-— с единицы, как их показывает плёнка и панель.
+Here are three operations upon a step list — `set` (edit the fields of N-th), `insert`
+(insert before N-th), `rm` (remove N-th) and `move` — and all of it with saving through
+`browser_scenario_save`, which checks the steps against the container's schema. Step numbers
+— from one, as the film and the panel show them.
 
-Само чтение и запись — `browser_scenario_get`/`browser_scenario_save`; этот
-модуль не хранилище, а правщик: он знает только форму шага
+The reading and writing themselves — `browser_scenario_get`/`browser_scenario_save`; this
+module is not a store but an editor: it only knows the step's shape
 (`BrowserScenarioStep`).
 """
 import argparse
@@ -23,38 +23,38 @@ import sys
 from browser_.scenario.browser_scenario import BROWSER_SCENARIO_ACTIONS
 from browser_.scenario.browser_scenario_store import browser_scenario_get, browser_scenario_save
 
-# Поля, которые вообще бывают у шага (`BrowserScenarioStep`). Обязательность
-# по конкретному действию проверяет схема при сохранении, а не здесь: тот же
-# `click` с `value` «x,y» вне реестровых полей действия, но законен — реестр
-# описывает обязательное, а не единственно возможное.
+# The fields a step can have at all (`BrowserScenarioStep`). Necessity
+# per a concrete action is checked by the schema on saving, not here: the same
+# `click` with `value` "x,y" is outside the registry's fields of the action, but is legal — the registry
+# describes what is required, not what is solely possible.
 _STEP_FIELDS = {'action', 'selector', 'url', 'value', 'key', 'name', 'fields',
                 'timeout_ms', 'optional', 'submit', 'shot', 'shot_selector'}
 
 
 async def browser_scenario_edit(scenario_id: int, ops: list) -> dict:
-    """Применить операции к шагам сценария и сохранить его.
+    """Apply the operations to a scenario's steps and save it.
 
     Args:
-        scenario_id: какой сценарий.
-        ops: операции, каждая — dict:
-            {'op': 'set',    'no': 3, 'step': {'selector': '…'}} — править поля;
-            {'op': 'insert', 'no': 4, 'step': {'action': 'hover', …}} — вставить
-                перед шагом 4 (no = шагов+1 — в конец);
-            {'op': 'rm',     'no': 7} — убрать шаг;
-            {'op': 'move',   'no': 5, 'to': 2} — переставить.
+        scenario_id: which scenario.
+        ops: operations, each one a dict:
+            {'op': 'set',    'no': 3, 'step': {'selector': '…'}} — edit the fields;
+            {'op': 'insert', 'no': 4, 'step': {'action': 'hover', …}} — insert
+                before step 4 (no = steps+1 — to the end);
+            {'op': 'rm',     'no': 7} — remove the step;
+            {'op': 'move',   'no': 5, 'to': 2} — rearrange.
 
     Returns:
-        {'steps': обновлённый список — им же, не перечитывая, видно, что вышло}.
+        {'steps': the updated list — by it itself, without rereading, you see what came out}.
 
     Raises:
-        KeyError: сценария нет; ValueError: операция вне списка, действие не из
-            реестра, `set` притянул чужое поле — всё это до записи, список в
-            базе остаётся нетронутым.
+        KeyError: no such scenario; ValueError: an operation out of the list, an action not from
+            the registry, a `set` dragging in a foreign field — all this before the write, the list in
+            the database stays untouched.
 
-    ⚠ Исполняющий сервис кэширует прочитанные сценарии (в MyApp — 600 с,
-    `cyber_worker`). Правка уедет в базу сразу, но ближайший прогон может идти
-    старым списком: после правки рестартуй исполнитель (`docker_compose_ops`)
-    или жди истечения кэша.
+    ⚠ The executing service caches the scenarios it read (in MyApp — 600 s,
+    `cyber_worker`). The edit goes into the database at once, but the nearest run may go
+    with the old list: after an edit restart the executor (`docker_compose_ops`)
+    or wait out the cache.
     """
     scenario = await browser_scenario_get(int(scenario_id))
     steps = [dict(step) for step in scenario['steps']]
@@ -70,10 +70,10 @@ async def browser_scenario_edit(scenario_id: int, ops: list) -> dict:
 
 
 def browser_scenario_steps_table(steps: list) -> list:
-    """Шаги в человекочитаемые строки: №, действие, цель, значение, флаги.
+    """The steps into human-readable lines: №, action, target, value, flags.
 
-    Тем же порядком их покажет и панель, и плёнка прогона; строки — это то, что
-    вставляют в `--show`, не пересобирая dict'ы руками.
+    The panel and the run's film show them in that same order; the lines are what you
+    put into `--show` without reassembling dict's by hand.
     """
     rows = []
     for no, step in enumerate(steps, start=1):
@@ -93,24 +93,24 @@ def browser_scenario_steps_table(steps: list) -> list:
 
 
 def _step_op(steps: list, one: dict) -> list:
-    """Одна операция над списком шагов; ошибка — ValueError, список не тронут."""
+    """One operation upon the step list; an error — ValueError, the list untouched."""
     op, no = one.get('op', ''), int(one.get('no', 0))
     if op not in ('set', 'insert', 'rm', 'move'):
-        raise ValueError(f'не знаю операцию {op!r}: set, insert, rm, move')
+        raise ValueError(f'unknown operation {op!r}: set, insert, rm, move')
     if not 1 <= no <= len(steps) + (1 if op == 'insert' else 0):
-        raise ValueError(f'шаг {no} вне списка (шагов {len(steps)})')
+        raise ValueError(f'step {no} is out of the list ({len(steps)} steps)')
     step = dict(one.get('step') or {})
     if op in ('set', 'insert'):
         if op == 'insert':
             if step.get('action') not in BROWSER_SCENARIO_ACTIONS:
-                raise ValueError(f'действие {step.get("action")!r} не из реестра: '
+                raise ValueError(f'action {step.get("action")!r} not in the registry: '
                                  f'{", ".join(sorted(BROWSER_SCENARIO_ACTIONS))}')
             if not set(step) <= _STEP_FIELDS:
-                raise ValueError(f'у шага чужие поля: '
+                raise ValueError(f'the step has foreign fields: '
                                  f'{", ".join(sorted(set(step) - _STEP_FIELDS))}')
         else:
             if not set(step) <= _STEP_FIELDS:
-                raise ValueError(f'в шаг правят чужие поля: '
+                raise ValueError(f'the edit brings foreign fields: '
                                  f'{", ".join(sorted(set(step) - _STEP_FIELDS))}')
             steps[no - 1] = {**steps[no - 1], **step}
             return steps
@@ -120,7 +120,7 @@ def _step_op(steps: list, one: dict) -> list:
         return steps[:no - 1] + steps[no:]
     to = int(one.get('to', 0))
     if not 1 <= to <= len(steps):
-        raise ValueError(f'куда ({to}) вне списка')
+        raise ValueError(f'where to ({to}) is out of the list')
     moved = steps[no - 1]
     rest = steps[:no - 1] + steps[no:]
     rest.insert(to - 1, moved)
@@ -129,23 +129,23 @@ def _step_op(steps: list, one: dict) -> list:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Точечная правка шагов сценария: set, insert, rm, move.')
+        description='Pinpoint editing of scenario steps: set, insert, rm, move.')
     ap.add_argument('scenario_id', type=int)
     ap.add_argument('--show', action='store_true',
-                    help='только показать шаги таблицей')
+                    help='only show the steps as a table')
     ap.add_argument('--set', nargs=2, metavar=('N', 'JSON'), action='append',
-                    help='править шаг N: JSON полей, напр. \'{"selector":"a.b"}\'')
+                    help='edit step N: JSON of fields, e.g. \'{"selector":"a.b"}\'')
     ap.add_argument('--insert', nargs=2, metavar=('N', 'JSON'), action='append',
-                    help='вставить шаг перед N-м: JSON шага целиком')
+                    help='insert a step before N-th: the whole step JSON')
     ap.add_argument('--rm', type=int, action='append', metavar='N')
     ap.add_argument('--move', nargs=2, type=int, metavar=('N', 'TO'),
                     action='append')
     ns = ap.parse_args()
 
     async def _main():
-        # CLI может идти с хоста: имя контейнера из `.env` отсюда не видно, а пул
-        # заводится один раз на процесс — заводим его рабочим адресом до первого
-        # запроса, дальше общий слой возьмёт именно его.
+        # The CLI may run from the host: the container's name from `.env` is not visible from here, and the
+        # pool is started once per process — we start it with a working address before the first
+        # request, further the common layer takes exactly that one.
         from mysql_.mysql_ import mysql_pool_get
         from mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
@@ -164,7 +164,7 @@ if __name__ == '__main__':
                + [{'op': 'rm', 'no': n} for n in ns.rm or []]
                + [{'op': 'move', 'no': n, 'to': to} for n, to in ns.move or []])
         if not ops:
-            print('ни одной операции; --show покажет текущие шаги', file=sys.stderr)
+            print('not a single operation; --show will show the current steps', file=sys.stderr)
             return 2
         got = await browser_scenario_edit(ns.scenario_id, ops)
         for line in browser_scenario_steps_table(got['steps']):
@@ -175,8 +175,8 @@ if __name__ == '__main__':
         try:
             return await _main()
         finally:
-            # пул живёт дольше этого запуска: не закрыть — соединения доедут до
-            # сборщика мусора после конца цикла и заорут «Event loop is closed»
+            # the pool lives longer than this run: not closing — the connections reach the
+            # garbage collector after the loop's end and shout "Event loop is closed"
             from mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 

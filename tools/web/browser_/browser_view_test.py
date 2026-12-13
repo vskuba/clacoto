@@ -1,8 +1,8 @@
-"""Тесты живого окна — офлайн: сокет и Chromium не поднимаются, только разбор сообщений.
+"""Live window tests — offline: the socket and Chromium are not brought up, only message parsing.
 
-Проверяются решения, не требующие браузера: границы индексов вкладок, отказ закрыть
-первую вкладку, обрезка буфера обмена, запись перехода в адресной строке, payload
-списка вкладок,_first line_ ошибок и обратное давление очереди кадров.
+What gets checked are the decisions that need no browser: the tab index bounds, the refusal to close
+the first tab, the clipboard cut, the recording of an address-bar navigation, the tab list's payload,
+the errors' _first line_, and the frame queue's back pressure.
 """
 import asyncio
 
@@ -41,14 +41,14 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# ————— текст ошибки —————
+# ————— error text —————
 
 def test_error_text_first_line_only():
-    assert view._error_text(RuntimeError('первая\nCall log:\n  <ws> ...')) == 'первая'
+    assert view._error_text(RuntimeError('first\nCall log:\n  <ws> ...')) == 'first'
 
 
 def test_error_text_falls_back_to_class_name():
-    """У таймаута Playwright текст пустой — клиенту нужно показать хоть что-то."""
+    """A Playwright timeout has empty text — the client needs to be shown at least something."""
     assert view._error_text(TimeoutError('')) == 'TimeoutError'
 
 
@@ -56,7 +56,7 @@ def test_error_text_is_capped():
     assert len(view._error_text(ValueError('x' * 500))) == view.BROWSER_VIEW_ERROR_LIMIT
 
 
-# ————— payload вкладок —————
+# ————— the tabs payload —————
 
 def test_tabs_payload_indexes_and_active(monkeypatch):
     pages = [_Page('https://a.test/1'), _Page('https://a.test/2')]
@@ -74,10 +74,10 @@ def test_tabs_payload_active_zero_when_current_vanished(monkeypatch):
     assert view._tabs_payload(None, _Page('https://a.test/gone'))['active'] == 0
 
 
-# ————— разбор сообщений —————
+# ————— message parsing —————
 
 def _apply(message, pages=None, state=None, session_id='s1', entry=None, monkeypatch=None):
-    """Прогон одного сообщения клиента; возвращает (излученное, выбранные вкладки, страницы)."""
+    """A run of one client message; returns (emitted, chosen tabs, pages)."""
     pages = pages if pages is not None else [_Page(), _Page('https://a.test/2')]
     if monkeypatch is not None:
         monkeypatch.setattr(view, 'browser_pool_context_pages', lambda ctx: pages)
@@ -101,13 +101,13 @@ def test_switch_to_existing_tab_by_index(monkeypatch):
 
 def test_switch_out_of_range_is_error():
     for index in (-1, 5):
-        with pytest.raises(RuntimeError, match='нет такой вкладки'):
+        with pytest.raises(RuntimeError, match='no such tab'):
             _apply({'type': 'tab', 'index': index})
 
 
 def test_first_tab_cannot_be_closed():
-    """Первая вкладка — сама сессия: закрыть её значит убить сессию молча."""
-    with pytest.raises(RuntimeError, match='первую'):
+    """The first tab is the session itself: closing it means silently killing the session."""
+    with pytest.raises(RuntimeError, match='first tab'):
         _apply({'type': 'tab_close', 'index': 0})
 
 
@@ -125,7 +125,7 @@ def test_close_tab_by_index():
 
 def test_close_missing_tab_reports_without_closing():
     pages = [_Page(), _Page('https://a.test/2')]
-    with pytest.raises(RuntimeError, match='нет такой вкладки'):
+    with pytest.raises(RuntimeError, match='no such tab'):
         _run(view._message_apply({'type': 'tab_close', 'index': 7}, _Ctx(pages),
                                  {'page': pages[0], 'metadata': {}}, _noop, _noop, 's1', None))
     assert not pages[1].closed
@@ -144,7 +144,7 @@ def test_inspect_flag_goes_to_session_not_window(monkeypatch):
     assert calls == [(entry, True)]
 
     _apply({'type': 'inspect', 'on': False}, entry=None)
-    assert len(calls) == 1, 'без записи сессии флаг уходить некуда'
+    assert len(calls) == 1, 'without a session being recorded the flag has nowhere to go'
 
 
 def test_copy_returns_selection_cut_to_paste_limit(monkeypatch):
@@ -159,7 +159,7 @@ def test_copy_returns_selection_cut_to_paste_limit(monkeypatch):
 
 
 def test_goto_is_recorded_with_typed_url(monkeypatch):
-    """Записываем набранное, а не итоговый page.url: показывали человек этот адрес."""
+    """We record what was typed, not the final page.url: this is the address the person showed."""
     recorded = []
     monkeypatch.setattr(view, 'browser_record_goto', lambda sid, url: recorded.append((sid, url)))
 
@@ -190,10 +190,10 @@ def test_unknown_message_goes_to_input_apply(monkeypatch):
     assert calls and calls[0][0] is state['page'] and calls[0][1] == {'type': 'mouse', 'action': 'move'}
 
 
-# ————— скринкаст: очередь и обратное давление —————
+# ————— screencast: the queue and back pressure —————
 
 def test_cast_start_params_and_frame_backpressure():
-    """Кадры через ack; полный очередь — старый кадр теряется, новый побеждает."""
+    """Frames through ack; a queue that is full — the old frame is lost, the new one wins."""
     sent, handlers = [], {}
 
     class _Cdp:
@@ -215,10 +215,10 @@ def test_cast_start_params_and_frame_backpressure():
     async def drive():
         cdp = await view._cast_start(page, frames, state, tasks)
         for old in ('A', 'B'):
-            await frames.put(old)             # очередь забита устаревшими кадрами
+            await frames.put(old)             # the queue is jammed with stale frames
         handlers['Page.screencastFrame']({'data': 'C', 'sessionId': 'f1',
                                           'metadata': {'deviceWidth': 900}})
-        await asyncio.gather(*tasks)     # прогнать подтверждения кадров
+        await asyncio.gather(*tasks)     # run the frame acknowledgments through
 
     asyncio.run(drive())
 
@@ -228,12 +228,12 @@ def test_cast_start_params_and_frame_backpressure():
         'everyNthFrame': 1}) in sent
     assert state['metadata'] == {'deviceWidth': 900}
     got = [frames.get_nowait(), frames.get_nowait()]
-    assert got == ['B', 'C'], 'полная очередь вытесняет старый кадр, не отказывая новому'
-    assert any(m == 'Page.screencastFrameAck' for m, _ in sent), 'каждый кадр надо подтвердить'
+    assert got == ['B', 'C'], 'a full queue displaces the old frame without refusing the new one'
+    assert any(m == 'Page.screencastFrameAck' for m, _ in sent), 'every frame must be acknowledged'
 
 
 def test_cast_stop_survives_errors():
-    """Гасим спокойно: страница могла закрыться между кадром и стопом."""
+    """We kill it calmly: the page could close between the frame and the stop."""
     class _Cdp:
         async def send(self, method, params=None):
             raise RuntimeError('target closed')
@@ -241,8 +241,8 @@ def test_cast_stop_survives_errors():
         async def detach(self):
             raise RuntimeError('target closed')
 
-    asyncio.run(view._cast_stop(_Cdp()))    # не бросает
-    asyncio.run(view._cast_stop(None))      # и с пустотой тоже
+    asyncio.run(view._cast_stop(_Cdp()))    # does not throw
+    asyncio.run(view._cast_stop(None))      # and with emptiness too
 
 
 def test_cast_stop_detaches_when_pages_alive():

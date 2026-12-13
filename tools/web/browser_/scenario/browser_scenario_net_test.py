@@ -1,9 +1,9 @@
-"""Тесты перехвата сети — офлайн: страница подставная, слушателей зовём сами.
+"""Network capture tests — offline: the page is a substitute, we call the listeners ourselves.
 
-Важно не то, что `page.on` был вызван, а что в запись попадает годный для повтора
-запрос и не попадает то, от чего потом болит: чужая сессия в заголовках, ответ,
-приписанный не своему запросу, мегабайты тела ради журнала. Слушатель живёт внутри
-движка, поэтому часть проверок — «не осыпался ли прогон».
+What matters is not that `page.on` was called, but that a repeat-fit
+request gets into the record and what hurts later does not: someone else's session in the headers, an answer
+appended to the wrong request, megabytes of body for the journal's sake. The listener lives inside
+the engine, so part of the checks are — "did the run not collapse".
 """
 import asyncio
 
@@ -17,7 +17,7 @@ from browser_.scenario.browser_scenario_net import (BROWSER_SCENARIO_NET_BODY_LI
                                                    browser_scenario_net_stop)
 
 
-# ————— запись о запросе —————
+# ————— a record about a request —————
 
 def test_new_state_is_empty_and_listeners_free():
     assert browser_scenario_net_new() == {'rows': [], 'filter': '', 'handler': None,
@@ -25,26 +25,26 @@ def test_new_state_is_empty_and_listeners_free():
 
 
 def test_row_carries_what_a_replay_needs():
-    """Смысл перехвата — заменить прогон одним HTTP-запросом: адрес, метод, тип и тело."""
+    """The capture's meaning is to replace a run with one HTTP request: address, method, type, and body."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
     page.fire('request', _Request(url='https://site/api/chat', method='POST',
-                                  post_data='{"text":"привет"}', resource_type='xhr',
+                                  post_data='{"text":"hi"}', resource_type='xhr',
                                   headers={'content-type': 'application/json'}))
 
     [row] = net['rows']
 
     assert row['method'] == 'POST' and row['url'] == 'https://site/api/chat'
-    assert row['kind'] == 'xhr' and row['body'] == '{"text":"привет"}'
+    assert row['kind'] == 'xhr' and row['body'] == '{"text":"hi"}'
     assert row['headers'] == {'content-type': 'application/json'}
-    # «ответа ещё не было» — это None, а не пустой ответ: различают оборванный запрос.
+    # "there was no answer yet" is None, not an empty answer: a cut-off request is told apart.
     assert row['status'] is None and row['answer'] == ''
 
 
 def test_session_headers_are_never_recorded():
-    """⚠ Проверяет безопасность, а не объём: `cookie` и `authorization` — сама сессия,
-    уйди они в `extract`, чужой вход лежит в нашей базе открытым текстом."""
+    """⚠ Checks safety, not volume: `cookie` and `authorization` are the session itself,
+    if they left into `extract`, someone else's login lies in our database in plain text."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -56,14 +56,14 @@ def test_session_headers_are_never_recorded():
     [row] = net['rows']
 
     assert 'cookie' not in row['headers'] and 'authorization' not in row['headers']
-    assert 'x-extra' not in row['headers'], 'список закрытый: чего в нём нет, то не пишется'
+    assert 'x-extra' not in row['headers'], 'the list is closed: what is not in it is not written'
     assert row['headers']['referer'] == 'https://site/chat'
     assert row['headers']['content-type'] == 'text/plain;charset=UTF-8'
 
 
 def test_header_value_is_capped():
-    """Значение заголовка в журнале обрезается: в `accept` иногда километры, а адрес
-    запроса нужен целиком — он ниже."""
+    """A header's value is cut in the journal: `accept` sometimes has kilometers, and the request's
+    address is needed whole — it is below."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -73,8 +73,8 @@ def test_header_value_is_capped():
 
 
 def test_body_is_capped_and_get_has_no_body():
-    """Тело загрузки — мегабайт; в журнал он не едет целиком. У GET тела нет вовсе,
-    и это не ошибка слушателя."""
+    """An upload's body is a megabyte; it does not travel whole into the journal. A GET has no body at all,
+    and that is not the listener's error."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -96,7 +96,7 @@ def test_long_url_is_capped_in_the_row():
 
 @pytest.mark.parametrize(('url', 'needle', 'kept'), [
     ('https://site/api/chat', 'api/chat', True),
-    ('https://site/api/chat', 'API', True),          # регистр не важен
+    ('https://site/api/chat', 'API', True),          # case does not matter
     ('https://site/api/chat', 'image', False),
 ])
 def test_filter_keeps_only_matching_urls(url, needle, kept):
@@ -109,7 +109,7 @@ def test_filter_keeps_only_matching_urls(url, needle, kept):
 
 
 def test_rows_are_capped():
-    """Лента шлёт десятки запросов; без предела трасса распухла бы до бесполезной."""
+    """The stream sends dozens of requests; without a cap the trace would swell to uselessness."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -120,8 +120,8 @@ def test_rows_are_capped():
 
 
 def test_broken_request_does_not_break_the_run():
-    """⚠ Слушатель живёт внутри Playwright: исключение в нём уронило бы не шаг,
-    а весь прогон."""
+    """⚠ The listener lives inside Playwright: an exception in it would drop not the step,
+    but the whole run."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -131,8 +131,8 @@ def test_broken_request_does_not_break_the_run():
 
 
 def test_restart_watches_again_not_twice():
-    """⚠ Второй `net_watch` — «смотри заново»: иначе записи первого съёма попали бы
-    во второй и разобрать, что чему принадлежит, было бы нечем."""
+    """⚠ The second `net_watch` is "watch anew": otherwise the first capture's records would get into
+    the second one and there would be nothing to tell which is which."""
     page = _Page()
     net = browser_scenario_net_new()
     browser_scenario_net_start(page, net, 'first')
@@ -142,25 +142,25 @@ def test_restart_watches_again_not_twice():
     track = browser_scenario_net_start(page, net, 'second')
 
     assert page.listeners('request') == 1 and page.listeners('response') == 1
-    page.fire('request', _Request(url='https://site/first/1'))   # из прошлого съёма
+    page.fire('request', _Request(url='https://site/first/1'))   # from the past capture
     page.fire('request', _Request(url='https://site/second/1'))
 
     assert [row['url'] for row in net['rows']] == ['https://site/second/1']
-    assert track == 'слежу за «second»'
+    assert track == 'watching "second"'
 
 
 def test_track_line_names_the_filter():
     page, net = _Page(), browser_scenario_net_new()
 
-    assert browser_scenario_net_start(page, net) == 'слежу за всем'
-    assert browser_scenario_net_start(page, net, 'api/chat') == 'слежу за «api/chat»'
+    assert browser_scenario_net_start(page, net) == 'watching everything'
+    assert browser_scenario_net_start(page, net, 'api/chat') == 'watching "api/chat"'
 
 
-# ————— ответ на запрос —————
+# ————— the answer to a request —————
 
 def test_response_fills_the_last_unanswered_request_with_that_url():
-    """⚠ Поиск с конца: один адрес дёргают по многу раз (опросы статуса, повторы),
-    поиск с начала приписал бы ответ первому из них."""
+    """⚠ The search from the end: one address is poked many times (status polls, retries),
+    a search from the start would append the answer to the first of them."""
     page, net = _Page(), browser_scenario_net_new()
     browser_scenario_net_start(page, net)
     page.fire('request', _Request(url='https://site/status'))
@@ -176,7 +176,7 @@ def test_response_fills_the_last_unanswered_request_with_that_url():
 
 
 def test_response_after_an_answered_row_changes_nothing():
-    """Третий ответ на те же два запроса — не новый запрос и не порча прежнего."""
+    """The third answer to the same two requests — not a new request and not spoiling the previous."""
     page, net = _Page(), browser_scenario_net_new()
     browser_scenario_net_start(page, net)
     page.fire('request', _Request(url='https://site/x'))
@@ -196,8 +196,8 @@ def test_response_to_a_request_we_never_recorded_is_dropped():
 
 
 def test_response_of_truncated_url_still_finds_its_row():
-    """Обрезка адреса в записи и в слушателе ответа обязана быть одинаковой: разойдутся —
-    и длинный POST чата дожил бы до журнала без статуса."""
+    """The address cut in the record and in the answer listener must be identical: if they diverge —
+    a long chat POST would have lived to the journal without a status."""
     url = 'https://site/api/chat?thread=' + 't' * 2000
     page, net = _Page(), browser_scenario_net_new()
     browser_scenario_net_start(page, net)
@@ -218,8 +218,8 @@ def test_missing_status_becomes_zero_not_a_crash():
 
 
 def test_json_answer_is_read_into_the_row():
-    """⚠ 200 — это «сервер нас услышал». Отказ приложения живёт ВНУТРИ тела: кнопка
-    нажата, ответ 200, заказа нет — без тела такой случай не разобрать."""
+    """⚠ 200 is "the server heard us". An application's refusal lives INSIDE the body: button
+    pressed, answer 200, no order — without the body such a case cannot be parsed."""
     page, net = _Page(), browser_scenario_net_new()
 
     async def drive():
@@ -227,12 +227,12 @@ def test_json_answer_is_read_into_the_row():
         page.fire('request', _Request(url='https://site/order', method='POST'))
         page.fire('response', _Response(url='https://site/order', status=200,
                                         content_type='application/json; charset=utf-8',
-                                        body='{"error":"нет склада"}'))
+                                        body='{"error":"out of stock"}'))
         await asyncio.sleep(0.05)
 
     asyncio.run(drive())
 
-    assert net['rows'][0]['answer'] == '{"error":"нет склада"}'
+    assert net['rows'][0]['answer'] == '{"error":"out of stock"}'
 
 
 def test_answer_body_is_capped():
@@ -251,8 +251,8 @@ def test_answer_body_is_capped():
 
 
 def test_binary_answer_is_not_downloaded():
-    """Картинки и скрипты: мегабайты в памяти ради строки журнала, которую никто
-    не прочтёт. Тело читают только у разбираемых типов."""
+    """Pictures and scripts: megabytes in memory for a journal line nobody
+    will read. The body is read only for the parsable types."""
     page, net = _Page(), browser_scenario_net_new()
     response = _Response(url='https://site/pic.png', content_type='image/png', body='x' * 100)
 
@@ -283,7 +283,7 @@ def test_unreadable_body_leaves_the_row_and_the_run_alone():
 
 
 def test_body_reader_without_a_loop_is_quiet():
-    """Слушатель синхронный: вне цикла задач нет, и это не повод ронять шаг."""
+    """The listener is synchronous: outside the loop there are no tasks, and that is no reason to drop the step."""
     page, net = _Page(), browser_scenario_net_new()
     browser_scenario_net_start(page, net)
     page.fire('request', _Request(url='https://site/x'))
@@ -292,7 +292,7 @@ def test_body_reader_without_a_loop_is_quiet():
     assert net['rows'][0]['status'] == 200 and net['rows'][0]['answer'] == ''
 
 
-# ————— снятие и выдача —————
+# ————— removing and handing out —————
 
 def test_stop_removes_listeners_and_is_silent_about_nothing():
     page, net = _Page(), browser_scenario_net_new()
@@ -302,14 +302,14 @@ def test_stop_removes_listeners_and_is_silent_about_nothing():
     page.fire('request', _Request(url='https://site/x'))
     assert net['rows'] == [] and page.listeners('request') == 0
 
-    browser_scenario_net_stop(page, net)          # повторный — молча
-    browser_scenario_net_stop(page, None)          # прогон без перехвата
+    browser_scenario_net_stop(page, net)          # a repeated one — silently
+    browser_scenario_net_stop(page, None)          # a run without capture
     browser_scenario_net_stop(page, browser_scenario_net_new())
 
 
 def test_dump_returns_rows_and_filters_over_them():
-    """Следить широко, разбирать узко: один прогон отвечает и «что вообще уходит»,
-    и «а вот это куда»."""
+    """Watch wide, parse narrow: one run answers both "what leaves at all"
+    and "but where does this go"."""
     page, net = _Page(), browser_scenario_net_new()
     browser_scenario_net_start(page, net)
     page.fire('request', _Request(url='https://site/api/chat'))
@@ -320,7 +320,7 @@ def test_dump_returns_rows_and_filters_over_them():
         ['https://site/api/chat', 'https://site/static/app.js']
     assert [row['url'] for row in browser_scenario_net_dump(net, 'API/CHAT')] == \
         ['https://site/api/chat']
-    assert browser_scenario_net_dump(net, 'промаха нет') == []
+    assert browser_scenario_net_dump(net, 'no-miss') == []
 
 
 def test_dump_of_nothing_is_an_empty_list():
@@ -328,11 +328,11 @@ def test_dump_of_nothing_is_an_empty_list():
     assert browser_scenario_net_dump({}) == []
 
 
-# ————— подставное —————
+# ————— the substitutes —————
 
 
 class _Page:
-    """Страница-подделка: слушатели складывает в список и зовёт их по `fire`."""
+    """A substitute page: it folds listeners into a list and calls them by `fire`."""
 
     def __init__(self):
         self._handlers = {}
@@ -371,29 +371,29 @@ class _Response:
     async def text(self):
         self.reads += 1
         if self.explode:
-            raise RuntimeError('тело недоступно: страница уже ушла')
+            raise RuntimeError('body unavailable: the page already left')
         return self.body
 
 
 class _Boom:
-    """Запрос, у которого отвалилось всё, что слушатель пытается прочитать."""
+    """A request that dropped everything the listener tries to read."""
 
     @property
     def headers(self):
-        raise RuntimeError('нет соединения')
+        raise RuntimeError('no connection')
 
     @property
     def post_data(self):
-        raise RuntimeError('нет соединения')
+        raise RuntimeError('no connection')
 
     @property
     def resource_type(self):
-        raise RuntimeError('нет соединения')
+        raise RuntimeError('no connection')
 
     @property
     def method(self):
-        raise RuntimeError('нет соединения')
+        raise RuntimeError('no connection')
 
     @property
     def url(self):
-        raise RuntimeError('нет соединения')
+        raise RuntimeError('no connection')

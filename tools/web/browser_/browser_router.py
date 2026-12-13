@@ -1,12 +1,12 @@
-"""Все роутеры контейнера-браузера одним включением.
+"""All routers of the browser container in one include.
 
-Точке входа проекта незачем знать, из каких файлов собран контейнер: она поднимает
-Chromium (`browser_pool_start`) и включает вот этот роутер. Новое умение,
-добавленное здесь, появляется во всех проектах сразу — без правки их
-`main_browser.py`, о которой пришлось бы помнить и которую забыли бы в первом же.
+A project's entry point has no reason to know which files the container is made of: it raises
+Chromium (`browser_pool_start`) and includes this one router. A new skill added
+here appears in all projects at once — without editing their
+`main_browser.py`, which one would have to remember and would forget in the first.
 
-Порядок включения значения не имеет: пути не пересекаются. Собран список по
-ответственностям — сессии, страница, окно, сценарий, снимок, запись, сокет.
+The include order doesn't matter: the paths don't intersect. The list is assembled by
+responsibilities — sessions, page, window, scenario, snapshot, recording, socket.
 """
 
 from fastapi import APIRouter

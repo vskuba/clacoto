@@ -1,21 +1,21 @@
-"""Файлы: подложить свой в поле формы и забрать скачанный.
+"""Files: slip your own into a form field and take the downloaded one back.
 
-Без этого сценарий упирается в стену на самом обычном месте: загрузить фотографию в
-профиль, приложить документ, скачать выгрузку. Кликнуть по `<input type="file">`
-нельзя — браузер откроет системное окно выбора файла, которого в контейнере нет и
-которым никто не управляет.
+Without it a scenario hits a wall at the most ordinary place: upload a photo to
+a profile, attach a document, download an export. You can't click `<input type="file">` —
+the browser would open a system file picker, which the container has neither
+nor anyone to drive.
 
-Обе стороны работают с **файловой системой того контейнера, где живёт браузер**, и
-это главное, что нужно про них знать. Путь `/app/data/photo.jpg` в шаге сценария
-— это путь внутри браузерного контейнера, а не на машине человека и не на том
-сервере, откуда пришёл запрос. Файл туда попадает общим томом или тем же
-скачиванием.
+Both sides work with **the file system of the container where the browser lives**, and
+that is the main thing to know about them. The path `/app/data/photo.jpg` in a scenario step
+is a path inside the browser container, not on a person's machine and not on that
+server the request came from. A file gets there via a shared volume or the very same
+download.
 
-⚠ **Имя скачанного файла приходит с сайта, то есть от чужого.** Оно проходит через
-`_safe_name`: каталоги отбрасываются целиком, из остатка выживают только буквы,
-цифры и три знака. Иначе `../../app/main.py` в заголовке `Content-Disposition`
-записался бы поверх нашего кода — на одной строке кода разницы, на всю систему
-последствий.
+⚠ **The downloaded file's name arrives from the site, i.e. from a stranger.** It passes through
+`_safe_name`: directories are dropped whole, and of the remainder only letters,
+digits and three signs survive. Otherwise `../../app/main.py` in a `Content-Disposition`
+header would be written over our own code — one line of code of difference, system-wide
+consequences.
 """
 
 import os
@@ -25,22 +25,22 @@ import time
 from config.config import config_get
 from logging_.logging_ import logger_info
 
-# Куда падает скачанное. Своя папка, а не системная `/tmp`: файлы живут между
-# шагами сценария, и уборщик системного каталога забрал бы их из-под ног.
+# Where downloads land. Its own folder, not the system `/tmp`: files live between
+# scenario steps, and a system-dir cleaner would sweep them out from under our feet.
 BROWSER_FILE_DIR = config_get('BROWSER_DOWNLOAD_DIR', '/tmp/browser_download')
 
-# Сколько файлов принимаем за одну загрузку. Поле с `multiple` бывает, но десятками
-# в него не грузят, а список путей приезжает строкой через запятую — и опечатка в
-# ней не должна превращаться в сотню обращений к диску.
+# How many files we take per upload. A `multiple` field happens, but nobody loads
+# loaded by the dozens, and the path list arrives as a comma-separated string — a typo in
+# it must not turn into a hundred disk accesses.
 BROWSER_FILE_UPLOAD_LIMIT = 10
 
-# Сколько ждём начала скачивания. Кнопка «Выгрузить» на сервере считает отчёт, и
-# полминуты здесь — не запас, а обычное время такого ответа.
+# How long we wait for a download to start. The "Export" button makes the server compute a report, and
+# half a minute here is not margin but the normal time of such an answer.
 BROWSER_FILE_DOWNLOAD_TIMEOUT_MS = 60000
 
-# Чем заменяем всё, чего в имени файла быть не должно. `\w` с флагом Unicode:
-# сайты отдают файлы с именами на своём языке («отчёт.pdf»), и приводить их к
-# `_______.pdf` значило бы терять единственное, чем эти файлы различают.
+# What we replace everything that must not be in a file name with. `\w` with the Unicode flag:
+# sites hand out files named in their own language ("отчёт.pdf"), and normalizing those to
+# `_______.pdf` would mean losing the one thing that tells these files apart.
 BROWSER_FILE_NAME_RE = re.compile(r'[^\w.-]+', re.UNICODE)
 
 BROWSER_FILE_NAME_LIMIT = 100
@@ -49,30 +49,30 @@ BROWSER_FILE_NAME_LIMIT = 100
 async def browser_file_upload(page, selector: str, paths: str,
                               timeout_ms: int = 10000) -> dict:
     """
-    Подкладывает файл (или несколько) в поле выбора файла.
+    Drops a file (or several) into the file-picker field.
 
     Args:
-        page: страница Playwright.
-        selector: `input[type=file]` — либо то, что открывает окно выбора (кнопка,
-            подпись, картинка). Разбираться, что именно, здесь не нужно: см. ниже.
-        paths: путь внутри контейнера браузера; несколько — через запятую.
-        timeout_ms: сколько ждать сам элемент.
+        page: the Playwright page.
+        selector: an `input[type=file]` — or whatever opens the picker (a button,
+            a caption, a picture). Figuring out which one it is is not needed here: see below.
+        paths: a path inside the browser container; several — comma-separated.
+        timeout_ms: how long to wait for the element itself.
 
     Returns:
-        dict: `files` — имена подложенных, `count`, `chooser` — пришлось ли ловить
-        окно выбора.
+        dict: `files` — names of what was slipped in, `count`, `chooser` — whether a
+        picker window had to be caught.
 
     Raises:
-        FileNotFoundError: файла нет на диске контейнера. Проверяем **до** обращения
-            к странице: Playwright на несуществующий путь отвечает многострочной
-            ошибкой про сам вызов, из которой не следует ничего.
+        FileNotFoundError: the file is not on the container's disk. We check **before** addressing
+            the page: Playwright answers a nonexistent path with a multiline
+            error about the call itself, from which nothing follows.
 
-    ⚠ **Два разных пути к одной цели, и выбирает страница, а не мы.** У аккуратной
-    формы есть настоящий `<input type="file">`, и ему файлы просто присваивают —
-    без клика, без окна, надёжно. У формы с картинкой вместо кнопки настоящий
-    `input` спрятан или создаётся кликом, и присвоить некому: тогда остаётся нажать
-    и поймать окно выбора (`expect_file_chooser`). Сначала пробуем первый способ —
-    он не зависит от вёрстки, — и только если элемент оказался не полем, идём вторым.
+    ⚠ **Two different paths to one goal, and the page picks, not us.** A neat
+    form has a real `<input type="file">`, and files are simply assigned to it —
+    no click, no window, reliable. In a form with a picture instead of a button the real
+    `input` is hidden or created by the click, and there is nobody to assign to: then the only way is to click
+    and catch the picker window (`expect_file_chooser`). We try the first way first —
+    it doesn't depend on the markup — and only if the element turns out not to be a field, we go the second way.
     """
     files = _paths_check(paths)
 
@@ -81,19 +81,19 @@ async def browser_file_upload(page, selector: str, paths: str,
 
     if kind == 'file-input':
         await locator.set_input_files(files, timeout=timeout_ms)
-        logger_info(f'[browser] загружено файлов: {len(files)} в {selector[:60]}')
+        logger_info(f'[browser] files uploaded: {len(files)} into {selector[:60]}')
         return {'files': [os.path.basename(path) for path in files],
                 'count': len(files), 'chooser': False}
 
-    # Окно выбора файла ловится **до** клика, а не после: страница успевает открыть
-    # и закрыть его быстрее, чем сюда вернётся управление, и подписка задним числом
-    # не увидит ничего.
+    # The file picker is caught **before** the click, not after: the page manages to open
+    # and close it faster than control returns here, and subscribing after the fact
+    # would see nothing.
     async with page.expect_file_chooser(timeout=timeout_ms) as info:
         await locator.click(timeout=timeout_ms)
     chooser = await info.value
     await chooser.set_files(files)
 
-    logger_info(f'[browser] загружено файлов через окно выбора: {len(files)}')
+    logger_info(f'[browser] files uploaded via picker: {len(files)}')
 
     return {'files': [os.path.basename(path) for path in files],
             'count': len(files), 'chooser': True}
@@ -103,31 +103,31 @@ async def browser_file_download(page, selector: str = '',
                                 timeout_ms: int = BROWSER_FILE_DOWNLOAD_TIMEOUT_MS,
                                 directory: str = '') -> dict:
     """
-    Нажимает на то, что скачивает файл, и забирает файл себе.
+    Clicks whatever downloads a file and takes the file for ourselves.
 
     Args:
-        page: страница Playwright.
-        selector: по чему нажать. Пусто — ничего не нажимать, а просто ждать: бывает,
-            что скачивание запускает предыдущий шаг или сама страница по таймеру.
-        timeout_ms: сколько ждать начала скачивания.
-        directory: куда положить; пусто — `BROWSER_FILE_DIR`.
+        page: the Playwright page.
+        selector: what to click. Empty — don't click anything, just wait: sometimes
+            the download is started by the previous step or by the page itself on a timer.
+        timeout_ms: how long to wait for the download to start.
+        directory: where to put it; empty — `BROWSER_FILE_DIR`.
 
     Returns:
-        dict: `name` — имя файла, `path` — где он лёг, `size` — байты, `url` —
-        откуда пришёл, `suggested` — как его назвал сайт (до приведения имени).
+        dict: `name` — the file name, `path` — where it landed, `size` — bytes, `url` —
+        where it came from, `suggested` — what the site called it (before name cleanup).
 
     Raises:
-        TimeoutError: скачивание не началось. Именно так и выглядит сломанный
-            сценарий: кнопка нажалась, а файла нет — сайт ответил страницей с
-            ошибкой вместо файла.
+        TimeoutError: the download never started. That is exactly what a broken
+            scenario looks like: the button clicked, but there is no file — the site answered with an
+            error page instead of a file.
 
-    ⚠ **Ждать надо начав ждать, а не нажав.** `expect_download` ставится вокруг
-    клика, потому что маленький файл успевает скачаться до возврата из `click()`, и
-    подписка после клика упустила бы событие целиком.
+    ⚠ **Wait from before you started waiting, not from after you clicked.** `expect_download` is placed around
+    the click because a small file finishes downloading before `click()` returns, and
+    a subscription after the click would miss the event entirely.
 
-    ⚠ **Файл существует, пока жива страница.** Playwright держит скачанное во
-    временном каталоге и выбрасывает вместе с контекстом; `save_as` переносит его в
-    нашу папку, и только после этого путь можно кому-то отдавать.
+    ⚠ **The file exists while the page lives.** Playwright keeps downloads in a
+    temporary directory and throws them out with the context; `save_as` moves it into
+    our folder, and only then can the path be handed to anyone.
     """
     directory = directory or BROWSER_FILE_DIR
     os.makedirs(directory, exist_ok=True)
@@ -138,7 +138,7 @@ async def browser_file_download(page, selector: str = '',
                 await page.locator(selector).click(timeout=timeout_ms)
         download = await info.value
     except Exception as e:
-        raise TimeoutError(f'скачивание не началось: {str(e).splitlines()[0]}')
+        raise TimeoutError(f'download did not start: {str(e).splitlines()[0]}')
 
     suggested = str(download.suggested_filename or 'download')
     name = _safe_name(suggested)
@@ -147,33 +147,33 @@ async def browser_file_download(page, selector: str = '',
     await download.save_as(path)
     size = os.path.getsize(path) if os.path.exists(path) else 0
 
-    logger_info(f'[browser] скачан файл {name}: {size} байт')
+    logger_info(f'[browser] downloaded {name}: {size} bytes')
 
     return {'name': name, 'path': path, 'size': size,
             'url': str(download.url or ''), 'suggested': suggested[:BROWSER_FILE_NAME_LIMIT]}
 
 
 def _paths_check(paths: str) -> list[str]:
-    """Строка путей → список существующих файлов. Пустое и лишнее отсекается здесь."""
+    """A string of paths → a list of existing files. Emptiness and junk are trimmed here."""
     files = [item.strip() for item in str(paths or '').split(',') if item.strip()]
     if not files:
-        raise ValueError('upload: не указан ни один файл')
+        raise ValueError('upload: not a single file given')
     if len(files) > BROWSER_FILE_UPLOAD_LIMIT:
-        raise ValueError(f'upload: больше {BROWSER_FILE_UPLOAD_LIMIT} файлов за раз не берём')
+        raise ValueError(f'upload: more than {BROWSER_FILE_UPLOAD_LIMIT} files at a time is not taken')
 
     missing = [path for path in files if not os.path.isfile(path)]
     if missing:
         raise FileNotFoundError(
-            f'нет файла в контейнере браузера: {", ".join(missing[:3])}')
+            f'no file in the browser container: {", ".join(missing[:3])}')
 
     return files
 
 
 async def _element_kind(locator, timeout_ms: int) -> str:
-    """`file-input` — настоящее поле выбора файла, `other` — всё прочее.
+    """`file-input` — a real file-picker field, `other` — everything else.
 
-    Ждём элемент здесь же: дальше оба пути начинаются с обращения к нему, и
-    отдельное ожидание в каждом задваивало бы таймаут шага.
+    We wait for the element right here: both paths below begin by addressing it, and a
+    separate wait in each would double the step's timeout.
     """
     await locator.first.wait_for(state='attached', timeout=timeout_ms)
 
@@ -187,11 +187,11 @@ async def _element_kind(locator, timeout_ms: int) -> str:
 
 def _safe_name(name: str) -> str:
     """
-    Имя файла, пришедшее с сайта, — в безопасное имя.
+    A file name that came from the site — turned into a safe name.
 
-    Каталоги отбрасываются целиком (`basename`), затем остаётся только то, из чего
-    имя файла и состоит. Пустое после чистки заменяется на `download`: файл без
-    имени положить некуда, а падать здесь — терять уже скачанное.
+    Directories are dropped whole (`basename`), then only what a file
+    name actually consists of survives. An empty result after cleaning becomes `download`: a file
+    without a name has nowhere to be put, and raising here means losing what was already downloaded.
     """
     name = os.path.basename(str(name or '').strip())
     name = BROWSER_FILE_NAME_RE.sub('_', name).strip('._')

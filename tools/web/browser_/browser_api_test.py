@@ -1,8 +1,8 @@
-"""Тесты HTTP-API сессий: схема тела, токен, коды ошибок ручек — офлайн.
+"""Tests for the session HTTP-API: body schema, token, handler error codes — offline.
 
-Пул подменён, FastAPI-сервер не поднимается: валидаторы pydantic зовутся напрямую,
-ручки — через `asyncio.run` подставными функциями пула. Проверяется контракт:
-какой код отвечает ручка на каждую известную поломку.
+The pool is replaced, no FastAPI server is raised: pydantic validators are called directly,
+handlers — through `asyncio.run` with stand-in pool functions. What is checked is the contract:
+which code a handler answers each known breakage with.
 """
 import asyncio
 
@@ -14,7 +14,7 @@ import browser_.browser_api as api
 import browser_.browser_cookie as cookie_mod
 
 
-# ————— схема тела: разбор и отбор url —————
+# ————— body schema: parsing and url picking —————
 
 def test_create_url_stripped_and_optional():
     assert api.BrowserSessionCreate(url='  https://a.b/x  ').url == 'https://a.b/x'
@@ -24,13 +24,13 @@ def test_create_url_stripped_and_optional():
 
 @pytest.mark.parametrize('bad', ['ftp://a.b', 'a.b/x', 'HTTPS://a.b', '//a.b'])
 def test_create_rejects_non_http_url(bad):
-    """Чужая схема — отказ: без неё `goto` уехал бы на file:// или в относительный путь."""
+    """A foreign scheme — refusal: without it `goto` would have gone off to file:// or a relative path."""
     with pytest.raises(ValidationError):
         api.BrowserSessionCreate(url=bad)
 
 
 def test_goto_url_required_but_create_optional():
-    """Один и тот же разбор: у создания пусто законно, у goto — нет."""
+    """One and the same parsing: empty is legal on create, not on goto."""
     with pytest.raises(ValidationError):
         api.BrowserSessionGoto(url='')
 
@@ -57,28 +57,28 @@ def test_create_bounds_on_fields():
     with pytest.raises(ValidationError):
         api.BrowserSessionCreate(proxy='p' * 501)
     with pytest.raises(ValidationError):
-        api.BrowserSessionCreate(name='н' * 101)
+        api.BrowserSessionCreate(name='x' * 101)
 
 
-# ————— токен —————
+# ————— token —————
 
 def test_token_absent_means_no_check(monkeypatch):
     monkeypatch.setattr(api, 'BROWSER_API_TOKEN', '')
 
-    asyncio.run(api.browser_api_token_check('что угодно'))
+    asyncio.run(api.browser_api_token_check('anything'))
 
 
 def test_token_rejects_wrong_header(monkeypatch):
-    monkeypatch.setattr(api, 'BROWSER_API_TOKEN', 'секрет')
+    monkeypatch.setattr(api, 'BROWSER_API_TOKEN', 'secret')
 
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api.browser_api_token_check('неверный'))
+        asyncio.run(api.browser_api_token_check('wrong'))
     assert e.value.status_code == 401
 
-    asyncio.run(api.browser_api_token_check('секрет'))
+    asyncio.run(api.browser_api_token_check('secret'))
 
 
-# ————— ручки: коды на известные поломки —————
+# ————— handlers: codes on known breakages —————
 
 def test_health_reports_pool(monkeypatch):
     monkeypatch.setattr(api, 'browser_pool_stat', lambda: {'sessions': 2})
@@ -114,7 +114,7 @@ def test_create_full_proxy_fields_reach_pool(monkeypatch):
 
 
 def test_state_name_loads_saved_login(monkeypatch):
-    """`state_name` — ленивое чтение файла; то, что в файле, уезжает в пул телом."""
+    """`state_name` — lazy file read; whatever is in the file leaves into the pool as the body."""
     monkeypatch.setattr(cookie_mod, 'browser_cookie_state_load',
                         lambda name: {'cookies': [{'name': 'sid', 'value': '1'}]})
     seen = {}
@@ -125,7 +125,7 @@ def test_state_name_loads_saved_login(monkeypatch):
 
     monkeypatch.setattr(api, 'browser_pool_session_open', _open)
 
-    asyncio.run(api.browser_api_session_create(api.BrowserSessionCreate(state_name='проба')))
+    asyncio.run(api.browser_api_session_create(api.BrowserSessionCreate(state_name='trial')))
 
     assert seen['storage_state']['cookies'][0]['name'] == 'sid'
 
@@ -134,14 +134,14 @@ def test_state_name_missing_is_404_not_500(monkeypatch):
     monkeypatch.setattr(cookie_mod, 'browser_cookie_state_load', lambda name: {})
 
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api.browser_api_session_create(api.BrowserSessionCreate(state_name='нет')))
+        asyncio.run(api.browser_api_session_create(api.BrowserSessionCreate(state_name='none')))
     assert e.value.status_code == 404
 
 
 def test_state_name_bad_file_is_422(monkeypatch):
-    """Имя файла разобралось с ошибкой — это вина запроса (422), не сервиса."""
+    """A file name that failed to parse is the request's fault (422), not the service's."""
     def _boom(name):
-        raise ValueError('имя состояния входа пусто')
+        raise ValueError('login state name is empty')
 
     monkeypatch.setattr(cookie_mod, 'browser_cookie_state_load', _boom)
 
@@ -159,7 +159,7 @@ def test_explicit_storage_state_wins_over_state_name(monkeypatch):
         return {'session_id': 's1'}
 
     monkeypatch.setattr(api, 'browser_pool_session_open', _open)
-    body = api.BrowserSessionCreate(state_name='лишнее', storage_state={'cookies': []})
+    body = api.BrowserSessionCreate(state_name='spare', storage_state={'cookies': []})
 
     asyncio.run(api.browser_api_session_create(body))
 
@@ -168,7 +168,7 @@ def test_explicit_storage_state_wins_over_state_name(monkeypatch):
 
 def test_create_limits_conflict_is_409(monkeypatch):
     async def _open(**kwargs):
-        raise RuntimeError('достигнут предел страниц')
+        raise RuntimeError('page limit reached')
 
     monkeypatch.setattr(api, 'browser_pool_session_open', _open)
 
@@ -178,15 +178,15 @@ def test_create_limits_conflict_is_409(monkeypatch):
 
 
 def test_create_broken_goto_is_502(monkeypatch):
-    """Переход при открытии умер — 502 с причиной, как на отдельном `/goto`."""
+    """A navigation during opening died — 502 with a reason, as on a standalone `/goto`."""
     async def _open(**kwargs):
-        raise ConnectionError('хост не открылся')
+        raise ConnectionError('host did not open')
 
     monkeypatch.setattr(api, 'browser_pool_session_open', _open)
 
     with pytest.raises(HTTPException) as e:
         asyncio.run(api.browser_api_session_create(api.BrowserSessionCreate()))
-    assert e.value.status_code == 502 and 'хост' in e.value.detail
+    assert e.value.status_code == 502 and 'host' in e.value.detail
 
 
 def test_delete_forgets_thumb_even_if_session_was_gone(monkeypatch):
@@ -203,7 +203,7 @@ def test_delete_forgets_thumb_even_if_session_was_gone(monkeypatch):
     assert forgets == ['s1']
 
 
-@pytest.mark.parametrize('raises, code', [(KeyError('x'), 404), (RuntimeError('занята'), 409)])
+@pytest.mark.parametrize('raises, code', [(KeyError('x'), 404), (RuntimeError('busy'), 409)])
 def test_goto_maps_pool_errors(monkeypatch, raises, code):
     async def _goto(sid, url, wait_until='', timeout_ms=0):
         raise raises
@@ -233,7 +233,7 @@ def test_thumb_missing_session_is_404(monkeypatch):
     monkeypatch.setattr(api, 'browser_thumb_get', _get)
 
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api.browser_api_session_thumb('нет'))
+        asyncio.run(api.browser_api_session_thumb('none'))
     assert e.value.status_code == 404
 
 
@@ -244,5 +244,5 @@ def test_storage_state_missing_session_is_404(monkeypatch):
     monkeypatch.setattr(api, 'browser_pool_storage_state', _state)
 
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api.browser_api_session_storage_state('нет'))
+        asyncio.run(api.browser_api_session_storage_state('none'))
     assert e.value.status_code == 404

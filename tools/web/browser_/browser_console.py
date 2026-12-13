@@ -1,23 +1,23 @@
-"""Журнал самой страницы: её консоль, её исключения, её неудавшиеся запросы.
+"""The page's own journal: its console, its exceptions, its failed requests.
 
-Отвечает на вопрос, на который трасса шага ответить не может. Шаг упал на
-«элемент не найден» — и это правда, но не причина: элемента нет потому, что на
-странице не отработал её собственный JavaScript. В трассе видно следствие, в
-консоли — причина: `Uncaught TypeError`, 403 от своего же API, не загрузившийся
-модуль. Без этого журнала починка сценария вырождается в перебор селекторов.
+It answers the question a step trace cannot. A step failed on
+"element not found" — that's true, but not the reason: the element is missing because the
+page's own JavaScript did not fire. The trace shows the consequence, the
+console shows the cause: an `Uncaught TypeError`, a 403 from the site's own API, a module
+that never loaded. Without this journal fixing a scenario degenerates into selector brute force.
 
-Пишем три разных потока, и путать их нельзя:
+We write three different streams, and they must not be confused:
 
-  * `console` — то, что страница напечатала сама (`console.log`, `warn`, `error`);
-  * `pageerror` — исключение, которое никто не поймал. Самое ценное: после него
-    страница обычно не дорисована, и любой шаг по ней упадёт;
-  * `requestfailed` — запрос, который не состоялся. Отдельно от кода ответа: 500
-    страница получила и как-то переварила, а оборванный запрос она не получила
-    вовсе, и часто именно поэтому список пуст.
+  * `console` — what the page printed itself (`console.log`, `warn`, `error`);
+  * `pageerror` — an exception nobody caught. The most valuable: after it
+    the page is usually half-drawn, and any step on it will fail;
+  * `requestfailed` — a request that never happened. Separate from a status code: a 500 the
+    page received and digested somehow, while a cut-off request it never received
+    at all, and often that is exactly why the list is empty.
 
-⚠ **Слушатели снимаются тем же, кто их ставил.** Сессию переиспользуют — живое
-окно человека, следующий прогон, — и оставленный слушатель копил бы записи до
-конца жизни страницы, отдавая их тому, кто про них не знает.
+⚠ **Listeners are removed by whoever installed them.** Sessions get reused — a person's live
+window, the next run — and a left-behind listener would accumulate records for
+the page's whole life, handing them to someone who knows nothing about them.
 """
 
 import time
@@ -26,30 +26,30 @@ from logging_.logging_ import logger_info
 
 from browser_.browser_pool import browser_pool_pages
 
-# Сколько записей держим. Болтливая страница печатает в консоль на каждый кадр
-# анимации; предел — чтобы журнал сессии, живущей неделями, не съел память
-# контейнера. Первые записи важнее последних (причина сбоя обычно в начале), но
-# выбрасывать приходится их: иначе новые не поместятся вовсе.
+# How many records we hold. A chatty page prints to the console every frame
+# of an animation; the cap keeps a session's journal, one living for weeks, from eating the container's
+# memory. The earliest records matter more than the latest (a failure's cause is usually at the start), but
+# it's them we have to drop: otherwise new ones would never fit at all.
 BROWSER_CONSOLE_LIMIT = 300
 
-# Сколько знаков сообщения берём. Страница печатает в консоль объекты целиком, и
-# один `console.log(response)` бывает на десятки килобайт.
+# How many characters of a message we take. A page prints whole objects to the console, and
+# one `console.log(response)` can run to tens of kilobytes.
 BROWSER_CONSOLE_TEXT_LIMIT = 1000
 
-# Какие типы сообщений консоли считаем достойными журнала. `debug` и `trace`
-# отброшены: их печатают в цикле, и они вытесняют собой всё остальное.
+# Which console message types we deem worth the journal. `debug` and `trace`
+# are dropped: they print in a loop and crowd out everything else.
 BROWSER_CONSOLE_TYPES = ('log', 'info', 'warning', 'error', 'assert')
 
 
 def browser_console_start(page, text_filter: str = '',
                           limit: int = BROWSER_CONSOLE_LIMIT) -> dict:
     """
-    Начинает писать журнал одной страницы. Возвращает состояние — его и хранить.
+    Starts journaling one page. Returns the state — that's what to store.
 
-    Состояние наружу, а не в модульный словарь, специально: журнал бывает нужен
-    **на прогон сценария** (своя запись, гаснет с прогоном) и **на сессию** (живёт,
-    пока человек смотрит окно). Один общий реестр заставил бы этих двух делить одни
-    записи, и прогон уносил бы у окна его журнал.
+    The state goes outward rather than into a module dict on purpose: a journal is needed
+    **for a scenario run** (its own record, dies with the run) and **for a session** (lives
+    while a person watches the window). One shared registry would make these two share the same
+    records, and a run would carry off the window's journal.
     """
     state = {'rows': [], 'filter': str(text_filter or '').lower(),
              'limit': int(limit), 'handlers': [], 'started_at': time.time(),
@@ -63,14 +63,14 @@ def browser_console_start(page, text_filter: str = '',
 def browser_console_session_start(entry: dict, text_filter: str = '',
                                   limit: int = BROWSER_CONSOLE_LIMIT) -> dict:
     """
-    То же, но на всю сессию: все её страницы и те, что всплывут позже.
+    The same, but for the whole session: all its pages and ones that pop up later.
 
-    Страниц у сессии больше одной — сайт открывает дочерние окна, — и ошибка
-    случается как раз в том, которое всплыло: форма входа, окно оплаты, чат в
-    отдельном окне. Журнал только первой страницы про них не знает ничего.
+    A session has more than one page — the site opens child windows — and the error
+    happens in exactly the one that popped up: a login form, a payment window, a chat in
+    its own window. A journal of only the first page knows nothing about them.
 
-    Состояние кладётся в запись сессии (`entry['console']`), потому что гаснуть оно
-    должно вместе с сессией: второй реестр пришлось бы чистить руками.
+    The state goes into the session record (`entry['console']`), because it must
+    die together with the session: a second registry would have to be cleaned by hand.
     """
     browser_console_session_stop(entry)
 
@@ -81,9 +81,9 @@ def browser_console_session_start(entry: dict, text_filter: str = '',
     for page in browser_pool_pages(entry):
         _watch(page, state)
 
-    # Всплывшее окно догоняем подпиской: ставить слушателей заранее некуда, а
-    # `add_init_script` тут не поможет — журнал собирает Playwright снаружи
-    # страницы, а не скрипт внутри неё.
+    # A popped-up window is caught up with a subscription: there's nowhere to install listeners
+    # in advance, and `add_init_script` won't help here — the journal is collected by Playwright from
+    # outside the page, not by a script inside it.
     def on_page(page):
         _watch(page, state)
 
@@ -92,13 +92,13 @@ def browser_console_session_start(entry: dict, text_filter: str = '',
     state['handlers'].append((context, 'page', on_page))
 
     entry['console'] = state
-    logger_info(f"[browser] журнал консоли включён: {entry['session_id']}")
+    logger_info(f"[browser] console journal on: {entry['session_id']}")
 
     return state
 
 
 def browser_console_session_stop(entry: dict) -> list:
-    """Гасит журнал сессии и отдаёт накопленное. Не велся — пустой список."""
+    """Kills the session journal and returns what accumulated. Never started — an empty list."""
     state = entry.pop('console', None)
     if state is None:
         return []
@@ -109,7 +109,7 @@ def browser_console_session_stop(entry: dict) -> list:
 
 
 def browser_console_stop(state: dict | None) -> None:
-    """Снимает всех слушателей состояния. Записи остаются — их ещё не забрали."""
+    """Removes all the state's listeners. Records stay — nobody has taken them yet."""
     if not state:
         return
 
@@ -117,7 +117,7 @@ def browser_console_stop(state: dict | None) -> None:
         try:
             target.remove_listener(event, handler)
         except Exception as e:
-            logger_info(f'[browser] журнал консоли: слушатель не снялся: {e}')
+            logger_info(f'[browser] console journal: listener did not detach: {e}')
 
     state['handlers'] = []
 
@@ -125,12 +125,12 @@ def browser_console_stop(state: dict | None) -> None:
 def browser_console_rows(state: dict | None, text_filter: str = '',
                          kinds: str = '') -> list:
     """
-    Накопленные записи. `text_filter` и `kinds` — отбор поверх снятого.
+    The accumulated records. `text_filter` and `kinds` — a pick over the taken batch.
 
-    Отбор именно поверх: писать можно широко, а разбирать узко — так один прогон
-    отвечает и на «что вообще печатала страница», и на «а ошибки были?». Список
-    видов приходит строкой через запятую (`error,pageerror`), потому что уезжает
-    он полем шага сценария, где всё — строки.
+    The pick is exactly over the batch: write wide, read narrow — one run then
+    answers both "what did the page print at all" and "were there errors?". The kinds list
+    arrives as a comma-separated string (`error,pageerror`) because it travels
+    as a scenario-step field, where everything is a string.
     """
     rows = list((state or {}).get('rows') or [])
 
@@ -146,7 +146,7 @@ def browser_console_rows(state: dict | None, text_filter: str = '',
 
 
 def browser_console_info(state: dict | None) -> dict:
-    """Сводка для списка сессий: идёт ли запись, сколько строк, сколько потеряно."""
+    """A summary for the session list: is it recording, how many rows, how many lost."""
     if not state:
         return {'live': False, 'rows': 0, 'dropped': 0, 'uptime_sec': 0}
 
@@ -161,23 +161,23 @@ def browser_console_info(state: dict | None) -> dict:
 
 
 def _watch(page, state: dict) -> None:
-    """Ставит на страницу три слушателя и запоминает их для снятия."""
+    """Installs three listeners on the page and remembers them for removal."""
     def on_console(message):
         try:
             if message.type not in BROWSER_CONSOLE_TYPES:
                 return
             _row_add(state, message.type, message.text, _location(message))
         except Exception as e:
-            # ⚠ Исключение здесь уронило бы не журнал, а вызов Playwright, внутри
-            # которого слушатель и работает: страница получила бы сбой из-за того,
-            # что мы не смогли записать её же сообщение.
-            logger_info(f'[browser] сообщение консоли не записалось: {e}')
+            # ⚠ An exception here would drop not the journal but the Playwright call the
+            # listener works inside: the page would take a failure from the fact
+            # that we couldn't record its own message.
+            logger_info(f'[browser] console message did not record: {e}')
 
     def on_pageerror(error):
         try:
             _row_add(state, 'pageerror', str(error), '')
         except Exception as e:
-            logger_info(f'[browser] исключение страницы не записалось: {e}')
+            logger_info(f'[browser] page exception did not record: {e}')
 
     def on_requestfailed(request):
         try:
@@ -188,7 +188,7 @@ def _watch(page, state: dict) -> None:
             _row_add(state, 'requestfailed', f'{request.method} {reason}'.strip(),
                      str(request.url or ''))
         except Exception as e:
-            logger_info(f'[browser] неудавшийся запрос не записался: {e}')
+            logger_info(f'[browser] failed request did not record: {e}')
 
     for event, handler in (('console', on_console), ('pageerror', on_pageerror),
                            ('requestfailed', on_requestfailed)):
@@ -197,7 +197,7 @@ def _watch(page, state: dict) -> None:
 
 
 def _row_add(state: dict, kind: str, text: str, where: str) -> None:
-    """Одна запись журнала. Переполнение — не ошибка, а потеря самой старой строки."""
+    """One journal record. Overflow is not an error but the loss of the oldest row."""
     text = str(text or '')[:BROWSER_CONSOLE_TEXT_LIMIT]
     if state['filter'] and state['filter'] not in text.lower():
         return
@@ -212,8 +212,8 @@ def _row_add(state: dict, kind: str, text: str, where: str) -> None:
 
 
 def _location(message) -> str:
-    """`файл:строка` сообщения консоли. Нет — пустая строка, и это норма: у
-    сообщения из встроенного скрипта места в файле нет."""
+    """The console message's `file:line`. None — an empty string, and that is normal: a
+    message from an init script has no place in a file."""
     try:
         location = message.location or {}
         url = str(location.get('url') or '')

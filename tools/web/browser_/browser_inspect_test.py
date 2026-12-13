@@ -1,12 +1,12 @@
-"""Тесты инспектора живого окна — офлайн: Chromium не поднимается, скрипт гоняется в Node.
+"""Tests for the live-window inspector — offline: no Chromium is started, the script runs in Node.
 
-Инспектор живёт на двух берегах. Python-берег — очередь выбранного, порядок
-установки на сессию и подписка на всплывающие окна; он проверяется на подставных
-страницах. JavaScript-берег — разбор кликнутого элемента на селекторы; пересказывать
-его на Python бессмысленно, проверялся бы пересказ, поэтому подставной DOM собирается
-в Node (он есть в системе), а скрипт берётся **дословно из модуля**: проверяется и сам
-разбор, и подстановка плейсхолдеров, и то, что скрипт зовёт ровно ту привязку, какую
-Python объявил.
+The inspector lives on two banks. The Python bank — the queue of what was picked, the order
+of installing onto a session, and the subscription to popups; it is checked on stand-in
+pages. The JavaScript bank — parsing a clicked element into selectors; retelling
+it in Python is pointless, one would be checking the retelling, so a stand-in DOM is built
+in Node (it is on the system), and the script is taken **verbatim from the module**: this checks both the parsing
+itself and the placeholder substitution, and that the script calls exactly the binding
+Python declared.
 """
 import asyncio
 import json
@@ -22,19 +22,19 @@ NODE = shutil.which('node')
 
 def _node():
     if not NODE:
-        pytest.skip('нужен node, чтобы проверить скрипт инспектора')
+        pytest.skip('node is needed to check the inspector script')
 
     return NODE
 
 
 @pytest.fixture(autouse=True)
 def _pages_from_the_entry(monkeypatch):
-    """Страницы сессии берём из подставной записи: живой пул Chromium не нужен."""
+    """We take session pages from a stand-in entry: no live Chromium pool needed."""
     monkeypatch.setattr(insp, 'browser_pool_pages', lambda entry: entry['pages'])
 
 
 class _Context:
-    """Подменный контекст Playwright: помнит привязку, init-скрипт и подписки."""
+    """A stand-in Playwright context: remembers the binding, the init script, and subscriptions."""
 
     def __init__(self):
         self.exposed = []
@@ -52,7 +52,7 @@ class _Context:
 
 
 class _Page:
-    """Подменная страница: пишет, что на неё ставили, и умеет быть закрытой."""
+    """A stand-in page: writes down what was installed on it, and can know it is closed."""
 
     def __init__(self, closed=False, broken=False):
         self.closed = closed
@@ -66,7 +66,7 @@ class _Page:
     async def evaluate(self, script, arg=None):
         self.calls.append((script, arg))
         if self.broken:
-            raise RuntimeError('страница закрыта')
+            raise RuntimeError('page is closed')
 
     async def wait_for_load_state(self, state):
         self.waited.append(state)
@@ -77,14 +77,14 @@ def _entry(*pages) -> dict:
 
 
 def _switch_calls(page: _Page) -> list:
-    """Только переключения режима: установка скрипта — это evaluate без аргумента."""
+    """Mode toggles only: installing the script is an evaluate without an argument."""
     return [arg for script, arg in page.calls if script != insp.BROWSER_INSPECT_JS]
 
 
-# ————— очередь выбранного —————
+# ————— the queue of what was picked —————
 
 def test_inspect_queue_lives_in_the_session_and_holds_a_handful():
-    """Очередь одна на сессию: живое окно читает из неё, а не заводит свою."""
+    """One queue per session: the live window reads from it instead of starting its own."""
     entry = _entry()
 
     queue = insp.browser_inspect_queue(entry)
@@ -98,25 +98,25 @@ def test_inspect_pick_puts_one_plain_message():
     entry = _entry()
 
     insp._pick_put(entry, {'selector': '[data-testid="checkout"]',
-                           'selectors': [{'label': 'устойчивый',
+                           'selectors': [{'label': 'stable',
                                           'value': '[data-testid="checkout"]', 'count': 1}],
-                           'html': '<button data-testid="checkout">Оформить</button>',
+                           'html': '<button data-testid="checkout">Checkout</button>',
                            'tag': 'BUTTON'})
 
     assert insp.browser_inspect_queue(entry).get_nowait() == {
         'type': 'inspect',
         'selector': '[data-testid="checkout"]',
-        'selectors': [{'label': 'устойчивый', 'value': '[data-testid="checkout"]', 'count': 1}],
-        'html': '<button data-testid="checkout">Оформить</button>',
+        'selectors': [{'label': 'stable', 'value': '[data-testid="checkout"]', 'count': 1}],
+        'html': '<button data-testid="checkout">Checkout</button>',
         'tag': 'BUTTON'}
 
 
 def test_inspect_pick_cuts_every_field_to_its_limit():
-    """Попап в углу окна, а не редактор: простыня разметки вытеснила бы выбор целиком."""
+    """A popup in the window corner, not an editor: a sheet of markup would crowd the pick out entirely."""
     entry = _entry()
 
     insp._pick_put(entry, {'selector': 'x' * 900, 'html': '<i>' + 'y' * 5000,
-                           'tag': 't' * 90, 'selectors': 'не список'})
+                           'tag': 't' * 90, 'selectors': 'not a list'})
 
     message = insp.browser_inspect_queue(entry).get_nowait()
 
@@ -127,17 +127,17 @@ def test_inspect_pick_cuts_every_field_to_its_limit():
 
 
 def test_inspect_pick_survives_a_payload_that_is_not_a_dict():
-    """Привязка приходит из страницы: вместо объекта там может оказаться что угодно."""
+    """The binding comes from the page: anything at all can be there instead of an object."""
     entry = _entry()
 
-    insp._pick_put(entry, 'мусор')
+    insp._pick_put(entry, 'junk')
 
     assert insp.browser_inspect_queue(entry).get_nowait() == {
         'type': 'inspect', 'selector': '', 'selectors': [], 'html': '', 'tag': ''}
 
 
 def test_inspect_pick_drops_the_oldest_when_the_queue_is_full():
-    """Смотрят последний ткнутый элемент; придержанные кадры только отстали бы от курсора."""
+    """People look at the last poked element; held-back frames would only lag behind the cursor."""
     entry = _entry()
 
     for at in range(10):
@@ -148,26 +148,26 @@ def test_inspect_pick_drops_the_oldest_when_the_queue_is_full():
     assert left == ['2', '3', '4', '5', '6', '7', '8', '9']
 
 
-# ————— варианты селектора —————
+# ————— selector variants —————
 
 def test_inspect_variants_come_out_in_one_shape():
-    variants = insp._variants([{'label': 'устойчивый', 'value': '#buy', 'count': 1},
-                               {'label': 'по тексту', 'value': 'button:has-text("Buy")'}])
+    variants = insp._variants([{'label': 'stable', 'value': '#buy', 'count': 1},
+                               {'label': 'by text', 'value': 'button:has-text("Buy")'}])
 
-    assert variants == [{'label': 'устойчивый', 'value': '#buy', 'count': 1},
-                        {'label': 'по тексту', 'value': 'button:has-text("Buy")', 'count': -1}]
+    assert variants == [{'label': 'stable', 'value': '#buy', 'count': 1},
+                        {'label': 'by text', 'value': 'button:has-text("Buy")', 'count': -1}]
 
 
 def test_inspect_variants_trim_and_cut_the_fields():
-    variants = insp._variants([{'label': 'л' * 60, 'value': '  ' + 'v' * 600 + '  '}])
+    variants = insp._variants([{'label': 'x' * 60, 'value': '  ' + 'v' * 600 + '  '}])
 
     assert len(variants[0]['label']) == 40
     assert len(variants[0]['value']) == insp.BROWSER_INSPECT_SELECTOR_LIMIT
 
 
 def test_inspect_variants_skip_rows_without_a_selector():
-    """Пустой селектор — не вариант: показывать нечего, а в сценарий не вставить."""
-    assert insp._variants(['строка', 7, {'label': 'пусто', 'value': '   '},
+    """An empty selector is not a variant: nothing to show, nothing to put into a scenario."""
+    assert insp._variants(['string', 7, {'label': 'empty', 'value': '   '},
                            {'value': None}, {'value': '  #ok  '}]) == [
         {'label': '', 'value': '#ok', 'count': -1}]
 
@@ -179,12 +179,12 @@ def test_inspect_variants_offer_no_more_than_the_declared_maximum():
 
 
 def test_inspect_variants_count_is_a_number_even_when_the_page_sent_a_string():
-    """Строку в поле «сколько совпало» человек прочитал бы как неоднозначность там, где одно."""
+    """A string in the "how many matched" field would read as ambiguity where there is one."""
     assert insp._variants([{'value': '#a', 'count': '4'}])[0]['count'] == 4
 
 
 def test_inspect_variants_mark_what_the_browser_cannot_parse():
-    for count in ('-1', '-x', None, 1.5, 'много'):
+    for count in ('-1', '-x', None, 1.5, 'many'):
         assert insp._variants([{'value': '#a', 'count': count}])[0]['count'] == -1
 
 
@@ -193,14 +193,14 @@ def test_inspect_variants_of_nothing_is_an_empty_list():
 
 
 def test_inspect_variants_keep_a_selector_that_matched_nothing():
-    assert insp._variants([{'label': 'в родителе', 'value': 'li a:first-child',
+    assert insp._variants([{'label': 'in parent', 'value': 'li a:first-child',
                             'count': 0}])[0]['count'] == 0
 
 
-# ————— включение режима на сессии —————
+# ————— turning the mode on for a session —————
 
 def test_inspect_set_switches_every_page_of_the_session():
-    """Сайт открывает дочерние окна, и человек смотрит уже на них: одна страница — не режим."""
+    """The site opens child windows, and a person is already looking at them: one page is not a mode."""
     first, second = _Page(), _Page()
     entry = _entry(first, second)
 
@@ -211,7 +211,7 @@ def test_inspect_set_switches_every_page_of_the_session():
 
 
 def test_inspect_set_arms_the_script_once_and_the_mode_every_time():
-    """Привязка и init-скрипт — один раз на сессию: снять init-скрипт Playwright не умеет."""
+    """The binding and the init script — once per session: Playwright cannot remove an init script."""
     page = _Page()
     entry = _entry(page)
 
@@ -225,7 +225,7 @@ def test_inspect_set_arms_the_script_once_and_the_mode_every_time():
 
 
 def test_inspect_set_gives_the_script_to_pages_that_are_already_open():
-    """Init-скрипт догоняет только следующие переходы: без этого режим встал бы со второго захода."""
+    """The init script only catches up with the following navigations: without this the mode would start from the second visit."""
     page = _Page()
     entry = _entry(page)
 
@@ -235,7 +235,7 @@ def test_inspect_set_gives_the_script_to_pages_that_are_already_open():
 
 
 def test_inspect_set_survives_a_page_that_died_on_the_way():
-    """Окно могло закрыться между списком страниц и evaluate: выключать режим это не должно."""
+    """A window could close between listing pages and evaluate: that must not turn the mode off."""
     alive, dead = _Page(), _Page(broken=True)
     entry = _entry(alive, dead)
 
@@ -245,7 +245,7 @@ def test_inspect_set_survives_a_page_that_died_on_the_way():
 
 
 def test_inspect_new_window_gets_the_mode_when_it_is_on():
-    """Флаг живёт в Python: чужое окно не наследует `sessionStorage` родителя."""
+    """The flag lives in Python: a foreign window does not inherit the parent's `sessionStorage`."""
     entry = _entry(_Page())
 
     async def scenario():
@@ -282,7 +282,7 @@ def test_inspect_new_window_is_left_alone_when_the_mode_is_off():
 
 
 def test_inspect_closed_page_is_not_fed_the_script():
-    """`_page_evaluate` смотрит `is_closed`: evaluate на мёртвой странице — ошибка в журнал."""
+    """`_page_evaluate` checks `is_closed`: evaluate on a dead page is an error in the journal."""
     page = _Page(closed=True)
 
     asyncio.run(insp._page_evaluate(page, insp.BROWSER_INSPECT_JS))
@@ -290,7 +290,7 @@ def test_inspect_closed_page_is_not_fed_the_script():
     assert page.calls == []
 
 
-# ————— скрипт: сборка —————
+# ————— script: assembly —————
 
 def test_inspect_script_has_no_placeholders_left():
     assert '__SELECTOR_ONE__' not in insp.BROWSER_INSPECT_JS
@@ -301,7 +301,7 @@ def test_inspect_script_has_no_placeholders_left():
 
 
 def test_inspect_script_calls_the_binding_python_declares():
-    """Переименуют одну сторону — клик молча перестанет доходить до Python."""
+    """Rename one side — a click will silently stop reaching Python."""
     assert insp.BROWSER_INSPECT_BINDING in insp.BROWSER_INSPECT_JS
 
 
@@ -315,12 +315,12 @@ def test_inspect_script_is_valid_javascript(tmp_path):
     assert proc.returncode == 0, proc.stderr
 
 
-# ————— скрипт: разбор кликнутого элемента —————
+# ————— script: parsing a clicked element —————
 
-# Подставной DOM понимает ровно тот синтаксис, который инспектор сам и выдаёт:
-# `#id`, `тег[атрибут="значение"]`, `тег.класс`, `тег` и связки через пробел и `>`.
-# Псевдоклассы Playwright (`:has-text`, `>> nth=-1`) бросают — ровно как настоящий
-# браузер: именно так человек и должен видеть их как -1.
+# The stand-in DOM understands exactly the syntax the inspector itself emits:
+# `#id`, `tag[attr="value"]`, `tag.class`, `tag`, and chains through a space and `>`.
+# Playwright pseudoclasses (`:has-text`, `>> nth=-1`) throw — exactly like a real
+# browser: that is precisely how a person should see them as -1.
 HARNESS = r"""
 const fs = require('fs');
 
@@ -375,7 +375,7 @@ function parseSimple(token) {
       rest = rest.slice(attr[0].length);
       continue;
     }
-    throw new Error('не разбираю: ' + rest);
+    throw new Error('cannot parse: ' + rest);
   }
 
   return out;
@@ -469,7 +469,7 @@ for (const name of Object.keys(cases)) {
   global.window = {};
   global.window.__browserInspectPick = (payload) => PICKS.push(payload);
 
-  // Скрипт ставится так же, как `add_init_script`: дословно и в глобальную область.
+  // The script is installed the same way as `add_init_script`: verbatim and into the global scope.
   (0, eval)(code);
   if (cases[name].again) (0, eval)(code);
 
@@ -492,7 +492,7 @@ console.log(JSON.stringify(out));
 
 
 def _clicks(tmp_path, cases: dict) -> dict:
-    """Прогнать скрипт инспектора дословно на подставном DOM и вернуть разбор кликов."""
+    """Run the inspector script verbatim on a stand-in DOM and return the click parses."""
     script = tmp_path / 'inspect.js'
     script.write_text(insp.BROWSER_INSPECT_JS, encoding='utf-8')
     spec = tmp_path / 'cases.json'
@@ -508,32 +508,32 @@ def _clicks(tmp_path, cases: dict) -> dict:
     return json.loads(proc.stdout)
 
 
-def _button(text='Оформить', want=True, **attrs) -> dict:
+def _button(text='Checkout', want=True, **attrs) -> dict:
     return {'t': 'button', 'a': {'class': 'btn', **attrs}, 'text': text, 'want': want}
 
 
 def test_inspect_click_reports_the_stable_selector(tmp_path):
-    """Ради этого всё и затевалось: человек должен увидеть, чем звать элемент в сценарии."""
+    """This is exactly what it was all for: a person should see what to call the element by in a scenario."""
     got = _clicks(tmp_path, {'testid': {'tree': _button(**{'data-testid': 'checkout'})}})[
         'testid']['pick']
 
     assert got['selector'] == '[data-testid="checkout"]'
     assert got['tag'] == 'button'
-    assert got['selectors'][0] == {'label': 'устойчивый', 'value': '[data-testid="checkout"]',
+    assert got['selectors'][0] == {'label': 'stable', 'value': '[data-testid="checkout"]',
                                    'count': 1}
 
 
 def test_inspect_click_adds_a_variant_by_text(tmp_path):
-    """Текст переживает правку вёрстки лучше пути — но браузеру такой селектор не по зубам."""
+    """Text survives a markup edit better than a path — but such a selector is too hard a nut for the browser."""
     got = _clicks(tmp_path, {'text': {'tree': _button()}})['text']['pick']
 
-    assert [row for row in got['selectors'] if row['label'] == 'по тексту'] == [
-        {'label': 'по тексту', 'value': 'button:has-text("Оформить")', 'count': 1}]
+    assert [row for row in got['selectors'] if row['label'] == 'by text'] == [
+        {'label': 'by text', 'value': 'button:has-text("Checkout")', 'count': 1}]
 
 
 def test_inspect_click_counts_a_selector_the_browser_cannot_parse_as_unknown(tmp_path):
     got = _clicks(tmp_path, {'edge': {'tree': {'t': 'ul', 'c': [
-        _button('Оформить'), _button('Отменить', want=True)]}}})['edge']['pick']
+        _button('Checkout'), _button('Cancel', want=True)]}}})['edge']['pick']
 
     edges = {row['value']: row['count'] for row in got['selectors'] if ':first-child' in row['value']}
 
@@ -541,10 +541,10 @@ def test_inspect_click_counts_a_selector_the_browser_cannot_parse_as_unknown(tmp
 
 
 def test_inspect_click_offers_no_duplicate_selectors(tmp_path):
-    """Варианты, отличающиеся ничем, — не выбор: показывать их значит путать человека."""
+    """Variants differing by nothing are not a choice: showing them means confusing a person."""
     got = _clicks(tmp_path, {'list': {'tree': {'t': 'ul', 'c': [
-        _button('Оформить', **{'data-testid': 'checkout'}),
-        _button('Отменить', want=True, **{'data-testid': 'cancel'})]}}})['list']['pick']
+        _button('Checkout', **{'data-testid': 'checkout'}),
+        _button('Cancel', want=True, **{'data-testid': 'cancel'})]}}})['list']['pick']
 
     values = [row['value'] for row in got['selectors']]
 
@@ -553,14 +553,14 @@ def test_inspect_click_offers_no_duplicate_selectors(tmp_path):
 
 
 def test_inspect_click_carries_the_markup_but_only_its_beginning(tmp_path):
-    got = _clicks(tmp_path, {'long': {'tree': _button(text='с' * 6000)}})['long']['pick']
+    got = _clicks(tmp_path, {'long': {'tree': _button(text='x' * 6000)}})['long']['pick']
 
     assert got['html'].startswith('<button')
     assert len(got['html']) <= insp.BROWSER_INSPECT_HTML_LIMIT
 
 
 def test_inspect_click_stops_reporting_after_the_mode_is_off(tmp_path):
-    """Выключенный инспектор не перехватывает клики: `preventDefault` украл бы переход."""
+    """A turned-off inspector does not intercept clicks: `preventDefault` would have stolen the navigation."""
     got = _clicks(tmp_path, {'off': {'tree': _button(**{'data-testid': 'checkout'}),
                                      'off': True, 'after_off': True}})['off']
 
@@ -568,7 +568,7 @@ def test_inspect_click_stops_reporting_after_the_mode_is_off(tmp_path):
 
 
 def test_inspect_script_installs_itself_once_per_document(tmp_path):
-    """Флаг на документе: повторный `evaluate` того же скрипта не должен вешать вторые слушатели."""
+    """The flag is on the document: a repeated `evaluate` of the same script must not hang on a second set of listeners."""
     got = _clicks(tmp_path, {'again': {'tree': _button(), 'again': True}})['again']
 
     assert got['api'] is True and got['log'] == ['mousemove', 'click']

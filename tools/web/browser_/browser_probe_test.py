@@ -1,9 +1,9 @@
-"""Тесты разведки страницы — офлайн: контейнер подменён, живой браузер не нужен.
+"""Page-recon tests — offline: the container is substituted, no live browser needed.
 
-Проверяются решения, которые не требуют Chromium: порядок обхода (переход добавляется
-сам), снимок в той же сессии, что и шаги, закрытие сессии при любом исходе, отказ
-полем вместо исключения и обрезка роли. Сами походы в контейнер перехвачены на
-`browser_upstream_request` — наружу не уходит ни одного запроса.
+The decisions that need no Chromium get checked: the walk order (the navigation is added
+by itself), the snapshot in the same session as the steps, closing the session under any outcome, a refusal
+as a field instead of an exception, and role trimming. The container trips themselves are intercepted on
+`browser_upstream_request` — not one request leaves.
 """
 import asyncio
 
@@ -16,7 +16,7 @@ PROXY = '1.2.3.4:8080'
 
 
 class _Container:
-    """Подменный контейнер: помнит все походы, отвечает заготовленным."""
+    """The stand-in container: remembers every trip, answers canned."""
 
     def __init__(self, answers: dict):
         self.answers = answers
@@ -40,7 +40,7 @@ class _Container:
             if call['path'] == path:
                 return call['payload']
 
-        raise AssertionError(f'в {path} не ходили: {self.paths()}')
+        raise AssertionError(f'never went to {path}: {self.paths()}')
 
 
 def _close_spy(kept: list):
@@ -63,47 +63,47 @@ def _run(coro):
 
 
 def _elements(*rows: dict) -> dict:
-    return {'url': URL, 'title': 'Корзина', 'elements': list(rows)}
+    return {'url': URL, 'title': 'Cart', 'elements': list(rows)}
 
 
-SHOT = {'url': URL, 'title': 'Корзина', 'elements': [
+SHOT = {'url': URL, 'title': 'Cart', 'elements': [
     {'role': 'textbox', 'name': 'E-mail', 'selector': '#email'},
-    {'role': 'button', 'name': 'Оформить', 'selector': 'button.checkout'},
+    {'role': 'button', 'name': 'Checkout', 'selector': 'button.checkout'},
 ]}
 
 
-# ————— отбор элементов —————
+# ————— element picking —————
 
 def test_probe_fit_keeps_named_roles_with_a_selector():
-    """Без селектора элемент не о чём спросить сценарий, чужая роль не нужна вовсе."""
+    """Without a selector an element has nothing to ask a scenario about, a foreign role is not needed at all."""
     rows = [{'role': 'textbox', 'name': 'E-mail', 'selector': '#email'},
-            {'role': 'img', 'name': 'Логотип', 'selector': 'img.logo'},
-            {'role': 'button', 'name': 'Молчит', 'selector': ''}]
+            {'role': 'img', 'name': 'Logo', 'selector': 'img.logo'},
+            {'role': 'button', 'name': 'Silent', 'selector': ''}]
 
     assert probe._probe_fit(rows, ('textbox',)) == [
         {'role': 'textbox', 'name': 'E-mail', 'selector': '#email'}]
 
 
 def test_probe_fit_without_roles_shows_everything():
-    """Пустой список ролей — «показывай все»: человек сам отберёт лишнее."""
-    rows = [{'role': 'img', 'name': 'Логотип', 'selector': 'img.logo'}]
+    """An empty role list — "show them all": a person prunes the extra by themselves."""
+    rows = [{'role': 'img', 'name': 'Logo', 'selector': 'img.logo'}]
 
     assert probe._probe_fit(rows, ()) == [
-        {'role': 'img', 'name': 'Логотип', 'selector': 'img.logo'}]
+        {'role': 'img', 'name': 'Logo', 'selector': 'img.logo'}]
 
 
 def test_probe_fit_keeps_the_page_order():
-    """Порядок снимка — порядок на странице; сортировка спрятала бы, что за чем идёт."""
-    rows = [{'role': 'button', 'name': 'Вторая', 'selector': '.b'},
-            {'role': 'textbox', 'name': 'Первая', 'selector': '.a'}]
+    """The snapshot's order is the page's order; sorting would hide what comes after what."""
+    rows = [{'role': 'button', 'name': 'Second', 'selector': '.b'},
+            {'role': 'textbox', 'name': 'First', 'selector': '.a'}]
 
     assert [row['selector'] for row in probe._probe_fit(rows, ())] == ['.b', '.a']
 
 
-# ————— шаги до снимка —————
+# ————— steps before the snapshot —————
 
 def test_probe_page_walk_starts_with_the_goto(monkeypatch):
-    """Получила адрес — значит и открывает: без перехода первый шаг падает на пустой вкладке."""
+    """Got an address — opens it then: without the navigation the first step dies on an empty tab."""
     container = _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
                                     '/browser/snapshot': SHOT})
 
@@ -117,7 +117,7 @@ def test_probe_page_walk_starts_with_the_goto(monkeypatch):
 
 
 def test_probe_page_snapshot_is_taken_in_the_same_session(monkeypatch):
-    """Модалка, открытая шагом, к моменту снимка живёт в той же сессии."""
+    """A modal opened by a step lives in the same session by the time of the snapshot."""
     container = _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
                                     '/browser/snapshot': SHOT})
 
@@ -135,11 +135,11 @@ def test_probe_page_without_steps_takes_a_temporary_shot(monkeypatch):
 
     assert container.paths() == ['/browser/snapshot']
     assert container.payload('/browser/snapshot') == {'session_id': '', 'url': URL, 'selector': ''}
-    assert got['error'] == '' and got['title'] == 'Корзина'
+    assert got['error'] == '' and got['title'] == 'Cart'
 
 
 def test_probe_page_waits_the_long_way_round(monkeypatch):
-    """Разведка медленнее обычного запроса — на живом сайте это норма, а не зависание."""
+    """Recon is slower than an ordinary request — on a live site that is the norm, not a hang."""
     container = _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
                                     '/browser/snapshot': SHOT})
 
@@ -149,7 +149,7 @@ def test_probe_page_waits_the_long_way_round(monkeypatch):
 
 
 def test_probe_page_carries_the_proxy_into_the_walk(monkeypatch):
-    """Разведка с выходом идёт тем же выходом, которым потом пойдёт сценарий."""
+    """Recon with an exit goes by the same exit the scenario will take later."""
     container = _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
                                     '/browser/snapshot': SHOT})
 
@@ -162,18 +162,18 @@ def test_probe_page_carries_the_proxy_into_the_walk(monkeypatch):
 def test_probe_page_shows_only_the_asked_roles(monkeypatch):
     _wire(monkeypatch, {'/browser/snapshot': _elements(
         {'role': 'textbox', 'name': 'E-mail', 'selector': '#email'},
-        {'role': 'button', 'name': 'В корзину', 'selector': '.add'},
-        {'role': 'img', 'name': 'Баннер', 'selector': 'img.banner'})})
+        {'role': 'button', 'name': 'Add to cart', 'selector': '.add'},
+        {'role': 'img', 'name': 'Banner', 'selector': 'img.banner'})})
 
     got = _run(probe.browser_probe_page(URL, roles=('textbox', 'button')))
 
     assert [row['role'] for row in got['elements']] == ['textbox', 'button']
 
 
-# ————— исход —————
+# ————— outcome —————
 
 def test_probe_page_closes_the_session_after_the_shot(monkeypatch):
-    """Брошенная сессия держит вкладку Chromium до перезапуска контейнера."""
+    """A dropped session holds a Chromium tab until the container restarts."""
     kept: list = []
     _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
                         '/browser/snapshot': SHOT}, kept)
@@ -186,16 +186,16 @@ def test_probe_page_closes_the_session_after_the_shot(monkeypatch):
 def test_probe_page_closes_the_session_when_the_shot_fails(monkeypatch):
     kept: list = []
     _wire(monkeypatch, {'/browser/scenario/run': {'status': 'ok', 'session_id': 's1'},
-                        '/browser/snapshot': RuntimeError('снимок не вышел')}, kept)
+                        '/browser/snapshot': RuntimeError('snapshot did not come off')}, kept)
 
     got = _run(probe.browser_probe_page(URL, steps=[{'action': 'click', 'selector': '.x'}]))
 
-    assert kept == ['s1'] and got['error'].startswith('снимок не вышел')
+    assert kept == ['s1'] and got['error'].startswith('snapshot did not come off')
 
 
 def test_probe_page_never_raises(monkeypatch):
-    """Разведку зовут из панели: чужой сайт не обязан отвечать и ронять страницу не должен."""
-    _wire(monkeypatch, {'/browser/snapshot': ConnectionError('контейнер молчит' + '!' * 300)})
+    """Recon is called from the panel: a foreign site need not answer and must not drop the page."""
+    _wire(monkeypatch, {'/browser/snapshot': ConnectionError('container silent' + '!' * 300)})
 
     got = _run(probe.browser_probe_page(URL))
 
@@ -203,13 +203,13 @@ def test_probe_page_never_raises(monkeypatch):
 
 
 def test_probe_page_reports_the_steps_that_did_not_pass(monkeypatch):
-    """Отказ шагов — это ответ про шаги, а не пустой список элементов."""
+    """A refusal of the steps is an answer about the steps, not an empty element list."""
     _wire(monkeypatch, {'/browser/scenario/run': {'status': 'error',
-                                                  'error': 'шаг 2: локатор не найден'}})
+                                                  'error': 'step 2: locator not found'}})
 
     got = _run(probe.browser_probe_page(URL, steps=[{'action': 'click', 'selector': '.x'}]))
 
-    assert got['error'] == 'шаг 2: локатор не найден' and got['elements'] == []
+    assert got['error'] == 'step 2: locator not found' and got['elements'] == []
 
 
 def test_probe_page_falls_back_to_words_when_the_walk_gave_no_reason(monkeypatch):
@@ -217,13 +217,13 @@ def test_probe_page_falls_back_to_words_when_the_walk_gave_no_reason(monkeypatch
 
     got = _run(probe.browser_probe_page(URL, steps=[{'action': 'click', 'selector': '.x'}]))
 
-    assert got['error'] == 'шаги не прошли'
+    assert got['error'] == 'steps did not pass'
 
 
 def test_probe_page_closes_the_session_of_a_failed_walk(monkeypatch):
     kept: list = []
     _wire(monkeypatch, {'/browser/scenario/run': {'status': 'error', 'session_id': 's1',
-                                                  'error': 'шаг 2 не прошёл'}}, kept)
+                                                  'error': 'step 2 did not pass'}}, kept)
 
     _run(probe.browser_probe_page(URL, steps=[{'action': 'click', 'selector': '.x'}]))
 
@@ -231,7 +231,7 @@ def test_probe_page_closes_the_session_of_a_failed_walk(monkeypatch):
 
 
 def test_probe_page_carries_the_proxy_without_steps(monkeypatch):
-    """Обещание докстринга: разведка идёт туда же, куда потом пойдёт сценарий."""
+    """The docstring's promise: recon goes where the scenario will go later."""
     container = _wire(monkeypatch, {'/browser/snapshot': SHOT})
 
     _run(probe.browser_probe_page(URL, proxy=PROXY))

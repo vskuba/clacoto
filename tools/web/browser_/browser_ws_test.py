@@ -1,8 +1,8 @@
-"""Тесты перехвата вебсокета — офлайн: браузер не открывается, сон подменён.
+"""Websocket capture tests — offline: the browser is not opened, sleep is substituted.
 
-Ждущий цикл мотает реальные секунды — подменой `asyncio.sleep` он сжимается до
-мгновения, и тогда проверяется его решение: ждать подключения, а не паузу; не
-закрывать чужую сессию; уходить со страницы только когда уже на ней стоишь.
+The waiting loop spins real seconds — a substituted `asyncio.sleep` compresses it to
+an instant, and then its decision gets checked: wait for a connection, not a pause; do not
+close someone else's session; leave the page only when you already stand on it.
 """
 import asyncio
 
@@ -37,7 +37,7 @@ class _Page:
 
 
 def _wire(monkeypatch, page, opened=None, closed=None, get_result='auto'):
-    """Ставит подмены пула; возвращает журналы открытий и закрытий."""
+    """Puts the pool's substitutes; returns the journals of opens and closes."""
     opened = opened if opened is not None else []
     closed = closed if closed is not None else []
     entry = {'session_id': 's9', 'page': page}
@@ -57,7 +57,7 @@ def _wire(monkeypatch, page, opened=None, closed=None, get_result='auto'):
 
 
 def _fast_sleep(monkeypatch, fire_at=None, page=None, socket_url='wss://chat.test/ws'):
-    """Сон мгновенный; на шаге `fire_at` страница якобы поднимает сокет."""
+    """Instant sleep; at the `fire_at` step the page supposedly raises the socket."""
     calls = []
 
     async def fake_sleep(seconds):
@@ -70,7 +70,7 @@ def _fast_sleep(monkeypatch, fire_at=None, page=None, socket_url='wss://chat.tes
     return calls
 
 
-# ————— «та же страница» —————
+# ————— "the same page" —————
 
 @pytest.mark.parametrize('current,target,same', [
     ('https://a.test/chat', 'https://a.test/chat', True),
@@ -82,11 +82,11 @@ def _fast_sleep(monkeypatch, fire_at=None, page=None, socket_url='wss://chat.tes
     ('https://a.test', 'https://a.test/chat', False),
 ])
 def test_same_page_ignores_hash_and_trailing_slash(current, target, same):
-    """Хеш и слэш не вызывают перезагрузки — значит, сокет уже поднят и ждать нечего."""
+    """A hash and a slash do not cause a reload — meaning the socket is already up and there is nothing to wait for."""
     assert ws._same_page(current, target) is same
 
 
-# ————— захват —————
+# ————— capture —————
 
 def test_capture_own_session_is_closed_after(monkeypatch):
     page = _Page()
@@ -98,13 +98,13 @@ def test_capture_own_session_is_closed_after(monkeypatch):
 
     assert result == {'sockets': ['wss://chat.test/ws'], 'session_id': ''}
     assert opened and opened[0]['name'] == 'ws-capture'
-    assert closed == ['s-own'], 'своя сессия гасится всегда'
+    assert closed == ['s-own'], 'your own session is always killed'
     assert page.gotos == [('https://chat.test/room',
                            {'wait_until': 'domcontentloaded', 'timeout': 60000})]
 
 
 def test_capture_foreign_session_is_never_closed(monkeypatch):
-    """Чужую сессию мог открыть человек — отобрать у него страницу нельзя."""
+    """A person could have opened someone else's session — the page cannot be taken away from them."""
     page = _Page()
     opened, closed = _wire(monkeypatch, page)
     _fast_sleep(monkeypatch, fire_at=1, page=page)
@@ -133,7 +133,7 @@ def test_capture_returns_every_socket_up_to_limit(monkeypatch):
 
 
 def test_capture_waits_for_socket_instead_of_full_timeout(monkeypatch):
-    """Сокет поднялся через пару шагов — дальше не мотаем: вкладка стоит 143 МБ."""
+    """The socket came up after a couple of steps — we do not spin further: a tab costs 143 MB."""
     page = _Page()
     _wire(monkeypatch, page, opened=[])
     calls = _fast_sleep(monkeypatch, fire_at=3, page=page)
@@ -141,7 +141,7 @@ def test_capture_waits_for_socket_instead_of_full_timeout(monkeypatch):
     asyncio.run(ws.browser_ws_capture_post(
         ws.BrowserWsCapture(url='https://chat.test/room', wait_sec=30)))
 
-    assert calls.count(0.5) == 3 and 2 in calls, 'после находки — пауза на соседние сокеты'
+    assert calls.count(0.5) == 3 and 2 in calls, 'after a find — a pause for neighboring sockets'
     assert 8 not in calls
 
 
@@ -162,7 +162,7 @@ def test_capture_leaves_warmup_away_only_from_target_page(monkeypatch):
 
     asyncio.run(ws.browser_ws_capture_post(
         ws.BrowserWsCapture(url='https://a.test/chat', wait_sec=1)))
-    assert [url for url, _ in page.gotos] == ['https://a.test/chat'], 'с чужой страницы уходить незачем'
+    assert [url for url, _ in page.gotos] == ['https://a.test/chat'], 'leaving a foreign page is pointless'
 
     page = _Page(url='https://a.test/chat#x')
     _wire(monkeypatch, page, opened=[])
@@ -200,7 +200,7 @@ def test_capture_broken_page_is_502_and_session_still_closed(monkeypatch):
         asyncio.run(ws.browser_ws_capture_post(
             ws.BrowserWsCapture(url='https://nope.test/', wait_sec=1)))
     assert exc.value.status_code == 502 and 'ERR_NAME_NOT_RESOLVED' in exc.value.detail
-    assert closed, 'сессию гасят даже когда страница не открылась'
+    assert closed, 'the session is killed even when the page did not open'
 
 
 def test_capture_unknown_session_is_404(monkeypatch):
@@ -209,7 +209,7 @@ def test_capture_unknown_session_is_404(monkeypatch):
 
     with pytest.raises(HTTPException) as exc:
         asyncio.run(ws.browser_ws_capture_post(
-            ws.BrowserWsCapture(url='https://a.test/x', session_id='нет', wait_sec=1)))
+            ws.BrowserWsCapture(url='https://a.test/x', session_id='none', wait_sec=1)))
     assert exc.value.status_code == 404
 
 
@@ -217,7 +217,7 @@ def test_capture_pool_full_is_409(monkeypatch):
     page = _Page()
 
     async def refuse(**kwargs):
-        raise RuntimeError('все сессии заняты')
+        raise RuntimeError('all sessions are busy')
 
     _, closed = _wire(monkeypatch, page)
     monkeypatch.setattr(ws, 'browser_pool_session_open', refuse)
@@ -228,7 +228,7 @@ def test_capture_pool_full_is_409(monkeypatch):
     assert exc.value.status_code == 409 and closed == []
 
 
-# ————— модель запроса —————
+# ————— the request model —————
 
 def test_model_bounds_waiting():
     assert ws.BrowserWsCapture(url='https://a.test').wait_sec == ws.BROWSER_WS_WAIT_SEC

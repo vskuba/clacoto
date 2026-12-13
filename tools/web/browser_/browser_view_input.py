@@ -1,32 +1,32 @@
-"""Ввод живого окна: сообщение клиента → настоящее событие в странице.
+"""Live window input: a client message to a real event in the page.
 
-Ввод идёт через `page.mouse` / `page.keyboard`, а не через `element.click()`:
-страница не должна отличать наблюдателя от человека. Так работают hover, фокус,
-перетаскивание и обработчики, которые смотрят на `isTrusted`.
+Input goes through `page.mouse` / `page.keyboard`, not through `element.click()`:
+the page must not tell the observer apart from a person. That is how hover, focus,
+dragging, and handlers that watch `isTrusted` work.
 
-Отдельным файлом от самого окна (`browser_view`), потому что растёт отдельно:
-окно — это кадры, вкладки и сокет, а здесь разбор событий мыши и клавиатуры, и
-пересечения между ними ровно одно — текущая страница.
+A separate file from the window itself (`browser_view`), because it grows separately:
+the window is frames, tabs, and a socket, while here it is the parsing of mouse and keyboard events, and
+the intersection between them is exactly one — the current page.
 """
 
-# Сколько текста принимаем за одну вставку. Буфер обмена бывает и на мегабайт
-# (скопировали страницу целиком), а вставка идёт одним сообщением сокета.
+# How much text we accept per one paste. The clipboard can be a megabyte
+# (someone copied the whole page), and a paste goes as one socket message.
 BROWSER_VIEW_INPUT_PASTE_LIMIT = 100000
 
-# Умолчания на случай, когда кадра ещё не было и метаданных нет. Совпадают с
-# размером окна сессии из пула: клик до первого кадра — редкость, но уехать он
-# должен туда, куда человек ткнул, а не в левый верхний угол.
+# Defaults for when there was no frame yet and there is no metadata. They match
+# the session window size from the pool: a click before the first frame is a rarity, but it should
+# land where the person poked, not into the top left corner.
 BROWSER_VIEW_INPUT_WIDTH = 1280
 BROWSER_VIEW_INPUT_HEIGHT = 800
 
-# Сколько ждём переход, набранный в адресной строке. Столько же, сколько ждёт
-# REST-переход пула: разницы для страницы нет, а два разных срока пришлось бы
-# объяснять.
+# How long we wait for a navigation typed into the address bar. The same as the
+# pool's REST navigation waits: there is no difference for the page, and two different
+# deadlines would have to be explained.
 BROWSER_VIEW_INPUT_GOTO_TIMEOUT_MS = 30000
 
 
 async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
-    """Разбирает сообщение клиента в действие над страницей."""
+    """Parses a client message into an action upon the page."""
     kind = message.get('type', '')
 
     if kind == 'mouse':
@@ -50,7 +50,7 @@ async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
         await page.mouse.wheel(_number(message.get('dx')), _number(message.get('dy')))
 
     elif kind == 'key':
-        # Строка вида `Control+a` — Playwright сам разложит её на модификаторы.
+        # A line like `Control+a` — Playwright will split it into modifiers itself.
         key = message.get('key', '')
         if key:
             await page.keyboard.press(key)
@@ -61,11 +61,11 @@ async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
             await page.keyboard.type(text)
 
     elif kind == 'paste':
-        # Буфер обмена у страницы свой, и он пуст: скопировали в системе, а
-        # `Control+v` уходит в чужой Chromium, где копировать было нечего.
-        # Поэтому текст приезжает вместе с сообщением, а вставляет его
-        # `insert_text` — одним событием ввода, как настоящая вставка, а не
-        # посимвольным набором, на котором подсказки и автодополнение сходят с ума.
+        # The page's clipboard is its own, and it is empty: something was copied in the system, but
+        # `Control+v` goes into someone else's Chromium, where there was nothing to copy.
+        # That is why the text arrives together with the message, and what inserts it is
+        # `insert_text` — one input event, like a real paste, not
+        # character-by-character typing, on which hints and autocompletion go crazy.
         text = (message.get('text', '') or '')[:BROWSER_VIEW_INPUT_PASTE_LIMIT]
         if text:
             await page.keyboard.insert_text(text)
@@ -87,11 +87,11 @@ async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
 
 
 def browser_view_input_url(value: str) -> str:
-    """Адрес из строки окна. Схему дописываем, а не отвергаем.
+    """An address from the window's bar. We append the scheme, not reject.
 
-    В REST-ручках (`browser_api`) адрес без схемы — ошибка запроса: там его шлёт
-    программа, и молча угаданный `https://` скрыл бы её опечатку. Здесь адрес
-    набирает человек в адресной строке, и «example.com» он пишет намеренно.
+    In the REST handlers (`browser_api`) an address without a scheme is a request error: there a program
+    sends it, and a silently guessed `https://` would hide its typo. Here a person
+    types the address into the address bar, and they write "example.com" deliberately.
     """
     value = (value or '').strip()
     if value and '://' not in value:
@@ -100,29 +100,29 @@ def browser_view_input_url(value: str) -> str:
 
 
 def _number(value, default: float = 0.0) -> float:
-    """Число из сообщения клиента: `null` и мусор считаем значением по умолчанию.
+    """A number from a client message: `null` and junk we count as the default value.
 
-    `dict.get(ключ, 0)` тут не спасает: умолчание применяется к отсутствующему
-    ключу, а не к присланному `null`. А `null` приходит буднично — клиент делит
-    координату на размер картинки, и пока кадра нет, деление на ноль даёт `NaN`,
-    который `JSON.stringify` превращает как раз в `null`.
+    `dict.get(key, 0)` does not help here: the default applies to a missing
+    key, not to a sent `null`. And `null` comes routinely — the client divides
+    a coordinate by the picture's size, and while there is no frame, division by zero gives `NaN`,
+    which `JSON.stringify` turns into exactly `null`.
     """
     try:
         number = float(value)
     except (TypeError, ValueError):
         return float(default)
 
-    # NaN мимо `float()` проходит, но арифметику после себя обнуляет молча.
+    # NaN slips past `float()`, but silently zeroes out the arithmetic after itself.
     return float(default) if number != number else number
 
 
 def _point(message: dict, metadata: dict) -> tuple[float, float]:
-    """Нормированная точка кадра → CSS-пиксели viewport.
+    """A normalized frame point to CSS pixels of the viewport.
 
-    Клиент шлёт долю ширины и высоты (0..1), а не пиксели: он рисует картинку
-    произвольного размера и не обязан знать, во что Chromium её ужал под
-    `maxWidth`. Обратный пересчёт делают метаданные последнего кадра —
-    `deviceWidth`/`deviceHeight` там и есть viewport в CSS-пикселях.
+    The client sends a fraction of the width and height (0..1), not pixels: it draws the picture
+    at an arbitrary size and need not know into what Chromium squeezed it under
+    `maxWidth`. The reverse recalculation is done by the last frame's metadata —
+    `deviceWidth`/`deviceHeight` there are the viewport in CSS pixels.
     """
     width = _number(metadata.get('deviceWidth'), BROWSER_VIEW_INPUT_WIDTH)
     height = _number(metadata.get('deviceHeight'), BROWSER_VIEW_INPUT_HEIGHT)

@@ -1,38 +1,38 @@
-"""Годен ли выход **для браузера**: открыть им страницу и честно ответить.
+"""Is an exit **fit for a browser**: open a page with it and answer honestly.
 
-## ⚠⚠ Бесплатный выход умирает БЫСТРЕЕ, чем длится прогон
+## ⚠⚠ A free exit dies FASTER than a run lasts
 
-Замерено: отбор нашёл годный адрес, через сорок секунд браузер пошёл им на ту
-же страницу — и получил `ERR_TIMED_OUT`. Повторный замер объяснил почему: из
-двадцати «анонимных» адресов страницу открыл **один**, и живут они минутами.
-Проверка, сделанная заранее, к моменту работы успевает устареть.
+Measured: picking found a fit address, forty seconds later the browser used it on the
+same page — and got `ERR_TIMED_OUT`. A re-measure explained why: of
+twenty "anonymous" addresses the page opened on **one**, and they live for minutes.
+A check done in advance goes stale by the time of the work.
 
-Отсюда главное свойство этого модуля: проверка **оставляет сессию живой**
-(`keep=True`) и отдаёт её номер. Сценарий продолжает в ней же — между «адрес
-работает» и «работаем адресом» не остаётся промежутка, в который он успел бы
-умереть.
+Hence this module's main property: the check **leaves the session alive**
+(`keep=True`) and hands out its id. The scenario continues in that very session — between
+"the address works" and "we work with the address" no gap is left in which it
+could have died.
 
-**Проверять надо тем, чем потом пойдёшь, и не отпуская.** Браузер к тому же
-делает не то, что HTTP-клиент: держит CONNECT-туннель и тянет десятки ресурсов
-страницы параллельными соединениями, и выход, справляющийся с одним запросом,
-на двадцати умирает.
+**You must check with what you will then use, and without letting go.** A browser also
+does not do what an HTTP client does: it holds a CONNECT tunnel and pulls dozens of page
+resources with parallel connections, and an exit that handles one request
+dies on twenty.
 
-## ⚠ Цена проверки
+## ⚠ The price of a check
 
-Браузерная проверка дороже HTTP во много раз: контейнер заводит контекст,
-Chromium тянет страницу целиком. Поэтому её не гоняют по всему реестру —
-сперва HTTP отсекает заведомо мёртвых (их большинство), и только выжившие
-проверяются по-настоящему.
+A browser check costs many times more than HTTP: the container spins up a context,
+Chromium pulls the whole page. That is why it is not run over the whole registry —
+first HTTP cuts off the plainly dead ones (they are the majority), and only the survivors
+are checked for real.
 
-## ⚠⚠ У оставленной сессии обязан быть хозяин
+## ⚠⚠ A left-behind session must have an owner
 
-Сессия закрывается при любом исходе — кроме удачи с `keep=True`, где её номер
-уходит наружу. Брошенная сессия это вкладка Chromium до перезапуска
-контейнера: через сотню адресов браузер станет медленным, и причину будут
-искать где угодно, только не в проверке выходов.
+The session is closed under any outcome — except success with `keep=True`, where its id
+goes out. A dropped session is a Chromium tab until the container
+restarts: after a hundred addresses the browser turns slow, and the cause will be
+looked for anywhere but in the exit checks.
 
-Поэтому `keep=True` — договор: взял номер, обязан закрыть
-(`browser_session_close`), чем бы работа ни кончилась.
+That is why `keep=True` is a deal: took the id, obliged to close it
+(`browser_session_close`), whatever the work ended with.
 """
 
 import asyncio
@@ -41,25 +41,25 @@ import time
 from browser_.browser_upstream import browser_upstream_request
 from logging_.logging_ import logger_info
 
-# Сколько ждём страницу.
+# How long we wait for the page.
 #
-# ⚠⚠ Двадцать секунд, а не сорок пять. Замер: живой выход открывает страницу
-# товара за 4–5 секунд, и всё, что тянется дольше двадцати, на практике
-# оказывается мёртвым. Сорок пять стоили вчетверо больше времени на каждого
-# мертвеца — а их большинство, и пока перебор ползёт, живые успевают умереть.
+# ⚠⚠ Twenty seconds, not forty-five. Measured: a live exit opens a product
+# page in 4–5 seconds, and everything that takes longer than twenty turns out
+# dead in practice. Forty-five cost four times more time per
+# corpse — and they are the majority, and while the sweep crawls, the live ones die in time.
 #
-# ⚠ Это проверка, а не работа: сценарию потом даётся свой запас
-# (`ORDERS_RUN_STEP_MS`), и он больше.
+# ⚠ This is a check, not work: the scenario later gets its own allowance
+# (`ORDERS_RUN_STEP_MS`), and it is larger.
 BROWSER_PROXY_TIMEOUT_MS = 20000
 
-# Чего дожидаемся. ⚠ `domcontentloaded`, а не `load`: ждать последнюю картинку
-# значит отвергать выходы, на которых страница отлично работает. Сценарий
-# дальше всё равно ждёт свои элементы явно.
+# What we wait for. ⚠ `domcontentloaded`, not `load`: waiting for the last picture
+# means rejecting exits on which the page works great. The scenario
+# later waits for its own elements explicitly anyway.
 BROWSER_PROXY_WAIT = 'domcontentloaded'
 
-# Сколько адресов проверяем разом. ⚠ Потолок не ради вежливости: каждая
-# проверка — живая вкладка Chromium в контейнере, и два десятка разом съедают
-# его память. Контейнер к тому же общий с соседями.
+# How many addresses we check at once. ⚠ The ceiling is not out of politeness: each
+# check is a live Chromium tab in the container, and two tens at once eat
+# its memory. The container is also shared with neighbors.
 BROWSER_PROXY_PARALLEL = 4
 
 
@@ -68,71 +68,71 @@ async def browser_proxy_reach(proxy: str, target: str,
                               keep: bool = False,
                               agent: dict | None = None,
                               base: str = '') -> dict:
-    """Откроет ли БРАУЗЕР эту страницу через этот выход.
+    """Will the BROWSER open this page through this exit.
 
     Args:
-        proxy: адрес выхода (`http_proxy_url`). Пусто — проверка без прокси:
-            тем же кодом отвечаем на вопрос «а открывается ли это вообще».
-        target: что открываем — та самая страница, с которой предстоит
-            работать, а не главная сайта.
-        timeout_ms: сколько ждём страницу.
-        keep: оставить сессию живой при удаче и вернуть её номер. ⚠⚠ Для
-            работы это единственный верный путь: бесплатный выход умирает за
-            минуты, и сессия, открытая проверкой, — доказательство, что он жив
-            **сейчас**. Закрыв её, мы через полминуты снова ничего не знаем.
-        agent: отпечаток сессии — поля открытия как есть (`user_agent`,
-            `extra_headers`, `viewport`, `locale`, `timezone_id`). ⚠⚠ Задаётся
-            ТОЛЬКО здесь: это свойства контекста, и у открытой сессии
-            Playwright менять их не умеет (`browser_scenario_run._session_take`).
-            Кто открыл сессию, тот и назвал отпечаток — другого места нет.
-        base: адрес контейнера для всех походов этой проверки (см.
-            `browser_upstream_request`); пусто — общий `BROWSER_UPSTREAM_URL`.
+        proxy: the exit address (`http_proxy_url`). Empty — a check without a proxy:
+            with the same code we answer "does this open at all".
+        target: what we open — that very page the work is ahead
+            with, not the site's home page.
+        timeout_ms: how long we wait for the page.
+        keep: leave the session alive on success and return its id. ⚠⚠ For
+            work this is the only right way: a free exit dies in
+            minutes, and a session opened by the check is proof it is alive
+            **right now**. Close it, and in half a minute we again know nothing.
+        agent: the session's fingerprint — the open fields as is (`user_agent`,
+            `extra_headers`, `viewport`, `locale`, `timezone_id`). ⚠⚠ Set
+            ONLY here: these are context properties, and an opened session
+            cannot have them changed in Playwright (`browser_scenario_run._session_take`).
+            Whoever opened the session named the fingerprint — there is no other place.
+        base: the container address for all trips of this check (see
+            `browser_upstream_request`); empty — the shared `BROWSER_UPSTREAM_URL`.
 
     Returns:
-        dict: `ok` — открылась ли, `ms` — сколько занял поход, `error` —
-        причина словами (пусто при удаче), `session_id` — номер живой сессии
-        при `keep=True` и удаче, иначе пусто.
+        dict: `ok` — whether it opened, `ms` — how long the trip took, `error` —
+        the reason in words (empty on success), `session_id` — the id of the live session
+        with `keep=True` and success, empty otherwise.
 
-    ⚠⚠ Проверяем ТОЙ ЖЕ ссылкой, по которой пойдёт сценарий. Главная сайта
-    легче внутренней страницы, и выход, справившийся с ней, на карточке товара
-    падает по таймауту — проверено живьём.
+    ⚠⚠ We check with the VERY link the scenario will go by later. A site's home page
+    is lighter than an inner page, and an exit that coped with it falls by
+    timeout on a product card — verified live.
 
-    ⚠ **Ничего не бросает.** Проверку гоняют по списку, и одна мёртвая строка
-    не должна ронять остальные: отказ — это результат проверки, а не
-    происшествие. Тот же договор, что у `http_proxy_check`.
+    ⚠ **Throws nothing.** Checks are run over a list, and one dead row
+    must not drop the rest: a refusal is a check result, not
+    an incident. The same deal as in `http_proxy_check`.
 
-    ⚠ Сессия закрывается при любом исходе, **кроме** удачи с `keep=True`:
-    брошенная держит вкладку Chromium до перезапуска контейнера. У оставленной
-    обязан быть хозяин, который её закроет.
+    ⚠ The session is closed under any outcome, **except** success with `keep=True`:
+    a dropped one holds a Chromium tab until the container restarts. A left-behind one
+    must have an owner who will close it.
     """
     started = time.monotonic()
     session_id, held = '', False
 
     try:
-        # ⚠ Пустой выход уходит пустой СТРОКОЙ, а не `None`: схема контейнера
-        # ждёт строку, и `None` она отвергает 422 «Input should be a valid
-        # string» — то есть обещанная выше проверка без прокси не работала.
+        # ⚠ An empty exit goes as an empty STRING, not `None`: the container's schema
+        # expects a string and rejects `None` with 422 "Input should be a valid
+        # string" — which meant the no-proxy check promised above did not work.
         #
-        # ⚠⚠ Отпечаток раскладывается ЗДЕСЬ, при открытии. Было место, где
-        # сессию открывали одним выходом, а отпечаток передавали следующим
-        # походом, шагам сценария, — и он молча не применялся: площадка видела
-        # `HeadlessChrome/151` вместо собранного «Safari 18.6 · iPhone».
+        # ⚠⚠ The fingerprint is laid out HERE, at opening. There was a place where
+        # the session was opened with one exit and the fingerprint was passed by the
+        # next trip, the scenario steps — and it silently did not apply: the platform saw
+        # `HeadlessChrome/151` instead of the assembled "Safari 18.6 · iPhone".
         made = await browser_upstream_request(
             'POST', '/browser/session', {'proxy': proxy, **(agent or {})}, base=base)
         session_id = str((made.get('session') or {}).get('session_id') or '')
         if not session_id:
-            return _fail('контейнер не завёл сессию', started)
+            return _fail('the container started no session', started)
 
         await browser_upstream_request(
             'POST', f'/browser/session/{session_id}/goto',
             {'url': target, 'wait_until': BROWSER_PROXY_WAIT,
              'timeout_ms': int(timeout_ms)}, base=base)
         held = bool(keep)
-    except Exception as error:  # noqa: BLE001 — причина возвращается словами
+    except Exception as error:  # noqa: BLE001 — the reason comes back in words
         return _fail(_why(error), started)
     finally:
-        # ⚠ Закрываем всё, что не отдаём наружу: и отказавшую сессию, и
-        # удачную, если её номер никому не нужен.
+        # ⚠ We close everything we do not hand out: both the failed session and
+        # the successful one if nobody needs its id.
         if session_id and not held:
             await _close(session_id, base)
 
@@ -144,37 +144,37 @@ async def browser_proxy_pick(proxies: list, target: str,
                              limit: int = BROWSER_PROXY_PARALLEL,
                              keep: bool = False,
                              agent: dict | None = None) -> dict:
-    """Первый выход из списка, которым браузер **правда** открыл страницу.
+    """The first exit from the list with which the browser **really** opened the page.
 
     Args:
-        proxies: адреса выходов по порядку предпочтения.
-        target: страница, которую открываем.
-        limit: сколько проверок идут разом.
-        keep: оставить живой сессию победителя и вернуть её номер — чтобы
-            работа пошла в ней же, без промежутка, в который выход успел бы
-            умереть. ⚠ Взял номер — обязан закрыть.
-        agent: отпечаток сессий проверки (см. `browser_proxy_reach`). ⚠ Нужен
-            именно при `keep=True`: сессия победителя уезжает в работу, и
-            отпечаток ей после открытия уже не задать.
+        proxies: exit addresses in order of preference.
+        target: the page we open.
+        limit: how many checks go at once.
+        keep: leave the winner's session alive and return its id — so the
+            work goes in that very session, with no gap in which the exit could
+            die. ⚠ Took the id — obliged to close it.
+        agent: the fingerprint of the check sessions (see `browser_proxy_reach`). ⚠ Needed
+            exactly with `keep=True`: the winner's session leaves into work, and
+            the fingerprint can no longer be set on it after opening.
 
     Returns:
-        dict: `proxy` — годный адрес (пусто, если ни один не подошёл), `ms` —
-        сколько он занял, `tried` — сколько проверили, `errors` — пары
-        «адрес → причина» у не подошедших, `session_id` — живая сессия
-        победителя при `keep=True`.
+        dict: `proxy` — the fit address (empty if none fit), `ms` —
+        how long it took, `tried` — how many were checked, `errors` — pairs
+        "address → reason" of the unfit ones, `session_id` — the winner's
+        live session with `keep=True`.
 
-    ⚠⚠ Порядок списка сохраняется: берём первый годный, а не того, кто
-    ответил быстрее. Список приходит уже упорядоченным (свежесть проверки,
-    вердикт анонимности), и переупорядочивать его по скорости одного похода
-    значит выбросить знание, которое собиралось кругом проверки.
+    ⚠⚠ The list's order is kept: we take the first fit one, not whoever
+    answered faster. The list arrives already ordered (freshness of the check,
+    the anonymity verdict), and reordering it by one trip's speed
+    means throwing away knowledge the check round collected.
 
-    ⚠ Проверки идут пачками по `limit`: каждая — живая вкладка Chromium, и
-    двадцать разом съедают память контейнера, который к тому же общий с
-    соседями.
+    ⚠ The checks go in batches of `limit`: each is a live Chromium tab, and
+    twenty at once eat the container's memory, which is also shared with
+    neighbors.
 
-    ⚠ Пачка доводится до конца, даже если годный нашёлся в её начале: отменять
-    уже открытые сессии дороже, чем дождаться их закрытия, и брошенная на
-    полпути проверка оставляет вкладку.
+    ⚠ A batch is run to its end even if a fit one was found at its start: cancelling
+    already-opened sessions costs more than waiting for them to close, and a check
+    dropped midway leaves a tab behind.
     """
     rows = [str(one) for one in (proxies or []) if one]
     errors, tried = {}, 0
@@ -190,13 +190,13 @@ async def browser_proxy_pick(proxies: list, target: str,
         for one, got in zip(batch, checks):
             if not got['ok']:
                 errors[one] = got['error']
-                logger_info(f'[browser] выход {one} не открыл {target}: '
+                logger_info(f'[browser] exit {one} did not open {target}: '
                             f'{got["error"]}')
                 continue
-            # ⚠⚠ Победитель один, и это ПЕРВЫЙ годный по порядку списка.
-            # Остальные удачные сессии этой пачки закрываем: они уже открыты
-            # (пачка шла разом), и бросить их значило бы оставить вкладки
-            # Chromium висеть до перезапуска контейнера.
+            # ⚠⚠ The winner is one, and it is the FIRST fit one by list order.
+            # The other successful sessions of this batch we close: they are already opened
+            # (the batch went at once), and dropping them would mean leaving Chromium
+            # tabs hanging until the container restarts.
             if winner is None:
                 winner = (one, got)
             elif got['session_id']:
@@ -211,27 +211,27 @@ async def browser_proxy_pick(proxies: list, target: str,
             'session_id': ''}
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ─────────────────────────────────────────────────
 
 async def _close(session_id: str, base: str = '') -> None:
-    """Закрыть сессию, не уронив проверку её отказом.
+    """Close a session without dropping the check with its own failure.
 
-    ⚠ Закрытие молчит о своих бедах намеренно: сессия могла уже умереть вместе
-    с контейнером, и говорить об этом вызывающему, который спрашивал про
-    прокси, значит подменить ответ.
+    ⚠ The close keeps silent about its troubles on purpose: the session could already have died
+    together with the container, and telling the caller who asked about
+    proxies about it means replacing their answer.
     """
     try:
         await browser_upstream_request(
             'DELETE', f'/browser/session/{session_id}', None, base=base)
-    except Exception:  # noqa: BLE001 — см. докстринг
+    except Exception:  # noqa: BLE001 — see the docstring
         pass
 
 
 def _why(error: Exception) -> str:
-    """Причина отказа словами, без простыни стека Playwright.
+    """The failure reason in words, without the Playwright stack sheet.
 
-    ⚠ Текст режется: `Page.goto` приносит call log на двадцать строк, а в
-    журнале и в ответе человеку нужна суть — «не дошли» и чем именно.
+    ⚠ The text is cut: `Page.goto` brings a twenty-line call log, and the
+    journal and the answer to a human need the gist — "we did not get there" and by what exactly.
     """
     text = str(error).strip().split('\n')[0]
 

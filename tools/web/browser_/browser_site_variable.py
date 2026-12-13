@@ -1,13 +1,13 @@
-"""Переменные сайта для прогонов: `{{login}}`, `{{password}}`, адрес кабинета.
+"""Site variables for runs: `{{login}}`, `{{password}}`, the cabinet address.
 
-Сценарии ссылаются на переменные по имени, а значение нужно один раз на сайт, а не
-в каждом сценарии. Отсюда два слова о форме хранения: секретные значения в базе
-зашифрованы (`browser_secret`), ключ — в окружении проекта. В списке секрет не
-отдаётся никогда: сырое значение — отдельное действие проекта, и доступ к нему
-виден в журнале запросов как событие, а не растворяется в обычном показе страницы.
+Scenarios refer to variables by name, and the value is needed once per site, not
+in every scenario. Hence two words on the storage form: secret values are encrypted
+in the database (`browser_secret`), the key is in the project environment. In a list a secret is
+never handed out: the raw value is a separate project action, and access to it
+shows in the request journal as an event, not dissolving into an ordinary page view.
 
-Модуль ничего не знает про права и страницы: список, сохранение, значения для
-прогона и удаление — точка входа проекта оборачивает их своими правами.
+The module knows nothing about rights and pages: the list, saving, values for a
+run, and deletion — the project's entry point wraps them with its own rights.
 """
 
 import re
@@ -15,24 +15,24 @@ import re
 from browser_.browser_secret import browser_secret_decrypt, browser_secret_encrypt
 from mysql_.mysql_ import mysql_get_db_async
 
-# Чем закрыто секретное значение в списке. Не пустая строка: пустое поле читается
-# как «переменная не заполнена», и человек завёл бы её заново поверх целой.
+# What closes a secret value in the list. Not an empty string: an empty field reads
+# as "the variable is unfilled", and a person would create it anew over an intact one.
 BROWSER_SITE_VARIABLE_MASK = '••••••••'
 
-# Имя переменной — то, что стоит внутри `{{…}}`: ровно то, что разбирает подстановка
-# сценария. Пробел или скобка в имени дали бы переменную, на которую невозможно
-# сослаться.
+# The variable name — what stands inside `{{…}}`: exactly what the scenario
+# substitution parses. A space or a bracket in the name would give a variable one cannot
+# refer to.
 BROWSER_SITE_VARIABLE_NAME_RE = re.compile(r'^[A-Za-z0-9_-]+$')
 
 
 async def browser_site_variable_list(site_id: int) -> list:
-    """Переменные сайта в порядке показа; секретные значения — под маской, всегда.
+    """Site variables in display order; secret values — under a mask, always.
 
-    Сырое значение здесь не показывает никто: список рисуется на каждой смене
-    сайта, и отдавать пароли пачкой в ответ, который осядет в журнале прокси и в
-    истории браузера, незачем. Готов ли ключ к секретам — скажет
-    `browser_secret_ready()`: без него завести секрет нельзя, и человек должен
-    видеть причину, а не отказ без объяснения.
+    Nobody shows the raw value here: the list is drawn on every site switch, and
+    handing passwords out in a batch into an answer that will settle in a proxy journal and in
+    the browser history is pointless. Whether the secrets key is ready —
+    `browser_secret_ready()` will say: without it a secret cannot be created, and a person should
+    see the reason, not a refusal without an explanation.
     """
     async with mysql_get_db_async() as db:
         await db.execute(
@@ -45,9 +45,9 @@ async def browser_site_variable_list(site_id: int) -> list:
     for row in rows:
         row = dict(row)
         row['is_secret'] = bool(row.get('is_secret'))
-        # Открытое значение проходит через тот же разбор: без метки `enc:v1:`
-        # расшифровка отдаёт строку как есть, а с чужой меткой честно скажет,
-        # что не читает.
+        # A plain value goes through the same parsing: without the `enc:v1:` marker
+        # decryption returns the string as is, and with a foreign marker it will honestly say
+        # that it does not read.
         row['value'] = (BROWSER_SITE_VARIABLE_MASK if row['is_secret']
                         else browser_secret_decrypt(row.get('value')))
         items.append(row)
@@ -56,11 +56,11 @@ async def browser_site_variable_list(site_id: int) -> list:
 
 
 async def browser_site_variable_values(site_id: int) -> tuple:
-    """Переменные сайта для прогона: `(обычные, секретные)` — обе расшифрованы.
+    """Site variables for a run: `(plain, secret)` — both decrypted.
 
-    Две сумки, а не одна с флажком: потребителю нельзя дать возможность записывать
-    всё скопом. Обычные попадают в журнал прогона как есть, секретные замазываются
-    в трассе и в тексте ошибок (`browser_scenario_mask`).
+    Two bags, not one with a flag: the consumer must not get the chance to log
+    everything in a heap. Plain ones land in the run journal as is, secret ones are smeared
+    in the trace and in error text (`browser_scenario_mask`).
     """
     async with mysql_get_db_async() as db:
         await db.execute(
@@ -79,25 +79,25 @@ async def browser_site_variable_values(site_id: int) -> tuple:
 async def browser_site_variable_save(variable_id: int, site_id: int, name: str,
                                     value: str = '', is_secret: bool = False,
                                     description: str = '') -> int:
-    """Завести или переписать переменную сайта; возвращает номер строки.
+    """Create or rewrite a site variable; returns the row id.
 
-    Пустой `value` при правке означает «значение не трогать»: поле секрета на
-    странице показано маской, и отправь мы его как есть, паролем стала бы строка
-    из точек. Очистить значение по-настоящему — удалить переменную.
+    An empty `value` on an edit means "do not touch the value": the secret field on
+    the page is shown masked, and if we sent it as is, a line of dots would become the
+    password. Truly clearing a value — deleting the variable.
 
-    Смена `is_secret` переписывает значение целиком (открытое, ставшее секретным,
-    шифруется заново), иначе в базе осталась бы строка, чей вид не соответствует
-    пометке, и решать «шифровать ли» пришлось бы гаданием по содержимому.
+    Changing `is_secret` rewrites the value whole (a plain value turned secret
+    is encrypted anew), otherwise the database would keep a string whose look does not match
+    the mark, and deciding "encrypt or not" would come down to guessing by content.
 
     Raises:
-        ValueError: имя не похоже на подстановку сценария, ключ секретов не задан
-            или такое имя у сайта уже есть.
-        KeyError: правка переменной, которой нет, — иначе она молча ничего бы не делала.
+        ValueError: the name is unlike a scenario substitution, the secrets key is unset,
+            or the site already has such a name.
+        KeyError: an edit of a variable that does not exist — otherwise it would silently do nothing.
     """
     name = str(name or '').strip().strip('{}').strip()
     if not BROWSER_SITE_VARIABLE_NAME_RE.match(name):
-        raise ValueError('имя переменной — только буквы, цифры, `_` и `-` '
-                         '(без фигурных скобок)')
+        raise ValueError('a variable name — letters, digits, `_` and `-` only '
+                         '(no curly braces)')
 
     row = None
     if variable_id:
@@ -106,16 +106,16 @@ async def browser_site_variable_save(variable_id: int, site_id: int, name: str,
                              (int(variable_id),))
             row = await db.fetchone()
             if not row:
-                raise KeyError('переменная не найдена')
+                raise KeyError('variable not found')
             await _name_free(db, site_id, name, skip_id=int(variable_id))
             if value:
                 stored = _value_store(value, is_secret)
             elif bool(is_secret) == bool(row.get('is_secret')):
-                # Пометка не сменилась и нового значения не прислали — оставляем прежнее.
+                # The mark did not change and no new value was sent — we keep the previous one.
                 stored = row.get('value') or ''
             else:
-                # Пометка сменилась — перекладываем прежнее: расшифровываем и,
-                # если надо, шифруем обратно.
+                # The mark changed — we re-lay the previous one: decrypt and,
+                # if needed, encrypt back.
                 stored = _value_store(browser_secret_decrypt(row.get('value')), is_secret)
             await db.execute(
                 'UPDATE browser_site_variable'
@@ -142,26 +142,26 @@ async def browser_site_variable_save(variable_id: int, site_id: int, name: str,
 
 
 async def browser_site_variable_remove(variable_id: int) -> None:
-    """Убрать переменную. Несуществующая — тоже успех: результат тот же."""
+    """Remove a variable. A nonexistent one — also success: the result is the same."""
     async with mysql_get_db_async() as db:
         await db.execute('DELETE FROM browser_site_variable WHERE id = %s', (int(variable_id),))
 
 
 async def _name_free(db, site_id: int, name: str, skip_id: int = 0) -> None:
-    """Имя уникально внутри сайта — двойник дал бы вторую сумку под то же `{{имя}}`."""
+    """The name is unique within the site — a twin would give a second bag under the same `{{name}}`."""
     await db.execute(
         'SELECT 1 FROM browser_site_variable '
         ' WHERE site_id = %s AND name = %s AND id <> %s LIMIT 1',
         (site_id, name, int(skip_id)))
     if await db.fetchone():
-        raise ValueError(f'переменная «{name}» у сайта уже есть')
+        raise ValueError(f'variable "{name}" already exists for the site')
 
 
 def _value_store(value: str, is_secret: bool) -> str:
-    """Значение в том виде, в каком оно ложится в базу: секрет — шифротекст с меткой.
+    """The value in the form it lands in the database with: a secret — ciphertext with the marker.
 
-    Отказ ключа — ValueError, не поломка сервера: это незаконченная настройка
-    установки, и человеку нужно сказать, чего именно не хватает.
+    The key's refusal — a ValueError, not a server breakage: this is an unfinished installation setup,
+    and a person needs to be told exactly what is missing.
     """
     if not is_secret:
         return str(value or '')

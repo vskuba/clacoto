@@ -1,21 +1,21 @@
-"""Снимок страницы для LLM: дерево доступности плюс устойчивые селекторы.
+"""Page snapshot for an LLM: the accessibility tree plus stable selectors.
 
-Скриншот модели не годится — по картинке нельзя написать шаг сценария, там нет
-ни ролей, ни имён, ни селекторов. HTML не годится тем более: страница админки это
-сотни килобайт разметки, из которых значимы полтора десятка строк. Playwright
-умеет отдавать дерево доступности в режиме `ai` — то же, что видит скринридер:
-роли, подписи, состояния, по строке на элемент.
+A screenshot is no good for a model — by a picture one cannot write a scenario step, it has
+neither roles, nor names, nor selectors. HTML is even less good: an admin page is
+hundreds of kilobytes of markup of which a dozen and a half lines matter. Playwright
+can hand out the accessibility tree in `ai` mode — the same thing a screen reader sees:
+roles, labels, states, one line per element.
 
-К каждому элементу дерева Playwright приписывает ссылку `[ref=e12]`. Ссылка живёт
-до следующей навигации и годится, чтобы **осмотреться и потыкать** здесь и сейчас;
-в сохранённый сценарий её класть нельзя — завтра тот же элемент будет `e17`.
-Поэтому снимок дополняется вторым полем: `sel="#password"` — селектор, вычисленный
-на самой странице и проверенный на единственность (`browser_selector`). Его и
-записывает автор сценария.
+Playwright attaches a link `[ref=e12]` to every tree element. The link lives
+until the next navigation and is fit to **look around and poke** here and now;
+into a saved scenario it must not go — tomorrow the same element will be `e17`.
+That is why the snapshot is complemented by a second field: `sel="#password"` — a selector computed
+on the page itself and checked for uniqueness (`browser_selector`). That is what
+the scenario author records.
 
-Снимок отвечает на вопрос «за что здесь можно нажать». На вопрос «что здесь
-написано» отвечает `browser_read`: текст письма или объявления из дерева
-доступности не собрать, там подписи, а не содержание.
+The snapshot answers "what can be clicked here". The question "what is written
+here" is answered by `browser_read`: a letter's or an announcement's text cannot be
+assembled from the accessibility tree, it has labels there, not content.
 """
 
 import asyncio
@@ -36,57 +36,57 @@ from browser_.browser_selector import BROWSER_SELECTOR_ALL_JS
 
 router = APIRouter()
 
-# Роли, с которыми вообще можно что-то сделать. Селектор считается только для них:
-# на странице списка задач полсотни интерактивных элементов и тысячи `generic`,
-# и вычислять селектор для каждого пустого `div` — это секунды на снимок впустую.
+# Roles one can do something with at all. The selector is computed only for them:
+# a task-list page has fifty interactive elements and a thousand `generic`s,
+# and computing a selector for every empty `div` is seconds per snapshot wasted.
 BROWSER_SNAPSHOT_ROLES_INTERACTIVE = {
     'button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 'option',
     'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'menuitem',
     'menuitemcheckbox', 'menuitemradio', 'tab', 'treeitem',
 }
 
-# Предел на число элементов с селектором: каждый — это обращение к странице за
-# дескриптором. Полсотни хватает любой форме, а на списке из тысячи строк снимок
-# останется быстрым — модели всё равно нужны первые, а не тысячная.
+# A cap on the number of elements with a selector: each is a trip to the page for
+# a descriptor. Fifty is enough for any form, and on a list of a thousand rows the snapshot
+# stays fast — the model needs the first ones anyway, not the thousandth.
 BROWSER_SNAPSHOT_ELEMENT_LIMIT = 60
 
-# Предел на текст снимка. Дерево большой страницы не влезает в разумный запрос к
-# модели, а обрезанное сверху вниз — влезает и остаётся осмысленным: разметка идёт
-# в порядке документа, и начало страницы почти всегда важнее её подвала.
+# A cap on the snapshot text. The tree of a large page does not fit a reasonable model request,
+# and one cut top to bottom — fits and stays meaningful: markup goes
+# in document order, and the page's beginning is almost always more important than its footer.
 BROWSER_SNAPSHOT_TEXT_LIMIT = 20000
 
-# Дескриптор берётся с коротким ожиданием: ссылка либо разрешается сразу, либо она
-# устарела (страница ушла), и ждать её десять секунд бессмысленно.
+# The descriptor is taken with a short wait: a link either resolves at once,
+# or it is stale (the page left), and waiting ten seconds for it is pointless.
 BROWSER_SNAPSHOT_HANDLE_TIMEOUT_MS = 1000
 
-# `- textbox "Имя пользователя" [ref=e9]:` — роль, подпись и ссылка.
+# `- textbox "Username" [ref=e9]:` — the role, the label, and the link.
 BROWSER_SNAPSHOT_LINE_RE = re.compile(r'^\s*-\s+(?P<role>[a-zA-Z]+)(?:\s+"(?P<name>.*?)")?\s+\[ref=(?P<ref>e\d+)\]')
 
 
 class BrowserSnapshotRequest(BaseModel):
-    """Что снимать и где."""
+    """What to snapshot and where."""
 
-    session_id: str = Field('', description='Пусто — завести временную сессию под снимок')
-    url: str = Field('', max_length=1000, description='Перейти перед снимком; для временной сессии обязателен')
-    selector: str = Field('body', max_length=500, description='Корень поддерева — снять только форму, а не всю страницу')
-    interactive_only: bool = Field(True, description='Селекторы только для кликабельного; выключать редко зачем')
-    depth: int = Field(0, ge=0, le=20, description='0 — всё дерево целиком')
-    keep_session: bool = Field(False, description='Не гасить временную сессию — посмотреть её в живом окне')
+    session_id: str = Field('', description='Empty — start a temporary session for the snapshot')
+    url: str = Field('', max_length=1000, description='Navigate before the snapshot; required for a temporary session')
+    selector: str = Field('body', max_length=500, description='Subtree root — snapshot only the form, not the whole page')
+    interactive_only: bool = Field(True, description='Selectors only for clickables; rarely any reason to turn off')
+    depth: int = Field(0, ge=0, le=20, description='0 — the whole tree')
+    keep_session: bool = Field(False, description='Do not close the temporary session — look at it in a live window')
     proxy: str = Field('', max_length=500,
-                       description='Выход для временной сессии: сайт отдаёт разную разметку разным странам')
+                       description='The exit for the temporary session: a site serves different markup to different countries')
 
     @field_validator('url')
     @classmethod
     def _url_check(cls, value: str) -> str:
         value = (value or '').strip()
         if value and not value.startswith(('http://', 'https://')):
-            raise ValueError('url должен начинаться с http:// или https://')
+            raise ValueError('url must start with http:// or https://')
         return value
 
 
 @router.post('/browser/snapshot', dependencies=browser_api_auth)
 async def browser_snapshot_post(data: BrowserSnapshotRequest):
-    """Снимает дерево страницы. Коды — про запрос: 404 сессия, 422 нет url, 502 страница."""
+    """Snapshots the page tree. The codes are about the request: 404 session, 422 no url, 502 page."""
     try:
         return await browser_snapshot_take(
             session_id=data.session_id,
@@ -98,31 +98,31 @@ async def browser_snapshot_post(data: BrowserSnapshotRequest):
             proxy=data.proxy,
         )
     except KeyError:
-        raise HTTPException(status_code=404, detail='сессия не найдена')
+        raise HTTPException(status_code=404, detail='session not found')
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except ConnectionError as e:
-        # Сбой самой страницы — недоступный хост, таймаут, обрыв. Не наша ошибка
-        # и не 500: вызывающий должен увидеть причину и решить, повторять ли.
+        # The page's own failure — an unavailable host, a timeout, a break. Not our error
+        # and not 500: the caller must see the reason and decide whether to retry.
         raise HTTPException(status_code=502, detail=str(e))
 
 
 async def browser_snapshot_take(session_id: str = '', url: str = '', selector: str = 'body',
                                 interactive_only: bool = True, depth: int = 0,
                                 keep_session: bool = False, proxy: str = '') -> dict:
-    """Дерево доступности с ссылками `ref` и вычисленными селекторами.
+    """The accessibility tree with `ref` links and computed selectors.
 
-    Временная сессия гасится после снимка, чужая — никогда: снимок часто делают со
-    страницы, которую в этот момент смотрит человек в живом окне.
+    A temporary session is closed after the snapshot, someone else's — never: a snapshot is often
+    taken of a page a person is viewing right now in a live window.
 
-    `proxy` — выход наружу для **временной** вкладки, как в прогоне сценария:
-    сайт отдаёт разную разметку разным странам, и снимок без прокси показал бы
-    чужую. В чужую сессию он не лезет — та уже открыта откуда открыта.
+    `proxy` — the outward exit for the **temporary** tab, as in a scenario run:
+    a site serves different markup to different countries, and a snapshot without a proxy would show
+    someone else's. Into someone else's session it does not reach — that one is already opened from wherever.
     """
     if not session_id and not url:
-        raise ValueError('нужен session_id или url')
+        raise ValueError('session_id or url is required')
 
     entry, own_session = await _session_take(session_id, url, proxy)
     page = entry['page']
@@ -132,14 +132,14 @@ async def browser_snapshot_take(session_id: str = '', url: str = '', selector: s
             try:
                 await page.goto(url, wait_until='domcontentloaded')
             except Exception as e:
-                raise ConnectionError(f'страница не открылась: {e}')
+                raise ConnectionError(f'page did not open: {e}')
 
         try:
             text = await page.locator(selector or 'body').aria_snapshot(mode='ai', depth=depth or None)
         except Exception as e:
-            # Чаще всего это строгий режим: селектор корня совпал с несколькими
-            # элементами. Это ошибка запроса, а не сбой — 422, а не 500.
-            raise ValueError(f'селектор «{selector}» не подошёл: {str(e).splitlines()[0]}')
+            # Most often this is strict mode: the root selector matched several
+            # elements. This is a request error, not a breakdown — 422, not 500.
+            raise ValueError(f'selector "{selector}" did not fit: {str(e).splitlines()[0]}')
 
         elements = _lines_parse(text, interactive_only)
         selectors = await _selectors_compute(page, [item['ref'] for item in elements])
@@ -163,39 +163,39 @@ async def browser_snapshot_take(session_id: str = '', url: str = '', selector: s
     result['truncated'] = len(result['snapshot']) > BROWSER_SNAPSHOT_TEXT_LIMIT
     result['snapshot'] = result['snapshot'][:BROWSER_SNAPSHOT_TEXT_LIMIT]
 
-    logger_info(f'[browser] снимок {result["url"]}: элементов {len(elements)}, '
-                f'{len(result["snapshot"])} символов')
+    logger_info(f'[browser] snapshot {result["url"]}: elements {len(elements)}, '
+                f'{len(result["snapshot"])} characters')
 
     return result
 
 
 async def _session_take(session_id: str, url: str, proxy: str = '') -> tuple[dict, bool]:
-    """Сессия снимка и признак «завели её мы»."""
+    """The snapshot's session and the sign "we started it ourselves"."""
     if session_id:
         entry = browser_pool_session_get(session_id)
         if entry is None:
             raise KeyError(session_id)
         if entry['page'].is_closed():
-            raise RuntimeError('страница сессии закрыта')
+            raise RuntimeError('the session page is closed')
         return entry, False
 
-    session = await browser_pool_session_open(name='снимок', proxy=proxy)
+    session = await browser_pool_session_open(name='snapshot', proxy=proxy)
     entry = browser_pool_session_get(session['session_id'])
 
     if url:
         try:
             await entry['page'].goto(url, wait_until='domcontentloaded')
         except Exception as e:
-            # Сессию за собой убираем сами: наверху её ещё нет, и `finally` до неё
-            # не доберётся — открытая страница осталась бы висеть до перезапуска.
+            # We clean the session up ourselves: upstairs it is not yet there, and `finally`
+            # will not reach it — the opened page would stay hanging until a restart.
             await browser_pool_session_close(session['session_id'])
-            raise ConnectionError(f'страница не открылась: {e}')
+            raise ConnectionError(f'page did not open: {e}')
 
     return entry, True
 
 
 def _lines_parse(text: str, interactive_only: bool) -> list[dict]:
-    """Строки снимка → элементы. Порядок документа сохраняется — он и есть порядок чтения."""
+    """Snapshot lines to elements. Document order is kept — it is the reading order."""
     elements: list[dict] = []
 
     for line in text.splitlines():
@@ -216,10 +216,10 @@ def _lines_parse(text: str, interactive_only: bool) -> list[dict]:
 
 
 async def _selectors_compute(page, refs: list[str]) -> dict[str, str]:
-    """Селекторы для ссылок одним заходом в страницу.
+    """Selectors for the links in one trip into the page.
 
-    Дескрипторы собираются параллельно, а считаются все разом: сотня отдельных
-    `evaluate` на элемент стоила бы сотни обращений к браузеру вместо одного.
+    Descriptors are gathered in parallel and computed all at once: a hundred separate
+    `evaluate`s per element would cost a hundred trips to the browser instead of one.
     """
     if not refs:
         return {}
@@ -232,9 +232,9 @@ async def _selectors_compute(page, refs: list[str]) -> dict[str, str]:
     try:
         values = await page.evaluate(BROWSER_SELECTOR_ALL_JS, [handle for _, handle in pairs])
     except Exception as e:
-        # Снимок без селекторов всё ещё полезен: роли и подписи на месте, а
-        # селектор подставится от роли. Ронять из-за этого весь ответ незачем.
-        logger_info(f'[browser] селекторы не вычислились: {e}')
+        # A snapshot without selectors is still useful: the roles and labels are in
+# place, and the selector will substitute from the role. Dropping the whole answer
+        logger_info(f'[browser] selectors did not compute: {e}')
         values = []
     finally:
         await asyncio.gather(*[handle.dispose() for _, handle in pairs], return_exceptions=True)
@@ -243,7 +243,7 @@ async def _selectors_compute(page, refs: list[str]) -> dict[str, str]:
 
 
 async def _handle_get(page, ref: str):
-    """Дескриптор по ссылке снимка или None, если ссылка устарела."""
+    """The descriptor by the snapshot link or None if the link is stale."""
     try:
         return await page.locator(f'aria-ref={ref}').element_handle(
             timeout=BROWSER_SNAPSHOT_HANDLE_TIMEOUT_MS)
@@ -252,22 +252,22 @@ async def _handle_get(page, ref: str):
 
 
 def _role_selector(role: str, name: str) -> str:
-    """Запасной селектор по роли и подписи — когда на элементе нет ни одного атрибута.
+    """The fallback selector by role and label — when the element has not a single attribute.
 
-    Он читаемый и переживает смену вёрстки, но ломается от перевода интерфейса,
-    поэтому и стоит последним. Без подписи не выдаётся вовсе: `role=generic`
-    совпадёт с половиной страницы, и польза от такой подсказки отрицательная —
-    автор сценария примет её за селектор.
+    It is readable and survives a markup change, but breaks from an interface translation,
+    which is why it stands last. Without a label it is not issued at all: `role=generic`
+    matches half of the page, and the good of such a hint is negative —
+    the scenario author would take it for a selector.
     """
     return f'role={role}[name="{name.replace(chr(34), chr(92) + chr(34))}"]' if name else ''
 
 
 async def _role_selectors_verify(page, elements: list[dict]):
-    """Проверяет запасные селекторы на единственность, неоднозначные — стирает.
+    """Checks the fallback selectors for uniqueness; ambiguous ones — erased.
 
-    Кандидаты в CSS проверены на самой странице, а роль с подписью — нет: одинаковых
-    «Сохранить» на странице бывает три. Пустой селектор честнее: автор сценария
-    увидит, что элемент не адресуется, и возьмёт родителя.
+    The CSS candidates are checked on the page itself, the role with a label is not: there can
+    be three "Save" buttons on a page. An empty selector is fairer: the scenario
+    author will see the element is not addressable and will take the parent.
     """
     checked = [item for item in elements if item['selector'].startswith('role=')]
     if not checked:
@@ -281,7 +281,7 @@ async def _role_selectors_verify(page, elements: list[dict]):
 
 
 async def _selector_count(page, selector: str) -> int:
-    """Сколько элементов совпало. Ошибка селектора — это ноль, а не исключение."""
+    """How many elements matched. A selector error is zero, not an exception."""
     try:
         return await page.locator(selector).count()
     except Exception:
@@ -289,10 +289,10 @@ async def _selector_count(page, selector: str) -> int:
 
 
 def _annotate(text: str, selectors: dict[str, str]) -> str:
-    """Дописывает селектор рядом со ссылкой: `[ref=e9]` → `[ref=e9 sel="#username"]`.
+    """Appends the selector next to the link: `[ref=e9]` → `[ref=e9 sel="#username"]`.
 
-    Оба поля в одной строке, потому что читать модели придётся именно её: отдельный
-    список «ссылка → селектор» она сопоставляет с деревом с ошибками.
+    Both fields on one line, because the model will have to read exactly that line: a separate
+    "link to selector" list it maps onto the tree with errors.
     """
     if not selectors:
         return text

@@ -1,18 +1,18 @@
-"""Сценарий — последовательность действий над страницей и её проверка.
+"""A scenario is a sequence of actions on a page and their verification.
 
-Здесь только схема сценария и подстановка переменных. Ни Playwright, ни MySQL:
-файл читают обе стороны — тот, кто сценарий выполняет (`browser_scenario_run` в
-контейнере), и тот, кто его хранит и проверяет на сохранении (веб-приложение с
-базой). Две копии одной схемы разошлись бы на первой правке.
+Only the scenario's schema and variable substitution live here. No Playwright, no MySQL:
+both sides read the file — the one that executes the scenario (`browser_scenario_run` in
+the container), and the one that stores it and checks it on saving (the web app with
+the database). Two copies of one schema would diverge at the first edit.
 
-Сценарий детерминирован: ни один шаг не «ищет похожее». Селектор обязан совпасть
-ровно с одним элементом (`page.locator` в строгом режиме), ожидание задано явно,
-а таймаут — у каждого шага свой. Сценарий, который сработал случайно, хуже
-упавшего: упавший заводит задачу на переписывание, случайный молча врёт.
+A scenario is deterministic: no step "looks for something similar". The selector must match
+exactly one element (`page.locator` in strict mode), the waiting is set explicitly,
+and the timeout — each step has its own. A scenario that worked by accident is worse
+than a fallen one: a fallen one opens a task for rewriting, an accidental one silently lies.
 
-**Пароль в сценарии не хранится.** Значения приходят на прогон: `variables`
-попадают в журнал, `secrets` — нет, они замазываются в тексте ошибок
-(`browser_scenario_mask`), а сам шаг журналируется до подстановки, то есть как
+**A password is not stored in a scenario.** The values arrive at the run: `variables`
+land in the journal, `secrets` — do not, they are smeared out in the error texts
+(`browser_scenario_mask`), and the step itself is journaled before the substitution, that is as
 `{{password}}`.
 """
 
@@ -21,18 +21,18 @@ import re
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-# Действие → поля, без которых оно бессмысленно. Список закрытый: чего здесь нет,
-# того сценарий сделать не может, и автор сценария (человек в форме или LLM)
-# увидит отказ схемы, а не молча пропущенный шаг.
+# Action → the fields without which it is meaningless. The list is closed: what is not here,
+# a scenario cannot do, and the scenario's author (a person in a form or an LLM)
+# will see the schema's refusal, not a silently skipped step.
 BROWSER_SCENARIO_ACTIONS = {
     'goto':        ('url',),
-    # Клик по центру элемента; `value` «x,y» — в точку элемента (пиксели от его
-    # левого верхнего угла). Точкой кликают то, до чего селектор не доходит:
-    # кросс-доменный iframe виджета капчи бьётся через hit-тест мышью.
+    # A click at the element's center; `value` "x,y" — at the element's point (pixels from its
+    # top left corner). A point clicks what the selector does not reach:
+    # the captcha widget's cross-domain iframe is hit through a mouse hit-test.
     'click':       ('selector',),
-    # Наведение отдельным действием, а не «кликом без нажатия»: подменю и всплывающие
-    # подсказки открываются именно по `mouseover`, и клик по пункту, которого ещё нет
-    # на экране, падает раньше, чем страница успевает его показать.
+    # Hovering is a separate action, not "a click without pressing": submenus and pop-up
+    # tooltips open exactly by `mouseover`, and a click at an item that is not yet
+    # on screen falls before the page has time to show it.
     'hover':       ('selector',),
     'fill':        ('selector', 'value'),
     'type':        ('selector', 'value'),
@@ -41,64 +41,64 @@ BROWSER_SCENARIO_ACTIONS = {
     'wait_for':    ('selector',),
     'wait_url':    ('url',),
     'wait_ms':     ('value',),
-    # Ожидание по признаку, а не по часам. `wait_ms` — это «подожди на всякий
-    # случай»: на быстрой странице он тратит время впустую, на медленной не
-    # дожидается. Эти два ждут ровно того, чего ждут.
-    'wait_stable': (),              # value — сколько мс покоя DOM считать концом отрисовки
-    'wait_text':   ('value',),      # selector необязателен: пусто — искать по всей странице
-    # Ожидание человека перед капчей Turnstile. `selector` — поле токена, `value`
-    # «grace_ms,budget_ms»: сколько ждать тихого прохождения и сколько всего отвешивать
-    # человеку (wall clock, а не `timeout_ms` — тот движком режется до 45–120 с).
+    # Waiting by a sign, not by the clock. `wait_ms` is "wait just in
+    # case": on a fast page it wastes time, on a slow one it
+    # does not wait enough. These two wait exactly for what they wait for.
+    'wait_stable': (),              # value — how many ms of DOM calm to count as the end of drawing
+    'wait_text':   ('value',),      # selector is optional: empty — search across the whole page
+    # Waiting for the human before the Turnstile captcha. `selector` — the token field, `value`
+    # "grace_ms,budget_ms": how long to wait for a quiet pass and how much total to give
+    # the person (wall clock, not `timeout_ms` — that one is cut by the engine to 45–120 s).
     'wait_turnstile': ('selector',),
     'scroll':      ('value',),
     'extract':     ('selector', 'name'),
-    # Построчный сбор: `selector` — строка списка, `fields` — что взять внутри неё.
-    # Отдельным действием, а не режимом `extract`, потому что возвращает другое:
-    # `extract` даёт строку, этот — список записей.
+    # Row-by-row collect: `selector` — the list's row, `fields` — what to take inside it.
+    # A separate action, not a mode of `extract`, because it returns something else:
+    # `extract` gives a string, this one — a list of records.
     'extract_rows': ('selector', 'name', 'fields'),
-    # Читаемый текст страницы под именем `name` — то, что видит человек, без
-    # разметки. `extract` для этого не годится: он отвечает на вопрос «что в этом
-    # элементе», а здесь вопрос «о чём вообще эта страница», и ответ на него нужен
-    # модели, а не селектору.
+    # The page's readable text under the name `name` — what a person sees, without
+    # the markup. `extract` does not fit this: it answers the question "what is in this
+    # element", and here the question is "what is this page about at all", and the answer to it is needed
+    # by the model, not by a selector.
     'read_text':   ('name',),
     'assert_text': ('selector', 'value'),
-    # Файлы. Путь — внутри того контейнера, где живёт браузер: в поле формы
-    # подставляется файл его файловой системы, и скачанное падает туда же.
-    'upload':      ('selector', 'value'),   # value — путь; несколько — через запятую
-    'download':    ('selector', 'name'),    # нажать и дождаться файла, имя и путь → в `name`
-    # Перехват сети: чем страница разговаривает с сервером.
+    # Files. The path — inside the very container where the browser lives: into the form field
+    # a file of its filesystem is substituted, and what is downloaded lands there too.
+    'upload':      ('selector', 'value'),   # value — a path; several — comma-separated
+    'download':    ('selector', 'name'),    # press and await a file, the name and path → into `name`
+    # The network intercept: with what the page talks to the server.
     #
-    # ЗАЧЕМ. Сценарий умеет нажать кнопку, но не умеет ответить на вопрос «а куда
-    # она постит». Между тем именно это и нужно, когда сценарий хотят **заменить**
-    # HTTP-запросом: страница чата, отправка сообщения, добавление в избранное —
-    # все они дороги (десятки секунд живого браузера), и все сводятся к одному
-    # запросу, если этот запрос знать.
+    # WHY. A scenario can press a button, but cannot answer the question "and where does it
+    # post to". Meanwhile that is exactly what is needed when a scenario wants to be **replaced**
+    # by an HTTP request: a chat page, sending a message, adding to favorites —
+    # all of them are expensive (tens of seconds of a live browser), and all reduce to one
+    # request, if this request is known.
     #
-    # Живой случай: отправка реплики в чат стороннего сайта сценарием стоила 60
-    # секунд на сообщение (замер прогона). Документации на API чата у сайта нет
-    # вовсе, страница одностраничная, и найти адрес отправки было нечем: `extract`
-    # ждёт элемент **видимым**, а `<script>` и `input[type=hidden]` невидимы
-    # всегда. Отсюда эти два действия.
+    # A live case: sending a line into a third-party site's chat by a scenario cost 60
+    # seconds per message (a run's measurement). The site has no chat API documentation
+    # at all, the page is single-page, and there was nothing to find the posting address with: `extract`
+    # awaits the element **visible**, and `<script>` and `input[type=hidden]` are invisible
+    # always. Hence these two actions.
     #
-    # ⚠ Их два, а не одно, и читается это как работа: «слежу → нажимаю → снимаю».
-    # Одним действием пришлось бы либо писать всегда (лишние записи в журнале
-    # каждого прогона), либо угадывать, когда остановиться.
-    'net_watch': (),            # value — фильтр по URL; пусто — писать всё
-    'net_dump': ('name',),      # name — куда сложить; value — фильтр поверх снятого
-    # Журнал самой страницы — той же парой «слежу → снимаю». Отвечает на вопрос,
-    # на который трасса шага ответить не может: шаг упал не потому, что селектор
-    # плох, а потому, что на странице не отработал её собственный JavaScript.
-    'console_watch': (),        # value — фильтр по тексту; пусто — писать всё
-    'console_dump': ('name',),  # name — куда сложить; value — фильтр поверх снятого
+    # ⚠ There are two of them, not one, and this reads as work: "watching → click → capture".
+    # With one action one would have to either write always (extra records in the journal
+    # of every run) or guess when to stop.
+    'net_watch': (),            # value — a filter by URL; empty — write everything
+    'net_dump': ('name',),      # name — where to lay it; value — a filter over what was captured
+    # The page's own journal — with the same pair "watching → capture". It answers the question
+    # the step's trace cannot answer: a step fell not because the selector
+    # is bad, but because the page's own JavaScript did not work.
+    'console_watch': (),        # value — a filter by text; empty — write everything
+    'console_dump': ('name',),  # name — where to lay it; value — a filter over what was captured
 }
 
-# Что действие кладёт в `extract` и в какой форме. ⚠ **Один источник правды на два
-# берега.** Форму ответа спрашивает не только прогон, но и тот, кто отдаёт
-# клиентам список «что этот сценарий умеет вернуть»; сложенная там своя копия
-# развилки `if action == …` отставала бы от этой таблицы на каждое новое действие —
-# и новый сбор данных молча не появлялся бы в списке.
+# What the action lays into `extract` and in what form. ⚠ **One source of truth for two
+# shores.** The answer's form is asked not only by the run, but also by the one handing
+# clients the list "what this scenario can return"; a copied fork of
+# `if action == …` assembled there would lag behind this table on every new action —
+# and a new data collect would silently not appear in the list.
 #
-# `text` — строка (несколько совпадений склеены переносами), `rows` — список записей.
+# `text` — a string (several matches glued by newlines), `rows` — a list of records.
 BROWSER_SCENARIO_RETURNS = {
     'extract': 'text',
     'extract_rows': 'rows',
@@ -108,218 +108,218 @@ BROWSER_SCENARIO_RETURNS = {
     'console_dump': 'rows',
 }
 
-# Сколько запросов держим за прогон. Страница чата шлёт их десятками (картинки,
-# аналитика, опросы статуса), и без предела трасса прогона распухла бы до
-# бесполезной. Двести — с запасом на любой разбор.
+# How many requests we keep per run. A chat page sends dozens of them (pictures,
+# analytics, status polls), and without a cap the run's trace would swell to
+# uselessness. Two hundred — with a margin for any parsing.
 BROWSER_SCENARIO_NET_LIMIT = 200
 
-# Сколько знаков тела запроса берём. Тело нужно, чтобы повторить запрос своими
-# силами; целиком оно бывает мегабайтом (загрузка файла), и в журнал такому не
-# место.
+# How many characters of the request's body we take. The body is needed to repeat the request on one's own
+# strength; whole it can be a megabyte (a file upload), and such has no place
+# in the journal.
 BROWSER_SCENARIO_NET_BODY_LIMIT = 4000
 
-# Какие заголовки записываем. ⚠ **Список закрытый, и это про безопасность, а не
-# про объём.** В заголовках живут `cookie` и `authorization` — сама сессия; уедь
-# они в `extract`, чужая сессия оказалась бы в нашей базе и в ответе API открытым
-# текстом. Здесь только то, что нужно, чтобы повторить запрос: как закодировано
-# тело и чем страница себя объявляет.
-# У каких ответов читаем тело. ⚠ Не у всех: качать картинки и скрипты значило
-# бы держать мегабайты ради записи в журнале, которую никто не прочтёт. Отказ
-# приложения живёт в JSON или в тексте.
+# Which headers we record. ⚠ **The list is closed, and this is about safety, not
+# about volume.** The headers host `cookie` and `authorization` — the session itself; should
+# they leave into `extract`, someone else's session would land in our database and in the API answer in open
+# text. Here only what is needed to repeat the request: how the body
+# is encoded and with what the page declares itself.
+# Whose answers' bodies we read. ⚠ Not all: downloading pictures and scripts would mean
+# holding megabytes for a journal record nobody will read. The application's refusal
+# lives in JSON or in text.
 BROWSER_SCENARIO_NET_BODY_TYPES = ('json', 'text/', 'xml')
 
 BROWSER_SCENARIO_NET_HEADERS = ('content-type', 'x-requested-with', 'accept',
                                 'origin', 'referer')
 
-# 10 с на шаг: столько ждёт Playwright появления элемента, прежде чем признать,
-# что вёрстка изменилась. Больше — и упавший сценарий висит минутами вместо того,
-# чтобы быстро завести задачу на починку.
+# 10 s per step: that is how long Playwright awaits an element's appearance before admitting
+# that the layout changed. More — and a fallen scenario hangs for minutes instead of
+# quickly opening a task for repair.
 BROWSER_SCENARIO_STEP_TIMEOUT_MS = 10000
 
 BROWSER_SCENARIO_STEP_LIMIT = 100
 
-# Темп: пауза перед каждым шагом, случайная в этих пределах (`browser_scenario_pace`).
+# The pace: a pause before each step, random within these bounds (`browser_scenario_pace`).
 #
-# ⚠⚠ Не ноль. Браузер без пауз делает десяток действий в секунду — человек так
-# не умеет, и для сайта это примета заметнее любого заголовка: отпечаток можно
-# подделать, нечеловеческий ритм — нет.
+# ⚠⚠ Not zero. A browser without pauses does a dozen actions per second — a person cannot
+# do that, and for a site this is a tell brighter than any header: the print
+# can be faked, a non-human rhythm — cannot.
 #
-# ⚠ Числа — из наблюдения за человеком у формы: прочесть поле, перенести взгляд,
-# набрать — это сотни миллисекунд, а не единицы. Верхняя граница держится в
-# пределах двух секунд, чтобы десятишаговый сценарий не тянулся полминуты.
-# Действия, рядом с которыми человеческая пауза не ставится: они сами
-# ожидание, и темп вокруг них дал бы паузу перед паузой (см.
+# ⚠ The numbers — from watching a person at a form: read a field, move the gaze,
+# type — that is hundreds of milliseconds, not units. The upper bound is held within
+# two seconds, so a ten-step scenario does not drag out for half a minute.
+# The actions next to which a human pause is not placed: they are
+# a wait themselves, and a pace around them would give a pause before a pause (see
 # `browser_scenario_pace`).
 BROWSER_SCENARIO_PACE_SKIP = ('wait_ms', 'wait_for', 'wait_stable')
 
 BROWSER_SCENARIO_PACE_MIN_MS = 400
 BROWSER_SCENARIO_PACE_MAX_MS = 1800
 
-# Под какую вёрстку писан сценарий.
+# Under which layout the scenario was written.
 #
-# ⚠⚠ Это свойство СЦЕНАРИЯ, а не прихоть запуска. Сайт отдаёт телефону другую
-# вёрстку: колонки в одну, кнопки шага рисуются дважды и лишняя прячется,
-# часть блоков сворачивается. Шаги, написанные по десктопной разметке, на узком
-# окне находят не то или не находят вовсе — и падают по таймауту, а выглядит
-# это как «сломался сайт».
+# ⚠⚠ This is the SCENARIO's property, not a launch's whim. A site serves a phone another
+# layout: columns into one, step buttons drawn twice and the extra one hidden,
+# some blocks collapse. Steps written by the desktop markup, in a narrow
+# window find the wrong thing or find nothing at all — and fall by timeout, and it looks
+# like "the site broke".
 #
-# ⚠ `any` — умолчание и означает «вёрстка роли не играет»: так помечены
-# разведка, сбор категорий, проверки. Запрета оно не снимает, а говорит, что
-# выбирать не из чего.
+# ⚠ `any` — the default and means "the layout plays no role": so are marked
+# the probe, the category collect, the checks. It does not lift a ban, but says
+# there is nothing to pick from.
 #
-# ⚠ Отпечаток и сценарий — пара. Кто выдаёт карточке отпечаток телефона,
-# обязан дать ей и мобильный сценарий; наоборот — так же.
+# ⚠ The print and the scenario are a pair. Who hands a phone print to a card,
+# owes it a mobile scenario too; the other way round — likewise.
 BROWSER_SCENARIO_DEVICES = ('any', 'desktop', 'mobile')
 
-# Имена переменных — только буквы, цифры и подчёркивание: подстановка идёт в
-# селекторы и URL, где фигурные скобки встречаются и сами по себе (CSS, JSON).
+# The variable names — letters, digits and an underscore only: the substitution goes into
+# selectors and URLs, where curly braces occur on their own there too (CSS, JSON).
 BROWSER_SCENARIO_VAR_RE = re.compile(r'\{\{\s*([A-Za-z0-9_]+)\s*\}\}')
 
-# `value: "@src"` у `extract` — снять атрибут, а не текст. Иначе адрес картинки
-# не достать: у `<img>` текста нет, и шаг вернул бы пустую строку.
+# `value: "@src"` at `extract` — take the attribute, not the text. Otherwise a picture's address
+# is unreachable: `<img>` has no text, and the step would return an empty string.
 BROWSER_SCENARIO_ATTR_MARK = '@'
 
-# Имя `value` — особое: у поля формы читаем не атрибут, а текущее значение.
-# `get_attribute('value')` отдаёт то, что стояло в разметке при загрузке, и у полей,
-# заполненных скриптом, возвращает пусто. Живьём так ведёт себя любая карточка,
-# которую рисует JavaScript: в дереве доступности значение видно (`textbox: Diana`),
-# а атрибута нет вовсе — сбор молча отдавал пустые строки. Текста у `<input>` тоже
-# нет, так что без этой ветки значения полей формы не достать ничем.
+# The name `value` — a special one: at a form field we read not the attribute, but the current value.
+# `get_attribute('value')` returns what stood in the markup on load, and at fields
+# filled by a script it returns empty. In the wild this is how any card drawn
+# by JavaScript behaves: in the accessibility tree the value is visible (`textbox: Diana`),
+# and the attribute is not there at all — the collect would silently return empty strings. `<input>` has no text either,
+# so without this branch a form field's values are unreachable by anything.
 BROWSER_SCENARIO_ATTR_VALUE = 'value'
 
-# Предел вложенности полей у `extract_rows`. Вложенность нужна для списка внутри
-# записи — фотографии карточки, её метки, — и двух уровней на это хватает.
-# Ограничение не от жадности: каждый уровень умножает число запросов к странице на
-# число найденных строк, и дерево вглубь превращает один шаг в тысячи обращений.
+# The fields' nesting cap at `extract_rows`. Nesting is needed for a list inside
+# a record — a card's photographs, its labels — and two levels suffice for it.
+# The limit is not from greed: each level multiplies the page's request count by
+# the found rows' count, and a tree downward turns one step into thousands of calls.
 BROWSER_SCENARIO_FIELDS_DEPTH = 3
 
-# Сколько строк берём из одного `extract_rows`. Список на сайте бывает бесконечным
-# (лента с подгрузкой), и без предела шаг утащил бы всю ленту в один ответ.
+# How many rows we take from one `extract_rows`. A site's list can be endless
+# (a feed with lazy loading), and without a cap the step would drag the whole feed into one answer.
 BROWSER_SCENARIO_ROWS_LIMIT = 500
 
 
 class BrowserScenarioField(BaseModel):
     """
-    Одно поле записи у `extract_rows`: что взять внутри строки списка.
+    One record field of `extract_rows`: what to take inside a list's row.
 
-    Селектор здесь **относительный** — ищется внутри своей строки, а не по всей
-    странице. В этом вся суть построчного сбора: сшивка полей получается
-    структурной, а не позиционной. Отдельными шагами `extract` она позиционная —
-    имена и города приходят двумя списками, которые клиент сшивает по номеру, и
-    пустое значение в одном из них сдвигает всё, что после, без единой ошибки.
+    The selector here is **relative** — searched inside its own row, not across the whole
+    page. That is the whole point of the row-by-row collect: the fields' suture comes out
+    structural, not positional. As separate `extract` steps it is positional —
+    the names and cities arrive as two lists the client sutures by number, and
+    an empty value in one of them shifts everything after it, without a single error.
 
-    `attribute` — снять атрибут вместо текста (`href`, `src`). У `extract` для этого
-    служит `@`-метка в значении; здесь поле отдельное, потому что описание поля и так
-    структура, и прятать смысл в префиксе строки незачем.
+    `attribute` — take the attribute instead of the text (`href`, `src`). At `extract`
+    an `@` mark in the value serves this; here the field is separate, because the field's description is
+    a structure anyway, and hiding the meaning in a string's prefix is worth nothing.
 
-    `mandatory` — строка без этого поля записью не считается и в ответ не попадает.
-    Нужно, чтобы отсеивать то, что подошло под селектор строки по совпадению:
-    заголовок таблицы, разделитель, рекламный блок. Без такого признака они
-    приезжали бы записями с пустыми полями, и отличить их от настоящих было бы
-    нельзя.
+    `mandatory` — a row without this field is not a record and does not land in the answer.
+    Needed to filter out what matched the row's selector by coincidence:
+    a table's heading, a separator, an ad block. Without such a sign they
+    would arrive as records with empty fields, and telling them from real ones would be
+    impossible.
 
-    `fields` — вложенный список: поле само по себе список записей (фотографии
-    карточки, её метки). Глубина ограничена `BROWSER_SCENARIO_FIELDS_DEPTH`.
+    `fields` — a nested list: the field is itself a list of records (a card's
+    photographs, its labels). The depth is limited by `BROWSER_SCENARIO_FIELDS_DEPTH`.
     """
 
     name: str = Field(min_length=1, max_length=50)
     selector: str = Field(min_length=1, max_length=500)
-    attribute: str = Field('', max_length=50, description='Снять атрибут вместо текста')
-    mandatory: bool = Field(False, description='Нет значения — строка не запись')
+    attribute: str = Field('', max_length=50, description='Take the attribute instead of the text')
+    mandatory: bool = Field(False, description='No value — the row is not a record')
     fields: list['BrowserScenarioField'] = Field(default_factory=list)
 
 
 class BrowserScenarioStep(BaseModel):
-    """Один шаг. Поля общие на все действия, обязательные — по таблице выше."""
+    """One step. The fields are common for all actions, the required ones — by the table above."""
 
     action: str
-    selector: str = Field('', max_length=500, description='CSS или text=… — ровно один элемент')
+    selector: str = Field('', max_length=500, description='CSS or text=… — exactly one element')
     url: str = Field('', max_length=1000)
     value: str = Field('', max_length=2000,
-                       description='Текст, вариант списка, мс, пиксели; у extract «@src» — '
-                                   'атрибут, у click «x,y» — точка внутри элемента')
+                       description='Text, list option, ms, pixels; for extract "@src" — the '
+                                   'attribute, for click "x,y" — a point inside the element')
     key: str = Field('', max_length=50, description='Enter, Control+a')
-    name: str = Field('', max_length=50, description='Под каким именем сложить результат extract')
+    name: str = Field('', max_length=50, description='Under which name to lay the extract result')
     timeout_ms: int = Field(BROWSER_SCENARIO_STEP_TIMEOUT_MS, ge=100, le=120000)
-    optional: bool = Field(False, description='Шаг может не сработать — прогон продолжится')
-    # ⚠⚠ Признак **последнего, необратимого** шага: нажатия «Оформить заказ»,
-    # «Отправить», «Оплатить». До него сценарий можно прогнать сколько угодно
-    # раз — он только смотрит и заполняет; после него на той стороне появился
-    # заказ, и отменить его нельзя.
+    optional: bool = Field(False, description='The step may not fire — the run will continue')
+    # ⚠⚠ The sign of the **last, irreversible** step: pressing "Place order",
+    # "Send", "Pay". Before it the scenario can be run as many times
+    # as one likes — it only looks and fills; after it, on that side, a
+    # order appeared, and it cannot be cancelled.
     #
-    # Поле читает НАШ исполнитель, а не контейнер: он просто не посылает
-    # хвост, начиная с этого шага. Так репетиция («заполнить и показать») и
-    # отправка — один и тот же сценарий, а не два расходящихся.
-    submit: bool = Field(False, description='Необратимый шаг: нажатие «оформить»')
-    # ⚠⚠ Кадр ПОСЛЕ этого шага. Нужен там, где форма заполняется в несколько
-    # приёмов: страница доставки, страница оплаты, подтверждение. Один кадр в
-    # конце показывает последнюю из них, и проверить, что ушло на первой,
-    # нечем — а ошибаются обычно там.
+    # The field is read by OUR executor, not the container: it simply does not send
+    # the tail, starting from this step. That is how the rehearsal ("fill and show") and
+    # the sending are one and the same scenario, not two diverging ones.
+    submit: bool = Field(False, description='The irreversible step: pressing "checkout"')
+    # ⚠⚠ A frame AFTER this step. It is needed where a form is filled in several
+    # sittings: the delivery page, the payment page, the confirmation. One frame at the
+    # end shows the last of them, and there is nothing to check what left
+    # on the first one with — and the mistakes usually live there.
     #
-    # Поле читает НАШ исполнитель: он режет сценарий по этим шагам и снимает
-    # кадр между отрезками, на одной живой сессии. Контейнер о кадрах
-    # сценария не знает.
+    # The field is read by OUR executor: it cuts the scenario by these steps and shoots
+    # a frame between the segments, on one live session. The container about the scenario's
+    # frames knows nothing.
     shot: str = Field('', max_length=120,
-                      description='Снять кадр после шага; текст — подпись')
-    # ⚠⚠ ЧТО снимать, а не только как подписать. Кадр страницы целиком
-    # отвечает на вопрос «что происходит», но плохо отвечает на «что
-    # заполнилось»: длинная форма в превью ужимается так, что четыре кадра
-    # разных шагов выглядят одинаково — белый верх, тёмный низ. Поймано
-    # глазами на живых кадрах чекаута.
+                      description='Shoot a frame after the step; the text — a signature')
+    # ⚠⚠ WHAT to shoot, not only how to sign it. A frame of the whole page
+    # answers the question "what is going on", but poorly answers "what
+    # got filled": a long form shrinks in the preview so that four frames
+    # of different steps look the same — a white top, a dark bottom. Caught
+    # by eye on live checkout frames.
     #
-    # ⚠ Пусто — страница целиком, как и было: признак добавочный, и сценарии
-    # без него работают по-прежнему.
+    # ⚠ Empty — the whole page, as it was: the sign is additional, and scenarios
+    # without it keep working as before.
     shot_selector: str = Field(
         '', max_length=400,
-        description='Что снимать в кадре; пусто — страницу целиком')
+        description='What to shoot in the frame; empty — the page whole')
     fields: list[BrowserScenarioField] = Field(
-        default_factory=list, description='Только у extract_rows: что брать внутри строки')
+        default_factory=list, description='Only at extract_rows: what to take inside a row')
 
     @field_validator('action')
     @classmethod
     def _action_check(cls, value: str) -> str:
         if value not in BROWSER_SCENARIO_ACTIONS:
-            raise ValueError(f'action: ожидается одно из {", ".join(sorted(BROWSER_SCENARIO_ACTIONS))}')
+            raise ValueError(f'action: expected one of {", ".join(sorted(BROWSER_SCENARIO_ACTIONS))}')
         return value
 
     @model_validator(mode='after')
     def _fields_check(self):
         for field in BROWSER_SCENARIO_ACTIONS.get(self.action, ()):
             value = getattr(self, field, '')
-            # Списки проверяем как списки. Через `str()` пустой список даёт «[]» —
-            # непустую строку, — и обязательное поле `fields` считалось бы
-            # заполненным: `extract_rows` без единого поля проходил бы схему и
-            # возвращал записи без содержимого.
+            # We check lists as lists. Through `str()` an empty list gives "[]" —
+            # a non-empty string, — and the required field `fields` would count as
+            # filled: `extract_rows` without a single field would pass the schema and
+            # return records without content.
             empty = not value if isinstance(value, list) else not str(value).strip()
             if empty:
-                raise ValueError(f'{self.action}: не заполнено поле {field}')
+                raise ValueError(f'{self.action}: field {field} is not filled')
         if self.action in ('wait_ms', 'scroll') and not self.value.strip().lstrip('-').isdigit():
-            raise ValueError(f'{self.action}: value должно быть числом')
-        # У `wait_stable` число необязательно (пусто — умолчание покоя), но если
-        # оно есть, оно обязано быть числом: «2s» прошло бы схему и упало бы на
-        # прогоне, потратив сессию.
+            raise ValueError(f'{self.action}: value must be a number')
+        # At `wait_stable` the number is optional (empty — the calm's default), but if
+        # it is there, it must be a number: "2s" would pass the schema and fall at the
+        # run, having spent a session.
         if self.action == 'wait_stable' and self.value.strip() and not self.value.strip().isdigit():
-            raise ValueError('wait_stable: value должно быть числом миллисекунд')
-        # Поля только у своего действия: у соседних они молча ничего не делали бы, а
-        # автор сценария думал бы, что сбор настроен.
+            raise ValueError('wait_stable: value must be a number of milliseconds')
+        # Fields belong to their own action only: at the neighbors they would silently do nothing, and
+        # the scenario's author would think the collect is configured.
         if self.fields and self.action != 'extract_rows':
-            raise ValueError(f'{self.action}: поля fields бывают только у extract_rows')
+            raise ValueError(f'{self.action}: fields belong to extract_rows only')
         if self.action == 'extract_rows':
             _fields_depth_check(self.fields, BROWSER_SCENARIO_FIELDS_DEPTH)
         return self
 
 
 class BrowserScenario(BaseModel):
-    """Сценарий целиком. `goal` — не украшение: по нему агент перепишет шаги,
-    когда вёрстка сайта изменится, а цель останется прежней."""
+    """The scenario whole. `goal` is no decoration: by it the agent will rewrite the steps,
+    when the site's layout changes and the goal stays the same."""
 
     name: str = Field(..., min_length=1, max_length=100)
     goal: str = Field('', max_length=255)
-    # Под какую вёрстку писаны шаги; `any` — вёрстка роли не играет.
+    # Under which layout the steps were written; `any` — the layout plays no role.
     #
-    # ⚠ Сам прогон этим полем не управляет: контейнер выполнит что дали, каким
-    # угодно окном. Поле отвечает на вопрос «кому этот сценарий давать», и
-    # спрашивает его тот, кто выбирает сценарий под карточку.
+    # ⚠⚠ The run itself does not steer by this field: the container will execute what it is given, with any
+    # window. The field answers the question "whom to give this scenario to", and
+    # the one who picks a scenario for a card asks it.
     device: str = Field('any', max_length=10)
     steps: list[BrowserScenarioStep] = Field(..., min_length=1, max_length=BROWSER_SCENARIO_STEP_LIMIT)
 
@@ -328,27 +328,27 @@ class BrowserScenario(BaseModel):
     def _device_check(cls, value: str) -> str:
         if value and value not in BROWSER_SCENARIO_DEVICES:
             raise ValueError(
-                f'устройство не из списка: {", ".join(BROWSER_SCENARIO_DEVICES)}')
+                f'device not in the list: {", ".join(BROWSER_SCENARIO_DEVICES)}')
 
         return value or 'any'
 
 
 def browser_scenario_split(steps: list) -> tuple:
-    """Разделить шаги на «до отправки» и «сама отправка».
+    """To split the steps into "before the sending" and "the sending itself".
 
     Returns:
-        `(до, отправка)` — два списка. Шага с `submit` нет вовсе: вся работа
-        попадает в первый список, второй пуст.
+        `(before, sending)` — two lists. There is no `submit` step at all: the whole work
+        lands in the first list, the second is empty.
 
-    ⚠⚠ Это делает НАШ код, а не контейнер. Репетиция — не отдельный режим
-    браузера, а тот же сценарий без хвоста: заполнить форму, снять кадр и
-    остановиться перед кнопкой. Два разных сценария («с нажатием» и «без»)
-    разошлись бы в первую же правку селектора, и репетиция проверяла бы не то,
-    что уезжает на площадку.
+    ⚠⚠ This is done by OUR code, not the container. The rehearsal is not a separate browser
+    mode, but the same scenario without the tail: fill the form, shoot a frame and
+    stop before the button. Two different scenarios ("with a press" and "without")
+    would diverge at the selector's first edit, and the rehearsal would check not what
+    goes to the site.
 
-    ⚠ Делится по ПЕРВОМУ `submit`: всё после него — тоже отправка (страница
-    «спасибо», проверка номера заказа), и прогонять это без нажатия
-    бессмысленно.
+    ⚠ It splits by the FIRST `submit`: everything after it — is also the sending (the
+    "thank you" page, the order number's check), and running that without a press
+    is meaningless.
     """
     rows = list(steps or [])
     for at, step in enumerate(rows):
@@ -361,51 +361,51 @@ def browser_scenario_split(steps: list) -> tuple:
 
 def browser_scenario_pace(steps: list, low: int = BROWSER_SCENARIO_PACE_MIN_MS,
                           high: int = BROWSER_SCENARIO_PACE_MAX_MS) -> list:
-    """Те же шаги, но с человеческими паузами между ними; новый список.
+    """The same steps, but with human pauses between them; a new list.
 
     Args:
-        steps: шаги сценария словарями.
-        low, high: пределы паузы в миллисекундах. Оба нуля — вернуть как есть.
+        steps: the scenario's steps as dicts.
+        low, high: the pause's bounds in milliseconds. Both zeros — return as is.
 
     Returns:
-        Список шагов, где между соседними вставлен `wait_ms` со случайной
-        длительностью из диапазона.
+        A list of steps where between neighbors a `wait_ms` is inserted with a random
+        duration from the range.
 
-    ⚠⚠ САЙТУ ВИДЕН РИТМ. Браузер без пауз делает десяток действий в секунду —
-    человек так не умеет, и для защиты это примета заметнее любого заголовка:
-    отпечаток подделывается заголовками, нечеловеческий ритм — нет. Защиты
-    смотрят именно сюда, потому что случайно такой ритм не возникает.
+    ⚠⚠ THE SITE SEES THE RHYTHM. A browser without pauses does a dozen actions per second —
+    a person cannot do that, and for a protection this is a tell brighter than any header:
+    the print is forged by headers, a non-human rhythm — is not. Protections
+    look exactly here, because such a rhythm does not arise by accident.
 
-    ⚠⚠ Паузы вставляются ШАГАМИ, а не ожиданием внутри исполнителя. Три
-    причины, и каждая важнее удобства: `wait_ms` понимает **любая** версия
-    контейнера (а он бывает чужой и обновляется не по нашему расписанию);
-    пауза видна в трассе прогона, то есть человек видит, что она была; и
-    деление сценария на отрезки (`browser_scenario_stages`) продолжает
-    работать — паузы едут вместе со своими шагами.
+    ⚠⚠ The pauses are inserted as STEPS, not as waiting inside the executor. Three
+    reasons, and each is weightier than convenience: `wait_ms` understands ANY container
+    version (and it can be someone else's and updates not on our schedule);
+    the pause is visible in the run's trace, that is a person sees it was there; and
+    the scenario's split into segments (`browser_scenario_stages`) keeps
+    working — the pauses travel with their own steps.
 
-    ⚠ Разброс обязателен. Ровные 800 мс между каждым шагом — такая же примета
-    машины, как и их отсутствие: живой ритм неровный.
+    ⚠ The spread is obligatory. An even 800 ms between each step — as much a machine's
+    tell as their absence: a live rhythm is uneven.
 
-    ⚠ Перед первым шагом паузы нет: страница ещё не открыта, ждать там нечего
-    и некого.
+    ⚠ There is no pause before the first step: the page is not open yet, there is nothing
+    to wait for there and nobody.
 
-    ⚠⚠ РЯДОМ С ЧУЖОЙ ПАУЗОЙ своя не ставится. Сценарий пишут с собственными
-    ожиданиями («после перехода подожди 4 с, пока отрисуется»), и темп,
-    вставленный механически перед каждым шагом, окружал их своими: в трассе
-    шло «пауза 0.9 с → пауза 4.0 с → пауза 1.6 с», три строки там, где смысл
-    один. Замер на живом сценарии: 40 шагов превращались в 79, и 25 из них
-    были паузами вплотную к паузам.
+    ⚠⚠ NEXT TO SOMEONE ELSE'S PAUSE one's own is not placed. A scenario is written with its own
+    waits ("after the transition wait 4 s until it draws"), and a pace
+    inserted mechanically before each step ringed them with its own: in the trace
+    went "pause 0.9 s → pause 4.0 s → pause 1.6 s", three lines where the meaning
+    is one. A measurement on a live scenario: 40 steps turned into 79, and 25 of them
+    were pauses flush against pauses.
 
-    Цена не только в чтении. Длинный сценарий гоняют ПО ШАГУ за поход в
-    контейнер — каждая лишняя пауза это лишний запрос по HTTP и лишняя запись
-    в журнале прогонов.
+    The price is not only in reading. A long scenario is run ONE STEP per trip into
+    the container — every extra pause is an extra HTTP query and an extra record
+    in the runs' journal.
 
-    ⚠ Ритм при этом не страдает: чужая пауза и есть пауза, сайт видит её так
-    же. Задержка между двумя действиями остаётся всегда — меняется лишь то,
-    что мы не добавляем вторую к уже имеющейся.
+    ⚠ The rhythm does not suffer meanwhile: someone else's pause IS a pause, the site sees it
+    the same. The delay between two actions stays always — only it changes, that
+    we do not add a second one to an already existing.
 
-    ⚠ Перевёрнутые пределы выпрямляются молча — это опечатка в настройке, а не
-    повод не дать сценарию пройти.
+    ⚠ Inverted bounds are straightened silently — that is a typo in a setting, not
+    a reason not to let the scenario pass.
     """
     rows = list(steps or [])
     low, high = max(0, int(low or 0)), max(0, int(high or 0))
@@ -416,14 +416,14 @@ def browser_scenario_pace(steps: list, low: int = BROWSER_SCENARIO_PACE_MIN_MS,
 
     out = [rows[0]]
     for step in rows[1:]:
-        # ⚠ Смотрим на ОБЕ стороны: пауза не нужна ни перед шагом, который сам
-        # ожидание, ни после такого шага. Проверка одной стороны оставляла бы
-        # половину лишних — те, что идут за чужой паузой.
+        # ⚠ We look at BOTH sides: a pause is needed neither before a step that is
+        # a wait itself, nor after such a step. Checking one side would have left
+        # half of the extras — those that go after someone else's pause.
         if not _pace_waits(out[-1]) and not _pace_waits(step):
             out.append({'action': 'wait_ms',
                         'value': str(random.randint(low, high)),
-                        # ⚠ Пауза не должна ронять прогон: она украшение ритма,
-                        # а не работа, и её отказ — не повод не оформить заказ.
+                        # ⚠ The pause must not drop the run: it is a rhythm's decoration,
+                        # not work, and its refusal is no reason not to place an order.
                         'optional': True})
         out.append(step)
 
@@ -431,27 +431,27 @@ def browser_scenario_pace(steps: list, low: int = BROWSER_SCENARIO_PACE_MIN_MS,
 
 
 def browser_scenario_stages(steps: list) -> list:
-    """Разрезать шаги на отрезки по признаку `shot`.
+    """To cut the steps into segments by the `shot` sign.
 
     Returns:
-        `[(шаги, подпись, селектор), …]`. Селектор — что снимать в кадре;
-        пусто означает «страницу целиком».
+        `[(steps, signature, selector), …]`. The selector — what to shoot in the frame;
+        empty means "the page whole".
 
-    Форма магазина редко заполняется в один приём: страница товара, страница
-    доставки, страница оплаты. Один кадр в конце показывает последнюю, и
-    проверить, что ушло на первой, нечем — а ошибаются обычно там.
+    A shop's form is rarely filled in one sitting: the product page, the delivery
+    page, the payment page. One frame at the end shows the last one, and
+    checking what left on the first one is impossible — and the mistakes usually live there.
 
     Returns:
-        Список пар. У последнего отрезка подпись пуста, если на нём нет шага с
-        `shot`, — такой кадр зовущий подписывает сам («форма заполнена»).
+        A list of pairs. The last segment's signature is empty, if there is no step with
+        `shot` on it — such a frame the caller signs himself ("the form is filled").
 
-    ⚠⚠ Режет НАШ код, а не контейнер. Отрезки прогоняются по очереди на **одной
-    живой сессии** (`keep_session`), между ними снимается кадр. Проси мы кадры
-    у контейнера, он должен был бы знать, куда их складывать и под каким
-    именем, — то есть знать про заказы.
+    ⚠⚠ It cuts by OUR code, not the container. The segments are run in turn on ONE
+    live session (`keep_session`), and between them a frame is shot. Were we to ask
+    the container for the frames, it would have to know where to lay them and under what
+    name — that is, to know about orders.
 
-    ⚠ Шаг с `shot` входит в СВОЙ отрезок, а не начинает следующий: кадр
-    снимается после него, и «заполнил имя → сняли» читается именно так.
+    ⚠ A step with `shot` enters its OWN segment, not starts the next: a frame
+    is shot after it, and "filled the name → shot" reads exactly so.
     """
     stages, batch = [], []
     for step in list(steps or []):
@@ -459,8 +459,8 @@ def browser_scenario_stages(steps: list) -> list:
         mark = (step.get('shot') if isinstance(step, dict)
                 else getattr(step, 'shot', ''))
         if mark:
-            # ⚠ Селектор кадра едет вместе с подписью: вызывающий снимает по
-            # нему и не должен знать, из какого шага он взялся.
+            # ⚠ The frame's selector travels with the signature: the caller shoots by
+            # it and must not know from which step it came.
             where = (step.get('shot_selector') if isinstance(step, dict)
                      else getattr(step, 'shot_selector', ''))
             stages.append((batch, str(mark), str(where or '')))
@@ -473,7 +473,7 @@ def browser_scenario_stages(steps: list) -> list:
 
 
 def browser_scenario_variables_used(scenario: BrowserScenario) -> list[str]:
-    """Имена всех `{{переменных}}` сценария в порядке появления, без повторов."""
+    """The names of all the scenario's `{{variables}}` in order of appearance, without repeats."""
     names: list[str] = []
 
     for step in scenario.steps:
@@ -486,17 +486,17 @@ def browser_scenario_variables_used(scenario: BrowserScenario) -> list[str]:
 
 
 def browser_scenario_variables_missing(scenario: BrowserScenario, values: dict) -> list[str]:
-    """Чего не хватает для прогона.
+    """What is missing for the run.
 
-    Проверяется до первого шага, а не по ходу: иначе сценарий входа успел бы
-    открыть форму и только на пароле сообщить, что его не передали.
+    It is checked before the first step, not along the way: otherwise a login scenario would have
+    had time to open the form and only at the password to report that it was not passed.
     """
     return [name for name in browser_scenario_variables_used(scenario) if name not in values]
 
 
 def browser_scenario_render(text: str, values: dict) -> str:
-    """Подставляет значения. Неизвестное имя остаётся как есть — про него уже
-    сказал `browser_scenario_variables_missing`, и второй раз падать незачем."""
+    """Substitutes the values. An unknown name stays as is — about it already
+    said `browser_scenario_variables_missing`, and falling a second time is worth nothing."""
     if not text:
         return text
 
@@ -504,39 +504,39 @@ def browser_scenario_render(text: str, values: dict) -> str:
 
 
 def browser_scenario_step_target(step: BrowserScenarioStep) -> str:
-    """На что смотрел шаг — для журнала. Строка до подстановки: значения
-    переменных в журнал не попадают, а `{{password}}` читается и так."""
+    """What the step looked at — for the journal. A string before the substitution: the values
+    of variables do not land in the journal, and `{{password}}` reads as it is."""
     return step.url or step.selector or step.key or step.value
 
 
 def _fields_depth_check(fields: list, left: int) -> None:
     """
-    Вложенность полей не глубже отведённого. Иначе — отказ схемы, а не молчание.
+    The fields' nesting no deeper than allotted. Otherwise — the schema's refusal, not silence.
 
-    Считаем при разборе, а не на прогоне: сценарий с деревом полей вглубь прошёл бы
-    сохранение и упал бы только у клиента, посреди сбора. Каждый уровень умножает
-    число обращений к странице на число найденных строк, и глубина здесь — не вкус, а
-    предел, за которым один шаг превращается в тысячи запросов.
+    We count at parsing, not at the run: a scenario with a fields' tree downward would have passed
+    the save and fallen only at the client, mid-collect. Each level multiplies
+    the page's call count by the found rows' count, and the depth here is not taste, but
+    a limit, past which one step turns into thousands of queries.
     """
     if not fields:
         return
     if left <= 0:
-        raise ValueError(f'extract_rows: поля вложены глубже {BROWSER_SCENARIO_FIELDS_DEPTH} уровней')
+        raise ValueError(f'extract_rows: fields nested deeper than {BROWSER_SCENARIO_FIELDS_DEPTH} levels')
     for field in fields:
         _fields_depth_check(getattr(field, 'fields', None) or [], left - 1)
 
 
 def _pace_waits(step) -> bool:
-    """Этот шаг сам по себе ожидание? Тогда темп рядом с ним не нужен.
+    """Is this step a wait itself? Then a pace next to it is not needed.
 
-    ⚠ Берём три действия, а не одно `wait_ms`: ожидание по признаку
-    (`wait_for`, `wait_stable`) задерживает так же, и пауза перед ним — та же
-    пауза перед паузой. `wait_url` и `wait_text` сюда НЕ входят намеренно: они
-    ждут события, которого может и не случиться мгновенно, и человеческая
-    задержка перед ними осмысленна.
+    ⚠ We take three actions, not one `wait_ms`: a wait by a sign
+    (`wait_for`, `wait_stable`) delays the same, and a pause before it — the same
+    pause before a pause. `wait_url` and `wait_text` are NOT included here on purpose: they
+    await an event that may indeed not happen instantly, and a human
+    delay before them is meaningful.
 
-    ⚠ Шаг приходит и словарём (так его правит `browser_scenario_pace`), и
-    моделью — отсюда `get` с запасным `getattr`.
+    ⚠ A step arrives both as a dict (that is how `browser_scenario_pace` edits it) and
+    as a model — hence `get` with a backup `getattr`.
     """
     action = step.get('action') if isinstance(step, dict) \
         else getattr(step, 'action', '')
