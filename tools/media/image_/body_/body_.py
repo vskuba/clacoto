@@ -1,29 +1,30 @@
 """
-Паспорт фигуры: фото-исходники → vision-модель → карточка телосложения (JSON).
+A body passport: photo sources → vision model → a physique card (JSON).
 
-Фигуру не меряем пикселями: в кадре нет масштаба, а «пропорции» с наклонённой
-камеры расходятся сильнее самой фигуры. Поэтому паспорт — категориальные поля
-с закрытым словарём (BODY_CORE_FIELDS), и модель оценивает только то, что
-видно; роста в паспорте нет никогда — с одного кадра он всегда выдуман.
+We do not measure the figure in pixels: the frame has no scale, and "ratios"
+from a tilted camera drift more than the figure itself. So the passport is
+categorical fields with a closed dictionary (BODY_CORE_FIELDS), and the model
+evaluates only what is visible; height is never in the passport — from one
+frame it is always invented.
 
-Сколько фото: каждое читается отдельно, сводятся в один паспорт модой по полям;
-при споре кадров поле становится «не видно», а не правдоподобной выдумкой.
-Оговорки кадра (framing/coverage) в сверку как признаки не идут: по ним видно,
-почему поле «не видно», и какой кадр в этом виноват.
+How many photos: each is read separately, merged into one passport by mode per
+field; when frames disagree the field becomes «не видно» instead of a
+plausible invention. Frame caveats (framing/coverage) do not enter the compare
+as features: they show why a field is «не видно» and which frame is to blame.
 """
 import argparse
 import asyncio
 import json
 from collections import Counter
 
-# Сверяемые поля и их словари. где порядок значим (ORDERED) — соседние значения
-# body_compare сверяет половиной веса, такие ряды стоят по возрастанию признака;
-# вне ORDERED порядок значений произволен, сверка только точная.
+# Checked fields and their dictionaries. Where the order matters (ORDERED) —
+# body_compare checks neighboring values at half weight, such rows go by rising
+# feature; outside ORDERED the value order is arbitrary, the compare is exact only.
 BODY_CORE_FIELDS = {
     'silhouette': ['песочные часы', 'груша', 'перевернутый треугольник',
-                   'прямоугольник', 'яблоко'],  # тип силуэта
-    'volume': ['стройное', 'среднее', 'полное'],  # полнота
-    'build': ['хрупкое', 'среднее', 'крупное'],  # телосложение
+                   'прямоугольник', 'яблоко'],  # silhouette type
+    'volume': ['стройное', 'среднее', 'полное'],  # fullness
+    'build': ['хрупкое', 'среднее', 'крупное'],  # build
     'waist': ['отсутствует', 'слажен', 'выражен'],
     'shoulders_vs_hips': ['уже', 'равны', 'шире'],
     'legs_vs_torso': ['короче', 'равны', 'длиннее'],
@@ -32,41 +33,42 @@ BODY_CORE_FIELDS = {
 BODY_ORDERED = {'volume', 'build', 'waist', 'shoulders_vs_hips',
                 'legs_vs_torso', 'muscle'}
 
-# Оговорки кадра, упорядочены от «мешает сверке сильнее» к «мешает меньше»:
-# при споре кадров берётся самое мешающее чтение (минимальный индекс).
+# Frame caveats, ordered from "hurts the compare more" to "hurts less": when
+# frames disagree, the most interfering reading wins (minimum index).
 BODY_FRAME_FIELDS = {
     'framing': ['портрет', 'по пояс', 'по колено', 'весь силуэт'],
     'coverage': ['скрывающая', 'свободная', 'облегающая'],
 }
 
-BODY_NOT_VISIBLE = 'не видно'
+BODY_NOT_VISIBLE = 'не видно'  # data: the model answers it verbatim
 
 
 async def body_passport(paths: list[str], model_name: str = '') -> dict:
-    """Составить паспорт фигуры по фото-исходникам (одному или нескольким).
+    """Make a body passport from photo sources (one or several).
 
-    Каждый кадр читает vision-модель строго JSON-ом по словарям BODY_CORE_FIELDS
-    и BODY_FRAME_FIELDS; кадры сводятся полем за полем (мода), при споре поле
-    становится «не видно» и попадает в conflicts.
+    Each frame is read by the vision model strictly as JSON per the dictionaries
+    BODY_CORE_FIELDS and BODY_FRAME_FIELDS; frames merge field by field (mode),
+    on disagreement the field becomes «не видно» and lands in conflicts.
 
     Args:
-        paths: файлы фото-исходников
-        model_name: модель с префиксом сервиса (`gx10/qwen-large`); пусто —
-            модель по умолчанию из `ai_vision`
+        paths: photo source files
+        model_name: a model with the service prefix (`gx10/qwen-large`); empty —
+            the default model from `ai_vision`
 
     Returns:
-        success: удалось ли прочесть хотя бы один кадр
-        passport: сведённый паспорт (core-поля + оговорки)
-        frames: пофайловая разметка {path, passport | error} — что сказал каждый кадр
-        conflicts: поля, где кадры не сошлись ({поле: [значения]})
-        error: только при success=false
+        success: whether at least one frame was read
+        passport: the merged passport (core fields + caveats)
+        frames: per-file markup {path, passport | error} — what each frame said
+        conflicts: fields where frames disagreed ({field: [values]})
+        error: only when success=false
     """
-    from ai.vision.ai_vision import ai_vision_describe  # лениво: LLM-стек нужен только здесь
+    from ai.vision.ai_vision import ai_vision_describe  # lazy: the LLM stack is needed here only
 
     async def one(path: str) -> dict:
-        # кадр читаем в две попытки: сетевой сбой модели (ReadTimeout и прочий
-        # транспорт) чаще лечится вторым запросом, а упрямый остаётся ошибкой
-        # одного кадра — прогон из-за него терять нечего, он уйдёт в skipped.
+        # we read a frame in two attempts: a network failure of the model
+        # (ReadTimeout and other transport) is usually cured by a second request,
+        # and a stubborn one stays one frame's error — nothing to lose for the run
+        # over it, it goes to skipped.
         for retry in (False, True):
             try:
                 raw = await ai_vision_describe(
@@ -81,7 +83,7 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
     frames = list(await asyncio.gather(*[one(p) for p in paths]))
     read = [f['passport'] for f in frames if 'passport' in f]
     if not read:
-        return {'success': False, 'error': 'ни один кадр не прочитан: '
+        return {'success': False, 'error': 'not a single frame was read: '
                 + '; '.join(f"{f['path']}: {f['error']}" for f in frames)}
     merged, conflicts = _body_merge(read)
     return {'success': True, 'passport': merged, 'frames': frames,
@@ -89,12 +91,12 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
 
 
 def body_passport_wait(paths: list[str], model_name: str = '') -> dict:
-    """Синхронный вход в `body_passport` — для CLI и скриптов без своего цикла."""
+    """A synchronous entry into `body_passport` — for CLI and scripts without their own loop."""
     return asyncio.run(body_passport(paths, model_name))
 
 
 def _body_prompt() -> str:
-    """Задание модели: поля, закрытые словари, «не видно» вместо догадки."""
+    """The model task: fields, closed dictionaries, «не видно» instead of guessing."""
     lines = '; '.join(f'{f}: {" | ".join(vals + [BODY_NOT_VISIBLE])}'
                       for f, vals in {**BODY_CORE_FIELDS, **BODY_FRAME_FIELDS}.items())
     return ('Оцени телосложение человека на фото. Ответь ТОЛЬКО JSON-объектом '
@@ -105,23 +107,23 @@ def _body_prompt() -> str:
 
 
 def _body_json(text: str) -> dict:
-    """Вынуть паспорт из ответа модели: снять огранку ```json, разобрать объект."""
+    """Pull the passport out of the model answer: strip the ```json fence, parse the object."""
     body = text.strip().partition('{')[2].rpartition('}')[0]
     if not body:
-        raise ValueError(f'модель не ответила JSON: {text[:120]!r}')
+        raise ValueError(f'the model did not answer JSON: {text[:120]!r}')
     try:
         data = json.loads('{' + body + '}')
     except json.JSONDecodeError as err:
-        raise ValueError(f'JSON ответа не разобрался: {err}') from err
+        raise ValueError(f'the answer JSON did not parse: {err}') from err
     known = set(BODY_CORE_FIELDS) | set(BODY_FRAME_FIELDS)
     return {k: v for k, v in data.items() if k in known}
 
 
 def _body_merge(profiles: list[dict]) -> tuple[dict, dict]:
-    """Свести пофайловые паспорта: мода по каждому полю; core в споре — не видно.
+    """Merge per-file passports: mode per field; core on disagreement — not visible.
 
-    Оговорки не мотятся, а берутся худшим чтением кадров: один скрывающий кадр
-    обесценивает три облегающих — отсюда min по индексу ряда оговорки.
+    Caveats are not voted but taken by the worst frame reading: one covering
+    frame devalues three tight ones — hence min by the caveat row index.
     """
     merged, conflicts = {}, {}
     for field, order in {**BODY_CORE_FIELDS, **BODY_FRAME_FIELDS}.items():
@@ -133,8 +135,8 @@ def _body_merge(profiles: list[dict]) -> tuple[dict, dict]:
         if len(set(vals)) == 1:
             merged[field] = vals[0]
         elif field in BODY_FRAME_FIELDS:
-            # худшее из чтений кадра: «не видно» хуже любого чтения ряда — кадр,
-            # который ничего не показывает, обесценивает показания соседних.
+            # the worst of the frame readings: «не видно» is worse than any row
+            # reading — a frame that shows nothing devalues the neighbors' reports.
             merged[field] = (BODY_NOT_VISIBLE if BODY_NOT_VISIBLE in vals
                              else min(vals, key=order.index))
         else:
@@ -146,10 +148,10 @@ def _body_merge(profiles: list[dict]) -> tuple[dict, dict]:
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Паспорт фигуры по фото: кадры → сведённый JSON-паспорт.')
-    p.add_argument('path', nargs='+', help='файлы фото-исходников')
-    p.add_argument('--model', default='', help='модель с префиксом сервиса, '
-                                               'например gx10/qwen-large')
+        description='A body passport from photos: frames → a merged JSON passport.')
+    p.add_argument('path', nargs='+', help='photo source files')
+    p.add_argument('--model', default='', help='a model with the service prefix, '
+                                               'e.g. gx10/qwen-large')
     ns = p.parse_args()
     print(json.dumps(body_passport_wait(ns.path, ns.model),
                      ensure_ascii=False, indent=1))

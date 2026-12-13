@@ -1,4 +1,4 @@
-"""Тесты `body_find`: ранг, усреднение кадров поста, скип, лента без исходников — офлайн (инста и паспорта подставные)."""
+"""Tests for `body_find`: the rank, post frame averaging, skips, the feed without sources — offline (insta and passports faked)."""
 import asyncio
 import sys
 from pathlib import Path
@@ -12,12 +12,12 @@ from image_.body_.body_find import body_find
 SRC = {'silhouette': 'песочные часы', 'volume': 'стройное', 'build': 'среднее',
        'waist': 'выражен', 'shoulders_vs_hips': 'равны', 'legs_vs_torso': 'равны',
        'muscle': 'гладко'}
-NEAR = dict(SRC, volume='среднее')      # сосед шкалы полноты: оценка 0.9
-FAR = dict(SRC, silhouette='яблоко')    # спор силуэта: оценка 0.7
+NEAR = dict(SRC, volume='среднее')      # a neighbor on the fullness scale: score 0.9
+FAR = dict(SRC, silhouette='яблоко')    # a silhouette dispute: score 0.7
 
 
 def _insta(monkeypatch, batches):
-    """Подмена `web_.web_insta`: лента по URL, батчи скачивания по порядку вызова; сети нет."""
+    """A stand-in for `web_.web_insta`: a feed per URL, download batches per call order; no network."""
     seen = {'urls': [], 'concurrency': []}
     queue = list(batches)
 
@@ -36,10 +36,10 @@ def _insta(monkeypatch, batches):
 
 
 def _passport(monkeypatch, candidates, src_ok=True):
-    """Подмена `body_passport`: исходники -> SRC, файл кадра -> паспорт из candidates.
+    """A stand-in for `body_passport`: sources -> SRC, a frame file -> a passport from candidates.
 
-    Значение candidates: dict — что кадр «прочитался» в этот паспорт,
-    str — кадр не прочитан, вот текст ошибки.
+    A candidates value: dict — the frame "read into" this passport,
+    str — the frame was not read, here is the error text.
     """
     calls = {'source': [], 'frame': []}
 
@@ -52,7 +52,7 @@ def _passport(monkeypatch, candidates, src_ok=True):
                     if isinstance(p, dict) else {'success': False, 'error': p})
         calls['source'].append((list(paths), model_name))
         return ({'success': True, 'passport': SRC, 'conflicts': {}} if src_ok
-                else {'success': False, 'error': 'ни один кадр не прочитан'})
+                else {'success': False, 'error': 'not a single frame was read'})
 
     monkeypatch.setattr(bf, 'body_passport', fake)
     return calls
@@ -62,10 +62,10 @@ def _row(name, pk):
     return {'file': name, 'pk': pk, 'taken_at': 1000 + ord(name[0])}
 
 
-# ————— ранг по исходникам —————
+# ————— the rank over sources —————
 
 def test_rank_sorted_by_score_and_truncated(monkeypatch):
-    """Кандидаты отсортированы по сходству и обрезаны по limit; у вердикта есть пояснение."""
+    """Candidates are sorted by similarity and trimmed by limit; the verdict has an explanation."""
     _insta(monkeypatch, [[_row('a.jpg', 'p1'), _row('b.jpg', 'p2'), _row('c.jpg', 'p3')]])
     calls = _passport(monkeypatch, {'a.jpg': FAR, 'b.jpg': SRC, 'c.jpg': NEAR})
 
@@ -75,12 +75,12 @@ def test_rank_sorted_by_score_and_truncated(monkeypatch):
     assert res['passport'] == SRC and res['skipped'] == []
     assert [i['score'] for i in res['items']] == [1.0, 0.9]
     assert res['items'][0]['pk'] == 'p2'
-    assert res['items'][0]['fields']  # полевое пояснение к вердикту приложено
+    assert res['items'][0]['fields']  # the per-field explanation is attached to the verdict
     assert calls['source'] == [(['src.jpg'], '')]
 
 
 def test_multi_frame_post_averages_its_frames(monkeypatch):
-    """Пост с кадрами в ранге один — средний по своим кадрам, файлы все."""
+    """A post with frames ranks once — averaged over its frames, all files kept."""
     _insta(monkeypatch, [[_row('a.jpg', 'p1'), _row('b.jpg', 'p1'),
                           _row('c.jpg', 'p2')]])
     _passport(monkeypatch, {'a.jpg': FAR, 'b.jpg': SRC, 'c.jpg': NEAR})
@@ -90,24 +90,24 @@ def test_multi_frame_post_averages_its_frames(monkeypatch):
 
     assert by_pk['p1']['score'] == pytest.approx((0.7 + 1.0) / 2)
     assert len(by_pk['p1']['files']) == 2 and by_pk['p1']['files'][0].endswith('a.jpg')
-    # p2 (0.9) выше усреднённого p1 (0.85)
+    # p2 (0.9) is above the averaged p1 (0.85)
     assert res['items'][0]['pk'] == 'p2'
 
 
 def test_unreadable_frame_lands_in_skipped(tmp_path, monkeypatch):
-    """Нечитаемый кадр кандидата не роняет прогон: он в skipped с путём и причиной."""
+    """An unreadable candidate frame does not drop the run: it is in skipped with path and cause."""
     _insta(monkeypatch, [[_row('good.jpg', 'p1'), _row('bad.jpg', 'p2')]])
-    _passport(monkeypatch, {'good.jpg': SRC, 'bad.jpg': ' boom-причина'.strip()})
+    _passport(monkeypatch, {'good.jpg': SRC, 'bad.jpg': ' boom-cause'.strip()})
 
     res = asyncio.run(body_find(['src.jpg'], ['u'], out=str(tmp_path)))
 
     assert res['success'] is True
     assert [i['pk'] for i in res['items']] == ['p1']
-    assert res['skipped'] == [f'{tmp_path / "bad.jpg"}: boom-причина']
+    assert res['skipped'] == [f'{tmp_path / "bad.jpg"}: boom-cause']
 
 
 def test_download_failures_filtered_from_rows(monkeypatch):
-    """Строки с err — сбой скачивания, в сверку они не идут, но не мешают остальным."""
+    """Lines with err — a download failure, they skip the compare but do not hinder the rest."""
     _insta(monkeypatch, [[_row('a.jpg', 'p1'), {'err': 'HTTP 404', 'pk': 'p9'}]])
     _passport(monkeypatch, {'a.jpg': SRC})
 
@@ -116,28 +116,28 @@ def test_download_failures_filtered_from_rows(monkeypatch):
 
 
 def test_sources_without_a_single_frame_fail(monkeypatch):
-    """Ни одного скачанного кадра — прогон неудачен и это названо."""
+    """Not a single downloaded frame — the run fails and says so."""
     _insta(monkeypatch, [[{'err': 'HTTP 500', 'pk': 'x'}]])
     _passport(monkeypatch, {})
 
     res = asyncio.run(body_find(['src.jpg'], ['u']))
-    assert res['success'] is False and 'ни одного кадра' in res['error']
+    assert res['success'] is False and 'not a single frame' in res['error']
 
 
 def test_unreadable_sources_stop_the_run(monkeypatch):
-    """Исходники не прочитаны — сверять нечем, ранг не считается вовсе."""
+    """The sources were not read — nothing to compare, the rank is not computed at all."""
     _insta(monkeypatch, [])
     _passport(monkeypatch, {}, src_ok=False)
 
     res = asyncio.run(body_find(['src.jpg'], ['u']))
     assert res == {'success': False,
-                   'error': 'исходники не прочитаны: ни один кадр не прочитан'}
+                   'error': 'the sources were not read: not a single frame was read'}
 
 
-# ————— лента без исходников —————
+# ————— the feed without sources —————
 
 def test_without_photos_feed_listed_unscored(tmp_path, monkeypatch):
-    """Без исходников — лента как есть: порядок ленты, score=None, полей нет."""
+    """Without sources — the feed as is: feed order, score=None, no fields."""
     _insta(monkeypatch, [[_row('a.jpg', 'p1'), _row('b.jpg', 'p2')]])
     calls = _passport(monkeypatch, {})
 
@@ -148,11 +148,11 @@ def test_without_photos_feed_listed_unscored(tmp_path, monkeypatch):
     assert [i['score'] for i in res['items']] == [None, None]
     assert res['items'][0]['files'] == [str(tmp_path / 'a.jpg')]
     assert res['items'][0]['fields'] == []
-    assert calls['source'] == [] and calls['frame'] == []  # vision не звали вовсе
+    assert calls['source'] == [] and calls['frame'] == []  # vision was not called at all
 
 
 def test_empty_pk_falls_back_to_filename_stem(monkeypatch):
-    """У строки скачивания без pk имя — хвост имени файла, а не пустая строка."""
+    """For a download line without pk the name is the file name tail, not an empty string."""
     _insta(monkeypatch, [[{'file': 'ab12cd.jpg', 'pk': '', 'taken_at': 7}]])
     _passport(monkeypatch, {})
 
@@ -160,10 +160,10 @@ def test_empty_pk_falls_back_to_filename_stem(monkeypatch):
     assert res['items'][0]['pk'] == 'ab12cd'
 
 
-# ————— связка параметров —————
+# ————— parameter wiring —————
 
 def test_several_sources_read_in_order_and_accumulate(monkeypatch):
-    """Каждый URL читан один раз, кадры источников не теряются."""
+    """Every URL is read once, source frames are not lost."""
     seen = _insta(monkeypatch, [[_row('a.jpg', 'p1')], [_row('b.jpg', 'p2')]])
     _passport(monkeypatch, {'a.jpg': SRC, 'b.jpg': NEAR})
 
@@ -174,7 +174,7 @@ def test_several_sources_read_in_order_and_accumulate(monkeypatch):
 
 
 def test_model_and_concurrency_reach_the_workers(monkeypatch):
-    """Имя модели доходит до паспортов, parallelity — до скачивания."""
+    """The model name reaches the passports, parallelism — the download."""
     seen = _insta(monkeypatch, [[_row('a.jpg', 'p1')]])
     calls = _passport(monkeypatch, {'a.jpg': SRC})
 
