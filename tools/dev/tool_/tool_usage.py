@@ -30,28 +30,30 @@ from collections import Counter
 from pathlib import Path
 
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
-# Запуск в пределах этого окна после поиска считается его исходом: поиск «сработал».
+# A run within this window after a search counts as its outcome: the search "worked".
 TOOL_USAGE_WINDOW_MIN = 10
-# Сколько первых находок поиска помнить: человек читает верх выдачи.
+# How many first search findings to remember: a human reads the top of the output.
 TOOL_USAGE_HITS = 5
-# Сколько топ-находок смотреть в пробе: тот же потолок, что у выдачи поиска.
+# How many top findings to look at in the probe: the same cap as the search output.
 TOOL_USAGE_PROBE_LIMIT = 8
-# Коды «рабочего отказа»: инструмент ответил «нет» (не найдено, публиковать нельзя) или не понял
-# аргументы. Всё прочее ненулевое — падение: 70 (`tool_run`, необработанное исключение), сигналы.
+# The "working refusal" codes: the tool answered "no" (not found, must not publish) or did not
+# understand the arguments. Everything else non-zero is a crash: 70 (`tool_run`, an unhandled
+# exception), signals.
 TOOL_USAGE_DECLINE_RC = (1, 2)
-# Номер сессии в окружение команд кладёт консоль агента: Claude Code — `CLAUDE_CODE_SESSION_ID`,
-# консоль субагентов — `DSH_SESSION_ID`. Берётся первая непустая; хук Bash передаёт свой `session_id`
-# полем `session` в `tool_usage_log` — он важнее окружения. Ручной терминал номера не даёт.
+# The session number is put into the command environment by the agent console: Claude Code —
+# `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
+# the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
+# environment. A manual terminal gives no number.
 TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
-TOOL_USAGE_SESSION_MAX = 64         # потолок длины номера: uuid с префиксом; мусор журнал не раздует
-# Имя проекта в записях журнала: его пишет диспетчер `project_tools_main` (из
-# `CLACOTO_NAME` или из имени каталога корня). Без его значения подпись — имя входа.
+TOOL_USAGE_SESSION_MAX = 64         # the number length cap: a uuid with a prefix; junk does not bloat the journal
+# The project name in the journal records: the dispatcher `project_tools_main` writes it (from
+# `CLACOTO_NAME` or the root directory name). Without its value the label is the entry name.
 TOOL_USAGE_PROJECT_ENV = 'CLACOTO_NAME'
-# Служебные модули самого поиска и диагностики за инструментальные запуски не считаются:
-# диагностика и поиск — не работа инструментами, а одна находка уже учтена в `finds` (поиск
-# пишет журнал сам). Префиксное совпадение: `tool_.tool_usage` накрывает и `tool_.tool_usage_bash`,
-# и `tool_.tool_usage_session`. Пользуются и писатели журнала (хук Bash), и счётчик сессий —
-# старые записи журнала чистятся тем же правилом.
+# The service modules of the search and diagnostics themselves do not count as tool runs:
+# diagnostics and search are not work with tools, and one finding is already counted in `finds`
+# (the search writes the journal itself). Prefix match: `tool_.tool_usage` covers both
+# `tool_.tool_usage_bash` and `tool_.tool_usage_session`. Used by both the journal writers (the
+# Bash hook) and the session counter — old journal records are cleaned by the same rule.
 TOOL_USAGE_SERVICE_PREFIXES = ('tool_.tool_usage', 'tool_.tool_find', 'tool_.tool_recipe', 'tool_.recipe.')
 
 
@@ -68,7 +70,7 @@ def tool_usage_key(hit: dict) -> str:
     """Tool key from a search hit: `package.module`; empty — the hit is not about a module."""
     if hit.get('module'):
         from clacoto_path import clacoto_path_module_alias
-        return clacoto_path_module_alias(hit['module'])   # прежние имена — к нынешним ключам
+        return clacoto_path_module_alias(hit['module'])   # former names — to the current keys
     where = str(hit.get('where') or '')
     if not where.endswith('.py'):
         return ''
@@ -105,7 +107,7 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
                  for r in tool_catalog(base)
                  if r.get('kind') == 'func' and r.get('summary') and not r['name'].startswith(('_', 'test_'))
                  and not r['where'].endswith('_test.py')
-                 # `main` — вход CLI, не инструмент; сам поиск себя из выдачи исключает намеренно
+                 # `main` is the CLI entry, not a tool; the search excludes itself from the output on purpose
                  and r['name'] != 'main' and not tool_find_is_self(r['where'])]
     return tool_usage_probe(inventory, lambda q, n: tool_find(q, limit=n, root=base, roots=[]),
                             limit, key=tool_usage_func_key)
@@ -134,18 +136,20 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     if os.environ.get('TOOL_USAGE_OFF') == '1':
         return False
     if not path and 'PYTEST_CURRENT_TEST' in os.environ and not os.environ.get('TOOL_USAGE_FILE'):
-        return False  # тесты не пишут в настоящий журнал: явный `path` или TOOL_USAGE_FILE — можно
+        return False  # tests do not write the real journal: an explicit `path` or TOOL_USAGE_FILE — allowed
     try:
         target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Номер сессии, из которой сверок, — из окружения команд (`tool_usage_session_id`): так же
-        # его берут хук Bash и `cct`; по нему таблица сессий считает инструменты сессии
-        # (`tool_usage_session`). Поле `session` вызывающего (payload хука) перекрывает окружение.
+        # The session number to reconcile by — from the command environment (`tool_usage_session_id`):
+        # the Bash hook and `cct` take it the same way; by it the session table counts the session's
+        # tools (`tool_usage_session`). The caller's `session` field (the hook payload) overrides the
+        # environment.
         session = tool_usage_session_id()
         extra = {'session': session} if session else {}
         if kind in ('find', 'run'):
-            # где лежал проект: своя метка `project` у поиска бывает именем модуля (tool_find_steps),
-            # поэтому привязка к проекту статистики идёт по `cwd`; явное поле вызывающего сильнее
+            # where the project lay: the search's own `project` label is sometimes a module name
+            # (tool_find_steps), so the statistics' project binding goes by `cwd`; the caller's explicit
+            # field is stronger
             extra['cwd'] = fields.get('cwd') or os.getcwd()
         line = json.dumps({'t': int(time.time()), 'kind': kind, 'project': project,
                            **extra, **fields}, ensure_ascii=False)
@@ -191,7 +195,7 @@ def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMI
         gets 0: there is nothing to search it by, and that is also a defect.
     """
     ranks, was = {}, os.environ.get('TOOL_USAGE_OFF')
-    os.environ['TOOL_USAGE_OFF'] = '1'  # запросы пробы — не поиски людей: в журнал не идут
+    os.environ['TOOL_USAGE_OFF'] = '1'  # probe queries are not people's searches: they do not go to the journal
     try:
         for tool in inventory:
             summary = str(tool.get('summary') or '').strip()

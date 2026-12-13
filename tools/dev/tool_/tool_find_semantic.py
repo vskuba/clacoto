@@ -45,21 +45,21 @@ from project_.project_ import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOO
                                CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_SUBMODULE_DIR, project_is_layer_dir)
 
-TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # выключатель добора: `0` — блок не печатается
-TOOL_FIND_SEMANTIC_TOP = 3       # находок «по смыслу:» после лексической выдачи (в проектном — своих)
-TOOL_FIND_SEMANTIC_SHARED = 2    # находок общего слоя следом за своими: блок проектного поиска делится по слоям
-TOOL_FIND_SEMANTIC_MIN = 0.20    # нижний порог косинуса: ниже — шум, а не смысловая близость
-TOOL_FIND_SEMANTIC_BRIEF = 80    # символов строчки описания в блоке: строка — не абзац
+TOOL_FIND_SEMANTIC_ENV = 'TOOL_FIND_SEMANTIC'    # the top-up switch: `0` — the block is not printed
+TOOL_FIND_SEMANTIC_TOP = 3       # "by meaning:" findings after the lexical output (in the project one — its own)
+TOOL_FIND_SEMANTIC_SHARED = 2    # shared-layer findings after its own: the project search block splits by layers
+TOOL_FIND_SEMANTIC_MIN = 0.20    # lower cosine threshold: below — noise, not semantic closeness
+TOOL_FIND_SEMANTIC_BRIEF = 80    # characters of the description line in the block: a line, not a paragraph
 
-# этажи выкладки в путях прозы — тот же рез, что в `tool_find`: вектор описания не зависит от раскладки
+# layout floors in prose paths — the same cut as in `tool_find`: the description vector does not depend on the layout
 TOOL_FIND_SEMANTIC_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
-TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX в кэше HF
+TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX in the HF cache
 TOOL_FIND_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_find_semantic' / 'vectors.npz'
-TOOL_FIND_SEMANTIC_MAXLEN = 96   # обрезка токенизатора: юнит описания — строка-две, больше не нужно
-TOOL_FIND_SEMANTIC_BATCH = 32    # размер партии кодировщика
-TOOL_FIND_SEMANTIC_THREADS = 8   # потоков onnxruntime внутри одной операции
-TOOL_FIND_SEMANTIC_VENDOR = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)    # копия слоя (на любой раскладке): не отдельный корень в проектном поиске
-TOOL_FIND_SEMANTIC_FLAG = '--sem'    # явный зов добора: блок печатается, даже когда лексика ответила уверенно
+TOOL_FIND_SEMANTIC_MAXLEN = 96   # tokenizer truncation: a description unit is a line or two, more is not needed
+TOOL_FIND_SEMANTIC_BATCH = 32    # encoder batch size
+TOOL_FIND_SEMANTIC_THREADS = 8   # onnxruntime threads inside one operation
+TOOL_FIND_SEMANTIC_VENDOR = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)    # a copy of the layer (on any layout): not a separate root in the project search
+TOOL_FIND_SEMANTIC_FLAG = '--sem'    # an explicit call of the top-up: the block is printed even when the lexicon answered confidently
 
 
 def tool_find_semantic_hint() -> str:
@@ -139,7 +139,7 @@ def tool_find_semantic_hits(query: str, shown=(), roots=None,
         return []
     try:
         return _semantic_index(roots, encoder).hits(query, shown, limit)
-    except Exception as exc:    # любой сбой добора — тишина; поиск работает лексически
+    except Exception as exc:    # any top-up failure — silence; the search works lexically
         _semantic_debug(exc)
         return []
 
@@ -194,7 +194,7 @@ class ToolFindSemanticIndex:
         if own:
             own, shared = own[:limit], shared[:TOOL_FIND_SEMANTIC_SHARED]
         else:
-            shared = shared[:limit]     # слой один: прежний топ-`limit` подряд, без половинок
+            shared = shared[:limit]     # one layer: the former top-`limit` in a row, without halves
         out = []
         for score, unit in own + shared:
             hit = dict(unit['record'])
@@ -206,29 +206,29 @@ class ToolFindSemanticIndex:
     def _build(self, roots) -> None:
         """Describe the roots, gather the description units, fill in the cache vectors and save the cache."""
         np = self._np
-        # Ленивый импорт: встречный импорт `tool_find` на верхнем уровне был бы циклом.
+        # Lazy import: a reverse import of `tool_find` at the top level would be a cycle.
         from tool_.tool_find import _is_test, tool_find_is_self
 
         records = []
-        shared_root = Path(TOOL_CATALOG_ROOT).resolve()   # срез: общий слой против своего дерева
+        shared_root = Path(TOOL_CATALOG_ROOT).resolve()   # the reference: the shared layer against its own tree
         for item in roots:
             if not item:
-                continue  # пустой корень — пропускаем молча
-            base = Path(item)  # корень может прийти строкой или путём
+                continue  # an empty root — skip silently
+            base = Path(item)  # the root may come as a string or a path
             is_shared = base.resolve() == shared_root
-            # метка корня: `.clacoto/tools` называют целиком — голое `tools`/`src` неотличимо
-            # от прежних каталогов немигрированного проекта.
+            # the root tag: `.clacoto/tools` is named in full — a bare `tools`/`src` is
+            # indistinguishable from the former directories of an unmigrated project.
             tag = (f'{CLACOTO_DIR}/{base.name}' if base.parent.name == CLACOTO_DIR
                    and base.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) else base.name)
             try:
                 catalog = tool_catalog(base)
             except Exception:
-                continue  # битый корень — пропускаем; остальные корни индексируются как есть
+                continue  # a broken root — skip; the other roots are indexed as they are
             for record in catalog:
                 if (not _vendor_root(base) and any(
                         str(record['where']).startswith(one + '/')
                         for one in TOOL_FIND_SEMANTIC_VENDOR)):
-                    continue  # вендоренная копия слоя внутри проекта — своих векторов не получает
+                    continue  # a vendored copy of the layer inside the project — gets no vectors of its own
                 if (record['kind'] == 'func' and not _is_test(record)
                         and not tool_find_is_self(record['where']) and self._unit_texts(record)):
                     records.append((record, tag, is_shared))
@@ -260,7 +260,7 @@ class ToolFindSemanticIndex:
         pairs = {}
         for text, key, vector in zip(texts, keys, vectors):
             pairs.setdefault(key, vector)
-        # Кэш общий для всех корней: векторы других корней переживают пересборку этого.
+        # The cache is shared by all roots: other roots' vectors survive this one's rebuild.
         merged = dict(cached)
         merged.update(pairs)
         self._save_cache(merged)
@@ -270,7 +270,7 @@ class ToolFindSemanticIndex:
         """The record's description units: the docstring first line and every "Search:" phrase."""
         parts = [record.get('summary') or '']
         parts += [part.strip() for part in (record.get('search') or '').split(';')]
-        # пути в прозе — без этажей: вектор описания не должен зависеть от раскладки
+        # paths in prose — without floors: the description vector must not depend on the layout
         return [TOOL_FIND_SEMANTIC_FLOOR.sub('', part) for part in parts if part]
 
     def _load_cache(self) -> dict:
@@ -325,8 +325,8 @@ def _semantic_roots(roots) -> list:
             seen.add(str(base))
             bases.append(base)
     if len(bases) > 1:
-        # Вендоренная копия слоя внутри проекта — тот самый общий слой: отдельным
-        # корнем она удвоила бы его юниты и утопила свои инструменты проекта.
+        # A vendored copy of the layer inside the project is that very shared layer: as a
+        # separate root it would double its units and drown the project's own tools.
         own = [base for base in bases if not _vendor_root(base)]
         bases = own or bases
     shared = TOOL_CATALOG_ROOT.resolve()
@@ -378,7 +378,7 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     dense = next((output for output in outputs if 'dense' in output.name), outputs[0])
     tokenizer = Tokenizer.from_file(str(root / 'tokenizer.json'))
     tokenizer.enable_truncation(TOOL_FIND_SEMANTIC_MAXLEN)
-    tokenizer.enable_padding(pad_id=1)    # '[PAD]' — bge-m3, модель семейства XLM-R
+    tokenizer.enable_padding(pad_id=1)    # '[PAD]' — bge-m3, a model of the XLM-R family
     names = [entry.name for entry in session.get_inputs()]
 
     def encode(texts):
@@ -412,10 +412,10 @@ def _semantic_np():
     return _SEMANTIC_NP
 
 
-_SEMANTIC_INDEXES: dict = {}     # ключ корней → готовый индекс; процесс жив — индекс живёт
-_SEMANTIC_ENCODER = None         # кодировщик один на процесс: загрузка модели ~1.3 с
-_SEMANTIC_NP = None              # numpy один на процесс
-_SEMANTIC_WARNED = False         # отладочная строка о пропуске добора — не больше одной
+_SEMANTIC_INDEXES: dict = {}     # roots key → the ready index; the process lives — the index lives
+_SEMANTIC_ENCODER = None         # one encoder per process: the model load is ~1.3 s
+_SEMANTIC_NP = None              # one numpy per process
+_SEMANTIC_WARNED = False         # the debug line about a skipped top-up — no more than one
 
 
 def _semantic_debug(reason) -> None:
@@ -432,12 +432,12 @@ def _main() -> None:
 
     ap = argparse.ArgumentParser(
         description='Semantic top-up for tool_find: the "by meaning:" block for a query.')
-    ap.add_argument('query', nargs='+', help='что нужно сделать, обычными словами')
+    ap.add_argument('query', nargs='+', help='what to do, in ordinary words')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
-                    help='каталог проекта, чьи подкаталоги — namespace-ы; повторяемо')
+                    help='project directory whose subdirectories are namespaces; repeatable')
     ns = ap.parse_args()
     print(tool_find_semantic_block(' '.join(ns.query), roots=ns.root)
-          or '  (смысловой добор ничего не добавил)')
+          or '  (the semantic top-up added nothing)')
 
 
 if __name__ == '__main__':

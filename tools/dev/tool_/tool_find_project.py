@@ -44,13 +44,13 @@ import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/tool_find_project.py`). Тогда первым
-# в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also run by path (`python3 clacoto/tool_/tool_find_project.py`). Then the file's
+# directory lies first in the paths, and `import tool_` finds a neighbouring module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* along the path itself
 
 # ⚠ The private `_roots`/`_roots_line` are taken deliberately: the "Search roots:" header must
 # be the same text the shared layer CLI prints, not a second variant of it (the rules live there
@@ -64,35 +64,35 @@ from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMI
 from tool_.tool_catalog import TOOL_CATALOG_FLOOR
 from tool_.tool_find_affinity import tool_find_wraps
 
-# Цепочка берётся у `tool_find_steps` как есть: нарезка шагов, голосование формулировок и
-# формат шагов — его; второй реализации здесь нет. Задача базы — подставить в `search`
-# свой поиск (чтобы находки местных модулей участвовали в шагах) и дописать своей находке
-# поля, которые цепочка читает (`_chain_record`).
+# The chain is taken from `tool_find_steps` as it is: the step cut, the wording vote and
+# the step format are its; there is no second implementation here. The base's task is to put
+# its own search into `search` (so local-module findings take part in the steps) and to add
+# to its own finding the fields the chain reads (`_chain_record`).
 from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
 from tool_.recipe.tool_recipe_block import tool_recipe_show
 
-# Смысловой добор («по смыслу:») — общая добавка к выдаче цепочки и плоского списка;
-# корни для неё — свои и общий слой (`_roots_all`), вендоренная копия слоя отдельным
-# корнем не индексируется (правило внутри `tool_find_semantic`).
+# The semantic top-up ("by meaning:") is a shared addition to the chain and flat-list output;
+# its roots are its own and the shared layer (`_roots_all`), a vendored copy of the layer is not
+# indexed as a separate root (the rule lives inside `tool_find_semantic`).
 from tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
 from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
-# Сколько своих находок ставить над делегированным выводом. ⚠ Мало: первое читают
-# первыми, и местный индекс, поставивший десяток своих модулей, заглушил бы готовый
-# инструмент из `clacoto` — то самое, против чего этот поиск и затеян.
+# How many own findings to put above the delegated output. ⚠ Few: the first ones are read
+# first, and a local index that put a dozen of its own modules would drown a ready tool
+# from `clacoto` — the very thing this search was started against.
 TOOL_FIND_PROJECT_PREPEND = 3
 
-# Порог, с которого своя находка считается сильной: два полных слова в описи модуля
-# (или одно в имени) — намерение, а не шум. То же число, что держал `acme_find`.
+# The threshold from which an own finding counts as strong: two full words in the module's
+# inventory (or one in the name) — an intention, not noise. The same number `acme_find` held.
 TOOL_FIND_PROJECT_STRONG = 2.0
 
-# Глубина дозапроса шага ради обёртки (`_wrapped`): в коротком списке обёртка со
-# средним докстрингом не показывается, а связь «проект зовёт через неё» — не слово.
+# The depth of the step's extra probe for the wrapper (`_wrapped`): in a short list a wrapper
+# with an average docstring does not surface, and the link "the project calls through it" is not a word.
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
 
-# Поле имени в блоке своих находок — та же таблица, что печатает `cct list`.
+# The name field width in the own-findings block — the same table `cct list` prints.
 TOOL_FIND_PROJECT_WIDTH = 20
 
 
@@ -266,11 +266,11 @@ class ToolFindProject(ABC):
             found = step['found']
             if not wraps or not found:
                 continue
-            deep: list | None = None  # дозапрос формулировки шага — один на шаг
+            deep: list | None = None  # the step wording's extra probe — one per step
             for hit in found:
-                if hit['kind'] != 'func' or 'run' in hit:  # тема, своя или уже проектная
+                if hit['kind'] != 'func' or 'run' in hit:  # a topic, own or already project one
                     continue
-                where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # импорт этажей не знает
+                where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # the import knows no floors
                 way = wraps.get((where, hit.get('name', ''))) or wraps.get((where, '*'))
                 if not way:
                     continue
@@ -278,10 +278,10 @@ class ToolFindProject(ABC):
                 if alt is None:
                     if deep is None:
                         deep = probe(step['text'], TOOL_FIND_PROJECT_WRAP_PROBE)
-                    # обёртка — и своя находка модуля (её `kind` — не `func`), и слойная
-                    # запись того же модуля; из функций модуля сперва та, что повторяет
-                    # слово обёрнутого имени (`rabbit_scan` ← `rabbitmq_fleet_scan`), —
-                    # так называет себя обёртка; прочий сосед по модулю берётся на худой конец
+                    # the wrapper is both the module's own finding (its `kind` is not `func`) and
+                    # the layer record of the same module; among the module's functions first the
+                    # one repeating a word of the wrapped name (`rabbit_scan` ← `rabbitmq_fleet_scan`) —
+                    # that is how the wrapper names itself; another module neighbour is taken as a last resort
                     cands = [c for c in deep if c.get('where') == way]
                     alt = next((c for c in cands if _name_words(c, hit)), None) or \
                         (cands[0] if cands else None)
@@ -554,7 +554,7 @@ class ToolFindProject(ABC):
         try:
             shared = tool_find(query, limit=cap, roots=roots)
             failed = None
-        except Exception as exc:  # слой может быть недоступен вовсе: чужой venv, битый импорт
+        except Exception as exc:  # the layer may be unavailable altogether: a foreign venv, a broken import
             shared, failed = [], exc
 
         hidden = {name.replace('.', '/') + '.py' for name in self.shadowed()}
@@ -567,11 +567,12 @@ class ToolFindProject(ABC):
 
         mine = [hit for hit in hits if _score(hit, self.strong) >= self.strong]
         fresh = _unseen(mine, shared, roots)
-        # Сильная своя находка, чей модуль общий слой тоже показал, уходит как дубль — но его
-        # запись в общем списке может стоять внизу: опись ранжирует функции, а намерение модуля
-        # живёт в его докстринге. Её поднимаем наверх общего списка, иначе лучший кандидат
-        # оказывался 10-м из 15 (найдено пробой `tool_usage_probe`, 2026-12-02).
-        # Порядок верха — по местному счёту: своя находка или поднятая общая запись её модуля.
+        # A strong own finding whose module the shared layer also showed goes as a duplicate —
+        # but its record in the shared list may stand low: the inventory ranks functions, while the
+        # module's intention lives in its docstring. We lift it to the top of the shared list,
+        # otherwise the best candidate ended up 10th of 15 (found by the `tool_usage_probe` probe,
+        # 2026-12-02). The top order is by the local score: an own finding or the lifted shared
+        # record of its module.
         top = []
         for hit in mine:
             if any(hit is f for f in fresh):
