@@ -1,9 +1,9 @@
-"""Тесты вердикта о трейнере — офлайн: `subprocess` подменён, ssh и grep не живые.
+"""Trainer verdict tests — offline: `subprocess` is substituted, ssh and grep are not live.
 
-Вердикт — арифметика из трёх чисел фермы: патч энкодеров 2/2, непропатченных
-мест 0, симлинков базы 2/2. Проверка обязана называть, ЧТО слетело, — иначе
-ночная сборка молча выдаёт generic-лицо. Отдельным тестом — баг: модуль зовёт
-`comfyui_trainer_wrap`, не импортируя его.
+The verdict is arithmetic of three farm numbers: encoders patch 2/2, unpatched
+places 0, base symlinks 2/2. The check must name WHAT dropped off — otherwise
+the night build silently yields a generic face. A separate test covers a bug:
+the module calls `comfyui_trainer_wrap` without importing it.
 """
 import subprocess
 import sys
@@ -19,9 +19,9 @@ WHOLE = '2 0 2'
 
 
 def _ssh(monkeypatch, out=WHOLE, raises=None):
-    """Подмена `subprocess.run`: ответ grep'ов наружу, вызовы — списком.
+    """The `subprocess.run` substitute: the greps answer goes out, the calls — as a list.
 
-    `raises` бросает на каждом прогоне, как `check=True` на оборванном ssh.
+    `raises` throws on every run, like `check=True` on a broken ssh.
     """
     calls = []
 
@@ -37,10 +37,9 @@ def _ssh(monkeypatch, out=WHOLE, raises=None):
 
 
 def _check(monkeypatch, out=WHOLE, container='comfyui', raises=None):
-    """Вердикт с подставленной фермой.
+    """The verdict with a substituted farm.
 
-    Имя `comfyui_trainer_wrap` вмазано в модуль: сам модуль его не импортирует,
-    см. `test_check_runs_on_its_own_imports`.
+    The name `comfyui_trainer_wrap` is smeared into the module: the module does not import it itself, see `test_check_runs_on_its_own_imports`.
     """
     monkeypatch.setattr(tkl, 'comfyui_trainer_wrap', comfyui_trainer_wrap, raising=False)
     calls = _ssh(monkeypatch, out, raises=raises)
@@ -48,81 +47,81 @@ def _check(monkeypatch, out=WHOLE, container='comfyui', raises=None):
                                             farm_ssh='u@farm', farm_container=container), calls
 
 
-# ————— вердикт —————
+# ————— the verdict —————
 
 def test_verdict_ok_when_everything_intact(monkeypatch):
-    """Всё на месте — вердикт «цел» и ни слова про беду: по нему решают, гнать ли трейн."""
+    """Everything in place — the verdict is "intact" with no word about trouble: it decides whether to train."""
     verdict, _ = _check(monkeypatch, WHOLE)
-    assert verdict == 'трейнер цел: патч энкодеров 2/2, симлинки базы 2/2'
-    assert 'слетело' not in verdict
+    assert verdict == 'the trainer is intact: encoders patch 2/2, base symlinks 2/2'
+    assert 'dropped off' not in verdict
 
 
 def test_verdict_names_lost_encoder_patch_count(monkeypatch):
-    """Патча нет (0/2) — вердикт числу и маркеру: без него модель строится из конфига-дефолта."""
+    """No patch (0/2) — the verdict has the number and the marker: without it the model builds from the default config."""
     verdict, _ = _check(monkeypatch, '0 0 2')
-    assert verdict.startswith('слетело: ')
-    assert 'патч энкодеров' in verdict and '0/2' in verdict
+    assert verdict.startswith('dropped off: ')
+    assert 'encoders patch' in verdict and '0/2' in verdict
     assert tkl.COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER in verdict
 
 
 def test_verdict_names_unpatched_sites(monkeypatch):
-    """Непропатченные места (3) — назвать число: там from_pretrained без `config=`."""
+    """Unpatched places (3) — name the number: there from_pretrained runs without `config=`."""
     verdict, _ = _check(monkeypatch, '2 3 2')
-    assert 'слетело' in verdict and 'непропатченных мест' in verdict and ' 3 ' in verdict
+    assert 'dropped off' in verdict and 'unpatched places' in verdict and ' 3 ' in verdict
     assert tkl.COMFYUI_TRAINER_TOOLKIT_UNPATCHED in verdict
 
 
 def test_verdict_names_missing_base_symlinks(monkeypatch):
-    """Симлинка базы нет (1/2) — загрузчик его требует, и вердикт это говорит."""
+    """A base symlink is missing (1/2) — the loader demands it, and the verdict says so."""
     verdict, _ = _check(monkeypatch, '2 0 1')
-    assert 'слетело' in verdict and 'симлинков' in verdict and '1/2' in verdict
+    assert 'dropped off' in verdict and 'symlinks' in verdict and '1/2' in verdict
 
 
 def test_verdict_lists_every_broken_part(monkeypatch):
-    """Слетело всё сразу — в вердикте все три беды, а не первая: чинят за один заход."""
+    """Everything dropped at once — the verdict carries all three ailments, not the first: fixed in one visit."""
     verdict, _ = _check(monkeypatch, '1 1 0')
-    assert verdict.startswith('слетело: ')
-    parts = verdict.removeprefix('слетело: ').split('; ')
+    assert verdict.startswith('dropped off: ')
+    parts = verdict.removeprefix('dropped off: ').split('; ')
     assert len(parts) == 3
-    assert [p for p in parts if 'патч' in p] and [p for p in parts if 'непропатченных' in p]
-    assert [p for p in parts if 'симлинков' in p]
+    assert [p for p in parts if 'patch' in p] and [p for p in parts if 'unpatched places' in p]
+    assert [p for p in parts if 'symlinks' in p]
 
 
-# ————— как устроен запрос —————
+# ————— how the query is built —————
 
 def test_probe_greps_toolkit_file_and_base_links(monkeypatch):
-    """Один ssh с grep'ами по файлу трейнера и по обоим энкодерам базы; флаг `-i` при вводе."""
+    """One ssh with greps over the trainer file and both base encoders; the `-i` flag for input."""
     _, calls = _check(monkeypatch)
     assert calls[0]['cmd'] == ['ssh', 'u@farm', 'docker exec -i comfyui bash -s']
     probe = calls[0]['input']
-    assert probe.count('/opt/aitk/toolkit/stable_diffusion_model.py') == 2   # оба grep'а
-    assert 'for d in text_encoder text_encoder_2' in probe                    # оба энкодера
+    assert probe.count('/opt/aitk/toolkit/stable_diffusion_model.py') == 2   # both greps
+    assert 'for d in text_encoder text_encoder_2' in probe                    # both encoders
     assert '/opt/base/$d/model.safetensors' in probe
     assert tkl.COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER in probe
     assert probe.count(tkl.COMFYUI_TRAINER_TOOLKIT_UNPATCHED) == 1
 
 
 def test_probe_bounded_by_its_own_timeout(monkeypatch):
-    """Повисший ssh к спящей ферме не держит вызывающего до TCP-таймаута ядра."""
+    """A hung ssh to a sleeping farm must not hold the caller until the kernel TCP timeout."""
     _, calls = _check(monkeypatch)
     assert calls[0]['timeout'] == tkl.COMFYUI_TRAINER_TOOLKIT_TIMEOUT == 120.0
     assert calls[0]['check'] is True
 
 
 def test_probe_without_container_greps_on_the_host(monkeypatch):
-    """Контейнер пуст — grep'ы на хосте, без `docker exec` (иначе пустой аргумент и шум)."""
+    """Empty container — the greps on the host, without `docker exec` (else an empty argument and noise)."""
     _, calls = _check(monkeypatch, container='')
     assert calls[0]['cmd'] == ['ssh', 'u@farm', 'bash -s']
 
 
 def test_farm_failure_is_not_swallowed(monkeypatch):
-    """SSH оборвался — наружу `CalledProcessError`, а не вердикт «цело» на пустом выводе."""
+    """SSH broke — a `CalledProcessError` goes out, not an "intact" verdict on empty output."""
     with pytest.raises(subprocess.CalledProcessError):
         _check(monkeypatch, raises=subprocess.CalledProcessError(255, ['ssh']))
 
 
 def test_cli_help_names_farm_options():
-    """Дым: `--help` CLI не трогает ферму и перечисляет параметры."""
+    """Smoke: the `--help` CLI does not touch the farm and lists the parameters."""
     proc = subprocess.run([sys.executable, '-m', 'comfyui_.trainer.comfyui_trainer_toolkit',
                            '--help'], cwd=REPO, env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
@@ -132,8 +131,8 @@ def test_cli_help_names_farm_options():
 
 
 def test_check_runs_on_its_own_imports(monkeypatch):
-    """Модуль обязан работать сам по себе: без подстановки имени извне вердикт не получить."""
+    """The module must work on its own: the verdict is unreachable without substituting the name from outside."""
     _ssh(monkeypatch, WHOLE)
     assert tkl.comfyui_trainer_toolkit_check(toolkit='/opt/aitk', base='/opt/base',
                                              farm_ssh='u@farm',
-                                             farm_container='comfyui') == 'трейнер цел: патч энкодеров 2/2, симлинки базы 2/2'
+                                             farm_container='comfyui') == 'the trainer is intact: encoders patch 2/2, base symlinks 2/2'

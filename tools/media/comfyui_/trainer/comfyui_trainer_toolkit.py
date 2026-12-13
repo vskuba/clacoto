@@ -1,11 +1,12 @@
-"""Жив ли трейнер на ферме: патчи и база на месте — одной командой.
+"""Whether the trainer on the farm is intact: patches and base in place — one command.
 
-ai-toolkit стоит в контейнере не под git: пересобрался образ — и тихо слетает
-патч энкодеров (transformers 5.5 проглатывает subfolder в from_pretrained и
-строит модель из конфига-дефолта: CLIP 512 вместо 768 у чекпойнта, трейн тогда
-даёт generic-лицо без внятной ошибки) и симлинки model.safetensors, которые
-требует тот же загрузчик. Проверка — два grep по stable_diffusion_model.py да
-тест файлов базы; вызывает тот, кто собирается гнать трейн.
+ai-toolkit sits in the container not under git: the image rebuilds and quietly
+loses the encoders patch (transformers 5.5 swallows subfolder in from_pretrained
+and builds the model from the default config: CLIP 512 instead of the
+checkpoint's 768, training then gives a generic face with no clear error) and
+the model.safetensors symlinks the same loader demands. The check is two greps
+over stable_diffusion_model.py plus a test of the base files; the caller is
+whoever is about to run training.
 """
 import subprocess
 
@@ -13,18 +14,18 @@ from comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
 
 COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER = 'config=__import__'
 COMFYUI_TRAINER_TOOLKIT_UNPATCHED = 'config_class'
-# Потолок на проверочный ssh: несколько grep'ов — секунды, а повисший ssh
-# к спящей ферме держит вызывающего до TCP-таймаута ядра.
+# The ceiling for the checking ssh: a few greps — seconds, while a hung ssh to a
+# sleeping farm holds the caller until the kernel TCP timeout.
 COMFYUI_TRAINER_TOOLKIT_TIMEOUT = 120.0
 
 
 def comfyui_trainer_toolkit_check(*, toolkit, base, farm_ssh, farm_container):
-    """Вернуть строку вердикта о трейнере: патч на месте / что слетело.
+    """Return a verdict line on the trainer: the patch in place / what dropped off.
 
-    toolkit — каталог ai-toolkit на ферме, base — собранный
-    comfyui_trainer_base каталог базы. Вердикт «цело» — можно гнать трейн;
-    иначе — что именно слетело, чтобы чинить до первой ночной сборки, а не
-    после утреннего generic-лица.
+    toolkit — the ai-toolkit catalog on the farm, base — the base catalog
+    assembled by comfyui_trainer_base. The verdict "intact" means training can
+    run; otherwise exactly what dropped off, to fix it before the first night
+    build rather than after a morning generic face.
     """
     sh = subprocess.run(
         ['ssh', *str(farm_ssh).split(),
@@ -40,21 +41,21 @@ def comfyui_trainer_toolkit_check(*, toolkit, base, farm_ssh, farm_container):
     patched, unpatched, links = sh[0], sh[1], sh[2]
     bad = []
     if patched != '2':
-        bad.append(f'патч энкодеров ({COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER}) в файле '
-                   f'{patched}/2 — без него from_pretrained строит модель из конфига-дефолта')
+        bad.append(f'the encoders patch ({COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER}) in the file '
+                   f'{patched}/2 — without it from_pretrained builds the model from the default config')
     if unpatched != '0':
-        bad.append(f'непропатченных мест ({COMFYUI_TRAINER_TOOLKIT_UNPATCHED}) {unpatched} '
-                   f'— from_pretrained без config= строит модель из конфига-дефолта')
+        bad.append(f'unpatched places ({COMFYUI_TRAINER_TOOLKIT_UNPATCHED}) {unpatched} '
+                   f'— from_pretrained without config= builds the model from the default config')
     if links != '2':
-        bad.append(f'симлинков model.safetensors в базе {links}/2 — загрузчик их требует')
-    return ('трейнер цел: патч энкодеров 2/2, симлинки базы 2/2'
-            if not bad else 'слетело: ' + '; '.join(bad))
+        bad.append(f'the base has {links}/2 model.safetensors symlinks — the loader demands them')
+    return ('the trainer is intact: encoders patch 2/2, base symlinks 2/2'
+            if not bad else 'dropped off: ' + '; '.join(bad))
 
 
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(
-        description='Проверить, что трейнер на ферме цел (патч энкодеров, база).')
+        description='Check that the trainer on the farm is intact (encoders patch, base).')
     ap.add_argument('--toolkit', default='/opt/ComfyUI/tools/ai-toolkit')
     ap.add_argument('--base', default='/opt/ComfyUI/tools/flux1-diffusers')
     ap.add_argument('--farm-ssh', required=True)
@@ -65,4 +66,4 @@ if __name__ == '__main__':
                                             farm_ssh=ns.farm_ssh,
                                             farm_container=ns.farm_container))
     except (RuntimeError, OSError, subprocess.CalledProcessError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
