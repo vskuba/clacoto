@@ -1,4 +1,4 @@
-"""Тесты `docx_table` — таблицы собираются строкой в minidom, двоичных фикстур нет."""
+"""Tests for `docx_table` — tables are built from a string into minidom, no binary fixtures."""
 from xml.dom import minidom
 
 from docx_.docx_ import docx_child, docx_children
@@ -8,7 +8,7 @@ _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
 def _table(pr: str, grid: str, inside: str = '') -> str:
-    """Таблица с `w:tblPr`, сеткой колонок и, если заказано, вложенной таблицей внутри ячейки."""
+    """A table with `w:tblPr`, a column grid and, if ordered, a nested table inside a cell."""
     return (f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc>{inside}</w:tc></w:tr></w:tbl>'
             if inside else f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc><w:p/></w:tc>'
                            f'</w:tr></w:tbl>')
@@ -50,4 +50,4 @@ def test_docx_table_center_counts_only_own_grid():
     nested = _table('<w:tblW w:w="0" w:type="auto"/>',
                     '<w:tblGrid><w:gridCol w:w="999"/><w:gridCol w:w="999"/></w:tblGrid>')
     tbl = _tbl(_table('<w:tblW w:w="0" w:type="auto"/>', _GRID, nested))
-    assert docx_table_center(tbl) == 9609                      # чужие 1998 в сумму не входят
+    assert docx_table_center(tbl) == 9609                      # the foreign 1998 is not in the sum

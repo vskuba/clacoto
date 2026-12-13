@@ -1,14 +1,16 @@
 """
-Страница .docx: размер с полями и номер страницы в колонтитуле — без Word-a.
+A .docx page: size with margins and a page number in the header — without Word.
 
-Поля и размер страницы живут в `w:sectPr` каждой секции, номер страницы — отдельной
-частью пакета (`word/footer1.xml`), на которую секция ссылается отношением. Отсюда и
-ддва места правки: DOM тела (секции) и пакет (часть, `.rels`, `[Content_Types].xml`).
-Забыть одно из трёх — и Word молча покажет страницы без номеров.
+Margins and page size live in every section's `w:sectPr`, the page number is a separate
+package part (`word/footer1.xml`) the section links to through a relationship. Hence
+the two edit sites: the body DOM (sections) and the package (the part, `.rels`,
+`[Content_Types].xml`). Forget one of the three and Word silently shows pages without
+numbers.
 
-Нумерацию просят по-разному: «со второй секции», «начиная с двойки», «на первой
-странице раздела числа нет». Всё это атрибуты секции (`w:pgNumType w:start`,
-`w:titlePg`) и тип ссылки (`default`/`first`), а не разные механизмы.
+Numbering is asked for differently: "from the second section", "starting at two", "no
+number on the first page of the part". All of these are section attributes
+(`w:pgNumType w:start`, `w:titlePg`) and the link type (`default`/`first`), not different
+mechanisms.
 
 ```bash
 PYTHONPATH=. python -m docx_.docx_page number работа.docx --out with-num.docx \\
@@ -27,7 +29,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from docx_.docx_ import (DOCX_NS, DOCX_RELS, DOCX_TWIPS_PER_MM, DOCX_TYPES, docx_attr_num,
                          docx_child, docx_children, docx_children_sort, docx_element, docx_load,
@@ -38,7 +40,7 @@ DOCX_PAGE_SIZES = {'A3': (16838, 23811), 'A4': (11906, 16838), 'A5': (8391, 1190
                    'Letter': (12240, 15840)}
 DOCX_POSITIONS = {'bottom-right': ('footer', 'right'), 'bottom-center': ('footer', 'center'),
                   'top-right': ('header', 'right'), 'top-center': ('header', 'center')}
-# Порядок детей w:sectPr (CT_SectPr): ссылки колонтитулов идут раньше pgSz, titlePg — после pgNumType.
+# The order of w:sectPr children (CT_SectPr): header links go before pgSz, titlePg after pgNumType.
 SECTPR_ORDER = ['w:headerReference', 'w:footerReference', 'w:footnotePr', 'w:endnotePr', 'w:type',
                 'w:pgSz', 'w:pgMar', 'w:paperSrc', 'w:pgBorders', 'w:lnNumType', 'w:pgNumType',
                 'w:cols', 'w:formProt', 'w:vAlign', 'w:noEndnote', 'w:titlePg', 'w:textDirection',
@@ -48,31 +50,31 @@ _REL_ID_RE = re.compile(r'\bId="rId(\d+)"')
 
 
 def docx_page_setup(dom, size: str = 'A4', margins_mm=(20, 15, 20, 25)) -> int:
-    """Задать всем секциям размер страницы и поля — «сделать А4 с полями 20/15/20/25».
+    """Set every section's page size and margins — "make it A4 with margins 20/15/20/25".
 
     Args:
-        size: ключ `DOCX_PAGE_SIZES` ('A4' по умолчанию).
-        margins_mm: (верх, право, низ, лево) в миллиметрах.
+        size: a `DOCX_PAGE_SIZES` key ('A4' by default).
+        margins_mm: (top, right, bottom, left) in millimeters.
 
     Returns:
-        Число секций, которым поставлены поля.
+        The number of sections the margins were set on.
 
     Raises:
-        ValueError: неизвестный размер, не четыре числа в полях или секций в теле нет.
+        ValueError: unknown size, not four numbers in the margins, or no sections in the body.
 
-    ⚠ Расстояния до колонтитулов (`w:header`, `w:footer`) ставятся половиной верхнего и
-    нижнего поля: колонтитул, втиснутый в поле глубже половины, отъедает место у текста,
-    и документ переставляется — было 25 страниц, стало 28.
+    ⚠ The header distances (`w:header`, `w:footer`) are set to half the top and bottom
+    margin: a header crammed deeper than half the margin eats the text's room and the
+    document reflows — it was 25 pages, it became 28.
     """
     if size not in DOCX_PAGE_SIZES:
-        raise ValueError(f'размер {size!r} не из DOCX_PAGE_SIZES ({", ".join(sorted(DOCX_PAGE_SIZES))})')
+        raise ValueError(f'size {size!r} is not in DOCX_PAGE_SIZES ({", ".join(sorted(DOCX_PAGE_SIZES))})')
     if len(margins_mm) != 4:
-        raise ValueError('margins_mm — четыре числа: (верх, право, низ, лево) в миллиметрах')
+        raise ValueError('margins_mm — four numbers: (top, right, bottom, left) in millimeters')
     w, h = DOCX_PAGE_SIZES[size]
     twips = [round(mm * DOCX_TWIPS_PER_MM) for mm in margins_mm]
     sections = dom.getElementsByTagName('w:sectPr')
     if not sections:
-        raise ValueError('в документе нет ни одной секции — править страницу нечего')
+        raise ValueError('the document has no section at all — there is no page to edit')
     for sect in sections:
         _attrs(dom, sect, 'w:pgSz', (('w:w', w), ('w:h', h)))
         _attrs(dom, sect, 'w:pgMar', (('w:top', twips[0]), ('w:right', twips[1]),
@@ -85,38 +87,39 @@ def docx_page_setup(dom, size: str = 'A4', margins_mm=(20, 15, 20, 25)) -> int:
 def docx_page_number(dir: str, position: str = 'bottom-right', from_section: int = 1,
                      start: int | None = None, hide_first: bool = False,
                      font: str = 'Times New Roman', size_pt: float = 14) -> dict:
-    """Проставить номера страниц в колонтитул с нужной секции — «нумерация с третьей страницы».
+    """Put page numbers into the header starting at the wanted section — "numbering from the third page".
 
-    Работает в распакованном пакете `dir`: правит часть колонтитула, `.rels`,
-    `[Content_Types].xml` и ссылки секций, тело сохраняет сама; собирать zip — `docx_pack`.
+    Works in the unpacked package `dir`: edits the header part, `.rels`,
+    `[Content_Types].xml` and the section links, saves the body itself; zipping up is
+    `docx_pack`.
 
     Args:
-        position: ключ `DOCX_POSITIONS` — куда в колонтитуле и по какой стороне.
-        from_section: номер секции, с которой нумерация начинается (1 — со всего файла).
-        start: какое число напечатать на первой странице этих секций; None — счётчик не трогать.
-        hide_first: на первой странице первой нумеруемой секции номер не показывать.
-        font, size_pt: гарнитура и кегль номера — обычно как основной текст.
+        position: a `DOCX_POSITIONS` key — where in the header and along which side.
+        from_section: the section number where numbering starts (1 — the whole file).
+        start: what number to print on the first page of these sections; None — leave the counter.
+        hide_first: do not show the number on the first page of the first numbered section.
+        font, size_pt: the typeface and size of the number — usually like the main text.
 
     Returns:
-        {'parts': [части, которых коснулась правка], 'sections': [номера секций],
-        'position': position, 'start': start, 'hidden': имя части-заглушки или None}
+        {'parts': [parts the edit touched], 'sections': [section numbers],
+        'position': position, 'start': start, 'hidden': the stub part name or None}
 
-    ⚠ Повторный вызов не множит части: если у целевых секций уже есть ссылка `default`,
-    её цель переиспользуется, а содержимое части перезаписывается полем PAGE — чужой
-    текст колонтитула тем самым теряется. Ссылку `first` (для `hide_first`) это тоже
-    касается.
-    ⚠ Секции до `from_section` остаются как были: номера на них не появятся, только если
-    они сами ни на что не ссылаются — колонтитул наследуется от предыдущей секции.
-    ⚠ Расстояние до колонтитула уменьшается до половины поля, если было больше: иначе
-    номер лезет в текст и вёрстка уезжает на несколько страниц.
+    ⚠ A repeated call does not breed parts: if the target sections already have a
+    `default` link, its target is reused and the part content is rewritten with the PAGE
+    field — foreign header text is thereby lost. The `first` link (for `hide_first`) is
+    the same.
+    ⚠ Sections before `from_section` stay as they were: no numbers appear on them unless
+    they link to something themselves — headers inherit from the previous section.
+    ⚠ The header distance shrinks to half the margin if it was more: otherwise the number
+    climbs into the text and the layout runs off by several pages.
     """
     if position not in DOCX_POSITIONS:
-        raise ValueError(f'позиция {position!r} не из DOCX_POSITIONS ({", ".join(sorted(DOCX_POSITIONS))})')
+        raise ValueError(f'position {position!r} is not in DOCX_POSITIONS ({", ".join(sorted(DOCX_POSITIONS))})')
     kind, jc = DOCX_POSITIONS[position]
     dom = docx_load(dir)
     sections = dom.getElementsByTagName('w:sectPr')
     if not 1 <= from_section <= len(sections):
-        raise ValueError(f'секции {from_section} нет, в документе их {len(sections)}')
+        raise ValueError(f'there is no section {from_section}, the document has {len(sections)}')
     targets = sections[from_section - 1:]
     part = _linked_part(dir, targets[0], kind, 'default') or _free_part(dir, kind)
     docx_part_put(dir, part, _part_xml(kind, jc, font, size_pt))
@@ -139,21 +142,21 @@ def docx_page_number(dir: str, position: str = 'bottom-right', from_section: int
 
 
 def _attrs(dom, sect, tag: str, pairs: tuple) -> None:
-    """Атрибуты элемента внутри секции: элемент создаётся при отсутствии, порядок правит сортировка."""
+    """Attributes of an element inside a section: the element is created when absent, sorting fixes the order."""
     node = docx_child(sect, tag) or sect.appendChild(docx_element(dom, f'<{tag}/>'))
     for name, value in pairs:
         node.setAttribute(name, str(value))
 
 
 def _flag(dom, sect, tag: str) -> None:
-    """Однострочный флаг секции (`w:titlePg`): поставить, не плодя дубль."""
+    """A one-line section flag (`w:titlePg`): set it without breeding a duplicate."""
     if docx_child(sect, tag) is None:
         sect.appendChild(docx_element(dom, f'<{tag}/>'))
         docx_children_sort(sect, SECTPR_ORDER)
 
 
 def _reference(dir: str, dom, sect, kind: str, type_: str, part: str) -> None:
-    """Ссылка секции на часть колонтитула: старая такого же типа снимается, новая встаёт по схеме."""
+    """The section's link to a header part: the old one of the same type is removed, the new one goes per schema."""
     tag = f'w:{kind}Reference'
     for old in docx_children(sect, tag):
         if old.getAttribute('w:type') == type_:
@@ -164,7 +167,7 @@ def _reference(dir: str, dom, sect, kind: str, type_: str, part: str) -> None:
 
 
 def _linked_part(dir: str, sect, kind: str, type_: str) -> str | None:
-    """Часть, на которую секция уже ссылается этим типом: иначе повторный вызов плодил бы файлы."""
+    """The part the section already links to with this type: otherwise a repeated call would breed files."""
     rid = next((r.getAttribute('r:id') for r in docx_children(sect, f'w:{kind}Reference')
                 if r.getAttribute('w:type') == type_), None)
     target = docx_rels_map(docx_part(dir, DOCX_RELS)).get(rid)
@@ -172,7 +175,7 @@ def _linked_part(dir: str, sect, kind: str, type_: str) -> str | None:
 
 
 def _fit_distance(sect, kind: str) -> None:
-    """Расстояние до колонтитула не больше половины поля: глубже — номер встаёт в текст."""
+    """The header distance is no more than half the margin: deeper and the number lands in the text."""
     mar = docx_child(sect, 'w:pgMar')
     if mar is None:
         return
@@ -183,7 +186,7 @@ def _fit_distance(sect, kind: str) -> None:
 
 
 def _part_xml(kind: str, jc: str, font: str, size_pt: float, empty: bool = False) -> str:
-    """XML части колонтитула: пустой абзац либо абзац с полем PAGE, выровненный по стороне."""
+    """The header part XML: an empty paragraph or a paragraph with a PAGE field, aligned to the side."""
     root = 'w:hdr' if kind == 'header' else 'w:ftr'
     if empty:
         body = '<w:p/>'
@@ -201,7 +204,7 @@ def _part_xml(kind: str, jc: str, font: str, size_pt: float, empty: bool = False
 
 
 def _free_part(dir: str, kind: str) -> str:
-    """Первое свободное имя части колонтитула: word/header3.xml, если 1 и 2 заняты."""
+    """The first free header part name: word/header3.xml if 1 and 2 are taken."""
     taken = {int(m.group(1)) for p in Path(dir, 'word').glob(f'{kind}*.xml')
              if (m := re.fullmatch(rf'{kind}(\d+)\.xml', p.name))}
     index = next(i for i in range(1, 1000) if i not in taken)
@@ -209,7 +212,7 @@ def _free_part(dir: str, kind: str) -> str:
 
 
 def _link(dir: str, kind: str, part: str) -> str:
-    """Отношение пакета на часть колонтитула: существующее по цели переиспользуется, иначе rId следующий."""
+    """The package relationship to a header part: an existing one by target is reused, else the next rId."""
     xml = docx_part(dir, DOCX_RELS)
     base = part.rsplit('/', 1)[-1]
     rid = next((r for r, target in docx_rels_map(xml).items() if target.rsplit('/', 1)[-1] == base), None)
@@ -228,7 +231,7 @@ def _link(dir: str, kind: str, part: str) -> str:
 
 
 def _content_type(dir: str, kind: str, part: str) -> None:
-    """Override части в [Content_Types].xml: без него пакет считается испорченным на открытии."""
+    """The part override in [Content_Types].xml: without it the package counts as corrupt on open."""
     xml = docx_part(dir, DOCX_TYPES)
     if f'PartName="/{part}"' in xml:
         return
@@ -242,20 +245,20 @@ def _content_type(dir: str, kind: str, part: str) -> None:
 
 
 if __name__ == '__main__':
-    ap = ToolArgumentParser(description='docx_: страница .docx — поля, размер, номера страниц.')
+    ap = ToolArgumentParser(description='docx_: the .docx page — margins, size, page numbers.')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    num = sub.add_parser('number', help='номер страницы в колонтитуле')
-    num.add_argument('docx', help='.docx вход')
-    num.add_argument('--out', required=True, help='куда положить поправленный .docx')
+    num = sub.add_parser('number', help='the page number in the header')
+    num.add_argument('docx', help='.docx input')
+    num.add_argument('--out', required=True, help='where to put the fixed .docx')
     num.add_argument('--position', choices=sorted(DOCX_POSITIONS), default='bottom-right')
-    num.add_argument('--from-section', type=int, default=1, help='номер секции, с которой нумеровать')
-    num.add_argument('--start', type=int, default=None, help='число на первой странице секций')
-    num.add_argument('--hide-first', action='store_true', help='на первой странице номер не показывать')
-    setup = sub.add_parser('setup', help='размер страницы и поля')
-    setup.add_argument('docx', help='.docx вход')
-    setup.add_argument('--out', required=True, help='куда положить поправленный .docx')
+    num.add_argument('--from-section', type=int, default=1, help='the section number to start numbering from')
+    num.add_argument('--start', type=int, default=None, help='the number on the first page of the sections')
+    num.add_argument('--hide-first', action='store_true', help='do not show the number on the first page')
+    setup = sub.add_parser('setup', help='page size and margins')
+    setup.add_argument('docx', help='.docx input')
+    setup.add_argument('--out', required=True, help='where to put the fixed .docx')
     setup.add_argument('--size', choices=sorted(DOCX_PAGE_SIZES), default='A4')
-    setup.add_argument('--margins', default='20,15,20,25', help='верх,право,низ,лево в мм')
+    setup.add_argument('--margins', default='20,15,20,25', help='top,right,bottom,left in mm')
     ns = ap.parse_args()
     work = tempfile.mkdtemp(prefix='docx_page_')
     try:
