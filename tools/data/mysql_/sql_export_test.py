@@ -1,43 +1,43 @@
-"""`sql_export_test`: дамп таблиц литералами — соединение подменено, текст проверяем весь.
+"""`sql_export_test`: the dump of tables by literals — the connection is substituted, we check the whole text.
 
-Стратегия офлайн: `connection` приходит извне и здесь не нужен — подставляем
-диктораспоряжающийся курсор. Литералы значений (NULL, bool в 1/0, кавычки через
-драйвер) и структура дампа (DDL, один INSERT на таблицу, границы FK) — логика
-модуля, её и проверяем по тексту.
+Offline strategy: `connection` arrives from outside and is not needed here — we substitute
+a cursor that hands out dicts. Value literals (NULL, bool into 1/0, quotes through the
+driver) and the dump structure (DDL, one INSERT per table, FK boundaries) are the module's
+logic, and we check it on the text.
 """
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
 import mysql_.sql_export as mod
 
 
-# ————— литерал значения —————
+# ————— value literal —————
 
 
 @pytest.mark.parametrize('value, want', [
     (None, 'NULL'),
-    (True, '1'),                                  # bool — до int: он его наследник
+    (True, '1'),                                  # bool — before int: it is int's subclass
     (False, '0'),
     (42, '42'),
     (1.5, '1.5'),
-    ("o'ne", "'o\\'ne'"),                         # кавычку экранирует драйвер, не мы
-    ('обычный текст', "'обычный текст'"),
-    (b'\xff\xfe', "'\ufffd\ufffd'"),              # байты — через utf-8 с заменой
+    ("o'ne", "'o\\'ne'"),                         # the driver escapes the quote, not us
+    ('plain text', "'plain text'"),
+    (b'\xff\xfe', "'\ufffd\ufffd'"),              # bytes — through utf-8 with replacement
 ])
 def test_value_literals(value, want):
     assert mod.sql_export_value(value) == want
 
 
-# ————— дамп —————
+# ————— dump —————
 
 
 def test_dump_carries_header_and_fk_guard():
@@ -55,9 +55,9 @@ def test_dump_table_is_ddl_then_one_insert():
     text = mod.sql_export_tables(_Conn({'users': rows}), ['users'])
 
     assert 'DROP TABLE IF EXISTS `users`;' in text
-    assert 'CREATE TABLE `users` (`id` int)' in text      # DDL — у базы, а не нафантазирован
+    assert 'CREATE TABLE `users` (`id` int)' in text      # the DDL comes from the database, not invented
     assert 'INSERT INTO `users` (`id`, `name`) VALUES\n' in text
-    assert "  (1, 'o\\'ne'),\n  (NULL, 1);\n" in text     # одна команда на все строки
+    assert "  (1, 'o\\'ne'),\n  (NULL, 1);\n" in text     # one command for all rows
 
 
 def test_dump_empty_table_is_ddl_only():
@@ -73,11 +73,11 @@ def test_dump_tables_follow_given_order():
     assert text.index('TABLE: b') < text.index('TABLE: a')
 
 
-# ————— подставной —————
+# ————— stand-in —————
 
 
 class _Conn:
-    """Соединение с dict-курсором: ответ зависит от запроса, как у живого сервера."""
+    """A connection with a dict cursor: the answer depends on the query, as with a live server."""
 
     def __init__(self, tables):
         self.tables = tables
