@@ -1,66 +1,71 @@
-"""Эмодзи к одному виду: починка знаков, разобранных чужим кодом неверно.
+"""Emoji to one canonical form: fixing characters mis-parsed by foreign code.
 
-## ⚠⚠ Что чинится
+## ⚠⚠ What gets fixed
 
-Эмодзи лежат выше основной плоскости (`U+1F300`–`U+1FAFF`), и в экранированном виде их
-номер занимает **пять** шестнадцатеричных цифр: `\\u1F609` — это 😉. Разборщик,
-читающий ровно четыре цифры (а так устроен `\\uXXXX` в JavaScript, JSON и многих
-шаблонизаторах), берёт `1F60`, а пятую цифру оставляет в тексте буквой.
+Emoji live above the Basic Multilingual Plane (`U+1F300`–`U+1FAFF`), and in
+escaped form their code point takes **five** hex digits: `\\u1F609` is 😉. A
+parser that reads exactly four digits (as `\\uXXXX` works in JavaScript, JSON
+and many templaters) takes `1F60` and leaves the fifth digit in the text as a
+letter.
 
-Выходит пара «знак греческого расширенного плюс цифра»:
+The result is a pair "Greek Extended character plus digit":
 
     😉  U+1F609        →  ὠ9      U+1F60 + '9'
     👍  U+1F44D        →  ὄD      U+1F44 + 'D'
 
-Текст при этом не ломается и не подсвечивается ошибкой — он просто становится
-другим. Две записи одной и той же реплики перестают совпадать, а человек видит в
-переписке греческую букву.
+The text does not break and is not flagged as an error — it simply becomes
+different. Two records of the same message stop matching, and the person sees
+a Greek letter in the conversation.
 
-## ⚠ Почему такое разворачивается однозначно
+## ⚠ Why this unescapes unambiguously
 
-Первая половина искажения попадает в блок Greek Extended (`U+1F00`–`U+1FFF`) —
-политонический древнегреческий. В переписке на английском, русском или украинском
-он не встречается вовсе, а уж следом за ним шестнадцатеричная цифра — тем более.
-Признак настолько редкий, что ложное срабатывание практически исключено.
+The first half of the corruption lands in the Greek Extended block
+(`U+1F00`–`U+1FFF`) — polytonic Ancient Greek. In English, Russian or
+Ukrainian correspondence it never appears at all, and a hex digit right after
+it even less so. The tell is rare enough that a false positive is nearly
+impossible.
 
-Сужаем ещё: берём `U+1F00`–`U+1FAF`, потому что именно они дают номера
-`U+1F000`–`U+1FAFF` — все блоки эмодзи и ничего сверх них. Хвост греческого
-(`U+1FB0`+) развернулся бы в «символы старых ЭВМ», которых в переписке быть не может.
+Narrowing further: we take `U+1F00`–`U+1FAF`, because exactly those yield the
+code points `U+1F000`–`U+1FAFF` — all emoji blocks and nothing beyond them.
+The Greek tail (`U+1FB0`+) would unescape into "symbols for legacy computing"
+of a kind that cannot appear in correspondence.
 
-## ⚠ Чего здесь нет намеренно
+## ⚠ What is deliberately absent here
 
-**Раскрытия `\\uXXXX` из текста.** Соблазн велик, но текст сообщения — это то, что
-человек написал: захоти он передать буквально `\\u1F609`, мы обязаны это сохранить.
-Чинится разбор, а не содержание.
+**Unescaping `\\uXXXX` from text.** Tempting, but a message's text is what the
+person wrote: if they meant to pass `\\u1F609` literally, we must preserve
+that. The fix repairs parsing, not content.
 
-**Выбрасывания эмодзи.** Приведение к одному виду — это починка, а не зачистка:
-😉 остаётся 😉.
+**Dropping emoji.** Canonicalizing is a repair, not a scrub: 😉 stays 😉.
 """
 
-# Первые половины искажённых пар. Нижняя граница — начало Greek Extended, верхняя
-# выбрана так, чтобы развёрнутый номер не вышел за последний блок эмодзи
-# (`U+1FAFF`): всё, что выше, — уже не эмодзи, и трогать его нельзя.
+# First halves of the corrupted pairs. The lower bound is the start of Greek
+# Extended; the upper one is chosen so the rebuilt code point does not leave
+# the last emoji block (`U+1FAFF`): anything above is not an emoji and must not
+# be touched.
 TEXT_EMOJI_HEAD_FIRST = 0x1F00
 TEXT_EMOJI_HEAD_LAST = 0x1FAF
 
-# Хвост пары — та самая пятая цифра номера, оставшаяся в тексте буквой. Обе
-# раскладки: номер мог быть записан и строчными (`ὠ9`), и прописными.
+# The tail of the pair — that very fifth digit of the code point left in the
+# text as a letter. Both cases: the point may have been written lowercase
+# (`ὠ9`) or uppercase.
 TEXT_EMOJI_TAIL = '0123456789abcdefABCDEF'
 
 
 def text_emoji_fix(text: str) -> str:
-    """Починить эмодзи, разобранные чужим кодом неверно: `ὠ9` снова 😉.
+    """Fix emoji mis-parsed by foreign code: `ὠ9` becomes 😉 again.
 
     Args:
-        text: любая строка. Не строка и пустая — возвращаются как есть.
+        text: any string. A non-string and an empty one come back as they are.
 
     Returns:
-        str: текст с восстановленными знаками. Если чинить нечего — **тот же
-        объект**, без пересборки: вызывать на каждом сообщении дёшево.
+        str: text with the characters restored. If there is nothing to fix —
+        the **same object**, no rebuild: calling it on every message is cheap.
 
-    ⚠ **Зовётся на границе**, где текст приходит снаружи: со страницы, из
-    сценария, из чужого API. Внутри нашего кода звать её уже незачем — и вредно:
-    привычка «на всякий случай» прячет место, где искажение возникло.
+    ⚠ **Call it at the boundary**, where text arrives from outside: a page, a
+    script, a foreign API. Inside our own code calling it is pointless — and
+    harmful: a "just in case" habit hides the place where the corruption
+    happened.
 
     >>> text_emoji_fix('talking? \\u1f60' + '9')
     'talking? 😉'
@@ -70,8 +75,8 @@ def text_emoji_fix(text: str) -> str:
     if not isinstance(text, str) or len(text) < 2:
         return text
 
-    # Быстрая проверка: нет ни одной головы — уходим, ничего не собирая. Так
-    # выглядит подавляющее большинство сообщений.
+    # Fast check: no head at all — leave without building anything. That is
+    # what the overwhelming majority of messages look like.
     if not any(TEXT_EMOJI_HEAD_FIRST <= ord(ch) <= TEXT_EMOJI_HEAD_LAST
                for ch in text):
         return text
@@ -83,7 +88,7 @@ def text_emoji_fix(text: str) -> str:
 
         if TEXT_EMOJI_HEAD_FIRST <= ord(ch) <= TEXT_EMOJI_HEAD_LAST \
                 and i + 1 < size and text[i + 1] in TEXT_EMOJI_TAIL:
-            # Номер собирается обратно: голова — старшие цифры, хвост — младшая.
+            # The code point is rebuilt: the head is the high digits, the tail the low one.
             out.append(chr(ord(ch) * 16 + int(text[i + 1], 16)))
             i += 2
 
@@ -96,19 +101,20 @@ def text_emoji_fix(text: str) -> str:
 
 
 def text_emoji_same(text: str) -> str:
-    """Текст, приведённый к одному виду: эмодзи — настоящими знаками.
+    """Text canonicalized to one form: emoji as real characters.
 
-    Одна дверь для вызывающего: сегодня за ней починка разобранных пар, завтра —
-    то, что найдётся ещё. Места вызова при этом не меняются.
+    One door for the caller: today behind it is the repair of corrupted pairs,
+    tomorrow — whatever else turns up. Call sites stay put either way.
 
     Args:
-        text: строка откуда угодно снаружи.
+        text: a string from anywhere outside.
 
     Returns:
-        str: тот же текст в каноническом виде.
+        str: the same text in canonical form.
 
-    ⚠ Суррогатные половины (`U+D800`–`U+DFFF`) сюда не попадают и не чинятся:
-    из `utf8mb4` и из `json` они прийти не могут — первый их не кодирует, второй
-    склеивает пару сам. Появятся — им здесь и место.
+    ⚠ Surrogate halves (`U+D800`–`U+DFFF`) do not get here and are not fixed:
+    they cannot come from `utf8mb4` or from `json` — the former does not encode
+    them, the latter joins the pair itself. If they ever appear, this is their
+    place.
     """
     return text_emoji_fix(text)
