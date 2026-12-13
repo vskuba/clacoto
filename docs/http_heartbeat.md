@@ -1,77 +1,77 @@
-# HTTP-heartbeat: чужая сессия живёт без браузера
+# HTTP heartbeat: someone else's session lives without a browser
 
-Модуль `tools/web/http_/http_heartbeat.py`. Держит веб-сессию на **чужом** сайте живой
-периодическим HTTP-запросом: сайт видит активность и считает пользователя в сети,
-а браузер при этом закрыт.
+The module `tools/web/http_/http_heartbeat.py`. Keeps a web session on a **foreign**
+site alive with a periodic HTTP request: the site sees activity and counts the user as
+online, while the browser stays closed.
 
-Задача узкая и повторяется от проекта к проекту: вошли один раз браузером, забрали
-cookie, дальше поддерживаем присутствие сами. Модуль отвечает за второе.
+The task is narrow and repeats from project to project: logged in once with a browser, took
+the cookies, afterward we support the presence ourselves. The module is responsible for the second part.
 
-## 1. Почему не браузером
+## 1. Why not with a browser
 
-Сайт считает человека «в сети», пока его открытая страница шлёт периодический
-запрос. Держать ради этого вкладку — самый дорогой из возможных способов:
+A site counts a person "online" while their open page sends a periodic
+request. Keeping a tab for that is the most expensive of the possible ways:
 
-| Что держим | На одну сессию | Тысяча сессий |
+| What we keep | Per one session | A thousand sessions |
 |------------|----------------|---------------|
-| вкладка Chromium | ~143 МБ | 143 ГБ — невозможно |
-| свой HTTP-клиент на сессию | ~707 КБ | 690 МБ — дорого и незачем |
-| **общий клиент, cookie на запрос** | **~4,7 КБ** | **4,5 МБ** |
+| a Chromium tab | ~143 MB | 143 GB — impossible |
+| own HTTP client per session | ~707 KB | 690 MB — expensive and for no reason |
+| **a shared client, cookies per request** | **~4.7 KB** | **4.5 MB** |
 
-⚠ **Отсюда главное правило: клиент один на все сессии, cookie передаются на каждый
-запрос.** Клиент на сессию кажется естественным — у каждой свои cookie, — но каждый
-несёт собственный пул соединений: тысяча клиентов это тысяча пулов и тысяча
-рукопожатий TLS на круг. Общий клиент переиспользует соединения к тому же хосту, и
-от сессии остаётся только словарь cookie.
+⚠ **Hence the main rule: the client is one for all sessions, cookies are passed with every
+request.** A client per session seems natural — each has its own cookies — but each
+carries its own connection pool: a thousand clients are a thousand pools and a thousand
+TLS handshakes per round. A shared client reuses connections to the same host, and
+only a cookie dictionary remains of the session.
 
-Числа в таблице — замер, а не оценка: тысяча клиентов против тысячи словарей cookie
-в одном процессе.
+The numbers in the table are a measurement, not an estimate: a thousand clients against a thousand cookie dictionaries
+in one process.
 
-⚠ **Когда общего клиента завести не выходит — рядом лежит `http_pool.py`.** Правило
-выше держится на том, что клиента есть кому создать и закрыть: круг ударов делает и
-то и другое сам. Там, где вызовы разбросаны по коду и такого хозяина нет, а cookie
-всё равно свои у каждого, остаётся отдать разовому клиенту **чужой транспорт** —
-и собрать его тем же движком: `async with http_pool_client(timeout=…) as client:`.
-Соединения тогда общие, а клиент — просто набор настроек вызова. Собирает его
-модуль, а не вызывающий, и нарочно: `httpx.AsyncClient(transport=http_pool_transport())`,
-закрытый на выходе из блока, — это тот же `aclose()`, и у каждого вызова выходит
-свой пул; на замере 5 запросов к одному адресу — 5 новых TCP-рукопожатий вместо
-одного. Такого клиента **не закрывают**: `aclose()` закрыл бы транспорт, то есть
-пул всех остальных, — а выход из `async with http_pool_client(...)` ничего не
-закрывает вовсе.
+⚠ **When a shared client cannot be created, `http_pool.py` lies nearby.** The rule
+above stands on there being someone to create and close the client: the beating round does both
+itself. Where calls are scattered through the code and there is no such owner, while the cookies
+are still each one's own, what remains is to give a one-off client **someone else's transport** —
+and assemble it with the same engine: `async with http_pool_client(timeout=…) as client:`.
+The connections are then shared, and the client is just a set of call settings. The module
+assembles it, not the caller, and deliberately: `httpx.AsyncClient(transport=http_pool_transport())`
+closed on leaving the block — that is the same `aclose()`, and every call ends up with
+its own pool; on a measurement of 5 requests to one address — 5 new TCP handshakes instead
+of one. Such a client is **not closed**: `aclose()` would close the transport, that is
+everyone else's pool — while exiting `async with http_pool_client(...)` closes
+nothing at all.
 
-**Откуда берётся сама сессия.** Войти без браузера обычно нельзя: форма, капча,
-код из письма. Вход делают один раз в `browser_` (`browser_control.md`), снимают
-`storage_state` и сохраняют файлом (`browser_page.md`, раздел про вход) — дальше он
-живёт здесь. ⚠ Отбор cookie для запроса есть в обоих местах, и он **разный**:
-`http_heartbeat_cookies` мягче (домен второго уровня, без пути и срока, словарь для
-клиента), `browser_cookie_header` строже (правила браузера, строка заголовка).
-Известный дубль: мягкость здесь не случайна — сайт кладёт cookie то на `site.com`, то
-на `www.site.com`, — поэтому сводить их нужно с проверкой на живом сайте.
+**Where the session itself comes from.** Logging in without a browser is usually impossible: a form, a captcha,
+a code from an email. The login is done once in `browser_` (`browser_control.md`), `storage_state`
+is taken and saved as a file (`browser_page.md`, the section about login) — afterward
+it lives here. ⚠ The cookie selection for a request exists in both places, and it is **different**:
+`http_heartbeat_cookies` is softer (second-level domain, no path and no expiry, a dictionary for
+the client), `browser_cookie_header` is stricter (browser rules, a header string).
+A known duplicate: the softness here is no accident — a site puts cookies sometimes on `site.com`, sometimes
+on `www.site.com` — so merging them needs a check on a live site.
 
-## 2. ⚠ Потолок ставит чужой сайт, а не наша память
+## 2. ⚠ The ceiling is set by the foreign site, not by our memory
 
-Памяти тысяча сессий стоит копейки, и на этом легко ошибиться в выводах. Считать
-надо другое:
+A thousand sessions cost a trifle in memory, and it is easy to draw wrong conclusions
+from that. One must count something else:
 
-| Период удара | Тысяча сессий |
+| Beat period | A thousand sessions |
 |--------------|---------------|
-| 15 с | 67 запросов/с |
-| 30 с | 33 запроса/с |
-| 60 с | 17 запросов/с |
+| 15 s | 67 requests/s |
+| 30 s | 33 requests/s |
+| 60 s | 17 requests/s |
 
-Всё это **с одного адреса и под тысячей разных учёток**. Сайт вправе счесть такое
-нападением, и потерять можно не запрос, а учётки. Поэтому:
+All of this **from one address and under a thousand different accounts**. A site may rightly deem that
+an attack, and what can be lost is not a request but the accounts. Therefore:
 
-- период подбирается под сайт — по тому, как быстро он гасит присутствие;
-- `HTTP_HEARTBEAT_PARALLEL` держит поток ровным: залпом тысяча запросов уходить не
-  должна, даже если период позволяет;
-- рост числа сессий — повод пересмотреть период, а не оставить как есть.
+- the period is fitted to the site — by how fast it dims the presence;
+- `HTTP_HEARTBEAT_PARALLEL` keeps the stream even: a thousand requests must not leave
+  in a salvo, even if the period allows it;
+- growth in the session count is a reason to revisit the period, not to leave it as is.
 
-## 3. Настройка сайта
+## 3. Configuring the site
 
-Модуль не знает ни одного сайта. Куда идти, говорит настройка — обычный словарь,
-который проект хранит там, где ему удобно:
+The module knows not a single site. Where to go is said by the config — an ordinary dictionary
+that the project stores wherever is convenient for it:
 
 ```json
 {
@@ -83,119 +83,119 @@ cookie, дальше поддерживаем присутствие сами. �
 }
 ```
 
-| Ключ | Зачем |
+| Key | Why |
 |------|-------|
-| `base` | корень сайта; от него собираются все пути |
-| `headers` | общие заголовки: часть сайтов проверяет `Referer` |
-| `beat` | тот самый периодический запрос — «я здесь» |
-| `alive` | по чему видно, что вход ещё жив |
-| `unread` | необязательный счётчик, если сайт отдаёт его попутно |
+| `base` | the site's root; all paths are assembled from it |
+| `headers` | common headers: some sites check `Referer` |
+| `beat` | that very periodic request — "I am here" |
+| `alive` | by what it is visible the login is still alive |
+| `unread` | an optional counter, if the site serves it along the way |
 
-Шаг описывается словарём `{path, method, body, headers}`. Обязателен только `path`;
-метод выводится из тела — есть что послать, значит `POST`.
+A step is described by a `{path, method, body, headers}` dictionary. Only `path` is mandatory;
+the method is derived from the body — there is something to send, therefore `POST`.
 
-### ⚠ Примета живого входа обязательна
+### ⚠ The live-login sign is mandatory
 
-Сайт отвечает `200` и гостю: выкинутая сессия получает страницу входа тем же кодом,
-что и работающая. Без приметы такой сайт выглядит живым всегда, и обнаружится это
-в тот день, когда все сессии давно протухли, а панель показывает их в сети.
+A site answers `200` to a guest too: a thrown-out session gets the login page with the same code
+a working one does. Without a sign such a site looks alive always, and this will be discovered
+on the day when all sessions have long stale and the panel shows them online.
 
-Примет три, по видам ответа:
+There are three signs, by answer kind:
 
-| Примета | Когда |
+| Sign | When |
 |---------|-------|
-| `auth_field` | ответ JSON, и в нём есть поле про пользователя |
-| `ok_mark` | ответ не JSON вовсе — ищем подстроку |
-| ничего не задано | сайт гостю отказывает кодом — «раз ответил, значит жив» |
+| `auth_field` | the answer is JSON and has a field about the user |
+| `ok_mark` | the answer is not JSON at all — we look for a substring |
+| nothing set | the site refuses a guest with a code — "it answered, therefore alive" |
 
-Последняя — самая слабая, и выбирать её стоит последней.
+The last is the weakest, and worth choosing last.
 
-`alive` может быть списком: у одного сайта разные кабинеты отвечают разными
-модулями и в разных форматах. Подошла любая проверка — вход жив; отказ остальных
-ничего не значит.
+`alive` may be a list: one site's different cabinets answer with different
+modules and in different formats. If any check fit — the login is alive; the refusal of the
+rest means nothing.
 
-### ⚠ Шаг бывает на сессию: `{метки}` в адресе и теле
+### ⚠ A step can be per session: `{marks}` in the address and body
 
-Один сайт различает анкеты не cookie, а адресом: удар вроде
-`/connection?userID={profile_id}&sessionID={cookie:clientSessionID}` — одна ручка
-на тысячу учёток. Шаг несёт `{метки}`, движок гасит их на ходу:
+One site tells questionnaires apart not by cookies but by address: a beat like
+`/connection?userID={profile_id}&sessionID={cookie:clientSessionID}` — one handle
+for a thousand accounts. The step carries `{marks}`, the engine resolves them on the fly:
 
-| Метка | Чем гасится |
+| Mark | Resolved by |
 |-------|-------------|
-| `{cookie:ИМЯ}` | значение cookie `ИМЯ` из сессии |
-| `{profile_id}`, `{login}`, … | словарь `values` вызывающего — по одной анкете за вызов |
+| `{cookie:NAME}` | the `NAME` cookie's value from the session |
+| `{profile_id}`, `{login}`, … | the caller's `values` dictionary — one questionnaire per call |
 
-Метки живут в `base`, `path`, `body` и `headers` шага.
+The marks live in the step's `base`, `path`, `body` and `headers`.
 
-⚠ **Непогашенная метка — отказ словами**, а не запрос с `{profile_id}` внутри
-адреса: сайт ответил бы на такой запрос «своим» ответом, и все анкеты били бы в
-одну. Отсюда требование к вызывающему: колонка, которой метку погасить, обязана
-быть в `SELECT` того места, откуда зовут удар или опрос (у `{profile_id}` это
+⚠ **An unresolved mark — a refusal in words**, not a request with `{profile_id}` inside
+the address: the site would answer such a request with "its own" answer, and all questionnaires
+would beat into one. Hence the requirement to the caller: the column that resolves a mark must
+be in the `SELECT` of the place the beat or the poll is called from (for `{profile_id}` that is
 `profile.profile_id`).
 
-## 4. Как пользоваться
+## 4. How to use it
 
 ```python
 from http_.http_heartbeat import (http_heartbeat_client, http_heartbeat_cookies,
                                   http_heartbeat_ready, http_heartbeat_send_many)
 
 if not http_heartbeat_ready(config):
-    return                                   # сайту ещё не объяснили, куда идти
+    return                                   # the site has not been told where to go yet
 
-client = http_heartbeat_client()             # один на все сессии
+client = http_heartbeat_client()             # one for all sessions
 try:
     sessions = {key: http_heartbeat_cookies(state, config['base'])
                 for key, state in states.items()}
-    done = http_heartbeat_send_many(client, sessions, config)   # {ключ: дошло ли}
+    done = http_heartbeat_send_many(client, sessions, config)   # {key: got through}
 finally:
     await client.aclose()
 ```
 
-| Функция | Что делает |
+| Function | What it does |
 |---------|-----------|
-| `http_heartbeat_ready(config)` | настроено ли — без этого не начинают |
-| `http_heartbeat_client()` | общий клиент; закрывать вызывающему |
-| `http_heartbeat_send(client, cookies, config)` | один удар |
-| `http_heartbeat_send_many(client, sessions, config)` | удар по многим разом |
-| `http_heartbeat_check(client, cookies, config)` | удар + проверка входа + счётчик |
-| `http_heartbeat_cookies(storage_state, base)` | cookie нужного хоста из состояния браузера |
+| `http_heartbeat_ready(config)` | whether it is configured — without this one does not start |
+| `http_heartbeat_client()` | the shared client; closing it is the caller's |
+| `http_heartbeat_send(client, cookies, config)` | one beat |
+| `http_heartbeat_send_many(client, sessions, config)` | a beat over many at once |
+| `http_heartbeat_check(client, cookies, config)` | a beat + a login check + the counter |
+| `http_heartbeat_cookies(storage_state, base)` | the needed host's cookies from the browser state |
 
-### Удар и проверка — разные вещи
+### A beat and a check are different things
 
-`send` шлёт один запрос и отвечает «дошло / не дошло». `check` делает до трёх и
-отвечает разбором. Разница в цене: тысяча сессий раз в полминуты — это 33 запроса в
-секунду против сотни, поэтому в круге живёт `send`, а `check` зовут по случаю: при
-входе, по кнопке, при разборе жалобы.
+`send` sends one request and answers "got through / did not". `check` makes up to three and
+answers with analysis. The difference is in price: a thousand sessions every half minute — that is 33 requests per
+second against a hundred, therefore the round lives on `send`, and `check` is called on occasion: at
+login, by a button, when investigating a complaint.
 
-⚠ **`offline` и `error` у `check` — разные исходы.** Первый значит «сайт не признал
-вход, нужен повторный логин», второй — «до сайта не достучались». Слив их в один,
-проект гонял бы вход браузером из-за чужой сетевой аварии.
+⚠ **`offline` and `error` in `check` are different outcomes.** The first means "the site did not recognize
+the login, a re-login is needed", the second — "we could not reach the site". Merging them into one,
+a project would run a browser login because of someone else's network outage.
 
-### ⚠ Cookie отбираются по домену
+### ⚠ Cookies are selected by domain
 
-`http_heartbeat_cookies` берёт из `storage_state` только cookie нужного хоста.
-Отправить их скопом нельзя: в состоянии лежат и чужие (аналитика, CDN), а вместе
-они выдают клиент, который «слишком много знает» — у настоящей страницы этих имён в
-запросе нет.
+`http_heartbeat_cookies` takes from `storage_state` only the needed host's cookies.
+Sending them in a heap is impossible: the state also holds foreign ones (analytics, CDN), and together
+they give away a client that "knows too much" — a real page has none of these names in
+its request.
 
-## 5. Границы модуля
+## 5. The module's boundaries
 
-**Не входит и не выходит.** Вход — дело браузера и сценариев, они у каждого проекта
-свои. Сюда приходят готовые cookie, а откуда они взялись — не его забота.
+**Does not enter and does not exit.** Logging in is the browser's and scenarios' business, they are each project's
+own. Ready cookies come here, and where they came from is not its concern.
 
-**Не знает ни базы, ни расписаний, ни учёток.** Он про запрос и ответ. Кого держать
-в сети и когда — решает проект: у него и таблицы, и смены, и журнал.
+**Knows neither databases, nor schedules, nor accounts.** It is about a request and an answer. Whom to keep
+online and when — the project decides: it has the tables, the shifts, and the journal.
 
-**Не хранит состояние между вызовами.** Клиент создаёт вызывающий и он же закрывает;
-модульных синглтонов здесь нет намеренно — иначе два круга в одном процессе делили
-бы один пул, не подозревая друг о друге.
+**Does not keep state between calls.** The client is created by the caller and the caller closes it;
+module singletons are deliberately absent here — otherwise two rounds in one process would share
+one pool without knowing about each other.
 
-## 6. ⚠ Почему папка называется `http_`, а не `http`
+## 6. ⚠ Why the folder is named `http_`, not `http`
 
-`http` — пакет стандартной библиотеки. В `PYTHONPATH` проекта лежит и корень
-`clacoto`, поэтому папка `http` перекрыла бы стандартный пакет **во всех
-проектах сразу**, а сломалось бы это не здесь, а в чужом коде, который импортирует
-`http.client`. Ровно поэтому в общем слое уже есть `logging_`, `datetime_`, `json_`.
+`http` is a standard-library package. The `clacoto` root also lies in the project's
+`PYTHONPATH`, therefore an `http` folder would override the standard package **in all
+projects at once**, and it would break not here but in someone else's code that imports
+`http.client`. That is exactly why the common layer already has `logging_`, `datetime_`, `json_`.
 
-Хвостовое подчёркивание в префикс функций не входит: `tools/web/http_/http_heartbeat.py` →
+The trailing underscore does not enter the functions' prefix: `tools/web/http_/http_heartbeat.py` →
 `http_heartbeat_send()`.

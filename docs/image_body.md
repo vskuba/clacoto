@@ -1,47 +1,47 @@
-# Паспорт фигуры (tools/media/image_/body_/) — категориальные поля вместо пикселей
+# The figure's passport (tools/media/image_/body_/) — categorical fields instead of pixels
 
-> Фигуру сверяем не эмбеддингом, а паспортом: vision-модель заполняет закрытый
-> словарь полей (`body_passport`), несколько исходников сводятся модой, кандидаты
-> из источников ранжируются полевой сверкой (`body_compare`, `body_find`) — с
-> пояснением «что именно совпало», которое человек может оспорить глазами.
+> A figure is matched not by embedding but by passport: a vision model fills a closed
+> field dictionary (`body_passport`), several sources are merged by mode, candidates
+> from sources are ranked by field matching (`body_compare`, `body_find`) — with
+> a "what exactly matched" explanation a person can dispute with their eyes.
 
-## 1. Почему паспорт, а не вектор
+## 1. Why a passport, not a vector
 
-- **Роста в паспорте нет никогда.** С одного кадра рост — всегда выдуманная
-  величина: в кадре нет масштаба. Всё, что можно честно, — категориальные
-  отношения (плечи↔бёдра, ноги↔корпус), и только когда кадр их показывает.
-- **Пиксельные пропорции врут сильнее самой фигуры:** наклон камеры, фокусное
-  расстояние и кроп меняют «силуэт» сильнее, чем реальная разница людей.
-- **Объяснимость важнее точности косинуса.** «Силуэт совпал, полнота соседняя»
-  человек читает и оспаривает; cos 0.93 — нет.
+- **A passport never has height.** From one frame, height is always an invented
+  quantity: the frame has no scale. All one can honestly state — categorical
+  relations (shoulders↔hips, legs↔torso), and only when the frame shows them.
+- **Pixel proportions lie harder than the figure itself:** camera tilt, focal
+  length, and crop change the "silhouette" more than the real difference between people.
+- **Explainability matters more than cosine precision.** "The silhouette matched, the
+  fullness is adjacent" a person reads and disputes; cos 0.93 — not.
 
-## 2. Что где лежит
+## 2. What lies where
 
-| Файл | Функция | Зачем |
+| File | Function | Why |
 |------|---------|-------|
-| `body_.py` | `body_passport(paths, model_name)` | фото(ы) → JSON-паспорт; кадры сводятся мокой, спор поля — «не видно» |
-| `body_compare.py` | `body_compare(a, b)` | два паспорта → score 0..1 + полевой поясень; соседние значения упорядоченного ряда — половина веса |
-| `body_find.py` | `body_find(photos, sources, ...)` | разовый круг: паспорт → источники (web_insta) → паспорта кандидатов → ранг; `photos` необязательны — без исходника нет паспорта и сверки, лента идёт как есть (`score: None`), судья — глаза |
+| `body_.py` | `body_passport(paths, model_name)` | photo(s) → JSON passport; frames merge by mode, a field dispute — "not visible" |
+| `body_compare.py` | `body_compare(a, b)` | two passports → score 0..1 + a field explanation; adjacent values of an ordered series — half the weight |
+| `body_find.py` | `body_find(photos, sources, ...)` | a one-off round: passport → sources (web_insta) → candidate passports → rank; `photos` optional — without a source there is no passport and no matching, the feed goes as is (`score: None`), the judge is the eyes |
 
-Опора на готовое: чтение кадра — `ai_vision_describe` (data-URI, JPEG),
-источники — `web_insta_*` (поларис-дамп под crawler-UA, без браузера).
-Qdrant не подключён сознательно: прогон разовый, корпуса нет.
+Reliance on the ready: reading a frame — `ai_vision_describe` (data-URI, JPEG),
+sources — `web_insta_*` (a polaris dump under a crawler-UA, without a browser).
+Qdrant is deliberately not attached: the run is one-off, there is no corpus.
 
-## 3. Грабли
+## 3. Rakes
 
-1. **Модель отвечает прозой, а не JSON** — задание требует «ТОЛЬКО JSON», но
-   огранку ```json и предлог «Конечно, вот…» надо срезать (`_body_json` берёт
-   объект от первого `{` до последнего `}`) и молча выбрасывать незнакомые поля:
-   модель, просящая «height_cm», уже просит выдумать рост.
-2. **Кадр-портрет не должен наказывать кандидата** — поле, невидимое с одной
-   стороны, выпадает из сверки, его вес перераспределяется; иначе каждый селфи-аккаунт
-   кажется «непохожим» на 40% просто от незримых бёдер.
-3. **Спор исходников — не среднее.** Два фото с разными силуэтами дают «не видно»
-   и запись в conflicts, а не усреднённую выдумку: молчаливая правдоподобная
-   выдумка дороже честного «не определено».
-4. **Цена кадра платная** (vision_llm.md §4): каждый кадр кандидата — отдельный
-   ход модели, поэтому `body_find` читает параллельно (semaphore) и ограничивает
-   выдачу `limit`, а не бесконечным перебором дампа.
-5. **Ссылки Instagram короткоживущие и подписаны по IP/UA** — скачал и в файл
-   сразу, переиспользовать url позже нельзя; дедуп по sha256 содержимого делает
-   повторный прогон дешёвым (уже скачанное не перекачивается).
+1. **The model answers in prose, not JSON** — the task demands "JSON ONLY", but
+   the ```json faceting and the preamble "Sure, here…" must be trimmed (`_body_json` takes
+   the object from the first `{` to the last `}`) and unfamiliar fields dropped silently:
+   a model asking for "height_cm" is already asking to invent height.
+2. **A portrait frame must not punish a candidate** — a field invisible from one
+   side drops out of the matching, its weight is redistributed; otherwise every selfie account
+   seems "unlike" by 40% simply from unseen hips.
+3. **A source dispute is not an average.** Two photos with different silhouettes give "not visible"
+   and an entry in conflicts, not an averaged invention: a silent plausible
+   invention costs more than an honest "undetermined".
+4. **A frame costs money** (vision_llm.md §4): each candidate frame — a separate
+   model turn, therefore `body_find` reads in parallel (semaphore) and caps
+   the output with `limit`, rather than an endless sweep of the dump.
+5. **Instagram links are short-lived and signed by IP/UA** — download and write to file
+   at once, reusing the url later is impossible; sha256 dedup of content makes
+   a repeated run cheap (what is already downloaded is not re-downloaded).

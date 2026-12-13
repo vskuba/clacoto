@@ -1,47 +1,47 @@
-# html_translate — перевод HTML-отчёта локальной моделью, секция за секцией
+# html_translate — translating an HTML report with a local model, section by section
 
-> Translate html report to russian / html translation with local llm: в отчёте
-> живут `<code>`, JSON, URL, uuid и продуктовые имена — обычный машинный
-> перевод ломает их вместе с разметкой; здесь переводит локальный GX10 по
-> кускам, а после каждого куска мультимножество тегов и число `<img>` сверяются
-> с оригиналом.
+> Translate html report to russian / html translation with local llm: a report
+> lives with `<code>`, JSON, URLs, uuids and product names — ordinary machine
+> translation breaks them together with the markup; here a local GX10 translates
+> piece by piece, and after each piece the tag multiset and the `<img>` count are
+> matched against the original.
 
-## 1. Порядок работы
+## 1. Order of work
 
-`html_translate(src, out, lang='ru')` — файл лёг, файл переведён (по умолчанию
-рядом `<имя>.<lang>.html`). Внутри — `html_translate_html`: голова со стилями
-и всё за `</body>` не участвуют вовсе, `<body>` режется `re.split` перед каждым
-`<h2>` (секция = кусок = запрос), каждый кусок уходит модели
-(`html_translate_gx10`: материал через stdin, инструкция аргументом,
-`-s system -t 6000 --timeout 600`) и после ответа сверяется по разметке.
-Атрибут `lang` у `<html>` ставится целевому языку. Переводчик подменяется
-аргументом `call(text, system)` — тесты живут без бинаря.
+`html_translate(src, out, lang='ru')` — the file arrived, the file is translated (by default
+next to it, `<name>.<lang>.html`). Inside — `html_translate_html`: the head with styles
+and everything after `</body>` do not participate at all, `<body>` is cut by `re.split` before each
+`<h2>` (a section = a piece = a request), each piece goes to the model
+(`html_translate_gx10`: material via stdin, instruction as an argument,
+`-s system -t 6000 --timeout 600`), and after the answer it is checked by markup.
+The `lang` attribute of `<html>` is set to the target language. The translator is replaced
+by the `call(text, system)` argument — the tests live without the binary.
 
-## 2. Охрана текста
+## 2. Text guard
 
-Системный промпт запрещает трогать теги, атрибуты, `<code>`, JSON, URL, uuid,
-числа, коды валют, имена полей, хеши коммитов и слова PASS / FAIL; наружу —
-только HTML куска, ограждение кода снимается. Словарь `--glossary terms.txt`
-(JSON-объект или построчно `термин = перевод`) задаёт фиксированные
-соответствия, `--keep HeroPayments` — слова, которым переводить нельзя.
+The system prompt forbids touching tags, attributes, `<code>`, JSON, URLs, uuids,
+numbers, currency codes, field names, commit hashes and the words PASS / FAIL; outward —
+only the piece's HTML, the code fencing is removed. The `--glossary terms.txt` dictionary
+(a JSON object or line by line `term = translation`) sets fixed
+correspondences, `--keep HeroPayments` — words that must not be translated.
 
-## 3. Сверка после каждого куска
+## 3. Matching after each piece
 
-Не сошлось мультимножество тегов (открывающие и закрывающие считаются раздельно)
-или число `<img>` — кусок запрашивается ещё раз; не сошлось и тогда —
-RuntimeError со списком различий. Молча перевранный отчёт хуже упавшего:
-потерянный `</ul>` в середине отчёта глазами не находится.
+If the tag multiset does not match (opening and closing counted separately)
+or the `<img>` count — the piece is requested again; if it does not match even then —
+RuntimeError with a list of differences. A silently mistranslated report is worse than a crashed one:
+a lost `</ul>` in the middle of a report is not found by eye.
 
-## 4. Грабли
+## 4. Rakes
 
-- ⚠ Резать по `(?=<h2[\s>])`, не по `<h2>`: заголовок с классом
-  (`<h2 class=…>`) иначе уезжает целиком в прошлый кусок, и граница секции
-  теряется.
-- ⚠ Правка молча ломает кириллицу буквами из латиницы — перед коммитом
-  `python3 -m tool_.tool_typo`; промпт-то англо-русский, смешение алфавитов тут
-  дешевле, чем кажется.
-- ⚠ GX10 медленный: кусок может думать минуты, `--timeout 600` на то и
-  поставлен; бинарь ищется в `~/.claude/bin/gx10`, наружу — `GX10_BIN`.
-- ⚠ `src` — подсказка, не проверка: модель видит текст куска, но не знает,
-  откуда он переводился; языки вперемешку в исходнике она переведёт как есть —
-  это править исходник, а не промпт.
+- ⚠ Cut by `(?=<h2[\s>])`, not by `<h2>`: a heading with a class
+  (`<h2 class=…>`) would otherwise leave whole into the previous piece, and the section
+  boundary is lost.
+- ⚠ An edit silently breaks Cyrillic with letters from Latin — before committing
+  run `python3 -m tool_.tool_typo`; the prompt is English-Russian, alphabet mixing here
+  is cheaper than it seems.
+- ⚠ GX10 is slow: a piece may think for minutes, `--timeout 600` is set
+  for that; the binary is looked for in `~/.claude/bin/gx10`, outward — `GX10_BIN`.
+- ⚠ `src` is a hint, not a check: the model sees the piece's text but does not know
+  where it was translated from; languages mixed in the source it will translate as is —
+  that is fixing the source, not the prompt.
