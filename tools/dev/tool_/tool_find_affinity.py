@@ -1,31 +1,34 @@
 """
-Связанность областей (namespace) 0–10: насколько вместе работают `ssh_` и `mysql_`, `adb_` и `jira_`.
+Namespace affinity 0–10: how closely `ssh_` and `mysql_`, `adb_` and `jira_` work together.
 
-Нужна при сборке цепочки инструментов: на шаге два похожих кандидата из разных областей —
-берётся тот, чья область теснее связана с областями соседних шагов («скриншот телефона»
-рядом с `adb_`-шагами уходит в `adb_`, а не в соседнюю область). Оценки **вычисляются, а
-не хранятся**: таблица руками на сотню namespace — это тысячи пар, и устаревает она с
-первым новым namespace. Источника два, и каждый сам по себе — свидетельство связи:
+Search: namespace affinity, area relatedness, tool chain step choice, wrapper finder.
 
-* **импорты** — модули области A импортируют область B (`whatsapp_report` → `pdf_`);
-* **журнал** `tool_usage` — инструменты двух областей запускались в одной сессии друг за
-  другом в пределах окна (`TOOL_FIND_AFFINITY_WINDOW_S`): так видна связь, которой в
-  коде нет (`jira_` и `http_` в руках агента).
+Needed when building a tool chain: a step has two similar candidates from different areas —
+the one whose area is more closely tied to the areas of the neighbouring steps wins («phone
+screenshot» next to `adb_` steps goes to `adb_`, not to a neighbouring area). The scores are
+**computed, not stored**: a hand-made table for a hundred namespaces is thousands of pairs, and
+it goes stale with the first new namespace. There are two sources, and each on its own is
+evidence of a tie:
 
-Оценка пары — большая из двух; своя область с собой — 10. Насыщение: столько связей
-(`TOOL_FIND_AFFINITY_IMPORT_FULL` импортов, `TOOL_FIND_AFFINITY_JOURNAL_FULL` переходов)
-уже дают 10, дальше счёт не растёт.
+* **imports** — modules of area A import area B (`whatsapp_report` → `pdf_`);
+* the `tool_usage` **journal** — tools of two areas were run in one session right after each
+  other within a window (`TOOL_FIND_AFFINITY_WINDOW_S`): this shows a tie absent from the
+  code (`jira_` and `http_` in an agent's hands).
 
-    python3 -m tool_.tool_find_affinity adb_          # соседи области по убыванию
-    python3 -m tool_.tool_find_affinity adb_ jira_    # оценка одной пары с разбором
-    python3 -m tool_.tool_find_affinity               # самые связанные пары слоя
+The pair score — the larger of the two; an area with itself — 10. Saturation: this many ties
+(`TOOL_FIND_AFFINITY_IMPORT_FULL` imports, `TOOL_FIND_AFFINITY_JOURNAL_FULL` moves) already
+give 10, beyond that the count does not grow.
 
-Тот же обход служит и `tool_find_wraps`: какие функции общего слоя обёрнуты модулями
-проекта — проектный поиск по шагам выбирает на шаге обёртку, а не обёрнутое.
+    python3 -m tool_.tool_find_affinity adb_          # the area's neighbours by score
+    python3 -m tool_.tool_find_affinity adb_ jira_    # one pair score with a breakdown
+    python3 -m tool_.tool_find_affinity               # the most tied pairs of the layer
 
-⚠ Связанность различает **области**, а не инструменты внутри одной: `ssh_put` и `ssh_x`
-она не рассудит — у них одни соседи. Это работа поиска по словам и голосования.
-⚠ Пустой журнал не ошибка: остаются одни импорты.
+The same walk serves `tool_find_wraps`: which shared-layer functions are wrapped by project
+modules — a project step search picks the wrapper on the step, not the wrapped.
+
+⚠ Affinity tells **areas** apart, not tools inside one: `ssh_put` vs `ssh_x` it will not
+judge — they share the same neighbours. That is the word search and voting's job.
+⚠ An empty journal is not an error: only the imports remain.
 """
 import argparse
 import ast
@@ -38,27 +41,27 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path by itself
 
 from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_namespace
 
 TOOL_FIND_AFFINITY_MAX = 10
-TOOL_FIND_AFFINITY_IMPORT_FULL = 5     # столько строк импорта между областями — полная связь
-TOOL_FIND_AFFINITY_JOURNAL_FULL = 5    # столько переходов A↔B в сессиях — полная связь
-TOOL_FIND_AFFINITY_WINDOW_S = 600      # переход считается, если запуски не дальше 10 минут
+TOOL_FIND_AFFINITY_IMPORT_FULL = 5     # this many import lines between areas — a full tie
+TOOL_FIND_AFFINITY_JOURNAL_FULL = 5    # this many A↔B moves in sessions — a full tie
+TOOL_FIND_AFFINITY_WINDOW_S = 600      # a move counts if the runs are no more than 10 minutes apart
 
 
 def tool_find_affinity(roots=None, journal=None) -> dict:
-    """Посчитать связанность всех пар областей; вернуть {'pairs': {frozenset: оценка}, 'imports', 'journal'}.
+    """Compute the affinity of all pairs of areas; return {'pairs': {frozenset: score}, 'imports', 'journal'}.
 
     Args:
-        roots: корни с namespace-подкаталогами (как `clacoto`); пусто — общий слой.
-        journal: события `tool_usage` списком; None — читается журнал по умолчанию,
-            `[]` — без журнала (одни импорты).
+        roots: roots with namespace subdirectories (like `clacoto`); empty — the shared layer.
+        journal: `tool_usage` events as a list; None — the default journal is read,
+            `[]` — without a journal (imports only).
 
     Returns:
-        dict: `pairs` — оценка 0–10 по паре областей (своя с собой не хранится, см.
-        `tool_find_affinity_pair`); `imports` и `journal` — сырые счётчики по парам, для разбора.
+        dict: `pairs` — a 0–10 score per pair of areas (an area with itself is not stored,
+        see `tool_find_affinity_pair`); `imports` and `journal` — raw counters per pair, for the breakdown.
     """
     bases = tuple(str(Path(r).resolve()) for r in (roots or [TOOL_CATALOG_ROOT]))
     imports = _imports(bases)
@@ -74,7 +77,7 @@ def tool_find_affinity(roots=None, journal=None) -> dict:
 
 
 def tool_find_affinity_pair(a: str, b: str, table: dict) -> int:
-    """Оценка пары областей 0–10 из готовой таблицы `tool_find_affinity`; своя область — 10, нет связи — 0."""
+    """A 0–10 pair score of areas from a ready `tool_find_affinity` table; own area — 10, no tie — 0."""
     a, b = _norm(a), _norm(b)
     if a == b:
         return TOOL_FIND_AFFINITY_MAX
@@ -82,30 +85,31 @@ def tool_find_affinity_pair(a: str, b: str, table: dict) -> int:
 
 
 def tool_find_affinity_namespace(record: dict) -> str:
-    """Область находки `tool_find` (или имени модуля `logs_.logs_x`): первый сегмент пути."""
+    """The area of a `tool_find` hit (or a module name `logs_.logs_x`): the first path segment."""
     where = record.get('where', '') if isinstance(record, dict) else str(record)
     return _norm(tool_catalog_namespace(where.replace('\\', '/')).split('.')[0])
 
 
 def tool_find_wraps(roots=None) -> dict:
-    """Кто что обёртывает: {(путь общего модуля, имя): путь модуля проекта}.
+    """Who wraps what: {(shared module path, name): project module path}.
 
-    Нужна проектному поиску цепочкой: шаг нашёл функцию Clacoto, а проект зовёт её
-    через свою обёртку — выбирать надо обёртку, а не обёрнутое. Скан — тот же, что у
-    импортов связанности (`file_walk` + AST по namespace-каталогам), только смотрит
-    импорты **из-за** корня: то, что лежит в самих корнях, проектной обёрткой не считается.
+    Needed for the project step search: a step found a Clacoto function but the project calls
+    it through its own wrapper — the wrapper must be chosen, not the wrapped. The scan — the
+    same as for the affinity imports (`file_walk` + AST over namespace directories), only it
+    looks at imports **from beyond** the root: what sits in the roots themselves does not count
+    as a project wrapper.
 
     Args:
-        roots: корни проекта с namespace-подкаталогами; пусто — ничего не сканируется.
+        roots: project roots with namespace subdirectories; empty — nothing is scanned.
 
     Returns:
-        dict: ключ — пара (путь общего модуля `a/b.py`, импортированное имя); при
-        импорте модуля целиком — имя `*`; обёрткой считается первый импортирующий модуль.
+        dict: the key — a pair (shared module path `a/b.py`, imported name); on a whole-module
+        import the name is `*`; the first importing module counts as the wrapper.
     """
     return _wraps(tuple(str(Path(r).resolve()) for r in roots or []))
 
 
-# ── приватное ──
+# ── implementation details ──
 
 
 def _norm(name: str) -> str:
@@ -113,7 +117,7 @@ def _norm(name: str) -> str:
 
 
 def _resolve(name: str, table: dict) -> str:
-    """Имя области из командной строки: `adb` → `adb_`, если такой области нет, а с подчёркиванием есть."""
+    """An area name from the command line: `adb` → `adb_` if that area does not exist but the one with the underscore does."""
     name = _norm(name)
     known = {one for pair in table['pairs'] for one in pair}
     return name + '_' if name not in known and name + '_' in known else name
@@ -121,7 +125,7 @@ def _resolve(name: str, table: dict) -> str:
 
 @lru_cache(maxsize=8)
 def _imports(bases: tuple) -> Counter:
-    """Строки импорта между разными областями всех корней, по парам."""
+    """Import lines between different areas of all roots, per pair."""
     from file_.file_walk import file_walk
     from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
     known = {p.name for base in bases for p in clacoto_path_layer_dirs(base)}
@@ -152,12 +156,12 @@ def _imported(node) -> list:
 
 @lru_cache(maxsize=8)
 def _wraps(bases: tuple) -> dict:
-    """Рёбра обёрток того же обхода, что `_imports`, но направление — из корня наружу.
+    """The wrapper edges of the same walk as `_imports`, but the direction — from the root outward.
 
-    Импорт области, которой в самих корнях нет, — это общий слой, которым пользуется
-    модуль корня. Имя после `import` сохраняем: это функция, а если импортируют модуль
-    целиком — `*`, обёртка тогда всего модуля. Чужие имена (стандартная библиотека)
-    попадают наравне и не мешают: в описи поиска их нет.
+    An import of an area absent from the roots themselves is the shared layer used by a root
+    module. The name after `import` is kept: it is a function, and if a whole module is
+    imported — `*`, the wrapper is then the whole module. Foreign names (standard library)
+    land on equal terms and do not interfere: the search inventory does not have them.
     """
     from file_.file_walk import file_walk
     from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
@@ -174,18 +178,18 @@ def _wraps(bases: tuple) -> dict:
                 continue
             for node in ast.walk(tree):
                 for mod, name in _wrap_edges(node):
-                    if mod.split('/')[0] not in known:  # из-за корня — общий слой
+                    if mod.split('/')[0] not in known:  # from beyond the root — the shared layer
                         found.setdefault((mod, name), rel.as_posix())
     return found
 
 
 def _wrap_edges(node) -> list:
-    """Рёбра обёртки с узла импорта: `(путь модуля, имя)`; имя `*` — модуль целиком."""
+    """The wrapper edges from an import node: `(module path, name)`; the name `*` — the whole module."""
     if isinstance(node, ast.ImportFrom) and node.module and not node.level:
-        if '.' in node.module:  # from a.b import f — f живут в a/b.py
+        if '.' in node.module:  # from a.b import f — f lives in a/b.py
             return [(node.module.replace('.', '/') + '.py', alias.name) for alias in node.names]
-        # from a import b — b либо модуль a/b.py, либо имя из пакета a: проверять здесь нечем,
-        # ключ с `*` поймает первую форму, а вторая просто никогда не совпадёт с находкой.
+        # from a import b — b is either the module a/b.py or a name from the package a: nothing here can tell,
+        # the `*` key catches the first form, and the second simply never matches a hit.
         return [(f"{node.module}/{alias.name}.py", '*') for alias in node.names]
     if isinstance(node, ast.Import):
         return [(alias.name.replace('.', '/') + '.py', '*') for alias in node.names]
@@ -193,10 +197,10 @@ def _wrap_edges(node) -> list:
 
 
 def _journal_moves(events: list, known: set) -> Counter:
-    """Переходы между областями: соседние запуски одной сессии в пределах окна.
+    """Moves between areas: neighbouring runs of one session within a window.
 
-    Область из журнала берётся, если она известна по импортам или названа по правилу
-    слоя — с хвостовым `_` (`logs_` проекта); прочее (`src.x` — префикс пути) пропускается.
+    The area from the journal is taken if it is known by imports or named by the layer rule —
+    with a trailing `_` (the project's `logs_`); the rest (`src.x` — a path prefix) is skipped.
     """
     last = {}
     moves = Counter()
@@ -219,10 +223,10 @@ def _scale(count: int, full: int) -> int:
 
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='python3 -m tool_.tool_find_affinity',
-                                 description='Связанность областей (namespace) 0–10 из импортов и журнала запусков')
-    ap.add_argument('names', nargs='*', help='одна область — её соседи; две — оценка пары')
-    ap.add_argument('--root', action='append', default=None, help='корень с namespace-ами (повторяемо)')
-    ap.add_argument('--no-journal', action='store_true', help='только импорты')
+                                 description='Namespace (area) affinity 0–10 from imports and the run journal')
+    ap.add_argument('names', nargs='*', help='one area — its neighbours; two — the pair score')
+    ap.add_argument('--root', action='append', default=None, help='root with namespaces (repeatable)')
+    ap.add_argument('--no-journal', action='store_true', help='imports only')
     ap.add_argument('--limit', type=int, default=20)
     ns = ap.parse_args(argv)
     roots = (ns.root or []) + [TOOL_CATALOG_ROOT] if ns.root else None
@@ -231,7 +235,7 @@ def _main(argv=None) -> int:
         a, b = (_resolve(x, table) for x in ns.names)
         pair = frozenset((a, b))
         print(f'{a} ↔ {b}: {tool_find_affinity_pair(a, b, table)}/10'
-              f'  (импортов {table["imports"].get(pair, 0)}, переходов в журнале {table["journal"].get(pair, 0)})')
+              f'  (imports {table["imports"].get(pair, 0)}, journal moves {table["journal"].get(pair, 0)})')
         return 0
     rows = sorted(table['pairs'].items(), key=lambda kv: -kv[1])
     if ns.names:
@@ -239,8 +243,8 @@ def _main(argv=None) -> int:
         rows = [(p, s) for p, s in rows if me in p]
     for pair, score in rows[:ns.limit]:
         a, b = sorted(pair)
-        print(f'{score:>2}/10  {a} ↔ {b}  (импортов {table["imports"].get(pair, 0)},'
-              f' переходов {table["journal"].get(pair, 0)})')
+        print(f'{score:>2}/10  {a} ↔ {b}  (imports {table["imports"].get(pair, 0)},'
+              f' moves {table["journal"].get(pair, 0)})')
     return 0
 
 

@@ -1,4 +1,4 @@
-"""Тесты `tool_find_affinity`: импорты и журнал на поддельном дереве, без настоящего журнала."""
+"""Tests of `tool_find_affinity`: imports and journal over a fake tree, without the real journal."""
 import textwrap
 from pathlib import Path
 
@@ -11,7 +11,7 @@ def test_imports_link_namespaces(tmp_path):
     table = tool_find_affinity([_tree(tmp_path)], journal=[])
     assert table['imports'][frozenset(('adb_', 'image_'))] == 2
     assert tool_find_affinity_pair('adb_', 'image_', table) > 0
-    assert tool_find_affinity_pair('adb_', 'jira_', table) == 0      # стандартная библиотека не связь
+    assert tool_find_affinity_pair('adb_', 'jira_', table) == 0      # the standard library is not a tie
 
 
 def test_own_namespace_is_max(tmp_path):
@@ -21,10 +21,10 @@ def test_own_namespace_is_max(tmp_path):
 
 def test_journal_moves_within_window_and_session(tmp_path):
     run = lambda t, name, s='s1': {'kind': 'run', 't': t, 'name': name, 'session': s}
-    events = [run(0, 'jira_.jira_x'), run(10, 'http_.http_y'),          # переход jira_→http_
-              run(10 + TOOL_FIND_AFFINITY_WINDOW_S + 1, 'jira_.jira_x'),  # за окном — не в счёт
-              run(5, 'adb_.adb_shot', 's2'),                             # другая сессия — не сосед
-              run(20, 'src.deploy', 's1'), {'kind': 'find', 't': 30}]    # не область и не запуск
+    events = [run(0, 'jira_.jira_x'), run(10, 'http_.http_y'),          # the jira_→http_ move
+              run(10 + TOOL_FIND_AFFINITY_WINDOW_S + 1, 'jira_.jira_x'),  # outside the window — does not count
+              run(5, 'adb_.adb_shot', 's2'),                             # another session — not a neighbour
+              run(20, 'src.deploy', 's1'), {'kind': 'find', 't': 30}]    # neither an area nor a run
     table = tool_find_affinity([_tree(tmp_path)], journal=events)
     assert table['journal'] == {frozenset(('jira_', 'http_')): 1}
     assert tool_find_affinity_pair('jira_', 'http_', table) > 0
@@ -43,7 +43,7 @@ def test_namespace_of_record_and_module():
 
 
 def test_wraps_maps_project_imports_to_wrapper_modules(tmp_path):
-    """Обёртка — импорт из-за корня; импорт своего namespace обёрткой не считается."""
+    """A wrapper — an import from beyond the root; importing your own namespace does not count as a wrapper."""
     src = tmp_path / 'proj' / 'src'
     _write(src / 'logs_/logs_.py', 'from opensearch_.opensearch_ import opensearch_count\n'
                                    'from opensearch_ import opensearch_\n')
@@ -53,11 +53,11 @@ def test_wraps_maps_project_imports_to_wrapper_modules(tmp_path):
     found = tool_find_wraps([src])
 
     assert found[('opensearch_/opensearch_.py', 'opensearch_count')] == 'logs_/logs_.py'
-    assert found[('opensearch_/opensearch_.py', '*')] == 'logs_/logs_.py'    # модуль целиком
-    assert ('logs_/logs_.py', 'logs_login') not in found                     # своё — не наружу
+    assert found[('opensearch_/opensearch_.py', '*')] == 'logs_/logs_.py'    # the whole module
+    assert ('logs_/logs_.py', 'logs_login') not in found                     # own — not outward
 
 
-# ————— подставные —————
+# ── stand-ins ──
 
 
 def _write(path: Path, body: str) -> None:

@@ -1,5 +1,5 @@
-"""Тесты движка «данные → HTML»: подстановка токенов, экранирование, пропуск пустых карточек,
-масштаб полос, сбои макета и CLI-прогон по временному JSON (живой HTTP не нужен)."""
+"""Tests of the "data → HTML" engine: token substitution, escaping, skipping empty cards,
+bar scaling, layout failures and a CLI round trip over a temporary JSON (no live HTTP needed)."""
 import json
 import re
 
@@ -8,7 +8,7 @@ import pytest
 from tool_.tool_report import (TOOL_REPORT_EXAMPLE, TOOL_REPORT_LAYOUT, _main,
                                tool_report_fill, tool_report_html)
 
-# Мини-макет: те же семь токенов, что знает движок, и ничего лишнего.
+# Mini layout: the same tokens the engine knows, and nothing extra.
 MINI_LAYOUT = ('<html><body><h1>{{PROJECT}}: {{DAYS}}</h1><p>{{ROOT}} · {{GENERATED}}</p>'
                '<div>{{KPI_TILES}}</div>{{CARDS}}<footer>{{FOOTER}}</footer></body></html>')
 
@@ -28,7 +28,7 @@ def test_html_renders_repo_layout():
     assert '{{' not in page and 'acme' in page and '/srv/acme' in page
     assert 'prefers-color-scheme: dark' in page and '@media print' in page
     assert 'class="kpi"' in page and '<h2>Таблица</h2>' in page
-    assert 'http://' not in page and 'https://' not in page  # страница самодостаточная
+    assert 'http://' not in page and 'https://' not in page  # the page is self-contained
 
 
 def test_html_escapes_every_cell():
@@ -66,7 +66,7 @@ def test_html_zero_bars_do_not_divide_by_zero():
 
 
 def test_html_missing_layout_raises(tmp_path):
-    with pytest.raises(ValueError, match='макета отчёта нет на месте'):
+    with pytest.raises(ValueError, match='no report layout at'):
         tool_report_html(_data(), layout=str(tmp_path / 'нет-такого.html'))
 
 
@@ -77,14 +77,14 @@ def test_html_custom_layout(tmp_path):
 
 def test_html_defaults_generated_and_footer():
     page = tool_report_html({'project': 'p', 'days': 1, 'root': '/'})
-    assert re.search(r'собрано \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', page)
+    assert re.search(r'gathered \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', page)
     assert 'tool_.tool_report' in page and 'class="card"' not in page
 
 
 def test_html_bad_card_raises():
     with pytest.raises(ValueError, match='rows/bars/items'):
         tool_report_html(_data(cards=[{'title': 'Пусто'}]))
-    with pytest.raises(ValueError, match='без числа'):
+    with pytest.raises(ValueError, match='without a number'):
         tool_report_html(_data(cards=[{'title': 'Полосы',
                                        'bars': [{'date': 'д', 'value': 'много'}]}]))
 
@@ -111,7 +111,7 @@ def test_cli_bad_input_explained(tmp_path, capsys):
     broken = tmp_path / 'broken.json'
     broken.write_text('[1, 2]', encoding='utf-8')
     assert _main(['--data', str(broken)]) == 2
-    assert 'объектом' in capsys.readouterr().err
+    assert 'object' in capsys.readouterr().err
 
     greedy = tmp_path / 'greedy.html'
     greedy.write_text('{{PROJECT}} {{TAMBOUR}}', encoding='utf-8')
@@ -119,7 +119,7 @@ def test_cli_bad_input_explained(tmp_path, capsys):
     assert 'TAMBOUR' in capsys.readouterr().err
 
     assert _main(['--data', str(tmp_path / 'нет-файла.json')]) == 2
-    assert 'не прочитаны' in capsys.readouterr().err
+    assert 'not read' in capsys.readouterr().err
 
 
 def test_cli_example_renders(capsys):
@@ -128,22 +128,22 @@ def test_cli_example_renders(capsys):
     assert {'project', 'days', 'root', 'kpis', 'cards', 'footer'} <= set(data)
     assert [c['title'] for c in data['cards']] == [c['title'] for c in TOOL_REPORT_EXAMPLE['cards']]
     kinds = {key for card in data['cards'] for key in ('rows', 'bars', 'items') if key in card}
-    assert kinds == {'rows', 'bars', 'items'}  # пример показывает все три вида карточки
+    assert kinds == {'rows', 'bars', 'items'}  # the example shows all three kinds of card
     assert '{{' not in tool_report_html(data)
     assert TOOL_REPORT_LAYOUT.endswith('project_/report/tool_report.html')
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _mini_layout(tmp_path, text: str = MINI_LAYOUT) -> str:
-    """Свой макет на диске задачи — проверка явного переопределения `layout`/`--layout`."""
+    """A custom layout on the task's disk — checking the explicit `layout`/`--layout` override."""
     path = tmp_path / 'mini.html'
     path.write_text(text, encoding='utf-8')
     return str(path)
 
 
 def _data(**kwargs) -> dict:
-    """Маленький отчёт всех трёх видов карточек; переопределение — именованными аргументами."""
+    """A small report of all three kinds of cards; overrides — by named arguments."""
     data = {'project': 'acme', 'days': 7, 'root': '/srv/acme',
             'kpis': [('12', 'поисков')],
             'cards': [{'title': 'Таблица', 'head': ['А', 'Б'], 'rows': [['1', '2']]}]}

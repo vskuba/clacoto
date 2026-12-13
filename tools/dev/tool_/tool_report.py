@@ -1,17 +1,19 @@
-"""Данные отчёта → готовая HTML-страница по единому макету: плитки, таблицы, полосы, список.
+"""Report data → a finished HTML page from a single layout: tiles, tables, bars, list.
 
-Любой отчёт — словарь на входе, самодостаточный `<!doctype html>` на выходе. Вёрстка (CSS,
-шапка, карточки, правила печати) живёт в одном файле `project_/report/tool_report.html`, здесь
-собирается только начинка из данных. Первый потребитель — статистика инструментов
-(`tool_.tool_stats.tool_stats_html`); макету всё равно, о чём строки, поэтому своя тема — это
-свой `dict`, а не свой рендерер. Форму `data` печатает `--example`.
+Search: report html, html page from data, report layout, kpi tiles.
 
-⚠ Все значения из `data` экранируются: HTML-разметка в строке данных не сработает — для неё
-нужен свой макет, а не вставка тега в ячейку.
-⚠ Двойные фигурные скобки в макете — только токены: `{{` в своих CSS/JS дают `ValueError`
-как незаполненный токен (см. `tool_report_fill`).
-⚠ Текст строки заголовка («Инструменты — … — за N дн.») — строка макета: правится в нём самом
-или в его копии, заданной `layout`/`--layout`; в данных её нет.
+Any report — a dict on input, a self-contained `<!doctype html>` on output. The layout (CSS,
+header, cards, print rules) lives in one file `project_/report/tool_report.html`; here only the
+filling from data is built. The first consumer is the tool statistics
+(`tool_.tool_stats.tool_stats_html`); the layout does not care what the rows are about, so your
+own topic is your own `dict`, not your own renderer. `--example` prints the shape of `data`.
+
+⚠ All values from `data` are escaped: HTML markup in a data string will not work — it needs its
+own layout, not a tag pasted into a cell.
+⚠ Double curly braces in the layout are tokens only: `{{` in your own CSS/JS gives a `ValueError`
+as an unfilled token (see `tool_report_fill`).
+⚠ The text of the title line is a layout string: it is edited in the layout itself or in its copy
+set by `layout`/`--layout`; it is not in the data.
 """
 import argparse
 import json
@@ -23,78 +25,78 @@ from pathlib import Path
 
 from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
 
-# Макет по умолчанию: <Clacoto>/project_/report/tool_report.html, считается от этого файла.
+# The default layout: <Clacoto>/project_/report/tool_report.html, counted from this file.
 TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[3] / 'tools' / 'dev'
                                    / 'project_' / 'report' / 'tool_report.html')
 TOOL_REPORT_TIME_FORMAT = '%d.%m.%Y %H:%M'
-TOOL_REPORT_FOOTER_DEFAULT = 'Собрано tool_.tool_report по единому макету.'
+TOOL_REPORT_FOOTER_DEFAULT = 'Built by tool_.tool_report from the shared layout.'
 
-# Форма `data` на примере — то же печатает `--example`; подставить свои значения и прогнать через `--data`.
+# The shape of `data` in the example — `--example` prints the same; put your own values in and run through `--data`.
 TOOL_REPORT_EXAMPLE = {
     'project': 'acme-shop',
     'days': 30,
     'root': '/srv/acme',
     'generated': '09.12.2026 23:40',
-    'kpis': [('1 248', 'заказов'), ('12', 'возвратов'), ('98,4%', 'принятых')],
+    'kpis': [('1 248', 'orders'), ('12', 'returns'), ('98.4%', 'accepted')],
     'cards': [
-        {'title': 'Как читать', 'items': ['Числа — плитками сверху.',
-                                          'Остальное — карточками: таблица, полосы, список.']},
-        {'title': 'Топ товаров', 'head': ['Товар', 'Заказов', 'Сумма'],
-         'rows': [['Кофемолка', 420, '1 020 000'], ['Капучинатор', 318, '780 000']]},
-        {'title': 'По дням', 'bars': [{'date': '2026-12-07', 'value': 41, 'label': '41+2'},
+        {'title': 'How to read', 'items': ['Numbers as tiles on top.',
+                                           'The rest as cards: table, bars, list.']},
+        {'title': 'Top products', 'head': ['Product', 'Orders', 'Sum'],
+         'rows': [['Grinder', 420, '1 020 000'], ['Frother', 318, '780 000']]},
+        {'title': 'By days', 'bars': [{'date': '2026-12-07', 'value': 41, 'label': '41+2'},
                                       {'date': '2026-12-08', 'value': 57, 'label': '57+1'}]},
     ],
-    'footer': 'Источник: выгрузка из таблицы orders.',
+    'footer': 'Source: an export of the orders table.',
 }
 
 
 def tool_report_html(data: dict, layout: str = '') -> str:
     """
-    Отчёт по данным как самодостаточная HTML-страница: плитки-показатели, карточки-таблицы,
-    полосы по дням и списки — свёрстанные общим макетом, без внешних библиотек и CDN.
+    A report from data as a self-contained HTML page: indicator tiles, table cards,
+    bars by days and lists — laid out by the shared layout, without external libraries and CDNs.
 
     Args:
-        data: форма отчёта, ключи кроме `project`/`days`/`root` необязательны:
+        data: the shape of the report, keys besides `project`/`days`/`root` are optional:
 
             {'project': str, 'days': int|str, 'root': str,
-             'generated': str,                      # штамп; пусто — «сейчас»
-             'kpis': [(значение, подпись), …],
-             'cards': [{'title': str, 'head': [...], 'rows': [[…], …]} |   # таблица
-                       {'title': str, 'bars': [{'date': str, 'value': число, 'label': str}, …]} |
-                       {'title': str, 'items': [str, …]}],                 # маркированный список
+             'generated': str,                      # the stamp; empty — "now"
+             'kpis': [(value, label), …],
+             'cards': [{'title': str, 'head': [...], 'rows': [[…], …]} |   # table
+                       {'title': str, 'bars': [{'date': str, 'value': number, 'label': str}, …]} |
+                       {'title': str, 'items': [str, …]}],                 # bullet list
              'footer': str}
 
-            У карточки берётся первое содержимое по порядку `rows` → `bars` → `items`; пустая
-            (или пустые строки/полосы/пункты внутри) в страницу не попадает. Полосы масштабируются
-            по максимальной `value`; ширина — процент от неё, подпись справа — `label`.
-        layout: файл макета вместо `project_/report/tool_report.html` (свои заголовок или тема).
+            A card takes the first content in the order `rows` → `bars` → `items`; an empty one
+            (or empty rows/bars/items inside) does not get into the page. Bars scale by the
+            maximum `value`; the width — a percentage of it, the label on the right — `label`.
+        layout: the layout file instead of `project_/report/tool_report.html` (your own title or theme).
 
     Returns:
-        str: полный документ `<!doctype html>…` — открыть файлом или напечатать в PDF.
+        str: the full document `<!doctype html>…` — open as a file or print to PDF.
 
-    ⚠ Каждая ячейка, подпись и пункт экранируются — разметка из данных не проходит.
-    ⚠ Макета нет на месте или после подстановки остался `{{` — `ValueError` внятной строкой,
-    а не трейсбек: так правку макета видно сразу, а не по пустой странице.
+    ⚠ Every cell, label and item is escaped — markup from the data does not pass.
+    ⚠ The layout is missing or a `{{` survived the fill — a `ValueError` with a clear line,
+    not a traceback: a layout edit is then seen at once, not by an empty page.
     """
     return tool_report_fill(_tool_report_layout_read(layout), _tool_report_tokens(data or {}))
 
 
 def tool_report_fill(page: str, tokens: dict) -> str:
     """
-    Подставить значения в токен `{{ИМЯ}}` HTML-страницы — общий механизм макета и отчёта.
+    Substitute values into the `{{NAME}}` token of an HTML page — the shared mechanism of the layout and the report.
 
     Args:
-        page: текст макета с токенами `{{ИМЯ}}`.
-        tokens: `{'ИМЯ': значение}`; приведётся к строке, лишние ключи просто не найдутся.
+        page: the layout text with `{{NAME}}` tokens.
+        tokens: `{'NAME': value}`; cast to a string, extra keys are simply not found.
 
     Returns:
-        str: макет без токенов.
+        str: the layout without tokens.
 
-    ⚠ Значения подставляются как есть, без экранирования: готовый HTML-фрагмент проходит в
-    страницу, а значит за безопасность текста отвечает вызывающий (`tool_report_html`
-    экранирует всё, что пришло из данных).
-    ⚠ Оставшийся `{{` — баг сборки (макет требует то, чего в данных нет), поэтому `ValueError`
-    со списком имён, а не страница с дырой посередине.
+    ⚠ Values are substituted as they are, without escaping: a ready HTML fragment passes into
+    the page, which means the caller is responsible for text safety (`tool_report_html`
+    escapes everything that came from data).
+    ⚠ A surviving `{{` is a build bug (the layout asks for something not in the data), so a
+    `ValueError` with the list of names, not a page with a hole in the middle.
     """
     filled = page
     for name, value in (tokens or {}).items():
@@ -102,21 +104,21 @@ def tool_report_fill(page: str, tokens: dict) -> str:
     if '{{' in filled:
         left = sorted(set(re.findall(r'\{\{([^{}]*)\}\}', filled)))
         names = ', '.join('{{%s}}' % name for name in left) or '{{…}}'
-        raise ValueError(f'макет просит токены, которых нет в данных: {names}')
+        raise ValueError(f'the layout asks for tokens missing from the data: {names}')
     return filled
 
 
 def tool_report_chain_html(steps: list) -> str:
     """
-    Цепочка инструментов шага в расцветке хука показа: стрелка оранжевая, первый выбор
-    жёлтый при смене реранкером, окончательный зелёный; знаки берёт
-    `claude_hook_recipe_show_step_parts`, чтобы терминал и страница не разъехались.
+    The step's tool chain in the show hook's colours: the arrow orange, the first pick yellow
+    when the reranker changed it, the final one green; the marks come from
+    `claude_hook_recipe_show_step_parts` so the terminal and the page do not drift apart.
 
     Args:
-        steps: шаги журнала показов (`text`, `lexical`, `reranker`, `reranker_none`, …).
+        steps: the show-journal steps (`text`, `lexical`, `reranker`, `reranker_none`, …).
 
     Returns:
-        str: HTML-фрагмент `<div class="chain">…` для ячейки `{'html': …}`; шагов нет — пусто.
+        str: the HTML fragment `<div class="chain">…` for a `{'html': …}` cell; no steps — empty.
     """
     lines = []
     for step in steps or []:
@@ -140,7 +142,7 @@ def tool_report_chain_html(steps: list) -> str:
 
 
 def tool_report_chain_plain(steps: list) -> str:
-    """Цепочка шагов обычным текстом (markdown-отчёт): «текст шага» и знаки выбора без цвета."""
+    """The step chain as plain text (markdown report): «step text» and the choice marks without colour."""
     out = []
     for step in steps or []:
         marks = ''.join(text for _kind, text in claude_hook_recipe_show_step_parts(step))
@@ -149,7 +151,7 @@ def tool_report_chain_plain(steps: list) -> str:
 
 
 def _tool_report_tokens(data: dict) -> dict:
-    """Словарь токенов макета из `data`: вёрстка знает только эти имена."""
+    """The layout token dict from `data`: the layout knows only these names."""
     stamp = data.get('generated') or datetime.now().strftime(TOOL_REPORT_TIME_FORMAT)
     cards, menu = _tool_report_cards(data.get('cards'))
     return {
@@ -166,15 +168,15 @@ def _tool_report_tokens(data: dict) -> dict:
 
 
 def _tool_report_layout_read(layout: str = '') -> str:
-    """Текст макета: свой файл или общий из репозитория; нет на месте — `ValueError` с путём."""
+    """The layout text: your own file or the shared one from the repository; missing — `ValueError` with the path."""
     path = Path(layout or TOOL_REPORT_LAYOUT)
     if not path.is_file():
-        raise ValueError(f'макета отчёта нет на месте: {path} — задай свой `--layout ФАЙЛ`')
+        raise ValueError(f'no report layout at: {path} — set your own with `--layout FILE`')
     return path.read_text(encoding='utf-8')
 
 
 def _tool_report_kpis(kpis) -> str:
-    """Плитки-показатели: `[(значение, подпись), …]`; пункт без подписи — только число."""
+    """Indicator tiles: `[(value, label), …]`; an item without a label — only the number."""
     tiles = []
     for kpi in kpis or []:
         value, label = (list(kpi) + [''])[:2] if isinstance(kpi, (list, tuple)) else (kpi, '')
@@ -184,15 +186,15 @@ def _tool_report_kpis(kpis) -> str:
 
 
 def _tool_report_cards(cards) -> tuple:
-    """Карточки разделов и меню к ним: таблица, полосы или список; пустые внутрь не идут.
+    """The section cards and the menu to them: table, bars or list; empty ones do not go inside.
 
     Returns:
-        tuple: `(html карточек, html меню)`; у каждой карточки якорь `sec-N`, меню ведёт на неё.
+        tuple: `(cards html, menu html)`; every card has the anchor `sec-N`, the menu leads to it.
     """
     out, menu = [], []
     for card in cards or []:
         if not isinstance(card, dict):
-            raise ValueError(f'карточка должна быть словарём, а не {type(card).__name__}: {card!r}')
+            raise ValueError(f'a card must be a dict, not {type(card).__name__}: {card!r}')
         if card.get('rows') or card.get('head'):
             inner = _tool_report_table(card.get('head'), card.get('rows'))
         elif card.get('bars'):
@@ -200,10 +202,10 @@ def _tool_report_cards(cards) -> tuple:
         elif card.get('items'):
             inner = _tool_report_items(card['items'])
         elif any(k in card for k in ('rows', 'bars', 'items')):
-            inner = ''  # содержимое названо, но пустое — раздел пропускается целиком
+            inner = ''  # the content is named but empty — the section is skipped entirely
         else:
-            raise ValueError(f'карточка «{card.get("title", "")}» без содержимого: '
-                             f'нужны rows/bars/items')
+            raise ValueError(f'card «{card.get("title", "")}» has no content: '
+                             f'rows/bars/items are required')
         if inner:
             sid = f'sec-{len(out)}'
             head = f'<h2>{_tool_report_text(card.get("title"))}</h2>'
@@ -213,7 +215,7 @@ def _tool_report_cards(cards) -> tuple:
 
 
 def _tool_report_table(head, rows) -> str:
-    """Таблица раздела: каждая ячейка экранирована; без строк таблицы нет."""
+    """The section table: every cell is escaped; without rows there is no table."""
     if not rows:
         return ''
     cells = ''.join(f'<th>{_tool_report_text(c)}</th>' for c in head or [])
@@ -223,15 +225,15 @@ def _tool_report_table(head, rows) -> str:
 
 
 def _tool_report_cell(value) -> str:
-    """Ячейка: текст экранируется; словарь `{'html': фрагмент}` проходит как есть —
-    так рисуются цепочки инструментов, и за безопасность фрагмента отвечает вызывающий."""
+    """A cell: text is escaped; the dict `{'html': fragment}` passes as it is —
+    this is how tool chains are drawn, and the caller is responsible for the fragment's safety."""
     if isinstance(value, dict) and 'html' in value:
         return str(value['html'])
     return _tool_report_text(value)
 
 
 def _tool_report_bars(bars) -> str:
-    """Полосы по дням (или чему угодно с датой): масштаб — доля от максимальной `value`."""
+    """Bars by days (or anything with a date): the scale — a share of the maximum `value`."""
     top = max((_tool_report_bar_value(b) for b in bars), default=1) or 1
     return ''.join(
         f'<div class="row"><span class="day">{_tool_report_text(b.get("date"))}</span>'
@@ -241,51 +243,51 @@ def _tool_report_bars(bars) -> str:
 
 
 def _tool_report_items(items) -> str:
-    """Маркированный список раздела (раздел «как читать», пояснения, замечания)."""
+    """The section bullet list (the "how to read" section, explanations, notes)."""
     return '<ul>' + ''.join(f'<li>{_tool_report_text(i)}</li>' for i in items) + '</ul>'
 
 
 def _tool_report_bar_value(bar) -> float:
-    """Число полосы: `value` обязана быть числом, иначе полоса не масштабируется вовсе."""
+    """The bar number: `value` must be a number, otherwise the bar does not scale at all."""
     try:
         return float(bar.get('value') or 0)
     except (TypeError, ValueError):
-        raise ValueError(f'полоса без числа в `value`: {bar!r}') from None
+        raise ValueError(f'a bar without a number in `value`: {bar!r}') from None
 
 
 def _tool_report_text(value) -> str:
-    """Значение данных как безопасный текст: `None` — пусто, остальное экранировано."""
+    """The data value as safe text: `None` — empty, the rest is escaped."""
     return escape('' if value is None else str(value))
 
 
 def _main(argv=None) -> int:
-    """CLI: `python3 -m tool_.tool_report --data data.json [--layout ФАЙЛ] [--out ФАЙЛ]`, `--example` — форма данных."""
+    """CLI: `python3 -m tool_.tool_report --data data.json [--layout FILE] [--out FILE]`, `--example` — the shape of the data."""
     ap = argparse.ArgumentParser(
         prog='python3 -m tool_.tool_report',
-        description='Отчёт по данным: JSON → HTML по единому макету (project_/report/tool_report.html).')
-    ap.add_argument('--data', default='', help='JSON с данными отчёта — форма см. --example')
-    ap.add_argument('--layout', default='', help='свой макет вместо общего из репозитория')
-    ap.add_argument('--out', default='', help='файл для страницы; пусто — печать в stdout')
-    ap.add_argument('--example', action='store_true', help='печатать пример данных и выйти')
+        description='Report from data: JSON → HTML by a single layout (project_/report/tool_report.html).')
+    ap.add_argument('--data', default='', help='JSON with the report data — see --example for the shape')
+    ap.add_argument('--layout', default='', help='your own layout instead of the shared one from the repository')
+    ap.add_argument('--out', default='', help='file for the page; empty — print to stdout')
+    ap.add_argument('--example', action='store_true', help='print an example of the data and exit')
     a = ap.parse_args(argv)
     if a.example:
         print(json.dumps(TOOL_REPORT_EXAMPLE, ensure_ascii=False, indent=1))
         return 0
     if not a.data:
-        print('нужен --data ФАЙЛ с JSON отчёта; форму подскажет --example', file=sys.stderr)
+        print('--data FILE with the report JSON is required; --example shows the shape', file=sys.stderr)
         return 2
     try:
         data = json.loads(Path(a.data).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
-        print(f'данные не прочитаны: {error}', file=sys.stderr)
+        print(f'data not read: {error}', file=sys.stderr)
         return 2
     if not isinstance(data, dict):
-        print(f'данные должны быть объектом {{...}}, а не {type(data).__name__}', file=sys.stderr)
+        print(f'data must be an object {{...}}, not {type(data).__name__}', file=sys.stderr)
         return 2
     try:
         page = tool_report_html(data, layout=a.layout)
     except ValueError as error:
-        print(f'отчёт не собран: {error}', file=sys.stderr)
+        print(f'report not built: {error}', file=sys.stderr)
         return 1
     if a.out:
         Path(a.out).write_text(page, encoding='utf-8')

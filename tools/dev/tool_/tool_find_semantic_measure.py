@@ -1,10 +1,13 @@
-"""Замер видимости tool_find на DEV-наборе: только лексика vs со смысловым добором «по смыслу:».
+"""A visibility measurement of tool_find on the DEV set: lexical only vs with the semantic pick-up "by meaning:".
 
-Видимость шага = ожидаемое имя (или его альтернатива) встретилось где-то в топ-`--top`
-находках этого шага — в лексической голове или в блоке добора; видимость строки = видны
-все шаги и нарезка совпала с эталоном. Строки гоняются в двух режимах: `TOOL_FIND_SEMANTIC=0`
-(только лексика) и с добором — разница и есть вклад добора. Порядок внутри топ-`--top`
-не важен, важен «попал или нет» — метрика не зависит от того, что выберет голосование.
+Search: search visibility measure, semantic pickup measurement, find quality benchmark.
+
+Step visibility = the expected name (or its alternative) appears somewhere in the top-`--top`
+findings of this step — in the lexical head or in the pick-up block; row visibility = all steps
+visible and the split matched the reference. Rows are run in two modes: `TOOL_FIND_SEMANTIC=0`
+(lexical only) and with the pick-up — the difference is the pick-up's contribution. The order
+inside the top-`--top` does not matter, "hit or not" does — the metric does not depend on what
+the voting will choose.
 
     PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project clacoto
     PYTHONPATH=. .venv/bin/python3 -m tool_.tool_find_semantic_measure --project acme
@@ -19,8 +22,8 @@ from pathlib import Path
 from tool_.tool_find_semantic import TOOL_FIND_SEMANTIC_ENV, tool_find_semantic_hits
 from tool_.tool_find_steps import tool_find_steps
 
-# Эталон DEV-строк и корни проектов — свои у каждой машины: задаются в окружении
-# (`TOOL_FIND_MEASURE_DEV`, `TOOL_FIND_MEASURE_ROOT`), в репозитории пути не живут.
+# The reference of DEV rows and the project roots are machine-specific: set in the environment
+# (`TOOL_FIND_MEASURE_DEV`, `TOOL_FIND_MEASURE_ROOT`), the paths do not live in the repository.
 _DEFAULT_DEV = Path(os.path.expanduser(os.environ.get('TOOL_FIND_MEASURE_DEV',
                                                       '~/.cache/tool-find/blind-dev.json')))
 _DEFAULT_ROOTS = {'clacoto': None,
@@ -29,12 +32,12 @@ _MODES = ('lexical', 'semantic')
 
 
 def measure(rows, roots, top):
-    """Прогнать все DEV-строки в двух режимах; вернуть счётчики и задержки по режимам.
+    """Run all DEV rows in two modes; return counters and latencies per mode.
 
-    `steps_visible` — видно каждый ожидаемый инструмент своего шага; `rows_visible` — то же
-    плюс совпала нарезка; `rows_union` — слабее: ожидаемое имя встретилось где-то в выдаче
-    запроса, на каком шаге — не важно. `first_ms` — цена первого запроса: в семантическом
-    режиме на нём строится индекс добора (разово на процесс).
+    `steps_visible` — every expected tool of its step is visible; `rows_visible` — the same
+    plus the split matched; `rows_union` — weaker: the expected name appeared somewhere in the
+    query's output, on which step does not matter. `first_ms` — the price of the first query:
+    in the semantic mode the pick-up index is built on it (once per process).
     """
     old = os.environ.get(TOOL_FIND_SEMANTIC_ENV)
     out = {}
@@ -74,7 +77,7 @@ def measure(rows, roots, top):
 
 
 def _step_names(step, roots):
-    """Имена, видимые для шага: лексическая голова плюс блок добора — тот же запрос и те же исключения, что у рендера."""
+    """Names visible for a step: the lexical head plus the pick-up block — the same query and the same exclusions as in the render."""
     found = [hit['name'] for hit in step['found']]
     variant = (step.get('variants') or [step['text']])[0]
     block = tool_find_semantic_hits(variant, shown=set(found), roots=roots)
@@ -82,24 +85,24 @@ def _step_names(step, roots):
 
 
 def _main(argv=None):
-    parser = argparse.ArgumentParser(description='Замер видимости tool_find с добором и без.')
+    parser = argparse.ArgumentParser(description='Measure tool_find visibility with the pick-up and without.')
     parser.add_argument('--project', default='clacoto', choices=tuple(_DEFAULT_ROOTS))
-    parser.add_argument('--dev', default=str(_DEFAULT_DEV), help='путь к blind-dev.json')
-    parser.add_argument('--root', default=None, help='корень проекта; пусто — стандартный для проекта')
-    parser.add_argument('--top', type=int, default=10, help='находок на шаг в замере')
+    parser.add_argument('--dev', default=str(_DEFAULT_DEV), help='path to blind-dev.json')
+    parser.add_argument('--root', default=None, help='project root; empty — the standard one for the project')
+    parser.add_argument('--top', type=int, default=10, help='findings per step in the measurement')
     args = parser.parse_args(argv)
     root = args.root if args.root is not None else _DEFAULT_ROOTS[args.project]
     roots = [root] if root else None
     rows = json.loads(Path(args.dev).read_text(encoding='utf-8'))[args.project]
     out = measure(rows, roots, args.top)
-    print(f'{args.project}: {len(rows)} строк DEV, топ-{args.top}')
+    print(f'{args.project}: {len(rows)} DEV rows, top-{args.top}')
     for mode in _MODES:
         m = out[mode]
         pct = round(100 * m['steps_visible'] / m['steps_total']) if m['steps_total'] else 0
-        print(f'  {mode}: шаги {m["steps_visible"]}/{m["steps_total"]} ({pct}%) · '
-              f'строки {m["rows_visible"]}/{m["rows"]} · союз {m["rows_union"]}/{m["rows"]} · '
-              f'нарезка мимо {m["step_mismatch"]} · первый {m["first_ms"]}мс · '
-              f'медиана {m["median_ms"]}мс · p90 {m["p90_ms"]}мс')
+        print(f'  {mode}: steps {m["steps_visible"]}/{m["steps_total"]} ({pct}%) · '
+              f'rows {m["rows_visible"]}/{m["rows"]} · union {m["rows_union"]}/{m["rows"]} · '
+              f'split miss {m["step_mismatch"]} · first {m["first_ms"]}ms · '
+              f'median {m["median_ms"]}ms · p90 {m["p90_ms"]}ms')
 
 
 if __name__ == '__main__':
