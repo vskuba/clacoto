@@ -1,43 +1,43 @@
-"""Сменить бэкенд сессии Claude Code кликом из статусной строки: подписка Claude ↔ чужая.
+"""Switch the backend of a Claude Code session by a click from the status line: a Claude subscription ↔ a foreign one.
 
-Сам бэкенд — переменные `ANTHROPIC_*` окружения `claude`, и на ходу Claude Code их не
-перечитывает: сменить можно только перезапуском с `--resume` той же беседы. Перезапускать
-умеет обёртка claude-shell — она родитель `claude`. Поэтому клик не меняет ничего сам, а
-передаёт обёртке просьбу: файл с именем бэкенда и сигнал `SIGUSR1`. Что значит имя
-(адрес, ключ, модели), знает только обёртка — каталог бэкендов живёт у неё.
+The backend itself is the `ANTHROPIC_*` variables of the environment of `claude`, and Claude Code does not
+reread them on the fly: it changes only by a restart with `--resume` of the same conversation. Restarting is
+what the claude-shell wrapper can do — it is the parent of `claude`. So a click changes nothing itself, it hands
+the wrapper a request: a file with the backend name plus a `SIGUSR1` signal. Only the wrapper knows what a name
+means (the address, the key, the models) — the backend catalogue lives with it.
 
-⚠ Голый `claude` (не под claude-shell) переключить нечем: перезапускать его некому.
+⚠ A bare `claude` (not under claude-shell) has nothing to switch it: nobody is there to restart it.
 """
 import os
 import signal
 
-# Просьбы обёрткам: файл на pid обёртки, внутри — имя бэкенда.
+# The requests to wrappers: a file named after the pid of the wrapper, inside — the backend name.
 CLAUDE_SESSION_BACKEND_DIR = '~/.cache/claude-shell-backend'
 
-# Имя процесса обёртки в /proc/<pid>/comm.
+# The process name of the wrapper in /proc/<pid>/comm.
 CLAUDE_SESSION_BACKEND_SHELL = 'claude-shell'
 
-# Переменная окружения `claude`, которой обёртка говорит «умею менять бэкенд»; в ней же —
-# имя текущего (её читает статусная строка).
+# The environment variable of `claude` with which the wrapper says "I can change the backend"; it carries
+# the name of the current one as well (the status line reads it).
 CLAUDE_SESSION_BACKEND_MARK = 'CLAUDE_SHELL_BACKEND'
 
 
 def claude_session_backend_request(claude_pid: int, backend: str) -> str:
-    """Попросить обёртку процесса `claude_pid` перезапустить его на бэкенде `backend`.
+    """Ask the wrapper of the process `claude_pid` to restart it on the backend `backend`.
 
     Args:
-        claude_pid: pid процесса `claude`, чья статусная строка нажата.
-        backend: имя бэкенда из каталога claude-shell (`claude`, `qwen`).
+        claude_pid: the pid of the `claude` process whose status line was clicked.
+        backend: a backend name from the claude-shell catalogue (`claude`, `qwen`).
 
     Returns:
-        Пусто — просьба передана; иначе причина отказа словами.
+        Empty means the request was handed over; otherwise the reason for the refusal in words.
     """
     if not backend.isidentifier():
-        return f'неизвестное имя бэкенда «{backend}»'
+        return f'an unknown backend name "{backend}"'
     shell_pid = _claude_session_backend_parent(claude_pid)
     if not shell_pid:
-        return (f'claude {claude_pid} запущен не под claude-shell или под старым, '
-                f'без переключателя бэкенда — перезапустить его некому')
+        return (f'claude {claude_pid} runs not under claude-shell or under an old one, '
+                f'without a backend switcher — nobody is there to restart it')
     folder = os.path.expanduser(CLAUDE_SESSION_BACKEND_DIR)
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, str(shell_pid))
@@ -47,12 +47,12 @@ def claude_session_backend_request(claude_pid: int, backend: str) -> str:
     try:
         os.kill(shell_pid, signal.SIGUSR1)
     except OSError as error:
-        return f'claude-shell {shell_pid} не принял сигнал: {error}'
+        return f'claude-shell {shell_pid} did not take the signal: {error}'
     return ''
 
 
 def claude_session_backend_take(shell_pid: int) -> str:
-    """Забрать просьбу, оставленную обёртке `shell_pid`. Пусто — просьбы нет."""
+    """Take the request left for the wrapper `shell_pid`. Empty means there is no request."""
     path = os.path.join(os.path.expanduser(CLAUDE_SESSION_BACKEND_DIR), str(shell_pid))
     try:
         with open(path, encoding='utf-8') as handle:
@@ -64,10 +64,10 @@ def claude_session_backend_take(shell_pid: int) -> str:
 
 
 def _claude_session_backend_parent(claude_pid: int) -> int:
-    # Родитель `claude` — обёртка claude-shell, умеющая менять бэкенд? Иначе 0.
-    # ⚠⚠ Умение — по `CLAUDE_SESSION_BACKEND_MARK` в окружении `claude`: его кладёт только
-    # обёртка с обработчиком `SIGUSR1`. Обёртке старше — сигнал по умолчанию убивает её
-    # вместе с сессией.
+    # Is the parent of `claude` a claude-shell wrapper able to change the backend? Otherwise 0.
+    # ⚠⚠ The ability shows in `CLAUDE_SESSION_BACKEND_MARK` in the environment of `claude`: only a
+    # wrapper with a `SIGUSR1` handler puts it there. For an older wrapper the default signal kills it
+    # together with the session.
     try:
         with open(f'/proc/{int(claude_pid)}/stat', encoding='utf-8') as handle:
             parent = int(handle.read().rsplit(')', 1)[1].split()[1])

@@ -1,8 +1,8 @@
-"""Тесты `claude_session_backend`: просьба сменить бэкенд — имя, родитель, файл, сигнал — офлайн.
+"""Tests of `claude_session_backend`: the request to change the backend — the name, the parent, the file, the signal — offline.
 
-`/proc` подменён фиктивной файловой системой, каталог просьб — в `tmp_path`, `os.kill` —
-двойник: проверяется своя логика модуля (имя бэкенда, поиск обёртки-родителя, атомарная
-кладка просьбы, разбор `stat`/`comm`/`environ`), а не живые процессы.
+`/proc` is replaced by a make-believe file system, the catalogue of requests lives in `tmp_path`, `os.kill`
+is a stub: the module's own logic is checked (the backend name, the search for the parent wrapper, the
+atomic laying of the request, the parsing of `stat`/`comm`/`environ`), not live processes.
 """
 import builtins
 import signal
@@ -17,42 +17,42 @@ REAL_OPEN = builtins.open
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Просьбы — в tmp, сигналы — в журнал; живого `~/.cache` и живых процессов нет."""
+    """The requests go to tmp, the signals into a journal; there is no live `~/.cache` and no live processes."""
     monkeypatch.setattr(backend, 'CLAUDE_SESSION_BACKEND_DIR', str(tmp_path / 'backends'))
     sent = []
     monkeypatch.setattr(backend.os, 'kill', lambda pid, sig: sent.append((pid, sig)))
     return sent
 
 
-# ————— просьба сменить бэкенд —————
+# ————— the request to change the backend —————
 
 def test_request_writes_backend_file_and_signals_wrapper(tmp_path, monkeypatch, sandbox):
-    """Обёртка найдена — имя бэкенда лежит в файле по pid обёртки, ей послан SIGUSR1."""
+    """The wrapper is found — the backend name lies in the file named by the pid of the wrapper, SIGUSR1 was sent to it."""
     monkeypatch.setattr(backend, '_claude_session_backend_parent', lambda pid: 4321)
     assert backend.claude_session_backend_request(12345, 'qwen') == ''
     with open(tmp_path / 'backends' / '4321', encoding='utf-8') as handle:
         assert handle.read() == 'qwen'
     assert sandbox == [(4321, signal.SIGUSR1)]
-    assert not list((tmp_path / 'backends').glob('*.tmp')), 'черновой файл не убран'
+    assert not list((tmp_path / 'backends').glob('*.tmp')), 'the draft file was not removed'
 
 
 def test_request_rejects_name_that_is_not_an_identifier(sandbox):
-    """Имя бэкенда — только идентификатор: с пробелом, точкой или слэшем — отказ без сигнала."""
+    """A backend name is an identifier only: with a space, a dot or a slash — a refusal without a signal."""
     for bad in ('', 'qwen pro', 'q.wen', '../etc', 'qwen;rm'):
-        assert 'неизвестное имя бэкенда' in backend.claude_session_backend_request(1, bad), bad
+        assert 'an unknown backend name' in backend.claude_session_backend_request(1, bad), bad
     assert sandbox == []
 
 
 def test_request_refuses_bare_claude_without_wrapper(monkeypatch, sandbox):
-    """Голый `claude` (не под обёрткой) переключить нечем — отказ, сигнал никому не шёл."""
+    """A bare `claude` (not under a wrapper) has nothing to switch it — a refusal, no signal went to anybody."""
     monkeypatch.setattr(backend, '_claude_session_backend_parent', lambda pid: 0)
     reason = backend.claude_session_backend_request(999_999, 'claude')
-    assert 'не под claude-shell' in reason and 'перезапустить его некому' in reason
+    assert 'not under claude-shell' in reason and 'nobody is there to restart it' in reason
     assert sandbox == []
 
 
 def test_request_reports_wrapper_that_refused_the_signal(monkeypatch, sandbox):
-    """Обёртка не приняла сигнал — отказ словами с pid, а не молчание с несделанной просьбой."""
+    """The wrapper did not take the signal — a refusal in words with the pid, not silence with an unmet request."""
     monkeypatch.setattr(backend, '_claude_session_backend_parent', lambda pid: 4321)
 
     def refuse(pid, sig):
@@ -60,13 +60,13 @@ def test_request_reports_wrapper_that_refused_the_signal(monkeypatch, sandbox):
 
     monkeypatch.setattr(backend.os, 'kill', refuse)
     reason = backend.claude_session_backend_request(12345, 'qwen')
-    assert '4321' in reason and 'не принял сигнал' in reason
+    assert '4321' in reason and 'did not take the signal' in reason
 
 
-# ————— обёртка забирает просьбу —————
+# ————— the wrapper takes the request —————
 
 def test_take_returns_request_once_and_removes_file(tmp_path):
-    """Просьба читается один раз: второй заход — пусто, файла на диске не осталось."""
+    """A request is read once: the second time gives empty, no file is left on disk."""
     folder = tmp_path / 'backends'
     folder.mkdir(parents=True)
     (folder / '4321').write_text('qwen\n', encoding='utf-8')
@@ -76,14 +76,14 @@ def test_take_returns_request_once_and_removes_file(tmp_path):
 
 
 def test_take_without_request_is_empty():
-    """Просьбы нет — пусто, а не исключение: обёртка зовёт это на каждый сигнал."""
+    """No request — empty rather than an exception: the wrapper calls this on every signal."""
     assert backend.claude_session_backend_take(999_999) == ''
 
 
-# ————— обёртка-родитель по /proc —————
+# ————— the parent wrapper by /proc —————
 
 def _fake_proc(monkeypatch, files):
-    """Фиктивный `/proc`: чтение путей из `files` (bytes — как настоящий `environ`)."""
+    """A make-believe `/proc`: the paths are read from `files` (bytes — like a real `environ`)."""
     def fake_open(path, mode='r', **kwargs):
         if path not in files:
             raise FileNotFoundError(2, 'No such file or directory', path)
@@ -94,7 +94,7 @@ def _fake_proc(monkeypatch, files):
 
 
 def test_parent_finds_wrapper_by_comm_and_mark(monkeypatch):
-    """Родитель — `claude-shell` с отметкой в окружении `claude`: его pid и есть ответ."""
+    """The parent is a `claude-shell` with a mark in the environment of `claude`: its pid is the answer."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
         '/proc/4321/comm': 'claude-shell\n',
@@ -104,7 +104,7 @@ def test_parent_finds_wrapper_by_comm_and_mark(monkeypatch):
 
 
 def test_parent_of_plain_shell_is_zero(monkeypatch):
-    """Родитель — обычная оболочка, не обёртка: переключать некому."""
+    """The parent is a plain shell, not a wrapper: nobody is there to switch anything."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 700 700 700 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
         '/proc/700/comm': 'bash\n',
@@ -114,7 +114,7 @@ def test_parent_of_plain_shell_is_zero(monkeypatch):
 
 
 def test_parent_of_wrapper_without_mark_is_zero(monkeypatch):
-    """Обёртка старше обработчика SIGUSR1 (отметки в окружении нет): сигнал убил бы сессию."""
+    """The wrapper predates the SIGUSR1 handler (there is no mark in the environment): the signal would kill the session."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
         '/proc/4321/comm': 'claude-shell\n',
@@ -124,15 +124,15 @@ def test_parent_of_wrapper_without_mark_is_zero(monkeypatch):
 
 
 def test_parent_of_missing_or_dead_process_is_zero(monkeypatch):
-    """Ни `/proc`, ни pid не прочитались — 0, без исключения наружу."""
+    """Neither `/proc` nor the pid could be read — 0, with no exception going out."""
     _fake_proc(monkeypatch, {})
     assert backend._claude_session_backend_parent(12345) == 0
-    _fake_proc(monkeypatch, {'/proc/12345/stat': 'мусор вместо stat'})
+    _fake_proc(monkeypatch, {'/proc/12345/stat': 'junk instead of stat'})
     assert backend._claude_session_backend_parent(12345) == 0
 
 
 def test_pid_may_come_as_a_string(monkeypatch):
-    """pid приходит из статусной строки строкой — разбор `/proc` от этого не ломается."""
+    """The pid arrives from the status line as a string — the parsing of `/proc` does not break from that."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
         '/proc/4321/comm': 'claude-shell\n',
