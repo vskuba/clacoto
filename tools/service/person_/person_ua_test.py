@@ -1,7 +1,8 @@
-"""Тесты `person_ua`: согласование рода, правило женской фамилии, повторяемость по rand — офлайн.
+"""Tests for `person_ua`: gender agreement, the female-surname rule, reproducibility via rand — offline.
 
-Случайность подменяется seeded-`random.Random` или приёмником с фиксированной фамилией:
-списки справочника живые, а сеть, файлы и прочая механика модулю не нужны вовсе.
+Randomness is replaced by a seeded `random.Random` or a stand-in with a fixed
+surname: the directory lists are live, and the module needs no network, files or
+other mechanics at all.
 """
 import random
 import re
@@ -19,10 +20,10 @@ from person_.person_ua import (
 CLI_LINE = re.compile(r'^[А-ЯІЇЄҐ][\w’\']* [А-ЯІЇЄҐ][\w’\']*  \((m|f)\)$')
 
 
-# ————— согласование по роду —————
+# ————— gender agreement —————
 
 def test_male_gender_takes_male_names_and_untouched_surname():
-    """Мужской род: имя из мужского списка, фамилия — как в справочнике, без изменений."""
+    """Male gender: a name from the male list, the surname as in the directory, unchanged."""
     rand = random.Random(42)
     for _ in range(30):
         person = person_ua_name('m', rand)
@@ -32,18 +33,18 @@ def test_male_gender_takes_male_names_and_untouched_surname():
 
 
 def test_female_gender_takes_female_names_and_female_surname():
-    """Женский род: имя из женского списка, фамилия — ровно та же, что даёт правило."""
+    """Female gender: a name from the female list, the surname exactly what the rule gives."""
     rand = random.Random(42)
     for _ in range(30):
         person = person_ua_name('f', rand)
         assert person['gender'] == 'f'
         assert person['first'] in PERSON_UA_FIRST_F
-        # та же фамилия, пропущенная через правило ещё раз, не меняется (женская форма устойчива)
+        # the same surname run through the rule once more does not change (the female form is stable)
         assert person_ua_surname_female(person['last']) == person['last']
 
 
 def test_female_form_applies_to_every_surname_in_reference():
-    """Для каждой фамилии справочника генератор выдаёт ровно то, что правило."""
+    """For every directory surname the generator outputs exactly what the rule does."""
     for last in PERSON_UA_LAST:
         male = person_ua_name('m', _FixedLastRand(last))
         female = person_ua_name('f', _FixedLastRand(last))
@@ -52,15 +53,15 @@ def test_female_form_applies_to_every_surname_in_reference():
 
 
 def test_gender_adjective_surnames_lose_masculine_ending():
-    """Родовые фамилии у женщины не могут остаться на `-ський`, `-цький`, `-ий`."""
+    """A woman's gendered surnames cannot stay on `-ський`, `-цький`, `-ий`."""
     for last in PERSON_UA_LAST:
-        if person_ua_surname_female(last) != last:      # только те, у которых есть родовая форма
+        if person_ua_surname_female(last) != last:      # only those that have a gendered form
             assert not person_ua_name('f', _FixedLastRand(last))['last'] \
                 .endswith(('ський', 'цький', 'зький', 'ий', 'ій')), last
 
 
 def test_unrecognised_gender_falls_back_to_coin():
-    """Род не «m»/«f» — бросается монеткой; за 40 бросков выпадают оба."""
+    """A gender outside "m"/"f" — a coin flip; over 40 flips both come up."""
     rand = random.Random(42)
     seen = set()
     for _ in range(40):
@@ -72,14 +73,14 @@ def test_unrecognised_gender_falls_back_to_coin():
 
 
 def test_explicit_gender_survives_any_randomness():
-    """Заданный род монеткой не перебивается: 20 бросков — и тот же пол."""
+    """A given gender is never overridden by the coin: 20 flips — the same sex."""
     rand = random.Random(7)
     assert {person_ua_name('f', rand)['gender'] for _ in range(20)} == {'f'}
     assert {person_ua_name('m', rand)['gender'] for _ in range(20)} == {'m'}
 
 
 def test_same_seed_replays_the_same_people():
-    """Два `Random(7)` дают дословно одни и те же имена — проверка разнообразия это учитывает."""
+    """Two `Random(7)` give literally the same names — the variety check counts on this."""
     rand = random.Random(7)
     first = [person_ua_name(rand=rand) for _ in range(10)]
     rand = random.Random(7)
@@ -89,17 +90,17 @@ def test_same_seed_replays_the_same_people():
 
 
 def test_without_rand_returns_a_consistent_person():
-    """Вызов вообще без доводов — та же инвариантность: пол, список имени, форма фамилии."""
+    """A call with no arguments at all — same invariants: sex, name list, surname form."""
     person = person_ua_name()
     assert person['gender'] in ('m', 'f')
     assert person['first'] in (PERSON_UA_FIRST_M if person['gender'] == 'm' else PERSON_UA_FIRST_F)
     assert person_ua_surname_female(person['last']) == person['last'] or person['gender'] == 'm'
 
 
-# ————— женская форма фамилии —————
+# ————— female surname form —————
 
 def test_adjective_surnames_take_feminine_rule():
-    """Каждое длинное окончание раньше короткого `-ий`: «Левицький» → «Левицька», а не «Левицьй»."""
+    """Every long ending before the short `-ий`: «Левицький» → «Левицька», not garbage."""
     for male, female in (('Левицький', 'Левицька'), ('Терлецький', 'Терлецька'),
                          ('Бондаревський', 'Бондаревська'), ('Вишневський', 'Вишневська'),
                          ('Козький', 'Козька'), ('Чорний', 'Чорна'),
@@ -108,22 +109,22 @@ def test_adjective_surnames_take_feminine_rule():
 
 
 def test_indeclinable_surnames_returned_unchanged():
-    """`-енко`, `-ук`, существительные по роду не меняются — это свойство языка."""
+    """`-енко`, `-ук` and nouns do not change by gender — that is a property of the language."""
     for last in ('Шевченко', 'Ковальчук', 'Мороз', 'Гуменюк', 'Жук', 'Цимбал', 'Сорока'):
         assert person_ua_surname_female(last) == last, last
 
 
 def test_surname_female_tolerates_blanks_and_spaces():
-    """Пустота, None и обрамляющие пробелы не ломают правило."""
+    """Emptiness, None and surrounding spaces do not break the rule."""
     assert person_ua_surname_female('') == ''
     assert person_ua_surname_female(None) == ''
     assert person_ua_surname_female('  Чорний  ') == 'Чорна'
 
 
-# ————— справочные списки —————
+# ————— directory lists —————
 
 def test_first_name_lists_are_disjoint_and_well_formed():
-    """Имя не живёт в обоих родах сразу; каждая запись — «большая буква + строчные»."""
+    """A name does not live in both genders at once; every entry is "capital + lowercase"."""
     assert len(set(PERSON_UA_FIRST_M)) == len(PERSON_UA_FIRST_M)
     assert len(set(PERSON_UA_FIRST_F)) == len(PERSON_UA_FIRST_F)
     assert not set(PERSON_UA_FIRST_M) & set(PERSON_UA_FIRST_F)
@@ -132,7 +133,7 @@ def test_first_name_lists_are_disjoint_and_well_formed():
 
 
 def test_last_names_are_stored_masculine():
-    """Справочник хранит мужскую форму: женских окончаний в нём быть не может."""
+    """The directory stores the male form: female endings cannot be in it."""
     assert len(set(PERSON_UA_LAST)) == len(PERSON_UA_LAST)
     assert not [last for last in PERSON_UA_LAST if last.endswith(('ська', 'цька', 'зька'))]
 
@@ -140,7 +141,7 @@ def test_last_names_are_stored_masculine():
 # ————— CLI —————
 
 def test_cli_prints_requested_count_of_names(monkeypatch, capsys):
-    """CLI: `count` строк вида «Ім'я Прізвище  (m|f)», код возврата 0."""
+    """CLI: `count` lines like "Ім'я Прізвище  (m|f)", exit code 0."""
     monkeypatch.setattr(sys, 'argv', ['person_.person_ua', '5'])
     assert ua_module._main() == 0
     lines = capsys.readouterr().out.splitlines()
@@ -150,14 +151,14 @@ def test_cli_prints_requested_count_of_names(monkeypatch, capsys):
 
 
 def test_cli_zero_count_still_prints_one_name(monkeypatch, capsys):
-    """`max(1, count)`: ноль — одна строка, а не пустой вывод."""
+    """`max(1, count)`: zero — one line, not empty output."""
     monkeypatch.setattr(sys, 'argv', ['person_.person_ua', '0'])
     ua_module._main()
     assert len(capsys.readouterr().out.splitlines()) == 1
 
 
 def test_cli_gender_flag_and_seed_replay(monkeypatch, capsys):
-    """`--gender f --seed …`: только женские строки, и тот же seed — тот же вывод."""
+    """`--gender f --seed …`: female lines only, and the same seed — the same output."""
     monkeypatch.setattr(sys, 'argv', ['person_.person_ua', '4', '--gender', 'f', '--seed', '123'])
     ua_module._main()
     lines = capsys.readouterr().out.splitlines()
@@ -170,11 +171,11 @@ def test_cli_gender_flag_and_seed_replay(monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines() == lines
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _FixedLastRand:
-    """Случайность с подменой: фамилия — заданная, остальное — первый элемент списка."""
+    """Swapped randomness: the surname is fixed, everything else — the list's first element."""
 
     def __init__(self, last):
         self.last = last

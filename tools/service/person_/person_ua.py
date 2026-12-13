@@ -1,41 +1,40 @@
-"""Украинское имя и фамилия — такие, какими их пишут в заказах.
+"""Ukrainian first and last names — as people write them in orders.
 
-Списки, собранные из чужих источников (Telegram, выгрузки, парсинг), именами
-заполнены лишь наполовину: там ники (`A.V.PRTT`), инициалы (`S·Z`), чужие
-алфавиты и просто `@`. В заказе на украинский магазин такого не бывает — там
-«Олександр Коваленко», — и чинить это чисткой нечем: фамилии в источнике чаще
-всего нет вовсе.
+Lists collected from foreign sources (Telegram, exports, parsing) are only half
+filled with names: there are nicknames (`A.V.PRTT`), initials (`S·Z`), foreign
+alphabets and plain `@`. An order to a Ukrainian shop never looks like that —
+there it is "Олександр Коваленко" — and cleaning cannot fix it: the source
+usually has no surname at all.
 
-Модуль даёт имя и фамилию, согласованные по роду, из справочника живых
-украинских имён. Телефон, адрес и прочее он не трогает: это ответ ровно на
-вопрос «как зовут», и соседние данные остаются теми, что были.
+The module gives a gender-consistent first and last name from a directory of
+living Ukrainian names. It touches no phone, address or anything else: it answers
+exactly the question "what is the name", and neighboring data stays as it was.
 
-## ⚠⚠ Род согласуется, иначе выдаёт себя сразу
+## ⚠⚠ Gender is made consistent, or the generator gives itself away
 
-«Олена Чорний» — не описка генератора, а признак генератора. Имена разделены по
-роду, а фамилия, у которой есть родовая форма (`-ський`, `-ий`), получает её
-(`person_ua_surname_female`). Фамилии на `-енко`, `-ук`, `-чук` по роду не
-меняются вовсе — это свойство языка, а не упрощение.
+"Олена Чорний" is not a generator typo but a generator signature. First names
+are split by gender, and a surname with a gendered form (`-ський`, `-ий`) takes it
+(`person_ua_surname_female`). Surnames on `-енко`, `-ук`, `-чук` do not change by
+gender at all — that is a property of the language, not a simplification.
 
-## ⚠ Почему `rand` — довод, а не глобальный `random`
+## ⚠ Why `rand` is an argument, not the global `random`
 
-Разнообразие проверяют счётом: «на двухстах именах вышло столько-то разных».
-Такой проверке нужен повторяемый источник случайности, иначе тест то проходит,
-то нет. Передал `random.Random(42)` — получил тот же набор; не передал —
-обычный случай. То же правило, что в `email_` (`email_make.md`).
+Variety is checked by counting: "two hundred names produced this many distinct
+ones". Such a check needs a reproducible randomness source, otherwise the test
+passes and fails by turn. Pass `random.Random(42)` — get the same set; pass
+nothing — plain randomness. Same rule as in `email_` (`email_make.md`).
 
-## Чего здесь нет
+## What is not here
 
-Отчества. В интернет-заказе его не спрашивают: форма площадки просит имя и
-фамилию, и третье поле выдало бы заполнение не того бланка.
+Patronymics. Online orders do not ask for one: the shop form wants a first and a
+last name, and a third field would mean filling the wrong blank.
 """
 import argparse
 import random
 
-# Мужские имена. ⚠ Украинские формы, а не русские: магазин украинский, и
-# «Алексей» среди «Олексій» читается как чужая строка в списке. Порядок
-# произвольный, веса не заданы — у имён нет такой разницы в частоте, чтобы её
-# стоило изображать.
+# Male names. ⚠ Ukrainian forms, not Russian ones: the shop is Ukrainian, and
+# «Алексей» among «Олексій» reads as a foreign line in the list. Order is
+# arbitrary, no weights — names do not differ in frequency enough to depict it.
 PERSON_UA_FIRST_M = (
     'Олександр', 'Андрій', 'Сергій', 'Володимир', 'Дмитро', 'Максим',
     'Віталій', 'Юрій', 'Роман', 'Богдан', 'Артем', 'Ігор', 'Олег', 'Микола',
@@ -48,7 +47,7 @@ PERSON_UA_FIRST_M = (
     'Гліб', 'Марко', 'Юліан', 'Лев', 'Давид', 'Валентин', 'Герман',
 )
 
-# Женские имена.
+# Female names.
 PERSON_UA_FIRST_F = (
     'Олена', 'Наталія', 'Тетяна', 'Ірина', 'Оксана', 'Марія', 'Анна', 'Юлія',
     'Світлана', 'Катерина', 'Вікторія', 'Людмила', 'Галина', 'Валентина',
@@ -61,9 +60,9 @@ PERSON_UA_FIRST_F = (
     'Мілана', 'Єлизавета', 'Варвара', 'Станіслава',
 )
 
-# Фамилии. Хранятся в мужской форме; женская получается правилом (см. шапку).
-# ⚠ Перекос в сторону `-енко` и `-ук` намеренный: это самые частые окончания
-# украинских фамилий, и список из одних редких выглядел бы выдуманным.
+# Surnames. Stored in the male form; the female one comes from a rule (see the
+# header). ⚠ The tilt toward `-енко` and `-ук` is deliberate: these are the
+# commonest Ukrainian endings, and a list of rare ones would look invented.
 PERSON_UA_LAST = (
     'Шевченко', 'Коваленко', 'Бондаренко', 'Ткаченко', 'Кравченко', 'Олійник',
     'Шевчук', 'Поліщук', 'Бойко', 'Ковальчук', 'Коваль', 'Кравчук', 'Мельник',
@@ -88,9 +87,9 @@ PERSON_UA_LAST = (
     'Петровський', 'Садовський', 'Терлецький', 'Яворівський',
 )
 
-# Как мужская форма фамилии становится женской: окончание → окончание.
-# ⚠ Порядок важен — длинные окончания проверяются раньше коротких, иначе
-# `-цький` поймается правилом `-ий` и даст «Левицька» из «Левицьй».
+# How the male surname form becomes female: ending -> ending.
+# ⚠ Order matters — long endings are tried before short ones, or `-цький` would
+# be caught by the `-ий` rule and produce nonsense out of «Левицький».
 PERSON_UA_FEMALE_RULES = (
     ('цький', 'цька'), ('ський', 'ська'), ('зький', 'зька'),
     ('ий', 'а'), ('ій', 'я'),
@@ -98,15 +97,15 @@ PERSON_UA_FEMALE_RULES = (
 
 
 def person_ua_name(gender: str = '', rand: random.Random = None) -> dict:
-    """Имя, фамилия и род: `{'first': …, 'last': …, 'gender': 'm'|'f'}`.
+    """First name, last name and gender: `{'first': …, 'last': …, 'gender': 'm'|'f'}`.
 
     Args:
-        gender: `'m'`, `'f'` или пусто — тогда род бросается монеткой.
-        rand: источник случайности; свой нужен тестам (см. шапку).
+        gender: `'m'`, `'f'` or empty — then gender is a coin flip.
+        rand: the randomness source; tests pass their own (see the header).
 
-    ⚠ Род возвращается третьим полем не для красоты: по нему зовущий решает,
-    как обратиться в письме и какое окончание поставить в своей форме. Выводить
-    его обратно из имени значило бы заводить второй справочник имён.
+    ⚠ Gender comes back as a third field not for looks: the caller decides with it
+    how to address the letter and which ending to use in its own form. Deriving it
+    back from the name would mean keeping a second name directory.
     """
     rand = rand or random
     gender = gender if gender in ('m', 'f') else rand.choice(('m', 'f'))
@@ -120,11 +119,11 @@ def person_ua_name(gender: str = '', rand: random.Random = None) -> dict:
 
 
 def person_ua_surname_female(last: str) -> str:
-    """Женская форма фамилии; несклоняемая по роду возвращается как есть.
+    """The female form of a surname; ones that do not decline by gender come back as is.
 
-    «Коваленко», «Ковальчук», «Мороз» одинаковы у мужчины и женщины — это
-    свойство языка, а не недоделка. Меняются только прилагательные формы:
-    «Левицький» → «Левицька», «Чорний» → «Чорна».
+    «Коваленко», «Ковальчук», «Мороз» are the same for men and women — a property
+    of the language, not a gap. Only adjectival forms change: «Левицький» →
+    «Левицька», «Чорний» → «Чорна».
     """
     clean = str(last or '').strip()
     for male, female in PERSON_UA_FEMALE_RULES:
@@ -137,13 +136,13 @@ def person_ua_surname_female(last: str) -> str:
 def _main() -> int:
     parser = argparse.ArgumentParser(
         prog='python -m person_.person_ua',
-        description='Украинские имя и фамилия, согласованные по роду.')
+        description='Gender-consistent Ukrainian first and last names.')
     parser.add_argument('count', nargs='?', type=int, default=10,
-                        help='сколько имён напечатать')
+                        help='how many names to print')
     parser.add_argument('--gender', choices=('m', 'f'), default='',
-                        help='только мужские или только женские')
+                        help='male or female names only')
     parser.add_argument('--seed', type=int, default=0,
-                        help='повторяемый набор')
+                        help='reproducible set')
     args = parser.parse_args()
 
     rand = random.Random(args.seed) if args.seed else None
