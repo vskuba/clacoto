@@ -1,8 +1,8 @@
-"""Тесты HTTP-API живых сессий: отбор записей, схемы, прокидка опций — офлайн.
+"""Tests for the live-session HTTP-API: record picking, schemas, option plumbing — offline.
 
-Ни браузера, ни HTTP-сервера: пул и соседние модули подменены, pydantic-схемы
-зываются напрямую. Отдельно — cookie-ручка: она собрана поверх настоящих
-`browser_cookie`-функций, поэтому проверяется на живом разборе состояния.
+No browser, no HTTP server: the pool and neighbouring modules are replaced, pydantic schemas
+are called directly. Separately — the cookie handle: it is built over the real
+`browser_cookie` functions, so it is tested with live state parsing.
 """
 import asyncio
 
@@ -29,7 +29,7 @@ def _patch_entry(monkeypatch, entry):
     monkeypatch.setattr(page_api, 'browser_pool_session_get', lambda sid: entry)
 
 
-# ————— отбор сессии —————
+# ————— session picking —————
 
 def test_entry_missing_is_404(monkeypatch):
     _patch_entry(monkeypatch, None)
@@ -40,7 +40,7 @@ def test_entry_missing_is_404(monkeypatch):
 
 
 def test_entry_dead_content_is_409(monkeypatch):
-    """Сессия есть, а её контент мёртв — 409: 404 сказал бы, что сессии нет."""
+    """The session exists but its content is dead — 409: a 404 would say there is no session."""
     _patch_entry(monkeypatch, _entry(closed=True))
 
     with pytest.raises(HTTPException) as e:
@@ -62,7 +62,7 @@ def test_every_handler_refuses_dead_content(monkeypatch):
         assert e.value.status_code == 409, handler
 
 
-# ————— схемы —————
+# ————— schemas —————
 
 def test_max_chars_bounds():
     assert page_api.BrowserPageRead().limit > 0
@@ -84,13 +84,13 @@ def test_state_save_name_required():
     with pytest.raises(ValidationError):
         page_api.BrowserPageStateSave(name='')
     with pytest.raises(ValidationError):
-        page_api.BrowserPageStateSave(name='длинное' * 20)
+        page_api.BrowserPageStateSave(name='long' * 20)
 
 
-# ————— прокидка опций наблюдателя и консоли —————
+# ————— watcher and console option plumbing —————
 
 def test_watch_start_omits_zero_limit(monkeypatch):
-    """`limit=0` означает «как по умолчанию» — в options его быть не должно."""
+    """`limit=0` means "as default" — options must not contain it."""
     seen = {}
 
     async def _start(entry, **options):
@@ -149,7 +149,7 @@ def test_console_start_filter_and_limit(monkeypatch):
 
 
 def test_console_get_passes_kinds_over_stored_rows(monkeypatch):
-    """Отбор — поверх накопленного: `kinds` доезжает до `browser_console_rows` строкой."""
+    """Picking works over what accumulated: `kinds` reaches `browser_console_rows` as a string."""
     seen = {}
     state = {'rows': [{'kind': 'error', 'text': 'boom'}]}
     _patch_entry(monkeypatch, _entry(console=state))
@@ -168,7 +168,7 @@ def test_console_get_passes_kinds_over_stored_rows(monkeypatch):
     assert answer['total'] == 1
 
 
-# ————— cookie-ручка поверх настоящих разборщиков —————
+# ————— cookie handle over real parsers —————
 
 STATE = {'cookies': [
     {'name': 'sid', 'domain': '.site.com', 'path': '/', 'value': '42',
@@ -218,7 +218,7 @@ def test_cookie_save_bad_name_is_422(monkeypatch):
         return STATE
 
     def _save(state, name):
-        raise ValueError('имя состояния входа пусто')
+        raise ValueError('login state name is empty')
 
     monkeypatch.setattr(page_api, 'browser_pool_storage_state', _state)
     monkeypatch.setattr(page_api, 'browser_cookie_state_save', _save)
@@ -240,10 +240,10 @@ def test_cookie_save_reports_path_and_expiry(monkeypatch):
     _patch_entry(monkeypatch, _entry())
 
     answer = asyncio.run(page_api.browser_api_page_cookie_save(
-        's1', page_api.BrowserPageStateSave(name='проба')))
+        's1', page_api.BrowserPageStateSave(name='trial')))
 
-    assert answer['name'] == 'проба'
-    assert answer['path'].endswith('проба.json')
+    assert answer['name'] == 'trial'
+    assert answer['path'].endswith('trial.json')
     assert answer['expiry']['total'] == 2
 
 
@@ -255,7 +255,7 @@ def test_cookie_list_counts_states(monkeypatch):
         'states': [{'name': 'a'}, {'name': 'b'}], 'total': 2}
 
 
-# ————— capture/pdf: только прокидка параметров —————
+# ————— capture/pdf: parameter plumbing only —————
 
 def test_capture_passes_selector_quality(monkeypatch):
     seen = {}
