@@ -1,8 +1,8 @@
-"""Тесты rabbitmq_purge: заставы drain'а (среда, имя очереди, глубина, консьюмеры) и сводка без значений.
+"""rabbitmq_purge tests: the drain gates (environment, queue name, depth, consumers) and a summary without values.
 
-`rabbitmq_mgmt_request` подменён и в purge, и в peek (preview ходит в сеть через
-peek): виден порядок и тело каждого вызова. Живых брокеров тесты не касаются;
-подмена отвечает очередью на GET и списком сообщений на POST …/get.
+`rabbitmq_mgmt_request` is replaced in both purge and peek (preview goes to the network through
+peek): the order and body of every call are visible. The live brokers are not touched by the
+tests; the stand-in answers a queue on GET and a list of messages on POST …/get.
 """
 import json
 import runpy
@@ -24,11 +24,11 @@ MESSAGES = [{'routing_key': 'rk1', 'exchange': 'ex', 'payload': '{"secret": "hun
             {'payload': 'not json'}]
 
 
-# ————— preview: сводка без значений —————
+# ————— preview: a summary without values —————
 
 
 def test_preview_unknown_env_lists_known():
-    with pytest.raises(RuntimeError, match=r"среды 'stage' нет в конфиге; есть: dev, prod"):
+    with pytest.raises(RuntimeError, match=r"environment 'stage' is not in the config; available: dev, prod"):
         purge.rabbitmq_purge_preview('stage', 'v', 'q', CONF)
 
 
@@ -44,20 +44,20 @@ def test_preview_maps_depth_from_queue_get(monkeypatch):
 
 
 def test_preview_hides_payload_values(monkeypatch):
-    """Витрина даёт имена ключей и длину; значений payload в ответе нет нигде."""
+    """The showcase gives key names and length; payload values are nowhere in the answer."""
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES, None)])
 
     view = purge.rabbitmq_purge_preview('prod', 'vh', 'orders_dl', CONF)
 
     assert view['sample'][0] == {'routing_key': 'rk1', 'exchange': 'ex',
                                  'payload_keys': ['secret', 'id'], 'payload_length': 30}
-    assert view['sample'][1]['payload_keys'] == []   # json-массив — верхних ключей нет
-    assert view['sample'][2]['payload_keys'] == []   # не json — только длина
+    assert view['sample'][1]['payload_keys'] == []   # a json array — no top-level keys
+    assert view['sample'][2]['payload_keys'] == []   # not json — length only
     assert 'hunter2' not in json.dumps(view, ensure_ascii=False)
 
 
 def test_preview_peek_goes_requeue_safe(monkeypatch):
-    """Витрина подглядывает peek'ом: ack_requeue_true — preview не обязан удалять."""
+    """The showcase peeks with peek: ack_requeue_true — the preview is not obliged to remove."""
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES, None)])
 
     purge.rabbitmq_purge_preview('prod', 'vh', 'orders_dl', CONF, sample=3)
@@ -77,19 +77,19 @@ def test_preview_zero_sample_skips_peek(monkeypatch):
     assert [c['method'] for c in _capture.calls] == ['GET']
 
 
-# ————— drain: заставы —————
+# ————— drain: gates —————
 
 
 def test_drain_unknown_env_lists_known():
-    with pytest.raises(RuntimeError, match=r"среды 'stage' нет в конфиге"):
+    with pytest.raises(RuntimeError, match=r"environment 'stage' is not in the config"):
         purge.rabbitmq_purge_drain('stage', 'v', 'q_dl', CONF, expect=1)
 
 
 def test_drain_refuses_prod_before_any_request(monkeypatch):
-    """Прод закрыт default'ным allow_envs — и отказает, ещё не постучавшись к брокеру."""
+    """Prod is closed by the default allow_envs — and refuses, before even knocking at the broker."""
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES, None)])
 
-    with pytest.raises(RuntimeError, match="не в allow_envs.*прод открывается вызывающим"):
+    with pytest.raises(RuntimeError, match=r"not in allow_envs.*prod is opened by the caller"):
         purge.rabbitmq_purge_drain('prod', 'vh', 'orders_dl', CONF, expect=3)
 
     assert _capture.calls == []
@@ -107,7 +107,7 @@ def test_drain_allows_prod_only_when_caller_opens_envs(monkeypatch):
 def test_drain_refuses_non_dlq_name_before_any_request(monkeypatch):
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES, None)])
 
-    with pytest.raises(RuntimeError, match='не похожа на DLQ'):
+    with pytest.raises(RuntimeError, match='does not look like a DLQ'):
         purge.rabbitmq_purge_drain('dev', 'vh', 'orders_failed', CONF, expect=3)
 
     assert _capture.calls == []
@@ -130,29 +130,29 @@ def test_drain_any_queue_lifts_name_check(monkeypatch):
 
 
 def test_drain_refuses_depth_mismatch(monkeypatch):
-    """ready уползл от expect — удаление остановлено с прямым текстом про re-preview."""
+    """ready drifted from expect — the removal stopped with a direct word about re-preview."""
     _capture(monkeypatch, results=[({**QUEUE, 'messages_ready': 4}, None), (MESSAGES, None)])
 
     with pytest.raises(RuntimeError, match=r'depth changed, re-preview: ready=4 ≠ expect=3'):
         purge.rabbitmq_purge_drain('dev', 'vh', 'orders_dl', CONF, expect=3)
 
-    assert [c['method'] for c in _capture.calls] == ['GET']  # POST get не дёрнут
+    assert [c['method'] for c in _capture.calls] == ['GET']  # POST get not called
 
 
 def test_drain_refuses_consumers(monkeypatch):
     _capture(monkeypatch, results=[({**QUEUE, 'consumers': 2}, None), (MESSAGES, None)])
 
-    with pytest.raises(RuntimeError, match='консьюмеры'):
+    with pytest.raises(RuntimeError, match='has consumers'):
         purge.rabbitmq_purge_drain('dev', 'vh', 'orders_dl', CONF, expect=3)
 
     assert [c['method'] for c in _capture.calls] == ['GET']
 
 
-# ————— drain: удаление —————
+# ————— drain: removal —————
 
 
 def test_drain_posts_get_with_requeue_false_exact_count(monkeypatch):
-    """Снятие — POST …/get с ack_requeue_false и count=expect (не DELETE …/contents)."""
+    """The removal — POST …/get with ack_requeue_false and count=expect (not DELETE …/contents)."""
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES, None)])
 
     out = purge.rabbitmq_purge_drain('dev', 'vh', 'orders_dl', CONF, expect=3)
@@ -171,7 +171,7 @@ def test_drain_posts_get_with_requeue_false_exact_count(monkeypatch):
 
 
 def test_drain_reports_fewer_removed_than_expect(monkeypatch):
-    """Между GET глубины и POST get очередь оскудела: removed — факт, не expect."""
+    """The queue shrank between the depth GET and the POST get: removed — the fact, not expect."""
     _capture(monkeypatch, results=[(QUEUE, None), (MESSAGES[:1], None)])
 
     assert purge.rabbitmq_purge_drain('dev', 'vh', 'orders_dl', CONF, expect=3)['removed'] == 1
@@ -200,8 +200,8 @@ def test_cli_without_yes_previews_only(tmp_path, monkeypatch, capsys):
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert 'ready=3' in out and "routing_key='rk1'" in out
-    assert 'только предпросмотр' in out and 'hunter2' not in out
-    assert [r.get_method() for r in seen] == ['GET', 'POST']  # peek — GET глубины + peek get
+    assert 'preview only' in out and 'hunter2' not in out
+    assert [r.get_method() for r in seen] == ['GET', 'POST']  # peek — the depth GET + the peek get
 
 
 def test_cli_drain_needs_yes_and_expect(tmp_path, monkeypatch, capsys):
@@ -211,7 +211,7 @@ def test_cli_drain_needs_yes_and_expect(tmp_path, monkeypatch, capsys):
                                       '--expect', '3', '--conf', cfg])
 
     sys.modules.pop('rabbitmq_.rabbitmq_purge', None)
-    with pytest.raises(SystemExit) as exc:  # --yes нет — предпросмотр, удаления нет
+    with pytest.raises(SystemExit) as exc:  # no --yes — preview, no removal
         runpy.run_module('rabbitmq_.rabbitmq_purge', run_name='__main__')
 
     assert exc.value.code == 0
@@ -248,7 +248,7 @@ def test_cli_drain_with_allow_prod_posts_requeue_false(tmp_path, monkeypatch, ca
     assert json.loads(seen[-1].data)['ackmode'] == 'ack_requeue_false'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _conf_file(tmp_path):
@@ -258,10 +258,10 @@ def _conf_file(tmp_path):
 
 
 def _capture(monkeypatch, results=((None, None),)):
-    """Подмена rabbitmq_mgmt_request в purge и peek: копит вызовы, ответы — по списку.
+    """A rabbitmq_mgmt_request stand-in in purge and peek: collects calls, answers — by list.
 
-    preview дёргает GET (глубина) через purge и POST get через peek — подмена
-    обязана быть в обоих модулях, иначе peek уйдёт в сеть.
+    preview pulls GET (depth) through purge and POST get through peek — the stand-in
+    must be in both modules, otherwise peek will go to the network.
     """
     _capture.calls = []
 
@@ -290,8 +290,8 @@ class _Resp:
 
 
 def _urlopen(monkeypatch):
-    """HTTP-слой до двойника urlopen (runpy выполняет свежий код модуля):
-    на GET очереди — очередь, на POST …/get — список сообщений."""
+    """The HTTP layer in front of the urlopen stand-in (runpy executes the fresh module code):
+    on a queue GET — the queue, on POST …/get — the list of messages."""
     seen = []
 
     def fake(request, timeout=None, context=None):

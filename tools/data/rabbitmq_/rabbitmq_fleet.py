@@ -1,27 +1,27 @@
 """
-Кластеры RabbitMQ: обзор очередей по prod/stage/dev одним вызовом.
+RabbitMQ clusters: an overview of queues across prod/stage/dev in one call.
 
-Облачные консоли устроены иначе, чем docker-rabbitmq из `rabbitmq_`:
-у каждой среды **свой хост и свой набор кредов** (продакшеновские на dev/stage
-дают 401, и это молча «нет доступа», а не подсказка), а ещё глобальный
-`/api/queues` без vhost прод не отдаёт (401), зато по vhost работает — модуль
-ходит вторым путём. Всё это нащупывалось три вечера ручным curl при чистке
-зомби-очередей (ноябрь 2026); здесь — чтобы одним запуском вместо скриптов
-в /tmp.
+Cloud consoles are built differently from the docker-rabbitmq of `rabbitmq_`:
+each environment has **its own host and its own set of credentials** (production
+ones give 401 on dev/stage, and that is a silent "no access", not a hint), and
+also the global `/api/queues` without a vhost is not answered by prod (401),
+while per-vhost works — the module takes the second path. All of this was felt
+out over three evenings of manual curl while cleaning up zombie queues
+(November 2026); here it is — so that one run replaces scripts in /tmp.
 
-## Что здесь
+## What is here
 
-* `rabbitmq_fleet_conf` — конфиг доступов (env-файл `~/.config/rabbitmq_mgmt.json`);
-* `rabbitmq_fleet_vhosts` — список vhost среды;
-* `rabbitmq_fleet_queues` — список очередей vhost (name/ready/consumers);
-* `rabbitmq_fleet_scan` — обход `envs × vhosts` с сухим прогоном паттерна:
-  помечает, что сотрёт `queue:remove <vhost> --pattern=...` (тот же PCRE-вид
-  `/^dod/` принимается как есть), и режим `--zombies` — консьюмеров ноль.
+* `rabbitmq_fleet_conf` — the config of accesses (env file `~/.config/rabbitmq_mgmt.json`);
+* `rabbitmq_fleet_vhosts` — the list of vhosts of an environment;
+* `rabbitmq_fleet_queues` — the list of vhost queues (name/ready/consumers);
+* `rabbitmq_fleet_scan` — a walk over `envs × vhosts` with a dry run of a pattern:
+  it marks what `queue:remove <vhost> --pattern=...` would erase (the same PCRE look
+  `/^dod/` is accepted as is), and the `--zombies` mode — zero consumers.
 
-⚠ Сухой прогон ничего не удаляет — удаление только deploy-job'ом
-(`vendor/bin/rabbit queue:remove` в helm hook), так исторически решил хозяин.
+⚠ The dry run removes nothing — removal is only by the deploy job
+(`vendor/bin/rabbit queue:remove` in a helm hook); that is how the owner decided historically.
 
-## Конфиг `~/.config/rabbitmq_mgmt.json`
+## Config `~/.config/rabbitmq_mgmt.json`
 
     {
       "prod":  {"host": "rabbitmq.example.com",      "user": "...", "password": "***"},
@@ -29,17 +29,17 @@
       "dev":   {"host": "rabbitmq.dev.example.com",   "user": "...", "password": "***"}
     }
 
-⚠ Сертификат консолей внутренний — для https проверка TLS отключена
-(см. `rabbitmq_mgmt_request`, scheme='https').
+⚠ The console certificates are internal — for https the TLS check is disabled
+(see `rabbitmq_mgmt_request`, scheme='https').
 
 CLI:
 
-    # что сотрёт паттерн по трём средам (dry-run queue:remove)
+    # what the pattern would erase across three environments (dry-run queue:remove)
     python3 -m rabbitmq_.rabbitmq_fleet --pattern '/^(dod|replenishment)[.]/'
-    # мёртвые очереди (cons=0, ready>0) конкретного vhost
+    # dead queues (cons=0, ready>0) of a specific vhost
     python3 -m rabbitmq_.rabbitmq_fleet --envs prod --vhosts acme_accounts --zombies
 
-Код выхода: 0 — находок нет, 10 — находки есть (удобно в проверках), 1 — ошибка.
+Exit codes: 0 — no findings, 10 — findings exist (handy in checks), 1 — an error.
 """
 import argparse
 import json
@@ -50,31 +50,31 @@ import urllib.parse
 from rabbitmq_.rabbitmq_ import rabbitmq_mgmt_get
 
 CONFIG_PATH = os.path.expanduser('~/.config/rabbitmq_mgmt.json')
-FLEET_PORT = 443  # консоли кластеров сидят на 443, не на 15672
+FLEET_PORT = 443  # cluster consoles sit on 443, not on 15672
 
 
 def rabbitmq_fleet_conf(path: str = '') -> dict:
-    """Конфиг сред из json-файла (см. докстринг модуля).
+    """Environment config from a json file (see the module docstring).
 
     Args:
-        path: файл конфига; пусто — `CONFIG_PATH`.
+        path: the config file; empty — `CONFIG_PATH`.
 
     Returns:
         {env: {'host', 'user', 'password', 'port'}}.
     """
     path = path or CONFIG_PATH
     if not os.path.isfile(path):
-        raise RuntimeError(f'нет конфига {path}; создай по образцу из докстринга '
-                           'rabbitmq_fleet (ключи prod/stage/dev)')
+        raise RuntimeError(f'no config {path}; create one from the rabbitmq_fleet '
+                           'docstring sample (keys prod/stage/dev)')
     try:
         with open(path, encoding='utf-8') as fh:
             conf = json.load(fh)
     except ValueError as exc:
-        raise RuntimeError(f'{path} не читается как json: {exc}') from exc
+        raise RuntimeError(f'{path} does not read as json: {exc}') from exc
     out = {}
     for env, one in conf.items():
         if not one.get('host'):
-            raise RuntimeError(f'{path}: среде {env!r} не хватает host')
+            raise RuntimeError(f'{path}: environment {env!r} is missing host')
         out[env] = {'host': one['host'], 'user': one.get('user', ''),
                     'password': one.get('password', ''),
                     'port': int(one.get('port', FLEET_PORT))}
@@ -82,10 +82,10 @@ def rabbitmq_fleet_conf(path: str = '') -> dict:
 
 
 def rabbitmq_fleet_vhosts(env: str, conf: dict | None = None) -> list:
-    """Список vhost среды (GET /api/vhosts)."""
+    """The list of vhosts of an environment (GET /api/vhosts)."""
     conf = conf or rabbitmq_fleet_conf()
     if env not in conf:
-        raise RuntimeError(f'среды {env!r} нет в конфиге; есть: '
+        raise RuntimeError(f'environment {env!r} is not in the config; available: '
                            f'{", ".join(sorted(conf))}')
     one = conf[env]
     got, err = rabbitmq_mgmt_get(one['host'], 'vhosts', one['user'], one['password'],
@@ -96,18 +96,18 @@ def rabbitmq_fleet_vhosts(env: str, conf: dict | None = None) -> list:
 
 
 def rabbitmq_fleet_queues(env: str, vhost: str, conf: dict | None = None) -> list:
-    """Очереди vhost: [{'name','ready','consumers','unacked','state'}].
+    """Queues of a vhost: [{'name','ready','consumers','unacked','state'}].
 
-    ⚠ Идём строго `/api/queues/<vhost>`: глобальный `/api/queues` прод отвечает
-    401 даже с рабочими кредями (права выдаются по vhost).
+    ⚠ We go strictly through `/api/queues/<vhost>`: the global `/api/queues` is
+    answered by prod with 401 even with working credentials (rights are granted per vhost).
     """
     conf = conf or rabbitmq_fleet_conf()
     if env not in conf:
-        raise RuntimeError(f'среды {env!r} нет в конфиге; есть: '
+        raise RuntimeError(f'environment {env!r} is not in the config; available: '
                            f'{", ".join(sorted(conf))}')
     one = conf[env]
-    # ⚠ vhost экранируется, как везде в кроличьем слое: дефолтный `/` из
-    # `/api/vhosts` голым путём даёт `queues//` — битый адрес вместо списка.
+    # ⚠ The vhost is escaped, as everywhere in the rabbit layer: the default `/` from
+    # `/api/vhosts` gives a bare `queues//` — a broken address instead of a list.
     got, err = rabbitmq_mgmt_get(one['host'],
                                  f'queues/{urllib.parse.quote(vhost, safe="")}',
                                  one['user'], one['password'],
@@ -125,19 +125,19 @@ def rabbitmq_fleet_queues(env: str, vhost: str, conf: dict | None = None) -> lis
 def rabbitmq_fleet_scan(envs: str = 'prod,stage,dev', vhosts: str = '',
                         pattern: str = '', zombies: bool = False,
                         conf: dict | None = None) -> list:
-    """Обход envs × vhosts: что под паттерном и кто без консьюмеров.
+    """A walk over envs × vhosts: what is under the pattern and who has no consumers.
 
-    Ищут словами: наблюдение за консьюмерами очередей; кто забирает сообщения
-    из очереди; очереди без консьюмеров.
+    Searched by words: observation of queue consumers; who takes messages
+    from a queue; queues without consumers.
 
     Args:
-        envs: список сред через запятую.
-        vhosts: vhost через запятую; пусто — все vhost каждой среды.
-        pattern: regex или PCRE-вид `/^re/` (разделители снимаются); пусто — без фильтра.
-        zombies: True — оставлять только консьюмеров=0 и ready>0.
+        envs: the list of environments, comma-separated.
+        vhosts: vhosts comma-separated; empty — all vhosts of each environment.
+        pattern: a regex or a PCRE-looking `/^re/` (the delimiters are stripped); empty — no filter.
+        zombies: True — keep only consumers=0 and ready>0.
 
     Returns:
-        строки [{'env','vhost','name','ready','consumers','match'}].
+        rows [{'env','vhost','name','ready','consumers','match'}].
     """
     conf = conf or rabbitmq_fleet_conf()
     rx = _compile(pattern) if pattern else None
@@ -157,30 +157,30 @@ def rabbitmq_fleet_scan(envs: str = 'prod,stage,dev', vhosts: str = '',
 
 
 def _compile(pattern: str) -> re.Pattern:
-    """PCRE-делители toolkit'а ('/^dod/') python'у не нужны — снимаем."""
+    """The toolkit's PCRE delimiters ('/^dod/') are not needed by python — strip them."""
     body = pattern[1:-1] if len(pattern) > 1 and pattern.startswith('/') \
         and pattern.endswith('/') else pattern
     try:
         return re.compile(body)
     except re.error as exc:
-        raise RuntimeError(f'паттерн не компилируется: {exc}') from exc
+        raise RuntimeError(f'pattern does not compile: {exc}') from exc
 
 
 if __name__ == '__main__':
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     _P.add_argument('--envs', default='prod,stage,dev')
-    _P.add_argument('--vhosts', default='', help='через запятую; пусто — все vhost среды')
-    _P.add_argument('--pattern', default='', help='regex или /^pcre/ — как для queue:remove')
-    _P.add_argument('--zombies', action='store_true', help='только cons=0 и ready>0')
+    _P.add_argument('--vhosts', default='', help='comma-separated; empty — all vhosts of the env')
+    _P.add_argument('--pattern', default='', help='regex or /^pcre/ — like for queue:remove')
+    _P.add_argument('--zombies', action='store_true', help='only cons=0 and ready>0')
     _P.add_argument('--config', default='')
     _C = _P.parse_args()
     try:
         found = rabbitmq_fleet_scan(_C.envs, _C.vhosts, _C.pattern, _C.zombies,
                                     rabbitmq_fleet_conf(_C.config))
     except RuntimeError as exc:
-        raise SystemExit(f'ошибка: {exc}')
+        raise SystemExit(f'error: {exc}')
     for r in found:
         print(f"{r['env']:<6} {r['vhost']:<26} {r['name']:<48} "
-              f"ready={r['ready']:<5} cons={r['consumers']}{'  <== паттерн' if r['match'] else ''}")
-    print(f'находок: {len(found)}')
+              f"ready={r['ready']:<5} cons={r['consumers']}{'  <== pattern' if r['match'] else ''}")
+    print(f'found: {len(found)}')
     raise SystemExit(10 if found else 0)

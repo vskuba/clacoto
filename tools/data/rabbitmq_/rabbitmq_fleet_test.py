@@ -1,7 +1,7 @@
-"""Тесты rabbitmq_fleet: конфиг сред, PCRE-паттерны, обход envs×vhosts, коды выхода CLI — офлайн.
+"""rabbitmq_fleet tests: environment config, PCRE patterns, envs×vhosts walk, CLI exit codes — offline.
 
-Management-API подменён на уровне `rabbitmq_mgmt_get`; конфиг читается только из
-tmp_path. Живых консолей prod/stage/dev тесты не касаются.
+The management API is replaced at the `rabbitmq_mgmt_get` level; the config is read only from
+tmp_path. The live prod/stage/dev consoles are not touched by the tests.
 """
 import json
 import re
@@ -22,30 +22,30 @@ def _conf_file(tmp_path, text):
     return str(path)
 
 
-# ————— конфиг —————
+# ————— config —————
 
 
 def test_conf_missing_file_names_path(tmp_path):
-    with pytest.raises(RuntimeError, match='нет конфига'):
+    with pytest.raises(RuntimeError, match='no config'):
         fleet.rabbitmq_fleet_conf(str(tmp_path / 'nope.json'))
 
 
 def test_conf_broken_json_is_named(tmp_path):
-    path = _conf_file(tmp_path, '{после докстринга это json, а не python')
+    path = _conf_file(tmp_path, '{after the docstring this is json, not python')
 
-    with pytest.raises(RuntimeError, match='не читается как json'):
+    with pytest.raises(RuntimeError, match='does not read as json'):
         fleet.rabbitmq_fleet_conf(path)
 
 
 def test_conf_env_without_host_rejected(tmp_path):
     path = _conf_file(tmp_path, json.dumps({'prod': {'user': 'u'}}))
 
-    with pytest.raises(RuntimeError, match='не хватает host'):
+    with pytest.raises(RuntimeError, match='is missing host'):
         fleet.rabbitmq_fleet_conf(path)
 
 
 def test_conf_defaults_and_port_coercion(tmp_path):
-    """Порт по умолчанию 443 (консоли, не 15672), строковый порт — в int, кредов нет — ''. """
+    """The default port is 443 (consoles, not 15672), a string port — into int, no credentials — ''. """
     path = _conf_file(tmp_path, json.dumps(
         {'prod': {'host': 'h1'}, 'dev': {'host': 'h2', 'port': '8443'}}))
 
@@ -59,12 +59,12 @@ def test_conf_defaults_and_port_coercion(tmp_path):
 
 
 def test_vhosts_unknown_env_lists_known():
-    with pytest.raises(RuntimeError, match=r"среды 'stage' нет в конфиге; есть: prod"):
+    with pytest.raises(RuntimeError, match=r"environment 'stage' is not in the config; available: prod"):
         fleet.rabbitmq_fleet_vhosts('stage', conf=CONF)
 
 
 def test_vhosts_maps_names_and_goes_over_https(monkeypatch):
-    """Список vhost — только имена; консоли требуют https и порт из конфига."""
+    """The vhost list — names only; the consoles require https and the port from the config."""
     seen = _capture_mgmt(monkeypatch, results=[([{'name': '/'}, {'name': 'acme'}], None)])
 
     assert fleet.rabbitmq_fleet_vhosts('prod', conf=CONF) == ['/', 'acme']
@@ -81,7 +81,7 @@ def test_vhosts_error_becomes_runtime_error(monkeypatch):
 
 
 def test_queues_maps_fields_with_defaults(monkeypatch):
-    """Недостающие поля очереди — нули/пустые: распечатка не осыпается на экономном ответе API."""
+    """Missing queue fields — zeros/empties: the printout does not collapse on a sparse API answer."""
     _capture_mgmt(monkeypatch, results=[([{'name': 'q1', 'messages_ready': 7,
                                            'messages_unacknowledged': 1, 'consumers': 2,
                                            'state': 'running'},
@@ -95,9 +95,9 @@ def test_queues_maps_fields_with_defaults(monkeypatch):
 
 
 def test_queues_default_vhost_must_be_url_quoted(monkeypatch):
-    """Дефолтный vhost '/' из /api/vhosts обязан уехать %2F — иначе путь /api/queues// битый.
+    """The default vhost '/' from /api/vhosts must go out as %2F — otherwise the path /api/queues// is broken.
 
-    Остальные функции модуля rabbitmq_ экранируют vhost, здесь — конкатенацией.
+    The other functions of the rabbitmq_ module escape the vhost; here it is concatenation.
     """
     seen = _capture_mgmt(monkeypatch)
 
@@ -106,21 +106,21 @@ def test_queues_default_vhost_must_be_url_quoted(monkeypatch):
     assert seen[0]['path'] == 'queues/%2F'
 
 
-# ————— паттерн —————
+# ————— pattern —————
 
 
 def test_pcre_delimiters_stripped_plain_kept():
-    """"/^dod/" — как для queue:remove: обрамляющие слэши снимаются, «просто regex» не трогается."""
+    """"/^dod/" — like for queue:remove: the wrapping slashes are stripped, a "plain regex" is left alone."""
     assert fleet._compile('/^dod/').pattern == '^dod'
     assert fleet._compile('replenishment[.]').pattern == 'replenishment[.]'
-    assert fleet._compile('/').pattern == '/'  # одиночный слэш — regex, а не обрамление
+    assert fleet._compile('/').pattern == '/'  # a single slash — a regex, not wrapping
 
 
 def test_broken_pattern_raises_before_any_request(monkeypatch):
     monkeypatch.setattr(fleet, 'rabbitmq_fleet_queues',
-                        lambda *a, **kw: pytest.fail('до сети доходить не должно'))
+                        lambda *a, **kw: pytest.fail('should not reach the network'))
 
-    with pytest.raises(RuntimeError, match='паттерн не компилируется'):
+    with pytest.raises(RuntimeError, match='pattern does not compile'):
         fleet.rabbitmq_fleet_scan('prod', 'v', '[z', False, CONF)
 
 
@@ -128,7 +128,7 @@ def test_broken_pattern_raises_before_any_request(monkeypatch):
 
 
 def _wire_scan(monkeypatch, by_vhost, vhosts_lookup=None):
-    """Подмена обхода очередей: tables['vhost'] → rows; lookup — чем отвечать на список vhost."""
+    """A stand-in for the queue walk: tables['vhost'] → rows; lookup — what to answer the vhost list with."""
     seen = {'queues': [], 'vhosts': []}
 
     def queues(env, vhost, conf=None):
@@ -137,7 +137,7 @@ def _wire_scan(monkeypatch, by_vhost, vhosts_lookup=None):
 
     def vhosts(env, conf=None):
         seen['vhosts'].append(env)
-        return vhosts_lookup if vhosts_lookup is not None else pytest.fail('lookup не ждали')
+        return vhosts_lookup if vhosts_lookup is not None else pytest.fail('lookup was not expected')
 
     monkeypatch.setattr(fleet, 'rabbitmq_fleet_queues', queues)
     monkeypatch.setattr(fleet, 'rabbitmq_fleet_vhosts', vhosts)
@@ -167,7 +167,7 @@ def test_scan_without_pattern_keeps_all_unmarked(monkeypatch):
 
 
 def test_scan_zombies_only_no_consumer_with_backlog(monkeypatch):
-    """Зомби — консьюмеров ноль И ready>0; пустая без консьюмеров — не зомби."""
+    """Zombie — zero consumers AND ready>0; an empty queue without consumers is not a zombie."""
     rows = {'v': [{'name': 'zombie', 'ready': 4, 'consumers': 0},
                   {'name': 'alive', 'ready': 4, 'consumers': 2},
                   {'name': 'idle', 'ready': 0, 'consumers': 0}]}
@@ -190,7 +190,7 @@ def test_scan_zombies_and_pattern_combine(monkeypatch):
 
 
 def test_scan_explicit_vhosts_skip_lookup(monkeypatch):
-    """--vhost назван — список vhost не запрашивается вовсе; пробелы в --envs не помеха."""
+    """--vhost named — the vhost list is not queried at all; spaces in --envs are no hindrance."""
     rows = {'v': [{'name': 'q', 'ready': 1, 'consumers': 0}]}
     seen = _wire_scan(monkeypatch, rows)
 
@@ -202,7 +202,7 @@ def test_scan_explicit_vhosts_skip_lookup(monkeypatch):
 
 
 def test_scan_vhosts_enumerated_per_env(monkeypatch):
-    """Без --vhosts — обход по всем vhost каждой среды, порядок envs → vhosts → очереди."""
+    """Without --vhosts — a walk over all vhosts of each environment, the order envs → vhosts → queues."""
     rows = {'a': [{'name': 'qa', 'ready': 0, 'consumers': 0}]}
     seen = _wire_scan(monkeypatch, rows, vhosts_lookup=['a', 'b'])
 
@@ -225,7 +225,7 @@ def test_scan_skips_blank_env_entries(monkeypatch):
 
 
 def test_cli_found_exits_10_and_marks_pattern(tmp_path, monkeypatch, capsys):
-    """Код 10 — находки есть; находка помечена, лишняя очередь не в списке; ход по https:443."""
+    """Code 10 — findings exist; the finding is marked, an extra queue is not in the list; the run goes over https:443."""
     cfg = _conf_file(tmp_path, json.dumps({'prod': CONF['prod']}))
     queues = [{'name': 'dod_order', 'messages_ready': 5, 'messages_unacknowledged': 0,
                'consumers': 1, 'state': 'running'},
@@ -236,13 +236,13 @@ def test_cli_found_exits_10_and_marks_pattern(tmp_path, monkeypatch, capsys):
                                       '--vhosts', 'acme_accounts', '--pattern', '/^dod/',
                                       '--config', cfg])
 
-    sys.modules.pop('rabbitmq_.rabbitmq_fleet', None)  # runpy иначе шумит о втором заходе
+    sys.modules.pop('rabbitmq_.rabbitmq_fleet', None)  # runpy would otherwise grumble about the second entry
     with pytest.raises(SystemExit) as exc:
         runpy.run_module('rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert exc.value.code == 10
     out = capsys.readouterr().out
-    assert 'dod_order' in out and '<== паттерн' in out and 'находок: 1' in out
+    assert 'dod_order' in out and '<== pattern' in out and 'found: 1' in out
     assert 'other_q' not in out
     assert seen[0].full_url == 'https://rb.example.com:443/api/queues/acme_accounts'
 
@@ -258,7 +258,7 @@ def test_cli_nothing_found_exits_zero(tmp_path, monkeypatch, capsys):
         runpy.run_module('rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert exc.value.code == 0
-    assert 'находок: 0' in capsys.readouterr().out
+    assert 'found: 0' in capsys.readouterr().out
 
 
 def test_cli_missing_config_reports_and_exits_1(tmp_path, monkeypatch):
@@ -268,14 +268,14 @@ def test_cli_missing_config_reports_and_exits_1(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         runpy.run_module('rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
-    assert 'нет конфига' in str(exc.value.args[0])
+    assert 'no config' in str(exc.value.args[0])
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _capture_mgmt(monkeypatch, results=((None, None),)):
-    """Подмена rabbitmq_mgmt_get внутри модуля флота: копит вызовы, ответы — по списку."""
+    """A rabbitmq_mgmt_get stand-in inside the fleet module: collects calls, answers — by list."""
     calls = []
 
     def fake(host, path, user, password, port, scheme='http'):
@@ -302,7 +302,7 @@ class _Resp:
 
 
 def _urlopen(monkeypatch, payload):
-    """Настоящий HTTP-слой до двойника urlopen: для прогонов через runpy (там код модуля свежий)."""
+    """The real HTTP layer in front of the urlopen stand-in: for runs through runpy (there the module code is fresh)."""
     seen = []
 
     def fake(request, timeout=None, context=None):

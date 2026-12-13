@@ -1,8 +1,8 @@
-"""Тесты management-API клиента rabbitmq_: URL, basic-auth, тело, разбор ответов — офлайн.
+"""Tests for the rabbitmq_ management API client: URL, basic-auth, body, answer parsing — offline.
 
-`urllib.request.urlopen` подменён двойником: проверяется то, что видно по готовому
-Request (адрес, заголовки, JSON-тело) и по развилкам разбора ответа; живой брокер
-и сеть не нужны вовсе.
+`urllib.request.urlopen` is replaced by a stand-in: what is checked is visible from the
+ready Request (address, headers, JSON body) and from the answer-parsing branches; a live broker
+and the network are not needed at all.
 """
 import base64
 import io
@@ -14,11 +14,11 @@ import urllib.request
 import rabbitmq_.rabbitmq_ as mod
 
 
-# ————— сборка запроса —————
+# ————— request assembly —————
 
 
 def test_request_url_method_and_timeout(monkeypatch):
-    """Ведущий слэш у path снимается, метод верхним регистром, timeout уходит в urlopen."""
+    """The leading slash of the path is stripped, the method goes upper-case, timeout reaches urlopen."""
     seen = _urlopen(monkeypatch)
 
     parsed, err = mod.rabbitmq_mgmt_request('get', 'rb', '/queues')
@@ -31,7 +31,7 @@ def test_request_url_method_and_timeout(monkeypatch):
 
 
 def test_https_scheme_disables_tls_check(monkeypatch):
-    """Облачная консоль: scheme='https' — контекст без проверки серта, иначе внутренний CA блокирует."""
+    """Cloud console: scheme='https' — a context without certificate checking, otherwise an internal CA blocks."""
     seen = _urlopen(monkeypatch)
 
     mod.rabbitmq_mgmt_request('GET', 'rb.example.com', 'overview', port=443, scheme='https')
@@ -42,12 +42,12 @@ def test_https_scheme_disables_tls_check(monkeypatch):
 
 
 def _header(req, name):
-    """Заголовок Request без зависимости от регистра: urllib правит его по-своему."""
+    """A Request header without case dependence: urllib edits it its own way."""
     return {k.lower(): v for k, v in req.headers.items()}.get(name.lower())
 
 
 def test_basic_auth_header_is_base64_pair(monkeypatch):
-    """Basic-auth из переданных кредов — не из .env и не гостем, когда креды названы."""
+    """Basic-auth from the passed credentials — not from .env and not as guest, when credentials are named."""
     seen = _urlopen(monkeypatch)
 
     mod.rabbitmq_mgmt_request('GET', 'rb', 'overview', user='admin', password='p/c')
@@ -57,7 +57,7 @@ def test_basic_auth_header_is_base64_pair(monkeypatch):
 
 
 def test_accept_wildcard_saves_delete_from_406(monkeypatch):
-    """`Accept: */*` обязателен: с application/json purge (DELETE 204) давал 406 на прод-DLQ."""
+    """`Accept: */*` is required: with application/json the purge (DELETE 204) gave 406 on prod-DLQ."""
     seen = _urlopen(monkeypatch)
 
     mod.rabbitmq_mgmt_request('DELETE', 'rb', 'queues/%2F/dlq/contents')
@@ -68,7 +68,7 @@ def test_accept_wildcard_saves_delete_from_406(monkeypatch):
 
 
 def test_body_json_utf8_and_content_type(monkeypatch):
-    """Тело — JSON в utf-8 без \\uXXXX (кириллица в сообщении живая), с Content-Type."""
+    """The body is JSON in utf-8 without \\uXXXX (Cyrillic in the message stays alive), with Content-Type."""
     seen = _urlopen(monkeypatch)
     body = {'text': 'тест', 'n': 1}
 
@@ -88,29 +88,29 @@ def test_no_body_means_no_data_no_content_type(monkeypatch):
     assert req.data is None and _header(req, 'Content-Type') is None
 
 
-# ————— разбор ответа —————
+# ————— answer parsing —————
 
 
 def test_json_answer_parsed_as_is(monkeypatch):
-    """Dict и list из API возвращаются как есть — разбор не «упаковывает» ответ."""
+    """Dict and list from the API are returned as they are — the parsing does not "pack" the answer."""
     _urlopen(monkeypatch, payload=b'[{"name": "q1"}]')
     assert mod.rabbitmq_mgmt_get('rb', 'queues') == ([{'name': 'q1'}], None)
 
 
 def test_empty_answer_is_none_without_error(monkeypatch):
-    """204/пустое тело (purge, declare) — (None, None): успех без текста."""
+    """204/empty body (purge, declare) — (None, None): success without text."""
     _urlopen(monkeypatch, payload=b'   ')
     assert mod.rabbitmq_mgmt_get('rb', 'x') == (None, None)
 
 
 def test_non_json_answer_passes_through_as_text(monkeypatch):
-    """Не-json (aliveness 'OK') — строкой наружу, а не ошибкой разбора."""
+    """Non-json (aliveness 'OK') — out as a string, not a parsing error."""
     _urlopen(monkeypatch, payload=b'OK')
     assert mod.rabbitmq_mgmt_get('rb', 'aliveness-test') == ('OK', None)
 
 
 def test_http_error_truncates_body_at_240(monkeypatch):
-    """Ошибка HTTP: метод, адрес, код и тело не длиннее 240 байт — дамп лога не затапливает."""
+    """HTTP error: method, address, code and a body no longer than 240 bytes — the log dump is not flooded."""
     url = 'http://rb:15672/api/queues'
     _urlopen(monkeypatch, raises=urllib.error.HTTPError(
         url, 404, 'Not Found', {}, io.BytesIO(b'E' * 300)))
@@ -126,7 +126,7 @@ def test_unreachable_host_names_reason(monkeypatch):
 
     parsed, err = mod.rabbitmq_mgmt_request('GET', 'rb', 'overview')
 
-    assert parsed is None and 'не достать' in err and 'Connection refused' in err
+    assert parsed is None and 'unreachable' in err and 'Connection refused' in err
 
 
 def test_connection_reset_reported_as_disconnect(monkeypatch):
@@ -134,14 +134,14 @@ def test_connection_reset_reported_as_disconnect(monkeypatch):
 
     parsed, err = mod.rabbitmq_mgmt_request('GET', 'rb', 'overview')
 
-    assert parsed is None and 'обрыв коннекта' in err
+    assert parsed is None and 'connection dropped' in err
 
 
 # ————— rabbitmq_mgmt_get —————
 
 
 def test_mgmt_get_maps_to_get_request(monkeypatch):
-    """Обёртка — только GET: путь и scheme проходят без правок, тело отсутствует."""
+    """The wrapper is GET only: the path and scheme pass through unedited, the body is absent."""
     calls = _capture(monkeypatch)
 
     mod.rabbitmq_mgmt_get('h', 'aliveness/test/%2F/pay', user='u', password='p',
@@ -156,7 +156,7 @@ def test_mgmt_get_maps_to_get_request(monkeypatch):
 
 
 def test_publish_requires_routing_key(monkeypatch):
-    """Пустой routing_key — отказ до всякого запроса: publish в '' — это publish в никуда."""
+    """An empty routing_key — a refusal before any request: a publish to '' is a publish into nowhere."""
     calls = _capture(monkeypatch)
 
     parsed, err = mod.rabbitmq_queue_publish('rb', 'pg', '')
@@ -165,7 +165,7 @@ def test_publish_requires_routing_key(monkeypatch):
 
 
 def test_publish_default_vhost_encoded_in_path(monkeypatch):
-    """Пустой vhost — это '/'; в URL он обязан приехать %2F, иначе путь двоится."""
+    """An empty vhost is '/'; in the URL it must arrive as %2F, otherwise the path doubles."""
     calls = _capture(monkeypatch)
 
     mod.rabbitmq_queue_publish('rb', '', 'orders')
@@ -176,7 +176,7 @@ def test_publish_default_vhost_encoded_in_path(monkeypatch):
 
 
 def test_publish_routing_key_is_quoted(monkeypatch):
-    """Ключ с '/' — часть пути, экранируется, а не разъезжается на сегменты."""
+    """A key with '/' is part of the path, escaped, not split into segments."""
     calls = _capture(monkeypatch)
 
     mod.rabbitmq_queue_publish('rb', 'pg', 'a/b')
@@ -185,7 +185,7 @@ def test_publish_routing_key_is_quoted(monkeypatch):
 
 
 def test_publish_dict_body_serialized_str_body_as_is(monkeypatch):
-    """dict — JSON-телом (ensure_ascii=False), строка — как есть; encoding всегда string."""
+    """A dict — as a JSON body (ensure_ascii=False), a string — as it is; the encoding is always string."""
     calls = _capture(monkeypatch)
 
     mod.rabbitmq_queue_publish('rb', 'pg', 'q', body={'text': 'тест'})
@@ -197,7 +197,7 @@ def test_publish_dict_body_serialized_str_body_as_is(monkeypatch):
 
 
 def test_publish_properties_defaults_and_merge_order(monkeypatch):
-    """delivery_mode=2 по умолчанию; properties поверх дефолтов, message_properties — поверх properties."""
+    """delivery_mode=2 by default; properties on top of the defaults, message_properties on top of properties."""
     calls = _capture(monkeypatch)
 
     mod.rabbitmq_queue_publish('rb', 'pg', 'q')
@@ -220,7 +220,7 @@ def test_publish_exchange_added_only_when_set(monkeypatch):
 
 
 def test_publish_result_passes_through(monkeypatch):
-    """Ответ и ошибка management-API отдаются вызывающему без переразбора."""
+    """The answer and error of the management API are given to the caller without re-parsing."""
     calls = _capture(monkeypatch, results=[({'r': 1}, None), (None, 'boom')])
 
     assert mod.rabbitmq_queue_publish('rb', 'pg', 'q') == ({'r': 1}, None)
@@ -234,12 +234,12 @@ def test_publish_result_passes_through(monkeypatch):
 def test_declare_requires_queue(monkeypatch):
     calls = _capture(monkeypatch)
 
-    assert mod.rabbitmq_queue_declare('rb', 'pg', '') == (None, 'нужен queue (имя очереди)')
+    assert mod.rabbitmq_queue_declare('rb', 'pg', '') == (None, 'need a queue (the queue name)')
     assert calls == []
 
 
 def test_declare_path_carries_durable_args_autodelete(monkeypatch):
-    """arguments едут JSON-сегментом пути, durable — query, auto-delete только когда включён."""
+    """The arguments ride as a JSON path segment, durable as a query, auto-delete only when enabled."""
     calls = _capture(monkeypatch)
     args = {'x-delayed-type': 'delayed'}
 
@@ -265,12 +265,12 @@ def test_declare_result_is_flag(monkeypatch):
 def test_purge_requires_queue(monkeypatch):
     calls = _capture(monkeypatch)
 
-    assert mod.rabbitmq_queue_purge('rb', 'pg', '') == (False, 'нужен queue (имя очереди)')
+    assert mod.rabbitmq_queue_purge('rb', 'pg', '') == (False, 'need a queue (the queue name)')
     assert calls == []
 
 
 def test_purge_deletes_contents_with_scheme(monkeypatch):
-    """Purge — DELETE .../contents; scheme (облако — https) доходит до запроса."""
+    """Purge is DELETE .../contents; the scheme (cloud — https) reaches the request."""
     calls = _capture(monkeypatch, results=[(None, None), (None, 'boom')])
 
     assert mod.rabbitmq_queue_purge('rb', '', 'dlq', scheme='https') == (True, None)
@@ -283,12 +283,12 @@ def test_purge_deletes_contents_with_scheme(monkeypatch):
 def test_depth_requires_queue(monkeypatch):
     calls = _capture(monkeypatch)
 
-    assert mod.rabbitmq_queue_depth('rb', 'pg', '') == (None, 'нужен queue (имя очереди)')
+    assert mod.rabbitmq_queue_depth('rb', 'pg', '') == (None, 'need a queue (the queue name)')
     assert calls == []
 
 
 def test_depth_picks_counter_fields(monkeypatch):
-    """Из ответа очереди забираются только счётчики — лишний жир (node, policy) наружу не едет."""
+    """Only the counters are taken from the queue answer — the extra fat (node, policy) does not ride out."""
     calls = _capture(monkeypatch, results=[({'name': 'q', 'policy': 'ha', 'messages': 3,
                                             'messages_ready': 2,
                                             'messages_unacknowledged': 1, 'consumers': 0,
@@ -304,12 +304,12 @@ def test_depth_picks_counter_fields(monkeypatch):
 
 
 def test_depth_rejects_non_queue_answer(monkeypatch):
-    """Ответ без message_stats — это не очередь (404 мог отдать html), вызывающий должен видеть подмену."""
+    """An answer without message_stats is not a queue (a 404 could have returned html), the caller must see the swap."""
     _capture(monkeypatch, results=[('<html>404</html>', None)])
 
     got, err = mod.rabbitmq_queue_depth('rb', 'pg', 'q')
 
-    assert got is None and 'не очередью' in err
+    assert got is None and 'did not answer with a queue' in err
 
 
 def test_depth_passes_error(monkeypatch):
@@ -324,12 +324,12 @@ def test_depth_passes_error(monkeypatch):
 def test_vhost_create_requires_vhost(monkeypatch):
     calls = _capture(monkeypatch)
 
-    assert mod.rabbitmq_vhost_create('rb', '') == (False, 'нужен vhost (имя создаваемого vhost)')
+    assert mod.rabbitmq_vhost_create('rb', '') == (False, 'need a vhost (the name of the vhost being created)')
     assert calls == []
 
 
 def test_vhost_create_grants_full_permissions(monkeypatch):
-    """Два PUT: сам vhost, затем permissions с .* — без второго vhost бесполезен."""
+    """Two PUTs: the vhost itself, then permissions with .* — without the second the vhost is useless."""
     calls = _capture(monkeypatch)
 
     assert mod.rabbitmq_vhost_create('rb', 'payment_gateway') == (True, None)
@@ -344,10 +344,10 @@ def test_vhost_create_stops_when_vhost_put_fails(monkeypatch):
     calls = _capture(monkeypatch, results=[(None, 'boom'), ({}, None)])
 
     assert mod.rabbitmq_vhost_create('rb', 'v') == (False, 'boom')
-    assert len(calls) == 1  # permissions за сорванным vhost не отправляется
+    assert len(calls) == 1  # permissions for a failed vhost is not sent
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Resp:
@@ -365,7 +365,7 @@ class _Resp:
 
 
 def _urlopen(monkeypatch, payload=b'{}', raises=None):
-    """Подмена urlopen: копит (request, timeout, context); payload/raises — ответ «сервера»."""
+    """urlopen replacement: collects (request, timeout, context); payload/raises are the "server" answer."""
     seen = []
 
     def fake(request, timeout=None, context=None):
@@ -379,7 +379,7 @@ def _urlopen(monkeypatch, payload=b'{}', raises=None):
 
 
 def _capture(monkeypatch, results=((None, None),)):
-    """Подмена rabbitmq_mgmt_request: копит вызовы, ответы — по списку results (последний повторяется)."""
+    """rabbitmq_mgmt_request replacement: collects calls, answers come from the results list (the last repeats)."""
     calls = []
 
     def fake(method, host, path, user, password, port, timeout, body=None, scheme='http'):

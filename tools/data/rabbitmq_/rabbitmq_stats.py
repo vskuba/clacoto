@@ -1,46 +1,46 @@
 """
-Статистика очередей vhost облачной консоли: счётчики доставок, DLX, «получено, но не подтверждено».
+Queue statistics of a cloud console vhost: delivery counters, DLX, "received but not acknowledged".
 
-Родилась на разборе DLQ кассира (2026-11). Вопрос «как сообщение попало в
-`_dl`» решился не просмотром сообщения (`/get_messages` LB консоли режет, см.
-`rabbitmq_peek`), а арифметикой `message_stats` основной очереди: `get` 53896
-против `ack` 53841 при `redeliver` 54 — из 55 неподтверждённых 54 вернулись в
-очередь при убийстве пода на деплое, и ровно одно отклонено в DLX (в DLQ лежит 1).
-`rabbitmq_fleet` таких полей не показывает — он про обзор и чистку, а здесь про
-разбор одной очереди.
+Born on the cashier DLQ analysis (2026-11). The question "how did the message get into
+`_dl`" was solved not by looking at the message (`/get_messages` of the console LB is cut, see
+`rabbitmq_peek`), but by the arithmetic of `message_stats` of the main queue: `get` 53896
+against `ack` 53841 with `redeliver` 54 — of the 55 unacknowledged, 54 came back to the
+queue on pod kill during a deploy, and exactly one was rejected into DLX (1 lies in the DLQ).
+`rabbitmq_fleet` does not show such fields — it is about overview and cleanup, and this is about
+analyzing one queue.
 
-## Поля строки
+## Fields of a row
 
 * `type`, `dlx` (`x-dead-letter-exchange` → routing key), `policy`;
 * `messages` / `ready` / `unacked`, `consumers`;
-* `publish`, `get`, `deliver`, `ack`, `redeliver` — накопительные счётчики
-  `message_stats` **с последнего рестарта ноды** (не за всё время);
-* `not_acked` = `get + deliver − ack` — сколько выданных сообщений не
-  подтверждено: отклонено (nack/reject) или возвращено при обрыве канала;
-* `dead_est` = `not_acked − redeliver` (для очередей с DLX) — оценка, сколько
-  ушло в DLX: возвращённые при обрыве потом доставляются повторно и попадают
-  в `redeliver`, отклонённые — нет. Сверяй с числом сообщений в `_dl`.
+* `publish`, `get`, `deliver`, `ack`, `redeliver` — cumulative `message_stats` counters
+  **since the last node restart** (not for all time);
+* `not_acked` = `get + deliver − ack` — how many handed-out messages are not
+  acknowledged: rejected (nack/reject) or returned on channel break;
+* `dead_est` = `not_acked − redeliver` (for queues with DLX) — an estimate of how many
+  went to DLX: the ones returned on break are later delivered again and land
+  in `redeliver`, the rejected ones do not. Compare with the number of messages in `_dl`.
 
-⚠ **Пустая `message_stats` у DLQ ничего не значит.** Сообщение, попавшее туда
-dead-letter'ом, не считается `publish` в целевой очереди: `_dl` с пятью свежими
-сообщениями показывает `pub=0`. Вывод «stats пусты — сообщение старое, до
-рестарта» неверен (проверено на `crypto_callback_processing_dl`, 2026-11).
-Счётчики живут на основной очереди — смотри `dead_est` там.
+⚠ **An empty `message_stats` on a DLQ means nothing.** A message that got there
+dead-lettered is not counted as `publish` in the target queue: `_dl` with five fresh
+messages shows `pub=0`. The conclusion "stats are empty — the message is old, before
+the restart" is wrong (verified on `crypto_callback_processing_dl`, 2026-11).
+The counters live on the main queue — look at `dead_est` there.
 
-⚠ `consumers=0` у очереди со swarrot — норма: консьюмер забирает сообщения
-`basic.get` (растёт `get`, а не `deliver`) и подписчиком не числится.
+⚠ `consumers=0` on a queue with swarrot is normal: the consumer takes messages
+via `basic.get` (`get` grows, not `deliver`) and is not counted as a subscriber.
 
-Конфиг доступов и порт — как у `rabbitmq_fleet` (`~/.config/rabbitmq_mgmt.json`).
+The access config and port are as in `rabbitmq_fleet` (`~/.config/rabbitmq_mgmt.json`).
 
 CLI:
 
-    # все очереди vhost: DLQ с сообщениями сверху
+    # all queues of the vhost: DLQ with messages on top
     python3 -m rabbitmq_.rabbitmq_stats --env prod --vhost acme_payment_gateway
-    # пара очередей
+    # a pair of queues
     python3 -m rabbitmq_.rabbitmq_stats --env prod --vhost acme_payment_gateway \\
         --queue check_payment_status --queue check_payment_status_dl
 
-Только чтение: ничего не публикует, не забирает и не удаляет.
+Read-only: nothing is published, taken or deleted.
 """
 import argparse
 import urllib.parse
@@ -53,23 +53,23 @@ RABBITMQ_STATS_COUNTERS = ('publish', 'get', 'deliver', 'ack', 'redeliver')
 
 
 def rabbitmq_stats_queues(env: str, vhost: str, queues=(), conf: dict | None = None) -> list:
-    """Строки статистики очередей vhost (см. `rabbitmq_stats_row`).
+    """Queue statistics rows of a vhost (see `rabbitmq_stats_row`).
 
-    Ищут словами: статистика очередей vhost; глубина очереди rabbitmq;
-    сколько сообщений в очередях.
+    Searched by words: vhost queue statistics; rabbitmq queue depth;
+    how many messages are in the queues.
 
     Args:
-        env: среда из конфига (`prod`/`stage`/`dev`).
-        vhost: виртуальный хост.
-        queues: имена очередей; пусто — все очереди vhost.
-        conf: конфиг сред; None — `rabbitmq_fleet_conf()`.
+        env: the environment from the config (`prod`/`stage`/`dev`).
+        vhost: the virtual host.
+        queues: queue names; empty — all queues of the vhost.
+        conf: the environments config; None — `rabbitmq_fleet_conf()`.
 
     Returns:
-        строки, отсортированные: DLQ с сообщениями, прочие с сообщениями, остальные.
+        rows, sorted: DLQ with messages, others with messages, the rest.
     """
     conf = conf or rabbitmq_fleet_conf()
     if env not in conf:
-        raise RuntimeError(f'среды {env!r} нет в конфиге; есть: {", ".join(sorted(conf))}')
+        raise RuntimeError(f'environment {env!r} is not in the config; available: {", ".join(sorted(conf))}')
     one = conf[env]
     base = f'queues/{urllib.parse.quote(vhost, safe="")}'
     if queues:
@@ -80,7 +80,7 @@ def rabbitmq_stats_queues(env: str, vhost: str, queues=(), conf: dict | None = N
 
 
 def rabbitmq_stats_row(queue: dict) -> dict:
-    """JSON очереди management-API → плоская строка статистики (без сети)."""
+    """Management-API queue JSON → flat statistics row (no network)."""
     args = queue.get('arguments') or {}
     stats = queue.get('message_stats') or {}
     counters = {name: int(stats.get(name) or 0) for name in RABBITMQ_STATS_COUNTERS}
@@ -104,18 +104,18 @@ def rabbitmq_stats_row(queue: dict) -> dict:
 
 
 def rabbitmq_stats_sort(rows: list) -> list:
-    """DLQ с сообщениями → прочие с сообщениями → остальные; внутри по имени."""
+    """DLQ with messages → others with messages → the rest; within — by name."""
     return sorted(rows, key=lambda r: (not (r['dlq'] and r['messages']), not r['messages'],
                                        r['name']))
 
 
 def rabbitmq_stats_format(row: dict) -> str:
-    """Строка таблицы: имя, тип, счётчики, not_acked, оценка ушедших в DLX."""
+    """A table row: name, type, counters, not_acked, estimate of those gone to DLX."""
     marks = []
     if row['dlx']:
         marks.append(f"dlx {row['dlx']}")
     if row['dead_est']:
-        marks.append(f"~{row['dead_est']} ушло в DLX")
+        marks.append(f"~{row['dead_est']} went to DLX")
     return (f"{row['name']:<44} {row['type']:<8} msgs={row['messages']:<5} "
             f"ready={row['ready']:<5} unacked={row['unacked']:<4} cons={row['consumers']:<3} "
             f"pub={row['publish']:<7} get={row['get']:<7} deliver={row['deliver']:<7} "
@@ -124,7 +124,7 @@ def rabbitmq_stats_format(row: dict) -> str:
 
 
 def _get(one: dict, path: str):
-    """GET management-API среды; ошибка — RuntimeError с текстом брокера."""
+    """GET the environment management API; error — RuntimeError with the broker text."""
     got, err = rabbitmq_mgmt_get(one['host'], path, one['user'], one['password'], one['port'],
                                  scheme='https')
     if err:
@@ -136,14 +136,14 @@ def _main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('--env', required=True)
     ap.add_argument('--vhost', required=True)
-    ap.add_argument('--queue', action='append', default=[], help='повторяемый; пусто — все')
+    ap.add_argument('--queue', action='append', default=[], help='repeatable; empty — all')
     ap.add_argument('--config', default='')
     args = ap.parse_args()
     try:
         rows = rabbitmq_stats_queues(args.env, args.vhost, args.queue,
                                      rabbitmq_fleet_conf(args.config))
     except RuntimeError as exc:
-        raise SystemExit(f'ошибка: {exc}')
+        raise SystemExit(f'error: {exc}')
     for row in rows:
         print(rabbitmq_stats_format(row))
 
