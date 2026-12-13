@@ -1,46 +1,46 @@
-"""Цель сессии Claude Code двух видов — Loop и Goal; сессия ведёт её кругами сама.
+"""The goal of a Claude Code session comes in two kinds — Loop and Goal; the session runs it in rounds itself.
 
-* **Loop** (`l …`) — без конца: «следи за логами», «ищи новое про …». Круги идут, пока
-  человек не снимет (`l -`).
-* **Goal** (`g …`) — с концом: «добейся, чтобы тесты проходили». Работает **без пауз**:
-  хук на остановку хода (`claude_hook_session_goal_stop`) не даёт сессии закончить ход,
-  пока цель не достигнута (`done` — слово зеленеет) и нет вопроса человеку (`ask` — слово
-  жёлтое, ход кончается, ответ человека снимает вопрос). Паузу Goal берёт сама, когда
-  ждать разумно: назначает круг (`ScheduleWakeup`) — технически это Loop до полного
-  достижения; без назначенного круга остановиться не даст хук.
+* **Loop** (`l …`) — without an end: "watch the logs", "look for new things about …". The rounds
+  keep going until a human removes it (`l -`).
+* **Goal** (`g …`) — with an end: "make the tests pass". It works **without pauses**: the hook on
+  stopping a turn (`claude_hook_session_goal_stop`) does not let the session finish its turn until
+  the goal is reached (`done` — the word turns green) and there is no question to a human (`ask` —
+  the word is yellow, the turn ends, an answer of a human lifts the question). Goal takes a pause
+  by itself when waiting makes sense: it schedules a round (`ScheduleWakeup`) — technically this is
+  a Loop until the goal is fully reached; with no scheduled round the hook will not let it stop.
 
-Хук `claude_hook_session_goal` запоминает цель здесь (`kind`: `loop`/`goal`; запись без
-вида — Loop), таблица сессий пишет вид словом в колонке цели, подсказка при наведении
-(плагин IDE) — текст, последний круг, следующий круг и частоту.
+The hook `claude_hook_session_goal` remembers the goal here (`kind`: `loop`/`goal`; an entry with
+no kind is a Loop), the session table writes the kind as a word in the goal column, the hover hint
+(the IDE plugin) — the text, the last round, the next round and the frequency.
 
-Работа по цели — встроенный `/loop` без интервала: хук велит модели запустить его с
-текстом круга (`claude_session_goal_loop`), сессия сама назначает себе следующее
-пробуждение. Круг начинается с проверки, что цель ещё стоит (`get`), и кончается записью
-итога (`note`): итог и время круга видны в подсказке над «G», ход работы копится в
-файле записей, а не в беседе — контекст не пухнет. Логи — через `Monitor` (будит по
-строке-примете), `/loop` — страховка с редкими пробуждениями.
-Цель «следи, пока не случится, — и дай знать» — тревога: модель записывает событие
-(`note --alert`), шлёт уведомление и **продолжает круги**. В таблице «G» горит оранжевым
-и мигает, в подсказке — текст события; гаснет, когда человек пишет в эту сессию
-(`claude_session_goal_seen`, зовёт хук на каждом сообщении).
-Предохранитель по расходу: круг начинается с `round` — он и проверяет цель, и смотрит
-долю окон подписки аккаунта сессии (самый свежий снимок `rate_limits` того же аккаунта:
-своя сессия между кругами молчит, её снимок стареет). 5-часовое окно занято на
-`CLAUDE_SESSION_GOAL_PAUSE_5H`% и больше (неделя — `…_7D`%) — круг не работает, а спит до
-сброса окна; «G» серая, в подсказке — «пауза до …». Цель с паузой не снимается.
+The work on a goal is the built-in `/loop` without an interval: the hook tells the model to start
+it with the text of the round (`claude_session_goal_loop`), the session schedules its next wakeup
+itself. A round begins by checking that the goal still stands (`get`) and ends by writing its
+result (`note`): the result and the time of the round are visible in the hint above "G", the
+course of work accumulates in the entries file, not in the conversation — the context does not bloat.
+Logs go through `Monitor` (it wakes on a mark line), `/loop` is insurance with rare wakeups.
+A goal like "watch until it happens, then let me know" is an alert: the model records the event
+(`note --alert`), sends a notification and **keeps the rounds going**. In the table "G" burns
+orange and blinks, the hint carries the text of the event; it goes out when a human writes into
+this session (`claude_session_goal_seen`, the hook calls it on every message).
+A fuse on the spend: a round starts with `round` — it both checks the goal and looks at the share
+of the subscription windows of the session account (the freshest `rate_limits` snapshot of the same
+account: the session itself is silent between rounds, its snapshot ages). When the 5-hour window is
+taken by `CLAUDE_SESSION_GOAL_PAUSE_5H`% or more (the week — `…_7D`%) the round does not work, it
+sleeps until the window resets; "G" is gray, the hint says "pause until …". A goal with a pause is not removed.
 
 ```bash
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal round <sessionId>   # GO <цель> | PAUSE <сек> <почему> | STOP
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal get  <sessionId>   # цель; пусто — снята
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal note <sessionId> "итог круга"
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal note <sessionId> --alert "что случилось"
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal done <sessionId> "чем кончилось"   # Goal достигнута
-PYTHONPATH=… python3 -m claude_.session.claude_session_goal ask  <sessionId> "вопрос"          # нужен ответ человека
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal round <sessionId>   # GO <goal> | PAUSE <sec> <why> | STOP
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal get  <sessionId>   # the goal; empty — it was removed
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal note <sessionId> "the result of the round"
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal note <sessionId> --alert "what happened"
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal done <sessionId> "how it ended"   # the Goal is reached
+PYTHONPATH=… python3 -m claude_.session.claude_session_goal ask  <sessionId> "the question"   # a human answer is needed
 ```
 
-Хранится по двум ключам сразу, как название (`claude_session_name`): `sessionId`
-разговора и процесс `claude`. ⚠ Одного `sessionId` мало: после `/resume` внутри сессии
-Claude Code отдаёт хукам id нового разговора, а таблица знает процесс и прежний id.
+It is stored under two keys at once, like the name (`claude_session_name`): the `sessionId` of the
+conversation and the `claude` process. ⚠ A single `sessionId` is not enough: after `/resume` inside
+a session Claude Code hands the hooks the id of a new conversation, while the table knows the process and the old id.
 """
 import glob
 import json
@@ -50,29 +50,29 @@ import time
 
 from claude_.session.claude_session_rate import CLAUDE_SESSION_RATE_DIR, claude_session_rate_same
 
-# Цели: {ключ: {goal, kind, at, sid, last, last_at, alert, alert_at, done_at, asking, asking_at,
-#               paused_until, paused_why}}; ключ — `sessionId` или `pid:<номер процесса>`.
+# The goals: {key: {goal, kind, at, sid, last, last_at, alert, alert_at, done_at, asking, asking_at,
+#               paused_until, paused_why}}; the key is `sessionId` or `pid:<process number>`.
 CLAUDE_SESSION_GOAL_FILE = '~/.cache/claude-session-goals.json'
-# Записи кругов по цели: `<каталог>/<sessionId>.md` — ход работы вне беседы.
+# The round entries of a goal: `<directory>/<sessionId>.md` — the course of work outside the conversation.
 CLAUDE_SESSION_GOAL_NOTES = '~/.cache/claude-goal'
-# Откуда модель зовёт этот модуль: та выкачка Clacoto, из которой идут хуки.
-# ⚠ Не путь с чужой машины: по умолчанию — checkout, в котором лежит этот файл
-# (`<корень>/tools/dev/claude_/session/claude_session_goal.py`); окружение перебивает.
+# Where the model calls this module from: that Clacoto checkout the hooks come out of.
+# ⚠ Not a path from a foreign machine: by default it is the checkout that holds this file
+# (`<root>/tools/dev/claude_/session/claude_session_goal.py`); the environment overrides it.
 CLAUDE_SESSION_GOAL_PYPATH = os.environ.get(
     'CLAUDE_SESSION_GOAL_PYPATH',
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
-# Итог круга в подсказке — не длиннее.
+# The result of a round in the hint is no longer than this.
 CLAUDE_SESSION_GOAL_LAST = 300
-# Предохранитель: с такой доли окна подписки круги цели спят до его сброса — обычной
-# работе человека остаётся запас.
+# The fuse: from this share of the subscription window the rounds of a goal sleep until its reset —
+# a reserve stays for the ordinary work of a human.
 CLAUDE_SESSION_GOAL_PAUSE_5H = 70
 CLAUDE_SESSION_GOAL_PAUSE_7D = 90
 
 
 def claude_session_goal_set(goal: str, session_id: str = '', pid: int = 0, kind: str = 'loop') -> None:
-    """Поставить цель сессии — по её `sessionId` и по процессу `claude`. Пустая — снять.
+    """Set the goal of a session — by its `sessionId` and by the `claude` process. An empty one removes it.
 
-    `kind` — `loop` (без конца) или `goal` (с концом).
+    `kind` is `loop` (without an end) or `goal` (with an end).
     """
     goals = _claude_session_goal_read()
     for key in (session_id, f'pid:{pid}' if pid else ''):
@@ -86,10 +86,10 @@ def claude_session_goal_set(goal: str, session_id: str = '', pid: int = 0, kind:
 
 
 def claude_session_goal_hold(session_id: str = '', pid: int = 0, held: bool = True) -> bool:
-    """Пауза человека (`g =`/`l =`): круги стоят, пока не поднимут `g +`; `held=False` — снять паузу.
+    """The pause of a human (`g =`/`l =`): the rounds stand until `g +` raises them; `held=False` lifts the pause.
 
-    Отметка `held_at` на всех записях сессии; `round` на ней отвечает `STOP`, подъём после
-    перезагрузки сессию на паузе не будит. Цели нет — False.
+    The `held_at` mark sits on all entries of the session; `round` answers `STOP` on it, a raise
+    after a reload does not wake a session that is on a pause. No goal — False.
     """
     goals = _claude_session_goal_read()
     keys = [key for key, item in goals.items() if isinstance(item, dict)
@@ -105,7 +105,7 @@ def claude_session_goal_hold(session_id: str = '', pid: int = 0, held: bool = Tr
 
 
 def claude_session_goal_get(*keys) -> dict:
-    """Цель сессии по первому найденному ключу (`sessionId`, `pid:<номер>`): `{goal, at}`; нет — `{}`."""
+    """The goal of a session by the first key found (`sessionId`, `pid:<number>`): `{goal, at}`; none — `{}`."""
     goals = _claude_session_goal_read()
     for key in keys:
         if key and isinstance(goals.get(key), dict) and goals[key].get('goal'):
@@ -114,9 +114,9 @@ def claude_session_goal_get(*keys) -> dict:
 
 
 def claude_session_goal_note(session_id: str, text: str, alert: bool = False) -> bool:
-    """Итог круга: в подсказку над «G» (`last`, `last_at`) и строкой в файл записей. Цели нет — False.
+    """The result of a round: into the hint above "G" (`last`, `last_at`) and as a line into the entries file. No goal — False.
 
-    `alert` — случилось событие, ради которого цель стоит: «G» горит, пока человек не увидит.
+    `alert` — the event the goal stands for has happened: "G" burns until a human sees it.
     """
     goals = _claude_session_goal_read()
     keys = [key for key, item in goals.items()
@@ -140,22 +140,22 @@ def claude_session_goal_note(session_id: str, text: str, alert: bool = False) ->
 
 
 def claude_session_goal_round(session_id: str) -> dict:
-    """Начало круга: можно ли работать. `{state: go|pause|stop, goal, sleep, reason}`.
+    """The start of a round: whether work is allowed. `{state: go|pause|stop, goal, sleep, reason}`.
 
-    `stop` — цели нет (снята) или Goal достигнута: круги остановить. `wait` — висит вопрос
-    человеку: не работать, ждать. `pause` — окно подписки занято сверх
-    порога: не работать, проснуться через `sleep` с (к сбросу окна); отметка паузы идёт
-    в подсказку над «G». `go` — работать, отметка паузы снимается.
+    `stop` — there is no goal (it was removed) or the Goal is reached: stop the rounds. `wait` — a
+    question to a human hangs: do not work, wait. `pause` — the subscription window is taken beyond
+    the threshold: do not work, wake up in `sleep` seconds (toward the window reset); the pause mark
+    goes into the hint above "G". `go` — work, the pause mark is lifted.
     """
     goal = claude_session_goal_get(session_id)
     if not goal:
-        return {'state': 'stop', 'goal': '', 'sleep': 0, 'reason': 'цель снята'}
+        return {'state': 'stop', 'goal': '', 'sleep': 0, 'reason': 'the goal was removed'}
     if goal.get('done_at'):
-        return {'state': 'stop', 'goal': goal['goal'], 'sleep': 0, 'reason': 'цель достигнута'}
+        return {'state': 'stop', 'goal': goal['goal'], 'sleep': 0, 'reason': 'the goal is reached'}
     if goal.get('held_at'):
-        return {'state': 'stop', 'goal': goal['goal'], 'sleep': 0, 'reason': 'пауза человека (g =), поднять: g +'}
+        return {'state': 'stop', 'goal': goal['goal'], 'sleep': 0, 'reason': 'the pause of a human (g =), to raise: g +'}
     if goal.get('asking'):
-        return {'state': 'wait', 'goal': goal['goal'], 'sleep': 3600, 'reason': 'ждёт ответа человека'}
+        return {'state': 'wait', 'goal': goal['goal'], 'sleep': 3600, 'reason': 'waits for a human answer'}
     pause = claude_session_goal_budget(session_id)
     goals = _claude_session_goal_read()
     for key, item in goals.items():
@@ -172,28 +172,28 @@ def claude_session_goal_round(session_id: str) -> dict:
 
 
 def claude_session_goal_budget(session_id: str) -> dict:
-    """Предохранитель: окно подписки аккаунта сессии сверх порога — `{sleep, reason}`, иначе `{}`.
+    """The fuse: the subscription window of the session account beyond the threshold — `{sleep, reason}`, else `{}`.
 
-    Снимок — самый свежий среди сессий того же аккаунта (по сбросу недельного окна). Снимка
-    нет или окно уже сброшено — работать можно.
+    The snapshot is the freshest among the sessions of the same account (by the weekly window reset).
+    With no snapshot, or when the window has already reset — working is allowed.
     """
     limits = _claude_session_goal_limits(session_id)
     now = time.time()
-    for window, edge, label in (('seven_day', CLAUDE_SESSION_GOAL_PAUSE_7D, 'неделя'),
-                                ('five_hour', CLAUDE_SESSION_GOAL_PAUSE_5H, '5 ч')):
+    for window, edge, label in (('seven_day', CLAUDE_SESSION_GOAL_PAUSE_7D, 'week'),
+                                ('five_hour', CLAUDE_SESSION_GOAL_PAUSE_5H, '5 h')):
         item = limits.get(window) or {}
         resets = float(item.get('resets_at') or 0)
         used = float(item.get('used_percentage') or 0)
         if resets > now and used >= edge:
             return {'sleep': int(resets - now) + 60,
-                    'reason': f"окно {label} занято на {used:.0f}% (порог {edge}%), сброс "
+                    'reason': f"the {label} window is taken by {used:.0f}% (threshold {edge}%), reset "
                               f"{time.strftime('%d.%m %H:%M', time.localtime(resets))}"}
     return {}
 
 
 def claude_session_goal_done(session_id: str, text: str) -> bool:
-    """Goal достигнута: отметка `done_at`, итог — последним кругом. Круги после этого — `STOP`."""
-    if not claude_session_goal_note(session_id, f'Достигнута: {text}'):
+    """The Goal is reached: the `done_at` mark, the result goes as the last round. The rounds after this — `STOP`."""
+    if not claude_session_goal_note(session_id, f'Reached: {text}'):
         return False
     goals = _claude_session_goal_read()
     for key, item in goals.items():
@@ -204,7 +204,7 @@ def claude_session_goal_done(session_id: str, text: str) -> bool:
 
 
 def claude_session_goal_ask(session_id: str, question: str) -> bool:
-    """Нужен ответ человека: Goal не держит ход, круги ждут. Снимается ответом (`claude_session_goal_seen`)."""
+    """A human answer is needed: Goal does not hold the turn, the rounds wait. An answer lifts it (`claude_session_goal_seen`)."""
     if not claude_session_goal_note(session_id, f'❓ {question}'):
         return False
     goals = _claude_session_goal_read()
@@ -216,7 +216,7 @@ def claude_session_goal_ask(session_id: str, question: str) -> bool:
 
 
 def claude_session_goal_seen(session_id: str = '', pid: int = 0) -> None:
-    """Человек написал в сессию — тревога увидена, вопрос отвечен. Нечего снимать — файл не трогается."""
+    """A human wrote into the session — the alert is seen, the question answered. Nothing to lift — the file is untouched."""
     goals = _claude_session_goal_read()
     keys = [key for key, item in goals.items() if isinstance(item, dict)
             and (item.get('alert') or item.get('asking'))
@@ -229,15 +229,15 @@ def claude_session_goal_seen(session_id: str = '', pid: int = 0) -> None:
 
 
 def claude_session_goal_notes_path(session_id: str) -> str:
-    """Файл записей кругов по цели сессии."""
+    """The file of the round entries of the goal of a session."""
     return os.path.join(os.path.expanduser(CLAUDE_SESSION_GOAL_NOTES), f'{session_id}.md')
 
 
 def claude_session_goal_loop_brief(session_id: str, kind: str = 'loop') -> str:
-    """Текст для `/loop`: короткий — правила круга приходят свежими от `round` на каждом круге.
+    """The text for `/loop`: short — the rules of a round arrive fresh from `round` at every round.
 
-    ⚠ Полный текст в `/loop` застывал: правка правил (память, план) не доходила до уже
-    идущей цели, пока человек не скажет `g +`. `round` на GO печатает текущие правила.
+    ⚠ The full text in `/loop` froze: an edit of the rules (memory, plan) did not reach a goal already
+    running until a human said `g +`. `round` on GO prints the current rules.
     """
     module = f"PYTHONPATH={CLAUDE_SESSION_GOAL_PYPATH} python3 -m claude_.session.claude_session_goal"
     return (f"Session {kind.upper()} round. Run `{module} round {session_id}` and act on its output: "
@@ -245,7 +245,7 @@ def claude_session_goal_loop_brief(session_id: str, kind: str = 'loop') -> str:
 
 
 def claude_session_goal_loop(goal: str, session_id: str, kind: str = 'loop') -> str:
-    """Текст круга для `/loop`: что делать на каждом пробуждении. По-английски — дешевле в токенах."""
+    """The round text for `/loop`: what to do at every wakeup. In English it is cheaper in tokens."""
     module = (f"PYTHONPATH={CLAUDE_SESSION_GOAL_PYPATH} python3 -m claude_.session.claude_session_goal")
     if kind == 'goal':
         return claude_session_goal_loop_goal(goal, session_id, module)
@@ -274,7 +274,7 @@ def claude_session_goal_loop(goal: str, session_id: str, kind: str = 'loop') -> 
 
 
 def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> str:
-    """Текст работы Goal: план деревом, шаг за шагом, ретроспектива и новый цикл; объёмное — субагентам."""
+    """The work text of a Goal: the plan as a tree, step by step, a retrospective and a new cycle; the bulky part — to subagents."""
     plan = module + '_plan'
     memory = module + '_memory'
     return (f"Session GOAL with an end (set by the human with `g`): {goal}\n"
@@ -321,7 +321,7 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
             f"turn. You only decide, keep the plan, and accept results. NEVER block the turn waiting for "
             f"them: every command that waits for background work runs with run_in_background: true in the "
             f"Bash tool — never in the foreground. Then do other independent steps or end the turn: the "
-            f"background task wakes you when the answers are in (the session shows as «фон»), and the "
+            f"background task wakes you when the answers are in (the session shows as bg), and the "
             f"human's messages are read at once meanwhile. A step handed to subagents keeps its handover on "
             f"the node: `{plan} set {session_id} <n> doing \"subagents: <task ids>\"`, one stable handover "
             f"per step. Before launching anything for a step, read its node: already handed over — do not "
@@ -354,7 +354,7 @@ def claude_session_goal_loop_goal(goal: str, session_id: str, module: str) -> st
 
 
 def _claude_session_goal_limits(session_id: str) -> dict:
-    # `rate_limits` самого свежего снимка аккаунта этой сессии; своего снимка нет — самый свежий вообще.
+    # `rate_limits` of the freshest snapshot of the account of this session; with no snapshot of its own — the freshest one at all.
     snapshots = []
     for path in glob.glob(os.path.join(os.path.expanduser(CLAUDE_SESSION_RATE_DIR), '*.json')):
         try:
@@ -401,7 +401,7 @@ if __name__ == '__main__':
         print({'go': 'GO', 'pause': f"PAUSE {verdict['sleep']} {verdict['reason']}", 'stop': 'STOP',
                'wait': 'WAIT'}[verdict['state']])
         if verdict['state'] == 'go':
-            # Правила круга — свежие на каждом круге (`claude_session_goal_loop_brief`).
+            # The rules of a round are fresh at every round (`claude_session_goal_loop_brief`).
             print('\n' + claude_session_goal_loop(verdict['goal'], session,
                                                   claude_session_goal_get(session).get('kind') or 'loop'))
     elif command == 'done' and len(sys.argv) > 3:
