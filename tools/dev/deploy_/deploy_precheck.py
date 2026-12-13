@@ -150,7 +150,7 @@ _WORD = re.compile(r'\w+')
 def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
     """Fast pre-deploy code checks: Cyrillic, order, js, migrations.
 
-    Search: deploy pre-check; run linting before deploy; static code checks before release; gate checks for deployment.
+    Search: lint the branch; run the linter before deploy; static code checks before release.
 
     Args:
         root: project root.

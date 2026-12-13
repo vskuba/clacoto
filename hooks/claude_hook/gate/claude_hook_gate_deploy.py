@@ -25,7 +25,7 @@
 |-------|-----|-----------------|
 | не выкладка | 0 | ничего |
 | выкладка, проверки чисты | 0 | ничего |
-| выкладка, есть `стоп` | 2 | отчёт в stderr — и **команда не запускается** |
+| выкладка, есть `stop` | 2 | отчёт в stderr — и **команда не запускается** |
 
 Код `2` — договор Claude Code: вызов отменяется, а stderr уходит агенту как
 замечание. Не `1`: единица для хука значит «сам хук сломался», и вызов проходит.
@@ -128,25 +128,25 @@ CLAUDE_HOOK_GATE_DEPLOY_SKIP = ()
 
 
 def claude_hook_gate_deploy(command, root='.') -> dict:
-    """Пропускать ли эту команду.
+    """Whether to let this command through.
 
     Args:
-        command: текст команды, которую собираются запустить.
-        root: каталог, из которого её запускают — у хука это каталог **сессии**.
+        command: the command text about to be run.
+        root: the directory it runs from — for the hook this is the **session** directory.
 
     Returns:
-        dict: `{deploy, stopped, found, why, root}` — выкладка ли это, сколько
-        находок держат, сами находки, строка о решении и репозиторий, который
-        вправду проверен. `deploy` ложно — остальные поля пусты, и это самый
-        частый ответ.
+        dict: `{deploy, stopped, found, why, root}` — whether it is a deploy, how many
+        findings hold it, the findings themselves, the decision line, and the repository
+        actually checked. `deploy` false — the other fields are empty, and this is the
+        most common answer.
 
-    ⚠ Проверки запускаются **только** на приметах выкладки: застава стоит на каждом
-    `Bash`, и лишние две секунды на `ls` заметит сразу и человек, и агент.
+    ⚠ The checks run **only** on deploy marks: the gate stands on every `Bash`, and two
+    extra seconds on `ls` would be noticed at once by both the human and the agent.
 
-    ⚠⚠ Проверяется репозиторий, в котором команда **вправду выполнится**, а не
-    каталог сессии. Хук получает `cwd` сессии, и переход в подмодуль перед отправкой
-    проверялся бы по проекту: первая же отправка общего слоя встала из-за долга
-    чужого репозитория, к выкладке отношения не имеющего.
+    ⚠⚠ The repository checked is the one the command **actually runs in**, not the session
+    directory. The hook gets the session `cwd`, and a step into a submodule before a push
+    would be checked against the project: the first push of the shared layer would stand
+    blocked by another repository's debt, unrelated to the deploy.
     """
     text = str(command or '')
     mark = _mark_of(text)
@@ -158,30 +158,30 @@ def claude_hook_gate_deploy(command, root='.') -> dict:
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
         return {'deploy': True, 'stopped': 0, 'found': [], 'root': where,
-                'why': f'застава снята через {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
+                'why': f'gate released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
 
-    _precheck()  # сюда доходит только выкладка: на остальном выходе имена не нужны
+    _precheck()  # only a deploy reaches here: the names are not needed on the other exits
     found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
     stopped = deploy_precheck_stopped(found)
 
     return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where,
-            'why': f'примета выкладки: {mark} (проверен {where})'}
+            'why': f'deploy mark: {mark} (checked {where})'}
 
 
 def claude_hook_gate_deploy_format(verdict) -> str:
-    """Замечание для агента: почему выкладка не пошла и что с этим делать."""
+    """The note for the agent: why the deploy did not go and what to do about it."""
     if not verdict.get('stopped'):
         return ''
 
-    _precheck()  # «стоп» есть — значит выкладка, формаття на месте
+    _precheck()  # stop findings present — a deploy; load the formatter
     return '\n'.join((
-        f"Выкладка остановлена заставой: находок «стоп» — {verdict['stopped']}.",
+        f"Deploy held by the gate: stop findings — {verdict['stopped']}.",
         f"({verdict['why']})",
         '',
         deploy_precheck_format(verdict['found']),
         '',
-        'Починить найденное и повторить. Если выкладка срочная и починка ждёт — '
-        f'запустить с {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1, назвав это человеку.',
+        'Fix the findings and retry. If the deploy is urgent and the fix must wait — '
+        f'run with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 and tell the human.',
     ))
 
 

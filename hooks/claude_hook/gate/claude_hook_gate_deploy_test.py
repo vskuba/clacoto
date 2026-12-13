@@ -79,21 +79,21 @@ def test_valve_releases_without_prechecks(monkeypatch):
 
 
 def test_clean_deploy_passes(monkeypatch):
-    """Выкладка без державших находок проходит; в `why` — примета и проверенный корень."""
+    """A deploy with no holding findings passes; `why` carries the mark and the checked root."""
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
 
     verdict = claude_hook_gate_deploy('./deploy.sh', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
-    assert 'примета выкладки' in verdict['why']
+    assert 'deploy mark' in verdict['why']
 
 
 def test_stop_findings_counted_on_verdict(monkeypatch):
-    """Держащих — строго уровень «стоп»; предупреждения счёт не раздувают."""
+    """Holding findings are strictly the `stop` level; warnings do not inflate the count."""
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [
-        {'check': 'cyrillic', 'level': 'стоп', 'where': 'a.py:3', 'what': 'имя кириллицей'},
-        {'check': 'order', 'level': 'стоп', 'where': 'b.py', 'what': 'публичная после частной'},
-        {'check': 'js', 'level': 'взгляд', 'where': 'c.js', 'what': 'глянь'},
+        {'check': 'cyrillic', 'level': 'stop', 'where': 'a.py:3', 'what': 'cyrillic name'},
+        {'check': 'order', 'level': 'stop', 'where': 'b.py', 'what': 'public after private'},
+        {'check': 'js', 'level': 'look', 'where': 'c.js', 'what': 'take a look'},
     ])
 
     verdict = claude_hook_gate_deploy('git push', root='.')
@@ -217,15 +217,15 @@ def test_format_empty_when_nothing_stops():
 
 
 def test_format_names_count_valve_and_why(monkeypatch):
-    """Держим — в замечании число стоп-находок, причина и клапан с вызовом по имени."""
+    """Held — the note names the stop-finding count, the reason, and the valve by name."""
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [
-        {'check': 'cyrillic', 'level': 'стоп', 'where': 'a.py:3', 'what': 'кириллица'}])
+        {'check': 'cyrillic', 'level': 'stop', 'where': 'a.py:3', 'what': 'cyrillic name'}])
 
     verdict = claude_hook_gate_deploy('git push', root='.')
     text = claude_hook_gate_deploy_format(verdict)
 
-    assert 'находок «стоп» — 1' in text and PASS in text
-    assert 'кириллица' in text
+    assert 'stop findings — 1' in text and PASS in text
+    assert 'cyrillic name' in text
 
 
 def test_main_marks_lists_the_patterns(monkeypatch, capsys):
