@@ -1,269 +1,267 @@
-# Тон картинок: чем мерить яркость фона и чем ровнять пачку по эталону
+# Picture tone: what to measure background brightness with and what to level a pack by a reference
 
-> Яркость подложки картинок мерится модой цвета в окне (`image_measure`) и
-> подгоняется кусочно-линейными уровнями к эталону (`image_match`).
-> Инструмент — `.clacoto/core/image_` (ядро, Pillow), CLI: `python3 -m image_.image_`.
-> Всё про измеренные числа и грабли замера; правки пикселей ради пикселей тут нет.
+> A picture's underlay brightness is measured by the color mode in a window (`image_measure`) and
+> fitted to a reference with piecewise-linear levels (`image_match`).
+> The tool is `.clacoto/core/image_` (the core, Pillow), CLI: `python3 -m image_.image_`.
+> Everything about measured numbers and measurement rakes; there is no pixel editing for pixels' sake here.
 
-## 1. Замер: фон — это мода, а не среднее
+## 1. Measurement: the background is a mode, not a mean
 
-`image_measure(path, box)` возвращает моду цвета (самую частную краску),
-её яркость Rec.601 и среднюю по окну. Порядок чисел такой, потому что:
+`image_measure(path, box)` returns the color mode (the most frequent paint),
+its Rec.601 brightness and the mean over the window. The order of numbers is such because:
 
-- **Среднее по кадру врёт.** Белые карточки и тёмный текст тянут среднее в
-  стороны от подложки; на пачке страниц со скруглёнными карточками разница
-  среднего больше, чем сам сдвиг фона.
-- **Мода ищет подложку честно:** её в кадре больше всего. Но окно замера
-  долями кадра (`box=(x0, y0, x1, y1)`) обязана лежать на чистом фоне:
-  мода, снятая по всему кадру страницы с заголовком, иногда собирает цвет
-  текста-тени; полоска у верхнего края правой половины экрана
-  (`(0.55, 0.015, 0.95, 0.06)`) заведомо без букв.
+- **The mean over the frame lies.** White cards and dark text drag the mean to
+  sides away from the underlay; on a pack of pages with rounded cards the difference of
+  means is larger than the background shift itself.
+- **The mode looks for the underlay honestly:** there is most of it in the frame. But the measurement
+  window by frame shares (`box=(x0, y0, x1, y1)`) must lie on clean background:
+  a mode taken over the whole frame of a page with a heading sometimes gathers the color
+  of shadow text; the strip at the top edge of the screen's right half
+  (`(0.55, 0.015, 0.95, 0.06)`) is knowingly letter-free.
 
-Две грабли из живого прогона, обе молчаливые:
+Two rakes from a live run, both silent:
 
-1. **Моду искать по всему диапазону 0–255.** Ограничение «ищем светлую
-   подложку, floor 128» пропустило фон с настоящей модой 108: тёмный кадр
-   съехался к 186 вместо 212, потому что LUT строился от выдуманной точки.
-2. **Снимки сравнивать только внутри одного устройства и версии Android:**
-   панели разные, одна и та же страница на телефоне и эмуляторе лежит на
-   кадре разной высоты (`mobile_emulator.md`, §3).
+1. **Look for the mode over the whole 0–255 range.** The constraint "we look for a light
+   underlay, floor 128" missed a background with a true mode of 108: a dark frame
+   slid to 186 instead of 212, because the LUT was built from an invented point.
+2. **Compare shots only within one device and Android version:**
+   the panels differ, the same page on a phone and an emulator lies on a
+   frame of a different height (`mobile_emulator.md`, §3).
 
-`image_measure` дополнительно возвращает `spread` — размах p95−p5 яркости в
-окне: на чистом фоне он единицы, большой размах означает, что окно захватило
-посторонний объект. С `top=N` (флаг `--top`) приходит список из N самых
-частых красок с числами — по нему видно, что в окне второй цветовой кластер,
-которого мода не показывает.
+`image_measure` additionally returns `spread` — the p95−p5 spread of brightness in
+the window: on clean background it is units, a large spread means the window captured
+a foreign object. With `top=N` (the `--top` flag) a list of the N most
+frequent paints with counts comes — from it you see there is a second color cluster in the window
+that the mode does not show.
 
-## 2. Правка: уровни с якорями, а не «прибавить яркости»
+## 2. The edit: levels with anchors, not "add brightness"
 
-`image_match(path, target)` строит кусочно-линейную кривую с тремя якорями:
-`0 → 0`, `фон → цель`, `255 → 255`. Чёрный закреплён — текст не сливается с
-фоном и контраст «тёмное по светлому» сохраняется; белый закреплён — света
-не клиппуются. Это единственная правка, которая делает картинку «такой же
-яркой», не делая её другой по цвету; `brightness`/`gamma` сдвигают всё,
-включая текст.
+`image_match(path, target)` builds a piecewise-linear curve with three anchors:
+`0 → 0`, `background → target`, `255 → 255`. Black is pinned — text does not merge with
+the background and the "dark on light" contrast is kept; white is pinned — highlights
+are not clipped. This is the only edit that makes a picture "just as
+bright" without making it different in color; `brightness`/`gamma` shift everything,
+including text.
 
-Грабли:
+Rakes:
 
-1. **`Image.point` на RGB требует ровно 768 записей** — 256, повторённые
-   трижды; на 256 Pillow бросает `wrong number of lut entries`.
-2. **JPEG по умолчанию пишется с качеством 75** — цельноэкранная графика
-   вокруг текста покрывается муаром. В `image_match` стоит `IMAGE_JPEG_QUALITY = 95`.
-3. **Прозрачность сохраняется, но не всякая.** Уровни накладываются только на
-   RGB-каналы, альфа RGBA-файла уходит в результат нетронутой (у проверенного
-   прогона альфа совпадает побайтно). Но у JPEG альфы нет физически: сохранение
-   в `.jpg` её выбрасывает — это ограничение формата, а не баг инструмента;
-   индексируемые картинки с прозрачностью (`P` + `tRNS`) сплющиваются в RGB.
+1. **`Image.point` on RGB requires exactly 768 entries** — 256 repeated
+   three times; on 256 Pillow throws `wrong number of lut entries`.
+2. **JPEG by default is written at quality 75** — full-screen graphics
+   around text get covered with moire. In `image_match` stands `IMAGE_JPEG_QUALITY = 95`.
+3. **Transparency is preserved, but not just any.** Levels are applied only to the
+   RGB channels, an RGBA file's alpha goes into the result untouched (of the verified
+   run the alpha matches byte for byte). But JPEG has no alpha physically: saving
+   into `.jpg` throws it away — that is a format limitation, not a tool bug;
+   indexed pictures with transparency (`P` + `tRNS`) are flattened into RGB.
 
-## 3. Идемпотентность: править всегда от оригинала
+## 3. Idempotence: always edit from the original
 
-Профиль уровней, применённый второй раз, складывается с первым: «ещё чуть
-ярче» превращается в выбитую подложку. `image_match(..., backup='каталог')`
-запоминает первый встреченный файл нетронутым и правит всегда от него:
-повторный прогон повторяет первый, а не накручивает. Прогон по уже
-исправленным файлам без `backup` — верный способ всё испортить; на это
-указывает и поле `changed: False` (уже в допуске ±1).
+The levels profile applied a second time adds up with the first: "a bit
+brighter still" turns into a blown-out underlay. `image_match(..., backup='directory')`
+remembers the first encountered file untouched and always edits from it:
+a repeated run repeats the first, not winds it up. A run over already
+fixed files without `backup` is a sure way to ruin everything; the
+`changed: False` field (already within tolerance ±1) points at it too.
 
-## 4. Аудит: репрезентативно ли окно замера
+## 4. Audit: whether the measurement window is representative
 
-`image_audit(path)` проверяет фон кадра до того, как по нему что-то подгоняют:
-девять зон сетки 3×3, четыре узкие полоски по кромкам (2% кадра, с отступом,
-чтобы не захватить скруглённые углы) и вердикт — группы яркости по всем
-областям (кластеры с разницей до `IMAGE_AUDIT_FLAG`). Кластеров больше одного —
-предупреждение: фон не единый, и окно замера надо брать внутри той области,
-под которую подгоняешь, а не «сверху у края».
+`image_audit(path)` checks the frame's background before anything is fitted by it:
+nine zones of a 3×3 grid, four narrow strips along the edges (2% of the frame, with an indent
+so as not to capture the rounded corners) and a verdict — brightness groups over all
+regions (clusters with a difference up to `IMAGE_AUDIT_FLAG`). More than one cluster —
+a warning: the background is not single, and the measurement window must be taken inside the region
+you are fitting to, not "at the top near the edge".
 
-Классический промах, который это ловит: фон страницы ярче фона карточки,
-замер «у верхнего края» возвращает яркость страницы, и карточка подгоняется
-под чужой тон — на экране появляется светлое пятно с видимым краем.
-Медиана по зонам тут наврёт: в кадре с двумя фонами она примет один из них
-и будет выглядеть правдоподобно, поэтому вердикт — именно группировка.
+The classic miss this catches: the page's background is brighter than the card's background,
+the measurement "at the top edge" returns the page's brightness, and the card is fitted
+to someone else's tone — a light spot with a visible edge appears on screen. A median over zones lies here: in a frame with two backgrounds
+it accepts one of them and looks plausible, therefore the verdict is exactly a grouping.
 
-Тонкие полоски по кромкам — не для красоты: светлая полоса в 4% по верху
-картинки в зону-треть не попадает вовсе, её замечает только кромка.
+The thin strips along the edges are not for beauty: a light 4% band along the top
+of the picture does not fall into a third-zone at all, only the edge notices it.
 
-## 5. Шов: видно ли заплатку краем на живом экране
+## 5. The seam: whether the patch is visible as an edge on a live screen
 
-`image_seam(path, pos)` смотрит профиль яркости через предполагаемую границу:
-медиана яркости прямоугольных срезов по пикселю, `span` клеток с каждой
-стороны. Вердикт решает ступенька яркости вблизи самой границы
-(±`IMAGE_SEAM_WINDOW`), разница медиан половинок — `delta`. Ступеньку ищут
-только у границы, потому что буквы на заплатке и вокруг неё тоже делают
-большие ступени, но швом не являются; они остаются в `profile_max` и
-`profile` для отладки.
+`image_seam(path, pos)` looks at the brightness profile across the assumed border:
+the median brightness of rectangular one-pixel-wide cuts, `span` cells on each
+side. The verdict is decided by the brightness step near the border itself
+(±`IMAGE_SEAM_WINDOW`), the difference of the halves' medians is `delta`. The step is looked for
+only near the border, because letters on the patch and around it also make
+large steps but are not a seam; they stay in `profile_max` and
+`profile` for debugging.
 
-Полосу (`at`) выбирают там, где нет глифов, и проверку делают несколько раз
-на разных `at` — настоящая ступень не уходит, куда её ни перенеси, а текстовая
-замирает на месте. Режим `best=True` (`--best`) перебирает эти `at` сам:
-положения полосы идут поперёк оси с шагом не меньше её толщины
-(`IMAGE_SEAM_SCAN` проб), вердикт выносится по самой спокойной позиции,
-а `agree`/`scanned` показывают стойкость — сколько проб согласны с вердиктом.
-На тексте ступень завышается, и один неудачный `at` объявил бы шов там, где
-его нет; `--best` снимает ручной выбор совсем.
-Координаты берут из того же снимка экрана; если граница —
-край DOM-элемента, экранные прямоугольники даёт `adb_cdp_element_rect`
+The band (`at`) is chosen where there are no glyphs, and the check is done several times
+at different `at` — a real step does not run away wherever you move it, while a textual
+one freezes in place. The mode `best=True` (`--best`) iterates these `at` itself:
+the band positions go across the axis with a step no smaller than its thickness
+(`IMAGE_SEAM_SCAN` probes), the verdict is given by the calmest position,
+and `agree`/`scanned` show the steadiness — how many probes agree with the verdict.
+On text the step is inflated, and one unlucky `at` would declare a seam where
+there is none; `--best` removes the manual choice entirely.
+The coordinates are taken from the same screen shot; if the border is
+a DOM element's edge, `adb_cdp_element_rect` gives the screen rectangles
 (`mobile_control.md`, §8).
 
-## 6. Все четыре стороны прямоугольника: `image_rect_seams`
+## 6. All four sides of a rectangle: `image_rect_seams`
 
-Одной границы мало: плоский CSS-слой невидим, только когда стык не читается
-ни с одной из четырёх сторон, а четыре вызова `seam` с ручным счётом
-координат сторон — это способ считать не туда. `image_rect_seams(path, rect)`
-берёт прямоугольник (запись `screen` из `adb_cdp_element_rect` или кортеж
-`x,y,w,h`) и прогоняет каждую сторону как `seam --best`, полосу ища внутри
-прямоугольника (с отступом от углов: за ним меряет уже соседний слой).
-Сторона, лежащая ровно на краю кадра, помечается `skip` — сравнивать там
-не с чем. Вердикт — `ok`: True, когда ни один край не читается краем.
+One border is not enough: a flat CSS layer is invisible only when the joint reads
+from none of the four sides, and four `seam` calls with manual counting
+of the sides' coordinates is a way to count the wrong way. `image_rect_seams(path, rect)`
+takes a rectangle (the `screen` record from `adb_cdp_element_rect` or a tuple
+`x,y,w,h`) and runs each side as `seam --best`, looking for the band inside
+the rectangle (with an indent from the corners: beyond it a neighboring layer is already measured).
+A side lying exactly on the frame's edge is marked `skip` — there is nothing to compare there.
+The verdict — `ok`: True when no edge reads as an edge.
 
-## 7. Пара кадров: `image_diff_zones`
+## 7. A pair of frames: `image_diff_zones`
 
-«Починили контраст» обычно меряют двумя вызовами `image_measure` и вычитают
-числа в голове — так же легко вычесть не то окно, как и не туда.
-`image_diff_zones(path_a, path_b)` обходит сетку (доли кадра, как в аудите)
-сразу на двух кадрах и отдаёт по каждой зоне яркости мод и вердикт «не как
-в эталоне» (та же ступень, `IMAGE_AUDIT_FLAG`). Окна — доли каждого кадра,
-поэтому кадр другой высоты (свой статус-бар) не собьёт координатой; но доли
-считают по каждому кадру свою арифметику — потому и предупреждение, в каких
-зонах кадры различаются, чтобы окно замера брали внутри своей области.
+"Fixed the contrast" is usually measured with two `image_measure` calls and the
+numbers are subtracted in the head — that way it is just as easy to subtract the wrong window as to
+look at the wrong one. `image_diff_zones(path_a, path_b)` walks the grid (frame shares, as in the audit)
+on two frames at once and gives per zone the modes' brightness and the verdict "not like
+in the reference" (the same step, `IMAGE_AUDIT_FLAG`). The windows — shares of each frame,
+so a frame of a different height (its own status bar) will not throw off the coordinate; but the
+shares count each frame's own arithmetic — hence the warning in which
+zones the frames differ, so the measurement window is taken inside your own region.
 
-## 8. Инвентарь цветов разметки: `image_literals`
+## 8. An inventory of markup colors: `image_literals`
 
-Тоновый контракт обязывает после каждой тоновой правки картинок перемерять
-все тоновые литералы CSS — до этого это grep по файлу и глаза.
-`image_literals(path)` читает HTML/CSS как текст и выдаёт ведомость: каждый
-уникальный цвет (hex 3/4/6/8 знаков без альфы, `rgb()`/`rgba()` сведены к
-ним же) с яркостью Rec.601 и числом встреч. Рядом с `image_measure` по
-кадру это отвечает на «что заявлено в CSS и не уехал ли тон» одним взглядом.
+The tone contract obliges after every tone edit of pictures to re-measure
+all CSS tone literals — before that this was grep over the file and eyes.
+`image_literals(path)` reads HTML/CSS as text and gives a statement: every
+unique color (hex 3/4/6/8 digits without alpha, `rgb()`/`rgba()` reduced to
+them) with Rec.601 brightness and the number of occurrences. Next to `image_measure` on
+a frame this answers "what is declared in CSS and has the tone not left" in one glance.
 
-## 9. Обводка: где рамка, сколько пикселей и каким цветом — `image_stroke`
+## 9. The outline: where the frame is, how many pixels and what color — `image_stroke`
 
-Нарисованную рамку (картинку с обведённым объектом) подводят в CSS: «два
-пикселя `#646464`, угол двадцать». `image_stroke(path, rect)` меряет штрих
-по всем четырём сторонам прямоугольника: положение центра ядра и сдвиг от
-данной стороны, ширину ядра, цвет (моду ядра), яркость — и подсказку в CSS
-долями ширины вьюпорта (`--rect`, запись `screen` из `adb_cdp_element_rect`;
-без него — рамка по краю кадра).
+A drawn frame (a picture with an outlined object) is brought into CSS: "two
+pixels `#646464`, corner twenty". `image_stroke(path, rect)` measures the stroke
+over all four sides of the rectangle: the core's center position and the shift from the given
+side, the core's width, the color (the core's mode), the brightness — and the hint in CSS
+by viewport-width shares (`--rect`, the `screen` record from `adb_cdp_element_rect`;
+without it — the frame along the frame's edge).
 
-Как ищет и почему именно так:
+How it looks and why exactly so:
 
-- **Профиль яркости каждого сечения — медиана поперёк полосы**
-  (`IMAGE_STROKE_BAND`): глиф текста, попавший в сечение, один-два пикселя,
-  медиана его выбрасывает; среднее уехало бы к цвету букв.
-- **Линия ищется отклонением от местного фона, а не «темнее»**
-  (`IMAGE_STROKE_CONTRAST`): рамка бывает и светлой (на тёмном фото);
-  порог переживает и тёмный штрих, и светлый.
-- **Сдвиг центра законен до половины ширины штриха:** и PIL, и CSS
-  `border` рисуют границу *внутрь* номинального края, так что ядро 2 px на
-  стороне 100 лежит на 100–101 с центром 100.5 — offset это и покажет.
-- **Радиус угла — посадкой точек дуги на окружность, а не максимальным
-  уходом центра.** У самого угла штрих стоит вертикально, медианного сечения
-  там нет, и максимум недооценил бы радиус примерно вдвое; центр дуги живёт
-  в `(r, r)` от угла — одна степень свободы, перебор `r` до `pad` минимизирует
-  невязку. Потолок оценки — `pad`: радиус, съеденный полем, не виден вовсе.
-  Углы слияния с соседней стороной отфильтрованы по ширине ядра.
+- **Each section's brightness profile is a median across the band**
+  (`IMAGE_STROKE_BAND`): a text glyph that fell into the section is one-two pixels,
+  the median throws it out; a mean would have drifted to the letters' color.
+- **The line is looked for by deviation from the local background, not "darker"**
+  (`IMAGE_STROKE_CONTRAST`): a frame can also be light (on a dark photo);
+  the threshold survives both a dark stroke and a light one.
+- **The center's shift is legal up to half the stroke's width:** both PIL and CSS
+  `border` draw the border *inward* from the nominal edge, so a 2 px core on
+  side 100 lies at 100–101 with center 100.5 — offset will show exactly that.
+- **The corner radius — by fitting arc points onto a circle, not by the maximum
+  departure of the center.** Right at the corner the stroke stands vertically, there is no median
+  section there, and the maximum would underestimate the radius by about twofold; the arc's center lives
+  at `(r, r)` from the corner — one degree of freedom, scanning `r` up to `pad` minimizes
+  the residual. The estimate's ceiling is `pad`: a radius eaten by the field is not visible at all.
+  Corners merging with the neighboring side are filtered by the core's width.
 
-## 10. Перенос тона между кадрами: `image_expose`
+## 10. Transferring tone between frames: `image_expose`
 
-`image_match` делает кадр *таким же*, как эталон. Обратный вопрос возникает,
-когда тон уже поехал по своей причине (другая экспозиция, другой прогон):
-«этот hex из CSS — каким он станет на тонированном кадре?».
-`image_expose(path_a, path_b, pairs)` строит перенос по окнам-референсам
-(`(x0, y0, x1, y1)` долями кадра, одни и те же в обоих кадрах): по каждой
-канальной паре значений — кусочно-линейная кривая с якорями 0 и 255,
-цвета для переноса (`colors=`) прогоняются сквозь неё. Усилитель (`gains`)
-считается по самому тёмному референсу: на светлых концах кривая чаще
-упирается в клиппинг, и именно об этом говорит `residual` — максимальное
-отклонение предсказания от факта на референсах.
+`image_match` makes a frame *the same as* the reference. The reverse question arises
+when the tone has already left for its own reason (another exposure, another run):
+"this hex from CSS — what will it become on a tinted frame?".
+`image_expose(path_a, path_b, pairs)` builds the transfer by reference windows
+(`(x0, y0, x1, y1)` in frame shares, the very same in both frames): per each
+channel pair of values — a piecewise-linear curve with anchors 0 and 255,
+the colors to transfer (`colors=`) are run through it. The amplifier (`gains`)
+is counted by the darkest reference: at the light ends the curve more often
+hits clipping, and `residual` speaks exactly of that — the maximum
+deviation of the prediction from the fact at the references.
 
-Две ловушки, обе подняты в ошибку: неразличимые по яркости референсы
-(перенос не построится) и непонятный канал (нужен хотя бы один референс,
-иначе нечего интерполировать).
+Two traps, both raised into an error: references indistinguishable by brightness
+(the transfer will not build) and an unclear channel (at least one reference is needed,
+otherwise there is nothing to interpolate).
 
-## 11. Тоновый контракт разметки: `image_contract`
+## 11. The markup's tone contract: `image_contract`
 
-Правило проекта: каждая hex-литерала рукописной разметки скопирована с
-картинки, а комментарий рядом называет файл и окно замера. Слова в
-комментарии не проверяемы — `image_contract(path)` проверяет их машинно:
-для каждого литерала ищет ближайший комментарий (в пределах
-`IMAGE_CONTRACT_GAP` знаков) с именем картинки и окном долями кадра, грузит
-картинку (рядом с разметкой, в `public/images/`, `public/`, `images/`) и
-сверяет с модой окна. Статусы: `ok`, `drifted` (расхождение канала больше
-`IMAGE_CONTRACT_TOL` — тон уехал после правки картинок), `unattributed`
-(нет ни файла, ни окна — рукой не проверить) и `missing` (картинки нет на
-месте). Литералы внутри комментариев не считаются: это цитаты («было
-#aabbcc»), а не объявления.
+The project rule: every hex literal of handwritten markup is copied from
+a picture, and a comment nearby names the file and the measurement window. Words in
+a comment are not checkable — `image_contract(path)` checks them mechanically:
+for each literal it looks for the nearest comment (within
+`IMAGE_CONTRACT_GAP` characters) with a picture name and a window in frame shares, loads
+the picture (next to the markup, in `public/images/`, `public/`, `images/`) and
+compares with the window's mode. Statuses: `ok`, `drifted` (a channel difference larger
+than `IMAGE_CONTRACT_TOL` — the tone left after the pictures were edited), `unattributed`
+(no file, no window — not checkable by hand) and `missing` (the picture is not
+in place). Literals inside comments are not counted: these are quotes ("it was
+#aabbcc"), not declarations.
 
-Смысл не в зелёном выводе, а в списке нарушений: именно `drifted` — это
-забытая после `image_match` перемерка, а `unattributed` — литерал, у которого
-через месяц никто не вспомнит происхождение.
+The meaning is not in the green output but in the list of violations: exactly `drifted` is
+a forgotten-after-`image_match` re-measurement, and `unattributed` is a literal whose
+origin, after a month, nobody will remember.
 
-## 12. Хотспоты: пиксели ↔ доли кадра — `image_frac`
+## 12. Hotspots: pixels ↔ frame shares — `image_frac`
 
-Арифметика хотспотов (`(y − 91) / 2186`) в каждой сборке считается вручную.
-`image_frac(path, rect=…|box=…, crop=…)` переводит в обе стороны: `rect`
-(x, y, w, h пикселей целого кадра, та же запись `screen`) — в доли, `box`
-(доли) — в пиксели. `crop` — **PIL-box вырезаемого окна целого кадра, та же
-запись, что держит `.crop(...)` в конвейере** (`0,91,1080,2277`), а не
-отступы со сторон: цифры в проекте хранятся уже в этой форме, и второй
-формой можно только ошибиться. Отдаёт `px_cropped` (координаты в кропнутом
-кадре — именно от них считается доля), `frac` (до 4 знаков, как в разметке),
-`vw` (те же числа в CSS-единицах — проценты **ширины** cropped-кадра для x, y,
-w и h: по мобильной конвенции в vw задают и `top`, и `height`, чтобы вёрстка
-масштабировалась пропорционально; `vw.x` при этом не равен `frac.x0`, а
-`px.x / ширину × 100`) и `px` (для box — в целых пикселях кадра).
+The hotspot arithmetic (`(y − 91) / 2186`) is counted by hand in every assembly.
+`image_frac(path, rect=…|box=…, crop=…)` converts both ways: `rect`
+(x, y, w, h in pixels of the whole frame, the same `screen` record) — into shares, `box`
+(shares) — into pixels. `crop` — **a PIL-box of the cropped window of the whole frame, the very
+record the pipeline's `.crop(...)` holds** (`0,91,1080,2277`), not
+indents from the sides: the project's numbers are already stored in this form, and
+the second form can only make a mistake. It returns `px_cropped` (coordinates in the cropped
+frame — the share is counted exactly from them), `frac` (to 4 digits, as in the markup),
+`vw` (the same numbers in CSS units — percentages of the cropped frame's **width** for x, y,
+w and h: by the mobile convention in vw they set both `top` and `height` so that the layout
+scales proportionally; `vw.x` meanwhile is not equal to `frac.x0`, but
+`px.x / width × 100`) and `px` (for box — in whole frame pixels).
 
-## 13. Хотспоты глазами и разметкой: sibling `image_hotspot`
+## 13. Hotspots by eye and by markup: sibling `image_hotspot`
 
-Арифметика § 12 верна, но нем: глаз верит картинке, а вёрстка хочет готовых
-строк. sibling-модуль `image_hotspot` (отдельный CLI `python -m
-image_.image_hotspot`) доделывает два хвоста, не дублируя `image_frac`:
+The arithmetic of § 12 is right but mute: the eye believes the picture, and the layout wants ready-made
+lines. The sibling module `image_hotspot` (a separate CLI `python -m
+image_.image_hotspot`) finishes two loose ends without duplicating `image_frac`:
 
-- `image_hotspot_overlay(shot, rects, crop=…, boxes=…, points=…)` — рамки с
-  подписями поверх
-  снимка: «на месте ли окно» видно до того, как hotspot уедет в вёрстку и
-  враньё всплывёт на телефоне; координаты рисуются по пикселям целого кадра,
-  `crop` только фиксирует, что видит страница;
-- `image_hotspot_markup(rects, hrefs, labels, crop=…)` — готовые `<a
+- `image_hotspot_overlay(shot, rects, crop=…, boxes=…, points=…)` — frames with
+  captions over a shot: "whether the window is in place" is visible before the hotspot
+  leaves into the layout and the lie surfaces on the phone; coordinates are drawn by
+  pixels of the whole frame, `crop` only fixes what the page sees;
+- `image_hotspot_markup(rects, hrefs, labels, crop=…)` — ready-made `<a
   href=… class=… aria-label=… style="position:absolute;left:3.7037%…">`
-  процентами от окна кроя (статус-бар уже вычтен: `top=(y−91)/2186`);
-  проценты в 4 знака — та же точность, что `frac` в § 12, и строки можно
-  вклеивать в `<div class="zones">` без ручного счёта.
+  in percentages of the crop window (the status bar is already subtracted: `top=(y−91)/2186`);
+  percentages to 4 digits — the same precision as `frac` in § 12, and the lines can be
+  pasted into `<div class="zones">` without manual counting.
 
-⚠ Модуль зовут не только для вёрстки. Второе применение — **проверить окно
-замера**: `boxes` принимает запись `(x0, y0, x1, y1)` (та же, что у `crop`,
-`image_grain_measure(box=…)` и `ai_landmark_zones`), `points` рисует
-ориентиры, от которых окно построено. Одна картинка отвечает и «на месте ли
-окно», и «почему оно там». Окно замера кожи в PersonaAI полгода стояло не на
-щеке, а на глазу — поймалось только этим.
+⚠ The module is called not only for layout. The second application — **check the measurement
+window**: `boxes` takes the record `(x0, y0, x1, y1)` (the same as `crop`,
+`image_grain_measure(box=…)` and `ai_landmark_zones`) has, `points` draws the
+landmarks the window was built from. One picture answers both "is the window in
+place" and "why is it there". The skin measurement window in PersonaAI stood for half a year not on
+a cheek but on an eye — caught only by this.
 
-## 14. Шрифт подписи на картинке: `image_font`
+## 14. The caption font on a picture: `image_font`
 
-Встроенный шрифт Pillow кириллицы не имеет и рисует квадраты — монтаж,
-собранный ради чтения глазами, становится нечитаемым. `image_font(size)`
-подбирает DejaVu из системы, иначе отдаёт встроенный.
+Pillow's built-in font has no Cyrillic and draws squares — a montage built
+for reading by eye becomes unreadable. `image_font(size)`
+picks DejaVu from the system, otherwise gives the built-in one.
 
-⚠ **В тонком контейнере шрифта может не быть вовсе** (проверено: на хосте
-DejaVu есть, в `persona_photo_gen` — нет). Признак: у объекта нет атрибута
-`path`. Лечится строкой в образе (`fonts-dejavu-core`); пока не вылечено —
-подписи писать латиницей.
+⚠ **In a thin container there may be no font at all** (verified: on the host
+DejaVu is there, in `persona_photo_gen` — not). The sign: the object has no `path`
+attribute. It is cured by a line in the image (`fonts-dejavu-core`); until it is cured —
+write captions in Latin.
 
-⚠ Тот же подбор лежит приватным в `tools/system/adb_/adb_rec.py:_label_font` — он был
-первым. Свернуть при следующей правке того файла; третью копию не заводить.
+⚠ The same pick lies privately in `tools/system/adb_/adb_rec.py:_label_font` — it was
+the first. Collapse it at the next edit of that file; do not start a third copy.
 
-## 14a. Стрелки на скриншоте для тикета: `image_arrow`
+## 14a. Arrows on a screenshot for a ticket: `image_arrow`
 
-Рамка поверх плотной таблицы теряется, стрелка без рамки не говорит, на что
-указывает. `image_arrows(shot, [{'box': (x, y, w, h), 'label': '…'}], out)` —
-обе разом: скруглённая рамка вокруг места, стрелка справа (не влезает — слева),
-подпись белым на плашке у хвоста; метки на одной высоте разводятся по вертикали.
-Шрифт — `image_font`, кириллица не превращается в квадраты.
+A frame over a dense table gets lost, an arrow without a frame does not say what
+it points at. `image_arrows(shot, [{'box': (x, y, w, h), 'label': '…'}], out)` —
+both at once: a rounded frame around the place, an arrow to the right (does not fit — to the left),
+a caption in white on a plate by the tail; labels at one height are spread vertically.
+The font is `image_font`, Cyrillic does not turn into squares.
 
-⚠ Координаты — пиксели кадра. На глаз их не брать: со страницы браузера —
-`locator.bounding_box()` (так делает `browser_login_shots --mark`); при
-`device_scale_factor` ≠ 1 умножить на него.
+⚠ Coordinates — frame pixels. Do not take them by eye: from a browser page —
+`locator.bounding_box()` (that is what `browser_login_shots --mark` does); with
+`device_scale_factor` ≠ 1 multiply by it.
 
 ```bash
-python3 -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco в каскаде'
+python3 -m image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco in the cascade'
 ```
 
 ## CLI
@@ -274,7 +272,7 @@ python3 -m image_.image_ measure page.png --top 5
 python3 -m image_.image_ audit card.png
 python3 -m image_.image_ seam shot.png --pos 362 --at 690
 python3 -m image_.image_ seam shot.png --pos 655 --at 232 --axis y
-python3 -m image_.image_ seam shot.png --pos 908 --best   # полосу ищет сам
+python3 -m image_.image_ seam shot.png --pos 908 --best   # finds the band itself
 python3 -m image_.image_ rect-seams shot.png --rect 908,144,99,115
 python3 -m image_.image_ diff original.jpg shot.png
 python3 -m image_.image_ literals www/document.html
@@ -286,6 +284,6 @@ python3 -m image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2
 python3 -m image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
 ```
 
-`--target` — файл эталона (берётся яркость его фона) или число 0–255;
-`--out` — каталог, иначе поверх; вывод построчный: `было → стало (цель,
-записано|уже в допуске) → файл`.
+`--target` — a reference file (its background's brightness is taken) or a number 0–255;
+`--out` — a directory, otherwise in place; the output is per line:
+`was → became (target, written|already within tolerance) → file`.

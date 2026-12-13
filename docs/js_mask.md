@@ -1,43 +1,43 @@
-# JS mask — текст сюиты без строк, комментариев и регулярок, позиции целы
+# JS mask — suite text without strings, comments and regexes, positions intact
 
-> Искать что угодно по JS-тексту наивным `grep` нельзя: тот же `.skip` встречается в
-> заголовке теста, в комментарии после выключенного год назад вызова и в литерале
-> регулярки. Этот модуль отдаёт копию текста, где весь шум превращён в пробелы, — и ту же
-> копию с сохранённой длиной, поэтому позиция находки в ней есть позиция в исходнике.
+> Searching anything in JS text with a naive `grep` is not allowed: the same `.skip` occurs in
+> a test title, in a comment after a call turned off a year ago, and in a regex literal.
+> This module gives a copy of the text where all the noise is turned into spaces — and the same
+> copy with the length preserved, so the position of a find in it is the position in the source.
 
-## 1. Зачем отдельный модуль
+## 1. Why a separate module
 
-`js_test_skip` (`js_test_skip.md`) знает, что такое `it.skip`, но не знает JS-лексики;
- лексика — ответственность этого файла. GRASP: разбирать текст умеет тот, у кого правила
- текста, а не тот, у кого список маркеров.
+`js_test_skip` (`js_test_skip.md`) knows what `it.skip` is but does not know JS lexics;
+ lexics is this file's responsibility. GRASP: the one whose rules are text knows how to parse text,
+ not the one whose thing is a list of markers.
 
-Почему нельзя взять готовое: `tests_guard_text` вычёркивает комментарии без разбора — для
-него `//` внутри `'https://…'` начало комментария, и вместе с «комментарием» исчезает
-остаток строки. `sql_split_masked` прикрывает кавычки, но это SQL: ни шаблонных строк, ни
-`/* */`, ни литералов регулярок.
+Why one cannot take a ready one: `tests_guard_text` strikes comments out blindly — for
+it a `//` inside `'https://…'` is the start of a comment, and together with the "comment" the rest
+of the line disappears. `sql_split_masked` covers quotes, but it is SQL: neither template strings, nor
+`/* */`, nor regex literals.
 
 ## 2. API
 
-| Функция | Возвращает |
+| Function | Returns |
 |---------|-----------|
-| `js_mask_text(text)` | `(текст той же длины, [{'at': позиция, 'text': содержимое}] — комментарии по порядку)` |
+| `js_mask_text(text)` | `(text of the same length, [{'at': position, 'text': content}] — comments in order)` |
 
-Константы: `JS_MASK_QUOTES` (кавычки литералов), `JS_MASK_BEFORE_REGEX` (после каких
-символов `/` — начало регулярки, а не деление).
+Constants: `JS_MASK_QUOTES` (literal quotes), `JS_MASK_BEFORE_REGEX` (after which
+characters a `/` is the start of a regex, not a division).
 
-## 3. Что гасится и что остаётся
+## 3. What is extinguished and what stays
 
-| Шум | Что с ним |
+| Noise | What is done with it |
 |-----|-----------|
-| `'…'`, `"…"`, `` `…` `` | содержимое в пробелы, кавычки на месте; переносы внутри шаблона сохранены |
-| `// …`, `/* … */` | гасятся, содержимое уходит в список комментариев |
-| `/re/`, класс `[...]` | гасится в пределах строки |
-| код, скобки, имена | не тронуты — по ним и считают |
+| `'…'`, `"…"`, `` `…` `` | content into spaces, quotes in place; newlines inside a template preserved |
+| `// …`, `/* … */` | extinguished, the content goes into the comments list |
+| `/re/`, class `[...]` | extinguished within the line's bounds |
+| code, brackets, names | untouched — it is by them that one counts |
 
-⚠ Слэш опознаётся по последнему значимому символу слева: после значения это деление,
-после оператора или в начале — литерал. Ошибка здесь безопасна: лишняя «регулярка» просто
-гасится, а в делении `total / 2` маркеров нет.
+⚠ A slash is recognized by the last significant character on the left: after a value it is a division,
+after an operator or at the start — a literal. A mistake here is safe: an extra "regex" is simply
+extinguished, and in a division `total / 2` there are no markers.
 
-⚠ `…${выражение}…` внутрь шаблонной строки не разбирается: гасится весь литерал, и код
-внутри `${}` не виден. Для поиска по коду это верно (в шаблоне кода нет), для поиска по
-выражению — нет.
+⚠ `…${expression}…` inside a template string is not parsed: the whole literal is extinguished, and the code
+inside `${}` is not visible. For searching by code this is right (there is no code in a template), for searching by
+an expression — not.

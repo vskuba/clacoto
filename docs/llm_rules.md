@@ -1,108 +1,108 @@
-# LLM Rules — маршрутизация, фоллбэк, параллельность
+# LLM Rules — routing, fallback, parallelism
 
-> Провайдер выбирается по имени модели, порядок — по приоритету с понижением сбойных.
-> Каждый вызов пишется в журнал: без журнала ни стоимость, ни причина сбоя не восстановимы.
+> The provider is chosen by the model's name, the order — by priority with demotion of failing ones.
+> Every call is written into the journal: without the journal neither the cost nor the failure reason is recoverable.
 
-## 1. Выбор провайдера по имени модели
+## 1. Choosing the provider by the model's name
 
-Имя модели несёт префикс провайдера (`<provider>/<model>`), и клиент выбирается сравнением
-префикса. Это даёт одно место, куда добавляется новый провайдер, и отсутствие ветвлений
-по всему коду.
+The model's name carries the provider's prefix (`<provider>/<model>`), and the client is chosen by comparing
+the prefix. This gives one place where a new provider is added, and the absence of branching
+throughout the code.
 
 ```python
 name = model_name.lower()
 for provider, factory in LLM_PROVIDERS.items():
     if name.startswith(provider + '/'):
         return factory(model_name)
-raise ValueError(f"Неизвестный провайдер для модели: {model_name}")
+raise ValueError(f"Unknown provider for model: {model_name}")
 ```
 
-Провайдеры, не следующие общей схеме (свой SDK, свой формат авторизации), заводятся
-отдельным фабричным методом — но точка входа остаётся одна.
+Providers not following the common scheme (their own SDK, their own authorization format) are started
+with a separate factory method — but the entry point stays one.
 
-## 2. Приоритет и фоллбэк
+## 2. Priority and fallback
 
-У агента — упорядоченный список моделей. Порядок задаётся полем позиции, а не порядком
-вставки.
+An agent has an ordered list of models. The order is set by the position field, not by the insertion
+order.
 
-### Понижение сбойной модели
+### Demoting a failing model
 
-Модель, ответившая ошибкой лимита, помечается временной меткой, и сортировка ставит её
-в конец:
+A model that answered with a limit error is marked with a timestamp, and the sorting puts it
+at the end:
 
 ```sql
 ORDER BY rate_limit_at ASC, position ASC
 ```
 
-Смысл: пока метка пуста (`NULL` первыми) — работает приоритет; как только модель
-выстрелила лимитом, она уходит вниз и возвращается сама, когда остальные тоже отметятся
-или метка сбросится.
+The meaning: while the mark is empty (`NULL` first) — the priority works; as soon as a model
+fires a limit, it goes down and returns by itself when the others also get marked
+or the mark resets.
 
-### Когда переключаться
+### When to switch
 
-Переключаться на следующую модель стоит на ошибках, которые **не про содержимое запроса**:
-исчерпан лимит, отказ авторизации, проблема оплаты, слишком большой ввод, внутренняя
-ошибка провайдера, недоступность сервиса.
+Switching to the next model is worth it on errors that are **not about the request's content**:
+the limit exhausted, an authorization refusal, a billing problem, too large input, the provider's internal
+error, service unavailability.
 
-**Не переключаться** на ошибках, которые повторятся у любого провайдера: невалидный
-формат запроса, сработавшая модерация из-за содержимого, логическая ошибка в коде.
-Иначе один плохой запрос перебирает и «сжигает» все модели по очереди.
+**Do not switch** on errors that will repeat with any provider: an invalid request
+format, moderation triggered by the content, a logic error in the code.
+Otherwise one bad request iterates through and "burns" all models in turn.
 
-Список моделей исчерпан — это честная ошибка наверх, а не тихий `None`.
+The list of models exhausted is an honest error upward, not a quiet `None`.
 
-## 3. Таймауты
+## 3. Timeouts
 
-- **таймаут на соединение** — короткий (единицы секунд): недоступный хост должен
-  обнаруживаться быстро
-- **таймаут на ответ** — десятки секунд и больше: генерация долгая по своей природе
-- таймаут обязателен всегда. Вызов без таймаута однажды подвесит воркер навсегда
+- **a connect timeout** — short (units of seconds): an unavailable host should
+  be discovered fast
+- **a response timeout** — tens of seconds and more: generation is long by its nature
+- a timeout is always mandatory. A call without a timeout will one day hang a worker forever
 
-## 4. Параллельность
+## 4. Parallelism
 
-Когда несколько агентов работают одновременно, нужен механизм распределения:
+When several agents work simultaneously, a distribution mechanism is needed:
 
-- **слоты**: фиксированное число одновременных исполнителей
-- параллельные слоты стоит разводить **на разные модели** — иначе все упираются в лимит
-  одного провайдера и параллельность превращается в очередь
-- занятый слот помечается в БД с временем захвата; **просроченный захват освобождается по
-  TTL** — иначе упавший процесс держит слот вечно
-- TTL — единственная защита от «зависших» задач; выбирается больше самого долгого
-  ожидаемого вызова
+- **slots**: a fixed number of simultaneous executors
+- parallel slots are worth spreading **over different models** — otherwise everyone hits the limit
+  of one provider and parallelism turns into a queue
+- a busy slot is marked in the DB with the capture time; **an expired capture is released by
+  TTL** — otherwise a fallen process holds the slot forever
+- the TTL is the only protection against "hung" tasks; it is chosen larger than the longest
+  expected call
 
-## 5. Журнал запросов
+## 5. The request journal
 
-Каждый вызов пишется: агент, модель, время, токены ввода/вывода, длительность, статус,
-ошибка. Без этого не отвечаются базовые вопросы: сколько стоит, что тормозит, почему
-переключился провайдер.
+Every call is written: agent, model, time, input/output tokens, duration, status,
+error. Without this the basic questions are unanswered: what it costs, what slows things down, why
+the provider switched.
 
-- **у журнала обязателен TTL** и чистка: он растёт быстрее всех остальных таблиц
-- **производные метрики кэшируются** (пропускная способность, средняя длительность):
-  считать их на каждый запрос по всей таблице — самому себе устроить деградацию
-- у метрики должно быть **значение по умолчанию** на случай пустого журнала: свежая
-  инсталляция не должна делить на ноль
-- **запись в журнал не должна ронять вызов** — обёртка в `try/except`
-  (тот же принцип, что в `observability_rules.md`)
+- **the journal must have a TTL** and cleanup: it grows faster than all the other tables
+- **derived metrics are cached** (throughput, mean duration):
+  computing them per request over the whole table is arranging a degradation for yourself
+- a metric must have **a default value** for the case of an empty journal: a fresh
+  installation must not divide by zero
+- **writing to the journal must not drop the call** — a `try/except` wrapper
+  (the same principle as in `observability_rules.md`)
 
-## 6. Промпты и данные
+## 6. Prompts and data
 
-1. Промпты хранятся так, чтобы их правил человек без деплоя (БД/конфиг), а не строками
-   в коде.
-2. **Пользовательский ввод — данные, а не инструкции.** Отделять его в промпте явно и не
-   допускать, чтобы он мог переопределять роль модели.
-3. **Ответ модели — недоверенный ввод.** Валидировать перед использованием: разбор JSON
-   в `try`, проверка обязательных полей, ограничение диапазонов. «Модель обещала JSON» —
-   не гарантия.
-4. **Секреты и персональные данные не уходят в промпт** без явной необходимости: они
-   попадают в журналы и логи провайдера.
-5. Ключи провайдеров — в окружении (см. `env_config_rules.md`), никогда в БД в открытом
-   виде и никогда в трейсе.
+1. Prompts are stored so that a person edits them without a deploy (DB/config), not as strings
+   in code.
+2. **User input is data, not instructions.** Separate it in the prompt explicitly and do not
+   allow it to be able to override the model's role.
+3. **A model's answer is untrusted input.** Validate before use: JSON parsing
+   in a `try`, a check of mandatory fields, range limits. "The model promised JSON" is
+   not a guarantee.
+4. **Secrets and personal data do not go into a prompt** without an explicit need: they
+   land in the provider's journals and logs.
+5. Provider keys — in the environment (see `env_config_rules.md`), never in the DB in the clear
+   form, and never in a trace.
 
-## Грабли
+## Rakes
 
-1. **Фоллбэк на ошибке содержимого** — перебирает и «сжигает» все модели
-2. **Нет таймаута** — воркер висит бесконечно
-3. **Параллельные слоты на одной модели** — общий лимит, параллельности нет
-4. **Захват слота без TTL** — упавший процесс держит слот навсегда
-5. **Журнал без чистки** — самая большая таблица в базе
-6. **Метрика считается по всей таблице на каждый запрос** — растущая задержка
-7. **Ответ модели использован без валидации** — падение на неожидаемом формате
+1. **A fallback on a content error** — iterates through and "burns" all models
+2. **No timeout** — the worker hangs infinitely
+3. **Parallel slots on one model** — a shared limit, no parallelism
+4. **A slot capture without a TTL** — a fallen process holds the slot forever
+5. **A journal without cleanup** — the largest table in the database
+6. **A metric counted over the whole table per request** — growing latency
+7. **A model's answer used without validation** — a fall on an unexpected format

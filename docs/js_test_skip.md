@@ -1,78 +1,78 @@
-# Test skip lint — кто в mocha/wdio скрыт, кем выключен условием и чем это обосновано
+# Test skip lint — who is hidden in mocha/wdio, who turned it off with a condition, and what justifies it
 
-> Прогон, в котором половина тестов помечена `.skip`, зелёный. Он ничего не проверяет и
-> ни о чём не сообщает. Этот модуль вытаскивает наружу каждый пропуск — с адресом, с
-> путём вложенности (`describe … › it …`) и с ответом на вопрос, есть ли рядом
-> обоснование; забытый `.only` он считает ошибкой прогона, а выключение по дате или
-> окружению отдаёт отдельной категорией, чтобы weekend-gate не притворялся багом.
+> A run in which half the tests are marked `.skip` is green. It checks nothing and
+> reports nothing. This module drags every skip out into the open — with an address, a
+> nesting path (`describe … › it …`) and an answer to the question whether there is a
+> justification nearby; a forgotten `.only` it counts as a run error, and a turning-off by date or
+> by environment it gives as a separate category so that a weekend-gate does not pretend to be a bug.
 
-## 1. Зачем отдельный инструмент
+## 1. Why a separate tool
 
-Молча зелёный прогон — это ровно та поломка, которую не видно. Соседи по слою (`js_`)
-про синтаксис и про браузер: они не знают, что такое `it` и почему `it.skip` хуже, чем
-упавший тест. В самом репозитории тест-раннер пропущенное не подсчитывает так, чтобы это
-дошло до человека в отчёте, а `grep` по `skip` тонет в заголовках тестов, где слово
-`skip` — обычный текст.
+A silently green run is exactly the breakage that is not visible. The layer's neighbors (`js_`)
+are about syntax and about the browser: they do not know what an `it` is and why `it.skip` is worse than
+a fallen test. In the repository itself the test runner does not count skipped ones in a way that
+reaches a human in a report, and `grep` over `skip` drowns in test titles where the word
+`skip` is ordinary text.
 
-Измеренные случаи, ради которых модуль написан.
+The measured cases for which the module was written.
 
-| Репозиторий | Что нашлось |
+| Repository | What was found |
 |-------------|-------------|
-| `acme-e2e` | 47 пропусков в 30 файлах, обоснований — ноль; почти все — `config.env === constants.ENV.prod && this.skip()` в `before` |
-| `fe-acme-e2e` | `describe.skip('Download CSV', …)` — `e2e-web/specs/acme/transactions/downloadCSV.spec.js:15`, без комментария |
+| `acme-e2e` | 47 skips in 30 files, justifications — zero; almost all are `config.env === constants.ENV.prod && this.skip()` in `before` |
+| `fe-acme-e2e` | `describe.skip('Download CSV', …)` — `e2e-web/specs/acme/transactions/downloadCSV.spec.js:15`, without a comment |
 | `fe-acme-e2e` | `(isItSaturday ? describe : describe.skip)('Check Bin management', …)` — `e2e-web/specs/acme/generalSettings/crudBinManagement.spec.js:34` |
 
-Второй случай и есть причина отдельной категории: тест выключен не человеком, а
-календарём. Это не «пропуск без обоснования», это другое правило и другой разговор о нём.
+The second case is the reason for a separate category: the test is turned off not by a person but by
+a calendar. This is not "a skip without justification", it is another rule and another conversation about it.
 
-## 2. Категории и правила
+## 2. Categories and rules
 
-| Категория | Что это | Дефолтное правило |
+| Category | What it is | Default rule |
 |-----------|---------|-------------------|
-| `skip` | `it.skip`, `describe.skip`, `xit`, `this.skip()`, `pending()`, `describe['skip']` | нужен комментарий-обоснование (`missing_note`) |
-| `conditional` | выключено условием: тернарник, `&&`, блок `if` | инфо; краснеет только если попросить `--fail-on conditional` |
-| `only` | `.only`, `fit`, `fdescribe` | ошибка (`only`) |
+| `skip` | `it.skip`, `describe.skip`, `xit`, `this.skip()`, `pending()`, `describe['skip']` | a justification comment is required (`missing_note`) |
+| `conditional` | turned off by a condition: a ternary, `&&`, an `if` block | info; it reddens only if you ask `--fail-on conditional` |
+| `only` | `.only`, `fit`, `fdescribe` | an error (`only`) |
 
-Обоснование — комментарий строкой выше или в хвосте той же строки, обязанный нести тег
-(`@note` по умолчанию, `--tag` меняет; `--any-comment` принимает любой комментарий).
-Набор правил, нарушающих выход, настраивается: `--fail-on missing_note,only` по
-умолчанию, значения `missing_note | only | conditional | skip`.
+A justification — a comment on the line above or in the tail of the same line, obliged to carry a tag
+(`@note` by default, `--tag` changes it; `--any-comment` accepts any comment).
+The set of rules that fail the exit is configurable: `--fail-on missing_note,only` by
+default, values `missing_note | only | conditional | skip`.
 
-⚠ Обоснование требуется явно выключенному тесту. Условный пропуск в `missing_note` не
-лезет иначе дежурный weekend-gate красил бы прогон каждую субботу.
+⚠ A justification is required for an explicitly turned-off test. A conditional skip does not
+climb into `missing_note`, otherwise an on-duty weekend-gate would redden the run every Saturday.
 
-## 3. Как устроено
+## 3. How it is built
 
-| Кусок | Что делает |
+| Piece | What it does |
 |-------|-----------|
-| `js_test_skip_scan_text(text, …)` | чистая функция на текст: ничего не читает, возвращает `list[JsTestSkip]` |
-| `js_test_skip_scan(paths, …)` | то же по дереву; обход — `file_walk`, исключения — `JS_TEST_SKIP_SKIP_DIRS` |
-| `js_test_skip_lint(roots, …)` | вердикт: числа по категориям + список нарушений |
-| `js_test_skip_format(report)` | сводка словами, по файлам |
-| `main()` | CLI: `python3 -m js_.js_test_skip <путь> … [--json] [--tag] [--fail-on] [--limit]` |
-| `js_mask_text` (`js_mask.md`) | гасит строки, комментарии и регулярки, позиции целы |
+| `js_test_skip_scan_text(text, …)` | a pure function on text: reads nothing, returns `list[JsTestSkip]` |
+| `js_test_skip_scan(paths, …)` | the same over a tree; the walk is `file_walk`, exclusions are `JS_TEST_SKIP_SKIP_DIRS` |
+| `js_test_skip_lint(roots, …)` | the verdict: numbers by categories + a list of violations |
+| `js_test_skip_format(report)` | a summary in words, per files |
+| `main()` | CLI: `python3 -m js_.js_test_skip <path> … [--json] [--tag] [--fail-on] [--limit]` |
+| `js_mask_text` (`js_mask.md`) | extinguishes strings, comments and regexes, positions intact |
 
-Вложенность считается по скобкам, без AST и без ноды: стек фигурных скобок даёт путь
-`describe "…" › before`, а находка знает свою строку, колонку и код строки.
+Nesting is counted by brackets, without an AST and without node: a stack of curly braces gives the path
+`describe "…" › before`, and the find knows its line, column and line code.
 
-## 4. Чего модуль не видит
+## 4. What the module does not see
 
-| Ограничение | Почему |
+| Limitation | Why |
 |-------------|--------|
-| `const skipOn = cond ? it : it.skip` и вызовы `skipOn('…')` | маркер стоит в присваивании, а не в вызове; статикой не связать |
-| пропуск, собранный циклом или из конфига | тела тестов в исходнике нет |
-| обоснование в соседнем файле, в README, в задаче | правило про комментарий рядом — иначе «обоснованием» станет любой текст в файле |
-| агентские копии дерева (`.claude/worktrees`) | исключены: с ними 34 файла с пропусками становятся 82 |
+| `const skipOn = cond ? it : it.skip` and the calls `skipOn('…')` | the marker stands in the assignment, not in the call; statically they cannot be linked |
+| a skip built by a loop or from a config | the test's body is not in the source |
+| a justification in a neighboring file, in a README, in a ticket | the rule is about a comment nearby — otherwise any text in the file would become a "justification" |
+| agent copies of the tree (`.claude/worktrees`) | excluded: with them 34 files with skips become 82 |
 
-## 5. Как звать
+## 5. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip e2e/specs            # сводка словами
-PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip . --json             # машиной
+PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip e2e/specs            # summary in words
+PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip . --json             # by machine
 PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
 ```
 
-Выход — `1`, если нарушений ненулевое число; `0` — если находок нет или все они закрыты
-обоснованием. Статический режим: файлы только читаются, ни сети, ни ноды, ни запуска
-тестов; содержимое spec-файлов в отчёт попадает построчно, потому что адрес без строки
-бесполезен, — секретов в заголовках тестов держать не следует.
+The exit is `1` if the number of violations is nonzero; `0` — if there are no finds or all of them are closed
+by a justification. A static mode: files are only read, no network, no node, no test
+run; the content of spec files gets into the report line by line, because an address without a line
+is useless, — one should not keep secrets in test titles.

@@ -1,56 +1,56 @@
-# Карта id тест-кейсов в JS-спеках: дубли, кириллица, уровни
+# A map of test-case ids in JS specs: duplicates, Cyrillic, levels
 
-> `js_spec_ids_map(каталог)` разбирает mocha/wdio/playwright-спеки статически и
-> отдаёт, кто несёт id кейса: файл, строка, уровень (`describe`/`it`), вложение,
-> как id написан. Инструмент — `.clacoto/core/js_/js_spec_ids.py`, CLI:
-> `python3 -m js_.js_spec_ids <каталог> [--json]`; код возврата 1 — есть аномалии.
-> Предметного знания здесь нет: шаблон id (`pattern`), реестр вызовов (`calls`) и
-> уровень, обязанный нести id (`expected_level`), — параметры; проектная обёртка
-> (TestRail-слой и т. п.) передаёт свои значения и добавляет свой вывод.
+> `js_spec_ids_map(directory)` parses mocha/wdio/playwright specs statically and
+> gives who carries the case id: file, line, level (`describe`/`it`), nesting,
+> how the id is written. The tool is `.clacoto/core/js_/js_spec_ids.py`, CLI:
+> `python3 -m js_.js_spec_ids <directory> [--json]`; return code 1 — there are anomalies.
+> There is no domain knowledge here: the id template (`pattern`), the call registry (`calls`) and
+> the level obliged to carry an id (`expected_level`) are parameters; a project wrapper
+> (a TestRail layer and the like) passes its own values and adds its own output.
 
-## 1. Какие аномалии видно
+## 1. Which anomalies are visible
 
-* **дубликаты** — один id в нескольких заголовках (`duplicates`: id → все места);
-* **кириллица в id** — `С` (U+0421) вместо `C` перед цифрами: глазами идентично,
-  матчер id не находит. id нормализуется по таблице `JS_SPEC_IDS_LOOKALIKES`,
-  а поле `cyrillic` и `raw_id` говорят, где написано не то, что видно;
-* **уровень не тот** — id сидит на `describe`, хотя политики ждёт `it`
-  (и наоборот): `level_mismatches` + `levels_by_id` — по какому уровню что едет;
-* **спеки без id** — файл с заголовками, но без единого id (`files_no_id`);
-* **разница со внешним списком** — `js_spec_ids_compare` против id-файла
-  (`js_spec_ids_expected_read` понимает JSON-массив, `[{"case_id": …}]` и текст
-  построчно): чего нет в спеках и чего нет в списке.
+* **duplicates** — one id in several titles (`duplicates`: id → all places);
+* **Cyrillic in an id** — `С` (U+0421) instead of `C` before digits: identical to the eye,
+  the matcher does not find the id. The id is normalized by the `JS_SPEC_IDS_LOOKALIKES` table,
+  and the `cyrillic` field and `raw_id` say where what is written is not what is seen;
+* **the wrong level** — the id sits on a `describe` although the policy expects an `it`
+  (and vice versa): `level_mismatches` + `levels_by_id` — which level carries what;
+* **specs without ids** — a file with titles but without a single id (`files_no_id`);
+* **the difference from an external list** — `js_spec_ids_compare` against an id file
+  (`js_spec_ids_expected_read` understands a JSON array, `[{"case_id": …}]` and text
+  line by line): what is not in the specs and what is not in the list.
 
-## 2. Как работает разбор
+## 2. How the parsing works
 
-Маска «код / не код» (комментарии, строки, шаблоны `${…}`, регулярки) строится
-сканером `_code_mask`; вызовы `describe|context|it|test|specify|fit|xit` (плюс
-суффиксы `.only/.skip/.describe`) матчатся только в коде — `it('x')` из
-комментария или из строки-тела в карту не попадает. Заголовок — первая строковая
-литерал аргументов; диапазон вызова — парные скобки, вложенность — по перекрытию
-диапазонов (цепочка в `chain`).
+The "code / not code" mask (comments, strings, templates `${…}`, regexes) is built
+by the scanner `_code_mask`; the calls `describe|context|it|test|specify|fit|xit` (plus
+the suffixes `.only/.skip/.describe`) match only in code — an `it('x')` from
+a comment or from a body string does not get into the map. The title — the first string
+literal of the arguments; the call's range — paired brackets, nesting — by the overlap
+of ranges (the chain is in `chain`).
 
-## 3. Пример
+## 3. Example
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m js_.js_spec_ids specs --expected-level it
-# файлов: 82, заголовков с id: 57, id уникальных: 56
-# дубликаты: C1411 (2 мест)
-# кириллица в id: 4 (подмены: С)
-# id вне уровня 'it': 50 (C1411, C1880 …)
-# спеков без id: 25
+# files: 82, titles with an id: 57, unique ids: 56
+# duplicates: C1411 (2 places)
+# Cyrillic in ids: 4 (substitutions: С)
+# ids outside the 'it' level: 50 (C1411, C1880 …)
+# specs without ids: 25
 ```
 
-`--json` отдаёт карту целиком (entries с `file:line`, цепочками и `raw_id`),
-`--against ids.json` добавляет сверку со внешним списком.
+`--json` gives the whole map (entries with `file:line`, chains and `raw_id`),
+`--against ids.json` adds a comparison with an external list.
 
-## 4. Грабли
+## 4. Rakes
 
-* ⚠ заголовок из переменной (`describe(NAME, …)`) статически не раскрывается —
-  только литералы и шаблоны; id из `${…}` в шаблоне вырезается;
-* ⚠ вызов без вызова на уровне модуля (`foo.it(`) не считается — имя обязано
-  стоять на месте вызова, не после точки чужого объекта (кроме `test.describe`
-  и модификаторов);
-* ⚠ `code_cyrillic` рядом НЕ помогает: он судит python-имена через `ast`, а тут
-  предмет — строковые литералы чужого языка;
-* ⚠ файл `*.test.js` без единого `describe/it` — не спек, в «без id» не попадает.
+* ⚠ a title from a variable (`describe(NAME, …)`) does not resolve statically —
+  only literals and templates; an id from `${…}` in a template is cut out;
+* ⚠ a call with a call at the module level (`foo.it(`) does not count — the name must
+  stand in the call's place, not after a foreign object's dot (except `test.describe`
+  and modifiers);
+* ⚠ `code_cyrillic` nearby does NOT help: it judges python names via `ast`, while here
+  the subject is string literals of a foreign language;
+* ⚠ a `*.test.js` file without a single `describe/it` is not a spec, it does not fall into "no ids".

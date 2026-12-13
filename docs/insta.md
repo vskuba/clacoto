@@ -1,49 +1,49 @@
-# insta_ — профиль Instagram как предмет путешествия
+# insta_ — an Instagram profile as an object of travel
 
-Изучить профиль → решить «интересен ли» → забрать кадры. Без браузера и без
-login: всё, что Instagram с 2024 отдаёт анониму-краулеру.
+Study a profile → decide "is it interesting" → take the frames. Without a browser and without
+login: everything Instagram has been giving to an anonymous crawler since 2024.
 
-## 1. Что отдаёт анониму (замерено живьём, 2026-09)
+## 1. What it gives to an anonymous user (measured live, 2026-09)
 
-* страница **профиля** под crawler-UA — поларис-дамп: карточка (`username`,
+* a **profile** page under a crawler-UA — a Polaris dump: the card (`username`,
   `full_name`, `biography`, `follower_count`, `following_count`, `is_private`,
-  `pk`) и медиа постов с подписями — это парсит `web_insta`, карточку — `insta_`;
-* списки подписчиков и подписок — **за стеной**: `friendships/<pk>/…?__a=1`
-  отвечает 401 `require_login` и под Googlebot, и под app-UA (проверено с чистых
-  резидентных IP через прокси) → `insta_followers`/`insta_following` возвращают
-  только счётчик, `users: []` и `wall: True` — это не заглушка, а потолок анонима;
-* страницы тегов и постов краулеру — login-заглушка без медиа: путешествовать
-  нужно списком ссылок на профили, графа ссылок анониму нет.
+  `pk`) and post media with captions — `web_insta` parses that, the card — `insta_`;
+* follower and following lists — **behind a wall**: `friendships/<pk>/…?__a=1`
+  answers 401 `require_login` both under Googlebot and under app-UA (verified from clean
+  residential IPs through a proxy) → `insta_followers`/`insta_following` return
+  only the counter, `users: []` and `wall: True` — this is not a stub, it is the anonymous ceiling;
+* tag and post pages for a crawler — a login stub without media: one must travel
+  by a list of links to profiles, the link graph is not there for an anonymous user.
 
-## 2. API (всё async, `proxy` — опциональный socks5/http адрес из `http_proxy_url`)
+## 2. API (all async, `proxy` — an optional socks5/http address from `http_proxy_url`)
 
-| Функция | Что делает |
+| Function | What it does |
 |---------|-----------|
-| `insta_profile(url, proxy)` | карточка профиля из дампа страницы |
-| `insta_followers(url)` / `insta_following(url)` | счётчик + `wall: True` (списки — стена) |
-| `insta_look(url, proxy, limit)` | осмотр: карточка + медиа (`web_insta_posts`) |
-| `insta_pull(url, out, proxy, limit)` | что зацепило — в каталог (`web_insta_download`) |
+| `insta_profile(url, proxy)` | the profile card from the page dump |
+| `insta_followers(url)` / `insta_following(url)` | counter + `wall: True` (the lists are a wall) |
+| `insta_look(url, proxy, limit)` | a look-over: card + media (`web_insta_posts`) |
+| `insta_pull(url, out, proxy, limit)` | whatever was caught — into a directory (`web_insta_download`) |
 
-Медиа не перепарсиваем здесь: второй парсер дампа разёлся бы с `web_insta`
-на первой же правке — отсюда импорт, а не копия.
+Media is not re-parsed here: a second parser of the dump would diverge from `web_insta`
+at the very first edit — hence the import, not a copy.
 
 ## 3. CLI
 
 ```
-python3 -m insta_.insta_ <профиль> [--out каталог] [--limit N] [--proxy socks5://…]
+python3 -m insta_.insta_ <profile> [--out directory] [--limit N] [--proxy socks5://…]
 ```
 
-Без `--out` — осмотр (карточка, счётчики, первые `limit` медиа), с `--out` —
-загрузка. Прокси полезен, когда прямой выход упирается в 429: канал берётся
-строкой у `http_proxy_parse` (короткая форма `host:port:user:pass` тоже разбирается).
+Without `--out` — a look-over (card, counters, first `limit` media), with `--out` —
+a download. A proxy is useful when a direct exit hits 429: the channel is taken
+as a string by `http_proxy_parse` (the short form `host:port:user:pass` is parsed too).
 
-## 4. Грабли
+## 4. Rakes
 
-* обычный UA получает заглушку без медиа — только crawler-UA отдаёт дамп
-  (подробности и разбор дампа: `web_insta`);
-* запросы к Instagram любят частоту: между походами держать паузы, лимитный
-  429 отличается от стеного 401 (`require_login`) — см. §1, путать их нельзя:
-  первый лечит пауза или прокси, второй не лечится анонимно ничем;
-* поля карточки берутся окном вокруг `follower_count`: вне окна в том же дампе
-  стоят те же имена у каждого поста, и `full_name` поста без окна уезжал бы
-  вместо имени профиля.
+* a regular UA gets a stub without media — only a crawler-UA gives the dump
+  (details and dump parsing: `web_insta`);
+* requests to Instagram love frequency: keep pauses between trips, the limiting
+  429 differs from the walled 401 (`require_login`) — see §1, confusing them is not allowed:
+  the first is cured by a pause or a proxy, the second is not cured anonymously by anything;
+* card fields are taken by a window around `follower_count`: outside the window in the same dump
+  the same names stand at every post, and a post's `full_name` without the window would
+  leave in place of the profile's name.

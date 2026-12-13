@@ -1,91 +1,91 @@
-# Уникальность кадра: перцептивные хеши и точки-приметы
+# Frame uniqueness: perceptual hashes and feature points
 
-> Код: `tools/media/image_/image_unique.py`. CLI: `python3 -m image_.image_unique <до> [после]`.
+> Code: `tools/media/image_/image_unique.py`. CLI: `python3 -m image_.image_unique <before> [after]`.
 
-## 1. Зачем
+## 1. Why
 
-Кадр, полученный правкой чужой фотографии, остаётся для поиска **тем же файлом**:
-меняется малая часть пикселей, остальное досталось от исходника. Вопрос «узнают
-ли в нём оригинал» решается не на глаз, а замером.
+A frame obtained by editing someone else's photo remains, for search, **the same file**:
+a small part of the pixels changes, the rest came from the source. The question "will they
+recognize the original in it" is decided not by eye but by measurement.
 
-Два числа, и оба обязательны, потому что тянут в разные стороны: отличие растёт
-вместе с порчей кадра, и без второго числа первое всегда можно довести до
-предела одним шумом.
+Two numbers, and both are mandatory, because they pull in different directions: the difference grows
+together with the ruining of the frame, and without the second number the first can always be
+pushed to the limit by nothing but noise.
 
-## 2. Что меряется
+## 2. What is measured
 
-| Что | Как | Против чего |
+| What | How | Against what |
 |-----|-----|-------------|
-| `aHash` | миниатюра 8×8, порог по средней яркости | дубликаты «в лоб» |
-| `dHash` | знак перепада соседних пикселей | перекраска, осветление |
-| `pHash` | низкие частоты DCT 32×32 | пересжатие, шум |
-| точки | доля совпавших ORB-дескрипторов | поиск по фрагменту, кроп |
+| `aHash` | 8×8 thumbnail, threshold by mean brightness | "head-on" duplicates |
+| `dHash` | sign of the neighboring pixels' drop | recoloring, brightening |
+| `pHash` | low DCT frequencies 32×32 | requantization, noise |
+| points | share of matched ORB descriptors | search by fragment, crop |
 
-Хеши — по 64 бита, сравниваются расстоянием Хэмминга. **Порог 10 из 64** —
-обычная граница «другое изображение» в дедупликации; ниже 5 — тот же кадр с
-правками.
+The hashes are 64 bits each, compared by Hamming distance. **The threshold 10 of 64** is
+the usual "different image" boundary in deduplication; below 5 — the same frame with
+edits.
 
-Точки нужны отдельно: хеш смотрит на кадр целиком и слепнет от кропа, а
-дескрипторы держатся за углы и края — переживают обрезку и поворот и находят
-кадр там, где хеш уже сдался.
+Points are needed separately: a hash looks at the frame as a whole and goes blind from a crop, while
+descriptors hold onto corners and edges — they survive cropping and rotation and find the
+frame where the hash has already given up.
 
-## 3. ⚠ Что именно двигает эти числа
+## 3. ⚠ What exactly moves these numbers
 
-Замер на настоящем кадре 2400×3527 (результат подмены лица):
+A measurement on a real frame 2400×3527 (the result of a face swap):
 
-| приём | сдвиг хеша | точек совпало |
+| technique | hash shift | points matched |
 |-------|-----------|---------------|
-| шум 0.05 | **1.0** | 0.83 |
-| яркость 1.06 | **0.0** | 0.95 |
-| контраст 1.08 | **0.3** | 0.96 |
-| резкость | **0.0** | 0.87 |
-| масштаб 0.92 | **0.0** | **0.52** |
-| кроп 7% | **14.7** | 0.28 |
-| отражение | **31.0** | **0.08** |
+| noise 0.05 | **1.0** | 0.83 |
+| brightness 1.06 | **0.0** | 0.95 |
+| contrast 1.08 | **0.3** | 0.96 |
+| sharpness | **0.0** | 0.87 |
+| scale 0.92 | **0.0** | **0.52** |
+| crop 7% | **14.7** | 0.28 |
+| mirror | **31.0** | **0.08** |
 
-Вывод, который стоит помнить: **шум и цветокоррекция не меняют перцептивный хеш
-вовсе**. Он берёт низкие частоты и нормируется по средней яркости — шум живёт в
-высоких, а сдвиг экспозиции уходит в нормировку. Работает геометрия.
+The conclusion worth remembering: **noise and color correction do not change the perceptual hash
+at all**. It takes low frequencies and normalizes by mean brightness — noise lives in the
+high ones, and an exposure shift goes into the normalization. Geometry works.
 
-Обратное тоже верно: масштаб не двигает хеш ни на бит, но роняет долю точек
-вдвое. Приёмы не заменяют друг друга.
+The reverse is also true: scale does not move the hash by a single bit, but drops the share of points
+twofold. The techniques do not replace each other.
 
-## 4. Цена: `image_unique_cost`
+## 4. The price: `image_unique_cost`
 
-Отличие само по себе ничего не стоит. Рядом всегда идут три числа, по которым
-видно, во что оно обошлось: зерно (фактура кожи и матрицы), резкость и яркость.
-Коридоры — зерно 0.8–1.4 от исходного, резкость не ниже 0.8: иначе кадр «глаже
-оригинала», а это первое, что выдаёт обработку.
+The difference by itself costs nothing. Next to it always go three numbers by which
+you can see what it cost: grain (skin and sensor texture), sharpness and brightness.
+Corridors — grain 0.8–1.4 of the original, sharpness not below 0.8: otherwise the frame is "smoother
+than the original", and that is the first thing that gives away processing.
 
-⚠ **Сравниваются одни и те же пиксели, а не два кадра целиком.** Кроп выбрасывает
-края, где стоят резкие детали фона; сравнив обрезанный кадр с полным, получишь
-«резкость ×0.61» не от обработки, а оттого, что мерил разные области. Поэтому
-обрезанный кадр сначала находится в исходном (`matchTemplate`), и дальше
-сравнивается только его область.
+⚠ **The very same pixels are compared, not two whole frames.** A crop throws away
+edges where sharp background details stand; comparing a cropped frame with the full one, you get
+"sharpness ×0.61" not from processing, but from measuring different regions. Therefore
+a cropped frame is first located in the original (`matchTemplate`), and then
+only its region is compared.
 
-Не нашлось (кадр перерисован целиком, отражён, повёрнут) — кадры приводятся к
-общему размеру: огрубление, но лучше отказа.
+If nothing is found (the frame was redrawn entirely, mirrored, rotated) — the frames are brought to a
+common size: coarser, but better than a refusal.
 
-## 5. ⚠ Граница честности
+## 5. ⚠ The honesty boundary
 
-Всё это — про поиск **по хешам**: дедупликация, TinEye-подобные индексы. Поиск
-**по содержимому** (Google Lens, Yandex) считает глубокие признаки сцены, узнаёт
-кадр после кропа, перекраски и пересжатия, и здешние числа о нём не говорят
-ничего.
+All of this is about search **by hashes**: deduplication, TinEye-like indexes. Search
+**by content** (Google Lens, Yandex) computes deep scene features, recognizes the
+frame after a crop, recoloring and requantization, and the numbers here say
+nothing about it.
 
-Большое расстояние означает «по хешу не найдётся», и не больше. Обещать иное —
-продать ложную уверенность.
+A large distance means "it will not be found by hash", and nothing more. Promising otherwise is
+selling false confidence.
 
-## 6. Грабли
+## 6. Rakes
 
-* **кадр из чистого шума как фикстура.** У него сигма настоящей бури, и
-  добавленный шум на её фоне незаметен: проверка «шум рвёт фактуру» пройдёт
-  вхолостую (×1.12 вместо ×5.5 на настоящем кадре). Тестовый кадр должен быть
-  похож на фотографию: плавный фон, крупные фигуры, слабое зерно.
-* **ровная заливка как фикстура.** Обратная крайность: хеш не разойдётся ни от
-  какого кропа, сравнивать нечего.
-* **привязка теста к одному значению.** Чувствительность зависит от того, что
-  именно на краях кадра: кроп 10% дал 15.0 на фотографии и 9.3 на синтетической
-  фигуре. Проверять надо рост и соотношение, а не число.
-* **pHash по всем коэффициентам DCT.** В первом сидит общая яркость кадра, и
-  порог по медиане с ним смещается от любого осветления. Его выбрасывают.
+* **a frame of pure noise as a fixture.** It has the sigma of a real storm, and
+  added noise is invisible against it: the check "noise tears the texture" passes
+  in vain (×1.12 instead of ×5.5 on a real frame). A test frame must look
+  like a photograph: a smooth background, large shapes, weak grain.
+* **an even fill as a fixture.** The opposite extreme: the hash will not diverge from any
+  crop, there is nothing to compare.
+* **tying a test to one value.** Sensitivity depends on what exactly
+  is on the frame's edges: a crop of 10% gave 15.0 on a photograph and 9.3 on a synthetic
+  figure. Check the growth and the ratio, not the number.
+* **pHash over all DCT coefficients.** The first one holds the frame's overall brightness, and
+  a median threshold with it shifts from any brightening. It is discarded.
