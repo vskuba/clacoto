@@ -1,9 +1,9 @@
-"""Тесты `pdf_` — офлайн: PDF'ы из pypdf, растры из PIL, колёса живые, сеть и chrome — нет.
+"""Tests for `pdf_` — offline: PDFs from pypdf, bitmaps from PIL, live wheels, no network or chrome.
 
-Паспорт документа, извлечение шрифтов и текстовой слой проверяются на настоящих
-файлах из `PdfWriter`; рендер/сверка/беление — на страницах с залитым прямоугольником
-(pypdfium2 — бинарное колесо, тот же путь, что в `pdf_sheet_test`). Печать через
-chrome, поиск бинаря и разбор CLI-аргументов — с подменённым запуском процесса.
+The document passport, font extraction and the text layer are checked on real files
+from `PdfWriter`; render/compare/whiteout — on pages with a filled rectangle
+(pypdfium2 — a binary wheel, the same path as in `pdf_sheet_test`). Printing through
+chrome, the binary search and CLI parsing — with a swapped-out process launch.
 """
 import json
 import subprocess
@@ -28,11 +28,11 @@ from pdf_.pdf_ import (
 def _page_stream(data: bytes, writer: PdfWriter):
     stream = DecodedStreamObject()
     stream.set_data(data)
-    return writer._add_object(stream)  # приватный реестр: pdfium не видит inline-потоки
+    return writer._add_object(stream)  # the private registry: pdfium does not see inline streams
 
 
 def _doc(tmp_path, pages, name='doc.pdf'):
-    """PDF: `pages` — список `(width, height, content_bytes|None)`."""
+    """A PDF: `pages` — a list of `(width, height, content_bytes|None)`."""
     writer = PdfWriter()
     for width, height, content in pages:
         page = writer.add_blank_page(width=width, height=height)
@@ -45,7 +45,7 @@ def _doc(tmp_path, pages, name='doc.pdf'):
 
 
 def _fill(color: str, w=40, h=60):
-    """Заливка всей страницы цветом rg (начало координат — снизу слева)."""
+    """A fill of the whole page with color rg (the origin is at the bottom left)."""
     return f'{color} rg 0 0 {w} {h} re f'.encode()
 
 
@@ -86,7 +86,7 @@ def _with_font(writer, font_key, font_obj):
     return writer
 
 
-# ————— паспорт документа —————
+# ————— the document passport —————
 
 def test_pdf_info_reports_pages_version_and_mediabox(tmp_path):
     path = _doc(tmp_path, [(595, 842, None), (500, 700, None)])
@@ -116,7 +116,7 @@ def test_pdf_info_text_chars_sums_nonempty_pages(tmp_path):
 
 
 def test_pdf_info_flags_embedded_and_subset(tmp_path):
-    """Подмножество с FontFile2 — embedded+subset; Helvetica из набора — ни то ни другое."""
+    """A subset with FontFile2 — embedded+subset; Helvetica from the set — neither."""
     writer = PdfWriter()
     writer.add_blank_page(width=595, height=842)
     _with_font(writer, 'F1', _font())
@@ -133,7 +133,7 @@ def test_pdf_info_flags_embedded_and_subset(tmp_path):
 
 
 def test_pdf_info_unwraps_type0_descendant_descriptor(tmp_path):
-    """У Type0 дескриптор у потомка: без разворота вложенный шрифт выглядел бы внешним."""
+    """For Type0 the descriptor sits with the descendant: without the unfold an embedded font would look external."""
     writer = PdfWriter()
     writer.add_blank_page(width=595, height=842)
     _with_font(writer, 'F1', _font(base='ABCDEF+Foo', type0=True, file_key='/FontFile2'))
@@ -156,10 +156,10 @@ def test_pdf_info_lists_shared_font_once(tmp_path):
     assert len(pdf_info(str(path))['fonts']) == 1
 
 
-# ————— текстовый слой —————
+# ————— the text layer —————
 
 def test_pdf_text_blank_pages_give_empty_string_not_newlines(tmp_path):
-    """Две пустые страницы — '', а не '\n' (документировано в pdf_text)."""
+    """Two empty pages give '', not '\n' (documented in pdf_text)."""
     assert pdf_text(_doc(tmp_path, [(595, 842, None)] * 2)) == ''
 
 
@@ -189,7 +189,7 @@ def test_pdf_text_single_page_and_absent_page(tmp_path):
         pdf_text(path, page=2)
 
 
-# ————— извлечение шрифтов —————
+# ————— font extraction —————
 
 def test_pdf_fonts_extract_covers_all_four_formats(tmp_path):
     writer = PdfWriter()
@@ -198,7 +198,7 @@ def test_pdf_fonts_extract_covers_all_four_formats(tmp_path):
     _with_font(writer, 'F2', _font(base='OT', file_key='/FontFile3', stream_subtype='/OpenType'))
     _with_font(writer, 'F3', _font(base='CF', file_key='/FontFile3'))
     _with_font(writer, 'F4', _font(base='T1', file_key='/FontFile'))
-    _with_font(writer, 'F5', _font(base='Plain'))  # невложенный — вне списка
+    _with_font(writer, 'F5', _font(base='Plain'))  # not embedded — out of the list
     path = tmp_path / 'w.pdf'
     with open(path, 'wb') as fh:
         writer.write(fh)
@@ -219,7 +219,7 @@ def test_pdf_fonts_extract_writes_files_with_extension(tmp_path):
     out = tmp_path / 'fonts'
     [entry] = pdf_fonts_extract(str(path), out_dir=str(out))
     assert entry['subset'] is True
-    assert entry['file'].endswith('ABCDEF+A_B.ttf')  # косая черта в имени гарнитуры — в имя файла
+    assert entry['file'].endswith('ABCDEF+A_B.ttf')  # a slash in the typeface name — into the file name
     assert open(entry['file'], 'rb').read() == b'FONTBYTES'
 
 
@@ -235,7 +235,7 @@ def test_pdf_fonts_extract_dedupes_same_font_across_pages(tmp_path):
 
 
 def test_pdf_fonts_extract_key_without_stream_is_formal_empty(tmp_path):
-    """Ключ FontFile2 есть, байтов нет — пустые байты, а не выдуманное содержимое."""
+    """The FontFile2 key is there, the bytes are not — empty bytes, not invented content."""
     writer = PdfWriter()
     writer.add_blank_page(width=595, height=842)
     font = _font(base='Hollow', subtype='TrueType')
@@ -249,11 +249,11 @@ def test_pdf_fonts_extract_key_without_stream_is_formal_empty(tmp_path):
     assert entry['format'] == 'TrueType' and entry['bytes'] == b''
 
 
-# ————— рендер, сверка, беление, кроп —————
+# ————— render, compare, whiteout, crop —————
 
 def test_pdf_render_names_files_and_creates_dir(tmp_path):
     path = _doc(tmp_path, [(40, 60, None), (40, 60, None)])
-    out = tmp_path / 'fresh' / 'dir'  # CLI так и передаёт: каталога нет
+    out = tmp_path / 'fresh' / 'dir'  # the CLI passes it exactly so: the directory does not exist
     files = pdf_render(path, str(out), dpi=72)
     assert [f.rsplit('/', 1)[-1] for f in files] == ['page-0.png', 'page-1.png']
     assert Image.open(files[0]).size == (40, 60)
@@ -275,7 +275,7 @@ def test_pdf_diff_identical_documents_is_zero(tmp_path):
 
 def test_pdf_diff_region_localizes_the_change(tmp_path):
     a = _doc(tmp_path, [(40, 60, _fill('1 1 1'))])
-    b = str(tmp_path / 'b.pdf')  # тот же лист, но нижняя половина залита чёрным
+    b = str(tmp_path / 'b.pdf')  # the same sheet, but the bottom half is filled black
     writer = PdfWriter()
     writer.add_blank_page(width=40, height=60)
     writer.pages[0][NameObject('/Contents')] = _page_stream(
@@ -283,7 +283,7 @@ def test_pdf_diff_region_localizes_the_change(tmp_path):
     with open(b, 'wb') as fh:
         writer.write(fh)
     got = pdf_diff(a, b, dpi=72, regions=[
-        {'name': 'top', 'x': 0, 'y': 5, 'w': 10, 'h': 10},        # белая половина сверху
+        {'name': 'top', 'x': 0, 'y': 5, 'w': 10, 'h': 10},        # the white half on top
         {'name': 'whole', 'x': 0, 'y': 0, 'w': 40, 'h': 60}])
     assert got['max_diff'] == 255
     by_name = {r['name']: r for r in got['regions']}
@@ -293,7 +293,7 @@ def test_pdf_diff_region_localizes_the_change(tmp_path):
 
 def test_pdf_diff_rejects_region_outside_document(tmp_path):
     path = _doc(tmp_path, [(40, 60, None)])
-    with pytest.raises(ValueError, match='вне документа'):
+    with pytest.raises(ValueError, match='outside the document'):
         pdf_diff(path, path, dpi=72, regions=[{'x': 0, 'y': 0, 'w': 4, 'h': 4, 'page': 3}])
 
 
@@ -307,7 +307,7 @@ def test_pdf_diff_flags_page_count_mismatch(tmp_path):
 def test_pdf_diff_out_dir_writes_three_panels(tmp_path):
     path = _doc(tmp_path, [(40, 60, None)])
     got = pdf_diff(path, path, dpi=72, out_dir=str(tmp_path / 'viz'))
-    assert Image.open(got['side_by_side']).size == (120, 60)  # A | B | теплокарта
+    assert Image.open(got['side_by_side']).size == (120, 60)  # A | B | heatmap
 
 
 def test_pdf_diff_multi_maps_windows_and_defaults(tmp_path, monkeypatch):
@@ -330,7 +330,7 @@ def test_pdf_diff_multi_maps_windows_and_defaults(tmp_path, monkeypatch):
 
 
 def test_pdf_diff_multi_short_window_is_named(tmp_path):
-    with pytest.raises(ValueError, match="окно 'x'"):
+    with pytest.raises(ValueError, match="window 'x'"):
         pdf_diff_multi('a', 'b', {'x': (1, 2, 3)})
 
 
@@ -342,17 +342,17 @@ def test_pdf_whiteout_whitens_boxes_on_chosen_page(tmp_path):
                  dpi=72, page=1)
     img = Image.open(out)
     assert img.size == (400, 300)
-    assert img.getpixel((125, 115)) == (255, 255, 255)  # окно выбито
-    assert img.getpixel((300, 200))[1] > 200            # остальной лист — страница 1, зелёная
+    assert img.getpixel((125, 115)) == (255, 255, 255)  # the window is punched out
+    assert img.getpixel((300, 200))[1] > 200            # the rest of the sheet — page 1, green
 
 
 def test_pdf_crop_from_raster_uses_mm_and_scale(tmp_path):
     src = tmp_path / 'raster.png'
     img = Image.new('RGB', (400, 400))
-    img.paste('white', (200, 0, 400, 400))  # правая половина белая
+    img.paste('white', (200, 0, 400, 400))  # the right half is white
     img.save(src)
     out = tmp_path / 'c.png'
-    box = (50.8, 0, 76.2, 25.4)  # px: 200..300 по x, 0..100 по y — ровно белая половина
+    box = (50.8, 0, 76.2, 25.4)  # px: 200..300 along x, 0..100 along y — exactly the white half
     got = pdf_crop(str(src), box, str(out), dpi=100)
     crop = Image.open(got)
     assert crop.size == (100, 100) and crop.convert('L').tobytes() == b'\xff' * 10000
@@ -369,7 +369,7 @@ def test_pdf_crop_from_pdf_pages_outside(tmp_path):
     assert img.getpixel((5, 5))[1] > 200
 
 
-# ————— статистика и загрузка растра —————
+# ————— statistics and bitmap loading —————
 
 def test_stats_zero_and_threshold_math():
     white = Image.new('RGB', (16, 16), 'white')
@@ -379,7 +379,7 @@ def test_stats_zero_and_threshold_math():
     got = _stats(white, black)
     assert got['max_diff'] == 255 and got['pct_pixels']['pct'] == 100.0
     noisy = white.copy()
-    noisy.putpixel((0, 0), (235, 235, 235))  # разность 20 < порога 24 — шум, не различие
+    noisy.putpixel((0, 0), (235, 235, 235))  # a difference of 20 < the threshold 24 — noise, not a difference
     got = _stats(white, noisy)
     assert got['max_diff'] == 20 and got['pct_pixels']['pct'] == 0.0
 
@@ -389,10 +389,10 @@ def test_image_load_detaches_pixels_from_file(tmp_path):
     Image.new('RGB', (4, 4), 'red').save(src)
     img = _image_load(str(src))
     src.unlink()
-    assert img.getpixel((1, 1)) == (255, 0, 0)  # файл можно удалять сразу после чтения
+    assert img.getpixel((1, 1)) == (255, 0, 0)  # the file can be deleted right after reading
 
 
-# ————— chrome: поиск бинаря, флаги, отказ —————
+# ————— chrome: binary search, flags, refusal —————
 
 def test_pdf_chrome_returns_path_or_none(tmp_path, monkeypatch):
     import web_.web_shot as ws
@@ -400,7 +400,7 @@ def test_pdf_chrome_returns_path_or_none(tmp_path, monkeypatch):
     assert pdf_chrome() == '/bin/chrome'
 
     def _missing():
-        raise FileNotFoundError('chrome не найден в PATH и в кэше playwright')
+        raise FileNotFoundError('chrome not found in PATH or in the playwright cache')
 
     monkeypatch.setattr(ws, 'web_shot_browser', _missing)
     assert pdf_chrome() is None
@@ -432,19 +432,19 @@ def test_chrome_print_warmup_omits_print_flag(monkeypatch):
 
 def test_pdf_print_html_without_chrome_names_the_cure(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, 'pdf_chrome', lambda: None)
-    with pytest.raises(RuntimeError, match='chrome не найден'):
+    with pytest.raises(RuntimeError, match='chrome not found'):
         pdf_print_html(str(tmp_path / 'p.html'), str(tmp_path / 'p.pdf'))
 
 
 def test_pdf_print_html_success_and_stderr_tail(tmp_path, monkeypatch):
     binary = tmp_path / 'chrome'
-    binary.write_bytes(b'\x00')  # существование пути проверяется os.path.exists
+    binary.write_bytes(b'\x00')  # the path's existence is checked by os.path.exists
     monkeypatch.setattr(mod, 'pdf_chrome', lambda: str(binary))
     out = tmp_path / 'p.pdf'
     monkeypatch.setattr(mod, '_chrome_print',
                         lambda url, o, b, prof, vtb, t: (open(o, 'wb').write(b'%PDF' + b'0' * 2000),
                                                          SimpleNamespace(stderr=b''))[0])
-    pdf_print_html(str(tmp_path / 'p.html'), str(out))  # не бросает
+    pdf_print_html(str(tmp_path / 'p.html'), str(out))  # it does not throw
     assert out.stat().st_size > 1024
 
     def _crash(url, o, b, prof, vtb, t):
@@ -455,18 +455,18 @@ def test_pdf_print_html_success_and_stderr_tail(tmp_path, monkeypatch):
         pdf_print_html(str(tmp_path / 'p.html'), str(tmp_path / 'gone.pdf'))
 
 
-# ————— seed-страница localStorage —————
+# ————— the localStorage seed page —————
 
 def test_seed_page_stays_ascii_and_escapes_script_close():
-    page = pdf_seed_page('цель.html', {'ключ': {'a': '</script>'}, 'raw': 'plain value'})
-    page.encode('ascii')  # весь вывод — ASCII, иначе chrome угадает charset и соберёт mojibake
-    assert '\\u003c/script\\u003e' in page  # значение dict: скобка спасена внутри JSON-в-строке
+    page = pdf_seed_page('target.html', {'key': {'a': '</script>'}, 'raw': 'plain value'})
+    page.encode('ascii')  # the whole output is ASCII, otherwise chrome guesses the charset and builds mojibake
+    assert '\\u003c/script\\u003e' in page  # a dict value: the bracket is saved inside JSON-in-a-string
     assert page.count('</script>') == 1
-    assert 'plain value' in page  # str хранится как есть, без JSON-кавычек
+    assert 'plain value' in page  # str is stored as is, without JSON quotes
     assert 'location.href' in page and 'setItem' in page
 
 
-# ————— разбор CLI —————
+# ————— CLI parsing —————
 
 def _main(monkeypatch, *argv):
     monkeypatch.setattr(sys, 'argv', ['pdf_.pdf_', *argv])
@@ -480,7 +480,7 @@ def test_cli_whiteout_parses_boxes(tmp_path, monkeypatch):
                             pdf=pdf, out=out, boxes=boxes, dpi=dpi) or out)
     _main(monkeypatch, 'whiteout', 'in.pdf', 'out.png', '--box', '1,2.5,3,4')
     assert seen['boxes'] == [{'x': 1.0, 'y': 2.5, 'w': 3.0, 'h': 4.0}]
-    assert seen['dpi'] == 300  # каркас печатают фоном — плотность по умолчанию 300
+    assert seen['dpi'] == 300  # the frame prints as a background — the default density is 300
 
 
 def test_cli_diff_multi_window_specs(tmp_path, monkeypatch):
@@ -498,11 +498,11 @@ def test_cli_diff_multi_window_specs(tmp_path, monkeypatch):
 
 
 def test_cli_print_seed_errors_before_chrome(monkeypatch):
-    monkeypatch.setattr(mod, 'pdf_chrome', lambda: pytest.fail('chrome трогать нельзя'))
-    with pytest.raises(SystemExit, match='ждём КЛЮЧ=JSON'):
+    monkeypatch.setattr(mod, 'pdf_chrome', lambda: pytest.fail('chrome must not be touched'))
+    with pytest.raises(SystemExit, match='expecting KEY=JSON'):
         _main(monkeypatch, 'print', 'p.html', 'p.pdf', '--seed', 'nokey')
-    with pytest.raises(SystemExit, match='не JSON'):
-        _main(monkeypatch, 'print', 'p.html', 'p.pdf', '--seed', 'k=не json(')
+    with pytest.raises(SystemExit, match='not JSON'):
+        _main(monkeypatch, 'print', 'p.html', 'p.pdf', '--seed', 'k=not json(')
 
 
 def test_cli_extract_summarizes_without_bytes(tmp_path, monkeypatch, capsys):

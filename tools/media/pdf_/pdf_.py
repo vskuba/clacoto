@@ -1,15 +1,15 @@
 """
-PDF: осмотр, рендер, сверка с эталоном, беление окон, печать HTML.
+PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.
 
-Модуль собран вокруг операций, из которых состоит форензика сгенерированного
-PDF: какой размер страницы записан на самом деле (он не всегда A4!), какие
-шрифты вложены, что текстом читается, а что запёкся в растр, и чем
-отрендеренная копия отличается от эталонной.
+The module is built around the operations that make up the forensics of a generated
+PDF: what page size is actually recorded (not always A4!), which fonts are embedded,
+what reads as text and what baked into raster, and how the rendered copy differs from
+the reference.
 
-Единицы: все координаты — пункты PDF (1/72 дюйма). MediaBox из `pdf_info` —
-сырые координаты PDF (начало внизу слева); окна, которые передают в функции
-беления и сверки, — наоборот, с началом в верхнем левом углу, перевод внутри
-функций.
+Units: all coordinates are PDF points (1/72 inch). The MediaBox from `pdf_info` is
+raw PDF coordinates (origin at the bottom left); the windows passed into the whiteout
+and compare functions are the opposite, origin at the top left, the conversion
+happens inside the functions.
 """
 import json
 import os
@@ -17,18 +17,18 @@ import re
 from tool_.tool_cli import ToolArgumentParser
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
-# Расширения по формату вложенного потока — как их понимает font_.font_.
+# Extensions by the embedded stream format — as font_.font_ understands them.
 FONT_EXTENSIONS = {"TrueType": ".ttf", "OpenType": ".otf", "CFF": ".cff", "Type1": ".pfb"}
 
 
 def pdf_info(path: str) -> dict:
     """
-    Краткий паспорт документа: страницы, MediaBox (pt, постранично), шрифты,
-    размер текстового слоя.
+    A brief document passport: pages, MediaBox (pt, per page), fonts, the
+    text-layer size.
 
-    `text_chars == 0` — текстового слоя нет, всё запёкся в растр;
-    `subset` — шрифт является подмножеством (префикс `ABCDEF+`), сверять
-    такое с мастером по контурам бессмысленно, см. `font_tooling.md`.
+    `text_chars == 0` — there is no text layer, everything baked into raster;
+    `subset` — the font is a subset (the `ABCDEF+` prefix), comparing it with
+    the master by outlines is pointless, see `font_tooling.md`.
     """
     from pypdf import PdfReader
 
@@ -69,20 +69,21 @@ def pdf_info(path: str) -> dict:
 
 def pdf_fonts_extract(path: str, out_dir: str | None = None) -> list[dict]:
     """
-    Извлечь вложенные шрифты: `{"basefont","format","subset","bytes","file"}`.
+    Extract the embedded fonts: `{"basefont","format","subset","bytes","file"}`.
 
-    Байты доезжают живыми до `font_.font_` (он принимает и путь, и байты) —
-    так подмножество из PDF сверяют с мастер-файлом, не создавая временных.
-    С `out_dir` каждый шрифт пишется файлом (`.ttf`/`.otf`/`.cff`/`.pfb`),
-    в `file` — путь; без него `file` None. Форматы: TrueType (FontFile2),
-    OpenType/CFF (FontFile3), Type1 (FontFile); невложенные шрифты
-    (тот же Helvetica из набора) в список не попадают.
+    The bytes reach `font_.font_` alive (it takes both a path and bytes) — this is
+    how a PDF subset is checked against the master file without creating
+    temporaries. With `out_dir` each font is written as a file
+    (`.ttf`/`.otf`/`.cff`/`.pfb`), `file` holds the path; without it `file` is
+    None. Formats: TrueType (FontFile2), OpenType/CFF (FontFile3), Type1
+    (FontFile); non-embedded fonts (the same Helvetica from the set) do not make
+    the list.
     """
     from pypdf import PdfReader
 
     reader = PdfReader(path)
     if out_dir:
-        os.makedirs(out_dir, exist_ok=True)  # свежий каталог — норма CLI, руки не нужны
+        os.makedirs(out_dir, exist_ok=True)  # a fresh directory is the CLI norm, no hands needed
     out: list[dict] = []
     seen: set[tuple] = set()
     for page in reader.pages:
@@ -98,11 +99,11 @@ def pdf_fonts_extract(path: str, out_dir: str | None = None) -> list[dict]:
                 continue
             stream, fmt = found
             marker = (base, fmt)
-            if marker in seen:  # одна гарнитура живёт на каждой странице — не повторяться
+            if marker in seen:  # one typeface lives on every page — do not repeat
                 continue
             seen.add(marker)
-            # Ключ есть, а потока нет (словарь без `stream`) — формальное
-            # вложение с пустыми байтами: не выдумываем содержимое.
+            # The key exists but there is no stream (a dict without `stream`) — a
+            # formal embedding with empty bytes: we do not invent content.
             data = stream.get_data() if hasattr(stream, "get_data") else b""
             item = {"basefont": base, "format": fmt,
                     "subset": bool(SUBSET_RE.match(base)), "bytes": data, "file": None}
@@ -117,42 +118,42 @@ def pdf_fonts_extract(path: str, out_dir: str | None = None) -> list[dict]:
 
 def pdf_text(path: str, page: int | None = None) -> str:
     """
-    Текстовый слой документа (или одной страницы `page`). Пустая строка
-    означает, что текст запёкся в растр.
+    The document's text layer (or one `page`). An empty string means the text
+    baked into raster.
 
-    Ищут словами: есть ли в документе текст или это скан, запёкшийся в растр.
+    Search: "does the document have text or is it a scan baked into raster".
     """
     from pypdf import PdfReader
 
     reader = PdfReader(path)
     if page is None:
-        # Непустые страницы, склеенные переводом строки: две пустые страницы
-        # дают "" , а не "\n" (проверено тестом).
+        # Non-empty pages glued by newlines: two empty pages give "" and not
+        # "\n" (checked by a test).
         return "\n".join(t for t in (p.extract_text() or "" for p in reader.pages) if t)
     return reader.pages[page].extract_text() or ""
 
 
 def pdf_render(path: str, out_dir: str, dpi: int = 150, page: int | None = None) -> list[str]:
     """
-    Отрендерить страницы в PNG (`page-0.png`, …) и вернуть список файлов.
+    Render the pages into PNG (`page-0.png`, …) and return the list of files.
 
-    Рендерер — pypdfium2: бинарное колесо, значит рендер одинаков на машине
-    разработчика и в контейнере, без зависимости от poppler.
+    The renderer is pypdfium2: a binary wheel, so the render is identical on the
+    developer machine and in the container, with no dependency on poppler.
     """
     import pypdfium2 as pdfium
 
     out_paths = []
-    # Документ закрывается всегда: незакрытый висит до сборки мусора, и на
-    # пакетном прогоне pypdfium2 ругается «objects are still open».
+    # The document always closes: left unclosed it hangs until garbage collection,
+    # and on a batch run pypdfium2 complains "objects are still open".
     with pdfium.PdfDocument(path) as doc:
-        os.makedirs(out_dir, exist_ok=True)  # вызывающий вправе указать свежий путь — CLI так и делает
+        os.makedirs(out_dir, exist_ok=True)  # the caller may name a fresh path — the CLI does
         indices = range(len(doc)) if page is None else [page]
         for i in indices:
             bmp = doc[i].render(scale=dpi / 72.0)
             try:
-                # Закрытие документа каскадом закрывает страницы, но не растры —
-                # у растра свой буфер. И `to_pil()` кладёт картинку поверх этого
-                # буфера, поэтому пиксели копируются (`convert`) до освобождения.
+                # Closing the document closes pages in cascade but not the bitmaps —
+                # a bitmap has its own buffer. And `to_pil()` lays the picture over that
+                # buffer, so pixels are copied (`convert`) before the release.
                 img = bmp.to_pil().convert("RGB")
             finally:
                 bmp.close()
@@ -165,17 +166,17 @@ def pdf_render(path: str, out_dir: str, dpi: int = 150, page: int | None = None)
 def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = None,
              regions: list[dict] | None = None) -> dict:
     """
-    Сравнить два PDF побиксельно в одинаковой плотности растра.
+    Compare two PDFs pixel by pixel at the same raster density.
 
-    Статистика — по всем общим страницам целиком (`max_diff`, `mean_abs`,
-    `pct_pixels`); `regions` — список окон `{"name","x","y","w","h","page"?}`
-    в пикселях данной плотности (нумерация страниц с нуля, окно по умолчанию
-    на первой), по каждому своя статистика и поле `page` в ответе.
-    `out_dir` — записать `side-by-side.png` (A | B | теплокарта разницы).
+    The statistics cover all common pages whole (`max_diff`, `mean_abs`,
+    `pct_pixels`); `regions` is a list of windows
+    `{"name","x","y","w","h","page"?}` in pixels of the given density (pages
+    numbered from zero, the default window on the first one), each with its own
+    statistics and a `page` field in the answer. `out_dir` — to write
+    `side-by-side.png` (A | B | a difference heatmap).
 
-    `max_diff` до ~30 — копии совпадают в пределах растеризации;
-    единичные 200+ на краях глифов текста — антиалиасинг движков, а не
-    ошибка (см. `pdf_tooling.md`, §2).
+    `max_diff` up to ~30 — the copies match within rasterization; single 200+ at
+    glyph edges is engines' antialiasing, not an error (see `pdf_tooling.md`, §2).
     """
     import tempfile
 
@@ -191,13 +192,13 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
             "pages_match": len(files_a) == len(files_b),
         }
         if not files_a or not files_b:
-            raise ValueError("один из документов отрендерился пустым")
-        # Картинки читаются в память сразу: `Image.open` ленив и держит файл
-        # открытым, а страниц столько же, сколько в документе, — на большом
-        # PDF это упирается в лимит дескрипторов.
+            raise ValueError("one of the documents rendered empty")
+        # The pictures are read into memory right away: `Image.open` is lazy and
+        # holds the file open, and there are as many pages as in the document —
+        # on a big PDF that hits the descriptor limit.
         imgs_a = [_image_load(f) for f in files_a]
-        # Размеры могут разойтись на пиксели между движками — кандидат
-        # приводится к сетке эталона.
+        # Sizes may drift a pixel between engines — the candidate is fitted
+        # to the reference grid.
         imgs_b = []
         for i in range(min(len(files_a), len(files_b))):
             ib = _image_load(files_b[i])
@@ -218,8 +219,8 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
             for reg in regions:
                 idx = reg.get("page", 0)
                 if idx < 0 or idx >= min(len(imgs_a), len(imgs_b)):
-                    raise ValueError(f"страница {idx} вне документа "
-                                     f"(всего {min(len(imgs_a), len(imgs_b))})")
+                    raise ValueError(f"page {idx} is outside the document "
+                                     f"(there are {min(len(imgs_a), len(imgs_b))})")
                 box = (reg["x"], reg["y"], reg["x"] + reg["w"], reg["y"] + reg["h"])
                 s = _stats(imgs_a[idx].crop(box), imgs_b[idx].crop(box))
                 result["regions"].append({"name": reg.get("name", ""), "page": idx, **s})
@@ -227,7 +228,7 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
             result["regions"] = []
 
         if out_dir:
-            # A | B | теплокарта — три панели рядом, heat — L-канал разницы.
+            # A | B | heatmap — three panels side by side, heat is the difference L-channel.
             w = imgs_a[0].width * 3
             strip = Image.new("RGB", (w, imgs_a[0].height), "white")
             strip.paste(imgs_a[0], (0, 0))
@@ -245,27 +246,27 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
 
 def pdf_diff_multi(path_a: str, path_b: str, windows: dict, dpi: int = 150) -> dict:
     """
-    Сверка документа с несколькими зонами за один проход.
+    A document compare over several zones in one pass.
 
-    Обёртка над `pdf_diff`: документ рендерится один раз, а статистика
-    считается и по всему листу, и по каждой зоне — удобно проверять, что
-    правка не задела ничего вокруг.
+    A wrapper over `pdf_diff`: the document renders once and the statistics are
+    computed over the whole sheet and each zone — handy to check the edit touched
+    nothing around.
 
     Args:
-        path_a: эталон.
-        path_b: кандидат.
-        windows: `{'имя': (x, y, w, h)}` или `{'имя': (x, y, w, h, page)}`
-            в пикселях `dpi`, координаты от верхнего левого угла страницы.
-        dpi: плотность растра.
+        path_a: the reference.
+        path_b: the candidate.
+        windows: `{'name': (x, y, w, h)}` or `{'name': (x, y, w, h, page)}`
+            in `dpi` pixels, coordinates from the page's top left corner.
+        dpi: the raster density.
 
     Returns:
         `{'full': {'max_diff','mean_abs','pct_pixels','pages_match'},
-        'windows': {'имя': {'max_diff','mean_abs','pct_pixels','page'}}}`.
+        'windows': {'name': {'max_diff','mean_abs','pct_pixels','page'}}}`.
     """
     regions = []
     for name, window in windows.items():
         if len(window) < 4:
-            raise ValueError(f"окно '{name}': нужно (x, y, w, h[, page]), а дали {tuple(window)}")
+            raise ValueError(f"window '{name}': (x, y, w, h[, page]) is needed, got {tuple(window)}")
         regions.append({"name": name, "x": window[0], "y": window[1],
                         "w": window[2], "h": window[3],
                         "page": window[4] if len(window) > 4 else 0})
@@ -278,13 +279,12 @@ def pdf_diff_multi(path_a: str, path_b: str, windows: dict, dpi: int = 150) -> d
 
 def pdf_whiteout(path: str, out_png: str, boxes: list[dict], dpi: int = 300, page: int = 0) -> str:
     """
-    Отрендерить страницу и выбелить `boxes` — каркас, на который сверху
-    накладываются динамические данные.
+    Render a page and white out the `boxes` — the frame dynamic data is
+    overlaid on top of.
 
-    Координаты — пункты с началом в верхнем левом углу (HTML-стиль), в
-    пиксели переводятся множителем `dpi / 72`. Плотность по умолчанию 300:
-    каркас печатается фоновой картинкой, текст поверх него должен держать
-    край.
+    The coordinates are points with the origin at the top left (HTML style),
+    converted to pixels by the `dpi / 72` factor. The default density is 300:
+    the frame prints as a background picture, the text over it must hold its edge.
     """
     import tempfile
 
@@ -305,13 +305,13 @@ def pdf_whiteout(path: str, out_png: str, boxes: list[dict], dpi: int = 300, pag
 
 
 def pdf_chrome() -> str | None:
-    """Путь к бинарю headless-Chrome (первый найденный), None если нет.
+    """The path to the headless-Chrome binary (the first found), None if there is none.
 
-    Поиск общий с `web_` (`web_shot_browser`): PATH, а следом кэш playwright.
-    ⚠⚠ Своего поиска здесь больше нет намеренно — он смотрел только в PATH, и
-    в контейнере приложения, где браузер ставят `playwright install
-    chromium-headless-shell`, печать отвечала «chrome не найден» при живом
-    браузере. Две половины одного вопроса расходиться не должны.
+    The search is shared with `web_` (`web_shot_browser`): PATH, then the playwright cache.
+    ⚠⚠ There is deliberately no search of our own here — it looked only in PATH, and in
+    the application container, where the browser is installed by `playwright install
+    chromium-headless-shell`, printing answered "chrome not found" with a living browser.
+    The two halves of one question must not diverge.
     """
     from web_.web_shot import web_shot_browser
 
@@ -324,14 +324,14 @@ def pdf_chrome() -> str | None:
 def pdf_crop(src: str, box_mm, out_png: str, dpi: int = 150, page: int = 0,
              scale: float = 1.0) -> str:
     """
-    Вырезать окно в миллиметрах из PDF-страницы или растрового файла и спасти PNG.
+    Cut a window in millimeters out of a PDF page or a raster file and save a PNG.
 
-    Миллиметры — с началом сверху слева, как у `pdf_whiteout`: при сверке
-    сгенерированного документа окна полей приезжают из раскладки именно в mm,
-    и ручной перевод mm→px каждый раз — источник ошибки. Для растра (кадр
-    снимка экрана, отрендеренная страница) `dpi` описывает сам файл — то же
-    окно попадает в то же место макета. `scale` — увеличение для осмотра:
-    край глифа виден на 3–4×.
+    Millimeters — origin at the top left, like `pdf_whiteout`: when checking a
+    generated document the margin windows come from the layout exactly in mm, and
+    a manual mm→px conversion each time is a source of error. For raster (a
+    screenshot frame, a rendered page) `dpi` describes the file itself — the same
+    window lands in the same spot of the layout. `scale` — magnification for the
+    inspection: the glyph edge shows at 3-4x.
     """
     from PIL import Image
 
@@ -357,19 +357,19 @@ def pdf_crop(src: str, box_mm, out_png: str, dpi: int = 150, page: int = 0,
 
 def pdf_print_html(html_path: str, out_pdf: str, chrome: str | None = None, timeout_s: int = 30) -> None:
     """
-    Напечатать HTML-страницу в PDF тем же движком (Skia), каким браузер
-    печатает сам: документ векторный, размер страницы задаёт CSS `@page`.
-    Странице, читающей `localStorage`, нужен `pdf_print_seeded` — на
-    file:// хранилище другого происхождения недоступно.
+    Print an HTML page into a PDF with the same engine (Skia) the browser prints
+    with: the document is vector, the page size is set by CSS `@page`.
+    A page reading `localStorage` needs `pdf_print_seeded` — on file:// storage of
+    another origin is unavailable.
 
-    Бросает RuntimeError, если файл не появился (страница не отрендерилась).
+    Throws RuntimeError if the file did not appear (the page did not render).
     """
     import shutil
     import tempfile
 
     binary = chrome or pdf_chrome()
     if not binary or not os.path.exists(binary):
-        raise RuntimeError("chrome не найден: поставьте google-chrome или передайте chrome=")
+        raise RuntimeError("chrome not found: install google-chrome or pass chrome=")
     profile = tempfile.mkdtemp(prefix="pdfprint-")
     try:
         proc = _chrome_print("file://" + os.path.abspath(html_path), out_pdf, binary,
@@ -381,16 +381,15 @@ def pdf_print_html(html_path: str, out_pdf: str, chrome: str | None = None, time
 
 def pdf_seed_page(html_name: str, storage: dict) -> str:
     """
-    Seed-страница: пишет `storage` в `localStorage` и переходит на `html_name`.
+    The seed page: writes `storage` into `localStorage` and navigates to `html_name`.
 
-    Возвращает ASCII-строку: всё не-ASCII уходит в `\\uXXXX` — страницу,
-    отдаваемую потоком без файла, легко снабдить неверным charset, и Chrome
-    по эвристике выберет windows-1252, положив в хранилище mojibake
-    (проверено на кириллических данных eVOD). Значения сериализуются
-    `json.dumps`: dict/list приезжают как JSON, `str` хранится как есть
-    (строка — законное значение localStorage). Скобки `<`/`>` в литералах
-    экранируются: последовательность `</script>` закрыла бы блок внутри
-    собственной страницы.
+    Returns an ASCII string: everything non-ASCII goes into `\\uXXXX` — a page
+    served as a stream without a file can easily get a wrong charset, and Chrome
+    by heuristic will pick windows-1252, putting mojibake into storage (checked
+    on Cyrillic eVOD data). Values are serialized with `json.dumps`: dict/list
+    arrive as JSON, `str` is stored as is (a string is a legitimate localStorage
+    value). The `<`/`>` brackets in literals are escaped: the `</script>`
+    sequence would close the block inside the page itself.
     """
     def _js(value) -> str:
         return json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e")
@@ -408,15 +407,15 @@ def pdf_seed_page(html_name: str, storage: dict) -> str:
 def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
                      chrome: str | None = None, timeout_s: int = 60) -> None:
     """
-    Напечатать страницу в состоянии `storage` в `localStorage` страницы.
+    Print a page with `storage` seeded into the page's `localStorage`.
 
-    Два прохода и http — необходимость, а не перестраховка: localStorage
-    принадлежит origin, страница с `file://` его не видит вовсе. Каталог
-    страницы раздаётся на 127.0.0.1 с эфемерным портом; первый запуск Chrome
-    открывает seed-страницу (виртуальный обработчик, файлов в чужой каталог
-    не пишем), та пишет хранилище и уходит на цель; второй запуск печатает
-    цель. Оба запуска делят один временный профиль — localStorage живёт в
-    нём, без общего профиля засев теряется.
+    Two passes and http are a necessity, not overinsurance: localStorage belongs
+    to an origin, a page on `file://` does not see it at all. The page directory
+    is served on 127.0.0.1 at an ephemeral port; the first Chrome run opens the
+    seed page (a virtual handler, no files written into a foreign directory), it
+    writes storage and moves to the target; the second run prints the target.
+    Both runs share one temporary profile — localStorage lives in it, without a
+    shared profile the seeding is lost.
     """
     import shutil
     import tempfile
@@ -427,7 +426,7 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
 
     binary = chrome or pdf_chrome()
     if not binary or not os.path.exists(binary):
-        raise RuntimeError("chrome не найден: поставьте google-chrome или передайте chrome=")
+        raise RuntimeError("chrome not found: install google-chrome or pass chrome=")
     name = os.path.basename(os.path.abspath(html_path))
     seed = pdf_seed_page(name, storage)
 
@@ -444,7 +443,7 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
                 super().do_GET()
 
         def log_message(self, *args):
-            pass  # тишина: журнал нужен вызывающему, а не счёт запросов
+            pass  # silence: the log is for the caller, not a request counter
 
     directory = os.path.dirname(os.path.abspath(html_path))
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(_SeedHandler, directory=directory))
@@ -475,14 +474,14 @@ def main() -> None:
     p = sub.add_parser("render"); p.add_argument("pdf"); p.add_argument("out_dir"); p.add_argument("--dpi", type=int, default=150)
     p = sub.add_parser("diff"); p.add_argument("a"); p.add_argument("b"); p.add_argument("--dpi", type=int, default=150); p.add_argument("--out-dir")
     p = sub.add_parser("diff-multi"); p.add_argument("a"); p.add_argument("b"); p.add_argument("--dpi", type=int, default=150)
-    p.add_argument("--window", action="append", required=True, metavar="ИМЯ=x,y,w,h[,page]",
-                   help="зона в пикселях --dpi, повторяется для нескольких зон")
-    p = sub.add_parser("whiteout"); p.add_argument("pdf"); p.add_argument("out_png"); p.add_argument("--box", action="append", required=True, help="x,y,w,h в пунктах, начало сверху слева"); p.add_argument("--dpi", type=int, default=300)
+    p.add_argument("--window", action="append", required=True, metavar="NAME=x,y,w,h[,page]",
+                   help="a zone in --dpi pixels, repeat for several zones")
+    p = sub.add_parser("whiteout"); p.add_argument("pdf"); p.add_argument("out_png"); p.add_argument("--box", action="append", required=True, help="x,y,w,h in points, origin at the top left"); p.add_argument("--dpi", type=int, default=300)
     p = sub.add_parser("print"); p.add_argument("html"); p.add_argument("out_pdf")
-    p.add_argument("--seed", action="append", metavar="КЛЮЧ=JSON",
-                   help="значение localStorage КЛЮЧ (JSON или @файл); с --seed печать идёт http-раздачей в два прохода")
+    p.add_argument("--seed", action="append", metavar="KEY=JSON",
+                   help="the localStorage value KEY (JSON or @file); with --seed printing goes through an http serve in two passes")
     p = sub.add_parser("extract"); p.add_argument("pdf"); p.add_argument("--out-dir")
-    p = sub.add_parser("crop"); p.add_argument("src"); p.add_argument("box", help="x0,y0,x1,y1 в mm, начало сверху слева"); p.add_argument("out_png"); p.add_argument("--dpi", type=int, default=150); p.add_argument("--page", type=int, default=0); p.add_argument("--scale", type=float, default=1.0)
+    p = sub.add_parser("crop"); p.add_argument("src"); p.add_argument("box", help="x0,y0,x1,y1 in mm, origin at the top left"); p.add_argument("out_png"); p.add_argument("--dpi", type=int, default=150); p.add_argument("--page", type=int, default=0); p.add_argument("--scale", type=float, default=1.0)
 
     a = parser.parse_args()
     if a.cmd == "info":
@@ -507,26 +506,26 @@ def main() -> None:
         print(pdf_whiteout(a.pdf, a.out_png, boxes, dpi=a.dpi))
     elif a.cmd == "print":
         if a.seed:
-            # Разбор до запуска chrome: ошибка в JSON должна быть видна сразу,
-            # а не после ожидания несостоявшегося рендера.
+            # Parse before launching chrome: a JSON error must show at once,
+            # not after waiting out a render that never happens.
             storage = {}
             for spec in a.seed:
                 key, sep, raw = spec.partition("=")
                 if not sep:
-                    raise SystemExit(f"--seed {spec!r}: ждём КЛЮЧ=JSON")
+                    raise SystemExit(f"--seed {spec!r}: expecting KEY=JSON")
                 if raw.startswith("@"):
                     raw = open(raw[1:], encoding="utf-8").read()
                 try:
                     storage[key] = json.loads(raw)
                 except ValueError as err:
-                    raise SystemExit(f"--seed {key}: значение не JSON ({err})")
+                    raise SystemExit(f"--seed {key}: the value is not JSON ({err})")
             pdf_print_seeded(a.html, a.out_pdf, storage)
         else:
             pdf_print_html(a.html, a.out_pdf)
         print(a.out_pdf)
     elif a.cmd == "extract":
         entries = pdf_fonts_extract(a.pdf, out_dir=a.out_dir)
-        # Байты в JSON печатать бессмысленно: сводка с размером, файл уже на диске.
+        # Printing bytes into JSON is pointless: a summary with the size, the file is already on disk.
         print(json.dumps([{k: v for k, v in e.items() if k != "bytes"} | {"size": len(e["bytes"])}
                           for e in entries], ensure_ascii=False, indent=1))
     elif a.cmd == "crop":
@@ -536,13 +535,13 @@ def main() -> None:
 
 def _chrome_print(url: str, out_pdf: str | None, binary: str, profile: str,
                   vtb_ms: int, timeout_s: int):
-    """Один запуск headless Chrome: адрес → PDF (или просто прогрев страницы).
+    """One headless Chrome run: address → PDF (or just warming the page up).
 
-    Флаги измерены на живой задаче: `--no-sandbox --disable-dev-shm-usage` —
-    иначе дохнет в контейнере; отдельный `--user-data-dir` — несколько
-    запусков не ловят «профиль заблокирован»; `--no-pdf-header-footer` —
-    иначе штампуются дата и URL; `--virtual-time-budget` — ждать веб-шрифты
-    и JS-разметку, иначе PDF выйдет шрифтом-заглушкой.
+    The flags were measured on a live task: `--no-sandbox --disable-dev-shm-usage` —
+    otherwise it dies in a container; a separate `--user-data-dir` — several runs
+    do not catch "profile is locked"; `--no-pdf-header-footer` — otherwise the date
+    and URL get stamped; `--virtual-time-budget` — to wait for web fonts and JS
+    markup, otherwise the PDF comes out with stand-in fonts.
     """
     import subprocess
 
@@ -557,17 +556,18 @@ def _chrome_print(url: str, out_pdf: str | None, binary: str, profile: str,
 
 
 def _chrome_fail(out_pdf: str, proc) -> None:
-    """Общий отказ печати: причина живёт в stderr движка, без хвоста провал — гадание."""
+    """The common print failure: the reason lives in the engine stderr; without the tail a failure is guesswork."""
     if not os.path.exists(out_pdf) or os.path.getsize(out_pdf) < 1024:
         tail = proc.stderr.decode(errors="replace").strip()[-300:]
-        raise RuntimeError(f"chrome не записал {out_pdf}" + (f": {tail}" if tail else ""))
+        raise RuntimeError(f"chrome did not write {out_pdf}" + (f": {tail}" if tail else ""))
 
 
 def _descriptor(font_obj):
-    """FontDescriptor шрифта, разворачивая композитный Type0 к потомку.
+    """The font's FontDescriptor, unfolding a composite Type0 to its descendant.
 
-    У Type0 дескриптор лежит у потомка (/DescendantFonts[0]), а не в самом
-    объекте шрифта: без разворота вложенный шрифт всегда выглядел бы внешним.
+    For Type0 the descriptor sits with the descendant (/DescendantFonts[0]), not
+    in the font object itself: without the unfold an embedded font would always
+    look external.
     """
     desc = font_obj.get("/FontDescriptor")
     if desc is None and str(font_obj.get("/Subtype", "")) == "/Type0":
@@ -578,11 +578,11 @@ def _descriptor(font_obj):
 
 
 def _font_stream(desc):
-    """Поток вложенного шрифта и его формат; None, если шрифт не вложен.
+    """The embedded font stream and its format; None if the font is not embedded.
 
-    FontFile3 — ключ многорольный: по подтипу потока отличается чистый CFF
-    от полноценного OpenType. Поток с нулевой длиной — всё ещё вложение
-    (формальный признак по ключу), байты просто пустые.
+    FontFile3 is a multi-role key: the stream subtype tells a pure CFF from a full
+    OpenType. A stream of zero length is still an embedding (the formal sign is the
+    key), the bytes are just empty.
     """
     for key, fmt in (("/FontFile2", "TrueType"), ("/FontFile3", None), ("/FontFile", "Type1")):
         if desc is not None and key in desc:
@@ -595,11 +595,11 @@ def _font_stream(desc):
 
 def _image_load(path: str):
     """
-    Прочитать картинку целиком и отпустить файл.
+    Read a picture in full and let the file go.
 
-    `Image.open` возвращает ленивый объект, держащий дескриптор до первого
-    обращения к пикселям; копия внутри `with` отвязывает картинку от файла,
-    сохраняя режим и данные.
+    `Image.open` returns a lazy object holding the descriptor until the first
+    pixel access; the copy inside `with` unhooks the picture from the file,
+    keeping the mode and data.
     """
     from PIL import Image
 
@@ -608,7 +608,7 @@ def _image_load(path: str):
 
 
 def _stats(img_a, img_b) -> dict:
-    """Пиксельная статистика разницы: максимум по каналам, среднее по L, доля пикселей выше порога."""
+    """Pixel statistics of the difference: max over channels, mean over L, the share of pixels above the threshold."""
     from PIL import ImageChops
 
     diff = ImageChops.difference(img_a.convert("RGB"), img_b.convert("RGB"))
@@ -617,7 +617,7 @@ def _stats(img_a, img_b) -> dict:
     hist = gray.histogram()
     total = sum(hist)
     mean_abs = sum(v * n for v, n in enumerate(hist)) / total
-    threshold = 24  # ниже — шум растеризации, не различие
+    threshold = 24  # below is rasterization noise, not a difference
     pct = 100.0 * sum(hist[threshold + 1:]) / total
     return {"max_diff": max_diff, "mean_abs": round(mean_abs, 3),
             "pct_pixels": {"threshold": threshold, "pct": round(pct, 3)}}
