@@ -1,16 +1,16 @@
-"""Перехват адреса вебсокета: открыть страницу, поймать подключение, закрыть.
+"""Websocket address capture: open a page, catch the connection, close.
 
-Живой чат сайта ходит вебсокетом, а его адрес собирает JS страницы — в разметке
-его нет, и по HTTP не достать (проверено: страница чата отдаёт 8 КБ без единого
-упоминания сокета). Зато сам адрес живёт долго и содержит токены сессии, поэтому
-браузер нужен один раз: открыли, подсмотрели, закрыли.
+A site's live chat travels by websocket, and its address is assembled by the page's JS — it is not
+in the markup, and cannot be reached over HTTP (checked: the chat page serves 8 KB without a single
+mention of a socket). But the address itself lives long and contains session tokens, so
+a browser is needed once: opened, peeked at, closed.
 
-Дальше сокет держит обычный клиент из Python. Разница в цене решающая: вкладка
-Chromium со страницей чата стоит ~143 МБ, а вебсокет-клиент — десятки килобайт.
-Двести учёток в первом виде это 29 ГБ, во втором — единицы мегабайт.
+Further on an ordinary Python client holds the socket. The difference in price is decisive: a Chromium tab
+with a chat page costs ~143 MB, and a websocket client — tens of kilobytes.
+Two hundred accounts in the first form are 29 GB, in the second — a few megabytes.
 
-Страница здесь **временная**: своя сессия, своя вкладка, гасится в `finally`.
-Держать её открытой незачем — весь смысл в том, чтобы её не держать.
+The page here is **temporary**: its own session, its own tab, killed in `finally`.
+There is no point holding it open — the whole meaning is not to hold it.
 """
 
 import asyncio
@@ -26,38 +26,38 @@ from browser_.browser_pool import (browser_pool_session_close, browser_pool_sess
 
 router = APIRouter()
 
-# Сокет поднимается не сразу: страница чата грузит свой модуль, потом подключается.
-# Тридцати секунд хватало во всех замерах, дальше ждать смысла нет.
+# The socket comes up not at once: the chat page loads its module, then connects.
+# Thirty seconds sufficed in all measurements, waiting further makes no sense.
 BROWSER_WS_WAIT_SEC = 30
 
-# Адресов бывает несколько (аналитика, живой чат) — отдаём все, выбирает вызывающий.
+# There can be several addresses (analytics, live chat) — we hand over all, the caller chooses.
 BROWSER_WS_LIMIT = 10
 
-# Пауза после прогрева: приложению нужно подняться, иначе переход на чат снова
-# происходит «слишком рано».
+# A pause after the warmup: the application needs to come up, otherwise the navigation to the chat
+# happens "too early" again.
 BROWSER_WS_WARMUP_SEC = 8
 
 
 class BrowserWsCapture(BaseModel):
-    """Что открыть и сколько ждать подключения."""
+    """What to open and how long to wait for a connection."""
 
-    url: str = Field(..., description='Страница, на которой поднимается сокет')
-    warmup_url: str = Field('', description='Открыть до неё: у некоторых сайтов чат '
-                                            'не поднимается с прямого перехода')
+    url: str = Field(..., description='The page where the socket comes up')
+    warmup_url: str = Field('', description='Open before it: on some sites the chat '
+                                            'does not come up from a direct navigation')
     click_selector: str = Field('', max_length=500,
-                                description='Нажать вместо перехода: у некоторых сайтов чат '
-                                            'открывается только кнопкой')
-    session_id: str = Field('', description='Готовая сессия; пусто — заведётся временная')
-    storage_state: dict | None = Field(None, description='Вход для временной сессии')
+                                description='Click instead of navigating: on some sites the chat '
+                                            'opens only by a button')
+    session_id: str = Field('', description='A ready session; empty — a temporary one is started')
+    storage_state: dict | None = Field(None, description='Login for the temporary session')
     wait_sec: int = Field(BROWSER_WS_WAIT_SEC, ge=1, le=120)
 
 
 @router.post('/browser/ws/capture', dependencies=browser_api_auth)
 async def browser_ws_capture_post(data: BrowserWsCapture):
-    """Открывает страницу и возвращает адреса вебсокетов, которые она подняла.
+    """Opens a page and returns the websocket addresses it brought up.
 
-    Своя сессия гасится всегда, чужая — никогда: её мог открыть человек, и закрыть
-    её здесь значило бы отобрать у него страницу.
+    Its own session is always killed, someone else's — never: a person could have opened it, and closing
+    it here would mean taking the page away from them.
     """
     own = not data.session_id
     if own:
@@ -72,59 +72,59 @@ async def browser_ws_capture_post(data: BrowserWsCapture):
 
     entry = browser_pool_session_get(session_id)
     if entry is None:
-        raise HTTPException(status_code=404, detail='нет такой сессии')
+        raise HTTPException(status_code=404, detail='no such session')
 
     page = entry['page']
     found: list[str] = []
     page.on('websocket', lambda ws: found.append(ws.url) if len(found) < BROWSER_WS_LIMIT else None)
 
     try:
-        # Уходим со страницы только если уже стоим на целевой: тот же адрес (а с
-        # хешем — тем более) браузер не перезагружает, и уже поднятый сокет второй
-        # раз не объявляется — перехват возвращал пусто именно там, где сокет точно
-        # был. Если страница другая, уходить незачем: обычный переход даст событие.
+        # We leave the page only if we already stand on the target one: the same address (and with a
+        # hash — all the more) the browser does not reload, and an already raised socket does not
+        # announce itself a second time — the capture was returning empty exactly where the socket
+        # certainly was. If the page is another one, leaving is pointless: an ordinary navigation gives an event.
         #
-        # ⚠ Лишний уход не безобиден. Одностраничное приложение держит вход в
-        # памяти страницы: заход на главную (и тем более на `about:blank`)
-        # перемонтирует его, и чат после этого не открывается вовсе. Именно на этом
-        # перехват и спотыкался.
+        # ⚠ A spare departure is not harmless. A single-page application keeps login in
+        # the page's memory: entering the main page (and `about:blank` all the more)
+        # remounts it, and the chat after that does not open at all. It is exactly on this
+        # that the capture used to stumble.
         if _same_page(page.url, data.url):
             away = data.warmup_url or 'about:blank'
             try:
                 await page.goto(away, wait_until='domcontentloaded', timeout=60000)
                 await asyncio.sleep(BROWSER_WS_WARMUP_SEC)
             except Exception as e:
-                logger_info(f'[browser] уход на {away[:60]} не удался: {e}')
+                logger_info(f'[browser] departure to {away[:60]} failed: {e}')
 
-        # Кнопка вместо перехода. Бывает, что чат открывается только так: по
-        # прямому адресу страница не поднимает ни чат, ни сокет — проверено и
-        # переходом, и перезагрузкой, и заходом через главную.
+        # A button instead of a navigation. It happens the chat opens only this way: by a
+        # direct address the page brings up neither the chat nor the socket — checked both by
+        # navigation, and reload, and entering via the main page.
         if data.click_selector:
             try:
                 await page.click(data.click_selector, timeout=20000)
             except Exception as e:
-                logger_info(f'[browser] кнопка чата {data.click_selector[:40]}: {e}')
+                logger_info(f'[browser] chat button {data.click_selector[:40]}: {e}')
         else:
             await page.goto(data.url, wait_until='domcontentloaded', timeout=60000)
 
-        # Ждём подключения, а не фиксированную паузу: обычно сокет поднимается за
-        # 10-20 секунд, и лишнее ожидание — это удержанная вкладка на 143 МБ.
+        # We wait for the connection, not a fixed pause: usually the socket comes up in
+        # 10-20 seconds, and extra waiting is a held tab of 143 MB.
         for _ in range(int(data.wait_sec) * 2):
             if found:
-                await asyncio.sleep(2)   # дать подняться соседним сокетам
+                await asyncio.sleep(2)   # let neighboring sockets come up
                 break
             await asyncio.sleep(0.5)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f'страница не открылась: {e}')
+        raise HTTPException(status_code=502, detail=f'the page did not open: {e}')
     finally:
         if own:
             await browser_pool_session_close(session_id)
 
-    logger_info(f'[browser] перехват сокета на {data.url[:60]}: найдено {len(found)}')
+    logger_info(f'[browser] socket capture on {data.url[:60]}: found {len(found)}')
 
     return {'sockets': found, 'session_id': '' if own else session_id}
 
 
 def _same_page(current: str, target: str) -> bool:
-    """Одна и та же страница? Хеш не считаем: он не вызывает перезагрузки."""
+    """The same page? We do not count the hash: it does not cause a reload."""
     return str(current or '').split('#')[0].rstrip('/') == str(target or '').split('#')[0].rstrip('/')
