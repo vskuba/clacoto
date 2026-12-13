@@ -1,8 +1,8 @@
-"""Тесты записи действий — офлайн: чистка шага, склейка, лимит, ответы эндпоинтов.
+"""Action-recording tests — offline: step cleaning, gluing, the limit, endpoint answers.
 
-Браузера нет: шаги приходят готовыми словарями прямо в `_step_add` и `_step_clean`,
-а сессия подменена словарём пула. Проверяется то, что решает вид будущего
-сценария, — какие шаги доживают до прогона и в каком порядке.
+No browser: steps arrive as ready dicts straight into `_step_add` and `_step_clean`,
+and the session is substituted by a pool dict. What gets checked is what decides the
+future scenario's look — which steps survive to the run and in what order.
 """
 import asyncio
 import shutil
@@ -29,8 +29,8 @@ from browser_.scenario.browser_scenario import BROWSER_SCENARIO_STEP_LIMIT
 NODE = shutil.which('node')
 
 
-def _record(steps=None, start_url='https://site.test/a', name='проход', started_at=None):
-    """Запись в том виде, в котором её держит сессия пула."""
+def _record(steps=None, start_url='https://site.test/a', name='walkthrough', started_at=None):
+    """The recording in the form the pool session keeps it in."""
     return {'name': name,
             'started_at': time.time() if started_at is None else started_at,
             'start_url': start_url,
@@ -46,7 +46,7 @@ def _fill(selector, value):
     return {'action': 'fill', 'selector': selector, 'value': value}
 
 
-# ── чистка шага ─────────────────────────────────────────────────────────────
+# ── step cleaning ───────────────────────────────────────────────────────────
 
 
 def test_clean_keeps_only_known_actions():
@@ -71,14 +71,14 @@ def test_clean_press_needs_key_and_cuts_it():
 
 def test_clean_needs_selector_and_ignores_value_of_click():
     assert _step_clean({'action': 'click', 'selector': '  '}) is None
-    assert _step_clean({'action': 'click', 'selector': 'a', 'value': 'мусор'}) == {
+    assert _step_clean({'action': 'click', 'selector': 'a', 'value': 'junk'}) == {
         'action': 'click', 'selector': 'a'}
     long = _step_clean({'action': 'click', 'selector': 's' * 900})
     assert len(long['selector']) == BROWSER_RECORD_SELECTOR_LIMIT
 
 
 def test_clean_drops_cleared_field_but_keeps_zero():
-    # Очистка поля приходит пустой строкой; ноль — настоящее значение выбора.
+    # A field clearing comes as an empty string; zero is a real choice value.
     assert _step_clean(_fill('#q', '')) is None
     assert _step_clean(_fill('#q', '   ')) is None
     assert _step_clean({'action': 'select', 'selector': '#s', 'value': '0'})['value'] == '0'
@@ -89,31 +89,31 @@ def test_clean_cuts_value_to_limit():
     assert len(_step_clean(_fill('#q', 'v' * 5000))['value']) == BROWSER_RECORD_VALUE_LIMIT
 
 
-# ── склейка шагов ───────────────────────────────────────────────────────────
+# ── step gluing ─────────────────────────────────────────────────────────────
 
 
 def test_add_merges_repeated_fill_of_same_field():
     record = _record()
 
-    _step_add(record, _fill('#q', 'аб'))
-    _step_add(record, _fill('#q', 'абвг'))
+    _step_add(record, _fill('#q', 'ab'))
+    _step_add(record, _fill('#q', 'abcd'))
     _step_add(record, _fill('#other', 'x'))
 
-    assert [step['value'] for step in record['steps']] == ['абвг', 'x']
+    assert [step['value'] for step in record['steps']] == ['abcd', 'x']
 
 
 def test_add_merges_only_neighbouring_fill():
     record = _record()
 
-    _step_add(record, _fill('#q', 'а'))
+    _step_add(record, _fill('#q', 'a'))
     _step_add(record, {'action': 'click', 'selector': '#go'})
-    _step_add(record, _fill('#q', 'б'))
+    _step_add(record, _fill('#q', 'b'))
 
     assert [step['action'] for step in record['steps']] == ['fill', 'click', 'fill']
 
 
 def test_add_keyboard_click_replaces_enter_press():
-    # Enter в форме: приходит клавиша и клик по кнопке — остаётся клик.
+    # Enter in a form: the key and a click on the button arrive — the click stays.
     record = _record(steps=[{'action': 'press', 'key': 'Enter'}])
 
     _step_add(record, {'action': 'click', 'selector': '#submit', 'detail': 0})
@@ -148,15 +148,15 @@ def test_add_marks_limit_hit_and_stops_appending():
 
 
 def test_add_merges_before_hitting_limit():
-    # Последнее поле правят и на исходе лимита — итоговое значение терять нельзя.
+    # The last field gets edited even past the limit — the final value must not be lost.
     record = _record(steps=_clicks(BROWSER_SCENARIO_STEP_LIMIT - 1))
-    _step_add(record, _fill('#q', 'а'))
+    _step_add(record, _fill('#q', 'a'))
     assert record['limit_hit'] is False
 
-    _step_add(record, _fill('#q', 'аб'))
+    _step_add(record, _fill('#q', 'ab'))
 
     assert record['limit_hit'] is False
-    assert record['steps'][-1] == {'action': 'fill', 'selector': '#q', 'value': 'аб'}
+    assert record['steps'][-1] == {'action': 'fill', 'selector': '#q', 'value': 'ab'}
     assert len(record['steps']) == BROWSER_SCENARIO_STEP_LIMIT
 
 
@@ -169,7 +169,7 @@ def test_add_junk_leaves_steps_untouched():
     assert len(record['steps']) == 1
 
 
-# ── отчёт о записи ──────────────────────────────────────────────────────────
+# ── the recording report ────────────────────────────────────────────────────
 
 
 def test_info_prepends_goto_only_for_http_start():
@@ -194,7 +194,7 @@ def test_info_counts_steps_and_rounds_duration():
 
     info = _record_info(record)
 
-    assert info['name'] == 'проход'
+    assert info['name'] == 'walkthrough'
     assert info['start_url'] == 'https://site.test/a'
     assert info['step_count'] == 1
     assert info['limit_hit'] is False
@@ -209,20 +209,20 @@ def test_info_reports_limit_hit():
     assert _record_info(record)['limit_hit'] is True
 
 
-# ── события со страницы ─────────────────────────────────────────────────────
+# ── events from the page ────────────────────────────────────────────────────
 
 
 def test_emit_without_session_is_silent(monkeypatch):
     monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: None)
 
-    _emit('s1', _fill('#q', 'а'))
+    _emit('s1', _fill('#q', 'a'))
 
 
 def test_emit_ignores_non_dict_step(monkeypatch):
     record = _record()
     monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: {'record': record})
 
-    _emit('s1', 'не словарь')
+    _emit('s1', 'not a dict')
     _emit('s1', None)
 
     assert record['steps'] == []
@@ -231,16 +231,16 @@ def test_emit_ignores_non_dict_step(monkeypatch):
 def test_emit_without_record_skips_silently(monkeypatch):
     monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: {'session_id': 's1'})
 
-    _emit('s1', _fill('#q', 'а'))
+    _emit('s1', _fill('#q', 'a'))
 
 
 def test_emit_adds_step_to_live_record(monkeypatch):
     record = _record()
     monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: {'record': record})
 
-    _emit('s1', _fill('#q', 'а'))
+    _emit('s1', _fill('#q', 'a'))
 
-    assert record['steps'] == [{'action': 'fill', 'selector': '#q', 'value': 'а'}]
+    assert record['steps'] == [{'action': 'fill', 'selector': '#q', 'value': 'a'}]
 
 
 def test_goto_from_address_bar_recorded_only_while_recording(monkeypatch):
@@ -255,7 +255,7 @@ def test_goto_from_address_bar_recorded_only_while_recording(monkeypatch):
     assert record['steps'] == [{'action': 'goto', 'url': 'https://site.test/b'}]
 
 
-# ── эндпоинты ───────────────────────────────────────────────────────────────
+# ── endpoints ───────────────────────────────────────────────────────────────
 
 
 class _Page:
@@ -263,7 +263,7 @@ class _Page:
 
 
 def _entry(entry, monkeypatch):
-    """Подмена сессии пула и установки слушателей — запись без браузера."""
+    """Substitution of the pool session and of installing listeners — recording without a browser."""
     monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: entry)
 
     async def _install(target):
@@ -275,7 +275,7 @@ def _entry(entry, monkeypatch):
 
 def test_start_requires_known_session(monkeypatch):
     _entry(None, monkeypatch)
-    data = record_mod.BrowserRecordStart(name='проход')
+    data = record_mod.BrowserRecordStart(name='walkthrough')
 
     with pytest.raises(HTTPException) as caught:
         asyncio.run(record_mod.browser_record_start_post('s1', data))
@@ -287,9 +287,9 @@ def test_start_creates_record_from_page_address(monkeypatch):
     entry = _entry({'session_id': 's1', 'page': _Page()}, monkeypatch)
 
     answer = asyncio.run(record_mod.browser_record_start_post(
-        's1', record_mod.BrowserRecordStart(name='проход')))
+        's1', record_mod.BrowserRecordStart(name='walkthrough')))
 
-    assert answer['record']['name'] == 'проход'
+    assert answer['record']['name'] == 'walkthrough'
     assert answer['record']['start_url'] == 'https://site.test/start'
     assert answer['record']['step_count'] == 0
     assert entry['record']['steps'] == []
@@ -300,7 +300,7 @@ def test_start_reports_listener_failure_as_502(monkeypatch):
     entry = _entry({'session_id': 's1', 'page': _Page()}, monkeypatch)
 
     async def _boom(target):
-        raise RuntimeError('страница закрыта')
+        raise RuntimeError('page is closed')
 
     monkeypatch.setattr(record_mod, '_listeners_install', _boom)
 
@@ -338,18 +338,18 @@ def test_get_shows_state_and_stays_empty_without_record(monkeypatch):
     assert asyncio.run(record_mod.browser_record_get('s1')) == {'record': None}
 
 
-# ── скрипт страницы ─────────────────────────────────────────────────────────
+# ── the page script ─────────────────────────────────────────────────────────
 
 
 def test_record_js_has_placeholders_substituted():
-    # Осталась бы метка на месте — пароль уходил бы в сценарий открытым текстом.
+    # Had the marker stayed in place — the password would leave into the scenario in plain text.
     assert '__SELECTOR_ONE__' not in BROWSER_RECORD_JS
     assert '__SECRET__' not in BROWSER_RECORD_JS
     assert BROWSER_RECORD_SECRET_VALUE in BROWSER_RECORD_JS
     assert 'querySelectorAll' in BROWSER_RECORD_JS
 
 
-@pytest.mark.skipif(not NODE, reason='нужен node, чтобы разобрать скрипт страницы')
+@pytest.mark.skipif(not NODE, reason='node is needed to parse the page script')
 def test_record_js_parses(tmp_path):
     script = tmp_path / 'record.js'
     script.write_text(BROWSER_RECORD_JS, encoding='utf-8')
