@@ -1,61 +1,61 @@
 """
-Стеклянная плитка: прозрачный webp с полупрозрачной пластиной и кромкой.
+A glass tile: a transparent webp with a translucent plate and a rim.
 
-Для клонов интерфейсов, где поверх живого фона лежит стекло: карточка
-полупрозрачна и её цвет следует обоям, — непрозрачная запечь-картинка так не
-умеет и на тёмной фазе выступает пятном. Печатаем RGBA: вне скругления полная
-прозрачность, внутри — заливка цвета F с альфой a, по контуру — необязательная
-тёмная кромка (rim), маска «внешний контур минус внутренний». Поверх
-подложки, если задан источник (`ink`), кладём глифы и текст из дампа, маскируя
-по яркости: фон карточки (медиана яркости поля) даёт ровно ноль, почернение
-сверх offset растёт до полной непрозрачности — иначе светлая полоска дампа
-тянет тон половины карточки.
+For interface clones where glass lies over a live background: the card is
+translucent and its color follows the wallpaper — an opaque baked image cannot
+do that and shows as a blot on the dark phase. We print RGBA: fully
+transparent outside the rounding, inside a fill of color F with alpha a, along
+the contour an optional dark rim, masked as "outer contour minus inner". Over
+the base, when a source is given (`ink`), we lay the dump's glyphs and text
+masked by luma: the card background (the field's luma median) yields exactly
+zero, darkening beyond offset grows to full opacity — otherwise a bright dump
+stripe drags the tone of half the card.
 
-Заливку выбирают по измеренной дельте оригинала стеклянным контрактом
-`delta = a * (F - bg)` — `image_tone_glass_solve`; проверяют клон живым
-снимком — `image_tone_glass_verify` (`image_tone.md`).
+The fill is chosen from the original's measured delta by the glass contract
+`delta = a * (F - bg)` — `image_tone_glass_solve`; the clone is verified with a
+live shot — `image_tone_glass_verify` (`image_tone.md`).
 
-Грабли, зашитые в код:
-- потерочный WebP на малой альфе даёт тёмную бахрому по скруглению —
-  сохраняем lossless=True, exact=True;
-- RGB под альфой=0 красим цветом заливки, а не оставляём чёрным — страховка
-  от premultiply-истолкования;
-- Pillow рисует скругление жёстко, живой же край мягкий (4–5 px): маску
-  рисуем в SS-кратном суперсэмплинге и ужимаем BOX;
-- композитинг — модульный `Image.alpha_composite(base, over)`: у метода
-  `.alpha_composite` возврата нет, он портит базу на месте; и после него
-  RGB под полной прозрачностью нужно подкрасить заново — композит гасит его
-  в ноль, что и делает `_fill_under_alpha`.
+Rakes baked into the code:
+- lossy WebP at low alpha gives dark fringe along the rounding — we save with
+  lossless=True, exact=True;
+- RGB under alpha=0 is painted with the fill color, not left black — insurance
+  against premultiply interpretation;
+- Pillow draws the rounding harshly while the live edge is soft (4-5 px): the
+  mask is drawn at SS-fold supersampling and shrunk with BOX;
+- compositing uses the module-level `Image.alpha_composite(base, over)`: the
+  method `.alpha_composite` returns nothing and ruins the base in place; and
+  after it the RGB under full transparency must be tinted again — compositing
+  zeroes it, which is what `_fill_under_alpha` does.
 """
 import os
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-IMAGE_GLASS_SS = 4            # суперсэмплинг маски: край после ужимки мягкий
-IMAGE_GLASS_INK_OFFSET = 10   # почернение от фона карточки, с которого у глифов появляется альфа
-IMAGE_GLASS_INK_SLOPE = 30.0  # а столько темнее фона глиф полностью непрозрачен
+IMAGE_GLASS_SS = 4            # mask supersampling: the edge stays soft after shrinking
+IMAGE_GLASS_INK_OFFSET = 10   # darkening from the card background where glyphs start getting alpha
+IMAGE_GLASS_INK_SLOPE = 30.0  # and this much darker than the background a glyph is fully opaque
 
 
 def image_glass_rounded_mask(size, rects, radius, ss=IMAGE_GLASS_SS) -> np.ndarray:
     """
-    Маска скруглённых прямоугольников, float 0..1; на краях — антиалиасинг.
+    A rounded-rectangle mask, float 0..1, antialiased at the edges.
 
-    Рисуем в ss-кратном разрешении и ужимаем BOX: Pillow рисует радиус
-    жёсткой дугой, живой же край стекла мягкий, и жёсткая маска на
-    полупрозрачной пластине читается лесенкой по скруглению.
+    Drawn at ss-fold resolution and shrunk with BOX: Pillow draws the radius
+    as a hard arc while the live glass edge is soft, and a hard mask on a
+    translucent plate reads as stairs along the rounding.
 
     Args:
-        size: (w, h) холста.
-        rects: [(x0, y0, x1, y1), …] — плиты в пикселях холста.
-        radius: скругление углов, px.
-        ss: суперсэмплинг маски, `IMAGE_GLASS_SS`.
+        size: the canvas's (w, h).
+        rects: [(x0, y0, x1, y1), …] — plates in canvas pixels.
+        radius: corner rounding, px.
+        ss: the mask's supersampling, `IMAGE_GLASS_SS`.
 
     Returns:
-        np.ndarray (h, w) float 0..1; вне плит — нули.
+        np.ndarray (h, w) float 0..1; zeros outside the plates.
 
     Raises:
-        ValueError: rect не лежит в холсте.
+        ValueError: a rect does not lie in the canvas.
     """
     w, h = (int(v) for v in size)
     big = Image.new('L', (w * ss, h * ss), 0)
@@ -64,19 +64,19 @@ def image_glass_rounded_mask(size, rects, radius, ss=IMAGE_GLASS_SS) -> np.ndarr
     for rect in rects:
         x0, y0, x1, y1 = (int(v) for v in rect)
         if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-            raise ValueError(f'rect {tuple(rect)} не лежит в холсте {w}x{h}')
+            raise ValueError(f'rect {tuple(rect)} does not lie in the canvas {w}x{h}')
         draw.rounded_rectangle([x0 * ss, y0 * ss, x1 * ss, y1 * ss], radius=r, fill=255)
     return np.asarray(big.resize((w, h), Image.BOX), dtype=np.float64) / 255.0
 
 
 def image_glass_rim_mask(size, rects, radius, rim_w=2, ss=IMAGE_GLASS_SS) -> np.ndarray:
     """
-    Маска контура шириной `rim_w`: внешняя маска минус внутренняя.
+    A contour mask of width `rim_w`: the outer mask minus the inner one.
 
-    Внутренний прямоугольник сдвинут на rim_w к центру и имеет радиус
-    radius - rim_w (арифметика скруглённого отступа); где радиус меньше
-    удвоенной ширины кромки — внутренний берёт нулевой радиус, иначе дуга
-    съела бы кромку на углах.
+    The inner rectangle is shifted rim_w toward the center and has radius
+    radius - rim_w (rounded-inset arithmetic); where the radius is below twice
+    the rim width the inner one takes zero radius, otherwise the arc would
+    have eaten the rim at the corners.
     """
     outer = image_glass_rounded_mask(size, rects, radius, ss=ss)
     inner_rects = [(x0 + rim_w, y0 + rim_w, x1 - rim_w, y1 - rim_w)
@@ -88,31 +88,31 @@ def image_glass_rim_mask(size, rects, radius, rim_w=2, ss=IMAGE_GLASS_SS) -> np.
 def image_glass_plate(size, rects, fill, radius=0, rim=None, rim_w=2,
                       ss=IMAGE_GLASS_SS) -> Image.Image:
     """
-    Стеклянная подложка RGBA: полупрозрачные плиты с кромкой, фон прозрачен.
+    The RGBA glass base: translucent plates with a rim, a transparent background.
 
     Args:
-        size: (w, h) холста.
-        rects: [(x0, y0, x1, y1), …] — плиты.
-        fill: (r, g, b, a) — цвет и альфа пластины 0..255; без альфы — 255.
-        radius: скругление углов, px.
-        rim: (r, g, b, a) — кромка; None или нулевая альфа — без кромки.
-        rim_w: ширина кромки, px.
-        ss: суперсэмплинг масок.
+        size: the canvas's (w, h).
+        rects: [(x0, y0, x1, y1), …] — the plates.
+        fill: (r, g, b, a) — the plate's color and alpha 0..255; without alpha — 255.
+        radius: corner rounding, px.
+        rim: (r, g, b, a) — the rim; None or zero alpha — no rim.
+        rim_w: the rim's width, px.
+        ss: the masks' supersampling.
 
     Returns:
-        PIL RGBA; под полной прозрачностью RGB — цвет заливки (страховка от
-        premultiply), альфа вне плит — ровно 0.
+        PIL RGBA; under full transparency RGB is the fill color (premultiply
+        insurance), alpha outside the plates is exactly 0.
 
     Raises:
-        ValueError: fill без каналов или alpha пластины вне 0..255.
+        ValueError: fill without channels or the plate's alpha outside 0..255.
     """
     f = _color(fill, 'fill')
     if not 0 <= f[3] <= 255:
-        raise ValueError(f'альфа fill вне 0..255: {fill!r}')
+        raise ValueError(f'fill alpha outside 0..255: {fill!r}')
     w, h = (int(v) for v in size)
     mask = image_glass_rounded_mask(size, rects, radius, ss=ss)
     base = np.zeros((h, w, 4), dtype=np.uint8)
-    base[:, :, :3] = f[:3]                       # под альфой — цвет заливки, не чёрный
+    base[:, :, :3] = f[:3]                       # under alpha — the fill color, not black
     base[:, :, 3] = (mask * f[3]).astype(np.uint8)
     out = Image.fromarray(base, 'RGBA')
     if rim is not None:
@@ -129,32 +129,32 @@ def image_glass_plate(size, rects, fill, radius=0, rim=None, rim_w=2,
 def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=True,
                      ink_offset=IMAGE_GLASS_INK_OFFSET, ink_slope=IMAGE_GLASS_INK_SLOPE,
                      crop=None, ss=IMAGE_GLASS_SS) -> dict:
-    """
-    Запечь плитку: подложка + (опционально) глифы из дампа, — и сохранить webp.
+    """Bake the tile: the base plus (optionally) the dump's glyphs — and save webp.
 
-    Источник даёт размер холста, крой и (при ink=True) слой глифов: внутри
-    каждой плиты пиксели темнее её фона на `ink_offset` получают альфу,
-    доходящую до полной к `ink_offset + ink_slope` ниже медианы яркости поля
-    плиты; фон карточки даёт ровно ноль и тон пластины не портит. Слои
-    склеиваются `Image.alpha_composite`, сохраняется всегда lossless+exact
-    (см. грабли в докстринге модуля).
+    The source gives the canvas size, the crop and (with ink=True) the glyph
+    layer: inside each plate, pixels darker than its background by
+    `ink_offset` get alpha, reaching full at `ink_offset + ink_slope` below the
+    plate's field luma median; the card background yields exactly zero and does
+    not spoil the plate's tone. Layers are glued with `Image.alpha_composite`,
+    always saved lossless+exact (see the module docstring's rakes).
 
     Args:
-        src: путь к изображению-источнику (дамп экрана, кадр нужной области).
-        out: файл для записи webp.
-        rects, fill, radius, rim, rim_w, ss: как в `image_glass_plate`.
-        ink: False — только подложка, глифы не поднимаем.
-        ink_offset, ink_slope: маска глифов по яркости.
-        crop: (x0, y0, x1, y1) — крой источника перед печатью (например,
-            снять статус-бар дампа).
-        ss: суперсэмплинг масок.
+        src: a path to the source image (a screen dump, the wanted region's frame).
+        out: the file to write webp into.
+        rects, fill, radius, rim, rim_w, ss: as in `image_glass_plate`.
+        ink: False — the base only, no glyphs lifted.
+        ink_offset, ink_slope: the glyph mask by luma.
+        crop: (x0, y0, x1, y1) — cropping the source before baking (e.g. to
+            drop the dump's status bar).
+        ss: the masks' supersampling.
 
     Returns:
-        {'out', 'size', 'bytes', 'alpha_share' — доля пикселей с альфой > 0,
-         'rects'}; доля — контроль, что плита вообще на холсте.
+        {'out', 'size', 'bytes', 'alpha_share' — the share of pixels with
+         alpha > 0, 'rects'}; the share is a check that the plate is on the
+         canvas at all.
 
     Raises:
-        ValueError: rect не лежит в холсте; fill/rim не цвета.
+        ValueError: a rect does not lie in the canvas; fill/rim are not colors.
     """
     img = Image.open(src)
     if crop is not None:
@@ -170,9 +170,9 @@ def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=Tru
             x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
             crop_arr = arr[y0:y1, x0:x1]
             lum = crop_arr.mean(axis=2)
-            field = float(np.median(lum))        # фон поля: мода яркости внутри плиты
+            field = float(np.median(lum))        # the field background: the luma mode inside the plate
             m = np.clip((field - lum - ink_offset) / float(ink_slope), 0, 1)
-            m *= mask[y0:y1, x0:x1]              # глифы не выходят за скругление
+            m *= mask[y0:y1, x0:x1]              # glyphs stay inside the rounding
             blk = layer[y0:y1, x0:x1]
             blk[:, :, :3] = crop_arr.astype(np.uint8)
             blk[:, :, 3] = (m * 255).astype(np.uint8)
@@ -185,48 +185,48 @@ def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=Tru
 
 
 def _fill_under_alpha(img: Image.Image, fill) -> Image.Image:
-    """Под полной прозрачностью — цвет заливки, не чёрный: страховка от premultiply."""
-    a = np.array(img.convert('RGBA'))  # не asarray: buffer PIL read-only, правка требует копию
+    """Under full transparency — the fill color, not black: premultiply insurance."""
+    a = np.array(img.convert('RGBA'))  # not asarray: PIL's buffer is read-only, edits need a copy
     a[a[:, :, 3] == 0, :3] = _color(fill, 'fill')[:3]
     return Image.fromarray(a, 'RGBA')
 
 
 def _color(value, name) -> tuple:
-    """Цвет (r, g, b, a) из тройки или четвёрки; без альфы — 255."""
+    """The color (r, g, b, a) from a triple or a quadruple; without alpha — 255."""
     parts = tuple(int(v) for v in value)
     if len(parts) not in (3, 4):
-        raise ValueError(f'{name} — (r, g, b) или (r, g, b, a), получено {value!r}')
+        raise ValueError(f'{name} — (r, g, b) or (r, g, b, a), got {value!r}')
     return parts if len(parts) == 4 else parts + (255,)
 
 
 def _rects(raw) -> list:
-    """Список плит из строки 'x0,y0,x1,y1;x0,y0,x1,y1' или из списка кортежей."""
+    """The plate list from a string 'x0,y0,x1,y1;x0,y0,x1,y1' or from a list of tuples."""
     if isinstance(raw, str):
         raw = [tuple(int(v) for v in part.split(',')) for part in raw.split(';') if part.strip()]
     return [tuple(int(v) for v in rect) for rect in raw]
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_glass <src> <out> --rects --fill …` — подкоманд нет."""
+    """CLI: `python -m image_.image_glass <src> <out> --rects --fill …` — no subcommands."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Стеклянная плитка: прозрачный webp с полупрозрачной '
-                    'пластиной, кромкой и глифами из дампа.')
-    ap.add_argument('src', help='изображение-источник (дамп экрана)')
-    ap.add_argument('out', help='файл для записи webp')
-    ap.add_argument('--rects', required=True, help='плиты: x0,y0,x1,y1 через ;')
-    ap.add_argument('--fill', required=True, help='заливка r,g,b,a (альфа 0..255)')
-    ap.add_argument('--radius', type=int, default=0, help='скругление углов, px')
-    ap.add_argument('--rim', default='', help='кромка r,g,b,a; пусто — без кромки')
-    ap.add_argument('--rim-w', type=int, default=2, help='ширина кромки, px')
-    ap.add_argument('--no-ink', action='store_true', help='глифы не поднимать, только подложка')
+        description='A glass tile: transparent webp with a translucent plate, '
+                    'a rim and glyphs from the dump.')
+    ap.add_argument('src', help='the source image (a screen dump)')
+    ap.add_argument('out', help='the file to write webp into')
+    ap.add_argument('--rects', required=True, help='plates: x0,y0,x1,y1 separated by ;')
+    ap.add_argument('--fill', required=True, help='fill r,g,b,a (alpha 0..255)')
+    ap.add_argument('--radius', type=int, default=0, help='corner rounding, px')
+    ap.add_argument('--rim', default='', help='rim r,g,b,a; empty — no rim')
+    ap.add_argument('--rim-w', type=int, default=2, help='the rim width, px')
+    ap.add_argument('--no-ink', action='store_true', help='do not lift glyphs, the base only')
     ap.add_argument('--ink-offset', type=float, default=IMAGE_GLASS_INK_OFFSET,
-                    help='почернение от фона карточки, с которого появляется альфа')
+                    help='darkening from the card background where alpha appears')
     ap.add_argument('--ink-slope', type=float, default=IMAGE_GLASS_INK_SLOPE,
-                    help='ещё столько же темнее — глиф непрозрачен')
-    ap.add_argument('--crop', default='', help='крой источника x0,y0,x1,y1')
-    ap.add_argument('--ss', type=int, default=IMAGE_GLASS_SS, help='суперсэмплинг масок')
+                    help='this much darker still — the glyph is opaque')
+    ap.add_argument('--crop', default='', help='source crop x0,y0,x1,y1')
+    ap.add_argument('--ss', type=int, default=IMAGE_GLASS_SS, help='mask supersampling')
     ns = ap.parse_args()
 
     try:
@@ -238,10 +238,10 @@ def main() -> None:
                                ink_offset=ns.ink_offset, ink_slope=ns.ink_slope,
                                crop=tuple(int(v) for v in ns.crop.split(',')) if ns.crop else None,
                                ss=ns.ss)
-        print(f'{res["out"]}: {res["size"][0]}×{res["size"][1]}, доля alpha>0 '
-              f'{res["alpha_share"]:.3f}, {res["bytes"]} Б')
+        print(f'{res["out"]}: {res["size"][0]}×{res["size"][1]}, alpha>0 share '
+              f'{res["alpha_share"]:.3f}, {res["bytes"]} B')
     except (OSError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
 
 if __name__ == '__main__':

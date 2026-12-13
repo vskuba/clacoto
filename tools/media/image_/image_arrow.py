@@ -1,44 +1,44 @@
 """
-Стрелки с подписями на скриншоте: рамка вокруг важного места и стрелка к ней.
+Arrows with captions on a screenshot: a border around the important spot and an arrow to it.
 
-Родился на задаче «покажи в тикете, где на скриншоте нужное»: строка каскада,
-статус транзакции, номер выплаты. Рамка без стрелки теряется на плотной таблице,
-стрелка без рамки — непонятно, на что указывает; здесь обе, плюс подпись на
-плашке у хвоста стрелки.
+Born on the task "show in the ticket where the thing is on the screenshot": a
+cascade row, a transaction status, a payout number. A border without an arrow
+gets lost in a dense table, an arrow without a border — unclear what it
+points at; here both, plus a caption on the plate at the arrow's tail.
 
-Координаты — пиксели кадра `(x, y, w, h)`. Точнее всего брать их из браузера
-(`locator.bounding_box()`), а не на глаз: `browser_login_shots --mark` так и делает.
+Coordinates are frame pixels `(x, y, w, h)`. Take them from the browser
+(`locator.bounding_box()`) rather than by eye: `browser_login_shots --mark` does.
 
-## Куда ставится плашка
+## Where the plate goes
 
-Сначала — **ближняя пустая площадка справа на высоте рамки**: стрелка выходит
-горизонтально, метка остаётся у своей строки. Только если справа занято или не
-влезает, вокруг рамки перебираются 8 направлений × 3 расстояния, и у каждого
-кандидата считается «занятость» — разброс яркости снимка под плашкой и вдоль
-линии стрелки (пустой фон — ноль, текст и таблица — много). Кандидаты,
-налезающие на уже нарисованные рамки и плашки или вылезающие за кадр,
-отбрасываются. Кончик стрелки всегда на краю рамки, линия — от ближайшего края
-плашки.
+First — **the nearest empty patch to the right at the border's height**: the
+arrow comes out horizontally, the label stays at its own row. Only when the
+right is taken or does not fit, 8 directions × 3 distances are tried around
+the border, and each candidate's "busyness" is scored — the screenshot's luma
+spread under the plate and along the arrow line (empty background — zero,
+text and tables — a lot). Candidates overlapping already-drawn borders and
+plates or sticking out of the frame are dropped. The arrow tip is always on
+the border's edge, the line runs from the plate's nearest edge.
 
-⚠ Право-первым появилось после кейса «две метки near the top длинного JSON-тела»:
-свободное место scoring-проходом находилось внизу кадра, обе плашки уезжали
-туда, стрелки пересекались через всё тело, и метка оторвалась от своей строки.
-Теперь соседние строки расходятся вправо по своим высотам.
+⚠ Right-first came after the case "two labels near the top of a long JSON
+body": the scoring pass found the free space at the frame's bottom, both
+plates moved there, the arrows crossed the whole body, and a label came off
+its row. Now neighbouring rows step right at their own heights.
 
-⚠ Так было сделано после первой версии «хвост справа, не влезло — слева»: на
-плотной таблице плашка ложилась прямо на значения, которые надо прочесть
-(«1.00 USD», «Payco»), а метки на одной высоте разводились сдвигом вместе с
-кончиком — стрелка указывала в пустоту. Рамки всех меток считаются занятыми
-заранее, до первой плашки.
+⚠ This was made after the first version "tail right, no room — left": on a
+dense table the plate landed right on the values one must read ("1.00 USD",
+"Payco"), and labels at one height were pushed apart together with their tips
+— the arrow pointed into emptiness. All labels' borders are counted as busy
+in advance, before the first plate.
 
-⚠ Метка на всю строку таблицы почти всегда хуже метки на ячейку; у поля формы
-«Подпись: значение» — метка на строку целиком (`text=/Подпись/ >> xpath=..`),
-иначе рамка обведёт одну подпись.
+⚠ A label on a whole table row is almost always worse than one on a cell; for
+a form field "Caption: value" — label the whole row (`text=/Caption/ >> xpath=..`),
+otherwise the border rings the caption only.
 
 CLI:
 
     python -m image_.image_arrow shot.png out.png \\
-        --mark '120,240,600,40=Payco в каскаде' --mark '300,500,80,30=Success'
+        --mark '120,240,600,40=Payco in the cascade' --mark '300,500,80,30=Success'
 """
 import argparse
 import math
@@ -52,20 +52,20 @@ ARROW_WIDTH = 5
 ARROW_PAD = 6
 ARROW_DISTANCES = (40, 110, 200)
 ARROW_DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
-# разброс яркости, ниже которого площадка считается пустой (ровный фон)
+# the luma spread below which a patch counts as empty (flat background)
 ARROW_FREE_BUSY = 28.0
 
 
 def image_arrows(path: str, marks: list, out: str = '', color: str = ARROW_COLOR,
                  font_size: int = 18) -> str:
-    """Обвести места `(x, y, w, h)` рамкой и указать на них стрелкой с подписью; вернуть путь.
+    """Ring the `(x, y, w, h)` spots with a border and point at them with a captioned arrow; return the path.
 
-    Плашка с подписью ставится в самое пустое место рядом с рамкой (см. docstring
-    модуля), кончик стрелки — на краю рамки.
+    The captioned plate goes to the emptiest place near the border (see the
+    module docstring), the arrow tip sits on the border's edge.
 
     Args:
-        marks: [{'box': (x, y, w, h), 'label': 'текст'}] — пиксели кадра.
-        out: куда сохранить; пусто — поверх `path`.
+        marks: [{'box': (x, y, w, h), 'label': 'text'}] — frame pixels.
+        out: where to save; empty — over `path`.
     """
     img = Image.open(path).convert('RGB')
     gray = img.convert('L')
@@ -96,7 +96,7 @@ def _frame(box: list) -> tuple:
 
 
 def _place(gray, frame: tuple, size: tuple, taken: list) -> tuple:
-    """Лучшее место плашки `size` рядом с рамкой: пусто под ней и на линии, ни на что не налезает."""
+    """The best spot for the `size` plate near the border: empty under it and on the line, overlapping nothing."""
     plate = _slot_right(gray, frame, size, taken)
     if plate:
         return plate
@@ -116,17 +116,18 @@ def _place(gray, frame: tuple, size: tuple, taken: list) -> tuple:
             score = _busy(gray, plate) * 2 + _busy_line(gray, tail, tip) + dist * 0.05
             if best_score is None or score < best_score:
                 best, best_score = plate, score
-    if best is None:  # места нет нигде — под рамкой, как есть
+    if best is None:  # there is no room anywhere — under the border, as is
         best = (int(frame[0]), int(frame[3]) + 10, int(frame[0]) + pw, int(frame[3]) + 10 + ph)
     return best
 
 
 def _slot_right(gray, frame: tuple, size: tuple, taken: list):
-    """Ближняя пустая площадка справа на высоте рамки — горизонтальная стрелка, без пересечений.
+    """The nearest empty patch to the right at the border's height — a horizontal arrow, no crossings.
 
-    Так две метки на соседних строках длинного тела (JSON) расходятся вправо по
-    своим высотам, а не уезжают вниз, где свободное место первым бралось по
-    старому скору, — стрелки не пересекаются и метка остаётся у своей строки."""
+    That is how two labels on neighbouring rows of a long body (JSON) step
+    right at their own heights instead of moving down, where the free space
+    used to come first by the old score — the arrows do not cross and each
+    label stays at its row."""
     pw, ph = size
     py = int((frame[1] + frame[3]) / 2 - ph / 2)
     for dist in (ARROW_PAD + 6,) + ARROW_DISTANCES:
@@ -142,7 +143,7 @@ def _slot_right(gray, frame: tuple, size: tuple, taken: list):
 
 
 def _ends(plate: tuple, frame: tuple) -> tuple:
-    """Хвост — ближайшая к рамке точка плашки, кончик — ближайшая к плашке точка рамки."""
+    """The tail is the plate point nearest the border, the tip is the border point nearest the plate."""
     pcx, pcy = (plate[0] + plate[2]) / 2, (plate[1] + plate[3]) / 2
     tip = (min(max(pcx, frame[0]), frame[2]), min(max(pcy, frame[1]), frame[3]))
     tail = (min(max(tip[0], plate[0]), plate[2]), min(max(tip[1], plate[1]), plate[3]))
@@ -180,10 +181,10 @@ def _arrow(draw, tail, tip, color):
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(description='Стрелки с подписями на скриншоте.')
+    ap = argparse.ArgumentParser(description='Arrows with captions on a screenshot.')
     ap.add_argument('src')
     ap.add_argument('out')
-    ap.add_argument('--mark', action='append', required=True, metavar='X,Y,W,H=ПОДПИСЬ')
+    ap.add_argument('--mark', action='append', required=True, metavar='X,Y,W,H=CAPTION')
     ap.add_argument('--color', default=ARROW_COLOR)
     a = ap.parse_args(argv)
     marks = []
