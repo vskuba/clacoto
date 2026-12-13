@@ -1,26 +1,26 @@
-"""Транскрипт сессии Claude Code: где лежит.
+"""The transcript of a Claude Code session: where it lies.
 
-Транскрипт — `~/.claude/projects/<папка-слагом>/<sessionId>.jsonl`; слаг — путь проекта,
-где всё, кроме латиницы и цифр, заменено на `-`.
+The transcript is `~/.claude/projects/<folder as a slug>/<sessionId>.jsonl`; the slug is the project path
+where everything but latin letters and digits is replaced with `-`.
 
-Что в нём — токены и заголовок — дочитывает `claude_session_tokens`.
+What is in it — the tokens and the title — is read on by `claude_session_tokens`.
 """
 import glob
 import os
 import re
 
-# Где лежат транскрипты.
+# Where the transcripts lie.
 CLAUDE_SESSION_TRANSCRIPT_ROOT = '~/.claude/projects'
 
-# Где искать папку проекта по слагу каталога транскрипта: обычные корни проектов.
-# Свои у машины — списком через запятую в `CLAUDE_SESSION_TRANSCRIPT_HOMES` в окружении.
+# Where to look for the project folder by the slug of the transcript catalogue: the usual project roots.
+# A machine may add its own as a comma-separated list in `CLAUDE_SESSION_TRANSCRIPT_HOMES` in the environment.
 CLAUDE_SESSION_TRANSCRIPT_HOMES = tuple(filter(None, (
     item.strip() for item in os.environ.get(
         'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/var/www/*,~/*').split(','))))
 
 
 def claude_session_transcript_path(session_id: str, cwd: str = '') -> str:
-    """Путь к транскрипту сессии; `cwd` экономит обход всех проектов. Нет — пусто."""
+    """The path to the transcript of a session; `cwd` saves a walk over all the projects. If there is none — empty."""
     root = os.path.expanduser(CLAUDE_SESSION_TRANSCRIPT_ROOT)
     if cwd:
         guess = os.path.join(root, re.sub(r'[^A-Za-z0-9]', '-', cwd), f'{session_id}.jsonl')
@@ -31,11 +31,11 @@ def claude_session_transcript_path(session_id: str, cwd: str = '') -> str:
 
 
 def claude_session_transcript_cwd(session_id: str) -> str:
-    """Папка проекта сессии по её транскрипту — когда процесса уже нет и спросить некого.
+    """The project folder of a session by its transcript — when the process is gone already and there is nobody to ask.
 
-    Каталог транскрипта — слаг пути проекта (всё, кроме латиницы и цифр, — `-`); обратно
-    он не разворачивается однозначно, поэтому сличается со слагами настоящих папок из
-    `CLAUDE_SESSION_TRANSCRIPT_HOMES`. Не нашлась — пусто.
+    The transcript catalogue is a slug of the project path (everything but latin letters and digits is `-`);
+    it does not expand back unambiguously, so it is compared with the slugs of real folders taken from
+    `CLAUDE_SESSION_TRANSCRIPT_HOMES`. Not found — empty.
     """
     path = claude_session_transcript_path(session_id)
     if not path:
