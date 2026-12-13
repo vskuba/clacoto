@@ -1,33 +1,34 @@
 """
-Правка кадров-скриншотов: стирание запечённого текста, двумерная зачистка
-со стеклом (inpaint), плоская заливка окна, размытие PII-окон, выделение
-штриха в альфу.
+Screenshot-frame repair: erasing baked-in text, two-dimensional glass
+clean-up (inpaint), flat window fill, PII-window blur, stroke-to-alpha.
 
-Операции, которые нужны всякий раз, когда скриншот становится подложкой
-клона: текст на подложке менять нельзя — его надо стереть и наложить живой
-(`image_fix_erase`), окно слота с запечённым фото — залить цветом подложки,
-когда он замерен (`image_fix_fill`), а рукописную подпись со светлого фона
-надо вырвать в PNG с альфой, чтобы CSS клал её поверх живой подложки
-(`image_fix_strokes`).
+The operations needed every time a screenshot becomes a clone's backing:
+text on the backing must not be edited — it must be erased and live text
+laid over it (`image_fix_erase`), a slot window with a baked photo gets the
+measured backing color (`image_fix_fill`), and a handwritten signature off a
+light background must be torn into an alpha PNG so CSS can put it over the
+live backing (`image_fix_strokes`).
 
-Стирание — не «закрасить средним»: фон страниц и карточек имеет медленный
-градиент, плоская заплата на широком окне видна краем. Строка окна
-заполняется линейной интерполяцией между медианами узких краёвых полос слева
-и справа (или сверху/снизу при `axis='v'`): медиана не тянется в тёмное
-опечатками соседнего текста внутри полосы, интерполяция продолжает градиент.
-Когда же тон окна известен точнее доноров (слот цвета подложки, заглушка
-поля) — плоская заливка честнее интерполяции, для неё `image_fix_fill`.
-Если же фон окна меняется по обеим осям (косой градиент стеклянной карточки),
-одномерного продолжения мало — `image_fix_inpaint` продолжает его по всем
-четырём сторонам (Coon-патч) и докладывает гауссова зерна: вычищенное окно
-не должно выглядеть мутным стеклом на живом шуме подложки.
+Erasing is not "paint with the mean": page and card backgrounds carry a slow
+gradient, and a flat patch on a wide window shows at the edge. A window row
+is filled by linear interpolation between the medians of thin edge bands on
+the left and right (top/bottom with `axis='v'`): the median does not pull
+toward the dark from neighboring type inside the band, and the interpolation
+continues the gradient. When the window's tone is known better than the
+donors' (a photo slot of the backing color, a field placeholder) — a flat
+fill is more honest than interpolation, that is `image_fix_fill`. When the
+window's background changes along both axes (the slanted gradient of a glass
+card), a one-dimensional continuation is not enough — `image_fix_inpaint`
+continues it from all four sides (Coon patch) and adds gaussian grain: a
+cleaned window must not look like frosted glass over the live noise of the
+backing.
 
-Альфа — сквозная сквозь любую правку: стирание и заливка живут в RGB,
-прозрачность кадра возвращается нетронутой. Потерять альфу молча — почерневшая
-матовая подложка на живом CSS-фоне вместо прозрачных областей.
+Alpha runs through any repair: erase and fill live in RGB, the frame's
+transparency comes back untouched. Losing alpha silently means a blackened
+matte backing on a live CSS background instead of transparent regions.
 
-Замеры окон — по правилам `image_scan`: окно обязано оставлять снаружи
-полосу чистого фона шириной хотя бы `edge`, иначе интерполировать нечего.
+Window measures follow `image_scan` rules: a window must leave outside a band
+of clean background at least `edge` wide, or there is nothing to interpolate.
 """
 import argparse
 import os
@@ -38,64 +39,66 @@ from PIL import Image
 from image_.image_layout import image_layout_alpha
 
 
-# Ширина краевой полосы, из которой берётся медиана: 4-8 px достаточно для
-# тона фона и уже достаточно узко, чтобы не захватить соседний текст.
+# Width of the edge band the median is taken from: 4-8 px is enough for the
+# background tone and already narrow enough not to catch neighboring text.
 IMAGE_FIX_EDGE = 6
 
-# Качество пересохранения lossy-форматов: webp q92 неотличим от исходника
-# скриншота интерфейса и не сыплет артефактами на границе заплатки.
+# Re-save quality for lossy formats: webp q92 is indistinguishable from an
+# interface screenshot's original and does not sprinkle artifacts at the patch edge.
 IMAGE_FIX_QUALITY = 92
 
-# Порог и размах альфы для штриха: alpha = (hi − lum) * 255 / span. Светлее
-# hi — прозрачно; span пикселей яркости штриха до чёрного — весь диапазон
-# альфы (для подписи шариковой ручкой на белой бумаге ~150/120).
+# The alpha threshold and span for a stroke: alpha = (hi − lum) * 255 / span.
+# Lighter than hi — transparent; the span of the stroke's luma down to black is
+# the whole alpha range (for a ballpoint signature on white paper ~150/120).
 IMAGE_FIX_STROKE_HI = 150
 IMAGE_FIX_STROKE_SPAN = 120
 
-# Кромка заливки, px: тон заливки непрерывен с окружением (окно залито
-# замеренным цветом подложки), фейд нужен только чтобы спрятать ±1 px сдвига
-# края lossy-сжатием — большая кромка сама стала бы видимой полосой.
+# The fill's edge, px: the fill tone is continuous with the surroundings (the
+# window is filled with the measured backing color), the fade only hides the
+# ±1 px edge shift of lossy compression — a wider edge would itself become a
+# visible band.
 IMAGE_FIX_FILL_FEATHER = 2.0
 
-# Зерно заплатки, σ в каналах 0-255: стекло скриншота не плоское — lossy-
-# сжатие и шум матрицы оставляют в ровных зонах живое зерно; плоский патч
-# поверх него выглядит мутным стеклом. σ 2.8 измерено по остаточному
-# разбросу ровных зон карточек ua.gov.diia.app; 0 — без шума.
+# The patch grain, σ in the 0-255 channels: screenshot glass is not flat —
+# lossy compression and sensor noise leave live grain in even zones; a flat
+# patch over it looks like frosted glass. σ 2.8 was measured from the residual
+# spread of even zones of ua.gov.diia.app cards; 0 — no noise.
 IMAGE_FIX_INPAINT_SIGMA = 2.8
 
-# Sigma гауссианы для размытия PII, px: 9 переваривает 11-px текст email'а
-# в неразборчивые штрихи при масштабе кадра 1:1 и оставляет читаемой
-# раскладку вокруг окна.
+# The gaussian sigma for PII blur, px: 9 chews 11-px email text into
+# illegible strokes at 1:1 frame scale and keeps the layout around the window
+# readable.
 IMAGE_FIX_BLUR_RADIUS = 9
 
 
 def image_fix_erase(path, out, boxes, edge=IMAGE_FIX_EDGE, axis='h',
                     quality=IMAGE_FIX_QUALITY) -> dict:
     """
-    Стереть прямоугольники, заполнив их продолжением фона.
+    Erase rectangles, filling them with the background's continuation.
 
     Args:
-        path: картинка-источник.
-        out: куда сохранить (формат по расширению; для webp/jpeg — quality).
-        boxes: [(x0, y0, x1, y1)] — окна в конвенции PIL (x1, y1 исключая).
-        edge: ширина краевой полосы-донора, px.
-        axis: 'h' — интерполяция по строкам от лев/прав полос, 'v' — по
-            колонкам от верх/ниж. Выбирают по направлению собственного
-            градиента фона и форме окна (высокое узкое окно текста — 'v').
-        quality: качество lossy-форматов.
+        path: the source image.
+        out: where to save (format by extension; quality for webp/jpeg).
+        boxes: [(x0, y0, x1, y1)] — windows in the PIL convention (x1, y1 exclusive).
+        edge: the donor edge-band width, px.
+        axis: 'h' — interpolation along rows from the left/right bands, 'v' —
+            along columns from the top/bottom ones. Chosen by the direction of
+            the background's own gradient and the window shape (a tall narrow
+            text window — 'v').
+        quality: the lossy formats' quality.
 
     Returns:
-        {'file', 'out', 'boxes': сколько окон стёрто}.
+        {'file', 'out', 'boxes': how many windows were erased}.
 
     Raises:
-        ValueError: у окна нет ни одной краевой полосы (занимает кадр целиком)
-            — продолжения фона не существует, стирать нечем.
+        ValueError: the window has no edge band at all (it covers the whole frame)
+            — there is no background continuation, nothing to erase with.
     """
     img = Image.open(path)
-    # Альфа живёт отдельно от правки и любого режима-источника (RGBA, LA,
-    # P с прозрачностью): erase трогает только RGB. LA и P на выходе становятся
-    # RGBA — иначе Pillow молча вернёт RGB и прозрачность сгорит в матовую
-    # подложку.
+    # Alpha lives apart from the repair and from any source mode (RGBA, LA,
+    # P with transparency): erase touches only RGB. LA and P become RGBA on
+    # output — otherwise Pillow silently returns RGB and the transparency burns
+    # into a matte backing.
     has_alpha = 'A' in img.mode or (img.mode == 'P'
                                     and 'transparency' in img.info)
     alpha = np.asarray(img.convert('RGBA'))[:, :, 3] if has_alpha else None
@@ -109,10 +112,10 @@ def image_fix_erase(path, out, boxes, edge=IMAGE_FIX_EDGE, axis='h',
         if axis == 'h':
             left = arr[y0:y1, max(x0 - edge, 0):x0]
             right = arr[y0:y1, x1:min(x1 + edge, w)]
-            med_axis = 1   # медиана по ширине полосы — своё число на строку
-            # медиана отвечает за уровень в середине полосы, поэтому линия
-            # идёт «центр левой — центр правой»: на краю окна получается
-            # значение фона, а не сдвинутое на полполосы
+            med_axis = 1   # the median across the band's width — its own number per row
+            # the median answers for the level in the band's middle, so the line
+            # runs "left center — right center": at the window edge you get the
+            # background value, not one shifted by half a band
             lo = (max(x0 - edge, 0) + x0 - 1) / 2.0
             hi = (x1 + min(x1 + edge, w) - 1) / 2.0
             u = np.arange(x0, x1, dtype=np.float64)
@@ -121,7 +124,7 @@ def image_fix_erase(path, out, boxes, edge=IMAGE_FIX_EDGE, axis='h',
         else:
             left = arr[max(y0 - edge, 0):y0, x0:x1]
             right = arr[y1:min(y1 + edge, h), x0:x1]
-            med_axis = 0   # по высоте полосы — своё число на колонку
+            med_axis = 0   # along the band's height — its own number per column
             lo = (max(y0 - edge, 0) + y0 - 1) / 2.0
             hi = (y1 + min(y1 + edge, h) - 1) / 2.0
             u = np.arange(y0, y1, dtype=np.float64)
@@ -130,11 +133,11 @@ def image_fix_erase(path, out, boxes, edge=IMAGE_FIX_EDGE, axis='h',
         l_a = np.median(left, axis=med_axis, keepdims=True) if left.size else None
         r_a = np.median(right, axis=med_axis, keepdims=True) if right.size else None
         if l_a is None and r_a is None:
-            raise ValueError(f'окно {tuple(box)} занимает кадр целиком — '
-                             f'краев фона нет, интерполировать нечем')
+            raise ValueError(f'the window {tuple(box)} covers the whole frame — '
+                             f'no background edges, nothing to interpolate from')
         if l_a is None or r_a is None:
-            # донор только с одной стороны (окно у края кадра): продолжение
-            # фона — его уровень; интерполялировать не между чем
+            # the donor is on one side only (the window at the frame edge): the
+            # background continuation is its level; there is nothing to interpolate between
             arr[y0:y1, x0:x1] = np.round(
                 l_a if l_a is not None else r_a).astype(np.int32)
             continue
@@ -151,20 +154,21 @@ def image_fix_inpaint(path, out, boxes, edge=IMAGE_FIX_EDGE,
                       sigma=IMAGE_FIX_INPAINT_SIGMA,
                       quality=IMAGE_FIX_QUALITY) -> dict:
     """
-    Стереть прямоугольники двумерным продолжением фона (Coon-патч) с зерном.
+    Erase rectangles by two-dimensional background continuation (Coon patch) with grain.
 
-    Когда erase с одним направлением несправедлив: фон окна меняется по обеим
-    осям (стеклянные карточки с косым градиентом, тикерные полосы), и заплата,
-    интерполированная вдоль одной оси, тянет градиент гребнем. Здесь каждая
-    из четырёх сторон окна даёт свою скалярную медиану из прилегающей донорской
-    полосы шириной `edge` (скаляр на канал: np.median по axis=-1 на RGBA свалил
-    бы каналы в одно число, потому reshape в (-1, ch)), углы — из диагональных
-    квадратиков, нутро — билинейный Coon (угловые слагаемые снимают скачок там,
-    где стороны набегают друг на друга). Шум — гауссов σ по RGB-каналам, альфу
-    не трогает никогда: стекло не плоское, заплатка без зерна выглядит мутным
-    стеклом. Донор стороны отсутствует (окно у края кадра) — сторона берётся
-    средним доступных; нет ни одной стороны — ValueError. Зерно детерминировано
-    (seed 0): та же картинка и окна дают тот же байт за байтом выход.
+    When one-directional erase is unfair: the window's background changes along
+    both axes (glass cards with a slanted gradient, ticker bands), and a patch
+    interpolated along one axis combs the gradient. Here each of the window's
+    four sides gives its own scalar median from the adjacent donor band of
+    width `edge` (a scalar per channel: np.median over axis=-1 on RGBA would
+    collapse the channels into one number, hence reshape to (-1, ch)), corners
+    — from diagonal squares, the interior — bilinear Coon (corner terms remove
+    the jump where the sides run into each other). The noise is gaussian σ over
+    RGB channels, alpha is never touched: glass is not flat, a patch without
+    grain looks like frosted glass. A side's donor is missing (window at the
+    frame edge) — the side takes the mean of the available ones; not a single
+    side — ValueError. The grain is deterministic (seed 0): the same picture
+    and windows give the same byte-for-byte output.
     """
     img = Image.open(path)
     has_alpha = 'A' in img.mode or (img.mode == 'P'
@@ -178,21 +182,21 @@ def image_fix_inpaint(path, out, boxes, edge=IMAGE_FIX_EDGE,
         x1, y1 = min(int(box[2]), w), min(int(box[3]), h)
         if x0 >= x1 or y0 >= y1:
             continue
-        sides = [arr[y0:y1, max(x0 - edge, 0):x0],      # левая
-                 arr[y0:y1, x1:min(x1 + edge, w)],      # правая
-                 arr[max(y0 - edge, 0):y0, x0:x1],      # верхняя
-                 arr[y1:min(y1 + edge, h), x0:x1]]      # нижняя
+        sides = [arr[y0:y1, max(x0 - edge, 0):x0],      # left
+                 arr[y0:y1, x1:min(x1 + edge, w)],      # right
+                 arr[max(y0 - edge, 0):y0, x0:x1],      # top
+                 arr[y1:min(y1 + edge, h), x0:x1]]      # bottom
         vals = [_med3(s) if s.size else None for s in sides]
         got = [v for v in vals if v is not None]
         if not got:
-            raise ValueError(f'окно {tuple(box)} занимает кадр целиком — '
-                             f'краев фона нет, продолжать нечем')
+            raise ValueError(f'the window {tuple(box)} covers the whole frame — '
+                             f'no background edges, nothing to continue with')
         base = np.mean(got, axis=0)
         l, r, t, b = (v if v is not None else base for v in vals)
 
         def _corner(region, a, c):
-            # угол — из диагонального квадратика; у края кадра его нет,
-            # берём средним двух прилежащих сторон (уже с подстановкой)
+            # the corner comes from the diagonal square; at the frame edge there is none,
+            # take the mean of the two adjacent sides (already substituted)
             reg = np.asarray(region)
             return _med3(reg) if reg.size else (a + c) / 2.0
 
@@ -201,9 +205,9 @@ def image_fix_inpaint(path, out, boxes, edge=IMAGE_FIX_EDGE,
         c_bl = _corner(arr[y1:min(y1 + edge, h), max(x0 - edge, 0):x0], l, b)
         c_br = _corner(arr[y1:min(y1 + edge, h), x1:min(x1 + edge, w)], r, b)
         bh, bw = y1 - y0, x1 - x0
-        # середины пикселей в 0..1: уровень стороны отвечает за центр донорской
-        # полосы, но стороны здесь скаляры и продолжение фона — линейное,
-        # сдвиг на полпикселя на широких окнах заметнее экономии точности
+        # pixel centers in 0..1: a side's level answers for its donor band's center,
+        # but the sides here are scalars and the background continuation is linear,
+        # the half-pixel shift on wide windows outweighs the accuracy saving
         u = ((np.arange(bw) + 0.5) / bw).reshape(1, bw, 1)
         v = ((np.arange(bh) + 0.5) / bh).reshape(bh, 1, 1)
         patch = ((1 - u) * l + u * r + (1 - v) * t + v * b
@@ -225,30 +229,30 @@ def image_fix_fill(path, out, boxes, color, radius=0,
                    feather=IMAGE_FIX_FILL_FEATHER,
                    quality=IMAGE_FIX_QUALITY) -> dict:
     """
-    Залить окна плоским замеренным цветом; скругление — дугой `radius`.
+    Fill windows with a flat measured color; rounding by a `radius` arc.
 
-    Между erase и закрашиванием «на глаз» middle ground, когда тон окна
-    известен точнее доноров erase: слот фотографии цвета подложки, заглушка
-    поля формы. Маска — знаковое расстояние до скруглённого прямоугольника
-    (`image_layout_alpha`): без дуги на скруглённом окне плоская заплата
-    выдаёт белый ореол по углам наружу и полосу цвета под низом. Альфа
-    источника проходит насквозь, как у erase.
+    The middle ground between erase and painting "by eye", when the window's
+    tone is known better than erase's donors: a photo slot of the backing
+    color, a form-field placeholder. The mask is the signed distance to a
+    rounded rectangle (`image_layout_alpha`): without the arc on a rounded
+    window a flat patch gives away a white halo outside the corners and a
+    color band under it. The source's alpha passes through as in erase.
 
     Args:
-        path: картинка-источник.
-        out: куда сохранить (формат по расширению; для webp/jpeg — quality).
-        boxes: [(x0, y0, x1, y1)] — окна в конвенции PIL (x1, y1 исключая).
-        color: '#rrggbb' или (r, g, b) 0-255.
-        radius: радиус скругления окна, px; больше половины короткой стороны
-            не бывает — ограничивается.
-        feather: ширина мягкого края маски, px.
-        quality: качество lossy-форматов.
+        path: the source image.
+        out: where to save (format by extension; quality for webp/jpeg).
+        boxes: [(x0, y0, x1, y1)] — windows in the PIL convention (x1, y1 exclusive).
+        color: '#rrggbb' or (r, g, b) 0-255.
+        radius: the window's corner radius, px; never more than half the short
+            side — clamped.
+        feather: the mask's soft-edge width, px.
+        quality: the lossy formats' quality.
 
     Returns:
-        {'file', 'out', 'boxes': сколько окон залито, 'color': (r, g, b)}.
+        {'file', 'out', 'boxes': how many windows were filled, 'color': (r, g, b)}.
 
     Raises:
-        ValueError: цвет не '#rrggbb' и не тройка чисел.
+        ValueError: the color is neither '#rrggbb' nor a triple of numbers.
     """
     img = Image.open(path)
     has_alpha = 'A' in img.mode or (img.mode == 'P'
@@ -262,7 +266,7 @@ def image_fix_fill(path, out, boxes, color, radius=0,
         x1, y1 = min(int(box[2]), w), min(int(box[3]), h)
         if x0 >= x1 or y0 >= y1:
             continue
-        # радиус за пределы короткой стороны уходит в вырожденную маску
+        # a radius past the short side runs into a degenerate mask
         r = min(float(radius), (x1 - x0) / 2.0, (y1 - y0) / 2.0)
         m = image_layout_alpha(h, w, (x0, y0, x1, y1), r,
                                float(feather))[:, :, None] / 255.0
@@ -280,28 +284,28 @@ def image_fix_fill(path, out, boxes, color, radius=0,
 def image_fix_blur(path, out, boxes, radius=IMAGE_FIX_BLUR_RADIUS,
                    quality=IMAGE_FIX_QUALITY) -> dict:
     """
-    Размыть окна кадра — PII под матовое стекло, раскладка остаётся читаемой.
+    Blur the frame's windows — PII behind frosted glass, layout stays readable.
 
-    Скриншот бэк-офиса — доказательство, а доказательство с открытыми
-    email'ами и кардами клиентов наружу не отдаётся. Чёрная плашка скрывает
-    факт («здесь что-то было»), гауссова клякса сохраняет длину и место
-    значения: видно, что в шапке — адрес оператора, прочесть нельзя. Поэтому
-    blur, а не fill.
+    A back-office screenshot is evidence, and evidence with clients' emails
+    and cards open is not handed out. A black plate hides the fact ("something
+    was here"), a gaussian blob keeps the value's length and place: you see
+    the header holds an operator address, you cannot read it. Hence blur, not
+    fill.
 
     Args:
-        path: картинка-источник.
-        out: куда сохранить (обычно тот же файл — правка на месте).
-        boxes: [(x0, y0, x1, y1)] — окна в конвенции PIL (x1, y1 исключая).
-            Каждое окно размывается с соседними пикселями (под капотом к
-            окну добирается пояс в 3σ, наружу правка не выходит): буква
-            вплотную к краю окна не остаётся читаемой, даже если окно взяли
-            впритык к тексту.
-        radius: sigma гауссианы, px. 9 — адрес email 11-px становится
-            неразборчивым при сохранении масштаба 1:1.
-        quality: качество lossy-форматов.
+        path: the source image.
+        out: where to save (usually the same file — an in-place repair).
+        boxes: [(x0, y0, x1, y1)] — windows in the PIL convention (x1, y1 exclusive).
+            Each window is blurred together with its neighbors (under the hood a
+            3σ band joins the window, the repair does not reach outside): a letter
+            flush with the window edge does not stay readable even if the window
+            was taken tight to the text.
+        radius: the gaussian sigma, px. 9 — an 11-px email address becomes
+            illegible when the 1:1 scale is kept.
+        quality: the lossy formats' quality.
 
     Returns:
-        {'file', 'out', 'boxes': сколько окон размыто, 'radius'}.
+        {'file', 'out', 'boxes': how many windows were blurred, 'radius'}.
     """
     from PIL import ImageFilter
 
@@ -310,9 +314,9 @@ def image_fix_blur(path, out, boxes, radius=IMAGE_FIX_BLUR_RADIUS,
     alpha = np.asarray(img.convert('RGBA'))[:, :, 3] if has_alpha else None
     rgb = img.convert('RGB')
     n = 0
-    pad = 3 * radius  # опора гауссианы ≈3σ: окно размывается С ОКРУЖЕНИЕМ —
-    # без запаса crop фильтруется сам в себе, кромка пикселей растягивается,
-    # и буква у края окна остаётся читаемой; окно «впритык к буквам» — не оправдание
+    pad = 3 * radius  # the gaussian's footing ≈3σ: the window is blurred WITH ITS SURROUNDING —
+    # without the margin the crop filters within itself, the pixel edge stretches,
+    # and a letter at the window edge stays readable; a window "tight to the letters" is no excuse
     for box in boxes:
         x0, y0 = max(int(box[0]), 0), max(int(box[1]), 0)
         x1, y1 = min(int(box[2]), rgb.width), min(int(box[3]), rgb.height)
@@ -334,19 +338,20 @@ def image_fix_blur(path, out, boxes, radius=IMAGE_FIX_BLUR_RADIUS,
 def image_fix_strokes(path, out, box, hi=IMAGE_FIX_STROKE_HI,
                       span=IMAGE_FIX_STROKE_SPAN, color=(0, 0, 0)) -> dict:
     """
-    Тёмный штрих со светлого фона — в RGBA: альфа линейна по яркости штриха.
+    A dark stroke off a light background into RGBA: alpha is linear in the stroke's luma.
 
-    Фото подписи или штампа на светлой бумаге: RGB((hi − lum)·255/span) идёт в
-    альфу, сам штрих красится в `color`. Антиалиасинг края превращается в
-    плавную альфу автоматически — та же формула, что при ручной ключевке.
+    A photo of a signature or a stamp on light paper: RGB((hi − lum)·255/span)
+    goes into alpha, the stroke itself is painted `color`. The edge's
+    antialiasing turns into smooth alpha automatically — the same formula as
+    in manual keying.
 
     Args:
-        path: картинка.
-        out: PNG с альфой.
-        box: (x0, y0, x1, y1) — окно штриха.
-        hi: яркость, светлее которой — прозрачно.
-        span: размах яркости штриха до полностью непрозрачного.
-        color: цвет штриха в результате.
+        path: the image.
+        out: a PNG with alpha.
+        box: (x0, y0, x1, y1) — the stroke window.
+        hi: the luma lighter than which is transparent.
+        span: the stroke's luma span down to fully opaque.
+        color: the stroke's color in the result.
 
     Returns:
         {'file', 'out', 'box', 'alpha_max': int}.
@@ -367,12 +372,12 @@ def image_fix_strokes(path, out, box, hi=IMAGE_FIX_STROKE_HI,
 
 
 def _med3(region):
-    """Скалярная медиана области по каналам: flatten в (-1, ch) на канал."""
+    """The region's scalar median per channel: flatten to (-1, ch) per channel."""
     return np.median(region.reshape(-1, region.shape[-1]), axis=0)
 
 
 def _fill_rgb(color) -> tuple:
-    """Цвет заливки в (r, g, b): '#rrggbb' / '#rgb' или тройка чисел 0-255."""
+    """The fill color as (r, g, b): '#rrggbb' / '#rgb' or a numeric triple 0-255."""
     if isinstance(color, str):
         t = color.strip().lstrip('#')
         if len(t) == 3:
@@ -382,13 +387,13 @@ def _fill_rgb(color) -> tuple:
                 return tuple(int(t[i:i + 2], 16) for i in (0, 2, 4))
             except ValueError:
                 pass
-        raise ValueError(f'цвет {color!r}: ждём "#rrggbb" или тройку (r, g, b)')
+        raise ValueError(f'color {color!r}: expected "#rrggbb" or a triple (r, g, b)')
     try:
         r, g, b = (int(v) for v in color)
     except (TypeError, ValueError):
-        raise ValueError(f'цвет {color!r}: ждём "#rrggbb" или тройку (r, g, b)') from None
+        raise ValueError(f'color {color!r}: expected "#rrggbb" or a triple (r, g, b)') from None
     if not all(0 <= v <= 255 for v in (r, g, b)):
-        raise ValueError(f'цвет {color!r}: каналы вне 0-255')
+        raise ValueError(f'color {color!r}: channels outside 0-255')
     return (r, g, b)
 
 
@@ -398,23 +403,23 @@ def _save_kwargs(out, quality):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description='Правка кадров-скриншотов')
+    ap = argparse.ArgumentParser(description='Screenshot-frame repair')
     ap.add_argument('command', choices=['erase', 'inpaint', 'fill', 'blur', 'strokes'])
-    ap.add_argument('path', help='картинка')
-    ap.add_argument('--out', required=True, help='куда сохранить')
+    ap.add_argument('path', help='the image')
+    ap.add_argument('--out', required=True, help='where to save')
     ap.add_argument('--box', action='append', metavar='x0,y0,x1,y1',
-                    help='окно, повторять по числу заплаток; strokes — одно')
+                    help='a window, repeat per patch; strokes — one')
     ap.add_argument('--edge', type=int, default=IMAGE_FIX_EDGE,
-                    help='erase/inpaint: ширина донорской полосы, px')
+                    help='erase/inpaint: the donor band width, px')
     ap.add_argument('--sigma', type=float, default=IMAGE_FIX_INPAINT_SIGMA,
-                    help='inpaint: зерно по RGB, 0 — без шума')
+                    help='inpaint: grain over RGB, 0 — no noise')
     ap.add_argument('--axis', default='h', choices=['h', 'v'], help='erase')
     ap.add_argument('--color', help='fill: "#rrggbb"')
-    ap.add_argument('--radius', type=int, default=0, help='fill: скругление, px')
+    ap.add_argument('--radius', type=int, default=0, help='fill: corner rounding, px')
     ap.add_argument('--blur-radius', type=int, default=IMAGE_FIX_BLUR_RADIUS,
-                    help='blur: sigma гауссианы, px')
+                    help='blur: the gaussian sigma, px')
     ap.add_argument('--feather', type=float, default=IMAGE_FIX_FILL_FEATHER,
-                    help='fill: ширина мягкого края маски, px')
+                    help='fill: the mask soft-edge width, px')
     ap.add_argument('--quality', type=int, default=IMAGE_FIX_QUALITY)
     ap.add_argument('--hi', type=int, default=IMAGE_FIX_STROKE_HI, help='strokes')
     ap.add_argument('--span', type=int, default=IMAGE_FIX_STROKE_SPAN,
@@ -422,32 +427,32 @@ if __name__ == '__main__':
     ns = ap.parse_args()
     try:
         if not ns.box:
-            raise SystemExit('нужен хотя бы один --box x0,y0,x1,y1')
+            raise SystemExit('need at least one --box x0,y0,x1,y1')
         boxes = [tuple(int(v) for v in b.split(',')) for b in ns.box]
         if ns.command == 'erase':
             r = image_fix_erase(ns.path, ns.out, boxes, edge=ns.edge,
                                 axis=ns.axis, quality=ns.quality)
-            print(f"стёрто {r['boxes']} окон → {r['out']}")
+            print(f"erased {r['boxes']} windows → {r['out']}")
         elif ns.command == 'inpaint':
             r = image_fix_inpaint(ns.path, ns.out, boxes, edge=ns.edge,
                                   sigma=ns.sigma, quality=ns.quality)
-            print(f"зачищено {r['boxes']} окон (зерно σ={r['sigma']}) "
+            print(f"cleaned {r['boxes']} windows (grain σ={r['sigma']}) "
                   f"→ {r['out']}")
         elif ns.command == 'fill':
             if not ns.color:
-                raise SystemExit('fill требует --color "#rrggbb"')
+                raise SystemExit('fill needs --color "#rrggbb"')
             r = image_fix_fill(ns.path, ns.out, boxes, ns.color,
                                radius=ns.radius, feather=ns.feather,
                                quality=ns.quality)
-            print(f"залито {r['boxes']} окон "
+            print(f"filled {r['boxes']} windows "
                   f"{'#%02x%02x%02x' % r['color']} → {r['out']}")
         elif ns.command == 'blur':
             r = image_fix_blur(ns.path, ns.out, boxes, radius=ns.blur_radius,
                                quality=ns.quality)
-            print(f"размыто {r['boxes']} окон (σ={r['radius']}) → {r['out']}")
+            print(f"blurred {r['boxes']} windows (σ={r['radius']}) → {r['out']}")
         else:
             r = image_fix_strokes(ns.path, ns.out, boxes[0], hi=ns.hi,
                                   span=ns.span)
-            print(f"штрих {r['box']} → {r['out']} (альфа до {r['alpha_max']})")
+            print(f"stroke {r['box']} → {r['out']} (alpha up to {r['alpha_max']})")
     except (ValueError, FileNotFoundError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
