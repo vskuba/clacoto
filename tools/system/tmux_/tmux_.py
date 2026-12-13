@@ -111,10 +111,10 @@ def tmux_focus(target: str, steal: bool = True, client: str = '') -> bool:
     client = (next((row for row in clients if row['name'] == wanted), None) if wanted
               else next((row for row in clients if row['session'] == session), None))
     if wanted and client and client['session'] != session:
-        # Вкладка, где кликнули, показывает свою сессию tmux с несколькими окнами: переключи
-        # её целиком — все её окна останутся без вкладки («скрыта»). Окно цели переезжает
-        # к ней окном, как у «＋ новая сессия». ⚠ Адресуется по id (`@N`, `%N`): номер окна
-        # после переезда другой, а опустевшая сессия-источник исчезает сама.
+        # The tab where the click landed shows its own tmux session with several windows: switch
+        # it whole — all its windows stay without a tab ("hidden"). The target window moves
+        # to it as a window, like a "+ new session" does. ⚠ Addressed by id (`@N`, `%N`): the window
+        # number after the move is another one, and the emptied source session vanishes itself.
         window = _tmux_run('display-message', '-p', '-t', target, '#{window_id}').strip()
         pane = _tmux_run('display-message', '-p', '-t', target, '#{pane_id}').strip()
         if window and pane and _tmux_ok('move-window', '-s', window, '-t', f"{client['session']}:"):

@@ -1,24 +1,24 @@
 """
-hooks.json плагина — он же таблица `PROJECT_SETUP_HOOKS`: один источник, две выкладки.
+The plugin's hooks.json — also the `PROJECT_SETUP_HOOKS` table: one source, two layouts.
 
-`cct_setup --claude-hooks` пишет хуки в settings.json проекта, плагин — в
-`hooks/hooks.json`. Разойтись двумя таблицами — значит получить разные наборы застав
-на «plugin» и «submodule» установках, поэтому таблица одна: файл генерится отсюда, а
-`claude_plugin_hooks_test` сверяет прочитанный `hooks/hooks.json` с перегенерированным
-байт в байт. Правь таблицу — перегенерируй файл (`python3 -m claude_plugin.claude_plugin_hooks`).
+`cct_setup --claude-hooks` writes the hooks into the project's settings.json, the plugin — into
+`hooks/hooks.json`. Letting the two tables diverge means getting different sets of checkpoints
+on "plugin" and "submodule" installs, so the table is one: the file is generated from here, and
+`claude_plugin_hooks_test` compares the read `hooks/hooks.json` with the regenerated one
+byte for byte. Edit the table — regenerate the file (`python3 -m claude_plugin.claude_plugin_hooks`).
 
-Отличие формата — команда: вместо абсолютных путей этой машины (как в settings.json)
-`${CLAUDE_PLUGIN_ROOT}` и запускатель `hooks/hook.sh`; аргументом идёт
-или имя группы диспетчера, или путь хука из таблицы, или `session`. Пути в плагине
-меняются с каждым обновлением — путь в команде живёт только в этой переменной.
+The format difference is the command: instead of this machine's absolute paths (as in settings.json)
+`${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is
+either the dispatcher's group name, or the hook path from the table, or `session`. The paths in the plugin
+change with every update — the path in the command lives only in this variable.
 
-Форма записи — exec (`args`), а не shell: документация hooks рекомендует `args`
-всегда, когда хук ссылается на плейсхолдер пути, — путь к запускателю может
-содержать пробелы, и shell-строка с ними ломается. В exec-форме `command` —
-только исполняемый файл, аргументы отдельно; кавычки и `sh` не нужны.
+The entry form is exec (`args`), not shell: the hooks documentation recommends `args`
+always when the hook references a path placeholder — the path to the launcher may
+contain spaces, and a shell string with them breaks. In the exec form `command` is
+only the executable file, the arguments are separate; quotes and `sh` are not needed.
 
-Плюс к таблице — хук, которого в setup-а нет: `SessionStart` (подсказка в контекст и
-фоновая ставка venv) — его в settings.json `setup` не пишет.
+Plus to the table — the hook that setup does not have: `SessionStart` (a hint into the context and
+a background venv build) — `setup` does not write it into settings.json.
 """
 import json
 import sys
@@ -26,23 +26,23 @@ from pathlib import Path
 
 from project_.project_setup import PROJECT_SETUP_HOOKS
 
-# Куда пишется файл (от корня слоя) и как зовут запускатель из команд.
+# Where the file is written (from the layer root) and how the launcher is named in commands.
 CLAUDE_PLUGIN_HOOKS_FILE = Path('hooks/hooks.json')
 CLAUDE_PLUGIN_HOOKS_LAUNCHER = 'hooks/hook.sh'
 
-# Хук плагина, которого в таблице setup-а нет: начало сессии.
+# The plugin hook that is not in the setup table: the session start.
 CLAUDE_PLUGIN_HOOKS_SESSION = {'event': 'SessionStart', 'matcher': '', 'arg': 'session',
-                               'label': 'подсказка в начале сессии'}
+                               'label': 'a hint at the start of the session'}
 
 def claude_plugin_hooks_build() -> dict:
-    """Снимок hooks.json из таблицы: тот самый JSON, что лежит в репозитории.
+    """A snapshot of hooks.json from the table: the very JSON that lies in the repository.
 
-    Порядок записей — порядок таблицы (проверки одного события идут в нём), группы
-    одного события и matcher склеиваются в одну команду, пустой matcher не пишется
-    (события без фильтра инструментов).
+    The order of entries — the order of the table (the checks of one event follow it), the groups
+    of one event and matcher are glued into one command, an empty matcher is not written
+    (events without a tool filter).
 
     Returns:
-        dict: {'hooks': {событие: [{matcher?, hooks:[{type, command}]}]}}.
+        dict: {'hooks': {event: [{matcher?, hooks:[{type, command}]}]}}.
     """
     events: dict = {}
     for spec in list(PROJECT_SETUP_HOOKS) + [CLAUDE_PLUGIN_HOOKS_SESSION]:
@@ -52,31 +52,31 @@ def claude_plugin_hooks_build() -> dict:
             group = ({'matcher': spec['matcher'], 'hooks': []} if spec['matcher']
                      else {'hooks': []})
             groups.append(group)
-        # Exec-форма: `command` — путь запускателя (плейсхолдер), аргумент — в `args`.
+        # Exec form: `command` — the launcher path (placeholder), the argument — in `args`.
         target = spec.get('group') or spec.get('arg') or spec['file']
         hook = {'type': 'command',
                 'command': '${CLAUDE_PLUGIN_ROOT}/' + CLAUDE_PLUGIN_HOOKS_LAUNCHER,
                 'args': [target]}
         if spec.get('timeout'):
-            hook['timeout'] = spec['timeout']       # хозяин ждёт именно эти потолки
+            hook['timeout'] = spec['timeout']       # the owner waits for exactly these ceilings
         if hook not in group['hooks']:
             group['hooks'].append(hook)
     return {'hooks': events}
 
 
 def claude_plugin_hooks_text() -> str:
-    """Текст hooks.json — стабильные отступы, без экранирования кириллицы."""
+    """The hooks.json text — stable indentation, without Cyrillic escaping."""
     return json.dumps(claude_plugin_hooks_build(), indent=2, ensure_ascii=False) + '\n'
 
 
 def claude_plugin_hooks_write(root=None) -> Path:
-    """Перегенерировать hooks.json в checkout (ручной вход после правки таблицы).
+    """Regenerate hooks.json in the checkout (the manual entry after editing the table).
 
     Args:
-        root: корень слоя; пусто — от этого модуля.
+        root: the layer root; empty — from this module.
 
     Returns:
-        Path: записанный файл.
+        Path: the written file.
     """
     file = Path(root or Path(__file__).resolve().parents[2]) / CLAUDE_PLUGIN_HOOKS_FILE
     file.parent.mkdir(parents=True, exist_ok=True)

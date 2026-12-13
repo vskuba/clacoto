@@ -1,23 +1,23 @@
 """
-Точка входа каждого хука плагина: прочесть stdin, решить «звать ли», звать одним запуском.
+The entry point of every plugin hook: read stdin, decide "whether to call", call in one run.
 
-Команду на каждое событие пишет `claude_plugin_hooks` в `hooks/hooks.json`; исполняет её
-`hooks/hook.sh`, который доходит до этого файла. Дальше — один проход:
+The command for each event is written by `claude_plugin_hooks` into `hooks/hooks.json`; it is executed
+by `hooks/hook.sh`, which reaches this file. Then — a single pass:
 
-    stdin прочитан         → что бы ни решилось, трубу не бросаем
-    не проект Clacoto      → молча 0 (заставы не должны шуметь в чужих проектах)
-    такой же хук в настройках → молча 0 (плагин с settings.json не дедуплицируется)
-    группа               → `claude_hook_dispatch.py <группа>` проектным/плагиновым venv
-    файл хука            → сам файл, интерпретатор — любой (хук stdlib-овый)
-    `session`            → `claude_plugin_session` (SessionStart)
+    stdin read             → whatever is decided, the pipe is not dropped
+    not a Clacoto project  → silently 0 (the checkpoints must not make noise in foreign projects)
+    the same hook in settings → silently 0 (the plugin is not deduplicated with settings.json)
+    group                  → `claude_hook_dispatch.py <group>` with the project/plugin venv
+    hook file              → the file itself, any interpreter (the hook is stdlib)
+    `session`              → `claude_plugin_session` (SessionStart)
 
-Коды возврата: 2 настоящего block проходит как есть; любая собственная поломка
-(не разобрался ввод, не поднялся python, хук упал не на block) — 0 и одна строка в
-stderr. Хук плагина не имеет права ломать сессию: это чужая машина, где никто не ждёт
-отказа от неизвестного плагина.
+Return codes: a real block 2 passes as is; any own breakage
+(failed to parse the input, python did not come up, the hook fell not on a block) — 0 and one line in
+stderr. A plugin hook has no right to break the session: this is a foreign machine, where nobody waits for
+a refusal from an unknown plugin.
 
-Своего stdin хук-получатель не увидит — мы читаем его целиком и передаём вторым
-процессом как есть; разбор JSON в самом хуке от этого не меняется.
+The hook receiver will not see its own stdin — we read it whole and pass it to the second
+process as is; the JSON parsing in the hook itself is unchanged by it.
 """
 import json
 import os
@@ -31,20 +31,20 @@ from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_python,
                                                    claude_plugin_launcher_registered)
 
-# Группа — одна команда диспетчера вместо отдельных проверок той же группы.
+# A group — one dispatcher command instead of separate checks of the same group.
 _GROUP_TARGETS = {'pre-write': 'hooks/claude_hook/claude_hook_dispatch.py',
                   'pre-bash': 'hooks/claude_hook/claude_hook_dispatch.py',
                   'post-bash': 'hooks/claude_hook/claude_hook_dispatch.py'}
 
-# Чем исполнять хуки: userConfig `python` (env `CLAUDE_PLUGIN_OPTION_PYTHON`); без неё
-# выбирает `claude_plugin_launcher_python`, а он первым берёт .venv проекта — чужой .venv
-# без зависимостей слоя молча выключал бы заставы. Прежний env — устаревшая поддержка.
+# What to run the hooks with: userConfig `python` (env `CLAUDE_PLUGIN_OPTION_PYTHON`); without it
+# `claude_plugin_launcher_python` chooses, and it takes the project's .venv first — a foreign .venv
+# without the layer's dependencies would silently turn the checkpoints off. The former env — deprecated support.
 CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV = 'CLAUDE_PLUGIN_OPTION_PYTHON'
 CLAUDE_PLUGIN_HOOK_PYTHON_ENV = 'CLACOTO_PLUGIN_PYTHON'
 
 
 def _option_env(*names: str) -> str:
-    """Первое непустое значение из перечисленных env; порядок — от нового к старому."""
+    """The first non-empty value from the listed envs; the order is from new to old."""
     for name in names:
         value = os.environ.get(name, '').strip()
         if value:
@@ -53,28 +53,28 @@ def _option_env(*names: str) -> str:
 
 
 def claude_plugin_hook_main(arg: str, stdin=None) -> int:
-    """Один вызов хука плагина: разобрать ввод, позвать нужное, вернуть код.
+    """One call of a plugin hook: parse the input, call what is needed, return the code.
 
     Args:
-        arg: аргумент запускателя — имя группы диспетчера, путь хука из таблицы или `session`.
-        stdin: поток с JSON-вводом хука; пусто — `sys.stdin.buffer`.
+        arg: the launcher argument — the dispatcher's group name, the hook path from the table, or `session`.
+        stdin: the stream with the hook's JSON input; empty — `sys.stdin.buffer`.
 
     Returns:
-        int: 2 — настоящая отмена, 0 — пропуск (в том числе «сами не смогли»).
+        int: 2 — a real cancellation, 0 — a pass (including "we could not manage it ourselves").
     """
     payload = stdin if isinstance(stdin, (bytes, bytearray)) else \
         (stdin or sys.stdin.buffer).read()
     try:
         return _route(arg, payload)
-    except Exception as bad:                            # noqa: BLE001 — сессию не ломаем
-        print(f'хук плагина clacoto пропущен из-за своей поломки: {bad}', file=sys.stderr)
+    except Exception as bad:                            # noqa: BLE001 — the session is not broken
+        print(f'clacoto plugin hook skipped due to its own breakage: {bad}', file=sys.stderr)
         return 0
 
 
 # ------------------------------------------------------------------ internals
 
 def _route(arg: str, payload: bytes) -> int:
-    """Маршрут без исключений на стороне вызывающего — всё ловит `claude_plugin_hook_main`."""
+    """Routing without exceptions on the caller side — everything is caught by `claude_plugin_hook_main`."""
     if arg == 'session':
         from claude_plugin.claude_plugin_session import claude_plugin_session_run
         return claude_plugin_session_run(payload)
@@ -82,27 +82,27 @@ def _route(arg: str, payload: bytes) -> int:
     data = json.loads(payload.decode('utf-8', errors='replace') or '{}')
     cwd = str(data.get('cwd') or '') or None
     root = claude_plugin_launcher_project(cwd)
-    if root is None:                                  # чужой проект — заставы молчат
+    if root is None:                                  # a foreign project — the checkpoints stay silent
         if not claude_plugin_launcher_everywhere():
-            return 0                                  # …если хозяин не попросил везде
+            return 0                                  # …unless the owner asked for everywhere
         root = Path(cwd or Path.cwd())
-    if claude_plugin_launcher_registered(root, arg):  # хук уже зовётся из settings.json
+    if claude_plugin_launcher_registered(root, arg):  # the hook is already called from settings.json
         return 0
 
     group = arg if arg in _GROUP_TARGETS else ''
     target = str(CLAUDE_PLUGIN_ROOT / (_GROUP_TARGETS[arg] if group else arg))
-    # Заставе без зависимостей делать нечего: импорт слоя и dotenv — условие запуска.
+    # A checkpoint without dependencies has nothing to do: the layer import and dotenv are the launch condition.
     own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
     py = own if own and os.access(own, os.X_OK) else \
         claude_plugin_launcher_python(root, need_deps=bool(group))
-    if not py:                                          # venv-а нет — заставе нечем работать
+    if not py:                                          # no venv — the checkpoint has no way to work
         return 0
     code = subprocess.run([py, *([target, arg] if group else [target])],
                           input=payload).returncode
     if code == 2:
-        return 2                                      # настоящий block — пройти как есть
+        return 2                                      # a real block — pass as is
     if code:
-        print(f'хук clacoto отработал с ошибкой (код {code}), вызов пропущен', file=sys.stderr)
+        print(f'clacoto hook finished with an error (code {code}), the call skipped', file=sys.stderr)
     return 0
 
 if __name__ == '__main__':
