@@ -1,53 +1,53 @@
-# pdf_report — PDF-отчёт из папки с артефактами: печать, превью, проверки
+# pdf_report — a PDF report from a folder of artifacts: printing, previews, checks
 
-> Pdf report from images / html report: в каталоге лежат PNG-скриншоты прогона
-> и источник (`report.html`, `report.md` или `sections.json`), наружу — PDF,
-> постраничные PNG-превью и contact sheet, а между ними две проверки вёрстки,
-> которые глазами не меряются: пустые страницы и фигуры выше тела страницы.
+> Pdf report from images / html report: the directory holds PNG screenshots of a run
+> and the source (`report.html`, `report.md` or `sections.json`), outside goes a PDF,
+> per-page PNG previews and a contact sheet, and between them two layout checks
+> that cannot be measured by eye: empty pages and figures taller than the page body.
 
-## 1. Порядок работы
+## 1. The order of work
 
-`pdf_report_build(src, out, landscape=True)` — одна строка: источник собран в
-печатный HTML рядом с собой (figure ссылается на `png/…` относительно
-источника — печать идёт тем же `file://`), напечатан `pdf_print_html`,
-разложен `pdf_render` (превью) и `pdf_contact_sheet` (лист), проверен
-`pdf_report_check`. `--forbid` добавляет sweep `data_mask_sweep` по HTML,
-тексту PDF и дереву источника. Печать подменяется `print_fn` — тесты живут без
+`pdf_report_build(src, out, landscape=True)` — one line: the source is assembled into
+a print HTML next to itself (a figure refers to `png/…` relative to
+the source — printing goes by the same `file://`), printed by `pdf_print_html`,
+laid out by `pdf_render` (previews) and `pdf_contact_sheet` (a sheet), checked by
+`pdf_report_check`. `--forbid` adds a `data_mask_sweep` sweep over the HTML,
+the PDF text and the source tree. The print is substituted by `print_fn` — tests live without
 chrome.
 
-## 2. Два грабля, названные числом
+## 2. Two rakes named by a number
 
-- **фигура выше тела**: в A4 landscape с полем 11 mm тело ~132 mm; авторский
-  `img {max-height:172mm}` из портретного шаблона не даёт картинке влезть, и
-  всё, что шло за ней, уезжает на следующую страницу. Поэтому при печати
-  потолок `132 mm` (portrait 160, наружу — `--figure-mm` /
-  `--figure-max-height`) дописывается **после** авторского CSS, но как верхняя
-  граница, а не приказ: inline `max-height` сворачивается в
-  `min(потолок, значение)` — авторское меньшее остаётся в силе, большее
-  зажимается; молчащих без inline закрывает общее `!important`-правило через
-  `:not([style*="max-height"])`, а авторский `!important` не трогается вовсе.
-  Проверка меряет каждый нарисованный Image-XObject по `pdf_xobject_get` —
-  прямо по CTM, с поворотом и масштабом.
-- **пустая страница**: следствие первого — чернил меньше `--min-ink` (8 % по
-  умолчанию) на растере `pdf_render` **и картинок меньше 10 % площади**;
-  скриншот живой страницы белый и по чернилам не читается — покрывает ли он
-  страницу, считает площадь Image-XObject'ов. Обложку или страницу-разделитель
-  выводят из счётчика `--skip-page N` (можно несколько), обложку коротко —
-  `--cover`. Провал обязан назвать причину вёрсткой, а не числом процентов: в
-  detail полосы хвоста, `free_mm` свободного места под хвостом и `figure_mm`
-  ближайшей впереди фигуры — «не влезла, правь её размер» или «влезла бы, правь
-  переносы».
+- **a figure taller than the body**: in A4 landscape with an 11 mm margin the body is ~132 mm; the author's
+  `img {max-height:172mm}` from a portrait template does not let a picture fit, and
+  everything that went after it rides onto the next page. Therefore when printing
+  the ceiling `132 mm` (portrait 160, outside — `--figure-mm` /
+  `--figure-max-height`) is appended **after** the author's CSS, but as an upper
+  bound, not an order: an inline `max-height` collapses into
+  `min(ceiling, value)` — the author's smaller one stays in force, a larger one
+  is clamped; silent ones without an inline are closed by a general `!important` rule through
+  `:not([style*="max-height"])`, and the author's `!important` is not touched at all.
+  The check measures every drawn Image-XObject by `pdf_xobject_get` —
+  directly by the CTM, with rotation and scale.
+- **an empty page**: a consequence of the first — less ink than `--min-ink` (8 % by
+  default) on a `pdf_render` raster **and fewer pictures than 10 % of the area**;
+  a screenshot of a live page is white and does not read by ink — whether it covers
+  the page is counted by the area of Image-XObjects. A cover or a divider page
+  is taken out of the counter by `--skip-page N` (several are allowed), a cover briefly —
+  `--cover`. A failure must name the reason by layout, not by a number of percents: in
+  detail there are the tail's band, `free_mm` of free space under the tail and `figure_mm`
+  of the nearest figure ahead — "did not fit, fix its size" or "it would fit, fix the
+  line breaks".
 
-Проверка вызывается и одна, на готовый PDF: `python3 -m pdf_.pdf_report check
+The check is also called alone, onto a finished PDF: `python3 -m pdf_.pdf_report check
 report.pdf`.
 
-## 3. Грабли
+## 3. Rakes
 
-- ⚠ Печать живёт в chrome и не терпит молчания: `print_fn` в тестах рисует
-  страницы pypdf-потоками — но потоки обязаны уезжать indirect-объектами
-  (`writer._add_object`), inline-поток внутри словаря страницы pdfium
-  разворачивает белым листом.
-- ⚠ HTML источника не правится на месте: enforcement-CSS дописывается в
-  копию `-print.html`; авторский файл остаётся как был.
-- ⚠ `report.html` приоритетнее `report.md`, тот — `sections.json`; в каталоге
-  с обоими берётся первый по списку, молча.
+- ⚠ Printing lives in chrome and tolerates no silence: `print_fn` in tests draws
+  pages with pypdf streams — but the streams must ride off as indirect objects
+  (`writer._add_object`), an inline stream inside a page dictionary pdfium
+  unfolds as a white sheet.
+- ⚠ The source's HTML is not edited in place: the enforcement-CSS is appended into
+  a `-print.html` copy; the author's file stays as it was.
+- ⚠ `report.html` takes priority over `report.md`, that one — over `sections.json`; in a directory
+  with both, the first by the list is taken, silently.

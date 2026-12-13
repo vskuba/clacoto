@@ -1,182 +1,182 @@
-# PDF — чем смотреть, чем сверять, чем печатать
+# PDF — with what to look, with what to compare, with what to print
 
-> PDF смотрят структурно (`pdf_info`: MediaBox, шрифты, наличие текстового
-> слоя) и пиксельно (`pdf_diff` против эталона). Генерируют печатью браузера
-> (`pdf_print_html`) — тогда документ векторный и размер страницы задаёт CSS
-> `@page`. Инструмент — `.clacoto/core/pdf_`, CLI: `python3 -m pdf_.pdf_`
-> (span'ы, картинки, оглавление и лист страниц — отдельные CLI: `pdf_.pdf_spans`,
+> A PDF is looked at structurally (`pdf_info`: MediaBox, fonts, the presence of a text
+> layer) and pixel-wise (`pdf_diff` against a gold standard). They generate it by a browser
+> print (`pdf_print_html`) — then the document is vector and the page size is set by the CSS
+> `@page`. The tool — `.clacoto/core/pdf_`, CLI: `python3 -m pdf_.pdf_`
+> (spans, pictures, the table of contents and a sheet of pages — separate CLIs: `pdf_.pdf_spans`,
 > `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet`);
-> зависимости — `pip install -r .clacoto/core/requirements-doc.txt` (импорт
-> модуля пройдёт и без них, упадёт вызов функции).
+> dependencies — `pip install -r .clacoto/core/requirements-doc.txt` (the module's
+> import will pass even without them, the function call will fall).
 
-## 1. Структура: смотреть сначала `pdf_info`
+## 1. Structure: look at `pdf_info` first
 
-`pdf_info(path)` — паспорт: страницы, `mediabox` каждой (в пунктах, 1 pt =
-1/72 дюйма), шрифты, `text_chars`. Порядок разбора чужого PDF:
+`pdf_info(path)` — a passport: pages, each page's `mediabox` (in points, 1 pt =
+1/72 inch), fonts, `text_chars`. The order of parsing someone else's PDF:
 
-1. **MediaBox** — это реальный размер страницы, а не «A4 по умолчанию».
-   Документ, напечатанный браузером из `@page`, несёт тот размер, что
-   записан в CSS, и он редко совпадает с A4 до сотых.
-2. **`text_chars == 0`** — текстового слоя нет, всё запечено в растр:
-   такой документ нельзя ни проверить извлечением текста, ни скопировать
-   из него значение.
-3. **Шрифты**: `subset` (префикс `ABCDEF+`) — в файле подмножество,
-   перекодируемое движком печати (CFF→glyf, масштаб upem). Сверять такое
-   с мастер-шрифтом по контурам бесполезно — см. `font_tooling.md`.
+1. **MediaBox** — that is the real page size, not "A4 by default".
+   A document printed by a browser from `@page` carries the size written
+   in the CSS, and it rarely matches A4 to the hundredths.
+2. **`text_chars == 0`** — there is no text layer, everything is baked into a raster:
+   such a document can be checked neither by text extraction nor can a value
+   be copied out of it.
+3. **Fonts**: a `subset` (the prefix `ABCDEF+`) — the file holds a subset,
+   recoded by the print engine (CFF→glyf, upem scaling). Comparing such a one
+   with a master font by contours is useless — see `font_tooling.md`.
 
-Начало координат разное, и это частая ошибка:
+The coordinate origin differs, and this is a frequent mistake:
 
-| Что | Начало координат |
+| What | Coordinate origin |
 |-----|------------------|
-| `mediabox` из `pdf_info` | PDF: снизу слева |
-| окна `pdf_whiteout` / `pdf_diff` | HTML-стиль: сверху слева |
+| `mediabox` from `pdf_info` | PDF: from the bottom left |
+| the `pdf_whiteout` / `pdf_diff` windows | HTML-style: from the top left |
 
-## 2. Мост к шрифтам: `pdf_fonts_extract`
+## 2. The bridge to fonts: `pdf_fonts_extract`
 
-`pdf_fonts_extract(pdf)` отдаёт вложенные шрифты байтами
-(`{"basefont","format","subset","bytes","file"}`), с `--out-dir` ещё и пишет
-файлами. Байты — прямой вход в `font_` (его функции принимают путь, байты и
-поток), временные файлы не нужны:
+`pdf_fonts_extract(pdf)` returns embedded fonts by bytes
+(`{"basefont","format","subset","bytes","file"}`), with `--out-dir` it also writes
+them as files. The bytes are a direct entry into `font_` (its functions take a path, bytes and
+a stream), temporary files are not needed:
 
 ```python
 from pdf_.pdf_ import pdf_fonts_extract
 from font_.font_ import font_compare
 
 subset = pdf_fonts_extract("card.pdf")[0]
-font_compare(subset["bytes"], "master.ttf")   # сверка, нормированная по upem
+font_compare(subset["bytes"], "master.ttf")   # a comparison normalized by upem
 ```
 
 CLI: `python3 -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
-## 3. Слова с координатами: `pdf_spans_get` — файл `tools/media/pdf_/pdf_spans.py`
+## 3. Words with coordinates: `pdf_spans_get` — the file `tools/media/pdf_/pdf_spans.py`
 
-`pdf_spans_get(path, page=0)` — слова страницы: `[{'text','x_mm','y_mm',
-'size_pt','font'}]` в порядке чтения, угол — миллиметры от верхнего левого
-(та же система, что у окон `pdf_whiteout`). Если `pdf_info.text_chars`
-отвечает «есть ли текстовый слой», то span'ы — «где какое слово и каким
-кеглем»: проверку печатного шаблона делают ими, не пиксельной сверкой —
-значение поля по имени, координата в мм, кегль в пунктах.
+`pdf_spans_get(path, page=0)` — a page's words: `[{'text','x_mm','y_mm',
+'size_pt','font'}]` in reading order, the corner — millimeters from the top left
+(the same system as the `pdf_whiteout` windows'). If `pdf_info.text_chars`
+answers "is there a text layer", then spans — "where which word is and in what
+type size": a print template's check is done by them, not by a pixel comparison —
+a field's value by its name, a coordinate in mm, a type size in points.
 
-Склейка посимвольных боксов `pypdfium2` в слова: новый span начинается на
-смену шрифта, кегля или базовой линии, на разрыв больше 0.3·кегля и на
-настоящий символ пробела — так кернинг остаётся внутри слова, а интервал
-становится границей. `size_pt` — произведение `get_font_size()` на
-множитель `d` текстовой матрицы: «кегль уже с учётом масштаба» (см. грабли).
+The gluing of per-character `pypdfium2` boxes into words: a new span starts at
+a change of font, type size or baseline, at a gap larger than 0.3·size and at a
+real space character — that is how kerning stays inside a word, and an interval
+becomes a border. `size_pt` — the product of `get_font_size()` by the multiplier
+`d` of the text matrix: "the type size already with the scale accounted for" (see the rakes).
 
 CLI: `python3 -m pdf_.pdf_spans get file.pdf [--page N]`.
 
-## 4. Картинки страницы: `pdf_xobject_get` — файл `tools/media/pdf_/pdf_xobject.py`
+## 4. A page's pictures: `pdf_xobject_get` — the file `tools/media/pdf_/pdf_xobject.py`
 
 `pdf_xobject_get(path, page=0)` — `[{'name','rect_mm':[x,y,w,h],'width_px',
-'height_px','transform':[a,b,c,d,e,f]}]` в порядке отрисовки; `rect_mm` —
-миллиметры от верхнего левого угла, `width_px`/`height_px` — пиксели
-исходника. `transform` — CTM в момент `/Do`: поворот и отражение честнее
-видеть по матрице, описывающий прямоугольник повёрнутой картинки всегда
-округляется до «внешних» углов.
+'height_px','transform':[a,b,c,d,e,f]}]` in drawing order; `rect_mm` —
+millimeters from the top left corner, `width_px`/`height_px` — the source's pixels.
+`transform` — the CTM at the moment of `/Do`: a rotation and a reflection are more honest
+to see by the matrix, a rotated picture's bounding box always
+rounds up to the "outer" corners.
 
-Обход потока — операторами, не regex'ом по `Do`: состояние ведёт стек `q/Q`
-и пред-умножает `cm` (см. грабли), `Resources` читается с наследованием
-страницы. Маркированное содержимое (`/Figure <</MCID 51 >>BDC … EMC`, так
-печатает Word) прорежается на уровне ограничителей `<<`/`>>` — без этого
-склеенный `>>BDC` теряет оператор и картинка под меткой исчезает со сканера
-(на оригинале eVOD — ровно так и пропадал единственный QR-блок). Вложенные
-Form XObjects не разворачивают — только картинки страничного уровня.
+The stream's walk — by operators, not by a regex over `Do`: the state is kept by a `q/Q` stack
+and pre-multiplies `cm` (see the rakes), `Resources` is read with the page's
+inheritance. Marked content (`/Figure <</MCID 51 >>BDC … EMC`, that is how Word
+prints) is thinned out at the level of the `<<`/`>>` delimiters — without this
+a glued `>>BDC` loses an operator and the picture under the mark disappears from the scanner
+(on the original eVOD — that is exactly how the single QR block used to vanish). Nested
+Form XObjects are not unfolded — only page-level pictures.
 
 CLI: `python3 -m pdf_.pdf_xobject list file.pdf [--page N]`.
 
-## 5. Сверка с эталоном: `pdf_render` + `pdf_diff`
+## 5. Comparison with a gold standard: `pdf_render` + `pdf_diff`
 
-Пиксельное сравнение — рендер обоих файлов в ту же плотность и статистика
-разницы. Порог «это разница или нет»:
+A pixel comparison — rendering both files at the same density and the statistics of
+the difference. The threshold "is this a difference or not":
 
-- `max_diff` до ~30 — копии совпадают в пределах растеризации;
-- одиночные 200+ **на краях глифов текста** — антиалиасинг разных движков,
-  а не ошибка; смотреть надо области, а не пиксели;
-- систематический сдвиг всего содержимого — ищи округление макета: Chrome
-  выставляет растровые боксы в целые CSS-пиксели (см. §6), компенсация —
-  `transform: scale(...)` с коэффициентом «точные pt / целые px».
+- `max_diff` up to ~30 — the copies match within rasterization;
+- single 200+ **on the edges of text glyphs** — anti-aliasing of different engines,
+  not an error; one must look at regions, not pixels;
+- a systematic shift of the whole content — look for a layout rounding: Chrome
+  aligns raster boxes to whole CSS pixels (see §6), the compensation —
+  a `transform: scale(...)` with a coefficient of "exact pt / whole px".
 
-Плотность для текстовых документов — 300 dpi: ниже — не видно расхождений
-кернинга, выше — шум сжатия. Окна проверок (`regions`) задаются в пикселях
-этой же плотности; ключ `"page"` (нумерация с нуля, по умолчанию первая)
-переносит окно на любую страницу — страница в ответе эхом возвращается в
-каждом окне.
+The density for text documents — 300 dpi: lower — kerning divergences are not visible,
+higher — compression noise. The check windows (`regions`) are set in pixels
+of this same density; the `"page"` key (numbering from zero, the first by default)
+moves a window onto any page — a page rides back into the answer as an echo in
+every window.
 
-## 6. Генерация: печатать браузером, не рисовать руками
+## 6. Generation: print by a browser, do not draw by hand
 
-`pdf_print_html(html, out)` — тот же движок (Skia), которым браузер сам
-печатает страницы: векторный PDF, `@page size … margin: 0` задаёт MediaBox
-точно. Флаги в функции не случайны: без отдельного профиля и
-`--virtual-time-budget` веб-шрифт не успевает загрузиться и PDF выходит
-шрифтом-заглушкой; без `--no-pdf-header-footer` лезут дата и URL.
+`pdf_print_html(html, out)` — the same engine (Skia) with which a browser itself
+prints pages: a vector PDF, `@page size … margin: 0` sets the MediaBox
+exactly. The flags in the function are not random: without a separate profile and
+`--virtual-time-budget` a web font does not have time to load and the PDF comes out
+in a stub font; without `--no-pdf-header-footer` a date and a URL climb in.
 
-⚠⚠ **Бинарь ищется общим поиском с `web_`** — `web_shot_browser()`: сперва
-PATH, следом кэш playwright (`~/.cache/ms-playwright`). Своего поиска у
-`pdf_chrome()` больше нет: он смотрел только в PATH, а в контейнере
-приложения браузер ставят `playwright install chromium-headless-shell`, и в
-PATH он не попадает никогда. Печать отвечала «chrome не найден» при живом
-браузере, которым соседний `web_shot` в той же машине снимал кадры. Два
-ответа на один вопрос — всегда повод свести их в одну функцию.
+⚠⚠ **The binary is looked for by a general search with `web_`** — `web_shot_browser()`: first
+the PATH, then the playwright cache (`~/.cache/ms-playwright`). There is no longer
+a search of its own at `pdf_chrome()`: it looked only into the PATH, and in an application's
+container the browser is installed by `playwright install chromium-headless-shell`, and into
+the PATH it never gets. The print answered "chrome not found" with a live
+browser with which the neighboring `web_shot` in the same machine took frames. Two
+answers to one question — always a reason to merge them into one function.
 
-Растровый каркас (выбеленный PNG страницы, на него накладываются данные)
-вёрстается с компенсацией: картинку ставить в **целые** CSS-пиксели и
-возвращать точные размеры `transform: scale(...)` — трансформации красятся
-дробно, а макет — округляется.
+A raster framework (a whitened PNG of a page, data is laid on top of it)
+is laid out with a compensation: put the picture into **whole** CSS pixels and
+return the exact sizes by `transform: scale(...)` — transformations are painted fractionally,
+while the layout — is rounded.
 
-**Страница, читающая `localStorage`, из CLI печатается так:**
+**A page reading `localStorage` is printed from the CLI like this:**
 `python3 -m pdf_.pdf_ print page.html out.pdf --seed 'reserveData=@data.json'`
-(значение — JSON-литерал или `@файл`). `pdf_print_seeded(html, out, storage)`
-не «подмешивает» данные в страницу, а печатает в два прохода одного профиля:
-первым открывается служебная страница-сев, которая пишет `localStorage` и
-уходит на документ; вторым — сам документ, уже с данными. Так честна модель
-браузера: `storage` принадлежит источнику (origin) и переживает переход.
-Служебная страница раздаётся тем же временным сервером и пашет на `http://` —
-на `file://` хранилище другое (см. «Грабли»).
+(the value — a JSON literal or `@file`). `pdf_print_seeded(html, out, storage)`
+does not "stir" data into the page, but prints in two passes of one profile:
+first a service seed page opens, which writes `localStorage` and leaves
+for the document; second — the document itself, already with data. That is how the browser's model
+is honest: `storage` belongs to the source (origin) and survives a transition.
+The service page is served by the same temporary server and works over `http://` —
+on `file://` the storage is a different one (see "Rakes").
 
-**Крой окна для проверки — `pdf_crop(src, box_mm, out_png, dpi=150)`:**
-`src` — PDF или PNG, окно в миллиметрах от **левого верхнего** угла (та же
-система, что у `pdf_whiteout`, а не pdfium-овский низ-слева), `scale` —
-зум Ланцошем поверх плотности. Нужен, чтобы смотреть поле документа глазом
-без сторонних просмотрщиков: `pdf_crop(doc.pdf, (40, 120, 120, 140), "/tmp/f.png", scale=4)`.
+**Cut a window for a check — `pdf_crop(src, box_mm, out_png, dpi=150)`:**
+`src` — a PDF or a PNG, a window in millimeters from the **top left** corner (the same
+system as `pdf_whiteout`'s, not pdfium's bottom-left), `scale` — a zoom by Lanczos over the density.
+It is needed to look at a document's margin by eye
+without third-party viewers: `pdf_crop(doc.pdf, (40, 120, 120, 140), "/tmp/f.png", scale=4)`.
 CLI: `python3 -m pdf_.pdf_ crop doc.pdf 40,120,120,140 /tmp/f.png --dpi 300 --scale 4`.
 
-## 7. Документ QA: скелет → оглавление само → лист страниц
+## 7. A document QA: a skeleton → the TOC itself → a sheet of pages
 
-HTML→PDF на практике ~36 минут на документ: разметка сочинялась руками,
-номера оглавления правились словарём «id → заголовок», а после сдвига
-вёрстки — перепечаткой и сверкой по `pdftotext`. Цепь закрывают три функции:
+HTML→PDF in practice is ~36 minutes per document: the markup was composed by hand,
+the table-of-contents numbers were edited by a dictionary "id → heading", and after a layout
+shift — by reprinting and comparing by `pdftotext`. The chain is closed by three functions:
 
-* `html_.html_report(spec)` — скелет печатного документа: обложка, легенда,
-  оглавление, части и секции; CSS `@page` уже подогнан под печать Chrome
-  (колонтитулы, перенос частей, точки оглавления). Номера в
-  `<span class="pg" data-for>` остаются пустыми — их проставит следующая.
-* `pdf_build_toc(html, out_pdf)` — печать → поиск заголовков по текстовому
-  слою → вписка номеров → перепечатка, пока числа не перестанут меняться
-  (сходится за два прохода). Текст поиска берётся из `<span class="t">`
-  строк самого оглавления — словаря нет и протухать нечему; страница, где
-  собралась больше половины заголовков, объявляется оглавлением и из поиска
-  исключается. Заголовок, не найденный в контенте, остаётся с `?` и
-  попадает в `unresolved` — это не сходимость, а сигнал смотреть разметку;
-  CLI на неразрешённых выходит ненулевым числом, сборка не пройдёт молча.
-  HTML источника правится атомарно (temp + rename): сбой посреди вписки не
-  оставляет недобитый документ.
-* `pdf_contact_sheet(pdf, out_png)` — страницы сеткой в один PNG
-  (`pdf_render` + `image_sheet`): «вёрстка прыгнула» видно глазами по листу,
-  а не чтением страниц по одной.
+* `html_.html_report(spec)` — a skeleton of a print document: a cover, a legend,
+  a table of contents, parts and sections; the CSS `@page` is already fitted to Chrome's print
+  (running headers, part breaks, TOC dots). The numbers in
+  `<span class="pg" data-for>` stay empty — the next one will fill them in.
+* `pdf_build_toc(html, out_pdf)` — a print → searching headings by the text
+  layer → entering the numbers → a reprint, until the numbers stop changing
+  (it converges in two passes). The search text is taken from the `<span class="t">`
+  lines of the table of contents itself — there is no dictionary and nothing to go stale; a page where
+  more than half of the headings gathered is declared the table of contents and excluded
+  from the search. A heading not found in the content stays with a `?` and
+  lands in `unresolved` — that is not convergence, but a signal to look at the markup;
+  the CLI at unresolved ones exits with a nonzero number, the build will not pass silently.
+  The source's HTML is edited atomically (temp + rename): a failure in the middle of entering
+  does not leave a half-killed document.
+* `pdf_contact_sheet(pdf, out_png)` — pages by a grid into one PNG
+  (`pdf_render` + `image_sheet`): "the layout jumped" is visible by eye over the sheet,
+  not by reading pages one by one.
 
 CLI: `python3 -m html_.html_report spec.json -o doc.html`,
 `python3 -m pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
 `python3 -m pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
 
-⚠ `pdf_build_toc` правит HTML-источник на месте: файл остаётся и источником,
-и носителем номеров — повторная печать идемпотентна, вписанные числа
-узнаются и не двигаются, пока не сдвинулась вёрстка.
+⚠ `pdf_build_toc` edits the HTML source in place: the file remains both the source
+and the carrier of the numbers — a repeated print is idempotent, entered numbers
+are recognized and do not move as long as the layout has not shifted.
 
-## 8. Минимальный PDF для теста — писать руками
+## 8. A minimal PDF for a test — write it by hand
 
-Тесту не нужен настоящий генератор: документ собирается из тел объектов, а
-смещения xref считаются при сборке. Тело — строка (словари) или байты (поток
-шрифта бинарный, строкой его не выразить):
+A test does not need a real generator: a document is assembled from object bodies, and
+the xref offsets are computed at assembly. A body — a string (a dictionary) or bytes (a stream:
+a font's is binary, a string cannot express it):
 
 ```python
 def raw_pdf(path, objects) -> str:
@@ -197,15 +197,15 @@ def raw_pdf(path, objects) -> str:
     return str(path)
 ```
 
-**Хвост из xref, трейлера и `%%EOF` — не формальность**, ради него функция и
-существует. Файл без него pypdf отвергает, но исключение показывает не туда:
-`PdfStreamError: Stream has ended unexpectedly` — про конец потока, тогда как
-дело в отсутствующей таблице. Настоящая подсказка приходит строкой выше и
-отдельно от исключения — предупреждением `EOF marker not found`.
+**The tail of xref, trailer and `%%EOF` is not a formality**, it is for it that the function
+exists. A file without it pypdf rejects, but the exception points the wrong way:
+`PdfStreamError: Stream has ended unexpectedly` — about the end of a stream, while
+the matter is in the missing table. The real hint arrives a line above and
+separately from the exception — as a warning `EOF marker not found`.
 
-Объекты нумеруются с единицы в порядке списка, `/Root` — всегда `1 0 R`, ссылки
-внутри тел проставляются вручную. Двухстраничный документ с текстом и
-композитным Type0, у которого дескриптор лежит у потомка (§1):
+The objects are numbered from one in the list's order, `/Root` — always `1 0 R`, references
+inside the bodies are placed by hand. A two-page document with text and
+a composite Type0 whose descriptor lies at the descendant (§1):
 
 ```python
 content = b"BT /F1 12 Tf 72 720 Td (Hello PDF) Tj ET"
@@ -225,69 +225,69 @@ raw_pdf(path, [
 ])
 ```
 
-Растровый образец (без текстового слоя) проще собрать Pillow: `img.save(path,
-save_all=True, append_images=[...])` — этого хватает на MediaBox, страницы и
-проверку `text_chars == 0`.
+A raster sample (without a text layer) is simpler to assemble with Pillow: `img.save(path,
+save_all=True, append_images=[...])` — that is enough for the MediaBox, the pages and
+the `text_chars == 0` check.
 
-## 9. Чек-лист принятия сгенерированного PDF
+## 9. The acceptance checklist of a generated PDF
 
-1. `pdf_info` кандидата: страницы, MediaBox — как у эталона; `text_chars > 0`
-   там, где обещан текстовый слой.
-2. `pdf_diff(эталон, кандидат, dpi=300, out_dir=…)` — статистика +
-   side-by-side глазами на текстовые блоки.
-3. Шрифт — не заглушка (`pdf_info.fonts[].basefont`).
+1. `pdf_info` of the candidate: pages, MediaBox — like the gold standard's; `text_chars > 0`
+   where a text layer was promised.
+2. `pdf_diff(gold, candidate, dpi=300, out_dir=…)` — statistics +
+   side-by-side by eye over text blocks.
+3. A font — not a stub (`pdf_info.fonts[].basefont`).
 4. CLI: `python3 -m pdf_.pdf_ diff gold.pdf cand.pdf --dpi 300 --out-dir /tmp/d`.
 
-## Грабли
+## Rakes
 
-1. **MediaBox ≠ A4** — размер страницы может быть 595.92×841.92 pt; сверять
-   надо с фактом эталона, а не с «стандартным листом».
-2. **Chrome округляет растровые боксы до целых CSS-пикселей** — фон-картинка
-   растягивается на доли пикселя, текст «уезжает»; лечится целым боксом +
-   `transform: scale(...)`.
-3. **HTML-текст не ставится по базовой линии** — позиция строки в движке
-   печати не детерминирована; точная типографика — SVG `<text>` с `y`
-   базовой линии.
-4. **Веб-шрифт при печати без `--virtual-time-budget` не догружается** —
-   PDF выглядит «похоже, но не то»; проверять `pdf_info.fonts`.
-5. **Подмножество шрифта в PDF — не мастер** — его контуры перекодированы;
-   сверка «мастер vs файл» по глифам лжёт, см. `font_tooling.md`.
-6. **`FontFile2` — не всегда поток** — встречается словарь без `stream`
-   (формальное вложение): признак на месте, байты пустые; `pdf_fonts_extract`
-   на таких отдаёт `b""`, а не падает.
-7. **`pypdf.extract_text` разводит все буквы пробелами** — «СКУБА» в
-   выволоке «С К У Б А», подстрока не ищется; слова берут из `pdf_spans_get`,
-   который склеивает посимвольные боксы pypdfium2 обратно.
-8. **Кегль из ресурсов — до масштаба** — текстовая матрица несёт множитель
-   `d` (и базовую линию в `f`): `Tf 35`, напечатанное 17.5, — не ошибка
-   генератора; живой размер — произведение, им его и отдаёт `pdf_spans_get`.
-9. **`/Do` без `cm` — квадрат в начале координат** — regex-вытаскивание
-   картинок из потока содержимого не знает про матрицу: растянутая картинка
-   выглядит единичной; честный прямоугольник даёт только обход с CTM
-   (`pdf_xobject_get`), а начало координат у pypdfium2 — низ слева, в mm
-   сверху его переводит уже функция.
-10. **`>>BDC` без пробела** — Word печатает маркированное содержимее склейкой;
-    токенизатор, где `\S+` сильнее ограничителей, глотает `>>BDC` целиком,
-    оператор теряется и картинка под меткой не находится вовсе (так и было с
-    QR-блоком оригинала eVOD, пока `<<`/`>>` не стали отдельными токенами).
-11. **`localStorage` живёт по origin, а не по файлу** — страница, открытая с
-    `file://`, не видит данные, записанные с `http://`, и напечатанная «в лоб»
-    выходит пустой без всякой ошибки. Печать таких страниц — только через
-    `pdf_print_seeded`: сево в том же origin, два прохода одного профиля,
-    оба обязаны делить один `--user-data-dir`.
-12. **Сев-страница — только ASCII** — `<script>` без `<meta charset>` Chrome
-    угадывает кодировку, не-ASCII в литерале угадывается неверно, и в
-    хранилище приезжают кракозябры; а `"</script>"` внутри строки закрывает
-    скрипт. `pdf_seed_page` пишет `ensure_ascii=True` и экранирует `<`/`>` —
-    своя первая генерация сеяла это руками, обе грабли наступили.
-13. **Страница оглавления выдаёт себя за каждую секцию** — на ней лежат все
-    заголовки разом; `pdf_build_toc` исключает такие сам (больше половины
-    строк на странице), но оглавление, продублированное в приложении,
-    приходится докидывать в `--skip` — иначе секция уедет в приложение.
+1. **MediaBox ≠ A4** — a page's size can be 595.92×841.92 pt; compare
+   with the gold standard's fact, not with "a standard sheet".
+2. **Chrome rounds raster boxes to whole CSS pixels** — a background picture
+   stretches by fractions of a pixel, text "rides off"; it is treated by a whole box +
+   a `transform: scale(...)`.
+3. **HTML text is not set by the baseline** — a line's position in the print
+   engine is not deterministic; exact typography — an SVG `<text>` with a `y`
+   of the baseline.
+4. **A web font when printing without `--virtual-time-budget` does not finish loading** —
+   the PDF looks "alike, but not it"; check `pdf_info.fonts`.
+5. **A font subset in a PDF is not a master** — its contours are recoded;
+   a "master vs file" comparison by glyphs lies, see `font_tooling.md`.
+6. **`FontFile2` is not always a stream** — a dictionary without a `stream`
+   occurs (a formal embedding): the flag is in place, the bytes empty; `pdf_fonts_extract`
+   at such ones returns `b""`, and does not fall.
+7. **`pypdf.extract_text` spreads all letters with spaces** — «СКУБА» into
+   «С К У Б А» in the haul, a substring is not searchable; words are taken from `pdf_spans_get`,
+   which glues pypdfium2's per-character boxes back.
+8. **The type size from the resources — before the scale** — the text matrix carries a multiplier
+   `d` (and the baseline in `f`): a `Tf 35` printed as 17.5 is not a generator
+   error; the live size is the product, and `pdf_spans_get` returns it as that.
+9. **A `/Do` without a `cm` — a square at the coordinate origin** — a regex extraction of
+   pictures from a content stream knows nothing of the matrix: a stretched picture
+   looks unit-sized; an honest rectangle gives only a walk with a CTM
+   (`pdf_xobject_get`), and pypdfium2's origin is the bottom left, into mm from the top
+   the function already translates it.
+10. **A `>>BDC` without a space** — Word prints marked content by gluing;
+     a tokenizer where `\S+` is stronger than the delimiters swallows `>>BDC` whole,
+     the operator is lost and the picture under the mark is not found at all (that is how it was with
+     the original eVOD's QR block until `<<`/`>>` became separate tokens).
+11. **`localStorage` lives by origin, not by file** — a page opened from
+     `file://` does not see data written from `http://`, and printed "head-on"
+     it comes out empty without any error. Printing such pages — only through
+     `pdf_print_seeded`: the seed in the same origin, two passes of one profile,
+     both must share one `--user-data-dir`.
+12. **A seed page — ASCII only** — Chrome guesses the encoding of a `<script>`
+     without a `<meta charset>`, non-ASCII in a literal is guessed wrong, and
+     mojibake arrives into the storage; and a `"</script>"` inside a string closes the
+     script. `pdf_seed_page` writes with `ensure_ascii=True` and escapes `<`/`>` —
+     your own first generation seeded this by hand, both rakes were stepped on.
+13. **A table-of-contents page passes itself off as every section** — all the
+     headings lie on it at once; `pdf_build_toc` excludes such ones itself (more than half of the
+     lines on a page), but a table of contents duplicated in an appendix
+     must be added into `--skip` — otherwise a section will ride into the appendix.
 
-## Что читать рядом
+## What to read nearby
 
-| Вопрос | Файл |
+| Question | File |
 |--------|------|
-| Шрифты: паспорт, мастер vs подмножество | `font_tooling.md` |
-| Телефон, снимки экрана | `mobile_device.md` |
+| Fonts: a passport, a master vs a subset | `font_tooling.md` |
+| A phone, screen shots | `mobile_device.md` |
