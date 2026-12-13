@@ -1,28 +1,28 @@
-# Выход для браузера: проверить и не отпустить
+# Exit for the browser: check and not let go
 
-Модуль: `tools/web/browser_/browser_proxy.py`. Отвечает на один вопрос — **откроет ли
-браузер эту страницу через этот выход**, и, если надо, оставляет открытую
-сессию работе.
+Module: `tools/web/browser_/browser_proxy.py`. Answers one question — **will the
+browser open this page through this exit**, and, if needed, keeps the open
+session for work.
 
-Соседи по теме: `http_proxy.md` (дешёвая HTTP-проверка и анонимность),
-`browser_control.md` (сессии контейнера).
+Neighbors on the topic: `http_proxy.md` (cheap HTTP check and anonymity),
+`browser_control.md` (container sessions).
 
-## 1. ⚠⚠ Бесплатный выход умирает быстрее, чем длится прогон
+## 1. ⚠⚠ A free exit dies faster than a run lasts
 
-Замерено на живом реестре в две тысячи адресов:
+Measured on a live registry of two thousand addresses:
 
-| Что мерили | Итог |
+| What was measured | Result |
 |------------|------|
-| адресов с вердиктом `elite`/`anonymous` | 209 |
-| из двадцати свежепроверенных открыли страницу товара | **1** |
-| прошло между отбором выхода и первым шагом сценария | ~40 с |
-| что сказал браузер на отобранном выходе | `ERR_TIMED_OUT` |
+| addresses with the verdict `elite`/`anonymous` | 209 |
+| of twenty freshly checked, opened a product page | **1** |
+| time between picking the exit and the first scenario step | ~40 s |
+| what the browser said on the picked exit | `ERR_TIMED_OUT` |
 
-Проверка, сделанная заранее, к моменту работы успевает устареть. Это не беда
-кода — это свойство бесплатных прокси, и бороться с ним надо не упорством, а
-устройством.
+A check done in advance has time to go stale by the moment of work. This is not a code
+bug — it is a property of free proxies, and it must be fought not with persistence but with
+design.
 
-## 2. Как устроено: проверка не отпускает сессию
+## 2. How it is built: the check does not let the session go
 
 ```python
 from browser_.browser_proxy import browser_proxy_pick
@@ -30,100 +30,100 @@ from browser_.browser_session import browser_session_close
 
 got = await browser_proxy_pick(candidates, product_url, keep=True)
 if not got['proxy']:
-    raise ValueError('ни один выход не открыл страницу')
+    raise ValueError('no proxy opened the page')
 
 try:
-    ...  # сценарий идёт В ЭТОЙ ЖЕ сессии: got['session_id']
+    ...  # the scenario goes in THE SAME session: got['session_id']
 finally:
     await browser_session_close(got['session_id'])
 ```
 
-⚠⚠ `keep=True` — главное здесь. Сессия, открытая проверкой, это **и есть**
-доказательство, что выход жив: между «адрес работает» и «работаем адресом» не
-остаётся промежутка, в который он успел бы умереть. Закрыв её, мы через
-полминуты снова ничего не знаем.
+⚠⚠ `keep=True` is the main thing here. A session opened by the check **is**
+the proof that the exit is alive: between "the address works" and "we work through the address" there
+is no gap in which it could have died. Closing it, we know nothing again after
+half a minute.
 
-⚠⚠ Взял номер — обязан закрыть. Брошенная сессия это вкладка Chromium до
-перезапуска контейнера; через сотню проверок браузер станет медленным, и
-причину будут искать где угодно, только не здесь.
+⚠⚠ Took the number — must close. A thrown-away session is a Chromium tab until
+the container restarts; after a hundred checks the browser becomes slow, and
+the cause will be looked for anywhere but here.
 
-## 3. ⚠⚠ Отпечаток задаётся ЗДЕСЬ — другого места нет
+## 3. ⚠⚠ The fingerprint is set HERE — there is no other place
 
-Кто открыл сессию, тот и назвал, кем она представляется. Позже — нельзя:
-`user_agent`, язык, пояс и вьюпорт это свойства **контекста**, и у открытой
-сессии Playwright менять их не умеет.
+Whoever opened the session also named whom it presents itself as. Later — impossible:
+`user_agent`, language, locale and viewport are properties of the **context**, and an open
+Playwright session cannot change them.
 
 ```python
 got = await browser_proxy_pick(candidates, product_url, keep=True, agent={
     'user_agent': row['user_agent'],
-    'extra_headers': row['headers'],      # согласованные с ним Sec-CH-UA
+    'extra_headers': row['headers'],      # Sec-CH-UA consistent with it
     'viewport': {'width': 430, 'height': 932},
     'locale': 'uk-UA',
     'timezone_id': 'Europe/Kyiv',
 })
 ```
 
-⚠⚠ Пропуск `agent` здесь не отказ и не предупреждение — просто сессия уходит
-в работу голым `HeadlessChrome`. Цена измерена: тридцать два заказа ушли с
-собранными отпечатками в карточках и **словом `Headless` в User-Agent на
-проводе**, после чего площадка включила капчу. Передача отпечатка следующим
-походом (шагам сценария, в уже открытую сессию) выглядит работающей и не
-делает ничего.
+⚠⚠ Omitting `agent` here is neither a refusal nor a warning — the session simply goes into work as a bare
+`HeadlessChrome`. The price is measured: thirty-two orders went out with
+assembled fingerprints in the cards and **the word `Headless` in the User-Agent on
+the wire**, after which the platform turned on the captcha. Passing the fingerprint on the next
+trip (scenario steps, into an already open session) looks like it works and does
+nothing.
 
-⚠ Строку и заголовки берут **вместе**. Один `User-Agent` без согласованных
-`Sec-CH-UA` и `Accept-Language` хуже честного умолчания: сайт смотрит на
-набор, и «Safari на iPhone» с Chrome-овскими client hints — противоречие,
-которого у настоящего браузера не бывает.
+⚠ The string and the headers are taken **together**. A single `User-Agent` without consistent
+`Sec-CH-UA` and `Accept-Language` is worse than an honest default: the site looks at the
+set, and "Safari on iPhone" with Chrome-ish client hints is a contradiction
+a real browser never has.
 
-## 4. ⚠ Две ступени: сперва дёшево, потом по-настоящему
+## 4. ⚠ Two stages: first cheap, then for real
 
-Браузерная проверка дороже HTTP во много раз — контейнер заводит контекст,
-Chromium тянет страницу целиком. Поэтому по реестру её не гоняют:
+A browser check costs many times more than HTTP — the container starts a context,
+Chromium pulls the whole page. Therefore it is not run over the whole registry:
 
-1. `http_proxy_reach` пачкой — отсекает заведомо мёртвых (их большинство:
-   замер дал одного живого из двадцати);
-2. `browser_proxy_pick` по выжившим — отвечает на настоящий вопрос и оставляет
-   сессию победителя.
+1. `http_proxy_reach` in a batch — cuts off the certainly dead (they are the majority:
+   the measurement gave one live out of twenty);
+2. `browser_proxy_pick` over the survivors — answers the real question and leaves
+   the winner's session.
 
-⚠ Проверки второй ступени идут пачками по `BROWSER_PROXY_PARALLEL` (четыре):
-каждая — живая вкладка в контейнере, а контейнер бывает общим с соседями.
+⚠ Second-stage checks run in batches by `BROWSER_PROXY_PARALLEL` (four):
+each is a live tab in the container, and the container may be shared with neighbors.
 
-## 5. ⚠⚠ Проверять надо ТОЙ ЖЕ ссылкой, по которой пойдёшь
+## 5. ⚠⚠ Check with THE SAME link you will go by
 
-Главная сайта легче внутренней страницы. Адрес, справившийся с главной, на
-карточке товара падал по таймауту — поймано живьём. В `target` кладут ровно
-тот URL, который откроет первый шаг сценария.
+The site's main page is lighter than an inner page. An address that coped with the main page
+fell on the product card by timeout — caught live. `target` gets exactly
+the URL the first scenario step will open.
 
-⚠ Схема обязательна. Адрес площадки обычно хранится так, как его ввёл
-человек, — голым доменом; на такой строке httpx падает `UnsupportedProtocol`, и
-перебор честно отвергает два десятка живых адресов подряд, виня в этом прокси.
+⚠ The scheme is mandatory. The platform address is usually stored as a human typed
+it — a bare domain; on such a string httpx falls with `UnsupportedProtocol`, and
+the loop honestly rejects two dozen live addresses in a row, blaming the proxies.
 
-## 6. Почему не хватает HTTP-проверки
+## 6. Why an HTTP check is not enough
 
-Браузер делает не то, что HTTP-клиент: держит CONNECT-туннель, тянет страницу и
-следом десятки её ресурсов параллельными соединениями через тот же прокси.
-Выход, справляющийся с одним запросом, на двадцати умирает.
+The browser does not do what an HTTP client does: it keeps a CONNECT tunnel, pulls the page and
+follows with dozens of its resources over parallel connections through the same proxy.
+An exit that copes with one request dies on twenty.
 
-⚠ При этом замер показал и обратное: когда адрес **правда** жив, проходят оба
-(HTTP 200 за 6 с, браузер — за 4.4 с). То есть HTTP-проверка не врёт — она
-просто отвечает на более лёгкий вопрос и устаревает.
+⚠ Meanwhile the measurement also showed the opposite: when the address is **really** alive, both
+pass (HTTP 200 in 6 s, browser in 4.4 s). That is, the HTTP check does not lie — it
+just answers a lighter question and goes stale.
 
-## 7. Договор отказов
+## 7. The refusals contract
 
-Ни `browser_proxy_reach`, ни `browser_proxy_pick` ничего не бросают: их зовут
-по списку, и одна мёртвая строка не должна ронять остальные. Отказ приходит
-теми же ключами, что и удача (`ok: False`, `error` словами) — тот же договор,
-что у `http_proxy_check`.
+Neither `browser_proxy_reach` nor `browser_proxy_pick` throws: they are called
+by a list, and one dead row must not drop the rest. The refusal comes
+with the same keys as success (`ok: False`, `error` in words) — the same contract
+as `http_proxy_check`.
 
-⚠ Текст ошибки режется до первой строки: `Page.goto` приносит call log на
-двадцать строк, а в журнале и в ответе человеку нужна суть.
+⚠ The error text is cut to the first line: `Page.goto` brings a call log of
+twenty lines, while the journal and the answer to a human need the gist.
 
-## 8. Что проверять после правки
+## 8. What to check after an edit
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "проверить прокси браузером"
+PYTHONPATH=. python3 -m tool_.tool_find "check proxy with browser"
 ```
 
-Живьём — только при поднятом контейнере браузера: модуль ходит в него по HTTP
-(`browser_upstream_request`), и без него всякая проверка честно скажет «не
-дошли».
+Live — only with a browser container up: the module goes to it over HTTP
+(`browser_upstream_request`), and without it every check will honestly say "could not
+reach".

@@ -1,84 +1,84 @@
-# API Rules — контракт эндпоинтов
+# API Rules — the endpoint contract
 
-> Формат ответа и формат ошибки одинаковы во всём API. Роутеры дробятся по сущности.
-> Всё, что пришло из запроса, считается враждебным до валидации.
+> The response format and the error format are the same across the whole API. Routers are split by entity.
+> Everything that arrives from the request is hostile until validated.
 
-## 1. Формат ответа
+## 1. Response format
 
-Выбирается **один** стиль и держится по всему API:
+Pick **one** style and keep it across the whole API:
 
 ```json
-// поимённые ключи — предпочтительно: ответ самодокументирован
+// named keys — preferred: the response is self-documenting
 {"task": {...}}
 {"tasks": [...], "total": 42}
 
-// обобщённый ключ — допустимо, но менее читаемо
+// generic key — allowed, but less readable
 {"result": {...}}
 ```
 
-Если в проекте исторически есть оба поколения — **новые эндпоинты пишутся в новом стиле**,
-а старые не переписываются без нужды. Но факт двух стилей должен быть задокументирован в
-проектной документации, иначе фронтенд каждый раз угадывает.
+If a project historically has both generations — **new endpoints are written in the new style**,
+and old ones are not rewritten without need. But the fact that two styles exist must be documented in the
+project docs, otherwise the frontend guesses every time.
 
-Список всегда отдаёт объект, не голый массив: массив некуда расширить (`total`, `cursor`)
-без ломающего изменения.
+A list always returns an object, not a bare array: an array has nowhere to add (`total`, `cursor`)
+without a breaking change.
 
-## 2. Формат ошибки
+## 2. Error format
 
-Один формат на все ошибки:
+One format for all errors:
 
 ```json
-{"detail": "Понятное человеку сообщение"}
+{"detail": "A message a human can understand"}
 ```
 
-- **код статуса несёт смысл**: 400 — плохой ввод, 401 — не аутентифицирован,
-  403 — нет прав, 404 — нет объекта, 409 — конфликт состояния, 5xx — наша вина
-- 200 с `{"success": false}` — **не ошибка API**, а результат операции; так отвечают
-  только там, где вызывающий обязан продолжить работу (см. `tool_rules.md`)
-- текст ошибки — для человека; **не отдавать наружу трейсбеки, SQL и пути файлов**
-- в лог пишется полная диагностика, в ответ — краткая формулировка
+- **the status code carries meaning**: 400 — bad input, 401 — not authenticated,
+  403 — no permission, 404 — no such object, 409 — state conflict, 5xx — our fault
+- 200 with `{"success": false}` — **not an API error**, but an operation result; only places where
+  the caller must continue working answer this way (see `tool_rules.md`)
+- the error text is for a human; **do not expose tracebacks, SQL or file paths outward**
+- full diagnostics go to the log, a brief formulation goes into the response
 
-## 3. Разделение роутеров
+## 3. Router split
 
-Один файл — одна ответственность, как и в остальном коде:
+One file — one responsibility, as in the rest of the code:
 
-| Файл | Содержимое |
+| File | Contents |
 |------|-----------|
-| `<entity>.py` | CRUD сущности |
-| `<entity>_<operation>.py` | операции/конвейеры над ней |
+| `<entity>.py` | CRUD of the entity |
+| `<entity>_<operation>.py` | operations/pipelines over it |
 
-Роуты, отдающие **HTML-страницы**, живут отдельно от роутов, отдающих **JSON** — у них
-разная аудитория, разная авторизация и разные форматы ошибок.
+Routes that serve **HTML pages** live separately from routes that serve **JSON** — they have
+a different audience, different authorization and different error formats.
 
-Имена функций-хендлеров — по правилу префикса из `code_rules.md`.
+Handler function names follow the prefix rule from `code_rules.md`.
 
-## 4. Валидация входа
+## 4. Input validation
 
-1. **Типы и обязательность** — схемой, а не `if` в теле хендлера.
-2. **Всё, что попадёт в SQL** — только через параметры запроса; конкатенации нет.
-3. **Всё, что попадёт в путь файла** — проверить на `/` и `..`, разрешить только
-   ожидаемое расширение.
-4. **Всё, что попадёт в shell** — список аргументов, не строка.
-5. **Поля, которые роль не имеет права писать** — отрезать до `UPDATE`
-   (см. `auth_rules.md`).
-6. **Идентификаторы из запроса** — проверить принадлежность текущему пользователю, а не
-   только существование.
+1. **Types and required-ness** — by a schema, not `if` in the handler body.
+2. **Everything that goes into SQL** — only through query parameters; no concatenation.
+3. **Everything that goes into a file path** — check for `/` and `..`, allow only
+   the expected extension.
+4. **Everything that goes into a shell** — an argument list, not a string.
+5. **Fields the role has no right to write** — cut them off before the `UPDATE`
+   (see `auth_rules.md`).
+6. **Identifiers from the request** — check they belong to the current user, not just
+   that they exist.
 
-## 5. Чек-лист нового эндпоинта
+## 5. New endpoint checklist
 
-1. Метод и статусы соответствуют семантике (создание → 201, удаление → 204 или 200).
-2. Проверка прав — в объявлении роута.
-3. Схема входа описана; проверены границы (пустая строка, ноль, отрицательное, огромное).
-4. Ответ в общем формате; ошибка — `{"detail": ...}`.
-5. Изменяющие операции идемпотентны там, где это возможно (повторный вызов не дублирует).
-6. Долгая операция не держит HTTP-соединение: постановка в очередь + отдельный статус.
-7. Обновлена проектная документация с описанием контракта.
+1. Method and statuses match the semantics (create → 201, delete → 204 or 200).
+2. Permission check — in the route declaration.
+3. Input schema is described; boundaries checked (empty string, zero, negative, huge).
+4. Response in the common format; error — `{"detail": ...}`.
+5. Mutating operations are idempotent where possible (a repeated call does not duplicate).
+6. A long operation does not hold the HTTP connection: queueing + a separate status.
+7. Project documentation updated with a description of the contract.
 
-## Грабли
+## Pitfalls
 
-1. **Смешение двух форматов ответа** в одном API — фронтенд обрастает ветвлениями
-2. **Список отдан голым массивом** — добавление пагинации становится ломающим изменением
-3. **Трейсбек в `detail`** — утечка внутренностей наружу
-4. **200 на ошибку** — клиент не отличает успех от провала
-5. **Проверка `id` на существование без проверки владельца** — чужие данные по прямой ссылке
-6. **Долгая операция синхронно** — таймаут прокси, повторные запросы, дубли работы
+1. **Mixing two response formats** in one API — the frontend grows branches
+2. **List returned as a bare array** — adding pagination becomes a breaking change
+3. **Traceback in `detail`** — leaking internals outward
+4. **200 on an error** — the client cannot tell success from failure
+5. **Checking `id` exists without checking the owner** — someone else's data via a direct link
+6. **Long operation done synchronously** — proxy timeout, repeated requests, duplicated work

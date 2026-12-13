@@ -1,14 +1,14 @@
-# Browser probe — разведка страницы под сценарий
+# Browser probe — page reconnaissance for a scenario
 
-> Сценарий пишут по живой странице, а не по догадке из её HTML. Форма быстрого
-> заказа лежит в модалке, которой в исходном коде нет вовсе: она приезжает
-> отдельным запросом после нажатия.
+> A scenario is written from the live page, not from a guess from its HTML. The quick
+> order form lies in a modal that is not in the source code at all: it arrives
+> with a separate request after a click.
 
-## 1. Зачем
+## 1. Why
 
-Отвечает на вопрос «**чем это звать в сценарии**»: роль элемента, его подпись и
-готовый селектор. Текст страницы (`read`) отвечает на другой вопрос — «что
-человек видит», — и для сценария бесполезен.
+It answers the question "**what to call this by in the scenario**": the element's role, its label and a
+ready selector. The page text (`read`) answers a different question — "what
+a human sees" — and is useless for a scenario.
 
 ```python
 from browser_.browser_probe import browser_probe_page
@@ -19,43 +19,43 @@ got = await browser_probe_page(
            {'action': 'wait_ms', 'value': '3000'}],
     selector='#modal-quickorder')
 
-# [{'role': 'textbox', 'name': 'Ваше ім’я', 'selector': '#contact-name'}, …]
+# [{'role': 'textbox', 'name': 'Your name', 'selector': '#contact-name'}, …]
 ```
 
-## 2. ⚠⚠ `selector` — не удобство, а необходимость
+## 2. ⚠⚠ `selector` is not a convenience, but a necessity
 
-Снимок страницы магазина **обрезается** контейнером на шестом десятке
-элементов. Без корня в ответ попадают меню и подвал, а форма в модалке — нет:
-шаги отработали, модалка открылась, а разведка показала навигацию. Выглядит
-это как «инструмент не видит форму», хотя он видит её ровно так же, как и всё
-остальное, — просто не досюда.
+A snapshot of a shop page **gets cut** by the container at around the sixtieth
+element. Without a root, menus and the footer land in the answer, and the form in the modal — does not:
+the steps worked, the modal opened, but the reconnaissance showed the navigation. It looks
+like "the tool does not see the form", although it sees it exactly the same as everything
+else — just not this far.
 
-Корень берут из разметки модалки (`#modal-quickorder`, `.popup`, `form`).
+The root is taken from the modal's markup (`#modal-quickorder`, `.popup`, `form`).
 
-## 3. ⚠ Шаги — часть вопроса
+## 3. ⚠ Steps are part of the question
 
-Половина форм не существует до нажатия. Поэтому `steps` выполняются **до**
-снимка и в той же сессии: модалка, открытая шагом, к моменту снимка должна быть
-ещё на экране.
+Half of the forms do not exist before a click. Therefore `steps` are executed **before**
+the snapshot and in the same session: a modal opened by a step must still be
+on screen by the time of the snapshot.
 
-⚠ Переход на страницу добавляется сам — функция получила адрес, значит она и
-открывает. Первая версия ждала `goto` от зовущего и падала «Locator.click:
-Timeout» на пустой вкладке; выглядело это как неверный селектор.
+⚠ Navigation to the page is added on its own — the function received an address, so it also
+opens it. The first version waited for `goto` from the caller and fell with "Locator.click:
+Timeout" on an empty tab; it looked like a wrong selector.
 
-## 4. ⚠ Роли, а не теги
+## 4. ⚠ Roles, not tags
 
-`<div contenteditable>` — тоже поле ввода, `<a>` с обработчиком — тоже кнопка.
-Снимок доступности видит их такими, какими их видит человек и скринридер;
-разбор по именам тегов на этом ошибается регулярно.
+`<div contenteditable>` is also an input field, an `<a>` with a handler is also a button.
+The accessibility snapshot sees them as a human and a screen reader see them;
+parsing by tag names gets this wrong regularly.
 
-## 5. Отказ приходит полем
+## 5. The refusal comes as a field
 
-`error` в ответе, а не исключение: разведку зовут из страницы панели, и чужой
-сайт не обязан отвечать. Ронять на этом ручку значит показать человеку
-пятисотку вместо «сайт не ответил».
+`error` in the response, not an exception: the reconnaissance is called from the panel's page, and a foreign
+site is not obliged to answer. Dropping on this the handle means showing a human
+a five-hundred instead of "the site did not answer".
 
-## 6. Сессию закрывает сам
+## 6. It closes the session itself
 
-Через `browser_session_close`. Брошенная сессия — это вкладка Chromium до
-перезапуска контейнера; два десятка таких съедают его память, и выглядит это
-как «браузер вдруг стал медленным».
+Via `browser_session_close`. A thrown-away session is a Chromium tab until
+the container restarts; two dozen of them eat its memory, and it looks
+like "the browser suddenly became slow".

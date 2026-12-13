@@ -1,299 +1,298 @@
-# Browser Control — браузер как отдельный долгоживущий сервис
+# Browser Control — a browser as a separate long-lived service
 
-> Один Chromium на процесс, сессия — изолированный контекст, реестр в памяти. Сервис
-> поднимается отдельно от приложения, потому что страницы должны жить неделями, а
-> приложение перезапускается на каждой правке кода. Базы у сервиса нет и не будет.
+> One Chromium per process, a session is an isolated context, the registry is in memory. The service
+> is started separately from the application, because pages must live for weeks, while the
+> application is restarted on every code edit. The service has no database and never will.
 
-Модуль — `browser_` (`.clacoto/core/browser_`). Проекту остаётся точка входа: поднять
-Chromium в lifespan и включить один роутер (раздел 4). Сценарии — `browser_scenario.md`,
-вопросы к открытой странице — `browser_page.md`.
+The module is `browser_` (`.clacoto/core/browser_`). The project keeps only the entry point: start
+Chromium in lifespan and enable one router (section 4). Scenarios — `browser_scenario.md`,
+questions about an open page — `browser_page.md`.
 
-⚠️ **Сначала проверьте, нужен ли вам сервис.** Рядом живут два соседа, и они дешевле:
+⚠️ **First check whether you need the service at all.** Two neighbors live nearby, and they are cheaper:
 
-| Задача | Кому |
+| Task | Who |
 |--------|------|
-| снять кадр страницы по адресу, спросить у неё числа, прогнать её инлайн-скрипт | `web_shot.md` — headless Chrome флагами, без сессий и пула |
-| держать **уже полученную** сессию живой запросами по таймеру | `http_heartbeat.md` — общий клиент, cookie на запрос, ~5 КБ на сессию |
-| войти, ходить по сайту неделями, следить за страницей, гонять сценарии | этот файл |
+| take a frame of a page by URL, ask it for numbers, run its inline script | `web_shot.md` — headless Chrome with flags, no sessions and pool |
+| keep an **already obtained** session alive with timer-driven requests | `http_heartbeat.md` — a shared client, cookie per request, ~5 KB per session |
+| log in, walk a site for weeks, watch a page, run scenarios | this file |
 
-Признак «сюда» один: **страница должна жить дольше запроса**. Всё остальное — соседям.
+The one sign for "here": **the page must outlive the request**. Everything else goes to the neighbors.
 
-## 1. Почему отдельный процесс
+## 1. Why a separate process
 
-У приложения и у браузера несовместимые ритмы жизни. Приложение перезапускается на
-каждой правке `.py` — это норма разработки. Страница, которая ждёт сообщения в чужом
-чате, чужого рестарта не переживёт: сессия оборвётся, авторизация слетит, наблюдатель
-DOM умрёт молча.
+The application and the browser have incompatible life rhythms. The application is restarted on
+every `.py` edit — that is the norm of development. A page waiting for a message in someone else's
+chat will not survive someone else's restart: the session breaks, the authorization drops, the DOM observer
+dies silently.
 
-Отсюда следствие, о котором забывают: **правка в `browser_` требует рестарта
-браузерного сервиса и убивает все его сессии.** Правка в остальном коде его не трогает.
+Hence the consequence that is forgotten: **an edit in `browser_` requires a restart of the
+browser service and kills all its sessions.** An edit in the rest of the code does not touch it.
 
-Отдельный **язык** при этом не нужен, хотя наблюдатели DOM и селекторы — это
-JavaScript. JS выполняется внутри страницы, Playwright только доставляет его туда.
-Node рядом с Python дал бы второй слой доступа к базе, конфигу и LLM — и ничего больше.
+A separate **language** is not needed here, although DOM observers and selectors are
+JavaScript. JS runs inside the page, Playwright only delivers it there.
+Node next to Python would give a second access layer to the database, configuration and LLM — and nothing more.
 
-## 2. Сессия — это контекст, а не браузер
+## 2. A session is a context, not a browser
 
-| Что | Цена | Что изолирует |
+| What | Cost | What it isolates |
 |-----|------|---------------|
-| процесс Chromium | ~150 МБ | всё |
-| `BrowserContext` (сессия) | единицы МБ | cookie, localStorage, кэш |
-| открытая страница | 15–150 МБ | ничего |
+| Chromium process | ~150 MB | everything |
+| `BrowserContext` (session) | a few MB | cookies, localStorage, cache |
+| open page | 15–150 MB | nothing |
 
-Платят не за сессии, а за **открытые страницы**, поэтому предел стоит на них
-(`BROWSER_POOL_SESSION_LIMIT`, переменная `BROWSER_SESSION_LIMIT`). Замерять — ручкой
-списка сессий: она отдаёт и память (`browser_memory`), считая два разных числа:
+You pay not for sessions but for **open pages**, so the limit sits on them
+(`BROWSER_POOL_SESSION_LIMIT`, the `BROWSER_SESSION_LIMIT` variable). Measure with the
+sessions list handle: it also returns memory (`browser_memory`), counting two different numbers:
 
-- **память контейнера** (cgroup) — это она упирается в предел и убивает процесс по OOM;
-- **PSS процессов Chromium** — с честным делением общей памяти. RSS здесь врёт вдвое:
-  рендереры делят один код и данные, а RSS считает их каждому целиком.
+- **container memory** (cgroup) — this is the one that hits the limit and kills the process by OOM;
+- **PSS of the Chromium processes** — with a fair share of shared memory. RSS lies by half here:
+  renderers share one code and data, while RSS counts them whole for each.
 
-Предел работает в обе стороны. Сессию, к которой давно никто не обращался
-(`BROWSER_SESSION_IDLE_MIN`, по умолчанию 60 минут, 0 — не закрывать), пул закрывает сам
-обходом, живущим рядом с `browser_pool_start`; уперевшись в предел — вытесняет самую
-долго висевшую без прикосновений, а отказ остаётся только когда всё занято работой или
-слушателями. Нужному это не грозит: переход, шаг прогона, живое окно и любой запрос
-к сессии считаются прикосновениями и срок отсчитывают заново. Без правила пережившие
-прогоны вкладки стоят двойной ценой: держат анкету «в сети» на сайте сколько угодно
-долго и, разойдясь по пулу, вешают все сценарии словосочетанием «предел сессий
-исчерпан» — до ручной уборки.
+The limit works both ways. A session nobody has touched for a long time
+(`BROWSER_SESSION_IDLE_MIN`, 60 minutes by default, 0 — never close) is closed by the pool itself
+by a sweep living next to `browser_pool_start`; when hitting the limit — it evicts the one that
+has been idle the longest without touches, and a refusal remains only when everything is busy with work or
+listeners. A needed session is not at risk: a navigation, a run step, a live window and any request
+to the session count as touches and restart the clock. Without the rule, tabs that survived
+runs stand at double price: they keep a form "online" on a site as long as you like
+and, spreading over the pool, hang all scenarios with the phrase "session limit
+exhausted" — until manual cleanup.
 
-**Реестр сессий живёт в памяти процесса, в базе его нет.** Сервис упал — сессий больше
-нет, и строка в базе врала бы до первой уборки. Отсюда же вывод про вход: чтобы он
-пережил рестарт, его сохраняют файлом (`browser_page.md`, раздел про вход).
+**The session registry lives in the process memory, not in a database.** The service fell — the sessions are no
+longer there, and a row in the database would lie until the first cleanup. Hence the conclusion about login: to
+survive a restart, it is saved as a file (`browser_page.md`, the section about login).
 
-⚠ **Запись сессии — общая тетрадь.** Кроме страницы и контекста в неё кладут своё
-состояние запись действий, инспектор, наблюдатель DOM и журнал консоли. Так это
-состояние гаснет вместе с сессией само и не заводит второй реестр, который пришлось бы
-синхронизировать. Соседям при этом нельзя брать ключи наугад — имена перечислены в
-докстринге пула.
+⚠ **A session record is a shared notebook.** Besides the page and the context, an
+action record, the inspector, the DOM observer and the console journal put their
+state into it. This way the state goes out with the session on its own and does not start a second registry that would have to be
+synchronized. The neighbors must not take keys at random — the names are listed in
+the pool's docstring.
 
-## 2.1 ⚠⚠ Браузер по умолчанию объявляет себя роботом
+## 2.1 ⚠⚠ The browser by default declares itself a robot
 
-Headless Chromium ставит `navigator.webdriver = true` и не говорит об этом
-никому. Защита сайта читает одно свойство — и дальше ни отпечаток, ни прокси
-уже не важны. Цена названа в самом слое (`x11_fingerprint_eval`): «тупой отказ
-капчи без ошибки». Замер на живой установке: тридцать заказов прошли,
-тридцать первый получил капчу.
+Headless Chromium sets `navigator.webdriver = true` and tells nobody about it.
+A site's defense reads one property — and then neither the fingerprint nor the proxy
+matters anymore. The price is named in the layer itself (`x11_fingerprint_eval`): "a dumb
+captcha refusal without an error". Measured on a live installation: thirty orders went through,
+the thirty-first got a captcha.
 
-Лечится флагом **запуска** — `--disable-blink-features=AutomationControlled` в
+It is cured by a **launch** flag — `--disable-blink-features=AutomationControlled` in
 `BROWSER_POOL_LAUNCH_ARGS`.
 
-⚠⚠ Флаг запуска, а не контекста: он действует на весь браузер, и чтобы
-применился — **контейнер надо перезапустить**. Открыть новую сессию
-недостаточно, а выглядит это так, будто правка не сработала.
+⚠⚠ A launch flag, not a context flag: it applies to the whole browser, and for
+it to take effect **the container must be restarted**. Opening a new session
+is not enough, and it looks as if the edit did not work.
 
-### Что ещё выдаёт автоматизацию — и что с этим сделано
+### What else gives away automation — and what has been done about it
 
-Остальное подгоняется скриптом контекста (`_pool_mask`), который ставится до
-первой страницы:
+The rest is fitted by a context script (`_pool_mask`), which is installed before
+the first page:
 
-| Признак | Было | Стало |
+| Trait | Was | Now |
 |---|---|---|
-| `navigator.webdriver` | `true` | `false` (флагом запуска) |
-| `window.chrome` | нет | есть |
-| `navigator.plugins` | пусто | пять записей |
-| `navigator.platform` | `Linux x86_64` при UA «Android» | выводится из UA |
+| `navigator.webdriver` | `true` | `false` (by the launch flag) |
+| `window.chrome` | absent | present |
+| `navigator.plugins` | empty | five entries |
+| `navigator.platform` | `Linux x86_64` with an "Android" UA | derived from the UA |
 
-⚠⚠ Маскировка ставится **только вместе с `user_agent`**. Сессия без подмены
-представляется честно — Chromium на Linux, `platform` ему отвечает, и
-противоречия нет. Припиши ей «Win32» — противоречие появится там, где его не
-было, и маскировка сработает против себя.
+⚠⚠ The mask is installed **only together with `user_agent`**. A session without the substitution
+presents itself honestly — Chromium on Linux, `platform` answers for it, and
+there is no contradiction. Assign it "Win32" — a contradiction appears where there was none,
+and the mask works against itself.
 
-⚠ `platform` выводится из UA, а не задаётся доводом: два независимых источника
-одного факта расходятся, это вопрос времени, а цена расхождения здесь ровно
-та, от которой лечимся.
+⚠ `platform` is derived from the UA, not set by an argument: two independent sources
+of one fact diverge, it is a matter of time, and the price of divergence here is exactly
+the one we are curing.
 
-### ⚠⚠ Заголовки отпечатка — не весь набор, а его универсальная половина
+### ⚠⚠ Fingerprint headers are not the whole set, but its universal half
 
-Профиль браузера (`useragent_headers`) снимается с **навигации**, и половина
-набора осмысленна только для неё: `Accept: text/html,…`, `Sec-Fetch-Dest:
-document`, `Sec-Fetch-Mode: navigate`, `Upgrade-Insecure-Requests`. А
-`extra_http_headers` Playwright вешает на **контекст** — значит на каждый
-запрос страницы: на стили, скрипты, картинки, XHR.
+The browser profile (`useragent_headers`) is taken from the **navigation**, and half
+of the set makes sense only for it: `Accept: text/html,…`, `Sec-Fetch-Dest:
+document`, `Sec-Fetch-Mode: navigate`, `Upgrade-Insecure-Requests`. But
+Playwright's `extra_http_headers` hangs on the **context** — meaning on every
+page request: styles, scripts, images, XHR.
 
-Ломают это `Sec-Fetch-*`, и ломают **внутри браузера**, а не на сервере:
-Chromium считает их своими и подзапрос с заданными вручную не отправляет вовсе.
-Замер на локальном сервере, по заголовку за раз (страница со стилем и
-скриптом):
+`Sec-Fetch-*` breaks this, and breaks it **inside the browser**, not on the server:
+Chromium counts them as its own and does not send a subrequest with manually set ones at all.
+Measured on a local server, one header at a time (a page with a style and a
+script):
 
-| В `extra_http_headers` | Что дошло до сервера |
+| In `extra_http_headers` | What reached the server |
 |---|---|
-| `Sec-Fetch-Dest: document` | только страница; стиль и скрипт — `net::ERR_INVALID_ARGUMENT` |
-| `Sec-Fetch-Mode: navigate` | то же |
-| `Accept: text/html,…` | всё |
-| `Upgrade-Insecure-Requests: 1` | всё |
+| `Sec-Fetch-Dest: document` | only the page; the style and script — `net::ERR_INVALID_ARGUMENT` |
+| `Sec-Fetch-Mode: navigate` | the same |
+| `Accept: text/html,…` | everything |
+| `Upgrade-Insecure-Requests: 1` | everything |
 
-⚠⚠ **В журнале сервера этого не видно** — запроса не было в сети. Снаружи
-выглядит так: страница открылась, разметка на месте, элементы находятся, клики
-проходят — и не делают ничего, потому что обработчики не привязаны. Замер на
-живом магазине: 4 запроса (одни картинки) и пустая корзина против 18 запросов
-и `POST checkout/cart/add 200`. Сценарий честно падал на шаге формы, и
-виноватой выглядела мобильная вёрстка.
+⚠⚠ **This is invisible in the server log** — the request was never on the network. From outside
+it looks like this: the page opened, the markup is in place, elements are found, clicks
+go through — and do nothing, because the handlers are not bound. Measured on a
+live store: 4 requests (only images) and an empty cart against 18 requests
+and `POST checkout/cart/add 200`. The scenario failed honestly at the form step, and
+the mobile layout looked guilty.
 
-Лечится фильтром на входе пула (`_pool_headers`): отброшены `Sec-Fetch-*`,
-`Accept`, `Upgrade-Insecure-Requests` и `User-Agent` (у него свой довод
-контекста). Остаются `Accept-Language` и `Sec-CH-UA*` — в них весь смысл
-подмены, и они осмысленны на любом запросе.
+Cured by a filter at the pool's entrance (`_pool_headers`): `Sec-Fetch-*`,
+`Accept`, `Upgrade-Insecure-Requests` and `User-Agent` are dropped (it has its own argument
+of the context). `Accept-Language` and `Sec-CH-UA*` remain — in them the whole meaning
+of the substitution, and they make sense on any request.
 
-⚠ Потери нет: `Sec-Fetch-*` ставит сам Chromium, и ставит верно —
-`document`/`navigate` на странице, `style`/`no-cors` на стиле. Полный набор
-по-прежнему нужен тому, кто ходит **без браузера** (`http_`, `web_peek`): там
-каждый запрос и есть навигация.
+⚠ No loss: `Sec-Fetch-*` is set by Chromium itself, and correctly —
+`document`/`navigate` on the page, `style`/`no-cors` on a style. The full set
+is still needed by whoever walks **without a browser** (`http_`, `web_peek`): there
+every request is a navigation.
 
-### ⚠ Чего этим НЕ закрыть
+### ⚠ What this does NOT close
 
-Canvas, WebGL (`--disable-gpu` даёт `SwiftShader`), набор шрифтов,
-`hardwareConcurrency`, `deviceMemory` — всё это свойства **процесса**, а
-процесс Chromium у всех сессий один. Подменой свойств контекста они не
-делятся: нужен либо отдельный процесс на отпечаток, либо реальный GPU.
+Canvas, WebGL (`--disable-gpu` gives `SwiftShader`), the font set,
+`hardwareConcurrency`, `deviceMemory` — all of these are properties of the **process**, and
+the Chromium process is one for all sessions. Substituting context properties does not
+share them: you need either a separate process per fingerprint, or a real GPU.
 
-⚠ Проверять надо **зондом на своей странице**, а не ручкой контейнера: `eval`
-у него нет, и страница, отчитывающаяся о себе загрузкой картинки, — самый
-дешёвый честный способ (`x11_fingerprint_eval` даёт готовое выражение).
+⚠ You must check with **a probe on your own page**, not the container handle: it has no
+`eval`, and a page reporting about itself with an image load is the cheapest honest
+way (`x11_fingerprint_eval` gives a ready expression).
 
-## 3. Базы у сервиса нет
+## 3. The service has no database
 
-Сценарий приходит телом запроса, трасса уходит ответом; хранит и журналирует их
-приложение, у которого пул к базе уже есть. Второй потребитель базы дал бы браузеру
-связность там, где он её специально не имеет: **упавшая база не должна ронять живые
-страницы.**
+The scenario arrives in the request body, the trace leaves as the response; the application
+stores and journals them, and the pool already has the application's database. A second database consumer would give the browser
+coherence where it deliberately has none: **a fallen database must not drop live
+pages.**
 
-Из этого же следует, где чей код: схема шагов лежит в общем слое и читается обеими
-сторонами (одна схема на двоих, а не две копии), а таблицы, права и журнал — в проекте.
+From the same follows whose code goes where: the steps schema lies in the common layer and is read by both
+sides (one schema for two, not two copies), while tables, permissions and journal — in the project.
 
-## 4. Что подключает проект
+## 4. What the project connects
 
 ```python
 from browser_.browser_pool import browser_pool_start, browser_pool_stop
 from browser_.browser_router import router as browser_router
 ```
 
-Один роутер на весь сервис. Состав ручек — дело общего слоя: новое умение, добавленное
-там, появляется во всех проектах без правки их точек входа. Обратная сторона —
-**добавляя ручку, вы добавляете её всем**, включая тех, кто про неё не знает.
+One router for the whole service. The set of handles is the common layer's business: a new ability added
+there appears in all projects without editing their entry points. The flip side —
+**adding a handle, you add it to everyone**, including those who do not know about it.
 
-Проектного в точке входа остаётся ровно три вещи: имя сервиса, инициализация журнала и
-поднятие Chromium на время жизни процесса.
+Exactly three project things remain at the entry point: the service name, journal initialization and
+raising Chromium for the lifetime of the process.
 
-## 5. Доступ и коды ответов
+## 5. Access and response codes
 
-Порт публикуется на петлевой адрес и только для отладки: сервис говорит с приложением по
-внутренней сети. Токен (`BROWSER_API_TOKEN`) включает проверку заголовка на всех
-маршрутах, **кроме проверки живости** — на неё смотрит healthcheck контейнера, и
-заголовки ему подсунуть некуда.
+The port is published on the loopback address and only for debugging: the service talks to the application over
+the internal network. The token (`BROWSER_API_TOKEN`) enables header checking on all
+routes, **except the liveness check** — the container's healthcheck looks at it, and
+there is nowhere to slip headers to it.
 
-| Код | Когда |
+| Code | When |
 |-----|-------|
-| `404` | нет такой сессии |
-| `409` | предел сессий исчерпан либо страница сессии закрыта |
-| `422` | не прошла схема входа |
-| `502` | страница не открылась: таймаут, мёртвый хост, обрыв |
-| `200` + `error` | сбой **содержимого**: снимок не снялся, текст не прочитался |
+| `404` | no such session |
+| `409` | the session limit is exhausted or the session's page is closed |
+| `422` | the input schema did not pass |
+| `502` | the page did not open: timeout, dead host, break |
+| `200` + `error` | a **content** failure: the snapshot did not shoot, the text did not read |
 
-Последняя строка — правило, а не исключение: снимок и текст спрашивают ровно тогда,
-когда со страницей что-то не так, и 500 отобрал бы единственный способ на неё
-посмотреть.
+The last line is a rule, not an exception: a snapshot and text are asked exactly when
+something is wrong with the page, and a 500 would take away the only way to look at it.
 
-**Адрес принимается только со схемой** (`http://`, `https://`). Адресная строка живого
-окна наоборот прощает её: там адрес набирает человек, а в REST его шлёт программа, и
-угаданный `https://` скрыл бы её опечатку.
+**The address is accepted only with a scheme** (`http://`, `https://`). The address bar of a live
+window, on the contrary, forgives it: there a human types the address, and in REST a program sends it, and
+a guessed `https://` would hide its typo.
 
-## 6. Живое окно
+## 6. The live window
 
-Кадры даёт CDP-скринкаст, а не цикл скриншотов: Chromium присылает JPEG сам и только
-когда картинка изменилась. Отсюда главное свойство потока: **неподвижная страница отдаёт
-ровно один кадр и замолкает** — навсегда, пока на ней ничего не происходит. Проверка
-вида «дождаться трёх кадров» на статичной странице зависнет, и это правильное поведение.
+Frames come from a CDP screencast, not a screenshot loop: Chromium sends the JPEG itself and only
+when the picture changed. Hence the main property of the stream: **a still page gives
+exactly one frame and goes silent** — forever, until nothing happens on it. A check
+of the "wait for three frames" kind on a static page will hang, and this is correct behavior.
 
-Ввод возвращается настоящими событиями мыши и клавиатуры, а не `element.click()`:
-страница не должна отличать наблюдателя от человека. Так работают hover, фокус,
-перетаскивание и обработчики, которые смотрят на `isTrusted`.
+Input comes back as real mouse and keyboard events, not `element.click()`:
+the page must not tell the observer from a human. This is how hover, focus,
+dragging and handlers that look at `isTrusted` work.
 
-**Координаты — доли (0..1), а не пиксели.** Клиент рисует картинку произвольного размера
-и не знает, во что Chromium ужал её под свой предел; обратный пересчёт делают метаданные
-последнего кадра.
+**Coordinates are fractions (0..1), not pixels.** The client draws the picture at an arbitrary size
+and does not know what Chromium squeezed it to under its limit; the reverse recalculation is done by the metadata
+of the last frame.
 
-**У чужого Chromium свой буфер обмена, и он пуст.** `Control+v`, переданный клавишей,
-вставит там ничего: то, что человек скопировал у себя, в тот браузер никогда не
-попадало. Поэтому обмен идёт текстом через сокет в обе стороны.
+**A foreign Chromium has its own clipboard, and it is empty.** `Control+v`, passed by the key,
+will paste nothing there: what a human copied locally never reached that browser.
+Therefore the exchange goes as text over the socket in both directions.
 
-## 7. Селектор считается одним алгоритмом на всех
+## 7. A selector is computed by one algorithm for all
 
-Селектор для шага нужен трём: снимку страницы для модели, записи действий за человеком и
-инспектору живого окна. Алгоритм поэтому один (`browser_selector`), строкой JavaScript,
-и выполняется **внутри страницы**: проверка «сколько элементов совпало» — это
-`querySelectorAll`, и каждый кандидат стоил бы отдельного обращения в браузер.
+A selector for a step is needed by three: the page snapshot for the model, the record of actions done by a human, and
+the live window's inspector. The algorithm is therefore one (`browser_selector`), as a JavaScript
+string, and runs **inside the page**: the "how many elements matched" check — this is
+`querySelectorAll`, and each candidate would cost a separate trip to the browser.
 
-Порядок предпочтений — от долгоживущего к хрупкому: `id`, `data-testid`, `name`,
-`aria-label`, `placeholder`, прочие `data-*`, класс без цифр и без классов состояния, и
-лишь в конце тег.
+The preference order — from long-lived to fragile: `id`, `data-testid`, `name`,
+`aria-label`, `placeholder`, other `data-*`, a class without digits and without state classes, and
+only at the end the tag.
 
-❌ `div:nth-child(3)` — не выдаётся никогда: ломается от любой вставки выше по дереву, а
-сценарий на нём молча начинает кликать не туда.
-✅ пустая строка, если ничего однозначного нет — автор увидит, что элемент не
-адресуется, и возьмёт родителя.
+❌ `div:nth-child(3)` — never emitted: it breaks from any insertion higher up the tree, and a
+scenario on it silently starts clicking the wrong place.
+✅ an empty string if nothing unambiguous is there — the author will see that the element is not
+addressed, and will take a parent.
 
-Показать человеку один селектор, а в сценарий записать другой — верный способ чинить
-сценарий вслепую.
+Showing a human one selector while writing another into the scenario — a sure way to fix the
+scenario blindly.
 
-## 8. Скрипты в страницу ставятся один раз на сессию
+## 8. Scripts are installed into the page once per session
 
-Запись действий, инспектор и наблюдатель DOM работают одинаково: привязка
-(`expose_binding`) и init-скрипт (`add_init_script`) ставятся **однажды**, потому что
-снять их Playwright не умеет. «Включено или нет» решает флаг на стороне Python.
+The action record, the inspector and the DOM observer work the same way: the binding
+(`expose_binding`) and the init script (`add_init_script`) are installed **once**, because
+Playwright cannot remove them. "On or not" is decided by a flag on the Python side.
 
-Из этого следуют две вещи, на которых спотыкаются:
+Two things follow from this, on which people trip:
 
-1. **Уже открытые страницы init-скрипта не получали** — их вооружают отдельным
-   `evaluate`, иначе режим заработал бы только со следующего перехода.
-2. **Страниц у сессии больше одной.** Сайт открывает дочерние окна, живое окно само
-   переходит на всплывшее, и человек смотрит уже на него. Поэтому режим включается во
-   всех страницах контекста, а подписка на появление страницы догоняет те, что всплыли
-   позже. Полагаться на `sessionStorage` тут нельзя: у окна чужого origin своё
-   хранилище, от родителя оно ничего не наследует.
+1. **Already opened pages did not get the init script** — they are armed by a separate
+   `evaluate`, otherwise the mode would work only from the next navigation on.
+2. **A session has more than one page.** The site opens child windows, the live window itself
+   switches to a popped-up one, and the human is already looking at it. Therefore the mode is enabled on
+   all pages of the context, and a subscription to page appearance catches those that popped up
+   later. Relying on `sessionStorage` here is not allowed: a window of a foreign origin has its own
+   storage, it inherits nothing from the parent.
 
-## 9. Разовое действие — командой, а не сервисом
+## 9. A one-off action — by command, not by service
 
-У модуля есть CLI (`python3 -m browser_.browser_`): открыть страницу и получить с неё
-текст, дерево с селекторами, снимок, PDF либо прогнать сценарий из файла. Сессия там
-временная и своя — поднимается свой Chromium и гасится в конце; запущенный сервис
-команда не трогает и его сессий не видит.
+The module has a CLI (`python3 -m browser_.browser_`): open a page and get from it
+text, a tree with selectors, a snapshot, a PDF, or run a scenario from a file. The session there is
+temporary and its own — its own Chromium is raised and shut down at the end; a running service
+the command does not touch and its sessions it does not see.
 
-Заводить сессию по HTTP ради вопроса «что на этой странице написано» дороже самого
-вопроса.
+Creating a session over HTTP for the question "what is written on this page" costs more than the
+question itself.
 
-## Вход со стороны проекта
+## Login from the project side
 
-Два входа в один HTTP-API, по transporte:
+Two entrances into one HTTP-API, by transport:
 
-* `browser_upstream_request` — асинхронный, для панели: `httpx`, токен из
-  `.env`, чужой код ответа переносится `HTTPException` как есть;
+* `browser_upstream_request` — asynchronous, for the panel: `httpx`, token from
+  `.env`, a foreign response code is carried over by `HTTPException` as-is;
 * `browser_http` (`call`/`open`/`goto`/`read`/`wait`/`capture`/`close`) —
-  синхронный на stdlib, для shell и сюит: без asyncio, без fastapi; адрес,
-  с которым заведена сессия, запоминается за ней (`base` у `open` — когда
-  `.env` не наш, например с хоста это проброшенный порт, а не докерное имя).
+  synchronous on stdlib, for shell and suites: no asyncio, no fastapi; the address
+  with which a session was created is remembered after it (`base` on `open` — when
+  `.env` is not yours, for example from a host it is a forwarded port, not a docker name).
 
-`browser_http_wait` ждёт признак в тексте, а не паузу наугад: страницы с
-JS-рендером приходят пустые, ответ дорисовывается секундами. Сессию,
-заведённую под задачу, гасят в `finally` — висячие вкладки здесь те же
-съеденные места пула, что и в граблях ниже.
+`browser_http_wait` waits for a sign in the text, not a guess pause: pages with
+JS rendering arrive empty, the answer is drawn in over seconds. A session created
+for a task is shut down in `finally` — hanging tabs here are the same
+eaten pool places as in the pitfalls below.
 
-## Грабли
+## Pitfalls
 
-1. **Правка в `browser_` без рестарта сервиса** — код старый, сессии живые, поведение
-   объяснить нельзя
-2. **Сессия, оставленная после неудачного перехода** — место в пуле съедено до
-   перезапуска; пул гасит такую сам и отвечает 502 (было: 500 и незакрытая вкладка)
-3. **Реестр сессий в базе** — строка живёт дольше сессии и врёт до первой уборки
-4. **Ожидание кадров от неподвижной страницы** — их не будет; проверка висит до таймаута
-5. **Слушатель, оставленный на переиспользуемой сессии** — следующий владелец получает
-   чужие записи, а список растёт бесконечно
-6. **Init-скрипт только на первой странице** — во всплывшем окне режим не работает, а
-   показывают проход часто именно в нём
-7. **`element.click()` вместо настоящего ввода** — не срабатывают hover, фокус и
-   проверки `isTrusted`
-8. **Пиксели вместо долей в координатах** — клик уезжает на величину сжатия кадра
-9. **Навигационные заголовки на контексте** — `Sec-Fetch-*` в `extra_http_headers`
-   гасят стили и скрипты внутри браузера (`net::ERR_INVALID_ARGUMENT`), в журнале
-   сервера пусто, а выглядит как сломанная вёрстка (§2.1)
+1. **An edit in `browser_` without a service restart** — the code is old, sessions are live, the behavior
+   cannot be explained
+2. **A session left after a failed navigation** — the place in the pool is eaten until
+   restart; the pool shuts such a one down itself and answers 502 (it was: 500 and an unclosed tab)
+3. **The session registry in a database** — a row lives longer than the session and lies until the first cleanup
+4. **Waiting for frames from a still page** — there will be none; the check hangs until timeout
+5. **A listener left on a reusable session** — the next owner gets
+   foreign records, and the list grows without bound
+6. **Init script only on the first page** — in a popped-up window the mode does not work, and
+   the pass is often shown exactly in it
+7. **`element.click()` instead of real input** — hover, focus and
+   `isTrusted` checks do not fire
+8. **Pixels instead of fractions in coordinates** — the click slides by the amount of the frame's compression
+9. **Navigation headers on the context** — `Sec-Fetch-*` in `extra_http_headers`
+   kill styles and scripts inside the browser (`net::ERR_INVALID_ARGUMENT`), the server log is
+   empty, and it looks like a broken layout (§2.1)

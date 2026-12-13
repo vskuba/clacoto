@@ -1,62 +1,66 @@
-# ai_mask — какая область кадра наша, а какая обязана остаться кадром
+# ai_mask — which part of the frame is ours and which must stay as-is
 
-> Овал лица — ещё не ответ на вопрос «куда класть заплатку». Поперёк лица лежат
-> пряди, к подбородку подходят пальцы, на щёку падает лямка: всё это ближе к
-> зрителю, чем лицо, и заплатка обязана их обойти.
+> A face oval is not yet an answer to "where to lay the patch". Strands lie
+> across the face, fingers reach toward the chin, a strap falls on the cheek:
+> all of these are closer to the viewer than the face, and the patch must
+> go around them.
 
-## 1. Вызовы
+## 1. Calls
 
-| Вызов | Отдаёт |
+| Call | Returns |
 |-------|--------|
-| `ai_mask_face(photo, contour, out, feather, occlusion, dark, strand)` | серая маска в файл + `{'box','cover','occluded','fallback'}` |
-| `ai_mask_occlusion(img, inside, dark, strand)` | булева карта перекрытий внутри овала |
+| `ai_mask_face(photo, contour, out, feather, occlusion, dark, strand)` | gray mask to a file + `{'box','cover','occluded','fallback'}` |
+| `ai_mask_occlusion(img, inside, dark, strand)` | boolean occlusion map inside the oval |
 
-`contour` — многоугольник из `ai_landmark_dense` (оболочка по 106 точкам плюс
-лоб). Маска уходит в `ai_face_paste(..., mask=…)`: замер и склейка кроют ровно
-одну область.
+`contour` is a polygon from `ai_landmark_dense` (hull over 106 points plus
+forehead). The mask goes into `ai_face_paste(..., mask=…)`: measurement and
+blending cover exactly one region.
 
 ```bash
-PYTHONPATH=. python3 -m ai.ai_mask кадр.jpg --out маска.png --overlay глазами.png
+PYTHONPATH=. python3 -m ai.ai_mask frame.jpg --out mask.png --overlay eyes.png
 ```
 
-`--overlay` красит будущую заплатку поверх кадра — это единственный способ
-проверить маску до прогона, и он дешевле любого прогона.
+`--overlay` paints the future patch over the frame — this is the only way to
+check the mask before a run, and it is cheaper than any run.
 
-## 2. Перекрытие от черты лица отличает связность, а не яркость
+## 2. Occlusion vs facial feature is told apart by connectivity, not brightness
 
-Бровь, ресница, ноздря и линия губ тоже тёмные. Вычесть их из маски — значит
-оставить в заплатке ЧУЖИЕ черты: лицо сменится, а брови останутся прежние.
+Brow, eyelash, nostril and lip line are dark too. Subtracting them from the
+mask would leave FOREIGN features in the patch: the face would change while
+the brows stayed the same.
 
-Разделяет их топология: **прядь приходит из причёски и тянется за границу
-овала, а бровь лежит целиком внутри**. Поэтому кусок тёмного считается
-перекрытием, только если снаружи овала у него не меньше `AI_MASK_OUTSIDE` (15%)
-площади.
+Topology tells them apart: **a strand comes from the hairstyle and extends
+beyond the oval boundary, while a brow lies entirely inside**. So a dark
+piece counts as occlusion only if at least `AI_MASK_OUTSIDE` (15%) of its
+area lies outside the oval.
 
-Само тёмное ищется двумя признаками:
+Darkness itself is found by two cues:
 
-* тонкая тёмная структура — `MORPH_BLACKHAT` кистью в `AI_MASK_STRAND_K` (9%)
-  высоты лица: она меряет пиксель против его окрестности, поэтому общий сумрак
-  кадра порогу не мешает;
-* всё темнее `AI_MASK_DARK` (0.62) от медианы кожи овала — волосяная масса.
+* thin dark structure — `MORPH_BLACKHAT` with a kernel of `AI_MASK_STRAND_K` (9%)
+  of face height: it measures a pixel against its neighborhood, so overall
+  dimness of the frame does not disturb the threshold;
+* everything darker than `AI_MASK_DARK` (0.62) of the oval's skin median — hair mass.
 
-## 3. Сторож: перекрытия не могут съесть лицо
+## 3. Guard: occlusions cannot eat the face
 
-Перекрытия забрали больше `AI_MASK_OCCLUDE_MAX` (55%) овала — маска
-откатывается к чистому овалу и говорит об этом (`fallback: true`). На тёмном
-кадре медиана кожи уезжает, и «перекрытием» рискует стать само лицо; молча
-отдать почти пустую маску хуже, чем вернуть овал и сказать правду.
+Occlusions took more than `AI_MASK_OCCLUDE_MAX` (55%) of the oval — the mask
+falls back to the clean oval and says so (`fallback: true`). On a dark frame
+the skin median drifts, and the face itself risks becoming an "occlusion";
+silently returning an almost empty mask is worse than returning the oval and
+telling the truth.
 
-## Грабли
+## Pitfalls
 
-1. **Перо в долях стороны.** `feather` здесь — ПИКСЕЛИ. Прежняя доля 0.2 от
-   меньшей стороны на выкройке 152 px давала перо 30 px — треть лица. Шов глазом
-   виден по абсолютной ширине размытия, а не по доле кадра.
-2. **Прямоугольник или эллипс по пяти точкам** — спор двух неверных форм
-   (замеры 0.689 и 0.305): прямоугольник стирает пряди, эллипс режет по скулам,
-   оставляя чужое лицо в кольце.
-3. **Сегментация лица не заменяет этот модуль.** `face_yolov8m-seg` даёт силуэт,
-   но прядь, лежащую НА щеке, включает внутрь сегмента — она же часть лица по
-   его мнению.
-4. **Проверять маску по числам.** `cover` — доля кадра под маской, `occluded` —
-   сколько забрали перекрытия. Ноль перекрытий на кадре с чёлкой означает, что
-   порог не сработал, а не что прядей нет.
+1. **Feather as a fraction of the side.** `feather` here is PIXELS. The old
+   fraction 0.2 of the shorter side on a 152 px thumbnail gave a 30 px feather
+   — a third of the face. The seam is visible to the eye by absolute blur
+   width, not by the frame fraction.
+2. **Rectangle or ellipse from five points** — a dispute between two wrong
+   shapes (scores 0.689 and 0.305): the rectangle erases strands, the ellipse
+   cuts along the cheekbones, leaving a foreign face in the ring.
+3. **Face segmentation does not replace this module.** `face_yolov8m-seg`
+   gives a silhouette, but a strand lying ON the cheek gets included inside
+   the segment — in its eyes that strand is part of the face.
+4. **Check the mask by numbers.** `cover` is the frame share under the mask,
+   `occluded` is how much the occlusions took. Zero occlusions on a frame with
+   a fringe means the threshold did not fire, not that there are no strands.
