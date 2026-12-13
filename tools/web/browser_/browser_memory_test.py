@@ -1,7 +1,7 @@
-"""Тесты замера памяти — офлайн: файлы cgroup подменены, обход процессов подменён.
+"""Memory-measurement tests — offline: cgroup files are substituted, the process sweep is substituted.
 
-Проверяются два решения: где читать предел (v2 или v1, «максимум» вместо числа)
-и какие процессы считать браузером. Живых процессов и /sys никто не трогает.
+Two decisions get checked: where to read the limit from (v2 or v1, "max" instead of a number)
+and which processes to count as the browser. No one touches live processes or /sys.
 """
 import psutil
 
@@ -10,7 +10,7 @@ from browser_.browser_memory import _chromium_memory, _cgroup_memory, _mb
 
 
 def _files(**content):
-    """Подмена чтения файлов: путь → содержимое; недоступный путь — пустая строка, как в оригинале."""
+    """Substitution for file reading: path → contents; an unavailable path — an empty string, like the original."""
     def read(path):
         return content.get(path, '')
 
@@ -22,7 +22,7 @@ def _patch_files(monkeypatch, **content):
 
 
 class _Process:
-    """Один процесс: имя и замер памяти; `boom` имитирует смерть между обходом и замером."""
+    """One process: name and memory readout; `boom` imitates death between the sweep and the readout."""
 
     def __init__(self, name, rss=0, pss=None, boom=None):
         self.info = {'name': name}
@@ -42,7 +42,7 @@ def _patch_processes(monkeypatch, processes):
     monkeypatch.setattr(memory, 'psutil', fake)
 
 
-# ── байты в мегабайты ───────────────────────────────────────────────────────
+# ── bytes into megabytes ───────────────────────────────────────────────────────
 
 
 def test_mb_rounds_to_one_decimal():
@@ -61,12 +61,12 @@ def test_file_reads_number_and_ignores_garbage(tmp_path):
     assert memory._file_str(str(good)) == '12345678'
     assert memory._file_int(str(good)) == 12345678
     assert memory._file_int(str(junk)) == 0
-    assert memory._file_str(str(tmp_path / 'нет')) == ''
-    assert memory._file_int(str(tmp_path / 'нет')) == 0
+    assert memory._file_str(str(tmp_path / 'nope')) == ''
+    assert memory._file_int(str(tmp_path / 'nope')) == 0
 
 
 def test_file_int_survives_being_a_directory(tmp_path):
-    # Чтение каталога — это IsADirectoryError, тоже OSError: наружу молча пустота.
+    # Reading a directory is an IsADirectoryError, also an OSError: silently emptiness goes out.
     assert memory._file_str(str(tmp_path)) == ''
 
 
@@ -98,7 +98,7 @@ def test_cgroup_falls_back_to_v1_when_v2_absent(monkeypatch):
 
 
 def test_cgroup_v1_without_limit_becomes_zero(monkeypatch):
-    # v1 без предела пишет «почти вся память машины» — отдавать её как предел нельзя.
+    # v1 without a limit writes "almost the whole machine memory" — handing it out as a limit is not on.
     _patch_files(monkeypatch,
                  **{memory.BROWSER_MEMORY_CGROUP_V1_USAGE: '300000000',
                     memory.BROWSER_MEMORY_CGROUP_V1_LIMIT: str(9_223_372_036_854_771_712)})
@@ -121,7 +121,7 @@ def test_cgroup_nothing_readable_is_zeros(monkeypatch):
 
 
 def test_cgroup_v2_zero_usage_falls_through_to_v1(monkeypatch):
-    # Нулевой учёт в v2 — это не «ноль байтов», а «мы не в v2»: идём смотреть v1.
+    # Zero accounting in v2 is not "zero bytes" but "we are not in v2": go look at v1.
     _patch_files(monkeypatch,
                  **{memory.BROWSER_MEMORY_CGROUP_V2_USAGE: '0',
                     memory.BROWSER_MEMORY_CGROUP_V1_USAGE: '400000000',
@@ -130,7 +130,7 @@ def test_cgroup_v2_zero_usage_falls_through_to_v1(monkeypatch):
     assert _cgroup_memory() == (400000000, 1 << 40)
 
 
-# ── процессы Chromium ───────────────────────────────────────────────────────
+# ── Chromium processes ─────────────────────────────────────────────────────────
 
 
 def test_processes_sum_pss_and_rss_of_browser_only(monkeypatch):
@@ -151,7 +151,7 @@ def test_processes_count_headless_shell_and_ignore_case(monkeypatch):
 
 
 def test_processes_fall_back_to_rss_without_pss(monkeypatch):
-    # PSS есть только на Linux; без него честнее показать RSS, чем ноль.
+    # PSS exists on Linux only; without it showing RSS is fairer than showing zero.
     _patch_processes(monkeypatch, [_Process('chrome', rss=77)])
 
     assert _chromium_memory() == (77, 77, 1)
@@ -173,7 +173,7 @@ def test_processes_ignore_nameless_process(monkeypatch):
     assert _chromium_memory() == (0, 0, 0)
 
 
-# ── общий отчёт ─────────────────────────────────────────────────────────────
+# ── the shared report ──────────────────────────────────────────────────────────
 
 
 def test_stat_reports_every_number_in_megabytes(monkeypatch):

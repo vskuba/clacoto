@@ -1,33 +1,33 @@
-"""Замер памяти контейнера-браузера.
+"""Memory measurement of the browser container.
 
-Нужен не для мониторинга, а чтобы отвечать на единственный вопрос, от которого
-зависит вся затея: сколько на самом деле стоит одна живая страница. Проектные
-оценки (30-80 МБ на страницу, до 200 МБ на тяжёлую SPA) — оценки; предел сессий
-ставится по замеру, а не по ним.
+It is needed not for monitoring but to answer the single question the whole
+endeavor depends on: what one live page actually costs. Design estimates
+(30-80 MB per page, up to 200 MB for a heavy SPA) are estimates; the session limit
+is set by measurement, not by them.
 
-Считаем два разных числа, и путать их нельзя:
-  * `container_mb` — сколько с контейнера спрашивает ядро (cgroup). Именно это
-    число упирается в `mem_limit` и убивает контейнер по OOM.
-  * `chromium_pss_mb` — сколько занимают процессы Chromium, с честным делением
-    общей памяти между ними. RSS тут врёт вдвое и больше: рендереры Chromium
-    делят один и тот же код и данные, и RSS считает их каждому целиком.
+We count two different numbers, and confusing them is not allowed:
+  * `container_mb` — what the kernel (cgroup) asks of the container. It is exactly this
+    number that runs into `mem_limit` and kills the container on OOM.
+  * `chromium_pss_mb` — what Chromium processes take, with shared memory
+    divided fairly among them. RSS lies here by a factor of two and more: Chromium renderers
+    share the same code and data, and RSS counts them whole for each.
 """
 
 import psutil
 
-# cgroup v2 и v1 лежат в разных местах; какой в системе — узнаём попыткой чтения.
+# cgroup v2 and v1 live in different places; which one the system has, we learn by trying to read.
 BROWSER_MEMORY_CGROUP_V2_USAGE = '/sys/fs/cgroup/memory.current'
 BROWSER_MEMORY_CGROUP_V2_LIMIT = '/sys/fs/cgroup/memory.max'
 BROWSER_MEMORY_CGROUP_V1_USAGE = '/sys/fs/cgroup/memory/memory.usage_in_bytes'
 BROWSER_MEMORY_CGROUP_V1_LIMIT = '/sys/fs/cgroup/memory/memory.limit_in_bytes'
 
-# Имена процессов браузера: у полного Chromium — `chrome`, у headless-shell,
-# который обычно ставят в образ, — `headless_shell`.
+# Browser process names: full Chromium is `chrome`; the headless-shell
+# usually baked into the image is `headless_shell`.
 BROWSER_MEMORY_PROCESS_NAMES = ('chrome', 'headless_shell')
 
 
 def browser_memory_stat() -> dict:
-    """Память контейнера и разбивка по процессам Chromium."""
+    """The container's memory and the breakdown by Chromium processes."""
     usage, limit = _cgroup_memory()
     chromium_pss, chromium_rss, count = _chromium_memory()
 
@@ -42,25 +42,25 @@ def browser_memory_stat() -> dict:
 
 
 def _cgroup_memory() -> tuple[int, int]:
-    """(занято, предел) в байтах. Предел 0 — не задан."""
+    """(used, limit) in bytes. A limit of 0 means unset."""
     usage = _file_int(BROWSER_MEMORY_CGROUP_V2_USAGE)
     limit_raw = _file_str(BROWSER_MEMORY_CGROUP_V2_LIMIT)
     if usage:
-        # v2 пишет `max` вместо числа, когда предела нет.
+        # v2 writes `max` instead of a number when there is no limit.
         limit = int(limit_raw) if limit_raw.isdigit() else 0
         return usage, limit
 
     usage = _file_int(BROWSER_MEMORY_CGROUP_V1_USAGE)
     limit = _file_int(BROWSER_MEMORY_CGROUP_V1_LIMIT)
-    # v1 без предела пишет не ноль, а «почти вся память машины» — число порядка
-    # 2^63. Отдавать его наружу как предел бессмысленно.
+    # v1 without a limit writes not zero but "almost the whole machine memory" — a number of order
+    # 2^63. Handing it out as a limit makes no sense.
     if limit > (1 << 50):
         limit = 0
     return usage, limit
 
 
 def _chromium_memory() -> tuple[int, int, int]:
-    """(PSS, RSS, число процессов) по всем процессам браузера."""
+    """(PSS, RSS, process count) over all browser processes."""
     pss_total = 0
     rss_total = 0
     count = 0
@@ -72,13 +72,13 @@ def _chromium_memory() -> tuple[int, int, int]:
         try:
             info = process.memory_full_info()
         except (psutil.NoSuchProcess, psutil.AccessDenied):
-            # Процессы Chromium живут и умирают постоянно (одна вкладка — один
-            # рендерер): исчезнувший между обходом и замером — норма, не сбой.
+            # Chromium processes are born and die constantly (one tab — one
+            # renderer): one vanished between the sweep and the readout is the norm, not a failure.
             continue
 
         count += 1
         rss_total += info.rss
-        # PSS есть только на Linux; на всякий случай откатываемся к RSS.
+        # PSS exists on Linux only; fall back to RSS just in case.
         pss_total += getattr(info, 'pss', info.rss)
 
     return pss_total, rss_total, count
