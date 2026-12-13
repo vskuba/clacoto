@@ -1,4 +1,4 @@
-"""Тесты хук-команды статистики: команда — отчёт в stderr и выход 2; прочее — выход 0 тихо."""
+"""Tests for the stats hook command: a command — a report in stderr and exit 2; anything else — exit 0 quietly."""
 import io
 import json
 import sys
@@ -16,12 +16,12 @@ def _fake_stats(**kw):
 
 
 def _fake_report(stats):
-    return (f"# Инструменты — {stats['project']} — за {stats['days']} дн.\n\n"
-            '## Итого\n- Опись: 3 функций, запущено 1\n')
+    return (f"# Tools — {stats['project']} — {stats['days']} d\n\n"
+            '## Total\n- Inventory: 3 functions, 1 launched\n')
 
 
 def _fake_html(stats):
-    return f'<!doctype html><html><body>{stats["project"]} {stats["days"]} дн.</body></html>'
+    return f'<!doctype html><html><body>{stats["project"]} {stats["days"]} d</body></html>'
 
 
 def _stub(monkeypatch, collect=None, report=None, html=None):
@@ -36,7 +36,7 @@ def test_command_parsing():
     assert hook.claude_hook_tool_stats_command('  статистика инструментов 14  ') == {'days': 14, 'fmt': ''}
     assert hook.claude_hook_tool_stats_command('stats pdf 9999') == {'days': 365, 'fmt': 'pdf'}
     assert hook.claude_hook_tool_stats_command('statistics of tools') is None
-    assert hook.claude_hook_tool_stats_command('покажи статистику') is None  # не в начале — не команда
+    assert hook.claude_hook_tool_stats_command('show me the stats') is None  # not at the start — not a command
 
 
 def test_trigger_prints_report_exit_2(monkeypatch, capsys, tmp_path):
@@ -45,30 +45,30 @@ def test_trigger_prints_report_exit_2(monkeypatch, capsys, tmp_path):
                    json.dumps({'prompt': '/tool-stats 30', 'cwd': str(tmp_path)}))
     assert rc == 2
     out = capsys.readouterr()
-    assert '# Инструменты' in out.err and 'за 30 дн.' in out.err and out.out == ''
+    assert '# Tools' in out.err and '30 d' in out.err and out.out == ''
 
 
 def test_non_trigger_exit_0_silent(monkeypatch, capsys):
     calls = []
     _stub(monkeypatch, collect=lambda **kw: calls.append(kw) or {})
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': 'привет', 'cwd': '/demo'}))
-    assert rc == 0 and calls == []  # журналы не читаются вовсе
+    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': 'hello', 'cwd': '/demo'}))
+    assert rc == 0 and calls == []  # journals are not read at all
     assert capsys.readouterr().err == ''
 
 
 def test_broken_input_exit_0_silent(monkeypatch, capsys):
     _stub(monkeypatch)
-    rc = _run_main(monkeypatch, capsys, 'не json вовсе')
+    rc = _run_main(monkeypatch, capsys, 'not json at all')
     assert rc == 0 and capsys.readouterr().err == ''
 
 
 def test_broken_journal_exit_0_silent(monkeypatch, capsys):
     def boom(**kw):
-        raise ValueError('битый журнал')
+        raise ValueError('broken journal')
 
     _stub(monkeypatch, collect=boom)
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': 'stats', 'cwd': '/demo'}))
-    assert rc == 0 and capsys.readouterr().err == ''  # сбой глотается, ввод человека не роняем
+    assert rc == 0 and capsys.readouterr().err == ''  # the failure is swallowed, a human input is not crashed
 
 
 def test_html_file_written(monkeypatch, capsys, tmp_path):
@@ -76,7 +76,7 @@ def test_html_file_written(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr('tool_.tool_stats.TOOL_STATS_REPORTS_DIR',str(tmp_path / 'reports'))
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
     out = capsys.readouterr()
-    assert rc == 2 and 'Отчёт записан:' in out.err
+    assert rc == 2 and 'Report saved:' in out.err
     path = out.err.strip().splitlines()[-1].split(': ', 1)[1]
     assert path.endswith('.html') and '<!doctype html>' in open(path, encoding='utf-8').read()
 
@@ -89,15 +89,15 @@ def test_pdf_file_written(monkeypatch, capsys, tmp_path):
                         open(out_pdf, 'w').write('%PDF-1.4 fake'))
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats 7 pdf', 'cwd': '/demo'}))
     out = capsys.readouterr()
-    assert rc == 2 and 'Отчёт записан:' in out.err
+    assert rc == 2 and 'Report saved:' in out.err
     path = out.err.strip().splitlines()[-1].split(': ', 1)[1]
     assert path.endswith('.pdf') and open(path).read().startswith('%PDF')
 
 
 def test_write_failure_degrades_gracefully(monkeypatch, capsys):
-    # нечитаемый дом: файл не пишется, но отчёт всё равно печатается
+    # an unwritable home: the file is not written, but the report is still printed
     _stub(monkeypatch)
     monkeypatch.setattr('tool_.tool_stats.TOOL_STATS_REPORTS_DIR','/proc/definitely-not-writable/reports')
     rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
     out = capsys.readouterr()
-    assert rc == 2 and '# Инструменты' in out.err and 'Отчёт записан:' not in out.err
+    assert rc == 2 and '# Tools' in out.err and 'Report saved:' not in out.err

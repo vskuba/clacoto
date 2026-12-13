@@ -1,10 +1,10 @@
 """
-Тесты диспетчера хуков: один stdin на группу, порядок проверок, «первая находка
-берёт», спотыль одной не глушит группу, таблица не разъезжается с заставой.
+Tests for the hook dispatcher: one stdin per group, the order of checks, "first find
+takes", one stumble does not silence the group, and the table does not drift from the checkpoint.
 
-Настоящие модули застав, подменённые только `_look`: проверяется проводка —
-кого диспетчер зовёт, в каком порядке и что делает с ответом, — а не предмет
-каждой заставы, у той свои тесты.
+The real checkpoint modules, with only `_look` swapped: the wiring is checked —
+whom the dispatcher calls, in what order, and what it does with the answer — not the subject
+of each checkpoint; those have their own tests.
 """
 import json
 import subprocess
@@ -23,7 +23,7 @@ WRITE = {'tool_name': 'Edit', 'tool_input': {'file_path': 'a.py'}, 'cwd': '.'}
 
 
 def test_groups_cover_grouped_hooks_of_the_table():
-    """Каждый групповой хук таблицы project_setup стоит в своей группе — и наоборот."""
+    """Every grouped hook of the project_setup table stands in its group — and the other way round."""
     from project_.project_setup import PROJECT_SETUP_HOOKS
 
     table = {(spec['group'], spec['file']) for spec in PROJECT_SETUP_HOOKS if spec.get('group')}
@@ -34,7 +34,7 @@ def test_groups_cover_grouped_hooks_of_the_table():
 
 
 def test_check_tools_match_their_own_gate():
-    """Инструменты в таблице диспетчера — те же, что у самой заставы: проводка не ширит и не сузит."""
+    """The tools in the dispatcher table — the same as the checkpoint itself: the wiring does not widen or narrow."""
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['find_first']['tools'] \
         == find_first.CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['tool_exists']['tools'] \
@@ -44,27 +44,27 @@ def test_check_tools_match_their_own_gate():
 
 
 def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
-    """Первая находка отменяет вызов; остальные проверки не зовутся: дважды Claude не слушает."""
+    """The first find cancels the call; the rest of the checks are not called: Claude does not listen twice."""
     calls = []
-    monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or 'найдено прежде')
+    monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or 'found before')
     monkeypatch.setattr(deploy, '_look', lambda data: calls.append('deploy') or '')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
     assert calls == ['find']
-    assert 'найдено прежде' in capsys.readouterr().err
+    assert 'found before' in capsys.readouterr().err
 
 
 def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
-    """Молчавшая первая — не основание молчать второй: проверка за проверкой, пока группа цела."""
+    """A silent first is no ground for the second to be silent: check after check, while the group lives."""
     monkeypatch.setattr(find_first, '_look', lambda data: '')
-    monkeypatch.setattr(deploy, '_look', lambda data: 'выкладка остановлена')
+    monkeypatch.setattr(deploy, '_look', lambda data: 'rollout stopped')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
-    assert 'выкладка остановлена' in capsys.readouterr().err
+    assert 'rollout stopped' in capsys.readouterr().err
 
 
 def test_checks_run_in_table_order(monkeypatch):
-    """Порядок проверок в группе — порядок таблицы: «сначала поиск» прежде «есть ли готовое»."""
+    """The order of checks in a group — the table's order: "search first" before "is there a ready one"."""
     calls = []
     monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or '')
     monkeypatch.setattr(tool_exists, '_look', lambda data: calls.append('exists') or '')
@@ -74,9 +74,9 @@ def test_checks_run_in_table_order(monkeypatch):
 
 
 def test_other_tool_passes_without_touching_checks(monkeypatch):
-    """Не их инструмент — ни одна проверка группы не позвана, молча и с нулём."""
+    """Not their tool — no check of the group is called, silently and with a zero."""
     def _never(data):
-        raise AssertionError('звать не следовало')
+        raise AssertionError('should not have been called')
 
     for gate in (find_first, tool_exists, deploy):
         monkeypatch.setattr(gate, '_look', _never)
@@ -86,32 +86,32 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
 
 
 def test_broken_check_does_not_silence_the_group(monkeypatch, capsys):
-    """Спотыль одной проверки — строка в stderr, группа идёт дальше; молчание поломки недопустимо."""
+    """One check's stumble — a line in stderr, the group goes on; silence from breakage is not allowed."""
     def _boom(data):
-        raise RuntimeError('проверка сломалась')
+        raise RuntimeError('check broke down')
 
     monkeypatch.setattr(find_first, '_look', _boom)
-    monkeypatch.setattr(deploy, '_look', lambda data: 'второй сказал')
+    monkeypatch.setattr(deploy, '_look', lambda data: 'the second spoke')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
 
     err = capsys.readouterr().err
-    assert 'сорвалась' in err and 'второй сказал' in err
+    assert 'check broke down' in err and 'the second spoke' in err
 
 
 def test_broken_module_still_passes_group(monkeypatch, capsys):
-    """Застава, которую даже не импортировать, — та же судьба: stderr и следующие проверки."""
+    """A checkpoint you cannot even import — the same fate: stderr and the next checks."""
     monkeypatch.setitem(dispatch.CLAUDE_HOOK_DISPATCH_CHECKS, 'deploy',
-                        {'file': 'claude_/hook/gate/claude_hook_gate_deploy.py',
+                        {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                          'module': 'no_such_module_zz9', 'look': '_look', 'tools': ('Bash',)})
     monkeypatch.setattr(find_first, '_look', lambda data: '')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 0
-    assert 'сорвалась' in capsys.readouterr().err
+    assert 'gate "deploy" failed, call allowed' in capsys.readouterr().err
 
 
 def test_post_bash_checks_never_block(monkeypatch):
-    """Post-группа отменять нечего: ни показ, ни журнал не дают находок и не блокируют."""
+    """The post group has nothing to cancel: neither show nor journal give finds and do not block."""
     monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
     monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage_check', lambda data: '')
 
@@ -119,7 +119,7 @@ def test_post_bash_checks_never_block(monkeypatch):
 
 
 def test_main_reads_stdin_once(monkeypatch, capsys):
-    """Ради этого всё и затевалось: трубу читаем один раз на всю группу."""
+    """That is what the whole thing was for: the pipe is read once for the whole group."""
     reads = []
 
     class _Stdin:
@@ -137,14 +137,14 @@ def test_main_reads_stdin_once(monkeypatch, capsys):
 
 
 def test_main_without_group_passes_with_note(capsys):
-    """Команда без группы — пропуск с подсказкой: неверно записанный хук не должен глушить работу."""
+    """A command without a group — a pass with a hint: a mis-written hook must not silence the work."""
     assert dispatch.main([]) == 0
-    assert 'употребление' in capsys.readouterr().err
+    assert 'usage' in capsys.readouterr().err
 
 
 def test_cli_unknown_group_passes(capsys):
-    """Живой запуск: неизвестная группа — код 0 и строка в stderr, stdin не важен."""
+    """Live run: an unknown group — code 0 and a line in stderr, stdin does not matter."""
     got = subprocess.run([sys.executable, str(Path(dispatch.__file__)), 'bogus-group-zz'],
                          input=json.dumps(BASH), capture_output=True, text=True, check=False)
 
-    assert got.returncode == 0 and 'неизвестна' in got.stderr
+    assert got.returncode == 0 and 'is unknown' in got.stderr

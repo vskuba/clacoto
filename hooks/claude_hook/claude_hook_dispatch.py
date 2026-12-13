@@ -1,62 +1,60 @@
-"""
-Один процесс хука на событие: все проверки события идут через один разобранный stdin.
+"""One hook process per event: all checks of the event go through one parsed stdin.
 
-Вместо перечня команд в settings.json — одна команда диспетчера с именем группы:
+Instead of a list of commands in settings.json — one dispatcher command with the group name:
 
     python3 hooks/claude_hook/claude_hook_dispatch.py pre-bash
 
-Смысл: каждый хук — это заново запущенный python, свой stdin и свой разбор JSON, а
-событие — это **один** JSON на трубе. Диспетчер разбирает его один раз и идёт по
-проверкам группы, не поднимая на каждую лишний интерпретатор. Для агента ничего не
-меняется: первая же находка — в stderr, код `2` как был, при своей поломке —
-пропуск.
+The idea: every hook is a freshly started python, its own stdin and its own JSON parsing, while
+the event is **one** JSON on the pipe. The dispatcher parses it once and walks the group's
+checks, without starting a spare interpreter for each. Nothing changes for the agent: the first
+find — into stderr, code `2` as before, on own breakage — pass.
 
-## Группы
+## Groups
 
-| Группа      | Событие + инструмент | Проверки, по порядку              |
-|-------------|----------------------|-----------------------------------|
-| `pre-write` | PreToolUse, правка   | сначала-поиск, есть-ли-готовое    |
-| `pre-bash`  | PreToolUse, Bash     | сначала-поиск, застава deploy     |
-| `post-bash` | PostToolUse, Bash    | подсказка рецептов, журнал       |
+| Group       | Event + tool         | Checks, in order                    |
+|-------------|----------------------|-------------------------------------|
+| `pre-write` | PreToolUse, edit     | search-first, tool-exists           |
+| `pre-bash`  | PreToolUse, Bash     | search-first, deploy gate           |
+| `post-bash` | PostToolUse, Bash    | recipe hint, journal                |
 
-⚠ Проверки не импортируются целиком заранее: каждая — в свой черёд и только когда
-вызов её инструмента. На `pre-write` модулю заставы deploy незачем грузиться, на
-`pre-bash` — модулю «есть ли готовое».
+⚠ Checks are not imported all up front: each — in its turn and only when
+its tool is called. On `pre-write` the deploy gate module need not load, on
+`pre-bash` — the "tool exists" module.
 
-## Правила — те же, что у всякого хука (`claude_hook`)
+## The rules — the same as for any hook (`claude_hook`)
 
-* не этот инструмент, непонятный ввод → молча пропустить (`claude_hook_wanted`);
-* проверка сорвалась → строка в stderr, **остальные проверки группы идут дальше**:
-  спотыкание одной не должно глушить половину события;
-* первая непустая находка → stderr и код `2`, остальные проверки не идут: вызов
-  уже отменён, вторых замечаний Claude Code не слушает.
+* not this tool, unparseable input → pass silently (`claude_hook_wanted`);
+* a check broke → a line in stderr, **the rest of the group's checks go on**:
+  one stumble must not silence half the event;
+* the first non-empty find → stderr and code `2`, the remaining checks do not run: the call
+  is already cancelled, Claude Code does not listen for second remarks.
 
-⚠ Порядок проверок в таблице — порядок их ответов, как если бы хуки были
-зарегистрированы отдельными командами: «сначала поиск» обязан успеть сказаться
-прежде заставы deploy.
+⚠ The order of checks in the table — the order of their answers, as if the hooks were
+registered by separate commands: "search first" must have time to speak
+before the deploy gate.
 
-## Как этим пользуются
+## How it is used
 
-`project_setup --claude-hooks` пишет команды диспетчера вместо отдельных команд
-застав той же группы; чужие команды в settings.json не трогает. Проверку в группу —
-строкой в `CLAUDE_HOOK_DISPATCH_GROUPS` и записью в `CLAUDE_HOOK_DISPATCH_CHECKS`;
-таблица задаёт и порядок, и файлы, которые регистрация заменяет.
+`project_setup --claude-hooks` writes the dispatcher commands instead of the separate commands
+of the same group's gates; foreign commands in settings.json are not touched. A check into a group —
+a string in `CLAUDE_HOOK_DISPATCH_GROUPS` and a record in `CLAUDE_HOOK_DISPATCH_CHECKS`;
+the table sets both the order and the files the registration replaces.
 """
 import importlib
 import sys
 from pathlib import Path
 
-# ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
-# слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
+# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer root
+# on the search path by itself, while running a file by path — does, through sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — свой каталог ниже этажей: claude_hook.py не затеняет пакет
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 from claude_hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # noqa: E402
                                       claude_hook_input, claude_hook_wanted)
 
-# Проверки: именем группы зовут по строке `file` — по нему же регистрация находит
-# и заменяет старые отдельные команды. `look` — видимость пакета: тем же `_look`
-# пользуется и `main()` своего модуля.
+# Checks: the group name calls by the `file` string — by the same string the registration finds
+# and replaces the old separate commands. `look` — the package visibility: the same `_look`
+# is used by `main()` of its own module.
 CLAUDE_HOOK_DISPATCH_CHECKS = {
     'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                    'module': 'claude_hook.gate.claude_hook_gate_find_first',
@@ -75,7 +73,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
                    'look': 'claude_hook_tool_usage_check', 'tools': ('Bash', 'bash')},
 }
 
-# Порядок проверок на одно событие. Имена групп пишет в settings.json project_setup.
+# Order of checks for one event. The group names are written to settings.json by project_setup.
 CLAUDE_HOOK_DISPATCH_GROUPS = {
     'pre-write': ('find_first', 'tool_exists'),
     'pre-bash': ('find_first', 'deploy'),
@@ -84,20 +82,20 @@ CLAUDE_HOOK_DISPATCH_GROUPS = {
 
 
 def claude_hook_dispatch_run(group: str, data: dict) -> int:
-    """Прогнать группу проверок по уже разобранному вводу хука.
+    """Run a group of checks over the already parsed hook input.
 
     Args:
-        group: имя группы из `CLAUDE_HOOK_DISPATCH_GROUPS`.
-        data: разобранный ввод хука — один на всю группу.
+        group: the group name from `CLAUDE_HOOK_DISPATCH_GROUPS`.
+        data: the parsed hook input — one for the whole group.
 
     Returns:
-        int: `CLAUDE_HOOK_PASS` или `CLAUDE_HOOK_BLOCK` — как `claude_hook_run`.
+        int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK` — like `claude_hook_run`.
 
-    Неизвестная группа — пропуск с строкой в stderr: неверно записанная команда не
-    должна ни отменять вызовы, ни молчать.
+    An unknown group — pass with a line in stderr: a wrongly written command must
+    neither cancel calls nor stay silent.
     """
     if group not in CLAUDE_HOOK_DISPATCH_GROUPS:
-        print(f'группа хуков «{group}» неизвестна, вызов пропущен', file=sys.stderr)
+        print(f'hook group "{group}" is unknown, call allowed', file=sys.stderr)
         return CLAUDE_HOOK_PASS
 
     for name in CLAUDE_HOOK_DISPATCH_GROUPS[group]:
@@ -106,10 +104,10 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
         if not claude_hook_wanted(data, entry['tools']):
             continue
 
-        try:                                        # проверка в деле — как в `claude_hook_run`
+        try:                                        # the check in action — as in `claude_hook_run`
             said = getattr(importlib.import_module(entry['module']), entry['look'])(data)
-        except Exception as bad:                    # noqa: BLE001 — спотыль одной не глушит группу
-            print(f'застава «{name}» сорвалась, вызов пропущен: {bad}', file=sys.stderr)
+        except Exception as bad:                    # noqa: BLE001 — one stumble does not silence the group
+            print(f'gate "{name}" failed, call allowed: {bad}', file=sys.stderr)
             continue
 
         if said:
@@ -121,12 +119,12 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
 
 
 def main(argv=None) -> int:
-    """Хук: группа — первым доводом, stdin читается один раз на всю группу."""
+    """Hook: the group is the first argument, stdin is read once for the whole group."""
     args = [one for one in (sys.argv[1:] if argv is None else list(argv))
             if not one.startswith('-')]
 
     if not args or '-h' in (sys.argv[1:] if argv is None else list(argv)):
-        print(f'употребление: {Path(__file__).name} <'
+        print(f'usage: {Path(__file__).name} <'
               + '|'.join(sorted(CLAUDE_HOOK_DISPATCH_GROUPS)) + '>', file=sys.stderr)
 
         return CLAUDE_HOOK_PASS

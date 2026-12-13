@@ -1,91 +1,90 @@
-"""
-Обвязка хука Claude Code: разобрать ввод, ответить кодом возврата — одним местом на все заставы.
+"""Claude Code hook plumbing: parse the input, answer with an exit code — one place for every gate.
 
-Хук получает на stdin JSON с именем инструмента и его доводами, а отвечает **кодом
-возврата**: `0` пропускает вызов, `2` отменяет его и отдаёт `stderr` агенту
-замечанием. Договор короткий, но в нём три места, где легко навредить, и все три
-одинаковы у любой заставы:
+The hook receives JSON on stdin with the tool name and its arguments, and answers with an
+**exit code**: `0` lets the call through, `2` cancels it and hands `stderr` to the agent
+as a remark. The contract is short, but it has three places where it is easy to do harm,
+and all three are the same for any gate:
 
-    сломанный ввод         → пропустить, а не упасть
-    своя ошибка            → пропустить, а не запретить всё
-    не тот инструмент      → выйти мгновенно
+    broken input             → pass, do not crash
+    an error of its own      → pass, do not forbid everything
+    a different tool         → exit immediately
 
-Предмет этого модуля — **протокол хуков Claude Code**, а не «инструмент»: отсюда
-папка `claude_/` (см. `code_rules.md` § 0.1 — папку называют по предмету). До этого
-модуля обвязка стояла дважды — в `claude_hook_gate_deploy` и `claude_hook_gate_tool_exists_check` — и
-расходилась уже на второй правке: одна застава проверяла имя инструмента как
-`not in (None, 'Bash')`, другая как `not in ('Write', 'Edit')`, то есть по-разному
-отвечала на пустое имя.
+The subject of this module is the **Claude Code hook protocol**, not a "tool": hence the
+`claude_/` folder (see `code_rules.md` § 0.1 — the folder is named after its subject).
+Before this module the plumbing existed twice — in `claude_hook_gate_deploy` and `claude_hook_gate_tool_exists_check` — and
+it drifted already on the second edit: one gate checked the tool name as
+`not in (None, 'Bash')`, the other as `not in ('Write', 'Edit')`, that is they answered an
+empty name differently.
 
-## ⚠⚠ Застава при своей поломке обязана пропускать
+## ⚠⚠ A gate must pass when it breaks itself
 
-Сломанный хук, запрещающий всё, останавливает работу целиком и необъяснимо для
-человека: команда не идёт, причины не видно. Непроверенная запись — беда меньшая, и
-её видно. Поэтому исключение внутри проверки превращается в строку в `stderr` и код
-`0`, а не в отказ.
+A broken hook that forbids everything stops the whole work and unexplainably for the
+human: the command does not go, the cause is not visible. An unverified entry is a lesser
+misfortune, and it is visible. So an exception inside the check turns into a line in `stderr` and code
+`0`, not into a refusal.
 
-⚠ По той же причине пропускается и ввод, который не разобрался: это не «подозрительный
-вызов», а сломанная труба.
+⚠ For the same reason input that did not parse also passes: it is not a "suspicious
+call" but a broken pipe.
 
-## Как этим пользуются
+## How it is used
 
     def main() -> int:
-        return claude_hook_run('Bash', _look)      # _look(данные) → замечание или ''
+        return claude_hook_run('Bash', _look)      # _look(data) → a remark or ''
 
-Функция проверки получает разобранный ввод и возвращает **текст замечания**; пустая
-строка значит «пропустить». Ни кодов возврата, ни `stderr`, ни разбора JSON она не
-касается — этим занят один этот модуль.
+The check function receives the parsed input and returns **the remark text**; an empty
+string means "pass". It touches neither exit codes, nor `stderr`, nor JSON parsing — that
+is what this one module is for.
 
-## Точка `Stop`: инструмента нет, а договор тот же
+## The `Stop` point: no tool, the same contract
 
-Застава на закрытии хода (`Stop`) приходит **без** `tool_name` и `tool_input`: у неё
-нет вызова, который можно отменить, — отменяется сам конец хода. Проверять имя
-инструмента не по чему, а разбор ввода, коды и «при своей поломке пропускать» — те же.
-Для неё — `claude_hook_stop_run(look)`.
+A gate at turn end (`Stop`) arrives **without** `tool_name` and `tool_input`: it has
+no call to cancel — the end of the turn itself is what gets cancelled. There is no tool
+name to check, but input parsing, codes, and "pass on own breakage" are the same.
+For it — `claude_hook_stop_run(look)`.
 
     def main() -> int:
         return claude_hook_stop_run(_look)
 
-⚠ `Stop` зовётся **на каждый** конец хода, и замечание, данное ему, возвращается тем же
-ходом снова — то есть застава зовёт саму себя. Claude Code помечает такие ходы
-`stop_hook_active: true`, и заставка обязана читать этот флаг: без него она держит ход
-до упора, а вид у этого выглядит как зависшая сессия.
+⚠ `Stop` is called on **every** turn end, and the remark given to it comes back the same
+turn again — that is the gate calls itself. Claude Code marks such turns
+`stop_hook_active: true`, and the gate must read this flag: without it the gate holds the turn
+until exhaustion, and the look of it is like a hung session.
 
-## Точка `PostToolUse`: правка состоялась, отменять нечего
+## The `PostToolUse` point: the edit happened, nothing to cancel
 
-Инструмент уже отработал, поэтому двойка здесь **не отменяет** вызов — она отдаёт
-`stderr` агенту замечанием к состоявшемуся. Обвязка та же, `claude_hook_run(tools, look)`;
-меняется одна формулировка замечания: не «не пущу», а «не отменять, посмотреть». Так
-стоит `claude_hook_gate_code_review`.
+The tool has already run, so a two here **does not cancel** the call — it hands `stderr`
+to the agent as a remark on what has happened. The plumbing is the same, `claude_hook_run(tools, look)`;
+one wording of the remark changes: not "I won't let it", but "do not cancel, look at it". That is how
+`claude_hook_gate_code_review` stands.
 
-## Когда харнес — не Claude Code
+## When the harness is not Claude Code
 
-Заставы написаны под хуки Claude Code, но код агент пишет и под другим харнесом, где
-тот же договор исполняет мост к хукам Claude Code — адаптер того харнеса. Он даёт два
-отличия, и оба закрыты здесь, чтобы ни в одной заставе не было ветки «а в другом
-харнесе ещё надо…»:
+The gates are written for Claude Code hooks, but the agent also writes code under other harnesses, where
+the same contract is fulfilled by a bridge to Claude Code hooks — an adapter of that harness. It gives two
+differences, and both are covered here, so no gate has a branch "and in another
+harness we also need…":
 
-    tool_name           тот харнес зовёт инструмент строчными: `edit` вместо `Edit`
-                        → сравнение имён — без учёта регистра (`claude_hook_is_tool`)
-    transcript_path     мост не заполняет её вовсе, журнал сжат
-                        → журнал добирает точка расширения харнеса (`journal`,
-                          `docs/claude_plugin_ext.md`), а `claude_hook_transcript_rows`
-                          умеет читать `.jsonl.zstd`
+    tool_name           that harness calls the tool in lower case: `edit` instead of `Edit`
+                        → name comparison — case-insensitive (`claude_hook_is_tool`)
+    transcript_path     the bridge does not fill it at all, the journal is compressed
+                        → the journal is supplied by the harness extension point (`journal`,
+                          `docs/claude_plugin_ext.md`), and `claude_hook_transcript_rows`
+                          can read `.jsonl.zstd`
 
-## Чем ещё занят модуль
+## What else the module is for
 
-    claude_hook_journal_path(data)             # журнал сессии: `.jsonl` или `.jsonl.zstd`
-    claude_hook_transcript_rows(path, limit)   # хвост журнала, не весь файл
-    claude_hook_tool_calls(rows)               # вызовы инструментов + отметка их строки
+    claude_hook_journal_path(data)             # session journal: `.jsonl` or `.jsonl.zstd`
+    claude_hook_transcript_rows(path, limit)   # the tail of the journal, not the whole file
+    claude_hook_tool_calls(rows)               # tool calls + their line stamps
 
-Заставе на `Stop` правок хватает с их временем: отличить «это нарезали после того, как
-я уже придралась» от «это было до» — то же различение порядка, что делает сама
-застава. Разбор строк на вызовы лежит здесь, у разбора транскрипта, а не в каждой
-заставе: второй копией этот разбор уже расходился (см. заголовок модуля).
+A `Stop` gate has edits enough with their times: telling "these were cut after I already
+grumbled" from "these were before" — the same ordering distinction the gate itself makes. Parsing rows
+into calls lives here, at the transcript parsing, and not in each gate: a second copy of this
+parsing already drifted (see the module header).
 
-Заставе на `Stop` смотреть нечего, кроме транскрипта: ни имени инструмента, ни доводов
-ей не присылают. Транскрипты на живых машинах наработаны до **154 МБ**, поэтому
-помощник читает только хвост — см. ⚠⚠ в его докстринге.
+A `Stop` gate has nothing to look at but the transcript: neither tool name nor arguments are
+sent to it. Transcripts on live machines have grown to **154 MB**, so the
+helper reads only the tail — see ⚠⚠ in its docstring.
 """
 import json
 import os
@@ -93,37 +92,37 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: E402,F401  — сам раскладывает hooks/, scripts/ и tools/* по пути
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — свой каталог ниже этажей: claude_hook.py не затеняет пакет
+import clacoto_path  # noqa: E402,F401  — it lays out hooks/, scripts/ and tools/* on the path itself
+clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_plugin import claude_plugin_ext  # noqa: E402
 
-# Коды возврата по договору Claude Code. ⚠ Не `1`: единица значит «сам хук сломался»,
-# и вызов при ней проходит — то есть замечание до агента не дойдёт.
+# Exit codes per the Claude Code contract. ⚠ Not `1`: one means "the hook itself broke",
+# and the call passes with it — that is the remark never reaches the agent.
 CLAUDE_HOOK_PASS = 0
 CLAUDE_HOOK_BLOCK = 2
 
-# Сколько байт с конца транскрипта читаем. ⚠ Потолок, а не «примерно на N строк»:
-# строка с выводом инструмента весит мегабайты, поэтому окно меряем байтами.
+# How many bytes to read from the end of the transcript. ⚠ A ceiling, not "about N rows":
+# a row with tool output weighs megabytes, so the window is measured in bytes.
 CLAUDE_HOOK_TAIL_BYTES = 2 * 1024 * 1024
 
-# Запись журнала моста к хукам Claude Code: зов инструмента, в `data.name`/`data.arguments`.
-# Где такой журнал лежит — дело харнеса, его точка расширения (`journal`); здесь только форма строки.
+# Journal record of the bridge to Claude Code hooks: a tool call, in `data.name`/`data.arguments`.
+# Where such a journal lies is the harness's business, its extension point (`journal`); here only the row shape.
 CLAUDE_HOOK_BRIDGE_CALL = 'tool/call'
 
-# Секунд на распаковку журнала. Застава не обязана ждать вечно: не успела — молчим.
+# Seconds for decompressing the journal. A gate is not obliged to wait forever: no luck — we stay silent.
 CLAUDE_HOOK_ZSTD_TIMEOUT = 20
 
 
 def claude_hook_input() -> dict:
-    """Разобранный ввод хука со stdin.
+    """Parsed hook input from stdin.
 
     Returns:
-        dict: то, что прислал Claude Code — `tool_name`, `tool_input`, `cwd` и прочее.
-        Пустой словарь — ввод не разобрался.
+        dict: what Claude Code sent — `tool_name`, `tool_input`, `cwd` and the rest.
+        An empty dict — the input did not parse.
 
-    ⚠⚠ Сломанный ввод отдаётся пустым словарём, а не исключением: застава стоит на
-    **каждом** вызове инструмента, и упади она — работа встанет целиком.
+    ⚠⚠ Broken input is returned as an empty dict, not an exception: the gate stands on
+    **every** tool call, and if it crashed — the whole work would stall.
     """
     try:
         return json.loads(sys.stdin.read() or '{}')
@@ -132,17 +131,17 @@ def claude_hook_input() -> dict:
 
 
 def claude_hook_is_tool(name, tools) -> bool:
-    """То ли это имя инструмента — без учёта регистра и написания харнеса.
+    """Whether this is the tool name — regardless of case and harness spelling.
 
     Args:
-        name: имя из ввода хука или из журнала сессии.
-        tools: имена инструментов, на которые поставлена застава.
+        name: the name from the hook input or from the session journal.
+        tools: names of the tools the gate stands on.
 
-    ⚠ Регистр не значим намеренно: Claude Code зовёт инструмент `Edit`, DeepSeek
-    Harness — `edit`, а застава одна на оба. Сравнивать в заставе — значит завести
-    второй список имён на каждый харнес.
+    ⚠ Case is deliberately not significant: Claude Code calls the tool `Edit`, DeepSeek
+    Harness — `edit`, and the gate is one for both. Comparing in the gate would mean keeping
+    a second name list per harness.
 
-    ⚠ Пустое имя — никогда не наш случай: так выглядит ввод, который не разобрался.
+    ⚠ An empty name is never our case: that is what unparseable input looks like.
     """
     got = str(name or '').lower()
 
@@ -150,36 +149,36 @@ def claude_hook_is_tool(name, tools) -> bool:
 
 
 def claude_hook_wanted(data, tools) -> bool:
-    """Про этот ли вызов застава.
+    """Whether this call is the gate's one.
 
     Args:
-        data: разобранный ввод хука.
-        tools: имена инструментов, на которые застава поставлена.
+        data: the parsed hook input.
+        tools: names of the tools the gate stands on.
 
-    ⚠ Пустое имя инструмента — не наш случай: так выглядит ввод, который не
-    разобрался, а пропускать его должна не проверка, а обвязка.
+    ⚠ An empty tool name is not our case: that is what unparseable input looks
+    like, and it is the plumbing, not the check, that must pass it.
     """
     return claude_hook_is_tool((data or {}).get('tool_name'), tools)
 
 
 def claude_hook_journal_path(data) -> str:
-    """Файл журнала этой сессии — из Claude Code или из DeepSeek Harness.
+    """The journal file of this session — from Claude Code or from DeepSeek Harness.
 
     Args:
-        data: разобранный ввод хука — `transcript_path`, `session_id`.
+        data: the parsed hook input — `transcript_path`, `session_id`.
 
     Returns:
-        str: путь к журналу, который умеет читать `claude_hook_transcript_rows`;
-        пусто — журнала нет, и заставе, которой мало одного вызова, надо молчать.
+        str: the path to the journal that `claude_hook_transcript_rows` can read;
+        empty — there is no journal, and a gate that needs more than one call must stay silent.
 
-    Claude Code кладёт путь в `transcript_path`. Мост другого харнеса к хукам
-    Claude Code **не заполняет его вовсе**, а журнал ещё и сжат: файл добирает по
-    `session_id` точка расширения харнеса (`journal`, `docs/claude_plugin_ext.md`). Без неё
-    две заставы, которые смотрят на правки (`claude_hook_gate_design_review_live`,
-    `claude_hook_gate_code_review`), в таком харнесе ослепли бы.
+    Claude Code puts the path in `transcript_path`. Another harness's bridge to Claude Code hooks
+    **does not fill it at all**, and the journal is compressed too: the file is supplied by
+    `session_id` through the harness extension point (`journal`, `docs/claude_plugin_ext.md`). Without it
+    the two gates that watch the edits (`claude_hook_gate_design_review_live`,
+    `claude_hook_gate_code_review`) would go blind in such a harness.
 
-    ⚠ Пусто отдаётся **молча**: харнес может писать журнал в другую сторону, а id
-    сессии может оказаться чужим — это не поломка, а «сегодня без истории».
+    ⚠ Empty is returned **silently**: the harness may write the journal elsewhere, and the session
+    id may turn out foreign — that is not a breakage, but "no history today".
     """
     stated = str((data or {}).get('transcript_path') or '')
 
@@ -191,18 +190,18 @@ def claude_hook_journal_path(data) -> str:
 
 
 def claude_hook_run(tools, look) -> int:
-    """Прогнать заставу и вернуть код возврата для Claude Code.
+    """Run the gate and return the exit code for Claude Code.
 
     Args:
-        tools: имя инструмента или список имён, на которые застава поставлена.
-        look: проверка — получает разобранный ввод, возвращает текст замечания;
-            пустая строка значит «пропустить».
+        tools: the tool name or a list of names the gate stands on.
+        look: the check — receives the parsed input, returns the remark text;
+            an empty string means "pass".
 
     Returns:
-        int: `CLAUDE_HOOK_PASS` или `CLAUDE_HOOK_BLOCK`.
+        int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK`.
 
-    ⚠⚠ Своя ошибка проверки пропускает вызов — см. ⚠⚠ в докстринге модуля. Текст
-    ошибки при этом печатается: молчащая сломанная застава хуже видимой.
+    ⚠⚠ An error of the check itself lets the call through — see ⚠⚠ in the module docstring. The error
+    text is printed anyway: a silently broken gate is worse than a visible one.
     """
     names = (tools,) if isinstance(tools, str) else tuple(tools)
     data = claude_hook_input()
@@ -212,8 +211,8 @@ def claude_hook_run(tools, look) -> int:
 
     try:
         said = look(data)
-    except Exception as bad:      # noqa: BLE001 — см. ⚠⚠ выше
-        print(f'застава сорвалась, вызов пропущен: {bad}', file=sys.stderr)
+    except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
+        print(f'gate failed, call allowed: {bad}', file=sys.stderr)
 
         return CLAUDE_HOOK_PASS
 
@@ -226,19 +225,19 @@ def claude_hook_run(tools, look) -> int:
 
 
 def claude_hook_stop_run(look) -> int:
-    """Прогнать заставу на закрытии хода и вернуть код возврата для Claude Code.
+    """Run the gate at turn end and return the exit code for Claude Code.
 
     Args:
-        look: проверка — получает разобранный ввод, возвращает текст замечания;
-            пустая строка значит «ход отпущен».
+        look: the check — receives the parsed input, returns the remark text;
+            an empty string means "the turn is released".
 
     Returns:
-        int: `CLAUDE_HOOK_PASS` или `CLAUDE_HOOK_BLOCK` — при втором Claude Code не
-            заканчивает ход, а отдаёт `stderr` агенту как указание, что доделать.
+        int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK` — with the second Claude Code does not
+            end the turn, but hands `stderr` to the agent as an instruction of what to finish.
 
-    От `claude_hook_run` отличается ровно одним: у `Stop` имени инструмента нет, и
-    отменять нечего — под вопросом сам конец хода. Проверять имя не по чему, поэтому
-    вся остальная обвязка (разбор, коды, «при своей поломке пропускать») общая.
+    It differs from `claude_hook_run` in exactly one thing: `Stop` has no tool name, and there is
+    nothing to cancel — the end of the turn itself is under question. There is no name to check, so
+    all the rest of the plumbing (parsing, codes, "pass on own breakage") is shared.
     """
     data = claude_hook_input()
 
@@ -247,8 +246,8 @@ def claude_hook_stop_run(look) -> int:
 
     try:
         said = look(data)
-    except Exception as bad:      # noqa: BLE001 — см. ⚠⚠ выше
-        print(f'застава сорвалась, ход отпущен: {bad}', file=sys.stderr)
+    except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
+        print(f'gate failed, turn released: {bad}', file=sys.stderr)
 
         return CLAUDE_HOOK_PASS
 
@@ -261,42 +260,42 @@ def claude_hook_stop_run(look) -> int:
 
 
 def claude_hook_transcript_rows(path, limit, tail=None) -> list:
-    """Последние записи транскрипта Claude, от старых к новым.
+    """The latest transcript rows of Claude, from old to new.
 
     Args:
-        path: `transcript_path` из ввода хука — абсолютный путь к `.jsonl`.
-        limit: сколько последних записей отдать; читаем шире, режем по этому числу.
-            Ноль и меньше — пустой список, а не «все»: отрицательный срез в Python
-            отдал бы весь хвост, и застава разобрала бы мегабайты вместо ничего.
-        tail: размер хвоста байтами; пусто — `CLAUDE_HOOK_TAIL_BYTES`.
+        path: `transcript_path` from the hook input — an absolute path to `.jsonl`.
+        limit: how many latest rows to return; we read wider, then cut to this number.
+            Zero and less — an empty list, not "all": a negative slice in Python
+            would return the whole tail, and the gate would parse megabytes instead of nothing.
+        tail: the tail size in bytes; empty — `CLAUDE_HOOK_TAIL_BYTES`.
 
     Returns:
-        list: разобранные словари строк. Битая строка пропускается, целиком
-            нечитаемый файл отдаёт пустой список — заставка при этом молчит.
+        list: parsed row dicts. A broken row is skipped; a wholly unreadable file returns
+            an empty list — the gate stays silent in that case.
 
-    ⚠⚠ Читаем **хвост**, а не файл: живые транскрипты наработаны до 154 МБ, и
-    прочитанный целиком, один такой встанет на десятки секунд на каждом конце хода.
-    Всё, что нужно заставе, — чем кончался ход, а это последние десятки строк.
+    ⚠⚠ We read the **tail**, not the file: live transcripts have grown to 154 MB, and read whole,
+    one such would cost tens of seconds at every turn end. What the gate needs is how the turn
+    ended, and that is the last dozens of rows.
 
-    ⚠ Журнал моста сжат (`.jsonl.zstd`) — распаковка идёт наружу, `zstd -dc | tail -c`;
-    сжатого целиком в память не берём. Пакета `zstd` в системе нет — пустой список,
-    то есть застава молчит, а не падает.
+    ⚠ The bridge journal is compressed (`.jsonl.zstd`) — decompression goes outside, `zstd -dc | tail -c`;
+    the whole compressed thing is not taken into memory. If the `zstd` package is missing — an empty list,
+    that is the gate stays silent, it does not crash.
 
-    ⚠ Строка, с которой началось чтение, обрезана слева и не парсится — она
-    отбрасывается молча, это не поломка файла. Короткий файл читается целиком,
-    и первая строка его остаётся на месте.
+    ⚠ The row the reading started with is cut on the left and does not parse — it is
+    discarded silently, this is not a file breakage. A short file is read whole,
+    and its first row stays in place.
 
-    ⚠⚠ Размер хвоста — это **байты**, а не время и не строки. В стенограмме, где
-    строки — основания снимков экрана (мегбайс base64 на кадр), 2 МБ кончаются на
-    двадцати минутах назад и на сотой строке. Заставе, которой нужно «чем кончался
-    ход», этого хватает; заставе, которая отвечает за **окно времени**, фиксированный
-    хвост не верит — та зовёт читалку несколько раз, наращивая `tail`, пока не
-    накроет окно целиком (см. `claude_hook_gate_find_first._rows`).
+    ⚠⚠ The tail size is **bytes**, not time and not rows. In a transcript where
+    rows are screen-shot bases (a megabyte of base64 per frame), 2 MB runs out at
+    twenty minutes back and at the hundredth row. A gate that needs "how the turn
+    ended" has enough; a gate responsible for a **time window** does not trust a fixed
+    tail — it calls the reader several times, growing `tail`, until the window is
+    covered whole (see `claude_hook_gate_find_first._rows`).
     """
     chunk, cut = _tail_bytes(str(path), CLAUDE_HOOK_TAIL_BYTES if tail is None else int(tail))
     rows = []
 
-    # Обрезанную слева строку отбрасываем, но только если встали в середину файла.
+    # The left-cut row is discarded, but only if we landed in the middle of the file.
     for line in chunk.splitlines()[1:] if cut else chunk.splitlines():
         try:
             rows.append(json.loads(line))
@@ -309,28 +308,28 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
 
 
 def claude_hook_tool_calls(rows) -> list:
-    """Вызовы инструментов из записей транскрипта — имя, доводы, время строки.
+    """Tool calls from transcript rows — name, arguments, row time.
 
     Args:
-        rows: записи от `claude_hook_transcript_rows` (или готовые из теста).
+        rows: rows from `claude_hook_transcript_rows` (or ready-made from a test).
 
     Returns:
-        list: `[{'name', 'input', 'at'}]` в порядке транскрипта; `at` — `timestamp`
-        строки строкой же (ISO, `2026-09-25T11:49:26.264Z`), пустая строка — времени
-        в строке нет.
+        list: `[{'name', 'input', 'at'}]` in transcript order; `at` — the row's `timestamp`
+        as the same string (ISO, `2026-09-25T11:49:26.264Z`), an empty string — the row has
+        no time.
 
-    Отметка здесь затем, что заставе на `Stop` мало «файл правили»: ей нужно отсечь
-    правки, о которых она уже придралась, от нарезанных после. Порядок записей —
-    порядок хода, так что сравнить две отметки достаточно строкой.
+    The stamp is here because a `Stop` gate has more than "the file was edited": it must cut
+    the edits it already grumbled about from the ones cut after. The row order —
+    the turn order, so comparing two stamps as strings is enough.
 
-    ⚠ Строка без `message`/`content` и запись не-словарь пропускаются молча:
-    транскрипт полон служебных строк (`file-history-*`, `system`), зова инструмента
-    в них нет.
+    ⚠ A row without `message`/`content` and a non-dict record are skipped silently:
+    the transcript is full of service rows (`file-history-*`, `system`), with no tool call
+    in them.
 
-    ⚠ Форма записи зависит от харнеса: у Claude Code зов живёт в
-    `message.content[]` с `type: tool_use`, у моста — отдельной строкой `tool/call`
-    с `data.name` и `data.arguments` (**строкой** JSON, а не словарём). Разбор
-    двух форм здесь, а не в каждой заставе: наружу выходит один список.
+    ⚠ The record shape depends on the harness: in Claude Code the call lives in
+    `message.content[]` with `type: tool_use`; in the bridge — a separate `tool/call` row
+    with `data.name` and `data.arguments` (a JSON **string**, not a dict). Parsing
+    both shapes lives here, not in each gate: one list comes out.
     """
     out = []
 
@@ -358,13 +357,13 @@ def claude_hook_tool_calls(rows) -> list:
     return out
 
 
-# --- Приватные: ниже всех публичных (code_rules.md, §3) -----------------------
+# --- Private: below all public ones (code_rules.md, §3) -----------------------
 
 def claude_hook_claude_pid() -> int:
-    """Процесс `claude`, запустивший хук: ближайший предок с таким именем; нет — 0.
+    """The `claude` process that started the hook: the nearest ancestor with such a name; none — 0.
 
-    Ключ «своей» сессии рядом с `session_id`: после `/resume` внутри сессии Claude Code
-    отдаёт хукам id нового разговора, а таблица сессий знает процесс и прежний id.
+    The key of "our" session next to `session_id`: after `/resume` inside a session Claude Code
+    gives the hooks the id of a new conversation, while the sessions table knows the process and the former id.
     """
     from proc_.proc_ps import proc_ps_ancestors
     for ancestor in proc_ps_ancestors(os.getpid()):
@@ -378,7 +377,7 @@ def claude_hook_claude_pid() -> int:
 
 
 def _tail_bytes(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
-    """Хвост журнала байтами и признак, что первая строка обрезана слева."""
+    """The journal tail in bytes and a flag that the first row is cut on the left."""
     if path.endswith('.zstd'):
         return _tail_zstd(path, nbytes)
 
@@ -394,13 +393,13 @@ def _tail_bytes(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
 
 
 def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
-    """Хвост сжатого журнала — распаковкой в pipe, целиком в память не берём."""
+    """The compressed journal tail — decompression through a pipe, the whole thing never in memory."""
     try:
         got = subprocess.run(
             ['sh', '-c', 'zstd -dc "$1" 2>/dev/null | tail -c "$2"', 'claude_hook',
              path, str(max(0, int(nbytes)))],
             capture_output=True, timeout=CLAUDE_HOOK_ZSTD_TIMEOUT, check=False)
-    except (OSError, subprocess.SubprocessError):     # zstd нет, файл недоступен, timeout
+    except (OSError, subprocess.SubprocessError):     # no zstd, file unreachable, timeout
         return '', False
 
     chunk = (got.stdout or b'').decode('utf-8', 'replace')
@@ -409,7 +408,7 @@ def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
 
 
 def _row_args(arguments) -> dict:
-    """Доводы зова из журнала моста: там JSON строкой, а не разобранным словарём."""
+    """Arguments of a call from the bridge journal: there JSON is a string, not a parsed dict."""
     if isinstance(arguments, dict):
         return arguments
 
