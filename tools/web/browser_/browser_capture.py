@@ -1,79 +1,79 @@
-"""Снимок страницы: элемент, страница целиком, PDF.
+"""Page snapshot: an element, the whole page, PDF.
 
-Миниатюра пула (`browser_thumb`) отвечает на вопрос «что это за вкладка» — окно
-целиком, мелко, из кэша. Здесь вопросы другие и все три требуют своего кадра:
+The pool's thumbnail (`browser_thumb`) answers "which tab is this" — the whole
+window, small, from cache. The questions here are different and all three need their own frame:
 
-  * **элемент** — «как выглядит вот эта карточка»: вырезка по селектору, в
-    натуральную величину. Так проверяют результат шага и так показывают человеку
-    место, на котором сценарий встал;
-  * **страница целиком** — с прокруткой, а не только видимая часть: длинная
-    переписка или таблица на три экрана иначе обрывается по нижнему краю окна;
-  * **PDF** — когда страницу нужно сохранить как документ (счёт, договор,
-    выгрузка), а не как картинку.
+  * **an element** — "what does this very card look like": a crop by selector, at
+    natural size. That's how a step's result is checked and how a person is shown
+    the place where the scenario stalled;
+  * **the whole page** — with scrolling, not just the visible part: a long
+    thread or a three-screen table would otherwise be cut at the window's bottom edge;
+  * **PDF** — when the page must be kept as a document (an invoice, a contract,
+    an export), not as a picture.
 
-Отдаётся всё строкой `data:`, а не файлом: снимок обычно едет дальше по HTTP тем
-же ответом (в том числе через прокси, который переносит JSON как есть), а часто и
-прямо в vision-модель, которая только `data:`-URI и принимает.
+Everything is returned as a `data:` string, not a file: a snapshot usually travels
+onward over HTTP in the very same answer (including through a proxy that carries JSON as is), and often
+straight into a vision model, which only accepts `data:`-URIs anyway.
 
-⚠ **Разовый кадр страницы по адресу — не сюда, а в `web_shot`** (`web_shot.md`): он
-поднимает headless Chrome сам, умеет раздать локальный каталог и не требует ни пула,
-ни сессии. Здесь снимают **живую страницу открытой сессии** — ту, в которую уже
-вошли и на которой сценарий только что встал; `web_shot` этого не может, потому что
-у него своя чистая страница на каждый вызов. Второй признак «сюда»: вырезка по
-селектору — `web_shot` режет кадр пиксельными координатами.
+⚠ **A one-off page frame by address — not here, but in `web_shot`** (`web_shot.md`): it
+raises headless Chrome itself, can serve a local directory, and needs neither a pool
+nor a session. Here you shoot **the live page of an open session** — the one you already
+logged into, where a scenario just stalled; `web_shot` can't, because
+it has its own clean page per call. The second sign it's "here": a crop by
+selector — `web_shot` cuts frames by pixel coordinates.
 """
 
 import base64
 
 from logging_.logging_ import logger_info
 
-# JPEG и среднее качество: снимок показывает **что** на странице, а не как она
-# свёрстана до пикселя. PNG того же кадра весит впятеро больше, и в запрос к
-# vision-модели он влезает хуже ровно во столько же раз.
+# JPEG and medium quality: a snapshot shows **what** is on the page, not how it is
+# laid out to the pixel. A PNG of the same frame weighs five times more, and into a
+# vision-model request it fits exactly five times worse.
 BROWSER_CAPTURE_QUALITY = 70
 
-# Сколько ждём кадр. Страница бывает занята своим JavaScript намертво, и снимок с
-# неё не придёт никогда — а ответ «не вышло» нужен вызывающему через секунды, а не
-# через минуту.
+# How long we wait for a frame. A page can be dead busy with its own JavaScript, and a snapshot
+# will never come from it — and the caller needs a "no luck" answer in seconds, not
+# in a minute.
 BROWSER_CAPTURE_TIMEOUT_MS = 15000
 
-# Предел на высоту снимка страницы целиком. Бесконечная лента с подгрузкой растёт,
-# пока её листают: без предела кадр вырос бы в десятки мегабайт, которые всё равно
-# никто не посмотрит.
+# A cap on the height of a whole-page frame. An infinite feed with lazy loading grows
+# while you scroll it: without a cap the frame would balloon to tens of megabytes nobody
+# will look at anyway.
 #
-# ⚠⚠ Константа ЗАЯВЛЯЛАСЬ, но не применялась — предела не было вовсе. Нашлось
-# ревизией: лента на три экрана проходит, а лента на сорок отдала бы кадр,
-# который не откроется ни в карусели, ни в письме.
+# ⚠⚠ The constant WAS DECLARED but never applied — there was no cap at all. A revision
+# found it: a three-screen feed passed, a forty-screen one would have handed over a frame
+# that opens neither in the carousel nor in an email.
 BROWSER_CAPTURE_FULL_MAX_HEIGHT = 8000
 
 
-# Что сделать с липкими и плавающими элементами перед полностраничным кадром.
+# What to do with sticky and floating elements before a full-page frame.
 #
-# ⚠⚠ Без этого кадр врёт. Playwright снимает длинную страницу, прокручивая её
-# и склеивая куски, — и элемент с `position: sticky` попадает в КАЖДЫЙ кусок:
-# шапка магазина оказывается нарисованной посреди формы, закрывая собой поля.
-# Поймано живьём: на кадре чекаута шапка перекрыла «Телефон» и «Місто», а
-# плавающие кнопки — «Поштовий індекс».
+# ⚠⚠ Without this the frame lies. Playwright shoots a long page by scrolling it
+# and stitching pieces — and a `position: sticky` element lands in EVERY piece:
+# a shop's header ends up drawn in the middle of a form, covering its fields.
+# Caught live: on a checkout frame the header covered "Phone" and "City", and the
+# floating buttons — "Postal code".
 #
-# ⚠ Липкое становится обычным (`static`), плавающее — прячется. Разница не
-# прихоть: липкая шапка в потоке встаёт туда, где ей и место (вверх страницы),
-# а плавающая кнопка, попав в поток, раздвинет вёрстку и сдвинет всё под собой.
+# ⚠ Sticky becomes ordinary (`static`), floating — hidden. The difference is no
+# whim: a sticky header in flow settles where it belongs (at the page top),
+# while a floating button, once in flow, would push the layout apart and shove everything under it.
 #
-# ⚠⚠ КРУПНОЕ ПЛАВАЮЩЕЕ НЕ ТРОГАЕМ, и это главное здесь. Модалка — тоже
-# `fixed`, и пряталась вместе с шапками: кадр заказа «форма заполнена, кнопка
-# не нажата» показывал страницу товара БЕЗ ФОРМЫ — только две кнопки модалки,
-# повисшие поверх (у них своя `visibility`). Подпись обещала форму, кадр её не
-# содержал. Поймано глазами на готовом кадре, в коде этого не видно.
+# ⚠⚠ LARGE FLOATING WE DON'T TOUCH, and that is the main thing here. A modal is also
+# `fixed`, and it hid together with the headers: an order frame saying "form filled, button
+# not pressed" showed the product page WITHOUT THE FORM — only two modal buttons
+# hanging on top (they carry their own `visibility`). The caption promised a form, the frame did
+# not contain it. Caught by eye on a finished frame; the code doesn't show it.
 #
-# Отличаем по размеру: украшение (шапка, плашка cookie, кнопка «наверх») либо
-# тонкое, либо мелкое; модалка крупна по обоим измерениям. Плюс явные признаки
-# диалога — `role=dialog` и `aria-modal`: там, где разметка говорит прямо,
-# гадать по пикселям незачем.
+# We tell them apart by size: a decoration (header, cookie banner, "up" button) is either
+# thin or small; a modal is large in both dimensions. Plus explicit dialog signs —
+# `role=dialog` and `aria-modal`: where the markup speaks outright,
+# guessing by pixels is unnecessary.
 BROWSER_CAPTURE_FLAT_JS = """
 () => {
     const win = {w: window.innerWidth || 1, h: window.innerHeight || 1};
 
-    // Содержимое, которое кадр обязан показать: большой блок или явный диалог.
+    # Content the frame is obliged to show: a large block or an explicit dialog.
     const worthy = (node, box) =>
         node.closest('[role=dialog], [aria-modal=true]') !== null
         || (box.height > win.h * 0.35 && box.width > win.w * 0.25);
@@ -98,11 +98,11 @@ BROWSER_CAPTURE_FLAT_JS = """
 }
 """
 
-# Вернуть странице её собственные стили.
+# Give the page back its own styles.
 #
-# ⚠⚠ Обязательно и всегда: страница ЖИВАЯ, сценарий продолжает на ней работу.
-# Оставить шапку выключенной значит сломать следующий шаг, который по ней
-# кликает, — и сломать молча, через кадр, который этого шага не касался.
+# ⚠⚠ Mandatory and always: the page is LIVE, the scenario keeps working on it.
+# Leaving the header switched off means breaking the next step that
+# clicks on it — and breaking it silently, via a frame that never touched that step.
 BROWSER_CAPTURE_UNFLAT_JS = """
 () => {
     const touched = window.__browserShotTouched || [];
@@ -118,25 +118,25 @@ async def browser_capture_shot(page, selector: str = '', full_page: bool = False
                                quality: int = BROWSER_CAPTURE_QUALITY,
                                timeout_ms: int = BROWSER_CAPTURE_TIMEOUT_MS) -> dict:
     """
-    Кадр страницы или элемента строкой `data:image/jpeg;base64,…`.
+    The page or element frame as a `data:image/jpeg;base64,…` string.
 
-    Ищут словами: снимок страницы; скриншот страницы целиком; снять скриншот веб-страницы.
+    Search: page screenshot; full-page screenshot; take a web page screenshot.
 
     Args:
-        page: страница Playwright.
-        selector: вырезка по элементу. Пусто — окно (или вся страница, см. ниже).
-        full_page: снять страницу целиком, с прокруткой. С `selector` не сочетается
-            — у элемента своих границ достаточно, и Playwright такой пары не берёт.
-        quality: качество JPEG.
-        timeout_ms: сколько ждать элемент и сам кадр.
+        page: the Playwright page.
+        selector: a crop by element. Empty — the window (or the whole page, see below).
+        full_page: shoot the whole page, with scrolling. Doesn't combine with `selector`
+            — an element has enough of its own bounds, and Playwright won't take that pair.
+        quality: JPEG quality.
+        timeout_ms: how long to wait for the element and the frame itself.
 
     Returns:
-        dict: `image` — строка `data:`, `bytes` — вес кадра, `error` — почему пусто.
+        dict: `image` — the `data:` string, `bytes` — the frame's weight, `error` — why it's empty.
 
-    ⚠ **Неудачный снимок приходит с пустой картинкой и текстом в `error`, а не
-    исключением.** Снимок почти всегда снимают, чтобы **разобраться, что не так**:
-    шаг упал, страница зависла, элемент не нашёлся. Падать на такой странице значит
-    терять единственный способ на неё посмотреть.
+    ⚠ **A failed snapshot comes with an empty picture and text in `error`, not an
+    exception.** A snapshot is almost always taken to **figure out what is wrong**:
+    a step fell, the page hung, an element wasn't found. Falling on such a page means
+    losing the only way to look at it.
     """
     flat = full_page and not selector
     try:
@@ -154,12 +154,12 @@ async def browser_capture_shot(page, selector: str = '', full_page: bool = False
                                         timeout=timeout_ms)
     except Exception as e:
         text = str(e).splitlines()[0][:200] if str(e) else type(e).__name__
-        logger_info(f'[browser] снимок не снялся: {text}')
+        logger_info(f'[browser] snapshot failed: {text}')
         return {'image': '', 'bytes': 0, 'error': text}
     finally:
-        # ⚠⚠ Возврат стилей — в `finally`: снимок мог не выйти, а страница
-        # остаётся живой, и сценарий пойдёт по ней дальше. Выключенная шапка
-        # сломала бы следующий шаг, который по ней кликает.
+        # ⚠⚠ Restoring styles goes in `finally`: the shot might fail, and the page
+        # stays live, and the scenario will keep going on it. A switched-off header
+        # would break the next step that clicks on it.
         if flat:
             await _capture_flat(page, False)
 
@@ -169,42 +169,42 @@ async def browser_capture_shot(page, selector: str = '', full_page: bool = False
 
 async def browser_capture_pdf(page, landscape: bool = False) -> dict:
     """
-    Страница как PDF — строкой `data:application/pdf;base64,…`.
+    The page as PDF — as a `data:application/pdf;base64,…` string.
 
-    Печать даёт то, чего не даёт картинка: текст остаётся текстом (его можно искать
-    и копировать), а разбиение на страницы делает браузер, а не мы обрезкой по
-    высоте.
+    Printing gives what a picture doesn't: text stays text (you can search
+    and copy it), and the pagination is done by the browser, not by us cropping
+    by height.
 
-    ⚠ **Работает только в headless-режиме Chromium** — так устроен сам CDP-вызов.
-    В обычном окне браузер отвечает отказом, и он приезжает в `error`: контейнер
-    поднимается headless, но библиотеку зовут и с машины разработчика.
+    ⚠ **Works only in headless Chromium** — that's how the CDP call itself is built.
+    In an ordinary window the browser refuses, and the refusal arrives in `error`: the container
+    starts headless, but the library gets called from a developer's machine too.
 
-    `print_background=True` не украшение: без фона исчезают заливки таблиц и
-    цветные плашки, по которым в выгрузке и различают строки.
+    `print_background=True` is no decoration: without backgrounds, table fills and
+    colored banners disappear — exactly what tells rows apart in an export.
     """
     try:
         raw = await page.pdf(print_background=True, landscape=landscape)
     except Exception as e:
         text = str(e).splitlines()[0][:200] if str(e) else type(e).__name__
-        logger_info(f'[browser] PDF не собрался: {text}')
+        logger_info(f'[browser] could not build PDF: {text}')
         return {'pdf': '', 'bytes': 0, 'error': text}
 
     return {'pdf': 'data:application/pdf;base64,' + base64.b64encode(raw).decode(),
             'bytes': len(raw), 'error': ''}
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────
 
 async def _capture_long(page, quality: int, timeout_ms: int) -> bytes:
-    """Кадр длинной страницы, обрезанный по `BROWSER_CAPTURE_FULL_MAX_HEIGHT`.
+    """A long page's frame, trimmed to `BROWSER_CAPTURE_FULL_MAX_HEIGHT`.
 
-    ⚠⚠ Обрезается ВЕРХНЯЯ часть, а не нижняя: у ленты с подгрузкой смысл
-    вверху, а внизу — то, что дозагрузилось, пока снимали. Режет сам
-    Playwright через `clip`, одним снимком: собрать всё и отрезать значит
-    сперва заплатить за те самые десятки мегабайт, от которых уходим.
+    ⚠⚠ The TOP part is kept, the bottom is cut: in a feed with lazy loading the meaning
+    is at the top, and at the bottom — whatever loaded while we were shooting. The cut itself
+    Playwright does through `clip`, in one shot: to gather everything and then cut means
+    first paying for the very tens of megabytes we're avoiding.
 
-    ⚠ Короткая страница снимается как есть — без `clip`, чтобы не зависеть от
-    измерения высоты, которое на ней и не нужно.
+    ⚠ A short page is shot as is — without `clip`, so as not to depend on a height
+    measurement that isn't even needed on it.
     """
     try:
         tall = int(await page.evaluate(
@@ -213,11 +213,11 @@ async def _capture_long(page, quality: int, timeout_ms: int) -> bytes:
         wide = int(await page.evaluate(
             '() => Math.max(document.body.scrollWidth,'
             ' document.documentElement.scrollWidth)') or 0)
-    except Exception:  # noqa: BLE001 — не измерили, снимем как есть
+    except Exception:  # noqa: BLE001 — couldn't measure, we shoot as is
         tall = wide = 0
 
     if tall and wide and tall > BROWSER_CAPTURE_FULL_MAX_HEIGHT:
-        logger_info(f'[browser] страница {tall}px обрезана до '
+        logger_info(f'[browser] page {tall}px trimmed to '
                     f'{BROWSER_CAPTURE_FULL_MAX_HEIGHT}px')
 
         return await page.screenshot(
@@ -230,20 +230,20 @@ async def _capture_long(page, quality: int, timeout_ms: int) -> bytes:
 
 
 async def _capture_flat(page, on: bool) -> None:
-    """Усмирить липкие и плавающие элементы перед кадром — и вернуть обратно.
+    """Tame sticky and floating elements before the frame — and give them back.
 
     Args:
-        page: страница Playwright.
-        on: `True` — усмирить, `False` — вернуть как было.
+        page: the Playwright page.
+        on: `True` — tame, `False` — give back as it was.
 
-    ⚠⚠ Отказ проглатывается молча, и это осознанно: страница могла уйти на
-    другой адрес между снимком и возвратом, а снимок — не та работа, ради
-    которой стоит ронять прогон. Худшее, что даёт проглоченный отказ, —
-    кадр с дублем шапки; худшее, что дало бы исключение, — сорванный заказ.
+    ⚠⚠ The refusal is swallowed silently, and that is deliberate: the page could have
+    moved to another address between the shot and the return, and a snapshot is not the
+    job worth dropping a run over. The worst a swallowed refusal gives is
+    a frame with a doubled header; the worst an exception would give is a lost order.
     """
     try:
         await page.evaluate(BROWSER_CAPTURE_FLAT_JS if on
                             else BROWSER_CAPTURE_UNFLAT_JS)
-    except Exception as e:  # noqa: BLE001 — снимок не стоит прогона
-        logger_info(f'[browser] липкие элементы не {"убрать" if on else "вернуть"}: '
+    except Exception as e:  # noqa: BLE001 — a snapshot is not worth a run
+        logger_info(f'[browser] sticky elements not {"tamed" if on else "restored"}: '
                     f'{str(e).splitlines()[0][:120]}')

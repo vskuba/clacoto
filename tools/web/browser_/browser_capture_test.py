@@ -1,8 +1,8 @@
-"""Тесты снимков: разбор кадра, отказ вместо исключения, обрезка длинной страницы.
+"""Tests for snapshots: frame plumbing, refusal instead of exception, long-page trimming.
 
-Страница Playwright подставная: видно каждый вызов `screenshot`/`evaluate`. Проверяется
-решение, а не механика: чем платить за длинную страницу, что делать с липкими, и что
-неудача обязана приходить словарём, а не падением.
+The Playwright page is a stand-in: every `screenshot`/`evaluate` call is visible. What is
+checked is the decision, not the mechanics: what to pay for a long page, what to do with stickies,
+and that a failure must arrive as a dict, not a crash.
 """
 import asyncio
 import base64
@@ -32,7 +32,7 @@ class _Locator:
 
 
 class _Page:
-    """Кадр `raw`; `raises` — чем отвечает screenshot/evaluate; размеры вьюпорта — tall/wide."""
+    """Frame `raw`; `raises` — what screenshot/evaluate answers with; viewport sizes — tall/wide."""
 
     def __init__(self, raw=b'AB', raises=None, tall=0, wide=0, locator_raises=None,
                  eval_raises=None):
@@ -66,7 +66,7 @@ class _Page:
             return self.tall
         if 'Width' in script:
             return self.wide
-        return 3   # сколько тронуто
+# ————— the ordinary frame —————
 
     def locator(self, selector):
         self.calls.append(('locator', selector))
@@ -77,7 +77,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# ————— обычный кадр —————
+# ————— element and whole page —————
 
 def test_shot_returns_data_uri_and_weight():
     page = _Page(raw=b'JPEG\x00')
@@ -90,8 +90,8 @@ def test_shot_returns_data_uri_and_weight():
 
 
 def test_shot_failure_is_error_text_not_exception():
-    """Кадр завис — снимок всё равно обязан ответить: это инструмент разбора."""
-    page = _Page(raises=TimeoutError('timeout 15000ms exceeded\n\nдетали\nещё детали'))
+    """The frame hung — the snapshot must still answer: it is a debugging tool."""
+    page = _Page(raises=TimeoutError('timeout 15000ms exceeded\n\ndetails\nmore details'))
     answer = _run(cap.browser_capture_shot(page))
 
     assert answer['image'] == '' and answer['bytes'] == 0
@@ -110,7 +110,7 @@ def test_shot_error_text_cut_to_200():
     assert len(answer['error']) == 200
 
 
-# ————— вырезка по элементу —————
+# ————— sticky —————
 
 def test_selector_shot_waits_then_cuts_element():
     page = _Page()
@@ -119,19 +119,19 @@ def test_selector_shot_waits_then_cuts_element():
     assert answer['error'] == ''
     assert ('locator', '#pay') in page.calls
     assert ('locator_wait', 'visible') in page.calls
-    # кадр снят локатором, а не страницей
+    """With a crop by element the tamer isn't even called: `clip` and full page don't pair up anyway."""
     assert not any(name == 'screenshot' for name, _ in page.calls)
 
 
 def test_selector_missing_comes_back_as_error():
     page = _Page(locator_raises=TimeoutError('element not found'))
-    answer = _run(cap.browser_capture_shot(page, selector='#нет'))
+    answer = _run(cap.browser_capture_shot(page, selector='#none'))
 
     assert answer['image'] == '' and 'element not found' in answer['error']
 
 
 def test_selector_and_full_flag_prefer_selector():
-    """Пара несочетаемая: выигрывает селектор, липкие не трогать (у них свои границы)."""
+    """Before a whole-page frame stickies get tamed, and always given back after."""
     page = _Page()
     _run(cap.browser_capture_shot(page, selector='#pay', full_page=True))
 
@@ -139,7 +139,7 @@ def test_selector_and_full_flag_prefer_selector():
     assert ('locator', '#pay') in page.calls
 
 
-# ————— полная страница: липкие элементы и усмирители —————
+    """The shot failed — the tamers must still come off: the next step will click on the header."""
 
 def test_full_flag_tames_sticky_before_and_restores_after():
     page = _Page()
@@ -151,8 +151,8 @@ def test_full_flag_tames_sticky_before_and_restores_after():
 
 
 def test_sticky_marks_restored_even_when_shot_fails():
-    """Снимок не вышел — усмирители всё равно обязаны сняться: следующий шаг кликнет по шапке."""
-    page = _Page(raises=TimeoutError('зависла'))
+    """The shot failed — the tamers must still come off: the next step will click on the header."""
+    page = _Page(raises=TimeoutError('hung'))
     answer = _run(cap.browser_capture_shot(page, full_page=True))
 
     assert answer['error'] != ''
@@ -161,12 +161,12 @@ def test_sticky_marks_restored_even_when_shot_fails():
 
 
 def test_flat_failure_swallowed_silently():
-    """Адрес ушёл вбок — усмиритель молчит, кадр всё равно снимается."""
+    """The tamer's own failure must not break either the shot or the restore."""
     page = _Page()
 
     async def _boom(script):
         if script is cap.BROWSER_CAPTURE_FLAT_JS:
-            raise RuntimeError('контекст уничтожен')
+            raise RuntimeError('context destroyed')
         return 0
 
     page.evaluate = _boom
@@ -175,7 +175,7 @@ def test_flat_failure_swallowed_silently():
     assert answer['error'] == ''
 
 
-# ————— длинная страница: обрезка верхней частью —————
+# ————— trimming a long page —————
 
 def test_tall_content_is_clipped_to_max_height_from_top():
     page = _Page(tall=40000, wide=900)
@@ -184,7 +184,7 @@ def test_tall_content_is_clipped_to_max_height_from_top():
     shot = [kw for name, kw in page.calls if name == 'screenshot'][-1]
     assert shot['clip'] == {'x': 0, 'y': 0, 'width': 900,
                             'height': cap.BROWSER_CAPTURE_FULL_MAX_HEIGHT}
-    assert 'full_page' not in shot, 'clip и full_page вместе — двойная плата'
+    assert 'full_page' not in shot, 'clip and full_page together — paying twice'
 
 
 def test_short_content_shoots_whole_without_clip():
@@ -196,11 +196,11 @@ def test_short_content_shoots_whole_without_clip():
 
 
 def test_unmeasurable_content_still_shoots():
-    """Высота не снялась — снимаем как есть, тайна высоты не повод терять кадр."""
-    page = _Page(tall=1, wide=1, eval_raises=RuntimeError('нет контекста'))
+    """The height didn't measure — we shoot as is; the mystery of height is no reason to lose the frame."""
+    page = _Page(tall=1, wide=1, eval_raises=RuntimeError('no context'))
     answer = _run(cap.browser_capture_shot(page, full_page=True))
 
-    # evaluate падает внутри _capture_long и там же гасится: кадр — без clip
+    # evaluate fails inside _capture_long and is quenched there: the frame goes without clip
     assert answer['error'] == ''
     shot = [kw for name, kw in page.calls if name == 'screenshot'][-1]
     assert shot.get('full_page') is True and 'clip' not in shot
@@ -223,15 +223,15 @@ def test_pdf_error_headless_only_comes_back_as_text():
     assert answer['pdf'] == '' and answer['error'] == 'Printing failed'
 
 
-# ————— усмиритель: константы JS —————
+# ————— the tamer: JS constants —————
 
 def test_flat_js_rules_keep_dialogs_and_hide_small_fixed():
-    """Модалку (диалог или крупную) не трогать; липкое — static, мелкое fixed — скрыть."""
+    """A modal (a dialog or a large one) stays untouched; sticky — static, small fixed — hidden."""
     js = cap.BROWSER_CAPTURE_FLAT_JS
 
     assert "role=dialog" in js and "aria-modal" in js
     assert "'sticky'" in js and "'static'" in js
     assert "visibility" in js and "hidden" in js
-    # усмирённые узлы запоминаются и возвращаются — страница живая
+    # tamed nodes are remembered and returned — the page is live
     assert '__browserShotTouched' in js
     assert 'cssText' in cap.BROWSER_CAPTURE_UNFLAT_JS
