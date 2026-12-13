@@ -1,6 +1,6 @@
-"""Тесты своего названия сессии: запись по обоим ключам, чтение по первому найденному, битый файл.
+"""Tests of the own name of a session: writing under both keys, reading by the first key found, a broken file.
 
-Файл названий — во временном каталоге, живых процессов и `~/.cache` тест не трогает.
+The name file lives in a temporary directory; the test touches no live processes and no `~/.cache`.
 """
 import json
 import os
@@ -14,65 +14,65 @@ import claude_.session.claude_session_name as name
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Названия — в файле временного каталога, а не в `~/.cache` человека."""
+    """The names live in a file of a temporary directory, not in the `~/.cache` of a human."""
     path = tmp_path / 'names.json'
     monkeypatch.setattr(name, 'CLAUDE_SESSION_NAME_FILE', str(path))
     return path
 
 
 def test_name_is_stored_under_both_session_and_process_keys():
-    """Одного `sessionId` мало: после `/resume` разговор новый, а процесс прежний."""
-    name.claude_session_name_set('Ссылки в статусной строке', 'sess-old', pid=4321)
+    """One `sessionId` is not enough: after `/resume` the conversation is new, the process is the old one."""
+    name.claude_session_name_set('Links in the status line', 'sess-old', pid=4321)
     data = _read()
-    assert data['sess-old']['name'] == 'Ссылки в статусной строке'
-    assert data['pid:4321']['name'] == 'Ссылки в статусной строке'
+    assert data['sess-old']['name'] == 'Links in the status line'
+    assert data['pid:4321']['name'] == 'Links in the status line'
     assert data['pid:4321']['at'] == pytest.approx(time.time(), abs=5)
 
 
 def test_name_found_by_process_key_after_resume_changes_session_id():
-    name.claude_session_name_set('Ревизия ссылок', 'sess-old', pid=4321)
-    assert name.claude_session_name_get('sess-new', 'pid:4321') == 'Ревизия ссылок'
+    name.claude_session_name_set('An audit of links', 'sess-old', pid=4321)
+    assert name.claude_session_name_get('sess-new', 'pid:4321') == 'An audit of links'
 
 
 def test_first_known_key_wins_and_unknown_gives_empty():
-    _write({'sess-1': {'name': 'Прежнее', 'at': 1}, 'pid:7': {'name': 'Новое', 'at': 2}})
-    assert name.claude_session_name_get('sess-1', 'pid:7') == 'Прежнее'
-    assert name.claude_session_name_get('', 'pid:7') == 'Новое'
-    assert name.claude_session_name_get('нет-такого', 'pid:99') == ''
+    _write({'sess-1': {'name': 'The former', 'at': 1}, 'pid:7': {'name': 'The new', 'at': 2}})
+    assert name.claude_session_name_get('sess-1', 'pid:7') == 'The former'
+    assert name.claude_session_name_get('', 'pid:7') == 'The new'
+    assert name.claude_session_name_get('no-such', 'pid:99') == ''
 
 
 def test_found_key_does_not_fall_through_to_the_next_one():
-    """Ключ найден — дальше не ищем: запись с пустым названием не уступает место другой под тем же процессом."""
-    _write({'sess-1': {'name': '', 'at': 2}, 'pid:7': {'name': 'Старое', 'at': 1}})
+    """A key found — no further search: an entry with an empty name does not yield its place to another under the same process."""
+    _write({'sess-1': {'name': '', 'at': 2}, 'pid:7': {'name': 'The old', 'at': 1}})
     assert name.claude_session_name_get('sess-1', 'pid:7') == ''
 
 
 def test_name_set_by_process_only_keeps_the_process_key():
-    """Хук знает только процесс: `sessionId` пустой — в файл попадает один ключ `pid:`."""
-    name.claude_session_name_set('Только процесс', pid=9)
+    """The hook knows only the process: the `sessionId` is empty — the file gets a single key `pid:`."""
+    name.claude_session_name_set('Only the process', pid=9)
     assert set(_read()) == {'pid:9'}
-    assert name.claude_session_name_get('любой-ид', 'pid:9') == 'Только процесс'
+    assert name.claude_session_name_get('any-id', 'pid:9') == 'Only the process'
 
 
 def test_without_any_key_nothing_is_remembered():
-    name.claude_session_name_set('Ни ключа')
+    name.claude_session_name_set('No key at all')
     assert _read() == {}
     assert name.claude_session_name_get('sess-1', 'pid:1') == ''
 
 
 def test_renaming_replaces_the_previous_one():
-    name.claude_session_name_set('Первое название', 'sess-1', pid=5)
-    name.claude_session_name_set('Второе название', 'sess-1', pid=5)
-    assert name.claude_session_name_get('sess-1') == 'Второе название'
-    assert name.claude_session_name_get('pid:5') == 'Второе название'
+    name.claude_session_name_set('The first name', 'sess-1', pid=5)
+    name.claude_session_name_set('The second name', 'sess-1', pid=5)
+    assert name.claude_session_name_get('sess-1') == 'The second name'
+    assert name.claude_session_name_get('pid:5') == 'The second name'
 
 
 def test_other_sessions_names_survive_next_write():
-    """Запись — перечитывание всего файла: название другой сессии не должно пропасть."""
-    name.claude_session_name_set('Первая', 'sess-1')
-    name.claude_session_name_set('Вторая', 'sess-2')
-    assert name.claude_session_name_get('sess-1') == 'Первая'
-    assert name.claude_session_name_get('sess-2') == 'Вторая'
+    """Writing is a reread of the whole file: the name of another session must not disappear."""
+    name.claude_session_name_set('The first', 'sess-1')
+    name.claude_session_name_set('The second', 'sess-2')
+    assert name.claude_session_name_get('sess-1') == 'The first'
+    assert name.claude_session_name_get('sess-2') == 'The second'
 
 
 def test_empty_name_reads_empty_though_record_exists():
@@ -80,20 +80,20 @@ def test_empty_name_reads_empty_though_record_exists():
     assert name.claude_session_name_get('sess-1') == ''
 
 
-@pytest.mark.parametrize('body', ['', 'не json', '[]', 'null', '42'])
+@pytest.mark.parametrize('body', ['', 'not json', '[]', 'null', '42'])
 def test_broken_file_reads_empty_and_write_repairs_it(body):
-    """Файл битый или его нет — это «названий нет», а не падение статусной строки."""
+    """A broken file or none at all means "there are no names", not a crash of the status line."""
     sandbox = _as_file(body)
     assert name.claude_session_name_get('sess-1', 'pid:3') == ''
-    name.claude_session_name_set('Чиним', 'sess-1')
-    assert name.claude_session_name_get('sess-1') == 'Чиним'
-    assert _read() and _read()['sess-1']['name'] == 'Чиним'
+    name.claude_session_name_set('Fixing it', 'sess-1')
+    assert name.claude_session_name_get('sess-1') == 'Fixing it'
+    assert _read() and _read()['sess-1']['name'] == 'Fixing it'
     assert list(sandbox.parent.glob('*.tmp')) == []
 
 
 def test_write_leaves_no_temp_file_behind():
-    """Запись атомарная: через временный файл и `os.replace` — мусора на диске не остаётся."""
-    name.claude_session_name_set('Чисто', 'sess-1', pid=2)
+    """Writing is atomic: through a temporary file and `os.replace` — no junk is left on disk."""
+    name.claude_session_name_set('Clean', 'sess-1', pid=2)
     assert [item.name for item in _path().parent.iterdir()] == ['names.json']
 
 
@@ -111,7 +111,7 @@ def _write(value) -> None:
 
 
 def _as_file(body: str):
-    """Файл названий с произвольным содержимым — для проверки битого файла."""
+    """The name file with arbitrary contents — for the check of a broken file."""
     path = _path()
     path.write_text(body, encoding='utf-8')
     return path
