@@ -1,25 +1,25 @@
-"""Живой Chrome по CDP: найти вкладки, которые не отвечают, и закрыть их, пока они не повесили клиента.
+"""Live Chrome over CDP: find tabs that don't answer and close them before they hang the client.
 
-Симптом, ради которого модуль: `playwright.connect_over_cdp` печатает «ws connected» и
-**молча висит** — до своего таймаута или до убийства скрипта. Причина замерена опытом: при
-подключении Playwright опрашивает **каждую** вкладку (`Runtime.enable` и дальше), и вкладка
-с зациклившимся JS (форма Upwork с календарём, `while(true)` в обработчике) не отвечает —
-клиент ждёт её вечно. Стоит быть живой одной вкладке из десяти, чтобы подключение не
-вышло ни у кого. Диалоги `alert` и убитый клиент (SIGKILL) — **не** причина: опытом они
-подключению не мешают.
+The symptom this module exists for: `playwright.connect_over_cdp` prints "ws connected" and
+**silently hangs** — until its own timeout or until the script is killed. The cause was measured by experience: on
+connect Playwright polls **every** tab (`Runtime.enable` and onward), and a tab
+with looped JS (the Upwork form with a calendar, a `while(true)` in a handler) does not answer —
+the client waits for it forever. One stuck tab out of ten is enough for the connection to
+fail for everyone. `alert` dialogs and a killed client (SIGKILL) are **not** the cause: experience says
+they don't block the connection.
 
-Лечится тем, что зависшую вкладку закрывают снаружи: `/json/close/<id>` работает на
-стороне браузера и от renderer не зависит. Проверка вкладки — один вопрос `Runtime.evaluate`
-со своим таймаутом; ответ любого вида значит «жива», тишина — «висит».
+The cure is closing the stuck tab from outside: `/json/close/<id>` works on the
+browser side and doesn't depend on the renderer. Checking a tab is one `Runtime.evaluate`
+question with its own timeout; any answer at all means "alive", silence means "stuck".
 
-⚠ **Закрытие теряет то, что в вкладке не сохранено**: введённую форму, черновик. Зато
-зависшая вкладка и так недоступна, а без закрытия недоступен весь браузер. Поэтому
-`browser_cdp_unresponsive` только ищет, а закрывает отдельный `browser_cdp_unstick`.
+⚠ **Closing loses whatever the tab had unsaved**: a typed form, a draft. But a
+stuck tab is unavailable anyway, and without closing the whole browser is unavailable. That is why
+`browser_cdp_unresponsive` only looks, and a separate `browser_cdp_unstick` closes.
 
-Профилактика на стороне скриптов: короткие таймауты действий
-(`page.set_default_timeout(10000)`), внешний `timeout` с запасом больше суммы таймаутов и
-`browser.close()` в `finally`. Скрипт, который висит и которого убивают, — тот самый
-способ получить зависшую вкладку.
+Prevention on the script side: short action timeouts
+(`page.set_default_timeout(10000)`), an outer `timeout` with margin above the sum of timeouts, and
+`browser.close()` in `finally`. A script that hangs and gets killed is precisely
+the way to end up with a stuck tab.
 """
 import json
 import socket
@@ -32,22 +32,22 @@ BROWSER_CDP_UNSTICK_TIMEOUT = 3.0
 
 def browser_cdp_unresponsive(cdp: str, timeout: float = BROWSER_CDP_UNSTICK_TIMEOUT) -> list:
     """
-    Вкладки, которые не ответили на `Runtime.evaluate` за `timeout` секунд.
+    The tabs that did not answer `Runtime.evaluate` within `timeout` seconds.
 
-    Ищут словами: найти зависшие вкладки chrome; какие вкладки не отвечают;
-    подключиться к chrome по cdp и проверить вкладки; проверка подключения к
-    chrome по порту отладки.
+    Search: find stuck chrome tabs; which tabs are not responding;
+    connect to chrome over cdp and check the tabs; checking the connection to
+    chrome over the debug port.
 
     Args:
-        cdp: адрес порта отладки, `http://127.0.0.1:9223`.
-        timeout: сколько ждать ответа каждой вкладки.
+        cdp: the debug port address, `http://127.0.0.1:9223`.
+        timeout: how long to wait for each tab's answer.
 
     Returns:
-        list: `[{id, url}]` зависших вкладок; пусто — все живы. Служебные цели (воркеры,
-        iframe, интерфейс браузера) не проверяются: клиента вешают именно страницы.
+        list: the stuck tabs `[{id, url}]`; empty — all are alive. Service targets (workers,
+        iframes, the browser's own UI) are not checked: it is pages that hang the client.
 
     Raises:
-        OSError: порт отладки не отвечает — Chrome не запущен с ним.
+        OSError: the debug port does not answer — Chrome was not started with it.
     """
     stuck = []
     for target in _pages(cdp):
@@ -58,14 +58,14 @@ def browser_cdp_unresponsive(cdp: str, timeout: float = BROWSER_CDP_UNSTICK_TIME
 
 def browser_cdp_unstick(cdp: str, timeout: float = BROWSER_CDP_UNSTICK_TIMEOUT) -> list:
     """
-    Закрыть вкладки, которые не отвечают, — чтобы `connect_over_cdp` не повис.
+    Close the tabs that don't answer — so `connect_over_cdp` won't hang.
 
-    Ищут словами: закрыть зависшую вкладку браузера; закрыть вкладки которые не
-    отвечают; подключиться к chrome по cdp и закрыть зависшие; подключение
-    скрипта к chrome по отладочному порту.
+    Search: close a stuck browser tab; close tabs that are not
+    responding; connect to chrome over cdp and close the stuck ones; a script
+    connecting to chrome over the debug port.
 
     Returns:
-        list: что закрыто, `[{id, url}]`. Несохранённое в этих вкладках потеряно.
+        list: what was closed, `[{id, url}]`. Anything unsaved in those tabs is lost.
     """
     stuck = browser_cdp_unresponsive(cdp, timeout)
     for target in stuck:

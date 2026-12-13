@@ -1,4 +1,4 @@
-"""Тесты поиска зависших вкладок — офлайн: список вкладок и «ответ» подменены."""
+"""Tests for finding stuck tabs — offline: the tab list and the "answer" are substituted."""
 import browser_.browser_cdp_unstick as unstick
 
 
@@ -7,20 +7,20 @@ def _targets():
             {'id': 'B', 'url': 'https://busy.example', 'webSocketDebuggerUrl': 'ws://x/B'}]
 
 
-def test_зависшая_вкладка_находится_живая_нет(monkeypatch):
+def test_stuck_tab_found_live_tab_not(monkeypatch):
     monkeypatch.setattr(unstick, '_pages', lambda cdp: _targets())
     monkeypatch.setattr(unstick, '_alive', lambda ws, timeout: not ws.endswith('/B'))
     assert unstick.browser_cdp_unresponsive('http://c') == [
         {'id': 'B', 'url': 'https://busy.example'}]
 
 
-def test_все_живы_пустой_список(monkeypatch):
+def test_all_alive_empty_list(monkeypatch):
     monkeypatch.setattr(unstick, '_pages', lambda cdp: _targets())
     monkeypatch.setattr(unstick, '_alive', lambda ws, timeout: True)
     assert unstick.browser_cdp_unresponsive('http://c') == []
 
 
-def test_закрывается_только_зависшая(monkeypatch):
+def test_only_the_stuck_one_closes(monkeypatch):
     closed = []
 
     class _Answer:

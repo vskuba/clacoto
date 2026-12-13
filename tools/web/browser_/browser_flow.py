@@ -1,27 +1,27 @@
-"""Браузерный поток: открыть страницу, прокликать кнопки по тексту, записать редиректы и сеть.
+"""Browser flow: open a page, click buttons by text, record redirects and network.
 
-Разведка «куда провайдер уводит и обратно»: hosted page платёжного провайдера
-живёт минуты, а вопрос один — по какой цепочке редиректов он возвращает
-нас к себе и что при этом уходит в сеть. Руками это три вкладки: DevTools,
-вкладка Network и скриншоты через каждое нажатие. Здесь один прогон: шаги
-задаются прямо в команде (`--click`, `--wait-url`, `--wait-ms`), а после него
-в выходном каталоге лежат `network.jsonl` (каждый запрос с ответом),
-`redirects.json` (цепочка заходов главного фрейма) и кадр после каждого шага.
+Reconnaissance of "where the provider leads and back": a payment provider's hosted page
+lives for minutes, and the question is one — through which chain of redirects it returns
+us to ourselves and what goes out to the network meanwhile. By hand that is three tabs: DevTools,
+the Network tab, and screenshots after every click. Here it is one run: steps
+are given right in the command (`--click`, `--wait-url`, `--wait-ms`), and after it
+the output directory holds `network.jsonl` (every request with its answer),
+`redirects.json` (the chain of main-frame visits) and a frame after each step.
 
-⚠ **Секреты не пишутся наружу.** Каждая строка проходит через
-`logging_secret_clean` (пароли в JSON-парах и `user:pass@` в адресах), а
-заголовки `Authorization`/`Cookie`/`Set-Cookie` подменяются меткой через
-`http_shot_mask` — плёнка с живого входа провайдера иначе уезжает в тикет
-готовым ключом сессии.
+⚠ **Secrets don't get written out.** Every line passes through
+`logging_secret_clean` (passwords in JSON pairs and `user:pass@` in addresses), and
+`Authorization`/`Cookie`/`Set-Cookie` headers are replaced with a mark through
+`http_shot_mask` — otherwise a film of a live provider login leaves for the ticket
+as a ready session key.
 
-⚠ **Клик — по видимому тексту, а не по селектору.** Хостед-страницы собраны
-чужими скриптами, классы там ничего не обещают; текстовая регулярка
-(`--click "Отмена|Cancel"`) попадает и по кнопке в iframe, чего прототип по
-селектору не видел.
+⚠ **A click goes by visible text, not by selector.** Hosted pages are built by
+someone else's scripts, classes promise nothing there; a text regex
+(`--click "Cancel"`) also hits a button inside an iframe, which the
+selector-based prototype never saw.
 
-Ищут словами: клик по кнопке в браузере; цепочка редиректов; сетевой лог
-страницы; куда редиректит провайдер; hosted page; записать редиректы и
-запросы браузера; браузерный сценарий с логом сети.
+Search: click a button in the browser; redirect chain; page network
+log; where a provider redirects; hosted page; record browser redirects and
+requests; a browser scenario with a network log.
 """
 
 import argparse
@@ -36,38 +36,38 @@ from logging_.logging_secret import LOGGING_SECRET_MARK, logging_secret_clean
 from http_.http_shot import HTTP_SHOT_MASK, http_shot_mask
 from tool_.tool_cli import ToolArgumentParser
 
-# Тело запроса длиннее этого в журнал не попадает: Форма с base64-картинкой
-# делает плёнку нечитаемой, а для разбора редиректа важны первые килобайты.
+# A request body longer than this never reaches the journal: a form with a base64 picture
+# makes the film unreadable, and for redirect analysis the first kilobytes matter.
 BROWSER_FLOW_BODY_LIMIT = 4000
 
-# Таймауты перехода и клика, пауза «додумать страницу» после каждого шага и
-# потолок ожидания адреса — миллисекунды. Хостед-страница с JS-редиректом
-# дорисовывается секундами; меньше — поток встанет на живой, но медленной
-# странице, больше — разведка висит на мёртвой.
+# The navigation and click timeouts, the "let the page finish" pause after each step, and
+# the ceiling for waiting on an address — milliseconds. A hosted page with a JS redirect
+# finishes drawing in seconds; less — the flow stalls on a live but slow
+# page, more — the recon hangs on a dead one.
 BROWSER_FLOW_TIMEOUT_MS = 60000
 BROWSER_FLOW_SETTLE_MS = 1500
 BROWSER_FLOW_WAIT_TIMEOUT_MS = 30000
 BROWSER_FLOW_POLL_MS = 250
 
-# Теги-кандидаты клика: ссылка, кнопка, кнопка по роли и кнопки-инпуты.
+# Click tag candidates: link, button, role button, and input buttons.
 BROWSER_FLOW_CLICK_TAGS = 'a, button, [role=button], input[type=submit], input[type=button]'
 
-# Заголовки, чьё значение — сама сессия: в журнал уходит метка, а не значение.
-# К общему списку `HTTP_SHOT_MASK` — транспортные имена, которых в нём нет.
+# Headers whose value is the session itself: the journal gets a mark, not the value.
+# On top of the shared `HTTP_SHOT_MASK` list — transport names it lacks.
 BROWSER_FLOW_MASK_KEYS = HTTP_SHOT_MASK | {'cookie', 'set-cookie',
                                           'proxy-authorization', 'www-authenticate'}
 
-# Пустой кадр до первого перехода; в цепочку редиректов он не кладётся.
+# An empty frame before the first navigation; it doesn't go into the redirect chain.
 BROWSER_FLOW_BLANK = ('', 'about:blank')
 
 
 def browser_flow_steps(specs) -> list:
-    """Пары `(флаг, значение)` из командной строки → упорядоченные шаги; негодный шаг — ValueError.
+    """`(flag, value)` pairs from the command line → ordered steps; a bad step is ValueError.
 
-    Флаги: `click` (регистронезависимая регулярка по тексту), `wait_url`
-    (подстрока адреса), `wait_ms` (пауза). Порядок — порядок аргументов
-    команды, а не групп по типу: `--click A --wait-url B --click C` идёт
-    именно так, иначе смешанные сценарии нельзя выразить вовсе.
+    Flags: `click` (a case-insensitive regex on text), `wait_url`
+    (a substring of the address), `wait_ms` (a pause). The order is the order of
+    the command's arguments, not groups by type: `--click A --wait-url B --click C` goes
+    exactly like that, otherwise mixed scenarios can't be expressed at all.
     """
     kinds = {'click': 'click', 'wait_url': 'wait_url', 'wait-url': 'wait_url',
              'wait_ms': 'wait_ms', 'wait-ms': 'wait_ms'}
@@ -75,7 +75,7 @@ def browser_flow_steps(specs) -> list:
     for flag, value in specs:
         kind = kinds.get(str(flag).lstrip('-').lower())
         if kind is None:
-            raise ValueError(f'неизвестный шаг {flag!r}: ждётся click, wait-url или wait-ms')
+            raise ValueError(f'unknown step {flag!r}: expected click, wait-url or wait-ms')
         if kind == 'click':
             try:
                 re.compile(str(value), re.IGNORECASE)
@@ -85,39 +85,39 @@ def browser_flow_steps(specs) -> list:
             try:
                 value = int(str(value))
             except ValueError:
-                raise ValueError(f'--wait-ms {value!r}: ждётся целое число миллисекунд') from None
+                raise ValueError(f'--wait-ms {value!r}: expected a whole number of milliseconds') from None
             if value < 0:
-                raise ValueError(f'--wait-ms {value}: пауза не может быть отрицательной')
+                raise ValueError(f'--wait-ms {value}: the pause cannot be negative')
         elif not str(value):
-            raise ValueError('--wait-url: пустая подстрока адреса')
+            raise ValueError('--wait-url: empty url substring')
         steps.append({'kind': kind, 'value': value})
     return steps
 
 
 def browser_flow_url_matches(url: str, substring: str) -> bool:
-    """Созрел ли адрес: подстрока в нём (пустая подстрока — «уже»)."""
+    """Whether an address has ripened: a substring in it (an empty substring means "already")."""
     return not substring or substring in (url or '')
 
 
 def browser_flow_clean(data):
-    """Всё, что уходит из потока наружу: метки вместо секретов, `•••` вместо паролей.
+    """Everything the flow lets out: marks instead of secrets, `•••` instead of passwords.
 
-    Ключевые имена (`cookie`, `authorization`, `password`, …) затирает
-    `http_shot_mask`, текст — `logging_secret_clean`: вторая копия правил
-    расходится с первой молча, поэтому оба — общие.
+    Key names (`cookie`, `authorization`, `password`, …) are masked by
+    `http_shot_mask`, text — by `logging_secret_clean`: the second copy of the rules
+    drifts from the first silently, so both are shared.
     """
     return _clean_text(http_shot_mask(data, keys=BROWSER_FLOW_MASK_KEYS))
 
 
 def browser_flow_redirect_chain(events: list) -> list:
-    """Цепочка заходов главного фрейма из записанных событий: `[{url, status, method}]`.
+    """The chain of main-frame visits from the recorded events: `[{url, status, method}]`.
 
-    Заход даёт навигационный запрос (его `status`/`method` — ответ на сам
-    адрес) или, если запроса на адрес не было, событие `framenavigated` —
-    тогда статус пустой: так выглядят JS-навигация и схлопнутые браузером
-    ступени редиректа. `3xx` с `Location` обещает следующий заход; когда он
-    случится, обещание подтверждается или остаётся строкой с пустым статусом.
-    `about:blank` — не заход, а пустой кадр до перехода.
+    A visit comes from a navigational request (its `status`/`method` answer to the
+    address itself) or, if there was no request for the address, from a `framenavigated` event —
+    then the status is empty: that is how JS navigation and browser-collapsed
+    redirect hops look. A `3xx` with `Location` promises the next visit; when it
+    happens the promise is confirmed, otherwise the row stays with an empty status.
+    `about:blank` is not a visit but the empty frame before a navigation.
     """
     chain = []
     for e in events:
@@ -146,20 +146,20 @@ def browser_flow_redirect_chain(events: list) -> list:
 
 
 def browser_flow_chain_table(chain: list) -> str:
-    """Цепочка компактной таблицей — ту же смотрят, когда разводят руками."""
+    """The chain as a compact table — the one people look at while shrugging."""
     if not chain:
-        return 'главный фрейм никуда не заходил'
+        return 'main frame went nowhere'
     lines = [f'  {i:>3}  {str(row.get("status") or "?"):<4} {str(row.get("method") or "?"):<6}{row["url"]}'
              for i, row in enumerate(chain, 1)]
     return '\n'.join(lines)
 
 
 def browser_flow_click_text(page, pattern: str, timeout_ms: int = BROWSER_FLOW_TIMEOUT_MS) -> dict:
-    """Клик по первому видимому элементу с текстом под регуляркой (без учёта регистра).
+    """A click on the first visible element whose text matches the regex (case-insensitive).
 
-    Кадры обходятся от главного к вложенным: на хостед-страницах кнопка
-    «Отмена» живёт в iframe, и селектор по главному документу её не видит.
-    Имя доступно по роли покрывает и `input[type=submit]` (подпись — value).
+    Frames are walked from the outermost inward: on hosted pages the
+    "Cancel" button lives in an iframe, and a selector on the main document never sees it.
+    A role-based accessible name also covers `input[type=submit]` (its caption is the value).
     """
     rx = re.compile(pattern, re.IGNORECASE)
     errors = []
@@ -172,17 +172,17 @@ def browser_flow_click_text(page, pattern: str, timeout_ms: int = BROWSER_FLOW_T
             return {'frame': getattr(frame, 'url', ''), 'matched': pattern}
         except Exception as exc:
             errors.append(str(exc)[:200])
-    raise LookupError(f'клик «{pattern}»: видимый элемент не найден'
+    raise LookupError(f'click "{pattern}": no visible element found'
                       + (f' ({errors[-1]})' if errors else ''))
 
 
 def browser_flow_wait_url(page, substring: str, timeout_ms: int = BROWSER_FLOW_WAIT_TIMEOUT_MS,
                           poll_ms: int = BROWSER_FLOW_POLL_MS) -> None:
-    """Ждать подстроку в адресе вкладки; не дождались за потолок — TimeoutError."""
+    """Wait for a substring in the tab's address; past the ceiling — TimeoutError."""
     deadline = time.monotonic() + timeout_ms / 1000
     while not browser_flow_url_matches(page.url, substring):
         if time.monotonic() > deadline:
-            raise TimeoutError(f'адрес так и не содержит «{substring}» (сейчас «{page.url}»)')
+            raise TimeoutError(f'url still does not contain "{substring}" (now "{page.url}")')
         page.wait_for_timeout(poll_ms)
 
 
@@ -190,28 +190,28 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
                      timeout_ms: int = BROWSER_FLOW_TIMEOUT_MS,
                      settle_ms: int = BROWSER_FLOW_SETTLE_MS,
                      wait_timeout_ms: int = BROWSER_FLOW_WAIT_TIMEOUT_MS) -> dict:
-    """Прогнать поток и собрать разбор: сеть, цепочку редиректов и кадры.
+    """Run the flow and collect the breakdown: network, redirect chain, and frames.
 
-    Ищут словами: открыть страницу и записать редиректы; куда редиректит
-    провайдер после отмены; hosted page с сетевым логом; браузерный поток из CLI.
+    Search: open a page and record redirects; where a provider redirects after
+    a cancel; hosted page with a network log; a browser flow from the CLI.
 
-    Шаги — пары `(флаг, значение)` или готовые словари из `browser_flow_steps`;
-    идут по порядку. После перехода и каждого шага — кадр `NN-*.png`
-    (`00-open.png` — первое состояние страницы); шаг, который встал, —
-    не остановка: остальные доходят, а ошибка ложится в отчёт.
+    Steps are `(flag, value)` pairs or ready-made dicts from `browser_flow_steps`;
+    they go in order. After the navigation and after each step — an `NN-*.png` frame
+    (`00-open.png` is the page's first state); a step that stalled is
+    not a stop: the rest still run, and the error goes into the report.
 
     Args:
-        url: стартовый адрес.
-        steps: шаги с командной строки (см. `browser_flow_steps`).
-        out_dir: каталог разбора; создаётся, `network.jsonl`/`redirects.json`/кадры.
-        headed: False — headless; True — окно на экране.
-        timeout_ms: потолок перехода и каждого клика.
-        settle_ms: пауза «додумать» после перехода и шага.
-        wait_timeout_ms: потолок `--wait-url`.
+        url: the starting address.
+        steps: command-line steps (see `browser_flow_steps`).
+        out_dir: the breakdown directory; created, holds `network.jsonl`/`redirects.json`/frames.
+        headed: False — headless; True — a window on screen.
+        timeout_ms: the ceiling for the navigation and each click.
+        settle_ms: the "finish thinking" pause after the navigation and each step.
+        wait_timeout_ms: the `--wait-url` ceiling.
 
     Returns:
-        dict: `{final, chain, ok, errors, files}` — итоговый адрес, цепочка
-        заходов, провалились ли шаги, тексты ошибок, записанные файлы.
+        dict: `{final, chain, ok, errors, files}` — the final address, the chain of
+        visits, whether steps failed, the error texts, the files written.
     """
     from playwright.sync_api import sync_playwright
 
@@ -228,7 +228,7 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
         try:
             page.goto(url, wait_until='domcontentloaded', timeout=timeout_ms)
         except Exception as exc:
-            errors.append(f'переход: {str(exc)[:300]}')
+            errors.append(f'goto: {str(exc)[:300]}')
         page.wait_for_timeout(settle_ms)
         _shot(page, out / '00-open.png')
 
@@ -246,7 +246,7 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
                 entry['ok'] = True
             except Exception as exc:
                 entry['ok'] = False
-                errors.append(f'шаг {index} {step["kind"]} {step["value"]!r}: {str(exc)[:300]}')
+                errors.append(f'step {index} {step["kind"]} {step["value"]!r}: {str(exc)[:300]}')
             entry['url'] = browser_flow_clean(page.url)
             state['rows'].append(entry)
             _shot(page, out / f'{index:02d}-{step["kind"]}.png')
@@ -267,10 +267,10 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
     return {'final': final, 'chain': chain, 'ok': not errors, 'errors': errors, 'files': files}
 
 
-# ————— детали реализации —————
+# ————— implementation details —————
 
 class _StepAction(argparse.Action):
-    """Собирает шаги в общий список порядком аргументов, а не группами по типу."""
+    """Collects steps into one list in argument order, not grouped by type."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         getattr(namespace, self.dest).append((option_string.lstrip('-'), str(value)))
@@ -281,7 +281,7 @@ def _now_ms() -> int:
 
 
 def _clean_text(data):
-    """Рекурсивно прогнать строки дерева через `logging_secret_clean`."""
+    """Run the tree's strings recursively through `logging_secret_clean`."""
     if isinstance(data, str):
         return logging_secret_clean(data)
     if isinstance(data, list):
@@ -292,7 +292,7 @@ def _clean_text(data):
 
 
 def _attach(page, state: dict) -> None:
-    """Посадить слушателей на страницу; состояние — на прогон, не на страницу."""
+    """Seat listeners on the page; the state belongs to the run, not the page."""
 
     def on_request(request):
         try:
@@ -319,7 +319,7 @@ def _attach(page, state: dict) -> None:
         except Exception:
             headers = {}
         row = state['by_req'].get(id(response.request))
-        if row is None:  # ответ без запроса: обрывок, который всё равно показывают
+        if row is None:  # an answer without a request: a scrap that gets shown anyway
             row = {'ev': 'request', 'ts': _now_ms(), 'method': response.request.method,
                    'url': browser_flow_clean(response.request.url), 'type': '', 'nav': False,
                    'referer': '', 'post': '', 'status': None, 'location': None}
@@ -346,7 +346,7 @@ def _attach(page, state: dict) -> None:
 
 
 def _shot(page, path) -> None:
-    """Кадр страницы целиком; сорванный кадр не имеет права ронять поток."""
+    """A full-page frame; a torn frame has no right to drop the flow."""
     try:
         page.screenshot(path=str(path), full_page=True)
     except Exception:
@@ -354,22 +354,22 @@ def _shot(page, path) -> None:
 
 
 def _cli(argv=None):
-    ap = ToolArgumentParser(description='Открыть страницу, прокликать шаги, записать редиректы и сеть.')
-    ap.add_argument('url', help='стартовый адрес')
-    ap.add_argument('-o', '--out', required=True, metavar='КАТАЛОГ',
-                    help='каталог разбора: network.jsonl, redirects.json, кадры')
+    ap = ToolArgumentParser(description='Open a page, click through steps, record redirects and network.')
+    ap.add_argument('url', help='starting address')
+    ap.add_argument('-o', '--out', required=True, metavar='DIR',
+                    help='breakdown directory: network.jsonl, redirects.json, frames')
     steps = []
-    ap.add_argument('--click', dest='flow_steps', action=_StepAction, default=steps, metavar='РЕГУЛЯРКА',
-                    help='клик первого видимого элемента с таким текстом, без учёта регистра; повторяемо')
-    ap.add_argument('--wait-url', dest='flow_steps', action=_StepAction, default=steps, metavar='ПОДСТРОКА',
-                    help='ждать подстроку в адресе; повторяемо')
+    ap.add_argument('--click', dest='flow_steps', action=_StepAction, default=steps, metavar='REGEX',
+                    help='click the first visible element with such text, case-insensitive; repeatable')
+    ap.add_argument('--wait-url', dest='flow_steps', action=_StepAction, default=steps, metavar='SUBSTRING',
+                    help='wait for a substring in the address; repeatable')
     ap.add_argument('--wait-ms', dest='flow_steps', action=_StepAction, default=steps, metavar='N',
-                    help='пауза в миллисекундах; повторяемо')
-    ap.add_argument('--headed', action='store_true', help='показать окно браузера')
-    ap.add_argument('--timeout', type=int, default=BROWSER_FLOW_TIMEOUT_MS, metavar='МС',
-                    help='потолок перехода и клика')
-    ap.add_argument('--settle', type=int, default=BROWSER_FLOW_SETTLE_MS, metavar='МС',
-                    help='пауза «додумать» после перехода и каждого шага')
+                    help='a pause in milliseconds; repeatable')
+    ap.add_argument('--headed', action='store_true', help='show the browser window')
+    ap.add_argument('--timeout', type=int, default=BROWSER_FLOW_TIMEOUT_MS, metavar='MS',
+                    help='ceiling for the navigation and a click')
+    ap.add_argument('--settle', type=int, default=BROWSER_FLOW_SETTLE_MS, metavar='MS',
+                    help='the "finish thinking" pause after the navigation and each step')
     a = ap.parse_args(argv)
     try:
         report = browser_flow_run(a.url, a.flow_steps, a.out, a.headed,
@@ -377,7 +377,7 @@ def _cli(argv=None):
     except ValueError as err:
         sys.exit(f'browser_flow: {err}')
     print(browser_flow_chain_table(report['chain']))
-    print(f'итог: {report["final"]}')
+    print(f'result: {report["final"]}')
     for path in report['files']:
         print(path)
     for err in report['errors']:
