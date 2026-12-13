@@ -1,206 +1,206 @@
-# Mobile device — как смотреть на телефон и что для этого нужно
+# Mobile device — how to look at a phone and what it takes
 
-> Телефон подключается по USB и смотрятся **два независимых глаза**: `scrcpy` — живая
-> картинка человеку, `adb` + vision-модель — «что на экране» для кода. Модули `adb_` и
-> `tools/dev/ai/vision/ai_vision` лежат в этом репозитории; один вызов `adb_screen_describe()` возвращает
-> текстовое описание текущего экрана.
+> The phone connects over USB and **two independent eyes** are watched: `scrcpy` — a live
+> picture for a person, `adb` + a vision model — "what is on the screen" for code. The modules `adb_` and
+> `tools/dev/ai/vision/ai_vision` lie in this repository; one call `adb_screen_describe()` returns
+> a text description of the current screen.
 >
-> Здесь — только **смотреть**. Нажимать, вводить и запускать — `mobile_control.md`;
-> там же карта экрана `adb_ui`, которая для кода почти всегда точнее зрения. Мелкое на
-> целом снимке не читается — его ужимает уже читатель; вырезка в натуральную величину —
+> Here — only **to look**. To press, type and launch — `mobile_control.md`;
+> there too the screen map `adb_ui`, which for code is almost always more precise than vision. The small on
+> a whole snapshot does not read — the reader already shrinks it; a cutout at full scale —
 > `mobile_steps.md`, § 4.
 
-## 1. Средства и их роли
+## 1. Means and their roles
 
-| Средство | Роль | Кто им смотрит |
+| Means | Role | Who looks with it |
 |----------|------|----------------|
-| `adb` (android-tools) | единственная связь с устройством из кода: перечень, снимок экрана, Shell | код и модули |
-| `scrcpy` | живое зеркало экрана с управлением клавиатурой и мышью, без рута и серверов на телефоне | человек |
-| vision-модель | превращает кадр экрана в текст | код через `ai_vision` |
+| `adb` (android-tools) | the only connection from code to the device: a list, a screen snapshot, Shell | code and modules |
+| `scrcpy` | a live mirror of the screen with keyboard and mouse control, without root and servers on the phone | a person |
+| a vision model | turns a screen frame into text | code through `ai_vision` |
 
-Нужное стоит один раз: `adb` и `scrcpy` ставятся в систему (`apt install adb scrcpy`
-или эквивалент). Python-зависимости минимальны: `Pillow` — уже есть почти везде,
-`pydantic-ai` — только там, где действительно обращаются к модели (см. § 4).
+The needed thing is installed once: `adb` and `scrcpy` are put into the system (`apt install adb scrcpy`
+or an equivalent). Python dependencies are minimal: `Pillow` — already almost everywhere,
+`pydantic-ai` — only where the model is actually addressed (see § 4).
 
-Устройство должно быть подключено с **разблокированным USB-отладчиком**; на первом
-подключении телефон спрашивает разрешение — без согласия список устройств пустой,
-и это не поломка кода.
+The device must be connected with an **unlocked USB debugger**; on the first
+connection the phone asks permission — without consent the device list is empty,
+and this is not a code breakage.
 
-## 2. Проверка связи — раньше, чем смотреть код
+## 2. Checking the connection — before looking at code
 
 ```bash
-adb devices                        # список: серийник + состояние
-python3 -m adb_.adb_ devices       # то же средствами модуля
-scrcpy                            # живое окно на одно подключённое устройство
+adb devices                        # a list: a serial + a state
+python3 -m adb_.adb_ devices       # the same by the module's means
+scrcpy                             # a live window for one connected device
 ```
 
-`adb devices` пустой — искать не в Python, а в физическом мире: кабель (некоторые
-«только заряжают»), переключатель USB-отладки, не принято ли разрешение на экране
-телефона. `unauthorized` в списке — то же разрешение, но отклонённое.
+`adb devices` is empty — look not in Python but in the physical world: the cable (some
+"only charge"), the USB-debugging switch, whether permission is not accepted on the phone's
+screen. `unauthorized` in the list — the same permission, but denied.
 
-Настоящего телефона нет или нечем его подключить — поднимается эмулятор:
+There is no real phone or nothing to connect it with — an emulator is raised:
 `mobile_emulator.md`.
 
-## 3. Способы посмотреть — выбирать по задаче
+## 3. Ways to look — choose by the task
 
-| Задача | Чем | Почему |
+| Task | With what | Why |
 |--------|-----|--------|
-| посмотреть и потыкать руками | `scrcpy` | интерактивно, без задержки на модель |
-| отдать кадр в код (diff, сохранение, второй проход) | `adb_capture()` | байты JPEG без альфы, готовые к отправке |
-| сохранить доказательство момента | `adb_capture_save(path)` | файл переживёт смену экрана |
-| получить текстовое «что на экране» | `adb_screen_describe()` | снимок + модель одним вызовом |
-| узнать, что на экране, **чтобы туда нажать** | `adb_ui_text()` (`mobile_control.md`) | надписи с точными координатами; модель координат не знает |
+| to look and poke by hand | `scrcpy` | interactive, no delay for the model |
+| to hand a frame to code (diff, saving, a second pass) | `adb_capture()` | JPEG bytes without alpha, ready to send |
+| to save proof of a moment | `adb_capture_save(path)` | the file will outlive the screen's change |
+| to get a textual "what is on the screen" | `adb_screen_describe()` | a snapshot + a model in one call |
+| to learn what is on the screen **in order to press there** | `adb_ui_text()` (`mobile_control.md`) | captions with exact coordinates; the model does not know coordinates |
 
-Последняя строка важнее, чем кажется: у зрения и карты разные ответы. Модель честно
-опишет кнопку, но её место назовёт примерно — и нажатие уйдёт мимо. Зрение остаётся для
-экранов, нарисованных одним полотном (Canvas, WebView): там текста в дереве нет.
+The last line matters more than it seems: vision and the map answer differently. The model will honestly
+describe a button, but will name its place roughly — and the press will go past. Vision stays for
+screens drawn on one canvas (Canvas, WebView): there is no text in the tree there.
 
-Экран живёт своей жизнью: между снимком и ответом модели пользователь мог увести
-телефон в другое приложение. Нужен воспроизводимый разбор — сохранить кадр
-`adb_capture_save()` и описывать уже файл, а не живой экран.
+The screen lives its own life: between the snapshot and the model's answer the user could
+lead the phone into another app. A reproducible analysis is needed — save the frame
+with `adb_capture_save()` and describe the file already, not the live screen.
 
-## 4. Инструменты этого репозитория
+## 4. This repository's tools
 
-### `adb_` — устройство (файл `tools/system/adb_/adb_.py`)
+### `adb_` — the device (file `tools/system/adb_/adb_.py`)
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_devices() -> list[str]` | серийники подключённых устройств |
-| `adb_capture(serial='', max_side=0) -> bytes` | кадр экрана сразу в JPEG без альфы; `max_side` — уменьшить длинную сторону |
-| `adb_capture_save(path, serial='') -> str` | тот же кадр в файл, возвращает путь |
-| `adb_screen_size(serial='') -> tuple[int, int]` | ширина и высота экрана в пикселях — от неё считаются доли в жестах |
-| `adb_device_info(serial='') -> dict` | паспорт: модель, Android, SDK, разрешение, плотность — снимать живьём, не помнить (`mobile_hardware.md`) |
-| `adb_screen_describe(prompt='', serial='', model_name='') -> str` | «увидеть экран»: снимок + `ai_vision_describe_wait` |
+| `adb_devices() -> list[str]` | serials of connected devices |
+| `adb_capture(serial='', max_side=0) -> bytes` | a screen frame straight into JPEG without alpha; `max_side` — reduce the long side |
+| `adb_capture_save(path, serial='') -> str` | the same frame into a file, returns the path |
+| `adb_screen_size(serial='') -> tuple[int, int]` | the screen's width and height in pixels — shares in gestures are counted from it |
+| `adb_device_info(serial='') -> dict` | a passport: model, Android, SDK, resolution, density — take it live, do not remember (`mobile_hardware.md`) |
+| `adb_screen_describe(prompt='', serial='', model_name='') -> str` | "to see the screen": a snapshot + `ai_vision_describe_wait` |
 
-Соседние модули пакета (`adb_ui`, `adb_input`, `adb_app`, `adb_log`) отличаются командой,
-а не способом её звать: общий запуск `adb` и разбор ошибок живут здесь. Что они делают —
+The package's neighboring modules (`adb_ui`, `adb_input`, `adb_app`, `adb_log`) differ by the command,
+not by the way of calling it: the common `adb` launch and error parsing live here. What they do —
 `mobile_control.md`.
 
-CLI для ручной проверки без обёрток:
+CLI for manual checking without wrappers:
 
 ```bash
 python3 -m adb_.adb_ devices
 python3 -m adb_.adb_ info
 python3 -m adb_.adb_ capture --out /tmp/screen.jpg
-python3 -m adb_.adb_ describe ["вопрос про экран"] [--serial ...] [--model ...]
+python3 -m adb_.adb_ describe ["a question about the screen"] [--serial ...] [--model ...]
 ```
 
-Модуль ленив к LLM-стеку сознательно: снимок (`adb_capture`) работает в тощем
-окружении, где нет `pydantic-ai`, — только `describe` подтягивает его при обращении
-к модели. Пустой `prompt` описывает экран подробно, короткий вопрос — отвечать
-коротко; формулировать вопрос дешевле, чем фильтровать простыню.
+The module is lazy to the LLM stack on purpose: a snapshot (`adb_capture`) works in a thin
+environment where there is no `pydantic-ai` — only `describe` pulls it in when the model
+is addressed. An empty `prompt` describes the screen in detail, a short question — to answer
+shortly; formulating a question is cheaper than filtering a sheet.
 
-### `adb_burst` — серия кадров с метками (файл `tools/system/adb_/adb_burst.py`)
+### `adb_burst` — a series of frames with labels (file `tools/system/adb_/adb_burst.py`)
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_burst_capture(n=10, interval=3.0, outdir, serial='', during='') -> dict` | `n` снимков `screencap` с паузой; кадры `frame_%03d.png`, у каждого метка `t` — момент **приёма байтов**, не старта съёмки; `during` — shell-строка, запущенная один раз после первого кадра (он остаётся «до действия»); тот же dict пишется `manifest.json` в outdir |
-| `adb_burst_launch(package, n=10, interval=0.3, activity='', outdir, serial='') -> dict` | холодный запуск серией: force-stop → кадр «до» → старт (`am start -n` с `activity`, иначе launcher-интент через `monkey`) → кадры запуска; результат как `capture` плюс `package`/`start` |
-| `adb_burst_timeline(frames, band=None, probes=(), luma_max=60, min_px=3000, shift_px=10) -> list` | разложить серию в строки `{'file','t','box':{'w','h','cx','cy'}│None,'colors','shift'}`: тёмный контент в полосе `band (y0,y1,x0,x1)`, цвет в точках `probes ((y,x),…)`, `shift` — bbox прыгнул > `shift_px` или объект появился/исчез; `frames` — dict'ы из capture/launch или просто пути PNG |
-| `adb_burst_timeline_text(rows) -> str` | тот же расклад текстом: `+t` от первого кадра, `WxH@(cx,cy)`, цвета зондов, `SHIFT` на сменах |
+| `adb_burst_capture(n=10, interval=3.0, outdir, serial='', during='') -> dict` | `n` `screencap` snapshots with a pause; frames `frame_%03d.png`, each with a `t` label — the moment of **receiving the bytes**, not of starting the capture; `during` — a shell line launched once after the first frame (it stays "before the action"); the same dict is written to `manifest.json` in outdir |
+| `adb_burst_launch(package, n=10, interval=0.3, activity='', outdir, serial='') -> dict` | a cold launch by a series: force-stop → a "before" frame → a start (`am start -n` with `activity`, otherwise a launcher intent through `monkey`) → launch frames; the result as `capture` plus `package`/`start` |
+| `adb_burst_timeline(frames, band=None, probes=(), luma_max=60, min_px=3000, shift_px=10) -> list` | lay a series into rows `{'file','t','box':{'w','h','cx','cy'}│None,'colors','shift'}`: dark content in the `band (y0,y1,x0,x1)` strip, color at the `probes ((y,x),…)` points, `shift` — the bbox jumped > `shift_px` or an object appeared/disappeared; `frames` — dicts from capture/launch or just PNG paths |
+| `adb_burst_timeline_text(rows) -> str` | the same layout as text: `+t` from the first frame, `WxH@(cx,cy)`, probe colors, `SHIFT` on changes |
 
-Отличие от цикла из `adb_capture_save` — честный `Δt` и флаг тёмных кадров.
-Один `screencap` стоит до секунды, поэтому фактический разброс серии
-`interval`+∼1 с на кадр (замерено: 3 кадра с `--interval 0.5` легли в 3.1 с);
-скорость движения потом считается от меток, а не от «интервал × номер» —
-иначе она занижается в разы. Тёмный кадр (`luma < 20` и `std < 2`) — экран
-спит или приложение прячет содержимое: серия «всё чисто, но тёмно» — это не
-покой анимации, а промах по состоянию экрана. Измерение движения по серии —
+The difference from a loop out of `adb_capture_save` — an honest `Δt` and a dark-frame flag.
+One `screencap` costs up to a second, therefore the series' actual spread is
+`interval`+~1 s per frame (measured: 3 frames with `--interval 0.5` landed in 3.1 s);
+the movement speed is later counted from the labels, not from "interval × number" —
+otherwise it is understated many times. A dark frame (`luma < 20` and `std < 2`) — the screen
+is sleeping or the app hides its content: a series "all clean, but dark" is not
+an animation's stillness but a miss past the screen's state. Measuring movement by a series —
 `image_frames_shift` (`image_frames.md`).
 
-`launch` + `timeline` — фолбек там, где запись экрана недоступна: HyperOS
-после переподключения USB пишет `screenrecord` ~0.3 с молча (`mobile_rec.md`,
-градля 9). Пара кадров ~0.3–0.45 с/кадр ловит окна по 0.3–0.5 с, а `timeline`
-отвечает на «заставка держалась 2.4 с или 1.1» без ffmpeg: строки с одинаковым
-bbox/цветом — одна сцена, `SHIFT` — её смена. Абсолютные тайминги сверять со
-строкой `Displayed com.example.app/...` журнала (`adb_log_read`) — она и есть
-системная правда о старте. Полосу `band` берут по области контента (замерено:
-`900 1500 250 850` на 1080×2400 ловит плашку заставки): на весь экран тёмные
-пиксели статуса-бара и текста сдвигают bbox от любого содержимого.
+`launch` + `timeline` — a fallback where screen recording is unavailable: HyperOS
+after a USB reconnect records `screenrecord` for ~0.3 s silently (`mobile_rec.md`,
+rake 9). A pair of frames ~0.3–0.45 s/frame catches windows of 0.3–0.5 s, and `timeline`
+answers "did the splash hold for 2.4 s or 1.1" without ffmpeg: rows with an identical
+bbox/color are one scene, `SHIFT` is its change. Absolute timings are compared with
+the journal's `Displayed com.example.app/...` line (`adb_log_read`) — it is
+the system's truth about the start. The `band` strip is taken over the content's area (measured:
+`900 1500 250 850` on 1080×2400 catches the splash plate): over the whole screen the status
+bar's and text's dark pixels shift the bbox from any content.
 
 CLI: `python3 -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
-(старый вызов без подкоманды = `capture`),
+(an old call without a subcommand = `capture`),
 `python3 -m adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
 `python3 -m adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
 
-### `adb_file` — файлы на устройстве (файл `tools/system/adb_/adb_file.py`)
+### `adb_file` — files on the device (file `tools/system/adb_/adb_file.py`)
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_file_push(local_path, remote_path, serial='', timeout=60) -> str` | положить файл на устройство, вернуть путь на нём |
-| `adb_file_pull(remote_path, local_dir='.', serial='', timeout=60) -> str` | снять файл на хост, вернуть путь на хосте; каталог создаёт |
-| `adb_file_ls(remote_dir, pattern='', serial='') -> list` | список каталога: `{'name','size','mtime','dir'}` |
-| `adb_file_latest(remote_dir, pattern='*', serial='') -> dict` | самый свежий по mtime — «скачалось ли и как зовётся» |
+| `adb_file_push(local_path, remote_path, serial='', timeout=60) -> str` | put a file onto the device, return its path there |
+| `adb_file_pull(remote_path, local_dir='.', serial='', timeout=60) -> str` | take a file onto the host, return the path on the host; creates the directory |
+| `adb_file_ls(remote_dir, pattern='', serial='') -> list` | a directory listing: `{'name','size','mtime','dir'}` |
+| `adb_file_latest(remote_dir, pattern='*', serial='') -> dict` | the freshest by mtime — "did it download and what is it called" |
 
 CLI: `python3 -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
 
-Отдельный модуль, а не голый `adb push/pull`: после `pull` проверяется, что файл
-на хосте правда появился (голый adb не всегда честен и в этом), а `ls` разбирает
-формат toybox — минуты в дате её потолок, имя с пробелами идёт до конца строки,
-`total` и мусор не должны попадать в результат.
+A separate module, not bare `adb push/pull`: after `pull` it is verified that the file
+really appeared on the host (bare adb is not always honest about this too), and `ls` parses
+the toybox format — minutes in a date are its ceiling, a name with spaces goes to the end of the line,
+`total` and junk must not get into the result.
 
-### `tools/dev/ai/vision/ai_vision` — зрение (файл `tools/dev/ai/vision/ai_vision.py`)
+### `tools/dev/ai/vision/ai_vision` — vision (file `tools/dev/ai/vision/ai_vision.py`)
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `ai_vision_normalize(image, max_side=1600) -> bytes` | любой читаемый Pillow картинку — в JPEG без альфы |
-| `ai_vision_describe(image, ...) -> str` (async) | описание кадра моделью; адрес и ключ — из реестра провайдеров (`llm_rules.md`) |
-| `ai_vision_describe_wait(...) -> str` | синхронная обёртка |
+| `ai_vision_normalize(image, max_side=1600) -> bytes` | any Pillow-readable picture — into JPEG without alpha |
+| `ai_vision_describe(image, ...) -> str` (async) | a description of the frame by the model; the address and key — from the provider registry (`llm_rules.md`) |
+| `ai_vision_describe_wait(...) -> str` | a synchronous wrapper |
 
-CLI — для картинки с диска, не с телефона (снимок из буфера, схема, чужой скриншот):
+The CLI — for a picture from disk, not from a phone (a snapshot from the buffer, a diagram, someone else's screenshot):
 
 ```bash
-python3 -m ai.vision.ai_vision describe [--model ...] [--tokens N] <файл> ["вопрос"]
-python3 -m ai.vision.ai_vision normalize <файл> --out <файл.jpg>
+python3 -m ai.vision.ai_vision describe [--model ...] [--tokens N] <file> ["question"]
+python3 -m ai.vision.ai_vision normalize <file> --out <file.jpg>
 ```
 
-Ключи идут **до** пути, вопрос — последним: между позиционными аргументами разбор ключи не
-принимает. `normalize` без обращения к модели полезен отдельно — им проверяют догадку
-«сервер отверг картинку из-за формата», не тратя ход модели.
+Keys go **before** the path, the question is last: between positional arguments the parser does not
+accept keys. `normalize` without addressing the model is useful on its own — with it they check the guess
+"the server rejected the picture because of the format", without spending a model turn.
 
-Как устроен сам запрос к модели со зрением — контракт `data:`-URI, цена кадра в
-токенах и места, где модель уверенно врёт, — `vision_llm.md`.
+How the request to a vision model is built itself — the `data:`-URI contract, a frame's price in
+tokens and the places where the model lies confidently — `vision_llm.md`.
 
-Модель — из настройки `AI_VISION_MODEL_NAME` (или параметром `model_name=`) с
-префиксом сервиса, адрес берётся у стратегии провайдера, не хардкодится.
-`max_tokens=2500` по умолчанию — потолок **ответа в запросе**; контекст сервера
-многократно больше, подробный разбор целого экрана в тесный потолок не влезает,
-а конкретный вызов можно поднять параметром.
+The model — from the `AI_VISION_MODEL_NAME` setting (or the `model_name=` parameter) with
+the service's prefix, the address is taken from the provider's strategy, not hardcoded.
+`max_tokens=2500` by default — the ceiling **of the answer in the request**; the server's context
+is many times larger, a detailed analysis of a whole screen does not fit into a tight ceiling,
+and a specific call can be raised by a parameter.
 
-## 5. Чек-лист «посмотреть телефон»
+## 5. A checklist "look at the phone"
 
-1. `adb devices` — устройство в списке и без `unauthorized`.
-2. Выбрать способ из таблицы § 3; для кода — `adb_screen_describe()`.
-3. Ключ модели должен быть в окружении (настройка сервиса из `.env`); без него
-   `describe` падает на пустом `Authorization` — это про окружение, не про модуль.
-4. Ответ не похож на экран — сохранить кадр `adb_capture_save()` и проверить его
-   вторым вызовом: отличие кадра от галлюцинации в том, что кадр не меняется.
+1. `adb devices` — the device is in the list and without `unauthorized`.
+2. Choose a way from the table of § 3; for code — `adb_screen_describe()`.
+3. The model's key must be in the environment (the service's setting from `.env`); without it
+   `describe` falls on an empty `Authorization` — this is about the environment, not about the module.
+4. The answer does not look like the screen — save the frame with `adb_capture_save()` and check it
+   with a second call: a frame's difference from a hallucination is that a frame does not change.
 
-## Грабли
+## Rakes
 
-1. **`400 Failed to load image or audio file` от локального mtmd-сервера** — картинка
-   пришла с альфа-каналом или в WebP: сервер их декодировать не умеет. `screencap`
-   отдаёт RGBA-PNG, а GUI-обёртки дорого перекладывают скриншоты в WebP. Все кадры
-   идут через `ai_vision_normalize()` — он приводит к RGB-JPEG; сам снимок для этого
-   и возвращается уже нормализованным.
-2. **`400 Failed to tokenize prompt` на следующем ходе после безобидного запроса** —
-   в историю conversation попал сырой дамп серверного устройства (вывод `/props`,
-   чат-шаблон, сервисные токены вида `<имя>`), и при пересылке обратно токенизатор
-   на нём ломается. Дампы внутренностей сервера не печатать в переписку целиком,
-   вытаскивать отдельными полями; уже отравленный обмен — удалить из истории.
-3. **Описание обрывается на середине** — потолок `max_tokens` в запросе (по умолчанию
-   2500) меньше, чем экран; поднять параметром конкретного вызова. Это потолок ответа,
-   не ограничение сервера: контекст сервера на порядки больше.
-4. **Модуль падает на `ModuleNotFoundError: pydantic_ai` в тощем venv** — так и задумано
-   для `describe`; но если падает сам `adb_capture`, значит ленивость импорта сломали
-   и вернули тяжёлый импорт шапкой модуля.
-5. **Кадры некоторых приложений — чёрный прямоугольник** — флаг защищённости окна;
-   на это нет ни adb-обхода, ни модели. Так ведёт себя экран оплаты и часть банковских
-   экранов; проверять связь на рабочем столе, а не на защищённом экране.
-6. **Очень короткий ответ на вопрос про экран может схлопнуть детали** — при тесном
-   потолке модель теряет часть кадровых деталей; для «перескажи экран» потолок не жалеть.
-7. **Соседние кадры серии побайтово равны при `interval` меньше хода `screencap`** —
-    транспорт зависает и отдаёт тот же буфер; по такой серии `image_frames_shift`
-    рапортует `dx=0, корреляция 1.00` — покой, которым он не является. Между
-    кадрами, по которым меряется движение, держите ≥1.5–2 с и сверяйте байты
-    дублей (`adb_burst` пишет `t` ровно для этого).
+1. **`400 Failed to load image or audio file` from a local mtmd server** — the picture
+   arrived with an alpha channel or in WebP: the server cannot decode them. `screencap`
+   gives an RGBA-PNG, and GUI wrappers expensively re-lay screenshots into WebP. All frames
+   go through `ai_vision_normalize()` — it brings them to RGB-JPEG; the snapshot itself for this
+   is already returned normalized.
+2. **`400 Failed to tokenize prompt` on the turn after a harmless request** —
+   a raw dump of the server device's guts (the `/props` output, a chat template, service tokens of the form `<name>`)
+   got into the conversation history, and on forwarding back the tokenizer
+   breaks on it. Do not print server-guts dumps into the exchange in full,
+   pull them out field by field; an already poisoned exchange — delete from the history.
+3. **The description cuts off mid-way** — the `max_tokens` ceiling in the request (2500
+   by default) is smaller than the screen; raise it by the specific call's parameter. This is the answer's ceiling,
+   not the server's limit: the server's context is orders of magnitude larger.
+4. **The module falls on `ModuleNotFoundError: pydantic_ai` in a thin venv** — it is meant
+   so for `describe`; but if `adb_capture` itself falls, it means the import's laziness was broken
+   and a heavy import was returned as the module's header.
+5. **Frames of some apps are a black rectangle** — the window's protection flag;
+   there is neither an adb workaround nor a model for this. The payment screen and part of banking
+   screens behave this way; check the connection on the desktop, not on a protected screen.
+6. **A very short answer to a question about the screen may collapse details** — at a tight
+   ceiling the model loses part of the frame's details; for "retell the screen" do not spare the ceiling.
+7. **Neighboring frames of a series are byte-equal at an `interval` below the `screencap` turn** —
+    the transport stalls and gives the same buffer; over such a series `image_frames_shift`
+    reports `dx=0, correlation 1.00` — a stillness that it is not. Between
+    the frames by which movement is measured, keep ≥1.5–2 s and compare the duplicates' bytes
+    (`adb_burst` writes `t` exactly for this).

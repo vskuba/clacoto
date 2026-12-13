@@ -1,9 +1,9 @@
-# Mysql remote — разовый запрос к базе прода
+# Mysql remote — a one-off query to the prod database
 
-> `tools/data/mysql_/mysql_remote.py`: SQL доезжает на прод через stdin, учётки читаются
-> на той машине из её `.env`, ответ приходит таблицей без клиентского шума.
-> Разведка схемы (`tables`/`columns`/`find`) — те же три вопроса, что у
-> `mysql_schema`, только заданные живому проду.
+> `tools/data/mysql_/mysql_remote.py`: the SQL reaches prod through stdin, the credentials are read
+> on that machine from its own `.env`, the answer comes as a table without client noise.
+> Schema scouting (`tables`/`columns`/`find`) — the same three questions as
+> `mysql_schema` has, only asked of a live prod.
 
     PYTHONPATH=.clacoto/core python3 tools/data/mysql_/mysql_remote.py 'SELECT NOW()' \
         --target rhapsody-prod --container dating_mysql --env .env.prod --dir datingai
@@ -11,66 +11,66 @@
         print(mysql_remote_find('rhapsody-prod', 'first', container='dating_mysql', \
         env_file='.env.prod', app_dir='datingai'))"
 
-## 1. Зачем
+## 1. Why
 
-Привычка «посмотреть на проде» писалась каждый раз заново и каждый раз с
-ошибкой:
+The habit of "looking on prod" was written anew every time and every time with
+a mistake:
 
 ```bash
-cat probe.sql | ssh хост 'cd ~/app && set -a && . ./.env.prod && set +a && \
-    docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" контейнер mysql -t \
-    --default-character-set=utf8mb4 -u"$MYSQL_USER" база' 2>/dev/null | grep -v 'bind \['
+cat probe.sql | ssh host 'cd ~/app && set -a && . ./.env.prod && set +a && \
+    docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" container mysql -t \
+    --default-character-set=utf8mb4 -u"$MYSQL_USER" database' 2>/dev/null | grep -v 'bind \['
 ```
 
-В этой строке пять мест для промаха, и все пять уже стоили круга: без
-`--default-character-set` Cyrillic в JSON-колонке отвечает «Invalid JSON path
-expression», без `-t` ответ едет нечитаемыми табами, `.env` без `set -a` не
-экспортирует переменные, а `2>/dev/null` заглушает и настоящую ошибку базы.
-Один раз вместо `first_at` написали `created_at` — и скрипт умолк на середине,
-потому что mysql бросает файл на первой ошибке, а stderr был заглушён.
+This line has five places to miss, and all five already cost a round: without
+`--default-character-set` Cyrillic in a JSON column answers "Invalid JSON path
+expression", without `-t` the answer travels in unreadable tabs, `.env` without `set -a` does not
+export variables, and `2>/dev/null` muffles even a real database error.
+Once they wrote `created_at` instead of `first_at` — and the script fell silent mid-way,
+because mysql drops the file on the first error, and stderr was muffled.
 
-Локальные двойники к проду не доезжают: `mysql_query` стучится `pymysql` в
-свою базу по адресу из локального `.env`, `compose_x` ходит в compose своей
-машины. До продной базы есть одна дорога — ssh, и она здесь одна на все
-запросы и разведки.
+Local doubles do not reach prod: `mysql_query` knocks with `pymysql` into
+its own database by the address from the local `.env`, `compose_x` goes into its own
+machine's compose. There is one road to the prod database — ssh, and it is here one
+for all queries and scouts.
 
-## 2. Устройство
+## 2. Build
 
-Три слоя, каждый со своей работой:
+Three layers, each with its own job:
 
-| Слой | Кто | Что делает |
+| Layer | Who | What it does |
 |------|-----|-----------|
-| дорога | `ssh_.ssh_x` | скрипт уходит через stdin — кавычки не съедаются, значений нет в `ps` |
-| учётки | `set -a && . ./.env*` на самой машине | секрет не покидает прод и не подставляется с локальной стороны |
-| клиент | `docker exec -i … mysql` внутри скрипта | кодировка включена, `-t`/`-N -B` на выбор, шум гасится `quiet` |
+| the road | `ssh_.ssh_x` | the script leaves through stdin — quotes are not eaten, no values in `ps` |
+| credentials | `set -a && . ./.env*` on the machine itself | the secret does not leave prod and is not substituted from the local side |
+| client | `docker exec -i … mysql` inside the script | encoding is on, `-t`/`-N -B` at your choice, noise is quelled by `quiet` |
 
-SQL доезжает переменной `CLACOTO_SQL` и `printf` — через аргументы командной
-строки он не проходит вовсе, только окружением.
+The SQL arrives via the `CLACOTO_SQL` variable and `printf` — through command-line
+arguments it does not pass at all, only through the environment.
 
-Разведка — тот же ход, только `-N -B` ради разбора. `find` отвечает на
-«в какой из сорока таблиц лежит время» одним `information_schema` запросом
-вместо перебора `DESCRIBE`; это ровно та разведка, что спасает от `Unknown
-column` до правки запроса, а не после второго промаха.
+The scout — the same move, only `-N -B` for parsing. `find` answers
+"which of the forty tables holds the time" with one `information_schema` query
+instead of iterating `DESCRIBE`; this is exactly the scout that saves from `Unknown
+column` before the query is edited, not after the second miss.
 
-## Грабли
+## Rakes
 
-⚠ **Голое имя файла для `.` POSIX ищет по PATH, а не в каталоге.** От
-`cd app_dir` до sourcing доходит путь, и `. .env.prod` без `./` отвечает
-`not found` именно на проде с dash. Относительность судится по отсутствию
-`/` в имени: файл `.env.prod` сам начинается с точки — по первой букве его
-первая версия принимала за уже относительный путь.
+⚠ **A bare file name for `.` POSIX looks by PATH, not in the directory.** From
+`cd app_dir` to sourcing the path arrives, and `. .env.prod` without `./` answers
+`not found` exactly on prod with dash. Relativeness is judged by the absence
+of `/` in the name: the file `.env.prod` itself starts with a dot — by the first letter its
+first version mistook it for an already relative path.
 
-⚠ **Правка продной базы — только явно.** Без `write=True` уходят лишь
-читающие первые слова; код возврата `-2` и слово в `error`, а не исключение:
-осмотр не должен иметь возможности случайно поправить живых людей.
+⚠ **Editing the prod database — only explicitly.** Without `write=True` only reading
+first words leave; the return code is `-2` and a word in `error`, not an exception:
+an inspection must not have the chance to accidentally edit live people.
 
-⚠ **`--dir` разбирает `~/` только в начале**, остальное кавычится как есть:
-`shlex.quote` тильду не раскрывает.
+⚠ **`--dir` resolves `~/` only at the start**, the rest is quoted as is:
+`shlex.quote` does not expand the tilde.
 
-⚠ **Шум гасится списком `MYSQL_REMOTE_QUIET`** (сессия ssh, `[Warning]`
-клиента, строки `bind [`). `--no-quiet` на них не распространяется; если
-клиент начал печатать новый — не убирайте старый маркер, допишите новый.
+⚠ **Noise is quelled by the `MYSQL_REMOTE_QUIET` list** (ssh session, client `[Warning]`,
+`bind [` lines). `--no-quiet` does not extend to them; if
+the client started printing a new one — do not remove the old marker, append a new one.
 
-⚠ **Маска `LIKE` фильтруется символами `[_%a-z0-9]`** — в `find` и `tables`.
-Регистронезависимый поиск идёт `LOWER()` по обе стороны; кириллица в
-разведке имён таблиц не работает намеренно: метки схем — латиница.
+⚠ **The `LIKE` mask is filtered by the characters `[_%a-z0-9]`** — in `find` and `tables`.
+Case-insensitive search goes with `LOWER()` on both sides; Cyrillic in
+table-name scouting does not work on purpose: schema labels are Latin.
