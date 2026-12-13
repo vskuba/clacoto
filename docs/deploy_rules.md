@@ -1,81 +1,82 @@
-# Deploy Rules — Blue-Green деплой
+# Deploy Rules — Blue-Green deploy
 
-> Два одинаковых слота, трафик переключается только после того, как новый слот ответил
-> на healthcheck. Источник истины о текущем слоте — **конфиг прокси**, а не рантайм.
+> Two identical slots, traffic is switched only after the new slot has answered
+> the healthcheck. The source of truth about the current slot — the **proxy config**, not the
+> runtime.
 
-## 1. Схема
+## 1. The scheme
 
-| Элемент | Роль |
+| Element | Role |
 |---------|------|
-| прокси | принимает внешний трафик, проксирует в активный слот |
-| слот A | один экземпляр приложения на своём внутреннем порту |
-| слот B | второй экземпляр, порт отличается |
-| конфиг прокси | файл, в котором записан адрес активного слота |
+| proxy | accepts external traffic, proxies into the active slot |
+| slot A | one application instance on its own internal port |
+| slot B | the second instance, a different port |
+| proxy config | the file that records the active slot's address |
 
-Слоты полностью равноправны: в них разворачивается один и тот же образ, различаются только
-имя и порт. Никакого «основного» и «резервного» — есть только «активный сейчас».
+The slots are fully equal: the same image is deployed into them, they differ only in
+name and port. No "primary" and "backup" — there is only "active now".
 
-## 2. Источник истины
+## 2. The source of truth
 
-> ⚠️ **Определять активный слот по рантайму (кто запущен, кто отвечает) — ошибка.**
-> В момент деплоя запущены оба, а во время сбоя может не отвечать ни один. Тогда скрипт
-> «угадывает» и разворачивается поверх работающего слота.
+> ⚠️ **Determining the active slot by the runtime (who is running, who answers) is a mistake.**
+> During deploy both are running, and during a failure neither may answer. Then the script
+> "guesses" and deploys over the working slot.
 
-Правильно: активный слот записан в **конфиге прокси** (или в отдельном файле-маркере,
-который пишется вместе с ним). Он читается перед деплоем и меняется одной операцией
-после успешного healthcheck.
+Correct: the active slot is recorded in the **proxy config** (or in a separate marker file
+written together with it). It is read before the deploy and changed by one operation
+after a successful healthcheck.
 
-## 3. Последовательность
+## 3. The sequence
 
-1. **Прочитать активный слот** из конфига → целевой слот = другой.
-2. **Собрать образ** новой версии.
-3. **Поднять целевой слот** на его порту. Активный продолжает обслуживать трафик.
-4. **Healthcheck целевого слота** — опрос до успеха с таймаутом.
-5. **Миграции/подготовка данных** — по правилам `database_rules.md` (адресно, вручную,
-   не полным DDL-файлом).
-6. **Переключить конфиг прокси** на целевой слот и перезагрузить прокси **без разрыва
-   соединений** (graceful reload, не restart).
-7. **Остановить прежний слот** — но не удалять его образ: он нужен для отката.
+1. **Read the active slot** from the config → the target slot = the other one.
+2. **Build the image** of the new version.
+3. **Bring up the target slot** on its port. The active one keeps serving traffic.
+4. **Healthcheck of the target slot** — polling until success with a timeout.
+5. **Migrations/data preparation** — per `database_rules.md` (targeted, by hand,
+   not with the full DDL file).
+6. **Switch the proxy config** to the target slot and reload the proxy **without breaking
+   connections** (graceful reload, not restart).
+7. **Stop the previous slot** — but do not delete its image: it is needed for rollback.
 
-Провал на шагах 2–5 — деплой прерывается, трафик всё ещё на старом слоте, откат не нужен.
-Провал после шага 6 — нужен откат.
+Failure at steps 2–5 — the deploy aborts, traffic is still on the old slot, no rollback needed.
+Failure after step 6 — rollback is needed.
 
 ## 4. Healthcheck
 
-- отдельный endpoint, который проверяет **готовность обслуживать**, а не просто «процесс
-  жив»: соединение с БД, применённые миграции, загруженная конфигурация
-- опрос с интервалом и общим таймаутом (десятки секунд — приложение стартует не мгновенно)
-- **пустой код ответа / ошибка соединения ≠ провал**: на старте это нормально, значит
-  «ещё поднимается». Провал — истёкший таймаут или устойчивый 5xx
-- healthcheck идёт **напрямую в порт слота**, минуя прокси: иначе проверяется старый слот
+- a separate endpoint that checks **readiness to serve**, not just "the process
+  is alive": the database connection, applied migrations, loaded configuration
+- polling at an interval with an overall timeout (tens of seconds — the application does not start instantly)
+- **an empty status code / connection error ≠ failure**: at start that is normal, it means
+  "still coming up". Failure — an expired timeout or a steady 5xx
+- the healthcheck goes **straight to the slot's port**, bypassing the proxy: otherwise you check the old slot
 
-## 5. Откат
+## 5. Rollback
 
-Откат — это тот же шаг 6 в обратную сторону: переключить конфиг прокси на предыдущий слот
-и перезагрузить прокси. Он **быстрый ровно до тех пор, пока предыдущий слот не удалён** —
-поэтому его контейнер и образ не чистятся сразу после деплоя.
+Rollback is the same step 6 in the reverse direction: switch the proxy config to the previous slot
+and reload the proxy. It is **fast exactly as long as the previous slot is not deleted** —
+which is why its container and image are not cleaned right after the deploy.
 
-Откат оставляется **ручным**. Автоматический откат по первому же 5xx звучит хорошо, но
-скрывает причину и порождает флаппинг между версиями.
+Rollback stays **manual**. An automatic rollback on the first 5xx sounds good, but
+hides the reason and breeds flapping between versions.
 
-**Что откат не отменяет:** применённые изменения схемы и данных. Отсюда правило —
-изменения схемы должны быть совместимы с предыдущей версией кода (добавление колонки, а не
-переименование; новое поле nullable или с дефолтом). Иначе откат кода ломает базу.
+**What rollback does not undo:** applied schema and data changes. Hence the rule —
+schema changes must be compatible with the previous version of the code (adding a column, not
+a rename; a new field nullable or with a default). Otherwise rolling back the code breaks the database.
 
-## 6. Чек-лист деплоя
+## 6. Deploy checklist
 
-1. Новые переменные окружения — в секрете CI (см. `env_config_rules.md`), не на сервере.
-2. Изменения схемы обратно совместимы с текущей рабочей версией кода.
-3. Healthcheck проверяет реальную готовность, а не только процесс.
-4. Предыдущий слот сохранён для отката.
-5. Известно, как откатиться, **до** переключения трафика, а не после.
+1. New environment variables — in the CI secret (see `env_config_rules.md`), not on the server.
+2. Schema changes are backwards compatible with the current working version of the code.
+3. The healthcheck checks real readiness, not just the process.
+4. The previous slot is preserved for rollback.
+5. It is known how to roll back, **before** switching traffic, not after.
 
-## Грабли
+## Rakes
 
-1. **Активный слот определён по рантайму** — деплой поверх работающего слота
-2. **`restart` прокси вместо graceful reload** — обрыв активных соединений
-3. **Healthcheck через прокси** — проверяется старая версия
-4. **Ошибка соединения принята за провал** — деплой прерывается на нормальном старте
-5. **Ломающая миграция** — откат кода невозможен, база уже новая
-6. **Прежний слот удалён сразу** — откат превращается в новый деплой
-7. **Прод-переменная добавлена руками** — стёрта этим же деплоем
+1. **The active slot determined by the runtime** — deploy over the working slot
+2. **Proxy `restart` instead of graceful reload** — dropped live connections
+3. **Healthcheck through the proxy** — you check the old version
+4. **A connection error taken for failure** — the deploy aborts at a normal start
+5. **A breaking migration** — code rollback impossible, the database is already new
+6. **The previous slot deleted immediately** — rollback turns into a new deploy
+7. **A prod variable added by hand** — erased by this very deploy

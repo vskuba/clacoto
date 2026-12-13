@@ -1,57 +1,58 @@
-# С чего начать — clacoto в своём проекте
+# Where to start — clacoto in your project
 
-> Общий слой подключается за минуту, а раскрывается за вечер. Здесь полный путь:
-> подмодуль → поиск по своим модулям → свои инструменты → рецепты → журнал и
-> хуки. Каждая команда в файле прогнана; подставьте свои имена там, где они
-> написаны угловатыми скобками.
+> The common layer attaches in a minute and unfolds over an evening. Here is the full path:
+> submodule → search over your own modules → your own tools → recipes → journal and
+> hooks. Every command in the file was run; substitute your own names where they
+> are written in angle brackets.
 
-## 1. Подключение: submodule и одна команда
+## 1. Attaching: submodule and one command
 
 ```bash
-cd <ваш-проект>
+cd <your-project>
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
 .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
-git add -A && git commit -m "Clacoto: инструменты агента"
+git add -A && git commit -m "Clacoto: agent tools"
 ```
 
-Всё. `cct_setup` делает проект готовым сам, с голого каталога, где нет ни
-`.clacoto/`, ни venv, ни настроек Claude Code:
+That is all. `cct_setup` makes the project ready by itself, from a bare directory with no
+`.clacoto/`, no venv, no Claude Code settings:
 
-- разворачивает `.clacoto/` (точку входа `bin/cct`, слой `core/`, `src/` с поисковым
-  классом и примером инструмента с тестом, конфиги) — своё не трогает, созданное перечисляет;
-- заводит `.venv` проекта и ставит в него `.clacoto/core/requirements-tools.txt`
-  (`uv`, если он в PATH, иначе `python3 -m venv` + pip); `--no-venv` — только
-  диагноз, без установки;
-- дописывает хуки Claude Code в `.claude/settings.local.json` (команды — через
-  `.venv/bin/python` проекта; чужие хуки и ключи остаются байт в байт) и выдаёт
-  агенту право звать без спроса только чтение — `find` и `list`; запуск самих
-  инструментов по-прежнему подтверждает человек: инструмент может тронуть базу;
-- вписывает секцию «сначала поискать» в `CLAUDE.md`;
-- печатает чеклист готовности: ✅ что есть, ❌ что починить (с командой починки),
-  ➖ что необязательно. Выход без ❌ — ноль, идемпотентно: повторный запуск
-  добавляет только недостающее и обновляет устаревшее.
+- it unfolds `.clacoto/` (the entry point `bin/cct`, the `core/` layer, `src/` with a search
+  class and an example tool with a test, configs) — touches nothing of yours, lists what it created;
+- it creates the project's `.venv` and installs `.clacoto/core/requirements-tools.txt` into
+  it (`uv` if it is in PATH, else `python3 -m venv` + pip); `--no-venv` — diagnosis
+  only, no install;
+- it appends Claude Code hooks to `.claude/settings.local.json` (the commands — through the
+  project's `.venv/bin/python`; other hooks and keys stay byte for byte) and grants the
+  agent the right to call without asking read-only only — `find` and `list`; running the tools
+  themselves is still confirmed by a person: a tool can touch the database;
+- it writes a "search first" section into `CLAUDE.md`;
+- it prints a readiness checklist: ✅ what is there, ❌ what to fix (with the fixing command),
+  ➖ what is optional. An exit without ❌ is zero, idempotently: a repeated run
+  adds only what is missing and refreshes what is stale.
 
-Дальше — обычная работа: `cct find "<словами>"`, список
-команд — `docs/project_tools.md`.
+Then — ordinary work: `cct find "<words>"`, the command list is in
+`docs/project_tools.md`.
 
-Коллеге, клонирующему проект, достаточно рекурсивного клона и той же команды —
-хуки живут в незакоммиченном `.claude/settings.local.json`, их заводит setup:
+A colleague cloning the project needs only a recursive clone and the same command —
+the hooks live in the uncommitted `.claude/settings.local.json`, setup creates
+them:
 
 ```bash
-git clone --recursive <репозиторий>
-cd <репозиторий> && .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
+git clone --recursive <repository>
+cd <repository> && .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
 ```
 
-(клон без `--recursive` чинится `git submodule update --init --recursive`).
+(a clone without `--recursive` is fixed by `git submodule update --init --recursive`).
 
-Если слой в проекте уже есть, но лежит по-старому — как `clacoto/` или `py_modules/`
-submodule в корне, — переезд одной командой: `cct migrate` покажет план,
-`--apply` выполнит: `git mv` в `.clacoto/core`, `.gitmodules`, пути в текстах (включая
-контейнерные `/app/clacoto`), снятие прежнего compat-симлинка; запущенные docker-контейнеры
-со старыми `PYTHONPATH`/монтированиями инструмент назовёт отдельно — их стоит перезапустить.
+If the layer is already in the project but lies the old way — as a `clacoto/` or `py_modules/`
+submodule in the root — the move is one command: `cct migrate` shows the plan,
+`--apply` executes: `git mv` into `.clacoto/core`, `.gitmodules`, paths in texts (including
+container `/app/clacoto`), removal of the former compat symlink; running docker containers
+with old `PYTHONPATH`/mounts the tool names separately — they are worth restarting.
 
-Отключить слой назад — удалить его хуки из `.claude/settings.local.json` (setup
-перед правкой оставляет `settings.local.json.bak-*` — можно вернуться к ней) и:
+To detach the layer back — delete its hooks from `.claude/settings.local.json` (setup
+leaves `settings.local.json.bak-*` before editing — you can return to it) and:
 
 ```bash
 git submodule deinit -f .clacoto/core
@@ -59,31 +60,31 @@ git rm -f .clacoto/core && git rm -f .gitmodules
 rm -rf .git/modules/.clacoto/core
 ```
 
-Развернутый `.clacoto/` остаётся — он ваш, расслоение решает он сам;
-поиск и большинство инструментов и после этого зовутся голым `python3`
-(тяжёлые половины — `ai_vision`, `pdf_` — требуют своих зависимостей и
-подключаются лениво, см. `docs/readme.md`, §Зависимости).
+The unfolded `.clacoto/` stays — it is yours, delamination decides it itself;
+search and most tools are callable afterward with bare `python3` too
+(the heavy halves — `ai_vision`, `pdf_` — need their dependencies and
+load lazily, see `docs/readme.md`, §Dependencies).
 
-## 2. Поиск по своим модулям: `ToolFindProject` + `cct`
+## 2. Search over your own modules: `ToolFindProject` + `cct`
 
-`tool_find` видит только тот корень, откуда запущен. Чтобы поиск знал и ваши
-модули, в проекте заводится поисковый класс — наследник `ToolFindProject`
-(`tools/dev/tool_/tool_find_project.py`) и точка входа `cct` — с общим именем во
-всех проектах.
+`tool_find` sees only the root it was launched from. So that search knows your
+modules too, a search class is created in the project — a descendant of `ToolFindProject`
+(`tools/dev/tool_/tool_find_project.py`) and an entry point `cct` — with one common name
+in all projects.
 
-Всё это разом заводится одной командой: `.clacoto/core/tools/dev/project_/bin/cct_setup` разворачивает
-`cct`, поисковый класс, пример инструмента с
-тестом и конфиги, а следом печатает чеклист, что ещё осталось (ключи, хуки, реранкер);
-идемпотентно, существующее не трогает. Устройство точки входа,
-её команд и правила `.clacoto/tools/` — `docs/project_tools.md`; здесь — что внутри и как
-править руками.
+All of this at once is created by one command: `.clacoto/core/tools/dev/project_/bin/cct_setup` unfolds
+`cct`, the search class, an example tool with a
+test and the configs, then prints a checklist of what else is left (keys, hooks, reranker);
+idempotent, touches what exists. The device of the entry point,
+its commands and the `.clacoto/tools/` rules — `docs/project_tools.md`; here — what is inside and how
+to edit by hand.
 
-### 2.1 Класс
+### 2.1 The class
 
-Файл `.clacoto/tools/clacoto_/clacoto_find.py` (путь фиксированный — диспетчер ищет класс там):
+The file `.clacoto/tools/clacoto_/clacoto_find.py` (the path is fixed — the dispatcher looks for the class there):
 
 ```python
-"""Поиск инструментов проекта: общий слой clacoto + свои модули."""
+"""The project's tool search: the clacoto common layer + our own modules."""
 from pathlib import Path
 
 from project_.project_ import clacoto_tool_dirs
@@ -94,35 +95,35 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ClacotoFind(ToolFindProject):
     def roots(self):
-        return clacoto_tool_dirs(ROOT)   # каталоги, чьи подкаталоги — namespace-ы
+        return clacoto_tool_dirs(ROOT)   # directories whose subfolders are namespaces
 
-    # def local(self, query, limit):  — необязательно: то, что tool_find не индексирует
-    #     ...                          (свои реестры, первая строка докстринга)
+    # def local(self, query, limit):  — optional: what tool_find does not index
+    #     ...                          (your own registries, a docstring's first line)
 
 
 if __name__ == '__main__':
     tool_find_project_main(ClacotoFind)
 ```
 
-Обязательный метод один — `roots()`: имя входа общее (`cct`), называть его
-классу нечего. Ранжирование, склейка слоёв, откат без общего слоя, `--map` и разбор
-аргументов — в базе.
+There is one mandatory method — `roots()`: the entry name is common (`cct`), the
+class has nothing to name. Ranking, layer gluing, fallback without the common layer, `--map` and argument
+parsing — in the base.
 
-### 2.2 Точка входа
+### 2.2 The entry point
 
-Файл `cct` — один и тот же в каждом проекте, имя проекта в нём ни при чём
-(оно в `CLACOTO_NAME`, §7):
+The file `cct` — the same in every project, the project name is irrelevant in it
+(it is in `CLACOTO_NAME`, §7):
 
 ```bash
 #!/usr/bin/env bash
-# Точка входа инструментов проекта: cct <модуль> [args…]
-# Файл одинаков во всех проектах — имя проекта здесь ни при чём, оно в CLACOTO_NAME.
-# Короткое имя ищется в .clacoto/tools/ (у немигрированных — в .clacoto/, project_ai/ или
-# src/) как <имя>.py, затем <имя>_.py; дефис — то же, что подчёркивание.
-# Полное `ns_.module` — как есть, тем же именем зовутся и модули Clacoto.
-# `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
-# `usage` — статистика запусков. Механика — Clacoto: tools/dev/project_/project_tools.py.
-# Интерпретатор: CLACOTO_PYTHON, иначе .venv проекта, иначе python3.
+# The project's tool entry point: cct <module> [args…]
+# The file is identical in all projects — the project name is irrelevant here, it is in CLACOTO_NAME.
+# A short name is looked up in .clacoto/tools/ (in un-migrated ones — in .clacoto/, project_ai/ or
+# src/) as <name>.py, then <name>_.py; a dash is the same as an underscore.
+# A full `ns_.module` — as is; Clacoto's modules are called by the same name.
+# `list` — all tools, `find "<what you need>"` — word search (yours first),
+# `usage` — run statistics. The mechanics — Clacoto: tools/dev/project_/project_tools.py.
+# The interpreter: CLACOTO_PYTHON, else the project's .venv, else python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${CLACOTO_PYTHON:-}"
@@ -132,198 +133,198 @@ export PYTHONPATH="$ROOT/.clacoto:$ROOT/.clacoto/core${PYTHONPATH:+:$PYTHONPATH}
 exec "$PY" -m project_.project_tools --root "$ROOT" "$@"
 ```
 
-`chmod +x cct`, и поиск живёт в проекте:
+`chmod +x cct`, and search lives in the project:
 
 ```bash
-cct find "разовый запрос к базе"
-cct find --map         # карта namespace-ов и тем
+cct find "one-off query to a database"
+cct find --map         # the map of namespaces and topics
 ```
 
-Строка запуска в находках печать берёт тоже отсюда: рядом с корнем ищется сперва
-общее имя `cct`, потом — единственный запускаемый скрипт (или поисковый
-класс назвал свою точку входа — для старых проектов), находка печатается как
-`cct <модуль>`, иначе — `python3 -m <модуль>`.
+The launch line in finds' print takes from here too: next to the root it first looks for the
+common name `cct`, then — the single runnable script (or the search
+class named its own entry point — for old projects); the find prints as
+`cct <module>`, else — `python3 -m <module>`.
 
-## 3. Свои инструменты: `.clacoto/tools/<ns>_/`
+## 3. Your own tools: `.clacoto/tools/<ns>_/`
 
-Инструмент проекта — обычная модуль-функция в namespace-папке с CLI-разбором:
+A project tool is an ordinary module-function in a namespace folder with CLI parsing:
 
 ```python
-# .clacoto/tools/<ваше>_/hello_.py
-"""Сказать привет человеку; CLI: python3 -m <ваше>_.hello_ Вася."""
+# .clacoto/tools/<yours>_/hello_.py
+"""Say hello to a person; CLI: python3 -m <yours>_.hello_ Vasya."""
 import sys
 
 
 def hello_greet(name: str) -> str:
-    """Сказать привет человеку по имени."""
-    return f'Привет, {name}!'
+    """Say hello to a person by name."""
+    return f'Hello, {name}!'
 
 
 if __name__ == '__main__':
-    print(hello_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
+    print(hello_greet(sys.argv[1] if len(sys.argv) > 1 else 'world'))
 ```
 
-Правила именования и разложения — `docs/code_rules.md`; докстринг публичной
-функции — единственное, что читает поиск, поэтому «Сказать привет человеку по
-имени» важнее, чем `hello_greet(hello: str) -> str`. Поиск найдёт её со своего
-корня сама, без регистрации; в выдаче будет метка корня и строка запуска.
+The naming and layout rules — `docs/code_rules.md`; a public function's docstring is the only
+thing search reads, therefore "Say hello to a person by name" matters more than
+`hello_greet(hello: str) -> str`. Search will find it from its own
+root by itself, without registration; the output will carry the root's label and the launch line.
 
-Полезно помечать модуль для поиска синонимами — строкой `Ищут словами: …` в
-докстринге модуля (`docs/tool_find.md`, §«Ищут словами»).
+It is useful to tag a module for search with synonyms — a `Search: …` line in
+the module's docstring (`docs/tool_find.md`, §"Search").
 
-## 4. Рецепты: сохранённые цепочки шагов
+## 4. Recipes: saved chains of steps
 
-Рецепт — сохранённый ответ на вопрос «чем закрывают такую задачу», когда цепочка
-нетривиальна (порядок, скрытый шаг, выбор контекста). Живут в личной папке
-`.recipe/` вашего проекта, в git не попадают.
+A recipe is a saved answer to "what closes such a task", when the chain is
+nontrivial (order, a hidden step, a context choice). They live in the personal folder
+`.recipe/` of your project and do not enter git.
 
 ```bash
 PYTHONPATH=".clacoto:.clacoto/core" python3 -m tool_.recipe.tool_recipe_save \
-    --task 'поздороваться с клиентом и записать в журнал' \
-    --step 'сказать привет=<ваше>_/hello_.py:hello_greet' \
-    --why order --why-text 'запись обязана идти после приветствия'
+    --task 'greet the client and write it to the journal' \
+    --step 'say hello=<yours>_/hello_.py:hello_greet' \
+    --why order --why-text 'the record must go after the greeting'
 ```
 
-Правила, которые стоит знать до первого сохранения:
+The rules worth knowing before the first save:
 
-- **Формат `--step`**: `текст шага=путь/до/модуля.py:имя_функции`. Путь —
-  относительно корня поиска (каталога инструментов в префиксе не нужен: лишний путь каталога
-  из ссылок срезается сам, остальные битые пути — отказ с внятной строкой, а не тихий
-  «мёртвый» шаг).
-- **`--why` обязателен**: `hidden_step`, `context_choice`, `order` или `split` +
-  `--why-text` словами. Цепочку, которую поиск и так находит, хранение не улучшает.
-- **`--force`** — сохранить, даже если сверка с поиском сказала «и так найдётся»;
-  иначе такой случай — код возврата 1 без записи.
+- **The `--step` format**: `step text=path/to/module.py:function_name`. The path is
+  relative to the search root (a tool directory needs no prefix: an extra directory path
+  is trimmed from links by itself, other broken paths — a refusal with a literate line, not a silent
+  "dead" step).
+- **`--why` is mandatory**: `hidden_step`, `context_choice`, `order` or `split` +
+  `--why-text` in words. Storing does not improve a chain search finds anyway.
+- **`--force`** — save even if the check against search said "it will be found anyway";
+  otherwise such a case is exit code 1 without a record.
 
-Показывается рецепт сам: `cct find` находит задачу — лучший рецепт
-печатается над находками, мёртвые шаги помечаются, но не скрываются (`tools/dev/tool_/recipe/`).
+A recipe shows itself: `cct find` finds the task — the best recipe
+prints above the finds; dead steps are marked but not hidden (`tools/dev/tool_/recipe/`).
 
-## 5. Реранкер: перестановка кандидатов локальной моделью
+## 5. The reranker: reshuffling candidates with a local model
 
-Лексический поиск поверх порога похожести переставляет кандидатов реранкером —
-standalone-сервисом llama.cpp. Что нужно:
+Lexical search above the similarity threshold reshuffles candidates with a reranker —
+a standalone llama.cpp service. What is needed:
 
 ```bash
 pip install -r .clacoto/core/requirements-rerank.txt    # httpx + python-dotenv
 ```
 
-Модель — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (скачать один раз), сервер:
+The model — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (download once), the server:
 
 ```bash
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-Адрес — в `.env` проекта (`tools/system/config/config.py` грузит его сам):
+The address — in the project's `.env` (`tools/system/config/config.py` loads it itself):
 
 ```
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
 ```
 
-Код дописывает к базе `/rerank`; пусто — реранкинг выключен, поиск лексический.
-Проверка, что всё дошло:
+The code appends `/rerank` to the base; empty — reranking is off, search is lexical. The check
+that everything arrived:
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -c "from ai.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
-# True — ключ прочитан, клиент жив (импорт зовёт httpx — запускать после установки выше);
-# в выдаче поиска находки поверх порога помечены reranker-оценками.
+# True — the key was read, the client is alive (the import calls httpx — run after the install above);
+# in the search output the finds above the threshold are marked with reranker scores.
 ```
 
-⚠ Сервис слушает только на `127.0.0.1`. Когда реранкер недоступен, поиск не
-ждёт таймаута каждый раз: на сетевую ошибку ставится маркер
-`~/.cache/ai_llm_rerank/down-<хеш адреса>` и следующие 300 секунд (`AI_LLM_RERANK_DOWN_TTL`)
-дополнение пропускается молча; успешный ответ снимает маркер.
+⚠ The service listens on `127.0.0.1` only. When the reranker is unavailable, search does not
+wait out a timeout each time: on a network error a marker
+`~/.cache/ai_llm_rerank/down-<address hash>` is set, and for the next 300 seconds (`AI_LLM_RERANK_DOWN_TTL`)
+the extra pass is skipped silently; a successful answer clears the marker.
 
-## 6. Смысловой поиск: добор синонимов
+## 6. Semantic search: the synonym extra pass
 
-Лексика не ловит «скинуть фотку», когда докстринг говорит «отправить
-изображение». Добор кодирует запрос и опись моделью bge-m3 (int8, ONNX, CPU) и
-добавляет находки, которых лексика не пустила. Что нужно:
+Lexical misses "send a pic" when the docstring says "upload an
+image". The extra pass encodes the query and the inventory with the bge-m3 model (int8, ONNX, CPU) and
+adds finds lexical would not let through. What is needed:
 
 ```bash
-pip install onnxruntime tokenizers     # модель в pip не входит
+pip install onnxruntime tokenizers     # the model is not part of pip
 ```
 
-Модель — `gpahal/bge-m3-onnx-int8` (~560 МБ), скачивается один раз и берётся из
-кэша huggingface (`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`):
+The model — `gpahal/bge-m3-onnx-int8` (~560 MB), downloaded once and taken from
+the huggingface cache (`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`):
 
 ```bash
-hf download gpahal/bge-m3-onnx-int8   # или huggingface-cli download, как удобнее
+hf download gpahal/bge-m3-onnx-int8   # or huggingface-cli download, whichever is convenient
 ```
 
-Проверка — сама выдача поиска: пока добор не включился, первым делом в stderr
-стоит строка `tool_find: смысловой добор пропущен: <причина>`; когда модель и
-пакеты на месте, строки нет, а под находками появляется блок `по смыслу:`.
+The check is the search output itself: until the extra pass turns on, the first line in stderr
+is `tool_find: semantic pass skipped: <reason>`; when the model and the
+packages are in place, the line is gone, and a `by meaning:` block appears under the finds.
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "найти похожие картинки" 2>&1 | head -3
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "find similar pictures" 2>&1 | head -3
 ```
 
-Клапан `TOOL_FIND_SEMANTIC=0` — выключить добор, не удаляя модель (полезно при
-разборе «почему поиск стал странным»).
+The valve `TOOL_FIND_SEMANTIC=0` — switch the extra pass off without deleting the model (useful when
+investigating "why search got weird").
 
-## 7. Конфигурация: `.env` и `.env.local`
+## 7. Configuration: `.env` and `.env.local`
 
-Ключи слоя читаются через `config.config_get` (сверху — `.env`, поверх него
-необязательный `.env.local` вашей машины; накладка побеждает всё). Файлы живут в
-**корне проекта**, к которому clacoto подключён подмодулем:
+The layer's keys are read via `config.config_get` (on top — `.env`, over it the
+optional `.env.local` of your machine; the overlay beats everything). The files live in the
+**root of the project** clacoto is attached to as a submodule:
 
 ```bash
-# <ваш-проект>/.env.local
+# <your-project>/.env.local
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
-TOOL_FIND_ROOTS=<ваш-проект>/.clacoto/tools  # разделитель os.pathsep
+TOOL_FIND_ROOTS=<your-project>/.clacoto/tools  # separator os.pathsep
 ```
 
-Значения, которые стоит держать в `.env` (пустые — функция выключена или берёт
-умолчание):
+The values worth keeping in `.env` (empty — the function is off or takes
+the default):
 
-| Ключ | Что включает |
+| Key | What it turns on |
 |------|--------------|
-| `LLM_RERANK_API_URL` | реранкер поиска (§5); пусто — выключен |
-| `LLM_RERANK_API_KEY` | bearer-заголовок, если реранкер закрыт |
-| `TOOL_FIND_ROOTS` | дополнительные корни поиска, `os.pathsep` |
-| `TOOL_FIND_SEMANTIC` | `0` — гасит смысловой добор (§6) |
-| `TOOL_USAGE_OFF` | `1` — гасит журнал статистики (§8) |
-| `CLACOTO_NAME` | имя проекта для журнала и подписей; пусто — имя каталога корня (§2, docs/project_tools.md §7) |
+| `LLM_RERANK_API_URL` | search's reranker (§5); empty — off |
+| `LLM_RERANK_API_KEY` | a bearer header if the reranker is closed |
+| `TOOL_FIND_ROOTS` | extra search roots, `os.pathsep` |
+| `TOOL_FIND_SEMANTIC` | `0` — kills the semantic extra pass (§6) |
+| `TOOL_USAGE_OFF` | `1` — kills the statistics journal (§8) |
+| `CLACOTO_NAME` | the project's name for the journal and captions; empty — the root folder's name (§2, docs/project_tools.md §7) |
 
-`CLACOTO_PYTHON` — не отсюда: его читает сам `cct` до запуска Python,
-из окружения шелла, а не из `.env` (§2.2).
+`CLACOTO_PYTHON` — not from here: `cct` itself reads it before starting Python,
+from the shell environment, not from `.env` (§2.2).
 
-## 8. Журналы и статистика
+## 8. Journals and statistics
 
-Два журнала лежат в `~/.cache` и пишутся молча, ни одного сбоя наружу:
+Two journals lie in `~/.cache` and write silently, with no failure outward:
 
-- `~/.cache/tool_usage/usage.jsonl` — запуски инструментов с кодами возврата
-  (`tools/dev/tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` выключает, `TOOL_USAGE_FILE` меняет путь).
-- `~/.cache/claude_recipe_show/recipes.jsonl` — показы поиска; из него хук
-  показывает человеку новые рецепты (§9).
+- `~/.cache/tool_usage/usage.jsonl` — tool launches with exit codes
+  (`tools/dev/tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` switches it off, `TOOL_USAGE_FILE` changes the path).
+- `~/.cache/claude_recipe_show/recipes.jsonl` — search shows; from it a hook
+  shows the person new recipes (§9).
 
-Сводка — одна команда (по умолчанию по имени проекта из git):
+The summary is one command (by default under the project's name from git):
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 7
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <name>
 ```
 
-## 9. Хуки Claude Code: заставы и подсказки
+## 9. Claude Code hooks: gates and hints
 
-Хуки слоя — обычный stdin/stdout JSON, живут в `hooks/claude_hook/`. Заводит их setup:
+The layer's hooks are plain stdin/stdout JSON, living in `hooks/claude_hook/`. Setup creates them:
 
 ```bash
-.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks        # в .claude/settings.local.json проекта
-.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks=user   # либо глобально, в ~/.claude/settings.json
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks        # into the project's .claude/settings.local.json
+.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks=user   # or globally, into ~/.claude/settings.json
 ```
 
-Команды пишутся абсолютными путями, интерпретатор — **python проекта
-(`.venv/bin/python`)**, не «тот, что попался»: хук видит те же зависимости, что и
-инструменты проекта. Повторный setup дублей не заводит и чужие хуки не трогает, а
-интерпретатор в своих записях обновит, если venv переехал. Правки — JSON-мерж с
-резервной копией `settings.local.json.bak-*`.
+The commands are written as absolute paths, the interpreter — **the project's
+python (`.venv/bin/python`)**, not "whichever came along": a hook sees the same dependencies as
+the project's tools. A repeated setup starts no duplicates and does not touch other hooks, while
+the interpreter in its own records it refreshes if the venv moved. Edits — a JSON merge with
+a backup `settings.local.json.bak-*`.
 
-Вручную тоже можно — шаблон ниже (глобальный вешается в `~/.claude/settings.json`
-и работает во всех проектах; `<дом>` — ваша домашняя, из неё виден clacoto
-каждого проекта — если checkout-ов несколько, берите один, канонический). Здесь
-интерпретатор — python с зависимостями слоя: ядру хуков хватает `python3`, но там,
-где хук зовёт проектовые модули, надёжнее venv того проекта:
+By hand is also possible — the template below (a global one attaches to `~/.claude/settings.json`
+and works in all projects; `<home>` is your home directory, from which each project's clacoto
+is visible — if there are several checkouts, take one, the canonical one). Here
+the interpreter — a python with the layer's dependencies: the hooks' core is enough with `python3`, but where
+a hook calls project modules, that project's venv is more reliable:
 
 ```json
 {
@@ -373,107 +374,107 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <имя>
 }
 ```
 
-Одна команда на событие — диспетчер: читает stdin одного вызова один раз и ведёт
-проверки группы по порядку (первая находка — отмена, спотыль одной проверки не
-глушит остальные). Группы: `pre-write` — сначала-поиск и «есть ли готовое»,
-`pre-bash` — сначала-поиск и застава deploy, `post-bash` — подсказка рецептов и
-журнал. Раздельные команды проверок работают по-прежнему, просто на каждый вызов
-поднимают по интерпретатору и разбирают stdin заново; `setup --claude-hooks`
-пишет диспетчером, попутно заменяя свои прежние раздельные записи.
+One command per event — the dispatcher: it reads one call's stdin once and runs
+the group's checks in order (the first find — a cancel, one check's stumble does not
+mute the rest). The groups: `pre-write` — search-first and "is there a ready one",
+`pre-bash` — search-first and the deploy gate, `post-bash` — the recipe hint and
+the journal. The separate check commands still work, just each call
+raises one more interpreter and parses stdin afresh; `setup --claude-hooks`
+writes the dispatcher, replacing its own former separate records along the way.
 
-- `claude_hook_dispatch.py` — он и есть: аргументом задаёт группу (`pre-write`,
+- `claude_hook_dispatch.py` — that is it: an argument sets the group (`pre-write`,
   `pre-bash`, `post-bash`).
 
-- `claude_hook_gate_find_first.py` (`pre-write`, `pre-bash`) — перед правкой кода и перед
-  командой агент обязан поискать готовое (`tool_find`/`cct find`/навык),
-  иначе вызов отменяется одним показом подсказки. Клапан разового прохода:
+- `claude_hook_gate_find_first.py` (`pre-write`, `pre-bash`) — before a code edit and before
+  a command the agent must search for a ready one (`tool_find`/`cct find`/a skill),
+  otherwise the call is canceled with one hint show. A one-off pass valve:
   `CLAUDE_GATE_FIND_FIRST_PASS=1`.
-- `claude_hook_gate_tool_exists_check.py` (`pre-write`) — в записываемом коде ищет приметы
-  ремесла (`tool_instead`: ssh, дампы, браузер…) и находит готовое — отмена с
-  кандидатами; второй вызов по тому же файлу проходит.
-  Клапан: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
-- `claude_hook_gate_deploy.py` (`pre-bash`) — выкладка: узнаёт команду выкладки по тексту и
-  не пускает с находками «стоп». Клапан: `CLAUDE_GATE_DEPLOY_PASS=1`.
-- `claude_hook_gate_code_review.py` — партия из 3+ файлов кода: сверь затронутое с
-  `code_rules.md` (правку не отменяет). Клапан: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
-- `claude_hook_recipe_show.py` (`post-bash`) — показывает человеку рецепты, найденные
-  поиском (из журнала §8, курсор по сессиям).
-- `claude_hook_tool_usage.py` (`post-bash`) — запуски инструментов из команд агента —
-  в журнал §8.
-- `claude_hook_session_name.py` / `..._goal.py` / `..._goal_stop.py` — префиксы
-  `t `/`g `/`l ` в сообщении: имя сессии и цели сессии (статусная строка).
+- `claude_hook_gate_tool_exists_check.py` (`pre-write`) — searches the code being written for craft
+  signs (`tool_instead`: ssh, dumps, a browser…) and finds a ready one — a cancel with
+  candidates; a second call on the same file passes.
+  The valve: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
+- `claude_hook_gate_deploy.py` (`pre-bash`) — the deploy: recognizes the deploy command by its text and
+  does not let through with "stop" finds. The valve: `CLAUDE_GATE_DEPLOY_PASS=1`.
+- `claude_hook_gate_code_review.py` — a batch of 3+ code files: check what was touched against
+  `code_rules.md` (does not cancel the edit). The valve: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
+- `claude_hook_recipe_show.py` (`post-bash`) — shows the person recipes found by
+  search (from the journal §8, a cursor over sessions).
+- `claude_hook_tool_usage.py` (`post-bash`) — tool launches from agent commands —
+  into the journal §8.
+- `claude_hook_session_name.py` / `..._goal.py` / `..._goal_stop.py` — the
+  `t `/`g `/`l ` prefixes in a message: a session name and session goals (the status line).
 
-Заставы — только те, что уместны без знания вашего проекта; остальные (разведка
-фоновыми субагентами, приёмка вёрстки кадром) — факультативные группы плагинов,
-включаются по вкусу: любой плагин, зависящий от clacoto, получает этаж в своём
-`hooks/` и `scripts/` (точки расширения — `docs/claude_plugin_ext.md`).
+The gates are only those apt without knowing your project; the rest (recon by
+background subagents, layout acceptance by a frame) — optional plugin groups,
+turned on to taste: any plugin depending on clacoto gets a floor in its own
+`hooks/` and `scripts/` (the extension points — `docs/claude_plugin_ext.md`).
 
-**Проверка хука без Claude Code** — пустить хуке его stdin JSON руками
-(ожидаемый результат — в комментарии):
+**Checking a hook without Claude Code** — feed the hook its stdin JSON by hand
+(the expected result is in the comment):
 
 ```bash
-# tool_usage: запуск модуля — строка в ~/.cache/tool_usage/usage.jsonl:
-echo '{"session_id":"s1","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=.clacoto/core python3 -m <ваше>_.hello_ Вася"}}' \
+# tool_usage: a module run — a line in ~/.cache/tool_usage/usage.jsonl:
+echo '{"session_id":"s1","cwd":"<your-project>","tool_name":"Bash","tool_input":{"command":"PYTHONPATH=.clacoto/core python3 -m <yours>_.hello_ Vasya"}}' \
   | python3 .clacoto/core/hooks/claude_hook/claude_hook_tool_usage.py
 
-# recipe_show: найти что-то той же сессией, потом позвать хуку — покажет «Поиск: …»:
-CLAUDE_CODE_SESSION_ID=demo cct find "<что-нибудь>" >/dev/null
-echo '{"session_id":"demo","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"cct find"}}' \
-  | python3 .clacoto/core/hooks/claude_hook/claude_hook_recipe_show.py   # systemMessage с находкой
+# recipe_show: find something with the same session, then call the hook — it shows "Search: …":
+CLAUDE_CODE_SESSION_ID=demo cct find "<anything>" >/dev/null
+echo '{"session_id":"demo","cwd":"<your-project>","tool_name":"Bash","tool_input":{"command":"cct find"}}' \
+  | python3 .clacoto/core/hooks/claude_hook/claude_hook_recipe_show.py   # a systemMessage with the find
 
-# find_first: транскрипт без следа поиска (свежей строкой!) и путь не из черновиков —
-# отмена вызова, код 2; ⚠ пути /tmp/... и scratchpad/ застава черновиками считает:
+# find_first: a transcript with no search trace (as a fresh line!) and a path not from drafts —
+# a call cancel, code 2; ⚠ the gates count /tmp/... and scratchpad/ paths as drafts:
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"type":"assistant","timestamp":"'$NOW'","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -rn db_ .clacoto"}}]}}' > /tmp/tr.jsonl
-echo '{"session_id":"s2","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
+echo '{"session_id":"s2","cwd":"<your-project>","tool_name":"Write","tool_input":{"file_path":"<your-project>/new_mod.py","content":"x"},"transcript_path":"/tmp/tr.jsonl"}' \
   | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_find_first.py; echo "exit=$?  # 2"
 
-# tool_exists_check: код с приметой ремесла (здесь — ssh-скрипт) — кандидаты, код 2:
-printf '%s' '{"session_id":"s3","cwd":"<ваш-проект>","tool_name":"Write","tool_input":{"file_path":"<ваш-проект>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
+# tool_exists_check: code with a craft sign (here — an ssh script) — candidates, code 2:
+printf '%s' '{"session_id":"s3","cwd":"<your-project>","tool_name":"Write","tool_input":{"file_path":"<your-project>/remote_.py","content":"subprocess.run(\"ssh host bash -s\", shell=True)"}}' \
   | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py; echo "exit=$?  # 2"
 
-# deploy: обычная команда — тихо, код 0 (застава оживает лишь на команде выкладки):
-echo '{"session_id":"s4","cwd":"<ваш-проект>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
+# deploy: an ordinary command — silent, code 0 (the gate wakes only on a deploy command):
+echo '{"session_id":"s4","cwd":"<your-project>","tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
   | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py; echo "exit=$?  # 0"
 ```
 
-Свои пути и имена подставьте. Заставы помнят показанное (память — в
-`~/.cache/claude_hook_gate_*`): второй вызов по тому же файлу проходит.
-Подробнее о договорённости хука (stdin, коды возврата, транскрипт) —
-`docs/claude/hook/readme.md` и `claude_hook.md`.
+Substitute your own paths and names. The gates remember what was shown (the memory is in
+`~/.cache/claude_hook_gate_*`): a second call on the same file passes.
+More on the hook's agreement (stdin, exit codes, the transcript) —
+`docs/claude/hook/readme.md` and `claude_hook.md`.
 
-## 10. CLAUDE.md проекта: «сначала поискать»
+## 10. The project's CLAUDE.md: "search first"
 
-Короткий блок в `CLAUDE.md` проекта напоминает агенту о слое до первой строчки кода:
+A short block in the project's `CLAUDE.md` reminds the agent of the layer before the first line of code:
 
 ```markdown
 ## clacoto
 
-Прежде чем писать функцию — искать готовое: `PYTHONPATH=.clacoto/core python3 -m
-tool_.tool_find "<что нужно>"` (или `cct find`). Не нашлось — писать своё в
-`.clacoto/tools/<ns>_/` с докстрингом, который поиск прочтёт. Правила слоя — `.clacoto/core/docs/`.
+Before writing a function — look for a ready one: `PYTHONPATH=.clacoto/core python3 -m
+tool_.tool_find "<what you need>"` (or `cct find`). Not found — write your own in
+`.clacoto/tools/<ns>_/` with a docstring search will read. The layer's rules — `.clacoto/core/docs/`.
 ```
 
-## 11. Частые грабли
+## 11. Frequent rakes
 
-- **`ImportError: No module named 'tool_'`** — нет `PYTHONPATH` (в проекте —
-  `.clacoto/core`, со своими модулями — `.clacoto/tools`; у немигрированных работают и
-  прежние каталоги, и прежние `clacoto`, `py_modules`); из checkout — запускать из его корня.
-- **Поиск не видит мои модули** — не тот корень: `roots()` обязан указывать на
-  каталог, чьи подкаталоги — namespace-ы (`.clacoto/tools`, у немигрированных — и прежние),
-  а не на корень репозитория;
-  заголовок «Корни поиска:» показывает, что реально прошло поиск.
-- **Находки есть, а `cct` в строке запуска нет** — в `bin/` нет файла с
-  общим именем: единственный скрипт зовётся сам, а если скриптов несколько и ни один
-  не помечен как диспетчер (содержимое не ссылается на `tool_`/`-m`) — честное
-  `python -m`; в старых проектах точку входа называли `entry()`.
-- **Рецепты не показываются** — они личны (`.recipe/` в git не попадает и с
-  другой машины их нет); ищутся по корням — пустые `--root`-ы сверки молча
-  пропускаются.
-- **Хук молчит** — проверьте путь в `settings.json` (он фиксирует checkout, из
-  которого исполняется застава) и python в команде: у проектных хуков это
-  `.venv/bin/python` проекта (перезапуск `setup --claude-hooks` обновит его, если
-  venv переехал), у пользовательских — python с зависимостями слоя.
-- **Реранкер молчит при живом сервере** — в `LLM_RERANK_API_URL` забыто `/v1`
-  или сервер слушает не `127.0.0.1`; маркер дауна (§5) чинится ответом сервера
-  или удалением файла из `~/.cache/ai_llm_rerank/`.
+- **`ImportError: No module named 'tool_'`** — no `PYTHONPATH` (in the project —
+  `.clacoto/core`, with your own modules — `.clacoto/tools`; un-migrated ones also work with the
+  former directories and the former `clacoto`, `py_modules`); from a checkout — run from its root.
+- **Search does not see my modules** — the wrong root: `roots()` must point at the
+  directory whose subdirectories are namespaces (`.clacoto/tools`, in un-migrated ones — the former too),
+  not at the repository's root;
+  the "Search roots:" header shows what really went through search.
+- **There are finds, but no `cct` in the launch line** — `bin/` has no file with the
+  common name: a single script calls itself, and if there are several scripts and none
+  is marked as the dispatcher (the content does not reference `tool_`/`-m`) — an honest
+  `python -m`; in old projects the entry point was named by `entry()`.
+- **Recipes do not show** — they are personal (`.recipe/` does not enter git and from
+  another machine they are absent); they are sought by roots — empty `--root` comparisons
+  pass silently.
+- **A hook is silent** — check the path in `settings.json` (it fixes the checkout the gate
+  runs from) and the python in the command: project hooks use the project's
+  `.venv/bin/python` (rerunning `setup --claude-hooks` refreshes it if the
+  venv moved), user hooks — a python with the layer's dependencies.
+- **The reranker is silent with a live server** — `LLM_RERANK_API_URL` forgot `/v1`
+  or the server does not listen on `127.0.0.1`; the down marker (§5) is fixed by the server's answer
+  or by deleting the file from `~/.cache/ai_llm_rerank/`.

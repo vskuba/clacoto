@@ -1,9 +1,9 @@
-# font_pick — шрифт, которым можно написать вот этот текст
+# font_pick — the font you can write this exact text with
 
-Подписать картинку нечем: Pillow рисует только тем шрифтом, который ему дали, а
-встроенный (`ImageFont.load_default`) знает латиницу и больше ничего. Русская
-подпись выходит рядом пустых прямоугольников — и заметно это не в коде, не в
-логе и не в тесте, а на готовом кадре, когда он уже уехал человеку.
+> There is nothing to caption an image with: Pillow draws only with the font you hand it, and the
+> built-in one (`ImageFont.load_default`) knows Latin and nothing else. A Russian
+> caption comes out as a row of empty rectangles — and this is visible neither in code, nor in
+> a log, nor in a test, but on the finished frame, once it already left for a person.
 
 ```python
 from font_.font_pick import font_pick, font_pick_covers
@@ -13,45 +13,45 @@ text = 'Шаг 7' if font_pick_covers(font, 'Шаг 7') else 'Step 7'
 draw.text((x, y), text, font=font, fill='white', anchor='mm')
 ```
 
-Два вопроса — две функции: `font_pick` отвечает «чем рисовать», `font_pick_covers` —
-«выйдет ли читаемо». Второй нужен потому, что первый **всегда** возвращает
-шрифт: отказ рисовать кадр хуже подписи латиницей.
+Two questions — two functions: `font_pick` answers "what to draw with", `font_pick_covers` —
+"will it come out readable". The second is needed because the first **always** returns
+a font: refusing to draw the frame is worse than a Latin caption.
 
-## ⚠⚠ Покрытие проверяется растром, а не таблицей cmap
+## ⚠⚠ Coverage is checked by raster, not by the cmap table
 
-Соседний `font_coverage` отвечает на тот же вопрос точнее, но ему нужен путь к
-файлу и `fontTools` — а у встроенного шрифта Pillow файла нет вовсе. Здесь
-сравнивается отрисовка: символ, которого в шрифте нет, рисуется тем же
-«.notdef», что и заведомо отсутствующий знак из приватной области (U+E000).
+The neighbor `font_coverage` answers the same question more precisely, but it needs a path to
+a file and `fontTools` — while Pillow's built-in font has no file at all. Here the
+rendering is compared: a symbol absent from the font is drawn with the same
+".notdef" as a knowingly absent sign from the private area (U+E000).
 
-Приём работает для любого шрифта и не тянет зависимостей сверх Pillow. Замер на
-DejaVu: маска «Ш» — 600 байт, «а» — 255, образец «.notdef» — 425, совпадений
-нет. У встроенного «Ш» и «а» совпадают с образцом байт в байт, «7» — нет.
+The trick works for any font and drags no dependencies beyond Pillow. Measurement on
+DejaVu: the "Ш" mask — 600 bytes, "а" — 255, the ".notdef" sample — 425, no
+matches. In the built-in font "Ш" and "а" match the sample byte for byte, "7" — does not.
 
-⚠ `bytes(font.getmask(ch))`, а не `.tobytes()`: `getmask` отдаёт `ImagingCore`,
-и такого метода у него нет — зато есть буферный протокол. Ошибка тихая, её
-проглатывает `except` и отвечает «не покрывает» на **любом** шрифте: подпись
-молча исчезает со всех кадров.
+⚠ `bytes(font.getmask(ch))`, not `.tobytes()`: `getmask` returns an `ImagingCore`,
+which has no such method — but does have the buffer protocol. The error is quiet, an
+`except` swallows it and answers "does not cover" for **any** font: the caption
+silently disappears from all frames.
 
-## ⚠ Список путей, а не `fc-list`
+## ⚠ A list of paths, not `fc-list`
 
-`fontconfig` есть не везде: в `python:*-slim`, на котором стоит половина
-контейнеров, нет ни его, ни шрифтов вообще. Вызов внешней команды дал бы отказ
-там, где нужен ответ «ничего нет», — и стоил бы процесса на каждую подпись.
+`fontconfig` is not everywhere: in `python:*-slim`, which half the containers
+run on, there is neither it nor any fonts at all. An external command call would give a refusal
+where the answer "there is nothing" is needed — and would cost a process per caption.
 
-Порядок `FONT_PICK_PATHS` — порядок предпочтения: DejaVu первым, у него самое
-широкое покрытие из тех, что ставят пакетами. Не нашлось ни одного известного —
-обходятся системные каталоги, но не больше `FONT_PICK_SCAN_MAX` файлов: на
-машине с офисным пакетом шрифтов тысячи, и перебор всех ради трёх слов это
-секунды на каждый кадр.
+The order of `FONT_PICK_PATHS` is the order of preference: DejaVu first, it has the widest
+coverage of those installed as packages. If not one known font is found — the system
+directories are walked, but no more than `FONT_PICK_SCAN_MAX` files: on a
+machine with an office suite there are thousands of fonts, and walking them all for three words is
+seconds per frame.
 
-Замер: первый вызов 100 мс (чтение файла), следующие десять — 2 мс. Кэш не
-нужен.
+Measurement: the first call 100 ms (reading the file), the next ten — 2 ms. No cache is
+needed.
 
-## Шрифта нет в образе — и это обычный случай
+## No font in the image — and that is the ordinary case
 
-`python:*-slim` приезжает без единого шрифта. Проекту, который подписывает
-картинки, нужна строка в dockerfile:
+`python:*-slim` arrives without a single font. A project that captions
+images needs a line in the dockerfile:
 
 ```dockerfile
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -59,16 +59,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 ```
 
-Полтора мегабайта. Без неё `font_pick` честно вернёт встроенный шрифт, а
-`font_pick_covers` — `False`, и зовущий сам решит: писать латиницей или не писать
-вовсе.
+A megabyte and a half. Without it `font_pick` honestly returns the built-in font, and
+`font_pick_covers` — `False`, and the caller decides: write in Latin or not write
+at all.
 
-## Грабли
+## Rakes
 
-1. **Рисовать, не спросив `font_pick_covers`** — пустые прямоугольники вместо
-   подписи, видно только на готовой картинке
-2. **`.tobytes()` у маски** — `AttributeError` внутри `try`, и подпись молча
-   пропадает везде
-3. **Надежда на `fc-list`** — в slim-образе его нет
-4. **Обход всех шрифтов системы** — секунды на кадр там, где нужны
-   миллисекунды
+1. **Drawing without asking `font_pick_covers`** — empty rectangles instead of
+   the caption, visible only on the finished picture
+2. **`.tobytes()` on the mask** — an `AttributeError` inside `try`, and the caption
+   silently vanishes everywhere
+3. **Hoping for `fc-list`** — the slim image has none
+4. **Walking every system font** — seconds per frame where milliseconds
+   are needed

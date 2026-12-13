@@ -1,93 +1,90 @@
-# Переменная, прочитанная раньше присваивания: `UnboundLocalError` до запуска
+# A variable read before assignment: `UnboundLocalError` before a run
 
-> `code_unbound(дерево)` отвечает на вопрос, которого не задаёт ни один
-> разбор: имя в функции связано — но связано ли оно **к тому моменту**, когда
-> его читают. Такой код парсится, импортируется, проходит ревью и падает лишь
-> тогда, когда исполнение дойдёт до строки. Инструмент —
+> `code_unbound(tree)` answers the question no other parse asks: a name in a function is
+> bound — but is it bound **by the moment** it is read. Such code parses, imports, passes
+> review and falls only when execution reaches the line. The tool —
 > `.clacoto/core/code_/code_unbound.py`, CLI:
-> `python3 -m code_.code_unbound <путь>`; код возврата 1 — есть находки.
+> `python3 -m code_.code_unbound <path>`; exit code 1 — there are finds.
 
-## 1. Почему этого не видит ничто другое
+## 1. Why nothing else sees it
 
-Питон решает судьбу имени по всей функции сразу: присвоил где угодно в теле —
-имя локальное **везде**, включая строки выше присваивания.
+Python decides a name's fate across the whole function at once: assigned anywhere in the body — the
+name is local **everywhere**, including the lines above the assignment.
 
 ```python
 def collect(p):
-    refs = pick(p, seed)          # UnboundLocalError: seed ещё не связан
+    refs = pick(p, seed)          # UnboundLocalError: seed is not bound yet
     ...
-    seed = p['seed'] or random()  # ...а связывается сотней строк ниже
+    seed = p['seed'] or random()  # ...and it gets bound a hundred lines below
 ```
 
-- `ast.parse`, `python3 -m py_compile`, импорт модуля — молчат: синтаксис цел;
-- сторож свободных имён молчит: `seed` в функции **связан**, просто ниже по
-  тексту, а он ищет имена, не связанные нигде;
-- тесты молчат, если функция ходит наружу (ферма, сеть, база) и в сюиту не
-  входит.
+- `ast.parse`, `python3 -m py_compile`, importing the module — silent: the syntax is whole;
+- the free-name guard is silent: `seed` in the function **is bound**, just lower in
+  the text, and it looks for names bound nowhere;
+- tests are silent if the function goes outward (the farm, the network, the database) and is not in
+  the suite.
 
-Цена в PersonaAI — прогон №745: правка выглядела рабочей, слот занялся, ферма
-постояла, работа упала с нулём кадров.
+The price in PersonaAI — run №745: the edit looked working, the slot caught fire, the farm
+stood a while, the work fell with zero frames.
 
-## 2. Чем платит точность: области видимости, а не номера строк
+## 2. What it pays for exactness: scopes, not line numbers
 
-⚠ **Инструмент обязан молчать там, где ошибки нет.** Ложная тревога дороже
-пропуска: её пролистывают вместе с настоящей находкой. Поэтому разобран не
-текст, а области видимости:
+⚠ **The tool must be silent where there is no error.** A false alarm is dearer than
+a miss: it gets scrolled past together with a real find. Therefore what is parsed is not
+the text, but the scopes:
 
-| Случай | Почему не тревога |
+| Case | Why it is not an alarm |
 |--------|-------------------|
-| `{k: v for k, v in x.items()}` | у comprehension **своя область**; `k` снаружи не существует |
-| `[max(t.height for t in r) for r in rows]` | цель **вложенной** comprehension — тоже своя; плоский отсев здесь уже соврал |
-| `def inner(): return later` выше `later = 1` | вложенная функция исполнится **потом** |
-| `f = lambda: later` | то же самое |
-| `global counter` | локальность снята объявлением |
-| параметры функции | связаны входом, до любой строки |
-| `for i in items: total += i` после `total = 0` | первое связывание выше первого чтения |
+| `{k: v for k, v in x.items()}` | a comprehension has **its own scope**; `k` does not exist outside |
+| `[max(t.height for t in r) for r in rows]` | the **nested** comprehension's target — also its own; a flat sieve here already lied |
+| `def inner(): return later` above `later = 1` | the nested function will run **later** |
+| `f = lambda: later` | the same |
+| `global counter` | locality is lifted by the declaration |
+| function parameters | bound by the entry, before any line |
+| `for i in items: total += i` after `total = 0` | the first binding is above the first read |
 
-Связывают имя не только `=`, и каждая форма перечислена явно: `for`,
+Name is bound not only by `=`, and each form is listed explicitly: `for`,
 `with ... as`, `except ... as`, `import`, `:=`, `def`, `class`, `match ... as`,
-дополненное присваивание. Пропущенная форма — это ложная тревога на ровном
-месте.
+augmented assignment. A missed form is a false alarm out of
+nothing.
 
-Тело класса — отдельный случай: оно исполняется **сразу**, поэтому чтения из
-него считаются, а присваивания в нём внешнюю функцию не связывают.
+A class body is a separate case: it runs **right away**, so reads from it are counted, and assignments in
+it do not bind the outer function.
 
-## 3. Второй разбор: точное связывание по ветвям
+## 3. The second parse: exact binding by branches
 
-`if c: x = 1` … `print(x)` порядком строк не ловится — связывание стоит выше
-чтения, просто до него можно не дойти. Поэтому считается «точное
-связывание»: после `if` без `else` имя из тела не считается связанным, после
-`if/else` — только связанное в обеих ветках. Ветка, которая всегда выходит
-(`return`, `raise`, `continue`, `break`), ничего не требует.
+`if c: x = 1` … `print(x)` is not caught by line order — the binding stands above
+the read, you simply may not reach it. So "exact binding" is computed: after an `if` without `else` a name from the body is not
+considered bound, after `if/else` — only what is bound in both branches. A branch that always
+exits (`return`, `raise`, `continue`, `break`) requires nothing.
 
-Чтобы разбор молчал на рабочем коде, учтены четыре приёма — каждый давал
-ложную тревогу на живых файлах:
+So that the parse stays silent on working code, four devices are accounted for — each gave
+a false alarm on live files:
 
-| приём | почему не тревога |
+| device | why it is not an alarm |
 |---|---|
-| `while chunk := f.read(...)` | условие цикла исполняется хотя бы раз |
-| `for i in items:` | цель цикла живёт в `st.target`, а не в теле |
-| `try: x = … except: use(x)` | имя обычно заводится до места, где падает |
-| `while True:` … `break` | выйти можно только через `break`, а перед ним и связывают |
-| `if ok: x = … ` … `… if ok else …` | связали и читают под ОДНИМ условием (`_under`) |
+| `while chunk := f.read(...)` | the loop condition runs at least once |
+| `for i in items:` | the loop target lives in `st.target`, not in the body |
+| `try: x = … except: use(x)` | the name is usually raised before where it falls |
+| `while True:` … `break` | you can exit only through `break`, and before it they bind |
+| `if ok: x = … ` … `… if ok else …` | bound and read under the SAME condition (`_under`) |
 
-## 4. Что инструмент НЕ ловит
+## 4. What the tool does NOT catch
 
-- ⚠ **условное связывание ВНУТРИ цикла** — а это самый дорогой случай: так
-  упал прогон №805 (`cos_mid` связан в одной ветке внутри цикла кадров).
-  Тело цикла проходится со всеми его связываниями сразу, иначе имя,
-  связанное в конце тела, читалось бы ошибкой на следующем витке. Строгий
-  разбор проверен и отвергнут числом: **420 находок в `clacoto`, 186 в
-  `src`**, почти все ложные;
-- **`del x`** и повторное чтение после него;
-- **одно условие, проверенное дважды**, если между проверками оно изменилось:
-  совпадение текста условия считается признаком безопасности.
+- ⚠ **conditional binding INSIDE a loop** — and that is the dearest case: that is how
+  run №805 fell (`cos_mid` bound in one branch inside the frame loop). The loop body is walked with all
+  its bindings at once, otherwise a name bound at the body's end would read as an error on the next turn.
+  A strict parse was tested and rejected by the number: **420 finds in `clacoto`, 186 in
+  `src`**, almost all false;
+- **`del x`** and rereading after it;
+- **one condition checked twice**, if it changed between the checks:
+  a match of the condition's text counts as a sign of safety.
 
-## Грабли
+## Pitfalls
 
-- **Чтение внутри comprehension — настоящее чтение.** Она исполняется той же
-  строкой, поэтому `[x for x in items if x > limit]` выше `limit = 3` —
-  находка, и верная. Своя область у comprehension только для её **целей**.
-- **Цикл не исключение, а самый частый случай.** Чтение в начале тела и
-  связывание в конце — `UnboundLocalError` на первой же итерации. Если имя
-  заведено до цикла, находки нет: первое связывание выше.
+- **A read inside a comprehension is a real read.** It runs the same
+  line, so `[x for x in items if x > limit]` above `limit = 3` is a find, and a correct one. A comprehension has its own
+  scope only for its **targets**.
+- **A loop is not an exception, it is the most frequent case.** A read at the body's start and
+  a binding at its end — `UnboundLocalError` on the very first iteration. If the name is raised before the loop,
+  there is no find: the first binding is higher.

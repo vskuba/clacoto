@@ -1,19 +1,19 @@
-# geo_address_style — адрес так, как его пишет человек
+# geo_address_style — an address the way a person writes it
 
-Задача выглядит как «склеить улицу, дом и квартиру», и в этом виде решается
-одной строкой. Беда та же, что у почты (`email_make.md`): одна строка даёт
-**однообразие**, а однообразие видно сразу. Пятьсот заказов вида
-`вул. Теремська, 12, кв. 45` отличаются только цифрами и читаются как список,
-сделанный скриптом.
+> The task looks like "glue a street, a house and an apartment", and in that form it is solved
+> by one line. The trouble is the same as with mail (`email_make.md`): one line gives
+> **monotony**, and monotony is visible at once. Five hundred orders of the shape
+> `вул. Теремська, 12, кв. 45` differ only by digits and read like a list
+> made by a script.
 
 ```python
 from geo_.geo_address_style import geo_address_style
 
 geo_address_style('вул. Теремська', '12', '45', 'Київ')
-# 'вул. Теремська, 12, кв. 45'   ← или одна из форм ниже
+# 'вул. Теремська, 12, кв. 45'   ← or one of the forms below
 ```
 
-Триста прогонов по одной улице дают 247 разных написаний:
+Three hundred runs over one street give 247 distinct spellings:
 
 ```
 Київ, Теремська, 42, кв. 102
@@ -25,50 +25,50 @@ geo_address_style('вул. Теремська', '12', '45', 'Київ')
 вул.Теремська, 17, кв.102
 ```
 
-## Что меняется
+## What changes
 
-| Что | Варианты |
+| What | Variants |
 |-----|----------|
-| тип улицы | `вул.` · `вулиця` · `вул` · опущен совсем |
-| запятая после улицы | есть · нет |
-| слово перед домом | нет · `буд.` · `б.` |
-| квартира | `кв. 45` · `кв.45` · `кв 45` · `/45` · `, 45` · `квартира 45` |
-| город в начале | нет · `Київ, ` · `м. Київ, ` |
-| пробел после точки | `вул. Х` · `вул.Х` |
+| street type | `вул.` · `вулиця` · `вул` · dropped entirely |
+| comma after the street | yes · no |
+| word before the house | none · `буд.` · `б.` |
+| apartment | `кв. 45` · `кв.45` · `кв 45` · `/45` · `, 45` · `квартира 45` |
+| city at the start | none · `Київ, ` · `м. Київ, ` |
+| space after the dot | `вул. Х` · `вул.Х` |
 
-## ⚠⚠ Доли не равномерные, и это главное
+## ⚠⚠ The shares are not uniform, and this is the main thing
 
-Равномерный выбор из шести форм — такой же признак генератора, как одна форма:
-в живом потоке «вул. Теремська, 12, кв. 45» встречается вдесятеро чаще, чем
-«Теремська 12/45». Веса в таблицах подобраны под это, и ровнять их нельзя.
+A uniform choice from six forms is as much a generator's sign as one form:
+in a live stream "вул. Теремська, 12, кв. 45" occurs ten times more often than
+"Теремська 12/45". The weights in the tables are tuned to this, and leveling them is forbidden.
 
-## ⚠⚠ Город в строке — редко
+## ⚠⚠ The city in the line — rare
 
-У формы магазина есть отдельное поле «Місто», и город в адресной строке его
-дублирует. Люди всё же иногда пишут — отсюда доля в 12%
-(`GEO_ADDRESS_STYLE_CITY`), а не ноль и не треть. Пустой `city` означает «не
-писать никогда».
+The shop's form has a separate "Місто" field, and a city in the address line duplicates
+it. People still sometimes write it — hence the 12% share
+(`GEO_ADDRESS_STYLE_CITY`), not zero and not a third. An empty `city` means "never
+write it".
 
-## ⚠⚠ Слэш-форма и корпусные номера
+## ⚠⚠ The slash form and corpus house numbers
 
-«12/45» — живая запись квартиры. Но дому с номером «53/80» (корпусный) она не
-годится: «53/80/45» читается как опечатка. Таким домам достаются только формы
-со словом — проверка стоит внутри.
+"12/45" is a living apartment record. But to a house numbered "53/80" (a building
+number) it does not fit: "53/80/45" reads as a typo. Such houses get only the
+forms with a word — the check sits inside.
 
-## ⚠ Улицы с типом в конце не трогаются
+## ⚠ Streets with the type at the end are untouched
 
-«Андріївський узвіз», «Паркова алея», «Одеське шосе» — тип там стоит после
-названия, и переставлять его нельзя (`geo_osm_address_street` знает то же
-правило). Такие улицы идут как есть, меняется только остальное.
+«Андріївський узвіз», «Паркова алея», «Одеське шосе» — the type stands there after
+the name, and moving it is forbidden (`geo_osm_address_street` knows the same
+rule). Such streets pass as they are, only the rest changes.
 
-## ⚠ Зовётся один раз на запись
+## ⚠ It is called once per record
 
-Вызови дважды на тот же дом — получишь две разные строки. Если адрес где-то
-показывается и куда-то отправляется, собирать его надо один раз, а дальше
-хранить готовую строку.
+Call it twice on the same house — get two different lines. If an address is shown
+somewhere and sent somewhere, it must be built once, and the finished line kept
+afterward.
 
-## Грабли
+## Rakes
 
-1. **Равные веса у форм** — однообразие другого рода, видно так же
-2. **Город в каждой строке** — дублирует отдельное поле формы
-3. **Повторный вызов на тот же дом** — в отчёте одно, у получателя другое
+1. **Equal weights of forms** — monotony of another kind, equally visible
+2. **The city in every line** — duplicates the form's separate field
+3. **A repeated call on the same house** — one thing in the report, another at the receiver

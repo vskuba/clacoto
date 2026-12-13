@@ -1,8 +1,8 @@
-# geo_osm_address — настоящие жилые адреса рядом с точкой
+# geo_osm_address — real residential addresses near a point
 
-Вопрос, на который отвечает модуль: «дай адреса жилых домов в пятистах метрах
-отсюда». Он возникает везде, где адрес человека должен быть правдоподобным
-рядом с известной точкой — отделением перевозчика, офисом, складом.
+> The question the module answers: "give me residential addresses within five hundred meters
+> from here". It arises wherever a person's address must be plausible
+> near a known point — a carrier's branch, an office, a warehouse.
 
 ```python
 from geo_.geo_osm_address import geo_osm_address_around
@@ -13,123 +13,124 @@ rows = await geo_osm_address_around(50.34784, 30.4217112, radius=800)
 #   'line': 'вул. Карпа Валовня, 18/1'}, …]
 ```
 
-Ближние идут первыми. Пустой список — не отказ, а ответ: вокруг точки нет
-размеченного жилья (село, промзона, белое пятно карты).
+The near ones come first. An empty list is not a refusal but an answer: around the point there is
+no mapped housing (a village, an industrial zone, a map blank).
 
-## ⚠⚠ Зачем настоящий адрес, если можно выдумать
+## ⚠⚠ Why a real address, if one could be invented
 
-Выдуманный выдаёт себя сразу и по-разному: улицы нет в этом городе; улица есть,
-но дома с таким номером нет; дом есть, но это школа. Проверяется это одним
-взглядом в карту — и тем, кто проверяет, обычно оказывается не наша сторона.
+An invented one gives itself away at once and in different ways: the street does not exist in this city; the street
+exists, but there is no house with such a number; the house exists, but it is a school. This is checked
+with one glance at the map — and the one checking is usually not our side.
 
-Генератор украинских улиц в `person_` был и убран по этой причине. От него
-остался только `person_ua_postcode` — индекс города, которого карта почти не
-даёт (`addr:postcode` проставлен у одного дома из тридцати).
+The Ukrainian-street generator in `person_` existed and was removed for this reason. Only
+`person_ua_postcode` remained of it — the index of a city the map almost never
+gives (`addr:postcode` is set on one house in thirty).
 
-## ⚠⚠ Жилые — это перечень, а не `building=yes`
+## ⚠⚠ Residential is a list, not `building=yes`
 
-`building=yes` стоит у половины зданий OSM, включая магазины, школы и гаражи, и
-взяв его, получаешь «вул. Шкільна, 7» — школу. Берём перечисленные жилые типы
+`building=yes` stands on half of OSM's buildings, including shops, schools and garages, and
+taking it you get "вул. Шкільна, 7" — a school. We take the enumerated residential types
 (`GEO_OSM_ADDRESS_LIVING`): `apartments`, `residential`, `house`, `detached`,
-`semidetached_house`, `terrace`, `dormitory`, `bungalow`. Их мало, зато каждый
-— жильё.
+`semidetached_house`, `terrace`, `dormitory`, `bungalow`. There are few of them, but each
+— housing.
 
-## ⚠ Улица приводится к виду, каким её пишут в заказе
+## ⚠ The street is brought to the form people write in an order
 
-OSM хранит родной порядок слов карты: «Теремська вулиця», «вулиця Кармелюка».
-В заказе пишут сокращение впереди: «вул. Теремська», «вул. Кармелюка». Это и
-делает `geo_osm_address_street` — иначе адрес выглядит выпиской из базы, а не
-строкой, которую набрал человек.
+OSM stores the map's native word order: «Теремська вулиця», «вулиця Кармелюка».
+In an order they write the abbreviation first: «вул. Теремська», «вул. Кармелюка». This is
+exactly what `geo_osm_address_street` does — otherwise the address looks like a database extract, not
+a line a person typed.
 
-⚠ «Узвіз», «алея» и «дорога» в украинском стоят ПОСЛЕ названия («Андріївський
-узвіз»), и перестановка их портит. Эти три остаются как есть.
+⚠ «Узвіз», «алея» and «дорога» in Ukrainian stand AFTER the name («Андріївський
+узвіз»), and permuting them spoils them. These three stay as they are.
 
-## ⚠⚠ Overpass — чужой бесплатный сервис, и он это помнит
+## ⚠⚠ Overpass is someone else's free service, and it remembers
 
-| Что | Как отвечает |
+| What | How it answers |
 |-----|--------------|
-| пустой `User-Agent` | **406 Not Acceptable**, без объяснения |
-| частые запросы | очередь, потом разрыв соединения |
-| тяжёлый запрос | `timeout` внутри самого Overpass |
-| зеркало без базы | **200 и пустой список** — выглядит как «жилья нет» |
+| empty `User-Agent` | **406 Not Acceptable**, without explanation |
+| frequent queries | a queue, then a connection drop |
+| a heavy query | `timeout` inside Overpass itself |
+| a mirror without a database | **200 and an empty list** — looks like "no housing" |
 
-### ⚠⚠ Зеркало бывает живым и пустым одновременно
+### ⚠⚠ A mirror can be live and empty at once
 
-Замер по пяти зеркалам одним запросом (центр Киева, где домов тысячи):
+Measurement over five mirrors with one query (center of Kyiv, where there are thousands of houses):
 
-| Зеркало | Код | Время | База | Домов |
+| Mirror | Code | Time | Database | Houses |
 |---|---|---|---|---|
-| `overpass-api.de` | 200 | **33.7 с** | настоящая | 5 |
-| `overpass.osm.ch` | 200 | 0.24 с | **пустая** | 0 |
+| `overpass-api.de` | 200 | **33.7 s** | real | 5 |
+| `overpass.osm.ch` | 200 | 0.24 s | **empty** | 0 |
 | `kumi.systems` | 500 | — | — | 0 |
 | `private.coffee` | 500 | — | — | 0 |
-| `osm.jp` | нет связи | — | — | 0 |
+| `osm.jp` | no connection | — | — | 0 |
 
-`osm.ch` отвечал быстрее всех и **пустотой**. Отличить это от честного «вокруг
-точки жилья нет» можно только по `osm3s.timestamp_osm_base`: у заполненной базы
-там дата (`2026-10-15T22:09:50Z`), у пустой — счётчик (`117758`). Проверка
-стоит в `_osm_loaded`; без неё зеркало молча подменяло настоящие адреса
-пустотой.
+`osm.ch` answered fastest of all and with **emptiness**. This can be told from an honest "around
+the point there is no housing" only by `osm3s.timestamp_osm_base`: a filled database
+has a date there (`2026-10-15T22:09:50Z`), an empty one — a counter (`117758`). The check
+sits in `_osm_loaded`; without it a mirror silently replaced real addresses
+with emptiness.
 
-### ⚠⚠ Ответа ждут долго, соединения — коротко
+### ⚠⚠ The answer is waited for long, the connection — briefly
 
-Единственное зеркало с настоящей базой отдало ответ за **33.7 секунды**: оно
-считает в общей очереди. Таймаут в 30 с обрывал его ровно на финише, и
-вызывающий получал «карта молчит» там, где карта отвечала. Поэтому
-`GEO_OSM_ADDRESS_TIMEOUT` — 90 с.
+The only mirror with a real database gave the answer in **33.7 seconds**: it
+computes in a shared queue. A 30 s timeout cut it exactly at the finish line, and
+the caller got "the map is silent" where the map was answering. Therefore
+`GEO_OSM_ADDRESS_TIMEOUT` is 90 s.
 
-Мёртвое зеркало при этом отваливается быстро: его отсекает короткое ожидание
-СОЕДИНЕНИЯ (`GEO_OSM_ADDRESS_CONNECT`, 7 с). Живой сервер отвечает на
-рукопожатие сразу, даже когда сам запрос считает минуту.
+A dead mirror falls off fast meanwhile: it is cut by a short CONNECTION
+wait (`GEO_OSM_ADDRESS_CONNECT`, 7 s). A live server answers the
+handshake at once, even when it itself computes the query for a minute.
 
-Отсюда в модуле: обязательный заголовок (`GEO_OSM_ADDRESS_AGENT`), короткое
-ожидание соединения и **пять зеркал** (`GEO_OSM_ADDRESS_SERVERS`). Отказ одного
-не отказ источника; молчат все — вот это отказ, и о нём говорится словами.
+Hence in the module: a mandatory header (`GEO_OSM_ADDRESS_AGENT`), a short
+connection wait, and **five mirrors** (`GEO_OSM_ADDRESS_SERVERS`). One's refusal
+is not the source's refusal; all silent — that is a refusal, and it is said in words.
 
-⚠⚠ Зеркал пять не из запасливости. Замер на живом заходе: из четырёх
-опрошенных разом работало **одно** — главный `overpass-api.de` не отвечал
-вовсе, `kumi` и `private.coffee` давали 500, `osm.ch` отвечал за секунду. Какое
-живо, заранее не известно и меняется в течение дня.
+⚠⚠ Five mirrors not out of thriftiness. Measurement on a live visit: of four
+queried at once, **one** worked — the main `overpass-api.de` did not answer
+at all, `kumi` and `private.coffee` gave 500, `osm.ch` answered in a second. Which
+is alive is unknown in advance and changes during the day.
 
-⚠ Таймаут поэтому короткий (`GEO_OSM_ADDRESS_CONNECT` — 7 с на соединение):
-щедрый на каждом из пяти превращает один вопрос к карте в пять минут ожидания.
-Мёртвое зеркало должно отваливаться быстро, чтобы очередь дошла до живого.
+⚠ The timeout is therefore short (`GEO_OSM_ADDRESS_CONNECT` — 7 s per connection):
+a generous one on each of the five turns one question to the map into five minutes of waiting.
+A dead mirror must fall off fast so the queue reaches the live one.
 
-⚠⚠ **Ходить сюда в цикле на каждую единицу работы нельзя.** Адреса собирают
-заранее и хранят у себя: запрос идёт секунды, а бан приходит молча и не на
-минуту.
+⚠⚠ **Walking here in a loop per work unit is forbidden.** Addresses are collected
+in advance and kept locally: a query takes seconds, and a ban comes silently and not
+for a minute.
 
-## Прямоугольник и расстояние
+## The rectangle and the distance
 
-`geo_osm_address_box(lat, lon, radius)` — границы `(lat_min, lat_max, lon_min,
-lon_max)` для выборки по индексу.
+`geo_osm_address_box(lat, lon, radius)` — the `(lat_min, lat_max, lon_min,
+lon_max)` bounds for a selection by index.
 
-⚠⚠ Прямоугольник, а не круг, и это главное в нём. Круг требует расстояния до
-каждой строки — то есть перебора всей таблицы; прямоугольник отбирается
-индексом по `(lat, lon)`, а круг из отобранного вырезается уже в памяти.
+⚠⚠ A rectangle, not a circle, and this is its main thing. A circle requires the distance to
+each row — that is, a scan of the whole table; a rectangle is selected
+by index on `(lat, lon)`, and the circle is cut out of the selection in memory
+already.
 
-⚠ Градус долготы сужается к полюсу: на широте Киева он короче широтного
-вчетверо. Без поправки «восемьсот метров» растянулись бы по долготе в
-полтора километра.
+⚠ A degree of longitude narrows toward the pole: at Kyiv's latitude it is four times shorter
+than a degree of latitude. Without a correction "eight hundred meters" would stretch along the
+longitude into one and a half kilometers.
 
-## Расстояние
+## Distance
 
-`geo_osm_address_metre(lat1, lon1, lat2, lon2)` — гаверсинус, метры по прямой.
-Не «по дорогам»: для вопроса «это соседний квартал или другой конец города»
-этого достаточно, а маршрутизация стоила бы ещё одного чужого сервиса.
+`geo_osm_address_metre(lat1, lon1, lat2, lon2)` — haversine, straight-line meters.
+Not "along roads": for the question "is it the next block or the other end of the city"
+that is enough, and routing would cost another someone-else's service.
 
-Считается у нас, а не берётся у Overpass: он его не возвращает вовсе, а знать
-надо — адрес в девятистах метрах от отделения правдоподобен, в девяти
-километрах нет.
+It is computed with us, not taken from Overpass: Overpass does not return it at all, and it must
+be known — an address nine hundred meters from the branch is plausible, at nine
+kilometers it is not.
 
-## Грабли
+## Rakes
 
-1. **Нет `User-Agent`** — 406, и ни слова о причине
-2. **`building=yes`** — школы и магазины вперемешку с жильём
-3. **Дом без номера** — в OSM есть контуры зданий без адреса; такие строки
-   пропускаются молча, «вул. Садова, None» хуже отсутствия
-4. **Запрос на каждый заказ** — чужой сервис этого не прощает
-5. **Пустой ответ принят за «жилья нет»** — зеркало без базы отвечает 200 и
-   пустым списком быстрее всех (§«живым и пустым одновременно»)
-6. **Короткий таймаут ответа** — живое зеркало считает дольше 30 с, и обрыв
-   приходит за секунду до ответа
+1. **No `User-Agent`** — 406, and not a word about the reason
+2. **`building=yes`** — schools and shops mixed with housing
+3. **A house without a number** — OSM has building ways without an address; such rows
+   pass silently, "вул. Садова, None" is worse than absence
+4. **A query per order** — someone else's service does not forgive that
+5. **An empty answer taken for "no housing"** — a mirror without a database answers 200 and
+   an empty list fastest of all (§"live and empty at once")
+6. **A short response timeout** — a live mirror computes longer than 30 s, and the cut
+   arrives a second before the answer

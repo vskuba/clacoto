@@ -1,55 +1,53 @@
-# Точки расширения: как харнес подмешивается в Clacoto
+# Extension points: how a harness is mixed into Clacoto
 
-Clacoto не знает ни про один конкретный харнес. Вместо импорта конкретного пакета
-она ищет на `sys.path` импортируемые модули по имени: `claude_session_ext_*` для
-панелей сессий, `claude_hook_ext_*` для хуков. Нашла — зовёт их функции, перечисленные
-ниже; нет модуля, модуль упал на импорте или функция бросила — нейтральное поведение
-по умолчанию. Реестра, конфига и переменных окружения нет: всё, что нужно расширению, —
-лечь этажом на `sys.path` запускаемого процесса.
+Clacoto knows nothing about any concrete harness. Instead of importing a concrete package
+it looks for importable modules by name on `sys.path`: `claude_session_ext_*` for
+session panels, `claude_hook_ext_*` for hooks. Found — it calls their functions, listed
+below; no module, the module failed at import or the function threw — neutral default behavior. There is no registry, no config and no environment variables: everything an extension needs is to
+lie a floor on the `sys.path` of the launching process.
 
-## 1. Из чего собрано
+## 1. What it is built from
 
-| Модуль | Что делает |
+| Module | What it does |
 |--------|-----------|
-| `scripts/claude_plugin/claude_plugin_ext.py` | обход `sys.path` (`pkgutil.iter_modules`), зовы `claude_plugin_ext_call` / `_first` / `_any` / `_merge` |
-| `hooks/` и `scripts/` плагина, зависящего от clacoto | этажи-расширения этого плагина: сюда кладутся `claude_session_ext_*` (панели: субагенты, калибровка, плашки, подписи) и `claude_hook_ext_*` (хуки: снятие карточек, «спит ли сессия»); пример — `clacoto-dsh` в своём репозитории |
+| `scripts/claude_plugin/claude_plugin_ext.py` | walking `sys.path` (`pkgutil.iter_modules`), the calls `claude_plugin_ext_call` / `_first` / `_any` / `_merge` |
+| `hooks/` and `scripts/` of a clacoto-dependent plugin | that plugin's extension floors: this is where `claude_session_ext_*` goes (panels: subagents, calibration, badges, captions) and `claude_hook_ext_*` (hooks: unpinning cards, "is the session asleep"); an example — `clacoto-dsh` in its own repository |
 
-За этажи отвечает запускающий: запускатель плагина сам решает, какие расширения увидят
-его процессы. У голой Clacoto расширений нет — и все точки ниже отвечают нейтрально.
+The floors are the responsibility of the launcher: a plugin launcher decides for itself which extensions its processes will see. Bare Clacoto has no extensions — and all the points below answer neutrally.
 
-## 2. Семья `claude_session_ext_*` — панели сессий
+## 2. The `claude_session_ext_*` family — session panels
 
-| Функция | contract | Без расширения |
+| Function | contract | Without an extension |
 |---------|----------|----------------|
-| `agents_working() -> list` | фоновые работы по сессиям: `[{owner, motor, queued, name/session/title/question}]`; `owner` — `card:<id>` или ключ человека; `None` в ответе — хост недоступен, колонка «фон» не показывается вовсе | колонка «фон» пуста |
-| `calibrate(session_id) -> dict` | снимок `rate_limits` этого аккаунта (окно, часы сброса) для колонки окна | `window_pct` — `None`, без точной калибровки |
-| `savings_weights() -> dict` | док к базовым весам корзины (`claude_session_tokens`) | только базовые веса Clacoto |
-| `harness_label() -> str` | подпись своего фона в колонке «фон» | «фон» |
-| `agent_badge(agent) -> str` | значок работы в строке таблицы | серая плашка с номером/буквой мотора, «ждёт ответа» — оранжевый `?` доплашкой |
-| `agent_tip(agent) -> str` | подсказка при наведении, HTML | `<html><b>N</b> · …` вслепую |
+| `agents_working() -> list` | background work per session: `[{owner, motor, queued, name/session/title/question}]`; `owner` — `card:<id>` or a human's key; `None` in the answer — the host is unavailable, the "background" column is not shown at all | the "background" column is empty |
+| `calibrate(session_id) -> dict` | a `rate_limits` snapshot of this account (window, reset hours) for the window column | `window_pct` — `None`, without exact calibration |
+| `savings_weights() -> dict` | a delta to the basket's base weights (`claude_session_tokens`) | only Clacoto's base weights |
+| `harness_label() -> str` | the caption of your background in the "background" column | "background" |
+| `agent_badge(agent) -> str` | a work badge in the table row | a gray plate with the motor's number/letter, "waiting for an answer" — an orange `?` on top of the plate |
+| `agent_tip(agent) -> str` | a hover tip, HTML | `<html><b>N</b> · …` blindly |
 
-## 3. Семья `claude_hook_ext_*` — хуки
+## 3. The `claude_hook_ext_*` family — hooks
 
-| Функция | contract | Без расширения |
+| Function | contract | Without an extension |
 |---------|----------|----------------|
-| `pause(session_id) -> list` | снять фоновые работы, ответа которых ждёт сессия (пауза `g =`); вернуть имена снятого — они попадут в `additionalContext` модели | «снимать нечего», пауза только ставит отметку |
-| `awaiting(session_id) -> bool` | Stop-застава: сессия ждёт фон под живым ждуном — ход можно отпустить, ждун разбудит | ход держится по своим основаниям (цель, план, wakeup) |
-| `journal(session_id) -> str` | файл журнала сессии, когда ввод хука не принёс `transcript_path` (мост путей не отдаёт); читать умеет `claude_hook_transcript_rows`, `.jsonl.zstd` в том числе | «сегодня без истории»: заставы, смотрящие на правки, молчат |
+| `pause(session_id) -> list` | unpin background work that the session waits an answer from (a `g =` pause); return the names of the unpinned — they will land in the model's `additionalContext` | "nothing to unpin", the pause only sets a mark |
+| `awaiting(session_id) -> bool` | a Stop gate: the session waits background under a live waiter — the turn can be released, the waiter will wake it | the turn is held on its own grounds (goal, plan, wakeup) |
+| `journal(session_id) -> str` | the session's journal file, when the hook input did not bring `transcript_path` (the path bridge does not give it); `claude_hook_transcript_rows` knows how to read it, `.jsonl.zstd` included | "no history today": the gates that look at edits stay silent |
 
-## 4. Правила для расширения
+## 4. Rules for an extension
 
-* Не бросать наружу: вызывающий ловит всё, но падать — не договор. Хук — процесс на
-  секунду; дорогим зовом не тормозить панель.
-* Не тянуть из clacoto-слоя ничего, кроме публичных констант и функций, перечисленных
-  в contract. Обратное направление разрешено: расширение может импортировать clacoto.
-* Имя модуля — с префиксом семьи и именем харнеса: `claude_session_ext_<имя>`. Модулей
-  одной семьи может быть несколько: результаты списков склеиваются, значков — берётся
-  первый непустой, `awaiting` — «хоть одно истинно».
-* Тесты панелей глушат discovery (`monkeypatch.setattr(<mod>.claude_plugin_ext,
-  'claude_plugin_ext_modules', lambda prefix='': [])`): иначе этаж плагина из `conftest`
-  подмешает его ответы в тесты голой Clacoto. Свои тесты расширения держат при плагине.
+* Do not throw outward: the caller catches everything, but falling — is not the contract. A hook is a process for
+  a second; do not slow the panel with an expensive call.
+* Do not pull from the clacoto layer anything except the public constants and functions listed
+  in the contract. The reverse direction is allowed: an extension may import clacoto.
+* The module name — with the family prefix and the harness name: `claude_session_ext_<name>`. There may be several
+  modules of one family: list results are concatenated, badges — the
+  first non-empty is taken, `awaiting` — "at least one true".
+* Panel tests silence discovery (`monkeypatch.setattr(<mod>.claude_plugin_ext,
+  'claude_plugin_ext_modules', lambda prefix='': [])`): otherwise the plugin floor from `conftest`
+  will mix its answers into bare Clacoto's tests. Your extension tests live with the plugin.
 
 ```bash
-PYTHONPATH=. python3 -m claude_plugin.claude_plugin_ext            # что нашлось на sys.path
-pytest <каталог-плагина> -q                           # тесты расширений — в репозитории плагина
+PYTHONPATH=. python3 -m claude_plugin.claude_plugin_ext            # what was found on sys.path
+pytest <plugin-directory> -q                   # extension tests — in the plugin's repository
 ```

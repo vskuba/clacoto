@@ -1,71 +1,71 @@
-# .docx без библиотек — zip, XML и напечатанные страницы
+# .docx without libraries — zip, XML and printed pages
 
-> `.docx` правят без `python-docx` и `lxml`: это обычный zip с XML-частями, поэтому
-> достаточно `zipfile` + `xml.dom.minidom` из стандартной библиотеки. Инструмент —
+> `.docx` is edited without `python-docx` and `lxml`: it is a plain zip with XML parts, so
+> `zipfile` + `xml.dom.minidom` from the standard library is enough. The tool —
 > `.clacoto/core/docx_`, CLI: `python3 -m docx_.docx_ info`, `python3 -m docx_.docx_page
-> setup|number`, `python3 -m docx_.docx_toc fill`; зависимостей нет вовсе.
+> setup|number`, `python3 -m docx_.docx_toc fill`; no dependencies at all.
 
-## 1. Устройства папки
+## 1. The folder's devices
 
-| Модуль | О чём | CLI |
+| Module | About | CLI |
 |--------|-------|-----|
-| `tools/media/docx_/docx_.py` | части пакета: разобрать, собрать, прочитать, паспорт | `info FILE [--json]` |
-| `tools/media/docx_/docx_paragraph.py` | абзац: свойства, прогины, правка текста | — |
-| `tools/media/docx_/docx_page.py` | страница: размер, поля, номер в колонтитуле | `setup`, `number` |
-| `tools/media/docx_/docx_table.py` | таблица: ширина и центровка | — |
-| `tools/media/docx_/docx_toc.py` | оглавление по фактическим страницам | `fill` |
+| `tools/media/docx_/docx_.py` | package parts: unpack, assemble, read, passport | `info FILE [--json]` |
+| `tools/media/docx_/docx_paragraph.py` | paragraph: properties, runs, text edit | — |
+| `tools/media/docx_/docx_page.py` | page: size, margins, number in the header | `setup`, `number` |
+| `tools/media/docx_/docx_table.py` | table: width and centering | — |
+| `tools/media/docx_/docx_toc.py` | table of contents by actual pages | `fill` |
 
-Публичное имя обязано начинаться с имени файла; всё вспомогательное живёт в конце файла.
+A public name must start with the file's name; all helpers live at the file's end.
 
-## 2. Пакет: сначала разобрать, потом править файл на диске
+## 2. The package: unpack first, then edit the file on disk
 
-`.docx` — архив, главная часть `word/document.xml`. Работают всегда с распакованным
-каталогом: `docx_unpack(path, dir)` → правка `docx_load(dir)` → `docx_save(dom, dir)` →
-`docx_pack(dir, out)`. Правка в памяти whole-file-переписыванием дешевле только на
-чтении, а промахи дороже: `docx_part`/`docx_part_put` дают доступ к любой части текстом.
+`.docx` is an archive, the main part is `word/document.xml`. Always work with an unpacked
+directory: `docx_unpack(path, dir)` → edit via `docx_load(dir)` → `docx_save(dom, dir)` →
+`docx_pack(dir, out)`. Editing in memory with whole-file rewriting is cheaper only for
+reading, and misses cost more; `docx_part`/`docx_part_put` give text access to any part.
 
 ```python
 from docx_.docx_ import docx_unpack, docx_load, docx_save, docx_body_blocks, docx_text
 
 docx_unpack('work.docx', '/tmp/pkg')
 dom = docx_load('/tmp/pkg')
-for block in docx_body_blocks(dom):          # только верхние w:p и w:tbl
+for block in docx_body_blocks(dom):          # only top-level w:p and w:tbl
     print(docx_text(block))
 docx_save(dom, '/tmp/pkg')
 ```
 
-`docx_info` отвечает размер страницы, поля в мм, число секций, абзацев, таблиц, картинок
-и есть ли поле PAGE. `docx_body_blocks` сознательно не спускается в таблицы: оглавление и
-поиск заголовков по «всем абзацам подряд» дают дубликаты из ячеек.
+`docx_info` answers the page size, margins in mm, the number of sections, paragraphs, tables, images
+and whether a PAGE field exists. `docx_body_blocks` deliberately does not descend into tables: a table of contents and
+heading search over "all paragraphs in a row" give duplicates from cells.
 
-## 3. Порядок детей задаёт схема, а не удобство
+## 3. The schema sets the child order, not convenience
 
-В `w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr` дети идут в фиксированном порядке. minidom
-добавляет узел «куда попало» — Word открывает такой файл сообщением о повреждении, а
-LibreOffice молча показывает его нормально, и проверка «открылось» ничего не ловит.
-Поэтому любая правка кончается `docx_children_sort(node, PPR_ORDER)` (или
-`SECTPR_ORDER`/`TBLPR_ORDER`), а не ручным `appendChild`. Элементы, которых нет на
-корне документа, создаются `docx_element(dom, xml)`: он дописывает отсутствующие
-`xmlns:префикс`, иначе `importNode` теряет пространство имён и часть не открывается.
+In `w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr` children go in a fixed order. minidom
+appends a node "anywhere" — Word opens such a file with a corruption message, while
+LibreOffice silently shows it fine, and an "it opened" check catches nothing.
+Therefore any edit ends with `docx_children_sort(node, PPR_ORDER)` (or
+`SECTPR_ORDER`/`TBLPR_ORDER`), not a manual `appendChild`. Elements absent on the
+document root are created via `docx_element(dom, xml)`: it appends missing
+`xmlns:prefix` declarations, otherwise `importNode` loses the namespace and the part will not open.
 
-## 4. Номер страницы — это часть пакета, а не свойство секции
+## 4. A page number is a package part, not a section property
 
-`docx_page_number(dir, ...)` рисует номер там, где его видно (CLI берёт `.docx`
-и пишет результат в `--out`): создаёт (или переиспользует)
-`word/footer1.xml`/`word/header1.xml` с полем PAGE, прописывает отношение в
-`word/_rels/document.xml.rels` и тип содержимого в `[Content_Types].xml`, на секции ставит
-`w:footerReference`. `--from-section` отсчитывает от секций, а не от страниц: в работах
-титульник, вступление и список источников часто живут в разных секциях. `--hide-first`
-добавляет `w:titlePg` и пустую «первую» часть — на первой странице секции номера нет.
+`docx_page_number(dir, ...)` draws the number where it is visible (the CLI takes a `.docx`
+and writes the result to `--out`): it creates (or reuses)
+`word/footer1.xml`/`word/header1.xml` with a PAGE field, registers the relationship in
+`word/_rels/document.xml.rels` and the content type in `[Content_Types].xml`, and puts
+`w:footerReference` on the section. `--from-section` counts by sections, not pages: in theses
+a title page, an introduction and a source list often live in different sections. `--hide-first`
+adds `w:titlePg` and an empty "first" part — no number on the section's first page.
 
-## 5. Оглавление: только по напечатанному документу
+## 5. Table of contents: only over the printed document
 
-`docx_toc_fill` печатает документ LibreOffice-ом (`docx_toc_render`), ищет заголовки в
-текстовом слое PDF (`pdf_.pdf_toc.pdf_toc_find_pages`) и вписывает числа строками с
-правой табуляцией и `w:leader="dot"`. Цикл нужен потому, что вставка строк сама меняет
-вёрстку: сверка после записи — второй проход, и `converged` честен (`rounds` по умолчанию 2).
-Смещение нумерации задают `--first-title`/`--first-number`: страница PDF — не то же самое,
-что число на бумаге.
+`docx_toc_fill` prints the document with LibreOffice (`docx_toc_render`), finds headings in the
+PDF's text layer (`pdf_.pdf_toc.pdf_toc_find_pages`) and writes the numbers as lines with a
+right tab stop and `w:leader="dot"`. The loop is needed because inserting lines itself changes
+the layout: the check after writing is a second pass, and `converged` is honest (`rounds` defaults to 2).
+The numbering offset is set by `--first-title`/`--first-number`: a PDF page is not the same
+as the number on paper.
 
 ```bash
 PYTHONPATH=. python3 -m docx_.docx_toc fill in.docx --out out.docx --toc-after 92 \
@@ -73,64 +73,64 @@ PYTHONPATH=. python3 -m docx_.docx_toc fill in.docx --out out.docx --toc-after 9
   --subs '^[0-9]+\.[0-9]+[.\s]'
 ```
 
-Якорь `--toc-after` — номер верхнего блока, после которого стоят строки оглавления; найти
-его удобно `info --json`. Сам модуль заголовки не выдумывает: в оглавление попадает ровно
-то, что нашли `--headings`/`--subs` в теле документа.
+The `--toc-after` anchor — the number of the top-level block after which the TOC lines stand; finding
+it is convenient via `info --json`. The module itself does not invent headings: exactly what
+`--headings`/`--subs` found in the document body lands in the TOC.
 
-## 6. Порядок работы
+## 6. Work order
 
-1. `docx_info` — размер страницы, поля, секции; сверять всегда с ним, а не с «там A4».
-2. `docx_page_setup` — поля и размер. Делать до нумерации: правка полей меняет число страниц.
-3. `docx_page_number` — номер там, где он должен быть.
-4. Правка текста (`docx_paragraph_replace`, `docx_paragraph_runs`) — после вёрстки, иначе поиск
-    заголовков считает по старым строкам.
-5. `docx_toc_fill` — последним, и финальный рендер для сверки.
+1. `docx_info` — page size, margins, sections; always compare with it, not with "it's A4 there".
+2. `docx_page_setup` — margins and size. Do it before numbering: editing margins changes the page count.
+3. `docx_page_number` — the number where it belongs.
+4. Text edits (`docx_paragraph_replace`, `docx_paragraph_runs`) — after layout, otherwise the heading
+    search counts by old lines.
+5. `docx_toc_fill` — last, and a final render for the check.
 
-## Грабли
+## Rakes
 
-1. **Номер лезет в текст, вёрстка уезжает на 3 страницы** — `w:pgMar`/`w:header` стоит
-   больше половины поля: колонтитул отъедает место у текста. `docx_page_setup` и
-   `docx_page_number` уменьшают расстояние до половины поля; «поправили одно поле —
-   поменялось всё» — этот случай.
-2. **Файл не открывается после добавления элемента** — нарушен порядок детей в `w:pPr`
-   или потерялся `xmlns` на импортированном узле. См. §3; проверять открытием в Word, а не
-   в LibreOffice.
-3. **Таблица «по центру» в Word и у левого поля в LibreOffice** — при `w:tblW
-   w:type="auto"` центровка нечем не выражается. `docx_table_center` делает ширину равной
-   сумме `w:gridCol` и только потом ставит `w:jc`.
-4. **Лишняя пустая страница** — `pageBreakBefore` на абзаце, который идёт сразу после
-   разрыва секции: разрыв уже начал новую страницу. `docx_paragraph_set` такое имя отбрасывает
-   и возвращает в `skipped`; Word показывает пустой лист, LibreOffice — нет.
-5. **Одна и та же правка twice плодит `footer2.xml`, `footer3.xml`** — повторный вызов
-   обязан переиспользовать часть, на которую секция уже ссылается; `docx_page_number`
-   ищет существующее отношение, а не создаёт новое.
-6. **`[Content_Types].xml` не первой строкой архива, и пакет считается испорченным** —
-   `docx_pack` кладёт его первым; каталоги в архив не пишутся вовсе.
-7. **Распаковка чужого `.docx` записала файл вне каталога** — `docx_unpack` отказывает на
-   абсолютных путях, `..` и симлинках в именах частей; без этого zip-slip проходит
-   незаметно, потому что «обычные» документы чистые.
-8. **Числа в оглавлении не сходятся с моими** — Word и LibreOffice считают страницы по-
-   разному. Ответ за тот Word, которым печатается финальная версия; `docx_toc_pages`
-   честно возвращает `shifted` там, где порядок страниц нарушен.
-9. **В оглавление попались строки самого оглавления** — «ВСТУП……… 3» начинается с того же
-   слова, что заголовок. `docx_toc_headings` отбрасывает абзацы, похожие на строку
-   оглавления (хвост точек или табуляция с номером), и из повторов держит последний.
-10. **Регулярка по XML** — правка структуры шаблоном по тексту части ломает часть на
-    первом же переносе тега. Регулярных выражений для структуры нет: только DOM, `docx_text` и `docx_children`.
-11. **Текст правки не найден, хотя глазами виден** — слово разбито по прогинам
-    (`w:r`). `docx_paragraph_replace` собирает текст абзаца в одну строку и пишет результат в
-    первый прогин, остальные очищает; форматирование середины фразы при этом теряется.
-12. **`caps` не там** — `w:caps` Word и LibreOffice рисуют по-разному, поэтому
-    `docx_paragraph_runs(caps=True)` поднимает буквы в тексте, а не добавляет атрибут.
+1. **The number pushes into the text, the layout shifts by 3 pages** — `w:pgMar`/`w:header` stands
+   past half of the margin: the header eats the text's space. `docx_page_setup` and
+   `docx_page_number` reduce the distance to half the margin; "fixed one margin —
+   everything changed" — this case.
+2. **The file will not open after adding an element** — the child order in `w:pPr` is broken
+   or `xmlns` was lost on an imported node. See §3; check by opening in Word, not
+   in LibreOffice.
+3. **A table "centered" in Word and at the left margin in LibreOffice** — with `w:tblW
+   w:type="auto"` centering is expressed by nothing. `docx_table_center` makes the width equal
+   to the sum of `w:gridCol` and only then sets `w:jc`.
+4. **An extra blank page** — `pageBreakBefore` on a paragraph that goes right after a
+   section break: the break already started a new page. `docx_paragraph_set` drops such a name
+   and returns it in `skipped`; Word shows a blank sheet, LibreOffice — does not.
+5. **The same edit run twice breeds `footer2.xml`, `footer3.xml`** — a repeated call must
+   reuse the part the section already references; `docx_page_number`
+   looks for an existing relationship, not creates a new one.
+6. **`[Content_Types].xml` not the archive's first line, and the package counts as broken** —
+   `docx_pack` puts it first; directories are not written into the archive at all.
+7. **Unpacking someone else's `.docx` wrote a file outside the directory** — `docx_unpack` refuses on
+   absolute paths, `..` and symlinks in part names; without this zip-slip passes
+   unnoticed because "normal" documents are clean.
+8. **The TOC numbers disagree with mine** — Word and LibreOffice count pages
+   differently. The answer belongs to the Word that prints the final version; `docx_toc_pages`
+   honestly returns `shifted` where the page order is broken.
+9. **The TOC's own lines landed in the TOC** — "ВСТУП……… 3" starts with the same
+   word as the heading. `docx_toc_headings` drops paragraphs that look like a TOC
+   line (a tail of dots or a tab with a number), and of duplicates keeps the last.
+10. **A regex over XML** — editing a part's structure by a text template breaks the part on
+    the first tag wrap. There are no regular expressions for structure: only DOM, `docx_text` and `docx_children`.
+11. **The edit's text not found though visible by eye** — the word is split across runs
+    (`w:r`). `docx_paragraph_replace` gathers the paragraph's text into one line and writes the result into
+    the first run, clearing the rest; mid-phrase formatting is lost this way.
+12. **`caps` in the wrong place** — Word and LibreOffice draw `w:caps` differently, so
+    `docx_paragraph_runs(caps=True)` uppercases the letters in the text instead of adding the attribute.
 
-## Проверка
+## Checking
 
 ```bash
-cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # фикстуры — zipfile+minidom
-PYTHONPATH=. python3 -m docx_.docx_ info файл.docx --json                      # паспорт
-soffice --headless --convert-to pdf --outdir /tmp/r файл.docx && pdfinfo /tmp/r/файл.pdf
-PYTHONPATH=. python3 -m tool_.tool_typo                                        # прозу — перед коммитом
+cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # fixtures — zipfile+minidom
+PYTHONPATH=. python3 -m docx_.docx_ info file.docx --json                      # passport
+soffice --headless --convert-to pdf --outdir /tmp/r file.docx && pdfinfo /tmp/r/file.pdf
+PYTHONPATH=. python3 -m tool_.tool_typo                                        # prose — before a commit
 ```
 
-`pytest` собирает `.docx` прямо в тесте (`zipfile` + `minidom`), двоичных фикстур в
-репозитории нет; проба с LibreOffice пропускается, если `soffice` не установлен.
+`pytest` builds `.docx` right in the test (`zipfile` + `minidom`), no binary fixtures in
+the repository; the LibreOffice probe skips when `soffice` is not installed.

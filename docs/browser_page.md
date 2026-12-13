@@ -1,174 +1,174 @@
-# Browser Page — что можно спросить у открытой страницы
+# Browser Page — what you can ask an open page
 
-> Пять разных вопросов к живой странице, и на каждый свой ответ: что здесь написано (для
-> модели), как это выглядит (картинка), что здесь изменилось (наблюдатель), почему не
-> работает (консоль), как войти без браузера (состояние входа). Ни один из них не
-> заменяется остальными.
+> Five different questions to a live page, and one answer each: what is written here (for
+> the model), how it looks (an image), what changed here (an observer), why it does not
+> work (the console), how to log in without a browser (the login state). None of them is
+> replaced by the others.
 >
-> ⚠️ **Ключевое слово — «живой».** Вопрос к странице, которой ещё нет (снять кадр по
-> адресу, спросить у свежей страницы её `getBoundingClientRect`), решается дешевле и без
-> сессий: `web_shot.md`. Сюда идут за страницей, в которую уже вошли и которую держат
-> открытой.
+> ⚠️ **The key word is "live".** A question to a page that does not exist yet (take a frame by
+> URL, ask a fresh page for its `getBoundingClientRect`) is solved cheaper and without
+> sessions: `web_shot.md`. Come here for a page you have already logged into and keep
+> open.
 
-Устройство сервиса — `browser_control.md`, шаги сценария — `browser_scenario.md`.
-Модули здесь **обходятся без FastAPI**: их зовут и из сценария, и из скрипта, и из
-чужого процесса. HTTP-ручки над ними собраны отдельно, одним файлом.
+The service's layout — `browser_control.md`, scenario steps — `browser_scenario.md`.
+The modules here **get by without FastAPI**: they are called from a scenario, from a script, and from a
+foreign process. The HTTP handles over them are assembled separately, in one file.
 
-## 1. Текст для модели: `browser_read`
+## 1. Text for the model: `browser_read`
 
-Три способа отдать страницу LLM, и два из них плохи.
+Three ways to hand a page to an LLM, and two of them are bad.
 
-| Способ | Почему не годится |
+| Way | Why it does not do |
 |--------|-------------------|
-| HTML | сотни килобайт разметки, из которых значимы полтора десятка строк |
-| дерево доступности | отвечает «за что тут нажать», а не «что здесь написано» |
-| **видимый текст со структурой** | то, что видит человек: заголовки, пункты, значения полей |
+| HTML | hundreds of kilobytes of markup, of which a dozen and a half lines are meaningful |
+| accessibility tree | answers "what to click here", not "what is written here" |
+| **visible text with structure** | what a human sees: headings, items, field values |
 
-Заголовки остаются заголовками (`##`), пункты списка — пунктами (`- `), поля формы
-показывают своё значение. Обход идёт вручную, а не через `innerText`: тот отдаёт плоскую
-простыню, в которой заголовок неотличим от абзаца.
+Headings stay headings (`##`), list items stay items (`- `), form fields
+show their value. The walk is manual, not via `innerText`: the latter gives a flat
+sheet where a heading is indistinguishable from a paragraph.
 
-⚠ **Скрытое выброшено намеренно.** Страница держит в разметке шаблоны будущих сообщений,
-заготовки модальных окон и меню, которых на экране нет. Попади они в текст, модель
-отвечала бы на то, чего человек не видел. Видимость знает только браузер
-(`getComputedStyle`) — в разметке её нет ни в каком виде, поэтому разбор идёт **внутри
-страницы**.
+⚠ **Hidden content is dropped on purpose.** A page keeps templates of future messages in its markup,
+preparations of modal windows and menus that are not on screen. If they got into the text, the model
+would answer to what a human did not see. Visibility is known only to the browser
+(`getComputedStyle`) — in the markup it is not there in any form, so the parsing goes **inside the
+page**.
 
-**Значение поля пароля не показывается даже здесь**: текст уезжает в запрос к модели и в
-журнал, и введённому в такое поле там не место.
+**The password field's value is not shown even here**: the text leaves into a request to the model and into
+the journal, and what was typed into such a field has no place there.
 
-Сузить корень чтения (`main`, `.chat`) дешевле, чем обрезать по счёту знаков: подвал
-сайта модели не нужен ни в каком объёме.
+Narrowing the reading root (`main`, `.chat`) is cheaper than cutting by character count: the site's footer
+is not needed to the models in any volume.
 
-## 2. Картинка: `browser_capture`
+## 2. Image: `browser_capture`
 
-| Вопрос | Ответ |
+| Question | Answer |
 |--------|-------|
-| «что это за вкладка» | миниатюра пула: окно целиком, мелко, из кэша, уменьшенная (не обрезанная) |
-| «как выглядит вот эта карточка» | вырезка по селектору, в натуральную величину |
-| «что там ниже экрана» | страница целиком, с прокруткой |
-| «сохранить как документ» | PDF: текст остаётся текстом, разбиение на страницы за браузером |
+| "what tab is this" | pool thumbnail: the whole window, small, from the cache, downscaled (not cropped) |
+| "how does this card look" | a cutout by selector, at natural size |
+| "what is below the screen" | the whole page, with scrolling |
+| "save as a document" | PDF: the text stays text, the page split is left to the browser |
 
-Отдаётся всё строкой `data:`, а не файлом: снимок обычно едет дальше тем же ответом (в
-том числе через прокси, который переносит JSON как есть), а часто и прямо в
-vision-модель, которая только `data:`-URI и принимает.
+Everything is returned as a `data:` string, not a file: a snapshot usually travels on further in the same response (in
+particular through a proxy that carries JSON as-is), and often straight into a
+vision model, which accepts only `data:` URIs.
 
-⚠ **Снимок стоит полного рендера страницы.** Миниатюра поэтому кэшируется и никогда не
-снимается сама по себе: круг обновления списка сессий её не трогает, заново снимает
-только кнопка. Снимки «под задачу» не кэшируются — их смотрят по одному.
+⚠ **A snapshot costs a full render of the page.** The thumbnail is therefore cached and never
+shot on its own: the session list refresh cycle does not touch it, only the button shoots anew.
+Per-task snapshots are not cached — they are looked at one at a time.
 
-PDF работает **только в headless-режиме** — так устроен сам вызов; в обычном окне
-браузер отвечает отказом, и он приезжает в поле ошибки.
+PDF works **only in headless mode** — so the call itself is built; in a regular window
+the browser answers with a refusal, and it arrives in the error field.
 
-## 3. Наблюдатель DOM: `browser_watch`
+## 3. DOM observer: `browser_watch`
 
-⚠ **Это то, ради чего браузер вынесен в отдельный процесс и живёт неделями.** Всё
-остальное работает по запросу: мы спросили — страница ответила. Наблюдатель наоборот
-молчит часами, а потом сообщает, что в чате пришло сообщение, в списке появилась строка,
-на кнопке сменился текст. Опрашивать то же самое сценарием раз в минуту значило бы
-платить полным прогоном за ответ «ничего не изменилось».
+⚠ **This is what the browser was moved into a separate process for, and lives for weeks.** Everything
+else works on request: we asked — the page answered. The observer, on the contrary,
+is silent for hours, and then reports that a message arrived in the chat, a row appeared in the list,
+the button's text changed. Polling the same thing with a scenario once a minute would mean
+paying a full run for the answer "nothing changed".
 
-Считает изменения `MutationObserver` внутри страницы — из Python виден только результат,
-а не факт изменения: чтобы заметить новую строку опросом, её пришлось бы сравнивать с
-прошлым снимком, гоняя всю разметку через мост на каждой проверке. Записи копятся на
-стороне Python: страница живёт до первой навигации, а наблюдение должно её пережить.
+It counts changes with `MutationObserver` inside the page — from Python only the result is visible,
+not the fact of the change: to notice a new row by polling, it would have to be compared with
+the previous snapshot, running the whole markup over the bridge on every check. Records accumulate on
+the Python side: the page lives until the first navigation, and the observation must outlive it.
 
-⚠ **Изменения приходят пачками.** Один клик по чужому сайту рождает десятки мутаций, а
-живой чат — сотни в минуту. Пачка раз в треть секунды вместо сообщения на каждую мутацию
-— разница между работающим наблюдателем и мостом, забитым служебным трафиком.
+⚠ **Changes arrive in batches.** One click on a foreign site births dozens of mutations, and a
+live chat — hundreds per minute. A batch every third of a second instead of a message per mutation —
+the difference between a working observer and a bridge stuffed with service traffic.
 
-Забирают записи опросом, и **забранное по умолчанию стирается**: спрашивают «что
-нового», а не «что было всего» — иначе одно и то же сообщение приходило бы при каждом
-опросе, а отличить его от настоящего повтора вызывающему нечем.
+Records are taken by polling, and **what is taken is erased by default**: they ask "what is
+new", not "what was there in total" — otherwise the same message would arrive at every
+poll, and the caller would have no way to tell it from a real repeat.
 
-Что помогает от шума:
+What helps against noise:
 
-- **сузить корень** (`.chat-list` вместо `body`): за списком сообщений наблюдать
-  осмысленно, за всей страницей вместе с её анимацией — почти нет;
-- **не считать атрибуты** (так по умолчанию): они меняются на каждое движение мыши
-  (`class="hover"`), и полезное в этом потоке теряется;
-- **пустые вставки не записываются**: служебная обёртка, распорка, комментарий —
-  наблюдают за содержимым, а не за деревом как таковым.
+- **narrow the root** (`.chat-list` instead of `body`): watching behind the message list
+   is meaningful, watching the whole page together with its animation — almost not;
+- **do not count attributes** (this is the default): they change on every mouse move
+   (`class="hover"`), and the useful part is lost in this stream;
+- **empty insertions are not recorded**: a service wrapper, a spacer, a comment —
+   the observation is of the content, not of the tree as such.
 
-У пришедшего сообщения **устойчивого селектора обычно нет**, и это норма: строк с тем же
-классом на странице десяток. Наблюдателю уникальность не нужна — вопрос «где
-изменилось», а не «за что нажать», — поэтому в записи стоит примета места (тег с парой
-классов), а не пустая строка.
+An arrived message **usually has no stable selector**, and this is normal: there are a dozen rows with the same
+class on the page. The observer does not need uniqueness — the question is "where
+changed", not "what to click" — therefore the record carries a mark of the place (a tag with a pair of
+classes), not an empty string.
 
-## 4. Журнал страницы: `browser_console`
+## 4. Page journal: `browser_console`
 
-Три разных потока, и путать их нельзя:
+Three different streams, and they must not be confused:
 
-| Поток | О чём говорит |
+| Stream | What it speaks about |
 |-------|---------------|
-| `console` | что страница напечатала сама |
-| `pageerror` | исключение, которое никто не поймал — **самое ценное**: после него страница обычно не дорисована, и любой шаг по ней упадёт |
-| `requestfailed` | запрос не состоялся вовсе (в отличие от 500, который страница получила и как-то переварила) |
+| `console` | what the page printed itself |
+| `pageerror` | an exception nobody caught — **the most valuable**: after it the page is usually not fully drawn, and any step over it will fall |
+| `requestfailed` | the request did not happen at all (unlike a 500, which the page got and somehow digested) |
 
-Журнал заводится либо **на прогон сценария** (гаснет с прогоном), либо **на сессию**
-(живёт, пока смотрят окно) — состояние поэтому отдаётся вызывающему, а не лежит в
-модульном словаре: общий реестр заставил бы этих двух делить одни записи, и прогон
-уносил бы у окна его журнал.
+The journal is started either **for a scenario run** (goes out with the run) or **for a session**
+(lives while the window is watched) — the state is therefore returned to the caller, not kept in a
+module dict: a shared registry would force these two to share one set of records, and the run
+would carry away the window's journal.
 
-На сессию журнал ставится **на все её страницы и на те, что всплывут позже**: ошибка
-случается как раз в том окне, которое открылось само — форма входа, оплата, чат.
+For a session the journal is set **on all its pages and on those that pop up later**: the error
+happens exactly in the window that opened itself — a login form, payment, chat.
 
-Отбор по тексту и по видам (`error,pageerror`) идёт **поверх снятого**: писать можно
-широко, а разбирать узко.
+Selection by text and by kinds (`error,pageerror`) goes **over what was collected**: writing can be
+wide, parsing narrow.
 
-## 5. Вход без браузера: `browser_cookie`
+## 5. Login without a browser: `browser_cookie`
 
-Состояние входа (`storage_state` — cookie и `localStorage`) пул умеет отдать и принять
-обратно; следующая сессия открывается уже авторизованной. Здесь — три вещи, которых в
-этом круге не хватало.
+The login state (`storage_state` — cookies and `localStorage`) the pool can return and accept
+back; the next session opens already authorized. Here — three things that were missing in
+this circle.
 
-**Пережить рестарт.** Реестр сессий живёт в памяти, вход умирает вместе с процессом.
-Проход по форме входа стоит десятков секунд и иногда кода из письма. Состояние
-сохраняется файлом, а сессия заводится по **имени** этого файла — так вызывающему не
-приходится таскать через себя чужие cookie: он знает имя, а сам вход не покидает
-процесса браузера.
+**Survive a restart.** The session registry lives in memory, the login dies with the process.
+Passing a login form costs tens of seconds and sometimes a code from an email. The state is
+saved as a file, and the session is created by the **name** of that file — so the caller does not
+have to carry foreign cookies through itself: it knows the name, and the login itself does not leave
+the browser process.
 
-**Уйти из браузера.** Перехват сети говорит, каким запросом страница делает своё дело;
-ответ бесполезен, пока нечем повторить запрос от имени той же сессии. Заголовок `Cookie`
-для обычного HTTP-клиента собирается по правилам самого браузера: домен (иначе уедет
-чужая cookie, а с ней чужая сессия), путь, признак `secure`, срок. Есть и выгрузка в
-формат `cookies.txt` — для тех запросов, которые делает не наш код.
+**Leave the browser.** Network interception says which request the page uses to do its job;
+the answer is useless until there is a way to repeat the request on behalf of the same session. The `Cookie`
+header for a regular HTTP client is assembled by the browser's own rules: domain (otherwise a foreign
+cookie would leave, and with it a foreign session), path, the `secure` flag, expiry. There is also an export to
+the `cookies.txt` format — for those requests that our code does not make.
 
-**Знать, когда вход умрёт.** «Сценарий вдруг перестал работать» почти всегда означает
-«вход истёк вчера». Срок считается по **самой ранней** cookie: сессию держит обычно одна,
-и её смерть означает выход, сколько бы ни осталось жить остальным. Отдельно считаются
-сессионные — те, что умирают с закрытием контекста, и файл их не спасёт.
+**Know when the login will die.** "The scenario suddenly stopped working" almost always means
+"the login expired yesterday". The expiry is counted by the **earliest** cookie: the session is usually held by one,
+and its death means logout, no matter how long the rest have to live. Session cookies are counted
+separately — those that die with the context closing, and the file will not save them.
 
-⚠ **Файл со входом равен паролю.** По нему входят без пароля и без второго фактора:
-права на файл — только владельцу, каталог — рядом с секретами, наружу такой файл не
-отдаётся никогда — ни ответом API, ни в журнал. Ручка, отдающая заголовок `Cookie`, живёт
-за токеном и предназначена своему же коду.
+⚠ **A file with the login equals a password.** It logs in without a password and without a second factor:
+file rights — owner only, the directory — next to the secrets, such a file is never
+given outward — neither by an API response nor into a journal. The handle returning the `Cookie` header lives
+behind a token and is meant for its own code.
 
-**Дальше вход живёт уже без браузера** — этим занимается `http_heartbeat.md`: общий
-клиент, cookie на запрос, удар по таймеру. Отбор cookie там свой и намеренно мягче (по
-домену второго уровня, без пути и срока): сайт кладёт cookie то на `site.com`, то на
-`www.site.com`, и строгие правила браузера оставили бы heartbeat без нужной. Две
-реализации отбора — известный дубль; сводить их нужно с проверкой на живом сайте, а не
-заодно с чем-то другим.
+**After that the login lives without a browser already** — this is `http_heartbeat.md`'s job: a shared
+client, cookie per request, a hit on a timer. The cookie selection there is its own and deliberately softer (by
+second-level domain, without path and expiry): a site sets cookies sometimes on `site.com`, sometimes on
+`www.site.com`, and the browser's strict rules would leave the heartbeat without the needed one. Two
+implementations of the selection — a known duplicate; they should be merged with a check on a live site, not
+alongside something else.
 
-**Имя состояния приходит запросом**, поэтому каталоги из него отбрасываются целиком:
-`../` в имени означало бы запись куда угодно. Буквы любого алфавита при этом остаются —
-человек называет состояния на своём языке, и приводить «проба» к пустой строке значило бы
-отказывать в записи.
+**The state name comes with the request**, therefore directories from it are discarded entirely:
+`../` in the name would mean writing anywhere. Letters of any alphabet remain —
+a human names states in their own language, and reducing such a name to an empty string would mean
+refusing the record.
 
-## Грабли
+## Pitfalls
 
-1. **HTML в запросе к модели** — половина внимания уходит на классы и `<div>`, а в лимит
-   он всё равно не влезает
-2. **Скрытая разметка в тексте страницы** — модель отвечает на то, чего человек не видел
-3. **Опрос страницы сценарием раз в минуту вместо наблюдателя** — полный прогон за ответ
-   «ничего не изменилось»
-4. **Наблюдение за `body` целиком** — анимация и всплывающие подсказки топят полезное
-5. **Наблюдатель, включённый до разбора разметки** — корня наблюдения ещё нет, и
-   `MutationObserver` вешать некуда: наблюдение молча не переживает перезагрузку
-6. **Повторный опрос без стирания** — одно и то же сообщение приходит каждый раз
-7. **Журнал консоли, общий на прогон и на окно** — прогон уносит записи, которые смотрел
-   человек
-8. **Файл со входом в общем томе** — это выданный пароль, только без второго фактора
-9. **Истёкшая cookie в заголовке** — сервер ответит «вы не вошли», и разбираться придётся
-   с симптомом
+1. **HTML in the request to the model** — half the attention goes to classes and `<div>`, and it still does not fit
+   the limit
+2. **Hidden markup in the page text** — the model answers to what a human did not see
+3. **Polling the page with a scenario once a minute instead of an observer** — a full run for the answer
+   "nothing changed"
+4. **Watching the whole `body`** — animation and tooltips drown the useful part
+5. **An observer enabled before parsing the markup** — the observation root does not exist yet, and
+   `MutationObserver` has nowhere to hang: the observation silently does not survive a reload
+6. **A repeated poll without erasing** — the same message arrives every time
+7. **A console journal shared by the run and the window** — the run carries away the records the
+   human was watching
+8. **A file with the login in a shared volume** — this is a handed-out password, only without a second factor
+9. **An expired cookie in the header** — the server will answer "you are not logged in", and you will have to deal with
+   the symptom

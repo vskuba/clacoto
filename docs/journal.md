@@ -1,53 +1,53 @@
-# Журнал сломавшегося (`tools/data/journal_/`)
+# Journal of failures (`tools/data/journal_/`)
 
-> Всё, что пишется как ошибка, попадает в журнал проекта само — без единой
-> строчки про журнал в коде, который сломался. Слой даёт дисциплину записи,
-> проект — свою таблицу.
+> Everything written as an error lands in the project's journal by itself — without a single
+> line about the journal in the code that broke. The layer gives the writing discipline,
+> the project — its own table.
 
-## 0. ⚠⚠ Почему источник обязан быть внешним
+## 0. ⚠⚠ Why the source must be external
 
-Журнал можно наполнять вызовами по месту: «поймал исключение — записал». Так его
-наполняют ровно до первой забытой ветки. Пишущий код занят своей работой, а
-строчку про журнал в нём надо **помнить** — и напоминание, зависящее от памяти
-того, кому оно адресовано, не работает.
+The journal can be filled with calls on the spot: "caught an exception — wrote it". That is how it
+gets filled exactly until the first forgotten branch. The writing code is busy with its own work, and
+the line about the journal in it must be **remembered** — and a reminder depending on the memory
+of the one it is addressed to does not work.
 
-Цена измерена в двух проектах. В DatingAi `logger_exception` стоял в пяти местах
-— middleware ошибок сервера, три кронджоба, страховка смены воркера, — и его
-записи не попадали **никуда**, кроме `data/log/app.log` внутри контейнера. То
-есть упавший ночью кронджоб узнавался от человека со словами «что-то не
-работает».
+The price was measured in two projects. In DatingAi `logger_exception` stood in five places
+— the server's error middleware, three cronjobs, a worker-shift insurance — and its
+records did not land **anywhere** except `data/log/app.log` inside the container. So
+a cronjob that fell over night was learned about from a person with the words "something is not
+working".
 
-Поэтому источник один и внешний: обработчик на корневом логгере. Любой
-`logger_exception`, `logging.error`, `logging.exception` и необработанное
-исключение asyncio-задачи (его печатает сам asyncio, своим логгером) оставляют
-строку в журнале.
+Therefore the source is one and external: a handler on the root logger. Any
+`logger_exception`, `logging.error`, `logging.exception` and an unhandled
+exception of an asyncio task (asyncio prints it itself, with its own logger) leave
+a line in the journal.
 
-## 1. Что здесь, а что в проекте
+## 1. What is here, and what is in the project
 
-Граница проходит по правилу `tool_rules.md`, §1: предметное знание — таблицы,
-столбцы, подписи для человека — в слой не уезжает.
+The border runs by the rule `tool_rules.md`, §1: domain knowledge — tables,
+columns, captions for a human — does not leave into the layer.
 
-| | Слой | Проект |
+| | Layer | Project |
 |---|---|---|
-| обработчик на логгере | `journal_catch` | — |
-| отпечаток «та же ошибка» | `journal_key` | — |
-| дисциплина записи в базу | `journal_sink` | — |
-| куда писать, какими столбцами | — | своя `write` |
-| чьи записи пропускать мимо | — | `skip` |
-| подпись процесса для человека | — | своя |
+| handler on the logger | `journal_catch` | — |
+| the "same error" fingerprint | `journal_key` | — |
+| the discipline of writing to the database | `journal_sink` | — |
+| where to write, with which columns | — | its own `write` |
+| whose records to let past | — | `skip` |
+| the process's caption for a human | — | its own |
 
-Проект отдаёт слою одну функцию записи. Её зовут так:
+The project gives the layer one writing function. It is called like this:
 
 ```python
 write(source=..., message=..., level=..., logger_name=...,
       traceback_text=..., context=...)
 ```
 
-Что с этим делать — целиком дело проекта: RhapsodyAi пишет в свою таблицу
-`journal`, DatingAi — пятым источником в уже существующую `error`. Второй случай
-показателен: заводить таблицу под сбои не обязательно, если подходящая есть.
+What to do with it is entirely the project's business: RhapsodyAi writes into its own
+`journal` table, DatingAi — as a fifth source into the existing `error`. The second case
+is telling: starting a table for failures is not required if a fitting one exists.
 
-## 2. Застава — `journal_catch`
+## 2. The outpost — `journal_catch`
 
 ```python
 from journal_.journal_catch import journal_catch_install
@@ -55,148 +55,149 @@ from journal_.journal_catch import journal_catch_install
 journal_catch_install('uvicorn', journal_write, skip=('src.error.', 'journal'))
 ```
 
-⚠ **Ставится по одной на точку входа**, рядом с её `logging_init()`: сервер,
-воркеры, кронджобы. Сама она не появляется — `logging_init()` про таблицы
-проекта не знает. Забытая точка входа не ломается, она просто молчит в журнале.
+⚠ **One is installed per entry point**, next to its `logging_init()`: the server,
+workers, cronjobs. It does not appear by itself — `logging_init()` does not know
+the project's tables. A forgotten entry point does not break, it is just silent in the journal.
 
-⚠ **Идемпотентна.** Второй вызов не ставит второго обработчика: у uvicorn
-lifespan запускается заново при перезагрузке кода, и каждая ошибка считалась бы
-дважды.
+⚠ **Idempotent.** The second call does not install a second handler: uvicorn's
+lifespan restarts on a code reload, and every error would be counted
+twice.
 
-⚠⚠ **Не все логгеры доходят до корня.** Uvicorn настраивает свои
-(`uvicorn.error`) с `propagate = False`: его собственные ошибки до корневого
-обработчика не доходят вовсе. Поэтому установка проходит по списку оторванных
-(`JOURNAL_CATCH_LOGGERS`) и подвешивается к каждому — но **только если
-`propagate` действительно выключен**, иначе запись задвоится и станет двумя
-повторами на одно падение.
+⚠⚠ **Not all loggers reach the root.** Uvicorn configures its own
+(`uvicorn.error`) with `propagate = False`: its own errors do not reach the root
+handler at all. Therefore the installation walks the list of detached ones
+(`JOURNAL_CATCH_LOGGERS`) and attaches to each — but **only if
+`propagate` is actually off**, otherwise the record would double and become two
+repeats for one fall.
 
-⚠⚠ **Защита от круга обязательна.** Запись в базу сама зовёт код, который может
-пожаловаться в тот же логгер. Без флага потока это уходит в бесконечную
-рекурсию, а не в журнал. Флаг именно **на поток** (`threading.local`): пишут из
-разных.
+⚠⚠ **Protection against a loop is mandatory.** Writing to the database itself calls code that may
+complain into the same logger. Without a thread flag this goes into infinite
+recursion, not into the journal. The flag is exactly **per thread** (`threading.local`): writes come
+from different ones.
 
-⚠ **В `skip` обязан попасть сам модуль журнала проекта.** О своих неудачах он
-говорит на уровне INFO (до заставы не доходит), но пожалуйся он когда-нибудь на
-ERROR — запись о недоступной базе пошла бы в ту же недоступную базу.
+⚠ **The project's journal module itself must get into `skip`.** It speaks of its own failures
+at the INFO level (it does not reach the outpost), but if it ever complained at
+ERROR — a record about an unavailable database would go into that same unavailable database.
 
-⚠ **Ниже ERROR не пишется.** `WARNING` обычно значит «странно, но работаем», и
-журнал бы им затопило.
+⚠ **Below ERROR nothing is written.** `WARNING` usually means "strange, but we work", and
+the journal would be flooded with it.
 
-⚠ **Куда эту заставу ставить нельзя** — в процесс без базы. У контейнера-браузера
-RhapsodyAi базы нет, и застава там молча копила бы неудачи записи.
+⚠ **Where this outpost must NOT be put** — into a process without a database. RhapsodyAi's
+container-browser has no database, and the outpost there would silently accumulate writing
+failures.
 
-### ⚠⚠ Место берётся из трассировки, а не из полей записи
+### ⚠⚠ The place is taken from the traceback, not from the record's fields
 
-Поля `record` показывают, кто позвал логгер, а зовут его через обёртку общего
-слоя (`logger_exception`) — и у каждой второй ошибки в журнале стояло бы одно и
-то же `logging_.py:49`. Поэтому при настоящем исключении место берётся из
-последнего кадра трассировки.
+The `record`'s fields show who called the logger, and it is called through a wrapper of the common
+layer (`logger_exception`) — and every second error in the journal would have the same
+`logging_.py:49`. Therefore on a real exception the place is taken from
+the last frame of the traceback.
 
-⚠⚠ Не последнего, а **последнего своего**. Последний — почти всегда чужая
-библиотека: у ошибки базы это `pymysql/err.py:154 raise_mysql_exception`,
-одинаковое у всех запросов и ни о чём не говорящее. Человеку нужна строка
-**его** кода, из которой чужую библиотеку позвали, — она и открывается в
-редакторе. Предпочтение трёхступенчатое: код проекта → общий слой → чужая
-библиотека. Общий слой в этом смысле тоже «чужой», хотя код свой: почти весь он
-— тонкие обёртки, и кадр остановился бы на `mysql_.py:111 execute`.
+⚠⚠ Not the last one, but **the last of one's own**. The last one is almost always someone else's
+library: for a database error it is `pymysql/err.py:154 raise_mysql_exception`,
+identical across all queries and saying nothing. A human needs the line of **their**
+code from which the foreign library was called — that is what opens in the
+editor. The preference is three-tier: project code → common layer → foreign
+library. The common layer is "foreign" in this sense too, though the code is one's own: almost all of it
+is thin wrappers, and the frame would stop at `mysql_.py:111 execute`.
 
-⚠ `record.exc_info` мало проверить на истинность: `logger_exception` зовут и вне
-`except`, и тогда logging кладёт в запись `(None, None, None)` —
-форматирование такой «трассировки» даёт строку `NoneType: None`, которую мы бы
-сохранили как трассировку ошибки. Для этого есть `journal_catch_failed`.
+⚠ Checking `record.exc_info` for truthiness is not enough: `logger_exception` is called also
+outside `except`, and then logging puts `(None, None, None)` into the record —
+formatting such a "traceback" gives the string `NoneType: None`, which we would have
+saved as an error's traceback. For this there is `journal_catch_failed`.
 
-## 3. Отпечаток — `journal_key`
+## 3. The fingerprint — `journal_key`
 
-Сломавшийся цикл даёт одну и ту же ошибку каждую секунду. Строка на каждую —
-десятки тысяч одинаковых записей за ночь и таблица, в которой ничего не найти.
-Поэтому строка одна на отпечаток, а повторы считаются счётчиком.
-
-```python
-key = journal_key(process, logger_name, message=text)   # 32 знака md5
-```
-
-⚠⚠ **Меняющиеся куски вычёркиваются.** Текст ошибки почти никогда не повторяется
-дословно: в нём номер задачи, uuid сессии, адрес объекта в памяти. Считай
-отпечаток по тексту как есть — и «задача 5219 не найдена» с «задача 5220 не
-найдена» станут разными ошибками, а счётчик повторов потеряет смысл.
-
-Вычёркиваются uuid, адреса (`0x7f…`) и числа **от трёх знаков**. Два знака
-оставлены намеренно: «код 42» и «код 43» чаще всего правда разные ошибки.
-
-⚠ **Только первая строка.** Логгер часто получает текст вместе с приклеенной
-трассировкой, и её адреса развели бы одинаковые ошибки по разным строкам.
-
-⚠ `md5` здесь не про стойкость: отпечаток не подписывает и не скрывает, он
-сводит одинаковое к одному ключу. Выбран за длину — 32 знака влезают в короткий
-индексируемый столбец.
-
-### ⚠⚠ Отпечаток обязан попасть в уникальный ключ таблицы
-
-Считать его мало — по нему повтор должен **находить свою строку**. Если
-уникальный ключ таблицы отпечатка не содержит, все сбои сливаются в одну строку,
-и сломавшийся кронджоб затирает собой упавший сервер.
-
-В DatingAi уникальный ключ `error` — это `(source, site_id)`, а у сбоя
-`site_id = 0`. Поэтому отпечаток там уехал **в `source`**:
-`crash:uvicorn:e39650de`. Решение не изящное, но единственное без миграции, и
-оно показывает, что проверять надо именно ключ, а не наличие вызова.
-
-## 4. Запись — `journal_sink`
+A broken cycle gives the same error every second. A line for each —
+tens of thousands of identical records over a night, and a table in which nothing can be found.
+Therefore one line per fingerprint, and repeats are counted by a counter.
 
 ```python
-journal_sink_write(sql, row, what='dating')     # True / False, не бросает
+key = journal_key(process, logger_name, message=text)   # 32 chars of md5
 ```
 
-⚠⚠ **Синхронная, хотя всё вокруг асинхронное.** Логгер зовут откуда угодно: из
-обработчика запроса, из потока `rq`, из кронджоба, у которого цикл событий
-вот-вот закроется. Асинхронная запись «в фоне» в двух последних случаях
-**теряется молча** — задача не успевает выполниться до конца процесса, и ошибка,
-ради которой журнал заведён, исчезает. Несколько миллисекунд на редком событии
-дешевле потерянной записи.
+⚠⚠ **Changing pieces are struck out.** An error's text almost never repeats
+verbatim: there is a task number in it, a session uuid, an object's address in memory. Count
+the fingerprint over the text as is — and "task 5219 not found" with "task 5220 not
+found" would become different errors, and the repeat counter would lose meaning.
 
-⚠⚠ **Своё соединение, а не пул.** Пул принадлежит приложению и живёт в его цикле
-событий; поток `rq` и кронджоб до него не дотянутся. Здесь одно соединение
-`pymysql` на процесс под замком: пишут из разных потоков, а соединение не
-потокобезопасно.
+uuids, addresses (`0x7f…`) and numbers **of three digits and more** are struck out. Two digits
+are left deliberately: "code 42" and "code 43" are most often truly different errors.
 
-⚠ **Пинг перед каждой записью.** База рвёт простаивающие соединения по
-`wait_timeout`, а журнал молчит сутками: без пинга первая же ночная ошибка ушла
-бы в закрытый сокет.
+⚠ **Only the first line.** A logger often gets text together with an attached
+traceback, and its addresses would spread identical errors over different lines.
 
-⚠ **После неудачи соединение забывается** — следующая запись заведёт новое.
-Иначе один оборванный сокет хоронил бы журнал до конца процесса.
+⚠ `md5` here is not about strength: the fingerprint signs nothing and hides nothing, it
+reduces the identical to one key. It is chosen for length — 32 characters fit into a short
+indexed column.
 
-⚠⚠ **Не бросает ничего, и жалуется только на INFO.** Запись ошибки не должна
-ронять то, что эту ошибку поймало: иначе недоступная база превращала бы «не
-отправилось письмо» в «упал процесс». А жалоба идёт через `logger_info`, потому
-что застава слушает ERROR — жалоба на недоступную базу пошла бы записываться в
-ту же недоступную базу, и так по кругу.
+### ⚠⚠ The fingerprint must get into the table's unique key
 
-## 5. Чистка: сбои устаревают, предметные отказы — нет
+Counting it is not enough — by it a repeat must **find its line**. If the
+table's unique key does not contain the fingerprint, all failures merge into one line,
+and a broken cronjob overwrites a fallen server with itself.
 
-Сбой процесса — это **история**: он случился, его прочитали, он устарел. Чистить
-его по времени правильно.
+In DatingAi the unique key of `error` is `(source, site_id)`, and for a failure
+`site_id = 0`. Therefore the fingerprint there went **into `source`**:
+`crash:uvicorn:e39650de`. The solution is not elegant, but it is the only one without a migration, and
+it shows that one must check exactly the key, not the presence of a call.
 
-⚠⚠ А предметный отказ — это **состояние**: строка «список сайтов не обновляется»
-значит «сломано прямо сейчас» и обязана висеть, пока не обновится. Чистка по
-времени унесла бы единственное объяснение того, что человек видит на странице.
+## 4. Writing — `journal_sink`
 
-Значит условие чистки обязано отличать одно от другого. Там, где сбои лежат в
-общей таблице, их отличает примета в `source` (`LIKE 'crash:%'`).
+```python
+journal_sink_write(sql, row, what='dating')     # True / False, does not throw
+```
 
-⚠⚠ Время сравнивать **той же точностью, какая у столбца**. `NOW()` округляется
-до секунды **вниз**, а столбцы времени часто `datetime(3)`: чистка «старше нуля
-дней» на свежих строках не уносила ничего. Нужен `NOW(3)`.
+⚠⚠ **Synchronous, though everything around is asynchronous.** The logger is called from anywhere: from
+a request handler, from an `rq` thread, from a cronjob whose event loop
+is about to close. An asynchronous write "in the background" in the last two cases
+**is lost silently** — the task does not manage to finish before the process ends, and the error
+for which the journal exists disappears. A few milliseconds on a rare event
+are cheaper than a lost record.
 
-## 6. Чек-лист подключения к новому проекту
+⚠⚠ **Its own connection, not a pool.** A pool belongs to the app and lives in its event
+loop; an `rq` thread and a cronjob cannot reach it. Here is one `pymysql`
+connection per process under a lock: writes come from different threads, and a connection is not
+thread-safe.
 
-1. Своя функция записи с сигнатурой из §1 — поверх `journal_sink_write`.
-2. Проверить, что **уникальный ключ** таблицы содержит отпечаток (§3).
-3. Тонкая обёртка установки в проекте: она знает `skip` и чем писать.
-4. Вызов рядом с `logging_init()` в **каждой** точке входа — и ни одного в
-   процессе без базы.
-5. Подпись процесса для человека — **одной функцией**, а не словарём: ключ с
-   отпечатком всякий раз новый, и словарь на него не ответит. В DatingAi страница
-   и лента разошлись именно здесь: первая показывала «Сбой сервера», вторая —
-   сырой `crash:uvicorn:e39650de`.
-6. Чистка сбоев по времени, не затрагивающая предметные отказы (§5).
+⚠ **A ping before every write.** The database severs idle connections by
+`wait_timeout`, and the journal is silent for days: without a ping the very first night error
+would have gone into a closed socket.
+
+⚠ **After a failure the connection is forgotten** — the next write will start a new
+one. Otherwise one torn socket would bury the journal until the process ends.
+
+⚠⚠ **It throws nothing, and complains only at INFO.** Writing an error must not
+drop the very thing that caught this error: otherwise an unavailable database would turn "the email
+did not send" into "the process fell". And the complaint goes through `logger_info`, because
+the outpost listens to ERROR — a complaint about an unavailable database would go be written
+into that same unavailable database, and so in a circle.
+
+## 5. Cleanup: failures age out, domain rejections do not
+
+A process failure is a **story**: it happened, it was read, it aged out. Cleaning
+it by time is right.
+
+⚠⚠ But a domain rejection is a **state**: the line "the site list is not updating"
+means "it is broken right now" and must hang until it updates. A cleanup by
+time would carry away the only explanation of what a person sees on the page.
+
+So the cleanup condition must tell the two apart. Where failures lie in
+a shared table, a sign in `source` distinguishes them (`LIKE 'crash:%'`).
+
+⚠⚠ Compare time with **the same precision the column has**. `NOW()` rounds
+**down** to a second, and time columns are often `datetime(3)`: a cleanup "older than zero
+days" carried nothing away on fresh rows. You need `NOW(3)`.
+
+## 6. A checklist of connecting to a new project
+
+1. Your own writing function with the signature of §1 — over `journal_sink_write`.
+2. Check that the table's **unique key** contains the fingerprint (§3).
+3. A thin installation wrapper in the project: it knows `skip` and what to write with.
+4. A call next to `logging_init()` in **every** entry point — and none in
+   a process without a database.
+5. The process caption for a human — **with one function**, not a dictionary: the key with
+   a fingerprint is new every time, and a dictionary will not answer for it. In DatingAi the page
+   and the feed diverged exactly here: the first showed "Server crash", the second —
+   the raw `crash:uvicorn:e39650de`.
+6. Cleaning failures by time, not touching domain rejections (§5).

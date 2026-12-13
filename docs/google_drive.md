@@ -1,115 +1,116 @@
-# Чтение Google Диска: сервисный аккаунт, дерево, превью
+# Reading Google Drive: service account, tree, previews
 
-> Личный аккаунт для машинного чтения Диска не годится — и выясняется это не
-> в теории, а на третьем часу работы. Сервисный снимает все три платы разом,
-> стоит одного нажатия «Поделиться» и проверяется одной командой.
+> A personal account does not fit for machine reading of Drive — and that turns out not
+> in theory but on the third hour of work. A service account removes all three tolls at once,
+> costs a single "Share" press and is checked with one command.
 
-## 1. Сейчас
+## 1. Right now
 
 ```bash
-PYTHONPATH=. python3 -m google_drive_.google_drive_ token        # доступ вообще есть?
-PYTHONPATH=. python3 -m google_drive_.google_drive_ shared       # что аккаунту видно
+PYTHONPATH=. python3 -m google_drive_.google_drive_ token        # is there access at all?
+PYTHONPATH=. python3 -m google_drive_.google_drive_ shared       # what the account can see
 PYTHONPATH=. python3 -m google_drive_.google_drive_walk Dating --groups
 PYTHONPATH=. python3 -m google_drive_.google_drive_walk 1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe
 PYTHONPATH=. python3 -m google_drive_.google_drive_bytes Dating diana --width 400 --out t.jpg
 ```
 
-Папку везде называют одинаково — именем, номером или ссылкой на неё (§4).
+Everywhere the folder is named the same way — by name, number, or a link to it (§4).
 
-Настройка одна: `GOOGLE_DRIVE_KEY` — **путь** к JSON-ключу сервисного аккаунта.
-Путь, а не значение: приватный ключ в переменной окружения читает всякий, кто
-видит окружение процесса, а в репозитории ему нельзя тем более.
+There is one setting: `GOOGLE_DRIVE_KEY` — the **path** to the service account's JSON key.
+A path, not a value: a private key in an environment variable is read by anyone who
+sees the process environment, and in the repository it cannot be there either.
 
-## 2. Почему сервисный аккаунт, а не личный
+## 2. Why a service account, not a personal one
 
-Выбор не вкусовой. Личный аккаунт требует согласия человека в браузере, и это
-три отдельные платы — все проверены живьём:
+The choice is not a matter of taste. A personal account needs a person's consent in a browser, and that is
+three separate tolls — all verified live:
 
-| Плата | Как выглядит |
+| Toll | How it looks |
 |-------|--------------|
-| Адрес возврата | `redirect_uri` регистрируют заранее и совпадают строкой. Шестнадцать правдоподобных кандидатов — все `Error 400: redirect_uri_mismatch`, и это **до** окна входа |
-| Срок токена | В проекте со статусом *Testing* refresh-токен живёт **семь дней** независимо от использования. Дальше `invalid_grant` и новое согласие руками |
-| Верификация | Выпуск в продакшен со scope `drive.readonly` — верификация приложения и ежегодная оценка безопасности (CASA): читаются чужие файлы |
+| Return address | `redirect_uri` is registered in advance and must match as a string. Sixteen plausible candidates — all `Error 400: redirect_uri_mismatch`, and that is **before** the login window |
+| Token term | In a project with the *Testing* status a refresh token lives **seven days** regardless of use. Further on — `invalid_grant` and a new consent by hand |
+| Verification | Publishing to production with the `drive.readonly` scope — app verification and an annual security assessment (CASA): other people's files are read |
 
-Отдельно отпадает «поток для устройств без клавиатуры»: `Only clients of type
+Separately, "a flow for devices without a keyboard" falls away: `Only clients of type
 'TVs and Limited Input devices' can use the OAuth 2.0 flow`.
 
-⚠ **Рабочие `client_id` и `client_secret` не значат «доступ есть».** Проверить
-пару можно так: запрос токена с заведомо негодным refresh отвечает
-`invalid_grant`, если клиент опознан, и `401 invalid_client`, если нет. Пара
-может быть идеальной — и всё равно бесполезной, потому что refresh-токен
-рождается **только** из нажатия человеком «Разрешить». Ключи это право
-спросить, а не ответ.
+⚠ **Working `client_id` and `client_secret` do not mean "there is access".** You can
+check the pair like this: a token request with a deliberately unfit refresh answers `invalid_grant` if the
+client is recognized, and `401 invalid_client` if not. The pair
+can be perfect — and still useless, because a refresh token is born
+**only** from a human pressing "Allow". The keys are the right to
+ask, not the answer.
 
-Сервисный аккаунт не человек: токен он берёт подписью JWT своим ключом, за доли
-секунды, без браузера и без срока годности согласия. И видит он **только
-расшаренное** — а не весь Диск владельца, как `drive.readonly` у личного.
+A service account is not a person: it takes a token by signing a JWT with its own key, in fractions of
+a second, without a browser and without an expiry on the consent. And it sees **only
+what was shared** — not the owner's whole Drive, as `drive.readonly` does for a personal one.
 
-## 3. Главная грабля: «не расшарили» выглядит как «пусто»
+## 3. The main rake: "you were not shared with" looks like "empty"
 
-Аккаунту видно только то, что ему отдали. Поэтому забытое «Поделиться»
-отвечает не отказом, а **пустым списком** — неотличимо от пустой папки. На этом
-теряют время: ключ рабочий, токен выдаётся, Drive API включён, а `files.list`
-возвращает ноль.
+The account sees only what was given to it. Therefore a forgotten "Share"
+answers not with a refusal but with an **empty list** — indistinguishable from an empty folder. Time
+is lost on this: the key works, a token is issued, the Drive API is on, and `files.list`
+returns zero.
 
-Признак, который их различает:
+The sign that tells them apart:
 
 ```python
-await google_drive_list('trashed = false')     # пусто — значит не расшарено
+await google_drive_list('trashed = false')     # empty — it means nothing was shared
 ```
 
-У настроенного доступа этот запрос пустым **не бывает**. Показывая результат
-человеку, скажите ему адрес аккаунта и слово «Поделиться» — иначе он пойдёт
-переименовывать папки, которых не видит.
+With configured access this request **is never** empty. When showing the result
+to a person, tell them the account's address and the word "Share" — otherwise they will go
+renaming folders they cannot see.
 
-Рядом стоит второй отказ той же природы: **Drive API в проекте не включён**.
-Он приходит как `403` с текстом `has not been used in project` и опознаётся
-отдельно — иначе его принимают за проблему с правами.
+Next to it stands a second refusal of the same nature: **the Drive API is not enabled in the
+project**. It comes as a `403` with the text `has not been used in project` and is recognized
+separately — otherwise it is taken for a permissions problem.
 
-## 4. Папку задают тремя способами, и переименование переживают два
+## 4. A folder is set three ways, and a rename survives two
 
-Настройка «вот эта общая папка» приходит от человека в том виде, в каком он её
-скопировал, и видов ровно три — номер, ссылка из адресной строки, имя:
+The "this is the shared folder" setting comes from a person in the form they
+copied it in, and there are exactly three kinds — number, address-line link, name:
 
 ```
-1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe                          номер
-https://drive.google.com/drive/folders/1TfgC8S7…?usp=sharing   ссылка
-1. Модели_фото_данные _все_сайты                           имя
+1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe                          number
+https://drive.google.com/drive/folders/1TfgC8S7…?usp=sharing   link
+1. Модели_фото_данные _все_сайты                           name
 ```
 
-Все три разбирает `google_drive_folder(ref)` — она и есть точка входа у любого
-читателя папки. Отдельно номер из ссылки достаёт `google_drive_id_of`.
+All three are parsed by `google_drive_folder(ref)` — it is the entry point for any
+reader of the folder. Separately, the number from a link is extracted by `google_drive_id_of`.
 
-⚠⚠ **Имя — самый хрупкий из трёх, и хрупкость чужая.** Папку, которую нам
-расшарили, ведёт её владелец: он переименует, уберёт нумерацию, перенесёт — и
-настройка по имени перестанет находить её молча, ответом «папки нет». Номер
-Диска вечен и переживает и переименование, и переезд. Поэтому имя годится,
-пока папка своя; для чужой правильный ответ — номер.
+⚠⚠ **A name is the frailest of the three, and the frailty is someone else's.** The folder we were
+shared with is run by its owner: they will rename it, drop the numbering, move it — and
+the name-based setting will silently stop finding it, answering "no such folder". The Drive
+number is eternal and survives both a rename and a move. Therefore a name is fit
+while the folder is yours; for someone else's the right answer is the number.
 
-⚠⚠ **Точное имя промахивается чаще, чем кажется: имена с мусорными пробелами —
-норма.** Снято с живого Диска, 27.10.2026: из 12 папок у трёх пробел лишний —
-`' korosteleva_yekaterina'` с ведущим, `'Мальцева Рая-Амурли  (я)'` с двойным
-внутри, `'1. Модели_фото_данные _все_сайты '` с хвостовым. Человек, выбравший
-имя из показанного ему списка, видит «папки нет» и идёт искать опечатку,
-которой не делал. Поэтому поиск по имени двухзаходный: точный запрос, а не
-нашлось — обход списка папок со сравнением без краевых пробелов.
+⚠⚠ **An exact name misses more often than it seems: names with junk spaces are
+the norm.** Taken from a live Drive, 27.10.2026: of 12 folders three have an extra space —
+`' korosteleva_yekaterina'` with a leading one, `'Мальцева Рая-Амурли  (я)'` with a doubled
+one inside, `'1. Модели_фото_данные _все_сайты '` with a trailing one. A person who picked
+a name from a list shown to them sees "no such folder" and goes looking for a typo
+they never made. Therefore name search is two-pass: an exact query, and if it did not
+find — a walk over the folder list comparing without edge spaces.
 
-⚠ **Порядок заходов — цена вопроса.** Номер стоит одного запроса, точное имя —
-одного, прощающий обход — одного листинга всех папок под родителем (а без
-родителя — всего видимого). Поэтому прощающий заход всегда последний.
+⚠ **The order of passes is what the question prices.** A number costs one request, an exact
+name — one, the forgiving pass — one listing of all folders under the parent (and without
+a parent — everything visible). Therefore the forgiving pass is always last.
 
-⚠ **Родитель сужает и номер.** Настройка вида «папка девушки внутри общей»
-обязана отвергнуть правильный номер, лежащий не в той папке, — иначе одна
-опечатка в настройке молча утащит в работу чужую папку с чужого конца Диска.
+⚠ **A parent narrows the number too.** A setting of the "the girl's folder inside the shared one"
+kind must reject a correct number lying in the wrong folder — otherwise one
+typo in the setting silently drags someone else's folder from the other end of the Drive into
+the work.
 
-⚠ **«Такого номера нет» и «номер не расшарили» — один и тот же `404`.** Он
-возвращается пустым словарём (`google_drive_file`), и показывать его человеку
-надо словами про «Поделиться», а не про опечатку в номере: вторая причина
-встречается куда реже первой (§3).
+⚠ **"No such number" and "the number was not shared with you" are the same `404`.** It
+comes back as an empty dictionary (`google_drive_file`), and it must be shown to a person
+in words about "Share", not about a typo in the number: the second reason
+is met far less often than the first (§3).
 
-## 5. Раскладку придумывает человек, а не код
+## 5. The layout is invented by a person, not by code
 
-За папкой, которую назвали «папкой с фото», почти всегда стоит ещё уровень:
+Behind a folder named "the photo folder" there is almost always another level:
 
 ```
 Dating/
@@ -119,61 +120,61 @@ Dating/
         └── public/     diana.png
 ```
 
-Код, спрашивающий только прямых детей, увидит здесь ноль картинок и честно
-скажет «фото нет» — отказ правдивый по форме и бесполезный по сути. Поэтому
-обход идёт **вглубь**, а имена промежуточных уровней не зашиваются: их назвал
-тот, кто раскладывал, и завтра он заведёт третий.
+Code that asks only for direct children will see zero pictures here and honestly
+say "no photos" — a refusal truthful in form and useless in essence. Therefore
+the walk goes **deeper**, and intermediate levels' names are not hardcoded: they were named
+by whoever laid it out, and tomorrow they will add a third level.
 
-⚠ **Путь листа — это и есть группировка.** Показывающему нужно не «сорок
-файлов», а «сорок файлов, разложенных так, как их разложил человек». Каждый
-лист несёт свой `path`, и группы берут из него, а не из своего списка категорий.
+⚠ **A leaf's path is the grouping itself.** What someone shown the result needs is not "forty
+files" but "forty files laid out the way the person laid them out". Each
+leaf carries its own `path`, and groups are taken from it, not from one's own category list.
 
-⚠ Потолок глубины — предохранитель, а не ожидаемая раскладка: ярлык папки,
-указывающий на предка, превращает обход в бесконечный.
+⚠ The depth ceiling is a fuse, not the expected layout: a folder shortcut
+pointing to an ancestor turns the walk into an endless one.
 
-## 6. Превью против оригинала — два порядка трафика
+## 6. A preview against the original — two orders of traffic
 
-Замерено на живом снимке:
+Measured on a live snapshot:
 
-| Что | Размер |
+| What | Size |
 |-----|--------|
-| Оригинал `1768×2656` | 8 534 073 б |
-| Его же превью шириной 400 | 139 158 б |
+| the original `1768×2656` | 8,534,073 B |
+| its own preview 400 wide | 139,158 B |
 
-**61 раз.** Сетка из сорока плиток стоит ~5 МБ на превью и ~340 МБ на
-оригиналах. Всё, что показывается списком, обязано брать превью; оригинал — по
-отдельному действию человека.
+**61 times.** A grid of forty tiles costs ~5 MB in previews and ~340 MB in
+originals. Everything shown as a list must take previews; the original — by
+a separate human action.
 
-⚠ **Ссылку на превью приватного файла браузеру отдавать нельзя.**
-`thumbnailLink` требует наших полномочий и живёт часы: вставленный в `<img
-src>`, у чужого браузера он ответит страницей входа. Превью проксируют — байты
-берёт сервер и отдаёт своей ручкой, токен остаётся внутри.
+⚠ **A private file's preview link must not be given to a browser.**
+`thumbnailLink` requires our credentials and lives for hours: put into `<img
+src>`, someone else's browser will answer it with a login page. Previews are proxied — the bytes
+are taken by the server and served by its own handle, the token stays inside.
 
-⚠ **Размер просят из закрытого набора.** Диск нарежет любой, но разнобой рвёт
-кэш: одна и та же плитка как 399 и как 400 — две разные картинки и для
-браузера, и для самого Диска.
+⚠ **Ask for sizes from a closed set.** Drive will cut any, but mismatch breaks
+the cache: the same tile as 399 and as 400 — two different pictures for both
+the browser and Drive itself.
 
-⚠ **Свежезалитый файл приходит без `thumbnailLink`** — Диск рисует превью не
-сразу. Это не ошибка и не повод прятать файл: плитка-заглушка оживёт на
-следующем обходе.
+⚠ **A freshly uploaded file comes without `thumbnailLink`** — Drive draws previews not
+at once. This is not an error and not a reason to hide the file: a stub tile will come alive on
+the next walk.
 
-⚠ **Перенаправление вместо байтов — это отказ.** Без явной проверки вызывающий
-сохранит HTML формы входа под именем картинки и узнает об этом, только открыв
-«битый» файл.
+⚠ **A redirect instead of bytes — that is a refusal.** Without an explicit check the caller
+will save the login form's HTML under a picture's name and learn about it only by opening
+the "broken" file.
 
-## 7. Один и тот же файл опознаётся без скачивания
+## 7. The same file is recognized without downloading
 
-`files.list` отдаёт `md5Checksum` вместе с размером и временем правки. Значит
-вопрос «эта фотография уже разобрана?» решается метаданными — качать восемь
-мегабайт ради сверки не нужно. Для индексов и разовой обработки это и есть
-ключ: совпали контрольная сумма и размер — файл тот же.
+`files.list` gives `md5Checksum` together with size and edit time. So the
+question "has this photograph already been processed?" is solved by metadata — no need to download eight
+megabytes for a comparison. For indexes and one-off processing that is the
+key: checksum and size matched — the file is the same.
 
-## 8. Что сюда не входит
+## 8. What does not belong here
 
-- **Запись на Диск.** Scope только на чтение, и это осознанно: инструмент
-  предназначен показывать чужую папку, а не вести её.
-- **Видео целиком.** У записи видео превью — первый кадр, он здесь; сам файл это
-  десятки мегабайт, которым дорога в просмотрщик Диска ссылкой, а не через свой
-  канал.
-- **Личный аккаунт.** Раздел 2 объясняет, почему; если он всё же понадобится,
-  меняется только способ добыть токен — остальное выше по течению не заметит.
+- **Writing to Drive.** The scope is read-only, and this is deliberate: the tool
+  is meant to show someone else's folder, not to run it.
+- **Whole videos.** For a video recording the preview is the first frame, it is here; the file itself is
+  tens of megabytes whose road is to the Drive viewer by link, not through our own
+  channel.
+- **A personal account.** Section 2 explains why; if it is still needed,
+  only the way of getting the token changes — everything upstream will not notice.

@@ -1,55 +1,55 @@
-# APK на машине: что внутри, не трогая телефон
+# APK on the machine: what is inside, without touching the phone
 
-> Установленный APK — это zip, но содержимое в нём не читается глазами:
-> разметка скомпилирована в бинарный AXML, таблица ресурсов — в `resources.arsc`.
-> `grep` по APK молчит не потому, что «там нечего искать». `apk_` отвечает на
-> вопросы «какой ресурс чем задан» и «что рисует этот вектор» вызовами `aapt2`
-> с машины: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
-> Инструмент — `.clacoto/core/apk_` (модуль `apk_`), CLI: `python3 -m apk_.apk_`.
-> Стянуть APK с устройства — `adb_app_pull_apk` (`mobile_control.md`, § 4).
+> An installed APK is a zip, but its contents do not read by eye: the layout is
+> compiled into binary AXML, the resource table into `resources.arsc`.
+> `grep` over an APK goes silent not because "there is nothing to search for". `apk_` answers
+> the questions "which resource sets what" and "what does this vector draw" with `aapt2`
+> calls from the machine: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
+> The tool is `.clacoto/core/apk_` (module `apk_`), CLI: `python3 -m apk_.apk_`.
+> Pulling an APK off a device is `adb_app_pull_apk` (`mobile_control.md`, § 4).
 
-## 1. Записи архива и таблица ресурсов
+## 1. Archive entries and the resource table
 
-`apk_entries(apk, pattern='', base_only=False)` — список записей zip (по
-шаблону glob; `base_only` — только без суффиксов конфигураций). Отвечает на
-«вообще есть ли этот файл в упаковке».
+`apk_entries(apk, pattern='', base_only=False)` — a list of zip entries (by
+glob pattern; `base_only` — only without configuration suffixes). Answers
+"is this file in the package at all".
 
-`apk_dump(apk, grep='', config='default')` — таблица ресурсов (`dump
-resources`): возвращает строки, где нашлась подстрока, вместе с ближайшим
-заголовком `resource`/`type`/`package` — по одной строке ресурса непонятно, к
-чему она относится, а заголовок несёт имя и конфигурацию. Через это ищут, чем
-задан экран: `apk_dump(apk, 'AppTheme.Launcher')` отдаёт весь блок темы
-запуска, включая `windowSplashScreenAnimatedIcon=@drawable/…` и
-`windowSplashScreenBackground=@color/…` — то, что в разметке может и не
-существовать (тема из библиотеки).
+`apk_dump(apk, grep='', config='default')` — the resource table (`dump
+resources`): returns the lines where the substring was found together with the nearest
+`resource`/`type`/`package` header — a single resource line is unclear, what
+it belongs to, while the header carries the name and configuration. This is how one finds what
+sets a screen: `apk_dump(apk, 'AppTheme.Launcher')` returns the whole launch theme
+block, including `windowSplashScreenAnimatedIcon=@drawable/…` and
+`windowSplashScreenBackground=@color/…` — things that may not even exist in the layout
+(a theme from a library).
 
-`config` фильтрует варианты по сегменту `config=`: по умолчанию `default` —
-базовые значения без суффиксов; `''` — все варианты (dpi, локаль, ночная
-тема). Сравниваешь упаковку Play-маркета с локальной сборкой — смотри и
-`xxhdpi`, и `ua`: устройство возьмёт вариант, а не базовую строку.
+`config` filters variants by the `config=` segment: by default `default` —
+base values without suffixes; `''` — all variants (dpi, locale, dark
+theme). When comparing a Play Market package with a local build — look at both
+`xxhdpi` and `ua`: the device will take the variant, not the base string.
 
-## 2. Бинарный XML: `apk_xml`
+## 2. Binary XML: `apk_xml`
 
-`apk_xml(apk, entry)` превращает скомпилированный layout/drawable в читаемое
-дерево (`dump xmltree`). Имя записи — путь в архиве (`res/layout/activity.xml`);
-голое имя файла (`activity.xml`) разрешается само, если такое одно: среди
-`res/*/<имя>` несколько вариантов — `ValueError` со списком кандидатов (по
-одному имени layout и drawable выбрать нельзя, и угадывать незачем).
+`apk_xml(apk, entry)` turns a compiled layout/drawable into a readable
+tree (`dump xmltree`). The entry name is a path in the archive (`res/layout/activity.xml`);
+a bare file name (`activity.xml`) is resolved on its own if there is exactly one: among
+`res/*/<name>` there are several variants — `ValueError` with a list of candidates (from a single
+layout name and a drawable name one cannot choose, and there is no point in guessing).
 
-## 3. Векторы: `apk_pathdata`
+## 3. Vectors: `apk_pathdata`
 
-`apk_pathdata(apk, entry)` — из xml-иконки только геометрию: список
-`{'tag', 'attrs'}` для элементов с `pathData` (имена атрибутов без префикса
-`android:`). Так сверяют форму клонированной иконки с оригинальной — числа
-против чисел, без растров и глаз: `fillColor` и контуры видны прямо, а
-`image_svg_render` (`image_svg.md`) из тех же чисел делает растр для замера.
+`apk_pathdata(apk, entry)` — from an xml icon only the geometry: a list of
+`{'tag', 'attrs'}` for elements with `pathData` (attribute names without the `android:` prefix).
+This is how one compares a cloned icon's shape with the original — numbers
+against numbers, without rasters and eyes: `fillColor` and the contours are visible directly, and
+`image_svg_render` (`image_svg.md`) makes a raster for measurement from the same numbers.
 
-## 4. Извлечение файлов: `apk_extract`
+## 4. Extracting files: `apk_extract`
 
-`apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` — кладёт
-файл из архива на диск; `png=True` прогоняет webp через Pillow в RGBA png
-(штатный формат иконок Android — webp, смотрибельный не всем). Так достают
-сплэш-картинки и растровые слои mipmaps, у которых xml-представления нет.
+`apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` — puts a
+file from the archive on disk; `png=True` runs webp through Pillow into RGBA png
+(the standard Android icon format is webp, viewable by not everyone). This is how
+splash pictures and raster mipmap layers without an xml representation are pulled out.
 
 ## CLI
 
@@ -62,25 +62,23 @@ python3 -m apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
 python3 -m apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
 ```
 
-## Грабли
+## Pitfalls
 
-1. **`grep` по APK молчит** — layout'ы лежат бинарным AXML, поиск по тексту
-   ничего не найдёт и не скажет, что искал не туда. Содержимое читают
-   `xml`/`dump`, текстовые же файлы (например `.json` в assets) видны `entries`
-   и извлекаются `extract`.
-2. **`aapt2` нет в PATH** — он живёт в SDK, `build-tools/*/aapt2`; модуль ищет
-   сам (PATH → `ANDROID_HOME` → `~/Android/Sdk`) и берёт старшую версию,
-   сравнивая части номера числами: строковая сортировка ставит `9` старше `10`.
-   SDK не установлен — `FileNotFoundError` с внятным текстом.
-3. **aapt2 печатает строковый атрибут дважды на одной строке**:
-   `A: android:src="@x" (Raw: "x")`. Хвост ` (Raw: ` отсекается; резать
-   проверкой «строка начинается с `(Raw:`» бесполезно — продолжение стоит на
-   той же строке, и значение уедет с мусором на конце.
-4. **Длинные значения (pathData) перелезают на следующую строку** — ключ
-   остаётся с незакрытой кавычкой, значение продолжается со второй строки.
-   Разбор построчно «ключ=значение» такие значения рвёт; нужен автомат по
-   состоянию, как внутри модуля.
-5. **Варианты ресурсов — не дубли** — у одного имени по строчке на каждую
-   конфигурацию (`xxhdpi`, `night`, `ua`, …). `config='default'` оставляет
-   базу; «на устройстве же другое» обычно и значит «устройство взяло свой
-   вариант», смотри `--config ''`.
+1. **`grep` over an APK goes silent** — layouts are stored as binary AXML, a text
+   search will find nothing and will not tell you that you looked in the wrong place. The contents are read by
+   `xml`/`dump`, while text files (for example `.json` in assets) are visible via `entries`
+   and extracted by `extract`.
+2. **`aapt2` is not in PATH** — it lives in the SDK, `build-tools/*/aapt2`; the module searches
+   on its own (PATH → `ANDROID_HOME` → `~/Android/Sdk`) and takes the highest version,
+   comparing number parts as numbers: string sorting puts `9` above `10`.
+   SDK not installed — `FileNotFoundError` with a clear message.
+3. **aapt2 prints a string attribute twice on one line**:
+   `A: android:src="@x" (Raw: "x")`. The ` (Raw: ` tail is cut off; cutting with the check "the line starts with `(Raw:`" is useless — the continuation stands on
+   the same line, and the value would go out with junk at the end.
+4. **Long values (pathData) spill over to the next line** — the key
+   remains with an unclosed quote, the value continues from the second line.
+   Line-by-line "key=value" parsing tears such values apart; a state-machine parser like the one inside the module is needed.
+5. **Resource variants are not duplicates** — one name has a line for every
+   configuration (`xxhdpi`, `night`, `ua`, …). `config='default'` keeps
+   the base; "but on the device it is different" usually means "the device took its own
+   variant", see `--config ''`.

@@ -1,215 +1,215 @@
-# clacoto — общий слой библиотек для всех проектов
+# clacoto — the common layer of libraries for all projects
 
-> Отдельный репозиторий, подключённый submodule во все проекты сразу. Внутри — то, что
-> нужно каждому: доступ к базе, журналы, конфиг, время, очереди, база AI-фреймворка.
-> **Про конкретный проект он не знает ничего** и знать не должен: правка приезжает во все
-> проекты, которые его подключают.
+> A separate repository, connected as a submodule into all projects at once. Inside — what
+> everyone needs: database access, journals, config, time, queues, the AI framework's base.
+> **It knows nothing about any concrete project** and must not know: an edit arrives into all
+> projects that connect it.
 >
-> Куда писать новый код — в библиотеку или в инструменты проекта — решает `tool_rules.md`,
-> §1. Здесь: что уже есть, как этим пользоваться и на чём спотыкаются.
+> Where to write new code — into the library or into the project's tools — is decided by `tool_rules.md`,
+> §1. Here: what already exists, how to use it and where people stumble.
 
-## 1. Зачем он нужен
+## 1. Why it is needed
 
-Проектов несколько, и каждому нужен доступ к MySQL, журнал с трассировкой, чтение `.env`,
-работа со временем в поясе настройки. Написанное заново в каждом проекте расходится через
-месяц: где-то пул закрывается, где-то нет; где-то время в UTC, где-то местное.
+There are several projects, and each needs MySQL access, a journal with tracing, `.env` reading,
+work with time in the configured timezone. Written anew in every project, it diverges within
+a month: somewhere the pool is closed, somewhere not; somewhere time in UTC, somewhere local.
 
-Поэтому такой код живёт один раз и подключается как внешняя зависимость. Признак, по
-которому код попадает сюда: **он объясним без контекста проекта.** «Клиент Qdrant» —
-сюда; «поиск фактов анкеты» — в проект.
+So such code lives once and is connected as an external dependency. The sign by which
+code lands here: **it is explainable without the project context**. "Qdrant client" —
+here; "fact search for the profile" — into the project.
 
-Обратная сторона у этого решения одна, и она серьёзная: **изменение библиотеки — это
-изменение всех проектов сразу**, а их сюиты в текущем проекте не гоняются. Отсюда
-осторожность с сигнатурами и именами (§5).
+This decision has one downside, and it is serious: **a change in the library is a
+change in all projects at once**, and their suites are not run in the current project. Hence
+caution with signatures and names (§5).
 
-## 2. Как подключается
+## 2. How it is connected
 
-Submodule `.clacoto/core/` — внутри `.clacoto/`: слой занимает только эту папку, а
-всё остальное вокруг — проектное, инструменты — в `.clacoto/tools/<тема>_/`,
-плюс каталог в путях импорта:
+The submodule `.clacoto/core/` — inside `.clacoto/`: the layer takes only this folder, and
+everything else around it is project stuff, tools — in `.clacoto/tools/<topic>_/`,
+plus a catalog in the import paths:
 
 ```bash
-git submodule update --init --recursive     # первая выкачка
+git submodule update --init --recursive     # the first pull
 ```
 
-| Где | Как задаётся |
+| Where | How it is set |
 |-----|--------------|
-| контейнер приложения | `PYTHONPATH=/app:/app/.clacoto/core` |
-| тесты | `pythonpath = [".", ".clacoto/core"]` в `pyproject.toml` |
+| application container | `PYTHONPATH=/app:/app/.clacoto/core` |
+| tests | `pythonpath = [".", ".clacoto/core"]` in `pyproject.toml` |
 
-Оба пути в `PYTHONPATH` неспроста: корень нужен для кода проекта, `.clacoto/core` — чтобы
-модули импортировались коротко, `from mysql_.mysql_ import …`, без префикса пакета.
-У немигрированных проектов submodule ещё может лежать в корне как `clacoto/` или
-`py_modules/` — все три пути слой понимает; переезд: `cct migrate` (`--apply`).
+Both paths in `PYTHONPATH` are not by chance: the root is needed for the project's code, `.clacoto/core` — so
+modules are imported short, `from mysql_.mysql_ import …`, without the package prefix.
+In not-yet-migrated projects the submodule may still lie at the root as `clacoto/` or
+`py_modules/` — the layer understands all three paths; the move: `cct migrate` (`--apply`).
 
-### ⚠️ Импортировать одним способом
+### ⚠️ Import in one way
 
-Если у проекта слой ещё виден под двумя именами — в корне лежит папка или симлинк
-`clacoto/`, — **один и тот же модуль виден под двумя именами** и может быть загружен
-дважды:
+If a project still sees the layer under two names — a folder or a symlink
+`clacoto/` lies at the root — **the same module is visible under two names** and may be loaded
+twice:
 
 ```python
-from mysql_.mysql_ import mysql_get_db_async              # так — везде
-from clacoto.mysql_.mysql_ import mysql_get_db_async   # так — не надо
+from mysql_.mysql_ import mysql_get_db_async              # like this — everywhere
+from clacoto.mysql_.mysql_ import mysql_get_db_async   # like this — not needed
 ```
 
-Это не стилистика. Python считает их **разными модулями**: получаются два объекта, два
-набора модульных переменных, два синглтона. У `mysql_` на уровне модуля лежит `pool` —
-значит два независимых пула соединений вместо одного, и лимит соединений базы
-расходуется вдвое. Проверяется одной строкой:
+This is not style. Python counts them as **different modules**: you get two objects, two
+sets of module variables, two singletons. `mysql_` has `pool` at the module level —
+which means two independent connection pools instead of one, and the database's connection
+limit is spent twice. Checked with one line:
 
 ```python
 import mysql_.mysql_ as a, clacoto.mysql_.mysql_ as b
-assert a is b, 'модуль загружен дважды — разное состояние'
+assert a is b, 'module loaded twice — different state'
 ```
 
-**Принятая форма — короткая, без префикса папки слоя (`clacoto.`)** Она же преобладает
-в коде.
+**The accepted form is the short one, without the layer folder's prefix (`clacoto.`)** It is also the prevailing
+one in the code.
 
-## 3. Что внутри
+## 3. What is inside
 
-### Хранилища и данные
+### Storage and data
 
-| Модуль | Что даёт |
+| Module | What it gives |
 |--------|----------|
-| `mysql_` | `mysql_get_db_async` (контекст-менеджер соединения), пул (`mysql_pool_get`/`mysql_pool_close`), `AbstractRepository` — база для репозиториев проекта, дамп и восстановление (`backup_engine`), выгрузка таблиц в SQL (`sql_export`), прогон миграций (`mysql_migration_up`), стартовые данные на пустую базу (`mysql_seed_up` — применяет последний seed-файл; чем проверять пустоту, знает проект и передаёт `probe_table`); разовый запрос мимо приложения — `mysql_host_address` (рабочий адрес: изнутри сети контейнеров и снаружи он разный) и `mysql_query_run` с CLI, а «доехало ли» (обновился ли ряд после прохода) — `mysql_query_await` тем же читающим запросом, см. `project_runtime.md`; разведка схемы этой базы без догадок — `mysql_schema` (`tables`/`columns`/`find`), см. `db_sync.md`; те же вопросы, заданные **проду через ssh** (учётки читаются на той машине) — `mysql_remote` (`sql`/`tables`/`columns`/`find`), см. `mysql_remote.md`. **Три пути доставки SQL и три разных вопроса:** миграции двигают схему и помнят применённое, бэкап переносит состояние целиком, seed кладёт стартовые справочники один раз |
-| `qdrant_` | векторное хранилище: `qdrant_save`, `qdrant_search`, `qdrant_remove_by` |
-| `redis_` | соединение с Redis и очередь задач RQ поверх него (`redis_queue.py`) |
-| `sqllite3` | локальная короткая память LLM: `sqllite3_llm_short_memory_*` |
-| `queue_` | очередь в памяти процесса |
-| `state` | `state_get` / `state_set` — общее состояние процесса |
+| `mysql_` | `mysql_get_db_async` (connection context manager), the pool (`mysql_pool_get`/`mysql_pool_close`), `AbstractRepository` — the base for the project's repositories, dump and restore (`backup_engine`), table export to SQL (`sql_export`), running migrations (`mysql_migration_up`), startup data for an empty database (`mysql_seed_up` — applies the last seed file; what to check emptiness with is known to the project and passed as `probe_table`); a one-off query around the application — `mysql_host_address` (the working address: inside the containers' network and outside it differs) and `mysql_query_run` with a CLI, and "did it arrive" (did the row update after the pass) — `mysql_query_await` with the same reading query, see `project_runtime.md`; schema reconnaissance of this database without guesses — `mysql_schema` (`tables`/`columns`/`find`), see `db_sync.md`; the same questions asked **on production via ssh** (credentials are read on that machine) — `mysql_remote` (`sql`/`tables`/`columns`/`find`), see `mysql_remote.md`. **Three ways to deliver SQL and three different questions:** migrations move the schema and remember what was applied, backup carries the whole state, seed lays the startup reference data once |
+| `qdrant_` | vector storage: `qdrant_save`, `qdrant_search`, `qdrant_remove_by` |
+| `redis_` | connection to Redis and an RQ task queue over it (`redis_queue.py`) |
+| `sqllite3` | local short memory for the LLM: `sqllite3_llm_short_memory_*` |
+| `queue_` | in-process memory queue |
+| `state` | `state_get` / `state_set` — shared process state |
 
-### AI-фреймворк
+### AI framework
 
-| Модуль | Что даёт |
+| Module | What it gives |
 |--------|----------|
-| `tools/dev/ai/framework` | абстракции движка: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
-| `tools/dev/ai/provider` | клиенты провайдеров: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — и реестр `ai_provider_registry_get` |
-| `tools/dev/ai/ai_thread` | `ai_thread_framework_run` — запуск прогона |
-| `tools/dev/ai/ai_llm_rerank` | реранкинг выдачи отдельным LLM-сервисом: `ai_llm_rerank` (sync) и `ai_llm_rerank_async` — пары `(индекс, оценка)` по убыванию релевантности; `None` при выключенном или недоступном сервисе, исключения не бросает; подробности ниже |
-| `tools/dev/ai/vision/ai_vision` | зрение: `ai_vision_describe` (async) и `ai_vision_describe_wait` — «что на картинке» любой моделью из реестра; `ai_vision_normalize` — JPEG без альфы, без него локальные mtmd-серверы отвергают RGBA/WebP-снимки с `400 Failed to load image or audio file`; CLI: `python3 -m ai.vision.ai_vision describe <файл>` |
-| `tools/dev/ai/ai_face` + `tools/dev/ai/ai_look` + `tools/dev/ai/ai_landmark` + `tools/dev/ai/ai_mask` + `tools/dev/ai/ai_enhance` | лицо пилота: крой и вшивка заплатки эллипсом по точкам с пером (`ai_face_crop/_paste/_score`), замеры кадра и подгонка заплатки (`probe/prompt/fit/sharpen/anchor` — тем же пользуется swap-диспетчер `comfyui_gen`), точки как данные (`ai_landmark`, `ai_landmark_ellipse` — kps/бокс/эллипс одной строкой вместо heredoc), доводка деталей лица без фермы (кроп → Lanczos ×scale → unsharp до резкости кадра → обратно пером; перегенерация выкрученным сэмплингом — `comfyui_gen swap --denoise/--detail`), плотные точки и контур лица по 106 точкам antelopev2 (`ai_landmark_dense` — оболочка по всем точкам плюс лоб: семантика индексов 2d106 не обещана), маска вшивки (`ai_mask_face` — контур МИНУС перекрытия: прядь поперёк щеки и пальцы у подбородка отличаются от брови и губ связностью, они тянутся за границу овала; перо в ПИКСЕЛЯХ, а не долях стороны), центроид пачки как судья вместо одного якоря (`ai_face_centroid` — вместе с потолком `coherence`: выше него не прыгнут и настоящие фотографии персоны); CLI: `python3 -m ai.ai_landmark <кадр> --dense`, `python3 -m ai.ai_mask <кадр> --out маска.png --overlay глазами.png`, `python3 -m ai.ai_enhance <кадр> --out …` |
-| `mcp_` | конфигурация MCP-серверов: `mcp_config_get`, `mcp_config_save`, `mcp_config_tools_json_get` |
+| `tools/dev/ai/framework` | engine abstractions: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
+| `tools/dev/ai/provider` | provider clients: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — and the registry `ai_provider_registry_get` |
+| `tools/dev/ai/ai_thread` | `ai_thread_framework_run` — running a pass |
+| `tools/dev/ai/ai_llm_rerank` | reranking of results by a separate LLM service: `ai_llm_rerank` (sync) and `ai_llm_rerank_async` — `(index, score)` pairs by descending relevance; `None` when the service is off or unavailable, throws no exceptions; details below |
+| `tools/dev/ai/vision/ai_vision` | vision: `ai_vision_describe` (async) and `ai_vision_describe_wait` — "what is in the picture" by any model from the registry; `ai_vision_normalize` — JPEG without alpha, without it local mtmd servers reject RGBA/WebP shots with `400 Failed to load image or audio file`; CLI: `python3 -m ai.vision.ai_vision describe <file>` |
+| `tools/dev/ai/ai_face` + `tools/dev/ai/ai_look` + `tools/dev/ai/ai_landmark` + `tools/dev/ai/ai_mask` + `tools/dev/ai/ai_enhance` | the pilot's face: cropping and sewing the patch with an ellipse by points with a feather (`ai_face_crop/_paste/_score`), frame measurements and patch fitting (`probe/prompt/fit/sharpen/anchor` — the swap dispatcher `comfyui_gen` uses the same), points as data (`ai_landmark`, `ai_landmark_ellipse` — kps/box/ellipse in one line instead of heredoc), tuning face details without a farm (crop → Lanczos ×scale → unsharp to the frame's sharpness → back with a feather; regeneration with cranked sampling — `comfyui_gen swap --denoise/--detail`), dense points and face contour from 106 antelopev2 points (`ai_landmark_dense` — shell over all points plus the forehead: the semantics of 2d106 indices is not promised), the sewing mask (`ai_mask_face` — contour MINUS occlusion: a strand across the cheek and fingers at the chin differ from the eyebrow and lips by connectivity, they extend past the oval's boundary; the feather in PIXELS, not fractions of the side), the batch centroid as a judge instead of one anchor (`ai_face_centroid` — together with the `coherence` ceiling: above it not even real photos of the person jump); CLI: `python3 -m ai.ai_landmark <frame> --dense`, `python3 -m ai.ai_mask <frame> --out mask.png --overlay eyes.png`, `python3 -m ai.ai_enhance <frame> --out …` |
+| `mcp_` | MCP server configuration: `mcp_config_get`, `mcp_config_save`, `mcp_config_tools_json_get` |
 
-Здесь лежит **основа**, а конкретный движок сценариев — в проекте: он знает его таблицы,
-шаги и переменные. Граница проходит по этому же признаку.
+The **base** lies here, and the concrete scenario engine — in the project: it knows its tables,
+steps and variables. The boundary runs by the same sign.
 
-#### Реранкер LLM — `tools/dev/ai/ai_llm_rerank`
+#### LLM reranker — `tools/dev/ai/ai_llm_rerank`
 
-Клиент standalone-сервиса реранжирования (llama.cpp с `--reranking`, модель типа
-Qwen3-Reranker-0.6B). К Qdrant отношения не имеет: это общий LLM-клиент, который
-любой вызывающий сторона ставит поверх своей выдачи.
+Client of a standalone reranking service (llama.cpp with `--reranking`, a Qwen3-Reranker-0.6B-type
+model). It has nothing to do with Qdrant: it is a common LLM client that any caller puts
+over its own results.
 
-| Настройка | Смысл |
+| Setting | Meaning |
 |-----------|-------|
-| `LLM_RERANK_API_URL` | база до `/v1` (например `http://127.0.0.1:8080/v1`); код сам дописывает `/rerank`. Пусто/не задан — реранкинг выключен |
-| `LLM_RERANK_API_KEY` | необязателен; задан — запрос идёт с `Authorization: Bearer <key>` |
-| `LLM_RERANK_TIMEOUT` | общий таймаут запроса в секундах, по умолчанию 3; соединение обрывается за 0.5 c, чтобы недоступный хост в LAN не держал вызывающего |
+| `LLM_RERANK_API_URL` | base up to `/v1` (for example `http://127.0.0.1:8080/v1`); the code appends `/rerank` itself. Empty/not set — reranking is off |
+| `LLM_RERANK_API_KEY` | optional; set — the request goes with `Authorization: Bearer <key>` |
+| `LLM_RERANK_TIMEOUT` | overall request timeout in seconds, default 3; the connection is cut at 0.5 c so an unreachable LAN host does not hold the caller |
 
-Контракт (одинаковый у sync- и async-варианта): `ai_llm_rerank(query, texts, top_n=None)`
-возвращает `[(индекс, оценка), …]`, отсортированные по убыванию оценки, не больше `top_n`
-(`None` — все); индексы вне `[0, len(texts))` и дубликаты отбрасываются. Пустой список
-кандидатов — пустой результат без HTTP-вызова. Исключений модуль не бросает никогда.
+Contract (the same for the sync and async variants): `ai_llm_rerank(query, texts, top_n=None)`
+returns `[(index, score), …]`, sorted by descending score, no more than `top_n`
+(`None` — all); indices outside `[0, len(texts))` and duplicates are dropped. An empty list of
+candidates — an empty result without an HTTP call. The module throws no exceptions, never.
 
-**Работает без фермы:** настройки не заданы — сразу `None`, вызывающий сохраняет свой
-порядок выдачи; реранкинг тогда необязателен, а не обязателен с откатом.
+**Works without a farm:** settings not set — immediately `None`, the caller keeps its own
+order of results; reranking is then optional, not mandatory with a rollback.
 
-**Живёт только в LAN** — отсюда даун-маркер: на сетевую ошибку или таймаут пишется
-`~/.cache/ai_llm_rerank/down-<хеш адреса>` (unix-время), и следующие 300 секунд (`AI_LLM_RERANK_DOWN_TTL`)
-вызовы пропускаются молча — вне LAN каждый поиск не ждёт таймаут заново. Отказ вне LAN
-логируется один раз за даун-период через `logger_info` (ожидаемая ситуация, не исключение);
-неожиданный ответ доступного сервера — `logger_exception`. Успешный ответ маркер снимает.
-Проверить включённость: `ai_llm_rerank_enabled()`.
+**Lives only in the LAN** — hence the down marker: a network error or timeout writes
+`~/.cache/ai_llm_rerank/down-<address hash>` (unix time), and the next 300 seconds (`AI_LLM_RERANK_DOWN_TTL`)
+calls are skipped silently — outside the LAN every search does not wait for a timeout anew. A refusal outside the LAN
+is logged once per down period via `logger_info` (an expected situation, not an exception);
+an unexpected answer from an available server — `logger_exception`. A successful answer removes the marker.
+Check enabledness: `ai_llm_rerank_enabled()`.
 
-Свой сервис поднимается одной командой (модель — HF `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`):
+Your own service is raised with one command (the model — HF `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`):
 
 ```bash
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-### Обвязка приложения
+### Application wiring
 
-| Модуль | Что даёт |
+| Module | What it gives |
 |--------|----------|
-| `config` | `config_get` — чтение `.env` с умолчанием; файлы `.env`/`.env.local` ищутся в **корне проекта**, к которому clacoto подключён подмодулем, а ключи, которых проект не задал, — запасным слоем из корня самого clacoto (отдельный клон clacoto — сам себе проект); `config_env`/`config_setting` — то же про **соседний** checkout, не трогая своё окружение процесса; `config_update_and_save` |
-| `setting_` | настройки из таблицы: `setting_get`, `setting_set`, `setting_delete` |
-| `logging_` | `logger_info`, `logger_exception` (ошибка с трейсбеком, зовут из-под `except`), инициализация, тела запросов/ответов, сброс trace-id |
-| `event_` | подписка и рассылка: `event_subscribe`, `event_emit` |
-| `auth_` | `auth_password_hash`, токены доступа (`auth_token_new`, `auth_token_user`) |
-| `uvicorn_` | базовый путь приложения, единый формат ошибок валидации |
-| `i18n_` | выбор текста по языку: `i18n_text_resolve`, `i18n_languages_parse`; транслитерация КМУ № 55: `i18n_translit` (кириллица → ASCII, Є/Ї/Й/Ю/Я по позиции в слове, `python3 -m i18n_.i18n_`) |
+| `config` | `config_get` — reading `.env` with a default; the `.env`/`.env.local` files are looked for in the **project root** to which clacoto is connected as a submodule, and keys the project did not set — a fallback layer from clacoto's own root (a separate clacoto clone is its own project); `config_env`/`config_setting` — the same about a **neighboring** checkout, without touching your own process environment; `config_update_and_save` |
+| `setting_` | settings from the table: `setting_get`, `setting_set`, `setting_delete` |
+| `logging_` | `logger_info`, `logger_exception` (error with a traceback, called from under `except`), initialization, request/response bodies, trace-id reset |
+| `event_` | subscription and broadcasting: `event_subscribe`, `event_emit` |
+| `auth_` | `auth_password_hash`, access tokens (`auth_token_new`, `auth_token_user`) |
+| `uvicorn_` | the application's base path, a single validation-error format |
+| `i18n_` | picking text by language: `i18n_text_resolve`, `i18n_languages_parse`; transliteration per Cabinet of Ministers rule No. 55: `i18n_translit` (Cyrillic → ASCII, Є/Ї/Й/Ю/Я by position in the word, `python3 -m i18n_.i18n_`) |
 
-### Утилиты
+### Utilities
 
-| Модуль | Что даёт |
+| Module | What it gives |
 |--------|----------|
-| `project_` | окружение проекта без догадок: `project_root` и `project_main_root` (второй — для всего, что помнит проект по каталогу), `project_python`, `project_env`; `project_run_python` — разовый прогон кода в этом окружении вместо составной команды с `cd` и heredoc, см. `project_runtime.md`; домен-код **внутри контейнера на том хосте** — `project_probe_ssh`, см. `project_probe_ssh.md` |
-| `datetime_` | `datetime_now`, `datetime_utc_now`, сдвиг в пояс настройки (`datetime_offset_apply`) |
-| `json_` | `json_from_string` — терпимый разбор JSON: ответ LLM с текстом вокруг, обёртка ```` ```json ````, мусор по краям |
-| `file_` | файл без догадок: `file_check` — цел ли файл (пустышка, огрызок, подмена головы, размер и хеш против ожидаемых; ⚠ `is_file()` ≠ «цел»); `file_kind` — обратный вопрос, что за формат в файле по первым байтам и какое имя ему подходит (таблица магий общая); CLI у обоих, см. `file_check.md` |
-| `image_` | тон картинок: `image_measure` (яркость фона — мода цвета в окне, с `spread` и `--top`), `image_match` (пачка по эталону кусочно-линейными уровнями; с `backup` правит от оригинала — идемпотентно; альфу сохраняет), `image_audit` (единый ли фон кадра — зоны, кромки, кластеры яркости), `image_seam` (видно ли заплатку краем на снимке; `best` — полосу ищет сам, с долей согласных проб), `image_rect_seams` (все четыре стороны прямоугольника разом), `image_diff_zones` (два кадра зона-к-зоне), `image_literals` (ведомость цветов HTML/CSS с яркостями), `image_stroke` (обводка: положение, ширина и цвет штриха по четырём сторонам, радиус посадкой дуги, подсказка в vw), `image_expose` (перенос цвета между кадрами по окнам-референсам), `image_contract` (тоновый контракт литералов разметки: комментарий «файл+окно» против моды картинки), `image_frac` (хотспоты: пиксели ↔ доли и vw, крой PIL-box'ом как в `.crop(...)`), sibling-модули пакета — `image_scan` (полосы тона по разрезу, строки и шаг, габарит глифов, габарит тона по кадру `image_scan_bbox` с тоном `chroma`, см. `image_scan.md`), `image_fix` (стирание окон линейной интерполяцией с кромок, плоская заливка скруглённого окна `image_fix_fill`, PII под матовое стекло `image_fix_blur`, штрих альфой из яркости; альфа источника RGBA/LA/P проходит насквозь, см. `image_fix.md`), `image_frames` (скролл-кадры и анимация: дельта, полотно, drift, сдвиг и скорость полосы, период цикла `image_frames_cycle`, см. `image_frames.md`), `image_layout` (геометрия блоков, индикаторы, SDF-вырез, см. `image_layout.md`), `image_hotspot` (хотспоты: рамки поверх снимка и готовая разметка `<a>` процентами окна, `python3 -m image_.image_hotspot`), `image_arrow` (стрелки с подписями на скриншоте для тикета: рамка вокруг места `(x, y, w, h)` и стрелка к ней с плашкой, `python3 -m image_.image_arrow`), `image_svg` (`image_svg_render`: SVG в PNG точного размера — ImageMagick с суперсэмплингом и ужимкой LANCZOS, прозрачный фон, см. `image_svg.md`), `image_tone` (построчный оттенок: медиана разности каналов по ярким пикселям каждой строки, вердикт «полоса-ступенька» `image_tone_band`, дельта карточки одной строкой `image_tone_row_delta`, кромка `image_tone_edge` и стеклянный контракт `delta = a·(F − bg)` — `image_tone_glass_contract/_solve/_verify`, см. `image_tone.md`), `image_glass` (стеклянная плитка: прозрачный webp с полупрозрачной пластиной, кольцевой кромкой и глифами из дампа — `image_glass_bake`, lossless+exact, см. `image_glass.md`), `image_pair` (пара кадров: построчная сверка `image_pair_diff_rows` с группами и островками, вшивка полосы из второго кадра `image_pair_splice` без перегенерации, см. `image_pair.md`), `image_probe` (зоны композита против оригинала: медианы зон с точками, макс вне маски, скачок шва — самопроверка вшивки цифрами, `python3 -m image_.image_probe`), `image_sheet` (контактные листы по mtime и ряд одинаковых кропов `image_sheet_crops` — выбор глазами), `image_manifest` (паспорт кадра при рождении: t/sha/batch/seed/workflow в manifest.json; «откуда файл» — по хэшу/имени/окну времени), `image_grain` (фактура: сигма шума по Иммеркеру и резкость области `image_grain_measure`, поиск окна НАСТОЯЩЕЙ кожи рядом с лицом `image_grain_ref` — кожа по цветности И яркости, иначе каштановые волосы проходят проверку, и подгонка заплатки под неё `image_grain_match` — зерно берётся с самого кадра зеркальной плиткой, спектр камеры и JPEG не синтезируешь белым шумом); CLI и грабли замера — `image_tooling.md` |
-| `async_` | цикл событий и ожидания: `async_loop_init`, `async_waiting_*` |
-| `thread_` | `thread_with_callback` — фоновый поток с колбэком |
+| `project_` | the project environment without guesses: `project_root` and `project_main_root` (the second — for everything the project remembers by directory), `project_python`, `project_env`; `project_run_python` — a one-off run of code in this environment instead of a compound command with `cd` and heredoc, see `project_runtime.md`; domain code **inside the container on that host** — `project_probe_ssh`, see `project_probe_ssh.md` |
+| `datetime_` | `datetime_now`, `datetime_utc_now`, shift into the configured timezone (`datetime_offset_apply`) |
+| `json_` | `json_from_string` — tolerant JSON parsing: an LLM answer with text around it, a ```` ```json ``` ```` wrapper, garbage at the edges |
+| `file_` | a file without guesses: `file_check` — is the file whole (empty stub, stub, swapped head, size and hash against the expected; ⚠ `is_file()` ≠ "whole"); `file_kind` — the reverse question, what format is in the file by its first bytes and which name suits it (the magic table is shared); CLI for both, see `file_check.md` |
+| `image_` | the tone of pictures: `image_measure` (background brightness — the color mode in a window, with `spread` and `--top`), `image_match` (a batch against a reference with piecewise-linear levels; with `backup` edits from the original — idempotent; keeps the alpha), `image_audit` (is the frame's background uniform — zones, edges, brightness clusters), `image_seam` (is the patch visible by its edge on the shot; `best` — finds the strip itself, with a share of agreeing probes), `image_rect_seams` (all four sides of a rectangle at once), `image_diff_zones` (two frames zone by zone), `image_literals` (HTML/CSS color inventory with brightnesses), `image_stroke` (stroke: position, width and color of the stroke on the four sides, arc seating radius, hint in vw), `image_expose` (color transfer between frames by reference windows), `image_contract` (the tone contract of markup literals: a "file+window" comment against the picture's mode), `image_frac` (hotspots: pixels ↔ fractions and vw, cropping with a PIL box like in `.crop(...)`), sibling modules of the package — `image_scan` (tone bands by a cut, rows and step, glyph metrics, tone bounding box over the frame `image_scan_bbox` with `chroma` tone, see `image_scan.md`), `image_fix` (erasing windows by linear interpolation from the edges, flat fill of a rounded window `image_fix_fill`, PII under frosted glass `image_fix_blur`, stroke by alpha from brightness; the source alpha RGBA/LA/P passes through, see `image_fix.md`), `image_frames` (scroll frames and animation: delta, canvas, drift, strip shift and speed, cycle period `image_frames_cycle`, see `image_frames.md`), `image_layout` (block geometry, indicators, SDF cutout, see `image_layout.md`), `image_hotspot` (hotspots: boxes over the shot and ready `<a>` markup in window percentages, `python3 -m image_.image_hotspot`), `image_arrow` (arrows with labels on a screenshot for a ticket: a box around the place `(x, y, w, h)` and an arrow to it with a plate, `python3 -m image_.image_arrow`), `image_svg` (`image_svg_render`: SVG to PNG of exact size — ImageMagick with supersampling and LANCZOS downscale, transparent background, see `image_svg.md`), … (the list is truncated) |
+| `async_` | event loop and waits: `async_loop_init`, `async_waiting_*` |
+| `thread_` | `thread_with_callback` — a background thread with a callback |
 
-### Внешние сервисы
+### External services
 
-| Модуль | Что даёт |
+| Module | What it gives |
 |--------|----------|
-| `cronicle_` | планировщик Cronicle со стороны диска: `cronicle_log_prune` сносит архивы суточной ротации старше N суток (сам Cronicle их не удаляет никогда — набегают сотни файлов), `cronicle_log_sizes` и `cronicle_log_report` показывают обе кучи. Историю прогонов не трогает: её чистит сам Cronicle по `job_data_expire_days`, и её размер в отчёте — единственный способ увидеть, доехала ли эта настройка. Каталог приходит параметром |
-| `http_` | чужой сайт без браузера: `http_shot` — карточка «запрос → ответ» API в PNG для тикета (секреты замазаны, длинные ключи свёрнуты, `python3 -m http_.http_shot`); `http_heartbeat_*` — удержание уже полученной сессии ударом по таймеру (**один** долгоживущий клиент на все сессии, cookie на запрос, см. `http_heartbeat.md`); `http_pool_client` — разовый клиент поверх общего пула для тех мест, где у вызова свои cookie: `async with http_pool_client(timeout=…) as client`, транспорт под ним отдаёт `http_pool_transport` (свой на каждый выход наружу). Клиент собран здесь, а не у вызывающего, и **его не закрывают**: собранный руками доезжает до `aclose()`, а это `aclose()` общего транспорта — на замере 5 запросов к одному адресу 5 новых TCP-рукопожатий вместо одного |
+| `cronicle_` | the Cronicle scheduler from the disk side: `cronicle_log_prune` removes daily-rotation archives older than N days (Cronicle itself never removes them — hundreds of files pile up), `cronicle_log_sizes` and `cronicle_log_report` show both piles. It does not touch the run history: Cronicle cleans it itself by `job_data_expire_days`, and its size in the report — the only way to see whether this setting arrived. The directory comes as a parameter |
+| `http_` | a foreign site without a browser: `http_shot` — an API "request → response" card in PNG for a ticket (secrets masked, long keys folded, `python3 -m http_.http_shot`); `http_heartbeat_*` — keeping an already obtained session with a hit on a timer (**one** long-lived client for all sessions, cookie per request, see `http_heartbeat.md`); `http_pool_client` — a one-off client over a shared pool for the places where a call has its own cookies: `async with http_pool_client(timeout=…) as client`, the transport under it gives `http_pool_transport` (its own for each trip outward). The client is built here, not by the caller, and **it is not closed**: one built by hand rides to `aclose()`, and that is the shared transport's `aclose()` — in a measurement of 5 requests to one address, 5 new TCP handshakes instead of one |
 | `translator` | `translate_text` |
-| `flux_schnell` | `add_text_to_image` — генерация изображений |
-| `microphone` | захват звука |
-| `adb_` | андроид-устройство через adb. Смотреть — `adb_.adb_`: `adb_devices`, `adb_capture` (снимок сразу RGB-JPEG), `adb_screen_size`, `adb_screen_describe`, см. `mobile_device.md`. Управлять — `adb_ui` (карта экрана с координатами), `adb_input` (нажатия, жесты, ввод), `adb_app` (что открыто, запуск, снятие APK на машину — base и сплиты, `adb_app_pull_apk`; сброс данных `adb_app_clear` только с `confirm=True` — сбрасывать HTTP-кэш WebView после переустановки APK, на телефоне пользователя никогда), `adb_log` (журнал и падения), см. `mobile_control.md`. Шаг с проверкой — `adb_step` (действие, покой экрана, отчёт «что изменилось»), замер и сравнение — `adb_state`, вырезка в натуральную величину — `adb_crop`, см. `mobile_steps.md`. Эмулятор без телефона — `adb_emu` (поднять AVD и дождаться настоящей загрузки, не давая экрану спать, см. `mobile_emulator.md`). Содержимое WebView изнутри — `adb_cdp` поверх транспорта `adb_ws` (перезапуск приложения с ожиданием живого DevTools — `adb_cdp_restart`, см. `mobile_control.md`, § 8). Файлы на устройстве — `adb_file` (push/pull с проверкой, разбор `ls`, самый свежий файл), системный диалог сохранения — `adb_doc` (см. `mobile_control.md`, § 9). Серия снимков с метками времени — `adb_burst` (см. `mobile_device.md`). Видеоэкрана — `adb_rec` (запись с shell-действием посреди, разбор mp4 на кадры точным `-ss`, обзорный лист `adb_rec_sheet` и парная сверка двух записей `adb_rec_compare`, системный ffmpeg, см. `mobile_rec.md`). У каждого модуля свой CLI: `python3 -m adb_.adb_ui map` |
-| `web_` | рендер веб-страниц вне браузера: `web_shot_capture` (headless Chrome скриншот: локальный HTML раздаёт сам, ждёт досчёта CSS-переходов, состояние открывает `inject_js`, длинный кадр режет `crop`), `web_shot_serve` (раздать каталог на время блока), `web_probe`/`web_probe_rects` (страница отвечает числами через `--dump-dom`: JSON зонда в скрытом `<pre>`, селекторы → getBoundingClientRect, посев `localStorage` до скриптов страницы — дешевле CDP), `web_drive_eval` (страница под управлением по CDP: JS с `await`, waits, чтение `localStorage`, сбор консоли, подача файла через DataTransfer, скриншот — то, чего `--dump-dom` и inject не дают из-за асинхронии), `web_unit_run` (инлайн-`<script>` страницы как юнит на node с заглушками DOM/FileReader/Image); CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`, `python3 -m web_.web_drive`, `python3 -m web_.web_unit`, грабли — `web_shot.md` |
-| `pdf_` | PDF: `pdf_info` (паспорт), `pdf_text`, `pdf_render`, `pdf_diff` (сверка с эталоном, окна с ключом `"page"`), `pdf_diff_multi` (лист и пучок зон за один рендер), `pdf_whiteout`, `pdf_print_html` (headless Chrome), `pdf_fonts_extract` (вложенные шрифты байтами — прямой вход для `font_`), `pdf_spans_get` (слова с координатами в мм, кегль с учётом масштаба), `pdf_xobject_get` (картинки с их местами через обход потока с CTM), `pdf_build_toc` (номера оглавления двумя печатьми: текст поиска берётся из строк самого оглавления, словаря нет, см. `pdf_tooling.md`), `pdf_contact_sheet` (страницы сеткой в один PNG — глазами, без чтения постранично); CLI: `python3 -m pdf_.pdf_`, у span'ов, картинок, оглавления и листа свои — `pdf_.pdf_spans`, `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet` |
-| `html_` | HTML как данные: `html_scan` (классы и id, которые JS лепит, против CSS, который о них знает — дыра видна числом), `html_report` (скелет печатного QA-отчёта: обложка, легенда, оглавление с пустыми `<span class="pg">`, части и секции — CSS `@page` уже подогнан под печать Chrome; номера проставит `pdf_build_toc`); CLI: `python3 -m html_.html_scan`, `python3 -m html_.html_report` |
-| `font_` | шрифты: `font_info` (паспорт), `font_coverage`, `font_compare` (нормированные контуры), `font_render_text`, `font_text_diff`, `font_text_ink` (габарить чернил растром, не advance — см. `font_tooling.md`, §6), `font_fit_size` (кегель под целевую чернильную ширину); вход — путь, байты или поток; CLI: `python3 -m font_.font_` |
-| `apk_` | APK на машине, без телефона: `apk_entries` (записи архива), `apk_dump` (таблица ресурсов и тем, фильтр конфигураций), `apk_xml` (бинарный AXML в читаемое дерево), `apk_pathdata` (геометрия векторных иконок), `apk_extract` (файлы наружу, webp→png); поверх `aapt2` из SDK, который ищет сам; связка: стянуть — `adb_app_pull_apk`, размасштабить вектор — `image_svg_render`; CLI: `python3 -m apk_.apk_`, грабли — `apk_inspect.md` |
-| `browser_` | **сервис целиком, а не набор функций**: Chromium с сессиями-контекстами (`browser_pool`), его HTTP-ручки одним роутером (`browser_router`), живое окно, запись действий, инспектор. Сценарии — `browser_scenario*` (правка чужого сценария точечными операциями — `browser_scenario_edit`, разбор прогона одной командой — `browser_scenario_trace`), вопросы к живой странице — `browser_read` / `browser_capture` / `browser_watch` / `browser_console` / `browser_cookie` / `browser_file` / `browser_wait`. Проект подключает поднятие пула и роутер, см. `browser_control.md`, `browser_scenario.md`, `browser_page.md`. Разовое действие руками — `python3 -m browser_.browser_ read <url>`. Вход формой и PNG нескольких страниц одной командой (креды — именами ключей env, клики после входа, стрелки на элементы по селектору `--mark`, кадр по элементу `--crop`, PII под матовое стекло `--blur` с отчётом `pii-report.md` — значения только префиксом ≤10 символов) — `browser_login_shots`. **Граница с соседями:** разовый кадр или зонд страницы без сессии — `web_`, удержание уже полученной сессии без браузера — `http_` |
+| `flux_schnell` | `add_text_to_image` — image generation |
+| `microphone` | sound capture |
+| `adb_` | an Android device via adb. To look — `adb_.adb_`: `adb_devices`, `adb_capture` (a shot right away as RGB-JPEG), `adb_screen_size`, `adb_screen_describe`, see `mobile_device.md`. To control — `adb_ui` (a screen map with coordinates), `adb_input` (taps, gestures, input), `adb_app` (what is open, launch, pulling an APK to the machine — base and splits, `adb_app_pull_apk`; the data reset `adb_app_clear` only with `confirm=True` — resetting the WebView HTTP cache after reinstalling an APK, never on a user's phone), `adb_log` (journal and crashes), see `mobile_control.md`. A step with a check — `adb_step` (action, screen quiet, a report "what changed"), measurement and comparison — `adb_state`, a cutout at natural size — `adb_crop`, see `mobile_steps.md`. An emulator without a phone — `adb_emu` (raise an AVD and wait for a real boot, keeping the screen from sleeping, see `mobile_emulator.md`). WebView content from the inside — `adb_cdp` over the `adb_ws` transport (restarting the app with waiting for a live DevTools — `adb_cdp_restart`, see `mobile_control.md`, § 8). Files on the device — `adb_file` (push/pull with a check, `ls` parsing, the most recent file), the system save dialog — `adb_doc` (see `mobile_control.md`, § 9). A burst of shots with timestamps — `adb_burst` (see `mobile_device.md`). Screen video — `adb_rec` (recording with a shell action in the middle, mp4 parsing into frames with an exact `-ss`, an overview sheet `adb_rec_sheet` and paired comparison of two recordings `adb_rec_compare`, system ffmpeg, see `mobile_rec.md`). Every module has its own CLI: `python3 -m adb_.adb_ui map` |
+| `web_` | rendering web pages outside the browser: `web_shot_capture` (headless Chrome screenshot: serves local HTML itself, waits for CSS transitions to finish counting, the state is opened by `inject_js`, a long frame is cut by `crop`), `web_shot_serve` (serve a directory for the duration of a block), `web_probe`/`web_probe_rects` (the page answers with numbers via `--dump-dom`: the probe's JSON in a hidden `<pre>`, selectors → getBoundingClientRect, seeding `localStorage` before the page's scripts — cheaper than CDP), `web_drive_eval` (the page under control via CDP: JS with `await`, waits, reading `localStorage`, collecting the console, feeding a file via DataTransfer, a screenshot — what `--dump-dom` and inject do not give because of asynchrony), `web_unit_run` (the page's inline `<script>` as a unit on node with DOM/FileReader/Image stubs); CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`, `python3 -m web_.web_drive`, `python3 -m web_.web_unit`, pitfalls — `web_shot.md` |
+| `pdf_` | PDF: `pdf_info` (passport), `pdf_text`, `pdf_render`, `pdf_diff` (comparison against a reference, windows with the `"page"` key), `pdf_diff_multi` (a sheet and a bundle of zones in one render), `pdf_whiteout`, `pdf_print_html` (headless Chrome), `pdf_fonts_extract` (embedded fonts by bytes — a direct input for `font_`), `pdf_spans_get` (words with coordinates in mm, size accounting for scale), `pdf_xobject_get` (pictures with their places via a stream walk with CTM), `pdf_build_toc` (TOC page numbers in two passes: the search text is taken from the TOC's own lines, no dictionary, see `pdf_tooling.md`), `pdf_contact_sheet` (pages as a grid into one PNG — by eye, without page-by-page reading); CLI: `python3 -m pdf_.pdf_`, spans, pictures, TOC and sheet have their own — `pdf_.pdf_spans`, `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet` |
+| `html_` | HTML as data: `html_scan` (classes and ids that JS molds, against the CSS that knows about them — a hole is visible as a number), `html_report` (the skeleton of a printable QA report: cover, legend, TOC with empty `<span class="pg">`, parts and sections — CSS `@page` is already fitted to Chrome's printing; the page numbers will be filled by `pdf_build_toc`); CLI: `python3 -m html_.html_scan`, `python3 -m html_.html_report` |
+| `font_` | fonts: `font_info` (passport), `font_coverage`, `font_compare` (normalized outlines), `font_render_text`, `font_text_diff`, `font_text_ink` (ink metrics with a raster, not advance — see `font_tooling.md`, §6), `font_fit_size` (size for a target ink width); input — path, bytes or stream; CLI: `python3 -m font_.font_` |
+| `apk_` | an APK on the machine, without a phone: `apk_entries` (archive entries), `apk_dump` (resources and themes table, configuration filter), `apk_xml` (binary AXML into a readable tree), `apk_pathdata` (geometry of vector icons), `apk_extract` (files outward, webp→png); over `aapt2` from the SDK, which it finds itself; the chain: pull — `adb_app_pull_apk`, scale a vector — `image_svg_render`; CLI: `python3 -m apk_.apk_`, pitfalls — `apk_inspect.md` |
+| `browser_` | **a whole service, not a set of functions**: Chromium with sessions-as-contexts (`browser_pool`), its HTTP handles in one router (`browser_router`), a live window, action recording, inspector. Scenarios — `browser_scenario*` (editing a foreign scenario with point operations — `browser_scenario_edit`, parsing a run with one command — `browser_scenario_trace`), questions to a live page — `browser_read` / `browser_capture` / `browser_watch` / `browser_console` / `browser_cookie` / `browser_file` / `browser_wait`. The project connects the pool raising and the router, see `browser_control.md`, `browser_scenario.md`, `browser_page.md`. A one-off action by hand — `python3 -m browser_.browser_ read <url>`. Form entry and PNG of several pages with one command (creds — env key names, clicks after entry, arrows on elements by selector `--mark`, a frame by element `--crop`, PII under frosted glass `--blur` with a report `pii-report.md` — values only by a prefix ≤10 characters) — `browser_login_shots`. **The boundary with the neighbors:** a one-off frame or a page probe without a session — `web_`, keeping an already obtained session without a browser — `http_` |
 
-### Документация
+### Documentation
 
-`.clacoto/core/docs/` — те самые универсальные правила, что вы сейчас читаете. Здесь они
-живут **в единственном экземпляре**, а в проект попадают симлинком:
+`.clacoto/core/docs/` — those very universal rules that you are reading now. Here they
+live **in a single copy**, and reach a project by symlink:
 
 ```bash
 ln -s ../.clacoto/core/docs .claude/docs-common
 ```
 
-Почему здесь, а не копией в каждом проекте: копии расходятся. Живьём `code_rules.md`
-разъехался между двумя проектами на 67 строк — правку внесли в одном и не перенесли.
-Общий submodule решает это тем же способом, что и для кода: один источник, обновление
-указателя.
+Why here, and not as a copy in every project: copies diverge. Live, `code_rules.md`
+diverged between two projects by 67 lines — an edit was made in one and not carried over.
+A common submodule solves this the same way as for code: one source, an update
+of the pointer.
 
-Актуальный список — всегда `ls .clacoto/core/`. Таблицы выше называют назначение, а не
-перечисляют всё до последней функции: сигнатуры смотрят в коде.
+The current list — always `ls .clacoto/core/`. The tables above name the purpose, not
+enumerate everything down to the last function: signatures are looked at in the code.
 
-### Навык `clacoto-first`
+### The `clacoto-first` skill
 
-`.clacoto/core/skills/clacoto-first/` — навык Claude Code: «перед тем как писать своё,
-спроси `tool_find`». Правило то же, что в `code_rules.md`, но правило читают, когда уже
-открыли правила, а навык срабатывает **на моменте** — когда собрались писать функцию.
+`.clacoto/core/skills/clacoto-first/` — a Claude Code skill: "before writing your own,
+ask `tool_find`". The rule is the same as in `code_rules.md`, but the rule is read when already
+the rules are open, and the skill fires **at the moment** — when you are about to write a function.
 
-Подключается симлинком, и, в отличие от документации, **не в проект, а в дом** — оттуда
-он виден сразу всем проектам машины:
+It is connected by symlink, and, unlike the documentation, **not into the project, but into the home** — from there
+it is visible at once to all the projects of the machine:
 
 ```bash
-# из корня отдельного checkout репозитория слоя; цель — абсолютной,
-# иначе симлинк из ~/.claude/skills будет смотреть в никуда
+# from the root of a separate checkout of the layer repository; the target — absolute,
+# otherwise a symlink from ~/.claude/skills would point nowhere
 ln -sfn "$PWD/skills/clacoto-first" ~/.claude/skills/clacoto-first
 ```
 
-⚠ Симлинк смотрит в **отдельный чекаут**, а не в submodule проекта, — намеренно. Навык
-несёт одну команду, а команда должна работать всегда; submodule же стоит там, куда его
-последний раз подвинули рукой. Живьём: в четырёх проектах указатель отставал на 69–150
-коммитов, и `python3 -m tool_.tool_find` в них отвечал `ModuleNotFoundError` — инструмент
-советовали, а физически его не было.
+⚠ The symlink points to a **separate checkout**, not to the project's submodule — on purpose. The skill
+carries one command, and the command must always work; a submodule, meanwhile, stands where it was
+last moved by hand. Live: in four projects the pointer lagged by 69–150
+commits, and `python3 -m tool_.tool_find` in them answered `ModuleNotFoundError` — the tool
+was recommended, but physically was not there.
 
-## 4. Именование
+## 4. Naming
 
-То же правило, что во всём коде (`code_rules.md`, §1): **имя публичной функции начинается
-с namespace своего файла**.
+The same rule as in all the code (`code_rules.md`, §1): **a public function's name starts
+with its file's namespace**.
 
 ```
 .clacoto/core/tools/data/mysql_/mysql_.py       ->  mysql_get_db_async()
@@ -217,71 +217,71 @@ ln -sfn "$PWD/skills/clacoto-first" ~/.claude/skills/clacoto-first
 .clacoto/core/qdrant_/qdrant_.py     ->  qdrant_search()
 ```
 
-Хвостовое подчёркивание в имени файла в префикс не входит — оно ставится, только чтобы не
-конфликтовать со встроенным модулем или пакетом (`json_`, `datetime_`, `logging_`).
+A trailing underscore in the file name does not enter the prefix — it is put only to not
+conflict with a built-in module or package (`json_`, `datetime_`, `logging_`).
 
-**Исторические исключения не «чинят».** В нескольких модулях префикс не совпадает с
-файлом: `logger_info` (а не `logging_info`), `translate_text`, `add_text_to_image`.
-Переименование здесь ломает все проекты, которые их зовут, — цена выше пользы. Новый код
-пишется по правилу.
+**Historical exceptions are not "fixed".** In several modules the prefix does not match the
+file: `logger_info` (not `logging_info`), `translate_text`, `add_text_to_image`.
+Renaming here breaks all the projects that call them — the price is above the benefit. New code
+is written by the rule.
 
-## 5. Правка библиотеки — правка чужого репозитория
+## 5. Editing the library is editing a foreign repository
 
-Порядок работы:
+The order of work:
 
-1. Правка внутри `.clacoto/core/` — **коммит в его собственный репозиторий**, не в проект.
-   Это касается и кода, и `docs/`: файл, открытый через симлинк `.claude/docs-common`,
-   физически лежит здесь.
-2. В проекте после этого меняется указатель submodule — отдельным осознанным коммитом.
-3. `M .clacoto/core` в `git status` проекта означает **сдвинутый указатель**, а не правки
-   файлов. Это не «изменённый файл, надо закоммитить заодно».
+1. An edit inside `.clacoto/core/` — **a commit to its own repository**, not to the project.
+   This applies to both the code and `docs/`: a file opened through the symlink `.claude/docs-common`
+   physically lies here.
+2. In the project after that the submodule pointer changes — in a separate deliberate commit.
+3. `M .clacoto/core` in the project's `git status` means a **moved pointer**, not file edits.
+   It is not "a changed file, must be committed along the way".
 
-Чего требует осторожности:
+What requires caution:
 
-- **Сигнатуры и имена.** Соседние проекты зовут их по-старому и сломаются молча — их
-  тесты в этом проекте не гоняются. Расширять параметрами с умолчанием безопасно, менять
-  порядок и удалять — нет.
-- **Умолчания поведения.** Изменил формат времени или уровень журнала — изменил его
-  везде.
-- **Знание о проекте.** Одна проектная подробность — и модуль перестал быть переносимым
-  для всех остальных. Нужно и общее, и частное: общая часть остаётся здесь, частное
-  уходит в проект и импортирует её.
-- **Связность между namespace-папками.** Папки друг друга не импортируют: общего кода
-  нет, есть копии (`_stats` в `pdf_` и `_image_stats` в `font_` — один и тот же расчёт
-  по разные стороны границы). Дублирование дешевле связности, **но копии считай:
-  третья — сигнал выносить** в отдельный общий модуль, а не множить четвёртую.
+- **Signatures and names.** Neighboring projects call them the old way and will break silently — their
+  tests are not run in this project. Extending with defaulted parameters is safe, changing
+  the order and deleting — is not.
+- **Behavior defaults.** Changed the time format or the journal level — changed it
+  everywhere.
+- **Project knowledge.** One project detail — and the module stopped being portable
+  for all the others. Both the common and the specific are needed: the common part stays here, the specific
+  goes to the project and imports it.
+- **Coherence between namespace folders.** The folders do not import each other: there is no common code,
+  there are copies (`_stats` in `pdf_` and `_image_stats` in `font_` — the same calculation
+  on different sides of the border). Duplication is cheaper than coherence, **but count the copies:
+  a third — a signal to move out** into a separate common module, not to multiply a fourth.
 
-## Грабли
+## Pitfalls
 
-1. **Двойной импорт** (`mysql_.mysql_` и `clacoto.mysql_.mysql_` в одном процессе) —
-   два объекта модуля, два пула соединений, синглтоны не работают
-2. **Коммит правки библиотеки в репозиторий проекта** — правка не уедет к соседям, а
-   указатель submodule разъедется с содержимым
-3. **Проектная логика в библиотеке** — она непереносима, и узнают об этом другие проекты
-4. **Переименование публичной функции** — ломает соседей молча
-5. **`M .clacoto/core` принят за правку файлов** — коммитится сдвинутый указатель, о котором
-   никто не просил
-6. **Ожидание, что функция библиотеки станет инструментом LLM** — автообнаружение сюда не
-   смотрит, см. `tool_rules.md`, §1
+1. **Double import** (`mysql_.mysql_` and `clacoto.mysql_.mysql_` in one process) —
+   two module objects, two connection pools, singletons do not work
+2. **Committing a library edit into the project's repository** — the edit will not reach the neighbors, and
+   the submodule pointer diverges from the content
+3. **Project logic in the library** — it is not portable, and the other projects will find out
+4. **Renaming a public function** — breaks the neighbors silently
+5. **`M .clacoto/core` taken for a file edit** — the moved pointer gets committed, which
+   nobody asked for
+6. **Expecting that a library function becomes an LLM tool** — auto-discovery does not look here,
+   see `tool_rules.md`, §1
 
-## Что читать рядом
+## What to read nearby
 
-| Вопрос | Файл |
+| Question | File |
 |--------|------|
-| Куда писать: библиотека или инструмент проекта | `tool_rules.md`, §1 |
-| Разовый прогон кода и запрос к базе в окружении проекта | `project_runtime.md` |
-| Посмотреть на экран телефона: снимок, зрение, `scrcpy` | `mobile_device.md` |
-| Нажать, ввести, запустить приложение на телефоне | `mobile_control.md` |
-| Шаг с проверкой, замер экрана, вырезка в натуральную величину | `mobile_steps.md` |
-| Координата уехала: px/dp, даунсемплинг просмотрщика | `mobile_hardware.md` |
-| Поднять эмулятор вместо телефона | `mobile_emulator.md` |
-| PDF: осмотр, сверка с эталоном, печать HTML | `pdf_tooling.md` |
-| Шрифт: паспорт, покрытие, сверка подмножества с мастером | `font_tooling.md` |
-| Схема базы, миграции; дамп и восстановление | `database_rules.md`, `backup_rules.md` |
-| Как завести новый проект на этом слое | `new_project.md` |
-| Namespace, дробление файлов, приватные внизу | `code_rules.md` |
-| Хранение времени и пояс показа | `datetime_rules.md` |
-| Журнал, трассировка, «сбой журнала не роняет процесс» | `observability_rules.md` |
-| Провайдеры LLM, приоритет и фоллбэк | `llm_rules.md` |
-| Модель, читающая картинку: контракт `data:`-URI, цена кадра | `vision_llm.md` |
-| `.env`, секреты, таблица настроек | `env_config_rules.md` |
+| Where to write: library or project tool | `tool_rules.md`, §1 |
+| A one-off run of code and a database query in the project environment | `project_runtime.md` |
+| Look at a phone screen: shot, vision, `scrcpy` | `mobile_device.md` |
+| Tap, type, launch an app on the phone | `mobile_control.md` |
+| A step with a check, screen measurement, cutout at natural size | `mobile_steps.md` |
+| A coordinate slid: px/dp, viewer downsampling | `mobile_hardware.md` |
+| Raise an emulator instead of a phone | `mobile_emulator.md` |
+| PDF: inspection, comparison against a reference, printing HTML | `pdf_tooling.md` |
+| Font: passport, coverage, subset comparison against the master | `font_tooling.md` |
+| Database schema, migrations; dump and restore | `database_rules.md`, `backup_rules.md` |
+| How to start a new project on this layer | `new_project.md` |
+| Namespace, file splitting, private at the bottom | `code_rules.md` |
+| Time storage and display timezone | `datetime_rules.md` |
+| Journal, tracing, "a journal failure does not drop the process" | `observability_rules.md` |
+| LLM providers, priority and fallback | `llm_rules.md` |
+| A model that reads a picture: the `data:`-URI contract, the price of a frame | `vision_llm.md` |
+| `.env`, secrets, the settings table | `env_config_rules.md` |

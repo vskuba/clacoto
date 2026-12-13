@@ -1,119 +1,118 @@
-# Сканирование снимка: полосы фона, строки текста, габарит глифов
+# Scanning a screenshot: background bands, text rows, glyph extent
 
-> Одна колонка пикселей отвечают на три вопроса сборки: где начинаются и
-> кончаются светлые области (`image_scan_runs`), с каким шагом идут строки
-> (`image_scan_rows`) и какого размера сами глифы (`image_scan_glyph`). А
-> габарит содержимого заданного тона по всему кадру — `image_scan_bbox`.
-> Инструмент — `.clacoto/core/image_` (модуль `image_scan`), CLI:
-> `python3 -m image_.image_scan`. Тон и доли кадра — `image_tooling.md`.
+> One column of pixels answers three assembly questions: where light areas begin and
+> end (`image_scan_runs`), at what step rows
+> run (`image_scan_rows`), and what size the glyphs themselves are (`image_scan_glyph`). And
+> the extent of content of a given tone over the whole frame — `image_scan_bbox`.
+> The tool is `.clacoto/core/image_` (module `image_scan`), CLI:
+> `python3 -m image_.image_scan`. Tone and frame shares — `image_tooling.md`.
 
-## 1. Полосы: `image_scan_runs`
+## 1. Runs: `image_scan_runs`
 
-`image_scan_runs(path, axis, pos, tone, tol, min_len, rect)` идёт вдоль разреза
-(`y` — горизонтальная строка пикселей на высоте `pos`, `x` — вертикаль на
-`pos`) и отдаёт отрезки, где пиксель совпадает с тоном (`white`, `black`,
-`chroma` — любой цветной, `#rrggbb`) с допуском `tol`; короче `min_len` —
-мусор, отбрасывается. Границы включительные, координаты — целого кадра.
+`image_scan_runs(path, axis, pos, tone, tol, min_len, rect)` goes along the cut
+(`y` — a horizontal row of pixels at height `pos`, `x` — a vertical at
+`pos`) and returns segments where the pixel matches the tone (`white`, `black`,
+`chroma` — any colored one, `#rrggbb`) with tolerance `tol`; shorter than `min_len` — junk, discarded. The borders are inclusive, the coordinates — of the whole frame.
 
-Так измеряются границы белого листа на тонированном фоне, высота sheet-попапа,
-положение разделителя (`tone '#ededed'` даёт полосу в 2–3 px). Без `--pos`
-разрез по центру кадра — центр колонки контента почти всегда там же.
+That is how one measures the borders of a white sheet on a tinted background, the height of a sheet popup,
+the position of a separator (`tone '#ededed'` gives a 2–3 px band). Without `--pos`
+the cut is at the frame's center — the content column's center is almost always there too.
 
-- **Разрез через текст рвёт белую область на куски** (глифы — не белый): либо
-  вести разрез по чистой колонке (между текстом и краём), либо читать
-  объединение полос с зазором ≤ пары пикселей.
-- **Скруглённые углы телефона дают фальшивые края** на горизонтальных
-  разрезах у верха/ низа кадра; `rect` отрезает рамку.
+- **A cut through text tears the white area into pieces** (glyphs are not white): either
+  run the cut along a clean column (between text and edge), or read
+  the union of runs with a gap of ≤ a couple of pixels.
+- **The phone's rounded corners give fake edges** on horizontal cuts near the frame's top/bottom; `rect` cuts the frame
+  off.
 
-## 2. Строки: `image_scan_rows`
+## 2. Rows: `image_scan_rows`
 
-`image_scan_rows(path, rect, thresh, min_height)` — бинаризация по яркости и
-профиль тёмных строк: отдаёт интервалы строк, их центры и **шаг** (медиана
-разностей центров; зазоры ≤ 2 px — разорванная глифами строка, склеивается).
-Шаг строкового меню — по нему проверяют, что хотспоты расставлены по рядам, а
-не «на глаз»: измеренный pitch 154.75 px против раскиданных на 150±9 точек
-виден сразу.
+`image_scan_rows(path, rect, thresh, min_height)` — binarization by brightness and
+a profile of dark rows: returns row intervals, their centers and the **step** (median of
+the centers' differences; gaps ≤ 2 px — a row torn by glyphs, glued back).
+The step of a row menu — by it one checks that the hotspots are placed along rows, not
+"by eye": a measured pitch 154.75 px against points scattered over 150±9 is visible
+at once.
 
-`rect` обязателен по смыслу: без него в профиль попадают тёмные подписи
-панели вкладок и статус-бар, медиана шага съезжает.
+`rect` is mandatory by meaning: without it dark captions of
+the tab panel and the status bar get into the profile, the step's median slides.
 
-## 3. Габарит глифов: `image_scan_glyph`
+## 3. Glyph extent: `image_scan_glyph`
 
-`image_scan_glyph(path, rect, thresh)` — рамка вокруг тёмных пикселей окна:
-высота текстовой капс (`h` ≈ 38 px в ряду меню) против «высоты строки» из
-`rows` — это разные величины, CSS задают по первой. Окно должно обнимать одну
-строку: две строки в окне дают удвоенный `h`. Пустое окно — `ValueError` с
-текстом про порог, а не молчаливый ноль.
+`image_scan_glyph(path, rect, thresh)` — a frame around the window's dark pixels:
+the height of the text caps (`h` ≈ 38 px in a menu row) versus the "row height" from
+`rows` — these are different quantities, CSS is set by the first. The window must embrace one
+row: two rows in the window give a doubled `h`. An empty window — `ValueError` with
+a text about the threshold, not a silent zero.
 
-## 4. Батч окон: `image_scan_windows`
+## 4. A batch of windows: `image_scan_windows`
 
-`image_scan_windows(path, windows)` — габарит инка сразу по списку
-именованных окон (`{имя: (x0, y0, x1, y1)}`). Сверка свёрстанного всегда
-идёт по контрольным точкам (заголовок, номер, строки), а `image_scan_glyph`
-на пустом окне бросает: в батче пустое окно — `None` в ответе, «инка нет»
-это результат проверки, а не исключение.
+`image_scan_windows(path, windows)` — the ink's extent at once over a list of
+named windows (`{name: (x0, y0, x1, y1)}`). A laid-out page's check always
+goes by control points (the title, the number, the rows), and `image_scan_glyph`
+on an empty window throws: in a batch an empty window is `None` in the answer, "no ink"
+is a check result, not an exception.
 
-## 5. Сверка клона с оригиналом: `image_scan_windows_diff`
+## 5. Checking a clone against the original: `image_scan_windows_diff`
 
-`image_scan_windows_diff(a, b, windows, offset='auto', tol=2)` отвечает на
-вопрос «клон совпал с оригиналом или нет» одним вердиктом. Кадры одного
-экрана лежат сдвинутыми (скриншот телефона со статус-баром против
-headless-рендера — на замере 20–25 px), поэтому сравнивается не пиксель в
-пиксель, а ink-рамка каждой точки после снятия **константного** смещения.
-`offset='auto'` берёт медиану разностей левых верхних углов по окнам с
-инком на обеих сторонах: один съехавший блок не сдвигает медиану, он
-виден большим `resid` в отчёте. В окне `b` меряется сдвинутым на offset.
+`image_scan_windows_diff(a, b, windows, offset='auto', tol=2)` answers the
+question "did the clone match the original or not" with one verdict. Frames of one
+screen lie shifted (a phone screenshot with a status bar against a
+headless render — 20–25 px on measurement), so what is compared is not pixel to
+pixel, but each point's ink frame after removing a **constant**
+offset. `offset='auto'` takes the median of the top-left corners' differences over windows
+with ink on both sides: one shifted block does not move the median, it
+is visible as a large `resid` in the report. In window `b` one measures shifted by offset.
 
-Вердикт по окну: остаток `resid = delta − offset` в допуске `tol` по обеим
-осям; пустое окно с обеих сторон — `ok` (согласованное отсутствие), пустое
-с одной — пропажа или лишнее содержимое, всегда `БОЛЬНО`.
+The verdict per window: the residual `resid = delta − offset` within the `tol` tolerance on both
+axes; an empty window on both sides — `ok` (a consistent absence), empty
+on one — a disappearance or extra content, always PAINFUL.
 
-Цикл проверки клона целиком:
+The whole clone-check cycle:
 
 ```bash
-# 1. кадр оригинала с телефона
+# 1. a frame of the original from the phone
 python3 -m adb_.adb_ capture /tmp/zpass/card.png
-# 2. тот же экран из свёрстанной страницы: seed шины через inject-js
+# 2. the same screen from the laid-out page: the bus's seed through inject-js
 python3 -m web_.web_shot www/documents.html --out /tmp/zpass/render.png \
     --size 1080x2276 --budget 4000 \
     --inject-js "localStorage.setItem('diaData', JSON.stringify({...}))"
-# 3. сверка по контрольным точкам
+# 3. comparing by control points
 python3 -m image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
 ```
 
-## 6. Габарит тона по всему кадру: `image_scan_bbox`
+## 6. The tone's extent over the whole frame: `image_scan_bbox`
 
-`image_scan_bbox(path, tone='chroma', tol=8, rect=None, alpha_thresh=0)` отвечает
-на «где в кадре содержимое заданного тона», когда координаты неизвестны:
-возвращает ограждающую рамку `(x0, y0, x1, y1)` всех попавших в тон пикселей,
-их число (`box=None`, если таких нет) и **доли канвы** `share_w`/`share_h` —
-ширина и высота рамки как часть кадра (0.0 при пустом ответе). В отличие от
-`runs`/`glyph`, которым нужны разрез и окно, `bbox` смотрит на весь кадр разом
-и окно не требует.
+`image_scan_bbox(path, tone='chroma', tol=8, rect=None, alpha_thresh=0)` answers
+"where in the frame is content of a given tone" when the coordinates are unknown:
+returns the bounding frame `(x0, y0, x1, y1)` of all pixels that fell into the tone,
+their number (`box=None` if there are none) and the **canvas shares** `share_w`/`share_h` —
+the frame's width and height as a part of the frame (0.0 on an empty answer). Unlike
+`runs`/`glyph`, which need a cut and a window, `bbox` looks at the whole frame at once
+and demands no window.
 
-Тон по умолчанию — `chroma` («любой цветной»: размах каналов больше `tol`).
-Фон карточек и страниц серый, у серого хроматика нулевая, — значит `chroma`
-ловит именно содержимое, а не вариации подложки, и под конкретный hex
-подвязываться не надо. Практика: залили слот тестовой картинкой — `bbox`
-покажет, куда она легла на самом деле; стёрли запечённый объект — остатки
-тона дадут рамку, и пустой ответ («чисто») есть вердикт «дотянуто до фона».
-`rect` отсекает цветные оверлеи интерфейса (пилюли, баннеры), иначе их
-пиксели раздуют рамку.
+The default tone — `chroma` ("any colored": the channels' spread is larger than `tol`).
+Cards' and pages' background is gray, gray's chromaticity is zero, — therefore `chroma`
+catches exactly the content, not the underlay's variations, and there is no need to tie to a
+specific hex. Practice: you filled a slot with a test picture — `bbox`
+will show where it actually landed; you erased a baked object — the tone's residues
+will give a frame, and an empty answer ("clean") is the verdict "pulled up to the background".
+`rect` cuts off the interface's colored overlays (pills, banners), otherwise their
+pixels will inflate the frame.
 
-Доли канвы — не украшение: проверка иконки формулируется-relative («плашка
-занимает 0.79 стороны канвы»), а не пикселями, и тогда один и тот же тест
-работает для иконки любого размера. Прозрачный канвас при этом в счёт идёт
-целиком — доли считаются от `w`/`h` файла, а не от «видимой» части.
+The canvas shares are no decoration: an icon's check is formulated relatively ("the plate
+takes 0.79 of the canvas' side"), not in pixels, and then the same test
+works for an icon of any size. The transparent canvas meanwhile counts into the total
+in full — the shares are counted from the file's `w`/`h`, not from the "visible" part.
 
-`alpha_thresh` (по умолчанию 0 — выключен, поведение прежнее) для RGBA-картинок:
-в маску попадают только пиксели с альфой выше порога. Без него двум бедам
-раздуть рамку ничего не стоит: под полной прозрачностью RGB-каналы обычно
-чёрные, и при `tone '#000000'` невидимое поле считается содержимым (габарит —
-весь кадр); а полупрозрачный ореол сглаживания вокруг глифа тону уже «достиг»
-и съедает процент (замер: 0.803 против истинных 0.792 доли плашки). Для
-«фигура на альфа-канале» ставят 128: середина между «нет» и «есть» при
-8-битной альфе.
+`alpha_thresh` (default 0 — off, behavior as before) is for RGBA pictures:
+into the mask fall only pixels with alpha above the threshold. Without it, two troubles
+cost nothing to inflate the frame: under full transparency the RGB channels are usually
+black, and with `tone '#000000'` the invisible field counts as content (the extent —
+the whole frame); and the semitranslucent halo of smoothing around a glyph has already "reached" the tone
+and eats a percent (measured: 0.803 against the plate's true 0.792 share). For
+"a figure on the alpha channel" one sets 128: the middle between "no" and "yes" at
+8-bit alpha.
 
 ## CLI
 
@@ -130,26 +129,26 @@ python3 -m image_.image_scan diff orig.png render.png --window title=... \
     [--offset auto|none|dx,dy] [--tol 2]
 ```
 
-## Грабли
+## Rakes
 
-1. **Разрез через текст** — белая полоса рвётся на глифах; читать чистую
-   колонку или склеивать зазоры.
-2. **Скругления экрана** — фальшивые «не белые» пиксели по краям кадра;
-   сужать `rect`.
-3. **`rows` без `rect`** считает шаг по мусору (вкладки, статус-бар) —
-   медиана вводит в ошибку уверенным числом.
-4. **Снимок не «после перехода»** — полупрозрачный в анимации слой тоном 233
-   не проходит в `white` с малым `tol`: источник — `web_shot` с бюджетом или
-   `screencap` в покое.
-5. **`auto`-смещение по узким окнам** — сдвинутое содержимое обрезается краем
-   несдвинутого окна и медиана мерит край окна (−20 вместо −25); функция
-   пересчитывает по сдвинутым окнам до сходимости (3 прохода), но если окно
-   впритык к контенту и смещение больше окна — сходится отказывается, окно
-   надо расширить.
-6. **Сверка не ловит изменение размера** — `resid` сравнивает левые верхние
-   углы; блок, раздувшийся на 10 px вниз, остаётся «в норме», пока не
-   поедет его верх. Для высот смотри `h` в габаритах `windows`.
-7. **Прозрачный ореол раздувает `bbox` RGBA-иконки** — пиксели сглаживания с
-   малой альфой почти невидимы, но тону они уже «достигли», и рамка глифа
-   вырастает на процент-другой. На иконке с альфа-каналом ставь
-   `alpha_thresh=128`; на плоском RGB параметр не нужен и не меняет ничего.
+1. **A cut through text** — the white band tears at the glyphs; read a clean
+   column or glue the gaps.
+2. **Screen rounding** — fake "not white" pixels along the frame's edges;
+   narrow `rect`.
+3. **`rows` without `rect`** counts the step over junk (tabs, status bar) —
+   the median misleads with a confident number.
+4. **A shot not "after the transition"** — a layer mid-animation, semitranslucent, tone 233
+   does not pass into `white` with a small `tol`: the source is `web_shot` with a budget or
+   `screencap` at rest.
+5. **`auto` offset over narrow windows** — shifted content is cut by the edge of
+   the unshifted window and the median measures the window's edge (−20 instead of −25); the function
+   recounts over shifted windows until convergence (3 passes), but if the window
+   is flush to the content and the offset is larger than the window — convergence refuses, the window
+   must be widened.
+6. **The check does not catch a size change** — `resid` compares the top-left
+   corners; a block that inflated 10 px down stays "within norm" until its
+   top moves. For heights look at `h` in the `windows` extents.
+7. **A transparent halo inflates `bbox` of an RGBA icon** — smoothing pixels with
+   small alpha are almost invisible, but they have already "reached" the tone, and the glyph's
+   frame grows by a percent or two. On an icon with an alpha channel set
+   `alpha_thresh=128`; on flat RGB the parameter is unneeded and changes nothing.

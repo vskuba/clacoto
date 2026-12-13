@@ -1,10 +1,10 @@
-# Цепочки редиректов пачкой: canonical-шов сборки виден матрицей
+# Redirect chains in batches: the build's canonical seam is visible as a matrix
 
-> «Куда на самом деле ведёт домен» руками — `curl -IL` на каждый URL, и
-> каждая пачка собирается заново. Здесь обход без `follow_redirects`, hop за
-> hop, и пачка параллельно — canonical-поведение видно сводкой.
+> "Where a domain actually leads" by hand — `curl -IL` for every URL, and
+> each batch is assembled anew. Here the walk is without `follow_redirects`, hop by
+> hop, and the batch in parallel — the canonical behavior is visible in a summary.
 
-## 1. Одна цепочка
+## 1. One chain
 
 ```python
 from http_.http_hops import http_hops_trace
@@ -14,7 +14,7 @@ r['hops']     # [{'url': 'https://www…/', 'code': 301, 'location': 'https://�
 r['final']; r['cross']   # 'to_apex'/'to_www'/'same', 'domain'/'scheme'/''
 ```
 
-## 2. Матрицей
+## 2. As a matrix
 
 ```python
 from http_.http_hops import http_hops_matrix
@@ -27,6 +27,6 @@ r['summary']  # {'to_apex': n, 'to_www': n, 'same_form': n, 'cross_domain': n, '
 PYTHONPATH=. python3 -m http_.http_hops https://www.example.com/ --method HEAD
 ```
 
-⚠ HEAD многие отдают 405 там, где GET живой: при пустой цепочке смотри
-`method='GET'`. ⚠ 200 без редиректа на http — не «работает и так», а
-отсутствие HSTS; вывод о canonical делай по паре http+https.
+⚠ Many give HEAD a 405 where GET is alive: with an empty chain look at
+`method='GET'`. ⚠ 200 without a redirect on http is not "works as is" but
+the absence of HSTS; make the canonical verdict from an http+https pair.

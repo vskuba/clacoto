@@ -1,27 +1,27 @@
-# Auth Rules — аутентификация, роли, права
+# Auth Rules — authentication, roles, permissions
 
-> Права проверяются **по возможностям, а не по имени роли**. Проверка вешается на
-> endpoint декларативно. Роли — данные в БД, а не константы в коде.
+> Permissions are checked **by capability, not by role name**. The check is attached to the
+> endpoint declaratively. Roles are data in the DB, not constants in the code.
 
-## 1. Аутентификация
+## 1. Authentication
 
-Сессия в БД (токен в cookie/заголовке), а не подпись в токене — потому что сессию нужно
-уметь отзывать мгновенно и видеть список активных.
+A session in the DB (token in cookie/header), not a signature in a token — because a session must be
+revocable instantly and the list of active ones must be visible.
 
-- пароли — только хеш с солью, никогда обратимое преобразование
-- срок жизни сессии + продление при активности
-- логаут удаляет запись, а не только cookie
-- одна функция «получить текущего пользователя», используемая везде; ни один endpoint не
-  парсит cookie сам
+- passwords — salted hash only, never a reversible transform
+- session lifetime + extension on activity
+- logout deletes the record, not only the cookie
+- one "get the current user" function, used everywhere; no endpoint
+  parses the cookie itself
 
-## 2. Роли — данные, а не код
+## 2. Roles are data, not code
 
-Роли и наборы их прав хранятся в БД и добавляются без деплоя. В коде хардкодится максимум
-одна роль — суперадминская, чтобы систему нельзя было запереть снаружи.
+Roles and their permission sets are stored in the DB and added without a deploy. The code hardcodes at most
+one role — the superadmin one, so the system cannot be locked out from outside.
 
-### Проверка права — декларативная
+### The permission check is declarative
 
-Права требуются на уровне endpoint через зависимость-класс:
+Permissions are required at the endpoint level via a dependency class:
 
 ```python
 class AuthChecker:
@@ -33,34 +33,34 @@ class AuthChecker:
         user_permissions = auth_role_permissions(current_user.role)
         for perm in self.required_permissions:
             if perm not in user_permissions:
-                raise Forbidden("Недостаточно прав")
+                raise Forbidden("Not enough permissions")
         return current_user
 ```
 
-Применение — в объявлении роута, не внутри тела функции. Тогда список требований виден
-при чтении сигнатуры, а не спрятан в двадцатой строке хендлера.
+Applied — in the route declaration, not inside the function body. Then the list of requirements is visible
+when reading the signature, not hidden in the handler's twentieth line.
 
-### ⚠️ Никогда не проверять роль по имени
+### ⚠️ Never check the role by name
 
 ```python
-if user.role == 'admin':      # ❌ появилась вторая полноправная роль — сломалось молча
-if auth_role_is_full(role):   # ✅ проверка возможности
+if user.role == 'admin':      # ❌ a second full-power role appeared — broke silently
+if auth_role_is_full(role):   # ✅ capability check
 ```
 
-Сравнение с литералом ломается при каждом добавлении роли, и ломается **тихо**: код не
-падает, просто перестаёт кого-то пускать (или начинает пускать не тех). Любая проверка
-роли должна быть предикатом-возможностью.
+Comparison with a literal breaks with every role added, and breaks **silently**: the code does not
+fail, it just stops letting someone in (or starts letting the wrong ones in). Any role check
+must be a capability predicate.
 
-### Гранулярность прав
+### Permission granularity
 
-Права делятся по **действию**, а не по странице. Просмотр, изменение, удаление,
-запуск/остановка, восстановление — разные права, если у них разные последствия.
-Read-only роль должна получать ровно просмотр.
+Permissions are split by **action**, not by page. View, edit, delete,
+start/stop, restore — different permissions if they have different consequences.
+A read-only role should get exactly view.
 
-## 3. Полевые политики (field-level)
+## 3. Field-level policies
 
-Роль может иметь право на сущность целиком, но не на отдельные поля. Политика — словарь
-`сущность → роль → список полей` с обязательным fallback-ключом `'*'`:
+A role may have the right to the entity as a whole, but not to individual fields. A policy is a dict
+`entity → role → field list` with a mandatory fallback key `'*'`:
 
 ```python
 POLICY = {
@@ -72,30 +72,30 @@ POLICY = {
 }
 ```
 
-Две функции: фильтр полей на чтение и фильтр полей на запись. **Фильтр на запись
-обязателен** — иначе роль без права на поле пришлёт его в `PATCH` и изменит.
+Two functions: a read field filter and a write field filter. **The write filter is
+mandatory** — otherwise a role without the right to a field will send it in a `PATCH` and change it.
 
-Fallback `'*'` нужен, чтобы новая роль по умолчанию получала минимум, а не всё.
+The fallback `'*'` is needed so that a new role gets the minimum by default, not everything.
 
-## 4. Новая защищённая сущность: чек-лист
+## 4. New protected entity: checklist
 
-1. Объявить права на действия (`<entity>_view`, `<entity>_edit`, …) и раздать их ролям.
-2. Навесить зависимость проверки на все роуты сущности.
-3. Если поля неравноправны — добавить сущность в полевую политику **вместе с ключом `'*'`**.
-4. Прогнать фильтр записи на входе в `UPDATE` (не только фильтр чтения на выходе).
-5. Проверить под ограниченной ролью, а не только под админом.
+1. Declare action permissions (`<entity>_view`, `<entity>_edit`, …) and hand them out to roles.
+2. Attach the check dependency to all routes of the entity.
+3. If fields are unequal — add the entity to the field policy **together with the `'*'` key**.
+4. Run the write filter at the input of the `UPDATE` (not only the read filter on output).
+5. Check under a limited role, not only under admin.
 
-## 5. Тестовая учётная запись
+## 5. Test account
 
-Для интеграционных тестов — **отдельная полноправная учётка, не админская**. Причина: её
-сессии видно в логах отдельно, и «кто это сделал — человек или сюита» становится
-отвечаемым вопросом. Пароль — в локальном файле окружения, никогда в коде тестов.
+For integration tests — **a separate full-power account, not an admin one**. The reason: its
+sessions are visible in the logs separately, and "who did this — a human or the suite" becomes
+an accountable question. The password — in the local environment file, never in test code.
 
-## Грабли
+## Pitfalls
 
-1. **`role == 'admin'`** — тихо ломается при добавлении роли
-2. **Проверка права внутри хендлера, а не в объявлении роута** — легко забыть в новом методе
-3. **Фильтр полей только на чтение** — запись остаётся дырой
-4. **Нет ключа `'*'` в политике** — новая роль получает доступ ко всему
-5. **Одно право на страницу вместо права на действие** — read-only роль может удалять
-6. **Проверено только под админом** — 403 находит пользователь, не разработчик
+1. **`role == 'admin'`** — breaks silently when a role is added
+2. **Permission check inside the handler, not in the route declaration** — easy to forget in a new method
+3. **Field filter only for reading** — writing remains a hole
+4. **No `'*'` key in the policy** — a new role gets access to everything
+5. **One permission per page instead of per action** — a read-only role can delete
+6. **Checked only under admin** — 403 is found by a user, not by a developer

@@ -1,74 +1,74 @@
-# Claude Gate — политика прерывания: клапан, бюджет, память
+# Claude Gate — the interruption policy: valve, budget, memory
 
-> «Что проверить» у каждой заставы своё, а «придираться ли сейчас вообще» — общее,
-> и складывается из трёх вещей: снята ли клапаном, не исчерпан ли бюджет придирок,
-> не закрыт ли эпизод. Здесь это написано один раз, а не в каждой заставе.
+> "What to check" is each gate's own, but "whether to nitpick at all right now" is shared,
+> and it adds up from three things: whether it is removed by the valve, whether the nitpick budget is
+> exhausted, whether the episode is closed. It is written once here, not in every gate.
 
-## 1. Как этим пользуются
+## 1. How one uses it
 
     if claude_hook_gate_off(CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS):
-        return ''                                          # снята клапаном → молчать
+        return ''                                          # removed by the valve → be silent
 
-    if claude_hook_gate_asked(ключ, память) >= бюджет:
-        return ''                                          # бюджет исчерпан → молчать
+    if claude_hook_gate_asked(key, memory) >= budget:
+        return ''                                          # budget exhausted → be silent
 
-    said = <своя проверка>
+    said = <one's own check>
 
     if not said:
-        claude_hook_gate_forget(ключ, память)                   # придираться не к чему
+        claude_hook_gate_forget(key, memory)               # nothing to nitpick
 
     else:
-        claude_hook_gate_remember(ключ, память)                 # придрались
+        claude_hook_gate_remember(key, memory)             # we nitpicked
 
-**Ключ** — то, что застава считает одним эпизодом: у одной путь файла, у другой id
-сессии. **Бюджет** застава выбирает сама: раз на файл, две на эпизод.
+**The key** is what a gate counts as one episode: one has a file path, another has a session
+id. **The budget** the gate chooses itself: once per file, twice per episode.
 
-## 2. Память: запись, а не число
+## 2. Memory: a record, not a number
 
-Формат `{эпизод: {поля заставы, 'at': epoch}}`, живёт сутки (`CLAUDE_HOOK_GATE_SEEN_FOR`).
-Отметку времени ставит память, а не застава: забудь она сама — запись не протухнет
-никогда, и эпизод останется прощённым навсегда.
+The format is `{episode: {gate fields, 'at': epoch}}`, it lives a day (`CLAUDE_HOOK_GATE_SEEN_FOR`).
+The timestamp is put by the memory, not by the gate: if it forgot by itself — the record would never
+rot, and the episode would stay forgiven forever.
 
-Это уже писали дважды, и копии разошлись: одна застава помнила `{путь: epoch}` —
-голое число, — из-за чего счётчик придирок не помещался вовсе, а протухшее один
-чистил при записи, другой при чтении. Взята запись; часы — параметром (`now=`), без
-этого «назавтра придирка вернулась» нечем проверить, кроме как подождать сутки.
+This was already written twice, and the copies diverged: one gate remembered `{path: epoch}` —
+a bare number — because of which the nitpick counter did not fit at all, and one cleaned
+rotted ones on writing, the other on reading. A record is taken; the clock is a parameter (`now=`), without
+this "tomorrow the nitpick returned" is checkable by nothing except waiting a day.
 
-Адрес в константе заставы — намерение, а не факт: берут память через
-`claude_hook_gate_spot`, и она выбирает первое записываемое место — каталог из
-`CLAUDE_GATE_SPOT_DIR`, затем `~/.cache`, затем каталог `claude_gate` внутри `.git` текущего
-репозитория (в `git status` не виден, перезагрузку переживает). Проверка пробной
-записью, а не `os.access`: под песочницей чужого харнеса домашний каталог бывает
-смонтирован только для чтения, и `os.access` тут ничего не решает.
+The address in the gate's constant is an intention, not a fact: the memory is taken through
+`claude_hook_gate_spot`, and it chooses the first writable place — a directory from
+`CLAUDE_GATE_SPOT_DIR`, then `~/.cache`, then the `claude_gate` directory inside the current
+repository's `.git` (not visible in `git status`, survives a reboot). The check is by a trial
+write, not `os.access`: under a foreign harness's sandbox the home directory may be
+mounted read-only, and `os.access` decides nothing here.
 
-## 3. Помнить можно не только счётчик
+## 3. One can remember not only the counter
 
-Под счётчиком лежит общая пара `claude_hook_gate_note` / `claude_hook_gate_noted`, и застава
-вправе звать её напрямую: так застава дизайна помнит вердикт «вебовой ли это
-проект» — обход дерева на каждом конце хода стоит дороже самой проверки, а состав
-проекта за сутки не меняется. Протухание, чистка и проглоченная ошибка записи у обоих
-видов памяти общие — в том и смысл.
+Under the counter lies the shared pair `claude_hook_gate_note` / `claude_hook_gate_noted`, and a gate
+may call it directly: that is how the design gate remembers the verdict "is this a
+web project" — a tree walk at every turn end costs more than the check itself, and the project's
+composition does not change within a day. Rotting, cleaning and a swallowed writing error are shared
+between both memory kinds — that is the meaning.
 
-## Грабли
+## Rakes
 
-1. **`claude_hook_gate_forget` зовут, когда проверка ничего не нашла**, а не когда застава
-   промолчала по бюджету: иначе исчерпанный бюджет сбрасывал бы сам себя, и застава
-   придиралась бы без конца
-2. **Наращивание счётчика не должно стирать прочие поля** записи — счётчик придирок и
-   вердикт обхода живут под одним ключом (в `remember` это `noted` + слияние)
-3. **Имя клапана — своё и длинное**: короткое однажды окажется выставленным в общем
-   окружении по чужому делу, и застава замолчит навсегда, а молчащая застава выглядит
-   как отсутствующая
-4. **Нет файла, битый файл, чужая форма — пустая память, а не исключение**: ошибка
-   записи тоже глотается — не суметь запомнить значит придраться лишний раз, а это
-   неудобство; упасть — отменить чужую работу без объяснения, а это поломка
-5. **Молча незаписанная память — не «лишняя придирка», а вечная**: бюджет считается по
-   тому, что память отдаёт, и если писать было некуда, счётчик не растёт — застава
-   держит на каждой правке. Поэтому адрес ищет `claude_hook_gate_spot`, а `Path.home()`
-   в константе заставы остаётся только намерением
+1. **`claude_hook_gate_forget` is called when the check found nothing**, not when the gate
+   was silent by budget: otherwise an exhausted budget would reset itself, and the gate
+   would nitpick endlessly
+2. **Growing the counter must not erase the record's other fields** — the nitpick counter and
+   the walk verdict live under one key (in `remember` this is `noted` + merge)
+3. **The valve's name is own and long**: a short one will one day turn out set in the shared
+   environment for someone else's business, and the gate will fall silent forever, and a silent gate looks
+   like an absent one
+4. **No file, broken file, foreign form — empty memory, not an exception**: a writing error
+   is swallowed too — failing to remember means nitpicking one extra time, and that is
+   an inconvenience; falling means cancelling someone else's work without explanation, and that is a breakage
+5. **Unwritten silent memory is not "an extra nitpick" but an eternal one**: the budget is counted by
+   what the memory gives, and if there was nowhere to write, the counter does not grow — the gate
+   holds at every edit. Therefore the address is looked for by `claude_hook_gate_spot`, and `Path.home()`
+   in the gate's constant stays only as an intention
 
-## Чем проверить
+## How to check
 
 ```bash
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test.py    # часы подставляются now= — «назавтра» без суток
+python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test.py    # the clock is substituted via now= — "tomorrow" without days
 ```

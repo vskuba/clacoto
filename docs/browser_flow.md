@@ -1,43 +1,43 @@
-# Browser flow — разовый поток с записью редиректов и сети
+# Browser flow — a one-off run with redirect and network recording
 
-> Разведка «куда редиректит провайдер»: открыть hosted page, прокликать кнопки
-> по тексту, оставить в каталоге сетевой лог, цепочку заходов главного фрейма
-> и кадр после каждого шага. Секретов в записях нет.
+> Reconnaissance of "where the provider redirects to": open a hosted page, click buttons
+> by text, leave a network log in the directory, the chain of main-frame visits
+> and a frame after every step. There are no secrets in the records.
 
-## 1. Зачем
+## 1. Why
 
-Вопро́с живёт минуты: платёжный провайдер нажал «Отмена» — и по какой цепочке
-он вернул нас к себе? Повторить это руками — DevTools на два экрана. Здесь
-один прогон:
+The question lives for minutes: a payment provider pressed "Cancel" — and along what chain
+did it return us to itself? Repeat it by hand — DevTools across two screens. Here
+it is one run:
 
 ```bash
 PYTHONPATH=. python3 -m browser_.browser_flow 'https://provider.hosted/pay/123' \
     -o /tmp/flow --click 'Cancel|Отмена' --wait-url '/return' --wait-ms 3000
 ```
 
-Шаги идут порядком аргументов команды, а не группами по типу. В `-o`:
-`network.jsonl` (метод, адрес, статус, `Location`, referer, тип, тело запроса
-до 4 КБ, метки времени), `redirects.json` (цепочка заходов главного фрейма) и
-`NN-шаг.png` после каждого шага; цепочка печатается таблицей. По умолчанию
-headless, `--headed` — окно на экран.
+Steps follow the order of the command's arguments, not groups by type. In `-o`:
+`network.jsonl` (method, URL, status, `Location`, referer, type, request body
+up to 4 KB, timestamps), `redirects.json` (the chain of main-frame visits) and
+`NN-step.png` after every step; the chain is printed as a table. By default
+headless, `--headed` — a window on the screen.
 
-## 2. Чем отличается от соседей
+## 2. How it differs from the neighbors
 
-`browser_scenario` — долговременный сценарий в базе проекта; здесь — разовая
-разведка из shell, состояния не помнит. Клик берёт **первый видимый** элемент
-с текстом под регуляркой (без учёта регистра), обходя и iframe: на хостед-
-страницах кнопка «Отмена» живёт во вложенном фрейме, селектор по главному
-документу её не видит.
+`browser_scenario` — a long-lived scenario in the project's database; here — a one-off
+recon from the shell, it remembers no state. The click takes the **first visible** element
+with text matching the regex (case-insensitive), looking through iframes too: on hosted
+pages the "Cancel" button lives in a nested frame, a selector over the main
+document does not see it.
 
-## Грабли
+## Pitfalls
 
-1. **Секреты в плёнке** — каждый записанный текст проходит
-   `logging_secret_clean`, заголовки `Cookie`/`Authorization`/`Set-Cookie`
-   затираются `http_shot_mask`; адрес с `user:pass@` остаётся читаемым до
-   пароля. Плёнка с живого входа иначе уезжает в тикет ключом сессии.
-2. **Схлопнутые ступени** — браузер иногда не даёт отдельного навигационного
-   запроса на середину цепочки 302; такая строка остаётся со статусом `?` —
-   это честная дырка, а не выдуманный заход.
-3. **Текст кнопки — не «More information»** — страницы редизайнятся, и в
-   2026-м example.com зовёт «Learn more»; перед упрёком инструменту стоит
-   снять `00-open.png` и прочитать текст кадра.
+1. **Secrets in the recording** — every recorded text passes
+   `logging_secret_clean`, `Cookie`/`Authorization`/`Set-Cookie`
+   headers are overwritten by `http_shot_mask`; an address with `user:pass@` stays readable up to
+   the password. A recording from a live login would otherwise leave into a ticket by the session key.
+2. **Collapsed steps** — the browser sometimes does not give a separate navigation
+   request for the middle of a 302 chain; such a line remains with status `?` —
+   this is an honest hole, not an invented visit.
+3. **Button text is not "More information"** — pages get redesigned, and in
+   2026 example.com says "Learn more"; before blaming the tool it is worth
+   taking `00-open.png` and reading the frame's text.

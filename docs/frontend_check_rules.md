@@ -1,107 +1,104 @@
-# Frontend Check Rules — приёмка интерфейса, написанного вслепую
+# Frontend Check Rules — acceptance of an interface written blind
 
-> Тот, кто пишет разметку, её не видит: модель отдаёт HTML и CSS, не получив
-> ни одного кадра обратно, и «выглядит правильно» у неё означает «синтаксис
-> верный». Поэтому вёрстка не сделана, пока не снят кадр и не сосчитаны числа.
-> Проверка идёт четырьмя кругами: **функция состоятельна** (у каждого объекта
-> есть действие, у действия — ручка, и стоит она у объекта), **разметка
-> встала** (rect'ы из DOM — `web_probe`), **геометрия сошлась** (арифметика по
-> координатам, а не глаз), **кадр чист** (тон, границы, палитра — `web_shot` +
-> `image_*`). Первый круг важнее трёх остальных: идеально выровненный блок,
-> которым нельзя воспользоваться, — брак целиком. Зрение модели — последний
-> судья, а не первый.
+> Whoever writes the markup does not see it: the model hands over HTML and CSS without receiving
+> a single frame back, and to it "looks right" means "the syntax is valid". Therefore the layout is
+> not done until a frame is taken and the numbers are counted. The check goes in four rounds: **the
+> function is sound** (every object has an action, the action has a handle, and the handle sits at
+> the object), **the markup landed** (rect's from the DOM — `web_probe`), **the geometry matched**
+> (arithmetic over coordinates, not the eye), **the frame is clean** (tone, borders, palette —
+> `web_shot` + `image_*`). The first round matters more than the other three: a perfectly aligned
+> block you cannot use is a defect entirely. The model's eyesight is the last judge, not the first.
 
-Устройство страницы (шаблоны, роуты, меню, общие модули) — `frontend_rules.md`;
-здесь только приёмка результата. Инструменты описаны в `web_shot.md`,
-`image_tooling.md`, `image_scan.md`, `image_layout.md` — эта страница говорит,
-**в каком порядке их звать и что считать доказательством**.
+The page's device (templates, routes, menu, shared modules) — `frontend_rules.md`;
+here only the acceptance of the result. The tools are described in `web_shot.md`,
+`image_tooling.md`, `image_scan.md`, `image_layout.md` — this page says
+**in what order to call them and what counts as proof**.
 
-## 1. Почему «посмотрел код — правильно» проверкой не является
+## 1. Why "looked at the code — correct" is not a check
 
-CSS ошибается не в синтаксисе, а в результате: правило валидно, а блок уехал.
-Типовой набор дефектов сгенерированной страницы не виден в исходнике вообще —
-он виден только в рендере:
+CSS errs not in syntax but in the result: the rule is valid, and the block slipped away.
+The typical defect set of a generated page is not visible in the source at all —
+it is visible only in the render:
 
-| Дефект | Как выглядит в коде | Как выглядит на кадре |
+| Defect | How it looks in code | How it looks in the frame |
 |--------|---------------------|-----------------------|
-| текст не влез в карточку | `overflow: hidden` — норма | обрезано на полуслове |
-| колонки разъехались на 3 px | у соседей разный `padding` | ряд «дрожит» |
-| отступы не из шкалы | `14px`, `18px`, `22px` вперемешку | ритма нет, а причины не видно |
-| элемент вылез за вьюпорт | `width: 100%` + `padding` | горизонтальный скролл |
-| блок под липкой шапкой | `position: sticky` без `padding-top` | первая карточка наполовину скрыта |
-| палитра расползлась | 30 оттенков серого в файле | «грязный» вид без единой явной ошибки |
+| text did not fit in the card | `overflow: hidden` — normal | cut off mid-word |
+| columns drifted by 3 px | the neighbors have different `padding` | the row "shakes" |
+| spacings not from the scale | `14px`, `18px`, `22px` mixed | there is no rhythm, and no reason is visible |
+| an element stuck past the viewport | `width: 100%` + `padding` | a horizontal scrollbar |
+| a block under the sticky header | `position: sticky` without `padding-top` | the first card is half hidden |
+| the palette smeared | 30 shades of gray in the file | a "dirty" look without a single explicit error |
 
-Отсюда два правила, нарушение которых обнуляет всю дальнейшую работу:
+Hence two rules whose violation zeroes all further work:
 
-1. **Правка вёрстки без снятого кадра — гипотеза, а не работа.** Отдавать
-   гипотезу как результат нельзя.
-2. **Одна правка — один кадр.** Три правки подряд и один кадр в конце не
-   говорят, какая из них помогла, а какая сломала соседний блок.
+1. **A layout edit without a taken frame is a hypothesis, not work.** Handing over a hypothesis
+   as a result is forbidden.
+2. **One edit — one frame.** Three edits in a row and one frame at the end do not say
+   which of them helped and which broke the neighboring block.
 
-Тот же разрыв есть и уровнем выше: в коде видно, что блок добавлен, и не видно,
-что им нельзя воспользоваться — файлы показаны, а скачать их нечем. Это дефект
-не вёрстки, а состава функционала, и ловится он раньше пикселей — § 2.
+The same gap exists a level higher: in code you see the block was added, and you do not see
+that it cannot be used — the files are shown, but there is no way to download them. That is a defect
+not of layout but of the feature's composition, and it is caught earlier than pixels — § 2.
 
-## 2. Круг первый — функция: нужен ли элемент и чем им управляют
+## 2. Round one — the function: is the element needed and what drives it
 
-Пиксели выравниваются и вокруг блока, который никому не нужен, и вокруг списка
-файлов, из которого файл нельзя скачать. Поэтому до вёрстки и до кадров
-разбирается другое: что на странице за объекты, что с ними делают и чем.
+Pixels align neatly both around a block nobody needs and around a file list
+from which a file cannot be downloaded. So before layout and before frames,
+a different thing is taken apart: what objects are on the page, what is done with them and with what.
 
-### 2.1 Ведомость «объект → действие → ручка»
+### 2.1 An "object → action → handle" roster
 
-По строке на объект страницы; заполняется до работы и перечитывается по
-готовому кадру:
+One row per page object; filled before the work and reread over the finished frame:
 
-| Объект | Что с ним делают | Чем | Где ручка |
+| Object | What is done with it | With what | Where the handle |
 |--------|------------------|-----|-----------|
-| список файлов | добавить | кнопка «Загрузить» | над списком, в его шапке |
-| файл в списке | скачать, удалить | иконки строки | в строке файла |
-| выделенные файлы | удалить пачкой | кнопка + чекбоксы | панель списка, появляется по выбору |
+| a file list | add | an "Upload" button | above the list, in its header |
+| a file in the list | download, delete | the row's icons | in the file's row |
+| selected files | delete in bulk | a button + checkboxes | the list's panel, appears on selection |
 
-Ведомость читается в обе стороны, и обе стороны дают дефект:
+The roster reads both ways, and both ways give a defect:
 
-- **действие без ручки** — в задаче функция есть, на кадре ею воспользоваться
-  нельзя: «файлы отображаются», и всё;
-- **ручка без действия** — кнопка ничего не меняет, дублирует соседнюю или
-  ведёт в тупик. Это не «лишний элемент», это ложное обещание, и стоит оно
-  дороже отсутствующей кнопки.
+- **an action without a handle** — the task has the function, in the frame it cannot be
+  used: "the files are displayed", and that is all;
+- **a handle without an action** — a button changes nothing, duplicates a neighbor, or
+  leads to a dead end. This is not "an extra element", this is a false promise, and it costs
+  more than a missing button.
 
-Пустая клетка «где» означает «место не выбрано», а не «где-нибудь»: место —
-часть решения, а не оформление.
+An empty "where" cell means "the place is not chosen", not "somewhere": the place is
+part of the decision, not decoration.
 
-### 2.2 Ручка стоит там, где её объект
+### 2.2 The handle sits where its object is
 
-Критерий измеримый, а не вкусовой: **из места ручки видно, на что она
-действует**.
+The criterion is measurable, not a matter of taste: **from the handle's place it is visible what
+it acts on**.
 
-| Область действия | Место | Проверка числами (§§ 4–5) |
+| Action's scope | Place | Check by numbers (§§ 4–5) |
 |------------------|-------|---------------------------|
-| один элемент | внутри его карточки или строки | до своего объекта ближе, чем до соседнего однотипного |
-| весь список | в шапке списка или панели над ним | rect ручки вне всех карточек, выровнен по краю списка |
-| вся страница или форма | постоянная панель внизу/вверху | rect не уезжает при прокрутке содержимого |
+| one element | inside its card or row | closer to its own object than to a neighboring like one |
+| the whole list | in the list's header or a panel above it | the handle's rect outside all cards, aligned to the list's edge |
+| the whole page or form | a permanent panel at the bottom/top | the rect does not slide when the content scrolls |
 
-Отсюда же два частых провала: действие над пачкой без способа пачку набрать
-(«удалить выбранные» без чекбоксов) и ручка объекта, вынесенная в общий
-футер, — нажимая, пользователь не знает, к чему она относится.
+Hence two frequent failures too: a bulk action without a way to select the bulk
+("delete selected" without checkboxes), and an object's handle moved out to a common
+footer — pressing it, the user does not know what it applies to.
 
-### 2.3 Представление выбирается под то, что с данными делают
+### 2.3 The view is chosen for what is done with the data
 
-| Данные | Ожидаемое представление | Что проверить на кадре |
+| Data | Expected view | What to check in the frame |
 |--------|-------------------------|------------------------|
-| много однотипных изображений | галерея превью одного размера | превью, а не оригиналы в поток; открытие оригинала; подпись и действие у каждого |
-| числа и атрибуты, которые сравнивают | таблица | числа к правому краю, заголовок виден при прокрутке, сортировка там, где сравнивают |
-| разнородные записи, которые просматривают | список карточек | ключевое поле видно без раскрытия |
-| одна запись | форма или карточка целиком | ничего не спрятано за вкладку без нужды |
+| many like images | a gallery of equal-size previews | previews, not originals in a stream; opening the original; a caption and an action for each |
+| numbers and attributes people compare | a table | numbers right-aligned, a header visible on scroll, sorting where they compare |
+| heterogeneous records people skim | a list of cards | the key field visible without expanding |
+| one record | a form or the whole card | nothing hidden behind a tab without need |
 
-Проверяется не спором, а замером: высота страницы, делённая на число
-элементов. Двадцать картинок по 800 px в столбик — это не галерея, а поток, и
-двадцать экранов прокрутки ради обзора десяти файлов.
+Checked not by arguing but by measurement: the page's height divided by the number
+of elements. Twenty 800 px pictures in a column is not a gallery but a stream, and
+twenty screens of scrolling to review ten files.
 
-### 2.4 Плотность: пустое рядом со сжатым — дефект раскладки
+### 2.4 Density: empty next to squeezed is a layout defect
 
-То, что в отзыве звучит как «косо-криво»: половина ширины пуста, а колонка
-режет текст. Оба конца считаются одним зондом:
+What in a review sounds like "crooked": half the width is empty, and a column
+cuts the text. Both ends are measured with one probe:
 
 ```bash
 python3 -m web_.web_probe page.html --size 1000,600 --probe-js "
@@ -113,122 +110,120 @@ python3 -m web_.web_probe page.html --size 1000,600 --probe-js "
 # {"free": 720, "tight": [{"el": "col-a", "deficit": 321}]}
 ```
 
-**`free` больше любого `deficit` — виновата раскладка, а не текст.** Лечится
-перераспределением ширин, а не мелким шрифтом и не многоточием: 720 свободных
-пикселей рядом с колонкой, режущей 321, — это не «длинное название», это
-неверно розданная ширина.
+**If `free` is larger than any `deficit`, the layout is at fault, not the text.** It is cured
+by redistributing widths, not by a small font and not by an ellipsis: 720 free
+pixels next to a column cutting 321 is not "a long name", it is
+width handed out wrong.
 
-Обратный случай — таблица на двенадцать колонок, сжатая до мобильной ширины:
-там ширины уже не помогут, меняется представление (карточки, скрытие
-вторичных колонок, прокрутка самой таблицы, а не страницы).
+The reverse case — a twelve-column table squeezed to mobile width:
+there widths will no longer help, the view changes (cards, hiding
+secondary columns, scrolling the table itself, not the page).
 
-### 2.5 Данные настоящие, а не нарисованные
+### 2.5 The data is real, not drawn
 
-Идеальный кадр рисует и страница, показывающая заглушку вместо данных. Ключи
-ответа ручки против ключей, которые читает JS:
+A perfect frame is also drawn by a page showing a stub instead of data. The handle's answer keys against the keys the JS reads:
 
 ```bash
 PYTHONPATH=. python3 -m page_.page_contract --router routes.py --js static/page.js
 ```
 
-Мёртвое поле (сервер отдаёт — никто не читает) и невзятый ключ (страница ждёт —
-сервер не отдаёт) одинаково немые: на кадре пусто там, где должно быть
-значение, и виновата не вёрстка.
+A dead field (the server gives it — nobody reads it) and an untaken key (the page waits —
+the server does not give it) are equally mute: in the frame it is empty where a value
+should be, and the culprit is not the layout.
 
-### 2.6 Вопросы, которыми круг закрывается
+### 2.6 The questions that close the round
 
-1. Зачем этот блок на странице — какой вопрос пользователя он закрывает?
-2. Что пользователь сделает здесь первым и чем именно?
-3. Где он это найдёт, не зная страницы?
-4. Что блок показывает без данных, с одной записью, с тысячей, при ошибке?
-   Пустое состояние — тоже функционал: оно говорит, что делать дальше, а не
-   показывает пустоту.
-5. Что сломается, если элемент убрать? **«Ничего» — значит убрать.**
+1. Why is this block on the page — which user question does it close?
+2. What will the user do here first, and with exactly what?
+3. Where will they find it without knowing the page?
+4. What does the block show without data, with one record, with a thousand, on error?
+   The empty state is functionality too: it says what to do next, rather than
+   showing emptiness.
+5. What breaks if the element is removed? **"Nothing" means remove it.**
 
-Последняя проверка круга — чужими глазами, и для неё годится vision-модель:
+The round's last check is with someone else's eyes, and a vision model suits it:
 
 ```bash
 python3 -m ai.vision.ai_vision describe /tmp/ui/after.png \
-    "перечисли, какие действия можно выполнить на этой странице и чем именно"
+    "list what actions can be performed on this page and with exactly what"
 ```
 
-Список модели сверяется с ведомостью § 2.1. Не нашла ручку — не найдёт и
-пользователь; назвала действие, которого нет, — элемент обещает не то, чем
-является.
+The model's list is matched against the § 2.1 roster. Did not find a handle — a
+user will not find it either; named an action that does not exist — the element promises not what it
+is.
 
-## 3. Базовый кадр снимается до первой правки
+## 3. The base frame is taken before the first edit
 
-`web_shot` вызывается **до** правки и после неё, в одном и том же размере:
+`web_shot` is called **before** the edit and after it, at the same size:
 
 ```bash
 python3 -m web_.web_shot page.html --out /tmp/ui/before.png --size 390,844
-# … правка …
+# … the edit …
 python3 -m web_.web_shot page.html --out /tmp/ui/after.png  --size 390,844
 python3 -m image_.image_ diff /tmp/ui/before.png /tmp/ui/after.png
 python3 -m image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
 ```
 
-`image_ diff` отвечает «где кадры разошлись зонами», `image_pair diff-rows` —
-«какие строки тронуты»: правка одной карточки, задевшая футер, видна первой же
-строкой. Без базового кадра фраза «стало лучше» ничем не подтверждается, а
-сломанное рядом обнаруживает заказчик.
+`image_ diff` answers "where the frames diverged by zones", `image_pair diff-rows` —
+"which rows are touched": an edit of one card that grazed the footer is visible in the very
+first row. Without a base frame the phrase "it got better" is confirmed by nothing, and
+the broken thing nearby is discovered by the customer.
 
-Кадры живут во временном каталоге (`/tmp/ui/…`), а не в репозитории: это
-доказательство на время работы, а не артефакт проекта.
+Frames live in a temporary directory (`/tmp/ui/…`), not in the repository: it is
+proof for the duration of the work, not a project artifact.
 
-## 3.1 Круг нулевой — странице хватает того, что она грузит
+## 3.1 Round zero — the page has enough of what it loads
 
-Прежде чем мерить, стоит убедиться, что страница вообще жива. Проверка
-статическая и стоит полсекунды:
+Before measuring, make sure the page is alive at all. The check is static and costs half a second:
 
 ```bash
-PYTHONPATH=. python3 -m html_.html_scan <шаблоны…> \
+PYTHONPATH=. python3 -m html_.html_scan <templates…> \
   --globals data/uvicorn/public,dashboard \
   --templates data/uvicorn/template,dashboard/template
-# 🔴 admin/e2e.html: зовёт loadTz(), но не подключает tz.js
+# 🔴 admin/e2e.html: calls loadTz() but does not include tz.js
 ```
 
-⚠⚠ **Она ловит поломку, которой не видно ничем другим в этом файле.** Страница
-звала `loadTz()`, а объявлял её `tz.js`, подключённый в `base.html` только
-одного проекта. У соседа страница не работала **вовсе**: вёрстка рисовалась,
-колонки навсегда в «Загрузка…», в журнале чисто, в консоли один
-`ReferenceError`. Ни кадр, ни замеры, ни `js_check` этого не берут: каждый файл
-сам по себе цел, не сходится только их набор на странице. Кадр при этом врёт
-убедительнее всего — читается как «медленно грузится».
+⚠⚠ **It catches a breakage nothing else in this file sees.** A page
+called `loadTz()`, while `tz.js` declared it, included in `base.html` of only
+one project. Next door the page did not work **at all**: the layout drew,
+columns forever in "Loading…", the log clean, one `ReferenceError` in the
+console. Neither a frame, nor measurements, nor `js_check` take this: each file
+is intact by itself, only their set on the page does not match. The frame meanwhile lies
+most convincingly — it reads as "loads slowly".
 
-⚠ Отвечает не «неизвестное имя», а **именем файла, который лечит**: поставщики
-собираются по `window.X =` и верхнеуровневым функциям обычных скриптов. Имя,
-которого не даёт никто, находкой не считается — это браузерный API.
+⚠ It answers not with an "unknown name" but with **the file name that cures**: providers
+are collected from `window.X =` and top-level functions of plain scripts. A name
+nobody provides is not a find — that is a browser API.
 
-⚠ `--templates` обязателен там, где страницы живут наследованием: скрипт
-подключает родитель, и без разрешения `{% extends %}` проверка объявит
-«не подключено» на каждой законной странице.
+⚠ `--templates` is mandatory where pages live by inheritance: a script is included by
+the parent, and without resolving `{% extends %}` the check would declare "not
+included" on every legitimate page.
 
-## 4. Круг второй — разметка встала: числа из DOM
+## 4. Round two — the markup landed: numbers from the DOM
 
-Из инструментов первым идёт зонд, а не снимок: `web_probe` отвечает, **куда страница поставила
-элемент**, точными числами и без разглядывания пикселей.
+Of the tools the probe goes first, not the shot: `web_probe` answers **where the page put the
+element**, in exact numbers and without inspecting pixels.
 
 ```bash
 python3 -m web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card' --rect '#total'
 # {'header': {'x': 0, 'y': 0, 'width': 520, 'height': 18}, '.card': …, '#total': None}
 ```
 
-⚠️ **Ширину уже 500 px зонд не отдаёт.** `web_probe` (и `web_drive`) поднимают
-окно браузера минимум до 500 и молча меряют его: запрошенные `390,844` дают
-`innerWidth: 500` — числа придут правдоподобные и неверные (проверено:
-360 → 500, 450 → 500, 520 → 520). Мобильная ширина проверяется **кадром**:
-`web_shot` узкий вьюпорт кладёт честно (кадр 390 — это вёрстка на 390, а не
-крой с 500). Числа — от 520 и выше.
+⚠️ **The probe does not give widths below 500 px.** `web_probe` (and `web_drive`) raise the
+browser window to a minimum of 500 and silently measure it: the requested `390,844` give
+`innerWidth: 500` — the numbers will come plausible and wrong (verified:
+360 → 500, 450 → 500, 520 → 520). Mobile width is checked by **frame**:
+`web_shot` lays a narrow viewport honestly (a 390 frame is layout at 390, not
+a crop from 500). Numbers — from 520 up.
 
-Что читается в ответе:
+What is read from the answer:
 
-- **`None` — элемент не отрисовался.** Не «скрыт», а не найден: селектор врёт
-  или скрипт упал до вставки узла.
-- **`width` или `height` = 0** — узел есть, содержимого нет: пустой контейнер
-  на месте виджета глазами не отличить от «данные ещё грузятся».
-- **`--rect` берёт первое совпадение** (`querySelector`), поэтому список
-  карточек меряется телом зонда, а не десятью селекторами:
+- **`None` — the element did not render.** Not "hidden" but not found: the selector lies
+  or the script fell before inserting the node.
+- **`width` or `height` = 0** — the node is there, the content is not: an empty container
+  at the widget's place cannot be told from "data still loading" by eye.
+- **`--rect` takes the first match** (`querySelector`), so a list of
+  cards is measured by the probe's body, not by ten selectors:
 
 ```bash
 python3 -m web_.web_probe page.html --size 520,844 --probe-js "
@@ -238,33 +233,33 @@ python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   })"
 ```
 
-Число элементов в ответе сверяется с числом записей в данных: страница,
-нарисовавшая три карточки из пяти, на кадре выглядит безупречно.
+The number of elements in the answer is matched with the number of records in the data: a page
+that drew three cards out of five looks flawless in the frame.
 
-## 5. Круг третий — геометрия: арифметика, а не глаз
+## 5. Round three — geometry: arithmetic, not the eye
 
-Глаз ловит разъезд от ~4 px и не ловит систематический перекос. Считать надо
-числами из § 4:
+The eye catches drift from ~4 px and does not catch a systematic skew. You must count
+with the numbers from § 4:
 
-| Вопрос | Чем считается | Дефект |
+| Question | Counted by | Defect |
 |--------|---------------|--------|
-| колонка выровнена | все `x` ряда равны | разный `padding`/`border` у соседей |
-| ряд одной высоты | все `h` равны | карточка тянется по своему содержимому |
-| отступы из шкалы | разности координат кратны шагу (4 или 8) | «на глаз подобранные» `14px`, `22px` |
-| ничего не вылезло | `x + w <= ширина вьюпорта` | горизонтальный скролл страницы |
-| блоки не наложились | rect'ы не пересекаются | элемент под липкой шапкой |
+| a column aligned | all the row's `x` equal | the neighbors' different `padding`/`border` |
+| a row of one height | all `h` equal | a card stretches by its own content |
+| spacings from the scale | coordinate differences multiple of the step (4 or 8) | "fitted by eye" `14px`, `22px` |
+| nothing stuck out | `x + w <= viewport width` | a horizontal page scrollbar |
+| blocks did not overlap | the rects do not intersect | an element under the sticky header |
 
-Два зонда, которые стоит гонять на каждой странице:
+Two probes worth running on every page:
 
 ```bash
-# 1. что вылезло за правый край вьюпорта
+# 1. what stuck past the viewport's right edge
 python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   return {page: document.documentElement.scrollWidth - innerWidth,
           who: [...document.querySelectorAll('*')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
             .map(e => e.tagName + (e.className ? '.' + e.className : ''))}"
 
-# 2. где содержимое не поместилось в свой блок
+# 2. where the content did not fit into its own block
 python3 -m web_.web_probe page.html --size 520,844 --probe-js "
   return [...document.querySelectorAll('*')]
     .filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
@@ -274,179 +269,179 @@ python3 -m web_.web_probe page.html --size 520,844 --probe-js "
 # [{"el": "DIV.card clip", "clipped": true, "w": [317, 116], "h": [34, 34]}]
 ```
 
-Второй зонд различает два разных дефекта: `clipped: true` — **текст обрезан**
-(пользователь его не увидит), `clipped: false` — **контент вылез** наружу и
-наедет на соседа. Первый уже виден в `page > 0` — горизонтальный скролл на
-мобильной ширине не прощается ничем.
+The second probe distinguishes two different defects: `clipped: true` — **the text is cut**
+(the user will not see it), `clipped: false` — **the content stuck out** and will ride over
+the neighbor. The first is already visible in `page > 0` — a horizontal scrollbar at
+mobile width is not forgiven by anything.
 
-## 6. Круг четвёртый — кадр: то, чего DOM не знает
+## 6. Round four — the frame: what the DOM does not know
 
-DOM не знает, читается ли текст, есть ли шов и сколько в макете красок.
-Это меряется по снимку:
+The DOM does not know whether the text is readable, whether there is a seam, and how many paints are in the layout.
+This is measured over the shot:
 
-| Вопрос | Команда | Почему так |
+| Question | Command | Why this way |
 |--------|---------|------------|
-| палитра не расползлась | `image_ literals page.css` | ведомость цветов CSS с яркостью и числом встреч: два почти одинаковых серых в списке — это два серых, а не «оттенок» |
-| фон под текстом | `image_ measure shot.png --box 0.1,0.2,0.9,0.3` | мода окна (доли кадра), а не среднее: карточки и текст среднее утягивают |
-| реальный габарит содержимого | `image_scan bbox shot.png` | пустой блок с фоном от блока с контентом отличает только это |
-| граница блока на месте | `image_layout edge shot.png --band … --axis y` | граница ищется максимумом градиента, порог даёт фальшивый край на скруглении |
-| шов, ступенька, лишняя линия | `image_ seam shot.png`, `image_ rect-seams shot.png` | 1 px светлее фона глазами не виден и остаётся в продакшене |
-| рамка та, что обещали | `image_ stroke shot.png --rect x0,y0,x1,y1` | ширина ядра, цвет модой и радиус угла — против того, что написано в CSS |
+| the palette did not smear | `image_ literals page.css` | a CSS color roster with lightness and occurrence counts: two near-identical grays in the list — that is two grays, not "a shade" |
+| the background under text | `image_ measure shot.png --box 0.1,0.2,0.9,0.3` | the window's mode (frame fractions), not the mean: cards and text drag the mean |
+| the content's real extents | `image_scan bbox shot.png` | only this tells an empty block with a background from a block with content |
+| the block's border in place | `image_layout edge shot.png --band … --axis y` | the border is sought by the gradient's maximum; a threshold gives a fake edge on a rounding |
+| a seam, a step, an extra line | `image_ seam shot.png`, `image_ rect-seams shot.png` | 1 px lighter than the background is invisible to the eye and stays in production |
+| the frame is the promised one | `image_ stroke shot.png --rect x0,y0,x1,y1` | the kernel's width, the color by mode, the corner radius — against what the CSS says |
 
-⚠️ **Контраста по WCAG здесь нет** — ни функции, ни CLI. Яркости Rec.601 из
-`image_ measure` и `image_ literals` ловят грубое («светло-серое по белому»),
-формальный порог 4.5:1 считается отдельно и руками. Пробел назван, чтобы им
-не подменяли проверку доступности.
+⚠️ **There is no WCAG contrast here** — neither a function nor a CLI. The Rec.601
+lightness of `image_ measure` and `image_ literals` catches the gross ("light gray on white"),
+the formal 4.5:1 threshold is computed separately and by hand. The gap is named so it is
+not substituted for an accessibility check.
 
-Тексты интерфейса проверяются той же командой, что проза репозитория:
+The interface's texts are checked by the same command as the repository's prose:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo        # подмена буквы из другого алфавита в шаблоне
+PYTHONPATH=. python3 -m tool_.tool_typo        # a letter swapped from another alphabet in a template
 ```
 
-Латинская `c` в русском слове шаблона не видна никогда — ни на кадре, ни в
-ревью, а поиск по странице с ней не работает.
+A Latin `c` in a Russian template word is never visible — neither in a frame nor in a
+review, and a search over a page containing it does not work.
 
-## 7. Матрица: три ширины и данные, которые ломают вёрстку
+## 7. The matrix: three widths and data that breaks layout
 
-Страница проверяется не один раз, а по комбинациям — цена комбинации одна
-команда:
+A page is checked not once but over combinations — a combination costs one
+command:
 
-- **ширины**: узкая мобильная (`360,800`), планшет (`768,1024`), широкая
-  (`1440,900`). Вёрстка, собранная на одной ширине, ломается на остальных
-  двух — это не «редкий случай», это норма для сгенерированной сетки. Узкая
-  проверяется **кадром и пиксельными замерами** (`image_scan`,
-  `image_layout`): числа зонда там врут — см. потолок 500 px в § 4.
-- **данные**: пусто, одна запись, много записей, очень длинная строка без
-  пробелов, отсутствующая картинка, состояние ошибки и загрузки. Чем состояние
-  подаётся — зависит от того, кто мерит: кадру (`web_shot`) — `--inject-js`,
-  скрипт перед `</body>`: класс, атрибут, открытый попап; числам (`web_probe`) —
-  `--seed-js`, посев `localStorage` в `<head>`, до скриптов страницы. Кадр
-  состояния, которое страница читает на старте, снимается с seed-страницы
-  (`pdf_seed_page(имя, storage)` — пишет хранилище и переходит на страницу) или
-  прогоном `web_drive`. Два слота и их порядок — `web_shot.md`, § 3, § 5 и
-  грабля 8.
-- **тема**: если тёмная есть — отдельный прогон, а не «там те же отступы».
+- **widths**: narrow mobile (`360,800`), tablet (`768,1024`), wide
+  (`1440,900`). Layout assembled at one width breaks at the other
+  two — that is not a "rare case", that is the norm for a generated grid. Narrow
+  is checked by **frame and pixel measurements** (`image_scan`,
+  `image_layout`): the probe's numbers lie there — see the 500 px ceiling in § 4.
+- **data**: empty, one record, many records, a very long line without
+  spaces, a missing image, the error and loading states. How a state is supplied
+  depends on who measures: for the frame (`web_shot`) — `--inject-js`,
+  a script before `</body>`: a class, an attribute, an open popup; for numbers (`web_probe`) —
+  `--seed-js`, seeding `localStorage` in `<head>`, before the page's scripts. The frame
+  of a state the page reads at start is taken from a seed page
+  (`pdf_seed_page(name, storage)` — writes the storage and navigates to the page) or by a
+  `web_drive` run. The two slots and their order — `web_shot.md`, § 3, § 5 and
+  rake 8.
+- **theme**: if there is a dark one — a separate run, not "the same spacings there".
 
-Кадры сводятся в один лист для человеческого взгляда:
+The frames are gathered into one sheet for a human eye:
 
 ```bash
 python3 -m image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.png /tmp/ui/w1440.png \
     --out /tmp/ui/sheet.png --cols 3 --scale 0.5
 ```
 
-## 8. Живая страница: снимок не отвечает за динамику
+## 8. A live page: the shot does not answer for dynamics
 
-Под `virtual-time-budget` асинхронные цепочки не наступают: `FileReader` и
-`Image.onload` не стреляют никогда (`web_shot.md`, грабля 5). Поэтому:
+Under `virtual-time-budget` asynchronous chains never land: `FileReader` and
+`Image.onload` never fire (`web_shot.md`, rake 5). Therefore:
 
-| Что проверяется | Чем |
+| What is checked | By what |
 |-----------------|-----|
-| разметка и геометрия в покое | `web_shot`, `web_probe` |
-| поведение: клик, подача файла, асинхронная догрузка, консоль | `web_drive` (CDP, `--shot` даёт кадр после прогона) |
-| логика инлайн-скрипта без браузера | `web_unit` (код возврата 1 — есть провалы) |
-| страница за формой входа, долгая сессия | `browser_` — `browser_page.md` |
-| страница панели, которой нет отдельным файлом | `uvicorn_mirror` — копия как исток для probe/shot |
+| markup and geometry at rest | `web_shot`, `web_probe` |
+| behavior: click, feeding a file, asynchronous extra loading, console | `web_drive` (CDP, `--shot` gives a frame after the run) |
+| an inline script's logic without a browser | `web_unit` (exit code 1 — there are failures) |
+| a page behind a login form, a long session | `browser_` — `browser_page.md` |
+| a panel page that is not a separate file | `uvicorn_mirror` — a copy as the source for probe/shot |
 
-Консоль читается всегда: `web_drive` собирает `console`, исключения и
-`Log.entryAdded`. Красная ошибка в консоли при внешне целой странице означает,
-что часть обработчиков не навесилась, — кадр этого не покажет.
+The console is always read: `web_drive` collects `console`, exceptions, and
+`Log.entryAdded`. A red error in the console with an outwardly intact page means
+some handlers never attached — a frame will not show that.
 
-## 9. Зрение модели — последний судья
+## 9. The model's eyesight — the last judge
 
-`ai.vision.ai_vision describe` отвечает на то, что числами не ловится: «иерархия
-сломана», «кнопка не выглядит кнопкой», «блоки не связаны в группы», — и на
-вопрос «что здесь можно сделать и чем» из § 2.6. И не
-отвечает на «сколько пикселей» — в координатах и мелких деталях vision-модель
-уверенно врёт (`vision_llm.md`). Порядок: сначала § 4–6, потом взгляд, и
-каждое утверждение модели про размер или положение перепроверяется зондом.
+`ai.vision.ai_vision describe` answers what numbers do not catch: "the hierarchy is
+broken", "the button does not look like a button", "the blocks do not group" — and the
+"what can be done here and with what" question from § 2.6. And it does not answer
+"how many pixels" — in coordinates and small details a vision model
+confidently lies (`vision_llm.md`). The order: first §§ 4–6, then the glance, and
+every claim of the model about size or position is rechecked with a probe.
 
-## 10. Приёмка элемента — по аспектам, а не глазами
+## 10. An element's acceptance — by aspects, not by eyes
 
-Сделанный элемент принимается не взглядом «похоже, работает», а списком аспектов.
-Список открыт — таблица ниже отправные точки, не перечень; каждый аспект
-меряется кругами из § 4–6: ответ — число или кадр, не мнение. Аспекты применяют и
-когда молчат: цель — предусмотреть, что могло бы быть не так, а не дождаться,
-пока это увидит кто-то другой.
+A finished element is accepted not by a "looks like it works" glance but by a list of aspects.
+The list is open — the table below is starting points, not an enumeration; every aspect
+is measured by the rounds of §§ 4–6: the answer is a number or a frame, not an opinion. Aspects are applied even
+when they are silent: the goal is to foresee what could be wrong, not to wait
+for someone else to see it.
 
-| Аспект | Что им достают | Чем меряют |
+| Aspect | What it digs out | Measured by |
 |--------|----------------|------------|
-| зачем он и нужен ли | блок, заменённый другим, не стоит ни одной правки: сначала назначение, вслух, до кода | ответ словами; ведомость § 2.1, вопросы § 2.6 |
-| работает ли | нажатие даёт измеримый эффект (hidden, счётчик, число узлов), а не только существование | клик `web_drive` → `web_probe` до и после |
-| там ли стоит | порядок потоков, соседние блоки, липкие шапки; у ручки — её объект (§ 2.2) | rect'ы: координаты против ожидаемой зоны |
-| доходит ли до глаз | достижим скроллом, цел без обрезки, без `undefined` в подписях | прокрутить до него и перемерить rect; кадр (§ 3, § 6) |
-| как живут близнецы | тот же виджет в других местах и состояниях страницы | прогон по всем совпадениям селектора, а не по одному |
-| не то же ли вокруг | сломано одно — общий код: кто ещё читает это имя | `code_impact` по имени/классу |
+| why it is and is it needed | a block replaced by another is not worth a single edit: first the purpose, out loud, before code | an answer in words; the roster § 2.1, the questions § 2.6 |
+| does it work | a press gives a measurable effect (hidden, a counter, a node count), not only existence | a click via `web_drive` → `web_probe` before and after |
+| does it sit there | flow order, neighboring blocks, sticky headers; a handle — its object (§ 2.2) | rect's: coordinates against the expected zone |
+| does it reach the eyes | reachable by scroll, intact without clipping, no `undefined` in captions | scroll to it and remeasure the rect; the frame (§ 3, § 6) |
+| how the twins live | the same widget in other places and page states | a run over all selector matches, not one |
+| is the surroundings the same | one thing broke — common code: who else reads this name | `code_impact` by name/class |
 
-Порядок не перепутать: «зачем» раньше всех — ненужный блок не стоит ни одной
-последующей проверки; «работает» раньше «там ли» — починенное в чужом месте не
-нужно в своём; близнецы и соседи последними, и чинят всех найденных разом —
-недолеченные копии доживают до следующей правки.
+Do not mix up the order: "why" before everything — an unnecessary block is not worth any
+subsequent check; "works" before "sits there" — a thing fixed in the wrong place is
+not needed in your own; the twins and neighbors last, and all found ones are fixed at once —
+under-treated copies live on to the next edit.
 
-Зонд проверяет себя до вердикта: ноль из мёртвого селектора неотличим от
-сломанного элемента. Сначала убеждаются, что селектор выбирает узлы и что их
-столько же, сколько записей в данных; потом — что ноль настоящий.
+The probe checks itself before the verdict: a zero from a dead selector is indistinguishable from
+a broken element. First make sure the selector picks nodes and that there are as many of them as
+records in the data; then — that the zero is real.
 
-## 11. Чек-лист перед «готово»
+## 11. Checklist before "done"
 
-1. Ведомость «объект → действие → ручка» сведена по готовому кадру: ни действия
-   без ручки, ни ручки без действия, у массового действия есть чем выбрать
+1. The "object → action → handle" roster is balanced over the finished frame: neither an action
+   without a handle nor a handle without an action, a bulk action has a way to select
    (§ 2.1, § 2.2).
-2. Представление отвечает тому, что с данными делают; пустое состояние говорит,
-   что делать дальше (§ 2.3, § 2.6).
-3. Свободная площадь не соседствует с обрезанной колонкой: `free` не больше
-   дефицита (§ 2.4).
-4. Кадр снят **после** последней правки, а не после предпоследней.
-5. `before`/`after` сравнены — задетого соседнего блока нет.
-6. `--rect` по ключевым узлам: ни одного `None`, ни одной нулевой ширины.
-7. Число нарисованных элементов = числу записей в данных.
-8. Зонд «вылезло за край»: `page` = 0, список пуст.
-9. Зонд «не поместилось»: `clipped: true` — только там, где обрезка задумана.
-10. Координаты ряда: `x` совпадают, `h` совпадают, отступы кратны шагу шкалы.
-11. Три ширины сняты, лист собран, состояния «пусто» и «длинная строка» есть.
-12. `image_ literals` — палитра не расползлась; `image_ seam` — швов нет.
-13. Консоль чистая (`web_drive`), `tool_typo` молчит.
-14. Каждый правленный элемент прошёл аспекты § 10 — по всем своим экземплярам,
-    а не по одному.
+2. The view answers to what is done with the data; the empty state says
+   what to do next (§ 2.3, § 2.6).
+3. Free area does not neighbor a cut column: `free` is not larger
+   than the deficit (§ 2.4).
+4. The frame was taken **after** the last edit, not after the one before it.
+5. `before`/`after` are compared — no grazed neighboring block.
+6. `--rect` over the key nodes: not one `None`, not one zero width.
+7. The number of drawn elements = the number of records in the data.
+8. The "stuck past the edge" probe: `page` = 0, the list empty.
+9. The "did not fit" probe: `clipped: true` — only where clipping is intended.
+10. A row's coordinates: the `x`'s match, the `h`'s match, the spacings multiple of the scale step.
+11. Three widths shot, the sheet assembled, the "empty" and "long line" states are there.
+12. `image_ literals` — the palette did not smear; `image_ seam` — no seams.
+13. The console is clean (`web_drive`), `tool_typo` is silent.
+14. Every edited element passed the § 10 aspects — over all of its instances,
+    not one.
 
-Пункт, который нечем закрыть, называется вслух: «контраст не проверял», а не
-молча пропускается.
+An item nothing can close is named out loud: "did not check contrast", rather than
+silently skipped.
 
-## Грабли
+## Rakes
 
-1. **«Проверил в голове»** — рендера никто не видел; самый частый способ сдать
-   кривую страницу, и единственный, который не оставляет следов.
-2. **Блок есть, ручек нет** — данные показаны, а сделать с ними нечего:
-   функция осталась в задаче. Ищется ведомостью § 2.1, а не взглядом.
-3. **Ручка не у своего объекта** — кнопка внизу формы действует на карточку в
-   середине списка; пользователь не связывает их, а связав — жмёт не ту.
-4. **Пустое рядом со сжатым** — половина ширины свободна, колонка режет текст:
-   раскладка раздала ширину не тому, и многоточие это не лечит (§ 2.4).
-5. **Кадр только в конце** — непонятно, какая из правок сломала соседний блок;
-   откат превращается в отдельное расследование.
-6. **Одна ширина** — сетка, собранная на широкой, на мобильной даёт
-   горизонтальный скролл; на кадре широкой это невидимо.
-7. **Зонд на мобильной ширине** — `web_probe`/`web_drive` поднимают окно до
-   500 px и отдают числа от него: запрошенные 390 приходят как 500, молча и
-   правдоподобно. `web_shot` при этом кладёт честные 390 — кадр и зонд на узкой
-   ширине расходятся, и прав кадр.
-8. **Скроллбар и середина анимации** — вьюпорт «съезжает» на 15 px, а
-   полупрозрачный слой врёт тоном 233 вместо 255: `--hide-scrollbars` встроен,
-   `--budget` задаётся осознанно (`web_shot.md`, § 2 и § 4).
-9. **`file://` без ассетов** — страница снята без картинок и шрифтов, метрики
-   строк неверны; локальный HTML отдаётся раздачей, она встроена.
-10. **Зонд вместо снимка и снимок вместо зонда** — DOM не знает про тон и швы,
-   пиксели не знают про `scrollWidth`; нужны оба круга.
-11. **Виртуальное время съело асинхронию** — пустой виджет на кадре означает не
-   «сломано», а «`web_shot` не дождался»; проверять `web_drive`.
-12. **Замер по среднему цвету** — фон меряется модой; среднее тянут карточки и
-   текст (`image_tooling.md`, § 1).
-13. **Vision-модель как измеритель** — «кнопка примерно по центру» от неё
-   приходит уверенно и неверно; числа берутся зондом.
-14. **Кадры остались в репозитории** — доказательство на час превращается в
-    мусор навсегда; место кадрам во временном каталоге.
-15. **Ноль из мёртвого селектора** — устаревший id даёт «элемент не работает»
-    на рабочий элемент; вывод зонда верен ровно настолько, насколько жив его
-    селектор (§ 10).
-16. **Починили один экземпляр** — тот же класс живёт в N местах, недолеченные
-    копии доживают до следующей правки; отсюда аспекты «близнецы» и «вокруг» (§ 10).
+1. **"Checked in my head"** — nobody saw the render; the most frequent way to hand over
+   a crooked page, and the only one that leaves no traces.
+2. **The block is there, the handles are not** — the data is shown, but there is nothing to do with it:
+   the function stayed in the task. Sought by the § 2.1 roster, not by a glance.
+3. **The handle is not at its object** — a button at the form's bottom acts on a card in
+   the middle of the list; the user does not link them, and having linked them — presses the wrong one.
+4. **Empty next to squeezed** — half the width is free, a column cuts the text:
+   the layout handed the width to the wrong one, and an ellipsis does not cure it (§ 2.4).
+5. **A frame only at the end** — unclear which of the edits broke the neighboring block;
+   a rollback turns into a separate investigation.
+6. **One width** — a grid assembled on the wide one gives a horizontal
+   scrollbar on mobile; in the wide frame this is invisible.
+7. **A probe at mobile width** — `web_probe`/`web_drive` raise the window to
+   500 px and give numbers from it: the requested 390 arrive as 500, silently and
+   plausibly. `web_shot` meanwhile lays honest 390 — the frame and the probe at a narrow
+   width diverge, and the frame is right.
+8. **The scrollbar and the middle of an animation** — the viewport "slides" by 15 px, and
+   a translucent layer lies with tone 233 instead of 255: `--hide-scrollbars` is built in,
+   `--budget` is set deliberately (`web_shot.md`, § 2 and § 4).
+9. **`file://` without assets** — the page shot without pictures and fonts, the line
+   metrics are wrong; local HTML is served by serving, it is built in.
+10. **A probe instead of a shot and a shot instead of a probe** — the DOM knows nothing of tone and seams,
+    pixels know nothing of `scrollWidth`; both rounds are needed.
+11. **Virtual time ate the asynchrony** — an empty widget in a frame means not
+    "broken" but "`web_shot` did not wait"; check with `web_drive`.
+12. **Measuring by the mean color** — the background is measured by the mode; the mean is dragged by cards and
+    text (`image_tooling.md`, § 1).
+13. **A vision model as a measuring instrument** — "the button is about centered" comes from it
+    confidently and wrongly; numbers are taken by probe.
+14. **The frames stayed in the repository** — proof for an hour turns into
+    garbage forever; frames' place is a temporary directory.
+15. **A zero from a dead selector** — a stale id gives "the element does not work"
+    on a working element; the probe's output is right exactly as far as its
+    selector is alive (§ 10).
+16. **Fixed one instance** — the same class lives in N places, under-treated
+    copies live on to the next edit; hence the "twins" and "surroundings" aspects (§ 10).

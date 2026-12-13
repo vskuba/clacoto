@@ -1,70 +1,70 @@
-# Deploy Precheck — семь проверок того, что уезжает на прод
+# Deploy Precheck — seven checks of what leaves for prod
 
-> `deploy_precheck` собирает семь проверок из слоя и гоняет их по коду, который
-> **уезжает** правкой, а не по всему проекту. Зовут его из заставы `claude_hook_gate_deploy`
-> (механика застав — `docs/claude/hook/`), но тем же модулем пользуются и руками.
+> `deploy_precheck` gathers seven checks from the layer and runs them over the code that
+> **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
+> (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
 
-## 1. Зачем проверка, когда есть сюита
+## 1. Why a check when there is a suite
 
-Сюита проверяет поведение, и на то, что ломается ровно при выкладке, у неё ни глаз,
-ни повода: кириллическое имя работает, порядок функций работает, `.js` с опечаткой
-ломает страницу молча (сюита его не грузит), а миграция в подкаталоге просто не едет.
+The suite checks behavior, and for what breaks exactly at deploy it has neither eyes nor
+reason: a Cyrillic name works, the function order works, a `.js` with a typo
+breaks the page silently (the suite never loads it), and a migration in a subfolder simply does not run.
 
-## 2. Что проверяется
+## 2. What is checked
 
-| Проверка | Чем | Строгость | Почему это ломает выкладку |
+| Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
-| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | стоп | имена **и ключи словарей** латиницей — правило `code_rules.md` §1.2; чужой ключ помечается `# cyrillic-key: причина` |
-| `order` | `code_def_order` | стоп | публичное выше приватного |
-| `js` | `js_check` | стоп | опечатка в модуле = мёртвая страница, сюита молчит |
-| `migrations` | `mysql_migration_check_check` | смотря по виду | `ALTER` раньше `CREATE`, занятая метка, новый `UNIQUE` на колонке с умолчанием |
-| `collate` | `mysql_collate_risks` | взгляд | разные сличения у прода и локально |
-| `pages` | `page_wire_check` | взгляд | шаблона нет, страница вне навигации |
-| `instead` | `tool_instead` | взгляд | своё поверх готового |
+| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
+| `order` | `code_def_order` | stop | a public above a private |
+| `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
+| `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
+| `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |
+| `pages` | `page_wire_check` | watch | a template is missing, a page outside navigation |
+| `instead` | `tool_instead` | watch | your own on top of a ready one |
 
-## 3. ⚠⚠ Две строгости, и разница существенна
+## 3. ⚠⚠ Two severities, and the difference is material
 
-`стоп` держит выкладку; `взгляд` печатается, но не держит. Догадки обязаны быть
-`взгляд`-ом: `collate` ищет по образцу, `pages` не знает, что страница скрыта
-намеренно, `instead` отдаёт кандидатов. Набор, срабатывающий на догадках, отключают
-целиком — и вместе с догадками уходят настоящие находки.
+`stop` holds the deploy; `watch` prints but does not hold. Guesses are obliged to be
+`watch`: `collate` searches by pattern, `pages` cannot know a page is hidden
+deliberately, `instead` returns candidates. A suite that fires on guesses gets switched
+off wholesale — and real finds leave together with the guesses.
 
-⚠ У миграций строгость зависит от вида находки: `alter-before-create`, `shared-label`,
-`re-runs-on-start`, `merged-statements` — «стоп» (миграция не проедет или проедет не
-та); `unguarded`, `no-stage-markers`, `non-latin-in-query` — «взгляд» (оформление).
+⚠ For migrations the severity depends on the find type: `alter-before-create`, `shared-label`,
+`re-runs-on-start`, `merged-statements` — "stop" (the migration will not run or will run the wrong
+one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — "watch" (cosmetics).
 
-⚠⚠ **`merged-statements` — про то, что файл применяется не так, как написан.**
-yoyo режет миграцию на запросы не сам, а `sqlparse.split()`, и тот на вложенных
-вызовах с обратными косыми теряет границу: файл из восьми запросов уехал в базу
-**двумя**, MySQL ответил `1064 … near 'UPDATE …'`, миграция оборвалась, а приложение
-упало на старте вместе с ней — прод-выкладка откатилась слотом.
+⚠⚠ **`merged-statements` — about the file applying differently than it is written.**
+yoyo does not split a migration into statements itself but via `sqlparse.split()`, and on nested
+calls with backslashes it loses the boundary: a file of eight statements went into the database
+as **two**, MySQL answered `1064 … near 'UPDATE …'`, the migration broke off, and the application
+fell at start together with it — the prod deploy rolled back by slot.
 
-Ни глаза, ни репетиция этого не видят: глаза — потому что точки с запятой на месте,
-репетиция — потому что гоняет файл **клиентом `mysql`**, а у того свой разборщик, и он
-то же самое принимает молча. Проверка сверяет число запросов у `sqlparse` со счётом
-точек с запятой и ругается **только когда их меньше**: «больше» бывает законно
-(`sqlparse` дробит мельче), «меньше» — всегда склейка. На 295 живых файлах двух
-проектов «меньше» не встретилось ни разу. Устройство — `mysql_migration_split_merged`.
+Neither eyes nor a rehearsal see this: eyes — because the semicolons are in place,
+a rehearsal — because it runs the file with the **`mysql` client**, which has its own parser, and it
+accepts the same thing silently. The check compares the statement count of `sqlparse` with the
+semicolon tally and complains **only when it is smaller**: "more" is legal
+(`sqlparse` splits finer), "less" — always a glue. Over 295 live files of two
+projects "less" was never met. The device — `mysql_migration_split_merged`.
 
-## 4. ⚠⚠ Проверяется то, что уезжает, а не весь проект
+## 4. ⚠⚠ What is checked is what leaves, not the whole project
 
-Самая важная настройка, и она измерена. Полный проход по живому проекту дал **642**
-держащих находки: весь накопленный долг разом, включая замороженную начальную схему.
-Набор, который в первый же день требует починить 642 места, не запускают во второй.
+The most important setting, and it is measured. A full pass over a live project gave **642**
+holding finds: the whole accumulated debt at once, including the frozen initial schema.
+A suite that on day one demands fixing 642 places does not get launched on day two.
 
-Тот же проект, отобрано уезжающее (`git diff` против базовой ветки плюс рабочее
-дерево): **7** находок, все в файлах, тронутых этой правкой.
+The same project, selecting what leaves (`git diff` against the base branch plus the working
+tree): **7** finds, all in files touched by this edit.
 
-⚠ `--whole` возвращает полный проход — для разового разбора долга, не для выкладки.
+⚠ `--whole` returns the full pass — for a one-off debt review, not for a deploy.
 
-⚠ Отбор идёт **по файлам**, а не по строкам: находка в файле, который ты тронул,
-показывается даже если строка старая. Это осознанный размен — сверка с диапазонами
-строк стоила бы больше, чем экономит.
+⚠ The selection goes **by files**, not by lines: a find in a file you touched
+shows even if the line is old. This is a deliberate trade — checking against line
+ranges would cost more than it saves.
 
-## 5. Смежное
+## 5. Adjacent
 
-- `claude/hook/` — договор хуков, политика прерывания и сами заставы
-- `tool_find.md` — поиск словами: чем это делают
-- `code_rules.md` — само правило «сперва поискать готовое», §«Прежде всего»
-- `deploy_rules.md` — порядок выкладки
-- `code_cyrillic.md`, `js_check.md` — отдельные проверки подробно
+- `claude/hook/` — the hooks' contract, the interruption policy and the gates themselves
+- `tool_find.md` — searching by words: what does this
+- `code_rules.md` — the rule "first look for a ready one" itself, §"First of all"
+- `deploy_rules.md` — the deploy order
+- `code_cyrillic.md`, `js_check.md` — individual checks in detail

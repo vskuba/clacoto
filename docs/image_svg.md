@@ -1,66 +1,65 @@
-# SVG в растр точного размера: суперсэмплинг вместо «как получится»
+# SVG into raster of an exact size: supersampling instead of "however it turns out"
 
-> Векторную иконку (Android `drawable/*.xml`, логотип из макета) надо иногда
-> получить картинкой: PNG заданного размера с прозрачным фоном. Браузерного
-> рендера под рукой нет, а «открыл в ImageMagick и сохранил» даёт зубчатые
-> скошенные края на диагоналях. `image_svg_render` рендерит с трёхкратным
-> превышением и ужимает LANCZOS-ом — сглаживание считается на большом растре.
-> Инструмент — `.clacoto/core/image_` (модуль `image_svg`), CLI:
-> `python3 -m image_.image_svg`. Замерить результат — `image_scan.md`.
+> A vector icon (an Android `drawable/*.xml`, a logo from a mockup) one sometimes
+> needs to get as a picture: a PNG of a given size with a transparent background. There is no browser
+> render at hand, and "opened in ImageMagick and saved" gives jagged beveled edges on diagonals. `image_svg_render` renders with threefold
+> oversampling and shrinks with LANCZOS — smoothing is computed on a large raster.
+> The tool is `.clacoto/core/image_` (module `image_svg`), CLI:
+> `python3 -m image_.image_svg`. To measure the result — `image_scan.md`.
 
-## 1. Почему суперсэмплинг, а не один проход
+## 1. Why supersampling, not one pass
 
-ImageMagick растеризует SVG сам (свой рендерер, без librsvg — его может не
-быть), и на целевом размере кривые получаются ступеньками: фильтр сглаживания
-там уже не при чём, геометрия успела окраситься в пиксельную сетку. Рендер в
-`size × supersample` (по умолчанию ×3) с последующей ужимкой LANCZOS-ом
-считает контур на втрое более плотной сетке — край выходит как из браузера.
-Цена — временный растр во временном каталоге; удаляется в любом исходе.
+ImageMagick rasterizes SVG itself (its own renderer, without librsvg — it may be
+absent), and at the target size the curves come out as steps: a smoothing filter
+there is already beside the point, the geometry has had time to color into the pixel grid. A render at
+`size × supersample` (by default ×3) with a subsequent LANCZOS shrink
+computes the contour on a threefold denser grid — the edge comes out like from a browser.
+The price — a temporary raster in a temporary directory; it is deleted in any
+outcome.
 
-## 2. Размер и viewBox
+## 2. Size and viewBox
 
-Функция `image_svg_render(svg, out='', size=512, supersample=3)` принимает путь
-к `.svg` или саму разметку строкой; `size` — сторона или пара `(w, h)`.
-Исходные `width`/`height` снимаются, канвас выставляется в `size ×
-supersample`, альфа сохраняется (PNG RGBA, фон прозрачный).
+The function `image_svg_render(svg, out='', size=512, supersample=3)` takes a path
+to a `.svg` or the markup itself as a string; `size` — a side or a pair `(w, h)`.
+The source `width`/`height` are removed, the canvas is set to `size ×
+supersample`, the alpha is preserved (PNG RGBA, background transparent).
 
-Масштаб содержимого берётся из `viewBox`. Если его нет, но есть числовые
-`width`/`height` — `viewBox="0 0 W H"` синтезируется из них. Нет ни того, ни
-другого — `ValueError`: масштабировать содержимое нечем, молча рисовать «как
-повезёт» хуже честной ошибки.
+The content's scale is taken from `viewBox`. If there is none but there are numeric
+`width`/`height` — `viewBox="0 0 W H"` is synthesized from them. Neither — `ValueError`: there is nothing to scale the content
+by, silently drawing "however it goes" is worse than an honest error.
 
-## 3. `magick` или `convert` — и как не перепутать
+## 3. `magick` or `convert` — and how not to mix them up
 
-Ищется `magick` (v7), потом `convert` (v6). Коварство в том, что `convert` в
-Linux — ещё и утилита конвертации файловой системы из util-linux: она есть
-почти везде и умеет совсем другое. Поэтому кандидат проверяется вызовом
-`-version` по слову `ImageMagick`; не нашли настоящий — `FileNotFoundError` с
-текстом, что ставить.
+One looks for `magick` (v7), then `convert` (v6). The treachery is that `convert` in
+Linux is also a file-system conversion utility from util-linux: it exists
+almost everywhere and does something completely different. Therefore a candidate is checked with a call
+of `-version` by the word `ImageMagick`; if no real one is found — `FileNotFoundError` with
+a text about what to install.
 
 ## CLI
 
 ```bash
-python3 -m image_.image_svg icon.svg                    # png рядом с исходником, 512
+python3 -m image_.image_svg icon.svg                    # png next to the source, 512
 python3 -m image_.image_svg logo.svg -o /tmp/logo.png --size 1024
 python3 -m image_.image_svg glyph.svg --size 64 --supersample 6
 ```
 
-## Грабли
+## Rakes
 
-1. **Маленький растр даёт «лишние» пиксели по краю фигуры** — ореол
-   сглаживания и ringing фильтра добавляют 1–2 px почти невидимых пикселей;
-   `image_scan_bbox` на растре 64 px насчитает габарит больше геометрического
-   (на 1024 сходится в сотые). Мерить геометрию — на ≥256 и строгим тоном с
-   малым `tol`.
-2. **Фон прозрачный — это проверка, а не презумпция** — после рендера стоит
-   взглянуть, что угол кадра имеет альфу 0: залил рендерер серый фон вместо
-   none — значит флаг `-background none` куда-то пропал (в своём коде мимо
-   модуля про него забывают первым).
-3. **Сложные градиенты и фильтры — как дорисует рендерер** — внутренний
-   рендерер ImageMagick не поддерживает половину SVG 2; итоговая истина —
-   растр, его и сверяют (`image_scan_bbox`, `image_`-сравнение), а не
-   ожидание «как в браузере».
-4. **`convert` без слова ImageMagick в версии — не ImageMagick** — util-linux
-   утилита отвечает на тот же вызов; проверка модуля сделана, но при ручной
-   отладке команды в оболочке это первый кандидат на «команда есть, а
-   делает чушь».
+1. **A small raster gives "extra" pixels along the figure's edge** — the smoothing
+   halo and filter ringing add 1–2 px of almost invisible pixels;
+   `image_scan_bbox` on a 64 px raster will count an extent larger than the geometric
+   one (on 1024 it converges to hundredths). Measure geometry — at ≥256 with a strict tone and
+   a small `tol`.
+2. **A transparent background is a check, not a presumption** — after the render it's worth
+   looking that the frame's corner has alpha 0: if the renderer filled a gray background instead
+   of none — the flag `-background none` went missing somewhere (in one's own code, outside
+   the module, it is the first thing forgotten).
+3. **Complex gradients and filters — as the renderer draws them** — ImageMagick's internal
+   renderer does not support half of SVG 2; the final truth is
+   the raster, it is what is compared (`image_scan_bbox`, `image_` comparison), not
+   an expectation of "like in a browser".
+4. **`convert` without the word ImageMagick in the version is not ImageMagick** — the util-linux
+   utility answers the same call; the module's check is done, but during manual
+   command debugging in a shell this is the first candidate for "the command exists, but
+   does nonsense".

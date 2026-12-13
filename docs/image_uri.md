@@ -1,56 +1,56 @@
-# image_uri — картинка как строка `data:`, туда и обратно
+# image_uri — a picture as a `data:` string, there and back
 
-Браузерный контейнер отдаёт кадры строками `data:image/jpeg;base64,…`: по HTTP
-байты не положишь, а картинку вернуть надо. Каждый, кто с ними работал, писал
-собственные две строки на кодирование и разбор.
+The browser container gives frames as `data:image/jpeg;base64,…` strings: over HTTP
+you cannot put bytes, and a picture must be returned. Everyone who worked with them wrote
+their own two lines for encoding and parsing.
 
 ```python
 from image_.image_uri import image_uri_make, image_uri_bytes
 
-uri = image_uri_make(shot)      # байты → 'data:image/jpeg;base64,…'
-raw = image_uri_bytes(uri)      # и обратно; не разобралось — b''
+uri = image_uri_make(shot)      # bytes → 'data:image/jpeg;base64,…'
+raw = image_uri_bytes(uri)      # and back; did not parse — b''
 ```
 
-## Зачем понадобился отдельный модуль
+## Why a separate module was needed
 
-Ревизия нашла **четыре** места, делавших одно и то же, причём две пары —
-байт в байт, вместе с докстрингом и комментариями:
+The audit found **four** places doing the same thing, and two pairs —
+byte for byte, together with the docstring and comments:
 
-| Где было | Что делало |
+| Where it was | What it did |
 |---|---|
-| `browser_scenario_run._film_uri` | байты → строка |
-| `browser_scenario_store._film_bytes` | строка → байты |
-| `browser_session` (инлайном) | строка → байты |
-| проект-потребитель, `orders_run` | обе стороны, копией слоя |
+| `browser_scenario_run._film_uri` | bytes → string |
+| `browser_scenario_store._film_bytes` | string → bytes |
+| `browser_session` (inline) | string → bytes |
+| a consumer project, `orders_run` | both sides, as a layer copy |
 
-Копии не разошлись случайно, но разошлись бы: правку приёма («а если строка
-пришла без заголовка?») пришлось бы повторять в четырёх местах, и четвёртое
-забылось бы.
+The copies did not diverge by accident, but they would have: an edit of the intake ("and if the
+string came without a header?") would have to be repeated in four places, and the fourth
+would be forgotten.
 
-## ⚠⚠ Разбор прощает строку без заголовка
+## ⚠⚠ The parsing forgives a string without a header
 
-Та же картинка приходит и как `data:image/jpeg;base64,…`, и голым base64 —
-зависит от версии контейнера. Берётся хвост после запятой: в первом случае это
-тело, во втором запятой нет вовсе и хвост равен всей строке.
+The same picture comes both as `data:image/jpeg;base64,…` and as bare base64 —
+it depends on the container's version. The tail after the comma is taken: in the first case that is
+the body, in the second there is no comma at all and the tail equals the whole string.
 
-## ⚠ Пустые байты вместо исключения
+## ⚠ Empty bytes instead of an exception
 
-Кадр — свидетельство о работе, а не сама работа. Битая строка не должна ронять
-прогон, ради которого кадр и снимался: зовущий получает `b''` и сам решает,
-беда это или просто нечего показать.
+A frame is a certificate about the work, not the work itself. A broken string must not drop
+the run for which the frame was shot: the caller gets `b''` and decides itself
+whether that is trouble or there is simply nothing to show.
 
-⚠ По той же причине пустые байты на входе дают **пустую строку**, а не
-заголовок без тела: `data:image/jpeg;base64,` браузер покажет сломанной
-картинкой, и отличить это от «кадра нет» будет нечем.
+⚠ For the same reason empty bytes at the input give an **empty string**, not
+a header without a body: a browser shows `data:image/jpeg;base64,` as a broken
+picture, and there would be nothing to distinguish that from "there is no frame".
 
-## ⚠ Тип зашит, а не угадывается
+## ⚠ The type is hardcoded, not guessed
 
-Кадры в слое всегда JPEG (`browser_capture`, `browser_thumb`, плёнка прогона).
-Понадобится другой — это параметр `head`, а не разбор содержимого.
+Frames in the layer are always JPEG (`browser_capture`, `browser_thumb`, the run's film).
+If another is needed — that is the `head` parameter, not a parsing of contents.
 
-## Грабли
+## Rakes
 
-1. **Своя пара строк рядом** — ровно так и появились четыре копии
-2. **Ожидание заголовка** — голый base64 от другой версии контейнера молча
-   разберётся в мусор
-3. **Исключение на битой строке** — падает прогон, а не кадр
+1. **One's own pair of lines nearby** — that is exactly how the four copies appeared
+2. **Expecting the header** — bare base64 from another container version silently
+   parses into garbage
+3. **An exception on a broken string** — the run falls, not the frame

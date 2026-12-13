@@ -1,53 +1,53 @@
-# Шрифты — чем смотреть, чем сверять, чем проверять покрытие
+# Fonts — what to inspect with, what to compare with, what to check coverage with
 
-> Шрифт смотрят структурно (`font_info`: формат, upem, глифы, имена) и
-> пиксельно (`font_text_diff`: одна строка двумя шрифтами). На вопрос «это
-> тот же шрифт?» отвечают `font_compare` — контуры, нормированные по
-> unitsPerEm, потому что подмножества перекодируются и масштабируются.
-> Инструмент — `.clacoto/core/font_`, CLI: `python3 -m font_.font_`;
-> зависимости — `pip install -r .clacoto/core/requirements-doc.txt` (импорт
-> модуля пройдёт и без них, упадёт вызов функции).
+> A font is looked at structurally (`font_info`: format, upem, glyphs, names) and
+> pixel-wise (`font_text_diff`: one line with two fonts). The question "is it the
+> same font?" is answered by `font_compare` — outlines normalized by
+> unitsPerEm, because subsets get re-encoded and rescaled.
+> The tool — `.clacoto/core/font_`, CLI: `python3 -m font_.font_`;
+> dependencies — `pip install -r .clacoto/core/requirements-doc.txt` (the module's import
+> passes without them, the function call falls).
 
-## 1. Анатомия: паспорт через `font_info`
+## 1. Anatomy: a passport via `font_info`
 
-`font_info(path)` даёт: формат (`CFF` — PostScript-контуры, `TrueType` —
-glyf), `upem` (единиц на em: 512, 1000, 2048 — все честные), число глифов,
-`ascender`/`descender` из hhea, имена, признак подмножества (префикс
-`ABCDEF+`), число cmap-символов.
+`font_info(path)` gives: format (`CFF` — PostScript contours, `TrueType` —
+glyf), `upem` (units per em: 512, 1000, 2048 — all legitimate), glyph count,
+`ascender`/`descender` from hhea, names, the subset marker (the
+`ABCDEF+` prefix), the cmap symbol count.
 
-Порядок вопросов к незнакомому файлу:
+The question order to an unfamiliar file:
 
-1. **Имя, а не файл** — файловое имя ничего не значит, доверять полям
-   `family`/`postscript` из таблицы имён.
-2. **Формат и upem** — определяют, каким способом его можно сверять (§2).
-3. **Покрытие** — `font_coverage(path, текст)` для всего текста, который
-   шрифт должен обслужить; для многоязычных строк — построчно.
+1. **The name, not the file** — a file name means nothing, trust the
+   `family`/`postscript` fields from the name table.
+2. **Format and upem** — they determine which way it can be compared (§2).
+3. **Coverage** — `font_coverage(path, text)` for all the text the
+   font must serve; for multilingual lines — line by line.
 
-Вход у всех функций общий: путь, байты или бинарный поток. Подмножество,
-извлечённое из PDF (`pdf_fonts_extract`), приезжает байтами и сверяется без
-временных файлов; поток читается один раз — для второго вызова нужен новый
-поток или байты.
+The input is shared by all functions: a path, bytes, or a binary stream. A subset
+extracted from a PDF (`pdf_fonts_extract`) arrives as bytes and is compared without
+temporary files; a stream is read once — a second call needs a new
+stream or bytes.
 
-## 2. «Это тот же шрифт?»: три проверки по возрастанию стоимости
+## 2. "Is it the same font?": three checks by rising cost
 
-1. **`font_compare` — контуры.** Набор глифов (без `.notdef`) и совпадение
-   контуров общих глифов, нормированных по upem каждого. Держит главный
-   случай: подмножество вложенное движком печати, где контуры те же, но
-   переписаны (CFF→glyf) и домножены вместе со сменой upem. Поле `formats`
-   предупреждает: у разных форматов кривые описаны разными командами
-   (квадратичные против кубических) — тогда контурное сравнение не читается.
-2. **`font_text_diff` — растр.** Одна строка, нарисованная обоими шрифтами
-   по общей базовой линии (`anchor="ls"`), и статистика разницы. Доли
-   процента — округление растеризатора; проценты — формы разошлись.
-3. **`font_render_text` + глаз** — рядом положить PNG, смотреть кернинг и
-   конкретные глифы.
+1. **`font_compare` — contours.** The glyph set (without `.notdef`) and the match
+   of common glyphs' contours, normalized by each one's upem. It holds the main
+   case: an engine-extracted embedded subset, where the contours are the same but
+   rewritten (CFF→glyf) and rescaled together with the upem change. The `formats`
+   field warns: different formats describe curves with different commands
+   (quadratic versus cubic) — then the contour comparison is unreadable.
+2. **`font_text_diff` — raster.** One line drawn by both fonts
+   on a common baseline (`anchor="ls"`), plus difference statistics. Fractions
+   of a percent — rasterizer rounding; per cents — the shapes diverged.
+3. **`font_render_text` + eye** — put the PNGs side by side, look at kerning and
+   specific glyphs.
 
-## 3. Синтетический шрифт для теста — FontBuilder за 15 строк
+## 3. A synthetic font for a test — FontBuilder in 15 lines
 
-Тесту не нужен настоящий шрифт: минимальную сборку из двух глифов
-(`.notdef`, `A`) FontBuilder делает на лету, образцы живые. Важные ручки —
-`upem` и множитель контура: ровно те оси, по которым разъезжаются мастер и
-подмножество.
+A test needs no real font: a minimal build of two glyphs
+(`.notdef`, `A`) FontBuilder makes on the fly, the samples are alive. The important handles are
+`upem` and the contour multiplier: exactly the axes along which a master and
+a subset drift apart.
 
 ```python
 from fontTools.fontBuilder import FontBuilder
@@ -59,7 +59,7 @@ def make_ttf(path, upem=1000, name="Probe", scale=1.0):
     pen.lineTo((900 * scale, 800 * scale)); pen.closePath()
     fb = FontBuilder(upem, isTTF=True)
     fb.setupGlyphOrder([".notdef", "A"])
-    fb.setupCharacterMap({65: "A"})            # ключ — код символа
+    fb.setupCharacterMap({65: "A"})            # the key — the symbol's code
     fb.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "A": pen.glyph()})
     fb.setupHorizontalMetrics({".notdef": (500, 0), "A": (upem, 100 * scale)})
     fb.setupHorizontalHeader(ascent=int(0.8 * upem), descent=int(-0.2 * upem))
@@ -68,8 +68,8 @@ def make_ttf(path, upem=1000, name="Probe", scale=1.0):
     fb.save(path)
 ```
 
-CFF-вариант — тот же каркас с `isTTF=False`, а вместо `setupGlyf` контуры
-идут через `T2CharStringPen` (класса `CFFCharstringPen` в fontTools нет):
+The CFF variant — the same frame with `isTTF=False`, and instead of `setupGlyf` the contours
+go through `T2CharStringPen` (fontTools has no `CFFCharstringPen` class):
 
 ```python
 from fontTools.pens.t2CharStringPen import T2CharStringPen
@@ -85,116 +85,114 @@ fb.setupGlyphOrder([".notdef", "A"]); fb.setupCharacterMap({65: "A"})
 fb.setupCFF(name, {"FullName": name},
             {".notdef": T2CharStringPen(upem, ("latin",)).getCharString(),
              "A": _charstring(upem, scale)}, {})
-# дальше — как у TTF: метрики, hhea, name, OS/2, post, save
+# further — as with TTF: metrics, hhea, name, OS/2, post, save
 ```
 
-Подводный камень ровно один, и ловится он только запуском:
-**`setupHorizontalMetrics` ключуется именем глифа**, а не кодом символа — в
-отличие от стоящего рядом `setupCharacterMap`. Ключ `65` вместо `"A"` проходит
-без возражений и роняет `fb.save` на `KeyError: 'A'` в пересчёте `maxp`, где
-связь с метриками уже не видна.
+There is exactly one pitfall, and it is caught only by running:
+**`setupHorizontalMetrics` keys by glyph name**, not by symbol code — unlike
+the neighboring `setupCharacterMap`. A key `65` instead of `"A"` passes without objection
+and drops `fb.save` with `KeyError: 'A'` in the `maxp` recompute, where
+the link to the metrics is no longer visible.
 
-`setupOS2()` при этом необязателен: без него шрифт сохраняется, `font_info` и
-`font_coverage` читают его как обычно, а растры совпадают побитово (проверено).
-В рецепте он стоит потому, что настоящие шрифты эту таблицу несут.
+`setupOS2()` is optional meanwhile: without it the font saves, `font_info` and
+`font_coverage` read it as usual, and the rasters match bit for bit (verified).
+It stands in the recipe because real fonts carry this table.
 
-Проверка, что образцы делают заявленное: `make_ttf(a, upem=1000)` против
-`make_ttf(b, upem=2000, scale=2.0)` — это один шрифт, `font_compare` даёт
-пустой `outlines_differ`; TTF против CFF того же рисунка даёт `["A"]` и
-предупреждение в `formats` (§2).
+The check that the samples do what is claimed: `make_ttf(a, upem=1000)` against
+`make_ttf(b, upem=2000, scale=2.0)` — that is one font, `font_compare` gives an
+empty `outlines_differ`; TTF versus CFF of the same drawing gives `["A"]` and
+a warning in `formats` (§2).
 
-## 4. Типографика в браузере: базовая линия — `font_baseline_top`
+## 4. Typography in the browser: the baseline — `font_baseline_top`
 
-Печать браузером не ставит текст по базовой линии: CSS позиционирует строку
-коробкой, и чтобы SVG-`<text>` сел на линию каркаса, нужен отступ сверху —
-`baseline-top`. Функция считает его из метрик шрифта, а не из угаданного
+Browser printing does not set text on the baseline: CSS positions a line by a
+box, and for an SVG `<text>` to sit on the frame's line you need a top offset —
+`baseline-top`. The function computes it from font metrics, not from a guessed
 `line-height`:
 
 ```python
 from font_ import font_baseline_top
-y = font_baseline_top("www/public/fonts/card.ttf", 12.5)  # pt от верха строки до базы
+y = font_baseline_top("www/public/fonts/card.ttf", 12.5)  # pt from the line's top to the base
 ```
 
-Считается `size_pt · (1 + asc/upem + desc/upem)` — половина высоты строки
-по метрикам выше и ниже базовой, плюс сама база: ровно то, что Chrome кладёт
-над базовой линией первой строки. Множители берутся из hhea, но если в OS/2
-выставлен флаг USE_TYPO_METRICS (fsSelection 0x80) — из sTypo-полей, потому
-что так же делает сам Chrome; у одного шрифта это 8.0, у его же версии без
-флага — другие числа, и подгонка «на глаз» разъедется при смене файла.
+It computes `size_pt · (1 + asc/upem + desc/upem)` — half the line height
+by metrics above and below the baseline, plus the base itself: exactly what Chrome puts
+above the first line's baseline. The multipliers are taken from hhea, but if OS/2 has
+the USE_TYPO_METRICS flag set (fsSelection 0x80) — from the sTypo fields, because
+Chrome does the same; one font gives 8.0 this way, its own version without
+the flag — different numbers, and an "by eye" fit will drift when the file changes.
 
 CLI: `python3 -m font_.font_ baseline-top card.ttf 12.5`.
 
-## 5. Чек-лист сверки шрифта с мастером
+## 5. Font-against-master checklist
 
-1. `font_info` обоих: формат, upem, имена — расхождения запомнить.
-2. `font_coverage` мастер-файлом по всему целевому тексту.
-3. `font_compare(мастер, кандидат)` — `only_a/only_b` (не тот набор?),
-   `outlines_differ` (те ли контуры).
-4. Форматы разные или кандидат — подмножество из PDF: `font_text_diff`
-   длинной мнемонической строкой, `out-dir` для глазной проверки.
-5. Порог: `pct_pixels.pct` < ~2 — один рисунок; выше — смотреть diff.png.
+1. `font_info` of both: format, upem, names — remember the divergences.
+2. `font_coverage` with the master file over the whole target text.
+3. `font_compare(master, candidate)` — `only_a/only_b` (not the right set?),
+   `outlines_differ` (are the contours the same).
+4. Formats differ or the candidate is a PDF subset: `font_text_diff`
+   with a long mnemonic line, `out-dir` for the eye check.
+5. Threshold: `pct_pixels.pct` < ~2 — one drawing; above — look at diff.png.
 
-## 6. Чернильная габарить текста — `font_text_ink` и `font_fit_size`
+## 6. The text's ink extents — `font_text_ink` and `font_fit_size`
 
-Вёрстка растром (SVG-`<text>` по каркасу, надписи поверх снимка) требует не
-advance-ширину, а реальные чернила: сколько пикселей слово занимает на самом
-деле. `getbbox()` Pillow даёт коробку проводки — измерение на fixture: 'A' при
-кегле 100 `getbbox` возвращает (0, −80, 100, 0) — все 100 ширины, а чернила
-восьмидесяти пикселей с отступом от края. Поэтому `font_text_ink` мёрит
-растром: рисует текст на холсте, вырезает рамку чернил:
+Raster layout (SVG `<text>` over a frame, captions over a shot) needs not the
+advance width but the real ink: how many pixels the word actually occupies.
+Pillow's `getbbox()` gives the wireframe box — a fixture measurement: 'A' at
+size 100 `getbbox` returns (0, −80, 100, 0) — all 100 of width, while the ink is
+eighty pixels with an inset from the edge. That is why `font_text_ink` measures by raster: it draws the text on a canvas and cuts the ink's bounding frame:
 
 ```python
 from font_ import font_text_ink, font_fit_size
-ink = font_text_ink("www/public/fonts/card.ttf", "РЕЗЕРВ", size=64)
-# {'x0', 'y0', 'x1', 'y1', 'w', 'h', 'ascent', 'size'} — относительно точки
-# рисования (базовая линия, anchor="ls")
-size = font_fit_size("card.ttf", "ВІЙСЬКОВО-ОБЛІКОВИЙ", target_w=700)
+ink = font_text_ink("www/public/fonts/card.ttf", "RESERVE", size=64)
+# {'x0', 'y0', 'x1', 'y1', 'w', 'h', 'ascent', 'size'} — relative to the
+# drawing point (the baseline, anchor="ls")
+size = font_fit_size("card.ttf", "LONG-CAPTION-TEXT", target_w=700)
 ```
 
-Координаты — от точки рисования, в той же системе, в какой SVG ставит
-`<text>`: `ascent` — отступ от базовой линии вверх до чернил, `y0` отрицателен
-над базой. Пустой текст и текст без чернил (пробелы) — ValueError, не None:
-габарит пустоты уедет вниз по течению загадкой «съехала вёрстка».
+The coordinates — from the drawing point, in the same system SVG places
+`<text>` in: `ascent` — the offset from the baseline up to the ink, `y0` is negative
+above the base. Empty text and text without ink (spaces) — ValueError, not None:
+the extents of emptiness would travel downstream as a "the layout slipped" mystery.
 
-`font_fit_size` бинарным поиском по чернильной ширине берёт максимальный кегль,
-который вписывается в `target_w`, — голое число в кеглях, его подставляют в CSS
-или `font-size` SVG. Измеряет чернила, не проводку: текст, подогнанный по
-advance, вылезает за рамку на боковые выноски и хвостовой пробел.
+`font_fit_size` takes by binary search over the ink width the maximum size that
+fits into `target_w` — a bare number in sizes, substituted into CSS
+or SVG `font-size`. It measures ink, not wireframe: text fitted by
+advance sticks out past the frame on side bearings and the trailing space.
 
-CLI: `python3 -m font_.font_ ink card.ttf РЕЗЕРВ --size 64` (JSON габарити),
-`python3 -m font_.font_ fit card.ttf «текст» --target-w 700` (голоє число).
+CLI: `python3 -m font_.font_ ink card.ttf RESERVE --size 64` (extents JSON),
+`python3 -m font_.font_ fit card.ttf "text" --target-w 700` (a bare number).
 
-## Грабли
+## Rakes
 
-1. **Подмножество в PDF — не мастер**: движок печати перекодирует CFF в glyf
-   и меняет upem (512 → 2048, координаты ×4). Сравнение таблиц/глифов
-   исходных файлов с вложенным subset лжёт — только нормированные контуры
-   или растр (`font_compare` это и делает).
-2. **Метрики между upem несопоставимы** — ascender 514 при upem 512 и 2004
-   при 2048 — один и тот же шрифт; делить на upem до сравнения.
-3. **Формат решает язык контуров**: glyf — квадратичные кривые, CFF —
-   кубические; между форматами посимвольное сравнение команд бессмысленно,
-   спорит растр.
-4. **Растровое сравнение без общей базовой линии** даёт разницу метрик
-   вместо разницы рисунка — рисовать `anchor="ls"` и холст фиксированного
-   размера.
-5. **Имя файла врёт** — «card.ttf» оказался чужим именем официального
-   шрифта; вывод по `postscript`/`family` и контурам, не по имени.
-6. **Число глифов ≠ покрытие**: у сабсета глифы могут быть, а cmap — нет
-   (и наоборот); проверять `font_coverage` именно по целевому тексту.
-7. **Один и тот же `BytesIO` дважды не читается** — второй вызов получит
-   пустой шрифт; между вызовами — новый поток или байты.
-8. **`getbbox()` Pillow — не чернила**: это коробка проводки, хвостовой
-   пробел и боковые выноски в неё входят, реальный рисунок — меньше; габарит
-   надписи мерить только растром (`font_text_ink`).
-9. **Кегель 1 — не «один пиксель ширины»**: растеризатор дорисовывает глиф
-   хотя бы точкой, поэтому заведомо недостижимый `target_w` (`font_fit_size`)
-   обязан быть нулём или отрицательным — иначе «вписалось» там, где нечего
-   вписывать.
+1. **A PDF subset is not the master**: the print engine re-encodes CFF into glyf
+   and changes the upem (512 → 2048, coordinates ×4). Comparing tables/glyphs of
+   the original files with the embedded subset lies — only normalized contours
+   or raster (`font_compare` is exactly that).
+2. **Metrics across upems are incomparable** — an ascender 514 at upem 512 and 2004
+   at 2048 — the same font; divide by upem before comparing.
+3. **The format decides the contours' language**: glyf — quadratic curves, CFF —
+   cubic; between formats a per-symbol command comparison is meaningless,
+   the raster argues.
+4. **A raster comparison without a common baseline** gives a metrics difference
+   instead of a drawing difference — draw with `anchor="ls"` and a canvas of fixed
+   size.
+5. **The file name lies** — "card.ttf" turned out to be a foreign name of an official
+   font; conclude by `postscript`/`family` and contours, not by the name.
+6. **The glyph count ≠ coverage**: a subset may have glyphs but no cmap
+   (and vice versa); check `font_coverage` exactly over the target text.
+7. **The same `BytesIO` does not read twice** — the second call gets an
+   empty font; between calls — a new stream or bytes.
+8. **Pillow's `getbbox()` is not ink**: it is the wireframe box, the trailing
+   space and side bearings are in it, the real drawing is smaller; measure a caption's extents
+   by raster only (`font_text_ink`).
+9. **Size 1 is not "one pixel wide"**: the rasterizer draws a glyph at least as a dot, so an
+   knowingly unreachable `target_w` (`font_fit_size`) must be zero or negative — otherwise "it
+   fit" where there is nothing to fit.
 
-## Что читать рядом
+## What to read nearby
 
-| Вопрос | Файл |
+| Question | File |
 |--------|------|
-| PDF: структурный осмотр, сверка с эталоном, печать HTML | `pdf_tooling.md` |
-| Телефон, снимки экрана | `mobile_device.md` |
+| PDF: structural inspection, comparison with a standard, HTML printing | `pdf_tooling.md` |
+| Phone, screen shots | `mobile_device.md` |

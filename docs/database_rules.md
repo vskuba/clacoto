@@ -1,191 +1,193 @@
-# Database Rules — схема, миграции, безопасность прода
+# Database Rules — schema, migrations, prod safety
 
-> Схема живёт в **одном** DDL-файле — он единственный источник истины. Данные в него не
-> попадают никогда. Прод трогается только руками и только адресными `ALTER`.
+> The schema lives in **one** DDL file — it is the single source of truth. Data never
+> gets into it. Prod is touched only by hand and only with targeted `ALTER`s.
 
-## 1. Единственный источник схемы
+## 1. The single source of the schema
 
-Все `CREATE TABLE` / `ALTER TABLE` / `CREATE INDEX` — **в одном файле миграции**.
-Второго файла со схемой не существует, «временных» миграций рядом тоже.
+All `CREATE TABLE` / `ALTER TABLE` / `CREATE INDEX` — **in one migration file**.
+A second file with the schema does not exist, and neither do "temporary" migrations next to it.
 
-Причина: как только DDL размазан по десятку файлов, ответ на вопрос «какая сейчас схема»
-требует их мысленного проигрывания в правильном порядке. Один файл читается глазами.
+The reason: once DDL is smeared over ten files, the answer to "what is the schema now"
+requires mentally replaying them in the right order. One file is read by eye.
 
-Порядок применения при старте приложения:
+Application order at application start:
 
 ```
-миграции (DDL)  →  seed (данные)
+migrations (DDL)  →  seed (data)
 ```
 
-### Идемпотентность
+### Idempotency
 
-Файл должен применяться к любой базе — и пустой, и заполненной:
+The file must apply to any database — empty and filled alike:
 
 ```sql
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `<table>`;
--- ... все DROP сверху файла
+-- ... all DROPs at the top of the file
 SET FOREIGN_KEY_CHECKS = 1;
 
 CREATE TABLE `<table>` ( ... );
 ```
 
-`DROP` собираются в начале файла, `CREATE` — после, чтобы порядок FK не мешал сносу.
+`DROP`s are collected at the start of the file, `CREATE`s after, so the FK order does not
+block demolition.
 
-### Порядок создания таблиц
+### Order of table creation
 
-Таблицы создаются **в порядке FK-зависимостей**: сначала те, на которые ссылаются,
-потом ссылающиеся. Практически это уровни:
+Tables are created **in FK-dependency order**: first the referenced, then the
+referencing. Practically these are levels:
 
-1. независимые справочники (пользователи, ноды, роли, модели)
-2. связки M:N между ними
-3. сущности, ссылающиеся на справочники
-4. дочерние сущности (шаги, переменные, вложения)
-5. runtime/журнальные таблицы (сессии, трейсы, запросы, логи)
+1. independent dictionaries (users, nodes, roles, models)
+2. M:N links between them
+3. entities referencing the dictionaries
+4. child entities (steps, variables, attachments)
+5. runtime/journal tables (sessions, traces, requests, logs)
 
-Держите этот порядок и в файле миграции, и в порядке инициализации репозиториев.
+Keep this order both in the migration file and in the repositories' initialization order.
 
-### Конвенции DDL
+### DDL conventions
 
-- `UNIQUE INDEX` — для ограничения целостности, обычный `INDEX` — для ускорения поиска
-- комментарий колонки (`COMMENT`) — на всё, что не очевидно из имени
-- `ON DELETE CASCADE` — для дочерних записей, `ON DELETE SET NULL` — для ссылок на
-  справочник, который может исчезнуть, не унося за собой историю
-- явная кодировка/коллация на уровне БД, чтобы не зависеть от дефолта сервера
+- `UNIQUE INDEX` — for an integrity constraint, a plain `INDEX` — for search speed
+- a column comment (`COMMENT`) — for everything not obvious from the name
+- `ON DELETE CASCADE` — for child records, `ON DELETE SET NULL` — for links to
+  a dictionary that may disappear without taking the history with it
+- explicit charset/collation at the DB level, not depending on the server default
 
-## 2. Данные — никогда в миграции
+## 2. Data — never in a migration
 
-Миграция описывает **форму**, а не содержимое. Всё, что кто-то может отредактировать в
-UI, в DDL-файле не появляется.
+A migration describes the **shape**, not the contents. Anything someone may edit in
+the UI never appears in the DDL file.
 
-| Тип данных | Где живёт |
+| Data type | Where it lives |
 |-----------|-----------|
-| Схема | DDL-файл миграции |
-| Архитектурные данные (роли, ноды, конфигурации агентов) | seed-файл, генерируется из живой БД |
-| Пользовательский контент | только БД |
-| Автогенерируемое (реестр инструментов, сессии, трейсы) | не экспортируется вообще |
+| Schema | the migration DDL file |
+| Architectural data (roles, nodes, agent configurations) | a seed file, generated from the live DB |
+| User content | the database only |
+| Auto-generated (tools registry, sessions, traces) | not exported at all |
 
-Подробнее про seed и бэкапы — `backup_rules.md`.
+More on seed and backups — `backup_rules.md`.
 
-## 3. Добавление таблицы: чек-лист
+## 3. Adding a table: checklist
 
-1. `DROP TABLE IF EXISTS` в блок сносов **в правильном месте по FK**
-2. `CREATE TABLE` после таблиц, на которые он ссылается
-3. Репозиторий/аксессор — по правилам `code_rules.md` (префикс = namespace)
-4. Если таблица содержит ручные данные — добавить её в список seed-таблиц
-5. Сброс локальной БД и полный прогон с нуля — проверка, что порядок FK не сломан
+1. `DROP TABLE IF EXISTS` in the demolition block **at the right place by FK**
+2. `CREATE TABLE` after the tables it references
+3. Repository/accessor — per `code_rules.md` (prefix = namespace)
+4. If the table holds manual data — add it to the seed-table list
+5. Reset the local DB and a full run from scratch — the check that the FK order is not broken
 
-## 4. Сброс локальной базы
+## 4. Resetting the local database
 
-Стандартная процедура: снести том/базу → поднять сервис БД → приложение при старте
-применит миграцию и seed само.
+The standard procedure: tear down the volume/database → bring up the DB service → the application
+applies the migration and the seed itself at start.
 
-Проверять руками, что после сброса приложение стартует **без ошибок FK** — это
-единственный надёжный тест порядка таблиц.
+Check by hand that after the reset the application starts **without FK errors** — that is
+the only reliable test of the table order.
 
-## 5. Прод: что можно и чего нельзя
+## 5. Prod: what is allowed and what is not
 
-> ⚠️ **Никогда не применять DDL-файл целиком на проде.** Файл содержит `DROP TABLE` и
-> обычно сам выбирает базу (`USE <db>`) — так что и «безопасный» пайп в другой хост,
-> и попытка «прогнать в тестовую базу» сносят рабочие данные.
+> ⚠️ **Never apply the DDL file wholesale on prod.** The file contains `DROP TABLE` and
+> usually picks the database itself (`USE <db>`) — so both a "safe" pipe into another host,
+> and an attempt to "run it into a test database" demolish working data.
 
-Если нужно прогнать файл в песочнице — сначала **срезать строки, выбирающие базу**
-(`sed '1,2d'` или аналог), и только потом подавать на вход клиенту с явно указанной
-тестовой базой.
+If the file must be run in a sandbox — first **cut the lines that pick the database**
+(`sed '1,2d'` or the like), and only then feed it to a client with the test database
+explicitly specified.
 
-Правила работы с прод-базой:
+Rules for working with the prod database:
 
-1. **Изменения схемы на проде — только адресные `ALTER` / `RENAME` / `CREATE`**,
-   написанные руками, и **сразу же отражённые обратно в DDL-файл**. Иначе прод и файл
-   разъезжаются молча.
-2. **Не гонять ad-hoc скрипты с пулом соединений** без гарантированного закрытия пула в
-   `finally` — утёкшие соединения выедают лимит и роняют приложение.
-3. **Кодировку клиента задавать явно** при каждом подключении из консоли, иначе
-   не-ASCII данные выглядят как `??????` — и это косметика, легко перепутать с порчей
-   данных.
-4. **Пароль никогда не появляется в тексте**: ни в документации, ни в коммите, ни в
-   истории shell. Он читается из файла окружения в момент вызова.
-5. **Перед любой правкой данных — бэкап.** Восстановление из бэкапа дешевле, чем
-   восстановление из памяти.
+1. **Schema changes on prod — only targeted `ALTER` / `RENAME` / `CREATE`**,
+   written by hand, and **mirrored back into the DDL file immediately**. Otherwise prod and the file
+   drift apart silently.
+2. **Do not run ad-hoc scripts with a connection pool** without a guaranteed pool close in
+   `finally` — leaked connections eat the limit and take the application down.
+3. **Set the client encoding explicitly** on every console connection, otherwise
+   non-ASCII data looks like `??????` — and that is cosmetics, easily confused with data
+   corruption.
+4. **A password never appears in text**: neither in documentation, nor in a commit, nor in
+   shell history. It is read from an environment file at call time.
+5. **Before any data edit — a backup.** Restoring from a backup is cheaper than
+   restoring from memory.
 
-## Грабли
+## Rakes
 
-1. **DDL-файл сам выбирает базу** — запуск «куда-то ещё» на самом деле идёт в рабочую
-2. **Новая таблица вставлена не по порядку FK** — падает только на чистой БД, локально
-   с заполненной базой ошибка не видна
-3. **Данные попали в миграцию** — при следующем сбросе они «воскресают» и конфликтуют с
-   тем, что человек уже поправил в UI
-4. **`UNIQUE` не ловит дубли, если в колонке `NULL`** — SQL считает `NULL` не равным
-   `NULL`; для scoped-записей нужен ручной upsert (см. `env_config_rules.md`)
-5. **Кодировка клиента по умолчанию** — «испорченные» данные, которые на самом деле целы
+1. **The DDL file picks the database itself** — a launch "somewhere else" actually goes into the working one
+2. **A new table inserted out of FK order** — falls only on a clean DB; locally,
+   with a filled database, the error is invisible
+3. **Data got into a migration** — at the next reset they "resurrect" and conflict with
+   what the person already fixed in the UI
+4. **`UNIQUE` does not catch duplicates when the column has `NULL`** — SQL counts `NULL` as unequal to
+   `NULL`; scoped records need a manual upsert (see `env_config_rules.md`)
+5. **The default client encoding** — "corrupted" data that is actually intact
 
-## Изменение данных из задачи: SQL кладём, но не применяем
+## Changing data from a task: put the SQL in, do not apply it
 
-Рабочий каталог подзадачи изолирует **код**, но не базу: `.env` у всех выкладок
-общий, база одна на весь стенд. Отсюда правило, которое иначе неочевидно.
+A subtask's working directory isolates the **code**, not the database: the `.env` is shared
+across all checkouts, the database is one per stand. Hence a rule that is otherwise
+non-obvious.
 
-**Подзадача, которой нужно изменить данные, кладёт SQL миграцией и не применяет
-его.** Ни `UPDATE` по таблицам, ни `POST /tool/sync`, ни правку шагов workflow —
-ничего, что видно за пределами её ветки. Миграция едет вместе с кодом, который её
-требует, и применяется при старте: человек, сливающий ветку, видит обе половины
-работы на одном экране.
+**A subtask that needs to change data lays the SQL down as a migration and does not apply
+it.** No `UPDATE` over tables, no `POST /tool/sync`, no editing of workflow steps —
+nothing visible outside its branch. The migration travels with the code that requires
+it, and applies at start: the person merging the branch sees both halves
+of the work on one screen.
 
-Причина не в осторожности, а в необратимости. Ветку откатывают одной командой,
-базу — нет. Изменение, сделанное посреди работы, немедленно видят соседние
-подзадачи, живой конвейер и роли, которые в этот момент работают, — включая тот
-прогон, который это изменение и делает.
+The reason is not caution but irreversibility. A branch is rolled back with one command,
+the database is not. A change made mid-work is immediately seen by neighboring
+subtasks, the live pipeline and the roles working at that moment — including the
+run that is making the change.
 
-Типичный случай — переименование функции инструмента. В коде это правка одной
-строки, а в базе — `tool_name` в реестре и в шагах workflow, которые зовут
-инструмент по имени. Синхронизация реестра на живом стенде ломает всё, что звало
-старое имя, и делает это сразу.
+A typical case — renaming a tool's function. In code it is a one-line edit, but in the
+database it is `tool_name` in the registry and in the workflow steps that call the
+tool by name. Registry synchronization on a live stand breaks everything that called
+the old name, and does it at once.
 
-Применяют такой файл **после слияния ветки**, с той же страницы, где смотрят
-diff: `/admin/task/diff?task=<id>`, вкладка «Миграции». Там же сухой прогон —
-выполнить в транзакции и откатить, показав, сколько строк затронет. Для файла с
-DDL сухого прогона нет: MySQL коммитит `ALTER TABLE` неявно, и «проверка» стала
-бы настоящим применением.
+Such a file is applied **after the branch is merged**, from the same page where they view
+the diff: `/admin/task/diff?task=<id>`, the "Migrations" tab. The dry run is there too —
+execute in a transaction and roll back, showing how many rows it touches. For a file with
+DDL there is no dry run: MySQL commits `ALTER TABLE` implicitly, and a "check" would
+become an actual apply.
 
-Что попадает в такой файл и как он устроен — `.claude/docs/migration.md`, раздел
-«Ручная миграция данных». Журнал применённого — таблица `migration_manual_log`:
-по ней видно, что уже прогнано, куда и чем кончилось.
+What goes into such a file and how it is arranged — `.claude/docs/migration.md`, the section
+"Manual data migration". The log of what was applied — the `migration_manual_log` table:
+by it you see what was already run, where, and how it ended.
 
-## Миграции: имя — метка времени, применяет yoyo
+## Migrations: the name is a timestamp, yoyo applies them
 
-`YYYYMMDDHHMMSS_<что делаем>.sql` в `migrations/`. Например
-`20260101000000_initial_schema.sql` — начальная схема, `20260826090000_project_task_metric.sql`
-— таблица замеров.
+`YYYYMMDDHHMMSS_<what we do>.sql` in `migrations/`. For example
+`20260101000000_initial_schema.sql` — the initial schema, `20260826090000_project_task_metric.sql`
+— the measurements table.
 
-Метку берут командой `date +%Y%m%d%H%M%S`, а не сочиняют. **Секунды обязательны:**
-округлив до минуты, две работы одного часа берут один номер, и вся уникальность
-метки пропадает — при слиянии веток это конфликт, то есть ровно то, от чего метку
-времени и завели.
+The stamp is taken with `date +%Y%m%d%H%M%S`, not composed. **Seconds are mandatory:**
+rounded to a minute, two works of the same hour take one number, and all of the stamp's
+uniqueness is gone — at branch merge that is a conflict, exactly what the timestamp
+stamp was introduced to avoid.
 
-Почему не `0001`, `0002`. Миграции пишутся в ветках подзадач параллельно, и
-номерами они столкнулись бы: две ветки завели бы `0002.sql` с разным содержимым, и
-слияние молча оставило бы одну. Метка времени уникальна сама по себе, а
-алфавитный порядок файлов совпадает с хронологическим — в нём yoyo их и применяет.
+Why not `0001`, `0002`. Migrations are written in subtask branches in parallel, and
+by numbers they would collide: two branches would create `0002.sql` with different content, and
+the merge would silently keep one. A timestamp is unique by itself, and the
+alphabetical file order matches the chronological one — that is the order yoyo applies them in.
 
-**Начальная схема заморожена.** Новые таблицы и `ALTER TABLE` идут отдельным
-файлом, а не дописываются в неё. Дописать — значит изменить уже применённый файл:
-yoyo его больше не тронет (он в журнале), и на живой базе изменение не появится,
-а на новой установке появится. Две базы разъедутся молча.
+**The initial schema is frozen.** New tables and `ALTER TABLE` go in a separate
+file, not appended to it. Appending means changing an already-applied file:
+yoyo will not touch it again (it is in the journal), and on a live database the change will not
+appear, but on a new install it will. Two databases will silently drift apart.
 
-**Применяет только yoyo**, при старте приложения (`mysql_migration_up`). Руками
-файл прогонять не нужно и вредно: журнал `_yoyo_migration` не обновится, и yoyo
-применит его ещё раз.
+**Only yoyo applies**, at application start (`mysql_migration_up`). Running the
+file by hand is neither needed nor harmful—rather, harmful: the `_yoyo_migration` journal will not be
+updated, and yoyo will apply the file once more.
 
-> ⚠️ **Переименовать применённую миграцию — значит применить её заново.** yoyo
-> помнит применённое по имени файла. Хеш в журнале — sha256 **от имени**, не от
-> содержимого, поэтому фиксация переименования считается точно:
+> ⚠️ **Renaming an applied migration means applying it anew.** yoyo
+> remembers what was applied by file name. The hash in the journal is a sha256 **of the name**, not of the
+> content, so recording a rename is computed exactly:
 > `hashlib.sha256(name.encode()).hexdigest()`.
 
-**Имени базы в файле нет.** Ни `USE`, ни `CREATE DATABASE`: базу задаёт
-подключение, yoyo создаёт её сам. Раньше в схеме стоял `USE \`project\``, и любой
-прогон «в песочницу» молча сносил рабочую базу.
+**There is no database name in the file.** Neither `USE` nor `CREATE DATABASE`: the database is set by the
+connection, yoyo creates it itself. Earlier the schema had `USE \`project\``, and any
+run "into a sandbox" silently demolished the working database.
 
-**Порядок таблиц — по зависимостям.** Создание идёт с включённой проверкой
-внешних ключей, поэтому таблица-цель обязана стоять раньше ссылающейся. Проверка:
+**Table order — by dependencies.** Creation runs with foreign-key checking on, so the
+target table must stand before the referencing one. The check:
 
 ```bash
 python3 - <<'EOF'
@@ -197,54 +199,54 @@ for i, (start, name) in enumerate(creates, 1):
     end = s.find('CREATE TABLE', start + 10)
     for ref in re.findall(r'REFERENCES `(\w+)`', s[start:end if end > 0 else len(s)]):
         if ref != name and pos.get(ref, 10**6) > i:
-            print(f'{name} ссылается на {ref}, который создаётся позже')
+            print(f'{name} references {ref}, which is created later')
 EOF
 ```
 
-## Проверять — в песочнице, а не на рабочей базе
+## Check — in a sandbox, not on the working database
 
-`migration_sandbox_create()` заводит одноразовую базу `<рабочая>_sandbox_<метка>`,
-накатывает в неё всю папку миграций по порядку и отдаёт имя. Там проверяют новую
-миграцию и новый код; потом базу сносят целиком.
+`migration_sandbox_create()` raises a disposable database `<working>_sandbox_<stamp>`,
+applies the whole migrations folder into it in order, and returns the name. There you check a new
+migration and new code; afterwards the database is demolished entirely.
 
-Данных в песочнице нет: она проверяет схему, а не поведение на живых данных.
-Копировать рабочие данные — значит носить в проверку и персональные записи, и
-мусор. Нужны данные — их наливает seed, тем же путём, что и в пустую рабочую базу.
+There is no data in the sandbox: it checks the schema, not behavior on live data.
+Copying working data means carrying personal records and junk into the check.
+Data needed — the seed pours it in, the same way it goes into an empty working database.
 
-Права выданы узко: `developer` может создавать и сносить только базы с префиксом
-`project_sandbox_`. Снос чужой базы модуль отклоняет сам — имя базы подставляется
-в запрос текстом, и ошибка вызывающего иначе означала бы `DROP DATABASE` по рабочей.
+The grants are narrow: `developer` may create and demolish only databases with the prefix
+`project_sandbox_`. Demolishing someone else's database the module refuses itself — the database name is
+substituted into the query as text, and a caller's error would otherwise mean `DROP DATABASE` on the working one.
 
-## ⚠⚠ Внутри блока с соединением нельзя брать второе
+## ⚠⚠ Inside a connection block you may not take a second one
 
-Правило: **пока открыт `async with mysql_get_db_async() as db`, не звать функции,
-которые берут соединение сами.** Либо читать тем же курсором, либо выносить вызов за
-пределы блока.
+The rule: **while `async with mysql_get_db_async() as db` is open, do not call functions
+that take a connection themselves.** Either read with the same cursor, or move the call outside
+the block.
 
-Нарушение выглядит безобидно — лишний поход в базу, — но на нагрузке даёт **тупик, а не
-замедление**. Пул конечен (здесь 10). Пока запросы идут по одному, обработчик успевает
-взять второе соединение и вернуть оба. Стоит десяти прийти разом — каждый занимает по
-одному и ждёт второго, которого в пуле уже нет. Все ждут друг друга навсегда.
+The violation looks harmless — one extra trip to the database — but under load it gives a **deadlock, not a
+slowdown**. The pool is finite (10 here). While requests come one by one, the handler manages
+to take the second connection and return both. Let ten come at once — each holds one and waits
+for the second one the pool no longer has. Everyone waits for each other forever.
 
-⚠ **Признак тихий.** Ошибок не возникает ни одной: исчерпанный пул не роняет запрос, а
-ждёт. Снаружи сервер даже «отвечает» — там, где путь не идёт в базу (401 отдаётся до
-неё). В MySQL те соединения видны обычными `Sleep`: база их не держит, держит счётчик
-занятых на стороне приложения.
+⚠ **The feature is quiet.** No errors occur at all: an exhausted pool does not drop a request, it
+waits. From outside the server even "answers" — where the path does not go to the database (401 is returned before
+it). In MySQL those connections are visible as plain `Sleep`: the database does not hold them, the count of
+busy ones on the application side does.
 
-Живьём (2026-09-29, RhapsodyAi): ручка статуса моделей внутри блока крутила цикл по
-моделям, каждый виток звал `setting_get` со своим соединением. Страница опрашивала ручку
-раз в секунду. Прод встал на полчаса: вход в панель, вызовы LLM и работа соседнего
-проекта прекратились, в логах — ни строчки.
+Live (2026-09-29, RhapsodyAi): the model status handle spun a loop over models inside the block,
+each turn calling `setting_get` with its own connection. The page polled the handle
+once per second. Prod stood for half an hour: panel login, LLM calls and a neighboring
+project's work stopped, nothing in the logs.
 
-Как чинить — по месту:
+How to fix — in place:
 
-| Случай | Решение |
+| Case | Solution |
 |---|---|
-| цикл читает по строке на элемент | один запрос `WHERE key IN (...)` и разбор в памяти |
-| нужен метод репозитория | вынести вызов **за** блок, собрав данные заранее |
-| вложенность неизбежна | передавать курсор параметром, а не открывать новый |
+| a loop reads row by row per element | one query `WHERE key IN (...)` and parsing in memory |
+| a repository method is needed | move the call **outside** the block, collecting the data beforehand |
+| nesting is unavoidable | pass the cursor as a parameter, do not open a new one |
 
-Найти такие места в проекте можно обходом AST: собрать функции, содержащие
-`mysql_get_db_async`, и поискать их вызовы внутри чужих блоков `async with`. ⚠ Поиск
-даёт ложные срабатывания на одноимённых методах (`set.add`, `dict.update`) — сверять
-глазами.
+Such places can be found in a project by an AST walk: collect functions containing
+`mysql_get_db_async`, and look for their calls inside other blocks' `async with`. ⚠ The search
+gives false positives on same-named methods (`set.add`, `dict.update`) — verify
+by eye.

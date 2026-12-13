@@ -1,28 +1,28 @@
-# Выкладка статики на surge и сверка по хешу
+# Static deploy to surge and the hash check
 
-> Статический отчёт (разведочная карта) не ждёт `deploy_wait`: вопрос
-> короче — **доехал ли файл байт в байт**. Цепочка `npx surge` + curl +
-> sha256 руками на семь строк; промах «выложил, а отдаётся старое по кэшу»
-> ловится только сверкой хешей.
+> A static report (a reconnaissance map) does not wait for `deploy_wait`: the question is
+> shorter — **did the file arrive byte for byte**. The chain `npx surge` + curl +
+> sha256 by hand is seven lines; the "pushed, but an old copy is served from cache" miss
+> is caught only by comparing hashes.
 
-## Как
+## How
 
 ```python
 from deploy_.deploy_sha import deploy_sha_push
 
 r = deploy_sha_push('.tmp/wt/site', 'site.surge.sh')
-r['ok']        # выложен и все хеши совпали
-r['files']     # [{'file','local','served','match','status'}] по каталогу
-r['pushed']    # хвост вывода surge
+r['ok']        # pushed and all hashes matched
+r['files']     # [{'file','local','served','match','status'}] over the directory
+r['pushed']    # the tail of surge's output
 ```
 
-Сверка — по **всем** файлам каталога, не только по index; `npx surge`
-под `npm_config_cache` рядом с каталогом, fetch с `Accept-Encoding`.
+The check — over **all** files of the directory, not only the index; `npx surge`
+runs under `npm_config_cache` next to the directory, fetch with `Accept-Encoding`.
 
 ```bash
 PYTHONPATH=. python3 -m deploy_.deploy_sha .tmp/wt/site site.surge.sh
 ```
 
-⚠ Surge отдаёт gzip'ом — сравнивается декодированное; голое сравнение
-сырых байтов враньё на тексте. ⚠ Чужой домен во власти чужой песочницы:
-не совпал один файл — смотри, не тронул ли хостинг (favicon, 404-страница).
+⚠ Surge serves gzipped — the decoded form is compared; a raw comparison
+of raw bytes lies over text. ⚠ Someone else's domain is in someone else's sandbox's power:
+if one file mismatched — check whether the hosting touched it (favicon, 404 page).

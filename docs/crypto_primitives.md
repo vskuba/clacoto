@@ -1,34 +1,34 @@
-# crypto_ — примитивы вне цепочек: Ed25519, proof-of-work
+# crypto_ — primitives outside chains: Ed25519, proof-of-work
 
-## 1. Зачем namespace
+## 1. Why the namespace
 
-DID-регистрации (Ed25519 + PoW-challenge), Solana/x402-обвязка, EdDSA-заголовки —
-везде нужны те же два примитива, но ни одна цепочка их не «владеет»: `evm_` для
-них неверный адрес. Отсюда отдельная папка: голые байты ключей/подписей и
-подбор nonce, кодирование выбирает вызывающий.
+DID registrations (Ed25519 + PoW-challenge), Solana/x402 wrapping, EdDSA headers —
+the same two primitives are needed everywhere, but no chain "owns" them: `evm_` is
+the wrong address for them. Hence a separate folder: bare key/signature bytes and
+nonce search, the encoding is chosen by the caller.
 
-## 2. Что здесь
+## 2. What is here
 
-| Модуль | Что делает |
+| Module | What it does |
 |--------|-----------|
-| `crypto_ed25519.py` | пара ключей (из seed или случайная), подпись/проверка сообщения |
-| `crypto_pow.py` | `sha256(seed + nonce)` с ≥ N ведущими нулевыми битами; подбор и сверка |
+| `crypto_ed25519.py` | a key pair (from a seed or random), sign/verify a message |
+| `crypto_pow.py` | `sha256(seed + nonce)` with ≥ N leading zero bits; search and check |
 
-## 3. Грабли
+## 3. Rakes
 
-- **seed — ровно 32 байта.** Строку под seed сначала хешируют (sha256), иначе
-  ключ зависит от кодировки текста и не воспроизводится на другой машине.
-- **сообщение подписывается побайтово «как в challenge»** — ни strip, ни
-  переносов из JSON; сервис сверяет подпись byte-for-byte.
-- **кодирование у платформ разное**: MolTrust ждёт hex публички и base64url без
-  padding для подписи; Solana — base58; угаданное кодирование даёт «signature
-  does not verify» при верно подписанном сообщении.
-- **PoWconcat — строками**: seed как дали + `str(i)`; hex-decode seed'а — другая
-  задача. Ожидание ~2**bits попыток: bits=18 — доли секунды, bits>24 — таймаут
-  в вызывающем.
+- **the seed is exactly 32 bytes.** A string used as a seed is hashed first (sha256), otherwise
+  the key depends on the text encoding and does not reproduce on another machine.
+- **the message is signed byte by byte "as in the challenge"** — no strip, no
+  line breaks from JSON; the service checks the signature byte-for-byte.
+- **encodings differ per platform**: MolTrust expects the public key in hex and the signature in
+  base64url without padding; Solana — base58; a guessed encoding gives "signature
+  does not verify" for a correctly signed message.
+- **PoW concat — as strings**: the seed as given + `str(i)`; hex-decoding the seed is another
+  task. Expect ~2**bits attempts: bits=18 — fractions of a second, bits>24 — a timeout
+  in the caller.
 
-## 4. Проверка правки
+## 4. Checking the edit
 
-Одного импорта мало (crypto-пакеты ленивые): прогнать `crypto_ed25519` полный
-круг пара→подпись→проверка и `python3 -m crypto_.crypto_pow SEED --bits 18` —
-nonce и число нулей должны сойтись.
+One import is little (the crypto packages are lazy): run `crypto_ed25519` through the full
+round pair→sign→verify and `python3 -m crypto_.crypto_pow SEED --bits 18` —
+the nonce and the number of zeros must match.

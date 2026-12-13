@@ -1,136 +1,136 @@
-# image_film — плёнка из кадров: что изменилось и GIF по порядку
+# image_film — a film from frames: what changed and a GIF in order
 
-Сценарий в браузере делает десятки шагов, и половина из них ничего на экране
-не меняет — паузы, чтения, вычисления. Снимок после каждого даёт ленту, где
-одинаковые кадры идут подряд пачками: смотреть её бесполезно, хранить дорого.
+A scenario in a browser makes dozens of steps, and half of them change nothing on screen
+— pauses, reads, computations. A shot after each gives a reel where
+identical frames run in batches: watching it is useless, storing is expensive.
 
 ```python
 from image_.image_film import image_film_same, image_film_gif
 
-if not image_film_same(previous, shot):      # что-то поменялось
+if not image_film_same(previous, shot):      # something changed
     film.append(shot)
 
 image_film_gif(film, 'run.gif', ms=900)
 ```
 
-Живой замер: сценарий оформления заказа — **39 шагов, 12 кадров** в плёнке.
-Остальные 27 ничего не изменили.
+A live measurement: a checkout scenario — **39 steps, 12 frames** in the film.
+The other 27 changed nothing.
 
-## ⚠⚠ Сравнение перцептивное, а не побайтовое
+## ⚠⚠ The comparison is perceptual, not byte-wise
 
-Два снимка неподвижной страницы **не равны по байтам**: JPEG пересобирается
-каждый раз, а в кадр попадают мигающий курсор, подгруженный шрифт, сдвиг
-анимации на пиксель. Побайтовое сравнение объявит изменением каждый кадр, и
-плёнка перестанет отличаться от ленты «снимай всё подряд».
+Two shots of a motionless page are **not equal by bytes**: JPEG is reassembled
+each time, and into the frame get a blinking cursor, a loaded-later font, an
+animation shifted by a pixel. A byte comparison will declare every frame a change, and
+the film will stop differing from a "shoot everything" reel.
 
-Сравниваются **dHash** уменьшенных кадров: знак перепада яркости между
-соседними точками. Он не замечает общего осветления и шума сжатия, но ловит
-любую перерисовку — появившийся блок, заполненное поле, раскрытый шаг.
+What is compared is the **dHash** of downscaled frames: the sign of the brightness
+drop between neighboring points. It does not notice an overall brightening and compression
+noise, but catches any repaint — an appeared block, a filled field, an expanded step.
 
-⚠ Порог `IMAGE_FILM_TOLERANCE` — в битах. Ноль ловил бы дрожание шрифтов,
-большое значение съедало бы настоящие изменения вроде одной заполненной
-строки.
+⚠ The `IMAGE_FILM_TOLERANCE` threshold is in bits. Zero would catch font
+trembling, a large value would eat real changes like one filled
+line.
 
-## ⚠⚠ Pillow, а не OpenCV
+## ⚠⚠ Pillow, not OpenCV
 
-`image_unique` считает те же хеши точнее и тремя способами, но тянет `cv2` —
-десятки мегабайт в образ ради одного вопроса «одинаковы ли два кадра». Здесь
-хватает Pillow, который в слое и так есть.
+`image_unique` counts the same hashes more precisely and in three ways, but drags `cv2` —
+tens of megabytes into the image for one question "are two frames equal". Here
+Pillow suffices, which is in the layer anyway.
 
-## Размер плёнки
+## The film's size
 
-| Что | Значение | Почему |
+| What | Value | Why |
 |-----|----------|--------|
-| ширина кадра | 600 | исходные 1280 дают GIF в десятки мегабайт |
-| потолок высоты | 0 — **не резать** | обрезанный кадр отвечает на половину вопроса |
-| цветов в палитре | 128 | 878 КБ против 3505 при неотличимой картинке |
-| кадр держится | 900 мс | это разбор, а не кино: каждый кадр читают |
-| последний кадр | 2500 мс | на нём итог, и плёнка не должна убегать на начало |
+| frame width | 600 | the original 1280 give a GIF of tens of megabytes |
+| height ceiling | 0 — **do not cut** | a cropped frame answers half the question |
+| colors in the palette | 128 | 878 KB against 3505 with an indistinguishable picture |
+| a frame holds | 900 ms | this is analysis, not cinema: each frame is read |
+| the last frame | 2500 ms | it holds the outcome, and the film must not run off to the start |
 
-### ⚠⚠ Высоту не режут — её выравнивают
+### ⚠⚠ The height is not cut — it is leveled
 
-Обрезка по высоте дважды казалась разумной («полная страница в три экрана
-нечитаема») и дважды оказывалась неверной: плёнку смотрят, **чтобы разобрать
-работу**, а на обрезанном кадре видны формы и не видны кнопки, итоги и то,
-чем всё кончилось. Читаемость чинится шириной — кадр ужимается целиком, и
-пропорции страницы сохраняются.
+Cropping by height twice seemed reasonable ("a full page in three screens is unreadable")
+and twice turned out wrong: the film is watched **to figure the work
+out**, and on a cropped frame the shapes are visible and the buttons, the outcomes and
+what it all ended with are not. Readability is cured by width — the frame shrinks
+whole, and the page's proportions are kept.
 
-Но кадры одного прогона **разной высоты**: раскрылся блок — страница выросла,
-а карточка товара вдвое длиннее формы заказа. GIF кладёт кадры разного размера
-друг на друга, и короткий показывается с хвостом предыдущего. Поэтому все
-кадры приводятся к общему холсту:
+But frames of one run are **of different heights**: a block expanded — the page grew,
+and a product card is twice longer than the checkout form. GIF lays frames of different sizes
+over each other, and the short one shows with a tail of the previous. Therefore all
+frames are brought to a common canvas:
 
-- холст — по **медиане** высот, не по максимуму. По максимуму единственный
-  длинный кадр растягивает плёнку, и у остальных половина — белое поле
-  (замер: 2376 против 1100);
-- кадр **выше** холста ужимается целиком и центрируется — не режется;
-- кадр **ниже** дотягивается белым полем снизу: там подвал страницы, и поле
-  читается как её продолжение.
+- the canvas is by the **median** of heights, not by the maximum. By the maximum a single
+  long frame stretches the film, and the rest's half is white field
+  (measured: 2376 against 1100);
+- a frame **taller** than the canvas shrinks whole and centers — it is not cropped;
+- a frame **shorter** is extended with a white field from below: that is where the page's footer
+  is, and the field reads as its continuation.
 
-⚠ Палитра считается ПОСЛЕ выравнивания. Иначе у кадров разный набор цветов, и
-Pillow применяет к плёнке палитру первого — остальные плывут.
+⚠ The palette is computed AFTER leveling. Otherwise the frames have different color sets, and
+Pillow applies the first frame's palette to the film — the rest drift.
 
-## Заставка и номер шага
+## The splash and the step number
 
-Зациклённый GIF читается неверно: кадры идут по кругу, и человек почти всегда
-попадает в середину — видит заполненную форму, считает её началом работы, а
-первые шаги принимает за продолжение. Поэтому первым кадром идёт **заставка**:
-тёмный кадр того же размера с надписью «Старт…» посередине. Круг разрывается,
-место старта видно, не вглядываясь.
+A looped GIF reads wrongly: the frames run in a circle, and a person almost always
+lands in the middle — sees a filled form, takes it for the start of the work, and takes
+the first steps for its continuation. Therefore the first frame is a **splash**:
+a dark frame of the same size with "Start…" in the middle. The circle is broken,
+the start place is visible without squinting.
 
-Поверх каждого кадра — **тонкая тёмная полоса во всю ширину** с номером шага
-белым по центру (`labels`). Высота полосы — 4 % ширины кадра, кегль — 72 % её
-высоты: текст занимает полосу почти целиком, но выносные элементы («Ц», «р»)
-не обрезаются.
+Over each frame — **a thin dark band across the full width** with the step
+number in white centered (`labels`). The band's height is 4% of the frame's width, the type
+size — 72% of its height: the text fills the band almost wholly, but descenders ("g", "p")
+are not cut.
 
-| Что | Значение | Почему |
+| What | Value | Why |
 |-----|----------|--------|
-| заставка держится | 1500 мс | её читают, а не просматривают |
-| надпись заставки не ниже | 360 точек | иначе не попадёт в превью списка |
-| высота полосы | 4 % ширины | в долях: плёнку собирают и в 600, и в 1280 |
-| кегль подписи | 72 % полосы | впритык — выносные элементы обрезаются |
+| the splash holds | 1500 ms | it is read, not skimmed |
+| the splash text no smaller than | 360 points | otherwise it will not land in the list's thumbnail |
+| the band's height | 4% of width | in shares: the film is assembled both at 600 and at 1280 |
+| the caption's size | 72% of the band | flush — descenders would be cut |
 
-⚠⚠ Полоса **накладывается** на кадр, а не добавляется сверху. Добавленная
-меняла бы высоту, а она у всех кадров общая и уже посчитана по медиане:
-пришлось бы считать заново, и заставка разошлась бы с кадрами на её толщину.
-Жертвуем верхними двумя десятками точек — там шапка сайта, одинаковая на всех
-кадрах.
+⚠⚠ The band **overlays** the frame, not is added on top. An added one
+would change the height, and it is common to all frames and already computed by the median:
+one would have to recount, and the splash would diverge from the frames by the band's
+thickness. We give up the top couple dozen points — there is the site header there, identical on all
+frames.
 
-⚠⚠ Надпись заставки не опускается ниже `IMAGE_FILM_TITLE_Y_MAX`. Кадр полной
-страницы бывает в две-три тысячи точек, и «по центру» — это тысяча двести
-сверху; в списке плёнку показывают превью, обрезанным по верху, и надпись в
-геометрическом центре в него не попадает вовсе. Короткий кадр получает честную
-середину.
+⚠⚠ The splash text does not drop below `IMAGE_FILM_TITLE_Y_MAX`. A frame of a full
+page is sometimes two to three thousand points, and "in the center" — that is twelve hundred
+from the top; in a list the film is shown by a thumbnail cropped at the top, and text in
+the geometric center does not land in it at all. A short frame gets an honest
+middle.
 
-⚠ **Номер шага — не номер кадра.** Кадр снимается только тогда, когда шаг
-что-то изменил: третий кадр обычно седьмой шаг. Подписи приходят списком от
-того, кто снимал (`labels`); без них кадры подписываются своим порядком
-(«кадр 3»). У прогона отрезками номера знает только ведущий — контейнеру
-отдан один шаг, и у себя он всегда первый.
+⚠ **The step number is not the frame number.** A frame is taken only when a step
+changed something: the third frame is usually the seventh step. The captions come as a list from
+the one who shot (`labels`); without them the frames are captioned by their own order
+("frame 3"). In a segmented run only the driver knows the numbers — the container
+was given one step, and at its place it is always the first.
 
-⚠ Заставка **не считается кадром**: `frames` в ответе — сколько снято, а не
-сколько картинок в файле. Иначе число кадров у плёнки и у прогона расходились
-бы на единицу.
+⚠ The splash **does not count as a frame**: `frames` in the answer — how many were shot, not
+how many pictures are in the file. Otherwise the frame count of the film and of the run would
+diverge by one.
 
-⚠ Шрифт подбирает `font_pick` (`font_pick.md`). Нет кириллического — заставка
-пишется латиницей, полоса не рисуется вовсе: ряд пустых прямоугольников
-выглядит поломкой, а не подписью.
+⚠ The font is picked by `font_pick` (`font_pick.md`). No Cyrillic-capable one — the splash
+is written in Latin, the band is not drawn at all: a row of empty rectangles
+looks like a breakage, not a caption.
 
-## Грабли
+## Rakes
 
-1. **Побайтовое сравнение** — каждый кадр «изменился», плёнка бесполезна
-2. **Исходный размер кадров** — GIF не открывается ни в карусели, ни в письме
-3. **Плёнка из одного кадра** — это просто кадр; функция честно отказывает
-4. **Обрезка по высоте** — видно формы, не видно кнопок и итогов (см. выше)
-5. **Холст по максимуму** — полплёнки белого поля из-за одного длинного кадра
-6. **Снимок вьюпорта вместо `full_page`** — вторая обрезка, уже у того, кто
-   снимает: в `browser_scenario_run` кадр берётся со `full_page=True`, и чинить
-   одну обрезку, оставив вторую, значит не починить ничего
-7. **Подпись номером кадра вместо номера шага** — «кадр 3» на двадцать третьем
-   шаге; номера приносит тот, кто снимал
-8. **Надпись заставки по геометрическому центру длинного кадра** — в превью
-   списка её не видно, плитка выглядит пустой
-9. **Полоса, добавленная сверху кадра** — высота уезжает, заставка расходится
-   с кадрами; её накладывают
-10. **Текст на картинке встроенным шрифтом Pillow** — кириллица выходит рядом
-   пустых прямоугольников, и видно это только на готовом кадре
+1. **Byte comparison** — every frame "changed", the film is useless
+2. **The frames' original size** — the GIF opens neither in a carousel nor in an email
+3. **A film of one frame** — that is just a frame; the function honestly refuses
+4. **Cropping by height** — shapes are visible, buttons and outcomes are not (see above)
+5. **A canvas by the maximum** — half the film is white field because of one long frame
+6. **A viewport shot instead of `full_page`** — a second crop, already at the one who
+   shoots: in `browser_scenario_run` the frame is taken with `full_page=True`, and fixing
+   one crop while leaving the second means fixing nothing
+7. **Captioning by frame number instead of step number** — "frame 3" on the twenty-third
+   step; the numbers are brought by the one who shot
+8. **Splash text at the geometric center of a long frame** — in the list's thumbnail
+   it is not visible, the tile looks empty
+9. **A band added on top of the frame** — the height slides off, the splash diverges
+   from the frames; it is overlaid
+10. **Text on a picture with Pillow's built-in font** — Cyrillic comes out as a row
+    of empty rectangles, and this is visible only on the finished frame

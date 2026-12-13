@@ -1,216 +1,216 @@
-# Код → схема (`tools/dev/code_/map`)
+# Code → diagram (`tools/dev/code_/map`)
 
-Инструмент против «вайб-кода»: человек не читает код, а смотрит, **что код делает** —
-какие чужие системы зовёт, какие данные пишет и кто их потом читает, где бросает исключение
-и где выбрасывает результат проверки. Функций на схеме нет: свои вызовы раскрыты на месте,
-наружу выходят только действия над сущностями. Любой язык — через tree-sitter.
+A tool against "vibe-code": a human does not read the code, but looks at **what the code does** —
+which foreign systems it calls, which data it writes and who reads it later, where it throws an exception
+and where it drops a check's result. There are no functions on the diagram: own calls are expanded in place,
+only actions over entities come out outward. Any language — through tree-sitter.
 
-## Команда: `code-map <папка>`
+## Command: `code-map <folder>`
 
 ```bash
-code-map processors/Payco                # → ~/code-maps/Payco/index.html (путь — последней строкой)
-code-map processors/Payco --no-describe  # без описаний моделью: за секунду, подписи из кода
+code-map processors/Payco                # → ~/code-maps/Payco/index.html (the path — as the last line)
+code-map processors/Payco --no-describe  # without model descriptions: in a second, signatures from the code
 code-map a/ b/ --out /tmp/map --title App
 ```
 
-В Claude Code — `/code-map <папка>`: строит, публикует `artifact.html` артефактом и присылает
-ссылку (skill `skills/code-map/SKILL.md`). Команда — `skills/code-map/code-map`, ссылки на неё и
-на skill стоят в `~/.local/bin/code-map` и `~/.claude/skills/code-map`; на новой машине:
+In Claude Code — `/code-map <folder>`: builds, publishes `artifact.html` as an artifact and sends
+the link (skill `skills/code-map/SKILL.md`). The command — `skills/code-map/code-map`, links to it and
+to the skill stand in `~/.local/bin/code-map` and `~/.claude/skills/code-map`; on a new machine:
 
 ```bash
-# из корня проекта; цель симлинка — абсолютная, иначе ссылка смотрит в никуда
+# from the project root; the symlink's target is absolute, otherwise the link looks into nowhere
 ln -sfn "$PWD/.clacoto/core/skills/code-map/code-map" ~/.local/bin/code-map
 ln -sfn "$PWD/.clacoto/core/skills/code-map" ~/.claude/skills/code-map
 ```
 
-⚠ Время — почти всё на описаниях: новая папка — минуты (gx10, ~15 с на функцию, по две
-разом), сама сборка — меньше секунды (Payco, 30 файлов: 0,8 с). Описания в кеше по тексту
-функции: после правок модель зовётся только для изменённых. Каталог по умолчанию —
+⚠ The time — almost all of it on the descriptions: a new folder — minutes (gx10, ~15 s per function, two
+at a time), the build itself — under a second (Payco, 30 files: 0.8 s). Descriptions are cached by the function's
+text: after edits the model is called only for the changed ones. The default directory —
 `CODE_MAP_HOME` (`~/code-maps`).
 
-Что в каталоге: `index.html` — страница (Mermaid с CDN); `artifact.html` — то же без
-`<html>/<head>` для артефакта claude.ai; `model.json` — сценарии, шаги, ключи, находки.
-Видна одна вкладка «Что делает» (`CODE_MAP_RENDER_TABS`); остальные виды
-(`CODE_MAP_RENDER_VIEWS`: последовательность, классы, граф вызовов) не строятся, пока их нет в
-показываемых.
+What is in the directory: `index.html` — the page (Mermaid with a CDN); `artifact.html` — the same without
+`<html>/<head>` for a claude.ai artifact; `model.json` — scenarios, steps, keys, finds. One tab "What it
+does" is visible (`CODE_MAP_RENDER_TABS`); the other views
+(`CODE_MAP_RENDER_VIEWS`: sequence, classes, call graph) are not built while they are not in the
+shown ones.
 
-## Конвейер
+## Pipeline
 
-| шаг | модуль | что делает |
+| step | module | what it does |
 |-----|--------|-----------|
-| факты | `code_map_parse` | tree-sitter → функции, вызовы (выброшен ли результат), ключи `x['k']`, броски, возвраты, условия (у `else`, `elif`, `case` — своё); константы, предки (`extends`) и неймспейсы классов |
-| модель | `code_map_model` | точки входа → сценарии; свои вызовы раскрыты; шаги: `external`, `db`, `queue`, `key`, `throw`, `drop` |
-| проверки | `code_map_check` | `drop` (crit), `unsafe` (minor), `escape` (minor) |
-| картинки | `code_map_render` | Mermaid: передача данных, обзор, лента на сценарий; страница HTML |
+| facts | `code_map_parse` | tree-sitter → functions, calls (is the result dropped), keys `x['k']`, throws, returns, conditions (`else`, `elif`, `case` — each its own); constants, ancestors (`extends`) and class namespaces |
+| model | `code_map_model` | entry points → scenarios; own calls expanded; steps: `external`, `db`, `queue`, `key`, `throw`, `drop` |
+| checks | `code_map_check` | `drop` (crit), `unsafe` (minor), `escape` (minor) |
+| pictures | `code_map_render` | Mermaid: data passing, overview, a ribbon per scenario; the HTML page |
 
-Язык — одна строка `CODE_MAP_PARSE_LANGS`: какие типы узлов tree-sitter значат «функция»,
-«вызов», «бросок»… Сейчас: PHP, Python, JavaScript, TypeScript. Новый язык — новая строка,
-модель и проверки не меняются.
+A language — one line `CODE_MAP_PARSE_LANGS`: which tree-sitter node types mean "function",
+"call", "throw"… Now: PHP, Python, JavaScript, TypeScript. A new language — a new line,
+the model and the checks do not change.
 
-## Три вида
+## Three views
 
-1. **Передача данных** (файл `data.mmd`, на странице не показывается) — писатели → ключ → читатели. Только ключи, которые один сценарий
-   пишет, а другой читает (`extra['payco_session_token']`: депозит пишет, опрос статуса читает).
-2. **Обзор** — каждый вход и чужие системы, хранилище, очередь, с которыми он говорит. Цвет
-   сценария — его худшая находка.
-3. **Лента сценария** — действия по порядку исполнения (аргументы раньше вызова), условия —
-   блоками `opt`, находки — красным/оранжевым прямоугольником с пояснением.
+1. **Data passing** (file `data.mmd`, not shown on the page) — writers → key → readers. Only the keys one scenario
+   writes while another reads (`extra['payco_session_token']`: the deposit writes, the status poll reads).
+2. **Overview** — each entry and the foreign systems, storage, queue it talks with. A scenario's color —
+   its worst find.
+3. **Scenario ribbon** — actions in execution order (arguments before the call), conditions —
+   `opt` blocks, finds — a red/orange rectangle with an explanation.
 
-## Дерево файлов — где лежит код
+## File tree — where the code lies
 
-Слева на странице — все разобранные файлы деревом (`code_map_render_tree`): папки
-сворачиваются, у файла — число его действий и точка худшей находки, файлы без действий серые.
-Клик по файлу — карточка: сценарии через файл (ссылки на их ленты), действия со строками,
-находки, функции; ленты сценариев с этим файлом подсвечены, остальные приглушены. Строка —
-ссылка «открыть в IDE» на встроенный сервер JetBrains `localhost:63342/api/file?file=…&line=…`
-(работает, когда PyCharm/PhpStorm запущен; первый раз IDE спросит разрешение). Данные карточек
-едут в страницу JSON-ом `#code-map-data` — та же модель, что в `model.json`.
+On the page's left — all parsed files as a tree (`code_map_render_tree`): folders
+collapse, a file shows the number of its actions and the point of its worst find, files without actions are gray.
+A click on a file — a card: scenarios through the file (links to their ribbons), actions with lines,
+finds, functions; scenario ribbons with this file are highlighted, the rest are dimmed. A line —
+an "open in IDE" link to the built-in JetBrains server `localhost:63342/api/file?file=…&line=…`
+(works when PyCharm/PhpStorm is running; the first time the IDE will ask permission). The cards' data
+travels into the page as JSON in `#code-map-data` — the same model as in `model.json`.
 
-## Суть простыми словами (`code_map_describe`)
+## The essence in plain words (`code_map_describe`)
 
-Устройство кода разбор знает, смысл — нет: он видит `$requestData['checksum'] = …`, а человеку нужно
-«собирает данные для запроса к провайдеру». Смысл пишет локальная модель (gx10): на функцию — суть
-одной фразой, что получает, что отдаёт и до 7 шагов словами; из сутей функций — суть файла, из
-файлов — суть папки и всего кода. Модель получает и **место функции в системе** (файл, класс, кто её
-зовёт, кого зовёт она, сценарии): без цели суть не понять.
+The device of the code the parse knows, the meaning — no: it sees `$requestData['checksum'] = …`, while a human needs
+"gathers data for a request to the provider". The meaning is written by a local model (gx10): per function — the essence
+in one phrase, what it takes, what it gives, and up to 7 steps in words; from the functions' essences — the file's essence, from
+files — the folder's essence and the whole code's. The model also receives the **function's place in the system** (file, class, who calls
+it, whom it calls, scenarios): without a goal the essence cannot be understood.
 
-Привязь, чтобы картинка не врала (исследование 02.12 — ответы субагентов: модели описывают намерение,
-а не поведение; проверять механически):
-- шаг обязан ссылаться на строки, строки должны лежать внутри функции — иначе шаг отброшен;
-- вид шага — из закрытого списка; затем **сверка с фактами разбора** (`code_map_plain_align`):
-  «сохраняет в базу» без записи в хранилище на этих строках → запись данных, «обращается к внешней
-  системе» без похода наружу → передача работы;
-- текст модели помечен на странице («описание написала модель по коду — проверено по строкам»), а
-  находки разбора остаются рядом: 02.12 модель написала «проверяет подлинность ответов», хотя
-  результат проверки выбрасывается — это и показывает находка `drop`.
+Harnessing so the picture does not lie (research of 02.12 — subagent answers: models describe intention,
+not behavior; checking mechanically):
+- a step is obliged to reference lines, the lines must lie inside the function — otherwise the step is dropped;
+- the step's kind — from a closed list; then **comparison with the parse's facts** (`code_map_plain_align`):
+  "saves to the database" without a write to storage on those lines → writing data, "calls an external
+  system" without a trip outward → passing work;
+- the model's text is marked on the page ("the description was written by a model from the code — checked against the lines"), and
+  the parse's finds stay nearby: on 02.12 the model wrote "checks the authenticity of the answers", although
+  the check's result is dropped — that is what the `drop` find shows.
 
-Кеш — по хешу текста функции с контекстом и версии задания (`~/.cache/code_map/describe.json`):
-Payco впервые ~11 мин (55 функций, ~15 с каждая, 2 потока), повторно — меньше секунды. В CLI
-включено по умолчанию, `--no-describe` — без модели (схемы по фактам разбора); в `code_map()` —
-выключено (тесты не зовут модель).
+The cache — by the hash of the function's text with context and the prompt version (`~/.cache/code_map/describe.json`):
+Payco first time ~11 min (55 functions, ~15 s each, 2 threads), again — under a second. In the CLI
+it is on by default, `--no-describe` — without a model (diagrams by the parse's facts); in `code_map()` —
+off (tests do not call a model).
 
 
-## Только вертикальная прокрутка
+## Vertical scrolling only
 
-Страница листается только вниз (просьба 03.12): шаги функции — столбцом, функции файла и пути папки —
-друг под другом (`direction TB`), узлы переносят текст по 320 px. При отрисовке схема подгоняется под
-колонку (`fit` в скрипте): масштаб не больше 1,15 (крупнее — раздутый шрифт), недостающую ширину добирает
-сам лист (`viewBox` шире), и рамки функций/путей тянутся на всю его ширину; шире колонки — ужимается.
+The page scrolls only down (a request of 03.12): a function's steps — as a column, a file's functions and a folder's paths —
+one under another (`direction TB`), nodes wrap their text at 320 px. When rendering, the diagram is fitted to the
+column (`fit` in the script): the scale is no more than 1.15 (larger — a bloated font), the missing width is made up by
+the sheet itself (`viewBox` wider), and the function/path frames stretch across its whole width; wider than the column — it shrinks.
 
-## Находки — на самих шагах
+## Finds — on the steps themselves
 
-Находка разбора ложится на смысловой шаг, в строки которого попадает (`_code_map_render_mark`):
-шаг подсвечен цветом уровня, в расшифровке — «⚠ дефект: …». На Payco так шаг «проверяет подпись
-уведомления» горит красным: модель описала намерение, разбор показал, что результат проверки выброшен.
-Это и есть смысл инструмента — ошибку видно на картинке, а не в таблице под ней.
+A parse find lands on the semantic step whose lines it falls into (`_code_map_render_mark`):
+the step is highlighted by the level's color, in the decoding — "⚠ defect: …". On Payco this way the step "checks the notification's
+signature" burns red: the model described the intention, the parse showed that the check's result is dropped.
+That is the tool's whole point — the error is visible on the picture, not in a table under it.
 
-## Иконки и легенда
+## Icons and legend
 
-Дерево — SVG-иконки (папка открыта/закрыта, файл, класс, функция, функция-вход); файл
-раскрывается до своих классов и функций. На схемах вид шага — **форма** Mermaid и цвет: чужая
-система — шестиугольник, хранилище — цилиндр, очередь — капсула, чтение/запись данных —
-параллелограммы, исключение — флажок, проверка — вытянутый жёлтый шестиугольник (не ромб: ромб растёт от текста во все стороны), выброшенная проверка — красный прямоугольник, таблица —
-двойная рамка, функции — скруглённые (чужой файл — серым пунктиром). Таблица форм одна на схемы и
-легенду — `CODE_MAP_RENDER_TREE_SHAPES`. Легенда — кнопка у правого края, панель выезжает (Esc).
-⚠ Эмодзи-значков нет: без цветного эмодзи-шрифта (так на машине разработки, 02.12) они квадратики.
+The tree — SVG icons (folder open/closed, file, class, function, entry function); a file
+expands to its classes and functions. On the diagrams a step's kind — Mermaid's **shape** and color: a foreign
+system — a hexagon, storage — a cylinder, queue — a capsule, reading/writing data —
+parallelograms, an exception — a flag, a check — an elongated yellow hexagon (not a rhombus: a rhombus grows from the text in all directions), a dropped check — a red rectangle, a table —
+a double frame, functions — rounded (a foreign file — gray dashed). The shape table is one for the diagrams and
+the legend — `CODE_MAP_RENDER_TREE_SHAPES`. The legend — a button at the right edge, a panel slides out (Esc).
+⚠ There are no emoji signs: without a colored emoji font (as on the development machine, 02.12) they are squares.
 
-## Вкладки и главный блок
+## Tabs and the main block
 
-Над главным блоком — вкладки по видам схем; блок открыт всегда и показывает выбранное в дереве
-(по умолчанию — весь код):
+Above the main block — tabs by diagram view; the block is always open and shows what is selected in the tree
+(by default — the whole code):
 
-| вкладка | что | строит |
+| tab | what | builds |
 |---------|-----|--------|
-| Что делает | у файла — функция шагами; у папки — её части блоками с сутью и связи между ними | `code_map_render_file` / `code_map_render_dir_blocks` |
-| Блок-схема | одна функция: шаги, условия — ромбы «да»/«нет», исключение обрывает ветку; функция — кнопками | `code_map_render_flowchart` |
-| Последовательность | сценарии через выбранное — обмен сообщениями; сценарий — кнопками | `code_map_render_flow` |
-| Классы | классы с методами (+/−) и «зовёт»; больше 8 — только связанные, остальные заметкой | `code_map_render_classes` |
-| Граф вызовов | функции группами по файлам и кто кого зовёт (×N) | `code_map_render_calls` |
+| What it does | for a file — functions by steps; for a folder — its parts as blocks with their essence and the links between them | `code_map_render_file` / `code_map_render_dir_blocks` |
+| Flowchart | one function: steps, conditions — rhombuses "yes"/"no", an exception cuts the branch off; a function — by buttons | `code_map_render_flowchart` |
+| Sequence | scenarios through the selection — message exchange; a scenario — by buttons | `code_map_render_flow` |
+| Classes | classes with methods (+/−) and "calls"; over 8 — only the related, the rest as a note | `code_map_render_classes` |
+| Call graph | functions grouped by files and who calls whom (×N) | `code_map_render_calls` |
 
-Главный блок — три колонки: **слева** список внутри выбранного (у файла — класс и функции, на
-«Последовательности» — сценарии; у папки левой колонки нет — её логика одна на все файлы), **в центре** логика выбранного (у функции на
-«Содержимом» — её шаги столбцом сверху вниз, на «Блок-схеме» — блок-схема), **справа** —
-расшифровка элемента, по которому кликнули в схеме (по умолчанию — выбранная функция или сводка).
-На узком экране колонки встают друг под другом.
+The main block — three columns: **left** the list inside the selection (for a file — the class and functions, on
+"Sequence" — the scenarios; for a folder there is no left column — its logic is one for all files), **center** the selection's logic (for a function on
+"Content" — its steps as a column top-down, on the "Flowchart" — the flowchart), **right** —
+the decoding of the element you clicked in the diagram (by default — the chosen function or a summary).
+On a narrow screen the columns stack one under another.
 
-Каждая схема едет в страницу парой `{text, meta}`: `meta` — расшифровка вершин (`_meta`: что это,
-вид, файл и строка, подробности, переходы). Клик по вершине — расшифровка в правой колонке со ссылкой
-в IDE и кнопками «Блок-схема функции» / «Открыть файл».
-Вершина узнаётся по id в SVG Mermaid (`flowchart-s3-12`, `classId-C0-1` — наш id внутри); у
-последовательности id нет — n-я подпись стрелки ↔ n-я запись `meta`.
+Each diagram travels into the page as a pair `{text, meta}`: `meta` — the decoding of the vertices (`_meta`: what it is,
+kind, file and line, details, transitions). A click on a vertex — the decoding in the right column with a link
+to the IDE and the buttons "Function flowchart" / "Open file".
+A vertex is recognized by the id in Mermaid's SVG (`flowchart-s3-12`, `classId-C0-1` — our id inside); the
+sequence has no id — the n-th arrow caption ↔ the n-th `meta` record.
 
-## Папка — из чего состоит и почему вместе
+## A folder — what it consists of and why it is together
 
-Папка не повторяет логику своих файлов (её видно у файлов): схема (`code_map_render_dir_blocks`) — её
-части блоками, файл и подпапка с короткой сутью (первая фраза описания), стрелки «зовёт ×N» — кто из
-частей кого вызывает; слева направо, несвязанные — рядами по три. Суть папки над схемой — **почему эти
-части лежат вместе**: признак объединения и связи (`CODE_MAP_DESCRIBE_FOLDER`, модели даются части с их
-сутью и связи «A зовёт B»); папки описываются от глубоких к корню. Клик по блоку — полная суть и кнопка
-«Открыть файл» / «Открыть папку». ⚠ 02.12 вариант «колонки путей» повторял шаги файлов — отказались.
+A folder does not repeat its files' logic (it is visible at the files): the diagram (`code_map_render_dir_blocks`) — its
+parts as blocks, a file and a subfolder with a short essence (the description's first phrase), "calls ×N" arrows — who among
+the parts calls whom; left to right, unrelated ones — in rows of three. The folder's essence above the diagram — **why these
+parts lie together**: the joining sign and the links (`CODE_MAP_DESCRIBE_FOLDER`, the model is given the parts with their
+essences and the links "A calls B"); folders are described from the deep ones to the root. A click on a block — the full essence and the
+"Open file" / "Open folder" button. ⚠ 02.12 the "path columns" variant repeated the files' steps — dropped.
 
-## Логика файла и папки — по клику
+## A file's and a folder's logic — on click
 
-- **Файл** — каждая функция полосой своих шагов по порядку исполнения: что читает → кого зовёт
-  (свою функцию «→ имя()», чужой файл — серым пунктиром) → куда ходит → что пишет → что бросает;
-  вход (▶) первым, шаг под условием — пунктирная рамка, длинная полоса — рядами по 6. Файл-словарь
-  (маппинг ошибок) показывает свою таблицу: «таблица: 20 записей». Свой помощник без действий в
-  полосу не попадает, функции без действий — одной строкой «без действий: …».
-  ⚠ Вариант «функции — вершины, вызовы — стрелки» на `ApiManager.php` дал клубок — отказались.
-  ⚠ Ряды и полосы связаны только невидимо (`~~~`) и только подграфами: стрелка узел→узел через
-  границу подграфа отменяет его `direction LR`, и ряд встаёт столбиком.
-- **Папка** — файлы со связями, вызовы между ними (×N) и выходы наружу: чужие файлы, адреса чужой
-  системы, хранилище; подпапки — группами, файлы без связей в папке — одной вершиной на группу.
+- **File** — each function a strip of its own steps in execution order: what it reads → whom it calls
+  (its own function "→ name()", a foreign file — gray dashed) → where it goes → what it writes → what it throws;
+  the entry (▶) first, a step under a condition — a dashed frame, a long strip — rows of 6. A dictionary file
+  (an error mapping) shows its table: "table: 20 records". An own helper without actions does not
+  get into a strip, functions without actions — one line "no actions: …".
+  ⚠ The variant "functions — vertices, calls — arrows" on `ApiManager.php` gave a tangle — dropped.
+  ⚠ Rows and strips are linked only invisibly (`~~~`) and only by subgraphs: an arrow node→node across
+  a subgraph's border cancels its `direction LR`, and the row stands as a column.
+- **Folder** — files with links, calls between them (×N) and exits outward: foreign files, foreign system
+  addresses, storage; subfolders — as groups, files without links in a folder — one vertex per group.
 
-Схемы файла и папки рисуются на клике (`mermaid.render`): в артефакте — Mermaid страницы, в
-отдельном файле — свой; нет ни того, ни другого — грузится с jsDelivr. ⚠ Mermaid ставит SVG
-`width=100%` — схема ужималась под карточку до нечитаемого; ширина ставится по `viewBox`, шире
-карточки — прокрутка; шрифт и отступы ужаты директивой `%%{init}%%` (`_COMPACT`).
-⚠ `call` — служебное слово Mermaid (`click … call`): класс с таким именем ломает разбор всей схемы.
+The file's and folder's diagrams are drawn on click (`mermaid.render`): in an artifact — the page's Mermaid, in
+a separate file — its own; neither — it loads from jsDelivr. ⚠ Mermaid sets the SVG
+`width=100%` — the diagram shrank to the card to unreadable; the width is set by the `viewBox`, wider
+than the card — a scroll; the font and indents are compressed by the `%%{init}%%` directive (`_COMPACT`).
+⚠ `call` is a Mermaid service word (`click … call`): a class with such a name breaks the parse of the whole diagram.
 
-## Правила, на которых стоит схема
+## The rules the diagram stands on
 
-- **Точка входа** — публичная функция, которую не зовёт никто из разобранного кода (её зовёт
-  каркас); объявленная внутри другой функции — деталь её тела, не вход. Сценарий без действия
-  (билдер тела запроса) на схему не идёт — кроме того, где читаются входные данные: там и живёт
-  находка о непроверенном ключе.
-- **Разрешение вызова — по имени, строго.** `$this->x()` — свой класс, в нём ближний по файлу и
-  неймспейсу; в своём нет — предки по `extends`. `$this->api->x()` — класс, чьё имя содержит имя
-  получателя (`api` → `ApiManager`); голая функция — сначала объявленная внутри вызывающей, потом
-  единственная своя, без класса. Одинаковых из разных файлов — не разбираем. Неразрешённое —
-  чужой код; шагом становится, только если это действие.
-  ⚠ 02.12 мягкое правило («единственная функция с этим именем — она») разрешало
-  `$apiResponse->getPaymentStatus()` в провайдер статуса, и каждый депозит «опрашивал статус».
-- **Чужая система** — аргумент вызова со строкой-адресом (`/api/…`, `http…`) или константой с
-  ним; `fetch`, `requests.post`. Подпись — последний кусок адреса (`payment.do`).
-- **Ключ** — пара (семейство переменной, имя): `$extra`, `$payment->getExtra()` — одно
-  семейство `extra`; `threeD` в теле запроса и в ответе — разные данные, связи нет. Имя ключа —
-  строка целиком: вставка из переменной остаётся как `payco_{…}`, чтобы ключ не сливался с
-  соседним. `x.get('k')` — защищённое чтение ключа, но не у клиента (`requests.get('https://…')`
-  — поход наружу). Ключом может быть константа (`self::KEY`) — подставляется её значение.
-  Запись `$x['a']['b'] = …` пишет оба ключа, а не читает `a`. Индекс-переменная (`x[i]`) — не ключ.
-- **`drop`** — вызов своей функции, возвращающей `bool` (или `validate*`/`verify*`/`is*`/`has*`),
-  стоит оператором: результат проверки никуда не идёт.
-- **`unsafe`** — только для входных данных (имя переменной: request, response, notification,
-  body, json, decode …): ключ читается без `??`/`isset`/`.get` и не проверен раньше в сценарии
-  в том же семействе — проверка `isset($request['k'])` не покрывает `$response['k']`.
-  ⚠ Без фильтра входа на `clacoto` было 71 ложное из 71 — свои словари читают по ключу законно.
-- **`escape`** — мелочь, строка на сценарий: у библиотеки бросок — договор. Важен там, где
-  каркас превращает исключение в исход (платёж FAILED).
+- **An entry point** — a public function that nobody from the parsed code calls (the
+  framework calls it); declared inside another function — a detail of its body, not an entry. A scenario without an
+  action (a request body builder) does not go to the diagram — except where input data is read: that is where the
+  find about an unchecked key lives.
+- **Call resolution — by name, strictly.** `$this->x()` — one's own class, in it the nearest by file and
+  namespace; not in one's own — ancestors by `extends`. `$this->api->x()` — the class whose name contains the
+  receiver's name (`api` → `ApiManager`); a bare function — first the one declared inside the caller, then
+  one's own single one, without a class. Duplicates from different files — we do not resolve. Unresolved —
+  foreign code; it becomes a step only if it is an action.
+  ⚠ 02.12 the soft rule ("the single function with this name — that one") resolved
+  `$apiResponse->getPaymentStatus()` into the status provider, and every deposit "polled the status".
+- **A foreign system** — a call argument with an address string (`/api/…`, `http…`) or a constant with
+  one; `fetch`, `requests.post`. The signature — the address's last piece (`payment.do`).
+- **A key** — a pair (variable family, name): `$extra`, `$payment->getExtra()` — one `extra`
+  family; `threeD` in a request body and in a response — different data, no link. A key's name —
+  the whole string: an insertion from a variable stays as `payco_{…}`, so the key does not merge with
+  a neighbor's. `x.get('k')` — a protected key read, but not for a client (`requests.get('https://…')`
+  — a trip outward). A key can be a constant (`self::KEY`) — its value is substituted.
+  A write `$x['a']['b'] = …` writes both keys, and does not read `a`. An index variable (`x[i]`) — not a key.
+- **`drop`** — a call of one's own function returning `bool` (or `validate*`/`verify*`/`is*`/`has*`)
+  standing as a statement: the check's result goes nowhere.
+- **`unsafe`** — only for input data (variable name: request, response, notification,
+  body, json, decode …): a key is read without `??`/`isset`/`.get` and was not checked earlier in the scenario
+  in the same family — a check `isset($request['k'])` does not cover `$response['k']`.
+  ⚠ Without the input filter on `clacoto` there were 71 false out of 71 — own dictionaries read by key legitimately.
+- **`escape`** — a trifle, a line per scenario: for a library a throw is a contract. It matters where
+  the framework turns an exception into an outcome (a payment FAILED).
 
-## Проверено на
+## Verified on
 
-- `acme-service-payment-gateway/processors/Payco` (30 файлов PHP): 10 сценариев — шесть
-  процессоров, страница депозита и разбор ответа; передача данных совпала с ручной эталонной
-  схемой (`payco_session_token`, `payco_relation_transaction_id`, `payco_user_payment_option_id`);
-  находки — `validateNotification()` выброшен (настоящий дефект), чтения `PPP_TransactionID`,
-  `acsTransID` и `required_fields` без проверки, исключения наружу.
-- `clacoto/tool_` и смежные namespace (Python): 9 сценариев, 2 находки, без шума.
+- `acme-service-payment-gateway/processors/Payco` (30 PHP files): 10 scenarios — six
+  processors, a deposit page and response parsing; the data passing matched the manual reference
+  diagram (`payco_session_token`, `payco_relation_transaction_id`, `payco_user_payment_option_id`);
+  finds — `validateNotification()` dropped (a real defect), reads of `PPP_TransactionID`,
+  `acsTransID` and `required_fields` without a check, exceptions outward.
+- `clacoto/tool_` and neighboring namespaces (Python): 9 scenarios, 2 finds, no noise.
 
-## Границы
+## Boundaries
 
-- Разрешение вызовов по имени, без типов: вызов через интерфейс/фабрику (`$factory->create()->x()`)
-  не раскрывается — шаг пропадёт, если это не действие по словарю.
-- За геттером (`$this->manager()->x()`) класса не видно: последним именем получателя он и ищется,
-  а не найдённый класс остаётся отдельным входом.
-- Статусы (машина состояний) пока не строятся: маппинг статусов у каждой системы свой.
-- Отрисовка — Mermaid; большие сценарии сворачиваются после `CODE_MAP_RENDER_STEPS` шагов.
+- Call resolution by name, without types: a call through an interface/factory (`$factory->create()->x()`)
+  is not expanded — a step will be lost unless it is an action by the dictionary.
+- Behind a getter (`$this->manager()->x()`) the class is not visible: it is searched by the last receiver's
+  name, and a class not found stays a separate entry.
+- Statuses (a state machine) are not built yet: each system's status mapping is its own.
+- Rendering — Mermaid; large scenarios collapse after `CODE_MAP_RENDER_STEPS` steps.

@@ -1,26 +1,26 @@
-# GPU — видеопамять: сколько, свободно ли, кем занята
+# GPU — video memory: how much, free or not, held by whom
 
-> «Влезет ли модель» и «кто сожрал всю память» — один зонд, но `nvidia-smi`
-> отвечает таблицей с единицами измерения, а процессы прячет в отдельный
-> запрос `--query-compute-apps`, о котором в момент отладки забывают.
-> Обе половины в `tools/system/gpu_/gpu_vram.py`: числа числами, процессы процессами.
+> "Will the model fit" and "who ate all the memory" are one probe, but `nvidia-smi`
+> answers with a table with units and hides the processes in a separate
+> query `--query-compute-apps`, which one forgets while debugging.
+> Both halves live in `tools/system/gpu_/gpu_vram.py`: numbers as numbers, processes as processes.
 
-## 1. Платы
+## 1. Boards
 
 ```python
 from gpu_.gpu_vram import gpu_vram_stat
 
-g = gpu_vram_stat()                    # все платы своей машины
+g = gpu_vram_stat()                    # all boards of one's machine
 # {'code': 0, 'gpus': [{'index': 0, 'total_mib': 8188, 'used_mib': 3921,
 #    'free_mib': 3888, 'util': 0, 'name': 'NVIDIA GeForce RTX 4060...'}], 'error': ''}
-g = gpu_vram_stat(0, host='узел-2')    # одна плата, удалённо через ssh_x
+g = gpu_vram_stat(0, host='node-2')    # one board, remotely via ssh_x
 ```
 
-`gpu=` оставляет плату по номеру; поля — MiB, как их отдаёт драйвер,
-пересчёта в байты нет намеренно (у драйвера другая единица, и выдумывать
-её — плодить расход).
+`gpu=` keeps a board by number; the fields are MiB, as the driver gives them,
+there is deliberately no conversion to bytes (the driver has a different unit, and
+inventing it breeds drift).
 
-## 2. Держатели
+## 2. Holders
 
 ```python
 from gpu_.gpu_vram import gpu_vram_procs
@@ -30,27 +30,27 @@ p = gpu_vram_procs()
 #    'name': '/path/bin/llama-server'}], 'error': ''}
 ```
 
-Снимок на текущий миг: между двумя вызовами держатель мог смениться, это
-не сторож, а вопрос «сейчас».
+A snapshot of the current instant: between two calls a holder could have changed; this
+is not a watcher, but the question "right now".
 
 ```bash
-PYTHONPATH=. python3 -m gpu_.gpu_vram                # JSON по платам
-PYTHONPATH=. python3 -m gpu_.gpu_vram --procs --host узел-2
+PYTHONPATH=. python3 -m gpu_.gpu_vram                # JSON per board
+PYTHONPATH=. python3 -m gpu_.gpu_vram --procs --host node-2
 ```
 
-## Грабли
+## Rakes
 
-1. **GB10 (единый пул памяти) отдаёт по платам нули**: `total/used/free` —
-   не «пусто», а «драйвер не показывает» (`--query-gpu` про единый пул
-   молчит). Живые веса держателей — `gpu_vram_procs`, сколько во всём
-   пуле — `tools/system/proc_/proc_mem.py`. Проверено на живой GB10: платы — нули,
-   процесс llama — 59 GiB как ни в чём не бывало.
-2. **Имя модели может содержать запятые**, поэтому в запросе оно последним
-   и разбивается `maxsplit`: жадный `split(',')` порежет «RTX 4090, Lite».
-3. **Процессы из контейнера видны с pid их песочницы**: чтобы понять,
-   какой это контейнер, pid сверяют с `/proc/<pid>/cgroup` на том же хосте;
-   контейнер без собственной pid-пространства показан не будет вовсе.
-4. **Нет драйвера — не падение, а `code: -1`** с «nvidia-smi не найден»:
-   на машине без GPU зонд отвечает фактом отсутствия, а не трейсбеком.
-5. **`free` здесь — «свободно по драйверу»**, а не «можно аллоцировать»:
-   фрагментация пула и резервы других контекстов в эту цифру не входят.
+1. **GB10 (a unified memory pool) gives zeros per board**: `total/used/free` —
+   not "empty" but "the driver does not show" (`--query-gpu` is silent about a unified
+   pool). The holders' live weights — `gpu_vram_procs`, how much in the whole
+   pool — `tools/system/proc_/proc_mem.py`. Verified on a live GB10: the boards — zeros,
+   the llama process — 59 GiB as if nothing had happened.
+2. **The model name may contain commas**, so in the query it goes last
+   and is split with `maxsplit`: a greedy `split(',')` would cut "RTX 4090, Lite".
+3. **Processes from a container are visible with their sandbox pid**: to understand
+   which container it is, the pid is matched against `/proc/<pid>/cgroup` on the same host;
+   a container without its own pid namespace will not be shown at all.
+4. **No driver — not a crash but `code: -1`** with "nvidia-smi not found":
+   on a machine without a GPU the probe answers with the fact of absence, not a traceback.
+5. **`free` here is "free per the driver"**, not "allocatable":
+   pool fragmentation and other contexts' reservations are not in this number.

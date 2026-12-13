@@ -1,49 +1,50 @@
-# Image Pair — сверка пары кадров построчно и вшивка полосы
+# Image Pair — comparing a frame pair row by row and splicing a band in
 
-> Два кадра одного размера: `image_pair_diff_rows` показывает, **какие строки
-> и где именно** отличаются (сетка 3×3 из `image_diff_zones` для этого
-> крупна), `image_pair_splice` вшивает в артефакт полосу из второго кадра —
-> когда верх правлен руками и перегенерация запрещена, а низ чинят.
+> Two frames of one size: `image_pair_diff_rows` shows **which rows
+> and where exactly** differ (the 3×3 grid of `image_diff_zones` is too
+> coarse for this), `image_pair_splice` splices a band from the second frame into the artifact —
+> when the top was hand-edited and regeneration is forbidden, and the bottom is being
+> fixed.
 
-## 1. Сверка: где лежат ручные правки
+## 1. Comparison: where the manual edits lie
 
-Прежде чем перезаписать артефакт перегенерацией, так ищут, что в нём правили
-руками — островки различий показывают строки, а не «зона изменилась»:
+Before overwriting an artifact with regeneration, this is how one looks for what was edited
+in it by hand — islets of difference show rows, not "a zone changed":
 
 ```bash
 python3 -m image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
-# -> пикселей N, макс M, групп K; «строки 1564..1623», «островки: (x0,y0,x1,y1)»
+# -> N pixels, max M, K groups; "rows 1564..1623", "islets: (x0,y0,x1,y1)"
 ```
 
-`thresh` — порог по каналу; идущие подряд отличающиеся строки слипаются в
-интервал, `bbox` обнимает все островки разом. Тот же `--axis x` считает по
-столбцам. Порог ниже шумов кодирования (webp q90 — единицы), правки и фиксы
-видны с порогом 6–8; дельты меньше порога — «тишина», и `pixels` это
-подтверждает числом.
+`thresh` — a per-channel threshold; consecutive differing rows coalesce into
+an interval, `bbox` embraces all islets at once. The same `--axis x` counts by
+columns. The threshold is below encoding noise (webp q90 — units), edits and fixes
+are visible with a threshold 6–8; deltas below the threshold — "silence", and `pixels`
+confirms it with a number.
 
-## 2. Вшивка: починить низ, не трогая верх
+## 2. Splicing: fix the bottom without touching the top
 
 ```bash
 python3 -m image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
 ```
 
-В `base` строки от `pos` и ниже заменяются строками `patch`; выше `pos` —
-ни байта. Кадры строго пара (размер и режим), альфа переезжает как есть,
-формат — по расширению `out`: webp с `quality 90 / method 6` (как конвейер),
-jpg с `quality`. Проверка сделанной вшивки — тот же `diff-rows` на границе
-окна: ниже шва различия ровно чинимые, выше — ноль.
+In `base` the rows from `pos` and below are replaced with `patch`'s rows; above `pos` —
+not a byte. The frames are strictly a pair (size and mode), the alpha moves as is,
+the format — by `out`'s extension: webp with `quality 90 / method 6` (like the pipeline),
+jpg with `quality`. The check of a done splice — the same `diff-rows` at the window's
+border: below the seam the differences are exactly the fixed ones, above — zero.
 
-## Грабли
+## Rakes
 
-1. **Перегенерация поверх ручных правок** — конвейер не знает, что лица и
-   номера в разложенных артефактах правили поверх; сначала `diff-rows`
-   (разложенный против свежей генерации), островки над — ручные правки, их
-   вшивают обратно `splice`, а не отдают перегенерации.
-2. **Bytes ≠ pixels**: webp переписывается с перекодированием — байты верха
-   после splice могли сдвинуться, сверяют попиксельно и тоном (`g-b`), не
-   хешем.
-3. **Пара — строго пара** — размер и режим должны совпадать, RGBA-заплатка
-   к RGB-базе не приложится (ошибка, а не «размоет альфу»).
-4. **Окно сверки в зоне прозрачности** — у кадров с прозрачным подложием
-   различия ниже границы запечённой области молча считают чёрным по чёрному;
-   окно `--rect` берут по содержимому, а не по кадру целиком.
+1. **Regeneration over manual edits** — the pipeline does not know that faces and
+   numbers in the laid-out artifacts were edited on top; first `diff-rows`
+   (the laid-out one against a fresh generation), islets above are manual edits, they
+   are spliced back with `splice`, not handed to regeneration.
+2. **Bytes ≠ pixels**: webp is rewritten with re-encoding — the top's bytes
+   after splice may have shifted, compare pixel by pixel and by tone (`g-b`), not by
+   hash.
+3. **A pair is strictly a pair** — size and mode must match, an RGBA patch
+   cannot be applied to an RGB base (an error, not "the alpha will blur").
+4. **A comparison window in a transparency zone** — with frames on a transparent
+   underlay, differences below the baked area's border are silently counted black
+   on black; the `--rect` window is taken by the content, not by the whole frame.

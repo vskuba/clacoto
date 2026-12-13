@@ -1,15 +1,15 @@
-# geo_osm_dump — адреса целой страны из выгрузки OpenStreetMap
+# geo_osm_dump — a whole country's addresses from an OpenStreetMap dump
 
-Overpass отвечает на вопрос «что вокруг этой точки» и берёт за это секунды:
-замер показал **35–50 с** на запрос у единственного живого зеркала. Пятьдесят
-тысяч точек по такой цене — месяц работы. Выгрузка отвечает на другой вопрос —
-«все адреса страны разом», — и платится один раз.
+> Overpass answers the question "what is around this point" and charges seconds for it:
+> measurement showed **35–50 s** per query at the only live mirror. Fifty
+> thousand points at that price — a month of work. The dump answers a different question —
+> "all of a country's addresses at once" — and is paid for once.
 
-| Шаг | Цена (Украина) |
+| Step | Price (Ukraine) |
 |-----|----------------|
-| скачать `europe/ukraine` | 880 МБ, **2 минуты** |
-| разобрать | **34 секунды**, 1 234 950 адресов |
-| из них годных в заказ | 749 534 (`live` + `point`) |
+| download `europe/ukraine` | 880 MB, **2 minutes** |
+| parse | **34 seconds**, 1,234,950 addresses |
+| of those order-worthy | 749,534 (`live` + `point`) |
 
 ```python
 from geo_.geo_osm_dump import geo_osm_dump_fetch, geo_osm_dump_addresses
@@ -19,56 +19,56 @@ for row in geo_osm_dump_addresses(path, ('live', 'point')):
     ...  # {'street', 'house', 'city', 'postcode', 'lat', 'lon', 'kind'}
 ```
 
-## ⚠⚠ Вид адреса важнее, чем кажется
+## ⚠⚠ The address kind matters more than it seems
 
-В выгрузке три разных вещи с одинаковым `addr:housenumber`:
+The dump holds three different things with the same `addr:housenumber`:
 
-| `kind` | Что это | Сколько в Украине | Годится в заказ |
+| `kind` | What it is | How many in Ukraine | Order-worthy |
 |--------|---------|-------------------|-----------------|
-| `live` | здание жилого типа | 653 116 | да |
-| `point` | адресная точка без здания | 96 418 | да |
-| `other` | `building=yes`, магазин, школа | 485 416 | **нет** |
+| `live` | a residential-type building | 653,116 | yes |
+| `point` | an address point without a building | 96,418 | yes |
+| `other` | `building=yes`, a shop, a school | 485,416 | **no** |
 
-Разделение сделано здесь, потому что по тегам его видно, а по готовой строке
-«вул. Шкільна, 7» — уже нет. Смешав виды, однажды пошлёшь посылку в школу.
+The split is made here because by tags it is visible, while by a finished line
+"вул. Шкільна, 7" — no longer. Mixing kinds, one day you will send a parcel to a school.
 
-## ⚠ Улица — тем же правилом, что у Overpass
+## ⚠ The street — by the same rule as Overpass's
 
-`geo_osm_address_street`: «Теремська вулиця» → «вул. Теремська». Два источника
-обязаны давать одинаковые строки, иначе один и тот же дом ляжет в базу дважды.
+`geo_osm_address_street`: «Теремська вулиця» → «вул. Теремська». Two sources
+must give identical lines, otherwise the same house lands in the database twice.
 
-## ⚠⚠ Разбор потоковый, память не растёт
+## ⚠⚠ Parsing is streaming, memory does not grow
 
-`FileProcessor` читает файл потоком, а функция — генератор: страна целиком
-никогда не лежит в памяти. Собрать её в список можно, но это миллионы
-словарей; лучше писать пачками прямо из обхода.
+`FileProcessor` reads the file as a stream, and the function is a generator: the whole country
+is never in memory. You can collect it into a list, but that is millions
+of dicts; better to write in batches right from the walk.
 
-⚠ `with_locations()` обязателен: без него у контура здания нет координат
-узлов, и центр посчитать нечем. Платится это памятью на индекс узлов.
+⚠ `with_locations()` is mandatory: without it a building's way has no node coordinates
+and there is nothing to compute the center with. It is paid for with memory for the node index.
 
-⚠ Центр контура — **среднее по узлам**, а не первый узел: у длинного дома
-первый угол отстоит от середины на полсотни метров.
+⚠ The way's center — the **average over nodes**, not the first node: of a long house
+the first corner sits fifty meters off the middle.
 
-## ⚠⚠ `osmium` требует системного expat
+## ⚠⚠ `osmium` needs a system expat
 
-Колесо (1.8 МБ) собрано заранее, но линкуется с `libexpat.so.1`. В
-`python:3.11-slim` его нет, и импорт падает — **только в контейнере**, потому
-что на машине разработчика expat стоит всегда. В образ ставится `libexpat1`.
+The wheel (1.8 MB) is built in advance but links against `libexpat.so.1`. In
+`python:3.11-slim` there is none, and the import falls — **in the container only**, because
+on a development machine expat is always installed. `libexpat1` goes into the image.
 
-## ⚠ Свежесть
+## ⚠ Freshness
 
-Geofabrik обновляет выгрузки ежедневно. `geo_osm_dump_fetch` качает заново,
-только если локальный файл старше `fresh_days` (неделя по умолчанию):
-перекачивать 880 МБ ради суточной разницы в адресах — чужой трафик.
+Geofabrik updates the dumps daily. `geo_osm_dump_fetch` re-downloads
+only if the local file is older than `fresh_days` (a week by default):
+re-downloading 880 MB for a daily difference in addresses — someone else's traffic.
 
-⚠ Файл пишется во временный и переименовывается в конце: оборванная закачка
-иначе оставляет огрызок, который выглядит готовым и разбирается с ошибкой
-посреди страны.
+⚠ The file is written to a temporary one and renamed at the end: an interrupted download
+would otherwise leave a remnant that looks finished and parses with an error
+in the middle of the country.
 
-## Грабли
+## Rakes
 
-1. **Нет `libexpat1` в образе** — `ImportError` при импорте osmium, и только
-   в контейнере
-2. **`building=yes` принят за жильё** — школы и магазины в адресах заказов
-3. **Первый узел вместо центра** — дом «съезжает» на полсотни метров
-4. **`list(geo_osm_dump_addresses(...))`** — миллион словарей в памяти
+1. **No `libexpat1` in the image** — `ImportError` on importing osmium, and only
+   in the container
+2. **`building=yes` taken for housing** — schools and shops in order addresses
+3. **The first node instead of the center** — a house "slides" fifty meters
+4. **`list(geo_osm_dump_addresses(...))`** — a million dicts in memory

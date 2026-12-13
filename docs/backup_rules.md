@@ -1,22 +1,22 @@
-# Backup Rules — seed и бэкап
+# Backup Rules — seed and backup
 
-> Два разных механизма с разными задачами: **seed** переносит архитектурные данные между
-> инсталляциями, **бэкап** восстанавливает базу после сбоя. Путать их дорого.
+> Two different mechanisms with different jobs: **seed** carries architectural data between
+> installations, **backup** restores the database after a failure. Confusing them is costly.
 
-## Разница
+## The difference
 
 | | Seed | Backup |
 |--|------|--------|
-| Содержимое | выбранные таблицы (архитектура) | вся БД |
-| Формат | текстовый SQL | сжатый дамп |
-| Назначение | первичный запуск свежей БД, перенос настроек | полное восстановление |
-| Применение | `INSERT IGNORE` — безопасно повторно | полная перезапись |
-| Автоприменение | да, при старте на пустой БД | нет, только вручную |
-| В репозитории | да (это часть конфигурации проекта) | нет |
+| Contents | selected tables (architecture) | the whole DB |
+| Format | textual SQL | compressed dump |
+| Purpose | first run of a fresh DB, carrying settings over | full restore |
+| Application | `INSERT IGNORE` — safe to repeat | full overwrite |
+| Auto-application | yes, at startup on an empty DB | no, manual only |
+| In the repository | yes (it is part of the project configuration) | no |
 
-## Seed: экспорт архитектурных данных
+## Seed: exporting architectural data
 
-### Формат файла
+### File format
 
 ```sql
 -- Seed SQL
@@ -34,83 +34,83 @@ INSERT IGNORE INTO `<table>` (`id`, ...) VALUES
 SET FOREIGN_KEY_CHECKS = 1;
 ```
 
-- `INSERT IGNORE` — повторное применение не трогает существующие строки
-- `FOREIGN_KEY_CHECKS = 0` вокруг вставок — снимает зависимость от порядка таблиц
-- значения экранируются библиотечной функцией драйвера, не самописной
-- несколько файлов хранятся по дате в имени → можно откатиться на предыдущую версию
+- `INSERT IGNORE` — a repeated application does not touch existing rows
+- `FOREIGN_KEY_CHECKS = 0` around the inserts — removes the dependency on table order
+- values are escaped by the driver's library function, not a home-grown one
+- several files are stored by date in the name → one can roll back to the previous version
 
-### Какие таблицы включать
+### Which tables to include
 
-**Включать** — то, что заполняется руками и является частью архитектуры: ноды, роли,
-права, пользователи, настройки, конфигурации агентов и workflow, справочники.
+**Include** — what is filled in by hand and is part of the architecture: nodes, roles,
+permissions, users, settings, agent and workflow configurations, reference lists.
 
-**Не включать:**
+**Do not include:**
 
-- то, что **синхронизируется автоматически** при каждом старте (реестр инструментов)
-- то, что **создаётся динамически** в рантайме
-- **runtime и логи**: сессии, трейсы, журналы запросов, очереди, планы
+- what is **synchronized automatically** at every startup (the tool registry)
+- what is **created dynamically** at runtime
+- **runtime and logs**: sessions, traces, request journals, queues, plans
 
-Правило: если строку создаёт код, а не человек, — она не в seed.
+Rule: if a row is created by code, not by a human, it does not go into the seed.
 
-### Автоприменение при старте
+### Auto-application at startup
 
-1. взять самый свежий seed-файл
-2. проверить признак «база свежая» — например, `COUNT(*)` по опорной таблице равен нулю
-3. пусто → применить; не пусто → пропустить
+1. take the freshest seed file
+2. check the "DB is fresh" flag — for example, `COUNT(*)` on a reference table equals zero
+3. empty → apply; not empty → skip
 
-Проверка обязательна: без неё каждый рестарт молча дописывает данные.
+The check is mandatory: without it every restart silently appends data.
 
-### Парсинг SQL
+### SQL parsing
 
-Разбивать файл на стейтменты **нельзя простым `split(';')`** — точка с запятой
-встречается внутри строковых литералов. Нужен сплиттер, знающий про кавычки и
-экранирование.
+Splitting the file into statements **cannot be done with a plain `split(';')`** — a semicolon
+occurs inside string literals. A splitter that knows about quotes and
+escaping is needed.
 
-## Backup: полный дамп
+## Backup: full dump
 
-### Создание
+### Creating
 
-Приоритетный путь — штатная утилита дампа БД:
+The preferred path is the standard DB dump utility:
 
 ```
 <dump-tool> --single-transaction --routines --triggers --default-character-set=utf8mb4 <db>
 # stdout → gzip(compresslevel=6) → <backup_dir>/backup_<timestamp>.sql.gz
 ```
 
-**Пароль передаётся через переменную окружения, не в командной строке** — аргументы
-видны в списке процессов всем.
+**The password is passed via an environment variable, not in the command line** — arguments
+are visible in the process list to everyone.
 
-Fallback на языковой драйвер (по таблице: DDL + все строки) допустим, когда утилиты нет
-в образе, но он менее надёжен: не переносит триггеры и процедуры. Об этом ограничении
-надо знать до, а не после аварии.
+A fallback on a language driver (per table: DDL + all rows) is acceptable when the utility is
+absent from the image, but it is less reliable: it does not carry triggers and procedures. You need to
+know about this limitation before, not after an incident.
 
-### Восстановление
+### Restoring
 
-Распаковать поток → подать на stdin клиенту БД с явной кодировкой. Требует наличия
-клиента в образе — если его нет, create работает, а restore нет, и обнаруживается это в
-худший момент. **Проверять restore заранее.**
+Unpack the stream → feed it to the DB client's stdin with an explicit encoding. Requires the
+client to be present in the image — if it is not, create works but restore does not, and this is discovered at the
+worst moment. **Check restore in advance.**
 
-### Таймауты и хранение
+### Timeouts and storage
 
-- таймаут на создание меньше, чем на восстановление (восстановление всегда дольше)
-- каталог бэкапов — на постоянном томе, а не внутри слоя контейнера
-- сортировка списка по имени работает как сортировка по дате, если timestamp в имени
+- the create timeout is shorter than the restore one (restore always takes longer)
+- the backup directory — on a persistent volume, not inside the container layer
+- sorting the list by name works as sorting by date if the timestamp is in the name
 
-## Безопасность
+## Security
 
-1. **Имя файла из запроса — валидировать всегда:** запретить `/` и `..` (path traversal),
-   разрешить только ожидаемое расширение.
-2. **Удаление последнего бэкапа блокировать** на уровне UI и API — иначе «почистил
-   список» означает «остался без бэкапа».
-3. **Права на восстановление** — отдельное право, а не то же, что на просмотр списка:
-   restore перезаписывает всю базу.
-4. **Бэкап содержит все данные пользователей.** Скачанный файл — та же чувствительность,
-   что и сама база: не в общие каталоги, не в чаты, не в репозиторий.
+1. **File name from the request — always validate:** forbid `/` and `..` (path traversal),
+   allow only the expected extension.
+2. **Block deleting the last backup** at both UI and API level — otherwise "cleaned up the
+   list" means "left without a backup".
+3. **Restore permission** — a separate permission, not the same one as viewing the list:
+   restore overwrites the whole database.
+4. **A backup contains all user data.** A downloaded file has the same sensitivity
+   as the database itself: not into shared directories, not into chats, not into the repository.
 
-## Грабли
+## Pitfalls
 
-1. **Seed применился повторно** — забыли проверку «база свежая»
-2. **`split(';')`** — файл рвётся посреди значения с точкой с запятой
-3. **Нет клиента БД в образе** — restore недоступен, выясняется при аварии
-4. **Пароль в аргументах команды** — виден в `ps`
-5. **Автогенерируемые таблицы попали в seed** — конфликтуют с синхронизацией при старте
+1. **Seed applied again** — the "DB is fresh" check was forgotten
+2. **`split(';')`** — the file tears in the middle of a value with a semicolon
+3. **No DB client in the image** — restore unavailable, discovered during an incident
+4. **Password in command arguments** — visible in `ps`
+5. **Auto-generated tables ended up in the seed** — they conflict with synchronization at startup

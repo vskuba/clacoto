@@ -1,63 +1,63 @@
-# http_card — карточка «запрос → ответ» картинкой, с метками по JSON-пути
+# http_card — a "request → response" card as an image, with marks by JSON path
 
-> HTTP request response card для тикета или отчёта: метод, адрес, заголовки,
-> тела запроса и ответа в один кадр, на полях — красные рамки с подписями. Кадр
-> собирает headless Chromium (`http_shot`-раскладка), секреты вычищаются до
-> записи файла, метки ищутся по JSON-пути, а не «третья строка слева».
+> HTTP request response card for a ticket or a report: method, address, headers,
+> request and response bodies in one frame, in the margins — red boxes with captions. The frame
+> is assembled by headless Chromium (`http_shot` layout), secrets are scrubbed before
+> writing the file, marks are sought by JSON path, not "third line from the left".
 
-## 1. Вызовы
+## 1. Calls
 
-| Вызов | Для чего |
+| Call | For what |
 |-------|----------|
-| `http_card_render(spec, out, ...)` | spec-файл целиком → PNG; вернёт `{'out', 'marks'}` с флагом `found` на каждую метку |
-| `http_card_html(spec, mask=())` | только HTML карточки — без браузера, тот, что увидит печать; на нём и строятся тесты |
-| `http_card_mask(value, mask=())` | замазать структуру данных по тем же правилам, не собирая карточку |
+| `http_card_render(spec, out, ...)` | a whole spec file → PNG; returns `{'out', 'marks'}` with a `found` flag per mark |
+| `http_card_html(spec, mask=())` | the card's HTML only — without a browser, the one printing will see; the tests are built on it |
+| `http_card_mask(value, mask=())` | blur a data structure by the same rules without assembling a card |
 
 ```python
 http_card_render(json.load(open('card.json')), 'card.png', forbid=['values.txt'])
 ```
 
 CLI — `python3 -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]`;
-метка, не нашедшая адресата, — код возврата 2: картинка нарисована, но врать в
-ней нечего, рамку ставить не на что.
+a mark that found no addressee — exit code 2: the picture drew, but there is nothing
+to lie about in it, a box to stand on is absent.
 
-## 2. Что маскируется
+## 2. What gets masked
 
-Карточка попадает в публичный тикет, поэтому секрет затирается везде, где он
-может лежать, а не только в теле:
+The card lands in a public ticket, therefore a secret is erased everywhere it
+can lie, not only in the body:
 
-- **имена ключей** — `authorization`, `x-api-key`, `api_key`, `api_token`,
+- **key names** — `authorization`, `x-api-key`, `api_key`, `api_token`,
   `apikey`, `secret`, `encryption_key`, `password`, `token`, `signature`,
-  `cvv`/`cvc` — без учёта регистра и раскладки (`API_KEY` = `api-key`), на любой
-  глубине → `••••••`; список = `HTTP_SHOT_MASK` + `DATA_MASK_SECRET_KEYS` + пара
-  коротких имён из конфигов stage-контуров;
-- **query и URL целиком** — `?signature=…` в адресной строке и `signature=`
-  внутри строки `continue_request.uri` замазываются по имени параметра:
-  подписанный callback-урл в кадре — это готовая подделка уведомления;
-- **номер карты** — `••••••••••••4242`: маскируется всё, кроме last4;
-- **`--forbid`** — последние значения из настроек: если хоть одно осталось в
-  собранном HTML, PNG не пишется вообще.
+  `cvv`/`cvc` — case- and layout-insensitive (`API_KEY` = `api-key`), at any
+  depth → `••••••`; the list = `HTTP_SHOT_MASK` + `DATA_MASK_SECRET_KEYS` + a couple
+  of short names from stage-circuit configs;
+- **query and whole URLs** — `?signature=…` in the address line and `signature=`
+  inside the `continue_request.uri` string are blurred by parameter name:
+  a signed callback url in a frame — that is a ready notification forgery;
+- **card number** — `••••••••••••4242`: everything but last4 is masked;
+- **`--forbid`** — the latest values from the settings: if even one remains in the
+  assembled HTML, the PNG is not written at all.
 
-## 3. Метки ищутся по пути, а не по порядку
+## 3. Marks are sought by path, not by order
 
-`{"path": "$.fiat_data.amount"}` или `{"path": "response.$.description"}`.
-Путь разбивается на шаги (`items[2].id` — три шага), каждая строка pretty-JSON
-помнит свой кортеж шагов, якорь `data-m="N"` надевается на строку-владелицу —
-после чего `bounding_box()` из Playwright даёт рамке координаты. DOM-порядок в
-этом участвует ровно как порядок обхода: прошлая реализация сшивала метки со
-строками по индексу, и первая же пара одинаковых полей (`amount` в запросе и в
-ответе) сдвигала все рамки на карточке. Отсюда же sides: `request.` /
-`response.` уточняют сторону, голый `$.x` ищется сначала в ответе.
+`{"path": "$.fiat_data.amount"}` or `{"path": "response.$.description"}`.
+The path breaks into steps (`items[2].id` — three steps), each pretty-JSON line
+remembers its own tuple of steps, the anchor `data-m="N"` is put on the owning line —
+after which `bounding_box()` from Playwright gives the box coordinates. DOM order
+participates exactly as traversal order: the past implementation stitched marks to
+lines by index, and the first pair of identical fields (`amount` in the request and in
+the response) shifted all boxes on the card. Hence also sides: `request.` /
+`response.` specify the side, a bare `$.x` is sought in the response first.
 
-## 4. Грабли
+## 4. Rakes
 
-- ⚠ `found: false` у метки — не тишина: правь путь или сторона, иначе кадр
-  вводит в заблуждение (метка названа, рамки нет).
-- ⚠ Маска смотрит на имена, `--forbid` — на значения; это два независимых
-  сторожа, `forbid` подменяет собой отсутствие нужного имени в списке.
-- ⚠ Фигурные скобки пути — JSONPath-подобный минимум (`шаг`, `[индекс]`),
-  фильтры и `..` не обещаны.
-- ⚠ Две метки на соседних строках длинного тела: `image_arrow` ищет плашку
-  справа на высоте строки (право-первым), иначе scoring увёл бы обе вниз кадра
-  и стрелки пересеклись бы через весь JSON — метка должна оставаться у своей
-  строки.
+- ⚠ `found: false` on a mark — not silence: fix the path or the side, otherwise the frame
+  misleads (the mark is named, the box is absent).
+- ⚠ The mask looks at names, `--forbid` — at values; these are two independent
+  guards, `forbid` substitutes for a needed name missing from the list.
+- ⚠ The path's braces — a JSONPath-like minimum (`step`, `[index]`),
+  filters and `..` are not promised.
+- ⚠ Two marks on neighboring lines of a long body: `image_arrow` looks for the plate
+  to the right at the line's height (right-first), otherwise scoring would lead both down the frame
+  and the arrows would cross the whole JSON — a mark must stay at its own
+  line.

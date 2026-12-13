@@ -1,105 +1,104 @@
-# Сессии Claude Code таблицей и переключение кликом
+# Claude Code sessions as a table and switching by click
 
-Таблица запущенных на машине сессий Claude Code в статусной строке: радиокнопка, имя, состояние,
-потраченные токены. Клик по радиокнопке или имени выводит сессию на экран — она должна жить в tmux.
+A table of Claude Code sessions running on the machine in the status line: a radio button, name, state,
+tokens spent. A click on the radio button or the name brings the session on screen — it must live in tmux.
 
-## 1. Из чего собрано
+## 1. What it is built from
 
-| Модуль | Что делает |
+| Module | What it does |
 |--------|-----------|
-| `tools/dev/claude_/session/claude_session_live.py` | живые сессии из `~/.claude/sessions/<pid>.json`: имя, статус, вид, панель tmux |
-| `tools/dev/claude_/session/claude_session_tokens.py` | сводка сессии по транскрипту, с дочитыванием: токены и заголовок |
-| `tools/dev/claude_/session/claude_session_switch.py` | таблица со ссылками и сервер `GET /switch/<sessionId>` на `127.0.0.1:8797` |
-| `tools/dev/claude_/session/claude_session_pin.py` | перенос сессии в проект окна («⚑», §28): стоп, переезд транскрипта, подъём с `--resume` |
-| `tools/system/tmux_/tmux_.py` | панели и клиенты tmux, панель процесса, вывести панель на экран, новое окно |
-| `tools/dev/claude_/session/claude_session_host.py` | где видна сессия: PyCharm, PhpStorm, терминал — по предкам процесса |
+| `tools/dev/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane |
+| `tools/dev/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
+| `tools/dev/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
+| `tools/dev/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
+| `tools/system/tmux_/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
+| `tools/dev/claude_/session/claude_session_host.py` | where a session is visible: PyCharm, PhpStorm, terminal — by process ancestors |
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_live                 # список
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch table          # таблица
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch to <sessionId> # переключить
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # сервер
+PYTHONPATH=. python3 -m claude_.session.claude_session_live                 # list
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch table          # table
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch to <sessionId> # switch
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # server
 ```
 
-## 2. Статусы
+## 2. Statuses
 
-Пишет сама сессия в свой файл: `busy` — модель отвечает («работает»), `shell` — ход
-окончен, но идёт фоновая команда («фон»), `idle` — ждёт человека («ждёт»). Вид `bg` —
-фоновая сессия. ⚠ Файл переживает убитую сессию: живость — по `/proc/<pid>`.
+The session itself writes them into its file: `busy` — the model answers ("working"), `shell` — the turn
+is over but a background command runs ("background"), `idle` — waits for a human ("waiting"). The `bg` view —
+a background session. ⚠ The file outlives a killed session: liveness is checked by `/proc/<pid>`.
 
-На экране «работает» — не словом, а **эквалайзером** — четыре оранжевых (215, как плашка мотора 4; четвёртый темнее — 173) столбика `▁▃▅▇▅▃` подряд, у соседних фаза сдвинута на шаг — волна катится слева направо: подменяет статусная строка
-(`~/.claude/statusline.sh`), кадр — по секунде (строка перерисовывается раз в секунду).
-«Фон» — два квадратика `▖▘▝▗` подряд, второй отстаёт на угол (бегут друг за другом), первый
-цветом имени проекта (110), второй светлее (153); подмена ищет не слово (оно бывает в
-названиях: «теле**фон**а»), а ячейку целиком — `\x1b[36mфон` и 5 пробелов.
-Таблица в файле по-прежнему пишет слово — по нему подмена и находит место. Брайль — одна
-клетка в любом терминале: ширина колонки добивается пробелами.
+On screen "working" — not with a word but with an **equalizer** — four orange (215, like motor 4's plate; the fourth is darker — 173) columns `▁▃▅▇▅▃` in a row, at neighbors the phase is shifted by a step — a wave rolls left to right: the status line (`~/.claude/statusline.sh`) substitutes, a frame — per second (the line is redrawn once a second).
+"Background" — two squares `▖▘▝▗` in a row, the second lags by a corner (they run after one another), the first
+in the project name's color (110), the second lighter (153); the substitution looks not for the word (a word
+can occur in names: «теле**фон**а» — "фон" ("background") inside "telephone"), but for the whole cell — `\x1b[36m` plus the "background" word and 5 spaces.
+The table in the file still writes the word — the substitution finds the place by it. Braille — one
+cell in any terminal: the column width is topped up with spaces.
 
-В таблицу попадают только **видимые** сессии (`visible`): фоновые (`bg`) терминала не
-имеют вовсе, а сессия в tmux, к которому не подключён ни один клиент, жива, но на экране
-её нет — переключиться на неё некуда. И не **вложенный запуск**: Agent SDK
-(`entrypoint: sdk-*`, ревьюер заставы) или процесс-потомок другой живой сессии — его панель
-находится по предкам (панель хозяина), и в таблице выходил двойник хозяина с его заголовком.
+Only **visible** sessions (`visible`) enter the table: background (`bg`) ones have no terminal at
+all, and a session in a tmux to which no client is connected is alive, but it is not on the
+screen — there is nowhere to switch to it. And not a **nested run**: the Agent SDK
+(`entrypoint: sdk-*`, the gate reviewer) or a process-child of another live session — its pane
+is found by ancestors (the owner's pane), and the table showed a twin of the owner with its title.
 
-## 3. Токены
+## 3. Tokens
 
-Перед токенами сессии, сразу за состоянием, — колонка **инструментов** (9 клеток постоянной
-ширины — сетка не плывёт: значок «⚒» в одну клетку, эмодзи 🔧 занял бы две — и «запуски/поиски»):
-сколько инструментов проекта сессия запустила и сколько раз поиск её показал, по журналу
-`tool_usage` (`tools/dev/tool_/tool_usage_session.py`). Запуски — сиреневые (183), поиски — приглушённые
-сиреневые (103); длинные числа сжимаются в «9k+» (запуски от 10000, поиски от 1000); ни запусков,
-ни поисков — серый прочерк без значка. Номер сессии
-в журнал пишет сам `tool_usage_log` из `CLAUDE_CODE_SESSION_ID` — его Claude Code кладёт в
-окружение команд. Подсказка над числом — только эта сессия: запуски, с ошибкой, поиски и
-списки инструментов **по проектам**: сверху «Проект <имя-проекта>» (и другие проекты), ниже
-«Универсальные — Clacoto», в каждом — топ-10 по запускам. Общая статистика за 7 дней есть
-(`tool_usage_session_overall`), но в подсказку не выводится — решено держать её короткой.
+Before a session's tokens, right after the state — the **tools** column (9 cells of constant
+width — the grid does not drift: the "⚒" icon takes one cell, the emoji 🔧 would take two — and "runs/finds"):
+how many of the project's tools the session ran and how many times a search showed it, per the
+`tool_usage` journal (`tools/dev/tool_/tool_usage_session.py`). Runs — lilac (183), finds — muted
+lilac (103); long numbers compress into "9k+" (runs from 10000, finds from 1000); neither runs
+nor finds — a gray dash without the icon. The session number
+into the journal is written by `tool_usage_log` itself from `CLAUDE_CODE_SESSION_ID` — Claude Code puts it in
+the commands' environment. The tip above the number — this session only: runs, with an error, finds and
+the tool lists **per project**: on top "Project <project-name>" (and other projects), below
+"Universal — Clacoto", each — top-10 by runs. Overall statistics for 7 days exist
+(`tool_usage_session_overall`), but they are not put into the tip — it was decided to keep it short.
 
-Колонку **рецептов** «℞» сняли 2026-12-07: каждый собранный рецепт теперь показывает сам хук
-`claude_hook_recipe_show` (ниже), счётчик стал лишним. Число рецептов сессии осталось в подсказке
-над «⚒»: «запусков …, поисков …, рецептов …».
+The **recipes** column "℞" was removed 2026-12-07: each assembled recipe now shows itself by the hook
+`claude_hook_recipe_show` (below), the counter became superfluous. The recipe count of a session stayed in the tip
+above "⚒": "runs …, finds …, recipes …".
 
-Запуски в журнал пишут две точки: диспетчер проекта (`cct`, с кодом возврата) и хук
-`PostToolUse` на Bash (`hooks/claude_hook/claude_hook_tool_usage.py` → `tools/dev/tool_/tool_usage_bash.py`):
-он разбирает команду агента и пишет `python3 -m пакет.модуль`, импорты в скриптах
-(`from web_.web_shot import web_shot_capture` — модуль и функция) и консольные скрипты из
-venv (их проект берётся по владельцу скрипта). Инструментом считается только модуль с файлом в
-`clacoto` или в `.clacoto/tools/` проекта (у немигрированных — и в прежних каталогах) — stdlib и
-сторонние пакеты отсеиваются сами. Служебные модули
-самого поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`: `tool_.tool_usage*`, `tool_.tool_find*`,
-`tool_.recipe.*`) запусками не считаются — диагностика не работа инструментами, а находка уже учтена
-в `finds`; пропускаются и на записи, и при подсчёте, поэтому старые записи журнала чистятся тем же
-правилом. ⚠ Кода
-возврата хук не видит: такие запуски — «запускали», не «прошёл». ⚠ До 2026-12-02 хука не было,
-и универсальные инструменты в счёт не попадали вовсе. Записи до номера сессии его не несут.
+Runs are written into the journal at two points: the project dispatcher (`cct`, with an exit code) and the
+`PostToolUse` hook on Bash (`hooks/claude_hook/claude_hook_tool_usage.py` → `tools/dev/tool_/tool_usage_bash.py`):
+it parses the agent's command and writes `python3 -m package.module`, imports in scripts
+(`from web_.web_shot import web_shot_capture` — the module and the function) and console scripts from the
+venv (their project is taken by the script's owner). A module counts as a tool only with a file in
+`clacoto` or in the project's `.clacoto/tools/` (in non-migrated ones — and in the former directories) — stdlib and
+third-party packages are filtered out on their own. The service modules
+of the search and diagnostics themselves (`TOOL_USAGE_SERVICE_PREFIXES`: `tool_.tool_usage*`, `tool_.tool_find*`,
+`tool_.recipe.*`) are not counted as runs — diagnostics is not work by tools, and a find is already counted
+in `finds`; they are skipped both when writing and when counting, so old journal records are cleaned by the same
+rule. ⚠ The hook does not see the exit
+code: such runs — "ran", not "passed". ⚠ Before 2026-12-02 there was no hook,
+and universal tools did not get into the count at all. Records before a session number do not carry it.
 
-### ℞ Показ собранного рецепта человеку
+### ℞ Showing an assembled recipe to the human
 
-Увидеть сам рецепт человек может не всегда: `cct find` и `tool_find_steps` работают в Bash,
-чей stdout в терминал не попадает. Разделено на две точки, чтобы каждая отвечала за своё: **поиск
-сам пишет запись, хук показывает человеку то, чего ещё не показывал** — разбора вывода по
-регуляркам нет вовсе, хук читает журнал.
+A human cannot always see the recipe itself: `cct find` and `tool_find_steps` work in Bash,
+whose stdout does not reach the terminal. It is split into two points, so each answers for its own: **the search
+itself writes the record, the hook shows the human what it has not shown yet** — no parsing of the
+output by regexes at all, the hook reads the journal.
 
-- **Запись пишет поиск** (`tools/dev/tool_/tool_find_journal.py`): каждый настоящий поиск — цепочка шагов
-  (`tool_find_steps`, проектный вход без `--flat`) или плоская выдача (`tool_find --flat`) —
-  дописывает строку JSON в `~/.cache/claude_recipe_show/recipes.jsonl`. Поля: `t` (unix-время),
-  `session`, `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` шага, `lexical`
-  (лексический пик), `reranker` и `reranker_score` (или `null`), `reranker_none` (реранкер не
-  поверил ни одному кандидату), `affinity_moved`; `saved_recipe` — `title` + `similarity`, или
-  `null`. Данные берутся из того, что поиск уже посчитал: реранкер второй раз не зовётся.
-  `TOOL_USAGE_OFF=1` журнал не пишет, сбой записи молчалив, файл — 0600. Читать:
+- **The search writes the record** (`tools/dev/tool_/tool_find_journal.py`): every real search — a chain of steps
+  (`tool_find_steps`, the project entry without `--flat`) or a flat output (`tool_find --flat`) —
+  appends a JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time),
+  `session`, `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — the step's `text`, `lexical`
+  (the lexical peak), `reranker` and `reranker_score` (or `null`), `reranker_none` (the reranker did
+  not believe any candidate), `affinity_moved`; `saved_recipe` — `title` + `similarity`, or
+  `null`. The data is taken from what the search has already computed: the reranker is not called a second time.
+  `TOOL_USAGE_OFF=1` does not write the journal, a record failure is silent, the file — 0600. To read:
   `tool_find_journal_load(path=None, session='', since=0.0)`.
-- **Показывает хук** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
-  своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, печатает одним
-  JSON-полем `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост
-  обрезается «…») — его харнес показывает в терминале: заголовок `Рецепт: «запрос»`, по строке
-  на шаг (`N. «шаг» → инструмент ✓`, `↺` — шаг сдвинут по связи), у плоской выдачи одна строка
-  `Поиск: «запрос» → инструмент ✓ (оценка)`, 📒-строка про найденный сохранённый рецепт. Реранкер
-  сменил лексический пик — пик и его `✓` жёлтые, `→` и окончательный выбор зелёный; не поверил
-  никому — `→ нет подходящего инструмента (оценка)`. Хук ничего не блокирует и не меняет: код
-  возврата всегда `0`, своя ошибка — молчаливый пропуск, разбор без сети и моделей. Показ
-  одноразовый: после показа курсор на время последнего показанного, следующий вызов молчит.
-  Регистрация в `~/.claude/settings.json` (сам файл правит человек):
+- **The hook shows it** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` on Bash): the records
+  of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, prints as one
+  JSON field `systemMessage` (up to 8 recipes, beyond — `… plus N`; a recipe — up to 15 lines, the tail
+  cut with "…") — the harness shows it in the terminal: the header `Recipe: "<query>"`, one line
+  per step (`N. "<step>" → tool ✓`, `↺` — the step was moved by affinity), a flat output has one line
+  `Search: "<query>" → tool ✓ (score)`, a 📒 line about a found saved recipe. The reranker
+  changed the lexical peak — the peak and its `✓` are yellow, the `→` and the final choice green; it believed
+  no one — `→ no fitting tool (score)`. The hook blocks nothing and changes nothing: the exit code
+  is always `0`, its own error — a silent skip, parsing without the network and models. The showing
+  is one-time: after the showing the cursor is at the time of the last shown one, the next call is silent.
+  Registration in `~/.claude/settings.json` (the human edits the file itself):
 
   ```json
   "PostToolUse": [{"matcher": "Bash|bash", "hooks": [{
@@ -107,528 +106,523 @@ venv (их проект берётся по владельцу скрипта). 
     "command": "/usr/bin/python3 .clacoto/core/hooks/claude_hook/claude_hook_recipe_show.py"}]}]
   ```
 
-  ⚠ Журнал и курсор — чужие файлы: битая строка журнала пропускается, а не роняет показ; курсор
-  пишется раз в показ, сбой записи молчалив. ⚠ Записи пишут только точки, что печатают результат
-  человеку: библиотека `tool_recipe_show` и ветка `--map` — журнала не пишут.
+  ⚠ The journal and the cursor are foreign files: a broken journal line is skipped, not dropping the show; the cursor
+  is written once per show, a record failure is silent. ⚠ Records are written only by the points that print the result
+  to a human: the `tool_recipe_show` library and the `--map` branch — do not write the journal.
 
-Окраска строк — синим ANSI-кодом (сброс в конце каждой строки), стрелка оранжевая, `✓` жёлтая или
-зелёная; терминал, что печатает коды буквами, — `CLAUDE_RECIPE_SHOW_COLOR=0`. В журнал цвет не
-попадает.Подробностей о поиске — `docs/tool_find.md`, §6.6.
+The coloring of lines — with a blue ANSI code (a reset at the end of each line), the arrow orange, `✓` yellow or
+green; a terminal that prints codes as letters — `CLAUDE_RECIPE_SHOW_COLOR=0`. Color does not get
+into the journal. For details on the search — `docs/tool_find.md`, §6.6.
 
-Токены — раздельно, в таблице `вход/выход` (голубой/оранжевый): **вход** = вход без кэша +
-запись в кэш, **выход** — что написала модель. Чтение из кэша не входит: оно повторяет
-контекст на каждом шаге и ничего не говорит о работе.
+Tokens — separately, in the table `in/out` (cyan/orange): **in** = input without cache + cache
+write, **out** — what the model wrote. Reading from the cache is not included: it repeats
+the context at every step and says nothing about the work.
 
-- ⚠ Один ответ пишется в транскрипт несколькими строками с одним `message.id` и
-  одинаковым `usage` — без отбора по `id` счёт выходит в разы больше.
-- ⚠ Транскрипты — десятки МБ, строку рисуют раз в секунду: файл дочитывается с прошлого
-  места (`~/.cache/claude-session-tokens.json`), первый прогон медленнее.
+- ⚠ One answer is written into the transcript by several lines with one `message.id` and
+  identical `usage` — without selection by `id` the count comes out many times larger.
+- ⚠ Transcripts — tens of MB, the line is drawn once a second: the file is read on from the past
+  place (`~/.cache/claude-session-tokens.json`), the first pass is slower.
 
-## 4. Почему клик идёт через http-сервер
+## 4. Why the click goes through the http server
 
-- ⚠⚠ **Терминал JetBrains отдаёт наружу только `http://`.** Своя схема
-  (`claude-session://`, зарегистрированная через `xdg-mime`) из него молча не открывается —
-  проверено кликом; `xdg-open` той же ссылки срабатывает. Поэтому клик → браузер →
-  сервер на петле → tmux.
-- Ответ на удачный клик — `204 No Content`; отказ — страница с причиной (сессия не в tmux,
-  нет клиента tmux), иначе «клик ничего не сделал» молча. Ссылка есть у каждой строки —
-  и у сессий не в tmux: по `sessionId` в ней статусная строка отмечает радиокнопку своего окна (`○` → `◉`)
-  (таблица общая на все окна, собирается одна на машину).
-- ⚠ Панель tmux знает только `pane_pid` (оболочку), а Claude — её потомок: панель
-  ищется подъёмом по родителям в `/proc`.
-- ⚠ Снаружи tmux `switch-client` обязан назвать клиента (`-c`): у внешнего процесса
-  «текущего» нет. Берётся самый недавно активный.
+- ⚠⚠ **The JetBrains terminal gives out only `http://` outward.** Your own scheme
+  (`claude-session://`, registered through `xdg-mime`) does not open from it silently — checked by a click; `xdg-open` on
+  the same link works. Therefore the click → browser → server on the loop → tmux.
+- The answer to a successful click — `204 No Content`; a refusal — a page with the reason (the session is not in tmux,
+  no tmux client), otherwise "the click did nothing" silently. The link is at every line —
+  and at sessions not in tmux: by the `sessionId` in it the status line marks the radio button of its own window (`○` → `◉`)
+  (the table is common for all windows, built once per machine).
+- ⚠ The tmux pane knows only `pane_pid` (the shell), and Claude is its child: the pane
+  is searched by climbing up through the parents in `/proc`.
+- ⚠ Outside tmux `switch-client` is obliged to name the client (`-c`): an external process
+  has no "current" one. The most recently active is taken.
 
-## 5. Сессия не в tmux — вкладка JetBrains
+## 5. A session not in tmux — a JetBrains tab
 
-Сессия не в tmux, но открыта отдельной вкладкой терминала JetBrains — переключение
-выбирает эту вкладку. Нужен плагин **Claude Tab Switch** (IDE-плагин из репозитория
-обёртки харнеса, сборка и установка — `./build.sh`, затем перезапуск IDE):
+The session is not in tmux, but is opened by a separate JetBrains terminal tab — the switch
+selects that tab. You need the **Claude Tab Switch** plugin (an IDE plugin from the harness wrapper's repository,
+build and install — `./build.sh`, then an IDE restart):
 
-| Модуль | Что делает |
+| Module | What it does |
 |--------|-----------|
-| `tools/dev/claude_/session/claude_session_transcript.py` | путь к транскрипту сессии |
-| `tools/system/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` во все IDE на портах 63342… — выбрать вкладку |
-| `tools/system/gnome_/gnome_window.py` | вывести окно вперёд по заголовку — через расширение GNOME `claude-window@local` |
+| `tools/dev/claude_/session/claude_session_transcript.py` | the path to the session's transcript |
+| `tools/system/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` to all IDEs on ports 63342… — to select a tab |
+| `tools/system/gnome_/gnome_window.py` | bring a window forward by title — through the GNOME extension `claude-window@local` |
 
-- Вкладка ищется **по заголовку**: Claude Code ставит его в шапку вкладки сам. Связь с
-  процессом не ищется намеренно — внутренности терминала меняются от версии к версии
-  IDE, а вкладки окон инструментов — стабильный интерфейс платформы.
-- ⚠ Заголовок сравнивается без значков в начале (`✳`, крутилка); длинный — по началу,
-  если вкладка хранит его с `…`. Две сессии с одним заголовком — выберется первая.
-- Плагин вдобавок перехватывает открытие ссылок `127.0.0.1:8797/switch/…`: если терминал
-  открывает их через платформу IDE, браузер не открывается вовсе.
-- ⚠ Без плагина IDE отвечает на адрес 404 — это «вкладки нет», не ошибка.
-- `python3 -m jetbrains_.jetbrains_tab list` — какие вкладки видит плагин в каждой IDE.
-- **Подсказка при наведении** (плагин 0.9, `ClaudeTabHover`). Атрибута `title` у
-  терминала нет, а ссылка OSC 8 текста подсказки не несёт. Поэтому сборка таблицы пишет
-  `~/.cache/claude-session-titles.json` — `[{shown, full}]`, «текст на экране → подсказка»
-  (`CLAUDE_SESSION_SWITCH_TIPS`), — а плагин над этим текстом ставит подсказку (`full` —
-  HTML: строки Swing переносит только по `<br>`). Значок «ℹ» в **своей** строке на месте ✖
-  (`statusline.sh`, мигает раз в секунду, 75 ↔ 25) — подсказка про префиксы `t` и `d`.
-  Спиннер «фон» — подсказка «В фоне:» с описаниями идущих фоновых команд (`shells` из
-  `claude_session_tokens`: `run_in_background` → `backgroundTaskId` → `<task-notification>`;
-  ⚠ отсеиваются начатые до старта процесса — после `/resume` номера без уведомления
-  остаются) и фоновых субагентов. Кадры спиннера меняются, поэтому пара несёт зону `from`/`to`
-  — клетки от начала названия строки. Цифра мотора в колонке субагентов — подсказка с номером,
-  именем карточки и кратко её целью (до 160 знаков, не промпт) и вопросом, если субагент ждёт;
-  над «+N» — задачи в очереди моторов. Колонка цели — слово вида цели между названием и состоянием:
-  **Loop** (`l <текст>`, без конца) или **Goal** (`g <текст>`, с концом: работает без остановок — хук `Stop`
-  `claude_hook_session_goal_stop` не отпускает ход, пока нет `done` (слово зеленеет),
-  вопроса `ask` (слово жёлтое, ответ человека снимает) или паузы, которую Goal взяла сама,
-  назначив круг `ScheduleWakeup`; технически — Loop до полного достижения). Долгая Goal идёт
-  **по плану** (`claude_session_goal_plan`, `~/.cache/claude-goal/<sessionId>.plan.json`):
-  дерево направлений и шагов (`todo/doing/done/dead/ask`), `next` выбирает шаг, вопрос
-  держит только свой узел (`WAIT` — когда ждут все открытые), реестр `tried` не даёт
-  повторяться, исчерпанный план → `RETRO`: ретроспектива архивирует план, цикл N+1 строит
-  новый по ретроспективам и тупикам. Шаг — только активная работа с концом: узел, который
-  круг (`next --round`) выдаёт больше трёх раз без смены состояния, — `STALE`, его закрывают
-  и строят дальше (⚠ так «пассивное наблюдение» сутки держало цель по кругу без нового
-  поиска). Ответ в окне `AskUserQuestion` тоже гасит мигание: хук целей стоит и на
-  `PostToolUse` этого инструмента. Объёмные шаги — фоновым субагентам (`fanout` по
-  независимым узлам). Подсказка над «Goal» — цикл, счёт узлов, критерий, прогресс, текущий
-  шаг, вопросы к человеку; есть вопросы — слово жёлтое. `l -`/`g -` снимает, `l +`/`g +` поднимает
-  круги, `l =`/`g =` — пауза: цель остаётся, круги стоят до `g +` (слово серое, состояние «ждёт»,
-  подъём после перезагрузки её не будит), а карточки фоновых субагентов, ответа которых ждёт
-  сессия, снимаются с моторов точкой `board_cancel_session` адаптера харнеса — иначе сессия
-  стоит, а моторы крутятся вхолостую (`claude_hook_session_goal` → `claude_session_goal`,
-  `~/.cache/claude-session-goals.json`; запись без вида — Loop). Подсказка над словом —
-  текст, последний круг, «Следующий круг через» и под ним «Частота круга» (последний
-  `ScheduleWakeup` из транскрипта). Работа — встроенный `/loop` без интервала:
-  хук отдаёт модели текст круга (`claude_session_goal_loop`: проверить, что цель стоит →
-  записи прошлых кругов → шаг, объёмное — субагентам, логи — `Monitor` → итог `note` → сам
-  назначить следующий круг). Ход работы — в `~/.cache/claude-goal/<sessionId>.md`, не в
-  беседе. Событие цели — `note --alert`: уведомление, слово мигает оранжевым, подсказка
-  «Событие»; круги идут дальше, тревога гаснет от любого сообщения человека в сессию.
-  `g +` поднимает круги по сохранённой цели; подъём после перезагрузки
-  (`claude_session_restore_run`) шлёт его сам. Предохранитель: круг начинается с `round`
-  (`GO` / `PAUSE <сек> <почему>` / `STOP`) — окно 5 ч аккаунта занято на 70%+ (неделя —
-  90%+) по самому свежему снимку `rate_limits` того же аккаунта — круг не работает, спит
-  до сброса; слово серое, в подсказке «Пауза до …». ⚠ Подсказки на
-  названиях сессий сняты по просьбе человека. ⚠ «ℹ» (U+2139) узкий; «ⓘ» шириной «A» сбил бы
-  сетку. ⚠ Терминал вне IDE (голый tmux) подсказки не покажет.
-  - ⚠⚠ Вкладки сессий — **классический терминал JediTerm** (`JBTerminalPanel`), а не новый
-    на основе редактора: текст в буфере панели, документа нет. Слушатель мыши редакторов
-    (`editorFactoryMouseMotionListener`) их не видит вовсе — на этом ушло четыре сборки.
-    Поэтому слушатель общий на всё приложение (`AWTEventListener`), ячейку под курсором
-    считает скрытый `TerminalPanel.panelToCharCoords` (отражением, учитывает прокрутку),
-    подсказка ставится на компонент, получивший мышь, — Swing показывает её только там.
-  - Новый терминал тоже поддержан: редактор над `TerminalOutputVirtualFile` (⚠ файл у него
-    есть, хоть и не с диска), окно tmux — редактор без файла.
-- Сессия в tmux, а tmux открыт во вкладке JetBrains: после переключения панели выбирается
-  и сама вкладка — её шапка к тому времени уже носит заголовок новой панели
-  (`set-titles-string "#T"` в `~/.tmux.conf`). Нет такой вкладки — не отказ.
+- The tab is searched **by the title**: Claude Code puts it into the tab header itself. The connection with
+  the process is deliberately not searched — the terminal's internals change from IDE version to version,
+  and tool-window tabs are a stable platform interface.
+- ⚠ The title is compared without leading icons (`✳`, the spinner); a long one — by its beginning,
+  if the tab stores it with `…`. Two sessions with one title — the first is chosen.
+- The plugin additionally intercepts opening links `127.0.0.1:8797/switch/…`: if the terminal
+  opens them through the IDE platform, the browser does not open at all.
+- ⚠ Without the plugin the IDE answers to the address with 404 — that is "there is no tab", not an error.
+- `python3 -m jetbrains_.jetbrains_tab list` — which tabs the plugin sees in each IDE.
+- **The hover tip** (plugin 0.9, `ClaudeTabHover`). The terminal has no `title` attribute, and an OSC 8 link does not carry the tip text. Therefore the table builder writes
+  `~/.cache/claude-session-titles.json` — `[{shown, full}]`, "text on screen → tip"
+  (`CLAUDE_SESSION_SWITCH_TIPS`) — and the plugin puts a tip over this text (`full` —
+  HTML: Swing lines wrap only by `<br>`). The "ℹ" icon in **your own** line in place of ✖
+  (`statusline.sh`, blinks once per second, 75 ↔ 25) — the tip about the prefixes `t` and `d`.
+  The "background" spinner — a tip "In the background:" with descriptions of the background commands
+  running (`shells` from `claude_session_tokens`: `run_in_background` → `backgroundTaskId` → `<task-notification>`;
+  ⚠ ones started before the process start are filtered out — after `/resume` numbers without a notification
+  remain) and background subagents. The spinner frames change, so a pair carries a `from`/`to` zone
+  — cells from the start of the line's name. The motor number in the subagent column — a tip with the number,
+  the card's name and briefly its goal (up to 160 characters, not the prompt) and the question, if the subagent waits;
+  over "+N" — tasks in the motors' queue. The goal column — the goal-type word between the name and the state:
+  **Loop** (`l <text>`, without an end) or **Goal** (`g <text>`, with an end: works without stopping — the `Stop` hook
+  `claude_hook_session_goal_stop` does not release the turn until there is `done` (the word greens),
+  a question `ask` (the word yellows, a human answer removes it) or a pause the Goal took itself,
+  assigning a round with `ScheduleWakeup`; technically — a Loop until full achievement). A long Goal goes
+  **by a plan** (`claude_session_goal_plan`, `~/.cache/claude-goal/<sessionId>.plan.json`):
+  a tree of directions and steps (`todo/doing/done/dead/ask`), `next` picks a step, a question
+  holds only its node (`WAIT` — when all open ones wait), the `tried` registry does not allow
+  repeating, an exhausted plan → `RETRO`: the retrospective archives the plan, cycle N+1 builds
+  a new one from the retrospectives and dead ends. A step — active work with an end only: a node the
+  round (`next --round`) gives more than three times without a state change — `STALE`, it is closed and
+  the building goes on (⚠ this way "passive watching" held a goal in a circle for a day without a new
+  search). An answer in the `AskUserQuestion` window also stops the blinking: the goals hook stands also on
+  `PostToolUse` of this tool. Voluminous steps — to background subagents (`fanout` over
+  independent nodes). The tip over "Goal" — the cycle, the node count, the criterion, progress, the current
+  step, questions to a human; there are questions — the word is yellow. `l -`/`g -` removes, `l +`/`g +` raises
+  the rounds, `l =`/`g =` — a pause: the goal stays, the rounds stand until `g +` (the word is gray, the state "waiting",
+  the raise after a reboot does not wake it), and the cards of background subagents whose answer the session
+  waits are unassigned from the motors by the point `board_cancel_session` of the harness adapter — otherwise the session
+  stands, and the motors spin idle (`claude_hook_session_goal` → `claude_session_goal`,
+  `~/.cache/claude-session-goals.json`; a record without a kind — Loop). The tip over the word —
+  the text, the last round, "Next round in" and under it "Round frequency" (the last
+  `ScheduleWakeup` from the transcript). The work — the built-in `/loop` without an interval:
+  the hook gives the model the round's text (`claude_session_goal_loop`: check the goal stands →
+  records of past rounds → a step, voluminous — to subagents, logs — `Monitor` → the `note` result → assign
+  the next round itself). The course of work — in `~/.cache/claude-goal/<sessionId>.md`, not in
+  the conversation. A goal event — `note --alert`: a notification, the word blinks orange, the tip
+  "Event"; the rounds go on, the alarm goes out from any human message into the session.
+  `g +` raises the rounds by the saved goal; the raise after a reboot
+  (`claude_session_restore_run`) sends it itself. The fuse: a round starts with `round`
+  (`GO` / `PAUSE <sec> <why>` / `STOP`) — the account's 5h window is 70%+ occupied (the week —
+  90%+) by the freshest `rate_limits` snapshot of the same account — the round does not work, it sleeps
+  until the reset; the word is gray, the tip says "Pause until …". ⚠ The tips on
+  session names were removed at a human's request. ⚠ "ℹ" (U+2139) is narrow; "ⓘ" of an "A" width would break
+  the grid. ⚠ A terminal outside the IDE (bare tmux) will not show the tips.
+  - ⚠⚠ The session tabs are the **classic JediTerm terminal** (`JBTerminalPanel`), not the new
+    editor-based one: text is in the pane's buffer, there is no document. The editors' mouse
+    listener (`editorFactoryMouseMotionListener`) does not see them at all — four builds were spent on this.
+    Therefore the listener is common for the whole application (`AWTEventListener`), the cell under the cursor
+    is computed by the hidden `TerminalPanel.panelToCharCoords` (by reflection, accounts for scrolling),
+    the tip is put on the component that received the mouse — Swing shows it only there.
+  - The new terminal is also supported: an editor over `TerminalOutputVirtualFile` (⚠ it has a file,
+    though not from the disk), a tmux window — an editor without a file.
+- A session in tmux, and tmux is open in a JetBrains tab: after switching the pane, the tab
+  itself is also selected — its header by that time already carries the new pane's title
+  (`set-titles-string "#T"` in `~/.tmux.conf`). No such tab — not a refusal.
 
-## 6. Кнопка «+» — новая сессия
+## 6. The "+" button — a new session
 
-Под таблицей — `+ новая сессия`: ссылка `127.0.0.1:8797/new?cwd=<папка проекта окна>`.
-Папку вшивает статусная строка каждого окна сама — таблица одна на машину, а проект у
-окон разный. Сервер зовёт `jetbrains_tab_new`, плагин открывает вкладку терминала с
-командой `bash -ic 'claude; exec bash -i'`: интерактивная оболочка подтягивает PATH
-(claude под nvm), после выхода из Claude вкладка остаётся с оболочкой.
+Under the table — `+ new session`: a link `127.0.0.1:8797/new?cwd=<the window's project folder>`.
+The folder is stitched in by each window's status line itself — the table is one per machine, but the projects of
+the windows differ. The server calls `jetbrains_tab_new`, the plugin opens a terminal tab with
+the command `bash -ic 'claude; exec bash -i'`: an interactive shell pulls in PATH
+(claude under nvm), after leaving Claude the tab stays with the shell.
 
-- Вкладка открывается в IDE, где открыт проект этой папки (все IDE спрашиваются строго,
-  `strict=1`); ни одна не узнала папку — в первой живой IDE, в проекте последнем в фокусе.
-- Окно, где нажали «+», само в tmux (статусная строка добавляет `&tmux=<сессия>`, имя —
-  `tmux display -p '#S'`): новая сессия — **окно этой сессии tmux** (`tmux_window_new`),
-  оно сразу на экране в той же вкладке; радиокнопка возвращает прежнее. Так одна вкладка
-  терминала меняет содержимое, а не множит вкладки.
-- ⚠ Окно в **фоновую** сессию (`claude --bg`) тоже в tmux, но его статусную строку рисует
-  фоновый процесс вне tmux: `$TMUX` там пуст, и «+» открывал новую вкладку IDE. Такая строка
-  шлёт `&sid=<сессия>`, а сервер находит сессию tmux по окну, которое на неё смотрит
-  (`job` строки, видимое на экране — первым).
-- ⚠ Уже запущенную сессию в tmux не перенести: процесс к другому терминалу не пересадить.
-  Схема «одна вкладка» — для сессий, начатых через `claude-tmux`.
+- The tab opens in the IDE where the project of this folder is open (all IDEs are asked strictly,
+  `strict=1`); none recognized the folder — in the first live IDE, in the project last in focus.
+- The window where "+" was pressed is itself in tmux (the status line adds `&tmux=<session>`, the name —
+  `tmux display -p '#S'`): the new session is **a window of this tmux session** (`tmux_window_new`),
+  it is immediately on screen in the same tab; the radio button returns the previous one. Thus one terminal
+  tab changes content, rather than multiplying tabs.
+- ⚠ A window into a **background** session (`claude --bg`) is also in tmux, but its status line is drawn
+  by the background process outside tmux: `$TMUX` is empty there, and "+" opened a new IDE tab. Such a line
+  sends `&sid=<session>`, and the server finds the tmux session by the window that looks at it
+  (the line's `job`, visible on screen — the first).
+- ⚠ An already started session cannot be moved within tmux: a process cannot be replanted to another terminal.
+  The "one tab" scheme — for sessions started through `claude-tmux`.
 
-## 7. Заголовок в таблице и обычный клик
+## 7. The title in the table and an ordinary click
 
-- В колонке имени — **заголовок сессии**, тот же, что в шапке вкладки (`custom-title`,
-  иначе `ai-title`); пока модель его не дала — служебное имя (`rhapsodyai-07`). Заголовок
-  собирает тот же дочитывающий проход, что и токены: перечитывать транскрипты целиком
-  раз в 2 с дорого.
-- **Клик без Ctrl** — только внутри tmux: `~/.tmux.conf` вешает на `MouseDown1Pane`
-  проверку `#{mouse_hyperlink}`; ссылка сервера сессий — tmux зовёт её `curl`-ом сам, мимо
-  браузера; любой другой клик — как по умолчанию. ⚠ Вне tmux Ctrl+клик требует сам
-  терминал JetBrains, и ссылка идёт через браузер.
+- In the name column — the **session's title**, the same as in the tab header (`custom-title`,
+  otherwise `ai-title`); until the model gave it — a service name (`rhapsodyai-07`). The title
+  is collected by the same incremental pass as the tokens: rereading transcripts entirely
+  once per 2 s is expensive.
+- **A click without Ctrl** — only inside tmux: `~/.tmux.conf` hangs on `MouseDown1Pane`
+  the check `#{mouse_hyperlink}`; the sessions server's link — tmux calls it with `curl` itself, past
+  the browser; any other click — as by default. ⚠ Outside tmux Ctrl+click requires the JetBrains
+  terminal itself, and the link goes through the browser.
 
-## 8. Колонка «где открыта»
+## 8. The "where open" column
 
-PyCharm, PhpStorm, … — `tools/dev/claude_/session/claude_session_host.py`: предки процесса сессии
-(`proc_ps_ancestors`), приложение — по пути исполняемого файла предка
-(`/snap/phpstorm/733/bin/phpstorm` → PhpStorm). ⚠ Сессия в tmux — потомок сервера tmux,
-не IDE: смотрятся предки **клиента** tmux её сессии (`tmux_clients`).
+PyCharm, PhpStorm, … — `tools/dev/claude_/session/claude_session_host.py`: the ancestors of the session's process
+(`proc_ps_ancestors`), the application — by the ancestor's executable path
+(`/snap/phpstorm/733/bin/phpstorm` → PhpStorm). ⚠ A session in tmux is a descendant of the tmux server,
+not the IDE: the ancestors of tmux's **client** of its session are looked at (`tmux_clients`).
 
-В таблице приложение — **значком** под логотип JetBrains: две буквы на плашке с переходом
-двух фирменных цветов (PyCharm — `PC` зелёный→жёлтый, PhpStorm — `PS` фиолетовый→розовый);
-картинок статусная строка не показывает. Не узнано — серое `··`.
+In the table the application is an **icon** under the JetBrains logo: two letters on a plate with a gradient of
+two brand colors (PyCharm — `PC` green→yellow, PhpStorm — `PS` purple→pink);
+the status line does not show pictures. Not recognized — a gray `··`.
 
-## 9. Порядок: сначала своя IDE
+## 9. Order: first your own IDE
 
-Таблица одна на машину, а порядок у окна свой: сессии той же IDE, что и окно, — сверху,
-из других IDE — внизу; внутри группы — как было (работает, фон, ждёт).
+The table is one per machine, but the order is the window's own: sessions of the same IDE as the window — on top,
+from other IDEs — at the bottom; inside a group — as it was (working, background, waiting).
 
-- Приложение строки спрятано в её ссылке параметрами OSC 8 `host=PyCharm:pid=123` — на
-  экран не выходят. Статусная строка окна находит свою строку по `sessionId` **или по
-  процессу** (`pid=` — ближайший предок-`claude` самой статусной строки), берёт её `host=`
-  и переставляет строки `awk`-ом.
-- ⚠⚠ Одного `sessionId` мало: после `/resume` внутри сессии Claude Code отдаёт статусной
-  строке id **нового** разговора, а файл сессии `~/.claude/sessions/<pid>.json` хранит
-  прежний. Своя строка не находилась — не было ни `◉`, ни перестановки. Процесс же тот же.
-- ⚠ Обрезка до 50 строк — **после** перестановки, в статусной строке (таблица собирается
-  целиком, `--rows 99`): иначе сессии своей IDE уходили бы в «… ещё».
-- Зебра — там же, при выводе: фон всех строк 235 (как плашка имени), каждая вторая после
-  своей — 236. ⚠ Цвет — из 256 цветов, не RGB: tmux подменял `48;2;…` ближайшим из палитры,
-  и «еле заметный» фон выходил ярко-серым.
+- The line's application is hidden in its link by OSC 8 parameters `host=PyCharm:pid=123` — they do not reach
+  the screen. The window's status line finds its line by `sessionId` **or by the process** (`pid=` — the status line's own nearest `claude` ancestor), takes its `host=`
+  and rearranges the lines with `awk`.
+- ⚠⚠ One `sessionId` is not enough: after `/resume` inside a session Claude Code gives the status line the id of the **new**
+  conversation, and the session file `~/.claude/sessions/<pid>.json` stores
+  the former one. The own line was not found — there was neither `◉` nor rearranging. But the process is the same.
+- ⚠ The cut to 50 lines — **after** the rearranging, in the status line (the table is built
+  in full, `--rows 99`): otherwise your IDE's sessions would go into "… plus".
+- The zebra — there too, on output: the background of all lines 235 (like the name plate), every second after
+  your own — 236. ⚠ The color — from 256 colors, not RGB: tmux substituted `48;2;…` with the nearest from the palette,
+  and the "barely visible" background came out bright gray.
 
-## 10. Доля окна подписки — жёлтым
+## 10. The subscription window's share — in yellow
 
-Сколько процентов **5-часового окна** подписки обошлась сессия — тот же счёт, что у
-экономии субагентов: взвешенные по прайсу токены сессии (**с чтением кэша** ×0.1) / цена
-1% окна (калибровка — точкой `calibrate` адаптера харнеса).
+What percent of the **5-hour window** of the subscription a session cost — the same calculation as for
+the subagents' savings: the session's price-weighted tokens (**with cache reading** ×0.1) / the price
+of 1% of the window (calibration — by the `calibrate` point of the harness adapter).
 
-- Калибровка — по аккаунту самой сессии (её снимок `rate_limits`): цена процента у
-  разных аккаунтов своя.
-- ⚠ Оценка, не счёт Anthropic — все оговорки оценки субагентов в силе. Сессия длиннее окна
-  может набрать больше 100%: это её цена в окнах, а не занятость текущего.
-- Калибровки ещё нет (окно занято меньше 10%) — серый прочерк.
-- ⚠⚠ Снимок с **истёкшим** окном (`five_hour.resets_at` в прошлом) не в счёт — ни для
-  калибровки, ни для начала окна. Сессия, давно не ходившая к Claude, держит лимиты своего
-  последнего запроса; счёт «с начала того окна до сейчас» дал цену 1% ×11 (84 млн единиц
-  на 48%), и сразу после сброса окна все доли показали «<1%».
+- Calibration — by the session's own account (its `rate_limits` snapshot): the price of a percent differs
+  between accounts.
+- ⚠ An estimate, not an Anthropic bill — all the caveats of the subagent estimate stand. A session longer than the window
+  can gather over 100%: that is its price in windows, not the occupancy of the current one.
+- There is no calibration yet (the window occupied less than 10%) — a gray dash.
+- ⚠⚠ A snapshot with an **expired** window (`five_hour.resets_at` in the past) is not counted — neither for
+  calibration nor for the window's start. A session that has not gone to Claude for long holds the limits of its
+  last request; the count "from that window's start until now" gave the price of 1% ×11 (84 million units
+  per 48%), and right after the window's reset all shares showed "<1%".
 
-## 11. Субагенты сессии
+## 11. The session's subagents
 
-Последняя колонка — фоновые субагенты, работающие **сейчас** по заданиям этой сессии:
-**значки их моторов** (цифра на плашке, у каждого мотора свой цвет). Строку даёт адаптер
-харнеса: сам clacoto держит нулевой адаптер — колонка пуста, таблица не ломается; живой
-адаптер приносит плагин-надстройку, зависящую от clacoto (пример — `clacoto-dsh`: по доске своих карточек). Те же значки
-стоят в строке с числом занятых моторов перед подписью работы — цифра и цвет связывают
-работу с сессией-хозяином; несколько моторов — несколько значков; нет — прочерк.
+The last column — background subagents working **now** on this session's tasks:
+**the icons of their motors** (a digit on a plate, each motor has its own color). The line is given
+by the harness adapter: clacoto itself keeps a null adapter — the column is empty, the table does not break; a live
+adapter is brought by an add-on plugin depending on clacoto (an example — `clacoto-dsh`: by the board of its own cards). The same icons
+stand in the line with the number of occupied motors before the work's caption — the digit and color connect
+the work with the owner session; several motors — several icons; none — a dash.
 
-- **Очередь**: задачи этой сессии, ждущие свободного мотора, — `+N` за значками, цветом
-  мотора 4 (215). Чьи — по карточке, как у работающих; в списке `agents` они с пометкой
-  `queued` и без мотора.
-- Хозяин карточки — тот, кто сейчас ждёт её ответа (метку перезаписывает каждая новая
-  задача в карточку), иначе — тот, кто её завёл (метка ставится один раз).
-- ⚠ Задание, отданное субагенту мимо адаптера (рукой в окно харнеса, прямой вызов хоста),
-  следа не оставляет — таблица считает хозяином прежнего.
-- ⚠⚠ Хост харнеса медлит — опрос ждётся не дольше 3 с (`CLAUDE_SESSION_LIVE_AGENTS_WAIT`,
-  фоновая нить), дальше — прошлый удачный ответ из `~/.cache/claude-session-agents.json`
-  (до 2 мин). Без потолка запросы к хосту (по 10 с) не укладывались в `timeout 8`
-  статусной строки: вставала **вся** таблица — и новое название `t …` в ней не появлялось.
-- ⚠ Хост лёг — колонка пустеет у всех, таблица не ломается. Карточка без хозяина выходит
-  серой строкой «ничей»; кто её завёл — реестр хозяев самого адаптера.
-- Частное плагина-надстройки (значки моторов, маршруты доски, реестр хозяев) —
-  в документации самого плагина (пример — `clacoto-dsh` в своём репозитории).
+- **The queue**: this session's tasks waiting for a free motor — `+N` behind the icons, in the color of
+  motor 4 (215). Whose — by the card, as for the working ones; in the `agents` list they are marked
+  `queued` and without a motor.
+- The card's owner is the one who is waiting for its answer now (the mark is rewritten by every new
+  task into the card), otherwise — the one who started it (the mark is put once).
+- ⚠ A task given to a subagent past the adapter (by hand into a harness window, a direct host call)
+  leaves no trace — the table counts the previous one as owner.
+- ⚠⚠ The harness host lingers — the poll is waited no longer than 3 s (`CLAUDE_SESSION_LIVE_AGENTS_WAIT`,
+  a background thread), then — the past successful answer from `~/.cache/claude-session-agents.json`
+  (up to 2 min). Without a ceiling the requests to the host (10 s each) did not fit into the status line's
+  `timeout 8`: the **whole** table froze — and a new name `t …` did not appear in it.
+- ⚠ The host fell — the column empties for everyone, the table does not break. A card without an owner comes out
+  as a gray line "nobody's"; who started it — the adapter's own owners registry.
+- The add-on plugin's specifics (motor icons, board routes, the owners registry) —
+  in the plugin's own documentation (an example — `clacoto-dsh` in its own repository).
 
-## 12. Одна команда — обёртка харнеса
+## 12. One command — the harness wrapper
 
-Новая сессия запускается **обёрткой харнеса**, а не голым `claude`: в ней ответы на
-вопросы доходят до человека, а не теряются в терминале. Обёртка, запущенная человеком
-из обычного терминала, сама уходит в tmux (`tmux_session_enter`): сессия `cc` свободна —
-окном в ней; занята другим терминалом — своя `cc-2`, `cc-3`, … (иначе зеркало). Не уходит:
-уже в tmux, `-p`, роли конвейера, без терминала. Конкретная обёртка и её команды — у
-своего харнеса (пример — `clacoto-dsh` в своём репозитории).
+A new session is started by **the harness wrapper**, not a bare `claude`: in it the answers to
+questions reach the human, rather than being lost in the terminal. A wrapper started by a human
+from an ordinary terminal leaves into tmux itself (`tmux_session_enter`): the `cc` session is free —
+a window in it; occupied by another terminal — its own `cc-2`, `cc-3`, … (otherwise a mirror). It does not leave:
+already in tmux, `-p`, pipe roles, without a terminal. The concrete wrapper and its commands — at
+their harness (an example — `clacoto-dsh` in its own repository).
 
-- ⚠ Сессий tmux теперь бывает несколько (вкладка на сессию): `tmux_focus` берёт клиента,
-  который **уже показывает** сессию цели. ⚠⚠ Без такого клиента чужой больше не
-  переводится (`steal=False`): переведённая вкладка уносила с экрана свою сессию — та жила
-  дальше без вкладки, «скрытой», и казалась закрытой. Вместо этого плагин IDE открывает
-  **новую вкладку**, подключённую к сессии цели (`jetbrains_tab_attach`, адрес
-  `/api/claude-tab/attach`, в ней `tmux attach -t =<сессия>`). Плагина с этим адресом нет
-  (старый отвечает 404) — прежнее поведение, чужая вкладка.
-- Клик **внутри tmux** знает свою вкладку: привязка мыши шлёт заголовок
-  `X-Tmux-Client: #{client_name}`, и сессия открывается **в этой же вкладке**: её окно
-  tmux **переезжает** в сессию tmux вкладки (`move-window`), как окно от «＋». ⚠⚠ Не
-  `switch-client` всей вкладки: у неё бывает несколько окон-сессий, и все они оставались
-  без экрана («скрыта»). Новая вкладка IDE — только для клика не из tmux.
+- ⚠ There can now be several tmux sessions (a tab per session): `tmux_focus` takes the client
+  who is **already showing** the target session. ⚠⚠ Without such a client, someone else's is no longer
+  reassigned (`steal=False`): a reassigned tab carried its own session off the screen — that lived
+  on without a tab, "hidden", and seemed closed. Instead, the IDE plugin opens a
+  **new tab**, attached to the target session (`jetbrains_tab_attach`, the address
+  `/api/claude-tab/attach`, in it `tmux attach -t =<session>`). There is no plugin with this address
+  (the old one answers 404) — the former behavior, someone else's tab.
+- A click **inside tmux** knows its tab: the mouse binding sends the header
+  `X-Tmux-Client: #{client_name}`, and the session opens **in the same tab**: its tmux
+  window **moves** into the tab's tmux session (`move-window`), like a window from "+". ⚠⚠ Not
+  `switch-client` of the whole tab: it can have several window-sessions, and all of them stayed
+  off screen ("hidden"). A new IDE tab — only for a click not from tmux.
 
-## 13. «✕» — закрыть сессию
+## 13. "✕" — close the session
 
-Перед радиокнопкой — тусклый жирный `✖` (`tools/dev/claude_/session/claude_session_close.py`, адрес
-`/close/<sessionId>`). **Два клика:** первый взводит (крестик белый на красном), второй в
-течение 10 с закрывает; нет второго — взвод гаснет. Крестик вплотную к радиокнопке —
-одного промаха не должно хватать. **У своей строки крестика нет:** свою сессию отсюда не
-закрыть, она в таблице есть всегда — статусная строка вырезает ссылку `/close/` из своей строки.
+Before the radio button — a dim bold `✖` (`tools/dev/claude_/session/claude_session_close.py`, the address
+`/close/<sessionId>`). **Two clicks:** the first arms (the cross is white on red), the second within
+10 s closes; no second one — the arming goes out. The cross is tight to the radio button —
+one slip should not be enough. **Your own line has no cross:** your session cannot be closed from here,
+it is in the table always — the status line cuts the `/close/` link out of its own line.
 
-- Закрыть — завершить процесс, **не стереть**: транскрипт остаётся, `claude --resume`
-  возвращает сессию. В tmux — `tmux_pane_kill` её панели; во вкладке IDE — SIGTERM
-  процессу `claude`, обёртка выходит следом, вкладка остаётся с оболочкой.
-- Взвод виден через одну-две секунды — таблицу пересобирает фон статусной строки.
-- У **скрытой** строки (§21) свой «✖» (`/close/<id>?hidden=1`, взвод `hidden:<id>`): закрываются
-  **все скрытые** копии беседы, видимая копия той же беседы не трогается. ⚠ По одному
-  `sessionId` двойник неотличим от видимой — без признака закрылась бы она.
+- To close — to finish the process, **not to erase**: the transcript stays, `claude --resume`
+  returns the session. In tmux — `tmux_pane_kill` of its pane; in an IDE tab — SIGTERM
+  to the `claude` process, the wrapper leaves after it, the tab stays with the shell.
+- The arming is visible in a second or two — the table is rebuilt by the status line's background.
+- A **hidden** line (§21) has its own "✕" (`/close/<id>?hidden=1`, arming `hidden:<id>`): **all hidden**
+  copies of the conversation close, the visible copy of the same conversation is untouched. ⚠ By one
+  `sessionId` the twin is indistinguishable from the visible one — without the sign it would be the one that closed.
 
-## 14. Вопросы сессий
+## 14. The questions of sessions
 
-Сессия стоит и ждёт ввода — в колонке состояния мигающий оранжевый `?` и «вопрос»,
-в конце строки причина; такие сессии — первыми. Признак — **статус в файле сессии**:
-`status: waiting`, причина в `waitingFor` («input needed»). Claude Code переписывает его
-мгновенно, как «работает»/«ждёт»; судя по `input needed` — и на вопрос, и на разрешение.
+A session stands and waits for input — in the state column a blinking orange `?` and "question",
+at the line's end the reason; such sessions — first. The sign is — **the status in the session file**:
+`status: waiting`, the reason in `waitingFor` ("input needed"). Claude Code rewrites it
+instantly, like "working"/"waiting"; judging by `input needed` — both for a question and for a resolution.
 
-- ⚠⚠ **Не по транскрипту.** Строку с `AskUserQuestion` Claude Code дописывает в
-  транскрипт **вместе с ответом**, а её метка времени — время вопроса. Прогон задним
-  числом поэтому «находит» вопрос, а вживую его строки в файле ещё нет: замер — 30 опросов
-  подряд `waiting` в файле сессии и ни одного вопроса в транскрипте.
+- ⚠⚠ **Not by the transcript.** The line with `AskUserQuestion` Claude Code appends to the
+  transcript **together with the answer**, and its timestamp — the time of the question. A run in hindsight
+  therefore "finds" the question, but live its line is not in the file yet: measurement — 30 polls
+  in a row `waiting` in the session file and not a single question in the transcript.
 
-## 15. Субагент ждёт ответа — мигающий «?»
+## 15. A subagent waits for an answer — a blinking "?"
 
-Фоновый субагент спросил человека (`ask_user_question`) и стоит — за цифрой его мотора
-`?` на оранжевой плашке: и в строке с числом занятых моторов, и в колонке субагентов.
-Признак ждёт через адаптер харнеса; у плагина-надстройки (пример — `clacoto-dsh`) он — в хвосте журнала работающей
-карточки: `tool/call`
-`ask_user_question` без `tool/result` с тем же `callId`.
+A background subagent asked the human (`ask_user_question`) and stands — behind the digit of its motor
+a `?` on an orange plate: both in the line with the number of occupied motors, and in the subagents column.
+The sign waits through the harness adapter; the add-on plugin (an example — `clacoto-dsh`) keeps it — in the tail of the working
+card's journal: a `tool/call`
+`ask_user_question` without a `tool/result` with the same `callId`.
 
-- Мигание делает статусная строка: на нечётных секундах плашка 208 гаснет до 238 (SGR 5
-  терминал не умеет). Тем же знаком отмечена и сессия Claude в `waiting` — мигает и она.
-- ⚠⚠ Не по проекции `userQuestions.active`: список карточек — кэш до 60 с, и на живой
-  карточке, ждущей ответа, вопроса в нём не было. Журнал одной карточки — доли секунды,
-  смотрятся только работающие (не больше числа моторов).
-- Запросов разрешений у субагентов нет: режим доступа карточек — `danger-full-access`.
+- The status line does the blinking: on odd seconds plate 208 dims to 238 (the terminal does not know SGR 5).
+  The Claude session in `waiting` is marked with the same sign — it blinks too.
+- ⚠⚠ Not by the `userQuestions.active` projection: the cards' list — a cache up to 60 s, and on a live
+  card waiting for an answer, the question was not in it. The journal of one card — tenths of a second,
+  only the working ones are looked at (no more than the number of motors).
+- Subagents have no permission requests: the cards' access mode — `danger-full-access`.
 
-## 16. Окно в фоновую сессию
+## 16. A window into a background session
 
-`/resume` фоновой сессии (`kind: bg`) изнутри обычной: Claude Code держит в окне свою
-пустую сессию (её `sessionId` — в файле процесса), а работу ведёт фоновая; **статусную
-строку окну рисует фоновый процесс** (`claude.exe`, не `claude`) и передаёт ей id фоновой.
+A background session's `/resume` (`kind: bg`) from inside an ordinary one: Claude Code keeps its own
+empty session in the window (its `sessionId` — in the process file), and a background one leads the work; **the status
+line for the window is drawn by the background process** (`claude.exe`, not `claude`) and passes it the background's id.
 
-- Строка окна берёт название, состояние, токены, долю окна и субагентов фоновой и несёт в
-  ссылке `job=<id фоновой>` — по нему статусная строка окна узнаёт себя.
-- ⚠ Связь окна с фоновой — **по заголовку** (шапка панели окна = заголовок фоновой, оба
-  ставит Claude Code): окно подключено к управляющему процессу фоновых сессий
-  (`/tmp/cc-daemon-*/control.sock`), а в какую именно оно смотрит, по сокету не видно.
-- ⚠ Свой процесс статусная строка ищет по имени `claude*`: фоновый называется `claude.exe`.
+- The window's line takes the background's name, state, tokens, window share and subagents, and carries in the
+  link `job=<background id>` — by it the window's status line recognizes itself.
+- ⚠ The window's connection with the background — **by the title** (the window pane's header = the background's title, both
+  are set by Claude Code): the window is connected to the background sessions' managing process
+  (`/tmp/cc-daemon-*/control.sock`), and which exact one it looks at is not visible by the socket.
+- ⚠ The status line finds its own process by the name `claude*`: the background one is named `claude.exe`.
 
-## 17. Название: «Проект: заголовок»
+## 17. The name: "Project: title"
 
-Перед заголовком — проект сессии (имя её папки) своим цветом: «MyApp: …»,
-«RhapsodyAi: …». Свежая сессия без заголовка — «Новая сессия», а не служебное имя
-(`cyberai-61`). Колонка названия — 80 знаков, проект — до 32.
+Before the title — the session's project (its folder's name) in its own color: "MyApp: …",
+"RhapsodyAi: …". A fresh session without a title — "New session", not a service name
+(`cyberai-61`). The name column — 80 characters, the project — up to 32.
 
-## 18. Порядок: свой проект, своя IDE, чужая IDE
+## 18. Order: your project, your IDE, a foreign IDE
 
-В каждом окне сверху — сессии **его проекта**, затем остальные сессии **той же IDE**,
-затем — **другой IDE**; внутри группы — по алфавиту «проект: название». Алфавит задаёт
-таблица, группы раскладывает статусная строка окна по параметрам ссылки своей строки
-(`proj=` — имя папки проекта, `host=` — IDE), не трогая порядок внутри группы. Обрезка до
-50 строк — после раскладки (было 13 — прятало сессии, когда их 15+).
+In every window on top — the sessions of **its project**, then the other sessions of **the same IDE**,
+then — of **another IDE**; inside a group — alphabetically by "project: name". The alphabet is set
+by the table, the groups are laid out by the window's status line by the link parameters of its own line
+(`proj=` — the project folder's name, `host=` — the IDE), not touching the order inside a group. The cut to
+50 lines — after the layout (it was 13 — it hid sessions when there were 15+).
 
-## 19. Какую вкладку IDE выбрать
+## 19. Which IDE tab to choose
 
-- Вкладка ищется по **фактической шапке**: у сессии в tmux — по заголовку её панели сейчас
-  (`tmux_pane_title`), иначе — по заголовку сессии; у сессии без заголовка шапка — «Claude
-  Code», и среди одинаковых вкладок берётся вкладка **проекта сессии**.
-- ⚠ Шапку вкладки сокращают и **посередине** («Площадки для…ажи IT-проектов»). Сопоставление
-  — на стороне `jetbrains_tab_select` (по списку вкладок плагина, сравнение по началу и
-  концу вокруг «…»), плагину уходит точное имя найденной: правка без пересборки и
-  перезапуска IDE.
+- The tab is searched by the **actual header**: for a session in tmux — by the title of its pane now
+  (`tmux_pane_title`), otherwise — by the session's title; a session without a title has the header "Claude
+  Code", and among identical tabs the tab of the **session's project** is taken.
+- ⚠ A tab's header is shortened and **in the middle** too ("IT…projects platform…"). The matching
+  is on the `jetbrains_tab_select` side (by the plugin's tab list, comparison by the beginning and the
+  end around the "…"), the exact name of the found one goes to the plugin: an edit without a rebuild and
+  an IDE restart.
 
-## 20. Окно другой IDE — вперёд (Wayland)
+## 20. A window of another IDE — forward (Wayland)
 
-На Wayland программа не может поднять ни своё окно, ни чужое: `ProjectUtil.focusProjectWindow`
-плагина выбирает вкладку, но окно другой IDE остаётся позади; окна IDE — родные Wayland,
-`xdotool` их не видит. Поднимает оболочка: расширение GNOME Shell `claude-window@local`
-(лежит в репозитории обёртки харнеса, D-Bus `Activate(заголовок, класс)`), вызов —
-`tools/system/gnome_/gnome_window.py`. После выбора вкладки сервер поднимает окно с классом `jetbrains`
-и именем проекта в заголовке.
+On Wayland a program cannot raise neither its own window nor a foreign one: the plugin's `ProjectUtil.focusProjectWindow`
+selects the tab, but the other IDE's window stays behind; the IDE windows are native Wayland,
+`xdotool` does not see them. The shell raises it: the GNOME Shell extension `claude-window@local`
+(lies in the harness wrapper's repository, D-Bus `Activate(title, class)`), the call —
+`tools/system/gnome_/gnome_window.py`. After the tab choice the server raises the window with the class `jetbrains`
+and the project name in the title.
 
-- ⚠ Новое расширение оболочка на Wayland видит только после выхода из сеанса и входа
-  заново: `install.sh` этого расширения, затем `gnome-extensions enable claude-window@local`.
-- Нет расширения — вкладка выбирается, окно остаётся на месте; отказа нет.
+- ⚠ A new extension the shell on Wayland sees only after logging out of the session and in
+  anew: `install.sh` of this extension, then `gnome-extensions enable claude-window@local`.
+- No extension — the tab is selected, the window stays in place; there is no refusal.
 
-## 21. Скрытые сессии и моторы без видимого хозяина
+## 21. Hidden sessions and motors without a visible owner
 
-Сессия жива в tmux, но ни одна вкладка её не показывает (вкладку закрыли, IDE
-перезапустили) — внизу строка «скрыта» (`hidden` в `claude_session_live_list`). Клик
-выводит её своей вкладкой (`/switch/<id>?pid=<процесс>` — именно эту копию). Не строка:
-скрытый двойник беседы, открытой в другой вкладке, и пустая сессия без заголовка; несколько
-скрытых копий одной беседы — одна строка «скрыта ×N». ⚠ Без этих строк после перезапуска
-IDE сессии не находили и открывали заново `/resume` — так плодились двойники.
+A session is alive in tmux, but no tab shows it (the tab was closed, the IDE
+restarted) — at the bottom a line "hidden" (`hidden` in `claude_session_live_list`). A click
+brings it out with its tab (`/switch/<id>?pid=<process>` — exactly this copy). Not a line:
+a hidden twin of a conversation opened in another tab, and an empty session without a title; several
+hidden copies of one conversation — one line "hidden ×N". ⚠ Without these lines after an IDE restart
+sessions were not found and reopened with `/resume` — that is how twins bred.
 
 
-Субагент работает, а его хозяина в таблице нет: сессия **закрыта** (процесса нет — его
-субагенты дорабатывают) или **скрыта** (фоновая, в отсоединённом tmux). Такие моторы — внизу
-таблицы тусклой строкой «проект: заголовок хозяина (закрыта|скрыта)» со значками
-(`claude_session_live_orphans`). Строка **скрытой** — ссылка `/switch/<хозяин>`: клик выводит
-сессию на экран своей вкладкой (§12); у закрытой ссылки нет. Название — то же, что было у
-строки хозяина (своё `t …` сильнее заголовка транскрипта), иначе сессия внизу выходила под
-другим именем и казалась новой. Проект и заголовок — хозяина: проект закрытой сессии —
-по каталогу её транскрипта (`claude_session_transcript_cwd`: слаг сличается со слагами
-настоящих папок). ⚠ Не папка карточки субагента — она его рабочая (`scratchpad/…/t4`,
-копия репо).
+A subagent works, but its owner is not in the table: the session is **closed** (no process — its
+subagents finish up) or **hidden** (background, in a disconnected tmux). Such motors — at the bottom of
+the table as a dim line "project: owner title (closed|hidden)" with the icons
+(`claude_session_live_orphans`). The line of a **hidden** one — a link `/switch/<owner>`: a click brings
+the session on screen with its tab (§12); a closed one has no link. The name — the same as the owner's
+line had (its own `t …` is stronger than the transcript's title), otherwise the session at the bottom came out under
+a different name and seemed new. The project and title — the owner's: a closed session's project —
+by the catalog of its transcript (`claude_session_transcript_cwd`: the slug is compared with the slugs of
+real folders). ⚠ Not the subagent card's folder — that is its working one (`scratchpad/…/t4`,
+a repo copy).
 
-## 22. Своё название: `t …`
+## 22. Your own name: `t …`
 
-Сообщение `t Ссылки в статусной строке` в сессии — её название (хук `UserPromptSubmit`
-`hooks/claude_hook/claude_hook_session_name.py`, хранилище `claude_session_name`). Хук **не
-пускает сообщение к модели** (`decision: block`) — показывает «Название сессии: «…»».
-Название сильнее заголовка Claude Code. Строчная `t` и пробел: заглавная «T» — обычное
-начало фразы. Ключи — `session_id` из ввода хука и процесс `claude` (после `/resume`
-id расходятся).
+The message `t Links in the status line` in a session — its name (the `UserPromptSubmit` hook
+`hooks/claude_hook/claude_hook_session_name.py`, the storage `claude_session_name`). The hook **does not
+let the message to the model** (`decision: block`) — shows "Session name: \"…\"".
+The name is stronger than Claude Code's title. Lowercase `t` and a space: an uppercase "T" — an ordinary
+sentence start. The keys — the `session_id` from the hook's input and the `claude` process (after `/resume`
+the ids diverge).
 
-- Своё название видно и в **шапке вкладки терминала**. Шапку собирает tmux
-  (`set-titles-string` в `~/.tmux.conf`) из опции панели `@claude_name`, которую ставит
-  сборщик таблицы (`tmux_pane_label`). Значок работы Claude Code (✳/⠂) из его заголовка
-  остаётся впереди. ⚠ Сам Claude Code название не узнаёт: заголовок панели (`#T`) остаётся
-  его, и окна в фоновую сессию по-прежнему сводятся с ней по нему.
+- Your own name is visible in the **terminal tab header** too. The header is built by tmux
+  (`set-titles-string` in `~/.tmux.conf`) from the pane option `@claude_name`, which the table
+  builder sets (`tmux_pane_label`). The Claude Code work icon (✳/⠂) from its title
+  stays ahead. ⚠ Claude Code itself does not learn the name: the pane title (`#T`) stays
+  its own, and windows into a background session still converge with it by it.
 
-## 23. «Ready» — отработала без взгляда
+## 23. "Ready" — worked without a glance
 
-Сессия работала (`busy`, `shell`, `waiting`), закончила, а на неё не смотрели — в
-колонке состояния зелёное «Ready» с мигающей «R» (`claude_session_ready`; терминал JetBrains признак мигания SGR 5 не показывает, поэтому «R» раз в секунду перекрашивает сама статусная строка: ярко-зелёная ↔ тёмно-зелёная (28), чаще строка не перерисовывается). Взгляд — клик по ней в
-таблице, промпт человека в ней (тот же хук), её панель tmux на экране (`shown`: активная
-панель активного окна в сессии с клиентом). Своё окно «Ready» не пишет — статусная строка
-меняет его на «ждёт».
-- ⚠ Вкладку IDE не в tmux «на экране» не распознать: такая сессия остаётся «Ready», пока
-  по ней не кликнут или не напишут в неё.
+The session worked (`busy`, `shell`, `waiting`), finished, and nobody looked at it — in
+the state column a green "Ready" with a blinking "R" (`claude_session_ready`; the JetBrains terminal does not show the blinking sign SGR 5, so the status line itself
+repaints the "R" once a second: bright green ↔ dark green (28), the line is not redrawn more often). A glance — a click on it in
+the table, a human prompt in it (the same hook), its tmux pane on screen (`shown`: the active
+pane of the active window in a session with a client). Its own window "Ready" does not write — the status line
+changes it to "waiting".
+- ⚠ An IDE tab not in tmux cannot be recognized as "on screen": such a session stays "Ready" until
+  someone clicks it or writes into it.
 
-- Доля — только расход в **текущем** 5-часовом окне (корзины по 10 минут, `buckets`).
+- The share — the spend in the **current** 5-hour window only (baskets by 10 minutes, `buckets`).
 
-## 24. Токены: за сессию и в текущем окне
+## 24. Tokens: per session and in the current window
 
-Две колонки `вход/выход`: первая — за всю жизнь сессии (терминала), вторая — в **текущем**
-5-часовом окне подписки (корзины `buckets_in`/`buckets_out` с `resets_at` − 5 ч). За ними —
-доля окна. Окно в сессии не работали — `0/0`.
+Two columns `in/out`: the first — for the whole life of the session (the terminal), the second — in the **current**
+5-hour subscription window (the baskets `buckets_in`/`buckets_out` from `resets_at` − 5 h). Behind them —
+the window's share. Nobody worked in the session's window — `0/0`.
 
-## 25. Доли разных аккаунтов
+## 25. Shares of different accounts
 
-На машине бывают сессии **разных аккаунтов** (`/login`), у каждого своё 5-часовое окно:
-складывать их доли — как заряды двух батарей, сумма за 100% — не ошибка счёта. Внутри
-аккаунта доли сходятся с его занятостью (замер: 29,4% + 4,8% при окне 36%).
+A machine can have sessions of **different accounts** (`/login`), each with its own 5-hour window:
+summing their shares is like the charges of two batteries, a sum over 100% — not a counting error. Inside
+an account the shares converge with its occupancy (measurement: 29.4% + 4.8% at a 36% window).
 
-Аккаунт строки — метка по сбросу недельного окна (`account`, допуск дрейфа 4 ч), в
-ссылке — `acc=`. ⚠ Не сутки: суточный допуск склеил два аккаунта со сбросами в 9 ч
-друг от друга (окна 48% и 96%). У калибровки допуск держался
-дольше — аккаунт брал цену 1% соседа (×15), и доли в таблице падали до «<1%». Статусная строка окна красит долю
-**чужого** аккаунта серым, своего — жёлтым.
+The account of the line — a label by the weekly window's reset (`account`, a drift allowance 4 h), in
+the link — `acc=`. ⚠ Not a day: a daily allowance glued two accounts with resets 9 h
+apart (windows 48% and 96%). The calibration held its allowance
+longer — the account took the neighbor's price of 1% (×15), and the shares in the table fell to "<1%". The window's status line colors the share of a
+**foreign** account gray, of its own — yellow.
 
-## 26. Shift+Enter в tmux — перевод строки
+## 26. Shift+Enter in tmux — a newline
 
-Терминал JetBrains (движок libghostty) шлёт Shift+Enter отдельной клавишей
-(`ESC[27;2;13~`), tmux её узнаёт (`S-Enter`), но **приложению в панели отдаёт простой
-`\r`**, пока то само не попросит расширенные клавиши. Claude Code не просит — и
-Shift+Enter в tmux отправлял сообщение вместо перевода строки. В `~/.tmux.conf`:
+The JetBrains terminal (the libghostty engine) sends Shift+Enter as a separate key
+(`ESC[27;2;13~`), tmux recognizes it (`S-Enter`), but **gives the application in the pane a plain
+`\r`**, until it itself asks for extended keys. Claude Code does not ask — and
+Shift+Enter in tmux sent the message instead of a newline. In `~/.tmux.conf`:
 
 ```tmux
-set -s extended-keys always          # не ждать просьбы приложения
-set -s extended-keys-format csi-u    # ESC[13;2u — этот вид Claude Code понимает
+set -s extended-keys always          # do not wait for the application's request
+set -s extended-keys-format csi-u    # ESC[13;2u — this form Claude Code understands
 ```
 
-- ⚠ `always` действует только на **новые** панели: режим клавиатуры — состояние панели,
-  заданное при её создании. Уже открытым его включает запрос приложения, и его можно
-  подать снаружи — записать в tty панели, tmux прочтёт это как вывод программы:
+- ⚠ `always` acts only on **new** panes: the keyboard mode — a pane's state,
+  set at its creation. Already open ones get it on by the application's request, and it can be
+  submitted from outside — write into the pane's tty, tmux reads it as a program's output:
   `for t in $(tmux list-panes -a -F '#{pane_tty}'); do printf '\033[>4;1m' > $t; done`.
-- Что на самом деле приходит от терминала и что уходит в панель — журнал сервера tmux:
-  `kill -USR2 <pid сервера>` включает и выключает его (`tmux-server-<pid>.log` в рабочей
-  папке сервера); строки `complete key` и `input_key_vt10x`.
-- Побочный эффект: в голом bash внутри tmux Shift+Enter печатает `[13;2u`.
-- Не сработало — Ctrl+J: перевод строки, который проходит через tmux без настроек.
+- What actually comes from the terminal and what goes into the pane — the tmux server's journal:
+  `kill -USR2 <server pid>` turns it on and off (`tmux-server-<pid>.log` in the server's working
+  folder); the lines `complete key` and `input_key_vt10x`.
+- A side effect: in bare bash inside tmux Shift+Enter prints `[13;2u`.
+- Did not work — Ctrl+J: a newline that passes through tmux without settings.
 
-## 10. Переключатель бэкенда справа от «＋»
+## 10. The backend switcher to the right of "＋"
 
-`○ Claude ● Qwen4` на строке кнопки — бэкенд этого окна; клик — `GET /backend?pid=<claude>&to=<имя>`.
-Сервер передаёт просьбу обёртке харнеса (`tools/dev/claude_/session/claude_session_backend.py`:
-файл-метка под `~/.cache/` по pid обёртки + `SIGUSR1`), та перезапускает `claude`
-на новом бэкенде с `--resume` той же беседы. Что значат имена бэкендов — знает только
-обёртка; у плагина-надстройки (пример — `clacoto-dsh`) это её `src/backend/backend_switch.py`.
+`○ Claude ● Qwen4` on the button's line — this window's backend; a click — `GET /backend?pid=<claude>&to=<name>`.
+The server passes the request to the harness wrapper (`tools/dev/claude_/session/claude_session_backend.py`:
+a label file under `~/.cache/` by the wrapper's pid + `SIGUSR1`), and it restarts `claude`
+on the new backend with `--resume` of the same conversation. What the backend names mean — only
+the wrapper knows; the add-on plugin (an example — `clacoto-dsh`) has it in its `src/backend/backend_switch.py`.
 
-- Рисуется, только если в окружении строки есть метка бэкенда — её ставит
-  обёртка ручной сессии; у голого `claude` и у ролей конвейера переключателя нет.
-- ⚠⚠ Сигнал — только обёртке, у чьего `claude` эта метка в окружении: обёртку без
-  обработчика `SIGUSR1` по умолчанию убивает вместе с сессией.
-- Ширина для выравнивания вправо — `stty size` терминала процесса `claude`: stdout
-  статусной строки не терминал.
+- It is drawn only if there is a backend label in the line's environment — the manual
+  session's wrapper sets it; a bare `claude` and pipe roles have no switcher.
+- ⚠⚠ The signal — only to a wrapper whose `claude` has this label in the environment: a wrapper without
+  a `SIGUSR1` handler by default is killed together with the session.
+- The width for right alignment — `stty size` of the `claude` process's terminal: the status line's stdout
+  is not a terminal.
 
 
-## 27. Возврат сессий после перезагрузки и закрытия IDE
+## 27. Returning sessions after a reboot and closing the IDE
 
-Перезагрузка гасит все сессии разом; закрытие IDE их не гасит (живут в tmux), но вкладки
-пропадают. Возвращает их `tools/dev/claude_/session/claude_session_restore.py`:
+A reboot puts out all sessions at once; closing the IDE does not put them out (they live in tmux), but the tabs
+disappear. `tools/dev/claude_/session/claude_session_restore.py` returns them:
 
-- **Снимок** — каждая сборка таблицы (`claude_session_switch_table`) отмечает сессии,
-  открытые **во вкладках** (`visible`), в `~/.cache/claude-session-snapshot.json`: id беседы,
-  папка, название, IDE (`host`), когда видели последний раз. Скрытые копии не отмечаются:
-  во вкладки их не возвращают.
-- **Набор «был во вкладках»** — отметки не раньше чем за 2 мин до самой свежей среди
-  сессий, которых сейчас во вкладках нет. При обрыве или закрытии IDE все пропадают
-  разом и попадают в окно; закрытая руками выпадает — её отметка стареет. ⚠ Свежайшая — среди
-  **не видимых**: новая вкладка, открытая после старта IDE, иначе сдвинула бы окно, и
-  старый набор выпал бы.
-- **Перезагрузка** — обёртка харнеса при старте (фоном): других живых
-  сессий нет — сессии набора поднимаются, каждая сессией tmux `cc-restore-N` с
-  `claude --resume <id>` в своей папке. Раз на обрыв: отметка
-  `~/.cache/claude-session-restore.stamp` (5 мин). ⚠ Флаги самого `claude` — после `--`:
-  без разделителя обёртка забирает `--resume` себе, отвечает «unrecognized arguments»,
-  и сессия tmux закрывается молча.
-- **Вкладки** — при каждом старте обёртки живые сессии набора без вкладки открываются
-  вкладками в IDE, где открыт их проект (`jetbrains_tab_attach`, `strict_only`), — одна
-  вкладка на сессию tmux (окон-сессий в ней бывает несколько). Закрыл и открыл IDE,
-  открыл терминал — вкладки вернулись; две IDE — каждая забирает свои, когда в ней открыли
-  терминал. IDE с проектом нет — сессия ждёт «скрытой» (клик выводит).
-- Журнал — `~/.cache/claude-session-restore.log`. Выключатель — в окружении обёртки.
+- **The snapshot** — every table build (`claude_session_switch_table`) marks the sessions open
+  **in tabs** (`visible`), in `~/.cache/claude-session-snapshot.json`: the conversation's id, folder, name, IDE (`host`), when last seen. Hidden copies are not marked:
+  they are not returned into tabs.
+- **The set "was in tabs"** — marks no earlier than 2 min before the freshest among
+  the sessions that are not in tabs right now. On a break or closing the IDE all disappear
+  at once and land in the window; one closed by hand drops out — its mark ages. ⚠ The freshest — among the
+  **not visible** ones: a new tab opened after the IDE start would otherwise shift the window, and
+  the old set would drop out.
+- **A reboot** — the harness wrapper at start (in background): no other live sessions
+  exist — the set's sessions are raised, each as a tmux session `cc-restore-N` with
+  `claude --resume <id>` in its own folder. Once per break: a mark
+  `~/.cache/claude-session-restore.stamp` (5 min). ⚠ The `claude`'s own flags — after `--`:
+  without the separator the wrapper takes `--resume` for itself, answers "unrecognized arguments",
+  and the tmux session closes silently.
+- **The tabs** — at every wrapper start the set's live sessions without a tab open as
+  tabs in the IDE where their project is open (`jetbrains_tab_attach`, `strict_only`) — one
+  tab per tmux session (it can have several window-sessions). Closed and opened the IDE,
+  opened a terminal — the tabs returned; two IDEs — each takes its own, when a terminal was opened
+  in it. There is no IDE with the project — the session waits "hidden" (a click brings it out).
+- The journal — `~/.cache/claude-session-restore.log`. The switch — in the wrapper's environment.
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore list          # что подняли бы
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore run --force   # поднять руками
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach        # вернуть вкладки живым
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore list          # what we would raise
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore run --force   # raise by hand
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach        # return tabs to the living
 ```
 
-**Мотор без хозяина** — карточку завели без записи хозяина (бывает у проверок адаптера):
-он не пропадает, а идёт внизу серой строкой «ничей» с подписью задачи.
-Иначе — строка с числом занятых моторов над таблицей, а в колонке субагентов два значка.
+**A motor without an owner** — a card was started without an owner record (happens with adapter checks):
+it does not disappear, but goes at the bottom as a gray line "nobody's" with the task's caption.
+Otherwise — the line with the number of occupied motors above the table, and in the subagents column two icons.
 
-## 28. «⚑» — перенести сессию в проект этого окна
+## 28. "⚑" — move a session into this window's project
 
-Между «✖» и радиокнопкой — `⚑` (`tools/dev/claude_/session/claude_session_pin.py`, адрес
-`/pin/<sessionId>?to=<cwd>`). Перенос — туда, куда **смотрит окно**, где стоит значок: таблица
-одна на все окна, папку она не знает — в ссылке метка `@PIN_TO@`, и статусная строка каждого
-окна подставляет вместо неё свою (url-encoded). **Два клика, как у ✖:** первый взводит (значок
-белеет на красном), второй в течение `CLAUDE_SESSION_PIN_WINDOW` секунд переносит; нет второго —
-взвод гаснет сам. Значок — три клетки между крестиком и радио, по пробелу с боков (вплотную сливался с «○»);
-зоны подсказок меряются от начала названия и от сдвига не зависят. ⚠ Не эмодзи `📌`: терминал IDE (JediTerm) цветные эмодзи не
-рисует — в tmux булавка была, в IDE на её месте стояли две пустые клетки.
+Between the "✖" and the radio button — `⚑` (`tools/dev/claude_/session/claude_session_pin.py`, the address
+`/pin/<sessionId>?to=<cwd>`). The move — where **the window looks**, where the icon stands: the table
+is one for all windows, it does not know the folder — in the link a label `@PIN_TO@`, and each window's status line substitutes its own (url-encoded)
+instead of it. **Two clicks, like the ✖:** the first arms (the icon whitens on red), the second within `CLAUDE_SESSION_PIN_WINDOW`
+seconds moves; no second one — the arming goes out on its own. The icon — three cells between the cross and the radio, a
+space on each side (tight it merged with the "○"); the tip zones are measured from the name's start and do not depend on the shift. ⚠ Not the emoji `📌`: the IDE terminal (JediTerm) does not draw colored emoji —
+in tmux the pin was there, in the IDE two empty cells stood in its place.
 
-- Переносим **с историей**: процесс сессии завершается порядком ✖ (`claude_session_close_stop`)
-  и ждём, пока pid действительно исчезнет (`CLAUDE_SESSION_PIN_WAIT`) — живой дописал бы
-  транскрипт в старую папку после переноса. Затем `~/.claude/projects/<слаг(старой)>/<sessionId>.jsonl`
-  и соседняя папка `<sessionId>/` (журналы субагентов) переезжают в `<слаг(новой)>/`, и сессия
-  поднимается там с `--resume <sessionId>` — порядком §27, с первой репликой `g +`, если цель
-  была жива (приостановленную перенос не будит).
-- Отказы: сессии нет среди живых; папки назначения нет; сессия **уже в этом проекте** (пути
-  совпали после нормализации); сессия **busy** — перенос после конца хода; в проекте назначения
-  уже есть файлы этого id — **не затираем никогда**; процесс не умер за ожидание — файлы не
-  трогаем. Все — до первого необратимого шага; переезд файлов — последняя ступень, обратных
-  путей у неё нет.
-- Не удалось поднять (tmux не открыл) — причина со ссылкой `claude --resume <sessionId>`:
-  файлы уже в новом проекте, человек поднимет их сам. Полутранскриптов не бывает.
-- Поднятая сессия — новая строка таблицы: свой pid и свой id (`--resume` даёт новый). Строка
-  старая исчезает вместе со старым процессом — §27 за тем же порядком.
+- We move **with history**: the session's process is finished properly by the ✖ (`claude_session_close_stop`)
+  and we wait until the pid really disappears (`CLAUDE_SESSION_PIN_WAIT`) — a live one would append
+  the transcript into the old folder after the move. Then `~/.claude/projects/<slug(old)>/<sessionId>.jsonl`
+  and the neighboring folder `<sessionId>/` (the subagents' journals) move into `<slug(new)>/`, and the session
+  is raised there with `--resume <sessionId>` — by the order of §27, with the first line `g +`, if the goal
+  was live (a moved one is not woken by the move).
+- Refusals: no session among the live ones; no destination folder; the session is **already in this project** (paths
+  matched after normalization); the session is **busy** — the move after the turn's end; the destination project
+  already has files of this id — **we never overwrite**; the process did not die within the wait — the files are not
+  touched. All — before the first irreversible step; the files' move — the last rung, it has no
+  reverse paths.
+- Failed to raise (tmux did not open) — the reason with the link `claude --resume <sessionId>`:
+  the files are already in the new project, the human will raise them themselves. There are no half-transcripts.
+- A raised session — a new line of the table: its pid and its id (`--resume` gives a new one). The
+  old line disappears together with the old process — §27 by the same order.
 
-## Память целей
+## Goals' memory
 
-Общая память агентов этой машины — все цели, проекты и фоновые субагенты: факты о сущностях
-(«bounty.example — фейк, выплат нет») и уроки, чтобы второй агент не наступил на грабли
-первого. Модуль — `claude_session_goal_memory`, данные — один файл SQLite
-`~/.local/share/claude-goal/memory.sqlite` (не `~/.cache`: память не одноразовая).
+The common memory of this machine's agents — all goals, projects and background subagents: facts about entities
+("bounty.example — fake, no payouts") and lessons, so a second agent does not step on the first one's rakes.
+The module — `claude_session_goal_memory`, the data — one SQLite file
+`~/.local/share/claude-goal/memory.sqlite` (not `~/.cache`: memory is not one-time).
 
-- **Поиск** смешанный: точно по ключу сущности (`check bounty.example`; адрес приводится к
-  домену), по смыслу (векторы многоязычной MiniLM в той же базе, косинус перебором — записей
-  сотни, сервер Qdrant не нужен) и по словам (FTS5, по началу слова). Порог низкий (0.27):
-  MiniLM различает слабо, пропуск грабель дороже лишней строки; балл виден агенту.
-  ⚠⚠ Только по-английски и в нижнем регистре: текст, теги, ключ, цель и запросы
-  приводятся к нижнему, кириллица отклоняется. ⚠ Перефразы находятся не всегда — опора на
-  ключ сущности и теги.
-- **Дубли** не плодятся: тот же ключ и смысл выше 0.85 — запись обновляется, теги
-  объединяются, цель-источник сохраняется, счётчик растёт.
-- **Кто пишет и читает** — правила в тексте Goal (`claude_session_goal_loop_goal`): план
-  строится с поиском по цели, шаг про сайт — `check <домен>`, вопрос человеку — сперва
-  `search --kind answer`; пишутся факты, тупики, что сработало, ответы человека, уроки
-  ретроспективы. В задания фоновым субагентам Goal вставляет строку про `check`/`add`.
-- **Окружение.** В системном Python модели нет — команда сама перезапускается в своём
-  (`~/.local/share/claude-goal/venv`). Завести на новой машине:
+- **Search** is mixed: exactly by the entity key (`check bounty.example`; an address is normalized to a
+  domain), by meaning (multilingual MiniLM vectors in the same base, cosine by brute force — records are
+  hundreds, no Qdrant server needed) and by words (FTS5, by the word's start). The threshold is low (0.27):
+  MiniLM distinguishes weakly, missing a rake is dearer than a spare line; the score is visible to the agent.
+  ⚠⚠ English only and lowercase: the text, tags, key, goal and queries are lowercased, Cyrillic is rejected. ⚠ Rephrasings are not always found — the reliance is on
+  the entity key and tags.
+- **Duplicates** do not breed: the same key and meaning above 0.85 — the record is updated, the tags
+  are merged, the source goal is kept, the counter grows.
+- **Who writes and reads** — the rules in the Goal's text (`claude_session_goal_loop_goal`): the plan
+  is built with a search by the goal, a step about a site — `check <domain>`, a question to a human — first
+  `search --kind answer`; facts, dead ends, what worked, human answers, lessons
+  of retrospectives get written. Into background subagents' tasks Goal inserts a line about `check`/`add`.
+- **The environment.** In the system Python there is no model — the command restarts itself in its own
+  one (`~/.local/share/claude-goal/venv`). To start on a new machine:
 
 ```bash
 D=~/.local/share/claude-goal; mkdir -p $D/models
-docker cp uvicorn:/root/.cache/fastembed/. $D/models/      # веса из контейнера RhapsodyAi, без сети
+docker cp uvicorn:/root/.cache/fastembed/. $D/models/      # weights from the RhapsodyAi container, without the network
 uv venv $D/venv --python 3.12 && uv pip install --python $D/venv/bin/python fastembed==0.8.0 numpy
 ```

@@ -1,32 +1,32 @@
-# Полосы-локаторы: где в длинном кадре нужный цвет
+# Band locators: where the needed color is in a long frame
 
-> Кадр страницы высотой в три экрана ищется глазами вслепую; цветная
-> плашка (шапка таблицы, полоса-разделитель) — готовый якорь. Скан ширины
-> с шагом находит все строки этого цвета и склеивает их в полосы — кроп
-> полосы заменяет десятиминутную возню с crop.
+> A page frame three screens tall is searched by eye blindly; a colored
+> patch (a table header, a divider band) is a ready anchor. A width scan at
+> a step finds all rows of this color and glues them into bands — cropping a
+> band replaces ten minutes of fussing with crop.
 
-## Как
+## How
 
 ```python
 from image_.image_band import image_band_find, image_band_crop
 
 bands = image_band_find('frame.png', (240, 234, 216), tol=(8, 8, 12))
-# [(17093, 17126), (17196, 17324)] — y-диапазоны beige-шапок сверху вниз
+# [(17093, 17126), (17196, 17324)] — the y-ranges of the beige headers, top down
 res = image_band_crop('frame.png', '/tmp/t8', color=(240, 234, 216), pad=20)
-# /tmp/t8_01.png … — по файлу на полосу
+# /tmp/t8_01.png … — one file per band
 ```
 
-`ratio` — доля совпавших точек строки (0.75: шум текста внутри плашки не
-ломает полосу), `pad` — запас сверху/снизу, чтобы в кроп попала рамка блока.
+`ratio` — the share of a row's matched pixels (0.75: the noise of text inside the patch does not
+break the band), `pad` — the margin above/below so the block's border lands in the crop.
 
 ```bash
 PYTHONPATH=. python3 -m image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
 ```
 
-## Грабли
+## Rakes
 
-1. **Полоса — это цвет, а не смысл**: та же плашка у чужого блока вернёт
-   лишнюю пару координат; назначение полосы подтверждают просмотром кропа.
-2. **Градиентная плашка скану не ровня** — при `tol` меньше размаха
-   градиента полоса рвётся на две; поднимай `tol` либо бери эталон по середине
-   плашки.
+1. **A band is a color, not a meaning**: the same patch at someone else's block returns
+   an extra pair of coordinates; a band's purpose is confirmed by viewing the crop.
+2. **A gradient patch is no peer of the scan** — at a `tol` below the gradient's
+   span the band tears into two; raise `tol` or take the reference from the patch's
+   middle.
