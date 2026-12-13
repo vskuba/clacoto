@@ -1,14 +1,13 @@
-# OSINT-переписи: CT-лог, вкус ответа, архив, ключи, витрины, близнецы, Википедия
+# OSINT traces: the CT log, the answer's flavor, the archive, keys, storefronts, twins, Wikipedia
 
-> Разведка чужой инфраструктуры без ключей: какие имена когда-либо светились
-> на корни (CT), кто из них живой и по какому ремеслу (вкус ответа), что
-> показывал мёртвый ныне сайт (Wayback), чем сайт пользуется из чужих
-> сервисов (ключи), что у него внутри (sitemap витрины), какие из списка —
-> один шаблон в разных вывесках (близнецы) и кто за именем стоит
-> (Википедия). Всё пачкой, с паузами: бесплатные безлимитные API
-> банят молча.
+> Recon of someone else's infrastructure without keys: which names ever showed up
+> at the roots (CT), which of them are alive and at what craft (the answer's
+> flavor), what the now-dead site used to show (Wayback), which foreign services
+> the site uses (keys), what is inside it (the storefront's sitemap), which of the
+> list are one template under different signs (twins) and who stands behind a name
+> (Wikipedia). All in a batch, with pauses: the free unlimited APIs ban silently.
 
-## Как
+## How
 
 ```python
 from osint_.osint_ct import osint_ct_names
@@ -16,74 +15,74 @@ from osint_.osint_flavor import osint_flavor_sweep
 from osint_.osint_arch import osint_arch_snapshots, osint_arch_fetch
 
 names = osint_ct_names(['auebox.shop', 'trend-house.shop'])  # {'names': […]}
-rows = osint_flavor_sweep(names['names'])      # класс + куки каждого хоста
+rows = osint_flavor_sweep(names['names'])      # class + cookies of each host
 arch = osint_arch_snapshots('studio.example')  # {'first','last','rows'}
-body = osint_arch_fetch('studio.example', arch['first']['ts'])  # сырая копия
+body = osint_arch_fetch('studio.example', arch['first']['ts'])  # the raw copy
 ```
 
-Классы `osint_flavor`: `nx` (нет DNS) / `dns` / `down` / `ghost` (заглушка
-хостера или пустой 404) / `congrat` (брошенная поздравилка конвейера) /
-`land` (лендинг с формой) / `shop` (магазин: корзина, yml, движок) / `page`.
-Маркеры опознания — константы `GHOST/CONGRAT/SHOP/LAND` в шапке модуля, их
-правят под новую сеть. utm-зонд (`?utm_source=probe`) выдаёт печать
-самописного кода: хост,
-ставящий `utm_*` куками, — один программист с тем, что уже найден.
+The `osint_flavor` classes: `nx` (no DNS) / `dns` / `down` / `ghost` (the hoster's
+placeholder or an empty 404) / `congrat` (an abandoned pipeline greeting page) /
+`land` (a landing with a form) / `shop` (a store: cart, yml, engine) / `page`.
+The identification markers — the constants `GHOST/CONGRAT/SHOP/LAND` at the top of
+the module, they are tuned for a new farm. The utm probe (`?utm_source=probe`) gives
+the stamp of home-grown code: a host that sets `utm_*` by cookies is one programmer
+with one already found.
 
 ```bash
-PYTHONPATH=. python3 -m osint_.osint_ct roots.txt          # TSV root→имя
-PYTHONPATH=. python3 -m osint_.osint_flavor names.txt      # TSV name→класс
-PYTHONPATH=. python3 -m osint_.osint_arch site.com --all   # снимки; --get TS --out f
-PYTHONPATH=. python3 -m osint_.osint_keys https://site.ua/ # ключи со страницы; --deep
-PYTHONPATH=. python3 -m osint_.osint_shop https://site.ua/ # платформа, sitemap, модели
-PYTHONPATH=. python3 -m osint_.osint_twin sites.txt         # слои-хеши + кластеры; --deep
-PYTHONPATH=. python3 -m osint_.osint_wiki it "Ariete_(azienda)"   # вики-выжимка; --full
+PYTHONPATH=. python3 -m osint_.osint_ct roots.txt          # TSV root→name
+PYTHONPATH=. python3 -m osint_.osint_flavor names.txt      # TSV name→class
+PYTHONPATH=. python3 -m osint_.osint_arch site.com --all   # snapshots; --get TS --out f
+PYTHONPATH=. python3 -m osint_.osint_keys https://site.ua/ # keys from the page; --deep
+PYTHONPATH=. python3 -m osint_.osint_shop https://site.ua/ # platform, sitemap, models
+PYTHONPATH=. python3 -m osint_.osint_twin sites.txt         # layer hashes + clusters; --deep
+PYTHONPATH=. python3 -m osint_.osint_wiki it "Ariete_(azienda)"   # the wiki extract; --full
 ```
 
-## Ключи и счётчики со страницы (`osint_keys`)
+## Keys and counters from the page (`osint_keys`)
 
-Витрина почти никогда не самостойна: в ней ключ карты, пиксель аналитики,
-контейнер тегов, мерчант платёжки. Это реестр чужих идентификаторов, по ним
-ферма светится у соседей (тот же GTM на двух сайтах — та же рука).
+A storefront is almost never self-standing: it has a card key, an analytics pixel, a
+tag container, a payment merchant. This is a registry of foreign identifiers, and by
+them the farm lights up at the neighbors (the same GTM on two sites — the same hand).
 
 ```python
 from osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
 
-k = osint_keys_harvest('https://example.com/')          # {'ok', 'found': {тип: [знач.]}}
-k = osint_keys_harvest('https://example.com/', deep=True)  # залезть и в <script src>
+k = osint_keys_harvest('https://example.com/')          # {'ok', 'found': {type: [values]}}
+k = osint_keys_harvest('https://example.com/', deep=True)  # climb into <script src> too
 ```
 
-Реестр типов (`OSINT_KEYS`) — от recaptcha и карт до GTM/GA, пикселей fb/tiktok/
-hotjar/clarity, метрики, sentry и платёжных шлюзов (pay.pay.ua, fondy, wayforpay
-…); мерчант и ключ карт — подпись того, кто принимает деньги.
+The type registry (`OSINT_KEYS`) — from recaptcha and cards to GTM/GA, the fb/tiktok/
+hotjar/clarity pixels, analytics, sentry, and payment gateways (pay.pay.ua, fondy,
+wayforpay…); the merchant and card key are the signature of whoever takes the money.
 
-⚠⚠ Находка — не публикация: ключ, GTM, телефон и пиксель в отпечатке
-публикуют только по решению Хозяина; инструмент их находит и складывает в
-`keys`, человек решает, что светить наружу.
+⚠⚠ A find is not a publication: a key, GTM, phone, and pixel in a fingerprint are
+published only by the owner's decision; the tool finds them and puts them into
+`keys`, the human decides what to show outward.
 
-## Карта витрины без ключей (`osint_shop`)
+## The storefront map without keys (`osint_shop`)
 
-`/products.json` у Shopify закрыт, а sitemap — открыт: оттуда счётчик товаров,
-названия и коллекция. Платформа — по маркерам в разметке (`OSINT_SHOP_PLATFORM`:
-shopify/opencart/woocommerce/prestashop/okaycms/tilda).
+`/products.json` at Shopify is closed, but the sitemap is open: from there the
+product count, titles, and collection. The platform — by markers in the markup
+(`OSINT_SHOP_PLATFORM`: shopify/opencart/woocommerce/prestashop/okaycms/tilda).
 
 ```python
 from osint_.osint_shop import osint_shop_map, osint_shop_models
 
 m = osint_shop_map('https://example.org')   # {'platform','products','titles','collections'}
-osint_shop_models(m['titles'])              # частотные артикулы: 14960-…, 8K…
+osint_shop_models(m['titles'])              # frequent article numbers: 14960-…, 8K…
 ```
 
-Гомоним-угадка: «Ariete» у фермы — очки (goggles), а не кофеварки De'Longhi;
-карта витрины это различает по названиям, а не по названию домена.
+The homonym guess: "Ariete" at the farm is goggles, not De'Longhi coffee makers; the
+storefront map tells them apart by the titles, not by the domain name.
 
-## Близнецы: какие сайты из списка — одна рука (`osint_twin`)
+## Twins: which sites from the list are one hand (`osint_twin`)
 
-Сеть прячется за разными доменами, но шаблон один: robots.txt, favicon,
-страница 404 и подпись в подвале совпадают побайтно, а хостинг — одним /24.
-`osint_twin_probe` снимает с хоста пять слоёв (IP через DoH и его /24, три
-sha и множество подписей из разметки), `osint_twin_group` склеивает хосты
-union-find'ом через любой общий слой и показывает, каким именно слоем
-склеен каждый кластер.
+A farm hides behind different domains, but the template is one: robots.txt, favicon,
+the 404 page, and the footer signature match byte for byte, and the hosting is one /24.
+`osint_twin_probe` takes five layers from a host (the IP via DoH and its /24, three
+shas, and the set of signatures from the markup), `osint_twin_group` glues the hosts
+by union-find across any shared layer and shows which exact layer each cluster was
+glued by.
 
 ```python
 from osint_.osint_twin import osint_twin_probe, osint_twin_group
@@ -94,38 +93,39 @@ g = osint_twin_group(open('sites.txt').read().split(), deep=True)
 g['clusters']    # [{'members': […], 'via': {'net': '198.51.100.0/24', …}}]
 ```
 
-`deep=True` дописывает к разметке скрипты того же хоста: у SPA-магазинов
-подвал живёт в бандле и в голом HTML его нет — без `deep` слой `footer`
-у таких сайтов молчит, а не «чист».
+`deep=True` appends the same host's scripts to the markup: at SPA stores the footer
+lives in the bundle and is not in the bare HTML — without `deep` the `footer` layer
+stays silent for such sites, not "clean".
 
-## Википедия как справка об имени (`osint_wiki`)
+## Wikipedia as a reference about a name (`osint_wiki`)
 
-«Что за бренд этот Ariete?» — голый `fetch` вики даёт 403, REST/action API с
-контактным UA — 200.
+"What brand is this Ariete?" — a bare wiki `fetch` gives 403, REST/action API with a
+contact UA — 200.
 
 ```python
 from osint_.osint_wiki import osint_wiki_summary, osint_wiki_text
 
-osint_wiki_summary('it', 'Ariete_(azienda)')   # краткая выжимка + URL
-osint_wiki_text('ru', 'Ариете', intro=False)   # полное intro (или вся статья)
+osint_wiki_summary('it', 'Ariete_(azienda)')   # the brief extract + URL
+osint_wiki_text('ru', 'Ариете', intro=False)   # the full intro (or the whole article)
 ```
 
-⚠ Разрешает редиректы (`redirects=1`): статья про бренд-омоним может оказаться
-статьёй про материнскую фирму — читай `title` в ответе, а не тот, что просил.
+⚠ It resolves redirects (`redirects=1`): the article about a brand homonym may turn
+out to be the article about the parent company — read the `title` in the response,
+not the one you asked for.
 
-## Грабли
+## Pitfalls
 
-1. **crt.sh банит молча** — ответ HTML-ошибкой или пустым JSON после N
-   запросов; модуль жмёт exponential backoff, но корни всё равно стоит
-   гонять пачками до ~60 за сутки.
-2. **Имя в CT ≠ живой сайт**: большинство — пустые слоты генераторов
-   сертификатов; за живостью — шаг `osint_flavor`, не шаг CT.
-3. **CDX лежит «Temporarily Offline» сутками** — пустой ответ здесь не «нет
-   снимков», а «потом»; retry внутри, но вывод «0 снимков» доверяй только
-   после полного числа попыток (`error` пустой).
-4. **Снимок — потолок возраста, не дата запуска**: между появлением сайта и
-   первым визитом краулера проходят недели.
-5. **Общий слой ≠ родство**: штатные favicon и robots движка склеивают
-   кластером весь движок, а CDN — подменяет IP и свою 404; смотри
-   населённость слоя в `shares` и `via` кластера, молчаливый слой честнее
-   вранья.
+1. **crt.sh bans silently** — the answer comes as an HTML error or empty JSON after N
+   requests; the module presses exponential backoff, but the roots are still worth
+   running in batches up to about 60 a day.
+2. **A name in CT ≠ a live site**: most are empty slots of certificate generators;
+   liveness is the `osint_flavor` step, not the CT step.
+3. **CDX lies "Temporarily Offline" for days** — an empty answer here is not "no
+   snapshots" but "later"; retry is inside, but trust the "0 snapshots" output only
+   after the full number of attempts (`error` empty).
+4. **A snapshot is the age ceiling, not the launch date**: weeks pass between a site's
+   appearance and the crawler's first visit.
+5. **A shared layer ≠ kinship**: the engine's stock favicon and robots glue a whole
+   engine cluster, and a CDN substitutes the IP and its own 404; look at the layer's
+   occupancy in the cluster's `shares` and `via` — a silent layer is more honest than
+   a lie.

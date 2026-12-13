@@ -1,88 +1,86 @@
-# Clacoto как плагин Claude Code
+# Clacoto as a Claude Code plugin
 
-Тот же репозиторий умеет двумя установками: **submodule** в проект (`docs/getting_started.md`)
-и **плагин Claude Code** — один раз на машину, действует во всех проектах сразу.
-Плагин не заменяет submodule, а закрывает его «холодный старт»: поиск `cct find`
-и заставы работают с первой сессии, до любого `git submodule add`.
+The same repository supports two installations: a **submodule** in a project (`docs/getting_started.md`)
+and a **Claude Code plugin** — once per machine, working across all projects at once.
+The plugin does not replace the submodule; it closes its "cold start": the `cct find`
+search and the gates work from the first session, before any `git submodule add`.
 
-## Установка
+## Installation
 
-В сессии Claude Code:
+In a Claude Code session:
 
 ```
 /plugin marketplace add vskuba/clacoto
 /plugin install clacoto@clacoto
 ```
 
-(локальный checkout: `/plugin marketplace add /путь/к/clacoto`). Перезапуск сессии —
-и в PATH появляется `cct`, а `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new` —
-в списке команд. Проверить: `/plugin list`. По времени: установка — 10 с, один раз на
-машину; подключение проекта через `/clacoto:setup` — 90 с.
+(a local checkout: `/plugin marketplace add /path/to/clacoto`). Restart the session —
+and `cct` appears in the PATH, while `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new` —
+in the command list. Check: `/plugin list`. By time: the installation — 10 s, once per
+machine; connecting a project via `/clacoto:setup` — 90 s.
 
-## Что даёт и чего не даёт
+## What it gives and what it does not give
 
-|                    | submodule + `cct_setup`     | плагин                                   |
+|                    | submodule + `cct_setup`     | plugin                                   |
 |--------------------|-----------------------------|------------------------------------------|
-| `cct find` из любого каталога | да (`cct`) | да (`cct` в PATH, п. 3 ниже)             |
-| заставы («сначала поиск», recipe, tool_usage) | в проектных настройках | на все проекты сразу                     |
-| инструменты **этого проекта** (`.clacoto/tools/<ns>_/`, `.env`) | да | нет — их принесёт только submodule       |
-| правки универсальных инструментов | в submodule               | нет: кэш плагина read-only               |
+| `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH, item 3 below)    |
+| gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
+| the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
+| edits of the universal tools | in the submodule | no: the plugin cache is read-only |
 
-Точка входа `bin/cct` в плагине ищет проект сверху вниз: `cct` проекта →
-прежний `project_ai/bin/project_ai` → вход самого слоя из каталога плагина. Поэтому
-в подключённом проекте `cct` — это ровно тот же проектный вход, а в неподключённом —
-поиск по универсальным инструментам слоя.
+The entry point `bin/cct` in the plugin searches the project top-down: the project's
+`cct` → the old `project_ai/bin/project_ai` → the layer's own entry from the plugin's
+directory. So in a connected project `cct` is exactly the same project entry, and in an
+unconnected one — a search over the layer's universal tools.
 
-## Двойной заставы нет
+## There is no doubled gate
 
-Если проект уже подключён как submodule и его `cct_setup` записал хуки в
-settings.json, плагиновая копия **не удваивает** проверку: запускатель
-(`hooks/hook.sh`) на каждом вызове смотрит, не значится ли тот же хук в
-`.claude/settings.local.json`, `.claude/settings.json` проекта или
-`~/.claude/settings.json` (по имени скрипта или по группе диспетчера), — значится,
-молчит. Обратная сторона: `cct_setup --claude-hooks` на машине с включённым плагином
-(`enabledPlugins: "clacoto@…": true`) хуки не пишет и говорит почему — второй копии
-не нужно. В проектах без Clacoto заставы плагина молчат совсем: плагин на всю машину
-не должен блокировать запись кода там, где никто его не звал, — там остаётся только
-подсказка в начале сессии.
+If a project is already connected as a submodule and its `cct_setup` wrote the hooks into
+settings.json, the plugin copy **does not double** the check: the launcher
+(`hooks/hook.sh`) on every call looks whether the same hook is listed in
+`.claude/settings.local.json`, the project's `.claude/settings.json`, or
+`~/.claude/settings.json` (by the script name or by the dispatcher group) — if it is, it stays silent. The flip side: `cct_setup --claude-hooks` on a machine with the plugin enabled
+(`enabledPlugins: "clacoto@…": true`) does not write the hooks and says why — a second copy
+is not needed. In projects without Clacoto the plugin's gates stay silent altogether: the plugin for the whole machine
+must not block code writing where nobody called it — there only a hint at the start of a session remains.
 
-Хотите заставы во всех папках — ответ userConfig `everywhere` плагина (галка при
-установке; устаревший эквивалент — строка в `~/.claude/settings.json`:
-`"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). Чем исполнять хуки — userConfig `python`
-(устаревший эквивалент — `CLACOTO_PLUGIN_PYTHON`); без ответа порядок тот же:
-`CLACOTO_PYTHON` → `.venv` проекта → venv плагина → python3.
+Want the gates in all folders — that is the plugin's `everywhere` userConfig answer (a checkbox
+at installation; a stale equivalent — a string in `~/.claude/settings.json`:
+`"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
+userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer the order is the same:
+`CLACOTO_PYTHON` → the project's `.venv` → the plugin's venv → python3.
 
-`hooks/hooks.json` генерится от той же таблицы `PROJECT_SETUP_HOOKS`, что и запись
-setup-а (`python3 -m claude_plugin.claude_plugin_hooks` после правки таблицы; тест
-сверяет файл с таблицей байт в байт).
+`hooks/hooks.json` is generated from the same `PROJECT_SETUP_HOOKS` table as the setup's
+writing (`python3 -m claude_plugin.claude_plugin_hooks` after editing the table; a test
+compares the file with the table byte for byte).
 
-## Окружение
+## Environment
 
-Плагин ничего не ставит при установке. SessionStart держит venv плагина свежим: при
-первом запуске (и после смены `requirements-tools.txt` / `requirements-doc.txt` —
-хеш требований лежит в `venv-requirements.sha256` там же) поднимается фоновая
-установка `python -m venv ~/.claude/plugins/data/clacoto*/venv` c `requirements-tools.txt`
-(лог — `venv-install.log` там же; lock-файл от параллельных сессий). До конца установки
-`cct find` работает на голом python3 — поиск зависимостей не требует, они нужны
-инструментам и заставам с dotenv/PIL. Интерпретатор выбирается одинаково везде:
-userConfig `python` (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → `.venv` проекта →
-venv плагина → python3.
+The plugin installs nothing at install time. SessionStart keeps the plugin's venv fresh: at
+the first run (and after a change of `requirements-tools.txt` / `requirements-doc.txt` —
+the requirements hash lies in `venv-requirements.sha256` right there) a background
+installation is raised, `python -m venv ~/.claude/plugins/data/clacoto*/venv` with
+`requirements-tools.txt` (the log — `venv-install.log` right there; a lock file against parallel sessions). Until the installation finishes
+`cct find` works on a bare python3 — the search does not need dependencies, they are needed
+by the tools and the gates with dotenv/PIL. The interpreter is chosen the same way everywhere:
+the `python` userConfig (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → the project's `.venv` →
+the plugin's venv → python3.
 
-## Обновление и удаление
+## Update and removal
 
-Обновление — средствами Claude Code (`/plugin` → marketplaces → автообновление
-или `claude plugin update clacoto@clacoto`): репозиторий подтягивается, кэш перекладывается,
-**состояние из data-каталога (venv, логи) не трогается**. У сторонних маркетплейсов
-автообновление по умолчанию выключено — обновление по запросу человека.
+The update — by the means of Claude Code (`/plugin` → marketplaces → auto-update
+or `claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
+**the state from the data directory (venv, logs) is not touched**. For third-party marketplaces
+the auto-update is off by default — the update is on the human's request.
 
-Удаление: `/plugin uninstall clacoto@clacoto`; venv со всем data-каталогом остаётся на
-диске (несколько десятков МБ) — снести руками: `rm -rf ~/.claude/plugins/data/clacoto*`.
-Хуков и правок в настройки проекта плагин не добавлял — чинить нечего.
+Removal: `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory stays on
+disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.
+The plugin did not add hooks or edits to the project's settings — nothing to fix.
 
-## На команду
+## Per command
 
-Чтобы каждый клон проекта сам включал плагин, в **проектный** `.claude/settings.json`
-(коммитится):
+For every project clone to enable the plugin itself, into the **project's** `.claude/settings.json`
+(committed):
 
 ```json
 {
@@ -93,39 +91,39 @@ venv плагина → python3.
 }
 ```
 
-Claude Code предложит включить плагин при доверии проекта — это намеренная защита,
-никто не исполняет чужой код без ведома.
+Claude Code will offer to enable the plugin when the project is trusted — this is a deliberate protection,
+nobody runs someone else's code without knowing.
 
-## Плагин-расширение слоя
+## The layer-extension plugin
 
-Любой плагин Claude Code расширяет этот слой: если его манифест `.claude-plugin/plugin.json`
-перечисляет зависимость от `clacoto` (строкой `clacoto` или `clacoto@<маркетплейс>`, либо
-объектом с полем `name`), каталоги `hooks/` и `scripts/` его установки становятся этажами плагина
-(прежний `harness/` принимается ещё один релиз) —
-точки расширения сессий и хуков описаны в [`docs/claude_plugin_ext.md`](claude_plugin_ext.md). Реестр
-установок `~/.claude/plugins/installed_plugins.json` хранит `installPath` плагина; этаж
-кладётся на путь только у включённого плагина (`enabledPlugins` в настройках), а адрес
-модуля с этажа складывается независимо от включения. Плагин без зависимости от clacoto
-этажа не получает — слой его не знает.
+Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugin.json`
+lists a dependency on `clacoto` (a `clacoto` string or `clacoto@<marketplace>`, or
+an object with a `name` field), the `hooks/` and `scripts/` directories of its installation become plugin floors
+(the old `harness/` is accepted for one more release) —
+the session and hook extension points are described in [`docs/claude_plugin_ext.md`](claude_plugin_ext.md). The registry
+of installations `~/.claude/plugins/installed_plugins.json` stores the plugin's `installPath`; a floor
+is put on the path only for an enabled plugin (`enabledPlugins` in the settings), and the module address
+from a floor is composed regardless of enabling. A plugin without a dependency on clacoto
+gets no floor — the layer does not know it.
 
-Пример такого плагина — `clacoto-dsh` (субагентный харнес: свои хуки, заставы, доска
-промптов). Он живёт в своём репозитории и своём маркетплейсе (`clacoto-dsh@clacoto`),
-в этом репозитории про него только строка-указатель.
+An example of such a plugin is `clacoto-dsh` (a sub-agent harness: its own hooks, gates, a board
+of prompts). It lives in its own repository and its own marketplace (`clacoto-dsh@clacoto`),
+in this repository there is only a pointer string about it.
 
-## Подводные камни
+## Pitfalls
 
-* **Кэш плагина — read-only** и перетирается обновлением: универсальные инструменты
-  правятся только в git-копии слоя (submodule проекта или checkout репозитория), не в
+* **The plugin cache is read-only** and is overwritten by an update: the universal tools are
+  edited only in the layer's git copy (the project's submodule or a repository checkout), not in
   `~/.claude/plugins/cache/...`.
-* Пути кэша меняются при каждом обновлении — потому в командах хуков только
-  `${CLAUDE_PLUGIN_ROOT}`, а в venv-е — только относительный путь внутри data-каталога.
-* `CLAUDE.md` плагина Claude Code **не читает**: короткое знание о слое доносит
-  SessionStart и навыки, полное — `docs/` (в кэше: `${CLAUDE_PLUGIN_ROOT}/docs/`).
-* CLAUDE_PLUGIN_DATA видна только процессам хуков; `bin/cct` и Bash-инструмент ищут
-  data-каталог по имени (`~/.claude/plugins/data/clacoto*`).
+* The cache paths change at every update — that is why in the hook commands only
+  `${CLAUDE_PLUGIN_ROOT}`, and in the venv — only a relative path inside the data directory.
+* The `CLAUDE.md` of a Claude Code plugin is **not read**: a short knowledge about the layer is delivered
+  by SessionStart and the skills, the full one — `docs/` (in the cache: `${CLAUDE_PLUGIN_ROOT}/docs/`).
+* CLAUDE_PLUGIN_DATA is visible only to the hook processes; `bin/cct` and the Bash tool search
+  the data directory by name (`~/.claude/plugins/data/clacoto*`).
 
-## Лицензия
+## License
 
-MIT — файл [`LICENSE`](../LICENSE) в корне репозитория; он же объявлен в манифестах
-(`"license": "MIT"` в `.claude-plugin/plugin.json` и в записи маркетплейса), чтобы
-витрина Claude Code показывала лицензию без чтения репозитория.
+MIT — the [`LICENSE`](../LICENSE) file at the repository root; it is also declared in the manifests
+(`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketplace entry), so that
+the Claude Code showcase shows the license without reading the repository.

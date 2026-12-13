@@ -1,164 +1,169 @@
-# Скелет панели (`dashboard/src/panel/`)
+# The panel skeleton (`dashboard/src/panel/`)
 
-⚠⚠ **Код переехал: `.clacoto/core/panel_/` → `dashboard/src/panel/`.** Страница
-панели и её Python — один предмет, и живут они вместе, в submodule общих
-страниц. Здесь остаётся описание устройства: оно про правила, а не про путь.
-Импорт стал `from dashboard.src.panel.panel_auth import ...`; **имена функций и
-констант не менялись**.
+⚠⚠ **The code has moved: `.clacoto/core/panel_/` → `dashboard/src/panel/`.** The
+panel page and its Python are one subject, and they live together, in the
+submodule of shared pages. What stays here is the description of the device: it is
+about the rules, not the path. The import became `from dashboard.src.panel.panel_auth
+import ...`; **the function and constant names did not change**.
 
-> Вход, права, люди и токены — одинаковые у всех панелей. Что считать правом и
-> где держать учётки, решает проект; скелет задаёт интерфейс и правила.
+> Sign-in, permissions, people, and tokens are the same for all panels. What counts
+> as a permission and where to keep the accounts is decided by the project; the
+> skeleton sets the interface and the rules.
 
-## 0. Граница: механизм здесь, каталог там
+## 0. The boundary: the mechanism here, the catalog there
 
-Панели трёх проектов делали одно и то же тремя способами. У двух совпадало почти
-файл в файл — `users.py` байт в байт, — и обе умели ровно `is_admin`. У третьего
-был полноценный RBAC: права строками, роли в таблице, политика полей. Взяли
-**богатый** вариант и развели его надвое.
+The panels of three projects did the same thing three ways. Two matched almost file
+for file — `users.py` byte for byte, — and both could do exactly `is_admin`. The
+third had a full-fledged RBAC: permissions as strings, roles in a table, a field
+policy. We took the **rich** variant and split it in two.
 
-| | Где | Почему |
+| | Where | Why |
 |---|---|---|
-| проверка прав, правила про людей, точки `/api/users` | слой | у всех одинаковы |
-| **какие права бывают** (`workflow:view`, `profile:edit`) | проект | предметное знание, `tool_rules.md` §1 |
-| **что входит в роль** | проект | его дело, кому что |
-| **где лежат учётки и роли** | проект | у одного столбец, у другого таблица |
+| permission checking, the rules about people, the `/api/users` points | the layer | they are the same for everyone |
+| **what permissions exist** (`workflow:view`, `profile:edit`) | the project | domain knowledge, `tool_rules.md` §1 |
+| **what goes into a role** | the project | its business, who gets what |
+| **where the accounts and roles live** | the project | one has a column, another a table |
 
-⚠⚠ Каталог прав в слой не уезжает **ни при каких условиях**: `workflow:*`,
-`agent:*`, `profile:*` — это имена чужих предметных областей, и модуль с ними
-перестаёт быть переносимым. Но и обратное неверно: оставить каждому свою
-проверку прав значит получить то, что было, — у одного права, у двух других
-`is_admin` и больше ничего.
+⚠⚠ The permissions catalog does not travel to the layer **under any conditions**:
+`workflow:*`, `agent:*`, `profile:*` are names of foreign domain areas, and a module
+with them stops being portable. But the reverse is also wrong: leaving everyone their
+own permission checking means getting what was — one with permissions, two others with
+`is_admin` and nothing more.
 
-| Файл | Что |
+| File | What |
 |------|-----|
-| `panel_access.py` | **договор доступа**: какие права есть, что входит в роль, политика полей |
-| `panel_store.py` | **договор хранения**: где лежат учётки, роли и токены |
-| `panel_auth.py` | вход сессией или токеном, зависимости роутов |
-| `panel_user.py` | правила заведения, правки и посева первых двух |
-| `panel_auth_api.py` | точки `/auth`: вход, выход, «кто я» |
-| `panel_user_api.py` | точки `/api/users` |
-| `panel_setting_api.py` | точки `/api/setting` + часовой пояс панели |
-| `panel_backup_api.py` | точки `/api/backup`: снимок всей базы |
-| `panel_seed_api.py` | точки `/api/seed`: выбранные таблицы поверх живой базы |
-| `panel_static.py` | раздача `/static` с обязательной перепроверкой у сервера |
-| `panel_file.py` | общее у двух последних: каталог в `data/`, проверка имени, список |
+| `panel_access.py` | **the access contract**: what permissions exist, what goes into a role, the field policy |
+| `panel_store.py` | **the storage contract**: where the accounts, roles, and tokens live |
+| `panel_auth.py` | sign-in by session or token, route dependencies |
+| `panel_user.py` | the rules for creating, editing, and seeding the first two |
+| `panel_auth_api.py` | the `/auth` points: sign-in, sign-out, "who am I" |
+| `panel_user_api.py` | the `/api/users` points |
+| `panel_setting_api.py` | the `/api/setting` points + the panel's time zone |
+| `panel_backup_api.py` | the `/api/backup` points: a snapshot of the whole database |
+| `panel_seed_api.py` | the `/api/seed` points: selected tables over a live database |
+| `panel_static.py` | serving `/static` with a mandatory re-check at the server |
+| `panel_file.py` | what the last two share: the `data/` directory, name checking, listing |
 
-## 1. ⚠⚠ Право, а не имя роли
+## 1. ⚠⚠ A permission, not a role name
 
-Точка объявляет, **что нужно уметь**, а не **кем быть**:
+The point declares **what it takes to be able to do**, not **whom to be**:
 
 ```python
 @router.delete('/{id}')
 async def drop(id: int, user = Depends(panel_auth_need('workflow:delete'))):
 ```
 
-Сравнение `role == 'admin'` отсекает любую другую полноправную роль: учётка QA
-получала 403, имея на бумаге все права. Поэтому **полнота роли — это совпадение
-её набора прав с каталогом**, а не имя.
+The `role == 'admin'` comparison cuts off any other full-fledged role: a QA account
+got 403 while having all the rights on paper. So **a role's fullness is the match
+of its permission set with the catalog**, not the name.
 
-`panel_auth_admin_required` остаётся для того, чему права не подобрать: seed,
-бэкапы, веб-морда к базе. Это не предметная операция, и заводить под неё
-`install:backup` значило бы называть правом вопрос «полноправный ли ты».
+`panel_auth_admin_required` stays for what no permission fits: seed, backups, the web
+face to the database. This is not a domain operation, and creating `install:backup`
+for it would mean naming a permission the question "are you full-fledged".
 
-## 2. Договор доступа — `PanelAccess`
+## 2. The access contract — `PanelAccess`
 
-Три вопроса, на которые проект обязан ответить:
+Three questions the project must answer:
 
 ```python
 class OurAccess(PanelAccess):
     def permissions_all(self):        return frozenset(Permission)
     def permissions_of(self, role):   return ROLE_PERMISSIONS.get(role, DEFAULT)
-    def roles_all(self):              return None   # роли заводятся на ходу
+    def roles_all(self):              return None   # roles are created on the fly
 
 panel_access_use(OurAccess())
 ```
 
-⚠ **Ответы должны быть дешёвыми.** `permissions_of` зовётся на каждый запрос, а
-страница опрашивает ручки пачками. Раскладку ролей держат в памяти и обновляют
-по своему поводу. Методы потому синхронные: асинхронная подпись приглашала бы
-сходить в базу прямо здесь.
+⚠ **The answers must be cheap.** `permissions_of` is called on every request, and a
+page queries the points in batches. The role layout is kept in memory and updated on
+the project's own occasion. The methods are synchronous for this reason: an
+asynchronous signature would invite going to the database right here.
 
-⚠ `roles_all()` отдаёт `None`, если роли заводятся на ходу. Закрытый список —
-защита от опечатки (`admn` завела бы учётку, которая не может ничего, а
-выглядела бы рабочей); отказываясь от него, проект берёт проверку на себя.
+⚠ `roles_all()` gives `None` if roles are created on the fly. A closed list is a
+protection against a typo (`admn` would create an account that can do nothing, while
+looking like it worked); giving it up, the project takes the checking onto itself.
 
-⚠ Незнакомая роль — **не ошибка**, а обычный исход: роль могли завести и не
-прописать ей прав. Отвечать на такую надо наименьшим набором.
+⚠ An unfamiliar role is **not an error** but an ordinary outcome: a role could have
+been created without its permissions being written in. The answer to such must be the
+smallest set.
 
-⚠⚠ Не подключили договор вовсе — скелет работает в режиме «права не заведены»:
-полный набор у всех. Это умолчание, а не дыра: панель без каталога ведёт себя
-как панель без прав, то есть как до их появления. Дырой был бы обратный выбор —
-пустой набор запер бы администратора снаружи собственной установки.
+⚠⚠ Did not connect the contract at all — the skeleton works in the "permissions are
+not created" mode: the full set for everyone. This is a default, not a hole: a panel
+without a catalog behaves like a panel without permissions, that is like before they
+appeared. The hole would be the reverse choice — an empty set would lock the
+administrator out of its own installation.
 
-## 3. Договор хранения — `PanelUserStore`
+## 3. The storage contract — `PanelUserStore`
 
-Где лежат учётки, роли и токены — вопрос логики проекта. Интерфейс один.
+Where the accounts, roles, and tokens live is a matter of the project's logic. The
+interface is one.
 
-Умолчание `PanelUserStoreColumn` покрывает простой случай: роль строкой в
-`user.role`. Проекту с такой схемой писать не надо ничего.
+The `PanelUserStoreColumn` default covers the simple case: the role as a string in
+`user.role`. A project with such a scheme does not need to write anything.
 
 ```sql
 user              id, username, password_hash, role, created_at
 user_access_token id, user_id, token, note, created_at  -- FK, ON DELETE CASCADE
 ```
 
-⚠⚠ **`token` обязан вмещать 43 знака** (`VARCHAR(64)` с запасом). Токен выдаёт
-`auth_token_new()` — `secrets.token_urlsafe(32)`, то есть 43 знака, а не 36 как
-у uuid4. Столбец уже 43-х ломается **молча**: MySQL в нестрогом режиме обрежет,
-ручка вернёт полное значение, в базе ляжет обрезанное, и выданный токен не
-сработает ни разу. Строки об этом не будет нигде — человек получит 401 и пойдёт
-искать ошибку в заголовках. Поймано на живой установке, где столбец остался
-`char(36)` с времён uuid4.
+⚠⚠ **`token` must hold 43 characters** (`VARCHAR(64)` with room). The token is issued
+by `auth_token_new()` — `secrets.token_urlsafe(32)`, that is 43 characters, not 36
+like a uuid4. A 43-or-shorter column breaks **silently**: MySQL in non-strict mode
+trims, the endpoint returns the full value, the database stores the trimmed one, and
+the issued token will not work even once. There will be no row about it anywhere — the
+person gets a 401 and goes looking for the error in the headers. Caught on a live
+installation where the column was still `char(36)` from the uuid4 times.
 
-⚠ `note` тоже обязателен: без него список действующих ключей выглядит как «три
-токена по шесть знаков», и отозвать чужой, не отозвав свой, нельзя.
+⚠ `note` is mandatory too: without it the list of live keys looks like "three tokens
+of six characters", and revoking someone else's without revoking your own is
+impossible.
 
-Проект с ролями в таблице реализует свой:
+A project with roles in a table implements its own:
 
 ```python
 class RoleTableStore(PanelUserStoreColumn):
     async def get(self, user_id):
-        # ... LEFT JOIN role r ON r.id = u.role_id, отдать r.name как `role`
+        # ... LEFT JOIN role r ON r.id = u.role_id, give r.name as `role`
     async def create(self, username, password_hash, role):
-        # ... перевести имя роли обратно в role_id
+        # ... translate the role name back to role_id
 
 panel_store_use(RoleTableStore())
 ```
 
-⚠⚠ **Почему договор на методы, а не на подменяемые запросы.** Первым заходом
-хранилище подменялось строками SQL. Так выражается **чтение**, но не запись:
-проекту с `role_id` нужно не только достать имя роли через `JOIN`, но и
-перевести имя обратно в номер при заведении. Половина договора вышла бы
-выразимой, половина нет — и второй проект всё равно писал бы своё.
+⚠⚠ **Why the contract is on methods, not on swappable queries.** At first the storage
+was swapped by SQL strings. That expresses **reading**, but not writing: a project
+with `role_id` needs not only to fetch the role name through a `JOIN` but also to
+translate the name back to a number when creating. Half the contract would come out
+expressible, half not — and a second project would still write its own.
 
-⚠ Каждый метод отдаёт `role` **именем**, а не номером: правами ведает договор
-доступа, а он знает роли по именам.
+⚠ Every method gives `role` **by name**, not by number: permissions are handled by
+the access contract, and it knows the roles by name.
 
-### ⚠⚠ Столбцы проекта — через `extra`, и только по списку
+### ⚠⚠ The project's own columns — through `extra`, and only by list
 
-У проекта в таблице людей бывает своё: почта, язык, связи с узлами. Скелет про
-них не знает и знать не должен, но и терять их нельзя — иначе страница,
-сохранившая человека, стирала бы ему половину карточки.
+A project's people table may have its own: email, language, links to nodes. The
+skeleton does not know about them and should not, but they must not be lost either —
+otherwise a page that saved a person would erase half of their card.
 
-Поэтому у `create`/`update` есть довод `extra`, а роутер берёт его из тела
-запроса **по закрытому списку имён**:
+So `create`/`update` have an `extra` argument, and the router takes it from the
+request body **by a closed list of names**:
 
 ```python
 panel_user_api_router(extra_fields=('email', 'node_ids'))
 ```
 
-Список, а не сквозной проброс: пройди тело насквозь, и страница дописала бы
-любой столбец таблицы — включая тот, которым роль задаётся в обход проверки
-роли. Что делать с `extra`, решает хранилище: умолчание не делает ничего, потому
-что у простой схемы таких столбцов нет.
+A list, not a pass-through: let the body pass through whole, and the page would append
+any table column — including the one the role is set by, bypassing the role check. What
+to do with `extra` is decided by the storage: the default does nothing, because a
+simple scheme has no such columns.
 
-⚠ `ON DELETE CASCADE` на токенах обязателен: выданный скрипту ключ не должен
-пережить человека, которому принадлежал.
+⚠ `ON DELETE CASCADE` on the tokens is mandatory: a key issued to a script must not
+outlive the person it belonged to.
 
-## 4. ⚠ Политика полей
+## 4. ⚠ The field policy
 
-Роль может видеть сущность, но не все её поля. Механизм в договоре доступа,
-данные — у проекта:
+A role may see the entity, but not all of its fields. The mechanism is in the access
+contract, the data is the project's:
 
 ```python
 def fields_allowed(self, entity, action, role):
@@ -166,18 +171,18 @@ def fields_allowed(self, entity, action, role):
     return POLICY.get(entity, {}).get(action, {}).get(role, ...)
 ```
 
-⚠ Лишнее поле при записи **отбрасывается молча**, а не отвечает отказом: форма
-шлёт себя целиком, и человек, которому поле показали серым, не виноват, что оно
-уехало. Отказ на каждое такое поле сделал бы страницу неработающей.
+⚠ An extra field on write is **dropped silently**, not answered with a refusal: the
+form sends itself whole, and a person shown the field greyed out is not at fault for
+it going away. A refusal on each such field would make the page not work.
 
-⚠ `PANEL_ACCESS_ALL_FIELDS` — отдельное значение, а не полный список имён:
-состав полей меняется вместе со схемой, и «все» обязано значить «все нынешние».
+⚠ `PANEL_ACCESS_ALL_FIELDS` is a separate value, not the full list of names: the field
+composition changes with the schema, and "all" must mean "all current".
 
-## 5. Подключение
+## 5. Connecting
 
 ```python
-panel_access_use(OurAccess())          # какие права и роли
-panel_store_use(OurStore())            # где лежат люди  (можно опустить)
+panel_access_use(OurAccess())          # which permissions and roles
+panel_store_use(OurStore())            # where the people live  (may be omitted)
 
 app.include_router(panel_auth_api_router())
 app.include_router(panel_user_api_router(view='user:view', manage='user:update'))
@@ -186,250 +191,251 @@ await panel_user_seed_admin()
 await panel_user_seed_operator()
 ```
 
-⚠ Роутер отдаётся **функцией**: будь он переменной модуля, два приложения в
-одном процессе (а так живут тесты) получили бы один объект с уже навешенными
-роутами.
+⚠ The router is given **as a function**: were it a module variable, two applications
+in one process (that is how the tests live) would get one object with the routes
+already attached.
 
-⚠ Имена прав у роутера — доводами, а не зашиты: скелет не вправе придумывать
-имена в чужом каталоге. Опустили — точки открыты полноправному, то есть ведут
-себя как до появления прав.
+⚠ The permission names at the router are arguments, not hardcoded: the skeleton has no
+right to invent names in someone else's catalog. Omitted — the points are open to a
+full-fledged one, that is behave as before permissions appeared.
 
-## 6. ⚠ Посев: два условия, и они разные
+## 6. ⚠ The seed: two conditions, and they differ
 
-| Кого | Когда заводится | Почему так |
+| Whom | When it is created | Why so |
 |------|-----------------|------------|
-| `ADMIN_USERNAME` | таблица **пуста** | «первый пользователь»: пустая таблица и есть признак свежей установки, а на живой заводить второго админа переменной окружения нельзя |
-| `OPERATOR_USERNAME` | нет такого **логина** | вторая роль обычно появляется позже панели, и условие «таблица пуста» не дало бы завести его никогда |
+| `ADMIN_USERNAME` | the table is **empty** | "the first user": an empty table is itself the mark of a fresh installation, and on a live one a second admin cannot be created by an environment variable |
+| `OPERATOR_USERNAME` | no such **login** | the second role usually appears later than the panel, and the "table is empty" condition would never let it be created |
 
-⚠ Ни один не «создать или обновить»: правка пароля в `.env` молча меняла бы его
-у живой учётки, а забытый в образце `change-me` возвращался бы после каждого
-перезапуска.
+⚠ Neither is "create or update": editing the password in `.env` would silently change
+it on a live account, and a forgotten `change-me` in the sample would come back after
+every restart.
 
-## 7. ⚠ Запреты домена закрывают безвыходные состояния
+## 7. ⚠ The domain prohibitions close dead-end states
 
-Каждый закрывает состояние, из которого **нет выхода через панель**:
+Each closes a state that has **no way out through the panel**:
 
-- **роль себе** — понизив себя, администратор теряет доступ к этой самой
-  странице, и вернуть роль ему некому;
-- **удалить себя** — человек остаётся без учётки в середине сеанса;
-- **последний полноправный** — панель осталась бы без хозяина.
+- **a role to yourself** — demoting yourself, the administrator loses access to this
+  very page, and there is no one to give the role back;
+- **delete yourself** — the person is left without an account mid-session;
+- **the last full-fledged** — the panel would be left without an owner.
 
-⚠⚠ Последний считается **по набору прав**, а не по имени роли, и запросом это не
-сделать: полнота — свойство каталога, а не столбца. Поэтому роли перебираются в
-памяти; учёток у панели единицы, а зовётся проверка только на правке роли и
-удалении.
+⚠⚠ The last one is counted **by the permission set**, not by the role name, and a
+query cannot do it: fullness is a property of the catalog, not of a column. So the
+roles are walked in memory; the panel has a few accounts, and the check is called only
+on editing a role and on deletion.
 
-Третий запрет сегодня недостижим: единственный путь к нему — правка самого себя,
-а она отсечена раньше. Оставлен страховкой: правила «про себя» ещё будут
-меняться.
+The third prohibition is unreachable today: the only path to it is editing yourself,
+and that is cut off earlier. It is kept as a safeguard: the "about yourself" rules will
+change again.
 
-## 8. ⚠ Мелочи, которые стоили бы дорого
+## 8. ⚠ The small things that would have been expensive
 
-- **Роль из куки, а не из базы.** Зависимость висит на каждой точке, а страница
-  опрашивает их пачками каждые пятнадцать секунд. Плата: смена роли доезжает
-  после перелогина, но не позже. У токена роль всегда свежая — он читается на
-  каждый запрос.
-- **Роль «непонятно что» = пустая.** Не `admin` и не `operator`: у пустой нет
-  прав ни по какому каталогу, то есть неизвестный получает наименьшее.
-- **Хеш сравнивается всегда**, даже когда логина нет: быстрый отказ выдавал бы,
-  какие логины существуют.
-- **403, а не 404** на нехватку права: страница есть, человек видит её у
-  коллеги. «Нельзя» понятнее, чем «нет такой».
-- **Токен виден один раз** — в ответ на выдачу. В списке только хвост в шесть
-  знаков: отличить свой ключ от чужого хватает, воспользоваться — нет.
-- **`panel_auth_need` требует все перечисленные права**, а не любое из них:
-  точка, которой хватает одного из двух, обычно на самом деле две точки.
+- **The role from the cookie, not from the database.** The dependency hangs on every
+  point, and a page queries them in batches every fifteen seconds. The cost: a role
+  change arrives after re-login, but no later. A token's role is always fresh — it is
+  read on every request.
+- **The "somehow" role = empty.** Not `admin` and not `operator`: an empty one has no
+  permissions under any catalog, that is the unknown gets the least.
+- **The hash is always compared**, even when the login is absent: a fast refusal would
+  reveal which logins exist.
+- **403, not 404** on a missing permission: the page exists, the person sees it at a
+  colleague. "Not allowed" is clearer than "no such".
+- **The token is shown once** — in the answer on issuance. In the list only a six-
+  character tail: enough to tell your key from someone else's, not enough to use it.
+- **`panel_auth_need` requires all the listed permissions**, not any of them: a point
+  that would get by with one of two is usually actually two points.
 
 
-## 9. ⚠⚠ Бэкап и seed — разные вещи, и путать их дорого
+## 9. ⚠⚠ Backup and seed are different things, and confusing them is expensive
 
-| | Бэкап | Seed |
+| | Backup | Seed |
 |---|---|---|
-| что | **вся** база | **выбранные** таблицы |
-| как ложится | полная **перезапись** | `INSERT IGNORE` поверх живой |
-| зачем | авария | перенос заведённого руками |
+| what | the **whole** database | **selected** tables |
+| how it lands | a full **overwrite** | `INSERT IGNORE` over the live one |
+| why | disaster | carrying what was created by hand |
 
-Поэтому и страницы разные, и роутеры разные, хотя работа с файлами у них одна —
-она и вынесена в `panel_file.py`.
+So the pages are different too, and the routers, though their file work is one — and
+it is factored out into `panel_file.py`.
 
-⚠ Проверка имени файла живёт **там же, одной копией**, и это не экономия строк:
-имя приходит из запроса и уходит в путь файловой системы. Две копии проверки
-разойдутся в тот день, когда одну поправят, а пропущенный `../` там — чтение
-чужого файла.
+⚠ The file-name check lives **there, in one copy**, and it is not line-saving: the
+name comes from the request and goes into a filesystem path. Two copies of the check
+would diverge the day one is fixed, and a missed `../` there — reading someone else's
+file.
 
-⚠ Единственное предметное знание у seed — `runtime_tables`: какие таблицы копит
-сама работа установки, а не человек. Приходит доводом: скелет не вправе гадать,
-что у проекта рабочее.
+⚠ The only domain knowledge in the seed is `runtime_tables`: which tables the work of
+the installation itself accumulates, not the human. It comes as an argument: the
+skeleton has no right to guess what is the project's working one.
 
-⚠ У бэкапа **последний файл удалить нельзя**. «Почистил старьё» и «остался без
-единой копии» выглядят одинаково ровно до того дня, когда копия понадобится. У
-seed такого запрета нет: это выгрузка, а не единственная копия данных.
+⚠ The backup's **last file must not be deleted**. "Cleaned up the old stuff" and "left
+without a single copy" look the same exactly until the day the copy is needed. The seed
+has no such ban: it is an export, not the only copy of the data.
 
 
-## 10. ⚠ Вход: три точки, и копий у них быть не должно
+## 10. ⚠ Sign-in: three points, and there must be no copies of them
 
-`/auth/login`, `/auth/logout`, `/auth/me` — пятьдесят строк, которые у трёх
-панелей были написаны трижды. Третья копия к этому моменту растеряла половину
-правил: свой запрос вместо `panel_auth_user_check`, своё правило про первого
-пользователя (оно уже есть в хранилище) и **мгновенный отказ на неизвестном
-логине** — то есть логины можно перебирать по времени ответа.
+`/auth/login`, `/auth/logout`, `/auth/me` — fifty lines that the three panels had
+written three times. The third copy had by then lost half the rules: its own query
+instead of `panel_auth_user_check`, its own rule about the first user (it already lives
+in the storage) and **instant refusal on an unknown login** — that is, logins can be
+enumerated by response time.
 
-⚠⚠ Хеш сравнивается **всегда**, даже когда логина в базе нет. Это не
-перестраховка: без него «нет такого пользователя» отвечает заметно быстрее, чем
-«неверный пароль», и перебор имён становится возможен без единой попытки
-подобрать пароль.
+⚠⚠ The hash is compared **always**, even when the login is not in the database. This
+is not over-caution: without it "no such user" answers noticeably faster than "wrong
+password", and name enumeration becomes possible without a single password guess.
 
-⚠ Имя `/auth` закреплено: на него смотрит проба живости сессии в обвязке сюиты
-(`tests_panel.md`) и клиент панели для разовых проверок.
+⚠ The `/auth` name is fixed: it is looked at by the session liveness probe in the suite
+harness (`tests_panel.md`) and by the panel client for one-off checks.
 
-⚠ Проекту, который пишет вход в свою ленту событий, довод `on_login` — скелет
-про ленты не знает.
+⚠ A project that writes the sign-in into its own event feed gets the `on_login`
+argument — the skeleton does not know about feeds.
 
-### ⚠⚠⚠ Заслон от подбора: `panel_auth_throttle.py`
+### ⚠⚠⚠ The enumeration shield: `panel_auth_throttle.py`
 
-Введён 24.10.2026 по замеру, а не по опасению: двенадцать неверных паролей
-подряд давали двенадцать `401`, время ответа не росло. Единственным тормозом
-был `bcrypt` (~250 мс), а он обходится параллелизмом — семь миллионов попыток
-в сутки, то есть словарь из десяти тысяч паролей за две минуты.
+Introduced 24.10.2026 by a measurement, not by an apprehension: twelve wrong passwords
+in a row gave twelve `401`, the response time did not grow. The only brake was
+`bcrypt` (~250 ms), and it is bypassed by parallelism — seven million attempts a day,
+that is a dictionary of ten thousand passwords in two minutes.
 
-Каждая неудача удваивает паузу: 1, 2, 4, 8 … 15 минут потолок — около сотни
-попыток в сутки на логин. Замерено на живой установке: 2, 2, 5, 8, 16, 33 с.
+Each failure doubles the pause: 1, 2, 4, 8 … 15 minutes the ceiling — about a hundred
+attempts a day per login. Measured on a live installation: 2, 2, 5, 8, 16, 33 s.
 
-Три правила, нарушение которых обнуляет заслон:
+Three rules, violating which zeroes the shield:
 
-1. **Спрашивать ДО `panel_auth_user_check`.** `bcrypt` — самая дорогая часть
-   входа; проверь заслон после неё, перебор всё так же жёг бы процессор.
-2. **Отказ немедленный (`429` + `Retry-After`), а не сон.** Спящий запрос
-   занимает воркер, и заслон сам стал бы способом положить сервер.
-3. **Все двери входа зовут один счёт.** У проекта бывает своя точка рядом со
-   скелетной; заведи она свой счёт — перебор пошёл бы через неё.
+1. **Ask BEFORE `panel_auth_user_check`.** `bcrypt` is the most expensive part of
+   sign-in; check the shield after it, and the enumeration would still burn the CPU.
+2. **The refusal is immediate (`429` + `Retry-After`), not a sleep.** A sleeping request
+   occupies a worker, and the shield itself would become a way to take down the server.
+3. **All sign-in doors call one counter.** A project may have its own point next to the
+   skeleton's; give it its own counter — and the enumeration would go through it.
 
-⚠⚠ Счёта два: по логину (0 свободных попыток, потолок 15 мин) и по адресу
-(5 свободных, потолок 5 мин). Держит строгий из двух — иначе смена адреса
-снимала бы запрет, и перебор шёл бы с десяти машин в десять независимых
-счётчиков.
+⚠⚠ There are two counters: by login (0 free attempts, the 15 min ceiling) and by
+address (5 free, the 5 min ceiling). The stricter of the two is kept — otherwise a
+changed address would lift the ban, and the enumeration would go from ten machines into
+ten independent counters.
 
-⚠ Удачный вход сбрасывает оба. Владелец рабочей учётки может тем самым
-обнулить себе счёт адреса — принято сознательно: счёт **чужого** логина так не
-сбросить, а он и есть главный заслон.
+⚠ A successful sign-in resets both. The owner of a working account may thereby zero out
+their address counter — accepted deliberately: the **someone else's** login counter is
+not reset that way, and it is the main shield.
 
-### ⚠⚠⚠ Что обязан сделать потребитель — иначе заслон запрёт всех
+### ⚠⚠⚠ What the consumer must do — otherwise the shield locks everyone out
 
-**Запустить сервер с `--proxy-headers`.** За обратным прокси в
-`request.client.host` приходит адрес прокси, один и тот же у всех запросов:
-счёт по адресу становится общим на установку, и первый же перебор закрывает
-вход **всем сразу**.
+**Start the server with `--proxy-headers`.** Behind a reverse proxy,
+`request.client.host` receives the proxy's address, the same for all requests: the
+address counter becomes shared for the whole installation, and the first enumeration
+closes the sign-in **for everyone at once**.
 
 ```
 uvicorn … --proxy-headers --forwarded-allow-ips 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 ```
 
-⚠⚠ Список частных сетей, а не своя подсеть docker. Сеть стека объявляют просто
-`driver: bridge`, и подсеть ей выдаёт docker — **разную на установках**
-(замерено: на машине разработчика `192.0.2.0/24`, на проде
-`198.51.100.0/24`). Жёсткая строка работала бы у разработчика и молча ломала бы
-прод, причём ломала в сторону «запереть всех».
+⚠⚠ A list of private networks, not your own docker subnet. The stack's network is
+declared simply with `driver: bridge`, and the subnet is issued to it by docker —
+**different on different installations** (measured: on the developer's machine
+`192.0.2.0/24`, on prod `198.51.100.0/24`). A hardcoded string would work on the
+developer's machine and silently break prod, and break in the "lock everyone out"
+direction.
 
-⚠ `*` ставить нельзя: порт слота обычно проброшен на хост, а `X-Forwarded-For`
-подделывается строкой в запросе — заслон обходился бы, а под запрет ставился
-бы кто угодно. Кому верить, решает **сервер** по `--forwarded-allow-ips`;
-разбирать заголовок своими руками в коде заслона было бы той же дырой.
+⚠ `*` must not be set: the slot's port is usually forwarded to the host, and
+`X-Forwarded-For` is forged by a string in the request — the shield would be bypassed,
+and anyone would be put under the ban. Whom to trust is decided by the **server** by
+`--forwarded-allow-ips`; parsing the header by hand in the shield's code would be the
+same hole.
 
-⚠ Починить запуск нельзя — настройка `auth_throttle_ip_enabled = 0`: счёт по
-логину работает и без адреса.
+⚠ A launch cannot be fixed — the `auth_throttle_ip_enabled = 0` setting: the login
+counter works without the address too.
 
-**Накатить схему своей миграцией** — эталон `schema/auth_attempt.sql`. Таблица
-хранит строку на субъекта, а не журнал попыток: перебор в миллион попыток
-оставляет две строки.
+**Roll out the schema with your own migration** — the reference is `schema/auth_attempt.sql`.
+The table stores a row per subject, not an attempt journal: an enumeration of a million
+attempts leaves two rows.
 
-⚠⚠ Заслон делает сюиту хрупкой, и это надо лечить в обвязке, а не в случаях.
-Счёт ведётся по логину, и любой тест, промахнувшийся под тестовой учёткой,
-оставляет её под `429` для всех следующих. Куплено упавшим прогоном: три файла
-проходили по одиночке и валили друг друга вместе, а виноватым выглядел всегда
-последний запущенный. Лечение — фикстура, снимающая счёт перед каждым случаем.
+⚠⚠ The shield makes the suite brittle, and this must be cured in the harness, not in
+the cases. The count is kept by login, and any test that misses under the test account
+leaves it under `429` for all the following ones. Bought by a fallen run: three files
+passed one by one and killed each other together, and the culprit always looked like the
+last launched one. The cure — a fixture that removes the count before each case.
 
-### ⚠⚠ `dashboard` — приватный репозиторий (с 24.10.2026)
+### ⚠⚠⚠ `dashboard` — a private repository (since 24.10.2026)
 
-Подмодуль закрыт, и это меняет жизнь всем, кто его тянет.
+The submodule is closed, and this changes life for everyone who pulls it.
 
-| Дорога | Чем доставать |
+| Road | How to fetch it |
 |---|---|
-| CI (`actions/checkout` с `submodules`) | read-only deploy key в секрете `DASHBOARD_DEPLOY_KEY` |
-| сервер, тянущий подмодули сам | тот же ключ, доехавший через `envs:` у ssh-action |
-| сервер, получающий код `scp`-ом | ничего: подмодули туда приезжают уже собранными |
-| машина разработчика | личная учётка GitHub |
+| CI (`actions/checkout` with `submodules`) | a read-only deploy key in the `DASHBOARD_DEPLOY_KEY` secret |
+| a server pulling the submodule itself | the same key, arrived through `envs:` at the ssh-action |
+| a server receiving the code by `scp` | nothing: the submodules arrive there already assembled |
+| a developer's machine | a personal GitHub account |
 
-⚠⚠⚠ `GITHUB_TOKEN`, которым checkout тянет подмодули, действует **только на
-свой репозиторий** — приватному подмодулю он не помогает ничем. Без ключа
-выкладка падает на `Permission denied` ровно там, где раньше работала молча.
+⚠⚠⚠ The `GITHUB_TOKEN` the checkout pulls submodules with works **only for its own
+repository** — it does not help a private submodule at all. Without the key the rollout
+falls on `Permission denied` exactly where it used to work silently.
 
-⚠ Подмена адреса на ssh — **точечная**, только для `dashboard`:
+⚠ The address swap to ssh is **pointwise**, only for `dashboard`:
 
 ```
 git config --global url."git@github.com:acme/dashboard".insteadOf \
                        "https://github.com/acme/dashboard"
 ```
 
-Общая подмена `https://github.com/` увела бы по ssh и сам репозиторий проекта,
-и публичный `clacoto`, которым ssh не нужен вовсе.
+A general `https://github.com/` swap would send the project's own repository by ssh too,
+and the public `clacoto`, which does not need ssh at all.
 
-⚠ Ключ — deploy key самого `dashboard`, один на все проекты, и **read-only**:
-украденный из раннера, он не даёт ни записи, ни доступа к чему-либо ещё.
+⚠ The key — `dashboard`'s own deploy key, one for all projects, and **read-only**:
+stolen from a runner, it gives neither write nor access to anything else.
 
-⚠⚠ Проверять доступ локальным `git ls-remote` бесполезно: credential helper
-подставит личный токен владельца, и закрытый репозиторий ответит как открытый.
-Честная проба — без helper'а:
+⚠⚠ Checking access with a local `git ls-remote` is useless: the credential helper will
+substitute the owner's personal token, and a closed repository will answer like an open
+one. An honest probe — without the helper:
 `git -c credential.helper= ls-remote https://github.com/acme/dashboard.git`.
 
 
-## 11. ⚠ Статика: раздача общая, файлы — проекта
+## 11. ⚠ Static: the serving is shared, the files are the project's
 
-`panel_static_files(path)` вместо своего подкласса `StaticFiles`. Он был написан
-в трёх проектах трижды, под тремя именами, и ставил один и тот же заголовок.
+`panel_static_files(path)` instead of your own `StaticFiles` subclass. It was written
+in three projects three times, under three names, and set the same header.
 
-⚠⚠ `Cache-Control: no-cache` обязателен. Starlette отдаёт `ETag` и
-`Last-Modified`, но **не** `Cache-Control`, а без него браузер кэширует
-эвристически — по возрасту файла. Страница грузит новый HTML со старым
-ES-модулем и падает «не экспортирует timeFull», хотя на сервере экспорт есть.
-Модули браузер вдобавок держит в памяти вкладки: обычное обновление не помогает.
+⚠⚠ `Cache-Control: no-cache` is mandatory. Starlette gives `ETag` and `Last-Modified`,
+but **not** `Cache-Control`, and without it the browser caches heuristically — by the
+file's age. A page loads new HTML with an old ES module and falls with "does not export
+timeFull", although the export is there on the server. Browsers additionally keep the
+modules in the tab's memory: an ordinary refresh does not help.
 
-`no-cache` — «перепроверить перед использованием», а не «не кэшировать»: почти
-всегда приходит 304 без тела.
+`no-cache` is "re-check before use", not "do not cache": a 304 without a body comes
+almost always.
 
-⚠⚠ **Сами файлы CSS и JS в `.clacoto/core` не уезжают** — он submodule под скрипты
-Python, разметки в нём нет ни одного файла. Общая статика живёт в своём
-репозитории (`dashboard`), который проект подключает рядом:
+⚠⚠ **The CSS and JS files themselves do not move into `.clacoto/core`** — it is a
+submodule for Python scripts, it has not one file of markup. The shared static lives in
+its own repository (`dashboard`), which the project connects alongside:
 
 ```
-<проект>/
-  .clacoto/core/   ← скрипты Python слоя
-  dashboard/       ← статика, шаблоны, каркас
+<project>/
+  .clacoto/core/   ← the Python layer's scripts
+  dashboard/       ← static, templates, the frame
 ```
 
-Здесь — только обвязка: `panel_static_files(own, shared='dashboard')` ищет файл
-**сперва у проекта, потом в общем**.
+Here — only the harness: `panel_static_files(own, shared='dashboard')` searches the file
+**first at the project, then in the shared one**.
 
-⚠⚠ Порядок каталогов — договор: свой первым. Это единственный способ отойти от
-общего вида, не ломая остальных. Живой пример — `common.css`: он совпадает у двух
-панелей и лежит в общем, а у третьей свой, и она видит свой.
+⚠⚠ The directory order is a contract: yours first. This is the only way to deviate from
+the shared look without breaking the others. A live example — `common.css`: it matches
+the two panels and lies in the shared one, and a third has its own, and it sees its own.
 
-⚠ Поиск по двум каталогам, а не второй путь `/static/shared`: второй путь
-означал бы правку каждой страницы, подключающей эти файлы, — `notification.js`
-зовут 35 страниц в одном только проекте.
+⚠ Searching over two directories, not a second `/static/shared` path: a second path
+would mean editing every page that connects these files — `notification.js` is called by
+35 pages in one project alone.
 
-⚠ Что переезжает в `dashboard`: файл, который **уже совпадает** по контрольной
-сумме у двух проектов и дальше должен меняться у обоих сразу. Сейчас это 347
-строк из ~106 000 всего фронта — правила и замер в его `README.md`.
+⚠ What moves into `dashboard`: a file that **already matches** by checksum at two
+projects and must further change at both at once. Right now that is 347 lines out of
+~106 000 of the whole frontend — the rules and the measurement are in its `README.md`.
 
-### ⚠⚠ Метка версии считается по тем же каталогам
+### ⚠⚠ The version stamp is computed by the same directories
 
-`panel_static_url('js/x.js', own, shared)` даёт `/static/js/x.js?v=1756800000` —
-время правки файла. Без метки `no-cache` не спасает: ES-модуль, **уже
-загруженный во вкладку**, не перезапрашивается вовсе, страница берёт его из
-памяти, и обычное обновление не помогает. Так и было — новый HTML со старым
-модулем и «не экспортирует timeFull» при живом экспорте.
+`panel_static_url('js/x.js', own, shared)` gives `/static/js/x.js?v=1756800000` — the
+file's edit time. Without the stamp `no-cache` does not save: an ES module, **already
+loaded into the tab**, is not re-requested at all, the page takes it from memory, and an
+ordinary refresh does not help. That is how it was — new HTML with an old module and
+"does not export timeFull" with the export alive.
 
-Порядок каталогов здесь обязан совпадать с порядком у раздачи. Разойдись они —
-метка считалась бы по одному файлу, а отдавался бы другой; у общего файла метки
-не было бы вовсе, и модуль из `dashboard` застревал бы в кэше вкладки навсегда.
-Поймано сюитой сразу после переноса статики в submodule, а не на проде.
+The directory order here must match the order at serving. If they diverge — the stamp
+would be computed by one file while another is served; a shared file would have no stamp
+at all, and the module from `dashboard` would stick in the tab's cache forever. Caught
+by the suite right after the static moved into the submodule, not on prod.

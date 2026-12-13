@@ -1,29 +1,30 @@
-# Person UA — украинские имя и фамилия, какими их пишут в заказах
+# Person UA — a Ukrainian first name and surname, the way they are written in orders
 
-> Списки, собранные из чужих источников, именами заполнены наполовину: ники
-> (`A.V.PRTT`), инициалы (`S·Z`), чужие алфавиты, просто `@`. В заказе на
-> украинский магазин такого не бывает, а чинить это чисткой нечем: фамилии в
-> источнике чаще всего нет вовсе.
+> Lists gathered from outside sources are only half-filled with names: nicknames
+> (`A.V.PRTT`), initials (`S·Z`), foreign alphabets, just `@`. An order for a Ukrainian
+> shop never has this, and fixing it with cleaning has no lever: the surname in the
+> source is most often missing altogether.
 
-## 1. Зачем
+## 1. Why
 
-Модуль отвечает ровно на вопрос «как зовут»: имя и фамилия, согласованные по
-роду, из справочника живых украинских имён. Телефон, адрес и прочее он не
-трогает — соседние данные остаются теми, что были.
+The module answers exactly the question "what is the name": a first name and surname,
+agreed by gender, from a reference of living Ukrainian names. The phone, the address, and
+the rest it does not touch — the neighboring data stays as it was.
 
-Так устроен и `email_make.md`: не «склеить строку», а «выглядеть как настоящее».
-Разница в цене ошибки — список, который выдаёт себя, бесполезен целиком.
+`email_make.md` is built the same way: not "glue a string", but "look like the real
+thing". The difference is in the price of an error — a list that gives itself away is
+useless entirely.
 
-## 2. Как звать
+## 2. How to call it
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m person_.person_ua 10 --gender f --seed 7
 ```
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `person_ua_name(gender='', rand=None) -> dict` | `{'first', 'last', 'gender'}`; пустой `gender` — монетка |
-| `person_ua_surname_female(last) -> str` | женская форма фамилии; несклоняемая — как есть |
+| `person_ua_name(gender='', rand=None) -> dict` | `{'first', 'last', 'gender'}`; an empty `gender` — a coin toss |
+| `person_ua_surname_female(last) -> str` | the feminine form of the surname; an indeclinable one — as is |
 
 ```python
 from person_.person_ua import person_ua_name
@@ -31,52 +32,52 @@ from person_.person_ua import person_ua_name
 person = person_ua_name()          # {'first': 'Олена', 'last': 'Левицька', 'gender': 'f'}
 ```
 
-## 3. ⚠⚠ Род согласуется, иначе выдаёт себя сразу
+## 3. ⚠⚠ The gender is agreed, otherwise it gives itself away at once
 
-«Олена Чорний» — не описка генератора, а **признак** генератора: человек так не
-представляется, и одной такой строки хватает, чтобы список перестали считать
-настоящим.
+"Олена Чорний" ("Olena Chornyi") is not a generator typo, it is a **sign** of a
+generator: a person does not introduce themselves like that, and one such line is enough
+for the list to stop being counted as real.
 
-Имена разделены по роду, фамилия с родовой формой получает её:
+The names are split by gender, a surname with a gender form gets its:
 
-| Окончание | Мужская | Женская |
+| Ending | Masculine | Feminine |
 |-----------|---------|---------|
 | `-цький` | Левицький | Левицька |
 | `-ський` | Вишневський | Вишневська |
 | `-ий` | Чорний | Чорна |
 | `-ій` | Крайній | Крайня |
 
-⚠ Фамилии на `-енко`, `-ук`, `-чук`, `-ко` по роду **не меняются вовсе** —
-«Коваленко» и «Ковальчук» одинаковы у мужчины и женщины. Это свойство языка, а
-не упрощение модуля: приписать им женское окончание значит сделать ту же ошибку
-с другой стороны.
+⚠ Surnames on `-енко`, `-ук`, `-чук`, `-ко` **do not change by gender at all** — "Коваленко"
+and "Ковальчук" are the same for a man and a woman. This is a property of the language, not
+a simplification of the module: attaching a feminine ending to them would mean making the same
+error from the other side.
 
-⚠ Порядок правил в `PERSON_UA_FEMALE_RULES` значим: длинные окончания идут
-раньше коротких. Иначе `-цький` поймается правилом `-ий` и даст «Левицьа».
+⚠ The order of the rules in `PERSON_UA_FEMALE_RULES` matters: the long endings come before
+the short ones. Otherwise `-цький` would be caught by the `-ий` rule and would give "Левицьа".
 
-## 4. ⚠ Род возвращается третьим полем
+## 4. ⚠ The gender comes back as a third field
 
-Не для красоты: по нему зовущий решает, как обратиться в письме и какое
-окончание поставить в своей форме. Выводить род обратно из готового имени
-значило бы завести второй справочник имён — и разойтись с первым.
+Not for beauty: by it the caller decides how to address the person in a letter and what
+ending to set in its own form. Deriving the gender back from the finished name would mean
+keeping a second reference of names — and diverging from the first.
 
-## 5. Почему `rand` — довод, а не глобальный `random`
+## 5. Why `rand` is an argument, not a global `random`
 
-Разнообразие проверяют счётом: «на двухстах именах вышло столько-то разных».
-Такой проверке нужен повторяемый источник случайности, иначе тест то проходит,
-то нет. Передал `random.Random(42)` — получил тот же набор; не передал — обычный
-случай. Правило общее с `email_` (`email_make.md`, §5).
+The variety is checked by count: "on two hundred names that many distinct ones came out".
+Such a check needs a repeatable source of randomness, otherwise the test passes sometimes and
+fails sometimes. Passed `random.Random(42)` — got the same set; did not pass — an ordinary
+random one. The rule is shared with `email_` (`email_make.md`, §5).
 
-## 6. Чего здесь нет
+## 6. What is not here
 
-**Отчества.** В интернет-заказе его не спрашивают: форма площадки просит имя и
-фамилию, и третье поле выдало бы заполнение не того бланка.
+**The patronymic.** In an internet order it is not asked: the site's form asks for a first
+name and surname, and a third field would give the filling of the wrong form.
 
-**Других языков.** Модуль назван `person_ua` именно поэтому: справочник имён —
-это знание о стране, и прятать его за «универсальным» именем значит обещать то,
-чего нет. Понадобится соседняя страна — рядом ляжет `person_pl.py`, а не
-параметр `locale` у этого.
+**Other languages.** The module is named `person_ua` exactly for this: the name reference is
+knowledge about a country, and hiding it behind a "universal" name means promising what is
+not there. A neighboring country will be needed — `person_pl.py` will lie alongside, not a
+`locale` parameter on this one.
 
-**Связи с телефоном и почтой.** Имя не знает, чьё оно: номер приходит из своего
-источника, адрес почты строит `email_make` из этого имени. Каждый отвечает за
-своё, и подменить можно любой из трёх по отдельности.
+**The link to the phone and the email.** The name does not know whose it is: the number comes
+from its own source, the email address is built by `email_make` from this name. Each is
+responsible for its own, and any of the three can be substituted separately.

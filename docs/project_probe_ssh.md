@@ -1,58 +1,58 @@
-# Project probe ssh — домен-код внутри контейнера прода
+# Project probe ssh — domain code inside the prod container
 
-> `tools/dev/project_/project_probe_ssh.py`: кусок кода исполняется поднятым контейнером
-> на том хосте — его `PYTHONPATH`, его `.env`, имена сервисов из внутренней
-> сети. Ответ — stdout; чужой код возврата — `RuntimeError` с хвостом stderr.
+> `tools/dev/project_/project_probe_ssh.py`: a piece of code is executed by a container raised
+> on that host — its `PYTHONPATH`, its `.env`, the service names from the internal
+> network. The answer — stdout; a foreign exit code — a `RuntimeError` with the tail of stderr.
 
     PYTHONPATH=.clacoto/core python3 tools/dev/project_/project_probe_ssh.py \
         -a "from src.dating.site_setting import SITE_KNOWN as S; print(len(S))" \
         --target rhapsody-prod --container uvicorn
 
-## 1. Зачем
+## 1. Why
 
-Проверить, что код на проде **есть и устроен как задумано**, глазами по диффу
-нельзя: выкладка идёт архивом, репозитория на машине нет, а вопрос «реестр
-настройки вообще собрался с новым ключом?» — это вопрос не к файлам, а к
-**живому импорту**. Ровно так в бою и рождались строки
+To check that the code on prod **is there and is built as intended**, by eyes over a diff
+is not possible: the rollout goes as an archive, there is no repository on the machine, and the question "did the setting
+registry assemble at all with the new key?" — this is a question not to the files, but to the
+**live import**. Exactly this way in battle the lines were born of
 
 ```bash
-ssh хост 'cd ~/app && docker exec контейнер python -c "from x import y; print(...)"'
+ssh host 'cd ~/app && docker exec container python -c "from x import y; print(...)"'
 ```
 
-с двойным поеданием кавычек (shell → sh контейнера) и невозможностью
-многострочного кода. `project_probe` — двойник приёма, но исполняет код **на
-хосте разработчика** с подменой адресов; к чужой машине у него дороги нет.
+with a doubled eating of quotes (shell → the container's sh) and no way of multi-line
+code. `project_probe` — a twin of the trick, but it executes the code **on the
+developer's host** with address substitution; to a foreign machine it has no road.
 
-## 2. Устройство
+## 2. The device
 
-Три способа исполнить домен-код, и путать их дорого:
+Three ways to run the domain code, and confusing them is expensive:
 
-| Чем | Где исполняется | Когда |
+| With what | Where it runs | When |
 |-----|-----------------|-------|
-| `project_probe` | хост разработки, адреса наружу | логика, БД, конфиг локального стека |
-| `docker_compose_python` | контейнер **локального** compose | то же, но окружением поднятого сервиса |
-| `project_probe_ssh` | контейнер **на том хосте** | реестры, импорты, состав функций живого стека |
+| `project_probe` | the development host, addresses outward | logic, DB, the config of the local stack |
+| `docker_compose_python` | the container of the **local** compose | the same, but the environment of a raised service |
+| `project_probe_ssh` | the container **on that host** | registries, imports, the composition of the live stack's functions |
 
-Код доезжает через stdin (`printf %s "$CLACOTO_CODE" > tmp`), а не аргументом:
-кавычки любого сорта доходят целыми. Контейнер ищется в два шага — точное имя
-через `docker inspect`, иначе подстрока среди поднятых (`uvicorn` найдёт
-`dating_uvicorn`). Интерпретатор выбирается внутри контейнера: `python`, нет —
-`python3`, образами на slim-без-`python` это не ломается.
+The code arrives through stdin (`printf %s "$CLACOTO_CODE" > tmp`), not as an argument:
+quotes of any sort arrive whole. The container is searched in two steps — an exact name
+via `docker inspect`, otherwise a substring among the raised ones (`uvicorn` will find
+`dating_uvicorn`). The interpreter is chosen inside the container: `python`, if not —
+`python3`, images on slim-without-`python` do not break this.
 
-Тело с `await` оборачивается в корутину тем же правилом, что у `project_probe`.
+A body with `await` is wrapped into a coroutine by the same rule as `project_probe`'s.
 
-## Грабли
+## Pitfalls
 
-⚠ **Нумерация строк в трейсбеке съезжает на 4** — размер шапки обёртки
-`asyncio`. Сдвиг постоянный: строка куска + 4.
+⚠ **The line numbering in the traceback shifts by 4** — the size of the `asyncio`
+wrapper's header. The shift is constant: the piece's line + 4.
 
-⚠ **Смотреть надо на код возврата контейнера, не ssh**: скрипт завершается
-кодом процесса, поэтому `Traceback` внутри — это `RuntimeError` здесь, а не
-молчаливый пустой stdout.
+⚠ **One must look at the exit code of the container, not ssh**: the script finishes with
+the process's code, so a `Traceback` inside — this is a `RuntimeError` here, not a
+silent empty stdout.
 
-⚠ **Имя контейнера — подстрока**, берётся **первое** совпадение: на стенде с
-двумя панелями `uvicorn` попадёт в поднятый раньше. Точное имя всегда
-выигрывает (`docker inspect` спрашивается первым).
+⚠ **The container name — a substring**, the **first** match is taken: on a stand with
+two panels `uvicorn` will land on the one raised earlier. An exact name always
+wins (`docker inspect` is asked first).
 
-⚠ **Это не проверка работы, это проверка кода.** Ручки и круги отсюда не
-зовут — база и очередь живые; только импорт, реестр, сигнатура.
+⚠ **This is not a check of the work, it is a check of the code.** The handles and the rounds are not called
+from here — the database and the queue are live; only the import, the registry, the signature.
