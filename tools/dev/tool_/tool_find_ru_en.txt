@@ -1,0 +1,188 @@
+# Russian → English word map for the `tool_find` Cyrillic fallback.
+# When a query contains Cyrillic, each Russian word is replaced by its English
+# equivalent and the search runs in English; the terminal gets one hint line:
+# "translated query: …; for best results ask in English". Built from the
+# synonym groups in `tool_find_synonyms.txt` and the Russian "Ищут словами"
+# phrases paired with what the tools do.
+#
+# One line per word: `russian -> english words` (several equivalents allowed);
+# `#` starts a comment. Lookup tries the word as-is, then its stem, then the
+# longest key that is a prefix of the word — so base forms are enough for most
+# cases; add an inflected form only when stemming does not reach it. Keys are
+# stored both as written and stemmed, and `ё` folds to `е` on both sides, so
+# "отчёт" finds the "отчет" entry. Words with no entry stay Russian: they still
+# match the not-yet-translated Russian half of the corpus through the Russian
+# stemmer. Only single words as keys: the lookup is word-by-word.
+
+# --- browser, page, tab ---
+браузер -> browser
+хром -> chrome
+вкладка -> tab page
+страница -> page
+страницу -> page
+открыть -> open opened
+открыл -> open opened
+открывается -> open opens opening
+закрыть -> close closed closing
+зависнуть -> hung stuck unresponsive freeze frozen hang
+завис -> hung stuck unresponsive
+зависшая -> hung stuck unresponsive
+зависает -> hangs stuck unresponsive
+отвечает -> answers replies responds
+ответить -> answer reply respond
+перейти -> go follow navigate
+ссылка -> link
+клика -> click
+кликнуть -> click
+нажать -> press click
+прокрутить -> scroll
+форма -> form
+заполнить -> fill
+отправить -> submit send
+отправка -> submit sending
+залогиниться -> login log in
+залогинить -> login
+войти -> login sign in
+подключиться -> connect attach
+подключение -> connection connect
+
+# --- device, screen, capture ---
+телефон -> phone device mobile
+устройство -> device
+экран -> screen display
+разбудить -> wake wake up
+включить -> turn on enable wake
+скриншот -> screenshot
+снимок -> snapshot shot screenshot
+снимка -> snapshot shot screenshot
+кадр -> frame image shot
+видео -> video
+звук -> sound audio
+уведомление -> notification alert
+сообщение -> message notification
+
+# --- search and intent verbs ---
+найти -> find search
+снять -> take capture shoot
+посмотреть -> view check show look
+проверить -> check verify validate
+проверка -> check verification test
+сравнить -> compare diff
+создать -> create make new
+обновить -> update refresh
+сохранить -> save store
+скачать -> download
+загрузить -> upload load download
+прочитать -> read
+читать -> read
+записать -> write record log
+удалить -> delete remove
+переименовать -> rename
+получить -> get fetch receive
+перевести -> move transfer translate
+перевод -> translation translate
+одобрить -> approve
+одобрение -> approval approve
+выложить -> deploy publish release
+выкатить -> deploy release release
+выкладка -> deploy deployment deploy
+деплой -> deploy deployment
+
+# --- things and domains ---
+тикет -> ticket issue
+задача -> task issue job
+репа -> repo repository
+репозиторий -> repository repo
+ошибка -> error bug mistake
+лог -> log logs
+журнал -> log journal
+база -> database db
+базе -> database db
+запрос -> query
+ответ -> response answer
+отчёт -> report
+документ -> document doc
+пдф -> pdf
+файл -> file
+папка -> folder directory
+список -> list
+картинка -> image picture
+изображение -> image picture
+текст -> text
+слово -> word
+язык -> language
+голос -> voice
+речь -> speech
+субтитры -> captions captions subtitles
+статус -> status state
+очередь -> queue
+поток -> thread stream
+версия -> version
+имя -> name
+пароль -> password
+ключ -> key token
+токен -> token key
+сервер -> server host
+хост -> host host name
+прод -> production prod
+дев -> dev development
+стейдж -> stage staging
+тест -> test checks
+линтер -> linter lint
+сборка -> build
+релиз -> release
+подмодуль -> submodule
+коммит -> commit
+ветка -> branch
+слить -> merge merge join
+конфиг -> config settings
+переменная -> variable env var
+окружение -> environment env
+настройки -> settings config
+хук -> hook
+плагин -> plugin extension
+инструмент -> tool
+поиск -> search find
+память -> memory
+оперативка -> memory ram
+процесс -> process
+нагрузка -> load
+скорость -> speed performance
+количество -> count number amount
+размер -> size
+цена -> price cost
+ночь -> night overnight
+сервис -> service
+домен -> domain
+куки -> cookies
+сессия -> session
+дашборд -> dashboard
+готовность -> readiness ready
+доступ -> access rights
+ключи -> key tokens
+хосты -> hosts
+пароли -> passwords
+токены -> tokens
+ошибки -> errors
+логи -> logs
+заказ -> order
+заказы -> orders
+
+# --- quantifiers, inflections the stemmer does not reach ---
+сколько -> how much many
+какой -> which what
+разницу -> difference diff
+публикация -> publish publishing
+разовый -> single once sole
+ошибок -> errors
+ошибку -> error bug
+
+# --- Ukrainian spellings seen in queries (Cyrillic fallback is language-agnostic) ---
+завантажити -> download load
+сторінка -> page
+сторінку -> page
+сторінці -> page
+переглянути -> view check
+створити -> create make
+знайти -> find search
+показати -> show view look
