@@ -1,6 +1,6 @@
-"""Криптопримитивы вне конкретного протокола: Ed25519, proof-of-work.
+"""Cryptographic primitives outside any specific protocol: Ed25519, proof-of-work.
 
-evm_ — про EVM и её подписи; здесь то, что не принадлежит ни одной цепочке:
-ключи/подписи Ed25519 (DID, Solana, EdDSA-заголовки) и hashcash-подобный
-proof-of-work от строк. Тяжёлое — лениво внутри функций.
+evm_ is about the EVM and its signatures; here is what belongs to no chain:
+Ed25519 keys/signatures (DID, Solana, EdDSA headers) and a hashcash-like
+proof-of-work over strings. Heavy imports are lazy inside functions.
 """
