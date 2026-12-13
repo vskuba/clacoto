@@ -1,8 +1,8 @@
-"""Тесты живой сессии со стороны клиента: кадр и закрытие — офлайн.
+"""Tests for the live session from the client side: frame and close — offline.
 
-Контейнер-браузер подменён записывателем вызовов: проверяется договор клиента —
-куда и с чем идём, и что отказ контейнера не роняет работу. Кадр раскручивается
-настоящим `image_uri_bytes`: и `data:`-строка, и голый base64 от старых версий.
+The container-browser is replaced with a call recorder: what is checked is the client's
+contract — where we go and with what, and that the container's refusal doesn't kill the
+job. The frame is unrolled with the real `image_uri_bytes`: both the `data:` string
 """
 import asyncio
 import base64
@@ -11,12 +11,12 @@ from fastapi import HTTPException
 
 import browser_.browser_session as session
 
-# Рамка как от контейнера: важны не пиксели, а что байты доходят целыми.
+# A frame as the container gives it: the pixels don't matter, that the bytes arrive whole does.
 PNG = b'\x89PNG\r\n\x1a\nframe'
 
 
 class _Upstream:
-    """Замена `browser_upstream_request`: помнит походы, отвечает по скрипту."""
+    """A stand-in for `browser_upstream_request`: remembers trips, answers by a script."""
 
     def __init__(self, answer=None, error=None):
         self.answer = answer if answer is not None else {}
@@ -41,10 +41,10 @@ def _patch(monkeypatch, **kwargs):
     return fake
 
 
-# ————— кадр —————
+# ————— frame —————
 
 def test_shot_blank_session_returns_empty_without_request(monkeypatch):
-    """Пустой номер — не поход в контейнер, а пустой байт сразу: нечего снимать."""
+    """A blank id — not a trip to the container, but an empty byte right away: nothing to capture."""
     fake = _patch(monkeypatch, answer={'image': base64.b64encode(PNG).decode()})
 
     for blank in ('', '   ', None):
@@ -53,7 +53,7 @@ def test_shot_blank_session_returns_empty_without_request(monkeypatch):
 
 
 def test_shot_posts_capture_with_selector_and_flags(monkeypatch):
-    """Кадр — POST на `/capture` с селектором и флагом целиком, ждём минуту."""
+    """A frame is a POST to `/capture` with a selector and a whole-page flag, we wait a minute."""
     fake = _patch(monkeypatch, answer={'image': base64.b64encode(PNG).decode()})
 
     shot = asyncio.run(session.browser_session_shot(
@@ -64,22 +64,22 @@ def test_shot_posts_capture_with_selector_and_flags(monkeypatch):
     assert req['method'] == 'POST'
     assert req['path'] == '/browser/session/s7/capture'
     assert req['payload'] == {'selector': '#hero', 'full_page': True}
-    assert req['timeout'] == 60.0  # снимок большой страницы — секунды, не миллисекунды
+    assert req['timeout'] == 60.0  # a snapshot of a big page — seconds, not milliseconds
     assert req['base'] == 'http://pool:8000'
 
 
 def test_shot_defaults_are_visible_part_of_page(monkeypatch):
-    """Без аргументов — видимая часть: пустой селектор, страница не целиком."""
+    """Without arguments — the visible part: empty selector, page not whole."""
     fake = _patch(monkeypatch)
 
     asyncio.run(session.browser_session_shot('s7'))
 
     assert fake.one()['payload'] == {'selector': '', 'full_page': False}
-    assert fake.one()['base'] == ''  # пусто — общий `BROWSER_UPSTREAM_URL`, решает транспорт
+    assert fake.one()['base'] == ''  # empty — the shared `BROWSER_UPSTREAM_URL`, the transport decides
 
 
 def test_shot_full_page_normalized_to_bool(monkeypatch):
-    """JSON-договор: флаг — строго bool, а не truthy-мусор от зовущего."""
+    """The JSON contract: the flag is a strict bool, not the caller's truthy garbage."""
     for raw, expected in ((0, False), (1, True), (None, False)):
         fake = _patch(monkeypatch)
 
@@ -89,7 +89,7 @@ def test_shot_full_page_normalized_to_bool(monkeypatch):
 
 
 def test_shot_decodes_data_uri_and_bare_base64(monkeypatch):
-    """Контейнер отдаёт кадр и `data:`-строкой, и голым base64 — обе версии нужны."""
+    """The container returns the frame both as a `data:` string and as bare base64 — both versions must work."""
     for image in ('data:image/png;base64,' + base64.b64encode(PNG).decode(),
                   base64.b64encode(PNG).decode()):
         _patch(monkeypatch, answer={'image': image})
@@ -98,7 +98,7 @@ def test_shot_decodes_data_uri_and_bare_base64(monkeypatch):
 
 
 def test_shot_missing_or_empty_image_is_empty_bytes(monkeypatch):
-    """Пустая страница или ответ без кадра — пустые байты, а не исключение."""
+    """An empty page or an answer without a frame — empty bytes, not an exception."""
     for answer in ({}, {'image': ''}, {'image': None}):
         _patch(monkeypatch, answer=answer)
 
@@ -106,25 +106,25 @@ def test_shot_missing_or_empty_image_is_empty_bytes(monkeypatch):
 
 
 def test_shot_broken_base64_is_empty_not_error(monkeypatch):
-    """Битая строка кадра не должна долетать до зовущего: кадр — свидетельство, не цель."""
-    _patch(monkeypatch, answer={'image': 'A'})  # длина, которой не бывает у base64
+    """A broken frame string must not reach the caller: a frame is an exhibit, not a goal."""
+    _patch(monkeypatch, answer={'image': 'A'})  # a length base64 never has
 
     assert asyncio.run(session.browser_session_shot('s7')) == b''
 
 
 def test_shot_any_upstream_failure_is_empty_bytes(monkeypatch):
-    """Нет сессии (404), контейнер молчит — всё один ответ: пустой кадр."""
-    for error in (HTTPException(status_code=404, detail='нет сессии'),
-                  ConnectionError('контейнер лёг')):
+    """No session (404), the container silent — all one answer: an empty frame."""
+    for error in (HTTPException(status_code=404, detail='no session'),
+                  ConnectionError('container died')):
         _patch(monkeypatch, error=error)
 
         assert asyncio.run(session.browser_session_shot('s7')) == b'', error
 
 
-# ————— закрытие —————
+# ————— close —————
 
 def test_close_blank_session_sends_nothing(monkeypatch):
-    """Закрывать нечего — и не идём в контейнер: лишний DELETE на пустом месте."""
+    """Nothing to close — and we don't go to the container: a spare DELETE for nothing."""
     fake = _patch(monkeypatch)
 
     for blank in ('', '  ', None):
@@ -146,9 +146,9 @@ def test_close_deletes_session_once_with_moderate_timeout(monkeypatch):
 
 
 def test_close_swallows_any_failure(monkeypatch):
-    """Сессия могла протухнуть сама — жаловаться на уже закрытое значит шуметь."""
-    for error in (HTTPException(status_code=404, detail='нет сессии'),
-                  ConnectionError('контейнер лёг')):
+    """The session could have gone stale on its own — complaining about an already closed one is noise."""
+    for error in (HTTPException(status_code=404, detail='no session'),
+                  ConnectionError('container died')):
         _patch(monkeypatch, error=error)
 
         assert asyncio.run(session.browser_session_close('s7')) is None, error

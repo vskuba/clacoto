@@ -1,10 +1,10 @@
-"""Тесты сборки роутеров контейнера-браузера — офлайн: сервер не поднимается.
+"""Tests for the browser container's router assembly — offline: no server is raised.
 
-Проверяется единственное, что делает этот модуль, — что в aggregate вошли все семь
-ответственных роутеров и что пути их не пересекаются. До первого же живого запроса
-это видно по схеме: `include_router` в текущем FastAPI ленивый, поэтому маршрут
-отдаётся обёрткой `_IncludedRouter` и `route.path` у неё нет — перечислять надо
-через `effective_route_contexts()`, иначе тест ровно на этом и спотыкается.
+What is checked is the only thing this module does — that all seven responsible
+routers made it into the aggregate and that their paths don't intersect. Before the first live
+request this is visible in the schema: `include_router` in the current FastAPI is lazy, so a
+route comes as a `_IncludedRouter` wrapper without `route.path` — you must enumerate
+via `effective_route_contexts()`, otherwise the test trips exactly there.
 """
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
@@ -19,9 +19,9 @@ import browser_.browser_view as view
 import browser_.browser_ws as ws
 from browser_.scenario.browser_scenario_run import router as scenario_run_router
 
-# Всё, что контейнер обещает наружу: 25 путей, 26 пар «метод + путь». Список
-# держится здесь целиком и нарочно: молча потерянный маршрут — единственная поломка,
-# которую этот файл собирает, и заметить её надо по отсутствующей строке.
+# Everything the container promises outward: 25 paths, 26 "method + path" pairs. The list
+# is kept here in full and on purpose: a silently lost route is the only breakage
+# this file collects, and it must be noticed by its missing line.
 EXPECTED = [
     ('DELETE', '/browser/session/{session_id}'),
     ('GET', '/browser/cookie'),
@@ -63,12 +63,12 @@ PARTS = {
 
 
 def _methods_of(route) -> list:
-    """У сокетного маршрута `methods` нет вовсе — он и есть «другой протокол»."""
+    """A socket route has no `methods` at all — it itself is "the other protocol"."""
     return sorted(getattr(route, 'methods', None) or ['WS'])
 
 
 def _flatten(routes: list) -> list:
-    """Пары «метод + путь» списка маршрутов — с учётом ленивого `include_router`."""
+    """Method + path pairs of a route list — accounting for the lazy `include_router`."""
     out = []
     for route in routes:
         if isinstance(route, (APIRoute, APIWebSocketRoute)):
@@ -88,7 +88,7 @@ def _flatten(routes: list) -> list:
 
 
 def _walk(routes: list) -> list:
-    """Сами объекты маршрутов: у обёртки включения их видно только через контексты."""
+    """The route objects themselves: an include wrapper shows them only through contexts."""
     out = []
     for route in routes:
         contexts = getattr(route, 'effective_route_contexts', None)
@@ -114,34 +114,34 @@ def _paths(router) -> list:
 
 
 def _endpoints(routes: list) -> list:
-    """Обработчики списка маршрутов, разобрав ленивые включения."""
+    """The handlers of a route list, with lazy includes taken apart."""
     return [route.endpoint for route in _walk(routes)
             if getattr(route, 'endpoint', None) is not None]
 
 
-# ————— состав —————
+# ————— composition —————
 
 def test_router_listing_sees_routes_behind_the_lazy_include():
-    """Пустой список маршрутов дал бы зелёный прогон в любой проверке ниже — поэтому
-    сначала проверка, что перечислитель видит маршруты за обёрткой ленивого включения."""
+    """An empty route list would print green in every check below — hence first
+    a check that the enumerator sees routes behind the lazy-include wrapper."""
     for name, part in PARTS.items():
-        assert _pairs_of(part), f'в роутере {name} не увидели ни одного маршрута'
+        assert _pairs_of(part), f'router {name} showed not a single route'
 
 
 def test_router_exposes_the_whole_browsing_api():
-    """Весь договор контейнера наружу: потерянный маршрут виден как отсутствующая строка."""
+    """The container's whole outward contract: a lost route is visible as a missing line."""
     assert _pairs_of(browser_router.router) == sorted(EXPECTED)
 
 
 def test_router_includes_every_responsible_module():
-    """Точка входа поднимает один роутер: умение, не включённое сюда, в проектах не появится."""
+    """The entry point raises one router: a skill not included here won't appear in projects."""
     union = sorted({pair for one in PARTS.values() for pair in _pairs_of(one)})
 
     assert _pairs_of(browser_router.router) == union
 
 
 def test_router_invents_no_routes_of_its_own():
-    """Сам модуль ничего не объявляет — только складывает чужое: иначе список бы врнул."""
+    """The module itself declares nothing — it only stacks others': otherwise the list would lie."""
     declared = [route for route in browser_router.router.routes
                 if isinstance(route, (APIRoute, APIWebSocketRoute))]
 
@@ -149,17 +149,17 @@ def test_router_invents_no_routes_of_its_own():
 
 
 def test_router_holds_one_socket_only():
-    """Живое окно одно: второй сокет значил бы, что картинку льют в два места разом."""
+    """The live window is one: a second socket would mean streaming the picture into two places at once."""
     sockets = [path for method, path in _pairs_of(browser_router.router) if method == 'WS']
 
     assert sockets == ['/browser/view/{session_id}']
 
 
-# ————— пересечения —————
+# ————— intersections —————
 
 def test_router_paths_do_not_overlap_between_the_parts():
-    """«Порядок включения значения не имеет» держится ровно на этом: общий путь у двух
-    модулей — это маршрут, который до второго владельца уже не доходит."""
+    """That "the include order doesn't matter" rests exactly on this: a shared path between two
+    modules is a route that never reaches the second owner."""
     claimed: dict = {}
     overlapped = []
     for name, part in PARTS.items():
@@ -172,23 +172,23 @@ def test_router_paths_do_not_overlap_between_the_parts():
 
 
 def test_router_keeps_method_and_path_pair_unique():
-    """Повтор парой — тихая подмена: FastAPI оставит обработчик, вставший первым."""
+    """A repeated pair is a silent substitution: FastAPI keeps the handler that got in first."""
     flat = _flatten(browser_router.router.routes)
 
     assert len(flat) == len(set(flat)) == len(EXPECTED)
 
 
 def test_router_parts_share_no_endpoint():
-    """Один и тот же обработчик в двух роутерах — знак, что ответственность разъехалась."""
+    """The same handler in two routers is a sign that responsibilities drifted apart."""
     endpoints = [id(one) for part in PARTS.values() for one in _endpoints(part.routes)]
 
     assert len(endpoints) == len(set(endpoints))
 
 
-# ————— то, что видит точка входа —————
+# ————— what the entry point sees —————
 
 def test_router_describes_itself_to_the_openapi_schema():
-    """Схему читают и люди, и генераторы клиентов: она собирается уже после ленивых включений."""
+    """Both people and client generators read the schema: it is built after the lazy includes."""
     app = FastAPI()
     app.include_router(browser_router.router)
 
@@ -201,7 +201,7 @@ def test_router_describes_itself_to_the_openapi_schema():
 
 
 def test_router_keeps_the_socket_out_of_the_http_schema():
-    """Сокет в схеме не описывается — но обязан остаться в маршрутах, иначе живое окно пусто."""
+    """The socket is not described in the schema — but must stay in the routes, otherwise the live window is empty."""
     app = FastAPI()
     app.include_router(browser_router.router)
 
@@ -212,7 +212,7 @@ def test_router_keeps_the_socket_out_of_the_http_schema():
 
 
 def test_router_shares_one_path_between_two_methods():
-    """`/browser/session` — и список, и создание: подмена одного другим осталась бы незамеченной."""
+    """`/browser/session` — both a list and a creation: substituting one for the other would go unnoticed."""
     app = FastAPI()
     app.include_router(browser_router.router)
 
