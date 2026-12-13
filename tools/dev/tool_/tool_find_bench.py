@@ -48,7 +48,8 @@ BENCH_FLAT = (
     ('какой репозиторий', 'circleci_api_slug'),
     ('проверить отчёт перед публикацией', 'pdf_report_check'),
     ('посмотреть выкладки', 'circleci_release_deploy_times'),
-    ('завантажити сторінку http get', 'web_peek'),
+    # the web_ inventory is English now — the query walks in English too
+    ('get page raw answer', 'web_peek'),
 )
 
 # Цепочки: запрос и ожидаемый видимый выбор на каждый шаг; порядок шагов важен.
