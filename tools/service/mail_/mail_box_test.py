@@ -1,8 +1,8 @@
-"""Тесты `mail_box`: диалог с mail.tm и разбор тела письма — офлайн, клиент подставной.
+"""Tests for `mail_box`: the mail.tm dialogue and letter-body parsing — offline, client is a stand-in.
 
-Сеть заменена `httpx.AsyncClient`-подделкой: проверяются порядок вызовов (сначала
-аккаунт, потом токен), разбор `hydra:member`/`member`, заголовок Bearer, формы
-ошибок и чистая логика `mail_box_links` — без единого пакета наружу.
+The network is replaced with an `httpx.AsyncClient` fake: what is checked is call
+order (account first, then token), `hydra:member`/`member` parsing, the Bearer
+header, error shapes, and the pure logic of `mail_box_links` — not one packet out.
 """
 import asyncio
 import re
@@ -15,10 +15,10 @@ import mail_.mail_box as mail_box
 from mail_.mail_box import mail_box_links, mail_box_letters, mail_box_new
 
 
-# ————— завести ящик —————
+# ————— creating the box —————
 
 def test_new_returns_login_password_and_token(monkeypatch):
-    """Штатный круг: domains → accounts → token; логин и пароль — своей формы."""
+    """The normal round: domains -> accounts -> token; login and password of our own shape."""
     fake, log = _client(_new_routes())
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_new())
@@ -30,18 +30,18 @@ def test_new_returns_login_password_and_token(monkeypatch):
 
 
 def test_new_token_exchange_carries_created_credentials(monkeypatch):
-    """Токен выменивается на ровно тот адрес и пароль, что сами создали."""
+    """The token is traded for exactly the address and password we created ourselves."""
     fake, log = _client(_new_routes())
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_new())
 
     creds = {'address': got['login'], 'password': got['password']}
-    assert log[1][2]['json'] == creds           # создали аккаунт
-    assert log[2][2]['json'] == creds           # тем же обменяли токен
+    assert log[1][2]['json'] == creds           # created the account
+    assert log[2][2]['json'] == creds           # traded the token with the same
 
 
 def test_new_understands_old_member_key(monkeypatch):
-    """Старый mail.tm кладёт домены в `member`, а не `hydra:member` — адрес строится и там."""
+    """The old mail.tm puts domains in `member`, not `hydra:member` — the address builds from either."""
     fake, _ = _client(_new_routes({'member': [{'domain': 'old.test'}]}))
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_new())
@@ -50,7 +50,7 @@ def test_new_understands_old_member_key(monkeypatch):
 
 
 def test_new_account_rejected_names_status_and_skips_token(monkeypatch):
-    """Аккаунт не создан — токен не выманивается, а код отказа назван словами."""
+    """No account created — no token is wheedled out, and the refusal code is named in words."""
     routes = {'/domains': _Resp({'hydra:member': [{'domain': 'bx.test'}]}),
               '/accounts': _Resp(status=422)}
     fake, log = _client(routes)
@@ -59,11 +59,11 @@ def test_new_account_rejected_names_status_and_skips_token(monkeypatch):
 
     assert got['ok'] is False and got['error'] == 'account 422'
     assert got['login'] == '' and got['token'] == ''
-    assert len(log) == 2                        # вызова /token не было
+    assert len(log) == 2                        # there was no /token call
 
 
 def test_new_token_rejected_keeps_credentials_but_not_token(monkeypatch):
-    """Почта-сервис дал отказ на обмен — адрес и пароль отдаём, токен пустой."""
+    """The mail service refused the exchange — we hand back the address and password, the token empty."""
     routes = _new_routes()
     routes['/token'] = _Resp({'detail': 'nope'}, status=401)
     fake, _ = _client(routes)
@@ -72,11 +72,11 @@ def test_new_token_rejected_keeps_credentials_but_not_token(monkeypatch):
 
     assert got['ok'] is False and got['token'] == ''
     assert got['login'].endswith('@bx.test') and got['password'].startswith('Xq7!')
-    assert got['error'] == 'почта-сервис вернул не токен'
+    assert got['error'] == 'the mail service returned no token'
 
 
 def test_new_token_answer_without_token_field_is_named(monkeypatch):
-    """200 без поля `token` — это названная ошибка, а не KeyError наружу."""
+    """A 200 without a `token` field — a named error, not a KeyError escaping."""
     routes = _new_routes()
     routes['/token'] = _Resp({}, status=200)
     fake, _ = _client(routes)
@@ -87,7 +87,7 @@ def test_new_token_answer_without_token_field_is_named(monkeypatch):
 
 
 def test_new_network_failure_is_named_not_raised(monkeypatch):
-    """Сеть легла — наружу словарь с именем беды, а не исключение."""
+    """The network dies — out comes a dict naming the trouble, not an exception."""
     fake, _ = _client({}, boom=httpx.ConnectError('no route'))
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_new())
@@ -96,10 +96,10 @@ def test_new_network_failure_is_named_not_raised(monkeypatch):
                    'error': 'ConnectError'}
 
 
-# ————— прочитать письма —————
+# ————— reading letters —————
 
 def test_letters_parse_fields_links_and_new_ids(monkeypatch):
-    """Письмо списка: id, отправитель, тема, ссылки из introText; `new` — свежие id."""
+    """A list letter: id, sender, subject, links from introText; `new` — the fresh ids."""
     payload = {'hydra:member': [{'id': '7', 'from': {'address': 'hi@site.test'},
                                  'subject': 'Confirm',
                                  'introText': 'go https://site.test/a?k=1 now'}]}
@@ -115,7 +115,7 @@ def test_letters_parse_fields_links_and_new_ids(monkeypatch):
 
 
 def test_letters_send_box_token_as_bearer(monkeypatch):
-    """Ящик опознаётся заголовком `Authorization: Bearer <token>`."""
+    """The box is recognized by the `Authorization: Bearer <token>` header."""
     fake, log = _client({'/messages': _Resp({'hydra:member': []})})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     asyncio.run(mail_box_letters({'login': 'a@bx.test', 'token': 'T-1'}))
@@ -124,7 +124,7 @@ def test_letters_send_box_token_as_bearer(monkeypatch):
 
 
 def test_letters_seen_ids_are_excluded(monkeypatch):
-    """`seen` — чтобы следующий заход не повторял прошлые письма."""
+    """`seen` — so the next pass does not repeat the old letters."""
     payload = {'hydra:member': [_msg('7'), _msg('8')]}
     fake, _ = _client({'/messages': _Resp(payload)})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
@@ -134,7 +134,7 @@ def test_letters_seen_ids_are_excluded(monkeypatch):
 
 
 def test_letters_intro_capped_at_120_chars(monkeypatch):
-    """Приветствие в выдачу едет обрезанным — простыню на 300 знаков не тащим."""
+    """The greeting goes into the output trimmed — no 300-character sheet is dragged in."""
     payload = {'hydra:member': [{'id': '1', 'introText': 'word ' * 60}]}
     fake, _ = _client({'/messages': _Resp(payload)})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
@@ -144,7 +144,7 @@ def test_letters_intro_capped_at_120_chars(monkeypatch):
 
 
 def test_letters_understands_old_member_key(monkeypatch):
-    """Тот же fallback на старый `member` и в списке писем."""
+    """The same fallback to the old `member` in the letter list too."""
     fake, _ = _client({'/messages': _Resp({'member': [_msg('3')]})})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_letters(_box()))
@@ -153,7 +153,7 @@ def test_letters_understands_old_member_key(monkeypatch):
 
 
 def test_letters_answer_without_list_is_usable_empty(monkeypatch):
-    """Ответ вообще без списка писем — пустая выдача, а не авария."""
+    """A response with no letter list at all — empty output, not a crash."""
     fake, _ = _client({'/messages': _Resp({'detail': 'page not found'})})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_letters(_box()))
@@ -162,7 +162,7 @@ def test_letters_answer_without_list_is_usable_empty(monkeypatch):
 
 
 def test_letters_without_sender_come_with_empty_from(monkeypatch):
-    """У письма без `from` отправитель — пустая строка, а не крах разбора."""
+    """A letter without `from` has an empty sender, not a parsing collapse."""
     fake, _ = _client({'/messages': _Resp({'hydra:member': [{'id': '5'}]})})
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_letters(_box()))
@@ -171,7 +171,7 @@ def test_letters_without_sender_come_with_empty_from(monkeypatch):
 
 
 def test_letters_failure_is_named_in_error(monkeypatch):
-    """Сеть/разбор осипли — `ok=False` с именем беды, письма пустые."""
+    """Network/parsing went hoarse — `ok=False` naming the trouble, letters empty."""
     fake, _ = _client({}, boom=httpx.ConnectError('down'))
     monkeypatch.setattr(mail_box, 'httpx', SimpleNamespace(AsyncClient=fake))
     got = asyncio.run(mail_box_letters(_box()))
@@ -180,27 +180,27 @@ def test_letters_failure_is_named_in_error(monkeypatch):
     assert got['error'] == 'ConnectError'
 
 
-# ————— ссылки и токены из тела —————
+# ————— links and tokens from the body —————
 
 def test_links_take_urls_in_order_of_appearance():
-    """http и https достаются в исходном порядке, целиком, с запросом."""
+    """http and https come out in source order, whole, with the query."""
     text = 'a http://one.test/x then https://two.test/y?k=1'
     assert mail_box_links(text) == ['http://one.test/x', 'https://two.test/y?k=1']
 
 
 def test_links_add_long_token_without_url():
-    """Токен без адреса (20+ знаков алфавита) — тоже находка: им пользуются без ссылки."""
-    token = 'Ab3' * 7                            # 21 знак
-    assert mail_box_links(f'код {token} введи вручную') == [token]
+    """A token without an address (20+ alphabet characters) is a find too: it is used without a link."""
+    token = 'Ab3' * 7                            # 21 characters
+    assert mail_box_links(f'code {token} enter it manually') == [token]
 
 
 def test_links_ignore_short_words_and_plain_text():
-    """Обычный текст и 19-значный хвост в выдачу не лезут."""
+    """Plain text and a 19-character tail do not creep into the output."""
     assert mail_box_links('just a text, nothing secret 1234567890123456789') == []
 
 
 def test_links_deduplicate_keeping_first_order():
-    """Повтор той же ссылки не дублируется, порядок первого появления живёт."""
+    """A repeat of the same link is not duplicated; first-appearance order survives."""
     text = 'https://a.test/x again https://a.test/x and more'
     assert mail_box_links(text) == ['https://a.test/x']
 
@@ -210,15 +210,15 @@ def test_links_empty_text_gives_nothing():
 
 
 def test_bug_url_inside_html_anchor_must_be_clean():
-    """Ссылка из `<a href="…">` обязана выходить чистой — тело письма часто HTML."""
+    """A link from `<a href="…">` must come out clean — letter bodies are often HTML."""
     links = mail_box_links('<a href="https://site.test/confirm?k=abc">Go</a>')
     assert links == ['https://site.test/confirm?k=abc']
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Resp:
-    """Ответ подделки: нужный статус и отдаваемый json."""
+    """The fake's answer: the wanted status and the json it hands back."""
 
     def __init__(self, payload=None, status=200):
         self.status_code = status
@@ -229,7 +229,7 @@ class _Resp:
 
 
 def _client(routes, boom=None):
-    """Замена `httpx.AsyncClient`: отвечает по хвосту адреса, пишет log вызовов (метод, url, kw)."""
+    """A `httpx.AsyncClient` replacement: answers by address tail, writes a call log (method, url, kw)."""
     log = []
 
     class _Fake:
@@ -257,15 +257,15 @@ def _client(routes, boom=None):
 
 
 def _route(url, routes):
-    """Ответ по хвосту адреса; чужой адрес — громкая ошибка теста, а не тихая подмена."""
+    """The answer by address tail; a foreign address — a loud test error, not a silent swap."""
     for frag, resp in routes.items():
         if url.endswith(frag):
             return resp
-    raise AssertionError(f'неожиданный адрес {url}')
+    raise AssertionError(f'unexpected address {url}')
 
 
 def _new_routes(domains_payload=None):
-    """Штатный ответ mail.tm на круг domains → accounts → token."""
+    """mail.tm's normal answer to the domains -> accounts -> token round."""
     return {'/domains': _Resp(domains_payload or {'hydra:member': [{'domain': 'bx.test'}]}),
             '/accounts': _Resp(status=201),
             '/token': _Resp({'token': 'T-1'}, status=200)}

@@ -1,8 +1,8 @@
-"""Тесты `mail_wait`: ожидание письма и проведение ссылки — офлайн: почта и HTTP подставлены.
+"""Tests for `mail_wait`: waiting for the letter and following the link — offline: mail and HTTP are stand-ins.
 
-`mail_box_letters` и `_wait_raw` заменены скриптом по страницам опросов, `http_pool_client` —
-клиентом-подделкой; вердикты `mail_wait_follow` считаются настоящим `web_wall_scan` по
-подставному телу ответа. Ссылок наружу ни на одном тесте.
+`mail_box_letters` and `_wait_raw` are replaced by a script over poll pages,
+`http_pool_client` by a fake client; `mail_wait_follow` verdicts are computed by
+the real `web_wall_scan` over a stand-in response body. No test reaches out.
 """
 import asyncio
 
@@ -13,10 +13,10 @@ from web_.web_wall import WEB_WALL_UA
 BOX = {'login': 'agent-aa@bx.test', 'token': 'T-1'}
 
 
-# ————— дождаться письма —————
+# ————— waiting for the letter —————
 
 def test_letter_merges_links_from_intro_and_full_body(monkeypatch):
-    """Ссылки introText и полного тела склеиваются без дублей; тело читается по id письма."""
+    """Links from introText and the full body glue without duplicates; the body is read by letter id."""
     page = _page(_msg('1', links=['https://a.test/1']))
     raw = _raw('body says https://b.test/2 and again https://a.test/1', '')
     monkeypatch.setattr(mail_wait, 'mail_box_letters', _polls(page))
@@ -30,18 +30,18 @@ def test_letter_merges_links_from_intro_and_full_body(monkeypatch):
 
 
 def test_letter_keeps_polling_until_letter_arrives(monkeypatch):
-    """Пустые заходы — не беда: опрос повторяется, пока письмо не придёт."""
+    """Empty passes are fine: polling repeats until the letter arrives."""
     polls = _polls(_page(), _page(), _page(_msg('2')))
     monkeypatch.setattr(mail_wait, 'mail_box_letters', polls)
     monkeypatch.setattr(mail_wait, '_wait_raw', _raw(''))
     got = asyncio.run(mail_wait_letter(BOX, timeout=5, every=0))
 
     assert got['found'] is True and got['id'] == '2'
-    assert len(polls.calls) == 3                # два пустых захода, третий с письмом
+    assert len(polls.calls) == 3                # two empty passes, the third with the letter
 
 
 def test_letter_contains_skips_foreign_but_marks_it_seen(monkeypatch):
-    """Чужое письмо — мимо и в `seen`, чтобы следующий круг его не пережёвывал."""
+    """A foreign letter passes and goes into `seen` so the next round does not chew it again."""
     foreign = _msg('1', frm='ads@other.test', subject='Sale')
     right = _msg('2', frm='no-reply@site.test')
     monkeypatch.setattr(mail_wait, 'mail_box_letters', _polls(_page(foreign), _page(right)))
@@ -51,11 +51,11 @@ def test_letter_contains_skips_foreign_but_marks_it_seen(monkeypatch):
 
     assert got['found'] is True and got['id'] == '2'
     assert got['seen'] == ['1', '2']
-    assert raw.got == ['2']                     # чужое тело не читалось
+    assert raw.got == ['2']                     # the foreign body was not read
 
 
 def test_letter_contains_matches_case_insensitively(monkeypatch):
-    """Домен площадки в `contains` любого регистра — письмо наше."""
+    """The platform domain in `contains` in any case — the letter is ours."""
     monkeypatch.setattr(mail_wait, 'mail_box_letters', _polls(_page(_msg('1'))))
     monkeypatch.setattr(mail_wait, '_wait_raw', _raw(''))
     got = asyncio.run(mail_wait_letter(BOX, contains='SITE.TEST', timeout=5, every=0))
@@ -64,7 +64,7 @@ def test_letter_contains_matches_case_insensitively(monkeypatch):
 
 
 def test_letter_seed_seen_comes_back_sorted(monkeypatch):
-    """Вчерашние id из `seen` возвращаются в выдаче — следующий заход продолжает список."""
+    """Yesterday's ids from `seen` come back in the output — the next pass continues the list."""
     monkeypatch.setattr(mail_wait, 'mail_box_letters', _polls(_page(_msg('1'))))
     monkeypatch.setattr(mail_wait, '_wait_raw', _raw(''))
     got = asyncio.run(mail_wait_letter(BOX, seen=['9', '7'], timeout=5, every=0))
@@ -73,7 +73,7 @@ def test_letter_seed_seen_comes_back_sorted(monkeypatch):
 
 
 def test_letter_api_failure_carries_error_and_seen(monkeypatch):
-    """Ящик не ответил — ждём названную беду и сохранённый список прочитанного, без ожидания."""
+    """The box did not answer — a named trouble and the saved read-list, no waiting."""
     polls = _polls({'ok': False, 'letters': [], 'new': [], 'error': 'ConnectError'})
     monkeypatch.setattr(mail_wait, 'mail_box_letters', polls)
     got = asyncio.run(mail_wait_letter(BOX, seen=['9', '7'], timeout=5, every=0))
@@ -81,23 +81,23 @@ def test_letter_api_failure_carries_error_and_seen(monkeypatch):
     assert got['ok'] is False and got['found'] is False
     assert got['error'] == 'ConnectError' and got['links'] == []
     assert got['seen'] == ['7', '9']
-    assert len(polls.calls) == 1                # на мёртвом ящике не долбит
+    assert len(polls.calls) == 1                # it does not pound a dead box
 
 
 def test_letter_timeout_admits_no_letter_in_window(monkeypatch):
-    """Окно вышло при пустом ящике — ok=True, found=False, окно названо в ошибке."""
+    """The window expired on an empty box — ok=True, found=False, the window named in the error."""
     monkeypatch.setattr(mail_wait, 'mail_box_letters',
                         _polls(repeat={'ok': True, 'letters': [], 'new': [], 'error': ''}))
     got = asyncio.run(mail_wait_letter(BOX, timeout=0.05, every=0))
 
     assert got['ok'] is True and got['found'] is False and got['id'] == ''
-    assert 'письма нет' in got['error'] and '0 с' in got['error']
+    assert 'no letter' in got['error'] and '0 s' in got['error']
 
 
-# ————— провести ссылку —————
+# ————— following the link —————
 
 def test_follow_plain_page_counts_done(monkeypatch):
-    """200 без стен и кнопок — подтверждение пройдено, вердикт `done`."""
+    """200 without walls or buttons — confirmation passed, verdict `done`."""
     log = []
     monkeypatch.setattr(mail_wait, 'http_pool_client', _pool(_Resp('Thank you, your address is active.'), log))
     got = asyncio.run(mail_wait_follow('https://site.test/confirm/123'))
@@ -108,7 +108,7 @@ def test_follow_plain_page_counts_done(monkeypatch):
 
 
 def test_follow_goes_out_through_given_proxy_with_browser_ua(monkeypatch):
-    """Токены привязывают к IP: выход регистрации обязан дойти до транспорта, редиректы — живые."""
+    """Tokens bind to IP: the registration exit must reach the transport, redirects stay live."""
     log = []
     monkeypatch.setattr(mail_wait, 'http_pool_client', _pool(_Resp('ok'), log))
     asyncio.run(mail_wait_follow('https://site.test/x', proxy='http://exit:8080'))
@@ -119,7 +119,7 @@ def test_follow_goes_out_through_given_proxy_with_browser_ua(monkeypatch):
 
 
 def test_follow_denied_names_status_and_asks_reissue(monkeypatch):
-    """4xx по ссылке — вердикт `denied` с кодом: это сожжённая ссылка, нужен перевыпуск."""
+    """4xx on the link — verdict `denied` with the code: the link is burned, reissue needed."""
     monkeypatch.setattr(mail_wait, 'http_pool_client',
                         _pool(_Resp('This confirmation link was already used.', status=410), []))
     got = asyncio.run(mail_wait_follow('https://site.test/confirm/old'))
@@ -129,17 +129,17 @@ def test_follow_denied_names_status_and_asks_reissue(monkeypatch):
 
 
 def test_follow_wall_beats_status_code(monkeypatch):
-    """Стена на 403 — вердикт `wall`, а не `denied`: долбить бессмысленно, нужен человек."""
+    """A wall at 403 — verdict `wall`, not `denied`: pounding is pointless, a human is needed."""
     monkeypatch.setattr(mail_wait, 'http_pool_client',
                         _pool(_Resp('Sorry. Just a moment...', status=403), []))
     got = asyncio.run(mail_wait_follow('https://site.test/confirm/1'))
 
     assert got['ok'] is False and got['verdict'] == 'wall'
-    assert got['wall']['wall'] == 'challenge' and 'стена' in got['error']
+    assert got['wall']['wall'] == 'challenge' and 'wall' in got['error']
 
 
 def test_follow_rate_limit_is_wall_not_denied(monkeypatch):
-    """429 — окно лимита, а не отказ ссылки: вердикт `wall`, повтор позже, ссылку не жечь."""
+    """429 — a rate-limit window, not a link refusal: verdict `wall`, retry later, do not burn the link."""
     monkeypatch.setattr(mail_wait, 'http_pool_client',
                         _pool(_Resp('Too Many Requests', status=429), []))
     got = asyncio.run(mail_wait_follow('https://site.test/confirm/2'))
@@ -148,17 +148,17 @@ def test_follow_rate_limit_is_wall_not_denied(monkeypatch):
 
 
 def test_follow_button_page_wants_real_click(monkeypatch):
-    """Кнопка «Confirm» на странице — ссылкой не взять, вердикт `button`."""
+    """A "Confirm" button on the page — a link will not take it, verdict `button`."""
     monkeypatch.setattr(mail_wait, 'http_pool_client',
                         _pool(_Resp('<form><button type="submit">Confirm your email</button></form>'), []))
     got = asyncio.run(mail_wait_follow('https://site.test/confirm/3'))
 
     assert got['ok'] is False and got['verdict'] == 'button'
-    assert got['status'] == 200 and 'клика' in got['error']
+    assert got['status'] == 200 and 'click' in got['error']
 
 
 def test_follow_button_without_ask_word_is_done(monkeypatch):
-    """Кнопка без слова подтверждения — обычная страница, а не защита от сканеров."""
+    """A button without a confirmation word — a plain page, not scanner defense."""
     monkeypatch.setattr(mail_wait, 'http_pool_client',
                         _pool(_Resp('<button>Continue to site</button>'), []))
     got = asyncio.run(mail_wait_follow('https://site.test/after'))
@@ -166,10 +166,10 @@ def test_follow_button_without_ask_word_is_done(monkeypatch):
     assert got['ok'] is True and got['verdict'] == 'done'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Resp:
-    """Ответ клиента-подделки: тело, статус, финальный адрес, заголовки."""
+    """The fake client's answer: body, status, final address, headers."""
 
     def __init__(self, text='', status=200, url='https://site.test/final', headers=None):
         self.text, self.status_code, self.url = text, status, url
@@ -177,7 +177,7 @@ class _Resp:
 
 
 def _pool(resp, log):
-    """Замена `http_pool_client`: помнит сборку клиента, отдаёт один и тот же ответ."""
+    """An `http_pool_client` replacement: remembers the client build, hands back one and the same answer."""
     def factory(*, timeout=10, proxy='', **kw):
         log.append({'timeout': timeout, 'proxy': proxy, **kw})
 
@@ -195,7 +195,7 @@ def _pool(resp, log):
 
 
 def _polls(*pages, repeat=None):
-    """Замена `mail_box_letters`: страницы опросов по очереди, `repeat` — после конца списка."""
+    """A `mail_box_letters` replacement: poll pages in turn, `repeat` — after the list ends."""
     seq, calls = list(pages), []
 
     async def fake(box, seen=()):
@@ -206,7 +206,7 @@ def _polls(*pages, repeat=None):
 
 
 def _raw(*parts):
-    """Замена `_wait_raw`: помнит, какие id читались, отдаёт части тела."""
+    """A `_wait_raw` replacement: remembers which ids were read, hands back body parts."""
     got = []
 
     async def fake(box, msg_id):
