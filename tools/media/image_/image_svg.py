@@ -53,7 +53,7 @@ def image_svg_render(svg, out: str = '', size=512, supersample: int = 3) -> str:
         ValueError: markup without viewBox and without numeric sizes — nothing
             to scale the content with.
     """
-    from PIL import Image      # тяжёлый стек — лениво, как в остальных модулях
+    from PIL import Image      # heavy stack — lazily, like in the other modules
 
     if isinstance(size, (tuple, list)):
         w, h = (int(v) for v in size)
