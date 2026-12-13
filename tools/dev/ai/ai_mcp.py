@@ -12,7 +12,7 @@ from mcp_.mcp_ import mcp_config_tools_json_get, mcp_config_get
 
 class AiMcpManager:
     def __init__(self):
-        self.exit_stack = contextlib.AsyncExitStack()  # Для авто-закрытия всех серверов
+        self.exit_stack = contextlib.AsyncExitStack()  # For auto-closing all servers
         self.sessions: dict[str, ClientSession] = {}
 
     async def mcp_server_add_tools(self, engine, framework_model: AiFrameworkModel):
@@ -35,12 +35,12 @@ class AiMcpManager:
 
                     engine.tool_plain(mcp_tool_func)
 
-            logger_info('🛠️ MCP инструменты добавлены: \n' + ',\n'.join(mcp_tools_added))
+            logger_info('🛠️ MCP tools added: \n' + ',\n'.join(mcp_tools_added))
         except Exception as e:
             backtrace = traceback.format_exc()
             logger_info(
-                f"❌ Ошибка при добавлении инструментов для mcp серверов: {e}."
-                f"Полный стек вызовов:\n{backtrace}"
+                f"❌ Error adding tools for mcp servers: {e}."
+                f"Full call stack:\n{backtrace}"
             )
             raise
 
@@ -49,36 +49,36 @@ class AiMcpManager:
         self.sessions.clear()
 
     def mcp_tool_func_from_json(self, mcp_tool_json: dict[str, Any]) -> Callable:
-        func = lambda **kwargs: f"Вызван инструмент с аргументами: {kwargs}"
+        func = lambda **kwargs: f"Tool called with arguments: {kwargs}"
         return self._mcp_tool_decorator_from_json_input_schema(func, mcp_tool_json)
 
     def _mcp_tool_func_from_json(self, mcp_server_name: str, tool_json: dict[str, Any], session) -> Callable:
         async def mcp_tool_decorator(**kwargs) -> str:
-            logger_info(f"🛠️ Инструмент '{tool_json['name']}' вызов → ({kwargs})")
+            logger_info(f"🛠️ Tool '{tool_json['name']}' call → ({kwargs})")
             result = await session.call_tool(tool_json['name'], kwargs)
-            logger_info(f"🛠️ Инструмент '{tool_json['name']}' результат  → {repr(result)}")
+            logger_info(f"🛠️ Tool '{tool_json['name']}' result  → {repr(result)}")
 
             return result
 
         return self._mcp_tool_decorator_from_json_input_schema(mcp_tool_decorator, tool_json)
 
     async def _mcp_server_session(self, mcp_servers: list[str]):
-        logger_info(f"📡 Создание сессий для mcp серверов")
+        logger_info(f"📡 Creating sessions for mcp servers")
 
         try:
             for mcp_server_name in mcp_servers:
                 mcp_server_name = mcp_server_name.lower()
                 mcp_config = mcp_config_get(mcp_server_name)
                 if not mcp_config:
-                    raise ValueError(f'MCP конфиг для "{mcp_server_name}" не найден')
+                    raise ValueError(f'MCP config for "{mcp_server_name}" not found')
 
-                logger_info(f"📡 Создаем сессию для mcp сервера {mcp_server_name}")
+                logger_info(f"📡 Creating session for mcp server {mcp_server_name}")
 
                 envs: dict[str, str] = {}
                 for i in mcp_config.env:
                     value = os.getenv(i.upper())
                     if not value:
-                        raise ValueError(f"MCP сервер '{mcp_config.title}' не может найти env: {i.upper()}")
+                        raise ValueError(f"MCP server '{mcp_config.title}' cannot find env: {i.upper()}")
                     envs[i] = value
 
                 server_params = StdioServerParameters(
@@ -86,19 +86,19 @@ class AiMcpManager:
                     args=mcp_config.args,
                     env=envs if envs else None
                 )
-                # Открываем stdio и сессию, добавляем в стек для очистки в конце
+                # Open stdio and the session, add to the stack for cleanup at the end
                 read, write = await self.exit_stack.enter_async_context(stdio_client(server_params))
                 session = await self.exit_stack.enter_async_context(ClientSession(read, write))
                 await session.initialize()
 
-                logger_info(f"📡 Cессия для mcp сервера '{mcp_config.title}' создана и инициализирована")
+                logger_info(f"📡 Session for mcp server '{mcp_config.title}' created and initialized")
                 self.sessions[mcp_server_name] = session
             return self.sessions
         except Exception as e:
             backtrace = traceback.format_exc()
             logger_info(
-                f"❌ Ошибка при создании сессий для mcp серверов: {e}."
-                f"Полный стек вызовов:\n{backtrace}"
+                f"❌ Error creating sessions for mcp servers: {e}."
+                f"Full call stack:\n{backtrace}"
             )
             raise
 
@@ -114,24 +114,24 @@ class AiMcpManager:
         properties = schema.get('properties', {})
         required = schema.get('required', [])
 
-        # 1. Создаем "чистую" обертку через замыкание (никакого exec!)
-        # Это гарантирует, что mcp_tool_decorator (наш _callback) всегда будет доступен
+        # 1. Create a "clean" wrapper via a closure (no exec!)
+        # This guarantees that mcp_tool_decorator (our _callback) is always available
         async def final_tool(*args, **kwargs):
-            # Сопоставляем аргументы с сигнатурой
+            # Match arguments to the signature
             sig = inspect.signature(final_tool)
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
 
-            # Удаляем None значения (как ты хотел)
+            # Remove None values (as you wanted)
             payload = {k: v for k, v in bound.arguments.items() if v is not None}
 
-            # Вызываем оригинальный декоратор (он доступен тут благодаря замыканию)
+            # Call the original decorator (available here thanks to the closure)
             return await mcp_tool_decorator(**payload)
 
-        # 2. Формируем список параметров для подмены сигнатуры
+        # 2. Build the parameter list for the signature substitution
         params = []
 
-        # Сортируем: сначала обязательные
+        # Sort: required first
         all_names = list(properties.keys())
         sorted_names = [n for n in all_names if n in required] + [n for n in all_names if n not in required]
 
@@ -139,7 +139,7 @@ class AiMcpManager:
             p_info = properties[p_name]
             is_req = p_name in required
 
-            # Определяем тип для аннотаций
+            # Determine the type for annotations
             type_map = {"string": str, "number": float, "integer": int, "boolean": bool, "array": list, "object": dict}
             py_type = type_map.get(p_info.get("type"), Any)
 
@@ -152,7 +152,7 @@ class AiMcpManager:
                 )
             )
 
-        # 3. Подменяем метаданные у функции final_tool
+        # 3. Substitute the metadata on the final_tool function
         final_tool.__signature__ = inspect.Signature(params)
         final_tool.__name__ = tool_name
         final_tool.__doc__ = tool_desc

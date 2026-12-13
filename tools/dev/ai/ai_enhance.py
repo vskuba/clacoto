@@ -1,35 +1,35 @@
 """
-Доработка лица до деталей: крой → апскейл → резкость до кадра → обратно пером.
+Face finishing to details: crop → upscale → sharpen to the frame → back with a feather.
 
-Пиксели генератора мягче пикселей фото: лицо из гена приходит мыльным, и глаз
-это видит раньше, чем счётчик. Модуль поднимает детали там, где буст-прогон
-фермы уже сделан или недоступен: кроп лица, Lanczos-апскейл (`scale`×), unsharp
-до резкости того же кропа, поднятого с оригинала (не резче исходника), и
-вшивка обратно эллипсом по точкам с широким пером. Если лицо приходит чужим
-кропом с гена (`patch`) — подтяжка тона к коже тела кадра идёт перед вшивкой
-(ai_look_fit), та же, что в диспетчере swap.
+Generator pixels are softer than photo pixels: a face from the gene comes soapy, and the eye
+sees it before the counter does. The module raises details where the farm's boost run
+is already done or unavailable: face crop, Lanczos upscale (`scale`×), unsharp
+to the sharpness of the same crop raised from the original (not sharper than the source), and
+stitching back with an ellipse by points with a wide feather. If the face comes as a foreign
+crop from the gene (`patch`) — tone fitting to the frame body's skin goes before stitching
+(ai_look_fit), the same as in the swap dispatcher.
 
-Если нужно само лицо ПЕРЕГЕНЕРИТЬ выкрученным сэмплингом — это
-`comfyui_gen swap --denoise/--detail`; здесь локальная доводка без фермы.
+If the face itself needs to be REGENERATED with twisted sampling — that is
+`comfyui_gen swap --denoise/--detail`; here local finishing without the farm.
 """
 import argparse
 import json
 
-AI_ENHANCE_SCALE = 2      # во сколько раз поднять кроп перед детальным проходом
-AI_ENHANCE_FEATHER = 0.2  # широкое перо склейки (замер: узкое даёт квадрат)
-AI_ENHANCE_STEPS = 3      # сколько unsharp-проходов максимум, пока не дотянули
+AI_ENHANCE_SCALE = 2      # how many times to raise the crop before the detail pass
+AI_ENHANCE_FEATHER = 0.2  # wide stitching feather (measured: a narrow one gives a square)
+AI_ENHANCE_STEPS = 3      # how many unsharp passes at most until pulled up
 
 
 def ai_enhance_face(path, out, patch='', box=None, kps=None,
                     scale=AI_ENHANCE_SCALE, feather=AI_ENHANCE_FEATHER):
-    """Выкрутить детали лица; вернуть {'sharp_before','sharp_after','box','kps'}.
+    """Twist out face details; return {'sharp_before','sharp_after','box','kps'}.
 
-    `patch` — готовое лицо (кроп гена) вместо лица самого кадра; без него
-    содержимое — кроп `path`. Кроп поднимается в `scale`× (Lanczos), доводится
-    unsharp до резкости оригинального лица, тоже поднятого в `scale`× (цель —
-    резкость кадра, не резче исходника), и вшивается эллипсом по kps с пером
-    `feather`: вне маски кадр байт в байт. Чужая заплатка сначала подтягивает
-    тон к коже тела кадра (ai_look_fit), как в диспетчере swap.
+    `patch` — a ready face (gene crop) instead of the frame's own face; without it
+    the content is the crop of `path`. The crop is raised `scale`× (Lanczos), finished
+    with unsharp to the sharpness of the original face, also raised `scale`× (the target —
+    the frame's sharpness, not sharper than the source), and stitched with an ellipse by kps with feather
+    `feather`: outside the mask the frame is byte for byte. A foreign patch first fits
+    its tone to the frame body's skin (ai_look_fit), as in the swap dispatcher.
     """
     import cv2
     import numpy as np
@@ -45,10 +45,10 @@ def ai_enhance_face(path, out, patch='', box=None, kps=None,
     x0, y0, x1, y1 = (int(v) for v in box)
     src_img = cv2.imread(str(src))
     if src_img is None:
-        raise ValueError(f'не прочитан кадр: {src}')
+        raise ValueError(f'frame not read: {src}')
     face = src_img[y0:y1, x0:x1] if not patch else cv2.imread(str(patch))
     if face is None:
-        raise ValueError(f'не прочитана заплатка: {patch}')
+        raise ValueError(f'patch not read: {patch}')
     big = lambda a: cv2.resize(a, ((x1 - x0) * scale, (y1 - y0) * scale),
                               interpolation=cv2.INTER_LANCZOS4)
     up = big(face)
@@ -70,7 +70,7 @@ def ai_enhance_face(path, out, patch='', box=None, kps=None,
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix('.face.png')
     cv2.imwrite(str(tmp), up)
-    if patch:  # чужой ген: тон к коже тела кадра — как в диспетчере swap
+    if patch:  # foreign gene: tone to the frame body's skin — as in the swap dispatcher
         h_ = src_img.shape[0]
         strip = (x0, y1, x1, min(h_, y1 + int((y1 - y0) * 0.45)))
         ai_look_fit(tmp, ai_look_probe(src, strip), tmp)
@@ -82,10 +82,10 @@ def ai_enhance_face(path, out, patch='', box=None, kps=None,
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(prog='ai_enhance',
-                                 description='доработка лица до деталей')
-    ap.add_argument('path', help='кадр-основа')
+                                 description='face finishing to details')
+    ap.add_argument('path', help='base frame')
     ap.add_argument('--out', required=True)
-    ap.add_argument('--patch', default='', help='готовое лицо (кроп гена)')
+    ap.add_argument('--patch', default='', help='ready face (gene crop)')
     ap.add_argument('--box', default='')
     ap.add_argument('--kps', default='')
     ap.add_argument('--scale', type=int, default=AI_ENHANCE_SCALE)
