@@ -1,18 +1,18 @@
 """
-GraphQL-операции из JS-файла: собрать запросы из шаблонных строк, тегов и литералов.
+GraphQL operations from a JS file: gather queries from template strings, tags and literals.
 
-В e2e-репозиториях запросы живут не в `.graphql`, а в JS: `export const q =
-"заголовок query в шаблонной строке"`, `gql` с тегом, иногда обычная строка
-`"query …"`. Этот модуль вытаскивает их тексты с привязкой к файлу и строке —
-дальше текст идёт в `http_graphql_document` / `http_graphql_drift`.
+In e2e repositories queries live not in `.graphql` but in JS: `export const q =
+"query title in a template string"`, `gql` with a tag, sometimes a plain string
+`"query …"`. This module pulls out their texts with a binding to the file and line — from
+there the text goes into `http_graphql_document` / `http_graphql_drift`.
 
-Интерполяции `${…}` вырезаются в неразборчивые куски и заменяются токеном
-`_interp_N_`: синтаксис запроса от этого не ломается, а проверка схемы считает
-такое место непрозрачным и не поднимает ложных ошибок.
+Interpolations `${…}` are cut out into unparsable chunks and replaced with a token
+`_interp_N_`: the query's syntax does not break from it, and the schema check treats such
+a spot as opaque and raises no false errors.
 
-⚠ Шаблонные строки ищутся регуляркой: строка с обратным тиком внутри кавычек
-или многострочная интерполяция `${ … }` могут сдвинуть строки внутри запроса —
-для e2e-репозиториев это редкость, но нумерация строк тогда врёт.
+⚠ Template strings are searched with a regex: a string with a back tick inside quotes or a
+multiline interpolation `${ … }` may shift the lines inside a query — for e2e repositories
+this is rare, but the line numbering lies then.
 """
 import re
 from pathlib import Path
@@ -29,15 +29,15 @@ HTTP_GRAPHQL_SCRIPT_INTERP_RE = re.compile(r'\$\{')
 
 def http_graphql_script_operations(js_text: str, file: str = '') -> list:
     """
-    Вытащить GraphQL-операции (и fragments) из текста JS: тексты с файлом и строкой.
+    Pull GraphQL operations (and fragments) out of JS text: the texts with the file and line.
 
     Args:
-        js_text: содержимое файла целиком.
-        file: путь для отчёта; в текст не пишется.
+        js_text: the file's whole content.
+        file: the path for the report; not written into the text.
 
     Returns:
-        `GraphQLOperation` со `.text` = текст запроса (с отступом-прокладкой до
-        строки файла) и `.parse_error`, если тело не разобралось.
+        `GraphQLOperation` with `.text` = the query's text (with a padding indent up to
+        the file's line) and `.parse_error` if the body did not parse.
     """
     found = []
     for regex, offset in ((HTTP_GRAPHQL_SCRIPT_TEMPLATE_RE, 1), (HTTP_GRAPHQL_SCRIPT_QUOTED_RE, 1)):
@@ -52,15 +52,15 @@ def http_graphql_script_operations(js_text: str, file: str = '') -> list:
 
 
 def http_graphql_script_operations_from_path(path: str) -> list:
-    """To же для файла на диске; читает только содержимое, ничего не пишет."""
+    """The same for a file on disk; reads only the content, writes nothing."""
     return http_graphql_script_operations(Path(path).read_text(encoding='utf-8'), str(path))
 
 
-# ------------------------------------------------------------------ детали
+# ------------------------------------------------------------------ details
 
 def _operations_from_body(body: str, keyword: str, name: str, js_text: str, body_at: int,
                           file: str) -> list:
-    """Разобрать одно тело запроса; позиции переводим в строки файла прокладкой из \\n."""
+    """Parse one query body; we translate positions into file lines with padding of \\n."""
     masked = _interpolations_mask(body)
     combined = '\n' * js_text.count('\n', 0, body_at) + masked
     try:
@@ -74,7 +74,7 @@ def _operations_from_body(body: str, keyword: str, name: str, js_text: str, body
 
 
 def _interpolations_mask(body: str) -> str:
-    """`${ … }` → `_interp_N_` (с сохранением переводов строк внутри интерполяции)."""
+    """`${ … }` → `_interp_N_` (keeping the line breaks inside the interpolation)."""
     parts, count, pos = [], 0, 0
     while True:
         hit = HTTP_GRAPHQL_SCRIPT_INTERP_RE.search(body, pos)
@@ -90,7 +90,7 @@ def _interpolations_mask(body: str) -> str:
 
 
 def _block_end(body: str, start: int) -> int:
-    """Позиция после закрывающей `}` интерполяции; `{` считаем вложенно."""
+    """The position after the interpolation's closing `}`; we count `{` nested."""
     level = 1
     for index in range(start, len(body)):
         level += (body[index] == '{') - (body[index] == '}')
@@ -102,9 +102,9 @@ def _block_end(body: str, start: int) -> int:
 if __name__ == '__main__':
     import argparse
 
-    _P = argparse.ArgumentParser(description='собрать GraphQL-операции из JS')
-    _P.add_argument('file', help='JS-файл')
+    _P = argparse.ArgumentParser(description='gather GraphQL operations from JS')
+    _P.add_argument('file', help='a JS file')
     _C = _P.parse_args()
     for _op in http_graphql_script_operations_from_path(_C.file):
-        _state = f" — не разобрался: {_op.parse_error}" if _op.parse_error else ''
-        print(f'{_op.file}:{_op.line}  {_op.kind} {_op.name or "(без имени)"}{_state}')
+        _state = f" — did not parse: {_op.parse_error}" if _op.parse_error else ''
+        print(f'{_op.file}:{_op.line}  {_op.kind} {_op.name or "(no name)"}{_state}')

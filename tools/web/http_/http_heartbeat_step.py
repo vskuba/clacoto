@@ -1,69 +1,73 @@
-"""Один шаг настройки heartbeat: собрать запрос, послать, прочесть ответ.
+"""One heartbeat config step: assemble the request, send it, read the answer.
 
-Отдельно от `http_heartbeat.py`, потому что ответственность другая: там — что
-значит «сессия жива», здесь — как разговаривать по описанию из настройки. Шаг
-описывается словарём:
+Separate from `http_heartbeat.py`, because the responsibility is different: there —
+what "the session is alive" means, here — how to talk per the config's description. A
+step is described by a dictionary:
 
     {"path": "/services/beat", "method": "POST", "body": "mode=online",
      "headers": {...}, "no_redirect": true, "base": "https://chat.site.example",
      "auth_field": "auth" | "ok_mark": "//OK"}
 
-Обязателен только `path`; остальное — умолчания и приметы живого входа.
-`base` у шага — хост, отличный от корневого: у сайтов чат-сервер живёт на своём
-поддомене, а присутствие считается именно там.
+Only `path` is required; the rest — defaults and signs of a live login. A step's `base`
+is a host other than the root one: on some sites the chat server lives on its own
+subdomain, and presence is counted exactly there.
 
-## Метки в адресе и теле
+## Marks in the address and the body
 
-`path` и `body` могут нести `{метку}` — движок подставляет её по сессии:
+`path` and `body` may carry a `{mark}` — the engine substitutes it by the session:
 
-  `{cookie:NAME}` — значение cookie `NAME`;
-  `{ИМЯ}`       — значение из `values` вызывающего, чем он различает свои
-                    сессии (номер учётки на сайте, логин — движок их не толкует).
+  `{cookie:NAME}` — the value of cookie `NAME`;
+  `{NAME}`        — a value from the caller's `values`, by which it tells its sessions
+                    apart (the account's number on the site, a login — the engine does
+                    not interpret them).
 
-Метки нужны там, где сайт ждёт про пользователя в адресе, а не в cookie.
-Метку, которую подставить нечем, движок **не превращает в запрос с фигурными
-скобками внутри**: сайт прочтёт их как битый адрес и ответит молча, и искать
-такую беду по пустому `False` дороже явного отказа.
+Marks are needed where the site expects the user in the address, not in the cookies.
+A mark that has nothing to substitute with, the engine **does not turn into a request
+with curly braces inside**: the site would read them as a broken address and answer in
+silence, and hunting such trouble down by an empty `False` costs more than an explicit
+refusal.
 """
 
 import httpx
 import re
 
-# `{метка}`: имя — латиница, цифры, `_`, `.`; префикс `cookie:` — разбор cookie.
+# `{mark}`: the name — latin, digits, `_`, `.`; the `cookie:` prefix — cookie parsing.
 HTTP_HEARTBEAT_TOKEN = re.compile(r'\{([A-Za-z0-9_.]+(?::[A-Za-z0-9_.]+)?)\}')
 
 
 async def http_heartbeat_step_call(client: httpx.AsyncClient, config: dict, step,
                                    cookies: dict, values: dict = None):
-    """Шаг настройки: собрать адрес, послать, вернуть ответ. `None` — шага нет.
+    """A config step: assemble the address, send, return the answer. `None` — no step.
 
-    ⚠ **Cookie и заголовки идут параметрами запроса, а не состоянием клиента.**
-    Клиент общий на все сессии (см. `http_heartbeat.py`), и запись в него
-    означала бы, что соседняя сессия уходит под чужим входом.
+    ⚠ **Cookies and headers go as request parameters, not as client state.** The client
+    is shared across all sessions (see `http_heartbeat.py`), and writing into it would
+    mean a neighbouring session leaving under someone else's login.
 
-    Ошибку не глотаем: решать, что делать с недоступным сайтом, — дело
-    вызывающего. Удару она стоит одного пропуска, проверке — вердикта `error`, и
-    смешивать эти два решения здесь нельзя.
+    We do not swallow the error: deciding what to do with an unavailable site is the
+    caller's business. To the beat it costs one skipped cycle, to a check — an `error`
+    verdict, and these two decisions must not be mixed here.
     """
     if not step:
         return None
 
-    # Хост шагом: корень у сайта один, а чат-сервер присутствия живёт на поддомене.
+    # A host per step: a site has one root, and the chat server of presence lives on a subdomain.
     base = str(step.get('base') or (config or {}).get('base') or '').rstrip('/')
     url = base + '/' + _fill(str(step.get('path') or ''), cookies, values).lstrip('/')
     headers = {**((config or {}).get('headers') or {}), **(step.get('headers') or {})}
     body = (_fill(str(step['body']), cookies, values) if step.get('body') is not None
             else None)
 
-    # Метод выводится из тела: есть что послать — `POST`. Так настройка короче на
-    # строку в самом частом случае, а сказать явно можно всегда.
+    # The method is derived from the body: there is something to send — `POST`. This way
+    # the config is a line shorter in the most common case, and saying it explicitly is
+    # always possible.
     method = str(step.get('method')
                  or ('GET' if step.get('body') is None else 'POST')).upper()
 
-    # ⚠ **`no_redirect` — единственный способ отличить гостя на многих сайтах.**
-    # Сайт не отвечает выкинутой сессии `401`, а молча уводит на форму входа, и
-    # клиент, идущий по переадресации, получает те же `200`, что и живая сессия.
-    # С этим ключом гость даёт `302`, а вошедший — `200`, и разница видна сразу.
+    # ⚠ **`no_redirect` is the only way to tell a guest apart on many sites.**
+    # A site does not answer a kicked-out session with `401`, but silently leads it to the
+    # login form, and a client following redirects gets the same `200` as a live session.
+    # With this key a guest gives `302`, and a logged-in one — `200`, and the difference is
+    # visible right away.
     kwargs = {'cookies': cookies, 'headers': headers}
     if step.get('no_redirect'):
         kwargs['follow_redirects'] = False
@@ -75,19 +79,18 @@ async def http_heartbeat_step_call(client: httpx.AsyncClient, config: dict, step
 
 
 def http_heartbeat_step_ok(step: dict, response) -> bool:
-    """Признал ли сайт вход в этом ответе.
+    """Whether the site acknowledged the login in this answer.
 
-    Три приметы, потому что три вида ответов:
+    Three signs, because there are three kinds of answers:
 
-      `auth_field` — поле в JSON: сайт прямо говорит, кто пришёл;
-      `ok_mark`    — метка в тексте, когда ответ не JSON вовсе;
-      ни того ни другого — «раз ответил, значит жив»: годится там, где сайт
-      гостю отказывает кодом.
+      `auth_field` — a field in the JSON: the site says straight who came;
+      `ok_mark`    — a mark in the text, when the answer is not JSON at all;
+      neither — "it answered, so it is alive": fits where a site refuses a guest by code.
 
-    ⚠ Умолчание годится только вместе с `no_redirect`. Без него сайт, уводящий
-    гостя на форму входа, отвечает `200` и ему — и выглядит живым всегда. Именно
-    поэтому годным считается `2xx`, а не «меньше 400»: переадресация это `3xx`, и
-    засчитывать её значило бы принимать «иди авторизуйся» за «ты авторизован».
+    ⚠ The default fits only together with `no_redirect`. Without it a site leading a
+    guest to the login form answers `200` to them too — and looks alive always. That is
+    exactly why `2xx` counts as fit, not "under 400": a redirect is `3xx`, and counting it
+    would mean accepting "go authorize yourself" as "you are authorized".
     """
     if response is None:
         return False
@@ -104,10 +107,10 @@ def http_heartbeat_step_ok(step: dict, response) -> bool:
 
 
 def http_heartbeat_step_json(response) -> dict:
-    """Тело ответа словарём. Не JSON или не объект — пустой словарь.
+    """The answer's body as a dictionary. Not JSON or not an object — an empty dictionary.
 
-    Пустой, а не `None`: у вызывающего тогда один разбор на все случаи, и `.get()`
-    не приходится оборачивать проверкой.
+    Empty, not `None`: the caller then has one parse for all cases, and `.get()` does not
+    have to be wrapped in a check.
     """
     if response is None:
         return {}
@@ -120,14 +123,14 @@ def http_heartbeat_step_json(response) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ──────────────────────────────────────────────────────────────────
 
 def _fill(text: str, cookies: dict, values: dict) -> str:
-    """Подставить `{метки}` из cookie и значений вызывающего.
+    """Substitute the `{marks}` from cookies and from the caller's values.
 
-    Непогашенная метка — отказ словами, а не запрос с `{...}` внутри адреса:
-    сайт прочтёт их как битый путь и ответит молча, и искать такую беду по
-    пустому `False` дороже явной строки.
+    An unfulfilled mark — a refusal in words, not a request with `{...}` inside the
+    address: the site would read them as a broken path and answer in silence, and hunting
+    such trouble down by an empty `False` costs more than an explicit string.
     """
     if not text or '{' not in text:
         return text
@@ -140,6 +143,6 @@ def _fill(text: str, cookies: dict, values: dict) -> str:
         if name in found:
             return str(found[name])
 
-        raise ValueError(f'в шаге heartbeat нечем подставить метку {{{token}}}')
+        raise ValueError(f'the heartbeat step has nothing to substitute the mark {{{token}}} with')
 
     return HTTP_HEARTBEAT_TOKEN.sub(one, text)

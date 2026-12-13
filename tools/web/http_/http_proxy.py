@@ -1,61 +1,62 @@
-"""Сетевой прокси: собрать адрес, проверить его, узнать внешний IP.
+"""Network proxy: assemble an address, check it, learn the external IP.
 
-⚠ **Почему в общем слое, а не в проекте.** Прокси нужен обоим концам одной
-работы: RhapsodyAi ведёт через него Chromium, DatingAi через тот же самый
-стучится в API сайта, держит присутствие и вебсокет. Разложи мы это по проектам —
-получили бы две сборки одного URL и две разные трактовки «прокси не отвечает»,
-расходящиеся на первой же правке.
+⚠ **Why in the common layer, not in a project.** The proxy is needed by both ends of
+one job: RhapsodyAi drives Chromium through it, DatingAi knocks on the site's API
+through the very same one, keeps presence and the websocket. Had we spread this across
+projects, we would have gotten two assemblies of one URL and two different readings of
+"the proxy does not answer", diverging at the very first edit.
 
-## Зачем это вообще
+## What this is for at all
 
-Сайты знакомств считают учётки **по внешнему адресу**: с одного IP пускают
-несколько девушек, дальше вход отвергается. Поэтому анкете нужен свой выход, и
-нужен он **во всех дверях сразу** — сайт видит один и тот же аккаунт то из
-браузера, то из нашего HTTP, и разные адреса у них выглядят хуже, чем один общий.
+Dating sites count accounts **by the external address**: from one IP they let several
+girls in, further logins get rejected. That is why a profile needs its own exit, and
+needs it **in all doors at once** — the site sees the same account sometimes from the
+browser, sometimes from our HTTP, and different addresses look worse to it than one
+shared.
 
-## Что здесь есть
+## What is here
 
-* `http_proxy_parse` — разобрать строку провайдера на части;
-* `http_proxy_url` — собрать адрес из частей, с экранированием логина и пароля;
-* `http_proxy_hide` — тот же адрес без пароля: для журнала и для ответа наружу;
-* `http_proxy_check` — сходить через прокси и узнать, **каким адресом нас видят**;
-* `http_proxy_direct_ip` — тот же вопрос, но **без прокси**: с какого адреса
-  ходит сама машина. Нужен для сравнения: прокси, выходящий нашим же адресом,
-  ничего не скрывает — и узнать об этом лучше в реестре, чем от сайта.
+* `http_proxy_parse` — break a provider's line into parts;
+* `http_proxy_url` — assemble an address from parts, escaping the login and password;
+* `http_proxy_hide` — the same address without the password: for the log and for the outward answer;
+* `http_proxy_check` — go through the proxy and learn **by what address we are seen**;
+* `http_proxy_direct_ip` — the same question, but **without a proxy**: from what address
+  the machine itself goes. Needed for comparison: a proxy exiting with our own address
+  hides nothing — and it is better to learn this in the registry than from the site.
 
-⚠ **Разбор строки нужен потому, что каналы покупают пачками.** Провайдер
-присылает список — по строке на выход, и формат у каждого свой: кто-то
-`socks5://user:pass@host:1080`, кто-то `host:1080:user:pass`. Заводить такое по
-пять полей на строку — верный способ ошибиться на двадцатом канале.
+⚠ **The line parsing is needed because channels are bought in batches.** The provider
+sends a list — one line per exit, and each has its own format: someone
+`socks5://user:pass@host:1080`, someone `host:1080:user:pass`. Setting up five such
+fields per line is a sure way to get it wrong on the twentieth channel.
 
-⚠ **Проверка отвечает на вопрос «какой у нас выход», а не «жив ли прокси».**
-Разница существенная: два разных прокси нередко выходят одним и тем же IP, и
-тогда лимит сайта они делят, ничем этого не показывая. Поэтому проверка обязана
-возвращать увиденный адрес, а считать занятость нужно **по нему**, а не по строке
-подключения.
+⚠ **The check answers the question "what is our exit", not "is the proxy alive".**
+The difference is material: two different proxies often exit with the very same IP, and
+then they share the site's limit without showing it in any way. That is why the check is
+obliged to return the address it saw, and occupancy must be counted **by it**, not by
+the connection string.
 
-## ⚠ Две формы одного адреса
+## ⚠ Two forms of one address
 
-`httpx` раскодирует `%40` в пароле, а `websockets` — **нет**: он берёт userinfo
-как есть (`urlparse.username` percent-кодировку не трогает) и шлёт её в
-`Proxy-Authorization`. Один и тот же адрес поэтому работает в HTTP и получает
-407 в сокете — ровно на тех паролях, где есть `@` или `:`, то есть на половине
-выданных провайдерами.
+`httpx` decodes `%40` in the password, `websockets` does **not**: it takes userinfo
+as is (`urlparse.username` does not touch percent-encoding) and sends it in
+`Proxy-Authorization`. The very same address therefore works in HTTP and gets 407 in
+the socket — exactly on those passwords that contain `@` or `:`, that is, on half of
+what providers hand out.
 
-Проверено живьём на стенде: с простым паролем сокет проходит, с
-`p%40ss%3Aword` — «proxy rejected connection: HTTP 407».
+Verified live on the bench: with a plain password the socket passes, with
+`p%40ss%3Aword` — "proxy rejected connection: HTTP 407".
 
-Отсюда две функции вместо одной: `http_proxy_url` даёт экранированную форму (её
-ждут httpx, Playwright и реестр), `http_proxy_ws_url` — ту же строку с
-раскодированным логином и паролем для `websockets`. Разбор адреса при этом не
-страдает: `urlparse` отделяет userinfo по **последнему** `@`, а он в конце.
+Hence two functions instead of one: `http_proxy_url` gives the escaped form (httpx,
+Playwright and the registry expect it), `http_proxy_ws_url` — the same string with the
+login and password decoded, for `websockets`. Parsing of the address does not suffer:
+`urlparse` separates userinfo at the **last** `@`, and it is at the end.
 
 ## SOCKS
 
-`socks5://` httpx умеет только с пакетом `socksio` (`httpx[socks]`). Его
-отсутствие — не поломка прокси, а нехватка зависимости, и разговор при этом
-разный: в первом случае меняют прокси, во втором ставят пакет. Поэтому случай
-разбирается отдельно и называется словами.
+`socks5://` is something httpx understands only with the `socksio` package
+(`httpx[socks]`). Its absence is not a proxy breakdown but a missing dependency, and
+the conversation is different: in the first case they change the proxy, in the second
+they install the package. That is why the case is parsed separately and named in words.
 """
 
 import asyncio
@@ -66,101 +67,106 @@ import httpx
 
 from logging_.logging_ import logger_info
 
-# Схемы, которые понимает httpx. `socks4` не берём: из живых прокси он почти
-# исчез, а лишняя схема в списке — это лишняя ветка в проверке.
+# The schemes httpx understands. We do not take `socks4`: from live proxies it has
+# nearly vanished, and an extra scheme in the list is an extra branch in the check.
 HTTP_PROXY_SCHEMES = ('http', 'https', 'socks5', 'socks5h')
 
-# Куда ходим за своим адресом. Отвечает `{"ip": "1.2.3.4", "country": "UA", …}`.
+# Where we go for our own address. It answers `{"ip": "1.2.3.4", "country": "UA", …}`.
 #
-# ⚠ **Страну берём там же, где и адрес, а не вторым запросом.** Это то же самое
-# знание («откуда нас видят»), и добывать его двумя походами значило бы удвоить
-# время проверки на каждый выход — а их проверяют пачками по два десятка.
+# ⚠ **We take the country from the same place as the address, not with a second
+# request.** It is the very same knowledge ("where we are seen from"), and digging it
+# out with two trips would mean doubling the check time for every exit — and they check
+# them in batches of two dozen.
 #
-# ⚠ Служба по **HTTPS**: через прокси идёт весь запрос, и по HTTP его содержимое
-# видит владелец канала. Здесь секретов нет, но правило дешевле исключения.
+# ⚠ The service is over **HTTPS**: through the proxy goes the whole request, and over
+# HTTP the channel's owner sees its content. There are no secrets here, but the rule
+# is cheaper than the exception.
 #
-# ⚠ Адрес задаётся переменной, потому что служба однажды ляжет или начнёт
-# требовать ключ, и менять это правкой кода в двух проектах — плохой план.
-# Страны в ответе может не оказаться (другая служба) — тогда она просто пуста.
+# ⚠ The address is set by a variable because the service will one day fall over or
+# start demanding a key, and changing that by editing code in two projects is a bad
+# plan. The answer may carry no country (a different service) — then it is simply empty.
 HTTP_PROXY_CHECK_URL = 'https://ipinfo.io/json'
 
-# Проверка должна быть быстрой: её гоняют пачкой по всему реестру. Прокси,
-# который думает дольше пятнадцати секунд, для работы всё равно не годится.
+# The check must be fast: they run it in a batch over the whole registry. A proxy that
+# thinks longer than fifteen seconds is unfit for the work anyway.
 HTTP_PROXY_CHECK_TIMEOUT = 15.0
 
-# Сколько ждём рабочий сайт через прокси. ⚠ Больше, чем у проверки своего IP:
-# сервис проверки близко и отвечает быстро, а чужой магазин через бесплатный
-# выход отдаёт главную и за пятнадцать секунд — и при этом совершенно жив.
+# How long we wait for a working site through the proxy. ⚠ More than for checking one's
+# own IP: the check service is close and answers fast, while a foreign shop through a
+# free exit hands out its home page even in fifteen seconds — and is perfectly alive at
+# that.
 HTTP_PROXY_REACH_TIMEOUT = 25.0
 
-# Куда ходим за страной адреса. ⚠ Batch-метод: сто адресов за один поход.
-# По одному это сто походов, и бесплатная служба отвечает отказом раньше, чем
-# мы закончим.
+# Where we go for the address's country. ⚠ The batch method: a hundred addresses per
+# trip. One by one that is a hundred trips, and the free service answers with refusal
+# before we finish.
 HTTP_PROXY_COUNTRY_URL = 'http://ip-api.com/batch?fields=status,countryCode,query,isp'
 
-# Сколько адресов в пачке — предел самой службы.
+# How many addresses in a batch — the service's own limit.
 HTTP_PROXY_COUNTRY_BATCH = 100
 
-# Пауза между пачками. ⚠ Бесплатный предел — 15 запросов в минуту; меньше
-# четырёх секунд, и остаток списка приходит отказом.
+# The pause between batches. ⚠ The free limit is 15 requests a minute; under four
+# seconds, and the rest of the list comes back refused.
 HTTP_PROXY_COUNTRY_NAP = 4.2
 
 HTTP_PROXY_COUNTRY_TIMEOUT = 30.0
 
-# Куда ходим за заголовками. ⚠ Отдельная служба от `HTTP_PROXY_CHECK_URL`, и это
-# не дубль: та отвечает на вопрос «каким адресом нас видят», эта — «что ещё
-# уехало вместе с запросом». Второе спрашивают реже (проверка анонимности),
-# первое — на каждом обходе реестра.
+# Where we go for the headers. ⚠ A separate service from `HTTP_PROXY_CHECK_URL`, and
+# this is not a duplicate: that one answers "by what address we are seen", this one —
+# "what else left along with the request". The second is asked less often (the
+# anonymity check), the first — on every registry round.
 HTTP_PROXY_HEADERS_URL = 'https://httpbin.org/get'
 
-# Заголовки, которыми прокси выдаёт того, кто за ним. ⚠ Список закрытый и
-# короткий намеренно: ищем мы в них НАШ адрес, а не факт их наличия, и лишнее
-# имя сюда ничего не добавляет.
+# The headers with which a proxy gives out whoever stands behind it. ⚠ The list is
+# closed and short on purpose: we look in them for OUR address, not for the fact they
+# exist, and an extra name adds nothing here.
 HTTP_PROXY_LEAK_HEADERS = (
     'x-forwarded-for', 'x-real-ip', 'forwarded', 'client-ip', 'x-client-ip',
     'x-originating-ip', 'true-client-ip', 'cf-connecting-ip',
 )
 
-# Заголовки, по которым видно, что запрос шёл через посредника, — даже когда наш
-# адрес не утёк. Сайту этого хватает, чтобы отличить прокси от обычного гостя.
+# The headers that show the request went through a middleman — even when our address
+# did not leak. For a site this is enough to tell a proxy apart from an ordinary guest.
 HTTP_PROXY_MARK_HEADERS = ('via', 'x-proxy-id', 'proxy-connection', 'x-cache')
 
-# Чем отвечаем об анонимности. ⚠ Три состояния, а не «да/нет»: «наш адрес виден»
-# и «виден только факт прокси» — разные беды с разной ценой, и сливать их в одно
-# «не анонимен» значит выбрасывать рабочие каналы вместе с дырявыми.
+# What we answer about anonymity. ⚠ Three states, not "yes/no": "our address is
+# visible" and "only the proxy fact is visible" are different troubles with different
+# prices, and merging them into one "not anonymous" means throwing out working channels
+# together with leaky ones.
 HTTP_PROXY_ANONYMITY = ('transparent', 'anonymous', 'elite')
 
 
 def http_proxy_parse(text: str, scheme: str = 'http') -> dict:
-    """Строка провайдера → части: `{scheme, host, port, username, password}`.
+    """A provider's line → parts: `{scheme, host, port, username, password}`.
 
-    Понимает три записи, которые и встречаются:
+    Understands the three notations that are exactly what gets met:
 
-    * `socks5://user:pass@host:1080` — с указанием схемы;
-    * `host:1080:user:pass` — самая частая у продавцов, схемы в ней нет;
-    * `host:1080` — канал без авторизации.
+    * `socks5://user:pass@host:1080` — with the scheme named;
+    * `host:1080:user:pass` — the most frequent from sellers, it has no scheme;
+    * `host:1080` — a channel without authorization.
 
     Args:
-        text: строка как её прислал провайдер.
-        scheme: чем считать запись без схемы. По умолчанию `http` — так
-            выдают большинство; SOCKS в такой записи придётся выбрать руками.
+        text: the line as the provider sent it.
+        scheme: what to count a schemeless entry as. By default `http` — that is how
+            most hand them out; SOCKS in such a line has to be chosen by hand.
 
     Returns:
-        dict: части адреса. Пароль и логин — **как в строке**, без
-        экранирования: экранирует их `http_proxy_url` при сборке.
+        dict: the address parts. The password and login are **as in the line**, with no
+        escaping: `http_proxy_url` escapes them at assembly.
 
     Raises:
-        ValueError: разобрать не вышло. Текст годится человеку в ответ: он
-            вставлял строку и должен понять, чем она не подошла.
+        ValueError: parsing failed. The text suits a human as an answer: they pasted
+            the line and must understand why it did not fit.
 
-    ⚠ **Пароль с `:` и `@` ломает короткую запись, и это не наша беда.** В
-    `host:port:user:pass` разделитель — двоеточие, и пароль `p:ss` делает строку
-    неоднозначной. Такие каналы заводятся полной записью со схемой, где
-    userinfo отделён последним `@`; предупредить об этом дешевле, чем угадывать.
+    ⚠ **A password with `:` and `@` breaks the short notation, and that is not our
+    trouble.** In `host:port:user:pass` the separator is a colon, and a password `p:ss`
+    makes the line ambiguous. Such channels are set up with the full notation with a
+    scheme, where userinfo is separated by the last `@`; warning about this is cheaper
+    than guessing.
     """
     raw = str(text or '').strip()
     if not raw:
-        raise ValueError('пустая строка')
+        raise ValueError('empty string')
 
     if '://' in raw:
         got_scheme, rest = raw.split('://', 1)
@@ -170,34 +176,34 @@ def http_proxy_parse(text: str, scheme: str = 'http') -> dict:
 
     username = password = ''
 
-    # ⚠ **`@` в строке ещё не значит «полная запись».** В короткой он попадается
-    # внутри пароля — `host:1080:user:p@ss` вполне обычная строка от продавца, —
-    # и деление по последнему `@` давало из неё хост «ss». Поймано на первом же
-    # заведении.
+    # ⚠ **An `@` in the line does not yet mean "the full notation".** In the short one
+    # it is met inside the password — `host:1080:user:p@ss` is a perfectly ordinary
+    # line from a seller — and splitting at the last `@` made a host "ss" out of it.
+    # Caught at the very first setup.
     #
-    # Различаем по тому, что стоит **после** последнего `@`: у полной записи там
-    # `хост:порт`, то есть двоеточие и цифры. Не сошлось — значит `@` был частью
-    # пароля, и запись короткая.
+    # We tell them apart by what stands **after** the last `@`: in the full notation
+    # there is `host:port` there, that is, a colon and digits. No match — means `@` was
+    # part of the password, and the entry is short.
     if '@' in rest and _host_port(rest.rsplit('@', 1)[1]):
         auth, rest = rest.rsplit('@', 1)
         username, _, password = auth.partition(':')
     else:
-        # Короткая запись `host:port:user:pass`. Режем по первым двум
-        # двоеточиям: остаток целиком — пароль, даже если в нём есть свои.
+        # The short notation `host:port:user:pass`. We cut at the first two colons:
+        # the remainder wholesale is the password, even if it has its own colons.
         parts = rest.split(':')
         if len(parts) >= 4:
             rest = ':'.join(parts[:2])
             username, password = parts[2], ':'.join(parts[3:])
         elif len(parts) == 3:
-            raise ValueError('непонятная запись: ожидались «хост:порт» либо '
-                             '«хост:порт:логин:пароль»')
+            raise ValueError('unclear entry: expected "host:port" or '
+                             '"host:port:login:password"')
 
     host, _, port = rest.rpartition(':')
     if not host or not port.isdigit():
-        raise ValueError('не разобрать хост и порт: ожидалось «хост:порт»')
+        raise ValueError('cannot parse host and port: expected "host:port"')
 
     if scheme not in HTTP_PROXY_SCHEMES:
-        raise ValueError(f'схема не из списка: {scheme}')
+        raise ValueError(f'scheme not in the list: {scheme}')
 
     return {'scheme': scheme, 'host': host.strip(), 'port': int(port),
             'username': username, 'password': password}
@@ -205,26 +211,27 @@ def http_proxy_parse(text: str, scheme: str = 'http') -> dict:
 
 def http_proxy_url(scheme: str, host: str, port: int,
                    username: str = '', password: str = '') -> str:
-    """Адрес прокси одной строкой: `socks5://user:pass@host:1080`.
+    """The proxy address in one line: `socks5://user:pass@host:1080`.
 
     Args:
-        scheme: `http`, `https`, `socks5` или `socks5h`.
-        host: имя или адрес прокси.
-        port: порт.
-        username: логин; пусто — прокси без пароля.
-        password: пароль.
+        scheme: `http`, `https`, `socks5` or `socks5h`.
+        host: the proxy's name or address.
+        port: the port.
+        username: the login; empty — a proxy without a password.
+        password: the password.
 
     Returns:
-        str: адрес, годный для `httpx(proxy=…)` и для Playwright.
+        str: an address fit for `httpx(proxy=…)` and for Playwright.
 
-    ⚠ **Логин и пароль экранируются.** У провайдеров прокси в пароле регулярно
-    попадаются `@`, `:` и `/`, а именно на них разбирается URL: неэкранированный
-    `p@ss` превращает часть пароля в имя хоста, и ошибка выглядит как «прокси не
-    отвечает» — искать её будут где угодно, только не в пароле.
+    ⚠ **The login and password are escaped.** Proxy providers regularly have `@`, `:`
+    and `/` in the password, and it is exactly on them that the URL is parsed: an
+    unescaped `p@ss` turns part of the password into a host name, and the error looks
+    like "the proxy does not answer" — they would look for it anywhere but in the
+    password.
     """
     scheme = str(scheme or 'http').strip().lower()
     if scheme not in HTTP_PROXY_SCHEMES:
-        raise ValueError(f'схема прокси не из списка: {scheme}')
+        raise ValueError(f'proxy scheme not in the list: {scheme}')
 
     auth = ''
     if username:
@@ -235,11 +242,11 @@ def http_proxy_url(scheme: str, host: str, port: int,
 
 
 def http_proxy_hide(url: str) -> str:
-    """Тот же адрес, но без пароля: `socks5://user:•••@host:1080`.
+    """The same address, but without the password: `socks5://user:•••@host:1080`.
 
-    Для журнала, ответа наружу и страницы. ⚠ Правило простое: **пароль прокси
-    выходит из своего хранилища ровно в одну сторону** — в клиент, который через
-    него пойдёт. Всё остальное показывает эту строку.
+    For the log, the outward answer and the page. ⚠ The rule is simple: **the proxy
+    password leaves its storage in exactly one direction** — into the client that will
+    go through it. Everything else shows this line.
     """
     raw = str(url or '')
     if '@' not in raw or '://' not in raw:
@@ -253,15 +260,16 @@ def http_proxy_hide(url: str) -> str:
 
 
 def http_proxy_ws_url(url: str) -> str:
-    """Тот же адрес, но с раскодированными логином и паролем — для `websockets`.
+    """The same address, but with the login and password decoded — for `websockets`.
 
-    ⚠ **Не косметика, а исправление настоящего отказа.** `websockets` шлёт
-    userinfo в `Proxy-Authorization` как есть, без раскодирования: пароль
-    `p%40ss%3Aword` уезжает к прокси именно этими символами, и тот отвечает 407.
-    `httpx` ту же строку раскодирует и проходит — то есть HTTP-двери анкеты
-    работают, а чат молчит, и выглядит это как беда сокета, а не пароля.
+    ⚠ **Not cosmetics, a fix of a real failure.** `websockets` sends userinfo in
+    `Proxy-Authorization` as is, without decoding: the password `p%40ss%3Aword` leaves
+    to the proxy exactly with these characters, and it answers 407. `httpx` decodes the
+    same line and passes — that is, the profile's HTTP doors work while the chat is
+    silent, and it looks like the socket's trouble, not the password's.
 
-    Пусто на входе — пусто на выходе: «выхода нет» остаётся «выхода нет».
+    Empty at the entrance — empty at the exit: "there is no exit" stays "there is no
+    exit".
     """
     raw = str(url or '')
     if '://' not in raw or '@' not in raw:
@@ -276,35 +284,35 @@ def http_proxy_ws_url(url: str) -> str:
     return f'{scheme}://{auth}@{host}'
 
 
-# Свой внешний адрес и когда его узнали. Меняется он редко (у сервера — почти
-# никогда), а спрашивать его на каждый показ страницы значит ходить наружу ради
-# строки, которая не менялась месяц.
+# Our own external address and when it was learned. It changes rarely (for a server —
+# nearly never), and asking it for every page render means going outward for a line
+# that has not changed in a month.
 _direct: dict = {'ip': '', 'country': '', 'at': 0.0}
 
-# Сколько живёт этот ответ. Полчаса: смена адреса у сервера — событие, о котором
-# узнают и без нас, а держать его вечно нельзя — динамический адрес бывает и у
-# машины разработчика.
+# How long this answer lives. Half an hour: an address change at the server is an
+# event they learn about without us, and keeping it forever is impossible — a dynamic
+# address happens even at a developer's machine.
 HTTP_PROXY_DIRECT_FRESH_SEC = 30 * 60
 
 
 async def http_proxy_direct_ip(force: bool = False) -> dict:
-    """С какого адреса машина ходит наружу **без** прокси.
+    """From what address the machine goes outward **without** a proxy.
 
     Args:
-        force: спросить заново, не глядя на кэш.
+        force: ask again, ignoring the cache.
 
     Returns:
-        dict: `ip`, `country` и `ok`. Не дозвонились — `ok: False` и пустой
-        адрес; это не беда, а «сейчас не знаем».
+        dict: `ip`, `country` and `ok`. No get-through — `ok: False` and an empty
+        address; that is not trouble, it is "we do not know right now".
 
-    ⚠ **Зачем он вообще.** Прокси, у которого увиденный адрес совпадает с нашим,
-    не скрывает ничего: запрос идёт мимо него либо он прозрачный. Для сайта,
-    считающего учётки по IP, это худший случай — все анкеты «с прокси» окажутся
-    на одном адресе, и узнаем мы об этом из блокировок. Сравнение стоит одного
-    похода в полчаса.
+    ⚠ **Why it is here at all.** A proxy whose seen address matches ours hides
+    nothing: the request goes past it, or it is transparent. For a site counting
+    accounts by IP this is the worst case — all "proxied" profiles turn out on one
+    address, and we would learn about it from the blocks. The comparison costs one
+    trip per half hour.
 
-    ⚠ **Ничего не бросает** по той же причине, что и `http_proxy_check`: его
-    зовут на показ страницы, и отказ службы не должен ронять список выходов.
+    ⚠ **Raises nothing** for the same reason as `http_proxy_check`: it is called on a
+    page render, and a service's refusal must not drop the exit list.
     """
     if not force and _direct['ip'] and time.monotonic() - _direct['at'] < HTTP_PROXY_DIRECT_FRESH_SEC:
         return {'ip': _direct['ip'], 'country': _direct['country'], 'ok': True}
@@ -318,26 +326,26 @@ async def http_proxy_direct_ip(force: bool = False) -> dict:
 
 async def http_proxy_check(url: str = '', check_url: str = HTTP_PROXY_CHECK_URL,
                            timeout: float = HTTP_PROXY_CHECK_TIMEOUT) -> dict:
-    """Идёт через прокси наружу и возвращает увиденный адрес.
+    """Goes outward through the proxy and returns the address it saw.
 
     Args:
-        url: адрес прокси (`http_proxy_url`). **Пусто — идём напрямую**: тем же
-            кодом отвечаем на вопрос «а какой адрес у нас самих».
-        check_url: куда ходим за своим IP. Ответ ожидается JSON с полем `ip`.
-        timeout: предел ожидания, секунды.
+        url: the proxy address (`http_proxy_url`). **Empty — we go directly**: with the
+            same code we answer the question "and what address do we ourselves have".
+        check_url: where we go for our IP. The answer is expected as JSON with an `ip`
+            field.
+        timeout: the waiting limit, seconds.
 
     Returns:
-        dict: `ok` — прошло ли, `ip` — каким адресом нас видят, `country` — код
-        страны по ISO-3166 alpha-2 (`UA`, `DE`), `ms` — сколько занял поход,
-        `error` — причина отказа словами (пусто при удаче).
+        dict: `ok` — whether it went, `ip` — by what address we are seen, `country` —
+        the ISO-3166 alpha-2 country code (`UA`, `DE`), `ms` — how long the trip took,
+        `error` — the refusal's reason in words (empty on success).
 
-    ⚠ **Ничего не бросает.** Проверку гоняют по всему реестру пачкой, и одна
-    мёртвая строка не должна ронять остальные. Отказ — это результат проверки, а
-    не происшествие.
+    ⚠ **Raises nothing.** The check is run in a batch over the whole registry, and one
+    dead line must not drop the rest. A refusal is a check result, not an incident.
 
-    ⚠ **Свой клиент, а не общий транспорт.** Проверка идёт раз в жизни строки и
-    должна открывать соединение заново: переиспользованное соединение отвечало бы
-    на вопрос «работал ли прокси тогда», а не «работает ли сейчас».
+    ⚠ **Its own client, not the common transport.** The check goes once in a line's
+    life and must open the connection afresh: a reused connection would answer the
+    question "did the proxy work back then", not "does it work now".
     """
     started = time.monotonic()
 
@@ -348,30 +356,32 @@ async def http_proxy_check(url: str = '', check_url: str = HTTP_PROXY_CHECK_URL,
             response.raise_for_status()
             body = response.json()
     except ImportError as e:
-        # `socks5://` без пакета `socksio`. Отдельной веткой намеренно: это
-        # нехватка зависимости, а не беда прокси, и чинится она установкой
-        # `httpx[socks]`, а не сменой адреса.
-        return _fail(f'нет поддержки SOCKS: {e}; поставьте httpx[socks]', started)
+        # `socks5://` without the `socksio` package. A separate branch on purpose: this
+        # is a missing dependency, not the proxy's trouble, and it is fixed by
+        # installing `httpx[socks]`, not by changing the address.
+        return _fail(f'no SOCKS support: {e}; install httpx[socks]', started)
     except httpx.HTTPError as e:
-        # ⚠ Текст у исключения бывает пустым — у `ConnectTimeout` он пуст всегда,
-        # и строка выходила как «ConnectTimeout:» с двоеточием в никуда. Имя типа
-        # человеку ничего не говорит, поэтому у частых случаев своя фраза.
+        # ⚠ The exception's text is sometimes empty — for `ConnectTimeout` it is always
+        # empty, and the line came out as "ConnectTimeout:" with a colon into nowhere.
+        # The type name tells a human nothing, so the frequent cases get their own
+        # phrase.
         return _fail(_why(e), started)
     except ValueError as e:
-        # Ответ не разобрался как JSON: обычно это страница-заглушка провайдера
-        # или портал «оплатите доступ», отданная вместо нашего запроса.
-        return _fail(f'ответ не похож на ожидаемый: {e}'[:200], started)
+        # The answer did not parse as JSON: usually it is the provider's stub page or
+        # a "pay for access" portal served instead of our request.
+        return _fail(f'the answer is not as expected: {e}'[:200], started)
 
     ip = str((body or {}).get('ip') or '').strip()
     if not ip:
-        return _fail('служба не назвала адрес', started)
+        return _fail('the service gave no address', started)
 
-    # Код страны — двумя буквами и заглавными: так его пишут в ISO, и так его
-    # сравнивают. Нет в ответе — пусто, а не «??»: «не знаем» и «страна такая»
-    # это разные вещи, и вторая не должна появляться из умолчания.
+    # The country code — two letters and uppercase: that is how ISO writes it, and
+    # that is how they compare it. Absent from the answer — empty, not "??": "we do not
+    # know" and "the country is such" are different things, and the second must not
+    # come out of a default.
     country = str((body or {}).get('country') or '').strip().upper()[:2]
 
-    logger_info(f'[proxy] {http_proxy_hide(url) if url else "прямой выход"} → {ip}'
+    logger_info(f'[proxy] {http_proxy_hide(url) if url else "direct exit"} → {ip}'
                 + (f' ({country})' if country else ''))
 
     return {'ok': True, 'ip': ip, 'country': country, 'ms': _ms(started), 'error': ''}
@@ -380,38 +390,38 @@ async def http_proxy_check(url: str = '', check_url: str = HTTP_PROXY_CHECK_URL,
 async def http_proxy_anonymity(url: str, direct_ip: str = '',
                                check_url: str = HTTP_PROXY_HEADERS_URL,
                                timeout: float = HTTP_PROXY_CHECK_TIMEOUT) -> dict:
-    """Скрывает ли прокси нас на самом деле: адрес, заголовки, вердикт.
+    """Whether the proxy really hides us: the address, the headers, the verdict.
 
     Args:
-        url: адрес прокси (`http_proxy_url`). Пусто — отказ: вопрос «скрывает
-            ли нас прямой выход» смысла не имеет.
-        direct_ip: наш настоящий адрес. Пусто — спросит сам
-            (`http_proxy_direct_ip`), но на обходе реестра его передают готовым:
-            иначе это лишний поход наружу на каждую строку.
-        check_url: служба, отдающая `origin` и `headers`.
-        timeout: предел ожидания, секунды.
+        url: the proxy address (`http_proxy_url`). Empty — a refusal: the question
+            "does the direct exit hide us" has no meaning.
+        direct_ip: our real address. Empty — it will ask itself
+            (`http_proxy_direct_ip`), but on a registry round they pass it ready:
+            otherwise this is an extra outward trip per line.
+        check_url: the service that gives out `origin` and `headers`.
+        timeout: the waiting limit, seconds.
 
     Returns:
-        dict: `ok` — дошли ли; `ip` — каким адресом нас видят; `anonymity` —
-        одно из `HTTP_PROXY_ANONYMITY`; `leak` — заголовок, которым утёк наш
-        адрес (пусто, если не утёк); `marks` — заголовки-признаки посредника;
-        `ms`, `error`.
+        dict: `ok` — whether we got through; `ip` — by what address we are seen;
+        `anonymity` — one of `HTTP_PROXY_ANONYMITY`; `leak` — the header our address
+        leaked through (empty if it did not leak); `marks` — the middleman's marker
+        headers; `ms`, `error`.
 
-    ⚠⚠ **Совпадения адресов мало.** Прокси может выходить своим IP и при этом
-    слать `X-Forwarded-For: <наш адрес>` — сайт прочтёт заголовок и увидит нас.
-    Это самый частый случай дешёвых каналов, и по одному `origin` он неотличим
-    от честного: адрес-то чужой.
+    ⚠⚠ **Matching addresses is not enough.** A proxy can exit with its own IP and
+    still send `X-Forwarded-For: <our address>` — the site will read the header and
+    see us. This is the most frequent case of cheap channels, and by `origin` alone it
+    is indistinguishable from an honest one: the address is foreign after all.
 
-    ⚠ `elite` не означает «безопасно» — означает «по этому запросу нас не
-    видно». Прокси, подставляющий себя в TLS или ведущий свой журнал, выглядит
-    так же; проверка отвечает на вопрос «что уехало сайту», и только.
+    ⚠ `elite` does not mean "safe" — it means "by this request we are not visible". A
+    proxy that inserts itself into TLS or keeps its own log looks the same; the check
+    answers the question "what left to the site", and only that.
 
-    ⚠ Ничего не бросает, как и `http_proxy_check`: отказ — результат проверки,
-    а не происшествие. Пачку строк он ронять не должен.
+    ⚠ Raises nothing, just like `http_proxy_check`: a refusal is a check result, not
+    an incident. It must not drop a batch of lines.
     """
     started = time.monotonic()
     if not str(url or '').strip():
-        return {**_fail('адрес прокси не задан', started),
+        return {**_fail('the proxy address is not set', started),
                 'anonymity': '', 'leak': '', 'marks': []}
 
     mine = str(direct_ip or '').strip()
@@ -425,21 +435,21 @@ async def http_proxy_anonymity(url: str, direct_ip: str = '',
             response.raise_for_status()
             body = response.json()
     except ImportError as e:
-        return {**_fail(f'нет поддержки SOCKS: {e}; поставьте httpx[socks]', started),
+        return {**_fail(f'no SOCKS support: {e}; install httpx[socks]', started),
                 'anonymity': '', 'leak': '', 'marks': []}
     except httpx.HTTPError as e:
         return {**_fail(_why(e), started), 'anonymity': '', 'leak': '', 'marks': []}
     except ValueError as e:
-        return {**_fail(f'ответ не похож на ожидаемый: {e}'[:200], started),
+        return {**_fail(f'the answer is not as expected: {e}'[:200], started),
                 'anonymity': '', 'leak': '', 'marks': []}
 
     seen = str((body or {}).get('origin') or '').strip()
     headers = {str(k).lower(): str(v) for k, v in ((body or {}).get('headers') or {}).items()}
     leak, marks = _leak_find(headers, mine)
 
-    # ⚠ Наш адрес в `origin` — тоже утечка, и самая грубая: запрос вышел мимо
-    # прокси либо прокси прозрачный. Отмечается тем же полем, чтобы вызывающий
-    # разбирал один случай, а не два.
+    # ⚠ Our address in `origin` is also a leak, and the crudest one: the request left
+    # past the proxy, or the proxy is transparent. It is marked with the same field so
+    # the caller parses one case, not two.
     if mine and mine in seen:
         leak = leak or 'origin'
 
@@ -451,37 +461,37 @@ async def http_proxy_anonymity(url: str, direct_ip: str = '',
 
 async def http_proxy_reach(url: str, target: str,
                            timeout: float = HTTP_PROXY_REACH_TIMEOUT) -> dict:
-    """Доходит ли прокси до **этого** адреса; ответ — код и сколько занял поход.
+    """Whether the proxy reaches **this** address; the answer is the code and the trip length.
 
     Args:
-        url: адрес прокси (`http_proxy_url`). Пусто — идём напрямую, тем же
-            кодом: «а открывается ли это вообще без прокси».
-        target: куда стучимся — обычно главная того сайта, с которым предстоит
-            работать.
-        timeout: предел ожидания, секунды.
+        url: the proxy address (`http_proxy_url`). Empty — we go directly, with the
+            same code: "and does this open at all without a proxy".
+        target: where we knock — usually the home page of the site the work is ahead
+            with.
+        timeout: the waiting limit, seconds.
 
     Returns:
-        dict: `ok` — ответил ли сайт кодом 2xx/3xx, `status` — код ответа (0,
-        если не дошли), `ms` — сколько занял поход, `bytes` — длина тела,
-        `error` — причина словами (пусто при удаче).
+        dict: `ok` — whether the site answered with a 2xx/3xx code, `status` — the
+        answer code (0 if we did not get through), `ms` — how long the trip took,
+        `bytes` — the body length, `error` — the reason in words (empty on success).
 
-    ⚠⚠ **«Анонимный» и «доходит» — разные вопросы, и второй не следует из
-    первого.** Проверка анонимности (`http_proxy_anonymity`) ходит на свой
-    сервис: он близко, отвечает всем и почти всегда быстро. Рабочий сайт может
-    тот же прокси не пустить вовсе — блокировкой диапазона, лимитом (429) или
-    просто медленным маршрутом. Замер на живом реестре: из двенадцати адресов с
-    вердиктом `elite` до магазина дошли **два**, ещё два ответили 429.
+    ⚠⚠ **"Anonymous" and "reaches" are different questions, and the second does not
+    follow from the first.** The anonymity check (`http_proxy_anonymity`) goes to its
+    own service: it is close, answers everyone, and nearly always fast. A working site
+    may not let the same proxy in at all — by blocking the range, a limit (429), or
+    just a slow route. A measurement on the live registry: of twelve addresses with the
+    `elite` verdict **two** reached the shop, another two answered 429.
 
-    ⚠ 4xx и 5xx считаются провалом: до сайта дошли, но работать с ним нельзя —
-    429 с этого адреса не станет 200 на следующем шаге. `ok` отвечает на вопрос
-    «можно ли этим выходом пользоваться», а не «дотянулись ли байты».
+    ⚠ 4xx and 5xx count as a failure: we reached the site, but working with it is
+    impossible — a 429 from this address will not become a 200 at the next step. `ok`
+    answers the question "can this exit be used", not "did we touch bytes".
 
-    ⚠ Редиректы НЕ отслеживаются (`follow_redirects=False`): 301 с главной — уже
-    доказательство, что сайт отвечает, а ходить по цепочке значит мерить
-    чужие хопы вместо нашего выхода.
+    ⚠ Redirects are NOT followed (`follow_redirects=False`): a 301 from the home page
+    is already proof the site answers, and walking the chain means measuring other
+    people's hops instead of our exit.
 
-    ⚠ **Ничего не бросает** — как и `http_proxy_check`: проверку гоняют пачкой,
-    и одна мёртвая строка не должна ронять остальные.
+    ⚠ **Raises nothing** — like `http_proxy_check`: the check is run in a batch, and
+    one dead line must not drop the rest.
     """
     started = time.monotonic()
 
@@ -489,7 +499,7 @@ async def http_proxy_reach(url: str, target: str,
         async with httpx.AsyncClient(proxy=url or None, timeout=timeout,
                                      follow_redirects=False) as client:
             response = await client.get(target)
-    except Exception as error:  # noqa: BLE001 — причина возвращается словами
+    except Exception as error:  # noqa: BLE001 — the reason is returned in words
         return {'ok': False, 'status': 0, 'ms': _ms(started), 'bytes': 0,
                 'error': _why(error)}
 
@@ -498,34 +508,35 @@ async def http_proxy_reach(url: str, target: str,
 
     return {'ok': ok, 'status': code, 'ms': _ms(started),
             'bytes': len(response.content),
-            'error': '' if ok else f'сайт ответил {code}'}
+            'error': '' if ok else f'the site answered {code}'}
 
 
 async def http_proxy_country(ips: list,
                              timeout: float = HTTP_PROXY_COUNTRY_TIMEOUT) -> dict:
-    """Страна и провайдер для пачки адресов: `{ip: {'country', 'isp'}}`.
+    """The country and provider for a batch of addresses: `{ip: {'country', 'isp'}}`.
 
     Args:
-        ips: адреса (без портов). Повторы и мусор отсеиваются сами.
-        timeout: предел ожидания на пачку.
+        ips: the addresses (without ports). Repeats and junk are filtered out by
+            themselves.
+        timeout: the waiting limit per batch.
 
     Returns:
-        dict: адрес → `{'country': 'UA', 'isp': 'Kyivstar'}`. Не узнанные
-        адреса в ответе просто отсутствуют — пустая строка значила бы «страна
-        неизвестна», а это другое утверждение, чем «не спрашивали».
+        dict: address → `{'country': 'UA', 'isp': 'Kyivstar'}`. Addresses not learned
+        are simply absent from the answer — an empty line would mean "the country is
+        unknown", and that is a different claim than "we did not ask".
 
-    ⚠⚠ ЗАЧЕМ. Проверка анонимности отвечает «каким адресом нас видят», но не
-    «откуда этот адрес». Между тем для работы это разные вопросы: украинскому
-    магазину заказ из Эквадора виден сразу, и никакой отпечаток браузера этого
-    не прикроет. Живой случай: в реестре две тысячи адресов стояли с меткой
-    `UA`, а на поверку оказались мексиканскими, парагвайскими и индонезийскими
-    — метку ставили при заведении, по стране фильтра, а не по самому адресу.
+    ⚠⚠ WHY. The anonymity check answers "by what address we are seen", but not "where
+    this address is from". Meanwhile for the work these are different questions: to a
+    Ukrainian shop an order from Ecuador is visible at once, and no browser fingerprint
+    covers that. A live case: two thousand addresses stood in the registry tagged `UA`,
+    and on inspection turned out Mexican, Paraguayan and Indonesian — the tag was set
+    at setup, by the filter's country, not by the address itself.
 
-    ⚠ Спрашиваем ПАЧКОЙ: сто адресов за один поход. По одному это сто походов,
-    и бесплатная служба отвечает на них отказом раньше, чем мы закончим.
+    ⚠ We ask in a BATCH: a hundred addresses per trip. One by one that is a hundred
+    trips, and the free service answers them with refusal before we finish.
 
-    ⚠ **Ничего не бросает.** Зовут по всему реестру, и отказ службы — не повод
-    ронять проверку прокси: тот же договор, что у `http_proxy_check`.
+    ⚠ **Raises nothing.** They call it across the whole registry, and a service's
+    refusal is no reason to drop the proxy check: the same contract as `http_proxy_check`.
     """
     rows = []
     for one in (ips or []):
@@ -545,8 +556,8 @@ async def http_proxy_country(ips: list,
                     json=[{'query': host} for host in part])
                 response.raise_for_status()
                 body = response.json()
-            except Exception as error:  # noqa: BLE001 — см. докстринг
-                logger_info(f'страна адресов: не ответили — {_why(error)}')
+            except Exception as error:  # noqa: BLE001 — see the docstring
+                logger_info(f'address countries: no answer — {_why(error)}')
                 continue
 
             for row in body or []:
@@ -557,38 +568,38 @@ async def http_proxy_country(ips: list,
                     'isp': str(row.get('isp') or '')[:190],
                 }
 
-            # ⚠ Пауза между пачками: бесплатный предел — 15 запросов в минуту,
-            # и без неё остаток списка приходит отказом.
+            # ⚠ The pause between batches: the free limit is 15 requests a minute,
+            # and without it the rest of the list comes back refused.
             if at + HTTP_PROXY_COUNTRY_BATCH < len(rows):
                 await asyncio.sleep(HTTP_PROXY_COUNTRY_NAP)
 
     return found
 
 
-# Отказы, которые случаются чаще прочих, — словами. Остальные показываются
-# именем типа: оно хотя бы отличает одно от другого.
+# The refusals that happen more often than the rest — in words. The others show by
+# type name: it at least tells one from another.
 HTTP_PROXY_WHY = {
-    'ConnectTimeout': 'прокси не ответил вовремя',
-    'ConnectError': 'до прокси не достучаться',
-    'ProxyError': 'прокси отказал — проверьте логин и пароль',
-    'ReadTimeout': 'прокси принял запрос, но не ответил',
-    'RemoteProtocolError': 'прокси оборвал соединение',
-    'ReadError': 'прокси оборвал чтение на полуслове',
-    'WriteError': 'прокси оборвал передачу',
-    'ConnectionResetError': 'прокси сбросил соединение',
-    'PoolTimeout': 'не дождались свободного соединения',
+    'ConnectTimeout': 'the proxy did not answer in time',
+    'ConnectError': 'cannot reach the proxy',
+    'ProxyError': 'the proxy refused — check the login and password',
+    'ReadTimeout': 'the proxy took the request but did not answer',
+    'RemoteProtocolError': 'the proxy dropped the connection',
+    'ReadError': 'the proxy dropped reading mid-way',
+    'WriteError': 'the proxy dropped the transfer',
+    'ConnectionResetError': 'the proxy reset the connection',
+    'PoolTimeout': 'no free connection was waited for',
 }
 
 
 def _leak_find(headers: dict, mine: str) -> tuple:
-    """Утёк ли наш адрес в заголовках и видно ли посредника.
+    """Whether our address leaked into the headers and whether the middleman is visible.
 
     Returns:
-        `(имя заголовка с нашим адресом или '', список заголовков-признаков)`.
+        `(the header name holding our address or '', the list of marker headers)`.
 
-    ⚠ Ищем **наш адрес внутри значения**, а не само наличие заголовка:
-    `X-Forwarded-For` бывает и у честного канала — туда он кладёт свой
-    предыдущий хоп. Беда начинается, когда в нём стоим мы.
+    ⚠ We look for **our address inside the value**, not for the header's mere presence:
+    a `X-Forwarded-For` happens even on an honest channel — it puts its own previous
+    hop there. The trouble begins when it is us standing in it.
     """
     leak = ''
     for name in HTTP_PROXY_LEAK_HEADERS:
@@ -602,14 +613,14 @@ def _leak_find(headers: dict, mine: str) -> tuple:
 
 
 def _host_port(text: str) -> bool:
-    """Похоже ли на `хост:порт`. Нужно, чтобы отличить полную запись от короткой."""
+    """Does it look like `host:port`. Needed to tell the full notation from the short one."""
     host, _, port = str(text).rpartition(':')
 
     return bool(host) and port.isdigit()
 
 
 def _why(error: Exception) -> str:
-    """Отказ словами: текст исключения, а нет его — фраза по типу."""
+    """The refusal in words: the exception's text, and absent it — a phrase by type."""
     name = type(error).__name__
     text = str(error).strip()
 
@@ -620,11 +631,11 @@ def _why(error: Exception) -> str:
 
 
 def _fail(error: str, started: float) -> dict:
-    """Отказ проверки одним видом: та же форма, что и у удачи.
+    """A check refusal as one view: the same form as success has.
 
-    ⚠ Форма совпадает с удачей **по ключам**, а не только по виду: вызывающий
-    кладёт итог в базу одним и тем же кодом, и недостающий ключ обернулся бы
-    `KeyError` ровно в тот момент, когда прокси умер.
+    ⚠ The form matches success **by keys**, not just by looks: the caller puts the
+    outcome into the base with the same code, and a missing key would turn into a
+    `KeyError` exactly at the moment the proxy died.
     """
     return {'ok': False, 'ip': '', 'country': '', 'ms': _ms(started), 'error': error}
 

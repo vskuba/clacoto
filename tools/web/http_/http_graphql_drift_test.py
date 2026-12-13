@@ -56,7 +56,7 @@ input PaymentProviderCurrencyInput {
 }
 '''
 
-# до APP-1682: поле apm ещё живёт в запросе (git show 045853f^ в e2e-репозитории)
+# before APP-1682: the apm field still lives in the request (git show 045853f^ in the e2e repo)
 APM_QUERY = '''export const createDepositAmountRule = `
 mutation createDepositAmountRule($input: PaymentProviderAmountRuleInput!) {
   createDepositAmountRule(input: $input) {
@@ -85,7 +85,7 @@ mutation createDepositAmountRule($input: PaymentProviderAmountRuleInput!) {
 `;
 '''
 
-# до APP-1631: input-тип ещё зовётся DepositAmountRuleInput (git show 07896c8^)
+# before APP-1631: the input type is still called DepositAmountRuleInput (git show 07896c8^)
 OLD_INPUT_QUERY = '''export const updateDepositAmountRule = `
 mutation updateDepositAmountRule(
   $input: DepositAmountRuleInput!
@@ -127,16 +127,16 @@ def types():
 def test_field_rename_apm_flagged_with_operation_path_and_line(types):
     problems = http_graphql_drift_check_js(APM_QUERY, types, file='graphqlQuery.js')
     assert [(p.kind, p.line, p.path) for p in problems] == \
-        [('поле', 5, 'createDepositAmountRule.createDepositAmountRule.apm')]
+        [('field', 5, 'createDepositAmountRule.createDepositAmountRule.apm')]
 
 
 def test_input_type_rename_flags_variable_decl_and_use(types):
     problems = http_graphql_drift_check_js(OLD_INPUT_QUERY, types, file='graphqlQuery.js')
-    decl = [p for p in problems if p.kind == 'тип']
+    decl = [p for p in problems if p.kind == 'type']
     assert len(decl) == 1 and decl[0].line == 3
     assert decl[0].suggestion == 'PaymentProviderAmountRuleInput'
-    assert next(p for p in problems if 'переменной' in p.kind).line == 6
-    assert next(p for p in problems if p.kind == 'поле').line == 9
+    assert next(p for p in problems if 'variable type' in p.kind).line == 6
+    assert next(p for p in problems if p.kind == 'field').line == 9
 
 
 def test_correct_query_produces_no_problems(types):
@@ -146,7 +146,7 @@ def test_correct_query_produces_no_problems(types):
 
 def test_unknown_argument_suggests_close_name(types):
     problems = http_graphql_drift_check_js('mutation m { drop(thnks: []) }', types)
-    assert problems[0].kind == 'аргумент'
+    assert problems[0].kind == 'argument'
     assert problems[0].suggestion == 'things'
 
 
@@ -154,42 +154,42 @@ def test_unknown_input_field_in_literal(types):
     problems = http_graphql_drift_check_js(
         'mutation m { createDepositAmountRule(input: {apm: [], postion: 1}) { uuid } }', types)
     assert sorted((p.kind, p.path.split('.')[-1]) for p in problems) == \
-        [('поле input', 'apm'), ('поле input', 'postion')]
+        [('input field', 'apm'), ('input field', 'postion')]
 
 
 def test_variable_type_mismatch_and_nullability(types):
     problems = http_graphql_drift_check_js(
         'mutation m($u: Int!) { updateDepositAmountRule(uuid: $u) { uuid } }', types)
-    assert problems[0].kind == 'тип переменной' and 'разные базовые типы' in problems[0].message
+    assert problems[0].kind == 'variable type' and 'different base types' in problems[0].message
     problems = http_graphql_drift_check_js(
         'mutation m($u: String) { updateDepositAmountRule(uuid: $u) { uuid } }', types)
-    assert 'допускает null' in problems[0].message
+    assert 'allows null' in problems[0].message
     assert http_graphql_drift_check_js(
         'mutation m($u: [String!]!) { drop(things: $u) }', types) == []
 
 
 def test_undeclared_variable_and_unknown_fragment(types):
     problems = http_graphql_drift_check_js('query q { ...gone ping(v: $x) }', types)
-    assert sorted(p.kind for p in problems) == ['аргумент', 'фрагмент']
+    assert sorted(p.kind for p in problems) == ['argument', 'fragment']
     problems = http_graphql_drift_check_js('mutation q { drop(things: $y) }', types)
-    assert problems[0].kind == 'переменная'
+    assert problems[0].kind == 'variable'
 
 
 def test_fragment_definition_checked_once_by_name(types):
     js = 'const a = `query q { ...rule }`;\nconst b = `fragment rule on DepositAmountRule { apm }`;'
     problems = http_graphql_drift_check_js(js, types, file='f.js')
-    assert [p.kind for p in problems] == ['поле'] and problems[0].line == 2
+    assert [p.kind for p in problems] == ['field'] and problems[0].line == 2
 
 
 def test_inline_fragment_unknown_type_and_union():
     from http_.http_graphql_schema import http_graphql_schema_parse as parse
     problems = http_graphql_drift_check_js('query q { ping { ... on Ghost { id } } }',
                                           parse(SDL))
-    assert problems[0].kind == 'тип'
+    assert problems[0].kind == 'type'
     union = parse('type Query { thing: Thing }\nunion Thing = Bill | Coin\n'
                   'type Bill { amount: String }\ntype Coin { mint: String }')
     problems = http_graphql_drift_check_js('query q { thing { amount } }', union)
-    assert problems and problems[0].kind == 'поле'
+    assert problems and problems[0].kind == 'field'
     assert http_graphql_drift_check_js('query q { thing { ... on Coin { mint } } }', union) == []
 
 
@@ -197,7 +197,7 @@ def test_interpolated_parts_are_never_reported(types):
     js = 'const q = `query q { ping ${field} ${alias}: ping(a: "${v}") }`;'
     problems = http_graphql_drift_check_js(js, types)
     assert all('_interp_' not in p.message for p in problems)
-    assert [p.kind for p in problems] == ['аргумент']  # ругань только за реальный a:
+    assert [p.kind for p in problems] == ['argument']  # the complaint only for the real a:
 
 
 def test_roots_from_schema_block_and_introspection_json(tmp_path):
@@ -214,7 +214,7 @@ def test_roots_from_schema_block_and_introspection_json(tmp_path):
     assert problems == []
     assert http_graphql_drift_check_js('query q { ping(x: 1) }', types, roots, 'f.js') == []
     assert http_graphql_drift_check_js('query q { ping(y: 1) }', types, roots)[0].kind \
-        == 'аргумент'
+        == 'argument'
 
 
 def test_collect_walks_dirs_and_skips_noise(tmp_path):
@@ -229,4 +229,4 @@ def test_collect_walks_dirs_and_skips_noise(tmp_path):
 
 def test_parse_error_becomes_report_not_exception(types):
     problems = http_graphql_drift_check_js('const q = `query q { (;`;', types, file='broken.js')
-    assert [p.kind for p in problems] == ['разбор'] and problems[0].file == 'broken.js'
+    assert [p.kind for p in problems] == ['parse'] and problems[0].file == 'broken.js'

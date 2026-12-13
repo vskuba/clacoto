@@ -1,8 +1,8 @@
-"""Тесты сторожа `http_watch`: точка пути, строка-проба, отказ как часть ответа — офлайн.
+"""Tests of the `http_watch` watchdog: the path dot, the probe line, refusal as part of the answer — offline.
 
-сеть подставная: `urllib.request.urlopen` меняется на заглушку, живых запросов нет.
-CLI прогоняется в процессе через `runpy` с тем же mock'ом — разбор аргументов,
-`--format` и коды возврата проверяются по-настоящему.
+The network is substituted: `urllib.request.urlopen` is swapped for a stub, there are no
+live requests. The CLI runs in-process through `runpy` with the same mock — argument
+parsing, `--format` and the return codes are checked for real.
 """
 import json
 import runpy
@@ -15,10 +15,10 @@ import pytest
 from http_.http_watch import HTTP_WATCH_TIMEOUT, _dig, _probe, http_watch
 
 
-# ————— заглушка сети —————
+# ————— network stub —————
 
 class _Resp:
-    """Ответ-подделка: контент битами, контекст-менеджер как у urlopen."""
+    """A faked answer: content as bytes, a context manager like urlopen's."""
 
     def __init__(self, payload: bytes):
         self._payload = payload
@@ -34,7 +34,7 @@ class _Resp:
 
 
 def _fake_urlopen(payload=b'{}', exc=None, capture=None):
-    """urlopen-подделка: отдаёт `payload` или бросает `exc`; в `capture` кладёт (req, timeout)."""
+    """An urlopen stub: gives `payload` or raises `exc`; into `capture` it puts (req, timeout)."""
     def fake(req, timeout=None):
         if capture is not None:
             capture.append((req, timeout))
@@ -45,10 +45,11 @@ def _fake_urlopen(payload=b'{}', exc=None, capture=None):
 
 
 def _run_cli(monkeypatch, capsys, argv, payload=b'{}', exc=None):
-    """CLI модуля в этом процессе: argv, mock-сеть; возвращает (код выхода, stdout)."""
+    """The module's CLI in this process: argv, a mock network; returns (exit code, stdout)."""
     capture = []
     monkeypatch.setattr(sys, 'argv', ['http_.http_watch', *argv])
-    # модуль уже импортирован в шапке файла — убрать из sys.modules, иначе runpy предупреждает
+    # the module is already imported in the file header — remove it from sys.modules,
+    # otherwise runpy warns
     monkeypatch.delitem(sys.modules, 'http_.http_watch', raising=False)
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(payload, exc, capture))
     with pytest.raises(SystemExit) as ei:
@@ -56,66 +57,66 @@ def _run_cli(monkeypatch, capsys, argv, payload=b'{}', exc=None):
     return ei.value.code, capsys.readouterr().out, capture
 
 
-# ————— точка пути (_dig) —————
+# ————— the path dot (_dig) —————
 
 def test_dig_nested_dict_path():
-    """`data.intent.status` — спуск по вложенным словарям до значения."""
+    """`data.intent.status` — a descent through nested dictionaries down to the value."""
     body = {'data': {'intent': {'status': 'paid'}}}
     assert _dig(body, 'data.intent.status') == 'paid'
 
 
 def test_dig_list_index_including_negative():
-    """Индекс списка числом: `items.0.state` и `items.-1.state` (с конца)."""
+    """A list index as a number: `items.0.state` and `items.-1.state` (from the end)."""
     body = {'items': [{'state': 'new'}, {'state': 'done'}]}
     assert _dig(body, 'items.0.state') == 'new'
     assert _dig(body, 'items.-1.state') == 'done'
 
 
 def test_dig_index_out_of_range_is_none_not_exception():
-    """Индекс за краем списка — None, а не IndexError: отказ не должен ронять круг сторожа."""
+    """An index past the list's edge — None, not IndexError: a refusal must not fell the watchdog's cycle."""
     assert _dig({'items': [1, 2]}, 'items.5') is None
     assert _dig({'items': [1, 2]}, 'items.-5') is None
     assert _dig([], '0') is None
 
 
 def test_dig_non_numeric_key_on_list_is_none():
-    """Не-число там, где список, — None вместо ValueError от int()."""
+    """A non-number where a list is — None instead of a ValueError from int()."""
     assert _dig({'items': [{'state': 'new'}]}, 'items.name') is None
 
 
 def test_dig_missing_key_is_none():
-    """Поля нет — None; пустая строка и None как field — весь ответ целиком."""
+    """No field — None; an empty string and None as field — the whole answer as a whole."""
     assert _dig({'a': 1}, 'b') is None
-    assert _dig({'a': 1}, 'a.b') is None       # спуск сквозь скаляр
+    assert _dig({'a': 1}, 'a.b') is None       # a descent through a scalar
     assert _dig({'a': 1}, '') == {'a': 1}
     assert _dig({'a': 1}, None) == {'a': 1}
 
 
 def test_dig_numeric_key_of_dict_is_not_list_index():
-    """Словарь — не список: ключ `0` как строка ищется как строка, int-ключ не находится."""
+    """A dictionary is not a list: the key `0` as a string is looked for as a string, an int key is not found."""
     assert _dig({'0': 'zero'}, '0') == 'zero'
     assert _dig({0: 'zero'}, '0') is None
 
 
-# ————— строка-проба (_probe) —————
+# ————— the probe line (_probe) —————
 
 def test_probe_without_field_is_plain_command():
-    """Без field проба — просто модуль с URL и `--format value`."""
+    """Without field the probe is just the module with the URL and `--format value`."""
     assert _probe('https://x.example/api', None) == \
         'python -m http_.http_watch https://x.example/api --format value'
 
 
 def test_probe_with_field_carries_the_flag():
-    """С полем проба повторяет его дословно — сторож исполняет строку как есть."""
+    """With a field the probe repeats it verbatim — the watchdog executes the line as is."""
     assert _probe('https://x.example/api', 'data.intent.status') == (
         'python -m http_.http_watch https://x.example/api '
         '--field data.intent.status --format value')
 
 
-# ————— проба значения (http_watch) —————
+# ————— the value probe (http_watch) —————
 
 def test_watch_success_returns_value_and_probe(monkeypatch):
-    """Удачный ответ: значение по пути, проба, без поля 'error'; timeout — по умолчанию."""
+    """A successful answer: the value by the path, the probe, without the 'error' field; timeout — the default."""
     capture = []
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(
         json.dumps({'data': {'status': 'paid'}}).encode(), capture=capture))
@@ -130,7 +131,7 @@ def test_watch_success_returns_value_and_probe(monkeypatch):
 
 
 def test_watch_custom_headers_are_merged(monkeypatch):
-    """Свои заголовки доезжают до запроса рядом с accept по умолчанию."""
+    """One's own headers reach the request next to the default accept."""
     capture = []
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(b'{}', capture=capture))
     http_watch('https://x.example/api', headers={'x-api-key': 'k-777'})
@@ -140,7 +141,7 @@ def test_watch_custom_headers_are_merged(monkeypatch):
 
 
 def test_watch_http_error_reports_status_code(monkeypatch):
-    """HTTP 4xx/5xx — отказ словами 'HTTP <код>', а не 'не дозвонились': HTTPError — наследник URLError."""
+    """HTTP 4xx/5xx — a refusal 'HTTP <code>' in words, not "cannot get through": HTTPError is a URLError descendant."""
     exc = urllib.error.HTTPError('https://x.example/api', 404, 'Not Found', {}, None)
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(exc=exc))
     out = http_watch('https://x.example/api', 'status')
@@ -150,32 +151,32 @@ def test_watch_http_error_reports_status_code(monkeypatch):
 
 
 def test_watch_url_error_says_unreachable(monkeypatch):
-    """Сеть/ DNS — 'не дозвонились', значение None, проба на месте."""
+    """Network/DNS — "cannot get through", the value is None, the probe is in place."""
     monkeypatch.setattr(urllib.request, 'urlopen',
                         _fake_urlopen(exc=urllib.error.URLError('refused')))
     out = http_watch('https://x.example/api')
     assert out['value_of'] is None
-    assert out['error'].startswith('не дозвонились')
+    assert out['error'].startswith('cannot get through')
     assert out['probe'].endswith('--format value')
 
 
 def test_watch_timeout_and_oserror_reported_not_raised(monkeypatch):
-    """Таймаут — часть ответа: круг сторожа не обрывается трейсбеком."""
+    """A timeout is part of the answer: the watchdog's cycle is not cut short by a traceback."""
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(exc=TimeoutError()))
     out = http_watch('https://x.example/api')
     assert out['value_of'] is None and 'error' in out
 
 
 def test_watch_non_json_body_says_not_json(monkeypatch):
-    """HTML вместо JSON — 'ответ не JSON', а не трейсбек от json.loads."""
+    """HTML instead of JSON — "the answer is not JSON", not a traceback from json.loads."""
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(b'<html>oops</html>'))
     out = http_watch('https://x.example/api', 'status')
     assert out['value_of'] is None
-    assert out['error'].startswith('ответ не JSON')
+    assert out['error'].startswith('the answer is not JSON')
 
 
 def test_watch_missing_field_is_error_as_docstring_promises(monkeypatch):
-    """Докстринг: «сеть, таймаут, не-JSON в теле и отсутствие поля выглядят одинаково»."""
+    """The docstring: "the network, a timeout, non-JSON in the body and a missing field look the same"."""
     monkeypatch.setattr(urllib.request, 'urlopen',
                         _fake_urlopen(json.dumps({'status': 'paid'}).encode()))
     out = http_watch('https://x.example/api', 'gone.away')
@@ -186,7 +187,7 @@ def test_watch_missing_field_is_error_as_docstring_promises(monkeypatch):
 # ————— CLI —————
 
 def test_cli_json_format_prints_whole_result(monkeypatch, capsys):
-    """`--format json` (по умолчанию) — весь ответ со значением и пробой, код 0."""
+    """`--format json` (the default) — the whole answer with the value and the probe, code 0."""
     code, out, _ = _run_cli(monkeypatch, capsys,
                             ['https://x.example/api', '--field', 'status'],
                             payload=json.dumps({'status': 'paid'}).encode())
@@ -197,7 +198,7 @@ def test_cli_json_format_prints_whole_result(monkeypatch, capsys):
 
 
 def test_cli_value_format_prints_only_value(monkeypatch, capsys):
-    """`--format value` — одно значение строкой, без JSON-обёртки: так пробует сторож."""
+    """`--format value` — the single value as a string, without the JSON wrapper: this is how the watchdog probes."""
     code, out, _ = _run_cli(monkeypatch, capsys,
                             ['https://x.example/api', '--field', 'status',
                              '--format', 'value'],
@@ -207,7 +208,7 @@ def test_cli_value_format_prints_only_value(monkeypatch, capsys):
 
 
 def test_cli_expect_zero_on_match_one_on_mismatch(monkeypatch, capsys):
-    """`--expect`: код 0 — значение совпало, 1 — нет; сравнение по str() от значения."""
+    """`--expect`: code 0 — the value matched, 1 — did not; the comparison is by str() of the value."""
     payload = json.dumps({'status': 'paid'}).encode()
     code_ok, _, _ = _run_cli(monkeypatch, capsys,
                              ['https://x.example/api', '--field', 'status',
@@ -220,7 +221,7 @@ def test_cli_expect_zero_on_match_one_on_mismatch(monkeypatch, capsys):
 
 
 def test_cli_exits_one_when_probe_errors(monkeypatch, capsys):
-    """Без --expect отказ сети — код 1: сторож видит, что проба не удалась."""
+    """Without --expect a network refusal — code 1: the watchdog sees that the probe failed."""
     code, out, _ = _run_cli(monkeypatch, capsys, ['https://x.example/api'],
                             exc=urllib.error.URLError('refused'))
     assert code == 1
@@ -228,7 +229,7 @@ def test_cli_exits_one_when_probe_errors(monkeypatch, capsys):
 
 
 def test_cli_header_flag_reaches_request(monkeypatch, capsys):
-    """`--header КЛЮЧ=значение` доходит до запроса; `--timeout` — до urlopen."""
+    """`--header KEY=value` reaches the request; `--timeout` — reaches urlopen."""
     code, _, capture = _run_cli(monkeypatch, capsys,
                                 ['https://x.example/api', '--header', 'x-api-key=k-1',
                                  '--timeout', '3'],

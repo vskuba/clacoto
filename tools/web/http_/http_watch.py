@@ -1,41 +1,41 @@
-"""Сторож JSON-эндпоинта: текущее значение поля и готовая проба для watch'а.
+"""A JSON endpoint's watchdog: the field's current value and a ready probe for the watch.
 
-`state_watch` стережёт колонку базы, `web_watch` — страницу; когда же объект
-наблюдения — чужой API (статус интента, число входящих сделок), цикл «полить
-URL — извлечь путь — показать было→стало» собирался заново в каждом проекте.
-Здесь он один: значение извлекается точкой пути (`status`, `data.intent.status`),
-проба отдаётся строкой, исполнимой сторожем как есть.
+`state_watch` guards a database column, `web_watch` — a page; when the observed object
+is a foreign API instead (an intent's status, the number of incoming deals), the cycle
+"poll the URL — extract the path — show was→became" was assembled anew in every project.
+Here it is one: the value is extracted by a path dot (`status`, `data.intent.status`),
+the probe is given as a string the watchdog can execute as is.
 """
 
 import json
 import urllib.error
 import urllib.request
 
-# Потолок на один поход к чужому API. Сторож зовут по кругу, и повисший
-# запрос останавливает не один вызов, а весь круг.
+# A ceiling on one trip to a foreign API. The watchdog is called in a cycle, and a hung
+# request stops not one call but the whole cycle.
 HTTP_WATCH_TIMEOUT = 15
 
 
 def http_watch(url: str, field: str | None = None,
                headers: dict | None = None,
                timeout: float = HTTP_WATCH_TIMEOUT) -> dict:
-    """Значение поля JSON-ответа сейчас + готовая строка-проба часовому сторожу.
+    """The JSON answer's field value right now + a ready probe line for the clock watchdog.
 
     Args:
-        url: JSON-эндпоинт, который сторожат.
-        field: точка пути (`status`, `data.intent.status`); индекс списка —
-            числом (`items.0.state`); пусто — весь ответ.
-        headers: заголовки (например `{'x-api-key': …}`).
-        timeout: секунды на запрос.
+        url: the JSON endpoint being guarded.
+        field: a path dot (`status`, `data.intent.status`); a list index — as a number
+            (`items.0.state`); empty — the whole answer.
+        headers: headers (for example `{'x-api-key': …}`).
+        timeout: seconds per request.
 
     Returns:
-        {'value_of': значение (None — поля нет), 'probe': строка команды для
-        сторожа: `python -m http_.http_watch <url> --field путь`}; при отказе
-        добавляется 'error' словами, а `value_of` остаётся None.
+        {'value_of': the value (None — there is no field), 'probe': a command line for
+        the watchdog: `python -m http_.http_watch <url> --field path`}; on a refusal
+        'error' in words is added, and `value_of` stays None.
 
-    ⚠ Отказ — часть ответа, а не исключение: сторож зовут по кругу, и упавший
-    трейсбеком круг обрывается. Сеть, таймаут, не-JSON в теле и отсутствие
-    поля выглядят одинаково — `value_of: None` плюс 'error'.
+    ⚠ A refusal is part of the answer, not an exception: the watchdog is called in a
+    cycle, and a cycle fallen over with a traceback is cut short. The network, a timeout,
+    non-JSON in the body and a missing field look the same — `value_of: None` plus 'error'.
     """
     req = urllib.request.Request(url, headers={'accept': 'application/json',
                                                **(headers or {})})
@@ -47,24 +47,24 @@ def http_watch(url: str, field: str | None = None,
                 'error': f'HTTP {e.code}'}
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         return {'value_of': None, 'probe': _probe(url, field),
-                'error': f'не дозвонились: {e}'}
+                'error': f'cannot get through: {e}'}
     except ValueError as e:
         return {'value_of': None, 'probe': _probe(url, field),
-                'error': f'ответ не JSON: {e}'}
+                'error': f'the answer is not JSON: {e}'}
     value = _dig(body, field)
     out = {'value_of': value, 'probe': _probe(url, field)}
     if field and value is None:
-        # отсутствие поля — отказ наравне с сетью и не-JSON (докстринг),
-        # иначе сторож не отличит пропажу поля от живого ответа
-        out['error'] = f'нет поля {field}'
+        # a missing field is a refusal on par with the network and non-JSON (docstring),
+        # otherwise the watchdog would not tell a vanished field from a live answer
+        out['error'] = f'no field {field}'
 
     return out
 
 
-# ─── приватное ─────────────────────────────────────────────────────────────
+# ─── Private ────────────────────────────────────────────────────────────────
 
 def _dig(body, field: str | None):
-    """Значение по точке пути; целое колено — индекс списка (`items.0.state`)."""
+    """The value by a path dot; an integer joint — a list index (`items.0.state`)."""
     value = body
     for part in (field.split('.') if field else []):
         if isinstance(value, dict) and part in value:
@@ -86,21 +86,21 @@ def _probe(url: str, field: str | None) -> str:
 
 if __name__ == '__main__':
     import argparse
-    ap = argparse.ArgumentParser(description='значение поля JSON-эндпоинта сейчас'
-                                             ' + проба сторожу')
+    ap = argparse.ArgumentParser(description='a JSON endpoint field value right now'
+                                             ' + a probe for the watchdog')
     ap.add_argument('url')
-    ap.add_argument('--field', help='точка пути в JSON')
-    ap.add_argument('--header', action='append', default=[], metavar='КЛЮЧ=значение')
+    ap.add_argument('--field', help='a path dot in the JSON')
+    ap.add_argument('--header', action='append', default=[], metavar='KEY=value')
     ap.add_argument('--timeout', type=float, default=HTTP_WATCH_TIMEOUT)
     ap.add_argument('--expect', default=None,
-                    help='ждём это значение; код возврата 0 — совпало, 1 — нет')
+                    help='wait for this value; return code 0 — matched, 1 — did not')
     ap.add_argument('--format', default='json', choices=['json', 'value'])
     ns = ap.parse_args()
     out = http_watch(ns.url, ns.field, dict(h.split('=', 1) for h in ns.header),
                      timeout=ns.timeout)
-    # `--format json` печатает JSON целиком (с 'probe' и 'error'), `value` —
-    # одно значение: раньше обе ветки печатали одно и то же, и пробу сторожу
-    # приходилось собирать руками.
+    # `--format json` prints the whole JSON (with 'probe' and 'error'), `value` —
+    # the single value: earlier both branches printed the same thing, and the probe for
+    # the watchdog had to be assembled by hand.
     print(json.dumps(out, ensure_ascii=False, default=str) if ns.format == 'json'
           else out['value_of'])
     if ns.expect is not None:

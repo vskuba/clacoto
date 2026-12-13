@@ -1,20 +1,20 @@
 """
-Дрейф GraphQL-операций против схемы: сверить запросы из JS с SDL/интроспекцией офлайн.
+GraphQL operation drift against the schema: match requests from JS with SDL/introspection offline.
 
-Схема переименовывается (`apm` → `payment_providers`, `DepositAmountRuleInput` →
-`PaymentProviderAmountRuleInput`), а e2e молча носит старые имена до первого
-`Cannot query field` на прогоне. Этот модуль берёт запросы из JS-кода
-(`http_graphql_script`), схему — из SDL-файла или заранее скачанного JSON
-интроспекции (сеть не трогает) и отвечает списком расхождений: поля, аргументы,
-типы, поля input-литералов, типы переменных — с `файл:строка`, путём от операции
-к полю и ближайшим по написанию именем из схемы.
+A schema renames things (`apm` → `payment_providers`, `DepositAmountRuleInput` →
+`PaymentProviderAmountRuleInput`), and e2e quietly carries the old names until the first
+`Cannot query field` on a run. This module takes requests from JS code
+(`http_graphql_script`), the schema — from an SDL file or a pre-downloaded introspection
+JSON (it does not touch the network), and answers with a list of divergences: fields,
+arguments, types, fields of input literals, variable types — with `file:line`, the path
+from the operation to the field, and the closest-by-spelling name from the schema.
 
     python -m http_.http_graphql_drift test_data/graphql --schema schema.graphql
     python -m http_.http_graphql_drift tests/ --schema introspection.json --json
 
-⚠ Схему приносит вызывающий: живой обход за ней — не сюда. Места `${…}` из JS
-считаются непрозрачными и не проверяются; enum-значения и обязательность полей
-input не сверяются (см. docs/http_graphql_drift.md).
+⚠ The schema is brought by the caller: a live crawl for it does not belong here. `${…}`
+spots from JS count as opaque and are not checked; enum values and the optionality of
+input fields are not matched (see docs/http_graphql_drift.md).
 """
 import argparse
 import difflib
@@ -41,7 +41,7 @@ HTTP_GRAPHQL_DRIFT_SKIP_DIRS = {'node_modules', '.git', 'dist', 'build', 'vendor
 
 @dataclass
 class GraphQLDriftProblem:
-    """Одно расхождение: род (`поле|аргумент|тип|поле input|тип переменной|переменная|фрагмент|разбор`)."""
+    """One divergence: the kind (`field|argument|type|input field|variable type|variable|fragment|parse`)."""
     kind: str
     file: str
     line: int
@@ -56,11 +56,11 @@ class GraphQLDriftProblem:
 
 def http_graphql_drift_schema_load(path: str) -> tuple[dict, dict]:
     """
-    Прочитать схему офлайн: SDL `.graphql` или JSON интроспекции → (типы, корни).
+    Read the schema offline: SDL `.graphql` or introspection JSON → (types, roots).
 
     Returns:
-        (`{имя: {kind, fields, values}}` из `http_graphql_schema_parse`,
-        `{'query': 'Query', …}` — из блока `schema`, если он в файле есть).
+        (`{name: {kind, fields, values}}` from `http_graphql_schema_parse`,
+        `{'query': 'Query', …}` — from the `schema` block, if the file has one).
     """
     text = Path(path).read_text(encoding='utf-8')
     stripped = text.lstrip()
@@ -78,13 +78,13 @@ def http_graphql_drift_schema_load(path: str) -> tuple[dict, dict]:
 
 def http_graphql_drift_collect(paths: list) -> tuple[list, list]:
     """
-    Собрать операции и fragments из файлов и каталогов (рекурсивно, только чтение).
+    Gather operations and fragments from files and directories (recursively, read-only).
 
-    JS тянется через `http_graphql_script` (шаблонные строки, теги, литералы),
-    `.graphql` разбирается как документ целиком.
+    JS is pulled through `http_graphql_script` (template strings, tags, literals),
+    `.graphql` is parsed as a whole document.
 
     Returns:
-        (`операции`, `fragments`) — с заполненными `.file` и позициями.
+        (`operations`, `fragments`) — with filled `.file` and positions.
     """
     operations, fragments = [], []
     for path in paths:
@@ -109,16 +109,16 @@ def http_graphql_drift_collect(paths: list) -> tuple[list, list]:
 def http_graphql_drift_check_js(js_text: str, types: dict, roots: dict | None = None,
                                 file: str = '') -> list:
     """
-    Проверить JS-текст против схемы: собрать операции и сверить одним вызовом.
+    Check JS text against the schema: gather operations and match them in one call.
 
-    Если ни одной шаблонной строки не нашлось, текст пробуется как голо GraphQL-документ.
+    If no template string is found, the text is tried as a bare GraphQL document.
     """
     items = http_graphql_script_operations(js_text, file)
     if not items:
         try:
             operations, fragments = http_graphql_document_parse(js_text)
         except GraphQLOperationError as exc:
-            return [GraphQLDriftProblem('разбор', file,
+            return [GraphQLDriftProblem('parse', file,
                                         http_graphql_document_line(js_text, exc.pos), '', '',
                                         str(exc))]
         items = operations + fragments
@@ -130,10 +130,10 @@ def http_graphql_drift_check_js(js_text: str, types: dict, roots: dict | None = 
 def http_graphql_drift_check(operations: list, fragments: list, types: dict,
                              roots: dict | None = None) -> list:
     """
-    Сверить собранные операции с типами схемы; вернуть список `GraphQLDriftProblem`.
+    Match the gathered operations against the schema types; return a list of `GraphQLDriftProblem`.
 
-    Fragments проверяются по объявлению один раз, спреды — на наличие; циклы
-    фрагментов так не бесконечатся.
+    Fragments are checked once by their declaration, spreads — by presence; fragment
+    cycles do not run infinite this way.
     """
     ctx = _Ctx(types, {**HTTP_GRAPHQL_DRIFT_ROOTS, **(roots or {})},
                {f.name: f for f in fragments if f.name})
@@ -146,10 +146,10 @@ def http_graphql_drift_check(operations: list, fragments: list, types: dict,
     return problems
 
 
-# ------------------------------------------------------------------ детали
+# ------------------------------------------------------------------ details
 
 class _Ctx:
-    """Кэш проверки: типы схемы, корни и реестр фрагментов на весь прогон."""
+    """The check's cache: schema types, roots and the fragment registry for the whole run."""
 
     def __init__(self, types: dict, roots: dict, fragments: dict):
         self.types = types
@@ -160,25 +160,25 @@ class _Ctx:
 
 def _operation_check(operation, ctx: _Ctx, problems: list) -> None:
     if operation.parse_error:
-        _add(problems, 'разбор', operation, operation.pos, operation.name or operation.kind,
+        _add(problems, 'parse', operation, operation.pos, operation.name or operation.kind,
              '', operation.parse_error)
         return
     root = ctx.roots.get(operation.kind)
     if root not in ctx.types:
-        _add(problems, 'тип', operation, operation.line, operation.name or operation.kind, '',
-             f'в схеме нет корневого типа {root!r} для {operation.kind}')
+        _add(problems, 'type', operation, operation.line, operation.name or operation.kind, '',
+             f'the schema has no root type {root!r} for {operation.kind}')
         return
     variables = {v.name: v for v in operation.variables}
     for variable in operation.variables:
         _type_known(variable.type, ctx, problems, operation, variable.pos,
-                    f'тип переменной ${variable.name}', path=operation.name or operation.kind)
+                    f'the type of variable ${variable.name}', path=operation.name or operation.kind)
     _selections_walk(operation.selections, root, operation.name or operation.kind,
                      ctx, variables, operation, problems)
 
 
 def _fragment_check(fragment, ctx: _Ctx, problems: list) -> None:
     if fragment.parse_error:
-        _add(problems, 'разбор', fragment, fragment.pos, fragment.name or 'fragment', '',
+        _add(problems, 'parse', fragment, fragment.pos, fragment.name or 'fragment', '',
              fragment.parse_error)
         return
     if not fragment.name or fragment.name in ctx.checked_fragments:
@@ -187,7 +187,7 @@ def _fragment_check(fragment, ctx: _Ctx, problems: list) -> None:
     if _opaque(fragment.type_name):
         return
     if _type_known(fragment.type_name, ctx, problems, fragment, fragment.pos,
-                   f'тип фрагмента {fragment.name}', path=f'fragment {fragment.name}') is None:
+                   f'the type of fragment {fragment.name}', path=f'fragment {fragment.name}') is None:
         return
     _selections_walk(fragment.selections, fragment.type_name, f'fragment {fragment.name}',
                      ctx, {}, fragment, problems)
@@ -197,7 +197,7 @@ def _selections_walk(selections: list, type_name: str, path: str, ctx: _Ctx,
                      variables: dict, operation, problems: list) -> None:
     entry = ctx.types.get(type_name)
     if entry is None and type_name in HTTP_GRAPHQL_DRIFT_BUILTINS:
-        entry = {'kind': 'scalar', 'fields': {}}     # скаляр: любое поле — ошибка
+        entry = {'kind': 'scalar', 'fields': {}}     # a scalar: any field is an error
     if entry is None:
         return
     for selection in selections:
@@ -206,7 +206,7 @@ def _selections_walk(selections: list, type_name: str, path: str, ctx: _Ctx,
         elif isinstance(selection, GraphQLInlineFragment):
             condition = selection.type_name or type_name
             if _opaque(condition) or _type_known(condition, ctx, problems, operation,
-                                                selection.pos, 'условие inline-фрагмента',
+                                                selection.pos, 'the inline fragment condition',
                                                 path=path) is None:
                 continue
             _selections_walk(selection.selections, condition, path, ctx, variables,
@@ -214,9 +214,9 @@ def _selections_walk(selections: list, type_name: str, path: str, ctx: _Ctx,
         elif isinstance(selection, GraphQLFragmentSpread):
             if _opaque(selection.name) or selection.name in ctx.fragments:
                 continue
-            _add(problems, 'фрагмент', operation, selection.pos,
+            _add(problems, 'fragment', operation, selection.pos,
                  operation.name or operation.kind, path,
-                 f'fragment {selection.name} нигде не объявлен')
+                 f'fragment {selection.name} is declared nowhere')
 
 
 def _field_check(field: GraphQLField, entry: dict, type_name: str, path: str, ctx: _Ctx,
@@ -224,15 +224,15 @@ def _field_check(field: GraphQLField, entry: dict, type_name: str, path: str, ct
     if field.name == '__typename' or _opaque(field.name):
         return
     if entry['kind'] in ('union', 'enum', 'scalar'):
-        _add(problems, 'поле', operation, field.pos, operation.name or operation.kind,
+        _add(problems, 'field', operation, field.pos, operation.name or operation.kind,
              f'{path}.{field.response_name}',
-             f'из {entry["kind"]} {type_name} поле {field.name!r} не выбирается')
+             f'field {field.name!r} cannot be selected from {entry["kind"]} {type_name}')
         return
     fields = entry['fields']
     if field.name not in fields:
-        _add(problems, 'поле', operation, field.pos, operation.name or operation.kind,
+        _add(problems, 'field', operation, field.pos, operation.name or operation.kind,
              f'{path}.{field.response_name}',
-             f'в {type_name} нет поля {field.name!r}', _suggest(field.name, fields))
+             f'{type_name} has no field {field.name!r}', _suggest(field.name, fields))
         return
     definition = fields[field.name]
     for argument in field.args:
@@ -241,15 +241,15 @@ def _field_check(field: GraphQLField, entry: dict, type_name: str, path: str, ct
                          f'{path}.{field.response_name}({argument.name})', ctx, variables,
                          operation, argument.pos, problems)
         else:
-            _add(problems, 'аргумент', operation, argument.pos, operation.name or operation.kind,
+            _add(problems, 'argument', operation, argument.pos, operation.name or operation.kind,
                  f'{path}.{field.response_name}({argument.name})',
-                 f'у {type_name}.{field.name} нет аргумента {argument.name!r}',
+                 f'{type_name}.{field.name} has no argument {argument.name!r}',
                  _suggest(argument.name, definition['args']))
     returned = _base(definition['type'])
     if _opaque(returned) or not field.selections:
         return
     if _type_known(returned, ctx, problems, operation, field.pos,
-                   f'тип возврата поля {field.name}', path=path) is None:
+                   f'the return type of field {field.name}', path=path) is None:
         return
     _selections_walk(field.selections, returned, f'{path}.{field.response_name}', ctx,
                      variables, operation, problems)
@@ -262,16 +262,16 @@ def _value_check(value, expected: str, path: str, ctx: _Ctx, variables: dict,
     if value.kind == 'variable':
         variable = variables.get(value.value)
         if variable is None:
-            _add(problems, 'переменная', operation, value.pos, operation.name or operation.kind,
-                 path, f'переменная ${value.value} не объявлена')
+            _add(problems, 'variable', operation, value.pos, operation.name or operation.kind,
+                 path, f'variable ${value.value} is not declared')
             return
         if _opaque(_base(variable.type)):
             return
         reason = _variable_compatible(variable, expected)
         if reason:
-            _add(problems, 'тип переменной', operation, value.pos,
+            _add(problems, 'variable type', operation, value.pos,
                  operation.name or operation.kind, path,
-                 f'${variable.name}: {variable.type} против {expected} — {reason}',
+                 f'${variable.name}: {variable.type} against {expected} — {reason}',
                  _suggest(_base(variable.type), ctx.types))
         return
     if _opaque(_base(expected)):
@@ -286,16 +286,16 @@ def _value_check(value, expected: str, path: str, ctx: _Ctx, variables: dict,
         if entry is None:
             return
         if entry['kind'] != 'input':
-            _add(problems, 'тип', operation, pos, operation.name or operation.kind, path,
-                 f'литерал {path} приложен не к input-типу ({entry["kind"]} {_base(expected)})')
+            _add(problems, 'type', operation, pos, operation.name or operation.kind, path,
+                 f'the literal {path} is applied to a non-input type ({entry["kind"]} {_base(expected)})')
             return
         for item in value.items:
             if _opaque(item.name):
                 continue
             if item.name not in entry['fields']:
-                _add(problems, 'поле input', operation, item.pos,
+                _add(problems, 'input field', operation, item.pos,
                      operation.name or operation.kind, f'{path}.{item.name}',
-                     f'в {entry["kind"]} {_base(expected)} нет поля {item.name!r}',
+                     f'{entry["kind"]} {_base(expected)} has no field {item.name!r}',
                      _suggest(item.name, entry['fields']))
             else:
                 _value_check(item.value, entry['fields'][item.name]['type'],
@@ -304,35 +304,35 @@ def _value_check(value, expected: str, path: str, ctx: _Ctx, variables: dict,
 
 
 def _variable_compatible(variable, expected: str) -> str:
-    """Почему тип переменной не проходит в аргумент `expected`; '' — совместимы."""
+    """Why the variable's type does not pass into the `expected` argument; '' — compatible."""
     def walk(var_t: str, arg_t: str) -> str:
         if arg_t.endswith('!'):
             if var_t.endswith('!'):
                 return walk(var_t[:-1], arg_t[:-1])
             if variable.default is not None:
                 return walk(var_t, arg_t[:-1])
-            return 'аргумент требует ненулевой тип, переменная допускает null'
+            return 'the argument wants a non-null type, the variable allows null'
         if var_t.endswith('!'):
             return walk(var_t[:-1], arg_t)
         if arg_t.startswith('['):
             if not var_t.startswith('['):
-                return 'аргумент — список, переменная нет'
+                return 'the argument is a list, the variable is not'
             return walk(var_t[1:-1], arg_t[1:-1])
         if var_t.startswith('['):
-            return 'переменная — список, аргумент нет'
-        return '' if var_t == arg_t else 'разные базовые типы'
+            return 'the variable is a list, the argument is not'
+        return '' if var_t == arg_t else 'different base types'
 
     return walk(variable.type, expected)
 
 
 def _type_known(type_str: str, ctx: _Ctx, problems: list, operation, pos: int,
                 what: str, path: str) -> str | None:
-    """Проверить, что базовый тип строки существует в схеме; вернуть его имя или None."""
+    """Check that the string's base type exists in the schema; return its name or None."""
     base = _base(type_str)
     if _opaque(base) or base in HTTP_GRAPHQL_DRIFT_BUILTINS or base in ctx.types:
         return base
-    _add(problems, 'тип', operation, pos, operation.name or operation.kind, path,
-         f'{what}: тип {base!r} неизвестен схеме', _suggest(base, ctx.types))
+    _add(problems, 'type', operation, pos, operation.name or operation.kind, path,
+         f'{what}: type {base!r} is unknown to the schema', _suggest(base, ctx.types))
     return None
 
 
@@ -348,7 +348,7 @@ def _operation_line(operation, pos: int) -> int:
 
 
 def _suggest(name: str, candidates) -> str:
-    """Ближайшее по написанию имя из схемы; пустая строка — если похожего нет."""
+    """The closest-by-spelling name from the schema; an empty line — if there is nothing similar."""
     names = list(candidates)
     for needle, pool in ((name, names),
                          (name.lower(), {c.lower(): c for c in names}),
@@ -356,8 +356,8 @@ def _suggest(name: str, candidates) -> str:
                           {c.replace('_', '').lower(): c for c in names})):
         keys = list(pool) if isinstance(pool, dict) else pool
         found = difflib.get_close_matches(needle, keys, n=5, cutoff=0.6)
-        # чистое укорочение имени — почти всегда другой тип; при переименовании
-        # полезнее кандидат, который не содержится в исходном имени
+        # a clean shortening of the name is almost always a different type; on a rename
+        # a candidate that does not sit inside the original name is more useful
         better = [c for c in found if c.casefold() not in needle.casefold()
                   and needle.casefold() not in c.casefold()]
         if better:
@@ -391,24 +391,24 @@ def _source_files(path: Path) -> list:
 
 def _digest(problems: list, operations: list, limit: int) -> str:
     files = len({p.file for p in problems})
-    lines = [f'проверено операций: {len(operations)}, проблем: {len(problems)}'
-             + (f' в {files} файлах' if problems else '')]
+    lines = [f'operations checked: {len(operations)}, problems: {len(problems)}'
+             + (f' in {files} files' if problems else '')]
     lines += [f'{p.file}:{p.line}  {p.kind}  {p.path or p.operation}  {p.message}'
-              + (f' (подсказка: {p.suggestion})' if p.suggestion else '')
+              + (f' (hint: {p.suggestion})' if p.suggestion else '')
               for p in problems[:limit]]
     if len(problems) > limit:
-        lines.append(f'… ещё {len(problems) - limit}')
+        lines.append(f'… another {len(problems) - limit}')
     return '\n'.join(lines)
 
 
 def main() -> None:
-    """CLI: python -m http_.http_graphql_drift ИСТОЧНИК… --schema ФАЙЛ [--json] [--limit N]"""
-    parser = argparse.ArgumentParser(description='дрейф GraphQL-операций против схемы')
-    parser.add_argument('sources', nargs='+', help='JS-файлы, .graphql или каталоги')
+    """CLI: python -m http_.http_graphql_drift SOURCE… --schema FILE [--json] [--limit N]"""
+    parser = argparse.ArgumentParser(description='GraphQL operation drift against the schema')
+    parser.add_argument('sources', nargs='+', help='JS files, .graphql or directories')
     parser.add_argument('--schema', required=True,
-                        help='schema.graphql или JSON результата интроспекции')
-    parser.add_argument('--json', action='store_true', help='проблемы списком JSON')
-    parser.add_argument('--limit', type=int, default=10, help='строк в человекочитаемом выводе')
+                        help='schema.graphql or introspection-result JSON')
+    parser.add_argument('--json', action='store_true', help='problems as a JSON list')
+    parser.add_argument('--limit', type=int, default=10, help='lines in the human-readable output')
     arguments = parser.parse_args()
     types, roots = http_graphql_drift_schema_load(arguments.schema)
     operations, fragments = http_graphql_drift_collect(arguments.sources)

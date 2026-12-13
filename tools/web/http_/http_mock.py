@@ -1,41 +1,41 @@
-"""Запрет живого HTTP в тестах: один сторож на все проекты.
+"""Banning live HTTP in tests: one guard for all projects.
 
-## Зачем
+## Why
 
-Сюите нельзя ходить наружу — ни к соседнему проекту, ни к чужому сайту. Причин
-три, и каждая проверена делом:
+A suite must not go outside — neither to a neighbouring project nor to a foreign site.
+There are three reasons, and each was proven by practice:
 
-* **тест против чужой системы проверяет не нас.** Он краснеет от чужого
-  перезапуска, от занятого пула, от переименованной записи — и молчит про то,
-  ради чего написан;
-* **он пишет в чужую систему.** Прогон занимает вкладку в общем пуле; вход в API
-  чужого сайта — действие под живой учёткой, а частые заходы там считают
-  подозрением и отвечают блокировкой;
-* **важного им не проверить.** Занятый браузер, протухший токен, оборванная
-  связь — ждать этого в нужную секунду нельзя, а с заглушкой это строка в тесте.
+* **a test against a foreign system checks not us.** It reddens from their restart, from
+  a busy pool, from a renamed record — and stays silent about what it was written for;
+* **it writes into a foreign system.** A run occupies a tab in the shared pool; logging
+  into a foreign site's API is an action under a live account, and frequent visits there
+  count as suspicion and answer with a block;
+* **the important things cannot be checked with it.** A busy browser, a rotted token, a
+  cut connection — you cannot wait for these at the needed second, and with a stub it is
+  a line in the test.
 
-Обещание тут не работает: заглушку забывают, а **забытая заглушка не видна** —
-тест зеленеет, просто идёт к чужой системе и делает там работу.
+A promise does not work here: the stub gets forgotten, and **a forgotten stub is
+invisible** — the test greens, it simply goes to the foreign system and does work there.
 
-## ⚠⚠ Почему на HTTP, а не на сокете
+## ⚠⚠ Why on HTTP, not on the socket
 
-Сокетный сторож — первое, что приходит в голову, и он **не ловит**. Проверено
-живьём в DatingAi: сюита четыре раза за прогон входила на живой сайт знакомств под
-живыми учётками, а сторож на `socket.connect` этого не видел. Две причины, и обе
-здесь учтены:
+A socket guard is the first thing that comes to mind, and it **does not catch**. Verified
+live in DatingAi: the suite logged into a live dating site under live accounts four times
+per run, and a guard on `socket.connect` did not see it. Two reasons, and both are
+accounted for here:
 
-**Сокет — слишком низко.** Туда ведут разные пути (httpx, вебсокеты, свои
-клиенты), и каждый новый надо вспомнить. Транспорт httpx — одна дверь на все
-клиенты процесса.
+**The socket is too low.** Different paths lead there (httpx, websockets, own clients),
+and each new one must be remembered. The httpx transport is one door for all the
+clients of a process.
 
-**Сторож должен стоять на весь прогон, а не на тест.** Часть работы уходит в
-фоновые задачи, которых тест не ждёт (ручка, отвечающая сразу и снимающая данные
-позже). Такая задача доживает до следующего теста или до конца прогона — когда
-сторож, снятый вместе со своим тестом, уже не стоит.
+**The guard must stand for the whole run, not for a test.** Part of the work goes into
+background tasks the test does not await (an endpoint that answers at once and fetches
+data later). Such a task lives on until the next test or until the end of the run — when
+a guard removed together with its test no longer stands.
 
-## Как пользоваться
+## How to use it
 
-В `conftest.py` проекта, **один раз на прогон**:
+In the project's `conftest.py`, **once per run**:
 
     from http_.http_mock import http_mock_guard
 
@@ -44,40 +44,40 @@
         with http_mock_guard(allow=[('localhost', 8021), ('127.0.0.1', 8021)]):
             yield
 
-В `allow` — только своя установка: адрес своей же панели, если сюита ходит в неё
-по HTTP. Всё прочее обязано идти через заглушку.
+In `allow` — only your own setup: the address of your own panel, if the suite goes to it
+over HTTP. Everything else must go through a stub.
 
-⚠ **Заглушки при этом никуда не деваются.** Сторож говорит «сюда нельзя», а чем
-ответить вместо живой системы — дело проекта: `httpx.MockTransport` внутри модуля
-двери. Сторож лишь не даёт забыть.
+⚠ **The stubs do not go anywhere because of this.** The guard says "not allowed here",
+and what to answer instead of the live system is the project's business:
+`httpx.MockTransport` inside the door's module. The guard only keeps you from forgetting.
 """
 
 import httpx
 
-# Что разрешено, если проект ничего не назвал. Пусто: «ничего наружу» — верное
-# умолчание, а свой адрес проект знает сам.
+# What is allowed if the project named nothing. Empty: "nothing outside" is the correct
+# default, and the project knows its own address itself.
 HTTP_MOCK_ALLOW_DEFAULT = ()
 
 
 class HttpMockError(AssertionError):
-    """Тест полез наружу. ⚠ Наследник `AssertionError` намеренно.
+    """A test went outside. ⚠ The `AssertionError` inheritance is deliberate.
 
-    Так отказ читается как провал проверки, а не как поломка окружения: в отчёте
-    pytest он встаёт рядом с обычными `assert`, и первым делом человек смотрит на
-    тест, а не на сеть.
+    This way the refusal reads as a failed check, not as a broken environment: in the
+    pytest report it stands next to ordinary `assert`s, and the person looks at the test
+    first, not at the network.
     """
 
 
 def http_mock_allowed(host: str, port: int, allow) -> bool:
-    """Свой ли это адрес.
+    """Whether this is our own address.
 
     Args:
-        host: куда стучимся.
-        port: и в какой порт.
-        allow: разрешённые пары `(хост, порт)`. Порт `0` — «любой у этого хоста».
+        host: where we knock.
+        port: and into which port.
+        allow: the allowed pairs `(host, port)`. Port `0` — "any on this host".
 
     Returns:
-        bool: `True` — можно.
+        bool: `True` — allowed.
     """
     host = str(host or '')
     port = int(port or 0)
@@ -90,15 +90,15 @@ def http_mock_allowed(host: str, port: int, allow) -> bool:
 
 
 def http_mock_guard_start(allow=HTTP_MOCK_ALLOW_DEFAULT):
-    """Ставит запрет на живой HTTP. Возвращает функцию, которая его снимет.
+    """Puts the ban on live HTTP. Returns a function that will lift it.
 
-    Подменяется **транспорт**, а не клиент: клиентов в проекте бывает полдюжины
-    (свой у каждой двери), и заглушка на каждом означала бы, что забытый шестой
-    ходит наружу молча.
+    The **transport** is substituted, not the client: a project can have half a dozen
+    clients (one per door), and a stub on each would mean the forgotten sixth goes
+    outside in silence.
 
-    ⚠ Вебсокеты httpx не видит вовсе — у них свой стек, и без отдельной подмены
-    «запрет на HTTP» оставлял бы открытой дверь, через которую уходит живое
-    сообщение живому человеку. Подменяем, если библиотека в проекте есть.
+    ⚠ httpx does not see websockets at all — they have their own stack, and without a
+    separate substitution a "ban on HTTP" would leave open the door through which a live
+    message leaves to a live person. We substitute it if the library is in the project.
     """
     real_async = httpx.AsyncHTTPTransport.handle_async_request
     real_sync = httpx.HTTPTransport.handle_request
@@ -110,11 +110,11 @@ def http_mock_guard_start(allow=HTTP_MOCK_ALLOW_DEFAULT):
             return
 
         raise HttpMockError(
-            f'тест полез наружу по HTTP ({who}): {url}. Живых запросов в тестах не '
-            f'бывает — внешняя дверь обязана быть подменена заглушкой '
-            f'(`httpx.MockTransport` внутри модуля двери).\n'
-            f'⚠ Если это фоновая задача, которую тест не ждёт, — её надо либо '
-            f'дождаться и подменить, либо не заводить в тесте вовсе.')
+            f'the test went outside over HTTP ({who}): {url}. Tests never have live '
+            f'requests — the external door must be substituted with a stub '
+            f'(`httpx.MockTransport` inside the door\'s module).\n'
+            f'⚠ If this is a background task the test does not await — it must either '
+            f'be awaited and substituted, or not started in the test at all.')
 
     async def _async(self, request):
         _check(request.url, 'httpx')
@@ -147,8 +147,8 @@ def http_mock_guard_start(allow=HTTP_MOCK_ALLOW_DEFAULT):
     return stop
 
 
-class http_mock_guard:  # noqa: N801 — контекстный менеджер, имя по namespace
-    """Тот же запрет менеджером контекста — так его ставят в фикстуре.
+class http_mock_guard:  # noqa: N801 — a context manager, named per namespace
+    """The same ban as a context manager — this is how it goes into a fixture.
 
         with http_mock_guard(allow=[('localhost', 8021)]):
             yield
@@ -170,13 +170,14 @@ class http_mock_guard:  # noqa: N801 — контекстный менеджер
         return False
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ──────────────────────────────────────────────────────────────────
 
 def _websockets():
-    """Библиотека вебсокетов и её настоящий `connect`. Нет её — `(None, None)`.
+    """The websockets library and its real `connect`. Absent — `(None, None)`.
 
-    Лениво и молча: `websockets` нужен не каждому проекту, и требовать его ради
-    сторожа значило бы тянуть зависимость туда, где вебсокетов нет вовсе.
+    Lazily and in silence: `websockets` is not needed by every project, and demanding it
+    for the guard's sake would mean dragging a dependency where there are no websockets
+    at all.
     """
     try:
         import websockets

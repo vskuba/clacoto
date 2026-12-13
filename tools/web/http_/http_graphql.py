@@ -1,21 +1,21 @@
 """
-GraphQL-запрос без пантомимы с кавычками: тело собирает json.dumps, не шелл.
+A GraphQL query without a pantomime with quotes: the body is assembled by json.dumps, not the shell.
 
-Однострочный GraphQL руками — вечная лотерея экранирования: двойные кавычки
-запроса ломают `curl -d "..."`, heredoc `<<EOF` подставляет переменные и
-съедает `\\`, `<<'EOF'` лишает переменных, а кривое тело возвращается невнятным
-«Error parsing request body» — и полчаса уходят не на запрос, а на доставку
-целого JSON до сервера. Отсюда один вход: `http_graphql_post` — запрос,
-переменные и заголовки словами, ответ разобранным dict-ом; ошибки сервера
-(`errors`) — значение, а не исключение: зонд схемы (`Cannot query field`) —
-нормальный рабочий ответ, его и надо видеть, а не ловить traceback.
+Hand-written one-liner GraphQL is an endless escaping lottery: the query's double quotes
+break `curl -d "..."`, a heredoc `<<EOF` substitutes variables and eats `\\`, `<<'EOF'`
+strips variables, and a crooked body comes back as a vague "Error parsing request body" —
+and half an hour goes not to the query but to delivering a whole JSON to the server. Hence
+one entry: `http_graphql_post` — the query, variables and headers in words, the answer
+returned as a parsed dict; the server's errors (`errors`) are a value, not an exception: a
+schema probe (`Cannot query field`) is a normal working answer, and it is exactly what you
+need to see rather than catch a traceback for.
 
     python -m http_.http_graphql https://app.circleci.com/graphql \\
         '{ pipeline(id: "x") { name } }' -H "Authorization: Bearer $(cat ~/.token)"
 
-⚠ Некоторые GraphQL (напр. CircleCI) на запросы отвечают, но интроспекцию
-держат закрытой и нужных полей не отдают: это повод уйти в REST, а не
-упорствовать в переборе имён — каждая догадка дёшева, но время съедает.
+⚠ Some GraphQLs (e.g. CircleCI) do answer queries but keep introspection closed and do
+not give the needed fields: that is a reason to move to REST rather than persist in
+trying names through — every guess is cheap but eats time.
 """
 import argparse
 import json
@@ -25,19 +25,19 @@ import urllib.request
 
 def http_graphql_post(url: str, query: str, variables: dict | None = None,
                       headers: dict | None = None, timeout: float = 15) -> dict:
-    """POST GraphQL; вернёт разобранный JSON ответа.
+    """POST GraphQL; will return the answer's parsed JSON.
 
     Args:
-        url: эндпоинт GraphQL.
-        query: текст запроса, как есть (кавычки не экранировать — не шелл).
-        variables: значения для `$переменных`.
-        headers: заголовки авторизации и прочее.
-        timeout: сек.
+        url: the GraphQL endpoint.
+        query: the query text, as is (do not escape the quotes — it is not a shell).
+        variables: values for the `$variables`.
+        headers: authorization headers and the rest.
+        timeout: sec.
 
     Returns:
-        `{'data': ..., 'errors': [...], 'raw': текст_без_разбора}`; ключ
-        `errors` пустым списком — сервер ответил чисто. HTTP-ошибки — ValueError
-        с текстом ответа (GraphQL-ошибки ошибкой HTTP не считаются).
+        `{'data': ..., 'errors': [...], 'raw': text_before_parsing}`; the
+        `errors` key as an empty list — the server answered clean. HTTP errors are a
+        ValueError with the answer's text (GraphQL errors are not counted as an HTTP error).
     """
     body = {'query': query}
     if variables:
@@ -58,28 +58,28 @@ def http_graphql_post(url: str, query: str, variables: dict | None = None,
             raise ValueError(f'HTTP {err.code}: {text[:200]}')
         return {'data': got.get('data'), 'errors': got['errors'], 'raw': text}
     except urllib.error.URLError as err:
-        raise ValueError(f'GraphQL-эндпоинт недоступен: {err}')
+        raise ValueError(f'the GraphQL endpoint is unavailable: {err}')
     try:
         got = json.loads(text)
     except json.JSONDecodeError:
-        raise ValueError(f'ответ не JSON: {text[:200]}')
+        raise ValueError(f'the answer is not JSON: {text[:200]}')
     return {'data': got.get('data'), 'errors': got.get('errors', []), 'raw': text}
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(description='POST GraphQL с разбором ответа.')
+    ap = argparse.ArgumentParser(description='POST GraphQL with the answer parsed.')
     ap.add_argument('url')
     ap.add_argument('query')
     ap.add_argument('-H', '--header', action='append', default=[],
-                    help='Заголовок K:V, повторно')
-    ap.add_argument('--vars', default='', help='JSON переменных')
+                    help='a header K:V, repeatable')
+    ap.add_argument('--vars', default='', help='a JSON of variables')
     a = ap.parse_args(argv)
     headers = dict(h.split(':', 1) for h in a.header)
     got = http_graphql_post(a.url, a.query,
                             variables=json.loads(a.vars) if a.vars else None,
                             headers=headers)
     if got['errors']:
-        print('ОШИБКИ:', json.dumps(got['errors'], ensure_ascii=False)[:2000])
+        print('ERRORS:', json.dumps(got['errors'], ensure_ascii=False)[:2000])
         raise SystemExit(4)
     print(json.dumps(got['data'], ensure_ascii=False, indent=1)[:4000])
 

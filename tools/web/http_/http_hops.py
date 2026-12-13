@@ -1,21 +1,21 @@
-"""Цепочки редиректов пачкой: canonical-шов сборки виден матрицей.
+"""Redirect chains in bulk: the build's canonical seam is visible as a matrix.
 
-Вопрос «куда на самом деле ведёт домен» руками решается `curl -IL` на
-каждый URL — и каждая пачка доменов собирается заново, а вывод склеивается
-из http_code и url_effective. Здесь то же самое — обход без
-`follow_redirects`, hop за hop, пока не упрёмся в тело или потолок; пачка —
-параллельно. Матрица из финальных адресов и отвечает на то, что в разведке
-ищут дольше всего: нормализует ли сборка apex/www (и в какую сторону),
-ходит ли кто между доменами, жив ли http без HSTS.
+The question "where does the domain actually lead" is solved by hand with `curl -IL` per
+URL — and every batch of domains is assembled anew, with the output glued from http_code
+and url_effective. Here is the same — a walk without `follow_redirects`, hop after hop,
+until we hit a body or the ceiling; a batch — in parallel. The matrix of final addresses
+answers exactly what reconnaissance searches for the longest: whether the build
+normalizes apex/www (and in which direction), whether anyone walks between domains,
+whether http is alive without HSTS.
 
-## Что здесь есть
+## What is here
 
-* `http_hops_trace` — цепочка одного URL (по голой схеме, без догадок);
-* `http_hops_matrix` — пачка URL, плюс сводка: куда нормализует, где кросс.
+* `http_hops_trace` — one URL's chain (on the bare scheme, without guesses);
+* `http_hops_matrix` — a batch of URLs, plus a summary: where it normalizes, where the cross is.
 
-⚠ HEAD многие отдают 405 там, где GET живой: при пустой цепочке смотри
-`method='GET'`. ⚠ 200 без редиректа на http — это обычно не «работает и
-так», а отсутствие HSTS; вывод о canonical делай по паре http+https.
+⚠ Many answer HEAD with 405 where GET is alive: on an empty chain try `method='GET'`.
+⚠ A 200 without a redirect on http is usually not "it works as is" but the absence of
+HSTS; draw the canonical conclusion by the http+https pair.
 """
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
@@ -27,18 +27,18 @@ UA = {'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) hops-probe/1.0'}
 
 def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
                     timeout: float = 12.0) -> dict:
-    """Цепочка редиректов одного URL, остановлена честно.
+    """One URL's redirect chain, stopped honestly.
 
     Args:
-        url: стартовый адрес.
-        method: GET надёжнее HEAD (405 на живых страницах).
-        max_hops: потолок переходов — цикл не зациклит.
-        timeout: секунд на переход.
+        url: the starting address.
+        method: GET is more reliable than HEAD (405 on live pages).
+        max_hops: the ceiling on transitions — a loop will not go round in circles.
+        timeout: seconds per transition.
 
     Returns:
         {'ok': bool, 'start': url, 'final': url, 'code': int,
-         'hops': [{'url','code','location'}], 'cross': регистр домена
-         старта отличается от финала ('' если нет), 'error': словами}
+         'hops': [{'url','code','location'}], 'cross': the start's domain
+         differs from the final one ('' if not), 'error': in words}
     """
     hops, cur, code, err = [], url, 0, ''
     try:
@@ -53,7 +53,7 @@ def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
                     break
                 cur = str(httpx.URL(str(cur)).join(loc))
             else:
-                err = f'более {max_hops} переходов'
+                err = f'more than {max_hops} hops'
     except httpx.HTTPError as e:
         err = f'{type(e).__name__}'
     final = hops[-1]['url'] if hops else url
@@ -64,15 +64,15 @@ def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
 
 def http_hops_matrix(urls, *, method: str = 'GET', workers: int = 12,
                      timeout: float = 12.0) -> dict:
-    """Пачка URL — матрица редиректов и сводка по canonical-поведению.
+    """A batch of URLs — a redirect matrix and a summary of canonical behavior.
 
     Args:
-        urls: список адресов.
+        urls: a list of addresses.
         method: GET/HEAD.
-        workers: параллельных обходов.
+        workers: parallel walks.
 
     Returns:
-        {'ok': bool, 'rows': [то же, что `http_hops_trace`, по порядку],
+        {'ok': bool, 'rows': [the same as `http_hops_trace`, in order],
          'summary': {'to_apex': n, 'to_www': n, 'same_form': n,
                      'cross_domain': n, 'dead': n}}
     """
@@ -92,7 +92,7 @@ def http_hops_matrix(urls, *, method: str = 'GET', workers: int = 12,
 
 
 def _hops_form(start: str, final: str) -> str:
-    """Как сменилась форма имени: на apex, на www или та же."""
+    """How the name's form changed: to apex, to www, or the same."""
     h0 = urlparse(start).hostname or ''
     h1 = urlparse(final).hostname or ''
     if h1.lower().startswith('www.') and not h0.lower().startswith('www.'):
@@ -103,7 +103,7 @@ def _hops_form(start: str, final: str) -> str:
 
 
 def _hops_cross(start: str, final: str) -> str:
-    """Кросс-домен или кросс-схема; '' если форма та же."""
+    """A cross-domain or a cross-scheme; '' if the form is the same."""
     h0 = (urlparse(start).hostname or '').lower().removeprefix('www.')
     h1 = (urlparse(final).hostname or '').lower().removeprefix('www.')
     s0 = (urlparse(start).scheme, urlparse(final).scheme)

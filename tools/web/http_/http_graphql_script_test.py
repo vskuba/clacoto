@@ -13,7 +13,7 @@ mutation B($uuid: String!) {
 }
 `;
 const one = "query C { id }";
-const memo = `не запрос, хотя buildQuery тут`;
+const memo = `not a query, although buildQuery is here`;
 const broken = `query D { bad (;`;
 '''
 

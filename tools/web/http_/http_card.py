@@ -1,25 +1,25 @@
 """
-Карточка HTTP-вызова «запрос → ответ» по spec-файлу: с метками по JSON-пути.
+A "request → response" HTTP call card from a spec file: with marks by JSON path.
 
-От `http_shot` отличается входом и метками: вместо россыпи флагов — один
-JSON-файл (`--spec`), и каждое важное поле обводится красной рамкой со
-стрелкой: метка задаётся JSON-путём (`$.fiat_data.amount`,
-`response.$.description`, `headers.$.Authorization`, `url.$.signature`), а не
-координатами. Родилось из сборки PDF-отчётов stage-тестов, где карточка
-собиралась heredoc'ом на каждую из десяти, а метки вешались zip'ом по порядку
-DOM — при двух метках в одном теле стрелка уезжала не туда. Здесь метка —
-якорь `data-m` на своей строке, порядок DOM в расчёт не берётся вовсе.
+Differs from `http_shot` by its input and its marks: instead of a scatter of flags —
+one JSON file (`--spec`), and every important field is circled with a red frame and
+an arrow: the mark is given by a JSON path (`$.fiat_data.amount`,
+`response.$.description`, `headers.$.Authorization`, `url.$.signature`), not by
+coordinates. Born from assembling PDF reports of stage tests, where the card was
+built by heredoc for each of the ten, and the marks were hung with a zip in DOM
+order — with two marks in one body the arrow drove off somewhere wrong. Here a mark
+is a `data-m` anchor on its own line, DOM order is not taken into account at all.
 
-Секреты (пароли, токены, ключи, подписи, PAN) замазываются до рендера:
-имена ключей сравниваются без учёта регистра (`API_TOKEN` из настроек — это
-тот же `api_token`; из-за пренебрега утёк тестовый ключ), значения чинятся в
-теле, в заголовках и в строке адреса (`signature=` внутри
-`continue_request.uri` — тоже подпись). Номер карты — последние 4 символа.
-Страховка — `data_.data_mask.data_mask_sweep`: по списку запрещённых значений
-(`--forbid`) собранный HTML проверяется до записи файла; утечка — исключение,
-файл не пишется.
+Secrets (passwords, tokens, keys, signatures, PAN) are smeared out before the
+render: key names are compared case-insensitively (the settings' `API_TOKEN` is the
+same `api_token`; because of the neglect a test key leaked), values are fixed in the
+body, in the headers and in the address line (`signature=` inside
+`continue_request.uri` is a signature too). The card number — the last 4 characters.
+Insurance — `data_.data_mask.data_mask_sweep`: over a list of forbidden values
+(`--forbid`) the assembled HTML is checked before writing the file; a leak raises an
+exception, the file is not written.
 
-CLI (spec — JSON; значения forbid — файлом-списком: JSON-массив или построчно):
+CLI (the spec is JSON; the forbid values as a list file: a JSON array or line by line):
 
     python -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]
 
@@ -30,8 +30,8 @@ Spec:
      "status": 200, "response_body": {...} | "raw text", "caption": "...",
      "marks": [{"path": "$.fiat_data.amount", "label": "amount in cents"}]}
 
-Метки без стороны ищутся сначала в ответе, потом в запросе; у тела-текста
-`$.key` ловит строку с `key=`.
+Marks without a side are looked for first in the response, then in the request; for a
+text body `$.key` catches the line with `key=`.
 """
 import argparse
 import html as _html_mod
@@ -44,8 +44,8 @@ from http_.http_shot import HTTP_SHOT_MASK
 
 HTTP_CARD_WIDTH = 1548
 HTTP_CARD_DOTS = '•' * 6
-# Имена секретных ключей: список `http_shot` плюс ключи подписи и шифрования из
-# `data_mask`; сравнение — по lower(), UPPER-ключи настроек попадают сюда же.
+# The names of secret keys: the `http_shot` list plus the signature and encryption keys
+# from `data_mask`; comparison — by lower(), the settings' UPPER keys land here too.
 HTTP_CARD_SECRET_KEYS = frozenset(
     {k.lower() for k in HTTP_SHOT_MASK} |
     {k.lower() for k in DATA_MASK_SECRET_KEYS} |
@@ -53,7 +53,7 @@ HTTP_CARD_SECRET_KEYS = frozenset(
 
 _CARD_SIDES = ('request', 'response', 'headers', 'url')
 _CARD_QUERY_KV = re.compile(r'([?&"])([A-Za-z0-9_.\-]+)(=)([^&"\\\s]*)')
-_CARD_PAN_KEEP = 4  # «card number → last4»: маскируется всё, кроме хвоста
+_CARD_PAN_KEEP = 4  # "card number → last4": everything but the tail is masked
 _CARD_STEP = re.compile(r'\.([^.\[\]]+)|\[(\d+)\]')
 
 _CARD_CSS = """
@@ -76,20 +76,20 @@ pre{margin:0;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-sp
 
 def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
                      forbid=(), mask=()) -> dict:
-    """Карточка «запрос → ответ» по spec в PNG с метками по JSON-пути; вернуть {'out','marks'}.
+    """The "request → response" card from a spec into PNG with marks by JSON path; return {'out','marks'}.
 
-    Секреты замазаны до рендера; с `forbid` (список реальных значений) собранный
-    HTML прогоняется через `data_mask_sweep_text` — утечка поднимает RuntimeError,
-    файл не пишется. Метки ищутся по `data-m`-якорям, а не порядком DOM; рамку,
-    стрелку и плашку рисует `image_.image_arrow.image_arrows`. Высоту кадра
-    меряет Playwright (`full_page`), задавать её не нужно.
+    The secrets are masked before the render; with `forbid` (a list of real values) the
+    assembled HTML goes through `data_mask_sweep_text` — a leak raises RuntimeError, the
+    file is not written. The marks are looked for by `data-m` anchors, not by DOM order;
+    the frame, the arrow and the plate are drawn by `image_.image_arrow.image_arrows`. The
+    frame height is measured by Playwright (`full_page`), you do not need to set it.
 
     Args:
-        spec: см. докстринг модуля; неизвестные поля игнорируются.
-        out: путь PNG.
-        width: ширина вьюпорта в CSS-пикселях.
-        forbid: значения, которым запрещено появиться на картинке.
-        mask: дополнительные имена ключей для замазывания.
+        spec: see the module docstring; unknown fields are ignored.
+        out: the PNG path.
+        width: the viewport width in CSS pixels.
+        forbid: the values that must not appear on the picture.
+        mask: extra key names to mask.
     """
     page_html = http_card_html(spec, mask=mask)
     if forbid:
@@ -122,10 +122,10 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
 
 
 def http_card_html(spec: dict, mask=()) -> str:
-    """HTML карточки по spec: секретов нет, метки стоят якорями `data-m` по JSON-пути.
+    """The card's HTML from a spec: no secrets, the marks stand as `data-m` anchors by JSON path.
 
-    Якорь — `<span data-m="номер">` на найденной строке: две метки в одном теле
-    не путаются, потому что номер метки — часть разметки, а не позиция в DOM.
+    The anchor — a `<span data-m="number">` on the found line: two marks in one body do
+    not mix up, because the mark's number is part of the markup, not a position in the DOM.
     """
     keys = HTTP_CARD_SECRET_KEYS | {k.lower() for k in mask}
     marks = [_parse_path(m.get('path', ''), i)
@@ -136,7 +136,7 @@ def http_card_html(spec: dict, mask=()) -> str:
     head_lines = [(f'{_esc(k)}: {_esc(v)}', (str(k).lower(),)) for k, v in headers.items()]
     req_lines = _emit(_mask_value(spec.get('request_body'), keys))
     rsp_lines = _emit(_mask_value(spec.get('response_body'), keys))
-    anchors = {}  # номер метки → ('line', документ, строка) | ('range', текст, start, end)
+    anchors = {}  # mark number → ('line', document, line) | ('range', text, start, end)
     for side, tokens, number in marks:
         if side == 'url':
             anchors[number] = ('range', url_masked) + _find_query(url_masked, tokens)
@@ -146,7 +146,7 @@ def http_card_html(spec: dict, mask=()) -> str:
             anchors[number] = ('line', 'request', _find_line(req_lines, tokens))
         elif side == 'response':
             anchors[number] = ('line', 'response', _find_line(rsp_lines, tokens))
-        else:  # без стороны: сначала ответ, потом запрос
+        else:  # without a side: first the response, then the request
             found = _find_line(rsp_lines, tokens)
             anchors[number] = (('line', 'response', found) if found is not None
                                else ('line', 'request', _find_line(req_lines, tokens)))
@@ -168,11 +168,11 @@ def http_card_html(spec: dict, mask=()) -> str:
 
 
 def http_card_mask(value, mask=()):
-    """Значение (dict/list/str) без секретов: ключ — без учёта регистра, query и PAN — в строках."""
+    """A value (dict/list/str) without secrets: the key — case-insensitively, query and PAN — in strings."""
     return _mask_value(value, HTTP_CARD_SECRET_KEYS | {k.lower() for k in mask})
 
 
-# ── приватное ──
+# ── Private ──
 
 
 def _esc(text) -> str:
@@ -184,7 +184,7 @@ def _is_secret(key, keys: frozenset) -> bool:
 
 
 def _mask_text(text: str, keys: frozenset) -> str:
-    """Строка без секретов: `key=` в query, PAN (last4), токены вида Bearer/JWT."""
+    """A string without secrets: `key=` in the query, PAN (last4), tokens of the Bearer/JWT kind."""
 
     def kv(match):
         key = match.group(2).lower().replace('-', '_')
@@ -212,12 +212,12 @@ def _mask_value(node, keys: frozenset):
 
 
 def _mask_url(url: str, keys: frozenset) -> str:
-    """URL без секретов: `key=` из query чинится так же, как в теле."""
+    """A URL without secrets: `key=` from the query is fixed the same way as in the body."""
     return _mask_text(url, keys)
 
 
 def _find_query(text: str, tokens: tuple) -> tuple:
-    """Где в URL лежит `param=`: (start, end) или (None, None)."""
+    """Where in the URL the `param=` lies: (start, end) or (None, None)."""
     if not tokens:
         return None, None
     match = re.search(rf'[?&]{re.escape(str(tokens[0]))}=[^&\\\s"]*', text)
@@ -225,7 +225,7 @@ def _find_query(text: str, tokens: tuple) -> tuple:
 
 
 def _parse_path(path: str, number: int) -> tuple:
-    """`response.$.a[0].b` → ('response', ('a', 0, 'b'), 0); голый `$.…` → ('', …)."""
+    """`response.$.a[0].b` → ('response', ('a', 0, 'b'), 0); a bare `$.…` → ('', …)."""
     rest = str(path).strip()
     side = ''
     for prefix in _CARD_SIDES:
@@ -245,7 +245,7 @@ def _parse_path(path: str, number: int) -> tuple:
 
 
 def _emit(node, tokens=(), indent=0, out=None, opening=True) -> list:
-    """Pretty-JSON построчно: [(текст, tokens)] — tokens это чей путь описывает строка."""
+    """Pretty-JSON line by line: [(text, tokens)] — tokens say whose path the line describes."""
     if out is None:
         out = []
     pad = '  ' * indent
@@ -262,7 +262,7 @@ def _emit(node, tokens=(), indent=0, out=None, opening=True) -> list:
             else:
                 out.append((f'{pad}  {_esc(json.dumps(str(key), ensure_ascii=False))}: '
                             f'{_esc(json.dumps(value, ensure_ascii=False))}', own))
-            if pos != len(items) - 1:  # запятая дописывается в последнюю строку элемента
+            if pos != len(items) - 1:  # the comma is appended to the element's last line
                 out[-1] = (out[-1][0] + ',', own)
         out.append((pad + '}', tokens))
         return out
@@ -284,14 +284,14 @@ def _emit(node, tokens=(), indent=0, out=None, opening=True) -> list:
     if node is None:
         out.append((pad + 'null', tokens))
     elif isinstance(node, str) and '\n' in node and not tokens:
-        out.extend((_esc(line), ()) for line in node.splitlines())  # тело-текст
+        out.extend((_esc(line), ()) for line in node.splitlines())  # a text body
     else:
         out.append((pad + _esc(json.dumps(node, ensure_ascii=False)), tokens))
     return out
 
 
 def _find_line(lines: list, tokens: tuple, lower: bool = False):
-    """Первая строка, которую описывает путь: точный путь, имя заголовка (регистр — не аргумент) или `key=` в теле-тексте."""
+    """The first line the path describes: an exact path, a header name (case is no argument) or `key=` in a text body."""
     for i, (text, line_tokens) in enumerate(lines):
         if line_tokens == tokens:
             return i
@@ -309,7 +309,7 @@ def _anchor(number: int, content: str) -> str:
 
 
 def _join_lines(lines: list, anchors: dict, doc: str, sep: str = '\n') -> str:
-    """Строки документа в markup; строка с якорем метки оборачивается span'ом."""
+    """The document's lines into markup; a line with a mark's anchor is wrapped into a span."""
     by_line = {a[2]: number for number, a in anchors.items()
                if a[0] == 'line' and a[1] == doc and a[2] is not None}
     parts = []
@@ -323,7 +323,7 @@ def _pre(lines: list, anchors: dict, doc: str) -> str:
 
 
 def _span_range(text: str, anchors: dict) -> str:
-    """URL целиком: якоря — spans поверх найденных `param=` (границы по сырой строке)."""
+    """The URL as a whole: the anchors — spans over the found `param=` (bounds by the raw string)."""
     spans = sorted(((a[2], a[3], n) for n, a in anchors.items()
                     if a[0] == 'range' and a[2] is not None))
     out, cursor = '', 0
@@ -334,24 +334,24 @@ def _span_range(text: str, anchors: dict) -> str:
 
 
 def _sweep_html(page_html: str, forbid) -> None:
-    """В собранном HTML нет ни одного запрещённого значения, иначе — Leak наружу."""
+    """In the assembled HTML there is not a single forbidden value, otherwise — a Leak goes out."""
     hits, err = data_mask_sweep_text(page_html, forbid)
     if err:
         raise RuntimeError(f'forbid: {err}')
     if hits:
         where = ', '.join(f'{h["value"]}… x{h["count"]}' for h in hits)
-        raise RuntimeError(f'в карточке остались запрещённые значения: {where}')
+        raise RuntimeError(f'the card still holds forbidden values: {where}')
 
 
 def _cli(argv=None):
     ap = argparse.ArgumentParser(prog='python -m http_.http_card',
-                                 description='карточка запрос→ответ по spec, метки по JSON-пути')
-    ap.add_argument('--spec', required=True, help='JSON-файл со spec (см. докстринг модуля)')
-    ap.add_argument('--out', required=True, help='куда лечь PNG')
+                                 description='a "request → response" card from a spec, marks by JSON path')
+    ap.add_argument('--spec', required=True, help='the card spec in JSON')
+    ap.add_argument('--out', required=True, help='the PNG path')
     ap.add_argument('--width', type=int, default=HTTP_CARD_WIDTH)
-    ap.add_argument('--mask', action='append', default=[], help='ещё имя ключа для замазывания')
+    ap.add_argument('--mask', action='append', default=[], help='one more key name to mask')
     ap.add_argument('--forbid', default='', metavar='FILE',
-                    help='список значений (JSON-массив или построчно), которым нельзя быть в PNG')
+                    help='a list of values (a JSON array or line by line) that must not be in the PNG')
     ns = ap.parse_args(argv)
     with open(ns.spec, encoding='utf-8') as fh:
         spec = json.load(fh)
@@ -359,12 +359,12 @@ def _cli(argv=None):
     if ns.forbid:
         forbid, err = data_mask_values(ns.forbid)
         if err:
-            raise SystemExit(f'ошибка: forbid: {err}')
+            raise SystemExit(f'error: forbid: {err}')
     got = http_card_render(spec, ns.out, width=ns.width, mask=ns.mask, forbid=forbid)
     print(json.dumps(got, ensure_ascii=False))
     missing = [m['path'] for m in got['marks'] if not m['found']]
-    if missing:  # молча нарисованная карточка без метки — хуже ошибки
-        print(f'метки не найдены в телах: {missing}')
+    if missing:  # a silently drawn card without a mark is worse than an error
+        print(f'marks not found in the bodies: {missing}')
         raise SystemExit(2)
 
 
