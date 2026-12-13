@@ -1,23 +1,23 @@
-"""Тесты примет overengineering на файлах-фикстурах (без сети)."""
+"""Tests of overengineering signs on fixture files (no network)."""
 import textwrap
 
 from code_.code_overengineering import code_overengineering, code_overengineering_format
 
 
 def test_passthrough_wrapper_found(tmp_path):
-    """Старое имя, оставленное обёрткой после переименования, — второе имя одного действия."""
+    """An old name kept as a wrapper after a rename — a second name for one action."""
     found = _scan(tmp_path, '''
         from other import report_send
 
         def report_daily_send(chat_id, period):
-            """Отправить отчёт."""
+            """Send the report."""
             return report_send(chat_id, period)
     ''')
     assert _kinds(found) == [('passthrough', 'report_daily_send')]
 
 
 def test_wrapper_that_adds_value_or_is_a_door_is_not_passthrough(tmp_path):
-    """Своё значение, протокольный dunder и публичная дверь к приватной реализации — не находки."""
+    """Its own value, a protocol dunder, and a public door to a private implementation — not findings."""
     found = _scan(tmp_path, '''
         def a(x):
             return b(x, 1)
@@ -36,7 +36,7 @@ def test_wrapper_that_adds_value_or_is_a_door_is_not_passthrough(tmp_path):
 
 
 def test_fixed_param_never_overridden_and_always_same(tmp_path):
-    """Опция, которой никто не пользуется, и параметр, в который всегда передают одно."""
+    """An option nobody uses, and a parameter that is always passed the same."""
     found = _scan(tmp_path, '''
         def run():
             _crop('a')
@@ -55,7 +55,7 @@ def test_fixed_param_never_overridden_and_always_same(tmp_path):
 
 
 def test_fixed_param_skips_none_variables_and_public(tmp_path):
-    """`None` — точка подмены для тестов, переменная — разные значения, публичную судить нельзя."""
+    """`None` is a substitution point for tests, a variable means different values, a public one cannot be judged."""
     found = _scan(tmp_path, '''
         def run(size):
             _cli()
@@ -76,7 +76,7 @@ def test_fixed_param_skips_none_variables_and_public(tmp_path):
 
 
 def test_single_impl_abstraction_counts_heirs_in_root(tmp_path):
-    """ABC с одним наследником — находка; с двумя — нет; null-object из `pass` — не абстракция."""
+    """An ABC with one heir — a finding; with two — not; a null-object from `pass` — not an abstraction."""
     found = _scan(tmp_path, '''
         from abc import ABC, abstractmethod
 
@@ -109,7 +109,7 @@ def test_single_impl_abstraction_counts_heirs_in_root(tmp_path):
 
 
 def test_class_as_function(tmp_path):
-    """`__init__` и один метод — состояние ради одного вызова."""
+    """`__init__` and one method — state for the sake of a single call."""
     found = _scan(tmp_path, '''
         class Sender:
             def __init__(self, chat):
@@ -122,13 +122,13 @@ def test_class_as_function(tmp_path):
 
 
 def test_broken_file_skipped_and_format(tmp_path):
-    """Неразбираемый файл не валит прогон; пустой отчёт сказан словами."""
+    """An unparseable file does not break the run; the empty report is said in words."""
     assert _scan(tmp_path, 'def (:\n') == []
-    assert code_overengineering_format([]) == 'Примет не нашлось.'
+    assert code_overengineering_format([]) == 'No signs were found.'
 
 
 def _scan(tmp_path, code, name='mod.py', extra=None):
-    """Положить код в файл и прогнать инструмент по каталогу."""
+    """Put the code in a file and run the tool over the directory."""
     (tmp_path / name).write_text(textwrap.dedent(code), encoding='utf-8')
 
     for other, text in (extra or {}).items():

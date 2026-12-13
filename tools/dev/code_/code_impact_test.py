@@ -1,4 +1,4 @@
-"""Проверки `code_impact`: слои и порядок, границы слова, разбор по функциям."""
+"""Checks for `code_impact`: layers and order, word boundaries, parsing by functions."""
 import textwrap
 
 from code_.code_impact import code_impact, code_impact_functions
@@ -17,22 +17,22 @@ def test_layers_in_fixed_order_within_file_and_line(tmp_path):
 
     hits = code_impact('photo_batch', tmp_path)
 
-    # границы слова: send_photo_batch и photo_batch_run — другие имена.
-    assert [one['layer'] for one in hits] == ['код', 'разметка', 'разметка', 'тесты', 'док']
-    assert [one['text'] for one in hits if one['layer'] == 'код'] == ['photo_batch = 1']
+    # word boundaries: send_photo_batch and photo_batch_run are other names.
+    assert [one['layer'] for one in hits] == ['code', 'markup', 'markup', 'tests', 'docs']
+    assert [one['text'] for one in hits if one['layer'] == 'code'] == ['photo_batch = 1']
 
 
 def test_paths_relative_comment_lines_counted_and_text_clean(tmp_path):
-    _file(tmp_path, 'mod.py', "value = photo_batch\n\n# про photo_batch словом\n")
+    _file(tmp_path, 'mod.py', "value = photo_batch\n\n# about photo_batch as a word\n")
     _file(tmp_path, 'long.py', 'x = photo_batch + ' + '1 + ' * 40 + '1\n')
 
     hits = code_impact('photo_batch', tmp_path)
 
     assert [(one['file'], one['line']) for one in hits] == [('long.py', 1), ('mod.py', 1),
-                                                           ('mod.py', 3)]
-    assert hits[1]['text'] == 'value = photo_batch'      # строка снята в нитку
-    assert hits[2]['text'].startswith('# про photo_batch')  # комментарий — тоже место
-    assert len(hits[0]['text']) == 160                      # длинная строка обрезана
+                                                            ('mod.py', 3)]
+    assert hits[1]['text'] == 'value = photo_batch'      # the line is trimmed to a string
+    assert hits[2]['text'].startswith('# about photo_batch')  # a comment is a place too
+    assert len(hits[0]['text']) == 160                      # a long line is cut
 
 
 def test_undecodable_file_silent_and_empty_root_empty(tmp_path):
@@ -60,7 +60,7 @@ def test_functions_skips_module_level_and_repeats_nested(tmp_path):
 
     found = code_impact_functions('name_x', tmp_path)
 
-    # тело вложенной функции входит и в неё, и во внешнюю — обе на месте.
+    # the nested function's body belongs both to it and to the outer one — both are present.
     assert [(one['file'], one['func'], one['line']) for one in found] == [
         ('f.py', 'outer', 8), ('f.py', 'inner', 9)]
 
@@ -71,7 +71,7 @@ def test_functions_looks_only_at_python(tmp_path):
     assert code_impact_functions('name_x', tmp_path) == []
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root, name: str, code: str) -> None:
     (root / name).write_text(textwrap.dedent(code).lstrip(), encoding='utf-8')

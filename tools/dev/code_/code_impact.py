@@ -1,13 +1,14 @@
 """
-Кто читает это имя: все места использования разом, а не grep по четырём слоям.
+Who reads this name: all usage places at once, not a grep over four layers.
 
-Удаление или переименование модуля оставляет строки в четырёх местах: python-код,
-JS и шаблоны страниц, тесты, доки. Обход одним grep-ом одного слоя ловит два
-слоя из четырёх — так удалённый модуль пережил удаление на строке в доке и в
-тесте, которые никто не грепнул. Инструмент ищет имя по всем слоям сразу и
-отвечает сгруппированно по ним: что править в этом же изменении.
+Removing or renaming a module leaves lines in four places: python code, JS and page
+templates, tests, docs. One grep over one layer catches two of four — that is how a
+removed module survived its deletion on a line in a doc and a test that nobody grepped.
+The tool searches the name across all layers at once and answers grouped by them: what
+to edit in this same change.
 
-О конкретном проекте не знает ничего: имя — любое, пути передаёт тот, кто зовёт.
+It knows nothing about a concrete project: the name is any, the paths are passed by
+whoever calls it.
 """
 import argparse
 import ast
@@ -16,48 +17,47 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/code_/code_impact.py`). Тогда первым в путях
-# лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
+# The file is also run by path (`python3 clacoto/code_/code_impact.py`). Then the file's
+# directory is first in the paths, and the neighbouring namespace (`file_`) is not found at all.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path itself
 
 from file_.file_walk import file_walk
 
-# Порядок слоёв = порядок правки: сначала код, за ним разметка, тесты, доки.
-CODE_IMPACT_ORDER = ('код', 'разметка', 'тесты', 'док')
-# Слои, в которых имя живёт строкой: питон, фронтенд, схема базы, доки, оболочка.
-# Миграция и `.sql` здесь не для полноты: имя колонки правят тем же
-# изменением, что и код, который её читает, — а `grep` по `*.py` его не видит.
+# The layer order = the editing order: code first, then markup, tests, docs.
+CODE_IMPACT_ORDER = ('code', 'markup', 'tests', 'docs')
+# The layers where the name lives as a string: python, frontend, database schema, docs, shell.
+# Migrations and `.sql` are here not for completeness: a column name is edited by the same
+# change as the code that reads it — and `grep` over `*.py` does not see it.
 #
-# ⚠⚠ `.sh` — по той же причине и найдено тем же способом: в `deploy.sh` этих проектов
-# **встроен python**, который импортирует имена (`from src.worker… import
-# chat_worker_flight_busy`). Без этого расширения обход не видел зовущего вовсе, и
-# `code_dead` уверенно назвал рабочую функцию мёртвой.
+# ⚠⚠ `.sh` — for the same reason and found the same way: in the `deploy.sh` of these projects
+# **python is embedded**, which imports names (`from src.worker… import
+# chat_worker_flight_busy`). Without this extension the walk saw the caller not at all, and
+# `code_dead` confidently called a working function dead.
 CODE_IMPACT_SUFFIXES = ('.py', '.js', '.mjs', '.ts', '.tsx', '.vue',
                         '.html', '.css', '.md', '.sql', '.json', '.yml',
                         '.yaml', '.toml', '.sh')
 
 
 def code_impact(name: str, root='.') -> list[dict]:
-    """Все места, где встречается имя: код, разметка, тесты, доки — сгруппированно.
+    """All places where the name occurs: code, markup, tests, docs — grouped.
 
-    Ищут словами: кто-нибудь читает это имя; где имя используется; кто зовёт
-    этот код.
+    Search: who reads this name; where the name is used; who calls this code.
 
-    Ищет целое слово (границы слов): `photo_batch` не выстрелит внутри чего-то
-    постороннего, а доки и тесты видны отдельными слоями — это строки, которые
-    правят в том же изменении, что и код.
+    Searches a whole word (word boundaries): `photo_batch` will not fire inside something
+    unrelated, and docs and tests are visible as separate layers — these are lines edited
+    in the same change as the code.
 
     Args:
-        name: имя модуля, функции или ключа ответа — целое слово.
-        root: откуда искать; обходит `.py`, `.js`, `.html`, `.md`.
+        name: the name of a module, function, or response key — a whole word.
+        root: where to search from; walks `.py`, `.js`, `.html`, `.md`.
 
     Returns:
-        [{'file', 'layer', 'line', 'text'}, ...], слой за слоем: код → разметка
-        → тесты → док; внутри слоя — по файлам и строкам.
+        [{'file', 'layer', 'line', 'text'}, ...], layer by layer: code → markup
+        → tests → docs; within a layer — by files and lines.
     """
     word = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
     base = Path(root)
@@ -78,30 +78,30 @@ def code_impact(name: str, root='.') -> list[dict]:
 
 
 def code_impact_functions(name: str, root='.') -> list[dict]:
-    """В каких **функциях** упомянуто имя: `{file, func, line}`.
+    """Which **functions** mention the name: `{file, func, line}`.
 
-    Тот же вопрос, что у `code_impact`, но мельче: не «в какой строке», а «внутри
-    какой функции». Нужно там, где строка сама по себе ответа не даёт — например,
-    чтобы отличить живого читателя настройки от читателя, который сам мёртв.
+    The same question as `code_impact`, but finer: not "in which line", but "inside which
+    function". Needed where the line by itself gives no answer — for example, to tell a
+    live reader of a setting from a reader that is itself dead.
 
     Args:
-        name: имя, ключ или литерал — целое слово.
-        root: откуда искать; смотрит только `.py` — у функций есть тело лишь там.
+        name: the name, key, or literal — a whole word.
+        root: where to search from; looks only at `.py` — functions have a body only there.
 
     Returns:
-        [{'file', 'func', 'line'}, ...] по файлам и строкам. Пусто — имя не
-        упомянуто ни в одной функции (оно может при этом стоять на уровне модуля).
+        [{'file', 'func', 'line'}, ...] by files and lines. Empty — the name is not
+        mentioned in any function (it may still stand at module level).
 
-    ⚠⚠ Разбором дерева, а не поиском по строкам: строка не знает, в чьём она теле.
-    Цена — видны только функции; упоминание на уровне модуля (в константе, в
-    списке) сюда не попадает **намеренно**: у него нет вызывающего, а вопрос
-    задают ровно про вызываемость.
+    ⚠⚠ Tree parsing, not string search: a line does not know whose body it is in.
+    The price — only functions are visible; a mention at module level (in a constant, in
+    a list) does not get here **on purpose**: it has no caller, and the question is asked
+    exactly about callability.
 
-    ⚠ Считается и вложенная функция: её тело входит и в неё, и во внешнюю. Так и
-    надо — зовут внешнюю, а живёт упоминание внутри.
+    ⚠ Nested functions count too: their body belongs both to them and to the outer one.
+    That is right — the outer one is called, and the mention lives inside.
 
-    ⚠ Файл с синтаксической ошибкой пропускается молча: инструмент вспомогательный
-    и падать из-за чужой недописанной правки не должен.
+    ⚠ A file with a syntax error is skipped silently: the tool is auxiliary and should not
+    fall because of someone else's unfinished edit.
     """
     word = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
     base = Path(root)
@@ -127,10 +127,10 @@ def code_impact_functions(name: str, root='.') -> list[dict]:
     return sorted(out, key=lambda one: (one['file'], one['line']))
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _short(base: Path, path) -> str:
-    """Путь от корня обхода. ⚠ Не сорвётся, если путь лежит вне корня."""
+    """The path from the walk root. ⚠ Will not break if the path lies outside the root."""
     try:
         return Path(path).relative_to(base).as_posix()
     except ValueError:
@@ -138,25 +138,25 @@ def _short(base: Path, path) -> str:
 
 
 def _layer(where: str) -> str:
-    """Слой по пути: код → разметка → тесты → док — по порядку, а не по алфавиту."""
+    """The layer by path: code → markup → tests → docs — by order, not alphabetically."""
     if where.endswith(('.js', '.html')):
-        return 'разметка'
+        return 'markup'
     top = Path(where).parts[0] if Path(where).parts else ''
     if top in ('tests', 'test'):
-        return 'тесты'
+        return 'tests'
     if where.endswith('.md') or top in ('docs', 'doc'):
-        return 'док'
-    return 'код'
+        return 'docs'
+    return 'code'
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Кто читает это имя по всем слоям сразу: код, разметка, '
-                    'тесты, доки.')
-    ap.add_argument('name', help='имя модуля, функции или ключа')
-    ap.add_argument('--root', default='.', help='откуда искать')
+        description='Who reads this name across all layers at once: code, markup, '
+                    'tests, docs.')
+    ap.add_argument('name', help='name of a module, function, or key')
+    ap.add_argument('--root', default='.', help='where to search from')
     ap.add_argument('--layer', default='', choices=('',) + CODE_IMPACT_ORDER,
-                    help='только слой')
+                    help='only this layer')
     ns = ap.parse_args()
     found = [h for h in code_impact(ns.name, ns.root)
              if not ns.layer or h['layer'] == ns.layer]
@@ -166,5 +166,5 @@ if __name__ == '__main__':
             print(f'\n— {h["layer"]}')
             last = h['layer']
         print(f'  {h["file"]}:{h["line"]}  {h["text"]}')
-    print(f'\n{len(found)} мест')
+    print(f'\n{len(found)} places')
     raise SystemExit(0 if found else 1)
