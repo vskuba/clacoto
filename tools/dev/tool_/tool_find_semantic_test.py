@@ -1,9 +1,9 @@
-"""Тесты смыслового добора `tool_find` с поддельным кодировщиком — без скачивания модели.
+"""Tests of the `tool_find` semantic top-up with a fake encoder — no model download.
 
-Фикстуры — маленькое дерево проекта с двумя namespace: экранная семья (`ui_`) и база
-(`db_`). Кодировщик поддельный: векторы по ключевым словам, поэтому тесты проверяют
-ранжирование, исключение `shown`, лимит и отрисовку блока без bge-m3 и без сети. Кеш —
-файл в `tmp_path`: тесты проверяют, что перекодируются только изменившиеся докстринги.
+The fixtures are a small project tree with two namespaces: the screen family (`ui_`) and the
+database (`db_`). The encoder is fake: vectors by keywords, so the tests check the ranking, the
+`shown` exclusion, the limit and the block rendering without bge-m3 and without the network. The
+cache is a file in `tmp_path`: the tests check that only changed docstrings are re-encoded.
 """
 import textwrap
 from pathlib import Path
@@ -17,7 +17,7 @@ from tool_.tool_find_semantic import ToolFindSemanticIndex, tool_find_semantic_b
 
 @pytest.fixture
 def tree(tmp_path):
-    """Маленькое дерево проекта: два namespace — экран (`ui_`) и база (`db_`)."""
+    """A small project tree: two namespaces — the screen (`ui_`) and the database (`db_`)."""
     base = tmp_path / 'proj'
     _write(base / 'ui_/ui_screen.py', '''
         def ui_screen_shot():
@@ -37,15 +37,15 @@ def tree(tmp_path):
 
 
 def test_switch_off_gives_no_block(monkeypatch):
-    """`TOOL_FIND_SEMANTIC=0` — добор выключен: находок нет, блок пустая строка."""
+    """`TOOL_FIND_SEMANTIC=0` — the top-up is off: no hits, the block is an empty string."""
     monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
     assert tool_find_semantic_hits('скриншот экрана') == []
     assert tool_find_semantic_block('скриншот экрана') == ''
 
 
 def test_hint_names_the_flag_only_while_enabled(monkeypatch):
-    """Подсказка про добор живёт, пока смысл включен; выключенный смысл не рекламируют.
-    Ни одна из веток не прогревает модель: подсказка заглядывает только в env."""
+    """The top-up hint lives while meaning is on; a switched-off meaning is not advertised.
+    Neither branch warms the model: the hint looks only into env."""
     monkeypatch.delenv(sem.TOOL_FIND_SEMANTIC_ENV, raising=False)
     assert sem.tool_find_semantic_hint() == f'  by meaning — `{sem.TOOL_FIND_SEMANTIC_FLAG}`'
     monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
@@ -53,7 +53,7 @@ def test_hint_names_the_flag_only_while_enabled(monkeypatch):
 
 
 def test_hits_ranked_shown_excluded(tree, tmp_path):
-    """Находки упорядочены близостью, `shown` не повторяется, косинус не больше 1."""
+    """The hits are ordered by closeness, `shown` is not repeated, the cosine is no more than 1."""
     index = ToolFindSemanticIndex([tree], encoder=_fake_encoder, cache=tmp_path / 'hits.npz')
     hits = index.hits('скриншот экрана', shown={'ui_screen_shot'}, limit=5)
     names = [hit['name'] for hit in hits]
@@ -64,7 +64,7 @@ def test_hits_ranked_shown_excluded(tree, tmp_path):
 
 
 def test_hits_limit_and_blank(tree, tmp_path):
-    """`limit` обрезает список; пустой запрос — пустые находки."""
+    """`limit` truncates the list; an empty query — empty hits."""
     index = ToolFindSemanticIndex([tree], encoder=_fake_encoder, cache=tmp_path / 'limit.npz')
     assert [hit['name'] for hit in index.hits('скриншот экрана', limit=1)] == ['ui_screen_shot']
     assert index.hits('   ') == []
@@ -72,8 +72,8 @@ def test_hits_limit_and_blank(tree, tmp_path):
 
 
 def test_block_renders_header_and_hits(monkeypatch, tree):
-    """Блок: шапка «по смыслу:», затем находки — имя, метка корня, косинус, строчка описания."""
-    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)  # общий слой — это дерево: тест герметичен
+    """The block: the "by meaning:" header, then the hits — name, root label, cosine, a description line."""
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)  # the shared layer is this tree: the test is hermetic
     block = tool_find_semantic_block('скриншот экрана', roots=[tree])
     lines = block.split('\n')
     assert lines[0] == '  by meaning:'
@@ -82,12 +82,12 @@ def test_block_renders_header_and_hits(monkeypatch, tree):
     assert any('ui_screen_shot' in line for line in hit_lines)
     assert any('[proj]' in line for line in hit_lines)
     assert any('— Снять скриншот окна' in line for line in hit_lines)
-    assert any('0.77' in line for line in hit_lines)  # косинус db_run — 0.77, округлённый до сотых
+    assert any('0.77' in line for line in hit_lines)  # the db_run cosine is 0.77, rounded to hundredths
     assert not block.endswith('\n')
 
 
 def test_cache_reencodes_only_changed_text(tmp_path, tree):
-    """Кеш по хэшу текста: перестроение без правок не кодирует ничего; правка одного докстринга — один вектор."""
+    """The cache by text hash: a rebuild without edits encodes nothing; an edit of one docstring — one vector."""
     cache = tmp_path / 'vec.npz'
     calls: list[str] = []
 
@@ -96,11 +96,11 @@ def test_cache_reencodes_only_changed_text(tmp_path, tree):
         return _fake_encoder(texts)
 
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)
-    assert len(calls) == 5  # сводки двух функций + сводка и две фразы «Ищут словами» у db_run
+    assert len(calls) == 5  # the summaries of two functions + the summary and two «Ищут словами» phrases of db_run
     calls.clear()
 
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)
-    assert calls == []  # все вектора уже в кеше
+    assert calls == []  # all vectors are already in the cache
 
     _write(tree / 'ui_/ui_screen.py', '''
         def ui_screen_shot():
@@ -110,11 +110,11 @@ def test_cache_reencodes_only_changed_text(tmp_path, tree):
             """Разбудить экран."""
     ''')
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)
-    assert calls == ['Захватить окно в файл.']  # перекодирована только изменившаяся сводка
+    assert calls == ['Захватить окно в файл.']  # only the changed summary was re-encoded
 
 
 def test_cache_merges_across_roots(tmp_path, tree):
-    """Кэш общий для корней: после индекса второго корня векторы первого остаются в файле."""
+    """The cache is shared across roots: after indexing the second root the first's vectors stay in the file."""
     ToolFindSemanticIndex([tree], encoder=_fake_encoder)
     other = tmp_path / 'other'
     _write(other / 'api_/api_.py', '''
@@ -125,11 +125,11 @@ def test_cache_merges_across_roots(tmp_path, tree):
     np = sem._semantic_np()
     with np.load(sem.TOOL_FIND_SEMANTIC_CACHE) as data:
         keys = {str(key) for key in data['keys']}
-    assert len(keys) == 6  # пять юнитов первого корня и один второго пережили пересборку
+    assert len(keys) == 6  # five units of the first root and one of the second survived the rebuild
 
 
 def test_broken_root_is_skipped(monkeypatch, tmp_path, tree):
-    """Корень, чья опись упала, пропускается; остальные корни индексируются как есть."""
+    """A root whose inventory failed is skipped; the other roots are indexed as they are."""
     real = sem.tool_catalog
 
     def flaky(base):
@@ -138,18 +138,18 @@ def test_broken_root_is_skipped(monkeypatch, tmp_path, tree):
         return real(base)
 
     monkeypatch.setattr(sem, 'tool_catalog', flaky)
-    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tmp_path / 'no_layer')   # слой пуст: тест о своих корнях
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tmp_path / 'no_layer')   # the layer is empty: the test is about its own roots
     hits = tool_find_semantic_hits('скриншот экрана', roots=[tree, tmp_path / 'broken'],
                                    limit=2, encoder=_fake_encoder)
     assert [hit['name'] for hit in hits] == ['ui_screen_shot', 'ui_screen_wake']
 
 
 def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
-    """Проектный блок половинами: свои (до `limit`) первыми, независимо от близости; слой — следом, не больше двух.
+    """The project block in halves: its own (up to `limit`) first, regardless of closeness; the layer — next, no more than two.
 
-    Слойные «скриншот»-саммарейи ближе к запросу, чем свои: в общем списке близостей
-    слой занял бы все места блока (замер Acme 07.12.2026 — добор не добавил ни одного
-    своего инструмента). Половинки это лечают: свои видны всегда, когда они есть.
+    The layer's «скриншот» summaries are closer to the query than its own: in a common closeness
+    list the layer would take all the block's places (the Acme measure 07.12.2026 — the top-up
+    added not a single own tool). The halves cure this: its own are always visible when they exist.
     """
     proj = tmp_path / 'proj'
     _write(proj / 'ui_/ui_screen.py', '''
@@ -174,7 +174,7 @@ def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
         def stream_noise():
             """Пустяк не в тему."""
     ''')
-    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', layer)   # общий слой — это дерево: тест герметичен
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', layer)   # the shared layer is this tree: the test is hermetic
     monkeypatch.setattr(sem, 'TOOL_FIND_SEMANTIC_CACHE', tmp_path / 'halves.npz')
     hits = tool_find_semantic_hits('скриншот экрана', roots=[proj], encoder=_fake_encoder)
     names = [hit['name'] for hit in hits]
@@ -183,7 +183,7 @@ def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
 
 
 def test_str_root_direct_index(tree):
-    """Индекс, созданный прямо со строковым корнем: строка нормализуется в путь, метка — имя каталога."""
+    """An index created straight from a string root: the string is normalized to a path, the label — the directory name."""
     index = ToolFindSemanticIndex([str(tree)], encoder=_fake_encoder)
     hits = index.hits('скриншот экрана', limit=2)
     assert [hit['name'] for hit in hits] == ['ui_screen_shot', 'ui_screen_wake']
@@ -191,7 +191,7 @@ def test_str_root_direct_index(tree):
 
 
 def test_vendor_copy_inside_project_is_not_indexed(tmp_path):
-    """Вендоренная копия clacoto внутри проекта своих векторов не получает: функция индексируется один раз."""
+    """A vendored copy of clacoto inside a project gets no vectors of its own: the function is indexed once."""
     root = tmp_path / 'shop'
     _write(root / 'cart_/cart_.py', '''
         def cart_total():
@@ -208,14 +208,14 @@ def test_vendor_copy_inside_project_is_not_indexed(tmp_path):
 
 
 def test_empty_index_gives_no_hits(tmp_path):
-    """Индекс без корней — пустые находки; блок через общий слой при этом не пуст."""
+    """An index without roots — empty hits; the block via the shared layer is meanwhile not empty."""
     index = ToolFindSemanticIndex([], encoder=_fake_encoder, cache=tmp_path / 'empty.npz')
     assert index.hits('что угодно') == []
     assert tool_find_semantic_block('скриншот экрана', roots=[]).startswith('  by meaning:')
 
 
 def test_steps_text_has_block_per_step(monkeypatch, tree):
-    """Выдача цепочки: под каждым шагом блок «по смыслу:», лексический заголовок цел."""
+    """The chain output: under each step a "by meaning:" block, the lexical header intact."""
     monkeypatch.setattr(steps_module, 'tool_find_affinity',
                         lambda roots=None, journal=None: {'pairs': {}})
 
@@ -231,12 +231,12 @@ def test_steps_text_has_block_per_step(monkeypatch, tree):
                                           roots=[tree], search=search)
     text = steps_module.tool_find_steps_text(result, roots=[tree])
     assert 'Chain of 2' in text
-    assert text.count('by meaning:') == 2  # блок под каждым шагом
-    assert 'ui_screen_shot' in text  # лексический выбор шага остался в заголовке
+    assert text.count('by meaning:') == 2  # a block under each step
+    assert 'ui_screen_shot' in text  # the step's lexical pick stayed in the header
 
 
 def test_vendor_copy_is_not_separate_root():
-    """Вендоренная копия `clacoto` внутри проекта — не отдельный корень; одиночная — сохраняется."""
+    """A vendored copy of `clacoto` inside a project is not a separate root; a standalone one — is kept."""
     roots = sem._semantic_roots(['/a/proj', '/a/proj/clacoto'])
     assert [base.name for base in roots] == ['proj', sem.TOOL_CATALOG_ROOT.name]
     single = sem._semantic_roots(['/a/clacoto'])
@@ -246,9 +246,9 @@ def test_vendor_copy_is_not_separate_root():
 
 @pytest.fixture(autouse=True)
 def _clean_state(monkeypatch, tmp_path):
-    """Добор включён, чужого окружения нет, кодировщик и кеш — тестовые."""
+    """The top-up is on, there is no foreign environment, the encoder and cache are the test ones."""
     monkeypatch.delenv(sem.TOOL_FIND_SEMANTIC_ENV, raising=False)
-    monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)  # чужие корни не подмешиваются в добор
+    monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)  # foreign roots are not mixed into the top-up
     monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', _fake_encoder)
     monkeypatch.setattr(sem, '_SEMANTIC_INDEXES', {})
     monkeypatch.setattr(sem, '_SEMANTIC_WARNED', False)
@@ -256,7 +256,7 @@ def _clean_state(monkeypatch, tmp_path):
 
 
 def _fake_encoder(texts):
-    """Кодировщик по ключевым словам: слова экрана — один вектор, база — другой, остальное — третий."""
+    """A keyword encoder: screen words — one vector, database — another, the rest — a third."""
     vectors = []
     for text in texts:
         low = text.lower()
@@ -270,13 +270,13 @@ def _fake_encoder(texts):
 
 
 def _write(path: Path, text: str) -> None:
-    """Записать файл, создав родителей; отступы трёхстрочника сняты."""
+    """Write a file, creating the parents; the triple-quote indentation is stripped."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(text).lstrip('\n'), encoding='utf-8')
 
 
 def _rec(name: str, where: str, weight: float = 5.0) -> dict:
-    """Запись находки общего слоя — та форма, что отдаёт `tool_find()`."""
+    """A shared-layer hit record — the shape `tool_find()` returns."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}

@@ -1,11 +1,10 @@
-"""Тесты дискового кеша описи (`tool_catalog`): кеш ускоряет, но не устаревает.
+"""Tests of the inventory disk cache (`tool_catalog`): the cache speeds up but does not go stale.
 
-Главный тест — `test_edit_seen_next_search`: правку докстринга следующий поиск
-видит сразу, без всяких флагов. Остальные держат обещания меньше: годность кеша
-по меткам дерева (правка, добавление, удаление), равенство попадании и свежего
-обхода, атомарную замену файла, молчаливую стойкость к битому кешу и к сбою
-записи, выключатель и правило pytest (под тестами без явного пути — никакого
-`~/.cache`).
+The main test is `test_edit_seen_next_search`: the next search sees a docstring edit at once,
+without any flags. The rest hold smaller promises: cache validity by the tree marks (edit,
+addition, deletion), equality of a hit and a fresh walk, atomic file replacement, silent
+resilience to a corrupt cache and a write failure, the switch and the pytest rule (under tests
+without an explicit path — no `~/.cache`).
 """
 import os
 import pickle
@@ -30,7 +29,7 @@ SOURCE = '''
 
 @pytest.fixture
 def cache_dir(tmp_path, monkeypatch):
-    """Кеш — на диске теста: домашний `~/.cache` тесты не пишут и не читают."""
+    """The cache is on the test's disk: the tests neither write nor read the home `~/.cache`."""
     directory = tmp_path / 'cache'
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_DIR_ENV, str(directory))
     monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_ENV, raising=False)
@@ -39,7 +38,7 @@ def cache_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def layer(tmp_path):
-    """Поддельный слой из одного модуля; правки — переписыванием этого файла."""
+    """A fake layer of one module; edits — by rewriting this file."""
     base = tmp_path / 'layer'
     module = base / 'film_' / 'film_scan.py'
     module.parent.mkdir(parents=True)
@@ -52,34 +51,34 @@ def _cache_files(cache_dir):
 
 
 def test_edit_seen_next_search(cache_dir, layer):
-    """Правка докстринга видна следующему поиску: кеш не устаревает молча.
+    """A docstring edit is visible to the next search: the cache does not go stale silently.
 
-    Проверка — через `tool_catalog`, а не `tool_find`: у поиска есть свой кеш
-    описей на процесс («файлы за один запуск не меняются»), в тесте же они
-    меняются между вызовами как раз посреди запуска.
+    The check is via `tool_catalog`, not `tool_find`: the search has its own per-process
+    inventory cache ("files do not change within one run"), while in the test they change
+    between calls right in the middle of a run.
     """
     assert 'кадры' in tool_catalog(layer)[0]['summary']
 
     edited = SOURCE.replace('Считать кадры старой плёнки',
                             'Кадрировать плёнку ровно по краям кадра')
-    assert len(edited) != len(SOURCE)  # иначе метка файла могла бы не двинуться
+    assert len(edited) != len(SOURCE)  # otherwise the file mark might not move
     path = layer / 'film_' / 'film_scan.py'
     path.write_text(textwrap.dedent(edited), encoding='utf-8')
-    # метка времени — явно дальше прежней: на файловой системе с грубыми часами
-    # две быстрые записи могли бы попасть в один такт, а правка обязана быть видна
+    # the timestamp is explicitly past the former: on a file system with a coarse clock
+    # two quick writes could land in one tick, and the edit must be visible
     stat = path.stat()
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
 
     found = tool_catalog(layer)
     assert 'Кадрировать' in found[0]['summary']
-    assert _cache_files(cache_dir)             # и файл кеша переписан, а не проигнорирован
+    assert _cache_files(cache_dir)             # and the cache file is rewritten, not ignored
 
 
 def test_same_size_edit_seen(cache_dir, layer):
-    """Правка без изменения размера — тоже правка: метка файла двигается."""
-    tool_catalog(layer)                       # кеш построен
+    """An edit without a size change is an edit too: the file mark moves."""
+    tool_catalog(layer)                       # the cache is built
 
-    same_size = SOURCE.replace('старой', 'тёмной')   # те же 6 букв — размер тот же
+    same_size = SOURCE.replace('старой', 'тёмной')   # the same 6 letters — the size is the same
     assert len(same_size) == len(SOURCE)
     path = layer / 'film_' / 'film_scan.py'
     path.write_text(textwrap.dedent(same_size), encoding='utf-8')
@@ -91,7 +90,7 @@ def test_same_size_edit_seen(cache_dir, layer):
 
 
 def test_cache_hit_skips_walk(cache_dir, layer, monkeypatch):
-    """Второй вызов того же дерева обход не делает — в этом весь кеш."""
+    """A second call of the same tree does no walk — that is the whole cache."""
     tool_catalog(layer)
     calls = []
 
@@ -101,12 +100,12 @@ def test_cache_hit_skips_walk(cache_dir, layer, monkeypatch):
 
     monkeypatch.setattr(tc, '_build', _boom)
     records = tool_catalog(layer)
-    assert not calls, 'кеш годен — обход вызван'
+    assert not calls, 'the cache is valid — the walk was called'
     assert [r['name'] for r in records if r['kind'] == 'func'] == ['film_scan']
 
 
 def test_new_file_goes_to_catalog(cache_dir, layer):
-    """Файл, которого не было, двигает метку папки: опись видит его сразу."""
+    """A file that was not there moves the folder mark: the inventory sees it at once."""
     tool_catalog(layer)
     (layer / 'film_' / 'film_cut.py').write_text(
         '"""\nРезка плёнки.\n"""\n\n\ndef film_cut(strip):\n    """Резать плёнку по перфорации."""\n'
@@ -117,7 +116,7 @@ def test_new_file_goes_to_catalog(cache_dir, layer):
 
 
 def test_deleted_file_goes_away(cache_dir, layer):
-    """Удалённый файл двигает метку папки: исчезает и из кеша тоже."""
+    """A deleted file moves the folder mark: it disappears from the cache too."""
     (layer / 'film_' / 'film_cut.py').write_text(
         'def film_cut(strip):\n    """Резать плёнку."""\n    return strip\n', encoding='utf-8')
     tool_catalog(layer)
@@ -128,23 +127,23 @@ def test_deleted_file_goes_away(cache_dir, layer):
 
 
 def test_write_is_atomic(cache_dir, layer):
-    """Файл кеша — только готовый pickle: временных огрызков после записи не лежит."""
+    """The cache file is only a ready pickle: no temporary stubs lie around after the write."""
     tool_catalog(layer)
     files = _cache_files(cache_dir)
     assert len(files) == 1
-    assert {x.name for x in cache_dir.iterdir()} == {files[0].name}   # огрызков не осталось
-    payload = pickle.loads(files[0].read_bytes())                # читается целиком
+    assert {x.name for x in cache_dir.iterdir()} == {files[0].name}   # no stubs left
+    payload = pickle.loads(files[0].read_bytes())                # reads whole
     assert sorted(payload) == ['dirs', 'entries', 'files', 'roots', 'version']
     assert payload['version'] == tc.TOOL_CATALOG_CACHE_VERSION
-    assert oct(files[0].stat().st_mode & 0o777) == '0o600'    # как остальные файлы кеша
+    assert oct(files[0].stat().st_mode & 0o777) == '0o600'    # like the other cache files
 
 
 def test_parallel_builders_agree(cache_dir, layer):
-    """Два сборщика одного корня не оставляют полосу: победитель виден целиком."""
+    """Two builders of one root leave no streak: the winner is visible whole."""
     results = []
 
     def build():
-        time.sleep(0.02)                     # сборщики стартуют почти одновременно
+        time.sleep(0.02)                     # the builders start almost simultaneously
         results.append(len(tool_catalog(layer)))
 
     for _ in range(4):
@@ -153,12 +152,12 @@ def test_parallel_builders_agree(cache_dir, layer):
     while len(results) < 4 and time.time() < deadline:
         time.sleep(0.05)
     assert len(results) == 4
-    assert len(set(results)) == 1            # все увидели одну и ту же опись
-    assert _cache_files(cache_dir)           # и все оставили один читаемый файл
+    assert len(set(results)) == 1            # all saw the same inventory
+    assert _cache_files(cache_dir)           # and all left one readable file
 
 
 def test_corrupt_cache_rebuilds(cache_dir, layer):
-    """Битый файл кеша — не поломка: опись собирается заново и файл чинится."""
+    """A corrupt cache file is not a breakage: the inventory is rebuilt and the file is fixed."""
     tool_catalog(layer)
     _cache_files(cache_dir)[0].write_bytes(b'\x00\x01junk pickle bytes')
 
@@ -169,7 +168,7 @@ def test_corrupt_cache_rebuilds(cache_dir, layer):
 
 
 def test_foreign_version_ignored(cache_dir, layer):
-    """Файл другой версии формата не читается — обход, и файл переписан."""
+    """A file of another format version is not read — a walk, and the file is rewritten."""
     tool_catalog(layer)
     path = _cache_files(cache_dir)[0]
     payload = pickle.loads(path.read_bytes())
@@ -182,9 +181,9 @@ def test_foreign_version_ignored(cache_dir, layer):
 
 
 def test_hit_equals_fresh_build(cache_dir, layer, monkeypatch):
-    """Попадание в кеш отвечает ровно тем же, что свежий обход: кеш не искривляет ответ.
+    """A cache hit answers exactly the same as a fresh walk: the cache does not distort the answer.
 
-    Сравнение — с обходом при выключенном кеше: тот же список записей, поле в поле.
+    The comparison is with a walk with the cache off: the same list of records, field for field.
     """
     cached = tool_catalog(layer)
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '0')
@@ -193,10 +192,10 @@ def test_hit_equals_fresh_build(cache_dir, layer, monkeypatch):
 
 
 def test_touch_only_rebuilds(cache_dir, layer, monkeypatch):
-    """Правка без смены содержимого (только `mtime`) — пересборка: кеш честнее, чем нужен.
+    """An edit without a content change (only `mtime`) — a rebuild: the cache is more honest than needed.
 
-    Метка файла — единственная память кеша о файле; сдвинулась метка — обход заново,
-    даже если содержимое то же. Ответ при этом прежний.
+    The file mark is the cache's only memory of the file; the mark moved — a walk anew,
+    even if the content is the same. The answer meanwhile is the former one.
     """
     before = tool_catalog(layer)
     original = tc._build
@@ -205,15 +204,15 @@ def test_touch_only_rebuilds(cache_dir, layer, monkeypatch):
 
     path = layer / 'film_' / 'film_scan.py'
     stat = path.stat()
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))  # содержимое то же
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))  # the content is the same
 
     after = tool_catalog(layer)
-    assert len(calls) == 1                     # обход снова сделан — метка сдвинулась
-    assert after == before                     # а ответ тот же
+    assert len(calls) == 1                     # the walk was done again — the mark moved
+    assert after == before                     # but the answer is the same
 
 
 def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
-    """Один файл кеша на два разных корня: каждый получает свою опись, чужая не липнет."""
+    """One cache file for two different roots: each gets its own inventory, a foreign one does not stick."""
     first = tmp_path / 'layer_a'
     second = tmp_path / 'layer_b'
     for base, name, where, source in (
@@ -230,7 +229,7 @@ def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
 
 
 def test_write_failure_does_not_raise(layer, monkeypatch, tmp_path):
-    """Кеш не пишется (путь занят обычным файлом) — опись всё равно приходит."""
+    """The cache is not written (the path is taken by a regular file) — the inventory comes anyway."""
     blocked = tmp_path / 'a_regular_file'
     blocked.write_text('не каталог', encoding='utf-8')
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, str(blocked / 'cache.pickle'))
@@ -240,7 +239,7 @@ def test_write_failure_does_not_raise(layer, monkeypatch, tmp_path):
 
 
 def test_switch_off_builds_every_time(cache_dir, layer, monkeypatch):
-    """`TOOL_CATALOG_CACHE=0` — никакого кеша: ни файла, ни пощады обходу."""
+    """`TOOL_CATALOG_CACHE=0` — no cache: neither a file nor mercy for the walk."""
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '0')
     calls = []
     monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or tc._functions(base))
@@ -252,7 +251,7 @@ def test_switch_off_builds_every_time(cache_dir, layer, monkeypatch):
 
 
 def test_empty_value_switches_off(cache_dir, layer, monkeypatch):
-    """Пустое значение `TOOL_CATALOG_CACHE` — то же выключение: ни файла, ни пощады."""
+    """An empty `TOOL_CATALOG_CACHE` value — the same switch-off: neither a file nor mercy."""
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '')
     calls = []
     monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or tc._functions(base))
@@ -264,8 +263,8 @@ def test_empty_value_switches_off(cache_dir, layer, monkeypatch):
 
 
 def test_under_pytest_home_untouched(layer, monkeypatch):
-    """Без явного каталога под pytest кеш не пишется вовсе — домашний диск чист."""
+    """Without an explicit directory under pytest the cache is not written at all — the home disk is clean."""
     monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_DIR_ENV, raising=False)
     monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_ENV, raising=False)
-    assert tool_catalog(layer)               # опись при этом обычная
-    assert tc._cache_path(layer) is None     # писать было некуда — и не писали
+    assert tool_catalog(layer)               # the inventory meanwhile is ordinary
+    assert tc._cache_path(layer) is None     # there was nowhere to write — and it did not write
