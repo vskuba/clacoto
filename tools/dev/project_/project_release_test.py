@@ -1,7 +1,7 @@
-"""`project_release_test`: план/статус/прогон релиза по фиктивному GitHub-слою.
+"""`project_release_test`: the plan/status/run of a release over an imaginary GitHub layer.
 
-Сети нет: `GithubOps` подменён целиком (FakeGithub), git не вызывается, следы
- прогонов — в tmp. Сервисы и среды — фиктивного магазина.
+There is no network: `GithubOps` is replaced wholesale (FakeGithub), git is not called, the run
+ traces go to tmp. The services and environments are of an imaginary shop.
 """
 import sys
 
@@ -15,7 +15,7 @@ from project_.project_services import ServiceRegistry
 
 
 class FakeGithub(GithubOps):
-    """GitHub из словарей: ветки, PR-ы, чеки, теги; merge двигает голову базы."""
+    """A GitHub made of dictionaries: branches, PRs, checks, tags; merge moves the base head."""
 
     def __init__(self):
         self.branches = {}                     # (repo, branch) -> sha
@@ -76,7 +76,7 @@ def _flow(github=None, **kw):
 
 
 class ShopFlow(ReleaseFlow):
-    """Флоу проекта: deploy/verify знает только он."""
+    """The project flow: only it knows deploy/verify."""
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -90,7 +90,7 @@ class ShopFlow(ReleaseFlow):
         return f'{service}@{env} ok'
 
 
-# ------------------------------------------------------------------ план
+# ------------------------------------------------------------------ the plan
 
 def test_plan_phase_first_order_and_env():
     flow = _flow()
@@ -105,15 +105,15 @@ def test_plan_phase_first_order_and_env():
 def test_services_for_branch_presence():
     gh = FakeGithub()
     flow = _flow(gh)
-    assert flow.services_for('SHOP-1') == ['orders', 'pay']          # веток нет — все
+    assert flow.services_for('SHOP-1') == ['orders', 'pay']          # no branches — all of them
     gh.branches[('/r/orders', 'SHOP-1')] = 'a' * 40
     assert flow.services_for('SHOP-1') == ['orders']
     assert flow.services_for('SHOP-1', ('pay',)) == ['pay']
-    with pytest.raises(ValueError):                                   # чужого сервиса нет
+    with pytest.raises(ValueError):                                   # a foreign service is not there
         flow.services_for('SHOP-1', ('ghost',))
 
 
-# ---------------------------------------------------------------- статус
+# ---------------------------------------------------------------- the status
 
 def test_status_detects_done_steps():
     gh = FakeGithub()
@@ -143,7 +143,7 @@ def test_status_deploy_state_hook():
     assert step.done and step.detail == 'v1.2.3'
 
 
-# ----------------------------------------------------------------- прогон
+# ----------------------------------------------------------------- the run
 
 def test_run_dry_changes_nothing(tmp_path):
     gh = FakeGithub()
@@ -156,14 +156,14 @@ def test_run_until_merge_and_idempotent_repeat(tmp_path):
     gh = FakeGithub()
     flow = _flow(gh)
     gh.heads[('/r/orders', 'heads/master')] = 'm' * 40
-    gh.checks['m' * 40] = 'success'                    # ветка заведётся от master
+    gh.checks['m' * 40] = 'success'                    # the branch is created from master
     steps = flow.run('SHOP-1', until='merge', services=('orders',), apply=True)
     assert [s for s in steps if s.step == 'checks'][0].done
     assert gh.prs[('/r/orders', 'SHOP-1', 'master')]['state'] == 'merged'
     assert gh.log == [('branch', '/r/orders'), ('pr', '/r/orders'), ('merge', '/r/orders')]
     gh.log.clear()
     flow.run('SHOP-1', until='merge', services=('orders',), apply=True)
-    assert gh.log == []                                # повтор ничего не делает
+    assert gh.log == []                                # a repeat does nothing
 
 
 def test_run_stops_on_pending_checks():
@@ -184,7 +184,7 @@ def test_run_prod_deploy_needs_yes_prod():
                     github=gh, default_env='prod')
     with pytest.raises(ValueError):
         flow.run('SHOP-1', until='deploy', services=('orders',), apply=True)
-    assert flow.deployed == [] and gh.log == []        # отказ — до первого наружного шага
+    assert flow.deployed == [] and gh.log == []        # the refusal comes before the first outward step
     flow.run('SHOP-1', until='deploy', services=('orders',), yes_prod=True, apply=True)
     assert flow.deployed == [('orders', 'prod')]
 
@@ -194,10 +194,10 @@ def test_run_deploy_needs_env_and_project_hook(tmp_path):
     gh.heads[('/r/orders', 'heads/master')] = 'm' * 40
     gh.checks['m' * 40] = 'success'
     flow = _flow(gh)
-    with pytest.raises(ValueError):                    # среды нет ни в --env, ни в default
+    with pytest.raises(ValueError):                    # no environment in --env nor in default
         flow.run('SHOP-1', until='deploy', services=('orders',), apply=True)
     flow.default_env = 'stage'
-    with pytest.raises(NotImplementedError):           # deploy не объявлен
+    with pytest.raises(NotImplementedError):           # deploy is not declared
         flow.run('SHOP-1', until='deploy', services=('orders',), apply=True)
 
 
@@ -220,7 +220,7 @@ def test_run_saves_step_artifact(tmp_path, monkeypatch):
                         'env': '', 'detail': 'm' * 8}
 
 
-# ------------------------------------------------------------ теги, текст
+# ------------------------------------------------------------ tags and text
 
 def test_next_tag_semver_bump():
     gh = FakeGithub()
@@ -236,7 +236,7 @@ def test_text_marks_dry_run():
     assert 'SHOP-1' in text and '✅' in text and 'dry-run' in text
 
 
-# ------------------------------------------------- объявление проекта и CLI
+# ------------------------------------------------- the project declaration and CLI
 
 PROJECT_FILE = """
 from project_.project_env import EnvRegistry
@@ -245,7 +245,7 @@ from project_.project_services import ServiceRegistry
 
 class _ShopFlow(ReleaseFlow):
     def deploy(self, service, env):
-        return 'готово'
+        return 'done'
 
 def clacoto_release_flow():
     return _ShopFlow(services=ServiceRegistry(services={'orders': {'path': '/srv/shop/orders'}}),
@@ -266,7 +266,7 @@ def test_flow_from_project_file(tmp_path):
 
 def test_cli_plan_status_and_gates(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(release_module, 'project_release_flow', lambda root: None)
-    assert _main(['plan', 'SHOP-1']) == 2              # флоу не объявлен
+    assert _main(['plan', 'SHOP-1']) == 2              # the flow is not declared
     flow = _flow(FakeGithub())
     flow.run = lambda *a, **kw: [ReleaseStep(service='orders', step='branch')]
     monkeypatch.setattr(release_module, 'project_release_flow', lambda root: flow)
@@ -275,9 +275,9 @@ def test_cli_plan_status_and_gates(tmp_path, monkeypatch, capsys):
     assert _main(['status', 'SHOP-1']) == 0
     monkeypatch.setattr(release_module, 'project_release_flow',
                         lambda root: _flow(default_env='prod'))
-    assert _main(['run', 'SHOP-1', '--until', 'deploy', '--apply']) == 1   # прод без --yes-prod
+    assert _main(['run', 'SHOP-1', '--until', 'deploy', '--apply']) == 1   # prod without --yes-prod
     assert '--yes-prod' in capsys.readouterr().err
-    assert _main(['run', 'SHOP-1', '--until', 'nope']) == 1                # ступени такой нет
+    assert _main(['run', 'SHOP-1', '--until', 'nope']) == 1                # there is no such step
 
 
 if __name__ == '__main__':
@@ -285,7 +285,7 @@ if __name__ == '__main__':
 
 
 def test_unknown_env_is_refused_not_treated_as_non_prod():
-    """`--env` с опечаткой при реестре сред — отказ до первого действия, а не deploy без --yes-prod."""
+    """A typo in `--env` while an environment registry exists — a refusal before the first action, not a deploy without --yes-prod."""
     from project_.project_env import EnvRegistry
     from project_.project_release import ReleaseFlow
 
