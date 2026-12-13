@@ -1,17 +1,17 @@
-"""Прогон целиком за один взгляд: трасса шагов и то, что реально уехало на сайт.
+"""A run whole in one glance: the steps' trace and what really left to the site.
 
-Вопрос «что случилось на прогоне» до сих пор собирался руками: SELECT трассы,
-разбор JSON, потом ещё один — по колонке `extract`, потому что POST-страницы
-живут там, и их `phone=%2B38%28097%29+337…` надо раскодировать, чтобы увидеть
-телефон, а не процентное месиво. Два запроса и heredoc с urldecode на каждый
-«а точно ли форма заполнилась».
+The question "what happened on the run" was assembled by hand until now: a SELECT of the trace,
+a JSON parse, then another one — over the `extract` column, because the POST payloads
+live there, and their `phone=%2B38%28097%29+337…` must be decoded to see the
+phone, not the percent mush. Two queries and a heredoc with urldecode per each
+"did the form really fill".
 
-Трасса — это то, что исполнитель пишет в журнал (`browser_scenario_run`): по
-записи на шаг, с исходом, длительностью и замаскированными секретами. Здесь она
-просто разворачивается в человекочитаемый вид, а собранные значения печатаются
-так, чтобы POST читался глазами.
+The trace is what the executor writes into the journal (`browser_scenario_run`): one
+record per step, with the outcome, the duration, and masked secrets. Here it
+simply unfolds into a human-readable form, and the collected values print
+so that the POST reads by eye.
 
-Номера прогонов растут; последний прогон сценария — `--scenario N` без номера.
+The run numbers grow; the scenario's last run — `--scenario N` without a number.
 """
 import argparse
 import asyncio
@@ -22,22 +22,22 @@ from browser_.scenario.browser_scenario_store import browser_scenario_runs
 
 
 async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
-    """Записи прогона: трасса шагов и собранное, разобранные из колонок базы.
+    """The run's records: the steps' trace and the collected, parsed from the database columns.
 
     Args:
-        run_id: номер прогона; ноль — брать последний прогон `scenario_id`.
-        scenario_id: чей последний прогон, когда своего номера нет.
+        run_id: the run's number; zero — take the last run of `scenario_id`.
+        scenario_id: whose last run, when there is no number of one's own.
 
     Returns:
-        {'run': строка журнала, 'trace': список записей шагов, 'extract': dict
-        собранного}.
+        {'run': the journal row, 'trace': a list of the step records, 'extract': dict
+        of the collected}.
 
     Raises:
-        KeyError: прогона нет.
+        KeyError: there is no run.
     """
     if run_id:
-        # Строка берётся по номеру, а не перебором журнала: прогоны старых
-        # карточек не должны исчезать из-за того, что не влезли в лимит.
+        # The row is taken by number, not by combing the journal: the runs of old
+        # cards must not vanish because they did not fit into the limit.
         from mysql_.mysql_ import mysql_get_db_async
         async with mysql_get_db_async() as db:
             await db.execute(
@@ -49,7 +49,7 @@ async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
         rows = await browser_scenario_runs(scenario_id=int(scenario_id), limit=1)
         row = rows[0] if rows else None
     if not row:
-        raise KeyError(f'прогона {run_id or f"у сценария {scenario_id}"} нет')
+        raise KeyError(f'no run {run_id or f"of scenario {scenario_id}"}')
     return {
         'run': row,
         'trace': _json_load(row.get('trace'), []),
@@ -58,13 +58,13 @@ async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
 
 
 def browser_scenario_trace_text(got: dict) -> list:
-    """Разобранный прогон — строками: заголовок, шаги, собранное, отправка."""
+    """A parsed run — as lines: the heading, the steps, the collected, the sending."""
     run = got['run']
-    lines = [f'прогон {run["id"]}  «{run.get("scenario_name", "?")}»  '
-             f'{run["status"]}  шаг {run["step_no"]}  {run["duration_ms"]} мс  '
+    lines = [f'run {run["id"]}  "{run.get("scenario_name", "?")}"  '
+             f'{run["status"]}  step {run["step_no"]}  {run["duration_ms"]} ms  '
              f'{run.get("created_at", "")}']
     if run.get('error'):
-        lines.append(f'ОШИБКА: {_oneline(run["error"])}')
+        lines.append(f'ERROR: {_oneline(run["error"])}')
     for record in got['trace']:
         mark = 'ok ' if record.get('ok') else '!! '
         tail = f' — {_oneline(record["error"])}' if record.get('error') else ''
@@ -72,23 +72,23 @@ def browser_scenario_trace_text(got: dict) -> list:
         shown = f'  → {shown}' if shown not in (None, '') else ''
         lines.append(f'{mark}{record.get("index", "?"):>3}  {record.get("action", "")} '
                      f'{record.get("target", "")}{shown}  '
-                     f'[{record.get("ms", 0)} мс]{tail}')
+                     f'[{record.get("ms", 0)} ms]{tail}')
     for name, value in (got['extract'] or {}).items():
         if isinstance(value, list) and value and isinstance(value[0], dict) \
                 and 'url' in value[0]:
-            lines.append(f'СЕТЬ «{name}»:')
+            lines.append(f'NET "{name}":')
             for one in value:
                 lines.append(f'  {one.get("status", "?")}  {one.get("method", "")} '
                              f'{_short(str(one.get("url", "")), 90)}')
                 for key, item in _body_fields(one.get('body', '')).items():
                     lines.append(f'      {key} = {_short(item, 120)}')
         else:
-            lines.append(f'СОБРАНО «{name}»: {_short(str(value), 160)}')
+            lines.append(f'COLLECTED "{name}": {_short(str(value), 160)}')
     return lines
 
 
 def _body_fields(body):
-    """Тело запроса — парами: urlencoded раскодирован, JSON разобран, прочее как есть."""
+    """The request's body — as pairs: urlencoded decoded, JSON parsed, the rest as is."""
     text = str(body or '')
     if not text:
         return {}
@@ -104,7 +104,7 @@ def _body_fields(body):
 
 
 def _oneline(text: str) -> str:
-    """Многострочный текст ошибки — первой строкой: «Call log» шага не украшает."""
+    """A multiline error text — by its first line: the step's "Call log" does not decorate it."""
     first = str(text).strip().splitlines()[0] if str(text).strip() else ''
     return _short(first, 200)
 
@@ -124,17 +124,17 @@ def _json_load(value, default):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Разбор прогона сценария: шаги с исходом и отправленные тела.')
+        description='Parsing a scenario run: steps with outcomes and the sent bodies.')
     ap.add_argument('run_id', nargs='?', type=int, default=0,
-                    help='номер прогона; или возьми последний у --scenario')
-    ap.add_argument('--scenario', type=int, default=0, help='чей последний прогон')
-    ap.add_argument('--json', action='store_true', help='сырьём, не строками')
+                    help='the run number; or take the last one of --scenario')
+    ap.add_argument('--scenario', type=int, default=0, help='whose last run')
+    ap.add_argument('--json', action='store_true', help='raw, not lines')
     ns = ap.parse_args()
 
     async def _main():
-        # CLI может идти с хоста: имя контейнера из `.env` отсюда не видно, а пул
-        # заводится один раз на процесс — заводим его рабочим адресом до первого
-        # запроса, дальше общий слой возьмёт именно его.
+        # The CLI may run from the host: the container's name from `.env` is not visible from here, and the pool
+        # starts once per process — we start it with a working address before the first
+        # request, further the common layer takes exactly that one.
         from mysql_.mysql_ import mysql_pool_get
         from mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
@@ -152,8 +152,8 @@ if __name__ == '__main__':
         try:
             return await _main()
         finally:
-            # пул живёт дольше этого запуска: не закрыть — соединения доедут до
-            # сборщика мусора после конца цикла и заорут «Event loop is closed»
+            # the pool lives longer than this run: not closing — the connections reach the
+            # garbage collector after the loop's end and shout "Event loop is closed"
             from mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 

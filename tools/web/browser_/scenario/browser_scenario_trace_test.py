@@ -1,8 +1,8 @@
-"""Тесты разборщика прогона `browser_scenario_trace` — офлайн, базы нет.
+"""Tests of the run parser `browser_scenario_trace` — offline, no database.
 
-База подменена в обоих местах, где модуль к ней ходит; проверяется разбор
-JSON-колонок и человекочитаемые строки трассы — то, ради чего модуль и заведён:
-прочитать прогон глазами, не разбирая `extract` ручным urldecode.
+The database is substituted in both places the module goes to it; what gets checked is the parsing
+of the JSON columns and the trace's human-readable lines — the thing the module exists for:
+to read a run by eye, without parsing `extract` with a manual urldecode.
 """
 import asyncio
 import json
@@ -14,7 +14,7 @@ import mysql_.mysql_ as mysql_mod
 
 
 class _Db:
-    """Фиктивная связь: помнит запрос, отвечает одной строкой."""
+    """A fictitious connection: it remembers the query, answers with one row."""
 
     def __init__(self, row=None):
         self.queries = []
@@ -33,24 +33,24 @@ class _Db:
         return False
 
 
-# ————— чистые разборщики —————
+# ————— the pure parsers —————
 
 def test_json_column_arrives_either_way():
-    """Колонка бывает строкой, структурой или пустотой — разбор не падает ни на виде."""
+    """A column is sometimes a string, a structure, or emptiness — the parsing falls on no kind."""
     assert trace._json_load('[1, 2]', []) == [1, 2]
     assert trace._json_load({'a': 1}, {}) == {'a': 1}
     assert trace._json_load(None, []) == []
     assert trace._json_load('', {}) == {}
-    assert trace._json_load('не json', []) == []
+    assert trace._json_load('not json', []) == []
 
 
 def test_short_caps_with_the_ellipsis():
-    assert trace._short('ровно_кап', 10) == 'ровно_кап'
-    assert trace._short('абвгдежзик', 4) == 'абвг…'
+    assert trace._short('exactly_10', 10) == 'exactly_10'
+    assert trace._short('abcdefghij', 4) == 'abcd…'
 
 
 def test_oneline_keeps_only_the_first_line():
-    """Call log Playwright — десятки строк: в трассу идёт первая, она и есть суть."""
+    """Playwright's Call log — dozens of lines: into the trace goes the first one, it is the essence."""
     assert trace._oneline('Timeout 30000ms exceeded\nCall log:\n  - navigating') == \
         'Timeout 30000ms exceeded'
     assert trace._oneline('   \n ') == ''
@@ -58,19 +58,19 @@ def test_oneline_keeps_only_the_first_line():
 
 
 def test_body_fields_decode_the_shapes_a_form_can_send():
-    """POST-страница — это urlencoded, JSON или мусор: каждый вид читается собой."""
+    """A POST payload — urlencoded, JSON, or junk: each kind reads by itself."""
     assert trace._body_fields('') == {}
     assert trace._body_fields('phone=%2B38097%20337&x=') == {
         'phone': '+38097 337', 'x': ''}
     assert trace._body_fields('{"id": 7, "ok": true}') == {'id': '7', 'ok': 'True'}
-    assert trace._body_fields('{битый') == {'<json>': '{битый'}
+    assert trace._body_fields('{broken') == {'<json>': '{broken'}
     assert trace._body_fields('&') == {'<body>': '&'}
 
 
-# ————— строки трассы —————
+# ————— the trace's lines —————
 
 def _row(**kw):
-    row = {'id': 7, 'scenario_name': 'заказ', 'status': 'ok', 'step_no': 0,
+    row = {'id': 7, 'scenario_name': 'order', 'status': 'ok', 'step_no': 0,
            'duration_ms': 1234, 'created_at': '2025-06-12 10:47:56', 'error': ''}
     row.update(kw)
 
@@ -78,59 +78,59 @@ def _row(**kw):
 
 
 def test_trace_text_header_and_step_marks():
-    """Заголовок отвечает на «что, итог, где встало»; шаг помечен ok или !! и живёт своей строкой."""
+    """The heading answers "what, the outcome, where it stalled"; a step is marked ok or !! and lives by its own line."""
     got = {'run': _row(), 'trace': [
         {'index': 1, 'action': 'goto', 'target': 'https://x', 'ok': True, 'value': '', 'ms': 5},
-        {'index': 2, 'action': 'click', 'target': '.go', 'ok': True, 'value': 'уехало', 'ms': 40},
+        {'index': 2, 'action': 'click', 'target': '.go', 'ok': True, 'value': 'sent', 'ms': 40},
     ], 'extract': {}}
     lines = trace.browser_scenario_trace_text(got)
 
-    assert lines[0] == 'прогон 7  «заказ»  ok  шаг 0  1234 мс  2025-06-12 10:47:56'
-    assert lines[1] == 'ok   1  goto https://x  [5 мс]'
-    assert lines[2] == 'ok   2  click .go  → уехало  [40 мс]'
+    assert lines[0] == 'run 7  "order"  ok  step 0  1234 ms  2025-06-12 10:47:56'
+    assert lines[1] == 'ok   1  goto https://x  [5 ms]'
+    assert lines[2] == 'ok   2  click .go  → sent  [40 ms]'
 
 
 def test_trace_text_shows_the_failure_at_the_head_and_the_step():
-    """Отказ виден дважды: итогом в заголовке и на шаге, где всё встало."""
-    got = {'run': _row(status='error', step_no=2, error='нет x\nCall log:\n  ...'),
+    """A refusal is visible twice: as the outcome in the heading and at the step where all stalled."""
+    got = {'run': _row(status='error', step_no=2, error='no x\nCall log:\n  ...'),
            'trace': [{'index': 1, 'action': 'fill', 'target': '.f', 'ok': True, 'ms': 1},
                      {'index': 2, 'action': 'click', 'target': '.go', 'ok': False,
                       'error': 'Timeout 30000ms exceeded\nCall log:', 'ms': 30000}],
            'extract': {}}
     lines = trace.browser_scenario_trace_text(got)
 
-    assert lines[1] == 'ОШИБКА: нет x'
-    assert lines[3] == '!!   2  click .go  [30000 мс] — Timeout 30000ms exceeded'
+    assert lines[1] == 'ERROR: no x'
+    assert lines[3] == '!!   2  click .go  [30000 ms] — Timeout 30000ms exceeded'
 
 
 def test_trace_text_decodes_the_network_extract():
-    """`net_dump` в журнале — процентное месиво; в трассе оно читается полями формы."""
-    got = {'run': _row(), 'trace': [], 'extract': {'сеть': [
+    """`net_dump` in the journal is percent mush; in the trace it reads as form fields."""
+    got = {'run': _row(), 'trace': [], 'extract': {'net': [
         {'status': 200, 'method': 'POST', 'url': 'https://x/order?a=1',
          'body': 'phone=%2B38097&x='},
     ]}}
     lines = trace.browser_scenario_trace_text(got)
 
-    assert lines[1] == 'СЕТЬ «сеть»:'
+    assert lines[1] == 'NET "net":'
     assert lines[2] == '  200  POST https://x/order?a=1'
     assert lines[3] == '      phone = +38097'
     assert lines[4] == '      x = '
 
 
 def test_trace_text_prints_collected_values_as_one_line():
-    """Собранное обычно — одна строка на имя; список без url — тоже одна строка."""
+    """The collected is usually one line per name; a list without urls — also one line."""
     got = {'run': _row(), 'trace': [],
-           'extract': {'title': 'Привет', 'rows': [{'a': 1}]}}
+           'extract': {'title': 'Hello', 'rows': [{'a': 1}]}}
     lines = trace.browser_scenario_trace_text(got)
 
-    assert lines[1] == 'СОБРАНО «title»: Привет'
-    assert lines[2] == "СОБРАНО «rows»: [{'a': 1}]"
+    assert lines[1] == 'COLLECTED "title": Hello'
+    assert lines[2] == "COLLECTED \"rows\": [{'a': 1}]"
 
 
-# ————— выборка прогона —————
+# ————— sampling a run —————
 
 def test_trace_takes_the_last_run_of_the_scenario(monkeypatch):
-    """Без номера берут последний прогон сценария — лимитом в одну строку."""
+    """Without a number they take the scenario's last run — with a limit of one row."""
     seen = {}
 
     async def runs(scenario_id=0, limit=0, **kw):
@@ -143,12 +143,12 @@ def test_trace_takes_the_last_run_of_the_scenario(monkeypatch):
 
     assert seen == {'scenario_id': 3, 'limit': 1}
     assert got['run']['id'] == 5 and got['trace'] == [{'index': 1}]
-    assert got['extract'] == {}, 'пустая колонка — пустой словарь, не падение'
+    assert got['extract'] == {}, 'an empty column — an empty dict, not a fall'
 
 
 def test_trace_by_number_asks_the_base_once(monkeypatch):
-    """Старый прогон — строкой по номеру: он мог уже не влезать ни в какой лимит."""
-    db = _Db({'id': 42, 'trace': 'битый json', 'extract': '{"a": 1}'})
+    """An old run — by number as a row: it could already fail to fit any limit."""
+    db = _Db({'id': 42, 'trace': 'broken json', 'extract': '{"a": 1}'})
     monkeypatch.setattr(mysql_mod, 'mysql_get_db_async', lambda: db)
     got = asyncio.run(trace.browser_scenario_trace(run_id=42))
 
@@ -161,9 +161,9 @@ def test_trace_without_the_run_raises(monkeypatch):
         return []
 
     monkeypatch.setattr(trace, 'browser_scenario_runs', none)
-    with pytest.raises(KeyError, match='сценария 3'):
+    with pytest.raises(KeyError, match='scenario 3'):
         asyncio.run(trace.browser_scenario_trace(scenario_id=3))
 
     monkeypatch.setattr(mysql_mod, 'mysql_get_db_async', lambda: _Db(None))
-    with pytest.raises(KeyError, match='прогона 9'):
+    with pytest.raises(KeyError, match='no run 9'):
         asyncio.run(trace.browser_scenario_trace(run_id=9))
