@@ -1,33 +1,32 @@
-# Сюита проекта одной строкой: тот же интерпретатор, что у панели
+# A project's suite in one line: the same interpreter as the panel's
 
-> Гонять сюиту руками (`cd`, `pytest -k`, `.venv` не тот) значит ловить
-> провалы «не там запустил»: pytest без PYTHONPATH общего слоя ломается на
-> первом импорте. `project_test()` — ровно `project_run_python(module='pytest',
-> ...)`: интерпретатор проекта, корень проекта, PYTHONPATH с общим слоем; плюс
-> цель, `-k`/`-m` и код возврата. Инструмент —
+> To run a suite by hand (`cd`, `pytest -k`, a wrong `.venv`) means catching
+> failures of "launched in the wrong place": a pytest without the common layer's PYTHONPATH breaks at
+> the first import. `project_test()` — exactly `project_run_python(module='pytest',
+> ...)`: a project's interpreter, a project's root, a PYTHONPATH with the common layer; plus
+> a target, `-k`/`-m` and an exit code. The tool —
 > `.clacoto/core/tools/dev/project_/project_test.py`,
-> CLI: `python3 -m project_.project_test tests/ --k <фильтр>`.
+> CLI: `python3 -m project_.project_test tests/ --k <filter>`.
 
-## 1. Прогон — не про аргументы, а про окружение запуска
+## 1. A run is not about arguments, but about the launch environment
 
-Вся магия — не в сборке argv, а в том, чем и откуда запущен pytest:
-`project_python()` (виртуальное окружение проекта) и `project_env()` (PYTHONPATH
-корня и общего слоя). Системная python'а с тем же argv — это уже другой запуск:
-она не знает ни проекта, ни его зависимостей. Поэтому модуль тонкий: всё
-делает `project_run_python` (см. `project_runtime.md`), здесь только цель,
-фильтры и код возврата.
+All the magic — not in assembling an argv, but in with what and from where pytest is launched:
+`project_python()` (a project's virtual environment) and `project_env()` (a PYTHONPATH of
+the root and the common layer). A system python with the same argv — that is already a different launch:
+it knows neither the project nor its dependencies. Therefore a module is thin: everything
+is done by `project_run_python` (see `project_runtime.md`), here only a target,
+filters and an exit code.
 
-## 2. Куда смотреть, когда красный
+## 2. Where to look when it is red
 
-Сюита ходит в **запущенную** панель (см. `uvicorn_dev.md`): прежде чем винить
-тест, сверьте линию панели с правкой — `project_submodule_state()`. Прогон
-куска сюиты — `project_test('tests/test_x.py::test_y')`; зелёный кусок при
-красном всём — это уже вопрос `-k`, а не слоя.
+A suite walks into a **running** panel (see `uvicorn_dev.md`): before blaming
+a test, compare a panel's line with the edit — `project_submodule_state()`. A run of a piece of a suite — `project_test('tests/test_x.py::test_y')`; a green piece with
+everything red — that is already a question of `-k`, not of the layer.
 
-## Грабли
+## Rakes
 
-- **`124` — не провал теста, а таймаут прогона**: `project_run_python` отдаёт
-  его, когда процесс снят по `timeout`; отличать от кода pytest (1) стоит до
-  чтения логов.
-- **`-k` без кавычек съедает оболочка**: аргументы доезжают списком — их не
-  цитирует shell, руками в составных командах это забывают.
+- **`124` — not a test's failure, but a run's timeout**: `project_run_python` gives
+  it when a process is removed on a `timeout`; it is worth telling apart from pytest's code (1) before
+  reading logs.
+- **A `-k` without quotes is eaten by the shell**: arguments ride off as a list — a
+  shell does not quote them, in compound commands one forgets this by hand.

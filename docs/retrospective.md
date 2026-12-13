@@ -1,142 +1,142 @@
-# Ретроспектива — разбор инструментов после задачи
+# Retrospective — a tools analysis after a task
 
-> После задачи сессия поднимает свой журнал и стенограмму и отвечает на вопросы: что делала руками,
-> хотя инструмент был; что искала и не нашла; что повторяла и что ломалось. Каждая находка
-> превращается в действие в слое: правку докстринга, синоним, параметр, новый инструмент или запись
-> о граблях. Разбор идёт по фактам журнала, а не по памяти: память помнит удачи, журнал — промахи.
+> After a task a session raises its journal and transcript and answers the questions: what it did by hand,
+> although a tool was there; what it searched and did not find; what it repeated and what broke. Each find
+> turns into an action in the layer: an edit of a docstring, a synonym, a parameter, a new tool or a record
+> about rakes. The analysis goes by the journal's facts, not by memory: memory remembers luck, the journal — misses.
 
-## 1. Когда разбирать
+## 1. When to analyze
 
-- **Задача закрыта**, и по ходу писался код, скрипт или составная команда. Короткий ответ на вопрос
-  разбора не требует.
-- **Человек попросил**: «ретроспектива», «что было не так с инструментами».
-- **План Goal исчерпан**: `next` вернул `RETRO`, и разбор пишется командой `retro` (§6).
-- **Перед сжатием контекста** в длинной сессии: после сжатия детали вызовов уже не восстановить
-  по памяти, остаются только журнал и стенограмма.
+- **A task is closed**, and along the way code, a script or a compound command was written. A short answer does not
+  require an analysis.
+- **A person asked**: "retrospective", "what was wrong with the tools".
+- **A Goal's plan is exhausted**: `next` returned `RETRO`, and the analysis is written by the `retro` command (§6).
+- **Before a context compression** in a long session: after a compression the details of calls can no longer be restored
+  by memory, only the journal and the transcript remain.
 
-Разбирается только то, чего касалась задача. Ретроспектива не повод переписывать соседние модули.
+Only what a task touched is analyzed. A retrospective is not a reason to rewrite neighboring modules.
 
-## 2. Откуда брать факты
+## 2. Where to take the facts
 
-Номер сессии — переменная `CLAUDE_CODE_SESSION_ID`; его же пишет в журнал хук на `Bash`.
+A session's number — the `CLAUDE_CODE_SESSION_ID` variable; the same one a hook on `Bash` writes into the journal.
 
-| Вопрос | Команда | Что даёт |
-|--------|---------|----------|
-| Вся картина за неделю | `PYTHONPATH=. python3 -m tool_.tool_stats --days 7` | один отчёт по всем трём журналам и описи: итог, инструменты, слабые поиски, рецепты, промахи, по дням (`tool_report.md`); хук-команда `/tool-stats` — то же в сессии без токенов |
-| Что сессия запускала | `PYTHONPATH=. python3 -m tool_.tool_usage_session <sid>` | запуски, поиски, падения, счёт по инструментам и проектам |
-| Как работал поиск | `PYTHONPATH=. python3 -m tool_.tool_usage --days 1 [--project …]` | воронка: всего, пустых, слабых, доведённых до запуска; слабые запросы; инструменты, которые показали, но не запустили |
-| Что показывали рецепт и реранкер | `claude_hook_recipe_show_load(session='<sid>')` по `~/.cache/claude_recipe_show/recipes.jsonl` | по шагу: выбор по словам, выбор реранкера, его оценка, совпал ли сохранённый рецепт |
-| Что искали и не нашли | `PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project …]` | промахи поиска с контекстом: что говорил человек перед запросом, в скольких сессиях повторялось, что предлагали лексика и реранкер (`tool_find.md`, §6.7) |
-| Точная последовательность вызовов | `claude_session_transcript_path(sid)`, затем `claude_hook_transcript_rows` и `claude_hook_tool_calls` | все вызовы со временем, включая правки файлов и `Bash`, которых нет в журнале |
-| Что делали фоновые субагенты | CLI адаптера харнеса (у каждого свой; плагин-надстройка, зависящий от clacoto) | карточки, токены, диалог круга, сбережение |
-| Находит ли поиск сам себя | `python3 -m tool_.tool_usage --probe-catalog`, `python3 -m tool_.tool_catalog --typos` | инструменты, которые не находятся по собственному описанию; битые строки «Ищут словами» |
-| Не сломал ли поиск свою правку | `python3 -m tool_.tool_find_bench` | регрессионный замер поиска, код возврата 1 при промахе |
+| Question | Command | What it gives |
+|----------|---------|---------------|
+| The whole picture over a week | `PYTHONPATH=. python3 -m tool_.tool_stats --days 7` | one report over all three journals and the inventory: the summary, tools, weak searches, recipes, misses, by days (`tool_report.md`); the hook-command `/tool-stats` — the same in a session without tokens |
+| What a session launched | `PYTHONPATH=. python3 -m tool_.tool_usage_session <sid>` | launches, searches, falls, a count by tools and projects |
+| How the search worked | `PYTHONPATH=. python3 -m tool_.tool_usage --days 1 [--project …]` | a funnel: total, empty, weak, brought to a launch; weak queries; tools that were shown but not launched |
+| What the recipe and the reranker showed | `claude_hook_recipe_show_load(session='<sid>')` over `~/.cache/claude_recipe_show/recipes.jsonl` | per step: a choice by words, a reranker's choice, its estimate, whether the saved recipe matched |
+| What was searched and not found | `PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project …]` | search misses with a context: what a person said before a query, in how many sessions it repeated, what the lexicon and the reranker offered (`tool_find.md`, §6.7) |
+| The exact sequence of calls | `claude_session_transcript_path(sid)`, then `claude_hook_transcript_rows` and `claude_hook_tool_calls` | all calls with a time, including file edits and `Bash` which are not in the journal |
+| What background subagents did | a harness adapter's CLI (each has its own; a plugin add-on depending on clacoto) | cards, tokens, a dialogue of a lap, savings |
+| Whether the search finds itself | `python3 -m tool_.tool_usage --probe-catalog`, `python3 -m tool_.tool_catalog --typos` | tools that are not found by their own description; broken "Search:" lines |
+| Whether the search broke its own edit | `python3 -m tool_.tool_find_bench` | a regression measurement of the search, exit code 1 at a miss |
 
-Журнал — `~/.cache/tool_usage/usage.jsonl`, события `find`, `run`, `recipe`. Устройство журнала и
-поиска — `tool_find.md`, сводный отчёт — `tool_report.md`, хуков — `claude/hook/claude_hook.md`.
+The journal — `~/.cache/tool_usage/usage.jsonl`, the events `find`, `run`, `recipe`. The device of the journal and
+of the search — `tool_find.md`, a summary report — `tool_report.md`, of hooks — `claude/hook/claude_hook.md`.
 
-## 3. Вопросы разбора
+## 3. The questions of the analysis
 
-Отвечать по каждому пункту, со ссылкой на факт из §2:
+To answer by each item, with a link to a fact from §2:
 
-1. **Что писалось руками.** Скрипты в scratchpad, heredoc, `sed -i`, длинные составные команды.
-   Для каждого: был ли это уже инструмент? Проверка — `tool_find` словами и `tool_instead файл.py`
-   по самому коду.
-2. **Какие поиски промахнулись.** Запрос, что он выдал и что подошло на самом деле. Пустая выдача
-   при существующем инструменте — дефект поиска, а не повод писать своё.
-3. **Что повторялось.** Одна и та же последовательность действий дважды за сессию или в разных
-   сессиях журнала — кандидат в инструмент.
-4. **Что ломалось.** Падение, неверный результат, обход вручную, флаг, которого не хватило.
-5. **Что сделали субагенты.** Сколько их находок пришлось отбраковать при проверке и почему.
-6. **Как отработали заставы.** Сработала зря, пропустила то, что должна была держать.
-7. **Что поправил человек.** Каждая поправка — кандидат в память или правило (§4).
+1. **What was written by hand.** Scripts in a scratchpad, heredocs, `sed -i`, long compound commands.
+   For each: was it already a tool? The check — `tool_find` by words and `tool_instead file.py`
+   by the code itself.
+2. **Which searches missed.** A query, what it gave and what fit in the end. An empty output
+   with an existing tool — a search's defect, and not a reason to write one's own.
+3. **What repeated.** The same sequence of actions twice in a session or in different
+   sessions of the journal — a candidate for a tool.
+4. **What broke.** A fall, a wrong result, a bypass by hand, a flag that was missing.
+5. **What subagents did.** How many of their finds had to be rejected at a check and why.
+6. **How the gates worked.** Fired in vain, missed what it was obliged to hold.
+7. **What a person corrected.** Each correction — a candidate into memory or a rule (§4).
 
-## 4. Что делать с находкой
+## 4. What to do with a find
 
-| Находка | Действие | Куда |
-|---------|----------|------|
-| Инструмент был, поиск не нашёл | переписать первую строку докстринга словами задачи; добавить «Ищут словами»; синоним — через `tool_find_grow`, принятый только после `tool_find_bench` | докстринг, `tools/dev/tool_/tool_find_synonyms.txt` |
-| Инструмент почти подошёл | параметр с умолчанием, а не вторая функция рядом | тот же модуль |
-| Инструмент упал или его обходили | починка, тест на этот случай, блок `⚠` в докстринг | модуль, `*_test.py` |
-| Самописное пригодится снова | новый инструмент: докстринг, CLI, тесты, страница `docs/`, строка в `docs/readme.md` и в таблице CLI `CLAUDE.md` (`docs_rules.md`, §7) | слой, если универсально; проект, если знает его таблицы (`tool_rules.md`, §1) |
-| Цепочку из нескольких инструментов поиск сам не собирает | рецепт с причиной `why`: `python3 -m tool_.recipe.tool_recipe_save …` | `<корень проекта>/.recipe/` |
-| Грабли, на которые наступили | раздел «Грабли» страницы модуля; комментарий в коде с датой: `(ретроспектива ДД.ММ)` | `docs/<namespace>.md`, место в коде |
-| Поправка человека о поведении | запись `feedback` в память | `memory/` проекта |
-| Правило, которое память уже не удержала дважды | застава вместо напоминания | `hooks/claude_hook/gate/` |
-| Скрипт одноразовый | оставить в scratchpad; в итоге одной строкой — почему не инструмент | итог разбора |
+| Find | Action | Where |
+|------|--------|-------|
+| A tool was there, the search did not find it | rewrite a docstring's first line with a task's words; add a "Search:"; a synonym — through `tool_find_grow`, accepted only after `tool_find_bench` | a docstring, `tools/dev/tool_/tool_find_synonyms.txt` |
+| A tool almost fit | a parameter with a default, and not a second function nearby | the same module |
+| A tool fell or was bypassed | a fix, a test for this case, a `⚠` block into the docstring | a module, `*_test.py` |
+| A self-written thing will be useful again | a new tool: a docstring, a CLI, tests, a `docs/` page, a line in `docs/readme.md` and in the CLI table of `CLAUDE.md` (`docs_rules.md`, §7) | the layer, if universal; a project, if it knows its tables (`tool_rules.md`, §1) |
+| A search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m tool_.recipe.tool_recipe_save …` | `<project root>/.recipe/` |
+| Rakes you stepped on | a "Rakes" section of a module's page; a comment in code with a date: `(retrospective DD.MM)` | `docs/<namespace>.md`, a place in code |
+| A person's correction about a behavior | a `feedback` record into memory | a project's `memory/` |
+| A rule memory already failed to hold twice | a gate instead of a reminder | `hooks/claude_hook/gate/` |
+| A one-off script | leave in a scratchpad; in the result, in one line — why not a tool | the analysis' result |
 
-**Решает сама сессия:** правку докстринга, проверенный синоним, параметр с умолчанием, починку с
-тестом. **Решает человек:** новый namespace, новую заставу, правку чужого поведения. Ему — список
-с рекомендацией, а не готовый факт.
+**The session itself decides:** an edit of a docstring, a tested synonym, a parameter with a default, a fix with
+a test. **A person decides:** a new namespace, a new gate, an edit of someone else's behavior. To them — a list
+with a recommendation, and not a finished fact.
 
-Правило из `~/.claude/CLAUDE.md` действует и здесь: инструмент, нужный прямо сейчас, делают сразу,
-поставив основную работу на паузу, а не откладывают до разбора.
+A rule from `~/.claude/CLAUDE.md` acts here too: a tool needed right now is made at once,
+putting the main work on a pause, and not put off until the analysis.
 
-## 5. Как вносить
+## 5. How to bring it in
 
-- Одна находка — один коммит в `clacoto`: `модуль: что изменилось и почему`. Указатель подмодуля
-  в проекте двигается отдельным осознанным коммитом. Push — только по просьбе человека.
-- Правка поиска измеряется до и после на наборе, которого правящий не видел (Грабли, 3).
-- Знание о проекте в слой не попадает ни в каком виде (`clacoto.md`).
-- Перед коммитом — `PYTHONPATH=. python3 -m tool_.tool_typo`.
+- One find — one commit into `clacoto`: `module: what changed and why`. A submodule's pointer
+  in a project is moved by a separate deliberate commit. A push — only on a person's request.
+- A search's edit is measured before and after on a set which the editor has not seen (Rakes, 3).
+- Knowledge about a project does not get into the layer in any form (`clacoto.md`).
+- Before a commit — `PYTHONPATH=. python3 -m tool_.tool_typo`.
 
-## 6. Итог разбора
+## 6. The analysis' result
 
-Итог пишется человеку коротко, по разделам:
+The result is written to a person shortly, by sections:
 
-| Раздел | Содержание |
-|--------|-----------|
-| Задача | что делали, чем закончилось |
-| Инструменты | что запускалось (из журнала), что искали и не нашли |
-| Находки | пункты §3 с фактами |
-| Сделано | коммиты с хешами |
-| На решение | кандидаты, которые решает человек (§4), с рекомендацией |
-| Уроки | где записаны: память, «Грабли», комментарий в коде |
+| Section | Content |
+|---------|---------|
+| Task | what they did, with what it ended |
+| Tools | what was launched (from the journal), what was searched and not found |
+| Finds | items of §3 with facts |
+| Done | commits with hashes |
+| Onto a decision | candidates a person decides (§4), with a recommendation |
+| Lessons | where they are recorded: memory, "Rakes", a comment in code |
 
-В сессии с Goal тот же текст идёт в план и в общую память уроков:
+In a session with a Goal the same text rides into a plan and into the common memory of lessons:
 
 ```bash
 M="python3 -m claude_.session.claude_session_goal_plan"
-$M retro <sid> "что сработало, тупики и почему, выводы"     # план в архив, цикл N+1
+$M retro <sid> "what worked, dead ends and why, conclusions"     # the plan into an archive, cycle N+1
 M2="python3 -m claude_.session.claude_session_goal_memory"
-$M2 add - lesson "одна фраза урока" --tags retro           # виды: lesson, dead_end, works…
+$M2 add - lesson "one phrase of a lesson" --tags retro           # kinds: lesson, dead_end, works…
 ```
 
-## 7. Пример: оформление НДР МАН, 06.12.2026
+## 7. An example: the formatting of an НДР МАН, 06.12.2026
 
-Сессия оформляла `.docx`: нумерация с третьей страницы, А4, заголовки, ЗМІСТ, таблицы, вычитка,
-карта, список джерел. Журнал: 50 запусков, 21 поиск. Поиск на «docx в pdf», «карта с точками»,
-«номера страниц заголовков в pdf» ничего подходящего не нашёл, и это подтверждённый пробел, а не
-промах поиска. Всё делалось одноразовыми скриптами в scratchpad.
+A session formatted a `.docx`: numbering from the third page, A4, headings, ЗМІСТ, tables, a proofreading,
+a map, a list of джерел. The journal: 50 launches, 21 searches. The searches for «docx в pdf», «карта с точками»,
+«номера страниц заголовков в pdf» found nothing fitting, and that is a confirmed gap, and not
+a search's miss. Everything was done by one-off scripts in a scratchpad.
 
-| Находка | Кандидат |
-|---------|----------|
-| Правка `.docx` без lxml: свойства абзаца в порядке схемы, разделы, колонтитул с номером, старт нумерации | `docx_`: стили, разделы, нумерация страниц |
-| Номера страниц заголовков для ЗМІСТ — только рендером в PDF и поиском текста | `docx_toc` поверх `pdf_` |
-| Статическая карта точек по тайлам OSM с подписями и масштабом | `geo_osm_map` рядом с `geo_osm_address` |
-| Проверка данных автора повторной выгрузкой архива Open-Meteo | `weather_open_meteo` |
-| Проверка списка литературы через Crossref | `biblio_crossref` |
-| Субагент-корректор дал около 10 ложных находок из 50 | правило: находки корректора сверять с оригиналом (Грабли, 4) |
+| Find | Candidate |
+|------|-----------|
+| An edit of a `.docx` without lxml: paragraph properties in a schema's order, sections, a footer with a number, a start of numbering | `docx_`: styles, sections, page numbering |
+| Headings' page numbers for a ЗМІСТ — only by a render into a PDF and a search of text | `docx_toc` on top of `pdf_` |
+| A static map of points over OSM tiles with captions and a scale | `geo_osm_map` next to `geo_osm_address` |
+| A check of author data by a re-dump of an Open-Meteo archive | `weather_open_meteo` |
+| A check of a bibliography list through Crossref | `biblio_crossref` |
+| A subagent proofreader gave ~10 false finds out of 50 | a rule: a proofreader's finds are compared with the original (Rakes, 4) |
 
-Решение по кандидатам — за человеком: это новые namespace.
+The decision on candidates — onto a person: these are new namespaces.
 
-## 8. Грабли
+## 8. Rakes
 
-1. **Разбор по памяти.** Сессия помнит, что получилось, и не помнит, что искала впустую. На
-   трёхдневной выборке журнала до запуска дошли около 4 % поисков. Без журнала этого не видно.
-2. **Синоним, полезный одному запросу, ломает соседние.** Группа «скриншот; …; экран» починила один
-   шаг и сломала два: «разбудить экран» ушёл в съёмку экрана. Каждую строку синонимов проверяют
-   полным `tool_find_bench`, а не тем запросом, ради которого она писалась.
-3. **Замер на своих формулировках завышен.** Тринадцать шагов, сформулированных знающим словарь
-   докстрингов, дали 12/13; пятьдесят слепых шагов — 18/50. Набор для замера пишет тот, кто не
-   видел описаний, и до правки.
-4. **Ответ субагента принят без проверки.** В вычитке «исправление» дословно совпадало с исходником,
-   а цитаты, которой нет в тексте, хватало, чтобы назвать ошибку. Каждую находку сверяют с
-   оригиналом, прежде чем вносить.
-5. **Ретроспектива разрастается.** Разбор задачи становится переделкой всего, что попалось на глаза.
-   Граница — то, чего касалась задача; остальное идёт строкой «на решение».
-6. **В журнале нет сессии.** Команда, запущенная руками из терминала, пишется без поля `session`.
-   Такие запуски видны только в общей статистике `tool_usage`, но не в разборе сессии.
-7. **Рецепт как статический список.** Цепочку, которую поиск собирает сам, хранить незачем: она
-   устареет, а поиск — нет. `tool_recipe_save` отказывает, если поиск уже находит цепочку, и
-   требует причину `why`.
+1. **An analysis by memory.** A session remembers what worked out, and does not remember what it searched in vain. Over
+   a three-day journal sample ~4% of searches reached a launch. Without a journal this is not visible.
+2. **A synonym useful to one query breaks the neighbors.** The group «скриншот; …; экран» fixed one
+   step and broke two: «разбудить экран» rode off into screen recording. Every line of synonyms is checked
+   by a full `tool_find_bench`, and not by that query for which it was written.
+3. **A measurement on one's own wordings is inflated.** Thirteen steps, formulated by one who knows
+   the docstrings' dictionary, gave 12/13; fifty blind steps — 18/50. A set for a measurement is written by one who has not
+   seen the descriptions, and before an edit.
+4. **A subagent's answer taken without a check.** In a proofreading a "fix" matched the source verbatim,
+   and a quote that is absent in the text was enough to call it an error. Every find is compared with
+   the original before being brought in.
+5. **A retrospective grows over.** An analysis of a task turns into a redoing of everything that fell under the eye.
+   The border — what the task touched; the rest rides off as a line "onto a decision".
+6. **A journal has no session.** A command launched by hand from a terminal is written without a `session` field.
+   Such launches are visible only in the common `tool_usage` statistics, but not in an analysis of a session.
+7. **A recipe as a static list.** A chain a search assembles itself is not worth storing: it
+   will grow stale, and a search will not. `tool_recipe_save` refuses if a search already finds the chain, and
+   demands a `why` reason.
