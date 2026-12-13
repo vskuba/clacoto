@@ -1,19 +1,19 @@
-"""Переключение между сессиями Claude Code кликом: таблица со ссылками и сервер на петле.
+"""Switching between Claude Code sessions by a click: a table of links and a loopback server.
 
-Терминал JetBrains отдаёт наружу только `http://`-ссылки (свою схему вроде
-`claude-session://` молча глотает — проверено), поэтому клик идёт так:
-ссылка в статусной строке → браузер (или плагин IDE, без браузера) →
-`GET /switch/<sessionId>` этого сервера → панель tmux сессии, а если она не в tmux —
-вкладка терминала JetBrains с её заголовком (`jetbrains_tab_select`).
+The JetBrains terminal hands only `http://` links outward (it silently swallows its own scheme such
+as `claude-session://` — checked), so a click goes like this: a link in the status line → the browser
+(or the IDE plugin, without a browser) → `GET /switch/<sessionId>` of this server → the tmux pane of
+the session, and if it is not in tmux — the JetBrains terminal tab by its title
+(`jetbrains_tab_select`).
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # сервер
+PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # the server
 PYTHONPATH=. python3 -m claude_.session.claude_session_switch table [--rows N]
 ```
 
-⚠ Не нашлось ни панели, ни вкладки — клик открывает страницу с причиной.
-⚠ Ответ на клик — `204 No Content`: часть браузеров тогда не оставляет пустую вкладку.
-Не вышло переключить — страница с причиной, иначе клик «ничего не делает» молча.
+⚠ If neither a pane nor a tab is found — the click opens a page with the reason.
+⚠ The answer to a click is `204 No Content`: some browsers then leave no empty tab.
+If the switch failed — a page with the reason, otherwise the click "does nothing" in silence.
 """
 import argparse
 import http.server
@@ -38,87 +38,87 @@ from jetbrains_.jetbrains_tab import jetbrains_tab_attach, jetbrains_tab_new, je
 from tmux_.tmux_ import tmux_focus, tmux_pane_title, tmux_window_new
 from tool_.tool_cli import ToolArgumentParser
 
-# Адрес сервера переключения: только петля.
+# The address of the switch server: loopback only.
 CLAUDE_SESSION_SWITCH_HOST = '127.0.0.1'
 CLAUDE_SESSION_SWITCH_PORT = 8797
 
-# Сколько ждать, пока шапка вкладки с tmux сменится на заголовок новой панели.
+# How long to wait until the header of the tab with tmux changes to the title of the new pane.
 CLAUDE_SESSION_SWITCH_TITLE_DELAY = 0.4
 
-# Чем запускается новая сессия: обёртка claude-shell (ответы через Telegram).
+# What starts a new session: the claude-shell wrapper (answers through Telegram).
 CLAUDE_SESSION_SWITCH_COMMAND = 'claude-shell'
 
-# Журнал кликов: что пришло и чем кончилось — «клик ничего не сделал» разбирается по нему.
+# The journal of clicks: what came in and how it ended — a "click did nothing" is sorted out through it.
 CLAUDE_SESSION_SWITCH_LOG = '~/.cache/claude-session-switch.log'
-# Полные названия строк таблицы: `[{shown, full}]`. Читает плагин IDE Claude Tab
-# Switch — подсказка при наведении на название (`ClaudeTabHover`); у терминала `title` нет.
+# The full names of the table lines: `[{shown, full}]`. The IDE plugin Claude Tab Switch reads it —
+# a hover hint over the name (`ClaudeTabHover`); the terminal has no `title`.
 CLAUDE_SESSION_SWITCH_TITLES = '~/.cache/claude-session-titles.json'
-# Подсказки при наведении в IDE (плагин claude-tab, `ClaudeTabHover`): «текст на экране» →
-# «подсказка». Значок «ℹ» стоит в своей строке таблицы на месте ✖ (`statusline.sh`): свою
-# сессию не закрыть, клетка пустовала. ⚠ «ℹ» (U+2139) — узкий; «ⓘ» шириной «A» сбил бы сетку.
-# Текст — HTML: Swing переносит строки только по `<br>`. Подсказки на названиях сессий сняты.
-# Пара с `from`/`to` — зона не на самом тексте, а в клетках от его начала: так подсказка
-# висит над спиннером «фон» (`_claude_session_switch_tip_bg`) — его кадры меняются.
-# Слово в колонке цели по её виду: круги без конца (`/loop`) или цель с концом.
+# Hover hints in the IDE (the claude-tab plugin, `ClaudeTabHover`): "text on screen" -> "hint". The
+# glyph "ℹ" stands in its own table line in place of ✖ (`statusline.sh`): your own session cannot be
+# closed, the cell stood empty. ⚠ "ℹ" (U+2139) is narrow; "ⓘ" as wide as "A" would break the grid.
+# The text is HTML: Swing wraps lines only at `<br>`. The hints on session names were removed.
+# A pair with `from`/`to` is a zone not on the text itself but in the cells from its start: that way
+# the hint hangs over the "bg" spinner (`_claude_session_switch_tip_bg`) — its frames change.
+# The word in the goal column by its kind: endless loops (`/loop`) or a goal with an end.
 CLAUDE_SESSION_SWITCH_GOAL_WORD = {'loop': 'Loop', 'goal': 'Goal'}
-# Плашка «вопрос» — субагент ждёт ответа человека: оранжевая, читается глазами по колонке.
+# The "question" plate — a subagent waits for a human answer: orange, read by eye down the column.
 CLAUDE_SESSION_SWITCH_BADGE_ASK = '\x1b[1;38;5;16;48;5;208m?\x1b[0m'
-# Нейтральная плашка фонового работника, когда расширение харнеса молчит: серая, одна клетка.
+# The neutral plate of a background worker while the harness extension is silent: gray, one cell.
 CLAUDE_SESSION_SWITCH_BADGE_PLATE = '\x1b[1;38;5;16;48;5;245m{}\x1b[0m'
-CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>⚑ — Перенести сессию в проект этого окна (два клика).<br>'
-                                                      't &lt;текст&gt; — Сменить текст заголовка сессии.<br>'
-                                                      'd &lt;задача&gt; — Задача будет выполняться саб-агентом.<br>'
-                                                      'l &lt;задача&gt; — Loop: делать кругами без конца.<br>'
-                                                      'g &lt;цель&gt; — Goal: делать кругами до достижения цели.<br>'
-                                                      'g+ / l+ — Поднять круги (после паузы или перезапуска).<br>'
-                                                      'g= / l= — Пауза: круги стоят, фоновые работы сессии снимаются.<br>'
-                                                      'l- / g- — Снять Loop / Goal: круги останавливаются.</html>'},
-                              # «⚑» стоит левее названия, а зоны `from`/`to` плагин меряет вправо
-                              # от него — поэтому зона — сам значок, и подсказка одна на все строки.
-                              {'shown': '⚑', 'full': '<html><b>Перенести сессию в проект этого окна</b><br>'
-                                                      'Первый клик взводит (значок краснеет), второй в течение '
-                                                      '10 с — переносит.<br>'
-                                                      'Сессия перезапустится в папке проекта этого окна с той же '
-                                                      'историей; Loop/Goal поднимутся сами.<br>'
-                                                      '<font color="#5fafff">Голубой</font> — перенести можно, <font color="#ff5f5f">красный</font> — нельзя: '
-                                                      'сессия работает или уже в проекте этого окна.</html>'}]
+CLAUDE_SESSION_SWITCH_TIPS = [{'shown': 'ℹ', 'full': '<html>⚑ — Move the session to the project of this window (two clicks).<br>'
+                                                      't &lt;text&gt; — Change the title text of the session.<br>'
+                                                      'd &lt;task&gt; — The task will be carried out by a subagent.<br>'
+                                                      'l &lt;task&gt; — Loop: work in rounds without end.<br>'
+                                                      'g &lt;goal&gt; — Goal: work in rounds until the goal is reached.<br>'
+                                                      'g+ / l+ — Resume the rounds (after a pause or a restart).<br>'
+                                                      'g= / l= — Pause: the rounds stand still, the background work of the session is cancelled.<br>'
+                                                      'l- / g- — Take off the Loop / Goal: the rounds stop.</html>'},
+                              # "⚑" sits to the left of the name, and the plugin measures the `from`/`to` zones
+                              # to the right of it — so the zone is the glyph itself, and one hint covers all lines.
+                              {'shown': '⚑', 'full': '<html><b>Move the session to the project of this window</b><br>'
+                                                      'The first click arms it (the glyph turns red), the second within '
+                                                      '10 s moves it.<br>'
+                                                      'The session restarts in the project folder of this window with the same '
+                                                      'history; Loop/Goal resume on their own.<br>'
+                                                      '<font color="#5fafff">Blue</font> — the move is allowed, <font color="#ff5f5f">red</font> — it is not: '
+                                                      'the session is working or is already in the project of this window.</html>'}]
 
-# Цвет булавки «⚑»: перенести можно — голубой, нельзя — красный. ⚠ Голубой вместе со значком
-# ищет статусная строка (`statusline.sh`), чтобы перекрасить строки своего проекта в красный.
+# The color of the pin "⚑": the move is allowed — blue, forbidden — red. ⚠ The status line looks for
+# the blue together with the glyph (`statusline.sh`) to repaint the lines of its own project red.
 CLAUDE_SESSION_SWITCH_PIN_OK = '\x1b[38;5;75m'
 CLAUDE_SESSION_SWITCH_PIN_NO = '\x1b[38;5;203m'
 
-# Подсказка над колонкой инструментов — топ из стольких.
+# The hint over the tools column — the top of that many entries.
 CLAUDE_SESSION_SWITCH_TOOLS_TOP = 10
-# Значок перед числом запущенных инструментов.
+# The glyph before the number of launched tools.
 CLAUDE_SESSION_SWITCH_TOOLS_ICON = '⚒'
-# Ширина колонки инструментов: значок «⚒» (1 клетка) + до 4 цифр запусков + '/' + до 3 цифр поисков.
+# The width of the tools column: the "⚒" glyph (1 cell) + up to 4 digits of runs + '/' + up to 3 digits of finds.
 CLAUDE_SESSION_SWITCH_TOOLS_WIDTH = 9
-# Сколько запусков/поисков влезает в свою клетку без сжатия; длиннее — как сегодня, «9k+».
+# How many runs/finds fit into their cell without compression; longer — as today, "9k+".
 CLAUDE_SESSION_SWITCH_TOOLS_RUNS_MAX = 10000
 CLAUDE_SESSION_SWITCH_TOOLS_FINDS_MAX = 1000
 
-# Подсказка над значком фоновой работы — до стольких знаков на задачу: кратко, не промпт.
+# The hint over the background-work glyph — up to that many characters per task: brief, not a prompt.
 CLAUDE_SESSION_SWITCH_AGENT_TIP = 160
 
-# Сколько строк таблицы в статусной строке.
+# How many table lines the status line holds.
 CLAUDE_SESSION_SWITCH_ROWS = 8
 
-# Ширина колонки имени.
+# The width of the name column.
 CLAUDE_SESSION_SWITCH_NAME = 80
 
-# Сколько знаков имени проекта перед заголовком.
+# How many characters of the project name go before the title.
 CLAUDE_SESSION_SWITCH_PROJECT = 32
 
-# Название свежей сессии, пока Claude Code не дал ей заголовок.
-CLAUDE_SESSION_SWITCH_UNTITLED = 'Новая сессия'
+# The name of a fresh session until Claude Code gives it a title.
+CLAUDE_SESSION_SWITCH_UNTITLED = 'New session'
 
-# Сколько знаков вопроса сессии показывать в конце строки.
+# How many characters of the session question to show at the end of the line.
 CLAUDE_SESSION_SWITCH_QUESTION = 60
 
-# Значок приложения, где открыта сессия, — как логотип JetBrains: две буквы на плашке с
-# переходом двух фирменных цветов (256-цветная палитра; картинок статусная строка не
-# показывает). Ширина — 4 клетки у всех, чтобы колонка не плыла.
+# The glyph of the application where the session is open — like a JetBrains logo: two letters on a plate
+# with a gradient of two brand colors (the 256-color palette; the status line shows no pictures). The
+# width is 4 cells for all of them, so the column does not drift.
 _CLAUDE_SESSION_SWITCH_BADGE = {
     'PyCharm': ('PC', 35, 220), 'PhpStorm': ('PS', 99, 205), 'GoLand': ('GO', 33, 135),
     'WebStorm': ('WS', 45, 33), 'IDEA': ('IJ', 205, 208), 'Rider': ('RD', 208, 161),
@@ -127,111 +127,111 @@ _CLAUDE_SESSION_SWITCH_BADGE = {
     'kitty': ('>_', 240, 244), 'Alacritty': ('>_', 240, 244), 'WezTerm': ('>_', 240, 244),
 }
 
-# Радиокнопка строки: пустая у всех; своё окно статусная строка меняет на полную.
+# The radio button of the line: empty for everyone; the status line turns the one of its window full.
 CLAUDE_SESSION_SWITCH_RADIO = '○'
 
-# Вид статуса в таблице: цвет и слово.
+# The look of the status in the table: the color and the word.
 _CLAUDE_SESSION_SWITCH_LOOK = {'ready': ('\x1b[1;92m', 'Ready'),
-                               'waiting': ('\x1b[38;5;208m', 'вопрос'),
-                               'busy': ('\x1b[33m', 'работает'),
-                               'shell': ('\x1b[36m', 'фон'),
-                               'idle': ('\x1b[90m', 'ждёт')}
+                               'waiting': ('\x1b[38;5;208m', 'question'),
+                               'busy': ('\x1b[33m', 'working'),
+                               'shell': ('\x1b[36m', 'bg'),
+                               'idle': ('\x1b[90m', 'waiting')}
 
 
 def claude_session_switch_to(session_id: str, pid: int = 0, client: str = '') -> str:
-    """Вывести сессию `session_id` на экран: панель tmux, а не в tmux — вкладку JetBrains.
+    """Put the session `session_id` on screen: the tmux pane, or the JetBrains tab if it is not in tmux.
 
-    Вкладка IDE ищется по заголовку сессии (он же — шапка вкладки) плагином Claude Tab
+    The IDE tab is searched by the title of the session (it is also the tab header) by the Claude Tab
     Switch (`jetbrains_tab_select`).
 
     Args:
-        pid: именно эта копия беседы (у скрытого двойника тот же `sessionId`).
-        client: tty клиента tmux, в котором кликнули (`X-Tmux-Client` от привязки мыши в
-            `~/.tmux.conf`): сессия открывается **в этой же вкладке**. Прежняя сессия вкладки
-            уходит в «скрыта» и возвращается кликом. Пусто (клик не из tmux) — своя вкладка
-            сессии, а без неё новая вкладка IDE.
+        pid: exactly this copy of the conversation (a hidden twin has the same `sessionId`).
+        client: the tty of the tmux client where the click came from (`X-Tmux-Client` from the mouse
+            binding in `~/.tmux.conf`): the session opens **in this same tab**. The previous session of
+            the tab goes to "hidden" and comes back by a click. Empty (a click not from tmux) — the
+            session own tab, and without it a new IDE tab.
 
     Returns:
-        Пусто — переключено; иначе причина отказа словами.
+        Empty — switched; otherwise the reason for the refusal in words.
     """
-    # `pid` — именно эта копия беседы: у скрытого двойника тот же `sessionId`, что у видимой.
+    # `pid` is exactly this copy of the conversation: a hidden twin has the same `sessionId` as the visible one.
     row = next((row for row in claude_session_live_list() if row['pid'] == pid), {}) if pid else {}
     row = row or claude_session_live_find(session_id)
     if not row:
-        return f'сессии {session_id} нет среди живых'
-    claude_session_ready_seen(row['sessionId'], row['pid'])  # перешли на неё — «Ready» снят
-    # Шапка вкладки — та, что стоит сейчас: у сессии без заголовка Claude Code пишет «Claude
-    # Code»; среди одинаковых вкладок берётся вкладка проекта сессии.
+        return f'the session {session_id} is not among the living ones'
+    claude_session_ready_seen(row['sessionId'], row['pid'])  # moved onto it — the "Ready" is cleared
+    # The tab header is the one standing now: for a session without a title Claude Code writes "Claude
+    # Code"; among identical tabs the tab of the session project is taken.
     title = row['title'] or 'Claude Code'
     project = os.path.basename(row['cwd'].rstrip('/'))
     if row['pane'] and client:
         if not tmux_focus(row['pane'], client=client):
-            return f"tmux не переключил вкладку {client} на {row['pane']}"
+            return f"tmux did not switch the tab {client} to {row['pane']}"
         return ''
     if row['pane']:
-        # Сессию tmux не показывает ни одна вкладка — своя новая вкладка IDE, подключённая к
-        # ней. Чужую вкладку переводить нельзя: показанная в ней сессия уходила с экрана и
-        # оставалась «скрытой». Плагин без `attach` (старый) — по-прежнему чужая вкладка.
+        # No tab shows the tmux session — a new own IDE tab attached to it. A foreign tab must not be
+        # moved: the session shown in it left the screen and stayed "hidden". A plugin without `attach`
+        # (an old one) — still a foreign tab.
         if not tmux_focus(row['pane'], steal=False):
             session = row['pane'].split(':', 1)[0]
             if _claude_session_switch_raise(jetbrains_tab_attach(row['cwd'], session)):
                 return ''
             if not tmux_focus(row['pane']):
-                return f"tmux не переключил на {row['pane']}: нет подключённого клиента?"
-        # tmux во вкладке JetBrains: её шапка — заголовок текущей панели (`set-titles`),
-        # и после переключения она уже его носит. Не нашлась — tmux не в IDE, это не отказ.
+                return f"tmux did not switch to {row['pane']}: is there no attached client?"
+        # tmux inside a JetBrains tab: its header is the title of the current pane (`set-titles`),
+        # and after the switch it already wears it. Not found — tmux is not in the IDE, this is not a refusal.
         time.sleep(CLAUDE_SESSION_SWITCH_TITLE_DELAY)
         _claude_session_switch_raise(jetbrains_tab_select(tmux_pane_title(row['pane']) or title, project))
         return ''
     if _claude_session_switch_raise(jetbrains_tab_select(title, project)):
         return ''
-    return (f"вкладки «{title}» нет ни в одной IDE с плагином Claude Tab Switch "
-            f"и сессия «{row['name']}» не в tmux")
+    return (f"the tab \"{title}\" is in no IDE with the Claude Tab Switch plugin "
+            f"and the session \"{row['name']}\" is not in tmux")
 
 
 def claude_session_switch_new(cwd: str, tmux_session: str = '') -> str:
-    """Новая сессия Claude Code: окном tmux в той же вкладке или новой вкладкой IDE.
+    """A new Claude Code session: a tmux window in the same tab or a new IDE tab.
 
     Args:
-        cwd: папка проекта — там запустится Claude.
-        tmux_session: окно, где нажали «+», само в tmux — новая сессия становится окном
-            этой сессии tmux и сразу показывается в той же вкладке терминала; радиокнопка
-            потом переключает между окнами. Пусто — вкладка терминала в IDE этого проекта.
+        cwd: the project folder — Claude starts there.
+        tmux_session: the window where "+" was pressed is itself in tmux — the new session becomes a
+            window of this tmux session and shows up right away in the same terminal tab; the radio
+            button then switches between windows. Empty — a terminal tab in the IDE of this project.
 
     Returns:
-        Пусто — открыта; иначе причина отказа словами.
+        Empty — it is open; otherwise the reason for the refusal in words.
     """
     if tmux_session:
-        # Через интерактивную оболочку: окно берёт PATH того, кто его создаёт (служба без
-        # nvm), и голый `claude` в нём не находился — окно молча закрывалось.
+        # Through an interactive shell: a window takes the PATH of whoever creates it (a service without
+        # nvm), and a bare `claude` was not found in it — the window closed in silence.
         shell = os.environ.get('SHELL') or '/bin/bash'
-        # claude-shell, а не голый claude: в нём ответы на вопросы через Telegram.
+        # claude-shell, not bare claude: it carries the answers to questions through Telegram.
         if tmux_window_new(tmux_session, cwd, [shell, '-ic', CLAUDE_SESSION_SWITCH_COMMAND],
                            os.path.basename(cwd.rstrip('/'))):
             return ''
-        return f'tmux не открыл окно в сессии «{tmux_session}»'
+        return f'tmux did not open a window in the session \"{tmux_session}\"'
     if jetbrains_tab_new(cwd):
         return ''
-    return 'ни одной IDE с плагином Claude Tab Switch — открыть вкладку негде'
+    return 'no IDE with the Claude Tab Switch plugin — there is nowhere to open a tab'
 
 
 def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
-    """Таблица сессий для статусной строки: радиокнопка и имя — ссылками на переключение.
+    """The table of sessions for the status line: the radio button and the name as switch links.
 
-    Таблица общая на все окна: радиокнопку своей строки (`○` → `◉`) отмечает статусная
-    строка окна сама — по `sessionId`, который есть в ссылке каждой строки.
+    The table is shared by all windows: the status line of a window marks the radio button of its own
+    line (`○` → `◉`) itself — by the `sessionId` that is in the link of every line.
     """
-    # Только то, на что можно переключиться: фоновые и отсоединённые от экрана — мимо.
+    # Only what can be switched to: background ones and ones detached from the screen are skipped.
     every = claude_session_live_list()
-    # Снимок открытых сессий — для подъёма после перезагрузки (`claude_session_restore`).
-    # Сбой снимка таблицу не роняет: она важнее.
+    # The snapshot of open sessions — for raising them after a reboot (`claude_session_restore`).
+    # A failure of the snapshot does not drop the table: the table matters more.
     try:
         claude_session_restore_snapshot(every)
     except Exception:  # noqa: BLE001
         pass
     sessions = [row for row in every if row['visible']]
-    # По алфавиту «проект: название»; группы — свой проект, своя IDE, чужая IDE — раскладывает
-    # статусная строка окна (по `proj=`/`host=` в ссылке), порядок внутри группы — этот.
+    # Alphabetically by "project: name"; the groups — own project, own IDE, foreign IDE — are laid out
+    # by the status line of the window (by `proj=`/`host=` in the link), the order inside a group is this one.
     sessions.sort(key=lambda row: (os.path.basename(row['cwd'].rstrip('/')).lower(),
                                    (row['title'] or CLAUDE_SESSION_SWITCH_UNTITLED).lower()))
     armed = claude_session_close_armed()
@@ -239,17 +239,17 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
     lines, tips = [], list(CLAUDE_SESSION_SWITCH_TIPS)
     for row in sessions[:rows]:
         color, state = _CLAUDE_SESSION_SWITCH_LOOK.get(row['status'], _CLAUDE_SESSION_SWITCH_LOOK['idle'])
-        # «Ready» — ход закончен и ждёт человека; пока на сессию работают фоновые субагенты,
-        # ход по сути не закончен — это «фон», а не «Ready».
+        # "Ready" — the turn is over and waits for a human; while background subagents work on the
+        # session, the turn is not really over — that is "bg", not "Ready".
         if row.get('ready'):
             color, state = _CLAUDE_SESSION_SWITCH_LOOK['shell' if row['agents'] else 'ready']
-        # У Goal состояний три, «Ready» у неё не бывает: работает, задала вопрос (на шаге плана
-        # или всей цели — «?» и текст вопроса в конце строки), работает в фоне (субагенты,
-        # назначенный круг, окно подписки — спиннер «фон» и подсказка «В фоне:»).
+        # Goal has three states and never "Ready": working, asked a question (at a plan step or the
+        # whole goal — "?" and the question text at the end of the line), working in the background
+        # (subagents, a due round, the subscription window — the "bg" spinner and the "In background:" hint).
         question = row['question']
         goal = row.get('goal') or {}
         if goal.get('held_at') and row['status'] != 'busy':
-            # Пауза человека (`g =`): круги стоят до `g +` — «ждёт».
+            # The pause of a human (`g =`): the rounds stand until `g +` — "waiting".
             color, state = _CLAUDE_SESSION_SWITCH_LOOK['idle']
         elif goal.get('kind') == 'goal' and not goal.get('done_at') and row['status'] != 'busy':
             asks = claude_session_goal_plan_summary(goal.get('sid') or '').get('asks') or []
@@ -259,13 +259,13 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                 question = question or asked
             else:
                 color, state = _CLAUDE_SESSION_SWITCH_LOOK['shell']
-        # У Loop тоже три, и «Ready» нет — круги без конца: работает, фон (идут её фоновые
-        # команды или субагенты), ждёт следующего круга.
+        # Loop also has three and no "Ready" — endless rounds: working, bg (its background commands or
+        # subagents are running), waiting for the next round.
         elif goal and (goal.get('kind') or 'loop') == 'loop' and row['status'] not in ('busy', 'waiting'):
             color, state = _CLAUDE_SESSION_SWITCH_LOOK['shell' if row.get('shells') or row['agents'] else 'idle']
-        # «Проект: заголовок» — заголовок тот же, что в шапке вкладки; пока его нет (свежая
-        # сессия) — «Новая сессия», а не служебное имя вроде «cyberai-61». Проект — имя папки.
-        # Длинное имя проекта (acme-service-payment-gateway) съело бы заголовок — короче.
+        # "Project: title" — the title is the one in the tab header; while there is none (a fresh
+        # session) — "New session", not a service name like "cyberai-61". The project is the folder name.
+        # A long project name (acme-service-payment-gateway) would eat the title — shorter.
         project = _claude_session_switch_short(os.path.basename(row['cwd'].rstrip('/')) or '—',
                                                CLAUDE_SESSION_SWITCH_PROJECT)
         name = _claude_session_switch_short(f"{project}: {row['title'] or CLAUDE_SESSION_SWITCH_UNTITLED}",
@@ -275,37 +275,38 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
             _claude_session_switch_tip_bg(tips, name, row)
         if row.get('goal'):
             _claude_session_switch_tip_goal(tips, name, row['goal'], row.get('wakeup') or {})
-        # Колонка фонового: за названием 60 клеток (цель, состояние, инструменты, токены,
-        # окно, доля) и « bg». Колонку рецептов «℞» сняли 2026-12-07: рецепт теперь
-        # показывает сам хук `claude_hook_recipe_show`, счётчик стал лишним.
+        # The background column: after the name 60 cells (goal, state, tools, tokens, window, share)
+        # and " bg". The recipes column "℞" was removed on 2026-12-07: the recipe is shown by the hook
+        # `claude_hook_recipe_show` itself now, the counter became redundant.
         _claude_session_switch_tip_agents(tips, name, row['agents'],
                                           CLAUDE_SESSION_SWITCH_NAME + 60 + (3 if row['kind'] == 'bg' else 0))
         _claude_session_switch_tip_tools(tips, name, row.get('tools') or {})
-        # Ссылка — у каждой строки: сессия не в tmux на клик ответит страницей с причиной,
-        # а `sessionId` в строке нужен статусной строке, чтобы пометить своё окно.
+        # Every line has a link: a session not in tmux answers a click with a page carrying the reason,
+        # and `sessionId` in the line is needed by the status line to mark its own window.
         url = f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/switch/{row['sessionId']}"
         padded = (_claude_session_switch_link(url, _claude_session_switch_project(name, project),
                                               row['host'], row['pid'], row['job'], row['cwd'], row['account'])
                   + padded[len(name):])
-        # Название — на тёмной плашке во всю колонку, как кнопка «+»: видно, куда кликать;
-        # по пробелу внутри слева и справа — отступы (сверху и снизу их в терминале нет).
+        # The name sits on a dark plate across the whole column, like the "+" button: it is visible
+        # where to click; one space inside on each side — the padding (a terminal has none above and below).
         padded = f'\x1b[38;5;252;48;5;235m {padded} \x1b[0m'
         radio = _claude_session_switch_link(url, CLAUDE_SESSION_SWITCH_RADIO, row['host'], row['pid'], row['job'])
         close = _claude_session_switch_link(url.replace('/switch/', '/close/'),
                                             _claude_session_switch_cross(row['sessionId'] in armed),
                                             row['host'], row['pid'], row['job'])
-        # «⚑» — перенести сессию в проект **этого** окна: папку подставляет статусная строка
-        # вместо `@PIN_TO@` (свой window context ей доступен, серверу — нет). Три клетки между
-        # крестиком и радио; зоны подсказок плагин меряет от начала названия — сдвиг им не мешает.
+        # "⚑" — move the session to the project of **this** window: the status line substitutes the
+        # folder instead of `@PIN_TO@` (its own window context is available to it, not to the server). Three
+        # cells between the cross and the radio; the plugin measures the hint zones from the start of the
+        # name — the shift does not disturb them.
         pin = _claude_session_switch_link(url.replace('/switch/', '/pin/') + '?to=@PIN_TO@',
                                           _claude_session_switch_pin(row['sessionId'] in armed_pin,
                                                                      row['status'] == 'busy'),
                                           row['host'], row['pid'], row['job'])
         bg = ' bg' if row['kind'] == 'bg' else ''
         host = _claude_session_switch_badge(row['host'])
-        # Строка начинается невидимым сбросом цвета: Claude Code срезает пробелы в начале
-        # строки статуса, и без него отступ пропадал у всех строк, кроме подсвеченной своей.
-        # Значок IDE — перед названием, состояние — сразу за ним (ширина та же: 3 слева + 2+8+4).
+        # The line begins with an invisible color reset: Claude Code cuts the spaces at the start of the
+        # status line, and without it the indent vanished on every line except the highlighted own one.
+        # The IDE glyph goes before the name, the state right after it (the width is the same: 3 on the left + 2+8+4).
         lines.append(f"\x1b[0m {close}{pin}{radio} {host}\x1b[0m {padded}  {_claude_session_switch_goal(row.get('goal'))}  {_claude_session_switch_state(color, state, question)}\x1b[0m "
                      f"{_claude_session_switch_tools(row.get('tools') or {})} "
                      f"{_claude_session_switch_spent(row['tokens_in'], row['tokens_out'])} "
@@ -313,28 +314,28 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                      f"{_claude_session_switch_pct(row['window_pct'])}\x1b[90m{bg}\x1b[0m"
                      f"  {_claude_session_switch_agents(row['agents'])}"
                      f"{_claude_session_switch_question(question)}")
-    # Фон, чей хозяин закрыт или скрыт, — внизу, тусклым: иначе работа пропала бы с глаз.
+    # Background work whose owner is closed or hidden sits at the bottom, dim: otherwise the work would vanish from sight.
     for orphan in claude_session_live_orphans(every):
-        # Та же сетка, что у строки сессии: крестика, радиокнопки, значка IDE и токенов нет —
-        # пустые клетки их ширины; «закрыта»/«скрыта» — в колонке состояния.
+        # The same grid as for a session line: there is no cross, radio button, IDE glyph or tokens —
+        # empty cells of their width; "closed"/"hidden" goes in the state column.
         name = _claude_session_switch_short(
             f"{orphan['project'] or '—'}: {orphan['title'] or CLAUDE_SESSION_SWITCH_UNTITLED}",
             CLAUDE_SESSION_SWITCH_NAME)
         padded = f'{name:<{CLAUDE_SESSION_SWITCH_NAME}}'
-        # Скрытая (жива, но без вкладки) — ссылкой, как строка сессии: клик выводит её на
-        # экран своей вкладкой. Закрытой выводить нечего.
+        # A hidden one (alive but without a tab) is a link, like a session line: a click puts it on
+        # screen with its own tab. For a closed one there is nothing to show.
         if orphan['state'] == 'скрыта':
             url = f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/switch/{orphan['owner']}"
             url += f"?pid={orphan['pid']}" if orphan['pid'] else ''
             padded = _claude_session_switch_link(url, name) + padded[len(name):]
-        # «✖» у скрытой с вкладкой-копией: закрыть её совсем — все скрытые копии беседы,
-        # видимую не трогая (`hidden=1`). Два клика, как у строки сессии.
+        # "✖" on a hidden one that has a copy tab: close it entirely — all the hidden copies of the
+        # conversation, leaving the visible one alone (`hidden=1`). Two clicks, as on a session line.
         close = '  '
         if orphan['state'] == 'скрыта' and orphan['pid']:
             close = _claude_session_switch_link(
                 f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/close/{orphan['owner']}?hidden=1",
                 _claude_session_switch_cross(f"hidden:{orphan['owner']}" in armed)) + ' '
-        # Значка IDE нет — пустые клетки его ширины перед названием.
+        # There is no IDE glyph — empty cells of its width before the name.
         _claude_session_switch_tip_agents(tips, name, orphan['agents'], CLAUDE_SESSION_SWITCH_NAME + 60)
         lines.append(f"\x1b[0m {close}         \x1b[38;5;244m {padded} \x1b[0m"
                      f"{' ' * 2}\x1b[90m–     {_claude_session_switch_copies(orphan):<8}\x1b[0m "
@@ -342,22 +343,22 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
                      f"{' ' * 12} {' ' * 12} {' ' * 4}"
                      f"  {_claude_session_switch_agents(orphan['agents'])}")
     if len(sessions) > rows:
-        lines.append(f'\x1b[0m  \x1b[90m… ещё {len(sessions) - rows}\x1b[0m')
+        lines.append(f'\x1b[0m  \x1b[90m… {len(sessions) - rows} more\x1b[0m')
     _claude_session_switch_titles_write(tips)
     return '\n'.join(lines)
 
 
 def claude_session_switch_serve(port: int = CLAUDE_SESSION_SWITCH_PORT) -> None:
-    """Поднять сервер переключения на петле: `GET /switch/<sessionId>`, `GET /new?cwd=…`,
-    `GET /pin/<sessionId>?to=<cwd>` (перенос сессии в проект окна, два клика),
-    `GET /backend?pid=<claude>&to=<бэкенд>`."""
+    """Raise the switch server on loopback: `GET /switch/<sessionId>`, `GET /new?cwd=…`,
+    `GET /pin/<sessionId>?to=<cwd>` (moving the session to the project of the window, two clicks),
+    `GET /backend?pid=<claude>&to=<backend>`."""
     http.server.ThreadingHTTPServer((CLAUDE_SESSION_SWITCH_HOST, port),
                                     _ClaudeSessionSwitchHandler).serve_forever()
 
 
 def _claude_session_switch_tmux_of(session_id: str) -> str:
-    # Сессия tmux, в которой видна сессия `session_id`: своя панель или окно в фоновую
-    # сессию (`job`). Видимое на экране — первым: окон в одну фоновую сессию бывает много.
+    # The tmux session where the session `session_id` is visible: its own pane or a window into a
+    # background session (`job`). What is on screen comes first: there can be many windows into one background session.
     if not session_id:
         return ''
     rows = [row for row in claude_session_live_list()
@@ -376,22 +377,22 @@ def _claude_session_switch_badge(host: str) -> str:
 
 
 def _claude_session_switch_copies(orphan: dict) -> str:
-    # «скрыта ×3» — у беседы несколько скрытых копий (двойники `/resume`, окна в фоновую).
+    # "hidden x3" — the conversation has several hidden copies (`/resume` twins, windows into a background one).
     copies = orphan.get('copies') or 0
     return f"{orphan['state']} ×{copies}" if copies > 1 else orphan['state']
 
 
 def _claude_session_switch_raise(ide_project: str) -> str:
-    # Вкладка выбрана — окно IDE вперёд: на Wayland это может только оболочка, через
-    # расширение claude-window@local (`gnome_window_activate`). Заголовок окна IDE содержит
-    # имя проекта. Расширения нет — вкладка всё равно выбрана, окно остаётся, где было.
+    # The tab is chosen — the IDE window forward: on Wayland only the shell can do it, through the
+    # claude-window@local extension (`gnome_window_activate`). The title of the IDE window contains the
+    # project name. Without the extension the tab is still chosen, the window stays where it was.
     if ide_project:
         gnome_window_activate(ide_project, 'jetbrains')
     return ide_project
 
 
 def _claude_session_switch_project(name: str, project: str) -> str:
-    # Проект в начале названия — своим цветом (голубовато-серым), дальше цвет плашки.
+    # The project at the start of the name is in its own color (bluish gray), then the plate color.
     prefix = f'{project}:'
     if not name.startswith(prefix):
         return name
@@ -399,37 +400,36 @@ def _claude_session_switch_project(name: str, project: str) -> str:
 
 
 def _claude_session_switch_state(color: str, state: str, question: str) -> str:
-    # Колонка состояния, 8 клеток. Сессия ждёт ответа — впереди мигающий «?»: состояние
-    # читают глазами по колонке (за названием знак убран — дублировал).
+    # The state column, 8 cells. The session waits for an answer — a blinking "?" leads: the state is
+    # read by eye down the column (the sign after the name was removed — it duplicated).
     if question:
         return f"{CLAUDE_SESSION_SWITCH_BADGE_ASK} {color}{state:<6}"
     if state == _CLAUDE_SESSION_SWITCH_LOOK['ready'][1]:
-        # «R» мигает сам терминал (SGR 5): статусная строка перерисовывается раз в секунду,
-        # быстрее ею не мигнуть.
+        # The terminal blinks the "R" itself (SGR 5): the status line redraws once a second,
+        # it cannot blink faster than that.
         return f"{color}\x1b[5m{state[0]}\x1b[25m{state[1:]:<7}"
     return f"{color}{state:<8}"
 
 
 def _claude_session_switch_question(question: str) -> str:
-    # Текст вопроса — в конце строки, оранжевым: ширина у него своя.
+    # The question text — at the end of the line, in orange: its width is its own.
     if not question:
         return ''
     return f"  \x1b[38;5;208m{_claude_session_switch_short(question, CLAUDE_SESSION_SWITCH_QUESTION)}\x1b[0m"
 
 
 def _claude_session_switch_cross(armed: bool) -> str:
-    # «✖» закрытия (жирный — крупнее тонкого ✕): тусклый в покое, белый на красном —
-    # взведён, ждёт второго клика.
+    # The closing "✖" (bold — larger than the thin ✕): dim at rest, white on red — armed, waiting for the second click.
     return '\x1b[1;97;41m✖\x1b[0m' if armed else '\x1b[1;38;5;242m✖\x1b[0m'
 
 
 def _claude_session_switch_pin(armed: bool, busy: bool = False) -> str:
-    # « ⚑ » — три клетки между крестиком и радио: по пробелу с боков, вплотную сливалось с «○». ⚠ Не эмодзи 📌:
-    # терминал IDE (JediTerm, Java2D) цветные эмодзи не рисует — на их месте пустые клетки.
-    # Цвет — можно ли перенести: голубой — можно, красный — нельзя (сессия работает). Свой
-    # проект окна («уже здесь») таблица не знает — голубой в красный перекрашивает статусная
-    # строка окна по `proj=`, поэтому код голубого с «⚑» — уговор с ней (CLAUDE_SESSION_SWITCH_PIN_OK).
-    # Взведённый перенос — белым на красном фоне, тот же сигнал, что у краснеющего крестика.
+    # " ⚑ " — three cells between the cross and the radio: a space on each side, flush it merged with "○".
+    # ⚠ Not the emoji 📌: the IDE terminal (JediTerm, Java2D) does not draw colored emoji — empty cells stand in their place.
+    # The color says whether the move is allowed: blue — yes, red — no (the session is working). The table
+    # does not know the own project of the window ("already here") — the status line of the window
+    # repaints blue into red by `proj=`, so the code of the blue with "⚑" is a deal with it (CLAUDE_SESSION_SWITCH_PIN_OK).
+    # An armed move — white on a red background, the same signal as the reddening cross.
     if armed:
         return ' \x1b[1;97;41m⚑\x1b[0m '
     return f' {CLAUDE_SESSION_SWITCH_PIN_NO if busy else CLAUDE_SESSION_SWITCH_PIN_OK}⚑\x1b[0m '
@@ -437,14 +437,14 @@ def _claude_session_switch_pin(armed: bool, busy: bool = False) -> str:
 
 def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 0, job: str = '',
                                 cwd: str = '', account: str = '') -> str:
-    # Параметры ссылки OSC 8 — на экран не выходят: `host=` — по нему окно ставит вперёд
-    # сессии своей IDE; `pid=` — по нему окно узнаёт свою строку. ⚠ Не по `sessionId`:
-    # после `/resume` внутри сессии Claude Code отдаёт статусной строке id нового разговора,
-    # а файл сессии хранит прежний; процесс же тот же. `job=` — окно смотрит в фоновую
-    # сессию: её статусную строку рисует фоновая и узнаёт свою строку по этому id.
-    # `proj=` — имя папки проекта: окно ставит вперёд сессии своего проекта.
-    # `acc=` — аккаунт подписки: доли чужих аккаунтов окно красит серым (окна разные).
-    # Разделители `;`, `:` в значениях нельзя.
+    # The parameters of the OSC 8 link do not reach the screen: by `host=` the window brings the sessions
+    # of its own IDE forward; by `pid=` the window recognizes its own line. ⚠ Not by `sessionId`: after
+    # `/resume` inside a session Claude Code hands the status line the id of the new conversation, while
+    # the session file keeps the old one; the process stays the same. `job=` — the window looks into a
+    # background session: the background one draws its status line and recognizes its line by this id.
+    # `proj=` — the name of the project folder: the window brings the sessions of its own project forward.
+    # `acc=` — the subscription account: the window paints the shares of foreign accounts gray (the windows differ).
+    # The separators `;`, `:` are not allowed in the values.
     project = os.path.basename(cwd.rstrip('/')).replace(' ', '_').replace(':', '_').replace(';', '_')
     params = ':'.join(part for part in (f"host={host.replace(' ', '_')}" if host else '',
                                          f'pid={pid}' if pid else '', f'job={job}' if job else '',
@@ -454,32 +454,32 @@ def _claude_session_switch_link(url: str, text: str, host: str = '', pid: int = 
 
 
 def _claude_session_switch_tip_bg(tips: list, name: str, row: dict) -> None:
-    # Подсказка над спиннером «фон»: что идёт в фоне. Якорь — название строки (оно в строке
-    # одно), зона — колонка состояния: за названием (`CLAUDE_SESSION_SWITCH_NAME` клеток)
-    # правый отступ плашки и два пробела, 4 клетки цели и два пробела, дальше 8 клеток состояния.
+    # The hint over the "bg" spinner: what is running in the background. The anchor is the name of the
+    # line (there is one per line), the zone is the state column: after the name (CLAUDE_SESSION_SWITCH_NAME
+    # cells) the right padding of the plate and two spaces, 4 goal cells and two spaces, then 8 state cells.
     items = [f'⏵ {html.escape(desc)}' for desc in row.get('shells') or []]
     label = _claude_session_switch_label()
     items += [f'{html.escape(label)}: {html.escape(agent.get("name") or "")}'
-              + (' (в очереди)' if agent.get('queued') else '')
+              + (' (queued)' if agent.get('queued') else '')
               for agent in row.get('agents') or []]
     if not items:
         return
     start = CLAUDE_SESSION_SWITCH_NAME + 9
-    tips.append({'shown': name, 'full': '<html><b>В фоне:</b><br>' + '<br>'.join(items) + '</html>',
+    tips.append({'shown': name, 'full': '<html><b>In background:</b><br>' + '<br>'.join(items) + '</html>',
                  'from': start, 'to': start + 8})
 
 
 def _claude_session_switch_tools(tools: dict) -> str:
-    # Колонка инструментов, 9 клеток между состоянием и токенами: значок «⚒» и «запуски/поиски» —
-    # сколько инструментов проекта сессия запустила и сколько раз поиск её показал (журнал
-    # `tool_usage`). ⚠ «⚒» (U+2692) — в одну клетку; 🔧 и 🛠 — эмодзи в две, сбили бы сетку.
-    # Ни запусков, ни поисков — серый прочерк, без значка. Ширина постоянная — сетка не плывёт.
+    # The tools column, 9 cells between the state and the tokens: the "⚒" glyph and "runs/finds" — how
+    # many project tools the session launched and how many times the search showed it (the `tool_usage`
+    # journal). ⚠ "⚒" (U+2692) is one cell; 🔧 and 🛠 are two-cell emoji, they would break the grid.
+    # Neither runs nor finds — a gray dash, without the glyph. The width is constant — the grid does not drift.
     runs = _claude_session_switch_tools_count(int(tools.get('runs') or 0), CLAUDE_SESSION_SWITCH_TOOLS_RUNS_MAX)
     finds = _claude_session_switch_tools_count(int(tools.get('finds') or 0), CLAUDE_SESSION_SWITCH_TOOLS_FINDS_MAX)
     if runs == finds == '0':
         return f'\x1b[90m{"–":>{CLAUDE_SESSION_SWITCH_TOOLS_WIDTH}}\x1b[0m'
-    # Значок — вплотную к числу, всё вместе вправо; запуски — сиреневые (183), косая черта —
-    # часть запусков, поиски — приглушённые сиреневые (103). Длинное число сжато ('9k+').
+    # The glyph is flush with the number, all of it to the right; runs are lilac (183), the slash is part
+    # of the runs, finds are muted lilac (103). A long number is compressed ('9k+').
     text = f'{CLAUDE_SESSION_SWITCH_TOOLS_ICON}{runs}/{finds}'
     pad = ' ' * (CLAUDE_SESSION_SWITCH_TOOLS_WIDTH - len(text))
     return (f'\x1b[38;5;183m{pad}{CLAUDE_SESSION_SWITCH_TOOLS_ICON}{runs}/'
@@ -487,30 +487,30 @@ def _claude_session_switch_tools(tools: dict) -> str:
 
 
 def _claude_session_switch_tools_count(value: int, limit: int) -> str:
-    # Число колонки инструментов: в свою ширину влезает — обычным числом; длиннее — как сегодня: «9k+».
+    # The number of the tools column: it fits its width — a plain number; longer — as today: "9k+".
     return str(value) if value < limit else '9k+'
 
 
 def _claude_session_switch_tip_tools(tips: list, name: str, tools: dict) -> None:
-    # Подсказка над колонкой инструментов — только эта сессия: запуски, с ошибкой, поиски,
-    # рецепты и топ инструментов по запускам (общую за 7 дней сняли: человеку хватает
-    # своей). Нечего сказать — подсказки нет. Зона — 9 клеток «⚒запуски/поиски» сразу за
-    # состоянием (колонку «℞» сняли 2026-12-07).
+    # The hint over the tools column is this session only: runs, with an error, finds, recipes and the top
+    # of tools by runs (the shared one for 7 days was removed: a person has enough of their own). Nothing
+    # to say — there is no hint. The zone is 9 cells of "⚒runs/finds" right after the state (the "℞"
+    # column was removed on 2026-12-07).
     if not (tools.get('runs') or tools.get('finds') or tools.get('recipes')):
         return
     start = CLAUDE_SESSION_SWITCH_NAME + 18
-    text = '<html>' + _claude_session_switch_tools_block('Эта сессия', tools) + '</html>'
+    text = '<html>' + _claude_session_switch_tools_block('This session', tools) + '</html>'
     tips.append({'shown': name, 'full': text, 'from': start, 'to': start + CLAUDE_SESSION_SWITCH_TOOLS_WIDTH})
 
 
 def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
-    # Счёт и топ одной части подсказки инструментов; запусков нет — так и сказано, без топа.
-    text = f"<b>{title}</b>: запусков {tools.get('runs') or 0}"
+    # The count and the top of one part of the tools hint; no runs — that is what it says, without a top.
+    text = f"<b>{title}</b>: runs {tools.get('runs') or 0}"
     if tools.get('failed'):
-        text += f", с ошибкой {tools['failed']}"
-    text += f", поисков {tools.get('finds') or 0}, рецептов {tools.get('recipes') or 0}"
-    # Списки по проектам: инструменты проекта сверху, универсальные (`clacoto`) ниже —
-    # порядок задаёт `tool_usage_session`. Старый счёт без `projects` — одним списком.
+        text += f", failed {tools['failed']}"
+    text += f", finds {tools.get('finds') or 0}, recipes {tools.get('recipes') or 0}"
+    # Lists by project: the project tools on top, the universal ones (`clacoto`) below — the order is set
+    # by `tool_usage_session`. An old count without `projects` is one list.
     groups = tools.get('projects') or {'': tools.get('tools') or {}}
     for project, counts in groups.items():
         if project:
@@ -519,22 +519,21 @@ def _claude_session_switch_tools_block(title: str, tools: dict) -> str:
         for place, (module, count) in enumerate(top[:CLAUDE_SESSION_SWITCH_TOOLS_TOP], 1):
             text += f'<br>{place}. {html.escape(module)} — {count}'
         if len(top) > CLAUDE_SESSION_SWITCH_TOOLS_TOP:
-            text += f'<br>… ещё {len(top) - CLAUDE_SESSION_SWITCH_TOOLS_TOP}'
+            text += f'<br>… {len(top) - CLAUDE_SESSION_SWITCH_TOOLS_TOP} more'
     return text
 
 
 def _claude_session_switch_tools_title(project: str) -> str:
-    # Заголовок списка: общий слой — «универсальные», события без проекта (старые) — «прочие».
-    if project in ('clacoto', 'py_modules'):           # старые записи журнала — те же
-        return 'Универсальные — Clacoto'
-    return 'Прочие' if project == '?' else f'Проект {project}'
+    # The heading of the list: the shared layer — "universal", events without a project (old ones) — "other".
+    if project in ('clacoto', 'py_modules'):           # the old journal entries are the same
+        return 'Universal — Clacoto'
+    return 'Other' if project == '?' else f'Project {project}'
 
 
 def _claude_session_switch_tip_agents(tips: list, name: str, agents: list, start: int) -> None:
-    # Подсказка над значком фоновой работы: что делает работник — кратко (цель задачи,
-    # а не промпт), и его вопрос, если ждёт ответа. Зоны — клетки значков в том порядке
-    # и той ширины, что рисует `_claude_session_switch_agents`: значок (1), с вопросом
-    # « ?» (+2), пробел между.
+    # The hint over the background-work glyph: what the worker does — briefly (the goal of the task, not
+    # a prompt), and its question if it waits for an answer. The zones are the glyph cells in the order
+    # and width that `_claude_session_switch_agents` draws: the glyph (1), with a question " ?" (+2), a space between.
     working = sorted((agent for agent in agents or [] if not agent.get('queued')),
                      key=lambda agent: str(agent.get('motor') if agent.get('motor') is not None
                                            else agent.get('name') or ''))
@@ -548,14 +547,14 @@ def _claude_session_switch_tip_agents(tips: list, name: str, agents: list, start
     if queued:
         items = [html.escape(_claude_session_switch_short(agent.get('name') or agent.get('session') or '',
                                                           CLAUDE_SESSION_SWITCH_AGENT_TIP)) for agent in queued]
-        tips.append({'shown': name, 'full': '<html><b>В очереди:</b><br>' + '<br>'.join(items) + '</html>',
+        tips.append({'shown': name, 'full': '<html><b>Queued:</b><br>' + '<br>'.join(items) + '</html>',
                      'from': cell, 'to': cell + len(f'+{len(queued)}')})
 
 
 def _claude_session_switch_agent_tip(agent: dict) -> str:
-    # Подсказка на значке фоновой работы: её рисует расширение харнеса (`agent_tip` —
-    # у плагина субагентов карточка задачи на месте исполнения); расширения нет —
-    # нейтральная подпись: номер или первая буква.
+    # The hint on the background-work glyph: the harness extension draws it (`agent_tip` — the subagent
+    # plugin has a task card at the place of execution); without the extension — a neutral caption: a
+    # number or the first letter.
     text = claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_tip', agent, default='')
     if text:
         return text
@@ -566,104 +565,104 @@ def _claude_session_switch_agent_tip(agent: dict) -> str:
     text += '<br>' + html.escape(_claude_session_switch_short(agent.get('name') or '',
                                                               CLAUDE_SESSION_SWITCH_AGENT_TIP))
     if agent.get('question'):
-        text += ('<br><b><font color="#ff8700">Ждёт ответа</font></b>: '
+        text += ('<br><b><font color="#ff8700">Waits for an answer</font></b>: '
                  + html.escape(_claude_session_switch_short(agent['question'], CLAUDE_SESSION_SWITCH_AGENT_TIP)))
     return text + '</html>'
 
 
 def _claude_session_switch_goal(goal: dict) -> str:
-    # Колонка цели, 4 клетки между названием и состоянием — слово вида цели: «Loop» (круги
-    # `/loop` по `g …`; записи без вида — тоже он) или «Goal». Текст — подсказкой при
-    # наведении. Нет цели — серый прочерк, как у пустых колонок.
+    # The goal column, 4 cells between the name and the state — the word of the goal kind: "Loop" (the
+    # rounds of `/loop` by `g …`; entries without a kind are it too) or "Goal". The text goes as a hover
+    # hint. No goal — a gray dash, like the empty columns.
     if not goal:
         return '\x1b[90m–   \x1b[0m'
     word = CLAUDE_SESSION_SWITCH_GOAL_WORD.get(goal.get('kind') or 'loop', 'Loop')
-    # Goal достигнута — зелёное слово: круги кончились, цель висит, пока её не снимут.
+    # The Goal is reached — a green word: the rounds are over, the goal hangs until it is taken off.
     if goal.get('done_at'):
         return f'\x1b[1;38;5;35m{word}\x1b[0m'
-    # Вопрос человеку (Goal ждёт ответа — на всей цели или на шаге плана) — жёлтое слово.
+    # A question to a human (the Goal waits for an answer — on the whole goal or on a plan step) — a yellow word.
     if goal.get('asking') or (claude_session_goal_plan_summary(goal.get('sid') or '').get('asks')):
         return f'\x1b[1;38;5;220m{word}\x1b[0m'
-    # Тревога (случилось событие, человек ещё не видел) — оранжевое мигающее слово.
+    # An alarm (an event happened, a human has not seen it yet) — a blinking orange word.
     if goal.get('alert'):
         return f'\x1b[1;5;38;5;208m{word}\x1b[0m'
-    # Пауза человека (`g =`) или предохранителя (окно подписки занято) — серое слово.
+    # The pause of a human (`g =`) or of the fuse (the subscription window is busy) — a gray word.
     if goal.get('held_at') or float(goal.get('paused_until') or 0) > time.time():
         return f'\x1b[1;38;5;244m{word}\x1b[0m'
     return f'\x1b[1;38;5;141m{word}\x1b[0m'
 
 
 def _claude_session_switch_tip_goal(tips: list, name: str, goal: dict, wakeup: dict) -> None:
-    # Подсказка над словом цели: за названием отступ плашки и два пробела (3) — 4 клетки цели.
+    # The hint over the goal word: after the name the padding of the plate and two spaces (3) — 4 goal cells.
     start = CLAUDE_SESSION_SWITCH_NAME + 3
     since = time.strftime('%d.%m %H:%M', time.localtime(goal.get('at') or 0))
-    text = f'<html><b>{CLAUDE_SESSION_SWITCH_GOAL_WORD.get(goal.get("kind") or "loop", "Loop")}</b> (с {since}):<br>' + html.escape(goal.get('goal') or '').replace('\n', '<br>')
+    text = f'<html><b>{CLAUDE_SESSION_SWITCH_GOAL_WORD.get(goal.get("kind") or "loop", "Loop")}</b> (since {since}):<br>' + html.escape(goal.get('goal') or '').replace('\n', '<br>')
     if float(goal.get('paused_until') or 0) > time.time():
         until = time.strftime('%d.%m %H:%M', time.localtime(goal['paused_until']))
-        text += f'<br><br><b>Пауза до {until}</b>: ' + html.escape(goal.get('paused_why') or '')
+        text += f'<br><br><b>Pause until {until}</b>: ' + html.escape(goal.get('paused_why') or '')
     plan = claude_session_goal_plan_summary(goal.get('sid') or '')
     if plan:
         counts = plan['counts']
-        text += (f"<br><br><b>План</b>, цикл {plan['cycle']}: сделано {counts['done']}, в работе "
-                 f"{counts['doing']}, впереди {counts['todo']}, тупиков {counts['dead']}, вопросов {counts['ask']}")
+        text += (f"<br><br><b>Plan</b>, cycle {plan['cycle']}: done {counts['done']}, in progress "
+                 f"{counts['doing']}, ahead {counts['todo']}, dead ends {counts['dead']}, questions {counts['ask']}")
         if plan['criterion']:
-            text += f"<br>Критерий: {html.escape(plan['criterion'])}"
+            text += f"<br>Criterion: {html.escape(plan['criterion'])}"
         if plan['progress']:
-            text += f"<br>Прогресс: <b>{html.escape(plan['progress'])}</b>"
+            text += f"<br>Progress: <b>{html.escape(plan['progress'])}</b>"
         if plan['doing']:
-            text += '<br>Сейчас: ' + html.escape('; '.join(plan['doing']))
+            text += '<br>Now: ' + html.escape('; '.join(plan['doing']))
         if plan['asks']:
-            text += ('<br><b><font color="#ffd700">Вопросы к вам</font></b>:<br>'
+            text += ('<br><b><font color="#ffd700">Questions to you</font></b>:<br>'
                      + '<br>'.join(html.escape(ask) for ask in plan['asks']))
     if goal.get('asking'):
         asked = time.strftime('%d.%m %H:%M', time.localtime(goal.get('asking_at') or 0))
-        text += (f'<br><br><b><font color="#ffd700">Ждёт ответа</font></b> ({asked}):<br>'
+        text += (f'<br><br><b><font color="#ffd700">Waits for an answer</font></b> ({asked}):<br>'
                  + html.escape(goal['asking']).replace('\n', '<br>'))
     if goal.get('alert'):
         moment = time.strftime('%d.%m %H:%M', time.localtime(goal.get('alert_at') or 0))
-        text += (f'<br><br><b><font color="#ff8700">Событие</font></b> ({moment}):<br>'
+        text += (f'<br><br><b><font color="#ff8700">Event</font></b> ({moment}):<br>'
                  + html.escape(goal['alert']).replace('\n', '<br>'))
     if goal.get('last'):
         last = time.strftime('%d.%m %H:%M', time.localtime(goal.get('last_at') or 0))
-        text += f'<br><br><b>Последний круг</b> ({last}):<br>' + html.escape(goal['last']).replace('\n', '<br>')
-    # Следующий круг и под ним частота — последний ScheduleWakeup сессии (вызов старше
-    # постановки цели — не её); частота — его задержка, круги сами выбирают её каждый раз.
+        text += f'<br><br><b>The last round</b> ({last}):<br>' + html.escape(goal['last']).replace('\n', '<br>')
+    # The next round and the frequency under it are the last ScheduleWakeup of the session (a call older
+    # than the setting of the goal is not its one); the frequency is its delay, the rounds choose it themselves each time.
     fresh = wakeup.get('stop') is False and float(wakeup.get('at') or 0) > float(goal.get('at') or 0)
     if goal.get('held_at') and not goal.get('done_at'):
         held = time.strftime('%d.%m %H:%M', time.localtime(goal['held_at']))
-        upcoming, fresh = f'<b>Пауза</b> с {held} — поднять: <code>g +</code>', False
+        upcoming, fresh = f'<b>Pause</b> since {held} — to raise: <code>g +</code>', False
     elif goal.get('done_at'):
         done = time.strftime('%d.%m %H:%M', time.localtime(goal['done_at']))
-        upcoming, fresh = f'<b><font color="#00af5f">Цель достигнута</font></b> ({done}) — снять: <code>g -</code>', False
+        upcoming, fresh = f'<b><font color="#00af5f">Goal reached</font></b> ({done}) — to remove: <code>g -</code>', False
     elif fresh:
         left = float(wakeup['at']) - time.time()
-        upcoming = (f'<b>Следующий круг через</b>: {_claude_session_switch_span(left)}' if left > 0
-                    else f'<b>Следующий круг опаздывает на</b>: {_claude_session_switch_span(-left)} '
-                         '— сессия занята или круги не идут')
+        upcoming = (f'<b>Next round in</b>: {_claude_session_switch_span(left)}' if left > 0
+                    else f'<b>The next round is late by</b>: {_claude_session_switch_span(-left)} '
+                         '— the session is busy or the rounds are not running')
     elif wakeup.get('stop'):
-        upcoming = '<b>Круги остановлены</b> — поднять: <code>l +</code> / <code>g +</code>'
+        upcoming = '<b>The rounds are stopped</b> — to raise: <code>l +</code> / <code>g +</code>'
     else:
-        upcoming = '<b>Следующий круг через</b>: –'
+        upcoming = '<b>Next round in</b>: –'
     every = float(wakeup.get('delay') or 0) if fresh else 0
     text += (f'<br><br>{upcoming}<br>'
-             f'<b>Частота круга</b>: {_claude_session_switch_span(every) if every else "–"}')
+             f'<b>Round frequency</b>: {_claude_session_switch_span(every) if every else "–"}')
     tips.append({'shown': name, 'full': text + '</html>', 'from': start, 'to': start + 4})
 
 
 def _claude_session_switch_span(seconds: float) -> str:
-    # Промежуток словами: «1 д 2 ч 5 мин 30 с»; старшие нулевые части опускаются. Таблица
-    # собирается раз в ~2 с — подсказка тикает с тем же шагом.
+    # The span in words: "1 d 2 h 5 min 30 s"; the older zero parts are dropped. The table is built once
+    # in ~2 s — the hint ticks at the same step.
     rest, parts = int(seconds), []
-    for size, unit in ((86400, 'д'), (3600, 'ч'), (60, 'мин'), (1, 'с')):
+    for size, unit in ((86400, 'd'), (3600, 'h'), (60, 'min'), (1, 's')):
         value, rest = divmod(rest, size)
-        if value or parts or unit == 'с':
+        if value or parts or unit == 's':
             parts.append(f'{value} {unit}')
     return ' '.join(parts)
 
 
 def _claude_session_switch_titles_write(titles: list) -> None:
-    # Таблица собирается раз в ~2 с — файл переписывается, только если подсказки поменялись.
-    # Сбой записи таблицу не роняет: подсказка — удобство.
+    # The table is built once in ~2 s — the file is rewritten only if the hints changed.
+    # A failure of the write does not drop the table: a hint is a convenience.
     path = os.path.expanduser(CLAUDE_SESSION_SWITCH_TITLES)
     text = json.dumps(titles, ensure_ascii=False)
     try:
@@ -687,23 +686,22 @@ def _claude_session_switch_short(text: str, limit: int) -> str:
 
 
 def _claude_session_switch_spent(tokens_in: int, tokens_out: int) -> str:
-    # «вход/выход»: вход голубым, выход оранжевым; ширины постоянные — колонка не плывёт.
+    # "in/out": the input in blue, the output in orange; the widths are constant — the column does not drift.
     return (f"\x1b[38;5;117m{_claude_session_switch_tokens(tokens_in):>6}\x1b[90m/"
             f"\x1b[38;5;215m{_claude_session_switch_tokens(tokens_out):<5}\x1b[0m")
 
 
 def _claude_session_switch_agents(agents: list) -> str:
-    # Фоновые работы этой сессии — значками работников, теми же, что в сводной строке
-    # над таблицей: подписи там, здесь только «чьи». Последняя колонка — ширина своя.
-    # Нет — прочерк.
+    # The background work of this session — by worker glyphs, the same as in the summary line over the
+    # table: the captions are there, here only "whose". The last column has its own width. None — a dash.
     if not agents:
         return '\x1b[90m–\x1b[0m'
-    # Между значком работника и «?» — пробел: вплотную две плашки сливаются в одну.
+    # A space between the worker glyph and the "?": flush, two plates merge into one.
     working = [agent for agent in agents if not agent.get('queued')]
     badges = [_claude_session_switch_agent_badge(agent)
               for agent in sorted(working, key=lambda agent: str(agent.get('motor') if agent.get('motor') is not None
                                                                   else agent.get('name') or ''))]
-    # Задачи в очереди — «+N» оранжевым (215), как «+N» в сводной строке над таблицей.
+    # The tasks in the queue — "+N" in orange (215), like "+N" in the summary line over the table.
     queued = len(agents) - len(working)
     if queued:
         badges.append(f'\x1b[38;5;215m+{queued}\x1b[0m')
@@ -711,9 +709,9 @@ def _claude_session_switch_agents(agents: list) -> str:
 
 
 def _claude_session_switch_agent_badge(agent: dict) -> str:
-    # Значок фоновой работы — у расширения харнеса (`agent_badge`, docs/claude_plugin_ext.md):
-    # например, цветная плашка места исполнения. Расширения нет — серая плашка: номер
-    # работника или первая буква названия; вопрос человека — оранжевый «?» доплашкой.
+    # The background-work glyph belongs to the harness extension (`agent_badge`, docs/claude_plugin_ext.md):
+    # for example a colored plate of the place of execution. Without the extension — a gray plate: the
+    # worker number or the first letter of the name; a human question — an orange "?" as an extra plate.
     badge = claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_badge', agent, default='')
     if badge:
         return badge
@@ -726,12 +724,12 @@ def _claude_session_switch_agent_badge(agent: dict) -> str:
 
 
 def _claude_session_switch_label() -> str:
-    # Имя харнеса, чьи субагенты показывает расширение (`harness_label`); без расширения — просто «фон».
-    return claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'harness_label', default='фон')
+    # The name of the harness whose subagents the extension shows (`harness_label`); without it — just "bg".
+    return claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'harness_label', default='bg')
 
 
 def _claude_session_switch_pct(pct) -> str:
-    # Доля 5-часового окна подписки — жёлтым; калибровки нет — серый прочерк.
+    # The share of the 5-hour subscription window — in yellow; no calibration — a gray dash.
     if pct is None:
         return '\x1b[90m   –\x1b[0m'
     text = f'{pct:.0f}%' if pct >= 1 else ('<1%' if pct > 0 else '0%')
@@ -771,23 +769,23 @@ class _ClaudeSessionSwitchHandler(http.server.BaseHTTPRequestHandler):
             target = 'pin ' + url.path[len('/pin/'):].strip('/')
             to = (urllib.parse.parse_qs(url.query).get('to') or [''])[0]
             if not to or to == '@PIN_TO@':
-                error = 'статусная строка не подставила папку проекта'
+                error = 'the status line did not substitute the project folder'
             else:
                 answer = claude_session_pin_click(target[4:], to)
                 error = '' if answer in ('armed', 'pinned') else answer
                 target += f' {answer}' if not error else ''
         elif url.path == '/backend':
-            # Переключатель бэкенда справа от «+»: `pid` — процесс `claude` нажатого окна.
+            # The backend switch to the right of "+": `pid` is the `claude` process of the pressed window.
             query = urllib.parse.parse_qs(url.query)
             pid, backend = (query.get('pid') or ['0'])[0], (query.get('to') or [''])[0]
             target = f'backend {pid} {backend}'
             error = (claude_session_backend_request(int(pid), backend) if pid.isdigit()
-                     else f'нет pid процесса claude: «{pid}»')
+                     else f'there is no pid of a claude process: \"{pid}\"')
         elif url.path == '/new':
             query = urllib.parse.parse_qs(url.query)
             cwd, tmux_session = (query.get('cwd') or [''])[0], (query.get('tmux') or [''])[0]
-            # Окно в фоновую сессию: строку рисует фоновый процесс вне tmux, `tmux=` ему не
-            # узнать — сессию tmux находим по окну, которое на неё смотрит.
+            # A window into a background session: a background process outside tmux draws the line, it
+            # cannot know `tmux=` — the tmux session is found by the window that looks into it.
             tmux_session = tmux_session or _claude_session_switch_tmux_of((query.get('sid') or [''])[0])
             target = f'new {cwd}' + (f' tmux={tmux_session}' if tmux_session else '')
             error = claude_session_switch_new(cwd, tmux_session)
@@ -796,7 +794,7 @@ class _ClaudeSessionSwitchHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         _claude_session_switch_log(f"{target} {self.headers.get('User-Agent', '-')[:60]} "
-                                   f"→ {error or 'готово'}")
+                                   f"→ {error or 'done'}")
         if not error:
             self.send_response(204)
             self.end_headers()
@@ -812,7 +810,7 @@ class _ClaudeSessionSwitchHandler(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    parser = ToolArgumentParser(description='переключение сессий Claude Code через tmux')
+    parser = ToolArgumentParser(description='switching Claude Code sessions through tmux')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('serve').add_argument('--port', type=int, default=CLAUDE_SESSION_SWITCH_PORT)
     table = sub.add_parser('table')
@@ -825,5 +823,5 @@ if __name__ == '__main__':
         print(claude_session_switch_table(args.rows))
     else:
         reason = claude_session_switch_to(args.session)
-        print(reason or 'переключено')
+        print(reason or 'switched')
         sys.exit(1 if reason else 0)
