@@ -1,48 +1,47 @@
 """
-Лента логов одной строкой на запись: `время под уровень сообщение` — разбор инцидента по поду.
+The log feed of one entry per row: `time under level message` — incident analysis by the pod.
 
-Родилась на разборе DLQ консьюмера (2026-11): чтобы увидеть, что консьюмер сделал
-за секунду до падения, NDJSON из `opensearch_ search` шесть раз прогонялся через
-самописный jq — срезать SQL-шум, склеить задвоенные строки, достать stderr-трейс.
-Здесь то же одним вызовом.
+It was born during a DLQ consumer analysis (2026-11): to see what the consumer did a second
+before the fall, the NDJSON from `opensearch_ search` was run six times through a homegrown
+jq — cut the SQL noise, glue the doubled rows, pull out the stderr trace. Here the same in
+one call.
 
-## Что видно и что спрятано
+## What is visible and what is hidden
 
-* Строка: `HH:MM:SS.mmm  <хвост пода>  <уровень>  <сообщение в одну строку>`.
-  Хвост пода — последние 5 символов `resource.labels.pod_name` (суффикс реплики
-  k8s), этого хватает различить реплики одного деплоймента.
-* **SQL-шум DEBUG спрятан** (`Executing statement`, `Beginning/Committing
-  transaction`); `Rolling back transaction` оставлен — это след ошибки.
-  `--sql` возвращает всё.
-* **Задвоенные строки склеены**: одна и та же запись в долгоживущем консьюмере
-  может прийти дважды (разные `insertId`, одинаковые время и текст).
-* **stderr-трейсы видны**: у вывода консоли нет `jsonPayload`, текст лежит в
-  `textPayload` — уровень печатается `-`. Именно там `In EntityManagerClosed.php`
-  и прочий финал упавшей команды; пустые строки трейса выкинуты.
-* `--not-info` оставляет только NOTICE и выше плюс stderr — «что пошло не так».
+* The row: `HH:MM:SS.mmm  <pod tail>  <level>  <message in one row>`.
+  The pod tail — the last 5 characters of `resource.labels.pod_name` (the k8s replica
+  suffix), that is enough to tell the replicas of one deployment apart.
+* **The SQL DEBUG noise is hidden** (`Executing statement`, `Beginning/Committing
+  transaction`); `Rolling back transaction` is left — it is a trace of the error.
+  `--sql` returns everything.
+* **Doubled rows are glued**: the same entry in a long-lived consumer
+  can come twice (different `insertId`, the same time and text).
+* **stderr traces are visible**: the console output has no `jsonPayload`, the text lies in
+  `textPayload` — the level is printed `-`. That is exactly where `In EntityManagerClosed.php`
+  and the rest of the finale of the fallen command; the empty rows of the trace are thrown out.
+* `--not-info` leaves only NOTICE and above plus stderr — "what went wrong".
 
-## Фильтры
+## Filters
 
 `--pod`, `--controller` (`labels.logging.gke.io/top_level_controller_name`),
-`--trace` (`jsonPayload.traceId`) — сокращения над `--filter FIELD=VALUE`
-(match_phrase), его можно добавлять сколько угодно. Окно — `--time-from/--time-to`
-по полю `timestamp`.
+`--trace` (`jsonPayload.traceId`) — shorthands over `--filter FIELD=VALUE`
+(match_phrase), you can add as many as you like. The window — `--time-from/--time-to`
+on the `timestamp` field.
 
 CLI:
 
-    # что делал под консьюмера за 3 минуты вокруг падения
-    python -m opensearch_.opensearch_timeline 'myapp-prod-app-*' \\
-        --pod app-daemon-consumer.check-statusmxzhf \\
+    # what the consumer pod did for 3 minutes around the fall
+    python -m opensearch_.opensearch_timeline 'myapp-prod-app-*' \
+        --pod app-daemon-consumer.check-statusmxzhf \
         --time-from 2026-11-17T12:11:00Z --time-to 2026-11-17T12:13:00Z
 
-    # все реплики деплоймента, только проблемы
-    python -m opensearch_.opensearch_timeline 'myapp-prod-app-*' \\
-        --controller app-daemon-consumer.check-status \\
+    # all replicas of the deployment, only problems
+    python -m opensearch_.opensearch_timeline 'myapp-prod-app-*' \
+        --controller app-daemon-consumer.check-status \
         --time-from 2026-11-17T12:00:00Z --time-to 2026-11-17T12:20:00Z --not-info
 
-⚠ PCI: в сообщениях бывают маски, телефоны и PAN — вывод в /tmp, не в git.
+⚠ PCI: the messages sometimes carry masks, phones and PAN — the output to /tmp, not to git.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -67,16 +66,16 @@ def opensearch_timeline(index: str, filters=(), time_from: str | None = None,
                         time_to: str | None = None, size: int = 500, query: str = "all",
                         sql: bool = False, not_info: bool = False,
                         env: dict | None = None) -> list:
-    """Записи окна строками ленты (см. `opensearch_timeline_rows`), по времени вверх.
+    """The window records as feed rows (see `opensearch_timeline_rows`), by time ascending.
 
     Args:
-        index: паттерн индекса (`myapp-prod-app-*`).
-        filters: `FIELD=VALUE` (match_phrase), как у `opensearch_ search --filter`.
-        time_from, time_to: ISO-границы по `timestamp`.
-        size: сколько записей забрать до фильтрации (лимит кластера — 10000).
-        query: `all`, JSON clause или строка Lucene.
-        sql: True — не прятать DEBUG SQL.
-        not_info: True — только NOTICE+ и stderr.
+        index: the index pattern (`myapp-prod-app-*`).
+        filters: `FIELD=VALUE` (match_phrase), like `opensearch_ search --filter`.
+        time_from, time_to: the ISO bounds on `timestamp`.
+        size: how many records to take before filtering (the cluster limit — 10000).
+        query: `all`, a JSON clause or a Lucene string.
+        sql: True — do not hide the DEBUG SQL.
+        not_info: True — only NOTICE+ and stderr.
 
     Returns:
         [{'ts','pod','level','message'}].
@@ -88,15 +87,15 @@ def opensearch_timeline(index: str, filters=(), time_from: str | None = None,
 
 
 def opensearch_timeline_rows(hits: list, sql: bool = False, not_info: bool = False) -> list:
-    """Хиты `opensearch_hits` → строки ленты: шум срезан, дубли склеены.
+    """`opensearch_hits` hits → feed rows: the noise is cut, the duplicates are glued.
 
     Args:
-        hits: [{'ts', '_source'}] в порядке времени.
-        sql: True — оставить SQL-шум DEBUG.
-        not_info: True — выкинуть INFO/DEBUG (stderr-строки остаются).
+        hits: [{'ts', '_source'}] in the time order.
+        sql: True — keep the DEBUG SQL noise.
+        not_info: True — throw out INFO/DEBUG (the stderr rows stay).
 
     Returns:
-        [{'ts','pod','level','message'}]; level `-` — строка stderr (textPayload).
+        [{'ts','pod','level','message'}]; the level `-` — a stderr row (textPayload).
     """
     rows, seen = [], set()
     for hit in hits:
@@ -116,14 +115,14 @@ def opensearch_timeline_rows(hits: list, sql: bool = False, not_info: bool = Fal
 
 
 def opensearch_timeline_format(row: dict, width: int = 300) -> str:
-    """Строка ленты: `HH:MM:SS.mmm  pod  LEVEL  message` (сообщение режется до width)."""
+    """The feed row: `HH:MM:SS.mmm  pod  LEVEL  message` (the message is cut to width)."""
     ts = str(row["ts"])
     clock = ts[11:23] if len(ts) >= 23 else ts
     return f"{clock}  {row['pod']:<5}  {row['level']:<8} {row['message'][:width]}"
 
 
 def _row(hit: dict) -> dict:
-    """Хит → {'ts','pod','level','message'}: jsonPayload или textPayload stderr."""
+    """A hit → {'ts','pod','level','message'}: jsonPayload or the stderr textPayload."""
     src = hit.get("_source") or {}
     payload = src.get("jsonPayload") or {}
     pod = (((src.get("resource") or {}).get("labels") or {}).get("pod_name") or "")
@@ -139,19 +138,19 @@ def _row(hit: dict) -> dict:
 
 def _main() -> None:
     ap = argparse.ArgumentParser(prog="opensearch_timeline", description=__doc__.splitlines()[1])
-    ap.add_argument("index", help="паттерн индекса, напр. myapp-prod-app-*")
-    ap.add_argument("query", nargs="?", default="all", help="all | JSON | строка Lucene")
+    ap.add_argument("index", help="the index pattern, e.g. myapp-prod-app-*")
+    ap.add_argument("query", nargs="?", default="all", help="all | JSON | a Lucene string")
     ap.add_argument("--env-file", default=DEFAULT_ENV_FILE,
-                    help="env-файл; по умолчанию .env.local проекта, файла нет — окружение процесса")
+                    help="the env file; by default the project's .env.local, no file — the process environment")
     ap.add_argument("--filter", action="append", default=[], metavar="FIELD=VALUE")
     for alias, field in OPENSEARCH_TIMELINE_FILTER_ALIASES.items():
         ap.add_argument(f"--{alias}", help=f"= --filter {field}=…")
-    ap.add_argument("--time-from", help="ISO, напр 2026-11-17T12:11:00Z")
+    ap.add_argument("--time-from", help="ISO, e.g. 2026-11-17T12:11:00Z")
     ap.add_argument("--time-to", help="ISO")
     ap.add_argument("--size", type=int, default=500)
-    ap.add_argument("--width", type=int, default=300, help="обрезка сообщения, символов")
-    ap.add_argument("--sql", action="store_true", help="не прятать DEBUG SQL")
-    ap.add_argument("--not-info", action="store_true", help="только NOTICE+ и stderr")
+    ap.add_argument("--width", type=int, default=300, help="the message cut, characters")
+    ap.add_argument("--sql", action="store_true", help="do not hide the DEBUG SQL")
+    ap.add_argument("--not-info", action="store_true", help="only NOTICE+ and stderr")
     args = ap.parse_args()
     filters = list(args.filter)
     for alias, field in OPENSEARCH_TIMELINE_FILTER_ALIASES.items():
@@ -162,7 +161,7 @@ def _main() -> None:
                                opensearch_env(args.env_file))
     for row in rows:
         print(opensearch_timeline_format(row, args.width))
-    print(f"строк: {len(rows)}")
+    print(f"rows: {len(rows)}")
 
 
 if __name__ == "__main__":

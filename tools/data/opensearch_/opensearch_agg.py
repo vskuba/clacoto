@@ -1,38 +1,37 @@
 """
-Агрегации поверх opensearch_-сессии: terms-разбиения и date_histogram.
+Aggregations over the opensearch_ session: terms breakdowns and date_histogram.
 
-Точка входа общая, `python -m opensearch_.opensearch_ agg …`; здесь только
-строитель тела запроса и расплющиватель бакетов. Транспорт, cookie-ротация и
-смерть сессии — в `opensearch_.py`, не дублировать.
+The entry point is shared, `python -m opensearch_.opensearch_ agg …`; here only the query
+body builder and the bucket flattener. Transport, cookie rotation and session death —
+in `opensearch_.py`, do not duplicate.
 
-## Грабли (проверено на живом индексе приложений, OSD 3.9)
+## Grub (verified on a live application index, OSD 3.9)
 
-* **Поля — text с подполем `.keyword`** (`severity`, `jsonPayload.serviceName`, …).
-  terms по голому text кластер отказывает: «Text fields are not optimised…» —
-  прилетает как HTTP 400 через OSD и путается со сломанным запросом. Здесь это
-  снимается само: при таком отказе запрос повторяется с `.keyword` на всех полях
-  группировки. Поле даты (timestamp) трогать нельзя — `.keyword` у него нет.
-* **Время — `timestamp`**, не `@timestamp` (см. docstring opensearch_).
-* **terms отсекает по `--top`**: счётчик бакета — это внутри ветки, а не по
-  окну целиком; «остальные» бакеты молча не попадают. Для полноты картины —
-  параллельно `count`.
-* **interval у date_histogram бывает двух видов**: словами (`hour`, `day`) —
-  в `calendar_interval`, и с суффиксом (`6h`, `30m`) — в `fixed_interval`.
-  Неверный ключ кластер ловит на парсинге (`failed to parse field
-  [calendar_interval]`); здесь ключ выбирается по формату значения.
-* **`--filter` по полю `.keyword` — точное равенство всей строки** (keyword
-  индексируется одним термином, match_phrase по подстроке внутри него не ищется).
-  Для подстрочного поиска — по обычному text-полю без `.keyword`.
-* Ключи бакетов в rawResponse — служебные `_g0`, `_g1`, `_hist` (поля-ключи
-  ломались бы на точках в имени поля); настоящие поля видит `opensearch_agg_rows`.
-* **Пустой `agg` не молчит** (дефект 2026-12-05: молчаливый ноль стоил агенту
-  четырёх бесполезных вызовов — «нет документов» и «сломанный запрос/поле»
-  выглядят одинаково). `opensearch_agg_report` всегда называет причину пустоты:
-  0 хитов — строка `# 0 документов по запросу (индекс …, окно …)`; хиты есть,
-  бакетов нет — `# N документов, но поле <f> пустое — не то поле?`. `count` и
-  `opensearch_timeline` печатают число всегда, тихим оставался только agg.
+* **Fields are text with a `.keyword` subfield** (`severity`, `jsonPayload.serviceName`, …).
+  terms on the bare text the cluster refuses: «Text fields are not optimised…» —
+  it arrives as HTTP 400 through OSD and gets mixed up with a broken query. Here it is
+  lifted by itself: on such a refusal the query is repeated with `.keyword` on all
+  grouping fields. The date field (timestamp) must not be touched — it has no `.keyword`.
+* **Time is `timestamp`**, not `@timestamp` (see the opensearch_ docstring).
+* **terms cuts off by `--top`**: the bucket counter is inside the branch, not over the
+  whole window; the "rest" buckets silently do not make it. For the full picture —
+  `count` in parallel.
+* **interval of date_histogram comes in two kinds**: in words (`hour`, `day`) —
+  into `calendar_interval`, and with a suffix (`6h`, `30m`) — into `fixed_interval`.
+  The wrong key the cluster catches at parsing (`failed to parse field
+  [calendar_interval]`); here the key is chosen by the value format.
+* **`--filter` on a `.keyword` field — exact equality of the whole string** (the keyword
+  is indexed as one term, match_phrase on a substring inside it is not searched).
+  For substring search — on the ordinary text field without `.keyword`.
+* Bucket keys in rawResponse are service ones `_g0`, `_g1`, `_hist` (key fields
+  would break on dots in the field name); the real fields `opensearch_agg_rows` sees.
+* **An empty `agg` does not stay silent** (defect 2026-12-05: the silent zero cost the agent
+  four useless calls — "no documents" and "broken query/field"
+  look the same). `opensearch_agg_report` always names the reason for the emptiness:
+  0 hits — the row `# 0 documents for the query (index …, window …)`; hits exist,
+  no buckets — `# N documents, but the field <f> is empty — the wrong field?`. `count` and
+  `opensearch_timeline` always print the number, only agg used to stay silent.
 """
-
 from __future__ import annotations
 
 import re
@@ -47,11 +46,11 @@ def opensearch_agg_run(index: str, groups=(), hist: str | None = None, interval:
                        query: str = "all", filters=(), time_from: str | None = None,
                        time_to: str | None = None, time_field: str = "timestamp",
                        top: int = 20, env: dict | None = None, raw: bool = False) -> list | dict:
-    """Выполняет terms-цепочку (вложенно, по top на уровень) и/или date_histogram.
+    """Runs the terms chain (nested, by top per level) and/or date_histogram.
 
-    Возвращает строки [(doc_count, [путь...])]; `raw=True` — сырой rawResponse
-    целиком. При отказе «Text fields are not optimised» повторяет с `.keyword`
-    на полях группировки.
+    Returns the rows [(doc_count, [path...])]; `raw=True` — the raw rawResponse
+    whole. On the "Text fields are not optimised" refusal it repeats with `.keyword`
+    on the grouping fields.
     """
     body = _agg_body(groups, hist, interval, query, filters, time_from, time_to, time_field, top)
     try:
@@ -68,7 +67,7 @@ def opensearch_agg_run(index: str, groups=(), hist: str | None = None, interval:
 
 
 def opensearch_agg_rows(res: dict, groups=(), hist: str | None = None) -> list:
-    """Расплющивает бакеты rawResponse в строки [(doc_count, [путь...])]."""
+    """Flattens the rawResponse buckets into rows [(doc_count, [path...])]."""
     rows: list = []
     top_key = "_hist" if hist else ("_g0" if groups else None)
     if top_key is None:
@@ -81,12 +80,12 @@ def opensearch_agg_report(index: str, groups=(), hist: str | None = None, interv
                           query: str = "all", filters=(), time_from: str | None = None,
                           time_to: str | None = None, time_field: str = "timestamp",
                           top: int = 20, env: dict | None = None) -> list:
-    """Строки отчёта agg: бакеты `count\\tпуть…`, а пустой результат — с явной причиной.
+    """The agg report rows: buckets `count\\tpath…`, and an empty result — with an explicit reason.
 
-    Пустота без объяснения нечитаема (пустой запрос? мёртвое поле? отказ кластера?),
-    поэтому вместо бакетов печатается поясняющая `# `-строка:
-    * 0 хитов — `0 документов по запросу (индекс …, окно …)`;
-    * хиты есть, бакетов нет — `N документов, но поле <f> пустое — не то поле?`.
+    Emptiness without an explanation is unreadable (empty query? dead field? cluster refusal?),
+    so instead of buckets an explanatory `# ` row is printed:
+    * 0 hits — `0 documents for the query (index …, window …)`;
+    * hits exist, no buckets — `N documents, but the field <f> is empty — the wrong field?`.
     """
     res = opensearch_agg_run(index, groups=groups, hist=hist, interval=interval,
                              query=query, filters=filters, time_from=time_from,
@@ -101,8 +100,8 @@ def opensearch_agg_report(index: str, groups=(), hist: str | None = None, interv
 def _walk(buckets: list, depth: int, path: list, rows: list) -> None:
     for b in buckets:
         p = path + [b.get("key_as_string") or b.get("key", "?")]
-        # OpenSearch кладёт вложенный agg прямо в бакет по имени; на других
-        # кластерах тот же узел живёт под "aggregations" — берём где есть
+        # OpenSearch puts the nested agg right into the bucket by name; on other
+        # clusters the same node lives under "aggregations" — take it where it is
         nxt = b.get("_g%d" % (depth + 1)) or b.get("aggregations", {}).get("_g%d" % (depth + 1))
         if nxt:
             _walk(nxt["buckets"], depth + 1, p, rows)
@@ -138,20 +137,20 @@ def _terms_chain(groups, top) -> dict | None:
 
 
 def _total(res: dict) -> int:
-    """Число хитов из rawResponse: dict {value} (OS 2+) либо голое число (старые)."""
+    """The hit count from rawResponse: dict {value} (OS 2+) or a bare number (old ones)."""
     total = res.get("hits", {}).get("total", 0)
     return total.get("value", 0) if isinstance(total, dict) else int(total or 0)
 
 
 def _empty_note(total: int, groups, hist, index: str,
                 time_from: str | None, time_to: str | None) -> str:
-    """Почему agg пуст: нет документов — или документы есть, а поле мёртвое."""
+    """Why the agg is empty: no documents — or the documents exist but the field is dead."""
     if not total:
-        win = f"{time_from or '…'}…{time_to or '…'}" if (time_from or time_to) else "не задано"
-        return (f"0 документов по запросу (индекс {index}, окно {win}) — "
-                "кластер запрос принял, совпадений нет; проверь запрос и поле")
+        win = f"{time_from or '…'}…{time_to or '…'}" if (time_from or time_to) else "not set"
+        return (f"0 documents for the query (index {index}, window {win}) — "
+                "the cluster accepted the query, no matches; check the query and the field")
     fields = list(groups) + ([hist] if hist else [])
     if len(fields) == 1:
-        return f"{total} документов, но поле {fields[0]} пустое — не то поле?"
-    return (f"{total} документов, но поля {', '.join(fields)} пустые — "
-            "не те поля? (у text-полей terms идёт по .keyword — поле точно существует?)")
+        return f"{total} documents, but the field {fields[0]} is empty — the wrong field?"
+    return (f"{total} documents, but the fields {', '.join(fields)} are empty — "
+            "the wrong fields? (for text fields terms goes through .keyword — does the field really exist?)")

@@ -1,10 +1,8 @@
-"""`opensearch__test`: конфиг доступа, ротация cookie, сборка запроса, разбор хитов — офлайн.
+"""`opensearch__test`: the access config, cookie rotation, query building, hit parsing — offline.
 
-Кластер мёртв для теста: `urllib.request.urlopen` и `opensearch_search` подменены, env-файл —
-только в tmp_path. Проверяем то, что на живой установке видно только руками: отказ назван по
-причине, а не «HTTP 500», ротация пишется именно туда, где читалось, `--sort -поле` argparse
-не съедает как флаг, а пустой запрос не оборачивается в лишний bool.
+The cluster is dead for the test: `urllib.request.urlopen` and `opensearch_search` are replaced, the env file is only in tmp_path. We check what on a live installation is only visible by hand: the refusal is named by the reason, not «HTTP 500», the rotation is written exactly where it was read from, `--sort -field` is not eaten by argparse as a flag, and an empty query is not wrapped into an extra bool.
 """
+
 import argparse
 import io
 import json
@@ -25,7 +23,7 @@ from opensearch_.opensearch_ import (
 
 def _env_file(tmp_path, url='https://os.example.com/', strategy='opensearch-with-long-numerals',
               cookie='AAA', saml='BBB', drop=()):
-    """env-файл в tmp_path; drop — какие ключи не писать вовсе."""
+    """An env file in tmp_path; drop — which keys not to write at all."""
     lines = []
     for key, val in (('OPENSEARCH_URL', url), ('OPENSEARCH_STRATEGY', strategy),
                      ('OPENSEARCH_COOKIE', cookie), ('OPENSEARCH_COOKIE_SAML', saml)):
@@ -42,10 +40,10 @@ def _env(tmp_path, **kw):
             'cookies': {'security_authentication': 'AAA', 'security_authentication_saml1': 'BBB'}}
 
 
-# ————— конфиг доступа —————
+# ————— access config —————
 
 def test_env_reads_file_and_strips_trailing_slash(tmp_path):
-    """URL без хвостового `/` — иначе склейка `/internal/search/...` даёт двойной слэш."""
+    """A URL without a trailing `/` — otherwise the join `/internal/search/...` gives a double slash."""
     env = opensearch_env(_env_file(tmp_path))
     assert env['url'] == 'https://os.example.com'
     assert env['strategy'] == 'opensearch-with-long-numerals'
@@ -54,7 +52,7 @@ def test_env_reads_file_and_strips_trailing_slash(tmp_path):
 
 
 def test_env_ignores_comments_and_lowercase_keys(tmp_path):
-    """Регексп ключа — `[A-Z_][A-Z0-9_]*`: комментарии и lowercase-строки не конфиг."""
+    """The key regex — `[A-Z_][A-Z0-9_]*`: comments and lowercase strings are not config."""
     p = tmp_path / 'e.env'
     p.write_text('# comment\nlower=1\nOPENSEARCH_URL=https://a.b\nOPENSEARCH_STRATEGY=s\n'
                  'OPENSEARCH_COOKIE=c\n')
@@ -64,7 +62,7 @@ def test_env_ignores_comments_and_lowercase_keys(tmp_path):
 
 
 def test_env_without_file_uses_process_env(tmp_path, monkeypatch):
-    """Файла нет — только окружение процесса: путь к missing-файлу легален."""
+    """No file — only the process environment: a path to a missing file is legal."""
     monkeypatch.setenv('OPENSEARCH_URL', 'https://from.env')
     monkeypatch.setenv('OPENSEARCH_STRATEGY', 'strat')
     monkeypatch.setenv('OPENSEARCH_COOKIE', 'ck')
@@ -74,36 +72,36 @@ def test_env_without_file_uses_process_env(tmp_path, monkeypatch):
 
 
 def test_env_explicit_file_beats_process_env(tmp_path, monkeypatch):
-    """Явный env_file существует — значения из него, процесс не подмешивается."""
+    """An explicit env_file exists — the values come from it, the process does not mix in."""
     monkeypatch.setenv('OPENSEARCH_URL', 'https://from.env')
     env = opensearch_env(_env_file(tmp_path))
     assert env['url'] == 'https://os.example.com'
 
 
 @pytest.mark.parametrize('drop,needle', [
-    ('OPENSEARCH_URL', 'OPENSEARCH_URL пуст'),
-    ('OPENSEARCH_STRATEGY', 'OPENSEARCH_STRATEGY пуст'),
-    ('OPENSEARCH_COOKIE', 'OPENSEARCH_COOKIE пуст'),
+    ('OPENSEARCH_URL', 'OPENSEARCH_URL is empty'),
+    ('OPENSEARCH_STRATEGY', 'OPENSEARCH_STRATEGY is empty'),
+    ('OPENSEARCH_COOKIE', 'OPENSEARCH_COOKIE is empty'),
 ])
 def test_env_names_the_missing_setting(tmp_path, drop, needle):
-    """Каждый отсутствующий ключ — отказ с именем ключа, а не молчаливый 401 потом."""
+    """Every missing key — a refusal with the key's name, not a silent 401 later."""
     with pytest.raises(SystemExit, match=needle):
         opensearch_env(_env_file(tmp_path, drop=(drop,)))
 
 
 def test_env_url_empty_string_is_still_missing(tmp_path, monkeypatch):
-    """`OPENSEARCH_URL=` (пустое значение) — это «пусто», а не «хост-пустота»."""
+    """`OPENSEARCH_URL=` (an empty value) — this is "empty", not "host-void"."""
     monkeypatch.delenv('OPENSEARCH_URL', raising=False)
     p = tmp_path / 'e.env'
     p.write_text('OPENSEARCH_URL=\nOPENSEARCH_STRATEGY=s\nOPENSEARCH_COOKIE=c\n')
-    with pytest.raises(SystemExit, match='OPENSEARCH_URL пуст'):
+    with pytest.raises(SystemExit, match='OPENSEARCH_URL is empty'):
         opensearch_env(str(p))
 
 
-# ————— Set-Cookie и его запись в файл —————
+# ————— Set-Cookie and its write to file —————
 
 def test_parse_set_cookie_takes_only_the_pair():
-    """Из россыпи Set-Cookie — только две `security_authentication*`, значение до `;`."""
+    """From the scatter of Set-Cookie — only the two `security_authentication*`, the value up to `;`."""
     fresh = _parse_set_cookie([
         'security_authentication=NEW; Path=/; HttpOnly; Secure',
         'security_authentication_saml1=NEWS; Max-Age=3600',
@@ -113,12 +111,12 @@ def test_parse_set_cookie_takes_only_the_pair():
 
 
 def test_parse_set_cookie_skips_empty_values():
-    """Пустое значение — затирание (Max-Age=0), а не ротация: записывать нечего."""
+    """An empty value — a wipe (Max-Age=0), not a rotation: nothing to write."""
     assert _parse_set_cookie(['security_authentication=; Max-Age=0']) == {}
 
 
 def test_persist_cookies_rewrites_only_rotated(tmp_path):
-    """Протировавшийся cookie меняется в файле, живой — не трогается, env-словарь обновлён."""
+    """An expired cookie changes in the file, a live one is not touched, the env dict is updated."""
     path = _env_file(tmp_path)
     env = {'file': path, 'cookies': {'security_authentication': 'AAA',
                                      'security_authentication_saml1': 'BBB'}}
@@ -129,7 +127,7 @@ def test_persist_cookies_rewrites_only_rotated(tmp_path):
 
 
 def test_persist_cookies_same_value_keeps_file_untouched(tmp_path):
-    """Значение совпало — файл не перезаписывается вообще (mtime не скачет зря)."""
+    """The value matched — the file is not rewritten at all (mtime does not jump for nothing)."""
     path = _env_file(tmp_path)
     before = (tmp_path / '.env.local').read_bytes()
     env = {'file': path, 'cookies': {'security_authentication': 'AAA',
@@ -139,7 +137,7 @@ def test_persist_cookies_same_value_keeps_file_untouched(tmp_path):
 
 
 def test_persist_cookies_without_file_is_silent(tmp_path):
-    """Окружение процесса вместо файла — писать некуда: тихо, без падения."""
+    """The process environment instead of a file — nowhere to write: quietly, without a fall."""
     env = {'file': str(tmp_path / 'missing.env'), 'cookies': {'security_authentication': 'AAA'}}
     assert _persist_cookies(env, {'security_authentication': 'NEW'}) is None
 
@@ -151,13 +149,13 @@ def test_iso_from_epoch_milliseconds():
 
 
 def test_iso_passes_through_non_numbers():
-    """bool — technically int, но это не дата: как есть; строка — как есть; None — None."""
+    """bool — technically int, but this is not a date: as is; a string — as is; None — None."""
     assert _iso(True) is True
     assert _iso('2026-11-07T17:00:00Z') == '2026-11-07T17:00:00Z'
     assert _iso(None) is None
 
 
-# ————— запрос: clause / фильтры / тело —————
+# ————— query: clause / filters / body —————
 
 @pytest.mark.parametrize('query', ['all', '*', '', '  all  '])
 def test_query_clause_all_is_match_all(query):
@@ -174,8 +172,8 @@ def test_query_clause_json_brace_is_parsed_not_lucene():
 
 
 def test_query_clause_broken_json_exits_loudly():
-    """Сказано «JSON — битый падает, а не тихо уходит в Lucene»."""
-    with pytest.raises(SystemExit, match='похож на JSON'):
+    """Said: broken JSON falls with an error, rather than quietly goes into Lucene."""
+    with pytest.raises(SystemExit, match='looks like JSON'):
         _query_clause('{"term": broken')
 
 
@@ -195,7 +193,7 @@ def test_filters_time_from_only_and_custom_field():
 
 
 def test_filters_value_may_contain_equals():
-    """`FIELD=a=b` — ключ до первого `=`, остальное значение."""
+    """`FIELD=a=b` — the key before the first `=`, the rest is the value."""
     assert opensearch_filters('all', ['k=a=b'])[1] == {'match_phrase': {'k': 'a=b'}}
 
 
@@ -226,7 +224,7 @@ def test_build_body_sort_minus_is_desc_and_fields_are_includes():
     assert body['sort'][0]['timestamp']['order'] == 'asc'
 
 
-# ————— count / hits поверх подменённого search —————
+# ————— count / hits over the replaced search —————
 
 def test_count_reads_dict_and_bare_int_total(monkeypatch):
     seen = {}
@@ -236,14 +234,14 @@ def test_count_reads_dict_and_bare_int_total(monkeypatch):
         return {'hits': {'total': {'value': 42, 'relation': 'eq'}, 'hits': []}}
     monkeypatch.setattr(mod, 'opensearch_search', fake)
     assert opensearch_count('i') == 42
-    assert seen['size'] == 0          # счётчик не тянет сами документы
+    assert seen['size'] == 0          # the counter does not pull the documents themselves
     monkeypatch.setattr(mod, 'opensearch_search',
                         lambda body, env=None, timeout=90: {'hits': {'total': 7, 'hits': []}})
     assert opensearch_count('i') == 7
 
 
 def test_hits_prefers_source_timestamp_then_sort(monkeypatch):
-    """ts: `timestamp` из _source, нет — `@timestamp`, нет — epoch ms из sort."""
+    """ts: `timestamp` from _source, none — `@timestamp`, none — epoch ms from sort."""
     def fake(body, env=None, timeout=90):
         return {'hits': {'hits': [
             {'_index': 'i1', '_id': 'a', '_source': {'timestamp': '2026-01-01T00:00:00Z'}},
@@ -260,7 +258,7 @@ def test_hits_prefers_source_timestamp_then_sort(monkeypatch):
 
 
 def test_hits_defaults_sort_by_timestamp_size_100(monkeypatch):
-    """По умолчанию лента: sort=timestamp asc, size=100 — иначе pipe берёт не то окно."""
+    """By default the feed: sort=timestamp asc, size=100 — otherwise the pipe takes the wrong window."""
     seen = {}
 
     def fake(body, env=None, timeout=90):
@@ -272,7 +270,7 @@ def test_hits_defaults_sort_by_timestamp_size_100(monkeypatch):
     assert seen['size'] == 100
 
 
-# ————— argv: argparse и `-поле` —————
+# ————— argv: argparse and `-field` —————
 
 def test_join_sort_glues_negative_field():
     assert _join_sort(['x', '--sort', '-ts', 'y']) == ['x', '--sort=-ts', 'y']
@@ -283,7 +281,7 @@ def test_join_sort_leaves_others_alone():
     assert _join_sort(['--size', '5']) == ['--size', '5']
 
 
-# ————— opensearch_search: HTTP-механика —————
+# ————— opensearch_search: HTTP mechanics —————
 
 class _Resp:
     def __init__(self, payload, set_cookies=()):
@@ -309,7 +307,7 @@ def test_search_posts_url_headers_and_returns_raw_response(tmp_path, monkeypatch
         seen['url'] = req.full_url
         seen['method'] = req.get_method()
         seen['cookie'] = req.get_header('Cookie')
-        # urllib раскладывает имена заголовков по-своему (capitalize), читаем как есть:
+        # urllib lays out header names its own way (capitalize), read as is:
         seen['xsrf'] = {k.lower(): v for k, v in req.header_items()}['osd-xsrf']
         seen['data'] = json.loads(req.data)
         return _Resp(json.dumps({'rawResponse': {'hits': {'total': 0}}}),
@@ -323,12 +321,12 @@ def test_search_posts_url_headers_and_returns_raw_response(tmp_path, monkeypatch
     assert seen['method'] == 'POST' and seen['xsrf'] == 'osd-fetch'
     assert 'security_authentication=AAA' in seen['cookie']
     assert seen['data']['params']['index'] == 'i'
-    # ротация доехала до того же файла, из которого читали:
+    # the rotation reached the same file from which we read:
     assert 'OPENSEARCH_COOKIE=ROT' in (tmp_path / '.env.local').read_text()
 
 
 def test_search_http_401_calls_dead_session_and_still_saves_rotation(tmp_path, monkeypatch):
-    """401 от прокладки: названа причина «сессия мертва», а свежий Set-Cookie сохранён."""
+    """401 from the proxy: the reason "the session is dead" is named, and the fresh Set-Cookie is saved."""
     def fake_urlopen(req, timeout=None, context=None):
         hdrs = Message()
         hdrs.add_header('Set-Cookie', 'security_authentication_saml1=NEWSAML; Path=/')
@@ -336,13 +334,13 @@ def test_search_http_401_calls_dead_session_and_still_saves_rotation(tmp_path, m
                                      io.BytesIO(b'{"statusCode":401}'))
     monkeypatch.setattr(urllib.request, 'urlopen', fake_urlopen)
     env = _env(tmp_path)
-    with pytest.raises(SystemExit, match=r'HTTP 401.*сессия мертва'):
+    with pytest.raises(SystemExit, match=r'HTTP 401.*session is dead'):
         opensearch_search({'params': {}}, env=env)
     assert 'OPENSEARCH_COOKIE_SAML=NEWSAML' in (tmp_path / '.env.local').read_text()
 
 
 def test_search_http_500_does_not_claim_dead_session(tmp_path, monkeypatch):
-    """500 — это не умершая сессия (например, неверная стратегия): ложная подсказка вредит."""
+    """500 — this is not a dead session (for example, a wrong strategy): a false hint hurts."""
     def fake_urlopen(req, timeout=None, context=None):
         raise urllib.error.HTTPError(req.full_url, 500, 'Server Error', Message(),
                                      io.BytesIO(b'Search strategy not found'))
@@ -350,7 +348,7 @@ def test_search_http_500_does_not_claim_dead_session(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as ei:
         opensearch_search({'params': {}}, env=_env(tmp_path))
     msg = str(ei.value)
-    assert 'HTTP 500' in msg and 'strategy' in msg and 'мертва' not in msg
+    assert 'HTTP 500' in msg and 'strategy' in msg and 'dead' not in msg
 
 
 def test_search_without_raw_response_exits(tmp_path, monkeypatch):
@@ -383,7 +381,7 @@ def test_cli_count_prints_plain_number(monkeypatch, capsys):
 
 
 def test_cli_sort_minus_reaches_body_as_desc(monkeypatch, capsys):
-    """`--sort -timestamp`: склейка _join_sort доходит до тела как desc, а не «нет такого флага»."""
+    """`--sort -timestamp`: the _join_sort glue reaches the body as desc, not "no such flag"."""
     seen = {}
 
     def fake(body, env=None, timeout=90):
@@ -406,7 +404,7 @@ def test_cli_search_raw_prints_json(monkeypatch, capsys):
 
 
 def test_cli_agg_without_group_or_hist_errors(monkeypatch):
-    """agg без уровня разбивки — argparse-ошибка, а не пустой запрос к кластеру."""
+    """agg without a breakdown level — an argparse error, not an empty query to the cluster."""
     monkeypatch.setattr(mod, 'opensearch_env', lambda env_file: {'url': 'x'})
     monkeypatch.setattr(sys, 'argv', ['opensearch_', 'agg', 'i', 'all'])
     with pytest.raises(SystemExit):

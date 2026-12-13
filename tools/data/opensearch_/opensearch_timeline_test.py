@@ -1,4 +1,4 @@
-"""Тесты ленты opensearch_timeline и разбора строки запроса opensearch_filters (без сети)."""
+"""Tests of the opensearch_timeline feed and the query string parsing of opensearch_filters (no network)."""
 import pytest
 
 from opensearch_.opensearch_ import opensearch_filters
@@ -8,7 +8,7 @@ POD = 'app-daemon-consumer.check-statusmxzhf'
 
 
 def _hit(ts, message=None, level='INFO', text=None):
-    """Хит в форме opensearch_hits: jsonPayload, либо textPayload stderr."""
+    """A hit in the opensearch_hits shape: jsonPayload, or the stderr textPayload."""
     src = {'resource': {'labels': {'pod_name': POD}}, 'timestamp': ts}
     if text is not None:
         src['textPayload'] = text
@@ -18,25 +18,25 @@ def _hit(ts, message=None, level='INFO', text=None):
 
 
 def test_opensearch_filters_lucene_string_becomes_query_string():
-    """Не-JSON строка уходит в query_string, а не роняет разбор JSON."""
+    """A non-JSON string goes into query_string, not down the JSON parsing."""
     parts = opensearch_filters('jsonPayload.message:*nack*')
     assert parts == [{'query_string': {'query': 'jsonPayload.message:*nack*'}}]
 
 
 def test_opensearch_filters_all_and_json_kept():
-    """all/* — match_all, JSON clause — как есть."""
+    """all/* — match_all, the JSON clause — as is."""
     assert opensearch_filters('*') == [{'match_all': {}}]
     assert opensearch_filters('{"term": {"a": 1}}') == [{'term': {'a': 1}}]
 
 
 def test_opensearch_filters_broken_json_fails_loudly():
-    """Строка с `{`, но битая — ошибка, а не тихий query_string."""
+    """A string with `{`, but broken — an error, not a quiet query_string."""
     with pytest.raises(SystemExit):
         opensearch_filters('{"bad')
 
 
 def test_opensearch_timeline_rows_hides_sql_keeps_rollback():
-    """SQL-шум DEBUG спрятан, Rolling back — след ошибки — оставлен."""
+    """The DEBUG SQL noise is hidden, Rolling back — the error trace — is left."""
     rows = opensearch_timeline_rows([
         _hit('2026-11-17T12:12:02.682000+00:00', 'Executing statement: UPDATE orders', 'DEBUG'),
         _hit('2026-11-17T12:12:02.683000+00:00', 'Beginning transaction', 'DEBUG'),
@@ -46,19 +46,19 @@ def test_opensearch_timeline_rows_hides_sql_keeps_rollback():
 
 
 def test_opensearch_timeline_rows_sql_flag_shows_everything():
-    """--sql возвращает DEBUG SQL."""
+    """--sql returns the DEBUG SQL."""
     rows = opensearch_timeline_rows([_hit('t1', 'Executing statement: SELECT 1', 'DEBUG')], sql=True)
     assert len(rows) == 1
 
 
 def test_opensearch_timeline_rows_merges_duplicated_records():
-    """Две записи с одним временем и текстом (разные insertId) — одна строка."""
+    """Two records with the same time and text (different insertId) — one row."""
     hit = _hit('2026-11-17T12:12:02.493897+00:00', 'Trace created')
     assert len(opensearch_timeline_rows([hit, dict(hit)])) == 1
 
 
 def test_opensearch_timeline_rows_stderr_and_not_info():
-    """stderr-трейс виден с уровнем '-', --not-info выкидывает INFO, но не stderr."""
+    """The stderr trace is visible with the level '-', --not-info throws out INFO, but not stderr."""
     rows = opensearch_timeline_rows([
         _hit('t1', 'Start check status', 'INFO'),
         _hit('t2', 'Gateway check status returned status error', 'NOTICE'),
@@ -71,7 +71,7 @@ def test_opensearch_timeline_rows_stderr_and_not_info():
 
 
 def test_opensearch_timeline_format_clock_and_pod_tail():
-    """Строка: часы до миллисекунд, хвост пода, сообщение в одну строку."""
+    """The row: the clock to milliseconds, the pod tail, the message in one row."""
     row = opensearch_timeline_rows([_hit('2026-11-17T12:12:02.719000+00:00', 'a\nb', 'DEBUG')],
                                    sql=True)[0]
     assert opensearch_timeline_format(row) == '12:12:02.719  mxzhf  DEBUG    a b'

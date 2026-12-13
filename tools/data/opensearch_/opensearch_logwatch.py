@@ -1,53 +1,53 @@
 """
-Логосверка за окно: только НЕзнакомые подписи ошибок.
+Log check over a window: only UNfamiliar error signatures.
 
-Смотреть логи глазами после каждого деплоя — путь к усталости и к пропуску:
-шум (Jaeger без key, легальные RequestException) заслоняет новое. Здесь —
-сверка без глаз: снять error/critical за окно из всех сред, сжать сообщения
-до подписей, отнять baseline известных — напечатать только незнакомое.
-Новая подпись после деплоя = смотреть сюда первым делом.
+Watching logs with eyes after every deploy — the road to fatigue and to missing things:
+the noise (Jaeger without a key, legal RequestException) shields the new. Here — a check
+without eyes: take error/critical over a window from all environments, compress the messages
+into signatures, subtract the baseline of the known — print only the unfamiliar.
+A new signature after a deploy = look here first.
 
-## Как сжимается подпись
+## How the signature is compressed
 
-uuid → `'u'`, числа → `N`, кавычки с содержимым → `'x'`, плюс локация из
-`context.exception` — `[класс @ файл:строка]` (без vendor/-пути). Одинаковая
-беда с разными uuid/суммами сворачивается в одну строку.
+uuid → `'u'`, numbers → `N`, quotes with content → `'x'`, plus the location from
+`context.exception` — `[class @ file:line]` (without vendor/-paths). The same trouble with
+different uuids/sums folds into one row.
 
-## Индексы и среды
+## Indexes and environments
 
-Шаблон индекса `index_fmt` с `{env}` — из `OPENSEARCH_INDEX_FMT` в `.env.local`
-проекта или из `--index-fmt`; общего дефолта в слое нет, при пустом — отказ.
+The index template `index_fmt` with `{env}` — from `OPENSEARCH_INDEX_FMT` in the project's
+`.env.local` or from `--index-fmt`; the layer has no common default, empty — a refusal.
 
 ## Baseline
 
-Baseline — файл проекта, в общий слой он не попадает: путь задаётся `--known`
-или `OPENSEARCH_LOGWATCH_KNOWN`; нет ни того ни другого — сверка без baseline.
-Строчки `regex_сервиса|фрагмент`. Нашёл новое, убедил, что легальное —
-дописываешь строку (`--add`) и она больше не шумит. Формат —
-`logwatch_known.example.txt` рядом с модулем.
+The baseline — the project's file, it does not get into the common layer: the path is set by
+`--known` or `OPENSEARCH_LOGWATCH_KNOWN`; neither of the two — a check without a baseline.
+Rows `regex_service|fragment`. Found something new, convinced it is legal — you append a
+row (`--add`) and it does not make noise anymore. The format — `logwatch_known.example.txt`
+next to the module.
 
-## Что здесь
+## What is here
 
-* `opensearch_logwatch_sig(src)` — подпись одного хита (service, подпись);
-* `opensearch_logwatch(...)` — сверка; вернуть {'new','new_by_env','known','samples'}:
-  счётчики новых и известных подписей + число снятых хитов по индексам;
-  `new_by_env` — новые подписи по отдельности на каждую среду.
-* `opensearch_logwatch_lines(got, envs)` — печать сводки: при нескольких средах
-  в скобках среда, `[stage acme-api-gateway]`, при одной — как прежде, `[svc]`
-  (дефект 2026-12-05: без env строку «где случилось» добывали шестью запросами).
+* `opensearch_logwatch_sig(src)` — the signature of one hit (service, signature);
+* `opensearch_logwatch(...)` — the check; return {'new','new_by_env','known','samples'}:
+  counters of the new and known signatures + the number of taken hits by indexes;
+  `new_by_env` — the new signatures separately for each environment.
+* `opensearch_logwatch_lines(got, envs)` — printing the summary: with several environments
+  the environment in brackets, `[stage acme-api-gateway]`, with one — as before, `[svc]`
+  (defect 2026-12-05: without env the row "where it happened" was obtained with six requests).
 
-⚠ Окно и size — на одно: при `size` меньше числа событий окна unseen-часть
-молча не попадёт в статистику (агрегации здесь нет, это выборка).
-⚠ Уровень берём из `jsonPayload.logLevel.keyword` — честного, не из severity.
+⚠ The window and size — on one: with `size` less than the number of window events the unseen part
+silently will not get into the statistics (there is no aggregation here, this is a sample).
+⚠ The level is taken from `jsonPayload.logLevel.keyword` — the honest one, not from severity.
 
 CLI:
 
-    # OPENSEARCH_INDEX_FMT (или --index-fmt) заданы в проекте
+    # OPENSEARCH_INDEX_FMT (or --index-fmt) are set in the project
     python3 -m opensearch_.opensearch_logwatch --window 2h
-    python3 -m opensearch_.opensearch_logwatch --index-fmt 'myapp-{env}-app-*' \\
+    python3 -m opensearch_.opensearch_logwatch --index-fmt 'myapp-{env}-app-*' \
         --known /path/to/project/logwatch_known.txt --add 'my-service|Some Exception'
 
-Код выхода: 0 — чисто, 3 — есть незнакомые подписи.
+Exit code: 0 — clean, 3 — there are unfamiliar signatures.
 """
 import argparse
 import json
@@ -58,8 +58,8 @@ from pathlib import Path
 
 from opensearch_.opensearch_ import opensearch_hits
 
-# baseline живёт в проекте: путь — из OPENSEARCH_LOGWATCH_KNOWN или --known;
-# формат строк — в logwatch_known.example.txt рядом с модулем
+# the baseline lives in the project: the path — from OPENSEARCH_LOGWATCH_KNOWN or --known;
+# the row format — in logwatch_known.example.txt next to the module
 KNOWN_FILE = os.environ.get('OPENSEARCH_LOGWATCH_KNOWN', '')
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _NUM = re.compile(r'\b\d+\b')
@@ -67,7 +67,7 @@ _QUOT = re.compile(r"[\"'`][^\"'`]{0,60}[\"'`]")
 
 
 def opensearch_logwatch_sig(src: dict) -> tuple:
-    """Подпись хита: (сервис, нормализованное сообщение + локация)."""
+    """The signature of a hit: (service, normalized message + location)."""
     jp = src.get('jsonPayload', {})
     msg = jp.get('message') or ''
     s = _QUOT.sub("'x'", _UUID.sub("'u'", msg))
@@ -88,33 +88,33 @@ def opensearch_logwatch_sig(src: dict) -> tuple:
 def opensearch_logwatch(window: str = '2h', envs=('prod', 'stage', 'dev'),
                         index_fmt: str = '', levels=('ERROR', 'CRITICAL'), known_file: str = '',
                         size: int = 1500, env: dict | None = None) -> dict:
-    """Сверка логов за окно по средам, минус baseline.
+    """A log check over a window by environments, minus the baseline.
 
-    Ищут словами: сколько ошибок за ночь; сколько ошибок за час; сводка ошибок
-    по сервисам за окно; следить за новыми ошибками в логах (проверку звать по
-    расписанию); что нового в логах после выкладки.
+    Sought in words: how many errors per night; how many errors per hour; a summary of errors
+    by services over a window; watching for new errors in the logs (the check is called on
+    a schedule); what is new in the logs after a deploy.
 
     Args:
-        window: промежуток для range (`2h`, `30m`, `1d`) — пишется как `now-<window>`.
-        envs: имена сред; индекс собирается из `index_fmt`.
-        index_fmt: шаблон индекса с `{env}`; пусто — `OPENSEARCH_INDEX_FMT`,
-            и если там пусто — отказ (общего дефолта в слое нет).
-        levels: уровни logLevel.
-        known_file: baseline; пусто — `OPENSEARCH_LOGWATCH_KNOWN`, там пусто —
-            сверка без baseline.
-        size: потолок хитов на индекс (окно и size — на одно, см. докстринг).
-        env: конфиг opensearch_ (cookie-сессия); пусто — по умолчанию модуля.
+        window: the span for the range (`2h`, `30m`, `1d`) — is written as `now-<window>`.
+        envs: the environment names; the index is built from `index_fmt`.
+        index_fmt: the index template with `{env}`; empty — `OPENSEARCH_INDEX_FMT`,
+            and if that is empty — a refusal (the layer has no common default).
+        levels: the logLevel levels.
+        known_file: the baseline; empty — `OPENSEARCH_LOGWATCH_KNOWN`, there empty —
+            a check without a baseline.
+        size: the ceiling of hits per index (the window and size — on one, see the docstring).
+        env: the opensearch_ config (cookie session); empty — the module default.
 
     Returns:
         {'new': Counter{(svc, sig): n}, 'new_by_env': Counter{(env, svc, sig): n},
-         'known': Counter{ключ: n}, 'samples': {индекс: снято хитов}}.
-        `new_by_env` — та же статистика, но подписи не сливаются между средами:
-        у одинаковой беды в prod и stage счётчики остаются раздельными.
+         'known': Counter{key: n}, 'samples': {index: taken hits}}.
+        `new_by_env` — the same statistics, but the signatures do not merge between
+        environments: for the same trouble in prod and stage the counters stay separate.
     """
     fmt = index_fmt or os.environ.get('OPENSEARCH_INDEX_FMT', '')
     if not fmt:
-        raise SystemExit("шаблон индекса не задан: index_fmt=/--index-fmt или "
-                         "OPENSEARCH_INDEX_FMT в .env.local проекта — общего дефолта в слое нет")
+        raise SystemExit("the index template is not set: index_fmt=/--index-fmt or "
+                         "OPENSEARCH_INDEX_FMT in the project's .env.local — the layer has no common default")
     query = json.dumps({'bool': {'filter': [
         {'terms': {'jsonPayload.logLevel.keyword': list(levels)}},
         {'range': {'timestamp': {'gte': f'now-{window}'}}},
@@ -138,12 +138,12 @@ def opensearch_logwatch(window: str = '2h', envs=('prod', 'stage', 'dev'),
 
 
 def opensearch_logwatch_lines(got: dict, envs=()) -> list:
-    """Сигнатурные строки сводки: при нескольких средах — со средой в скобках.
+    """The signature rows of the summary: with several environments — with the env in brackets.
 
-    Одна подпись, найденная в двух средах, — две строки со своими счётчиками:
-    «где именно случилось» должно читаться из вывода, а не из переспрашивания
-    каждой среды по очереди (дефект 2026-12-05: stage-only ошибку api-gateway
-    искали шестью запросами). Одна среда — прежняя компактная строка `[svc]`.
+    One signature found in two environments — two rows with their own counters:
+    "where exactly it happened" must be readable from the output, not from asking
+    each environment in turn (defect 2026-12-05: a stage-only api-gateway error
+    was searched with six requests). One environment — the former compact row `[svc]`.
     """
     if len(tuple(envs)) > 1:
         return [f'{n:6}  [{env} {svc}]  {sig[:110]}'
@@ -164,26 +164,26 @@ if __name__ == '__main__':
     _P.add_argument('--window', default='2h')
     _P.add_argument('--envs', default='prod,stage,dev')
     _P.add_argument('--index-fmt', default='',
-                    help='шаблон с {env}; по умолчанию OPENSEARCH_INDEX_FMT, там пусто — отказ')
+                    help='the template with {env}; by default OPENSEARCH_INDEX_FMT, there empty — a refusal')
     _P.add_argument('--known', default='',
-                    help='baseline-файл; по умолчанию OPENSEARCH_LOGWATCH_KNOWN, там пусто — без baseline')
+                    help='the baseline file; by default OPENSEARCH_LOGWATCH_KNOWN, there empty — without a baseline')
     _P.add_argument('--size', type=int, default=1500)
-    _P.add_argument('--add', default='', help='строка `сервис|фрагмент` в baseline и выход')
+    _P.add_argument('--add', default='', help='the row `service|fragment` into the baseline and exit')
     _C = _P.parse_args()
     if _C.add:
         _known_file = _C.known or KNOWN_FILE
         if not _known_file:
-            raise SystemExit('--add: baseline-файл не задан (--known или OPENSEARCH_LOGWATCH_KNOWN)')
+            raise SystemExit('--add: the baseline file is not set (--known or OPENSEARCH_LOGWATCH_KNOWN)')
         with open(_known_file, 'a', encoding='utf-8') as fh:
             fh.write(_C.add.rstrip('\n') + '\n')
-        print(f'дописано в {_known_file}')
+        print(f'appended to {_known_file}')
         raise SystemExit(0)
     envs = tuple(e for e in _C.envs.split(',') if e)
     got = opensearch_logwatch(_C.window, envs, _C.index_fmt, known_file=_C.known, size=_C.size)
     for line in opensearch_logwatch_lines(got, envs):
         print(line)
     if not got['new']:
-        print(f"(чисто: за {_C.window} нового нет; известных: "
+        print(f"(clean: nothing new in {_C.window}; known: "
               f"{sum(got['known'].values())})")
     print('# known:', ', '.join(f'{k}={v}' for k, v in got['known'].most_common(8)) or 'none')
     raise SystemExit(3 if got['new'] else 0)
