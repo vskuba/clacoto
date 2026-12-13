@@ -1,30 +1,32 @@
 """
-Опись общего слоя: что здесь вообще есть — публичные функции и темы документации.
+The shared-layer inventory: what is here at all — public functions and documentation topics.
 
-Реестра и точки входа у clacoto нет, соседний namespace не виден, пока в него не
-заглянешь. Опись собирается обходом дерева; переименованная вчера функция видна сегодня
-же. Обход долог — секунды на слой целиком, поэтому его результат кладётся в pickle-кеш
-`~/.cache/clacoto/tool_catalog.pickle`, а перед повтором дерево сверяется не обходом, а
-одним `stat` каждой записанной папки и файла — десятки миллисекунд. Любая пропавшая или
-сдвинувшаяся метка, другой корень или другая версия формата — опись собирается заново:
-**устаревший ответ кеш не отдаёт никогда**, сбой кеша (нет прав, битый файл) — молча
-обход заново. Путь кеша задаёт `TOOL_CATALOG_CACHE` (пустое значение или `0` — кеш
-выключен), каталог имени по умолчанию — `TOOL_CATALOG_CACHE_DIR`.
+Search: layer inventory, what tools exist, public functions list, catalog cache.
 
-Две половины описи отвечают на разные вопросы. Функция говорит «чем это делают»
-(`uvicorn_panel_request`), тема из `docs/readme.md` — «как это устроено и обо что уже
-спотыкались». Ищут обычно второе, а зовут первое, поэтому в описи лежат обе.
+clacoto has no registry and no entry point; a neighbouring namespace is unseen until you
+look into it. The inventory is built by walking the tree; a function renamed yesterday is
+visible today. The walk is slow — seconds for the whole layer — so its result is stored in a
+pickle cache `~/.cache/clacoto/tool_catalog.pickle`, and before a repeat the tree is checked
+not by a walk but by one `stat` of each recorded folder and file — tens of milliseconds. Any
+missing or moved stamp, another root or another format version — the inventory is rebuilt:
+**a stale answer the cache never gives**, a cache failure (no rights, broken file) — silently
+walk again. The cache path is set by `TOOL_CATALOG_CACHE` (empty value or `0` — cache off),
+the directory of the default name — `TOOL_CATALOG_CACHE_DIR`.
 
-Метка `[CLI]` считается по функции, а не по модулю: функция достижима из CLI модуля —
-вызвана (прямо или через помощников) из блока `__main__`, либо названа так же, как одна
-из объявленных подкоманд. Модуль с `__main__`, но без вызова функции эту метку не даёт.
+The two halves of the inventory answer different questions. A function says "what does it do"
+(`uvicorn_panel_request`), a topic from `docs/readme.md` — "how it is built and what already
+tripped people up". People usually look for the second and call the first, so both live in the inventory.
 
-Обрезается на корню и не индексируется: вложенные проекты, у которых своя раскладка `.clacoto/core` (у немигрированных — прежний
-вход `project_ai/bin/project_ai` или `bin/project_ai`) или проектные объявления
-`clacoto_*` в каталоге инструментов, — равно как и подпапки-артефакты (`report/`)
-под каталогом инструментов
-(§ `tool_find_project`): и те и другие живут своей точкой входа, а в описи слоя их
-докстринги — только шум, поднимающийся в выдаче выше настоящих инструментов.
+The `[CLI]` mark is computed per function, not per module: the function is reachable from the
+module's CLI — called (directly or through helpers) from the `__main__` block, or named like
+one of the declared subcommands. A module with `__main__` but without calling the function
+does not get this mark.
+
+Cut at the root and not indexed: nested projects with their own `.clacoto/core` layout (the
+un-migrated ones — the old entry `project_ai/bin/project_ai` or `bin/project_ai`) or project
+declarations `clacoto_*` in the tools directory, — as well as artifact subfolders (`report/`)
+under the tools directory (§ `tool_find_project`): both live by their own entry point, and
+their docstrings in the layer inventory — only noise rising in output above the real tools.
 """
 import ast
 import importlib.util
@@ -36,13 +38,12 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/tool_catalog.py`). Тогда первым в путях
-# лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
+# The file is also run by path (`python3 clacoto/tool_/tool_catalog.py`). Then the file's own directory is first on the path, and a sibling namespace (`file_`) is not found at all.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path by itself
 
 from file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
@@ -54,78 +55,77 @@ from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[3]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
 
-# Строка таблицы «Состав» в индексе документации: | `имя.md` | описание |
+# A row of the «Contents» table in the docs index: | `name.md` | description |
 TOOL_CATALOG_TOPIC_ROW = re.compile(r'^\|\s*`([\w./-]+\.md)`\s*\|\s*(.+?)\s*\|\s*$')
 
-# Строка докстринга «Search: a, b, c» — как человек формулирует задачу; прежний
-# русский маркер «Ищут словами: а; б; в» принят наравне на переходный период.
-# В выдаче строка не показывается: она индексируется `tool_find` под большим весом.
+# A docstring line «Search: a, b, c» — how a person words the task; the old Russian
+# marker «Ищут словами: а; б; в» is accepted equally during the transition period.
+# The line is not shown in output: it is indexed by `tool_find` under a high weight.
 TOOL_CATALOG_SEARCH_ROW = re.compile(
     r'^\s*(?:Ищут словами|Search):\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
 
-# Строка, **похожая** на поисковую, но поиск её не увидит: «Search words —»,
-# «Searching a page:», «Ищут словам:», «Ищут словами -». Строгий шаблон выше ловит
-# только верную строку; этот — «около»: по нему находки считает
-# `tool_catalog_search_typos`. Чтобы проза («Search results: 404», «ищут дольше
-# всего:») не стала находкой, после слова обязано стоять либо «слов»/«words»/
-# «phrases»/«terms» (в любом падеже и регистре), либо знак препинания сразу.
+# A line **resembling** the search one, but the search will not see it: «Search words —»,
+# «Searching a page:», «Ищут словам:», «Ищут словами -». The strict pattern above catches
+# only the correct line; this one is "around it": `tool_catalog_search_typos` counts its findings.
+# So prose («Search results: 404», «ищут дольше всего:») does not become a finding, after the
+# word there must come either «слов»/«words»/«phrases»/«terms» (in any case and inflection),
+# or punctuation right away.
 TOOL_CATALOG_SEARCH_NEAR = re.compile(
     r'^[ \t]*(?:ищ[еуы][мт]?(?:ся)?'
     r'|search(?:es|ing)?(?:[ \t]+(?:words?|phrases?|term[s]?)?)?)'
     r'[ \t]*(?:[:;]|[-–—]|\bслов)', re.IGNORECASE)
 
-# Подкоманд, показываемых у находки, чьё имя не совпало ни с одной: дальше — «+N».
+# Subcommands shown for a hit whose name matched none of them: beyond that — «+N».
 TOOL_CATALOG_SUBS_SHOWN = 6
 
-# Кеш описи на диске: pickle-файл с записями и метками дерева (папки — `mtime_ns`,
-# файлы — `(mtime_ns, размер)`). Годность кеша — только `stat` записанного, без обхода:
-# изменившийся файл ловит его метка, новая или удалённая под папкой — метка времени
-# самой папки. Любой сбой кеша (нет прав, битый файл) — молча обход заново, ответ не меняется.
-TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # путь к файлу; '' или `0` — кеш выключен
-TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # каталог для имени по умолчанию (тесты)
+# The inventory cache on disk: a pickle file with the records and tree stamps (folders — `mtime_ns`,
+# files — `(mtime_ns, size)`). Cache validity — only `stat` of what was recorded, without a walk:
+# a changed file is caught by its stamp, a new or deleted one under a folder — by the timestamp
+# of the folder itself. Any cache failure (no rights, broken file) — silently walk again, the answer does not change.
+TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' or `0` — cache off
+TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 2    # формат кеша; правка полей записи — +1
-                                  # (2: этажи `hooks/` и `scripts/`, каталог показа ушёл из слоя)
+TOOL_CATALOG_CACHE_VERSION = 2    # cache format; editing record fields — +1
+                                  # (2: the `hooks/` and `scripts/` floors, the show directory left the layer)
 
-# Ветки, которые опись не берёт, — правило в `file_walk`-обрезке (`_prune_branch`):
-# вложенный проект (своя раскладка
-# `.clacoto/core`, у немигрированных — прежний вход) ищется своей
-# точкой входа, в описи слоя он — дубль; подпапки-артефакты (`report/`) под
-# каталогом инструментов — выход слоя, а не инструменты.
-# Вложенный проект — по любой из примет раскладки либо по проектным объявлениям
-# (`clacoto_*`, у немигрированных — `project_ai_*`) в любом каталоге инструментов.
-# В корнях обхода — корень самого слоя: его файлы запуска (обвязка путей) не инструменты.
+# Branches the inventory does not take — the rule lives in the `file_walk` prune (`_prune_branch`):
+# a nested project (its own `.clacoto/core` layout; the un-migrated ones — the old entry) is searched
+# by its own entry point, in the layer inventory it is a duplicate; artifact subfolders (`report/`)
+# under the tools directory — a layer output, not tools.
+# A nested project — by any sign of the layout or by project declarations (`clacoto_*`; the
+# un-migrated ones — `project_ai_*`) in any tools directory.
+# In the walk roots — the root of the layer itself: its launch files (the path bootstrap) are not tools.
 TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
                           'conftest.py')
 
-# Служебные этажи выкладки в путях: `tools/<тема>/`, этажи пакетов `hooks/` и `scripts/`
-# и этаж плагина `plugins/<имя>/…`. Прежние `harness/` и `plugin/` остаются — строки
-# старых лет. Порядок обхода и
-# слова путей для поиска считаются без них — опись одного дерева не зависит от того,
-# лежат пакеты плоско или по этажам (тот же порядок — те же совпадения при равных весах).
+# Layout floors in paths: `tools/<topic>/`, the package floors `hooks/` and `scripts/`
+# and the plugin floor `plugins/<name>/…`. The old `harness/` and `plugin/` remain — lines
+# of the old years. The walk order and the path words for the search are computed without them —
+# the inventory of one tree does not depend on whether the packages lie flat or on floors
+# (the same order — the same matches at equal weights).
 TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 
 def tool_catalog_namespace(where: str) -> str:
-    """Namespace записи: пакет, а не этаж выкладки.
+    """The namespace of a record: the package, not the layout floor.
 
-    `tools/<тема>/pkg/…`, `hooks/claude_hook/…`, `scripts/claude_plugin/…` и этаж
-    плагина сворачиваются в `pkg` — карта, фильтры и связанность областей остаются
-    прежними при переездах. Этажные слова `hooks`/`scripts` сворачиваются только за
-    своим пакетом: `scripts/deploy.py` проекта — не этаж.
+    `tools/<topic>/pkg/…`, `hooks/claude_hook/…`, `scripts/claude_plugin/…` and the plugin
+    floor fold into `pkg` — the map, the filters and the area affinity stay the same across moves.
+    The floor words `hooks`/`scripts` fold only behind their own package: the project's
+    `scripts/deploy.py` is not a floor.
     """
     parts = str(where).split('/')
     if parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
-        parts = parts[3:]                    # plugins/<плагин>/harness/<пакет>/… → пакет и файл
+        parts = parts[3:]                    # plugins/<plugin>/harness/<package>/… → package and file
     if parts and parts[0] == 'plugins' and len(parts) > 4 and parts[2] in ('hooks', 'scripts'):
-        parts = parts[3:]                 # plugins/<плагин>/<этаж>/… → пакет и файл
+        parts = parts[3:]                 # plugins/<plugin>/<floor>/… → package and file
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
     if parts[0] in ('hooks', 'scripts') and tuple(parts[1:2]) == _NAMESPACE_FLOORS.get(parts[0]):
-        return parts[1]                            # этаж новой раскладки: `hooks/claude_hook/…`
+        return parts[1]                            # floor of the new layout: `hooks/claude_hook/…`
     if parts[0] in ('harness', 'plugin') and len(parts) > 1:
-        return parts[1]                        # прежние этажи — ради старых записей
+        return parts[1]                        # the old floors — for the sake of old records
     return parts[0]
 TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
                        (CLACOTO_SUBMODULE_HOME, CLACOTO_SRC_LEGACY_DIR),
@@ -134,23 +134,22 @@ TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
                        (CLACOTO_ENTRY, CLACOTO_DIR),
                        (CLACOTO_LEGACY_ENTRY, CLACOTO_LEGACY_DIR),
                        (PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_TOOLS_DIR))
-TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # префиксы проектных объявлений
-# Каталог плагинов раскладки — то же имя, что `CLACOTO_PATH_PLUGINS` в обвязке путей.
+TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # project declaration prefixes
+# The layout's plugins directory — the same name as `CLACOTO_PATH_PLUGINS` in the path bootstrap.
 TOOL_CATALOG_PLUGINS = 'plugins'
-# Пакеты, свёрнутые на этажах новой раскладки: сворачивание имени — по ним.
+# Packages folded onto the floors of the new layout: the name folding goes by them.
 _NAMESPACE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
 
 def _plugin_unindexed(path: Path) -> bool:
-    """Каталог `plugins/<имя>` — плагин, которого настройки не включают.
+    """A `plugins/<name>` directory — a plugin the settings do not enable.
 
-    Правило то же, что у раскладки путей (`clacoto_path_plugin_enabled`): репозиторий
-    приезжает целиком каждой установкой, и инструменты чужого плагина не должны
-    попадать в выдачу там, где их не включали. Плагин узнаётся по этажам `hooks/`,
-    `scripts/` (у прежних установок — `harness/`) либо по манифесту `.claude-plugin/` —
-    случайная папка `plugins/` в глубине дерева
-    под правило не попадает. Без обвязки путей (старый checkout) — не обрезаем:
-    прежнее поведение лучше выдуманного.
+    The rule is the same as for the path layout (`clacoto_path_plugin_enabled`): the repository
+    arrives whole with every install, and another plugin's tools must not land in the output
+    where they were not enabled. A plugin is recognised by the `hooks/`, `scripts/` floors
+    (the old installs — `harness/`) or by the `.claude-plugin/` manifest — a random `plugins/`
+    folder deep in the tree does not fall under the rule. Without the path bootstrap (an old
+    checkout) — we do not prune: the old behaviour is better than an invented one.
     """
     if not any((path / floor).is_dir()
                for floor in ('hooks', 'scripts', 'harness', '.claude-plugin')):
@@ -163,24 +162,24 @@ def _plugin_unindexed(path: Path) -> bool:
 
 
 def _prune_branch(path: Path) -> bool:
-    """Обрезать ветку: вложенный проект со своей раскладкой,
-    артефакты (`report/`) под каталогом инструментов, не включённый плагин из `plugins/`.
+    """Prune a branch: a nested project with its own layout,
+    artifacts (`report/`) under the tools directory, a disabled plugin from `plugins/`.
 
-    Предикат для `file_walk(prune=...)` — имена `FILE_WALK_SKIP` тут не при чём:
-    демо и чужой проект отличаются не именем каталога, а признаком внутри него.
-    Корень обхода предикату не показывается (`file_walk` не передаёт): своя раскладка
-    у обходимого репозитория ветку не отменяет.
+    A predicate for `file_walk(prune=...)` — the `FILE_WALK_SKIP` names do not matter here:
+    a demo and another project differ not by the directory name but by a sign inside it.
+    The walk root is not shown to the predicate (`file_walk` does not pass it): a layout of its own
+    at the walked repository does not cancel the branch.
     """
     if path.parent.name == TOOL_CATALOG_PLUGINS and _plugin_unindexed(path):
-        return True             # инструменты чужого плагина в выдачу не лезут
+        return True             # another plugin's tools do not climb into the output
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
-        return True                                    # выход слоя, а не инструмент
+        return True                                    # a layer output, not a tool
     if path.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) \
             and path.parent.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR):
-        return True                          # `.clacoto/tools` обходится своим корнем, не дважды
+        return True                          # `.clacoto/tools` is walked by its own root, not twice
     if project_is_layer_dir(path):
-        return True                                    # submodule слоя: он индексируется сам
+        return True                                    # the layer submodule: it is indexed by itself
     try:
         for entry, tools in TOOL_CATALOG_NESTED:
             if path.joinpath(*entry.split('/')).exists():
@@ -190,65 +189,66 @@ def _prune_branch(path: Path) -> bool:
                     for src in TOOL_CATALOG_NESTED_SRC):
                 return True
         return False
-    except OSError:                                    # дерево недоступно — не обрезаем по нему ничего
+    except OSError:                                    # the tree is unreachable — prune nothing by it
         return False
 
 
 def tool_catalog(root=None) -> list[dict]:
-    """Опись библиотеки одним списком — публичные функции и темы документации.
+    """The library inventory as one list — public functions and documentation topics.
 
     Args:
-        root: корень clacoto; пусто — тот, в котором лежит этот файл.
+        root: the clacoto root; empty — the one where this file lives.
 
     Returns:
-        list[dict]: записи с полями `kind` (`func` или `topic`), `where` (путь от
-        корня), `name`, `summary` (первая строка докстринга либо строка индекса),
-        `text` (докстринг целиком — для поиска по мелочи), `search` (фразы из строки
-        «Ищут словами: …» — как задачу формулируют живыми словами), `cli` (функцию
-        исполняет CLI модуля: она вызвана из `__main__` или названа, как объявленная
-        подкоманда), `subs` (объявленные подкоманды модуля), `imports` (библиотеки,
-        которые модуль зовёт), `missing` (из них нет в этом окружении — по ним
-        поиск ставит ⚠), `line`.
+        list[dict]: records with the fields `kind` (`func` or `topic`), `where` (path from
+        the root), `name`, `summary` (the first line of the docstring or the index row),
+        `text` (the whole docstring — for fine search), `search` (phrases from the
+        «Search: …» line — how the task is worded in living words), `cli` (the function is
+        executed by the module's CLI: it is called from `__main__` or named like a declared
+        subcommand), `subs` (the module's declared subcommands), `imports` (libraries the
+        module calls), `missing` (of them not present in this environment — by them the
+        search puts a ⚠), `line`.
 
-    ⚠ Обход разбирает синтаксическое дерево, а не импортирует модули: тяжёлые
-    зависимости не поднимаются и код файлов не исполняется. Цена — видны только
-    функции **уровня модуля**; методы классов в опись не попадают.
+    ⚠ The walk parses the syntax tree, it does not import the modules: heavy dependencies
+    are not loaded and the file code is not executed. The cost — only functions of the
+    **module level** are visible; class methods do not land in the inventory.
 
-    ⚠ Файл с синтаксической ошибкой молча пропускается: опись — вспомогательная
-    вещь и падать из-за чужой недописанной правки не должна.
+    ⚠ A file with a syntax error is silently skipped: the inventory is an auxiliary thing
+    and should not fall over another's unfinished edit.
 
-    ⚠ Повтор того же дерева берётся из дискового кеша (`TOOL_CATALOG_CACHE_FILE`,
-    путь задаёт `TOOL_CATALOG_CACHE_ENV`): перед ответом сверяются метки времени и
-    размеры записанных папок и файлов — только `stat`, без обхода; правка любого
-    файла меняет метку, и следующий вызов видит её — кеш устаревших записей не отдаёт.
-    Кеш — только ускорение: его отсутствие, сбой или выключатель меняют скорость, но
-    не ответ. Возвращённый список новый на каждый вызов; записи внутри менять на месте
-    нельзя — кому нужна своя копия записи, делает `dict(record)` (так делает `tool_find`).
+    ⚠ A repeat of the same tree is taken from the disk cache (`TOOL_CATALOG_CACHE_FILE`,
+    the path is set by `TOOL_CATALOG_CACHE_ENV`): before the answer the timestamps and sizes
+    of the recorded folders and files are checked — only `stat`, without a walk; an edit of any
+    file changes the mark, and the next call sees it — the cache does not give stale records.
+    The cache is only an acceleration: its absence, a failure or a switch change the speed but
+    not the answer. The returned list is new on every call; the records inside must not be
+    changed in place — whoever needs their own copy of a record makes `dict(record)` (that is
+    what `tool_find` does).
 
-    ⚠ В опись попадают только **обычные** файлы: ссылку на устройство или fifo
-    (`zero.py -> /dev/zero`) читали бы до конца памяти, а не до конца файла.
+    ⚠ Only **regular** files land in the inventory: a symlink to a device or a fifo
+    (`zero.py -> /dev/zero`) would be read to the end of memory, not to the end of the file.
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
     return _catalog(base)
 
 
 def tool_catalog_subcommand(where: str, name: str, subs) -> str:
-    """Объявленная подкоманда с тем же именем, что у функции, или '' если такой нет.
+    """A declared subcommand with the same name as the function, or '' if there is none.
 
-    Функции в этом слое называют по модулю (`code_rules`, §7), поэтому и argparse
-    зовёт их тем же именем, только с `-` вместо `_`: `jira_api_issue_text` →
-    `issue-text`. Если команда названа иначе (`branches` для `jira_api_issue_branches`)
-    — '': её ловит граф вызовов из блока `__main__`.
+    Functions in this layer are named after the module (`code_rules`, §7), so argparse also
+    calls them by the same name, only with `-` instead of `_`: `jira_api_issue_text` →
+    `issue-text`. If the command is named differently (`branches` for `jira_api_issue_branches`)
+    — '': the call graph from the `__main__` block catches it.
 
     Args:
-        where: путь модуля от корня, `jira_/jira_api.py`.
-        name: имя функции, `jira_api_issue_text`.
-        subs: объявленные подкоманды модуля (поле `subs` записи).
+        where: the module path from the root, `jira_/jira_api.py`.
+        name: the function name, `jira_api_issue_text`.
+        subs: the module's declared subcommands (the record's `subs` field).
 
     Returns:
-        str: имя подкоманды из `subs` либо ''.
+        str: the subcommand name from `subs` or ''.
     """
-    stem = Path(where).stem.rstrip('_')  # `font_/font_.py`: префикс — `font_`, не `font__`
+    stem = Path(where).stem.rstrip('_')  # `font_/font_.py`: the prefix is `font_`, not `font__`
     forms = {name.replace('-', '_')}
     if stem and name.startswith(stem + '_'):
         forms.add(name[len(stem) + 1:].replace('-', '_'))
@@ -256,18 +256,18 @@ def tool_catalog_subcommand(where: str, name: str, subs) -> str:
 
 
 def tool_catalog_cli_mark(record: dict) -> str:
-    """Метка `[CLI]` для печати: с точным именем команды либо со словарём модуля.
+    """The `[CLI]` mark for printing: with the exact command name or with the module's vocabulary.
 
-    `[CLI]` означает «запуск CLI модуля исполняет эту функцию». Когда функция названа
-    как команда — показывают её имя (`[CLI: issue-text]`); когда до неё доезжают
-    чужой командой (помощник, команда с другим именем) — подкоманды модуля, чтобы
-    метка не выглядела приглашением угадывать имя.
+    `[CLI]` means "running the module's CLI executes this function". When the function is named
+    like a command — its name is shown (`[CLI: issue-text]`); when another command reaches it
+    (a helper, a command with a different name) — the module's subcommands, so the mark does not
+    look like an invitation to guess the name.
 
     Args:
-        record: запись описи (`func`; поля `cli` и `subs`).
+        record: an inventory record (`func`; the `cli` and `subs` fields).
 
     Returns:
-        str: суффикс строки — `'  [CLI: issue-text]'`, `'  [CLI]'` либо ''.
+        str: the line suffix — `'  [CLI: issue-text]'`, `'  [CLI]'` or ''.
     """
     if not record.get('cli'):
         return ''
@@ -319,7 +319,7 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     out = []
 
     for path in file_walk(base, ('.py',), prune=_prune_branch):
-        if not path.is_file():  # symlink на /dev/zero или fifo: чтение не кончается
+        if not path.is_file():  # a symlink to /dev/zero or a fifo: the read never ends
             continue
         try:
             source = path.read_text(encoding='utf-8')
@@ -334,9 +334,9 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
             if not isinstance(node, (ast.Module, ast.FunctionDef,
                                      ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
-            # Докстринг — строковый литерал первым выражением тела; его `lineno`
-            # указывает на открывающие кавычки, поэтому номер каждой строки
-            # берётся из исходника, а не из значения литерала.
+            # A docstring — a string literal as the first statement of the body; its `lineno`
+            # points at the opening quotes, so the number of each line
+            # is taken from the source, not from the literal's value.
             if not (node.body and isinstance(node.body[0], ast.Expr)
                     and isinstance(getattr(node.body[0], 'value', None), ast.Constant)
                     and isinstance(node.body[0].value.value, str)):
@@ -355,38 +355,37 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
 
 
 def _catalog(base: Path) -> list[dict]:
-    """Опись корня с переиспользованием прошлого обхода: дерево то же — записи из кеша.
+    """The inventory of a root reusing the previous walk: the tree is the same — the records from the cache.
 
-    Годность кеша — по меткам записанного дерева (папки и файлы), только `stat`, без
-    обхода: пропавшая или сдвинувшаяся метка, другой корень или версия — и опись
-    собирается заново, поэтому ветка «кеш годен» не может устареть: сомнение — и есть
-    повод собрать опись заново. Любой сбой кеша — путь, права, битый pickle — ответа
-    не меняет: обход как при выключенном кеше.
+    Cache validity — by the stamps of the recorded tree (folders and files), only `stat`, without
+    a walk: a missing or moved stamp, another root or version — and the inventory is rebuilt, so
+    the "cache is good" branch cannot go stale: doubt is itself the reason to rebuild. Any cache
+    failure — path, rights, broken pickle — does not change the answer: a walk as with the cache off.
     """
     path = _cache_path(base)
     if path is not None:
         saved = _cache_load(path)
         if saved is not None and _cache_fresh(saved, base):
-            # метку зависимостей ставим заново и на попадании: дерево то же, а
-            # окружение (venv, пути) могло смениться — кеш об этом не знает
+            # the dependency mark is set again even on a hit: the tree is the same, but
+            # the environment (venv, paths) may have changed — the cache does not know about it
             return _mark_missing(saved['entries'], base)
 
     records = _build(base)
     if path is not None:
         dirs, files = _stamps(base)
-        _cache_store(path, base, records, dirs, files)   # в кеш — без меток: они от окружения
+        _cache_store(path, base, records, dirs, files)   # into the cache — without marks: they come from the environment
 
     return _mark_missing(records, base)
 
 
 def _mark_missing(records: list[dict], base: Path) -> list[dict]:
-    """Метка `missing`: каких библиотек записи нет в этом окружении — поиск честнее.
+    """The `missing` mark: which libraries of a record are not in this environment — the search is more honest.
 
-    Проверка — `find_spec`: модуль не импортируется, только ищется; всё дерево
-    импортов — единицы миллисекунд. Сомнение (ошибка проверки) — «есть»: зря
-    пугать находку нечем. Имена с нижним подчёркиванием на конце — местные
-    пакеты-пространства (правило `clacoto`), их и искать чужими finder'ами
-    незачем; как и всё, что лежит в самом корне (`acme_/` в проектном дереве).
+    The check — `find_spec`: the module is not imported, only searched; the whole import tree
+    — a few milliseconds. Doubt (a check error) — "present": there is no reason to scare a hit
+    for nothing. Names with a trailing underscore — local namespace packages (the `clacoto`
+    rule), no need to search them with foreign finders; nor anything lying in the root itself
+    (`acme_/` in a project tree).
     """
     verdicts: dict[str, bool] = {}
 
@@ -403,7 +402,7 @@ def _mark_missing(records: list[dict], base: Path) -> list[dict]:
 
 
 def _import_present(name: str, base: Path) -> bool:
-    """Импортируется ли имя в этом окружении (или оно своё, из корня обхода)."""
+    """Is the name imported in this environment (or is it its own, from the walk root)."""
     if name.endswith('_'):
         return True
     try:
@@ -411,48 +410,48 @@ def _import_present(name: str, base: Path) -> bool:
             return True
         return importlib.util.find_spec(name) is not None
     except (ImportError, OSError, TypeError, ValueError):
-        return True                             # проверка сбилась — не пугаем
+        return True                             # the check tripped — we do not scare
 
 
 def _build(base: Path) -> list[dict]:
-    """Полный обход дерева: функции + темы, без всякого кеша."""
+    """The full tree walk: functions + topics, without any cache."""
     return _functions(base) + _topics(base)
 
 
 def _cache_path(base: Path) -> Path | None:
-    """Файл кеша этого корня; None — кеш выключен или некуда писать.
+    """The cache file of this root; None — the cache is off or there is nowhere to write.
 
-    Пустой путь: `TOOL_CATALOG_CACHE` — готовый путь к файлу (пустое значение или `0`
-    — кеш выключен), иначе каталог `TOOL_CATALOG_CACHE_DIR` с именем по умолчанию,
-    иначе `TOOL_CATALOG_CACHE_FILE`. Один файл на все корни: чужой корень не проходит
-    сверку `roots` и просто перезаписывается — два checkout одного слоя делят файл по
-    очереди, каждый берёт из кеша только свой. Каталог читается в момент вызова —
-    иначе тест не подменит его на свой. Под pytest без явного пути — None: тесты не
-    пишут в домашний `~/.cache` (то же правило, что у `tool_find_journal`).
+    Empty path: `TOOL_CATALOG_CACHE` — a ready path to the file (empty value or `0`
+    — cache off), else the directory `TOOL_CATALOG_CACHE_DIR` with the default name,
+    else `TOOL_CATALOG_CACHE_FILE`. One file for all roots: a foreign root does not pass
+    the `roots` check and is simply overwritten — two checkouts of one layer share the file in
+    turn, each takes only its own from the cache. The directory is read at the moment of the call —
+    otherwise a test could not swap it for its own. Under pytest without an explicit path — None: the tests do not
+    write into the home `~/.cache` (the same rule as `tool_find_journal`).
     """
     raw = os.environ.get(TOOL_CATALOG_CACHE_ENV)
     if raw is not None:
         raw = raw.strip()
         if raw in ('', '0'):
-            return None                                # пустое значение — кеш выключен
+            return None                                # empty value — cache off
         if raw:
             return Path(raw)
     directory = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
     if directory:
         return Path(directory) / TOOL_CATALOG_CACHE_FILENAME
     if 'PYTEST_CURRENT_TEST' in os.environ:
-        return None                                    # тесты не пишут в домашний ~/.cache
+        return None                                    # the tests do not write into the home ~/.cache
     return TOOL_CATALOG_CACHE_FILE
 
 
 def _cache_fresh(saved: dict, base: Path) -> bool:
-    """Кеш годен: версия и корень те же, каждая записанная метка держится.
+    """The cache is good: the version and the root are the same, every recorded stamp holds.
 
-    Сверка — только `stat` записанных папок и файлов, без обхода и чтения байтов:
-    изменившийся файл ловит его метка, новая или удалённая под папкой — метка времени
-    самой папки (её каталог меняет mtime при любом добавлении и удалении внутри).
-    Пропала метка, сдвинулась, другой корень или версия — кеш годен не будет:
-    сомнение и есть повод собрать опись заново.
+    The check — only `stat` of the recorded folders and files, without a walk and reading bytes:
+    a changed file is caught by its stamp, a new or deleted one under a folder — by the timestamp
+    of the folder itself (its directory changes mtime on any addition and deletion inside).
+    A stamp gone, moved, another root or version — the cache will not be good:
+    doubt is itself the reason to rebuild the inventory.
     """
     if not isinstance(saved, dict):
         return False
@@ -479,14 +478,13 @@ def _cache_fresh(saved: dict, base: Path) -> bool:
 
 
 def _stamps(base: Path) -> tuple[dict, dict]:
-    """Метки дерева для кеша: папки `{путь: mtime_ns}` и файлы `{путь: (mtime_ns, размер)}`.
+    """Tree stamps for the cache: folders `{path: mtime_ns}` and files `{path: (mtime_ns, size)}`.
 
-    Один `os.walk` по тем же правилам, что и `file_walk` (служебные ветки и точки —
-    мимо, `prune` — на месте), плюс файл тем `docs/readme.md`. Записываются все
-    обходимые папки — в том числе обрезанные (`_prune_branch`): содержимое обрезанной
-    ветки может сменить решение обрезки. Пути — от корня; переезд корня ловит сверка
-    `roots`, а не эти пути. Недоступная метка не пишется: проверка её не найдёт и
-    соберёт опись заново.
+    One `os.walk` by the same rules as `file_walk` (service branches and dots —
+    past, `prune` — in place), plus the topics file `docs/readme.md`. All walked folders are recorded —
+    including the pruned ones (`_prune_branch`): the content of a pruned branch can change the pruning decision.
+    Paths — from the root; a root move is caught by the `roots` check, not by these paths. An unreachable stamp is not written: the check will not find it and
+    will rebuild the inventory.
     """
     dirs: dict[str, int] = {}
     files: dict[str, tuple] = {}
@@ -500,10 +498,10 @@ def _stamps(base: Path) -> tuple[dict, dict]:
         for name in subdirs:
             if (name in FILE_WALK_SKIP
                     or (name.startswith('.') and name not in FILE_WALK_DOT_KEEP)):
-                continue                               # служебная ветка: на опись не влияет
+                continue                               # a service branch: does not affect the inventory
             path = Path(folder) / name
             if _prune_branch(path):
-                _stamp_dir(dirs, base, path)           # обрезанная ветка: решение может перевернуться
+                _stamp_dir(dirs, base, path)           # a pruned branch: the decision may flip
                 continue
             kept.append(name)
         subdirs[:] = kept
@@ -513,14 +511,14 @@ def _stamps(base: Path) -> tuple[dict, dict]:
                 if mark:
                     files[(Path(folder) / name).relative_to(base).as_posix()] = mark
 
-    mark = _file_mark(base / TOOL_CATALOG_TOPICS)      # `.md` обход за `.py` не берёт
+    mark = _file_mark(base / TOOL_CATALOG_TOPICS)      # the `.md` is not taken by the `.py` walk
     if mark:
         files[TOOL_CATALOG_TOPICS] = mark
     return dirs, files
 
 
 def _stamp_dir(dirs: dict, base: Path, path: Path) -> None:
-    """Метка времени папки в словарь кеша; путь — от корня, posix."""
+    """A folder timestamp into the cache dictionary; the path — from the root, posix."""
     try:
         dirs[path.relative_to(base).as_posix()] = path.stat().st_mtime_ns
     except (OSError, ValueError):
@@ -528,7 +526,7 @@ def _stamp_dir(dirs: dict, base: Path, path: Path) -> None:
 
 
 def _file_mark(path: Path) -> tuple | None:
-    """Метка файла для кеша: `(mtime_ns, размер)`; недоступный файл — None."""
+    """A file stamp for the cache: `(mtime_ns, size)`; an unreachable file — None."""
     try:
         stat = path.stat()
     except OSError:
@@ -537,7 +535,7 @@ def _file_mark(path: Path) -> tuple | None:
 
 
 def _cache_load(path: Path) -> dict | None:
-    """Содержимое файла кеша; None — файла нет или он битый (чинить нечем, обойдём)."""
+    """The content of the cache file; None — the file is absent or broken (nothing to repair, we go around)."""
     try:
         with open(path, 'rb') as handle:
             data = pickle.load(handle)
@@ -549,10 +547,10 @@ def _cache_load(path: Path) -> dict | None:
 
 
 def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files: dict) -> None:
-    """Записать кеш атомарно: временный файл и `os.replace` — читатель видит либо
-    старый файл, либо новый, но не полосу из середины записи. Параллельные сборщики
-    при этом не мешают друг другу: победитель последний, а содержимое у обоих одно.
-    Любой сбой записи проглотён: кеш — ускорение, опись от него не зависит.
+    """Write the cache atomically: a temporary file and `os.replace` — the reader sees either
+    the old file or the new one, but not a strip from the middle of the write. Parallel builders
+    meanwhile do not disturb each other: the winner is the last, and the content of both is the same.
+    Any write failure is swallowed: the cache is an acceleration, the inventory does not depend on it.
     """
     payload = {'version': TOOL_CATALOG_CACHE_VERSION,
                'roots': [str(base.resolve())],
@@ -568,15 +566,15 @@ def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files:
         try:
             os.unlink(tmp)
         except OSError:
-            pass                       # кеш — ускорение; не записался — не беда
+            pass                       # the cache is an acceleration; did not write — no big deal
 
 
 def _functions(base: Path) -> list[dict]:
-    """Публичные функции уровня модуля со всех `*.py` под корнем."""
+    """Module-level public functions from all `*.py` under the root."""
     out = []
 
     for path in file_walk(base, ('.py',), prune=_prune_branch):
-        if not path.is_file():  # symlink на /dev/zero или fifo: чтение не кончается
+        if not path.is_file():  # a symlink to /dev/zero or a fifo: the read never ends
             continue
         try:
             source = path.read_text(encoding='utf-8')
@@ -586,7 +584,7 @@ def _functions(base: Path) -> list[dict]:
 
         where = path.relative_to(base).as_posix()
         if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
-            continue                               # обвязка путей слоя, не инструмент
+            continue                               # the layer's path bootstrap, not a tool
         guard, subs, called, imports = _cli_map(tree)
 
         for node in tree.body:
@@ -596,8 +594,8 @@ def _functions(base: Path) -> list[dict]:
                 continue
 
             doc = (ast.get_docstring(node) or '').strip()
-            # «Доступна из CLI» — не «у модуля есть __main__»: функция либо доезжается
-            # из блока `__main__`, либо названа так же, как объявленная подкоманда.
+            # "Reachable from the CLI" — not "the module has a __main__": the function is either reached
+            # from the `__main__` block or named like a declared subcommand.
             cli = guard and (node.name in called
                              or bool(tool_catalog_subcommand(where, node.name, subs)))
             out.append({
@@ -613,14 +611,14 @@ def _functions(base: Path) -> list[dict]:
                 'line': node.lineno,
             })
 
-    # порядок — по пути без этажей: переезд пакета на этаж не меняет очерёдность записей,
-    # а с ней и разрешения равных весов в `tool_find` (сортировка устойчивая)
+    # the order — by the path without floors: a package moving onto a floor does not change the order of records,
+    # and with it the tie-breaking of equal weights in `tool_find` (the sort is stable)
     out.sort(key=lambda record: (TOOL_CATALOG_FLOOR.sub('', record['where']), record['line']))
     return out
 
 
 def _topics(base: Path) -> list[dict]:
-    """Темы документации — строки таблицы «Состав» из индекса `docs/readme.md`."""
+    """Documentation topics — rows of the «Contents» table from the `docs/readme.md` index."""
     index = base / TOOL_CATALOG_TOPICS
     try:
         lines = index.read_text(encoding='utf-8').splitlines()
@@ -634,8 +632,8 @@ def _topics(base: Path) -> list[dict]:
             continue
 
         name, about = found.group(1), found.group(2)
-        # Заголовок таблицы («| Файл | Содержимое |») под шаблон не подходит,
-        # а разделительная строка — подходит только в виде пустого имени.
+        # The table header («| File | Contents |») does not fit the pattern,
+        # and the separator row — fits only in the form of an empty name.
         if not name.endswith('.md'):
             continue
 
@@ -660,27 +658,27 @@ def _main() -> int:
     import json
 
     ap = argparse.ArgumentParser(
-        description='Опись общего слоя: публичные функции и темы документации. '
-                    'Собирается обходом дерева; повтор — из кеша по отпечатку файлов.')
+        description='The shared-layer inventory: public functions and documentation topics. '
+                    'Built by a tree walk; a repeat — from the cache by file fingerprints.')
     ap.add_argument('--kind', default='', choices=['', 'func', 'topic'],
-                    help='только функции или только темы')
+                    help='only functions or only topics')
     ap.add_argument('--namespace', default='',
-                    help='только этот namespace (`adb_`, `image_`)')
+                    help='only this namespace (`adb_`, `image_`)')
     ap.add_argument('--cli', action='store_true',
-                    help='только то, что исполняет CLI модуля')
-    ap.add_argument('--json', action='store_true', help='машинный вывод')
+                    help='only what the module CLI executes')
+    ap.add_argument('--json', action='store_true', help='machine output')
     ap.add_argument('--typos', nargs='?', const='', default=None, metavar='ROOT',
-                    help='не опись, а проверка строк «Ищут словами:» в докстрингах; '
-                         'корень — clacoto или .clacoto проекта, без довода — свой; '
-                         'код возврата 1 — есть строки, которые поиск не увидит')
+                    help='not an inventory but a check of the «Search:» lines in docstrings; '
+                         'the root — clacoto or the project .clacoto, without an argument — own; '
+                         'exit code 1 — there are lines the search will not see')
     ns = ap.parse_args()
 
     if ns.typos is not None:
         rows = tool_catalog_search_typos(ns.typos or None)
         for row in rows:
             print(f"  {row['where']}:{row['line']}  {row['text']}")
-        print(f'\nстрок «Ищут словами», набранных с опечаткой: {len(rows)}' if rows
-              else 'все строки «Ищут словами» набраны верно')
+        print(f'\nsearch lines typed with a typo: {len(rows)}' if rows
+              else 'all search lines are typed correctly')
         return 1 if rows else 0
 
     rows = [r for r in tool_catalog()
@@ -695,7 +693,7 @@ def _main() -> int:
         print(f"{mark} {r['where']}:{r['name']}{tool_catalog_cli_mark(r)}")
         if r['summary']:
             print(f"      {r['summary']}")
-    print(f'\nвсего: {len(rows)}')
+    print(f'\ntotal: {len(rows)}')
     return 0
 
 
@@ -728,12 +726,12 @@ def _search(doc: str) -> str:
 
 
 def _summary(doc: str) -> str:
-    """Первая строка докстринга — та, что отвечает «зачем звать» (code_rules, §7.1)."""
+    """The first line of the docstring — the one answering "why call it" (code_rules, §7.1)."""
     if not doc:
         return ''
 
     first = doc.split('\n', 1)[0].strip()
-    # Докстринг, начатый с новой строки после кавычек: первая строка пустая.
+    # A docstring started on a new line after the quotes: the first line is empty.
     if not first:
         rest = doc.strip().split('\n', 1)
         first = rest[0].strip() if rest else ''
@@ -742,17 +740,17 @@ def _summary(doc: str) -> str:
 
 
 def _cli_map(tree: ast.Module) -> tuple:
-    """CLI модуля: сторож `__main__`, подкоманды, кто доезжается, какие библиотеки зовёт.
+    """The module's CLI: the `__main__` guard, subcommands, who is reached, which libraries are called.
 
-    Доезжается — значит вызывается из блока `if __name__ == '__main__'` прямо или через
-    помощников (в т. ч. приватных), транзитивно по функциям уровня модуля. Имена,
-    которые argparse собирает на лету (`getattr`), обходу не видны — их ловит
-    `tool_catalog_subcommand` по имени.
+    Reached — means called from the `if __name__ == '__main__'` block directly or through
+    helpers (including private ones), transitively over the module-level functions. The names
+    argparse builds on the fly (`getattr`) are invisible to the walk — `tool_catalog_subcommand`
+    catches them by name.
 
-    Имена библиотек — верхние части всех `import` файла, и в теле функций тоже
-    (`from pypdf import PdfReader` внутри функции — та же зависимость модуля).
-    Завёрнутые в `try:` или в `if TYPE_CHECKING:` не считаем: там зависимость
-    заведомо запасная, без неё модуль живёт.
+    The library names — the top parts of all the file's `import`s, and inside function bodies too
+    (`from pypdf import PdfReader` inside a function — the same module dependency).
+    Wrapped in `try:` or in `if TYPE_CHECKING:` are not counted: there the dependency is
+    knowingly spare, without it the module lives.
     """
     funcs = {node.name: node for node in tree.body
              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
@@ -760,7 +758,7 @@ def _cli_map(tree: ast.Module) -> tuple:
     guard = False
     seeds: set[str] = set()
     imports: set[str] = set()
-    spare: set[int] = set()                       # узлы запасных импортов: id()
+    spare: set[int] = set()                       # spare import nodes: id()
 
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -779,7 +777,7 @@ def _cli_map(tree: ast.Module) -> tuple:
             spare |= {id(item) for item in ast.walk(node)
                       if isinstance(item, (ast.Import, ast.ImportFrom))}
         if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in spare \
-                and getattr(node, 'level', 0) == 0:   # относительные — свои, соседние
+                and getattr(node, 'level', 0) == 0:   # relative ones — own, neighbouring
             if isinstance(node, ast.Import):
                 imports |= {item.name.split('.')[0] for item in node.names}
             elif node.module:
@@ -799,19 +797,19 @@ def _cli_map(tree: ast.Module) -> tuple:
 
 
 def _type_checking(test: ast.expr) -> bool:
-    """Сторож `if TYPE_CHECKING:` — имена только для подсказок типов, в рантайме не нужны."""
+    """The `if TYPE_CHECKING:` guard — names only for type hints, not needed at runtime."""
     return isinstance(test, ast.Name) and test.id == 'TYPE_CHECKING'
 
 
 def _main_guard(test: ast.expr) -> bool:
-    """Сторож `if __name__ == '__main__':` — в любом порядке операндов и кавычек."""
+    """The `if __name__ == '__main__':` guard — in any order of operands and quotes."""
     return (isinstance(test, ast.Compare)
             and any(isinstance(c, ast.Constant) and c.value == '__main__'
                     for c in [test.left, *test.comparators]))
 
 
 def _loads(node) -> set[str]:
-    """Имена, которые поддерево использует: вызовы, `func=…` в add_parser, ссылки на функции."""
+    """The names the subtree uses: calls, `func=…` in add_parser, references to functions."""
     return {item.id for item in ast.walk(node) if isinstance(item, ast.Name)
             and isinstance(item.ctx, ast.Load)}
 

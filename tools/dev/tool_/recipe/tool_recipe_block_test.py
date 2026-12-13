@@ -3,8 +3,8 @@
 Checked: the header `'recipes (reranker):'` and `'recipes (without a reranker):'` — exactly
 the lines the spec promises; the `℞` sign by the recipe; the mark `'⚠ step is outdated'` by a
 dead step; the note line; `TOOL_RECIPE=0` — an empty line; the counter — one `recipe`/`tool_find`
-record per shown recipe (a journal failure does not break the block); a failure inside the
-search — an empty line and one warning in stderr, not a crash of the calling code.
+record per shown recipe (a journal failure does not break the block); a failed search leaves
+an empty line and one warning in stderr — not a crash of the calling code.
 """
 import json
 

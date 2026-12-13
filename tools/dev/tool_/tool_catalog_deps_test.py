@@ -99,7 +99,7 @@ def test_marker_in_find_text(layer):
     assert found
 
     text = tool_find_text(found)
-    assert '⚠ нет sure_absent_mod_7c2' in text
+    assert '⚠ missing sure_absent_mod_7c2' in text
     assert 'sure_absent_pkg_9e1' in text          # обе названы, не первая же
 
     clean = tool_find_text([f for f in tool_find('вернуть версию python', roots=[layer],

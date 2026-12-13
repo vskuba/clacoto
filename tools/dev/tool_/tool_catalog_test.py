@@ -214,9 +214,12 @@ def search_tree(tmp_path):
 
 
 def test_search_typos_flags_every_near_shape(search_tree):
-    """Каждая форма опечатки — находка с точным адресом: «словом», дефис, строчная, ПРОПИСНАЯ."""
+    """Каждая форма опечатки — находка с точным адресом: «словом» и дефис вместо двоеточия.
+
+    Строки «Ищут словами:» и "Search:" в любом регистре — верные, находкой не считаются.
+    """
     rows = tool_catalog_search_typos(search_tree / 'bad')
-    assert len(rows) == 5
+    assert len(rows) == 3
     assert {r['where'] for r in rows} == {'ns_/ns_module.py', 'ns_/ns_typo.py'}
     for row in rows:  # адрес указывает ровно на битую строку исходника
         source = (search_tree / 'bad' / row['where']).read_text(encoding='utf-8')
