@@ -1,56 +1,57 @@
 """
-Файл SQL на отдельные команды: по `;` вне строк, имён и комментариев.
+A SQL file into separate statements: on `;` outside strings, names and comments.
 
-Казалось бы, `sql.split(';')`. Так и пишут, и работает это ровно до первого
-файла, написанного рукой: точка с запятой живёт внутри значений (в промптах их
-десятки), внутри имён в обратных кавычках и внутри шапки файла, которой человек
-объясняет, зачем миграция нужна. Наивное деление рвёт команду пополам, и
-половина уезжает в базу отдельным мусорным запросом.
+It seems like `sql.split(';')`. That is what people write, and it works exactly until
+the first hand-written file: the semicolon lives inside values (prompts have dozens),
+inside names in backticks and inside the file header where a human explains why the
+migration is needed. Naive splitting tears a statement in half, and half of it leaves
+for the database as a separate junk query.
 
-## ⚠⚠ Разбирать надо и комментарии, а не только кавычки
+## ⚠⚠ Comments must be parsed too, not only quotes
 
-Копия этой функции в слое кавычки понимала, а комментарии — нет: «seed-файлы
-делает выгрузка, а не рука, и `--`-комментария с точкой с запятой в них не
-бывает». Для выгрузки это правда. Для миграций — нет, и цена видна числом: из
-232 файлов миграций соседнего проекта **136** разбирались неверно. Шапка
-склеивалась с первой командой, а у начальной схемы расходился и счёт — 108
-команд против 125.
+A copy of this function in the layer understood quotes but not comments: "seed files
+are made by the export, not by a hand, and a `--` comment with a semicolon never
+happens in them". For an export that is true. For migrations — no, and the price shows
+in numbers: of 232 migration files of a neighbouring project **136** were parsed
+wrong. The header stuck to the first statement, and the initial schema diverged in
+count too — 108 statements against 125.
 
-Поэтому разбор здесь один и полный: он годится и машинному дампу, и файлу,
-написанному рукой. Обратное неверно, и именно это разночтение развело две копии.
+So the parsing here is one and complete: it suits both a machine dump and a
+hand-written file. The reverse is false, and exactly this disagreement spread two
+copies apart.
 
-## ⚠ Что считается границей
+## ⚠ What counts as a boundary
 
-- `'`, `"` и `` ` `` открывают кусок, внутри которого `;` — текст, а не
-  разделитель. Обратные кавычки тоже: имя столбца с точкой с запятой возможно,
-  и в нём разбор обязан молчать.
-- `\\` внутри строки съедает следующий символ парой — иначе `\\'` закрыл бы
-  строку не там, где она закрыта, и остаток файла разобрался бы наизнанку.
-- `--` и `#` до конца строки **выбрасываются**: комментарий это не команда, и
-  отдавать его вызывающему значило бы предложить его выполнить.
+- `'`, `"` and `` ` `` open a piece inside which `;` is text, not a separator.
+  Backticks too: a column name with a semicolon is possible, and in it the parsing
+  must stay silent.
+- `\\` inside a string eats the next character as a pair — else `\\'` would
+  close the string not where it is closed, and the rest of the file would be parsed
+  upside down.
+- `--` and `#` to the end of the line are **dropped**: a comment is not a statement,
+  and handing it to the caller would mean offering it for execution.
 """
 
-# Чем открывается кусок, внутри которого `;` перестаёт быть разделителем.
-# Обратная кавычка здесь не для красоты — это имя столбца, и точка с запятой
-# внутри него возможна.
+# What opens a piece inside which `;` stops being a separator. The backtick here is
+# not for beauty — it is a column name, and a semicolon inside it is possible.
 SQL_SPLIT_QUOTES = ("'", '"', '`')
 
 
 def sql_split_statements(sql: str) -> list[str]:
     """
-    Разбить текст SQL на отдельные команды.
+    Break SQL text into separate statements.
 
     Args:
-        sql: содержимое файла — дампа, миграции, разового скрипта.
+        sql: file content — a dump, a migration, a one-off script.
 
     Returns:
-        Команды без завершающей `;`, пустые отброшены. Комментарии выброшены:
-        команда, состоящая из одной шапки, не возвращается вовсе.
+        Statements without the trailing `;`, empties dropped. Comments are thrown
+        away: a statement made of a header alone is not returned at all.
 
-    ⚠ Это разбор **текста**, а не разбор SQL: здесь нет ни грамматики, ни
-    понимания команд. Задача ровно одна — найти те `;`, которые вправду
-    разделители. Полноценный парсер стоил бы дороже задачи и вместе с тем
-    сломался бы на первом же диалектном расширении.
+    ⚠ This is a parse of **text**, not of SQL: there is no grammar and no command
+    understanding here. The task is exactly one — find the `;` that truly are
+    separators. A full parser would cost more than the task and at the same time
+    break on the first dialect extension.
     """
     statements, buf = [], []
     quote = None
@@ -62,8 +63,8 @@ def sql_split_statements(sql: str) -> list[str]:
 
         if quote:
             buf.append(char)
-            # Экранированный символ берём парой: одиночный `\'` иначе закрыл бы
-            # строку и увёл разбор в мусор до конца файла.
+            # The escaped character is taken as a pair: a single `\'` would
+            # otherwise close the string and lead the parsing into junk to the end.
             if char == '\\' and i + 1 < len(text):
                 buf.append(text[i + 1])
                 i += 2
@@ -79,8 +80,8 @@ def sql_split_statements(sql: str) -> list[str]:
             i += 1
             continue
 
-        # Комментарий до конца строки. Внутри него `;` — текст шапки, а не
-        # разделитель; сам комментарий в команду не попадает.
+        # A comment to the end of the line. Inside it `;` is header text, not a
+        # separator; the comment itself does not enter the statement.
         if text.startswith('--', i) or char == '#':
             end = text.find('\n', i)
             i = len(text) if end < 0 else end
@@ -104,30 +105,29 @@ def sql_split_statements(sql: str) -> list[str]:
 
 def sql_split_masked(sql: str) -> str:
     """
-    Текст SQL, где содержимое строк и комментариев сбито в `X`, а строки целы.
+    SQL text where string and comment contents are beaten down to `X`, lines intact.
 
-    Нужен тому, кто ищет в SQL **знаки**, а не команды: подмену буквы в
-    ключевом слове, неразрывный пробел, тире вместо минуса. Снаружи остаётся
-    только синтаксис — имена, ключевые слова, числа, — и любая находка в нём
-    настоящая.
+    It is for those who search SQL for **signs**, not commands: a letter swap in a
+    keyword, a non-breaking space, a dash instead of a minus. Only syntax remains
+    outside — names, keywords, numbers, — and any finding in it is real.
 
     Args:
-        sql: содержимое файла — миграции, дампа, разового скрипта.
+        sql: file content — a migration, a dump, a one-off script.
 
     Returns:
-        Текст той же длины в строках и в символах: каждый знак внутри кавычек
-        и комментариев заменён на `X`, переводы строк на месте. Номер строки в
-        ответе совпадает с номером строки в исходнике.
+        Text of the same length in lines and characters: every sign inside quotes and
+        comments replaced with `X`, line breaks in place. The line number in the
+        answer matches the line number in the source.
 
-    ⚠⚠ Кавычки, слэши и комментарии разбираются ОДНИМ проходом, и порядок
-    здесь не вопрос вкуса. Срезать комментарии раньше кавычек нельзя —
-    апостроф в прозе шапки (`healthcheck'а`) открыл бы литерал и погасил
-    пол-файла; гасить кавычки раньше комментариев нельзя — `--` внутри текста
-    промпта оторвал бы литералу хвост. Оба порядка уже были испробованы на
-    каталоге миграций и дали 677 и 64 ложные находки соответственно.
+    ⚠⚠ Quotes, backslashes and comments are parsed in ONE pass, and the order here is
+    not a matter of taste. Cutting comments before quotes is impossible — an
+    apostrophe in the header prose would open a literal and black out half the file;
+    blinding quotes before comments is impossible — a `--` inside prompt text would
+    tear the literal's tail off. Both orders were already tried on a migration
+    catalog and gave 677 and 64 false findings respectively.
 
-    ⚠ Это разбор текста, а не SQL: грамматики здесь нет, как и у соседа по
-    файлу. Задача ровно одна — отделить данные от синтаксиса.
+    ⚠ This is a parse of text, not of SQL: there is no grammar here, like its file
+    neighbour. The task is exactly one — separate data from syntax.
     """
     text = str(sql or '')
     out = []
@@ -138,8 +138,8 @@ def sql_split_masked(sql: str) -> str:
         char = text[i]
 
         if quote:
-            # ⚠ Экранированный знак берём парой: одиночный `\'` иначе закрыл бы
-            # строку и увёл разбор в мусор до конца файла.
+            # ⚠ The escaped sign is taken as a pair: a single `\'` would otherwise
+            # close the string and lead the parsing into junk to the end.
             if char == '\\' and i + 1 < len(text):
                 out.append('X')
                 out.append('\n' if text[i + 1] == '\n' else 'X')

@@ -3,7 +3,7 @@ import traceback
 
 from logging_.logging_ import logger_info
 
-# Переводим Hugging Face в 100% Offline-режим
+# Switch Hugging Face to 100% Offline mode
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 
@@ -12,14 +12,14 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models
 
-# Импортируем генераторы fastembed напрямую
+# Import the fastembed generators directly
 from fastembed import TextEmbedding, SparseTextEmbedding
 
-# Константы моделей
+# Model constants
 EMBEDDING_MODEL = 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'
 SPARSE_MODEL = 'Qdrant/bm25'
 
-# Глобальные инстансы для синглтонов
+# Global instances for the singletons
 qdrant_client: AsyncQdrantClient | None = None
 dense_encoder: TextEmbedding | None = None
 sparse_encoder: SparseTextEmbedding | None = None
@@ -27,7 +27,7 @@ sparse_encoder: SparseTextEmbedding | None = None
 
 def _qdrant_db_get_client() -> AsyncQdrantClient:
     """
-    Создает и возвращает клиент Qdrant (Singleton).
+    Creates and returns the Qdrant client (Singleton).
     """
     global qdrant_client
     if qdrant_client:
@@ -41,7 +41,7 @@ def _qdrant_db_get_client() -> AsyncQdrantClient:
 
 def _init_encoders():
     """
-    Инициализирует локальные энкодеры fastembed ровно один раз.
+    Initializes the local fastembed encoders exactly once.
     """
     global dense_encoder, sparse_encoder
     if dense_encoder is None:
@@ -52,8 +52,8 @@ def _init_encoders():
 
 async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) -> int:
     """
-    Динамическое сохранение данных в Qdrant на основе схемы метаданных со строгой валидацией.
-    Использует детерминированные ID на основе MySQL для предотвращения дублирования.
+    Dynamic data saving into Qdrant based on the metadata schema with strict validation.
+    Uses deterministic IDs based on MySQL to prevent duplication.
     """
     logger_info(
         f"📄 Qdrant save: "
@@ -64,7 +64,7 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) ->
 
     client: AsyncQdrantClient = _qdrant_db_get_client()
 
-    # Настройка моделей эмбеддингов для высокоуровневого API
+    # Configure the embedding models for the high-level API
     client.set_model(EMBEDDING_MODEL)
     client.set_sparse_model(SPARSE_MODEL)
 
@@ -77,16 +77,16 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) ->
 
         if field_document not in r:
             raise KeyError(
-                f"Ошибка валидации в коллекции '{collection_name}': "
-                f"В объекте под индексом {index} отсутствует обязательное текстовое поле '{field_document}'."
+                f"Validation error in collection '{collection_name}': "
+                f"The object at index {index} lacks the required text field '{field_document}'."
             )
 
         for field_name in metadata.keys():
             if field_name not in r:
                 raise KeyError(
-                    f"Ошибка синхронизации коллекции '{collection_name}': "
-                    f"Поле '{field_name}' заявлено в метаданных коллекции, "
-                    f"но отсутствует в объекте данных под индексом {index}."
+                    f"Collection '{collection_name}' synchronization error: "
+                    f"Field '{field_name}' is declared in the collection metadata, "
+                    f"but is absent from the data object at index {index}."
                 )
 
             value = r[field_name]
@@ -108,15 +108,15 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) ->
             point_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"fact_id_{mysql_id}"))
             point_ids.append(point_uuid)
         else:
-            # Фолбек, если id почему-то не пришел
+            # Fallback in case the id did not come for some reason
             document_text = r[field_document]
             point_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"fact_doc_hash_{document_text}"))
             point_ids.append(point_uuid)
 
-            # Логируем предупреждение, чтобы вы знали, что данные пришли без MySQL ID
+            # Log a warning so you know the data came without a MySQL ID
             logger_info(
-                f"⚠️ Внимание: В коллекции '{collection_name}' у объекта под индексом {index} "
-                f"отсутствует 'id'. Сгенерирован детерминированный UUID на основе текста документа."
+                f"⚠️ Warning: in collection '{collection_name}' the object at index {index} "
+                f"lacks an 'id'. A deterministic UUID was generated from the document text."
             )
 
     try:
@@ -129,10 +129,10 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) ->
     except Exception as e:
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Сбой при отправке в Qdrant: {e}."
-            f"Полный стек вызовов:\n{backtrace}"
+            f"❌ Failure sending to Qdrant: {e}."
+            f"Full traceback:\n{backtrace}"
         )
-        raise RuntimeError(f"Qdrant заблокировал пакетную вставку: {str(e)}")
+        raise RuntimeError(f"Qdrant blocked the batch insert: {str(e)}")
 
     return len(data)
 
@@ -144,29 +144,29 @@ async def qdrant_search(
         metadata_filter: dict[str, Any],
         limit: int = 5
 ) -> list[models.ScoredPoint]:
-    """Гибридный поиск по коллекции — близость по смыслу вместе с совпадением слов.
+    """"Hybrid search over a collection — semantic closeness together with word matching.
 
-    Запрос кодируется двумя моделями сразу: плотной многоязычной и разрежённой
-    BM25; имена векторов берутся из схемы самой коллекции, а не задаются здесь.
+    The query is encoded by two models at once: a dense multilingual one and a sparse
+    BM25; the vector names are taken from the collection schema, not set here.
 
     Args:
-        query_text: текст запроса.
-        collection_name: коллекция; несуществующая даёт пустой список, а не ошибку.
-        metadata: описание полей коллекции — по нему решается, какое условие
-            обязательно (`must`), а какое лишь поднимает точку в выдаче (`should`).
-        metadata_filter: значения условий; `None` и поля, которых нет в `metadata`,
-            пропускаются.
-        limit: сколько точек вернуть.
+        query_text: the query text.
+        collection_name: the collection; a non-existent one gives an empty list, not an error.
+        metadata: description of the collection fields — it decides which condition
+            is mandatory (`must`) and which only lifts a point in the results (`should`).
+        metadata_filter: condition values; `None` and fields absent from `metadata`
+            are skipped.
+        limit: how many points to return.
 
     Returns:
-        list[models.ScoredPoint]: найденное с оценкой; пусто — коллекции нет.
+        list[models.ScoredPoint]: what was found with its score; empty — the collection does not exist.
 
-    ⚠ Обязательными становятся только поля таблицы `fact`, оканчивающиеся на `_id`,
-    а также `id`, `document_id` и `tags`. Остальное уходит в `should` — то есть
-    **не сужает** выдачу, а лишь меняет порядок.
+    ⚠ Only fields of the `fact` table ending in `_id`, plus `id`, `document_id`
+    and `tags`, become mandatory. The rest goes to `should` — that is, it does
+    **not narrow** the results, it only changes the order.
 
-    ⚠ Тянет `fastembed` и веса моделей, а `HF_HUB_OFFLINE=1` выставляется на импорте
-    модуля: если весов нет в кэше, вызов упадёт и скачивать их не пойдёт.
+    ⚠ Pulls `fastembed` and the model weights, and `HF_HUB_OFFLINE=1` is set at module
+    import: if the weights are not in the cache, the call fails and will not download them.
     """
     logger_info(
         f"🔍 Qdrant search: "
@@ -186,7 +186,7 @@ async def qdrant_search(
     must_conditions = []
     should_conditions = []
 
-    # 1. Динамически распределяем фильтры на основе метаданных
+    # 1. Distribute the filters dynamically based on the metadata
     for field_name, value in metadata_filter.items():
         if value is None or field_name not in collection_metadata:
             continue
@@ -194,7 +194,7 @@ async def qdrant_search(
         field_info = collection_metadata[field_name]
         table_origin = field_info.get('table_name', '')
 
-        # Определяем, является ли поле системным идентификатором для 'must'
+        # Determine whether the field is a system identifier for 'must'
         is_must_field = table_origin == 'fact' and (
                 field_name.endswith('_id')
                 or field_name == 'id'
@@ -212,7 +212,7 @@ async def qdrant_search(
             else:
                 should_conditions.append(condition)
 
-            # Если значение — одиночное (строка, число, bool)
+            # If the value is single (string, number, bool)
         else:
             condition = models.FieldCondition(
                 key=field_name,
@@ -228,24 +228,24 @@ async def qdrant_search(
         should=should_conditions if should_conditions else None
     )
 
-    # 2. ИСПРАВЛЕНИЕ: Автоматически определяем точные имена векторов из схемы коллекции Qdrant
+    # 2. FIX: automatically determine the exact vector names from the Qdrant collection schema
     col_info = await client.get_collection(collection_name)
     vectors_config = col_info.config.params.vectors
     sparse_config = col_info.config.params.sparse_vectors
 
-    # Динамически ищем имя плотного вектора (в нем длинное техническое название модели)
+    # Dynamically find the dense vector name (it carries the long technical model name)
     dense_vector_name = ""
     if hasattr(vectors_config, 'map') and vectors_config.map:
         dense_vector_name = list(vectors_config.map.keys())[0]
     elif isinstance(vectors_config, dict) and vectors_config:
         dense_vector_name = list(vectors_config.keys())[0]
 
-    # Динамически ищем имя разреженного вектора
-    sparse_vector_name = "fast-sparse-bm25"  # значение по умолчанию
+    # Dynamically find the sparse vector name
+    sparse_vector_name = "fast-sparse-bm25"  # default value
     if sparse_config and isinstance(sparse_config, dict):
         sparse_vector_name = list(sparse_config.keys())[0]
 
-    # 3. Локально генерируем эмбеддинги
+    # 3. Generate the embeddings locally
     _init_encoders()
 
     dense_vector = next(dense_encoder.embed([query_text])).tolist()
@@ -260,26 +260,26 @@ async def qdrant_search(
         f"🔍 Qdrant search, query filter: {query_filter}"
     )
 
-    # 4. Выполняем векторный запрос с точными системными именами векторов
+    # 4. Run the vector query with the exact system vector names
     response = await client.query_points(
         collection_name=collection_name,
         prefetch=[
-            # Первый префетч: Поиск по плотным семантическим векторам
+            # First prefetch: search by dense semantic vectors
             models.Prefetch(
                 query=dense_vector,
-                using=dense_vector_name,  # Теперь здесь будет точное имя, например "fast-dense-..."
+                using=dense_vector_name,  # now the exact name will be here, e.g. "fast-dense-..."
                 limit=limit * 2,
                 filter=query_filter,
-                # Отсекаем всё, что имеет сходство ниже 45-50% (для косинусного расстояния)
+                # Cut off everything with similarity below 45-50% (for cosine distance)
                 # score_threshold=0.45
             ),
-            # Второй префетч: Поиск по разреженным векторам (BM25)
+            # Second prefetch: search by sparse vectors (BM25)
             models.Prefetch(
                 query=qdrant_sparse_vector,
-                using=sparse_vector_name,  # Точное имя разреженного вектора
+                using=sparse_vector_name,  # the exact sparse vector name
                 limit=limit * 2,
                 filter=query_filter,
-                # Отсекаем мусорный BM25 (если ключевое слово вообще не найдено в тексте)
+                # Cut off junk BM25 (if the keyword is not found in the text at all)
                 # score_threshold=0.1
             )
         ],
@@ -292,8 +292,8 @@ async def qdrant_search(
 
 async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter: dict[str, Any]) -> Any:
     """
-    Динамическое удаление точек из Qdrant по заданным фильтрам метаданных.
-    Все переданные фильтры объединяются через логическое 'И' (must).
+    Dynamic deletion of points from Qdrant by the given metadata filters.
+    All passed filters are joined by a logical AND (must).
     """
     client: AsyncQdrantClient = _qdrant_db_get_client()
 
@@ -304,16 +304,16 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
 
     must_conditions = []
 
-    # 2. Строим жесткие фильтры для удаления
+    # 2. Build the hard filters for deletion
     for field_name, value in metadata_filter.items():
         if value is None:
             continue
 
-        # Проверяем, существует ли поле в метаданных, во избежание ошибок Qdrant
+        # Check that the field exists in the metadata, to avoid Qdrant errors
         if field_name not in collection_metadata:
             continue
 
-        # Обработка списков (удаление по совпадению элемента в массиве tags)
+        # List handling (deletion by a matching item in the tags array)
         if isinstance(value, list):
             for item in value:
                 must_conditions.append(
@@ -322,7 +322,7 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
                         match=models.MatchValue(value=item)
                     )
                 )
-        # Обработка одиночных значений (girl_id, category и др.)
+        # Single-value handling (girl_id, category and others)
         else:
             must_conditions.append(
                 models.FieldCondition(
@@ -331,15 +331,15 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
                 )
             )
 
-    # Если фильтры не сформировались, прерываем выполнение,
-    # чтобы случайно не очистить всю коллекцию целиком
+    # If the filters did not form, abort the run,
+    # so as not to accidentally clean the whole collection at once
     if not must_conditions:
-        logger_info(f"Предотвращена полная очистка коллекции '{collection_name}': пустой фильтр удаления.")
+        logger_info(f"Prevented a full clean of collection '{collection_name}': empty delete filter.")
         return None
 
     query_filter = models.Filter(must=must_conditions)
 
-    # 3. Выполняем удаление
+    # 3. Perform the deletion
     logger_info(f"Qdrant remove: collection_name={collection_name}, filter={metadata_filter}")
 
     response = await client.delete(

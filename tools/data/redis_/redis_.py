@@ -6,17 +6,17 @@ _conn = None
 
 
 def redis_conn_get():
-    """Подключиться к Redis — один клиент на процесс, адрес из `REDIS_URL`.
+    """Connect to Redis — one client per process, address from `REDIS_URL`.
 
     Returns:
-        Redis: клиент, заведённый при первом обращении.
+        Redis: the client created at the first call.
 
-    ⚠ Клиент создаётся **без** `decode_responses`, поэтому `get` отдаёт `bytes`.
-    Строки из него читают только через `redis_text`: `str()` на байтах даёт
-    питоновское представление `b'…'`, и глазами это не ловится.
+    ⚠ The client is created **without** `decode_responses`, so `get` returns `bytes`.
+    Strings from it are read only through `redis_text`: `str()` on bytes gives the
+    Python representation `b'…'`, and the eyes do not catch it.
 
-    ⚠ Клиент лежит в модульной переменной. Импорт длинной формой
-    (`clacoto.redis_.redis_`) загрузит модуль второй раз — и клиентов станет два.
+    ⚠ The client lies in a module variable. A long-form import
+    (`clacoto.redis_.redis_`) loads the module a second time — and there will be two clients.
     """
     global _conn
     if _conn is None:
@@ -26,29 +26,29 @@ def redis_conn_get():
 
 
 def redis_text(value, default: str = '') -> str:
-    """Строка из Redis. ⚠ **Он отдаёт байты, а не строку.**
+    """A string from Redis. ⚠ **It gives bytes, not a string.**
 
     Args:
-        value: то, что вернул `get`.
-        default: чем заменить пустоту.
+        value: what `get` returned.
+        default: what to replace emptiness with.
 
     Returns:
-        str: значение строкой. `None` и пустота — `default`.
+        str: the value as a string. `None` and emptiness — `default`.
 
-    ⚠⚠ **Зачем понадобилось, и цена ошибки.** Клиент заводится без
-    `decode_responses`, то есть `get` возвращает `bytes`. Обычный `str(raw)` на
-    байтах даёт **питоновское представление**: `b'eyJhbGci…'` — вместе с буквой
-    `b` и кавычками. Строка выглядит почти правильной, и глазами это не ловится.
+    ⚠⚠ **Why it was needed, and the price of the error.** The client is created without
+    `decode_responses`, that is `get` returns `bytes`. An ordinary `str(raw)` on
+    bytes gives the **Python representation**: `b'eyJhbGci…'` — together with the letter
+    `b` and the quotes. The string looks almost right, and the eyes do not catch it.
 
-    В DatingAi так испортился кэш токена к API сайта знакомств: токен клали
-    верным, а читали как `b'eyJ…'`, сайт отвечал `401 IDX12709: CanReadToken()
-    returned false` — и панель **входила заново на каждый запрос** вместо одного
-    входа в 12 часов. Сайт счёл это перебором паролей и закрыл наш адрес на
-    неделю. Причину искали в паролях и в кругах, а она была в одной строке чтения.
+    In DatingAi the token cache to the dating site API was spoiled this way: the token was
+    put in correctly, but read as `b'eyJ…'`, the site answered `401 IDX12709: CanReadToken()
+    returned false` — and the panel **logged in again on every request** instead of one
+    login for 12 hours. The site took it for password brute-forcing and blocked our address
+    for a week. The cause was searched in passwords and in circles, but it was in one reading line.
 
-    ⚠ Сюита этого не поймала и поймать не могла: поддельный Redis в тестах отдаёт
-    `str`, как и положено подделке. Отсюда правило: **читать строки из Redis
-    только через эту функцию** — тогда и подделка, и живой клиент дают одно.
+    ⚠ The suite did not catch this and could not: the fake Redis in tests gives
+    `str`, as a fake should. Hence the rule: **read strings from Redis
+    only through this function** — then both the fake and the live client give one.
     """
     if value is None:
         return default

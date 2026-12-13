@@ -1,10 +1,10 @@
-"""`qdrant__test`: слой Qdrant офлайн — клиент и энкодеры подставлены, правила наши.
+"""`qdrant__test`: the Qdrant layer offline — the client and encoders are stand-ins, the rules are ours.
 
-Стратегия: живой Qdrant и fastembed-веса недоступны, поэтому подменяем
-`AsyncQdrantClient` (в модуле — fastembed в `sys.modules` до импорта) двойником с
-записью вызовов. Проверяем то, что в живую видно только по тихой порче данных:
-детерминированные UUID точек, разнос фильтров на `must`/`should`, защита от
-полной очистки коллекции, расщепление `tags`, имена векторов из схемы коллекции.
+Strategy: a live Qdrant and fastembed weights are unavailable, so we replace
+`AsyncQdrantClient` (in the module — fastembed in `sys.modules` before import) with a
+double that records calls. We check what in a live run shows up only as quiet data corruption:
+deterministic point UUIDs, the `must`/`should` filter split, protection against a
+full collection clean, `tags` splitting, vector names from the collection scheme.
 """
 import asyncio
 import os
@@ -13,24 +13,24 @@ import types
 import uuid
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import qdrant_` спотыкается
-# о соседний `qdrant_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips this file's directory into sys.path, and `import qdrant_` trips
+# over the neighbouring `qdrant_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
-# fastembed может быть не установлен (веса тянуть всё равно нельзя); заглушка
-# ставится до импорта модуля, а её конструкторы падают — чтобы ни один тест
-# случайно не инициализировал настоящий энкодер.
+# fastembed may not be installed (the weights cannot be pulled anyway); the stub
+# is set before the module import, and its constructors fail — so that no test
+# accidentally initializes the real encoder.
 if 'fastembed' not in sys.modules:
     _stub = types.ModuleType('fastembed')
 
     class _NoModel:
         def __init__(self, *args, **kwargs):
-            raise AssertionError('энкодеры в тестах инициализирует только monkeypatch')
+            raise AssertionError('in tests the encoders are initialized only by monkeypatch')
 
     _stub.TextEmbedding = _NoModel
     _stub.SparseTextEmbedding = _NoModel
@@ -40,11 +40,11 @@ import qdrant_.qdrant_ as mod
 from qdrant_client.http import models
 
 
-# ————— двойники —————
+# ————— stand-ins —————
 
 
 class _Arr:
-    """Мини-`numpy.array`: только `.tolist()`, как у реальных выходов fastembed."""
+    """A mini `numpy.array`: only `.tolist()`, like the real fastembed outputs."""
 
     def __init__(self, items):
         self._items = list(items)
@@ -68,7 +68,7 @@ class _Encoder:
 
 
 class _NamedVectors:
-    """Как `VectorsConfig` у именованных векторов: есть атрибут `.map`."""
+    """Like `VectorsConfig` for named vectors: it has the `.map` attribute."""
 
     def __init__(self, mapping):
         self.map = mapping
@@ -86,7 +86,7 @@ class _ColInfo:
 
 
 class FakeClient:
-    """Клиент Qdrant с записью вызовов: `self.calls` — имена, `self.kwargs` — по имени."""
+    """A Qdrant client with call recording: `self.calls` are the names, `self.kwargs` by name."""
 
     def __init__(self, exists=True, col_info=None, points=(), add_error=None):
         self.calls = []
@@ -99,7 +99,7 @@ class FakeClient:
         self.points = list(points)
         self.add_error = add_error
 
-    # fastembed-обвязка высокого уровня зовётся синхронно
+    # the high-level fastembed wrapper is called synchronously
     def set_model(self, model):
         self.kwargs.setdefault('set_model', []).append(model)
 
@@ -136,20 +136,20 @@ METADATA = {
     'document_id': {'table_name': 'fact'},
     'owner_id': {'table_name': 'fact'},
     'tags': {'table_name': 'fact'},
-    'score': {'table_name': 'fact'},       # fact, но не `_id`/`id`/`document_id`/`tags`
-    'category': {'table_name': 'girl'},    # чужая таблица
+    'score': {'table_name': 'fact'},       # fact, but not `_id`/`id`/`document_id`/`tags`
+    'category': {'table_name': 'girl'},    # a foreign table
 }
 
 
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
-    """Журнал модуля глушим: проверка идёт по структурированным данным, не по логам."""
+    """We silence the module log: the check goes by structured data, not by logs."""
     monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: None)
 
 
 @pytest.fixture
 def client(monkeypatch):
-    """Модуль думает, что клиент уже создан синглтоном; на деле — подделка."""
+    """The module thinks the client is already created by the singleton; in fact it is a stand-in."""
     fake = FakeClient()
     monkeypatch.setattr(mod, '_qdrant_db_get_client', lambda: fake)
     return fake
@@ -161,18 +161,18 @@ def _patch_encoders(monkeypatch):
     monkeypatch.setattr(mod, 'sparse_encoder', _Encoder(_SparseOut([1, 2], [0.5, 0.25])))
 
 
-# ————— импорт и синглтон клиента —————
+# ————— import and client singleton —————
 
 
 def test_import_forces_huggingface_offline():
-    """Модуль при импорте запрещает скачивание весов: HF_HUB_OFFLINE=1, иначе первый
-    вызов на машине без кэша уйдёт в сеть."""
+    """The module forbids weight downloads at import: HF_HUB_OFFLINE=1, otherwise the first
+    call on a machine without the cache would go to the network."""
     assert os.environ.get('HF_HUB_OFFLINE') == '1'
     assert os.environ.get('HF_HUB_DISABLE_SYMLINKS_WARNING') == '1'
 
 
 def test_client_is_singleton_built_once(monkeypatch):
-    """`_qdrant_db_get_client` создаёт клиента ровно один раз и переиспользует его."""
+    """`_qdrant_db_get_client` creates the client exactly once and reuses it."""
     built = []
 
     class CountingClient:
@@ -191,15 +191,15 @@ def test_client_is_singleton_built_once(monkeypatch):
         mod.qdrant_client = None
 
 
-# ————— qdrant_save: payloads и детерминированные id —————
+# ————— qdrant_save: payloads and deterministic ids —————
 
 
 def test_save_deterministic_ids_and_payloads(client):
-    """id точки = uuid5 от `fact_id_<mysql id>` — повторная отдача того же факта
-    перезаписывает свою точку, а не плодит дубли; `document` идёт в docs, а не в payload."""
+    """The point id = uuid5 of `fact_id_<mysql id>` — a repeated delivery of the same fact
+    overwrites its point instead of breeding duplicates; `document` goes into docs, not into payload."""
     data = [
-        {'id': 42, 'document': 'текст один', 'tags': 'a, b ,,', 'category': 'x'},
-        {'id': 43, 'document': 'текст два', 'tags': ['p', 'q'], 'category': 'y'},
+        {'id': 42, 'document': 'text one', 'tags': 'a, b ,,', 'category': 'x'},
+        {'id': 43, 'document': 'text two', 'tags': ['p', 'q'], 'category': 'y'},
     ]
     count = asyncio.run(mod.qdrant_save('facts', {'tags': {}, 'category': {}}, data))
 
@@ -209,73 +209,73 @@ def test_save_deterministic_ids_and_payloads(client):
         str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_id_42')),
         str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_id_43')),
     ]
-    assert added['documents'] == ['текст один', 'текст два']
-    # строка tags режется по запятой с пробелами и пустотами, список — как есть
+    assert added['documents'] == ['text one', 'text two']
+    # the tags string is cut on commas with spaces and empties, the list stays as it is
     assert added['metadata'][0]['tags'] == ['a', 'b']
     assert added['metadata'][1]['tags'] == ['p', 'q']
-    # document в payload не дублируется, остальные поля проходят
+    # document is not duplicated in payload, the rest of the fields pass
     assert 'document' not in added['metadata'][0]
     assert added['metadata'][0]['category'] == 'x'
-    # высокий API клиента сам кодирует тексты — модели обязаны быть названы
+    # the client's high-level API encodes the texts itself — the models must be named
     assert client.kwargs['set_model'] == [mod.EMBEDDING_MODEL]
     assert client.kwargs['set_sparse_model'] == [mod.SPARSE_MODEL]
 
 
 def test_save_without_mysql_id_falls_back_to_doc_hash(client):
-    """Без `id` точка всё равно детерминированная: uuid5 от текста документа."""
-    data = [{'document': 'просто текст без айди'}]
+    """Without `id` the point is still deterministic: uuid5 of the document text."""
+    data = [{'document': 'just text without an id'}]
     asyncio.run(mod.qdrant_save('facts', {}, data))
 
     assert client.kwargs['add']['ids'] == [
-        str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_doc_hash_просто текст без айди'))
+        str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_doc_hash_just text without an id'))
     ]
 
 
 def test_save_id_zero_uses_doc_hash_fallback(client):
-    """id=0 — не mysql-идентификатор, иначе нулевые точки всех таблиц слились бы в одну."""
-    data = [{'id': 0, 'document': 'текст'}]
+    """id=0 is not a mysql identifier, otherwise the zero points of all tables would merge into one."""
+    data = [{'id': 0, 'document': 'text'}]
     asyncio.run(mod.qdrant_save('facts', {}, data))
 
     assert client.kwargs['add']['ids'] == [
-        str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_doc_hash_текст'))
+        str(uuid.uuid5(uuid.NAMESPACE_DNS, 'fact_doc_hash_text'))
     ]
 
 
 def test_save_missing_document_names_index(client):
-    """Нет обязательного `document` — KeyError с индексом объекта, а не тихий пропуск."""
-    data = [{'id': 1, 'document': 'есть'}, {'id': 2, 'tags': 'a'}]
-    with pytest.raises(KeyError, match='под индексом 1'):
+    """No mandatory `document` — a KeyError with the object index, not a quiet skip."""
+    data = [{'id': 1, 'document': 'present'}, {'id': 2, 'tags': 'a'}]
+    with pytest.raises(KeyError, match='at index 1'):
         asyncio.run(mod.qdrant_save('facts', {}, data))
-    assert client.calls == []  # до вставки дело не дошло
+    assert client.calls == []  # the insert never happened
 
 
 def test_save_missing_metadata_field_names_field_and_index(client):
-    """Поле заявлено в метаданных, но отсутствует в объекте — явная ошибка синхронизации."""
-    data = [{'document': 'т', 'category': 'x'}, {'document': 'т2'}]
+    """A field is declared in the metadata but absent from the object — an explicit synchronization error."""
+    data = [{'document': 't', 'category': 'x'}, {'document': 't2'}]
     with pytest.raises(KeyError, match="'category'"):
         asyncio.run(mod.qdrant_save('facts', {'category': {}}, data))
     assert client.calls == []
 
 
 def test_save_add_failure_becomes_runtime_error(client):
-    """Сбой вставки не проглатывается и не голый traceback: RuntimeError с причиной."""
+    """An insert failure is not swallowed and not a bare traceback: a RuntimeError with the cause."""
     client.add_error = ValueError('collection is read-only')
-    with pytest.raises(RuntimeError, match='Qdrant заблокировал пакетную вставку'):
-        asyncio.run(mod.qdrant_save('facts', {}, [{'document': 'т'}]))
+    with pytest.raises(RuntimeError, match='Qdrant blocked the batch insert'):
+        asyncio.run(mod.qdrant_save('facts', {}, [{'document': 't'}]))
 
 
-# ————— qdrant_search: распределение must/should —————
+# ————— qdrant_search: the must/should split —————
 
 
 def _run_search(monkeypatch, client, metadata_filter, limit=5):
     _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('запрос', 'facts', METADATA, metadata_filter,
+    result = asyncio.run(mod.qdrant_search('query', 'facts', METADATA, metadata_filter,
                                           limit=limit))
     return client.kwargs['query_points'], result
 
 
 def test_search_missing_collection_returns_empty(client, monkeypatch):
-    """Нет коллекции — пустой список и ни одного запроса дальше проверки наличия."""
+    """No collection — an empty list and not a single request beyond the existence check."""
     client.exists = False
     _patch_encoders(monkeypatch)
     assert asyncio.run(mod.qdrant_search('q', 'facts', METADATA, {'id': 1})) == []
@@ -283,13 +283,13 @@ def test_search_missing_collection_returns_empty(client, monkeypatch):
 
 
 def test_search_system_fields_must_others_should(monkeypatch, client):
-    """Системные поля таблицы fact (`_id`, `id`, `document_id`, `tags`) сужают выдачу
-    через must; всё остальное — только should, то есть порядок, а не фильтр."""
+    """System fields of the fact table (`_id`, `id`, `document_id`, `tags`) narrow the results
+    through must; everything else is only should, that is order, not a filter."""
     kwargs, result = _run_search(monkeypatch, client, {
         'id': 7, 'owner_id': [1, 2], 'tags': ['a'],   # must
         'score': 5, 'category': 'cute',               # should
-        'unknown_field': 9,                           # нет в метаданных — пропускается
-        'document_id': None,                          # None — пропускается
+        'unknown_field': 9,                           # absent from the metadata — skipped
+        'document_id': None,                          # None — skipped
     }, limit=3)
 
     filt = kwargs['prefetch'][0].filter
@@ -298,13 +298,13 @@ def test_search_system_fields_must_others_should(monkeypatch, client):
     by_key = {c.key: c.match for c in filt.must}
     assert isinstance(by_key['id'], models.MatchValue) and by_key['id'].value == 7
     assert isinstance(by_key['owner_id'], models.MatchAny) and by_key['owner_id'].any == [1, 2]
-    # пустых секций в фильтре не бывает
+    # there are no empty sections in the filter
     assert _run_search(monkeypatch, client, {'score': 1})[0]['prefetch'][0].filter.must is None
 
 
 def test_search_prefetch_hybrid_rrf(monkeypatch, client):
-    """Гибрид: два префетча (плотный + BM25) с удвоенным лимитом, склейка RRF,
-    на выходе — точки ответа как есть."""
+    """Hybrid: two prefetches (dense + BM25) with a doubled limit, RRF merge,
+    on output — the response points as they are."""
     client.points = ['p1', 'p2']
     kwargs, result = _run_search(monkeypatch, client, {'id': 7}, limit=4)
 
@@ -317,39 +317,39 @@ def test_search_prefetch_hybrid_rrf(monkeypatch, client):
     assert dense.using == 'fast-dense-multilingual'
     assert sparse.using == 'fast-sparse-bm25-ILg2yS'
     assert sparse.query.indices == [1, 2] and sparse.query.values == [0.5, 0.25]
-    assert dense.filter == sparse.filter  # один и тот же фильтр на оба префетча
+    assert dense.filter == sparse.filter  # the same filter for both prefetches
 
 
 def test_search_vector_names_from_collection_scheme(monkeypatch, client):
-    """Имена векторов берутся из схемы коллекции: dict у dense — тоже работает,
-    у sparse без схемы — прежнее имя по умолчанию."""
+    """Vector names are taken from the collection scheme: a dict for dense also works,
+    for sparse without a scheme — the former default name."""
     client.col_info = _ColInfo({'vec-a': {}, 'vec-b': {}}, None)
     kwargs, _ = _run_search(monkeypatch, client, {'id': 1})
     assert kwargs['prefetch'][0].using == 'vec-a'
     assert kwargs['prefetch'][1].using == 'fast-sparse-bm25'
 
 
-# ————— qdrant_remove_by: защита от полной очистки —————
+# ————— qdrant_remove_by: protection against a full clean —————
 
 
 def test_remove_missing_collection_no_delete(client):
-    """Нет коллекции — None и ни одного вызова delete."""
+    """No collection — None and not a single delete call."""
     client.exists = False
     assert asyncio.run(mod.qdrant_remove_by('facts', METADATA, {'id': 1})) is None
     assert client.calls == ['collection_exists']
 
 
 def test_remove_empty_filter_blocks_wipe(client):
-    """Фильтр из None/неизвестных полей — это пустой фильтр; удаление без него
-    стёрло бы коллекцию целиком."""
+    """A filter from None/unknown fields is an empty filter; a delete without it
+    would wipe the collection entirely."""
     assert asyncio.run(mod.qdrant_remove_by('facts', METADATA, {'id': None,
                                                                 'ghost': 1})) is None
     assert 'delete' not in client.kwargs
 
 
 def test_remove_all_conditions_are_must_and(client):
-    """Все фильтры удаителя — must (логическое «И»); список разворачивается в
-    несколько условий, значения одиночные — MatchValue."""
+    """All the deleter's filters are must (logical AND); a list unfolds into
+    several conditions, single values — MatchValue."""
     out = asyncio.run(mod.qdrant_remove_by('facts', METADATA,
                                           {'id': 5, 'tags': ['a', 'b'], 'category': 'x'}))
     assert out == {'status': 'ok'}
