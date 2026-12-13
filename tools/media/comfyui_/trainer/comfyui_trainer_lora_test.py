@@ -1,10 +1,10 @@
-"""Тесты драйвера обучения лоры — офлайн: `subprocess` и `_sh` подменены, фермы и GPU нет.
+"""Lora training driver tests — offline: `subprocess` and `_sh` are substituted, no farm and no GPU.
 
-Проверяются решения драйвера, а не вызовы подделок: конфиг ai-toolkit из
-параметров, отказ по свободной памяти, «не запускать второго», восстановление
-после обрыва запуска, разбор tqdm-прогресса, гибель трейнера до весов и забор
-лоры (пустой файл — не лора, ферма не тронута). Часы подставные: пауз по 20–30 с
-в тесте нет.
+The driver's decisions are checked, not the fakes' calls: the ai-toolkit config
+from parameters, the refusal on free memory, "do not start a second one",
+recovery after a broken start, the tqdm progress parse, the trainer dying before
+the weights and the lora pull (an empty file is not a lora, the farm untouched).
+The clocks are substituted: no 20–30 s pauses in the test.
 """
 import subprocess
 import sys
@@ -28,7 +28,7 @@ _CLOCKS = []
 
 @pytest.fixture(autouse=True)
 def stopped_clock(monkeypatch):
-    """Часы подставнены ВСЕМ тестам файла: ни один прогон не засыпает на 20–30 с по-настоящему."""
+    """Clocks substituted for ALL tests of the file: no run sleeps 20–30 s for real."""
     clock = _Clock()
     _CLOCKS.clear()
     _CLOCKS.append(clock)
@@ -36,80 +36,80 @@ def stopped_clock(monkeypatch):
 
 
 def _clock():
-    """Часы текущего теста (их ставит `stopped_clock`)."""
+    """The current test's clocks (`stopped_clock` installs them)."""
     return _CLOCKS[0]
 
 
-# ————— разбор прогресса —————
+# ————— progress parse —————
 
 def test_progress_reads_steps_and_seconds_from_tqdm_line():
-    """`1212/1500 [3:03:00<38:10, …]` — шаг 1212 из 1500, прошло 10980 с, осталось 2290 с."""
+    """`1212/1500 [3:03:00<38:10, …]` — step 1212 of 1500, 10980 s passed, 2290 s left."""
     got = comfyui_trainer_lora_progress(
         '1212/1500 [3:03:00<38:10,  7.95s/it, lora:0.05, loss:0.01]')
     assert got == {'step': 1212, 'total': 1500, 'passed': 3 * 3600 + 3 * 60, 'left': 2290}
 
 
 def test_progress_plain_seconds_are_counted_as_seconds():
-    """Разделённые двоеточиями минуты — минуты: `left` из `1:30` равен 90 с."""
+    """Colon-separated minutes are minutes: `left` from `1:30` equals 90 s."""
     got = comfyui_trainer_lora_progress('5/1500 [0:00:05<1:30,  1.20s/it, loss:0.02]')
     assert got['passed'] == 5 and got['left'] == 90
 
 
 def test_progress_unknown_left_is_none_not_zero():
-    """tqdm без оценки остатка (`?`) — None: ноль выглядел бы как «кончится сейчас»."""
+    """tqdm without an ETA (`?`) — None: a zero would look like "ending now"."""
     got = comfyui_trainer_lora_progress('5/1500 [0:00:05<?, ?it/s, loss:0.02]')
     assert got['step'] == 5 and got['total'] == 1500 and got['left'] is None
 
 
-@pytest.mark.parametrize('text', ['', None, 'loading checkpoint', 'шаг 12 из 1500',
+@pytest.mark.parametrize('text', ['', None, 'loading checkpoint', 'step 12 of 1500',
                                  '12/1500 3:03:00<38:10'])
 def test_progress_without_tqdm_line_is_none(text):
-    """Нет строки прогресса (лог пуст, мусор, другой формат) — None, а не полу-словарь."""
+    """No progress line (empty log, garbage, another format) — None, not a half-dict."""
     assert comfyui_trainer_lora_progress(text) is None
 
 
-# ————— жив ли трейнер —————
+# ————— is the trainer alive —————
 
 def test_alive_yes_when_process_listed(monkeypatch):
-    farm = _farm(monkeypatch, {'pgrep': 'жив'})
+    farm = _farm(monkeypatch, {'pgrep': 'alive'})
     assert comfyui_trainer_lora_alive('nova', 'u@farm', 'comfyui') is True
-    # шаблон с `[r]` — чтобы pgrep не нашёл собственную командную строку
+    # the pattern with `[r]` — so pgrep does not find its own command line
     assert "[r]un.py config/nova.yaml" in farm[0]
 
 
 def test_alive_no_when_process_absent(monkeypatch):
-    _farm(monkeypatch, {'pgrep': 'нет'})
+    _farm(monkeypatch, {'pgrep': 'dead'})
     assert comfyui_trainer_lora_alive('nova', 'u@farm', '') is False
 
 
 def test_alive_retries_dropped_ssh_instead_of_saying_no(monkeypatch):
-    """Сбой ssh — повтор, а не «нет»: иначе вызывающий снёс бы `rm -rf` живое обучение."""
+    """An ssh failure is a retry, not "no": otherwise the caller would have `rm -rf`'d a live training."""
     clock = _clock()
-    _farm(monkeypatch, {'pgrep': [_drop(), _drop(), 'жив']})
+    _farm(monkeypatch, {'pgrep': [_drop(), _drop(), 'alive']})
     assert comfyui_trainer_lora_alive('nova', 'u@farm', 'comfyui', tries=5) is True
-    assert clock.slept == [30.0, 30.0]        # пауза между попытками, без живых 30 с
+    assert clock.slept == [30.0, 30.0]        # the pause between attempts, without live 30 s
 
 
 def test_alive_gives_up_with_last_error_not_false(monkeypatch):
-    """Все попытки оборвались — наружу исключение: «не знаю» решает вызывающий, не False."""
+    """All attempts broke — the exception goes out: "I do not know" is decided by the caller, not False."""
     _clock()
     _farm(monkeypatch, {'pgrep': [_drop(), _drop(), _drop()]})
     with pytest.raises(subprocess.CalledProcessError):
         comfyui_trainer_lora_alive('nova', 'u@farm', '', tries=3)
 
 
-# ————— прогон: конфиг, память, старт, опрос, снятие —————
+# ————— the run: config, memory, start, polling, pulling —————
 
 def test_lora_refuses_empty_buckets(monkeypatch, tmp_path):
-    """Пустые бакеты — `ValueError` до всякого похода к ферме: учить не на чем."""
+    """Empty buckets — a `ValueError` before any trip to the farm: nothing to train on."""
     farm, spawns = _farm(monkeypatch, {}), _spawns(monkeypatch, b'')
-    with pytest.raises(ValueError, match='buckets пуст'):
+    with pytest.raises(ValueError, match='buckets is empty'):
         _lora(tmp_path, farm, spawns=spawns, buckets=[])
     assert farm == [] and spawns['cmds'] == []
 
 
 def test_config_carries_the_call_parameters(monkeypatch, tmp_path):
-    """Yaml ai-toolkit собран из аргументов: сеть, шаги, lr, seed, бакеты целыми числами."""
+    """The ai-toolkit yaml assembled from arguments: net, steps, lr, seed, buckets as integers."""
     out = _out(tmp_path)
     spawns = _spawns(monkeypatch, b'lf' * 8)
     farm = _farm(monkeypatch, _ok_answers())
@@ -127,7 +127,7 @@ def test_config_carries_the_call_parameters(monkeypatch, tmp_path):
 
 
 def test_config_keeps_encoders_frozen_and_latents_cached(monkeypatch, tmp_path):
-    """Энкодеры не учатся, латенты кэшируются на диск, база — flux с явными путями."""
+    """The encoders do not train, latents cache to disk, the base is flux with explicit paths."""
     spawns = _spawns(monkeypatch, b'lf' * 8)
     farm = _farm(monkeypatch, _ok_answers())
     _lora(tmp_path, farm, spawns=spawns, base='/f/flux1-diffusers', vae='/f/ae.safetensors',
@@ -140,7 +140,7 @@ def test_config_keeps_encoders_frozen_and_latents_cached(monkeypatch, tmp_path):
 
 
 def test_config_uploaded_by_name_under_toolkit(monkeypatch, tmp_path):
-    """Конфиг — в `{toolkit}/config/{name}.yaml`; адрес фермы разобран по флагам."""
+    """The config goes to `{toolkit}/config/{name}.yaml`; the farm address split by flags."""
     spawns = _spawns(monkeypatch, b'lf' * 8)
     farm = _farm(monkeypatch, _ok_answers())
     _lora(tmp_path, farm, spawns=spawns, farm_ssh='-i /keys/farm root@10.0.0.9',
@@ -151,27 +151,27 @@ def test_config_uploaded_by_name_under_toolkit(monkeypatch, tmp_path):
 
 
 def test_lora_refuses_when_farm_memory_short(monkeypatch, tmp_path):
-    """Свободно меньше запаса — отказ до запуска: единая память GB10, OOM всей ферме."""
+    """Free memory below the margin — refusal before start: GB10 unified memory, OOM for the whole farm."""
     spawns = _spawns(monkeypatch, b'')
     farm = _farm(monkeypatch, {'MemAvailable': _gib(COMFYUI_TRAINER_MEM_MARGIN - 2)})
-    with pytest.raises(RuntimeError, match='не отправляю'):
+    with pytest.raises(RuntimeError, match='not sending'):
         _lora(tmp_path, farm, spawns=spawns)
-    # конфиг успел уйти (порядок такой), а ферму спросили ровно один раз и прогон не отправили
+    # the config did get sent (the order is that), the farm was asked exactly once and the run was not sent
     assert len(farm) == 1 and 'MemAvailable' in farm[0]
     assert len(spawns['cmds']) == 1 and 'cat > ' in spawns['cmds'][0]
 
 
 def test_lora_does_not_start_second_trainer(monkeypatch, tmp_path):
-    """Живой трейнер — второй не поднимаем (две копии по ~35 ГиБ уложат ферму)."""
-    farm = _farm(monkeypatch, _ok_answers(alive='жив'))
+    """A live trainer — we do not raise a second one (two copies of ~35 GiB will flatten the farm)."""
+    farm = _farm(monkeypatch, _ok_answers(alive='alive'))
     _lora(tmp_path, farm, spawns=_spawns(monkeypatch, b'lf' * 8))
     assert not any('setsid' in c for c in farm)
 
 
 def test_lora_recovers_when_launch_dropped_but_trainer_alive(monkeypatch, tmp_path):
-    """Обрыв ssh на запуске — ещё не провал: трейнер мог встать, и опрос продолжается."""
+    """An ssh break at start is not a failure yet: the trainer may have come up, and polling continues."""
     clock = _clock()
-    answers = _ok_answers(alive=['нет', 'жив'])   # жив к моменту проверки после обрыва
+    answers = _ok_answers(alive=['dead', 'alive'])   # alive by the check after the break
     answers['setsid'] = subprocess.CalledProcessError(255, ['ssh'])
     farm = _farm(monkeypatch, answers)
     got = _lora(tmp_path, farm, spawns=_spawns(monkeypatch, b'lf' * 8))
@@ -179,16 +179,16 @@ def test_lora_recovers_when_launch_dropped_but_trainer_alive(monkeypatch, tmp_pa
 
 
 def test_lora_reports_steps_to_callback_and_survives_it(monkeypatch, tmp_path):
-    """`on_step` идёт каждым кругом опроса; падение показчика не роняет обучение."""
+    """`on_step` goes every poll round; a falling indicator must not drop the training."""
     _clock()
-    answers = _ok_answers(poll=['жив\n1212/1500 [3:03:00<38:10,  7.95s/it, loss:0.01]',
-                               f'жив\n{WEIGHTS}'])
+    answers = _ok_answers(poll=['alive\n1212/1500 [3:03:00<38:10,  7.95s/it, loss:0.01]',
+                               f'alive\n{WEIGHTS}'])
     farm = _farm(monkeypatch, answers)
     seen = []
 
     def on_step(step):
         seen.append(step)
-        raise RuntimeError('показчик упал')
+        raise RuntimeError('the indicator fell')
 
     got = _lora(tmp_path, farm, spawns=_spawns(monkeypatch, b'lf' * 8), on_step=on_step)
     assert seen == [{'step': 1212, 'total': 1500, 'passed': 10980, 'left': 2290}]
@@ -196,9 +196,9 @@ def test_lora_reports_steps_to_callback_and_survives_it(monkeypatch, tmp_path):
 
 
 def test_lora_fails_with_log_when_trainer_died(monkeypatch, tmp_path):
-    """Трейнер сдох до весов — RuntimeError со словами лога, папка прогона не тронута."""
+    """The trainer died before the weights — RuntimeError with the log's words, the run folder untouched."""
     _clock()
-    answers = _ok_answers(poll='нет')
+    answers = _ok_answers(poll='dead')
     answers['tail'] = 'CUDA out of memory. Tried to allocate 20.00 GiB'
     farm = _farm(monkeypatch, answers)
     with pytest.raises(RuntimeError, match='out of memory'):
@@ -207,20 +207,20 @@ def test_lora_fails_with_log_when_trainer_died(monkeypatch, tmp_path):
 
 
 def test_lora_gives_up_while_trainer_alive_at_deadline(monkeypatch, tmp_path):
-    """Трейнер жив, но до дедлайна весов нет — `TimeoutError`, а не бесконечный опрос."""
+    """The trainer is alive but no weights by the deadline — a `TimeoutError`, not endless polling."""
     _clock()
-    farm = _farm(monkeypatch, _ok_answers(poll='жив'))
-    with pytest.raises(TimeoutError, match='не дошёл до весов'):
+    farm = _farm(monkeypatch, _ok_answers(poll='alive'))
+    with pytest.raises(TimeoutError, match='did not reach the weights'):
         _lora(tmp_path, farm, spawns=_spawns(monkeypatch, b''), timeout=45)
-    assert "[r]un.py config/nova.yaml" in farm[-1]   # опрос спрашивает и про живость тоже
+    assert "[r]un.py config/nova.yaml" in farm[-1]   # the poll asks about liveness too
 
 
 def test_lora_takes_the_newest_weights_of_the_folder(monkeypatch, tmp_path):
-    """В папке прогона две подборки — забирают последнюю: предыдущая — шаг-сохранение."""
+    """Two sets in the run folder — the last one is taken: the previous is a step-save."""
     _clock()
     older, newer = (f'{OUT_DIR}/nova/nova-000001.safetensors',
                     f'{OUT_DIR}/nova/nova-000002.safetensors')
-    farm = _farm(monkeypatch, _ok_answers(poll=f'жив\n{older}\n{newer}'))
+    farm = _farm(monkeypatch, _ok_answers(poll=f'alive\n{older}\n{newer}'))
     spawns = _spawns(monkeypatch, b'lf' * 8)
     assert _lora(tmp_path, farm, spawns=spawns).endswith('nova.safetensors')
     assert [c for c in spawns['cmds'] if ' cat ' in c] == [
@@ -228,19 +228,19 @@ def test_lora_takes_the_newest_weights_of_the_folder(monkeypatch, tmp_path):
 
 
 def test_lora_poll_survives_dropped_ssh_mid_training(monkeypatch, tmp_path):
-    """Сбой ssh на круге опроса — круг пропускается, живое обучение не объявляется провалом."""
+    """An ssh failure on a poll round — the round is skipped, a live training is not declared a failure."""
     _clock()
     answers = _ok_answers()
-    answers['ls '] = [_drop(), f'жив\n{WEIGHTS}']
+    answers['ls '] = [_drop(), f'alive\n{WEIGHTS}']
     farm = _farm(monkeypatch, answers)
     got = _lora(tmp_path, farm, spawns=_spawns(monkeypatch, b'lf' * 8))
     assert got.endswith('nova.safetensors')
 
 
-# ————— снятие лоры —————
+# ————— pulling the lora —————
 
 def test_pull_takes_weights_and_clears_the_farm_folder(monkeypatch, tmp_path):
-    """Непустой забор — файл в проекте под именем персоны, папка прогона стёрта на ферме."""
+    """A non-empty pull — the file in the project under the persona's name, the run folder erased on the farm."""
     farm = _farm(monkeypatch, {'rm -rf': ''})
     spawns = _spawns(monkeypatch, b'safetensors-bytes')
     out = _out(tmp_path)
@@ -248,23 +248,23 @@ def test_pull_takes_weights_and_clears_the_farm_folder(monkeypatch, tmp_path):
     assert got == f'{out}/nova.safetensors'
     assert Path(got).stat().st_size == len(b'safetensors-bytes')
     assert farm[-1] == f'rm -rf {OUT_DIR}/nova'
-    # лора идёт через stdout, stderr — в файл: иначе `cat` молча не найдёт весов
+    # the lora goes through stdout, stderr — to a file: otherwise `cat` silently finds no weights
     assert 'cat ' in spawns['cmds'][0] and 'docker exec comfyui cat ' in spawns['cmds'][0]
 
 
 def test_pull_keeps_weights_on_farm_when_file_came_empty(monkeypatch, tmp_path):
-    """Пустой забор — провал И уборки нет: ферма остаётся единственным местом, где веса."""
+    """An empty pull — a failure AND no cleanup: the farm stays the only place the weights are."""
     farm = _farm(monkeypatch, {'rm -rf': ''})
     _spawns(monkeypatch, b'')
     out = _out(tmp_path)
-    with pytest.raises(RuntimeError, match='снялась пустой'):
+    with pytest.raises(RuntimeError, match='came off empty'):
         lora_mod._pull('u@farm', '', WEIGHTS, out, 'nova')
     assert not any('rm -rf' in c for c in farm)
     assert Path(out, 'nova.safetensors').stat().st_size == 0
 
 
 def test_cli_help_names_farm_options():
-    """Дым: `--help` CLI не трогает ферму и перечисляет параметры прогона."""
+    """Smoke: the `--help` CLI does not touch the farm and lists the run parameters."""
     proc = subprocess.run([sys.executable, '-m', 'comfyui_.trainer.comfyui_trainer_lora', '--help'],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=60)
@@ -272,13 +272,12 @@ def test_cli_help_names_farm_options():
     assert '--farm-ssh' in proc.stdout and '--dataset' in proc.stdout and '--buckets' in proc.stdout
 
 
-# ————— подделки —————
+# ————— fakes —————
 
 class _Clock:
-    """Подставное `time`: `sleep` двигает часы, не засыпая; `monotonic` — эти же часы.
+    """The substituted `time`: `sleep` moves the clock without sleeping; `monotonic` is that same clock.
 
-    Счётчик в `monotonic` — сторож: круг опроса без паузы морозит часы и крутится
-    вечно, а тест обязан падать, а не висеть.
+    The counter in `monotonic` is a guard: a poll round without a pause freezes the clock and spins forever, and the test must fail, not hang.
     """
 
     LIMIT = 10_000
@@ -295,17 +294,17 @@ class _Clock:
     def monotonic(self):
         self.ticks += 1
         if self.ticks > self.LIMIT:
-            raise RuntimeError('часы не движутся: в круге опроса пропала пауза')
+            raise RuntimeError('the clock is not moving: the poll loop lost its pause')
         return self.now
 
 
 def _gib(gib):
-    """Что возвращает ферма на `grep MemAvailable … | tr -cd 0-9\\n`: кибибайты числом."""
+    """What the farm returns for `grep MemAvailable … | tr -cd 0-9\\n`: kibibytes as a number."""
     return f'{int(gib * 2 ** 20)}'
 
 
 def _drop():
-    """Значение-осечка: такой ответ `_sh` бросает, как настоящий оборванный ssh."""
+    """A stall value: `_sh` throws on such an answer, like a real broken ssh."""
     return subprocess.CalledProcessError(255, ['ssh'], b'', b'Connection timed out')
 
 
@@ -313,12 +312,12 @@ _MARKERS = ('MemAvailable', 'ls ', 'setsid', 'rm -rf', 'pgrep', 'tail')
 
 
 def _farm(monkeypatch, answers):
-    """Подмена `_sh`: ответ по первому узнавшемуся признаку команды; список значений — по кругам.
+    """The `_sh` substitute: an answer by the first recognized command marker; a value list goes by rounds.
 
-    Неузнанная команда — провал теста, а не пустой ответ: иначе новый запрос
-    фермы тихо получил бы «ничего» и тест врал бы о поведении драйвера.
+    An unrecognized command — a test failure, not an empty answer: otherwise a new
+    farm query would quietly get "nothing" and the test would lie about the driver's behavior.
 
-    Возвращает список shell-строк, уходивших на ферму: по ним и проверяются решения.
+    Returns the list of shell strings that went to the farm: the decisions are checked by them.
     """
     calls = []
     round_ = {}
@@ -336,23 +335,23 @@ def _farm(monkeypatch, answers):
             if isinstance(val, Exception):
                 raise val
             return val
-        raise AssertionError(f'ферме неизвестно что отвечать: {sh!r}')
+        raise AssertionError(f'the farm does not know what to answer: {sh!r}')
 
     monkeypatch.setattr(lora_mod, '_sh', fake)
     return calls
 
 
-def _ok_answers(alive='нет', poll=None):
-    """Ферма, готовая к прогону: памяти с запасом, трейнера нет, веса сняты первым же кругом."""
-    return {'MemAvailable': _gib(120), 'pgrep': alive, 'setsid': 'запущено',
-            'ls ': poll if poll is not None else f'жив\n{WEIGHTS}', 'rm -rf': '', 'tail': ''}
+def _ok_answers(alive='dead', poll=None):
+    """A farm ready for the run: memory with margin, no trainer, weights pulled by the very first round."""
+    return {'MemAvailable': _gib(120), 'pgrep': alive, 'setsid': 'started',
+            'ls ': poll if poll is not None else f'alive\n{WEIGHTS}', 'rm -rf': '', 'tail': ''}
 
 
 def _spawns(monkeypatch, weights):
-    """Подмена `subprocess.run` модуля: конфиг — в `input`, лора — прямо в файл из `stdout`.
+    """The module's `subprocess.run` substitute: the config — into `input`, the lora — straight into the file from `stdout`.
 
-    Как и настоящий `subprocess`, подделка не терпит `capture_output` рядом с
-    `stdout`: на этом сочетании забор весов падал всегда.
+    Like the real `subprocess`, the fake does not tolerate `capture_output` next to
+    `stdout`: the weight pull always fell on this combination.
     """
     seen = {'yml': None, 'cmds': [], 'args': []}
 
@@ -378,12 +377,12 @@ def _out(tmp_path):
 
 
 def _lora(tmp_path, farm, *, spawns=None, out_dir=None, **over):
-    """Прогон с подставными фермой и часами. `farm` — список вызовов из `_farm`: он же сторож.
+    """A run with substituted farm and clocks. `farm` — the call list from `_farm`: it is also a guard.
 
-    Ферма обязана быть подставленной заранее: без этого `_sh` ушёл бы на настоящий ssh.
+    The farm must be substituted in advance: without that `_sh` would go to a real ssh.
     """
-    assert isinstance(farm, list), 'ферма обязана быть подставной (_farm)'
-    assert spawns is not None, 'subprocess.run обязан быть подставлен (_spawns)'
+    assert isinstance(farm, list), 'the farm must be substituted (_farm)'
+    assert spawns is not None, 'subprocess.run must be substituted (_spawns)'
     kw = dict(name='nova', dataset='/f/frames', base='/f/flux1-diffusers',
               vae='/f/ae.safetensors', rank=16, alpha=16, lr=4e-4, steps=1500,
               seed=7, out=out_dir or _out(tmp_path), farm_ssh='u@farm',
