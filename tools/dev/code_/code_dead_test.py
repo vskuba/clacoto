@@ -1,4 +1,4 @@
-"""Проверки `code_dead`: вердикты по слоям, слепота к комментариям, живые метки."""
+"""Checks for `code_dead`: verdicts by layer, blindness to comments, live marks."""
 import textwrap
 
 import pytest
@@ -32,7 +32,7 @@ def test_unused_names_get_a_verdict(tmp_path):
 
 def test_read_in_code_keeps_name_alive(tmp_path):
     _file(tmp_path, 'mod.py', "def _helper():\n    return 1\n")
-    # читатель — main: он из суда исключён, иначе сам встал бы в список мёртвых
+    # the reader is main: it is excluded from judgment, otherwise it would land in the dead list itself
     _file(tmp_path, 'user.py', "def main():\n    return _helper()\n")
 
     assert _dead(tmp_path) == []
@@ -59,7 +59,7 @@ def test_name_met_only_in_tests(tmp_path):
     found = _dead(tmp_path)
 
     assert [(one['name'], one['verdict'], one['seen']) for one in found] == \
-        [('_legacy', CODE_DEAD_TESTS_ONLY, ['тесты'])]
+        [('_legacy', CODE_DEAD_TESTS_ONLY, ['tests'])]
 
 
 def test_name_met_only_in_docs(tmp_path):
@@ -69,7 +69,7 @@ def test_name_met_only_in_docs(tmp_path):
     found = _dead(tmp_path)
 
     assert [(one['name'], one['verdict'], one['seen']) for one in found] == \
-        [('_deprecated', CODE_DEAD_DOC_ONLY, ['док'])]
+        [('_deprecated', CODE_DEAD_DOC_ONLY, ['docs'])]
 
 
 def test_frame_marks_and_prefixes_are_never_judged(tmp_path):
@@ -140,7 +140,7 @@ def test_shared_layer_seen_when_judging_keys(tmp_path):
     _file(tmp_path, 'clacoto/lib.py', "y = payload['key_qa']\n")
 
     assert _dead(tmp_path, keys=True) == []
-    # а без режима ключей сам ключ не судится вовсе: судят только определения.
+    # without the keys mode the key itself is not judged at all: only definitions are judged.
     assert [one['name'] for one in _dead(tmp_path)] == ['build']
 
 
@@ -163,18 +163,18 @@ def test_search_grows_to_repository_with_dotgit_file(tmp_path):
 
 
 def test_format_sums_up_candidates():
-    assert code_dead_format([]) == 'Мёртвых имён не нашлось.'
+    assert code_dead_format([]) == 'No dead names were found.'
 
     report = code_dead_format([{'name': '_gone', 'kind': 'func', 'file': '/x/mod.py',
                                 'line': 9, 'verdict': CODE_DEAD_GONE, 'seen': []}],
                               root='/x')
 
-    assert 'Кандидатов: 1.' in report
+    assert 'Candidates: 1.' in report
     assert '9' in report and '_gone' in report
-    assert '⚠ Это кандидаты' in report
+    assert '⚠ These are candidates' in report
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _dead(root, **kw):
     return code_dead(root=str(root), search=str(root), **kw)

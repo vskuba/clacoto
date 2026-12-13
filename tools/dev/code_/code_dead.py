@@ -1,76 +1,77 @@
 """
-Имена, которые определены, но никто их не читает: мёртвый код списком.
+Names that are defined but nobody reads them: dead code as a list.
 
     PYTHONPATH=.clacoto/core python -m code_.code_dead src
-    PYTHONPATH=.clacoto/core python -m code_.code_dead . --private   # только приватные
-    PYTHONPATH=.clacoto/core python -m code_.code_dead src --keys    # ключи словарей
+    PYTHONPATH=.clacoto/core python -m code_.code_dead . --private   # private only
+    PYTHONPATH=.clacoto/core python -m code_.code_dead src --keys    # dict keys
 
-Мёртвый код не мешает работать — он мешает читать. Функция с докстрингом, обещающим
-«одно написание имени на три места», выглядит частью устройства, и следующий читатель
-строит на ней рассуждение; а зовущих у неё нет ни одного, и обещание давно не
-выполняется. Дважды за одну сессию так и было: `_history_text` остался от снятого
-механизма истории, `mail_agent_name` обещал единое имя агента, которое `_agent_id`
-рядом собирал сам.
+Dead code does not hinder running — it hinders reading. A function with a docstring
+promising "one spelling of a name in three places" looks like a part of the device,
+and the next reader builds a reasoning on it; yet there is not a single caller, and
+the promise has long stopped being kept. Twice in one session it was so: `_history_text`
+was left from a removed history mechanism, `mail_agent_name` promised a unified agent
+name that `_agent_id` nearby assembled itself.
 
-Найти это глазами нельзя — имён в проекте сотни. `grep` по одному имени отвечает, но
-спрашивать его надо про каждое.
+You cannot find this by eye — a project has hundreds of names. A `grep` per one name
+answers, but you have to ask it about each one.
 
-## ⚠⚠ Использование ищется текстом, а не графом вызовов
+## ⚠⚠ Usage is searched by text, not by a call graph
 
-Граф вызовов был бы точнее и оказался бы негодным: в живом проекте 476 обращений
-через `getattr`/`setattr`, и тесты подменяют даже приватные имена строкой —
-`monkeypatch.setattr(answer, '_agent_ask', _ask)`. Граф назвал бы такое мёртвым, а
-оно — то самое место, где имя обязано совпадать.
+A call graph would be more precise and would turn out wrong: in a live project there
+are 476 references through `getattr`/`setattr`, and tests even swap private names by
+string — `monkeypatch.setattr(answer, '_agent_ask', _ask)`. The graph would call such
+a name dead, while it is exactly the place where the name must match.
 
-Поэтому вопрос ставится иначе: **встречается ли имя где-нибудь, кроме своего
-определения**. Ответ по всем слоям — код, разметка, тесты, доки, — как у
+So the question is put differently: **does the name occur anywhere besides its own
+definition**. The answer covers all layers — code, markup, tests, docs — as in
 `code_impact`.
 
-## ⚠⚠ Комментарии и докстринги вычёркиваются
+## ⚠⚠ Comments and docstrings are struck out
 
-Иначе мёртвое прячется за упоминанием себя же: у `_number_check` в том же файле
-стоял комментарий «решает сервер (`_number_check`)» — одно это упоминание выдало бы
-живое имя. Вычёркиванием заняты готовые `tests_guard_code` (питон, разбором) и
-`tests_guard_text` (прочее, вычёркиванием).
+Otherwise dead hides behind a mention of itself: `_number_check` in the same file had
+a comment "solved by the server (`_number_check`)" — that single mention would have
+called the name alive. Striking out is the job of ready-made `tests_guard_code`
+(python, by parsing) and `tests_guard_text` (the rest, by striking out).
 
-## ⚠⚠ Что каркас зовёт сам — не мёртвое
+## ⚠⚠ What the framework calls itself is not dead
 
-Обработчик `@router.get`, фикстура, тест, `main`, `__init__` зовутся **не по имени**:
-их берёт FastAPI, pytest, оболочка. В живом проекте таких обработчиков 176 — не
-исключи их, и отчёт станет бесполезным с первой строки (`CODE_DEAD_ALIVE`).
+A `@router.get` handler, a fixture, a test, `main`, `__init__` are called **not by
+name**: they are taken by FastAPI, pytest, the shell. In a live project there are 176
+such handlers — exclude them, and the report becomes useless from the first line
+(`CODE_DEAD_ALIVE`).
 
-## ⚠⚠ В общем слое публичные имена судить нельзя
+## ⚠⚠ In a shared layer public names cannot be judged
 
-`clacoto` подключён submodule-ом в несколько проектов, и его функции зовут
-**оттуда**. «Ни одного зова здесь» для публичного имени слоя не значит ничего —
-значит лишь, что его не зовут внутри самого слоя.
+`clacoto` is connected as a submodule in several projects, and its functions are
+called **from there**. "Not a single call here" means nothing for a public name of a
+layer — it only means it is not called inside the layer itself.
 
-Отсюда два режима: в проекте судят всё, в библиотеке — только приватные
-(`--private`). Режим выбирается словом, а не угадывается: угадать нельзя, а
-ошибиться — значит предложить удалить чужой рабочий вход.
+Hence two modes: in a project everything is judged, in a library only the private ones
+(`--private`). The mode is chosen by a word, not guessed: you cannot guess it, and a
+guessing mistake means offering to delete someone else's working entry point.
 
-## ⚠⚠ Определением бывает и постановка (`--keys`)
+## ⚠⚠ A definition can also be a placement (`--keys`)
 
-У ключа словаря и именованного аргумента нет `def` — их местом определения
-становится каждая постановка: `'companion_id': None,` в десятке файлов, аргумент
-вызова. Судится тот же вопрос тем же кругом: имя не встретилось **нигде, кроме
-мест постановки**, — значит читателя нет: ни столбца, ни поля модели, ни ветки.
-Такой ключ пережил собственное поле и молчал до ревизии.
+A dict key and a named argument have no `def` — every placement becomes their place of
+definition: `'companion_id': None,` in a dozen files, an argument of a call. The same
+question is judged the same way: the name did not occur **anywhere besides the
+placements** — so there is no reader: no column, no model field, no branch. Such a key
+survived its own field and stayed silent until the revision.
 
-В режиме ключей общий слой из поиска **не** вычёркивается: ставят ключ в проекте,
-а читают его часто в framework общего слоя; вычеркнув `clacoto`, мёртвым
-выглядел бы живой.
+In the keys mode the shared layer is **not** struck out of the search: a key is placed
+in the project, but often read in the shared framework; striking out `clacoto` would
+make a live one look dead.
 
-## Три вердикта, и только первый — про удаление
+## Three verdicts, and only the first is about deletion
 
-| Вердикт | Что значит |
+| Verdict | What it means |
 |---------|------------|
-| `мёртвое` | не встречается больше нигде |
-| `только тесты` | код живёт ради собственного теста |
-| `только док` | упомянуто в доке, кодом не зовётся — расходится док или код |
+| `dead` | occurs nowhere else |
+| `tests only` | the code lives for its own test |
+| `docs only` | mentioned in docs, not called by code — the docs or the code diverge |
 
-⚠ И это **кандидаты**: имя может приезжать из базы, из workflow соседа или из
-шаблона, которого нет в дереве. Решает человек.
+⚠ And these are **candidates**: the name may come from a database, from a neighbour's
+workflow, or from a template that is not in the tree. A human decides.
 """
 import ast
 import re
@@ -78,88 +79,91 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём. Тогда первым в путях лежит каталог файла, и соседний
-# namespace (`file_`, `pytest_`) не находится вовсе.
+# The file is launched by path too. Then the first in the paths is the file's own
+# directory, and the neighbouring namespace (`file_`, `tests_`, `code_`) is invisible:
+# we insert the repository root and pull in `clacoto_path`.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* onto the path itself
 
 from file_.file_walk import file_walk
 from tests_.tests_guard import tests_guard_code, tests_guard_text
 from code_.code_impact import CODE_IMPACT_SUFFIXES
 
-# Слои ответа — те же, что у `code_impact`: отчёты двух инструментов про одно и то же
-# имя должны читаться одинаково.
-CODE_DEAD_TESTS = 'тесты'
-CODE_DEAD_DOC = 'док'
+# The answer layers — the same as `code_impact` has: reports of two tools about one and
+# the same name must read alike.
+CODE_DEAD_TESTS = 'tests'
+CODE_DEAD_DOC = 'docs'
 
-# Вердикты. ⚠ Про удаление говорит только первый; остальные — про расхождение.
-CODE_DEAD_GONE = 'мёртвое'
-CODE_DEAD_TESTS_ONLY = 'только тесты'
-CODE_DEAD_DOC_ONLY = 'только док'
+# Verdicts. ⚠ Only the first one speaks about deletion; the rest are about divergence.
+CODE_DEAD_GONE = 'dead'
+CODE_DEAD_TESTS_ONLY = 'tests only'
+CODE_DEAD_DOC_ONLY = 'docs only'
 
-# Имена, которые каркас зовёт сам. ⚠⚠ Без этого списка отчёт начинается со 176
-# обработчиков FastAPI — см. ⚠⚠ в докстринге модуля.
+# Names the framework calls itself. ⚠⚠ Without this list the report starts with 176
+# FastAPI handlers — see ⚠⚠ in the module docstring.
 CODE_DEAD_ALIVE = ('main', 'lifespan')
 
-# Приметы входной точки в декораторах: маршрут, фикстура, свойство, переходник.
+# Entry-point marks in decorators: route, fixture, property, adapter.
 #
-# ⚠⚠ Сверяются с `ast.unparse`, то есть с **исходным видом** декоратора, а не с
-# `ast.dump`. В дампе `@router.get('/x')` выглядит как `Attribute(value=Name(id=
-# 'router'…), attr='get'…)` — подстроки `router.` там нет вовсе, и первая версия не
-# отсеивала ни одного обработчика, хотя список примет был верный.
+# ⚠⚠ Matched against `ast.unparse`, i.e. against the **original shape** of the decorator,
+# not against `ast.dump`. In the dump `@router.get('/x')` looks like `Attribute(value=Name(id=
+# 'router'…), attr='get'…)` — the substring `router.` is simply absent there, and the first
+# version filtered out no handler at all, although the list of marks was right.
 CODE_DEAD_ALIVE_MARKS = ('router.', 'app.', 'fixture', 'property', 'setter',
                          'staticmethod', 'classmethod', 'overload', 'hookimpl',
                          'celery', 'task', 'cron', 'listener', 'command')
 
-# Начала имён, которые каркас зовёт сам.
+# Name beginnings the framework calls itself.
 CODE_DEAD_ALIVE_STARTS = ('test_', '__')
 
-# Ветки, которые в обход не берутся: чужой код и черновики.
+# Branches the walk does not take: other people's code and drafts.
 #
-# ⚠⚠ Сверяется путь **от корня обхода**, а не абсолютный. С абсолютным инструмент
-# отсеивал всё дерево целиком, стоило проекту лежать под каталогом с таким именем, —
-# и делал это молча, отвечая «мёртвых имён не нашлось».
+# ⚠⚠ The path is matched **from the walk root**, not absolute. With an absolute one the tool
+# filtered out the whole tree at once, as soon as the project sat under a directory with such
+# a name — and did it silently, answering "no dead names found".
 CODE_DEAD_SKIP = ('clacoto/', 'scratchpad/', 'node_modules/')
 
-# Слово целиком: `photo` не должно стрелять внутри `photo_batch`.
+# A whole word: `photo` must not fire inside `photo_batch`.
 CODE_DEAD_WORD = re.compile(r'\w+')
 
 
 def code_dead(root='.', private_only=False, search=None, keys=False) -> list[dict]:
-    """Определённые имена (или ключи словарей), которых никто не читает.
+    """Defined names (or dict keys) that nobody reads.
 
     Args:
-        root: где **судить** — файл или подкаталог.
-        private_only: судить только приватные имена (`_name`). Нужно для общего
-            слоя: его публичные функции зовут из других репозиториев.
-        search: где **искать** использование; пусто — весь репозиторий, в котором
-            лежит `root`.
-        keys: судить ключи словарей и именованные аргументы, а не `def`;
-            общий слой при этом из поиска не вычёркивается — там их читатели.
+        root: where to **judge** — a file or a subdirectory.
+        private_only: judge only private names (`_name`). Needed for a shared
+            layer: its public functions are called from other repositories.
+        search: where to **search** for usage; empty — the whole repository holding
+            `root`.
+        keys: judge dict keys and named arguments instead of `def`;
+            the shared layer is then not struck out of the search — its readers are there.
 
     Returns:
-        list[dict]: записи `{name, kind, file, line, verdict, seen}` — имя, что это
-        (`func`, `class`, `const`, `key`), где определено, вердикт из трёх (`CODE_DEAD_GONE`
-        и два «только…») и слои, где имя всё же встретилось. Пусто — мёртвого нет.
+        list[dict]: entries `{name, kind, file, line, verdict, seen}` — the name, what it
+        is (`func`, `class`, `const`, `key`), where it is defined, the verdict from three
+        (`CODE_DEAD_GONE` and two "only…"), and the layers where the name did occur.
+        Empty — there is no dead.
 
-    ⚠⚠ Два круга разные, и это главное в устройстве: судим подкаталог, а ищем по
-    **всему репозиторию**. Цена измерена: с поиском внутри `src` из 206 находок
-    ложными оказались 48 — зовущие лежали в `tests/`, в `main_uvicorn.py` и в доках,
-    то есть ровно там, куда обход не заходил. Сведи оба круга в один — и инструмент
-    начнёт уверенно предлагать удалять рабочий код.
+    ⚠⚠ The two rounds are different, and this is the heart of the device: we judge a
+    subdirectory but search over the **whole repository**. The price is measured: with
+    the search inside `src`, 48 of 206 findings turned out false — the callers lay in
+    `tests/`, in `main_uvicorn.py`, and in the docs, i.e. exactly where the walk did not
+    go. Merge the two rounds into one — and the tool will start confidently offering to
+    delete working code.
 
-    ⚠⚠ Судятся имена **уровня модуля**: методы класса сюда не попадают. Метод,
-    реализующий протокол, зовут через базу — по имени его не найти, и отчёт был бы
-    сплошь из ложных находок.
+    ⚠⚠ **Module-level** names are judged: class methods do not come here. A method
+    implementing a protocol is called through the base — by name it cannot be found, and
+    the report would be all false findings.
 
-    ⚠ Порядок — по файлу и строке: отчёт читают, открыв файл рядом.
+    ⚠ The order is by file and line: the report is read with the file open nearby.
     """
     base = Path(root).resolve()
     whole = Path(search).resolve() if search else _repo_of(base)
-    # Ключи ставят в проекте, а читают — в общем слое: в режиме ключей он судим.
+    # Keys are placed in the project but read — in the shared layer: in keys mode it is judged.
     keep = ('clacoto/',) if keys else ()
 
     judged = [one for one in file_walk(base, ('.py',))
@@ -178,9 +182,9 @@ def code_dead(root='.', private_only=False, search=None, keys=False) -> list[dic
     out = []
 
     for name, places in defined.items():
-        # ⚠ Имя, определённое дважды (переопределение, ветка `try/except ImportError`),
-        # не судится: какое из определений мёртвое — вопрос не к счётчику. Ключи же
-        # судятся и в нескольких постановках: своя строка вычитается в каждом слое.
+        # ⚠ A name defined twice (an override, a `try/except ImportError` branch) is not
+        # judged: which of the definitions is dead — a question not for a counter. Keys,
+        # however, are judged across several placements: a row is subtracted in each layer.
         if not keys and len(places) != 1:
             continue
 
@@ -199,12 +203,12 @@ def code_dead(root='.', private_only=False, search=None, keys=False) -> list[dic
 
 
 def code_dead_format(found, root='.') -> str:
-    """Отчёт словами. Пусто — мёртвых имён не нашлось."""
+    """The report in words. Empty — no dead names were found."""
     if not found:
-        return 'Мёртвых имён не нашлось.'
+        return 'No dead names were found.'
 
     base = Path(root).resolve()
-    out = [f'Кандидатов: {len(found)}.']
+    out = [f'Candidates: {len(found)}.']
     file_now = ''
 
     for one in found:
@@ -213,29 +217,29 @@ def code_dead_format(found, root='.') -> str:
             file_now = short
             out.append(f'\n── {short}')
 
-        tail = f" (встречается: {', '.join(one['seen'])})" if one['seen'] else ''
+        tail = f" (seen: {', '.join(one['seen'])})" if one['seen'] else ''
         out.append(f"   {one['line']:>5}  {one['verdict']:13} "
                    f"{one['kind']:5} {one['name']}{tail}")
 
-    out.append('\n⚠ Это кандидаты: имя может приезжать из базы, из workflow соседа '
-               'или из шаблона вне дерева. Решает человек.')
+    out.append('\n⚠ These are candidates: the name may come from a database, from a neighbour\'s '
+               'workflow, or from a template outside the tree. A human decides.')
 
     return '\n'.join(out)
 
 
 def main() -> int:
-    """CLI: код возврата — число имён с вердиктом `мёртвое`."""
+    """CLI: the exit code is the number of names with the `dead` verdict."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Имена, которые определены, но никто их не читает.')
-    ap.add_argument('root', nargs='?', default='.', help='корень дерева')
+        description='Names that are defined but nobody reads them.')
+    ap.add_argument('root', nargs='?', default='.', help='the root of the tree')
     ap.add_argument('--private', action='store_true',
-                    help='только приватные имена — режим общего слоя')
+                    help='private names only — the shared-layer mode')
     ap.add_argument('--keys', action='store_true',
-                    help='судить ключи словарей и именованные аргументы')
+                    help='judge dict keys and named arguments')
     ap.add_argument('--only', default='',
-                    help=f'один вердикт: {CODE_DEAD_GONE}, {CODE_DEAD_TESTS_ONLY}, '
+                    help=f'one verdict: {CODE_DEAD_GONE}, {CODE_DEAD_TESTS_ONLY}, '
                          f'{CODE_DEAD_DOC_ONLY}')
     ns = ap.parse_args()
 
@@ -249,10 +253,10 @@ def main() -> int:
 
 
 def _defs(path: Path) -> list[dict]:
-    """Имена уровня модуля, определённые в файле: функции, классы, константы.
+    """Module-level names defined in the file: functions, classes, constants.
 
-    ⚠ Файл с синтаксической ошибкой пропускается молча: инструмент вспомогательный
-    и падать из-за чужой недописанной правки не должен.
+    ⚠ A file with a syntax error is skipped silently: the tool is auxiliary and should
+    not crash over someone else's unfinished change.
     """
     try:
         tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))
@@ -269,8 +273,8 @@ def _defs(path: Path) -> list[dict]:
                         'file': str(path), 'line': node.lineno})
             continue
 
-        # Константы: только `UPPER_CASE` уровня модуля. ⚠ Прочие присваивания не
-        # берём — модульное состояние (`pool`, `logger`) читают не по имени.
+        # Constants: only module-level `UPPER_CASE` ones. ⚠ Other assignments are not
+        # taken — module state (`pool`, `logger`) is read not by name.
         for name in _assigned(node):
             if name.isupper():
                 out.append({'name': name, 'kind': 'const',
@@ -280,12 +284,13 @@ def _defs(path: Path) -> list[dict]:
 
 
 def _key_defs(path: Path) -> list[dict]:
-    """Места постановки имён: ключи словарей и именованные аргументы вызовов.
+    """Places where names are placed: dict keys and named call arguments.
 
-    В отличие от `_defs`, здесь судится всё дерево, а не верхний слой: ключи и
-    аргументы ставят внутри функций, и вопрос не «где определено», а «где
-    прочитано». Сигнатура зовущего — тоже вхождение имени, и за счёт него счёт
-    в слое перевешивает число постановок: имя живо.
+    Unlike `_defs`, here the whole tree is judged, not just the top layer: keys and
+    arguments are placed inside functions, and the question is not "where is it defined"
+    but "where is it read". The signature of a caller is an occurrence of the name too,
+    and because of it the count in the layer outweighs the number of placements: the
+    name is alive.
     """
     try:
         tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))
@@ -309,7 +314,7 @@ def _key_defs(path: Path) -> list[dict]:
 
 
 def _alive(node) -> bool:
-    """Зовёт ли это имя каркас, а не код: маршрут, тест, фикстура, `main`."""
+    """Does the framework, not the code, call this name: a route, a test, a fixture, `main`."""
     if node.name in CODE_DEAD_ALIVE:
         return True
     if node.name.startswith(CODE_DEAD_ALIVE_STARTS):
@@ -318,7 +323,7 @@ def _alive(node) -> bool:
     for one in getattr(node, 'decorator_list', ()):
         try:
             text = ast.unparse(one)
-        except (AttributeError, ValueError):      # ⚠ на всякий случай: см. ⚠⚠ выше
+        except (AttributeError, ValueError):      # ⚠ just in case: see ⚠⚠ above
             text = ast.dump(one)
 
         if any(mark in text for mark in CODE_DEAD_ALIVE_MARKS):
@@ -328,7 +333,7 @@ def _alive(node) -> bool:
 
 
 def _assigned(node) -> list[str]:
-    """Имена, которым присваивают на уровне модуля."""
+    """Names assigned at module level."""
     if isinstance(node, ast.AnnAssign):
         return [node.target.id] if isinstance(node.target, ast.Name) else []
 
@@ -339,11 +344,11 @@ def _assigned(node) -> list[str]:
 
 
 def _seen(files, names) -> dict:
-    """Сколько раз каждое имя встречается, по слоям.
+    """How many times each name occurs, by layer.
 
-    ⚠⚠ Один проход по файлам, а не поиск на каждое имя: имён сотни и файлов сотни,
-    и поиск по каждой паре был бы в сто раз дороже разбора. Слова файла берутся
-    множеством, дальше — пересечение с искомыми.
+    ⚠⚠ One pass over the files, not a search per name: names are hundreds and files are
+    hundreds, and a search per pair would be a hundred times dearer than the parse. The
+    file's words are taken as a set; then it is an intersection with the sought ones.
     """
     out = {}
 
@@ -362,15 +367,15 @@ def _seen(files, names) -> dict:
 
 
 def _stripped(path: Path) -> str:
-    """Текст файла без комментариев и докстрингов — см. ⚠⚠ в докстринге модуля.
+    """The file text without comments and docstrings — see ⚠⚠ in the module docstring.
 
-    ⚠⚠ Проза (`.md`, `.txt`) не вычёркивается вовсе, и это не поблажка. В markdown
-    `#` — **заголовок**, то есть содержание; вычёркиватель принимает его за
-    комментарий и сносит строку целиком. Имя, стоящее в заголовке темы, пропадало
-    из виду, и вердикт «только док» не мог случиться в принципе.
+    ⚠⚠ Prose (`.md`, `.txt`) is not struck out at all, and this is no indulgence. In
+    markdown `#` is a **heading**, i.e. content; the strikeler takes it for a comment and
+    knocks the line out whole. A name standing in a topic heading disappeared from sight,
+    and the "docs only" verdict could not happen in principle.
 
-    ⚠ Упоминание в прозе и так не считается использованием — для этого и есть
-    отдельный вердикт. Вычёркивать здесь нечего.
+    ⚠ A mention in prose does not count as usage anyway — that is what the separate
+    verdict is for. There is nothing to strike out here.
     """
     try:
         if path.suffix == '.py':
@@ -386,7 +391,7 @@ def _stripped(path: Path) -> str:
 
 
 def _layer(where: str) -> str:
-    """Слой файла: тесты, док или код. ⚠ Те же слои, что у `code_impact`."""
+    """The file's layer: tests, docs, or code. ⚠ The same layers as `code_impact`."""
     said = _slash(where)
 
     if '/tests/' in said or said.split('/')[-1].startswith('test_'):
@@ -394,11 +399,11 @@ def _layer(where: str) -> str:
     if said.endswith(('.md', '.txt')):
         return CODE_DEAD_DOC
 
-    return 'код'
+    return 'code'
 
 
 def _verdict(where) -> str:
-    """Вердикт по слоям, где имя встретилось. Пусто — имя живое."""
+    """The verdict by the layers where the name occurred. Empty — the name is alive."""
     if not where:
         return CODE_DEAD_GONE
     if where == {CODE_DEAD_TESTS}:
@@ -410,8 +415,8 @@ def _verdict(where) -> str:
 
 
 def _skipped(path, base: Path, keep: tuple = ()) -> bool:
-    """Лежит ли файл в ветке, которую не берём. ⚠ Путь — от корня обхода.
-    `keep` — ветки, не пропускаемые в этом режиме (в режиме ключей — общий слой)."""
+    """Does the file lie in a branch we do not take. ⚠ The path is from the walk root.
+    `keep` — branches not skipped in this mode (in keys mode — the shared layer)."""
     said = _slash(_short(base, path))
 
     return any(bad.strip('/') in said.split('/')
@@ -419,13 +424,13 @@ def _skipped(path, base: Path, keep: tuple = ()) -> bool:
 
 
 def _repo_of(path: Path) -> Path:
-    """Корень репозитория, в котором лежит путь: по `.git` вверх по дереву.
+    """The repository root holding the path: by `.git` upward through the tree.
 
-    ⚠ `.git` проверяется на существование, а не на «каталог»: у подмодуля это
-    **файл** со ссылкой. Иначе обход ушёл бы выше — в родительский проект, — и
-    библиотека судилась бы вместе с ним.
+    ⚠ `.git` is checked for existence, not for "directory": for a submodule it is a
+    **file** with a reference. Otherwise the walk would go above — into the parent
+    project — and the library would be judged together with it.
 
-    ⚠ Не нашлось — остаётся сам путь: инструмент должен работать и вне репозитория.
+    ⚠ Not found — the path itself stays: the tool must work outside a repository too.
     """
     for one in (path, *path.parents):
         if (one / '.git').exists():
@@ -435,12 +440,12 @@ def _repo_of(path: Path) -> Path:
 
 
 def _slash(where) -> str:
-    """Путь с прямыми косыми — чтобы сверка путей не зависела от системы."""
+    """A path with forward slashes — so path comparison does not depend on the system."""
     return str(where).replace('\\', '/')
 
 
 def _short(base: Path, path) -> str:
-    """Путь от корня обхода: в отчёте абсолютные только мешают."""
+    """The path from the walk root: absolute ones only get in the way in a report."""
     try:
         return str(Path(path).resolve().relative_to(base))
     except ValueError:

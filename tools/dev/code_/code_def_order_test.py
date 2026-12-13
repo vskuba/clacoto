@@ -1,4 +1,4 @@
-"""Проверки `code_def_order`: приватные ниже публичных, `__main__` последним."""
+"""Checks for `code_def_order`: privates below publics, `__main__` last."""
 import textwrap
 
 import pytest
@@ -68,7 +68,7 @@ def test_class_body_is_checked_own_scope(tmp_path):
 
     found = code_def_order(tmp_path)
 
-    # дундер секцию не открывает; флаг один — метод `go`, уровень `Box`.
+    # a dunder does not open the section; one flag — the `go` method, scope `Box`.
     assert [(one['name'], one['after'], one['scope']) for one in found] == \
         [('go', '_priv', 'Box')]
 
@@ -124,7 +124,7 @@ def test_broken_file_silent_missing_path_raises(tmp_path):
     (tmp_path / 'broken.py').write_text('def (:\n', encoding='utf-8')
 
     assert code_def_order(tmp_path) == []
-    with pytest.raises(RuntimeError, match='нет такого пути'):
+    with pytest.raises(RuntimeError, match='no such path'):
         code_def_order(tmp_path / 'nope')
 
 
@@ -134,18 +134,18 @@ def test_format_shows_first_hit_then_every_one():
              {'file': '/x/two.py', 'line': 8, 'name': 'other', 'kind': CODE_DEF_ORDER_PUBLIC_LATE,
               'after': '_p', 'after_line': 1, 'scope': 'Box'}]
 
-    assert code_def_order_format([]) == 'порядок верный: приватные ниже публичных'
+    assert code_def_order_format([]) == 'order is correct: privates below publics'
 
     short = code_def_order_format(found)
-    assert 'PUBLIC (стр. 5) — публичное после приватного _p (стр. 1)' in short
-    assert 'other (стр. 8)' not in short                 # по первому на файл
-    assert 'файлов с нарушениями: 1' in short
+    assert 'PUBLIC (line 5) — public after private _p (line 1)' in short
+    assert 'other (line 8)' not in short                 # first per file only
+    assert 'files with violations: 1' in short
 
     full = code_def_order_format(found, full=True)
-    assert 'other (стр. 8) в классе Box' in full
+    assert 'other (line 8) in class Box' in full
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root, name: str, code: str) -> None:
     (root / name).write_text(textwrap.dedent(code).lstrip(), encoding='utf-8')

@@ -1,21 +1,21 @@
-"""Проверки `code_cyrillic`: кириллица в именах, байтовые и символьные отступы."""
+"""Checks for `code_cyrillic`: Cyrillic in names, byte and character offsets."""
 import textwrap
 
 from code_.code_cyrillic import code_cyrillic, code_cyrillic_taken
 
-MOD = '<модуль>'
+MOD = '<module>'
 
 
 def test_text_never_counted_identifiers_always(tmp_path):
     _file(tmp_path, 'a.py', '''
-        лицо = 1                       # про лицо в комментарии
+        лицо = 1                       # about the face in the comment
         slogan = 'лицо'
         куда = 'куда'
     ''')
 
     found = code_cyrillic(tmp_path)
 
-    # строки и комментарии невидимы: только привязка имён.
+    # strings and comments are invisible: only name bindings count.
     assert [(one['name'], one['kind']) for one in found] == [('лицо', 'name'), ('куда', 'name')]
 
 
@@ -30,9 +30,9 @@ def test_offsets_point_at_the_same_name_in_bytes_and_chars(tmp_path):
     for one in found:
         line = lines[one['line'] - 1]
         assert line[one['col_char']:one['end_char']] == one['name']
-        assert one['col'] >= one['col_char']             # байты шире символов
+        assert one['col'] >= one['col_char']             # bytes are wider than characters
     hit = [one for one in found if one['line'] == 3][0]
-    assert hit['col'] > hit['col_char']                  # до hit по строке — кириллица
+    assert hit['col'] > hit['col_char']                  # Cyrillic before `hit` in the line
 
 
 def test_definition_names_show_up_only_with_decls(tmp_path):
@@ -52,7 +52,7 @@ def test_definition_names_show_up_only_with_decls(tmp_path):
 
     found = code_cyrillic(tmp_path, decls=True)
 
-    # порядок — по видам: сначала `def`, затем классы, затем импорты
+    # the order is by kinds: first `def`, then classes, then imports
     assert [(one['name'], one['kind']) for one in found] == \
         [('Перепиши', 'def'), ('Таблица', 'class'), ('ос', 'import')]
 
@@ -97,10 +97,10 @@ def test_broken_file_named_others_scanned(tmp_path):
 
     found = code_cyrillic(tmp_path)
 
-    # строка про битый файл тоже приходит с полем `name` — пустым
+    # the row about the broken file also arrives with the `name` field — empty
     assert [one['name'] for one in found if one.get('name')] == ['лицо']
     why = [one for one in found if 'why' in one]
-    assert len(why) == 1 and why[0]['why'].startswith('файл не разбирается')
+    assert len(why) == 1 and why[0]['why'].startswith('file does not parse')
     assert why[0]['file'].endswith('broken.py')
 
 
@@ -118,14 +118,14 @@ def test_taken_reports_scope_occupancy(tmp_path):
             return helper
     ''')
 
-    assert code_cyrillic_taken(path, 'f', 'куда')          # аргумент занят
-    assert code_cyrillic_taken(path, 'f', 'лицо')          # имя в теле — занято
-    assert not code_cyrillic_taken(path, 'f', 'свободно')  # нигде — свободно
-    assert code_cyrillic_taken(path, 'задача', 'helper')   # объявлено выше
+    assert code_cyrillic_taken(path, 'f', 'куда')          # the argument is taken
+    assert code_cyrillic_taken(path, 'f', 'лицо')          # a name in the body — taken
+    assert not code_cyrillic_taken(path, 'f', 'свободно')  # nowhere — free
+    assert code_cyrillic_taken(path, 'задача', 'helper')   # declared above
     assert not code_cyrillic_taken(path, 'нет', 'свободно')
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root, name: str, code: str):
     path = root / name
