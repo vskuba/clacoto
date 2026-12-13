@@ -239,7 +239,11 @@ class ClacotoFind(ToolFindProject):
 
 `local` is needed because the common layer ranks the **function** docstrings, while a project
 module's intention lives in the **module** docstring; `project_tools_find_local` ranks by
-it (the name weighs more than the description, the stop words are common with the layer). The base puts
+it (the name weighs more than the description, the stop words are common with the layer). A Cyrillic
+query is expanded by the same `tool_find_query_groups` the shared path scores by: every form of a
+word group (the original and its `tool_find_ru_en.txt` translations) scores, and coverage counts
+concepts, not word forms — an English docstring answers a Russian query, and an English query scores
+as before. The base puts
 strong finds first, and your own root in the output is always ahead of the common layer — "yours first" is not
 something to configure, it is the arrangement. Your own search file is the only place where the project knows about itself
 in the search: the registries, docs tables of contents, special weights — they are edited there.

@@ -28,6 +28,7 @@ from project_.project_tools import (PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS_NS,
                                     project_tools_migrate, project_tools_migrate_plan,
                                     project_tools_project, project_tools_resolve,
                                     project_tools_run, project_tools_usage)
+from tool_.tool_find_project import TOOL_FIND_PROJECT_STRONG
 
 REPO = Path(__file__).resolve().parents[3]
 TEMPLATE_ENTRY = (REPO / 'tools' / 'dev' / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
@@ -402,6 +403,81 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
     assert hits and hits[0]['module'] == 'logs_.logs_errors'
     assert 'parsing the order log' in hits[0]['search']
     assert hits[0]['coverage'] < 1.0                       # one word matched, the query is longer
+
+
+def _queue_project(tmp_path):
+    """A project whose module docstrings are English: a queue tool the Russian query must find."""
+    root = _project(tmp_path)
+    _write(root / CLACOTO_DIR / 'queue_' / 'queue_unstick.py', '''
+        """Unstick a hung queue and resume the stuck consumers.
+
+        Search: hung queue, stuck queue consumers.
+
+            cct queue_unstick
+        """
+        import sys
+
+
+        if __name__ == '__main__':
+            print(sys.argv)
+    ''')
+    return root
+
+
+def test_find_local_russian_query_scores_english_docstrings(tmp_path):
+    """A Russian query finds an English-docstring module: the local index expands it by the
+    same `tool_find_query_groups` the shared path scores by, so the project tool is found
+    first and strong; the English query still finds it with full coverage."""
+    root = _queue_project(tmp_path)
+
+    ru = project_tools_find_local('зависла очередь', root=root)
+    en = project_tools_find_local('hung queue', root=root)
+
+    assert ru and ru[0]['module'] == 'queue_.queue_unstick'
+    assert ru[0]['score'] >= TOOL_FIND_PROJECT_STRONG      # strong: reaches the surface over the shared answer
+    assert ru[0]['coverage'] == 1.0                        # both concepts answered, by their English forms
+    assert en and en[0]['module'] == 'queue_.queue_unstick'
+    assert en[0]['coverage'] == 1.0
+
+
+def test_find_local_latin_token_in_russian_query_is_not_a_whole_answer(tmp_path):
+    """A Latin token inside a Russian query (a queue name) is one concept of several: the
+    module about the intent outranks the one echoing only the token, and the echo's
+    coverage stays honest — before the expansion the echo was the only hit."""
+    root = _queue_project(tmp_path)
+    _write(root / CLACOTO_DIR / 'pay_' / 'payments_report.py', '''
+        """Daily report of payments.
+
+            cct payments_report
+        """
+        import sys
+
+
+        if __name__ == '__main__':
+            print(sys.argv)
+    ''')
+
+    hits = project_tools_find_local('зависла очередь payments', root=root)
+
+    assert hits and hits[0]['module'] == 'queue_.queue_unstick'
+    echo = next(hit for hit in hits if hit['module'] == 'pay_.payments_report')
+    assert echo['coverage'] < 0.5                          # one concept of three, not a whole answer
+    assert hits[0]['coverage'] > echo['coverage']
+
+
+def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypatch):
+    """The whole project search over English docstrings: a Russian query puts the project
+    module first (the local-index lift, no `kind` — the shared layer does not see module
+    docstrings), and the English query does the same."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    root = _queue_project(tmp_path)
+    finder = project_tools_find_class(root)
+
+    ru = finder.search('зависла очередь')
+    en = finder.search('hung queue')
+
+    assert ru and ru[0]['name'] == 'queue_unstick' and 'kind' not in ru[0]
+    assert en and en[0]['name'] == 'queue_unstick'
 
 
 def test_find_class_comes_from_fixed_namespace(tmp_path):

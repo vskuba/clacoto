@@ -246,6 +246,14 @@ layer does not index module docstrings, and the query "one-off database query" f
 `db_/db_query.py:db_query`, but loses the module `report_/report_query.py` with the heading "One-off
 database query", which is exactly what the human asked about.
 
+The local index scores by the same Cyrillic→English expansion as the shared layer (§4):
+`project_tools_find_local` takes the query groups from `tool_find_query_groups` — the very function
+the shared path uses, no second copy of the dictionary walk. Every form of a group scores with the
+local weights (the name 3.0, the summary 1.0, the "Search:" line 1.5), and coverage counts the best
+kinship per group — concepts, not word forms. So an English module docstring answers a Russian query,
+and a Latin token inside a Russian query (a queue name) is one concept of several, not a whole
+answer; an English query scores exactly as before.
+
 Separate such rankers per repository is impossible: there would be one per project, and each
 would glue its answer to the shared one its own way. The mechanics is gathered in the base
 `ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); one word depends on the heir — where

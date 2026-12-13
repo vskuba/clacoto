@@ -113,7 +113,6 @@ PROJECT_TOOLS_SUFFIX_SKIP = ('_test',)
 # author's intent in words — but that phrase alone is not enough: a hit turns strong
 # from two matching words or a matching title on top.
 PROJECT_TOOLS_FIND_WEIGHT = {'name': 3.0, 'summary': 1.0, 'search': 1.5}
-PROJECT_TOOLS_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 PROJECT_TOOLS_FIND_MIN = 3
 # The English spelling of the layer's search line (the shared pattern matches the Russian one).
 PROJECT_TOOLS_SEARCH_LINE = re.compile(r'^\s*Search:\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
@@ -334,6 +333,15 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
     go first. Kinship is lexical: the same word, a shared prefix, containment — only
     the main path, `tool_find`, substitutes for morphology.
 
+    A Cyrillic query is expanded by `tool_find_query_groups` — the very function the
+    shared path scores by, no second copy of the dictionary walk: each query word
+    groups with its English translations from `tool_find_ru_en.txt`, every form of the
+    group scores (the same weighting rule as the shared layer), and coverage counts
+    the best kinship per group — concepts, not word forms. So an English module
+    docstring answers a Russian query, and a Latin token inside a Russian query (a
+    queue name) no longer looks like a whole answer on its own. An English query
+    groups into single words and scores exactly as before.
+
     Args:
         query: what needs doing, in plain words.
         root: the project root; the inventory comes from its tool directories.
@@ -346,9 +354,9 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
         `module` — by the latter the backend recognizes a module the shared layer has
         already shown.
     """
-    from tool_.tool_find import TOOL_FIND_LIMIT, TOOL_FIND_STOP
+    from tool_.tool_find import TOOL_FIND_LIMIT, tool_find_query_groups
 
-    tokens = set(_project_tools_tokens(query, TOOL_FIND_STOP))
+    groups = tool_find_query_groups(query)
     records = project_tools_index(root) if records is None else records
 
     out = []
@@ -360,19 +368,24 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
                      'search': (record.get('search') or '').lower()}
         score = 0.0
         best = {}
-        for token in tokens:
-            for field, weight in PROJECT_TOOLS_FIND_WEIGHT.items():
-                kin = max((_project_tools_kin(token, word)
-                           for word in haystacks[field].split()), default=0.0)
-                score += weight * kin
-                best[token] = max(best.get(token, 0.0), kin)
+        for group in groups:
+            kin_best = 0.0
+            for token in group:
+                for field, weight in PROJECT_TOOLS_FIND_WEIGHT.items():
+                    kin = max((_project_tools_kin(token, word)
+                               for word in haystacks[field].split()), default=0.0)
+                    score += weight * kin
+                    kin_best = max(kin_best, kin)
+            if kin_best:
+                best[group] = kin_best
         if score:
             item = dict(record)
             item['score'] = round(score, 2)
-            # Coverage — like the shared layer's: by word quality, not by their count.
-            # Without it a module matched by one common word would look fully covered,
-            # and a chain on soft separators would glue into a single step.
-            item['coverage'] = round(sum(best.values()) / len(tokens), 2) if tokens else 0.0
+            # Coverage — like the shared layer's: by word quality, not by their count,
+            # and by concept (the group), not by word form — a translation does not
+            # dilute it. Without it a module matched by one common word would look
+            # fully covered, and a chain on soft separators would glue into a single step.
+            item['coverage'] = round(sum(best.values()) / len(groups), 2) if groups else 0.0
             out.append(item)
 
     out.sort(key=lambda item: (-item['score'], item['module']))
@@ -2574,17 +2587,6 @@ def _project_tools_main_guard(tree: ast.Module) -> bool:
                         for c in test.comparators)):
             return True
     return False
-
-
-def _project_tools_tokens(text: str, stop: frozenset) -> list[str]:
-    """The query words for local hits: lowercase, no shorter than `PROJECT_TOOLS_FIND_MIN`.
-
-    ⚠ The stop-word list is taken from the shared layer: the ranker is local but the corpus is
-    the same — a word people use to state intent ("what", "for") means nothing either in a
-    module docstring or in a function docstring.
-    """
-    return [word for word in PROJECT_TOOLS_FIND_SPLIT.split(text.lower())
-            if len(word) >= PROJECT_TOOLS_FIND_MIN and word not in stop]
 
 
 def _project_tools_kin(want: str, token: str) -> float:
