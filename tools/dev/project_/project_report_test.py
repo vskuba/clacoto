@@ -1,7 +1,7 @@
-"""`project_report_test`: spec JSON, проверка до публикации, рендер md/pdf, издатели.
+"""`project_report_test`: the spec JSON, the check before publication, the md/pdf render, publishers.
 
-Сети нет: кадры — процедурные PNG из PIL, pdf-печать подменяется, площадка —
-фиктивный издатель в tmp-корне (`src/clacoto_/clacoto_report.py`).
+There is no network: the shots are procedural PNGs from PIL, the pdf printing is substituted, the
+platform is an imaginary publisher in the tmp root (`src/clacoto_/clacoto_report.py`).
 """
 import json
 import sys
@@ -19,7 +19,7 @@ from project_.project_report import (ReportFolderPublisher, ReportSpec, ReportSt
 
 @pytest.fixture
 def shots(tmp_path):
-    """Два выдуманных кадра 40x30 в tmp-корне."""
+    """Two imaginary 40x30 shots in the tmp root."""
     folder = tmp_path / 'pics'
     folder.mkdir()
     for name in ('login.png', 'receipt.png'):
@@ -36,7 +36,7 @@ def _spec(tmp_path, shots):
                       base=str(tmp_path))
 
 
-# --------------------------------------------------------------- json-круг
+# --------------------------------------------------------------- the json circle
 
 def test_save_load_roundtrip_and_extra_keys(tmp_path, shots):
     spec = _spec(tmp_path, shots)
@@ -47,7 +47,7 @@ def test_save_load_roundtrip_and_extra_keys(tmp_path, shots):
     assert (back.title, back.task, back.kind) == ('Checkout works', 'SHOP-42', 'feature')
     assert [s.title for s in back.steps] == ['Login', 'Paid']
     assert back.extra['brand'] == 'fictional'
-    assert back.base == str(path.resolve().parent)     # относительные кадры не потеряются
+    assert back.base == str(path.resolve().parent)     # the relative shots will not be lost
 
 
 def test_save_never_overwrites(tmp_path, shots):
@@ -63,7 +63,7 @@ def test_load_broken_spec_is_value_error(tmp_path):
         project_report_load(tmp_path / 'bad.json')
 
 
-# ------------------------------------------------------------------ проверка
+# ------------------------------------------------------------------ the check
 
 def test_check_clean(tmp_path, shots):
     assert project_report_check(_spec(tmp_path, shots)) == []
@@ -76,8 +76,8 @@ def test_check_missing_shot_empty_step_and_names(tmp_path, shots):
     spec.author = ''
     problems = project_report_check(spec)
     assert any('gone.png' in p for p in problems)
-    assert any('шаг 3' in p and 'ни текста, ни кадров' in p for p in problems)
-    assert any('автор' in p for p in problems)
+    assert any('step 3' in p and 'neither text nor shots' in p for p in problems)
+    assert any('author' in p for p in problems)
 
 
 def test_check_kind_required_steps(tmp_path, shots):
@@ -85,20 +85,20 @@ def test_check_kind_required_steps(tmp_path, shots):
     spec.kind = 'bugfix'
     rules = {'bugfix': ['Repro', 'Fix']}
     problems = project_report_check(spec, rules)
-    assert sum('обязателен' in p for p in problems) == 2
-    spec.steps.append(ReportStep(title='repro', text='reproduced'))   # регистр не важен
-    assert not any('Repro' in p and 'обязателен' in p
+    assert sum('mandatory' in p for p in problems) == 2
+    spec.steps.append(ReportStep(title='repro', text='reproduced'))   # case does not matter
+    assert not any('Repro' in p and 'mandatory' in p
                    for p in project_report_check(spec, rules))
-    assert project_report_check(spec, {'feature': ['x']}) == []       # чужой вид не спрашивает
+    assert project_report_check(spec, {'feature': ['x']}) == []       # a foreign kind asks for nothing
 
 
 def test_check_duplicate_shot_names_and_arrow_target(tmp_path, shots):
     spec = _spec(tmp_path, shots)
-    spec.steps[1].shots.append(str(shots / 'login.png'))              # то же имя кадра
+    spec.steps[1].shots.append(str(shots / 'login.png'))              # the same shot name
     spec.steps[0].arrows = [{'shot': 'elsewhere.png', 'box': [1, 2, 3, 4], 'label': 'x'}]
     problems = project_report_check(spec)
-    assert any('login.png' in p and 'занято' in p for p in problems)
-    assert any('стрелка' in p for p in problems)
+    assert any('login.png' in p and 'taken' in p for p in problems)
+    assert any('arrow' in p for p in problems)
 
 
 def test_check_arrow_without_box(tmp_path, shots):
@@ -114,7 +114,7 @@ def test_render_arrow_without_box_raises(tmp_path, shots):
         project_report_render(spec, str(tmp_path / 'out'), formats=('md',))
 
 
-# -------------------------------------------------------------------- рендер
+# -------------------------------------------------------------------- the render
 
 def test_render_md_copies_shots_and_draws_arrows(tmp_path, shots):
     spec = _spec(tmp_path, shots)
@@ -128,7 +128,7 @@ def test_render_md_copies_shots_and_draws_arrows(tmp_path, shots):
     assert 'idempotent' in md
     annotated = out / 'shots' / 'login.png'
     assert annotated.is_file()
-    assert annotated.read_bytes() != (shots / 'login.png').read_bytes()   # стрелка на копии
+    assert annotated.read_bytes() != (shots / 'login.png').read_bytes()   # the arrow is on a copy
     assert got['pdf'] == '' and len(got['shots']) == 2
 
 
@@ -159,7 +159,7 @@ def test_render_pdf_without_chrome_skips(tmp_path, shots, monkeypatch, capsys):
     assert got['pdf'] == '' and 'chrome' in capsys.readouterr().err
 
 
-# ----------------------------------------------------------------- издатели
+# ----------------------------------------------------------------- publishers
 
 def test_folder_publisher_copies_and_never_collides(tmp_path, shots):
     rendered = project_report_render(_spec(tmp_path, shots), tmp_path / 'out', formats=('md',))
@@ -167,7 +167,7 @@ def test_folder_publisher_copies_and_never_collides(tmp_path, shots):
     url = ReportFolderPublisher(dest).publish(_spec(tmp_path, shots), rendered)
     assert url.startswith('file://') and 'SHOP-42' in url
     again = ReportFolderPublisher(dest).publish(_spec(tmp_path, shots), rendered)
-    assert again != url                                   # занятое имя — суффикс, не перезапись
+    assert again != url                                   # a taken name gets a suffix, not an overwrite
     assert (tmp_path / 'site').glob('SHOP-42-*')
 
 
@@ -199,7 +199,7 @@ def test_cli_check_and_render(tmp_path, shots, capsys):
     spec_path = tmp_path / 'spec.json'
     project_report_save(_spec(tmp_path, shots), spec_path)
     assert _main(['check', str(spec_path)]) == 0
-    assert 'проблем нет' in capsys.readouterr().out
+    assert 'no problems' in capsys.readouterr().out
     bad = _spec(tmp_path, shots)
     bad.steps[0].shots.append('gone.png')
     project_report_save(bad, tmp_path / 'bad.json')
@@ -216,12 +216,12 @@ def test_cli_publish_needs_yes_and_declared_publisher(tmp_path, shots, monkeypat
     project_report_save(_spec(tmp_path, shots), spec_path)
     assert _main(['publish', str(spec_path), '--root', str(tmp_path),
                   '--formats', 'md']) == 2
-    assert '--yes' in capsys.readouterr().err            # наружу — только по флагу
+    assert '--yes' in capsys.readouterr().err            # outward only with the flag
     _declare(tmp_path, "        return 'https://issues.shop.example/' + spec.task")
     assert _main(['publish', str(spec_path), '--root', str(tmp_path),
                   '--yes', '--formats', 'md']) == 0
     assert 'https://issues.shop.example/SHOP-42' in capsys.readouterr().out
-    # проблемы spec'а не доходят даже до рендера
+    # the spec problems do not even reach the render
     bad = _spec(tmp_path, shots)
     bad.steps[0].shots.append('gone.png')
     project_report_save(bad, tmp_path / 'bad.json')
