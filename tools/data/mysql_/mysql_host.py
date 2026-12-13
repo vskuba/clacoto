@@ -1,28 +1,28 @@
 """
-Куда подключаться к базе: изнутри сети docker и снаружи адрес разный.
+Where to connect to the database: inside the docker network and outside, the address differs.
 
-`.env` описывает базу так, как её видит приложение: `MYSQL_HOST` — имя сервиса
-compose, `MYSQL_PORT` — порт внутри сети. С машины разработчика это имя не
-резолвится, а наружу тот же порт опубликован другим номером. Отсюда и берётся
-привычка ходить в базу через `docker exec … mysql -u… -p…`: пароль в командной
-строке (виден в `ps`, оседает в истории оболочки), результат — рисунок псевдографикой,
-разобрать который машинно нельзя.
+`.env` describes the database as the application sees it: `MYSQL_HOST` is the compose
+service name, `MYSQL_PORT` the port inside the network. From a developer machine that name
+does not resolve, and outward the same port is published under a different number. Hence the
+habit of going to the database through `docker exec … mysql -u… -p…`: the password in the command
+line (visible in `ps`, settles into shell history), the result — an ASCII-art picture
+that no machine can parse.
 
-Модуль отвечает на один вопрос — «какой адрес рабочий отсюда»: сначала пробует
-адрес из `.env` как есть (так базу видит приложение в контейнере), затем
-спрашивает docker, каким портом наружу опубликован тот же контейнер.
+The module answers one question — "which address works from here": first it tries
+the address from `.env` as is (that is how the application in the container sees the database), then
+it asks docker which port outward the same container has published.
 
-Контейнер ищется **по каталогу проекта**, а не по имени: compose держит его в
-метке `com.docker.compose.project.working_dir`. Имена у проектов свои, а баз на
-машине несколько — угадывание по имени приводит в чужую. Каталог берётся у
-основной выкладки (`project_main_root`): compose поднимали в ней, и метка хранит
-её путь, поэтому из `worktree` поиск тоже находит контейнер, а `docker compose`
-в том же каталоге — уже нет («service is not running»).
+The container is found **by the project directory**, not by name: compose keeps it in the
+label `com.docker.compose.project.working_dir`. Projects have their own names, and there are several databases on the
+machine — guessing by name leads into someone else's. The directory is taken from the
+main deploy (`project_main_root`): compose was raised there and the label stores
+its path, so from a `worktree` the search still finds the container, while `docker compose`
+in the same directory no longer does ("service is not running").
 
-Аргумент `root` тех же функций нацеливает на **соседний checkout**: адрес, порт
-и учётка берутся из его `.env`, контейнер ищется по его каталогу. Без него
-привычка «заглянуть в базу соседа» остаётся привычкой `docker exec <сосед>
-mysql -u… -p…` с тем же паролем в `ps`.
+The `root` argument of the same functions aims them at a **neighbouring checkout**: the address, port
+and credentials are taken from its `.env`, the container is found by its directory. Without it,
+the habit of "peeking into the neighbour's database" stays the habit of `docker exec <neighbour>
+mysql -u… -p…` with the same password in `ps`.
 """
 import re
 import subprocess
@@ -31,26 +31,26 @@ from config.config import config_setting
 from net_.net_port import net_port_free
 from project_.project_ import project_main_root
 
-# Метка compose с каталогом, из которого проект подняли. По ней контейнер и ищется.
+# The compose label with the directory the project was raised from. That is how the container is found.
 MYSQL_HOST_LABEL_DIR = 'com.docker.compose.project.working_dir'
 MYSQL_HOST_LABEL_SERVICE = 'com.docker.compose.service'
 
 
 def mysql_host_address(timeout: float = 2.0, root: str = '') -> tuple:
     """
-    Рабочий адрес базы для процесса, который выполняется прямо сейчас.
+    The working database address for the process running right now.
 
     Args:
-        timeout: секунды на проверку связи по адресу из `.env`.
-        root: путь к **соседнему** checkout: адрес и порт берутся из его `.env`,
-            контейнер ищется по его каталогу. Пусто — этот проект.
+        timeout: seconds for the connectivity check at the address from `.env`.
+        root: path to a **neighbouring** checkout: the address and port come from its `.env`,
+            the container is found by its directory. Empty — this project.
 
     Returns:
-        Пара `(хост, порт)`: либо из `.env` как есть, либо петля и порт,
-        опубликованный контейнером наружу.
+        A `(host, port)` pair: either from `.env` as is, or the loopback and the port
+        published outward by the container.
 
     Raises:
-        RuntimeError: адрес из `.env` не отвечает и контейнер не найден.
+        RuntimeError: the address from `.env` does not answer and the container was not found.
     """
     host = str(config_setting('MYSQL_HOST', 'mysql', root))
     port = int(config_setting('MYSQL_PORT', '3306', root) or 3306)
@@ -62,21 +62,21 @@ def mysql_host_address(timeout: float = 2.0, root: str = '') -> tuple:
     if published:
         return '127.0.0.1', published
 
-    where = f"выкладки '{root}'" if root else f'проекта ({project_main_root()})'
+    where = f"deploy '{root}'" if root else f'the project ({project_main_root()})'
     raise RuntimeError(
-        f"База недоступна: '{host}:{port}' из .env не отвечает, и контейнер {where} "
-        f"не найден. Поднят ли compose?")
+        f"Database unavailable: '{host}:{port}' from .env does not answer, and container {where} "
+        f"was not found. Is compose up?")
 
 
 def mysql_host_container(root: str = '') -> str:
     """
-    Имя контейнера с базой — для того, что делается только внутри него (дамп, консоль).
+    The name of the container holding the database — for what only works inside it (a dump, a console).
 
     Args:
-        root: путь к соседнему checkout; пусто — этот проект.
+        root: path to a neighbouring checkout; empty — this project.
 
     Returns:
-        Имя контейнера; пусто — контейнер не найден или docker недоступен.
+        The container name; empty — the container was not found or docker is unavailable.
     """
     found = _container_find(str(config_setting('MYSQL_HOST', 'mysql', root)),
                             int(config_setting('MYSQL_PORT', '3306', root) or 3306), root)
@@ -84,11 +84,11 @@ def mysql_host_container(root: str = '') -> str:
 
 
 def mysql_host_reachable(host: str, port: int, timeout: float = 2.0) -> bool:
-    """Отвечает ли TCP-порт: база жива и сеть (VPN, compose) до неё есть."""
+    """Whether a TCP port answers: the database is alive and the network (VPN, compose) reaches it."""
     return not net_port_free(port, host=host, timeout=timeout)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _published_port(service: str, container_port: int, root: str = '') -> int:
@@ -98,10 +98,10 @@ def _published_port(service: str, container_port: int, root: str = '') -> int:
 
 def _container_find(service: str, container_port: int, root: str = '') -> tuple:
     """
-    Контейнер проекта, публикующий нужный порт: `(имя, порт наружу)` или пусто.
+    The project container publishing the wanted port: `(name, outward port)` or empty.
 
-    Сначала ищется сервис с тем же именем, что `MYSQL_HOST` (обычный случай), затем —
-    любой контейнер проекта, публикующий этот порт: сервис бывает назван иначе.
+    First the service with the same name as `MYSQL_HOST` is looked for (the usual case), then —
+    any project container publishing this port: the service may be named differently.
     """
     rows = _docker_ps(root)
     named = [row for row in rows if row[1] == service]
@@ -114,7 +114,7 @@ def _container_find(service: str, container_port: int, root: str = '') -> tuple:
 
 
 def _docker_ps(root: str = '') -> list:
-    """Контейнеры проекта: список `(имя, сервис, порты)`; docker недоступен — пусто."""
+    """The project containers: a list of `(name, service, ports)`; docker unavailable — empty."""
     where = str(project_main_root(root))
     command = ['docker', 'ps',
                '--filter', f'label={MYSQL_HOST_LABEL_DIR}={where}',
@@ -135,7 +135,7 @@ def _docker_ps(root: str = '') -> list:
 
 
 def _port_parse(ports: str, container_port: int) -> int:
-    """Порт наружу из строки вида `33060/tcp, 0.0.0.0:3302->3306/tcp`; не опубликован — 0."""
+    """The outward port from a line like `33060/tcp, 0.0.0.0:3302->3306/tcp`; not published — 0."""
     for published, inside in re.findall(r'[^,]*?:(\d+)->(\d+)/tcp', ports):
         if int(inside) == container_port:
             return int(published)
