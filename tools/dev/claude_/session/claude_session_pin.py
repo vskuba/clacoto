@@ -1,25 +1,22 @@
-"""Перенести сессию Claude Code в другой проект — в два клика, с историей.
+"""Move a Claude Code session to another project — in two clicks, with its history.
 
-Первый клик по «⚑» **взводит** перенос (значок краснеет), второй в течение
-`CLAUDE_SESSION_PIN_WINDOW` секунд — переносит; второго клика нет — взвод гаснет сам
-(тот же порядок, что у закрытия `claude_session_close`). Папку назначения подставляет
-статусная строка того окна, где стоит значок: окно смотрит на проект X — значит, в X и
-переносим.
+The first click on "⚑" **arms** the move (the glyph turns red), a second one within
+`CLAUDE_SESSION_PIN_WINDOW` seconds performs it; with no second click the arming goes out on its own
+(the same order as closing, `claude_session_close`). The destination folder is supplied by the status line
+of the window that holds the glyph: the window looks at project X — so the move goes into X.
 
-Перенос — три шага, и каждый обязан удаться, иначе сессия осталась прежней:
+The move is three steps, and each must succeed, otherwise the session stayed as it was:
 
-* процесс сессии завершается как у кнопки ✖ (`claude_session_close_stop`) и ждём, пока
-  pid действительно исчез — живой процесс дописал бы транскрипт в старую папку после переноса;
-* транскрипт `<sessionId>.jsonl` и соседняя папка `<sessionId>/` (журналы субагентов)
-  переезжают из `~/.claude/projects/<слаг(старой)>/` в `<слаг(новой)>/` — ничего не
-  затираем: нашлась цель — отказ;
-* сессия поднимается в новой папке с `--resume <sessionId>` тем же порядком, что подъём
-  после перезагрузки (`claude_session_restore`): сессия tmux + вкладка IDE, где открыт
-  новый проект.
+* the session process ends as it does for the ✖ button (`claude_session_close_stop`) and we wait until the
+  pid really disappears — a living process would append the transcript to the old folder after the move;
+* the transcript `<sessionId>.jsonl` and the neighbouring folder `<sessionId>/` (the subagent journals) move
+  from `~/.claude/projects/<slug(old)>/` to `<slug(new)>/` — nothing is overwritten: the target exists — a refusal;
+* the session is raised in the new folder with `--resume <sessionId>` by the same order as raising after a
+  reboot (`claude_session_restore`): a tmux session plus an IDE tab where the new project is open.
 
-⚠ Не удалось поднять — причина, но файлы уже на месте: человек поднимет сам
-`claude --resume <sessionId>` в новом проекте. Полутранскриптов не бывает: перенос —
-последнее необратимое действие, всё до него обратимо.
+⚠ Failing to raise it gives the reason, but the files are already in place: a human raises it by hand,
+`claude --resume <sessionId>` in the new project. Half transcripts do not happen: the move is the last
+irreversible action, everything before it is reversible.
 """
 import json
 import os
@@ -36,37 +33,37 @@ from claude_.session.claude_session_transcript import CLAUDE_SESSION_TRANSCRIPT_
 from jetbrains_.jetbrains_tab import jetbrains_tab_attach
 from tmux_.tmux_ import tmux_session_new
 
-# Сколько секунд взвод ждёт второго клика.
+# How many seconds the arming waits for the second click.
 CLAUDE_SESSION_PIN_WINDOW = 10
 
-# Взведённые переносы: {sessionId: когда взвели}.
+# The armed moves: {sessionId: when they were armed}.
 CLAUDE_SESSION_PIN_ARMED = '~/.cache/claude-session-pin.json'
 
-# Сколько ждать, пока процесс сессии действительно умрёт после остановки: живой pid
-# дописал бы транскрипт в старую папку уже после переноса файла.
+# How long to wait until the session process really dies after stopping: a living pid would append the
+# transcript to the old folder after the file had already moved.
 CLAUDE_SESSION_PIN_WAIT = 10.0
 
 
 def claude_session_pin_click(session_id: str, cwd: str) -> str:
-    """Клик по «⚑»: первый — взвести, второй в пределах окна — перенести сессию в проект `cwd`.
+    """A click on "⚑": the first arms, the second within the window moves the session into the project `cwd`.
 
     Args:
-        cwd: папка проекта того окна, где стоит значок, — её подставляет статусная строка.
+        cwd: the project folder of the window that holds the glyph — the status line supplies it.
 
     Returns:
-        «armed» — взведено, ждёт второго клика; «pinned» — перенесена; иначе причина отказа.
+        "armed" is raised, waiting for the second click; "pinned" means it moved; otherwise the reason for the refusal.
     """
     row = claude_session_live_find(session_id)
     if not row:
-        return f'сессии {session_id} нет среди живых'
+        return f'there is no session {session_id} among the living'
     if not cwd or not os.path.isdir(cwd):
-        return f'папки назначения «{cwd}» нет на диске — переносить некуда'
+        return f'the destination folder "{cwd}" is not on disk — there is nowhere to move'
     if os.path.realpath(row['cwd']) == os.path.realpath(cwd):
-        return 'сессия уже в этом проекте'
+        return 'the session is already in this project'
     if row.get('status') == 'busy':
-        return 'сессия сейчас работает — перенос после конца хода'
+        return 'the session is working now — move it after the turn ends'
     if _target_taken(session_id, cwd):
-        return 'в проекте назначения уже есть файлы этой сессии — перенос отменён'
+        return 'the destination project already holds the files of this session — the move was cancelled'
     armed = claude_session_pin_armed()
     if row['sessionId'] not in armed:
         armed[row['sessionId']] = time.time()
@@ -78,7 +75,7 @@ def claude_session_pin_click(session_id: str, cwd: str) -> str:
 
 
 def claude_session_pin_armed() -> dict:
-    """Взведённые и ещё не погасшие переносы: `{sessionId: когда взвели}`."""
+    """The armed moves that have not gone out yet: `{sessionId: when they were armed}`."""
     try:
         with open(os.path.expanduser(CLAUDE_SESSION_PIN_ARMED), encoding='utf-8') as handle:
             armed = json.load(handle)
@@ -89,12 +86,12 @@ def claude_session_pin_armed() -> dict:
 
 
 def _session_move(row: dict, cwd: str) -> str:
-    """Остановить, дождаться смерти процесса, перенести транскрипт, поднять в новом проекте."""
+    """Stop the session, wait for the process to die, move the transcript, raise it in the new project."""
     reason = claude_session_close_stop(row)
     if reason:
         return reason
     if not _pid_wait(row['pid']):
-        return f'процесс {row["pid"]} не завершился за {int(CLAUDE_SESSION_PIN_WAIT)} с — переносить рано'
+        return f'the process {row["pid"]} did not finish within {int(CLAUDE_SESSION_PIN_WAIT)} s — too early to move'
     reason = _transcript_move(row['sessionId'], row['cwd'], cwd)
     if reason:
         return reason
@@ -103,22 +100,22 @@ def _session_move(row: dict, cwd: str) -> str:
 
 
 def _target_taken(session_id: str, new_cwd: str) -> bool:
-    # есть ли в папке назначения файл или соседняя папка этого id — затираем никогда;
-    # та же проверка продублирована перед самым переездом (на случай гонки).
+    # whether the destination folder holds a file or a neighbouring folder of this id — never overwrite;
+    # the same check is repeated right before the move (in case of a race).
     folder = _projects_dir(new_cwd)
     return (os.path.exists(os.path.join(folder, f'{session_id}.jsonl'))
             or os.path.isdir(os.path.join(folder, session_id)))
 
 
 def _transcript_move(session_id: str, old_cwd: str, new_cwd: str) -> str:
-    """Переезд транскрипта и соседней папки субагентов в папку проекта назначения."""
+    """The move of the transcript and the neighbouring subagent folder into the destination project folder."""
     src = claude_session_transcript_path(session_id, old_cwd)
     old_dir = os.path.dirname(src) if src else _projects_dir(old_cwd)
     src_sibling = os.path.join(old_dir, session_id)
     if not src and not os.path.isdir(src_sibling):
-        return f'транскрипта сессии {session_id} не нашлось — переносить нечего'
+        return f'the transcript of session {session_id} was not found — there is nothing to move'
     if _target_taken(session_id, new_cwd):
-        return 'в проекте назначения уже есть файлы этой сессии — перенос отменён'
+        return 'the destination project already holds the files of this session — the move was cancelled'
     new_dir = _projects_dir(new_cwd)
     dst = os.path.join(new_dir, f'{session_id}.jsonl')
     dst_sibling = os.path.join(new_dir, session_id)
@@ -129,40 +126,40 @@ def _transcript_move(session_id: str, old_cwd: str, new_cwd: str) -> str:
         if os.path.isdir(src_sibling):
             shutil.move(src_sibling, dst_sibling)
     except OSError as error:
-        return f'файл сессии не перенесён: {error}'
+        return f'the session file was not moved: {error}'
     return ''
 
 
 def _session_reopen(session_id: str, cwd: str, pid: int) -> str:
-    """Поднять сессию в новой папке с `--resume` — порядком подъёма после перезагрузки.
+    """Raise the session in the new folder with `--resume` — by the order of raising after a reboot.
 
-    Флаг `--` перед флагами `claude` обязателен (иначе claude-shell отвечает
-    «unrecognized arguments», и сессия tmux закрывается молча); имя tmux-сессии с pid
-    старой — чтобы повторный перенос не столкнулся с ещё живой.
+    The `--` flag before the flags of `claude` is mandatory (otherwise claude-shell answers "unrecognized
+    arguments" and the tmux session closes in silence); the tmux session name carries the pid of the old
+    one — so that a repeated move does not collide with a session still living.
     """
-    # цель переживает перенос в своём файле, раунды (`/loop`) — нет: первая реплика
-    # поднятой сессии — `g +` (приостановленную цель не будим), как у claude_session_restore_run.
+    # the goal survives the move in its own file, the rounds (`/loop`) do not: the first line of the raised
+    # session is `g +` (a goal on pause is not woken), as in claude_session_restore_run.
     stored = claude_session_goal_get(session_id)
     resume = " 'g +'" if stored and not stored.get('held_at') else ''
     name = f'cc-pin-{pid}'
     command = ['bash', '-ic', f"exec claude-shell -- --resume {shlex.quote(session_id)}{resume}"]
     if not tmux_session_new(name, cwd, command):
-        return (f'tmux не открыл сессию «{name}» — подними сам: '
-                f'claude --resume {session_id} в новом проекте')
-    # вкладка — только в IDE, где открыт новый проект; нет её — сессия «скрыта», клик выведет.
+        return (f'tmux did not open the session "{name}" — raise it yourself: '
+                f'claude --resume {session_id} in the new project')
+    # a tab appears only in the IDE holding the new project; without it the session is "hidden", a click brings it out.
     jetbrains_tab_attach(cwd, name, strict_only=True)
     return ''
 
 
 def _projects_dir(cwd: str) -> str:
-    # папка проекта в `~/.claude/projects`: путь, где всё кроме латиницы и цифр — `-`
-    # (то же правило, что у `claude_session_transcript_path`).
+    # the project folder in `~/.claude/projects`: a path where everything but latin letters and digits is `-`
+    # (the same rule as in `claude_session_transcript_path`).
     return os.path.join(os.path.expanduser(CLAUDE_SESSION_TRANSCRIPT_ROOT),
                         re.sub(r'[^A-Za-z0-9]', '-', cwd))
 
 
 def _pid_wait(pid: int, limit: float = CLAUDE_SESSION_PIN_WAIT) -> bool:
-    """Дождался ли процесс смерти: `/proc/<pid>` исчез — умер; кончилось время — False."""
+    """Whether the process was waited out: `/proc/<pid>` is gone — it died; the time ran out — False."""
     until = time.time() + limit
     while os.path.exists(f'/proc/{pid}'):
         if time.time() >= until:
