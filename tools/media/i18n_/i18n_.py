@@ -54,7 +54,7 @@ def i18n_languages_parse(languages: str) -> list[str]:
 
 # The KMU No. 55 table: letter -> Latin. Multi-letter matches
 # (ж, х, ц, ч, ш, щ) are fixed digraphs; only the first letter carries case.
-I18N_LATIN = {  # cyrillic-key: таблица транслитерации, ключ — сама буква
+I18N_LATIN = {  # cyrillic-key: transliteration table, the key is the letter itself
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'h', 'ґ': 'g', 'д': 'd', 'е': 'e',
     'ж': 'zh', 'з': 'z', 'и': 'y', 'і': 'i', 'к': 'k', 'л': 'l', 'м': 'm',
     'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
@@ -63,9 +63,9 @@ I18N_LATIN = {  # cyrillic-key: таблица транслитерации, к�
 
 # Є/Ї/Й/Ю/Я: at the start of a word and in other positions the spellings differ
 # (Єнакієве — Yenakiieve, Гаєвич — Haievych).
-# cyrillic-key: таблица транслитерации, ключ — сама буква
+# cyrillic-key: transliteration table, the key is the letter itself
 I18N_INITIAL = {'є': 'ye', 'ї': 'yi', 'й': 'y', 'ю': 'yu', 'я': 'ya'}
-# cyrillic-key: таблица транслитерации, ключ — сама буква
+# cyrillic-key: transliteration table, the key is the letter itself
 I18N_JOINED = {'є': 'ie', 'ї': 'i', 'й': 'i', 'ю': 'iu', 'я': 'ia'}
 
 # The soft sign and the apostrophe are dropped in Latin — but they do not break a
@@ -150,7 +150,7 @@ def i18n_translit_cyr(text: str) -> str:
 # Russian ы/э/ъ/ё. Uppercase pairs are given explicitly, not via `.capitalize()`: for
 # щ→shch an automatic capital would give "SHCH" or "Shch" depending on how you count —
 # and already-created identifiers depend on this table.
-_I18N_CYR = {  # cyrillic-key: таблица транслитерации, ключ — сама буква
+_I18N_CYR = {  # cyrillic-key: transliteration table, the key is the letter itself
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'zh',
     'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o',
     'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts',
