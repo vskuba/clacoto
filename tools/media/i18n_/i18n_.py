@@ -1,26 +1,26 @@
 """
-Транслитерация и мултиязычные значения текста.
+Transliteration and multilingual text values.
 
-`i18n_translit` — таблица постановления КМУ № 55 от 27.01.2010 «Про
-впорядкування транслітерації українського алфавіту латиницею»
-(zakon.rada.gov.ua/laws/show/55-2010-п): обязательна для собственных имён
-в документах, только ASCII без диакритики. Резолверы переводов — про
-хранилище: значения лежат JSON-словарями по кодам языков.
+`i18n_translit` — the table of Cabinet of Ministers resolution No. 55 of
+27.01.2010 «Про впорядкування транслітерації українського алфавіту латиницею»
+(zakon.rada.gov.ua/laws/show/55-2010-п): mandatory for proper names in
+documents, ASCII only without diacritics. The translation resolvers are about
+storage: values sit as JSON dictionaries keyed by language codes.
 """
 import argparse
 import json
 import re
 
-# Значение-перевод: JSON-словарь, где ВСЕ ключи — коды языков ('ru', 'en', 'uk'...).
-# Обычные JSON-значения (фильтры {"user_id": ...}) под это условие не попадают.
+# A translation value: a JSON dictionary where ALL keys are language codes ('ru', 'en', 'uk'...).
+# Ordinary JSON values (filters like {"user_id": ...}) do not pass this condition.
 _LANG_CODE = re.compile(r'^[a-z]{2}(-[a-zA-Z]{2})?$')
 
 
 def i18n_text_resolve(value, language: str):
     """
-    Резолвит мультиязычное значение: если value — строка с JSON-словарём переводов
-    {"ru": "...", "en": "..."}, возвращает перевод для language
-    (fallback: первый язык словаря). Любое другое значение возвращается как есть.
+    Resolve a multilingual value: if value is a string holding a JSON dictionary of
+    translations {"ru": "...", "en": "..."}, return the translation for `language`
+    (fallback: the dictionary's first language). Any other value comes back as is.
     """
     if not isinstance(value, str):
         return value
@@ -47,13 +47,13 @@ def i18n_text_resolve(value, language: str):
 
 
 def i18n_languages_parse(languages: str) -> list[str]:
-    """Разобрать список языков из строки через запятую: `'ru, en'` → `['ru', 'en']`, пусто → `['ru']`."""
+    """Parse a language list from a comma-separated string: `'ru, en'` → `['ru', 'en']`, empty → `['ru']`."""
     result = [x.strip().lower() for x in str(languages or '').split(',') if x.strip()]
     return result or ['ru']
 
 
-# Таблица КМУ № 55: буква -> латиница. Многобуквенные соответствия
-# (ж, х, ц, ч, ш, щ) — фиксированные диграфы, регистр правится у первой.
+# The KMU No. 55 table: letter -> Latin. Multi-letter matches
+# (ж, х, ц, ч, ш, щ) are fixed digraphs; only the first letter carries case.
 I18N_LATIN = {  # cyrillic-key: таблица транслитерации, ключ — сама буква
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'h', 'ґ': 'g', 'д': 'd', 'е': 'e',
     'ж': 'zh', 'з': 'z', 'и': 'y', 'і': 'i', 'к': 'k', 'л': 'l', 'м': 'm',
@@ -61,34 +61,34 @@ I18N_LATIN = {  # cyrillic-key: таблица транслитерации, к�
     'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
 }
 
-# Є/Ї/Й/Ю/Я: на початку слова и в інших позиціях — разные записи
+# Є/Ї/Й/Ю/Я: at the start of a word and in other positions the spellings differ
 # (Єнакієве — Yenakiieve, Гаєвич — Haievych).
 # cyrillic-key: таблица транслитерации, ключ — сама буква
 I18N_INITIAL = {'є': 'ye', 'ї': 'yi', 'й': 'y', 'ю': 'yu', 'я': 'ya'}
 # cyrillic-key: таблица транслитерации, ключ — сама буква
 I18N_JOINED = {'є': 'ie', 'ї': 'i', 'й': 'i', 'ю': 'iu', 'я': 'ia'}
 
-# Знак м'якості и апостроф латиницей не отбрасываются — но и слово не разрывают:
-# после них идёт не-начальный облик (Знам'янка — Znamianka). Три вида апострофа:
-# типографский, ASCII и модифицированный.
+# The soft sign and the apostrophe are dropped in Latin — but they do not break a
+# word either: after them comes the joined form (Знам'янка — Znamianka). Three kinds
+# of apostrophe: typographic, ASCII and modifier.
 I18N_DROPPED = 'ь\'’ʼ'
 
 
 def i18n_translit(text: str) -> str:
     """
-    Транслитерация украинского текста латиницей по таблице КМУ № 55 (2010).
+    Transliterate Ukrainian text into Latin per the KMU No. 55 (2010) table.
 
-    Буквы — одна к одной; Є/Ї/Й/Ю/Я имеют два облика: початковый (Ye, Yi, Y,
-    Yu, Ya) и присоединённый (ie, i, i, iu, ia). Слово — последовательность
-    букв: любой нетранслитерируемый символ начинает новое слово, а мягкий
-    знак и апостроф — нет. Латиница, цифры и пунктуация проходят как есть,
-    верхний регистр сохраняется (МІСТО — MISTO).
+    Letters map one to one; Є/Ї/Й/Ю/Я have two forms: initial (Ye, Yi, Y,
+    Yu, Ya) and joined (ie, i, i, iu, ia). A word is a run of letters: any
+    non-transliterable symbol starts a new word, the soft sign and the
+    apostrophe do not. Latin, digits and punctuation pass through as is, and
+    upper case is kept (МІСТО — MISTO).
 
     Args:
-        text: произвольный текст; украинские буквы переводятся, остальные — зеркало.
+        text: arbitrary text; Ukrainian letters are transliterated, the rest is a mirror.
 
     Returns:
-        Строка только из ASCII там, где был кириллический текст.
+        A string of pure ASCII wherever there was Cyrillic text.
     """
     out = []
     in_word = False
@@ -107,8 +107,8 @@ def i18n_translit(text: str) -> str:
             in_word = False
             continue
         if ch.isupper():
-            # заглавная внутри ALL CAPS (следующая тоже заглавная) — диграф весь
-            # заглавными: 'Ш'+'Е' это SH, а не Sh; в начале обычного слова — только первая
+            # an uppercase inside ALL CAPS (the next letter is uppercase too) makes the
+            # whole digraph uppercase: 'Ш'+'Е' is SH, not Sh; at a normal word's start — only the first
             nxt = text[i + 1:i + 2]
             form = form.upper() if nxt.isupper() else form[:1].upper() + form[1:]
         out.append(form)
@@ -118,38 +118,38 @@ def i18n_translit(text: str) -> str:
 
 def i18n_translit_cyr(text: str) -> str:
     """
-    Транслитерация кириллицы латиницей по простой таблице: буква в букву.
+    Transliterate Cyrillic into Latin by a simple table: letter for letter.
 
-    ⚠ **Это не `i18n_translit`, и подменять их друг другом нельзя.** Разница не в
-    качестве, а в назначении, и она видна на обычных словах:
+    ⚠ **This is not `i18n_translit`, and they must not substitute for each other.**
+    The difference is not in quality but in purpose, and it shows on ordinary words:
 
-    | Слово | `i18n_translit` (КМУ) | `i18n_translit_cyr` |
-    |-------|----------------------|---------------------|
+    | Word | `i18n_translit` (KMU) | `i18n_translit_cyr` |
+    |------|----------------------|---------------------|
     | Юрій  | Yurii                | Yuriy               |
     | Знання| Znannia              | Znannya             |
     | Хвиля | Khvylia              | Khvilya             |
 
-    `i18n_translit` — **официальная украинская** запись (КМУ № 55): она обязательна
-    для имён в документах, знает положение буквы в слове и русских букв не
-    покрывает вовсе. Здесь — **позиционно-независимая таблица на всю кириллицу**,
-    включая русские `ы`, `э`, `ъ`, `ё`: она нужна там, где из текста делают
-    **устойчивый идентификатор** — имя агента, слаг, ключ.
+    `i18n_translit` is the **official Ukrainian** spelling (KMU No. 55): mandatory
+    for names in documents, it knows a letter's position in the word and does not
+    cover Russian letters at all. Here — a **position-independent table for all of
+    Cyrillic**, including the Russian `ы`, `э`, `ъ`, `ё`: it is needed wherever
+    text is turned into a **stable identifier** — an agent name, a slug, a key.
 
-    Отсюда главное свойство: **эта функция не должна меняться.** По её выводу
-    заводят записи, которые потом ищут по имени; сменить букву значит не найти
-    старую запись и завести рядом вторую. Нужна другая запись — берите другую
-    функцию, а не правьте эту таблицу.
+    Hence the main property: **this function must not change.** Records are created
+    from its output and later looked up by name; changing a letter means failing to
+    find the old record and creating a second one next to it. Need another spelling
+    — take another function, do not edit this table.
 
-    Мягкий и твёрдый знаки отбрасываются, регистр первой буквы сохраняется,
-    некириллица проходит зеркалом.
+    The soft and hard signs are dropped, the first letter's case is kept, and
+    non-Cyrillic passes through as a mirror.
     """
     return str(text or '').translate(_I18N_CYR_MAP)
 
 
-# Таблица «буква в букву» на всю кириллицу: и украинские і/ї/є/ґ, и русские
-# ы/э/ъ/ё. Пары для заглавных заданы явно, а не через `.capitalize()`: у щ→shch
-# автоматическая заглавная дала бы «SHCH» либо «Shch» в зависимости от того, как
-# считать, — а от этой таблицы зависят уже заведённые идентификаторы.
+# A "letter for letter" table for all of Cyrillic: both the Ukrainian і/ї/є/ґ and the
+# Russian ы/э/ъ/ё. Uppercase pairs are given explicitly, not via `.capitalize()`: for
+# щ→shch an automatic capital would give "SHCH" or "Shch" depending on how you count —
+# and already-created identifiers depend on this table.
 _I18N_CYR = {  # cyrillic-key: таблица транслитерации, ключ — сама буква
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'zh',
     'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o',
@@ -169,12 +169,12 @@ _I18N_CYR_MAP = str.maketrans(_I18N_CYR)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Транслитерация кириллицы латиницей.',
+        description='Transliterate Cyrillic into Latin.',
         epilog='i18n Гетьман Сагайдачний')
-    parser.add_argument('text', nargs='+', help='слова текста')
+    parser.add_argument('text', nargs='+', help='words to transliterate')
     parser.add_argument('--cyr', action='store_true',
-                        help='простая таблица на всю кириллицу вместо КМУ № 55 '
-                             '(для идентификаторов, а не для документов)')
+                        help='the simple all-Cyrillic table instead of KMU No. 55 '
+                             '(for identifiers, not for documents)')
     args = parser.parse_args()
     text = ' '.join(args.text)
     print(i18n_translit_cyr(text) if args.cyr else i18n_translit(text))
