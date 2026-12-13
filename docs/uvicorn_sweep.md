@@ -1,8 +1,8 @@
-# uvicorn_sweep — обойти страницы панели и найти мёртвые
+# uvicorn_sweep — walk the panel's pages and find the dead ones
 
-Сюита проверяет домен и ручки, но не отвечает на вопрос «а человек это
-увидит?». Между зелёной сюитой и работающей страницей лежит слой, где живут
-самые неприятные дефекты.
+The suite checks the domain and the handlers, but does not answer the question "will a human see
+this?". Between a green suite and a working page lies a layer where
+the most unpleasant defects live.
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m uvicorn_.uvicorn_sweep \
@@ -12,81 +12,81 @@ PYTHONPATH=.clacoto/core python3 -m uvicorn_.uvicorn_sweep \
 ```
 ✓ /
 ✓ /admin/orders
-✗ /admin/data  МОДУЛЬ УПАЛ: ReferenceError: histBox is not defined
+✗ /admin/data  МОДУЛЬ УПАЛ: ReferenceError: histBox is not defined   ("MODULE FELL")
 ✓ /admin/scenario
 
-страниц с находками: 1 из 4
+страниц с находками: 1 из 4                                            ("pages with finds: 1 of 4")
 ```
 
-Код возврата = число страниц с находками, так что обход годится заставой
-перед выкладкой.
+The return code equals the number of pages with finds, so the walk serves as a gate
+before a deployment.
 
-## ⚠⚠ Главная находка — упавший модуль, и ловится она только консолью
+## ⚠⚠ The main find is a fell module, and it is caught only by the console
 
-Ошибка при разборе JS-модуля рвёт его на середине, **но разметка к этому
-моменту уже нарисована**: вкладки на месте, панели на месте, текст есть.
-Страница выглядит живой и просто не отвечает на нажатия.
+An error while parsing a JS module tears it in the middle, **but the markup is
+already drawn by that moment**: the tabs are in place, the panels are in place, the text is there.
+The page looks alive and simply does not answer to presses.
 
-Три живых случая, каждый стоил дня:
+Three live cases, each cost a day:
 
-| Что случилось | Как выглядело человеку |
+| What happened | How it looked to a human |
 |---|---|
-| обращение к `const` до объявления | «Загрузка…» навсегда |
-| опечатка в имени функции | вкладки не переключаются |
-| импорт несуществующего | страница рисуется, кнопки мертвы |
+| a reference to a `const` before its declaration | "Загрузка…" ("Loading…") forever |
+| a typo in a function's name | the tabs do not switch |
+| an import of something nonexistent | the page draws itself, the buttons are dead |
 
-⚠⚠ Ловится это **только** уровнем `page-error` в консоли. `window.onerror`
-бесполезен: ошибка случается до того, как наш скрипт успел повесить
-слушатель. Проверено на себе — нарочно сломанная страница получила «цела»,
-пока разбор шёл по `window.onerror` и уровню `error`.
+⚠⚠ This is caught **only** by the `page-error` level in the console. A `window.onerror`
+is useless: the error happens before our script had time to hang
+a listener. Verified on ourselves — a deliberately broken page got "intact"
+while the parse went by `window.onerror` and the `error` level.
 
-⚠ Уровень именно `page-error`, а не `error`: второй — это битые ресурсы
-(«Failed to load resource»), и отбор по нему пропускает ровно то, ради чего
-обход затевался.
+⚠ The level is exactly `page-error`, not `error`: the second one is broken resources
+("Failed to load resource"), and filtering by it passes exactly what the
+walk was started for.
 
-## Что ещё считается находкой
+## What else counts as a find
 
-| Находка | Признак |
+| The find (the code's labels) | The sign |
 |---------|---------|
-| `МОДУЛЬ УПАЛ` | `page-error` в консоли |
-| `ЗАСТЫЛО на «Загрузка…»` | подпись осталась в видимой панели |
-| `ПУСТО` | в панели меньше 20 знаков |
-| `не загрузилось` | ресурс ответил 4xx/5xx |
-| `не открылась` | браузер не дошёл до страницы |
-| `обход не доработал` | скрипт не вернул значение — страница умерла раньше |
+| `МОДУЛЬ УПАЛ` ("module fell") | a `page-error` in the console |
+| `ЗАСТЫЛО на «Загрузка…»` ("stuck on 'Loading…'") | the caption remained in the visible panel |
+| `ПУСТО` ("empty") | the panel has fewer than 20 characters |
+| `не загрузилось` ("did not load") | a resource answered 4xx/5xx |
+| `не открылась` ("did not open") | the browser did not reach the page |
+| `обход не доработал` ("the walk did not finish") | the script returned no value — the page died earlier |
 
-⚠ «Долго» находкой не считается намеренно: медленная страница — отдельный
-вопрос с отдельными порогами, а в одной ведомости с мёртвыми она даёт шум,
-в котором мёртвую не разглядеть.
+⚠ "Slow" is deliberately not counted as a find: a slow page is a separate
+question with separate thresholds, and in one ledger with the dead ones it gives noise
+in which a dead one cannot be made out.
 
-## ⚠⚠ Вкладки находятся сами
+## ⚠⚠ The tabs are found by themselves
 
-Список вкладок доводом не передают: это вторая копия разметки, и расходится
-она молча — на странице завели вкладку, проверка о ней не знает и говорит
-«цела». Обходятся все узлы с `data-tab`, какие на странице есть.
+A list of tabs is not passed as an argument: that is a second copy of the markup, and it
+drifts apart silently — a page got a tab added, the check does not know about it and says
+"intact". All nodes with a `data-tab` that exist on the page are walked.
 
-## ⚠ Ручки, которых нет намеренно, называет проект
+## ⚠ The handlers that are absent deliberately are named by the project
 
-У панели бывают ручки, отсутствие которых законно: `optionalList` в общем
-слое глотает их отказ, и страница живёт без них. Такие адреса передаются
-`skip` — знать, какие именно, свойство установки, и список в общем слое был
-бы знанием проекта не на своём месте.
+A panel can have handlers whose absence is legal: an `optionalList` in the common
+layer swallows their refusal, and the page lives without them. Such addresses are passed
+to `skip` — knowing which exactly is a property of the installation, and a list in the common layer would be
+a project's knowledge out of place.
 
-Фавикон отсеивается всегда: у зеркала его нет по построению, и 404 на него
-приходит на каждой целой странице.
+A favicon is filtered out always: a mirror does not have it by construction, and a 404 for it
+arrives on every intact page.
 
-## ⚠ Каждая страница — свой заход браузера
+## ⚠ Each page is its own browser visit
 
-Десять страниц — десять заходов, полторы минуты. Один заход с переходами был
-бы быстрее, но первая же упавшая страница уносила бы остальные: ошибка
-модуля рвёт и навигацию.
+Ten pages — ten visits, a minute and a half. One visit with navigations would
+be faster, but the very first fell page would carry off the rest: a module's error
+tears the navigation too.
 
-## Грабли
+## Pitfalls
 
-1. **Ловить ошибки через `window.onerror`** — упавший модуль не поймается
-   никогда, он падает раньше
-2. **Отбирать консоль по уровню `error`** — это битые ресурсы, а не
-   поломка кода
-3. **Список вкладок доводом** — расходится с разметкой молча
-4. **Считать 404 фавикона находкой** — обход ругается на каждой целой
-   странице и перестаёт что-либо значить
+1. **Catching errors through `window.onerror`** — a fell module will never be caught,
+   it falls earlier
+2. **Filtering the console by the `error` level** — that is broken resources, not
+   a code breakage
+3. **A list of tabs as an argument** — drifts apart from the markup silently
+4. **Counting a favicon's 404 as a find** — the walk snarls on every intact
+   page and stops meaning anything

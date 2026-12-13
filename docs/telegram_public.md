@@ -1,10 +1,10 @@
-# Публичные превью telegram: лента канала без токена
+# Public telegram previews: a channel's feed without a token
 
-> Публичный канал открывается обычным HTTP: `t.me/s/<channel>` — тот же
-> текст, что видит вошедший, без аккаунта, бота и следов в подписчиках.
-> Читаем даты постов, ссылки, упоминания и дату заведения канала.
+> A public channel opens with plain HTTP: `t.me/s/<channel>` — the same
+> text a logged-in one sees, without an account, a bot, or traces among the subscribers.
+> We read the posts' dates, links, mentions, and the channel's creation date.
 
-## Как
+## How
 
 ```python
 from telegram_.telegram_public import telegram_public_info, telegram_public_posts
@@ -13,22 +13,22 @@ info = telegram_public_info('durov')        # {'title','subscribers','created',�
 feed = telegram_public_posts('durov', pages=3)
 for p in feed['posts']:
     p['ts'], p['text'], p['links'], p['mentions']
-# feed['next'] — id, с которого листать дальше при следующем походе
+# feed['next'] — the id to keep paging from on the next visit
 ```
 
-`pages` — по ~20 постов за страницу; листай `before=feed['next']`, пока
-`posts` не опустеет. Даты — UTC, `text` — с разбором `<br>` и ссылок.
+`pages` — ~20 posts per page; page with `before=feed['next']` until
+`posts` empties. Dates are UTC, `text` — with `<br>` and links parsed.
 
 ```bash
 PYTHONPATH=. python3 -m telegram_.telegram_public durov --pages 2
 ```
 
-## Грабли
+## Pitfalls
 
-1. **Приватный канал неотличим от опечатки глазами** — обе дают заглушку без
-   `tgme_widget_message`; модуль возвращает `ok=False` с этим разбором.
-2. **Плашки «Channel created» на странице может не быть** — `created=''` не
-   значит, что канал без даты; косвенный потолок даёт `ts` самого старого
-   дошедшего поста.
-3. **~20 постов на страницу и никаких намёков на лимит** — `pages>10`
-   превращаются в вежливый timeout; за старьём листай `before` с паузами.
+1. **A private channel is indistinguishable from a typo by eye** — both give a stub without
+   `tgme_widget_message`; the module returns `ok=False` with this parsing.
+2. **The "Channel created" plate may be absent on the page** — `created=''` does
+   not mean the channel has no date; an indirect ceiling is given by the `ts` of the oldest
+   post that arrived.
+3. **~20 posts per page and no hints about a limit** — `pages>10`
+   turn into a polite timeout; for old stuff page with `before` and pauses.

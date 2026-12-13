@@ -1,47 +1,47 @@
-# telegram_ — подписчики каналов с открытым номером
+# telegram_ — subscribers of channels with an open number
 
-Канал → список подписчиков → строки `{phone, first_name, last_name, middle_name,
-operator_code}` в базу номеров. Bot API списка подписчиков не отдаёт вовсе —
-только MTProto (Telethon) под живым аккаунтом, и номер виден лишь тем, кому он
-открыт настройками приватности.
+Channel → subscriber list → `{phone, first_name, last_name, middle_name,
+operator_code}` rows into the number database. The Bot API does not give a subscriber list at all —
+only MTProto (Telethon) under a live account, and the number is visible only to those for whom it is
+opened by privacy settings.
 
-## 1. Что отдаёт MTProto (проверено живьём)
+## 1. What MTProto gives (verified live)
 
-* список участников канала доступен только авторизованному пользовательскому
-  аккаунту: `iter_participants` отдаёт `User`-объекты, у которых `phone` заполнен
-  **только когда подписчик открыл номер**; бот-токен список не видит вообще;
-* канал отдаёт не больше ~10 000 последних подписчиков — потолок MTProto;
-* `middle_name` не бывает: Telegram не знает отчеств, поле пустое всегда.
+* a channel's member list is available only to an authorized user
+  account: `iter_participants` gives `User` objects whose `phone` is filled
+  **only when the subscriber opened the number**; a bot token does not see the list at all;
+* a channel gives no more than the last ~10,000 subscribers — the MTProto ceiling;
+* `middle_name` does not happen: Telegram does not know patronymics, the field is always empty.
 
-## 2. API (всё async)
+## 2. API (everything async)
 
-| Функция | Что делает |
+| Function | What it does |
 |---------|-----------|
-| `telegram_session_start(phone, api_id, api_hash, session, code, code_file, password)` | войти под аккаунтом, вернуть авторизованный клиент; с живой сессией код не нужен |
-| `telegram_session_me(client)` | на кого оформлена сессия: id, имя, номер аккаунта |
-| `telegram_members_phones(client, channels, limit)` | `{rows, failed}`: строки подписчиков с видимым номером (+380…, оператор отдельно); сорванный канал — в `failed`, не отказ сбора |
-| `telegram_ask_start(client, bot)` / `telegram_ask_send(client, bot, text, …)` | диалог с чужим ботом из-под аккаунта: отметка «отсюда считаем» и `{ok, replies, error}` — все новые реплики бота на запрос; молчание — `ok: False`, не исключение |
+| `telegram_session_start(phone, api_id, api_hash, session, code, code_file, password)` | log in under an account, return an authorized client; with a live session no code is needed |
+| `telegram_session_me(client)` | whom the session is issued to: the account's id, name, number |
+| `telegram_members_phones(client, channels, limit)` | `{rows, failed}`: subscriber rows with a visible number (+380…, the operator separately); a torn channel — into `failed`, not a refusal of the collection |
+| `telegram_ask_start(client, bot)` / `telegram_ask_send(client, bot, text, …)` | a dialogue with someone else's bot from under an account: the "count from here" mark and `{ok, replies, error}` — all the bot's new lines in answer to a query; silence — `ok: False`, not an exception |
 
 ## 3. CLI
 
 ```
-python3 -m telegram_.telegram_session  --phone … --api-id … --api-hash … --session путь [--code …|--code-file …]
-python3 -m telegram_.telegram_members  @канал… --phone … --api-id … --api-hash … --session путь [--limit N]
-python3 -m telegram_.telegram_ask --bot opendatauabot --query "…" [--file запросы.txt] [--out-dir папка]
+python3 -m telegram_.telegram_session  --phone … --api-id … --api-hash … --session path [--code …|--code-file …]
+python3 -m telegram_.telegram_members  @channel… --phone … --api-id … --api-hash … --session path [--limit N]
+python3 -m telegram_.telegram_ask --bot opendatauabot --query "…" [--file queries.txt] [--out-dir folder]
 ```
 
-Код подтверждения приходит в приложение Telegram этого номера; `--code-file` —
-чтобы разовый вход не требовал терминала: процесс ждёт файл, хозяин кладёт в
-него код, логин продолжается.
+The confirmation code arrives into the Telegram application of this number; `--code-file` —
+so that a one-off login does not demand a terminal: the process waits for a file, the owner puts the
+code into it, the login continues.
 
-## 4. Грабли
+## 4. Pitfalls
 
-1. **Файл `.session` — ключ к аккаунту**: в репозиторий не идёт, утечка файла
-   равна утечке аккаунта.
-2. Подписчиков «с открытым номером» — малая доля; отсутствие номера у большинства
-   не ловится никак: приватность Telegram не отличает «номер скрыт» от «нет».
-3. Telethon — тяжёлая зависимость, подключается лениво внутри функций: импорт
-   модуля без установленного `telethon` пройдёт, а вызов упадёт.
-4. Реестровый бот молча троттлит: `ok: False` при живом аккаунте — почти всегда
-   rate-limit на стороне бота, а не транспорт; помогает выдержка `pause` между
-   запросами и повтор того же запроса в следующем заходе, а не слепая перезагрузка.
+1. **The `.session` file is a key to the account**: it does not go into the repository, a leak of the file
+   equals a leak of the account.
+2. Subscribers "with an open number" are a small share; the absence of a number for the majority is
+   not caught in any way: Telegram's privacy does not tell "the number is hidden" from "there is none".
+3. Telethon is a heavy dependency, connected lazily inside functions: the module's import
+   without an installed `telethon` will pass, but the call will fall.
+4. A registry bot throttles silently: `ok: False` with a live account is almost always
+   a rate-limit on the bot's side, not the transport; what helps is a `pause` retention between
+   queries and a repeat of the same query on the next visit, not a blind reload.

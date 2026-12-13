@@ -1,69 +1,69 @@
-# Vision LLM — локальные модели, читающие изображения
+# Vision LLM — local models that read images
 
-> В локальной сети стоят машины с мультимодальной моделью: они бесплатны и разбирают
-> скриншоты, фото и схемы по OpenAI-совместимому API. Изображение передаётся **только**
-> как `data:`-URI внутри `image_url`; путь к файлу и ссылка не работают. Не приложив
-> картинку, ответа «картинки нет» не жди — модель опишет выдуманную.
+> In the local network there stand machines with a multimodal model: they are free and parse
+> screenshots, photos and diagrams over an OpenAI-compatible API. An image is passed **only**
+> as a `data:`-URI inside an `image_url`; a file path and a link do not work. Not having attached
+> a picture, do not expect an answer "there is no picture" — the model will describe an invented one.
 
-Текстовая локальная модель и правила делегирования ей описаны в глобальных правилах
-(команда `gx10`). Здесь — то, что касается только зрения. Про маршрутизацию платных
-провайдеров — `llm_rules.md`.
+The textual local model and the rules of delegating to it are described in the global rules
+(the `gx10` command). Here — what concerns vision only. About routing paid
+providers — `llm_rules.md`.
 
-## 1. Что это за сервис
+## 1. What kind of service it is
 
-Сервер — `llama.cpp` с OpenAI-совместимым слоем: путь `/v1/chat/completions`, тело как у
-OpenAI, авторизация `Authorization: Bearer <ключ>`. Живёт на нескольких машинах в
-локальной сети, на каждой — одна и та же мультимодальная модель.
+The server is a `llama.cpp` with an OpenAI-compatible layer: the `/v1/chat/completions` path, a body like
+OpenAI's, an authorization `Authorization: Bearer <key>`. It lives on several machines in
+the local network, on each — the same multimodal model.
 
-| Свойство | Значение | Как проверить |
+| Property | Value | How to check |
 |----------|----------|---------------|
-| Модальности | изображение и видео; **звука нет** | `GET /props` → `modalities` |
-| Контекст | 131072 токена | `GET /props` → `n_ctx` |
-| Имя модели в запросе | любое, сервер его игнорирует | сервер отдаёт единственную загруженную |
-| Авторизация | обязательна: без ключа и с неверным — `401` | `curl -o /dev/null -w '%{http_code}'` |
+| Modalities | an image and video; **no sound** | `GET /props` → `modalities` |
+| Context | 131072 tokens | `GET /props` → `n_ctx` |
+| The model's name in a query | any, the server ignores it | the server serves the single loaded one |
+| Authorization | mandatory: without a key and with a wrong one — `401` | `curl -o /dev/null -w '%{http_code}'` |
 
-Машин несколько, и это не кластер с балансировщиком: **клиент сам выбирает адрес и сам
-переключается на запасной**. Сборки `llama.cpp` на них расходятся, скорость отличается в
-разы — на одной и той же картинке замеры дали 22 с и 9 с.
+There are several machines, and this is not a cluster with a balancer: **the client itself chooses the address and itself
+switches to a spare.** The `llama.cpp` builds on them differ, the speed differs by
+times — on the same picture the measurements gave 22 s and 9 s.
 
-## 2. Адреса и ключ
+## 2. The addresses and the key
 
-Адреса и ключ живут в машинном конфиге (`~/.claude/gx10.env`, права `600`), а не в коде и
-не в документации:
+The addresses and the key live in the machine's config (`~/.claude/gx10.env`, rights `600`), not in the code and
+not in the documentation:
 
-| Переменная | Смысл |
+| Variable | Meaning |
 |------------|-------|
-| `GX10_VISION_API_URL` | основной адрес зрения, включая суффикс `/v1` |
-| `GX10_VISION_API_URL_FALLBACK` | запасная машина на случай выключенной основной |
-| `GX10_API_KEY` | ключ, общий с текстовой моделью |
+| `GX10_VISION_API_URL` | the main vision address, including the `/v1` suffix |
+| `GX10_VISION_API_URL_FALLBACK` | a spare machine in case of the main one being switched off |
+| `GX10_API_KEY` | a key, common with the textual model |
 
-Причина ровно та же, по которой это правило есть в `docs_rules.md` §4: адрес внутренней
-машины в общем репозитории — это и утечка топологии, и мёртвая строка для всех, кто не в
-этой сети.
+The reason is exactly the same as why this rule is in `docs_rules.md` §4: the address of an internal
+machine in a common repository is both a leak of topology and a dead line for everyone who is not in
+this network.
 
-**Локальный адрес и публичный — разные точки входа.** Из локальной сети публичный адрес
-той же машины часто недоступен вовсе (роутер не заворачивает трафик сам на себя), а
-локальный не работает снаружи. Поэтому переменных две, а не одна «правильная»: клиент
-пробует по порядку и переходит к следующей по ошибке соединения.
+**A local address and a public one are different entry points.** From the local network a public address of
+the same machine is often unavailable at all (a router does not turn traffic onto itself), and a
+local one does not work from outside. Which is why there are two variables, not one "correct" one: a client
+tries in order and moves to the next on a connection error.
 
-## 3. Контракт запроса
+## 3. The query's contract
 
-Изображение уходит в `content` пользовательского сообщения списком частей: текст задания
-и картинка. Байты кодируются в base64 и вкладываются как `data:`-URI.
+An image leaves into a user message's `content` as a list of parts: the task's text and a picture. The
+bytes are encoded in base64 and embedded as a `data:`-URI.
 
 ```python
 import base64, json, os, urllib.request
 
 def vision_ask(image_path: str, prompt: str, max_tokens: int = 1000) -> str:
-    """Спросить локальную модель про изображение. Возвращает текст ответа."""
+    """Ask a local model about an image. Returns the answer's text."""
     mime = "image/jpeg" if image_path.lower().endswith((".jpg", ".jpeg")) else "image/png"
     data = base64.b64encode(open(image_path, "rb").read()).decode()
     body = {
-        "model": "vision",  # сервер игнорирует: модель загружена одна
+        "model": "vision",  # the server ignores it: one model is loaded
         "max_tokens": max_tokens,
         "temperature": 0.2,
-        # Размышления выключены по той же причине, что и у текстовой модели:
-        # с ними бюджет уходит в рассуждения, а `content` приходит пустым.
+        # The thinking is switched off for the same reason as with the textual model:
+        # with it the budget goes into reasoning, and the `content` arrives empty.
         "chat_template_kwargs": {"enable_thinking": False},
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
@@ -80,131 +80,130 @@ def vision_ask(image_path: str, prompt: str, max_tokens: int = 1000) -> str:
     return answer["choices"][0]["message"]["content"]
 ```
 
-### Только data-URI
+### Only a data-URI
 
 ❌ `{"url": "file:///home/user/shot.png"}` → `400`, `file:// URLs are not allowed`
-❌ `{"url": "http://host/shot.png"}` → `500`, сервер не ходит за картинками сам
+❌ `{"url": "http://host/shot.png"}` → `500`, the server does not go after pictures itself
 ✅ `{"url": "data:image/png;base64,iVBORw0KG..."}`
 
-Сервер не имеет доступа к твоей файловой системе и не выступает HTTP-клиентом. Читает и
-кодирует файл всегда вызывающая сторона.
+The server has no access to your file system and does not act as an HTTP client. The file is always read and
+encoded by the calling side.
 
-### Несколько изображений
+### Several images
 
-В одно сообщение кладётся несколько частей `image_url` — модель видит их все и различает
-по порядку («на первом… на втором…»). Цена складывается из цены каждой.
+Into one message several `image_url` parts are put — the model sees them all and tells them
+apart by order ("on the first… on the second…"). The price adds up from the price of each.
 
-## 4. Цена и скорость
+## 4. The price and the speed
 
-Токены считает поле `usage` в ответе. Замеры на одной машине (одна и та же модель):
+The tokens are counted by the `usage` field in the answer. Measurements on one machine (the same model):
 
-| Вход | `prompt_tokens` | Цена картинки |
+| Input | `prompt_tokens` | The picture's price |
 |------|-----------------|---------------|
-| только текст задания | 27 | — |
+| only the task's text | 27 | — |
 | 320×180 | 1104 | ~1077 |
 | 640×360 | 1105 | ~1078 |
 | 1920×1080 | 2069 | ~2042 |
 
-Что из этого следует:
+What follows from this:
 
-1. **Картинка стоит минимум ~1000 токенов**, даже крошечная. Мелкие иконки дешевле
-   описать словами, чем послать.
-2. **Формат файла на цену не влияет.** PNG и JPEG одной картинки дали ровно 2069 токенов,
-   хотя JPEG втрое тяжелее в байтах. Цена определяется размером в пикселях, а не весом —
-   сжимать перед отправкой бессмысленно, **уменьшать разрешение — осмысленно**.
-3. Контекст в 131072 токена — это порядка полусотни крупных скриншотов, но время ответа
-   растёт вместе с ними.
+1. **A picture costs at least ~1000 tokens**, even a tiny one. Small icons are cheaper
+   to describe in words than to send.
+2. **The file's format does not affect the price.** A PNG and a JPEG of one picture gave exactly 2069 tokens,
+   although a JPEG is three times heavier in bytes. The price is defined by the size in pixels, not by the weight —
+   compressing before sending is pointless, **reducing the resolution is meaningful**.
+3. A context of 131072 tokens is on the order of half a hundred large screenshots, but the answer's
+   time grows together with them.
 
-## 5. Что модель делает хорошо и где врёт
+## 5. What the model does well and where it lies
 
-Хорошо: описание сцены, состав элементов, цвета, взаимное расположение, чтение крупного
-текста, разбор интерфейса на скриншоте.
+Well: a description of a scene, the composition of elements, colors, mutual placement, reading large
+text, parsing an interface on a screenshot.
 
-Ненадёжно:
+Unreliable:
 
-- **Похожие глифы.** В замере строка `11px:` прочиталась как `1lpx:` — единица и строчная
-  `l` путаются. Коды, хеши, номера версий с картинки **обязательно сверяются с
-  источником**, если от них что-то зависит.
-- **Точная геометрия.** Формулировки вида «примерно на том же уровне», «того же размера»
-  модель выдаёт уверенно и ошибается: в одном из замеров равные по высоте фигуры описаны
-  как смещённые.
-- **Счёт однотипных объектов** — классическая слабость мультимодальных моделей.
+- **Similar glyphs.** In a measurement the line `11px:` was read as `1lpx:` — a one and a lowercase
+  `l` are confused. Codes, hashes, version numbers from a picture are **obligatorily reconciled with
+   a source**, if anything depends on them.
+- **An exact geometry.** Wordings like "at about the same level", "of the same size"
+  a model gives out confidently and is wrong: in one of the measurements figures equal in height were described
+  as shifted.
+- **Counting same-type objects** — a classic weakness of multimodal models.
 
-## 6. Когда этим пользоваться
+## 6. When to use this
 
-Признак тот же, что и у текстовой локальной модели: **работа объёмная и механическая, а
-весь контекст помещается в запрос**. Для зрения это:
+The sign is the same as with the textual local model: **the work is voluminous and mechanical, and
+the whole context fits into the query**. For vision this is:
 
-- разбор скриншота ошибки или упавшего интерфейса до текста;
-- расшифровка схемы, диаграммы, фотографии доски в описание;
-- массовая сортировка изображений по признаку;
-- черновая подпись (alt-текст) к набору картинок;
-- сверка «что нарисовано» с «что ожидалось» на макете.
+- parsing a screenshot of an error or a fallen interface down to text;
+- deciphering a diagram, a chart, a photograph of a board into a description;
+- a mass sorting of images by a sign;
+- a draft caption (alt-text) to a set of pictures;
+- matching "what is drawn" with "what was expected" on a mockup.
 
-Не годится, когда решение зависит от точности до символа (см. §5), когда важен контекст
-репозитория, которого модель не видит, и когда картинка содержит персональные данные или
-секреты — она уходит на отдельную машину, и это осознанная передача.
+It does not serve when the decision depends on an accuracy to a symbol (see §5), when the context
+of a repository that the model does not see matters, and when a picture contains personal data or
+secrets — it leaves to a separate machine, and this is a deliberate transfer.
 
-## 6.1 Ответ в колонки, а не человеку на глаз
+### 6.1 An answer into columns, not to a human's eye
 
-`ai_vision_describe` отдаёт прозу. Когда ответ кладут в поля базы — описание и
-теги снимка, перечень найденного, замеры, — нужен объект, и превращение одно и
-то же: попросить JSON, снять обрамление ```json и болтовню вокруг, разобрать,
-а на невнятный ответ переспросить. Это `ai.vision.ai_vision_json`.
+An `ai_vision_describe` gives out prose. When an answer is put into the database's fields — a description and
+a snapshot's tags, a list of what was found, measurements — an object is needed, and the turning is one and
+the same: to ask for a JSON, take off the ```json framing and the chatter around, parse,
+and on an unclear answer re-ask. This is `ai.vision.ai_vision_json`.
 
 ```bash
-PYTHONPATH=. python3 -m ai.vision.ai_vision_json снимок.png 'поля: description, tags'
+PYTHONPATH=. python3 -m ai.vision.ai_vision_json snapshot.png 'fields: description, tags'
 ```
 
-⚠ **Поля называют в просьбе.** Модель не угадывает схему: не назовёшь поля —
-придумает свои, и каждый раз другие. «Опиши фото» даст то `caption`, то `text`,
-то `summary` — колонку заполнять нечем. Названные поля она отдаёт точно: на
-проверке просили `description` и `tags`, получили ровно их.
+⚠ **The fields are named in the request.** A model does not guess a schema: do not name fields —
+it will invent its own, and each time different ones. "Describe the photo" will give now a `caption`, now a `text`,
+now a `summary` — there is nothing to fill a column with. Named fields it gives out exactly: on
+a check they asked for `description` and `tags`, got exactly those.
 
-⚠ **Список просят полем, а не ответом.** Разбор (`json_from_string`) понимает
-только объект верхнего уровня: `{"tags": [...]}` — да, голый массив — нет.
+⚠ **A list is asked as a field, not as an answer.** The parse (`json_from_string`) understands
+only a top-level object: `{"tags": [...]}` — yes, a bare array — no.
 
-⚠ **Пустого словаря оттуда не бывает.** «Модель не смогла» и «на снимке ничего
-нет» — разные исходы; тихий `{}` лёг бы в базу достоверным «ничего» и больше
-не пересматривался. Второй невнятный ответ подряд — отказ.
+⚠ **There is no empty dictionary from there.** "The model could not" and "there is nothing on the snapshot" — different outcomes; a quiet `{}` would lie in the database as a confident "nothing" and
+would not be revisited again. A second unclear answer in a row — a refusal.
 
-⚠ **Переспрос — это второй вызов модели.** На локальной машине секунды, на
-платном сервисе двойная цена. Пошли чередой — беда в просьбе, а не в модели.
+⚠ **A re-ask is a second call of the model.** On a local machine — seconds, on
+a paid service — a double price. If it went in a string, the trouble is in the request, not in the model.
 
-## 7. Проверка
+## 7. The check
 
 ```bash
 set -a; . ~/.claude/gx10.env; set +a
 
-# модель на месте и умеет видеть
+# the model is in place and can see
 curl -sS -H "Authorization: Bearer $GX10_API_KEY" \
      "${GX10_VISION_API_URL%/v1}/props" | grep -o '"modalities":{[^}]*}'
-# ждём: "vision":true
+# we expect: "vision":true
 
-# ключ действительно проверяется
-curl -sS -o /dev/null -w '%{http_code}\n' "$GX10_VISION_API_URL/models"   # ждём 401
+# the key is really checked
+curl -sS -o /dev/null -w '%{http_code}\n' "$GX10_VISION_API_URL/models"   # we expect 401
 ```
 
-Чек-лист перед тем, как верить ответу:
+A checklist before you believe an answer:
 
-- [ ] в ответе есть `usage.prompt_tokens` заметно больше сотни — картинка **дошла**
-- [ ] `finish_reason` не `length`, иначе ответ обрезан лимитом `max_tokens`
-- [ ] всё, что списано с картинки посимвольно, сверено с источником
-- [ ] основной адрес не ответил → пробован запасной, а не объявлен сбой
+- [ ] the answer has a `usage.prompt_tokens` noticeably over a hundred — the picture **arrived**
+- [ ] the `finish_reason` is not `length`, otherwise the answer is cut by the `max_tokens` limit
+- [ ] everything copied from a picture character by character is reconciled with a source
+- [ ] the main address did not answer → the spare was tried, not a failure declared
 
-## Грабли
+## Pitfalls
 
-1. **Картинка не приложилась, а ответ пришёл** — модель не говорит «изображения нет», она
-   описывает выдуманное. Запрос вообще без `image_url` дал уверенное описание чужого
-   логотипа. Отличить можно только по `prompt_tokens`: без картинки их десятки, с
-   картинкой — тысячи.
-2. **`file://` и ссылка на картинку** — `400` и `500`. Файл читает и кодирует клиент.
-3. **Публичный адрес изнутри локальной сети** — соединение не устанавливается, и это
-   выглядит как «модель выключена». Проверяется пингом локального адреса.
-4. **Пустой `content` при потраченных токенах** — включились размышления. Лечится
-   `chat_template_kwargs: {enable_thinking: false}` или увеличением `max_tokens`.
-5. **Сжатие картинки ради экономии** — не экономит ничего, цена от разрешения. Уменьшать
-   надо стороной, а не качеством.
-6. **Вера в цифры с картинки** — единица против `l`, ноль против `O`. Сверяй.
-7. **Одна машина считается «тем самым сервером»** — сборки на машинах разные, скорость
-   отличается в разы. Клиент обязан уметь переключаться.
+1. **The picture did not attach, but an answer came** — a model does not say "there is no image", it
+   describes an invented one. A query without an `image_url` at all gave a confident description of someone else's
+   logo. One can tell it apart only by `prompt_tokens`: without a picture they are tens, with a
+   picture — thousands.
+2. **A `file://` and a link to a picture** — a `400` and a `500`. A file is read and encoded by a client.
+3. **A public address from inside the local network** — a connection is not established, and this
+   looks like "the model is switched off". It is checked by pinging a local address.
+4. **An empty `content` with tokens spent** — the thinking switched on. It is cured by a
+   `chat_template_kwargs: {enable_thinking: false}` or by increasing a `max_tokens`.
+5. **Compressing a picture to save** — saves nothing, the price is from the resolution. One must reduce
+   by the side, not by the quality.
+6. **Belief in numbers from a picture** — a one against an `l`, a zero against an `O`. Reconcile.
+7. **One machine is counted "that very server"** — the builds on the machines differ, the speed
+   differs by times. A client is obliged to be able to switch.

@@ -1,30 +1,30 @@
-# Фото из страницы-галереи: полноразмерные ссылки и закачка без браузера
+# Photos from a gallery page: full-size links and a download without a browser
 
-> Анкеты и каталоги (ladadate и окрестности) отдают в HTML миниатюры с ленивой
-> разметкой, а оригинал — тот же файл без суффикса. `web_gallery(url)` выжимает
-> из дампа полноразмерные ссылки и знает, какой из них угадан; `web_gallery_download`
-> качает с откатом на фактический вариант при 404. Инструмент —
-> `.clacoto/core/web_/web_gallery.py`, CLI: `python3 -m web_.web_gallery URL [--out каталог]`.
+> Questionnaires and catalogs (ladadate and surroundings) give out in HTML thumbnails with a lazy
+> markup, and the original — is the same file without a suffix. A `web_gallery(url)` squeezes
+> full-size links out of a dump and knows which of them is guessed; a `web_gallery_download`
+> downloads with a rollback to the actual variant on a 404. The tool is
+> `.clacoto/core/web_/web_gallery.py`, the CLI: `python3 -m web_.web_gallery URL [--out DIR]`.
 
-## 1. Граница с семейством `web_`
+## 1. The boundary with the `web_` family
 
-`web_insta` — поларис-дамп Instagram, у него свои кандидаты и свои UA; здесь —
-обычный HTML с `data-src`/`srcset` произвольного сайта. Ни браузера, ни стен:
-ссылок полно в дампе, Chrome не поднимается вовсе.
+A `web_insta` is a polaris-dump of Instagram, it has its own candidates and its own UA; here —
+an ordinary HTML with a `data-src`/`srcset` of an arbitrary site. Neither a browser nor walls:
+there are plenty of links in the dump, a Chrome is not raised at all.
 
-## 2. Порядок
+## 2. The order
 
-Сначала список (`web_gallery`), потом закачка (`web_gallery_download`): тег за
-тегом собираются кандидаты всех ленивых атрибутов, сливаются по основанию имени,
-вариант без суффикса бьёт угаданный. Имена сохраняются как в дампе — на таких
-сайтах это уже хеш содержимого; `gallery.json` дописывается, уже скачанное не
-перекачивается.
+First a list (`web_gallery`), then a download (`web_gallery_download`): tag by tag the candidates
+of all lazy attributes are collected, merged by the base of a name,
+a variant without a suffix hits the guessed one. The names are kept as in the dump — on such
+sites that is already a hash of the content; a `gallery.json` is appended to, what is already downloaded is not
+re-downloaded.
 
-## Грабли
+## Pitfalls
 
-- **`src` почти везде — миниатюра**: смотреть надо все кандидаты тега, а не
-  первый; `srcset` — через запятую с дескрипторами, адрес без дескриптора.
-- **суффиксы миниатюр у сайтов разные** (`-s`, `-thumb`, `-200x…`): оригинал
-  выводится отжатием и бывает УГАДАН — качать надо с откатом, а не молча 404-ить.
-- **служебная графика** (логотип, заглушка lazy-загрузки) в выборку не идёт:
-  `.svg`/`.ico` отсекаются на входе.
+- **a `src` almost everywhere is a thumbnail**: one must look at all the candidates of a tag, not the
+  first; a `srcset` — comma-separated with descriptors, an address without a descriptor.
+- **the thumbnail suffixes differ between sites** (`-s`, `-thumb`, `-200x…`): an original is
+  derived by squeezing and may be GUESSED — one must download with a rollback, not silently 404.
+- **service graphics** (a logo, a lazy-load placeholder) does not go into the selection:
+  `.svg`/`.ico` are cut off at the entrance.

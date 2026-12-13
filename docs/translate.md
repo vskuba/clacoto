@@ -1,16 +1,16 @@
-# Вычитка перевода: орфография, ложные друзья, смысл
+# Proofreading a translation: spelling, false friends, meaning
 
-Перевод сайта с русского на украинский (wt-intel, 170 тысяч знаков) прошёл
-три круга правки. Каждый ловил своё, и ни один инструмент в одиночку не
-справился. Отсюда конвейер из четырёх модулей: три ищут, один сводит.
+A site's translation from Russian into Ukrainian (wt-intel, 170 thousand characters) went
+through three rounds of edits. Each caught its own, and not one tool alone coped
+on its own. Hence a pipeline of four modules: three search, one merges.
 
-| Шаг | Модуль | Что ловит | Чего не ловит |
+| Step | Module | What it catches | What it does not catch |
 |-----|--------|-----------|---------------|
-| 1 | `tools/media/text_/text_grammar.py check` | слова не из словаря («вопрос», «именно»), согласование («без всякій теми»), чередование у/в, і/й | слово, которое есть в украинском, но значит другое |
-| 2 | `tools/media/translate_/translate_falsefriend.py scan` | ложных друзей и кальки по словарю: «лист» (письмо, а не аркуш), «маєток» (поместье, а не property), «сварка» (ссора), «ні один», «поза панелі» | новое, чего нет в словаре |
-| 3 | `tools/media/translate_/translate_review.py` | смысл: бессмыслица, перевранный род, оборот наоборот — модель, под охраной | надёжно ничего: это кандидаты, список читают |
-| 4 | `tools/media/translate_/translate_fixes.py merge` | сводит правки всех рук | — |
-| 5 | `tools/media/text_/text_grammar.py apply` | применяет только к видимому тексту | — |
+| 1 | `tools/media/text_/text_grammar.py check` | words not from the dictionary («вопрос», «именно» — Russian words inside Ukrainian text), agreement («без всякій теми»), the u/v alternation, і/й | a word that exists in Ukrainian but means something else |
+| 2 | `tools/media/translate_/translate_falsefriend.py scan` | false friends and calques by a dictionary: «лист» (a letter, not a sheet), «маєток» (an estate, not a property), «сварка» (a quarrel), «ні один», «поза панелі» | something new that is not in the dictionary |
+| 3 | `tools/media/translate_/translate_review.py` | meaning: nonsense, a botched gender, an inverted phrase — a model, under a guard | nothing reliably: these are candidates, the list is read |
+| 4 | `tools/media/translate_/translate_fixes.py merge` | merges the edits of all hands | — |
+| 5 | `tools/media/text_/text_grammar.py apply` | applies only to the visible text | — |
 
 ```bash
 cd clacoto; export PYTHONPATH=.
@@ -22,24 +22,24 @@ python3 -m translate_.translate_fixes merge ff.json rv.json agent*.json --file s
 python3 -m text_.text_grammar apply site/index.html --fixes ok.json
 ```
 
-## ⚠⚠ Грабли, на которых это уже стоило времени
+## ⚠⚠ The pitfalls this already cost time on
 
-- **Прямой апостроф в литерале JS** («зв'язує» внутри `'…'`) закрыл строку и
-  уронил весь скрипт карты — граф перестал бы работать. `apply` теперь
-  экранирует замену по месту, `merge` переводит `'` между буквами в `’`.
-- **Короткая правка раньше длинной** («Кіев→Київ» до «Кіев, тел.→Київ, тел.»)
-  дала 93 промаха из 1642. `merge` сортирует от длинного `from` к короткому.
-- **LanguageTool предлагает ближайшее по буквам**, а не по смыслу: «вопрос →
-  ворог». Подсказку выбирает читающий.
-- **После трёх кругов LanguageTool текст, чистый по его меркам, был полон ложных друзей**
+- **A straight apostrophe in a JS literal** («зв'язує» inside `'…'`) closed the string and
+  dropped the whole map script — the graph would have stopped working. `apply` now
+  escapes the replacement in place, `merge` turns a `'` between letters into a `’`.
+- **A short edit before a long one** ("Кіев→Київ" before "Кіев, тел.→Київ, тел.")
+  gave 93 misses out of 1642. `merge` sorts from a long `from` to a short one.
+- **LanguageTool suggests the nearest by letters**, not by meaning: "вопрос →
+  ворог" (it proposed "enemy" for "question"). The hint is chosen by the reader.
+- **After three rounds LanguageTool, on text clean by its measure, was full of false friends**
   («Правило листа», «аналітика з одного маєтку», «сварка, садова техніка»,
-  «студія названа ім’ям господині» про Михайла). Их увидел только человек при
-  вычитке — отсюда `translate_falsefriend`. Найденный глазами тип ошибки
-  заносится правилом в `translate_falsefriend_ru_uk.json`, чтобы в следующий
-  раз его ловила механика.
-- **Цитаты источников** («Звоните», «собираем, ось-ось отправим») — русские
-  намеренно. Ни словарь, ни модель цитату от авторского текста не отличают.
-- **Проверка после apply обязательна**: скелет разметки (всё, кроме видимого
-  текста) сверяется с исходным байт в байт, JS разбирается `node -e "new Function(…)"`.
-- **Субагенту — кусок по ~600 строк, не 1500**: куски по 570 находок шли
-  больше часа каждый, а фанаут ждал по умолчанию час.
+  «студія названа ім'ям господині» — about Mykhailo; they all mean something else than they look). They were seen only by a human at
+  the proofread — hence the `translate_falsefriend`. A type of error found by an eye
+  is entered as a rule into `translate_falsefriend_ru_uk.json`, so that next
+  time the mechanics catch it.
+- **Quotes of sources** («Звоните», «собираем, ось-ось отправим» — Russian client quotes) are Russian
+  deliberately. Neither a dictionary nor a model tells a quote from the author's text.
+- **A check after apply is mandatory**: the markup's skeleton (everything except the visible
+  text) is reconciled with the original byte for byte, JS is parsed by `node -e "new Function(…)"`.
+- **To a sub-agent — a piece of ~600 lines, not 1500**: pieces of 570 finds went
+  for more than an hour each, and the fanout by default waited an hour.

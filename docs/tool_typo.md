@@ -1,147 +1,149 @@
-# Tool Typo — следы неудачной правки в прозе, перед коммитом
+# Tool Typo — traces of a botched edit in prose, before a commit
 
-> Ошибка в докстринге живёт дольше ошибки в коде: код падает, а текст молча врёт
-> читателю и портит корпус поиска (`tool_find.md`). Проверка стоит секунду и идёт
-> **до** `git commit`, вместе с остальными машинными проверками. Проза — докстринги
-> и комментарии `*.py`, комментарии `*.js`/`*.mjs`/`*.cjs`, текст `*.md` и видимый
-> текст `*.html` (скрипты и стили страницы вырезаются, сущности снимаются; в
-> HTML-прозе опечатка жила незамеченной, пока её вычитывали глазами).
+> An error in a docstring lives longer than an error in code: code falls, but text silently lies
+> to the reader and spoils the search corpus (`tool_find.md`). The check costs a second and goes
+> **before** a `git commit`, together with the other machine checks. The prose — docstrings
+> and comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`, the text of `*.md`, and the visible
+> text of `*.html` (a page's scripts and styles are cut out, entities are removed; in
+> HTML prose a typo lived unnoticed until it was proofread by eye).
 
-## 1. Как звать
+## 1. How to call it
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo             # перед коммитом; вывод обязан быть чистым
+PYTHONPATH=. python3 -m tool_.tool_typo             # before a commit; the output is obliged to be clean
 PYTHONPATH=. python3 -m tool_.tool_typo --kind mixed
-PYTHONPATH=. python3 -m tool_.tool_typo --prose     # всю прозу — на вычитку модели
-PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic  # кириллица в именах функций и ключах словарей
+PYTHONPATH=. python3 -m tool_.tool_typo --prose     # all the prose — for a model's proofread
+PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic  # Cyrillic in function names and dictionary keys
 ```
 
-Чистый вывод выглядит так:
+A clean output looks like this:
 
 ```
 механических следов правки нет (орфографию это не проверяет — см. --prose)
 ```
 
-## 2. Что ловится и что нет
+(the code's literal output line: "no mechanical traces of an edit — this does not check spelling, see --prose")
 
-| Проверка | Пример | Надёжность |
+## 2. What is caught and what is not
+
+| Check | Example | Reliability |
 |----------|--------|------------|
-| `mixed` — буквы из двух алфавитов в слове | `косину` + латинская `c` | высокая |
-| `mixed` — слипшиеся при вставке слова | `вcwd`, `иTokenizer` | высокая |
-| `doubled` — слово повторено подряд | `слово слово` | высокая |
-| `cjk` — иероглифы в прозе | `状态 answering`, `房东` | высокая |
-| орфография, согласование, смысл | «полевом пояснем» | **не ловится** |
+| `mixed` — letters from two alphabets in a word | `косину` + a Latin `c` (a Cyrillic word with a Latin letter glued in) | high |
+| `mixed` — words glued on a paste | `вcwd`, `иTokenizer` | high |
+| `doubled` — a word repeated in a row | `слово слово` ("word word") | high |
+| `cjk` — ideographs in prose | `状态 answering`, `房东` | high |
+| spelling, agreement, meaning | «полевом пояснем» (a misspelled Russian phrase) | **not caught** |
 
-`cjk` — отдельная удача модели, а не опечатка клавиатуры: иероглиф или CJK-знак
-пунктуации (`、`) в кириллической строке — след вставки из чужого исходника,
-того, что `mixed` не видит (в CJK нет «своего» латинского соседа в слове).
-Ловится сам символ и слово-контекст с обеих сторон.
+`cjk` is a model's separate luck, not a keyboard typo: an ideograph or a CJK sign
+of punctuation (`、`) in a Cyrillic line — a trace of an insert from someone else's source,
+what `mixed` does not see (in CJK there is no "own" Latin neighbor in a word).
+The symbol itself and the context word from both sides are caught.
 
-Повтор ищется **внутри абзаца**: перенос строки допускается, пустая строка — нет.
-Заголовок «…когда есть сюита» и первое слово абзаца «Сюита проверяет» — норма
-документа, а не след правки.
+A repeat is searched **inside a paragraph**: a line wrap is allowed, an empty line is not.
+A heading "…when there is a suite" and an paragraph's first word "The suite checks" are a document's
+norm, not a trace of an edit.
 
-Последняя строка — не недоработка, а граница. Русского словаря в системе нет, и
-**чистый вывод означает «механических следов нет», а не «текст без ошибок»**.
+The last line is not an underwork but a boundary. There is no Russian dictionary in the system, and
+**a clean output means "there are no mechanical traces", not "the text is without errors"**.
 
-## 3. Почему нет проверки «по похожести»
+## 3. Why there is no "by similarness" check
 
-Первая версия искала одинокие формы, до которых один шаг правки от частого слова. Она
-дала 1932 кандидата на 508 записей — и провалила главный тест:
+The first version searched lonely forms that are one edit away from a frequent word. It
+gave 1932 candidates over 508 records — and failed the main test:
 
-| Пара | Похожесть | Что это на самом деле |
+| Pair | Similarness | What it really is |
 |------|-----------|----------------------|
-| `сериалу` ↔ `сериал` | 0.92 | законные формы |
-| `сохранять` ↔ `сохранить` | 0.89 | законные формы |
-| `пояснем` ↔ `пояснение` | 0.75 | **настоящая опечатка** |
+| `сериалу` ↔ `сериал` (dative vs nominative of "series") | 0.92 | legitimate forms |
+| `сохранять` ↔ `сохранить` (imperfective vs perfective of "to save") | 0.89 | legitimate forms |
+| `пояснем` ↔ `пояснение` ("let's explain" vs "explanation") | 0.75 | **a real typo** |
 
-У флективного языка законные формы похожи **сильнее**, чем опечатка на верное слово:
-эвристика ранжирует наоборот и тонет в шуме. Проверка убрана целиком, а не смягчена
-порогом — порога, разделяющего эти два случая, не существует.
+In an inflective language legitimate forms resemble **more strongly** than a typo into a correct word:
+a heuristic ranks inversely and drowns in noise. The check was removed entirely, not softened
+by a threshold — a threshold separating these two cases does not exist.
 
-## 4. Вычитка по-настоящему
+## 4. A real proofread
 
-`--prose` отдаёт всю прозу репозитория строками `файл:строка<TAB>текст` — готовыми к
-отправке модели:
+`--prose` gives all the repository's prose as lines `file:line<TAB>text` — ready for
+sending to a model:
 
 ```bash
 PYTHONPATH=. python3 -m tool_.tool_typo --prose | head -400 \
-  | gx10 -s 'корректор: только орфография и согласование, термины и код не трогай' \
-         'найди ошибки, формат ответа: файл:строка|слово|как правильно'
+  | gx10 -s 'corrector: only spelling and agreement, do not touch terms and code' \
+         'find errors, answer format: file:line|word|how correct'
 ```
 
-⚠ Объём — около 13 тысяч строк (1.6 МБ). Целиком в промпт не влезет: режьте на части
-или сужайте корнем через `tool_typo_prose(root=...)`.
+⚠ The volume is about 13 thousand lines (1.6 MB). It will not fit into a prompt whole: cut it into parts
+or narrow it by a root through `tool_typo_prose(root=...)`.
 
-## 5. JS-комментарии: проза без дерева
+## 5. JS comments: prose without a tree
 
-С тех пор как плагины и веб-оболочки переехали на `.js`/`.mjs`, русской прозы в
-них не меньше, чем в докстрингах, — а синтаксического дерева JS у stdlib нет.
-Комментарии вырезаются эвристикой: блок `/* ... */` целиком (с JSDoc-канаветой
-`*` и настоящими номерами строк), строка `//` — если левее сведены все три
-кавычки (`"`, `'`, `` ` ``) и нет признака адреса (`:` перед косой).
+Since the plugins and web shells moved to `.js`/`.mjs`, there is no less Cyrillic prose in
+them than in docstrings — but stdlib has no syntax tree for JS.
+Comments are cut out by a heuristic: a `/* ... */` block entirely (with the JSDoc gutter
+`*` and the real line numbers), a `//` line — if all three quote
+types (`"`, `'`, `` ` ``) are balanced to its left and there is no sign of an address (a `:` before a slash).
 
-## 6. Имена и ключи — не опечатка, а правило (`--cyrillic`)
+## 6. Names and keys — not a typo but a rule (`--cyrillic`)
 
-Здесь инструмент уже не про прозу, а про код: `*.py` разбирается синтаксическим
-деревом, и показываются имена функций и ключи словарей на кириллице — то, чего
-правило `code_rules.md` §1.2 не терпит. В отличие от grep-шаблонов, дерево не
-гадает по раскладке и ловит и смешанные имена (`test_metadata_строкой`).
+Here the tool is already not about prose but about code: a `*.py` is parsed by a syntax
+tree, and function names and dictionary keys on Cyrillic are shown — what the
+`code_rules.md` §1.2 rule does not tolerate. Unlike grep templates, a tree does not
+guess by layout and catches even mixed names (`test_metadata_строкой`).
 
-Ключ считается ключом в четырёх записях: литерал словаря (`{'ключ': 1}`), индекс
-(`row['ключ']`) и чтение методом — `get`, `pop`, `setdefault`.
+A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`), an index
+(`row['ключ']`), and a read by method — `get`, `pop`, `setdefault`.
 
-⚠ Дереву не видно SQL и разметку — для них остаются grep-шаблоны §1.2. Инструмент
-не заменяет их, а закрывает верхнюю половину той же приёмки.
+⚠ A tree does not see SQL and markup — grep templates §1.2 remain for them. The tool
+does not replace them, but closes the upper half of the same acceptance.
 
-### ⚠⚠ Это зовёт застава выкладки — и зовёт с недавних пор
+### ⚠⚠ This is called by the deployment gate — and it has been called only recently
 
-`deploy_precheck` проверкой `cyrillic` смотрел **только имена**
-(`code_cyrillic`), а ключ словаря для дерева — строковый литерал, не имя. Из-за
-этого `{'текст': '', 'ссылка': ''}` простояло в разборщике таблицы панели DatingAi
-годами при зелёной заставе: правило было, инструмент умел, но тот, кто держит
-выкладку, спрашивал не о том.
+The `deploy_precheck`'s `cyrillic` check looked **only at names**
+(`code_cyrillic`), while a dictionary key for the tree is a string literal, not a name. Because of
+this, `{'текст': '', 'ссылка': ''}` stood for years in the DatingAi panel's table parser
+with a green gate: the rule was there, the tool could, but the one who holds
+the deployment asked the wrong thing.
 
-### Чужой ключ: пометка с причиной
+### Someone else's key: a mark with a reason
 
-Имя поля бывает задано **не нами** — шагом `extract` в сценарии, схемой или
-протоколом на той стороне, — и переименовать его в одиночку значит разъехаться с
-ними молча. Такое место помечается:
+A field's name is sometimes set **not by us** — by an `extract` step in a scenario, by a schema or
+a protocol on the other side — and renaming it alone means drifting apart from
+them silently. Such a place is marked:
 
 ```python
-link = row.get('ссылка')  # cyrillic-key: шаг extract сценария соседа
+link = row.get('ссылка')  # cyrillic-key: a neighbor scenario's extract step
 ```
 
-У словаря пометка покрывает весь словарь, если стоит в строке открывающей скобки
-или **над** ней: у таблицы транслитерации на тридцать ключей причина одна на всех,
-и повторённая тридцать раз она превратилась бы в шум.
+For a dictionary a mark covers the whole dictionary if it stands on the opening bracket's line
+or **above** it: for a transliteration table of thirty keys there is one reason for all, and
+repeated thirty times it would have turned into noise.
 
-⚠⚠ **Причина обязательна.** `# cyrillic-key:` без слов остаётся находкой: это
-«замолчи», а не «вот владелец имени», и через полгода его не отличить от забытого.
+⚠⚠ **A reason is mandatory.** A `# cyrillic-key:` without words stays a find: that is
+"be quiet", not "here is the name's owner", and after half a year you cannot tell it from a forgotten one.
 
-### ⚠ Чего проверка не ловит: `in`
+### ⚠ What the check does not catch: `in`
 
-`'ключ' in row` — тоже чтение ключа, но тем же `in` проверяют **подстроку**
-(`'отказ' in str(error)`). Для дерева это один и тот же узел, и различить их
-нечем: тип правого довода статически неизвестен. В этих проектах подстрочных
-проверок кратно больше, чем ключей, — ловля `in` дала бы проверку, которая
-ошибается чаще, чем находит, а такую снимают через неделю вместе с настоящими
-находками.
+`'ключ' in row` is also a key's read, but the same `in` checks a **substring**
+(`'отказ' in str(error)`). For a tree these are the same node, and there is nothing to tell them
+apart: the right argument's type is statically unknown. In these projects substring
+checks are many times more numerous than keys — catching `in` would give a check that
+is wrong more often than it finds, and such a one is taken down within a week together with the real
+finds.
 
-## Грабли
+## Pitfalls
 
-1. **Подмена буквы глазами не видна.** `косинуc` с латинской `c` читается как `косинус`
-   и переживает любую вычитку человеком — ровно поэтому проверка машинная.
-2. **Чистый вывод ≠ текст без ошибок.** Орфографию инструмент не проверяет; «полевом
-   пояснем» он пропустит и должен пропустить.
-3. **Английское слово с русским окончанием — приём репозитория**, а не ошибка: `JOINы`,
-   `switchать` отфильтрованы. Новый такой оборот в выдаче означает, что он не подошёл
-   под шаблон, — проверьте, а не правьте вслепую.
-4. **Код в обратных кавычках вырезается.** Опечатка внутри `` `имя_функции` `` не
-   ловится: там своя орфография, и её проверяет импорт, а не корректор.
-5. **JS-эвристика грубая — и сознательно.** `//` внутри строки с несведённой
-   кавычкой — не комментарий; регулярное выражение с экранированным слэшем —
-   тоже не отличится. Пропущенный комментарий дешевле ложного; деревом `.js`
-   станет — тогда и заменим.
-6. **Повтор через пустую строку не ловится** — см. §2: цена этого решения —
-   не увидеть слипшиеся через абзац, зато заголовки не воют на каждом прогоне.
+1. **A letter's substitution is not visible by eye.** A `косинуc` with a Latin `c` reads as `косинус`
+   and survives any proofread by a human — exactly for this reason the check is machine.
+2. **A clean output ≠ a text without errors.** The tool does not check spelling; a «полевом
+   пояснем» it will pass and must pass.
+3. **An English word with a Russian ending is the repository's device**, not an error: `JOINы`,
+   `switchать` are filtered. A new such turn in the output means it did not fit
+   the template — check, do not edit blindly.
+4. **Code in backquotes is cut out.** A typo inside a `` `function_name` `` is not
+   caught: there is its own spelling there, and an import checks it, not a corrector.
+5. **The JS heuristic is rough — and deliberately.** A `//` inside a string with an unbalanced
+   quote is not a comment; a regex with an escaped slash —
+   will not tell itself apart either. A missed comment is cheaper than a false one; when a `.js`
+   gets a tree — then we will replace it.
+6. **A repeat across an empty line is not caught** — see §2: the price of this decision is
+   not seeing things glued across a paragraph, but the headings do not howl on each run.

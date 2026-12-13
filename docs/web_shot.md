@@ -1,101 +1,101 @@
-# Скриншот и зонд веб-страницы: headless Chrome с раздачей, бюджетом времени и состоянием
+# A screenshot and a probe of a web page: a headless Chrome with serving, a time budget, and a state
 
-> Страница → PNG делается `web_shot_capture` (с кропом `crop`): каталог
-> раздаётся HTTP сам, кадр ждёт досчёта CSS-переходов
-> (`virtual-time-budget`), а попап открывается `inject_js` без правки
-> оригинала. Куда страница поставила элементы — числами, без снимка и без CDP, —
-> `web_probe`/`web_probe_rects` через `--dump-dom`. Страницу под управлением
-> (`FileReader`, `localStorage`, консоль) гоняет `web_drive_eval` по CDP, а
-> логику её обработчиков — `web_unit_run` на node без браузера. Инструмент —
-> `.clacoto/core/web_` (модули `web_shot`, `web_probe`, `web_drive`, `web_unit`),
-> CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`.
+> A page → PNG is done by a `web_shot_capture` (with a `crop`): a directory
+> serves itself over HTTP, a frame waits for the counting-out of CSS transitions
+> (`virtual-time-budget`), and a popup opens by an `inject_js` without editing an
+> original. Where a page placed elements — by numbers, without a shot and without a CDP —
+> a `web_probe`/`web_probe_rects` through a `--dump-dom`. A page
+> under control (`FileReader`, `localStorage`, a console) is run by a `web_drive_eval` over CDP, and
+> the logic of its handlers — a `web_unit_run` on a node without a browser. The tool is
+> `.clacoto/core/web_` (the modules `web_shot`, `web_probe`, `web_drive`, `web_unit`),
+> the CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`.
 
-⚠️ **Граница со `browser_`.** Здесь у каждого вызова **своя чистая страница**: Chrome
-поднимается, снимает, гаснет. Как только задача требует, чтобы страница жила дольше
-запроса — вход по форме и работа под ним, ожидание сообщения в чате, наблюдатель DOM,
-сценарий по шагам — это `browser_control.md`: там сессии-контексты живут неделями. И
-наоборот: заводить сессию сервиса ради одного кадра дороже самого кадра.
+⚠️ **The boundary with `browser_`.** Here each call has **its own clean page**: a Chrome
+is raised, shots, goes out. As soon as a task demands that a page live longer
+than a query — a login by a form and work under it, waiting for a message in a chat, a DOM observer,
+a scenario by steps — that is `browser_control.md`: there session-contexts live for weeks. And
+the reverse: to raise a service's session for one frame is dearer than the frame itself.
 
-## 1. Раздача, а не `file://`
+## 1. A serving, not a `file://`
 
-Chrome с `--screenshot file:///…` не догружает корневые ссылки (`/public/...`):
-у мобильных и Cordova-страниц ассеты резолвятся от корня веб-вью, и на
-`file://` страница рисуется без картинок и шрифтов. Поэтому локальный HTML
-всегда раздаётся `web_shot_serve` — `http.server` в демонственной нити на
-эфемерном порту, гасится при выходе из блока. Ручной `python3 -m http.server &`
-из скрипта — та же задача с осиротевшим процессом на порту, если скрипт упал
-до `kill`.
+A Chrome with a `--screenshot file:///…` does not load up root links (`/public/...`):
+on mobile and Cordova pages the assets resolve from the root of a web-view, and on
+a `file://` the page draws itself without pictures and fonts. Which is why a local HTML
+is always served by a `web_shot_serve` — an `http.server` in a daemon thread on
+an ephemeral port, extinguished on leaving a block. A manual `python3 -m http.server &`
+from a script — is the same task with an orphaned process on a port if the script fell
+before a `kill`.
 
-`web_shot_serve(directory, port=0)` пригоден и сам по себе: прогнать ссылку
-через `curl`, открыть в браузере, скормить другому инструменту.
+A `web_shot_serve(directory, port=0)` is also useful by itself: to run a link
+through a `curl`, to open in a browser, to feed to another tool.
 
-## 2. `virtual-time-budget`: снимок «после перехода», не в середине
+## 2. `virtual-time-budget`: a shot "after a transition", not in the middle
 
-`sheet`-попап с `transition: .25s` на голом снимке стоит на середине пути:
-полупрозрачный слой даёт серый 233 вместо белого 255, и пороговые замеры
-(`image_scan_runs` «белая полоса где») режут его на куски и сообщают неверные
-границы. Лечится `--virtual-time-budget=1200`: Chrome досчитывает анимации до
-отметки и стреляет затвором после. Дефолт 1200 мс встроен в
-`web_shot_capture`; 0 — снять сразу (иногда середина анимации и есть предмет
-съёмки).
+A `sheet`-popup with a `transition: .25s` on a bare shot stands in the middle of the way:
+a semi-transparent layer gives a gray 233 instead of a white 255, and threshold measurements
+(`image_scan_runs` "where is a white stripe") cut it into pieces and report wrong
+boundaries. It is cured by a `--virtual-time-budget=1200`: a Chrome counts animations out to
+a mark and fires the shutter after. A default of 1200 ms is built into
+a `web_shot_capture`; a 0 — to shot right away (sometimes the middle of an animation is itself the subject
+of the shot).
 
-## 3. Состояние страницы: `inject_js` на копии из симлинков
+## 3. A page's state: an `inject_js` on a copy of symlinks
 
-Попап/модалку из командной строки тапом не открыть. `inject_js` вставляет
-`<script>` перед последним `</body>` **копии** страницы: копия лежит в
-временном каталоге, куда все соседние файлы (и сам `public/`) симлинкуются —
-корневые и относительные ссылки продолжают попадать в настоящие ассеты, а
-оригинал на диске не тронут:
+A popup/modal from a command line cannot be opened with a tap. An `inject_js` inserts
+a `<script>` before the last `</body>` of a **copy** of a page: the copy lies in
+a temporary directory, where all neighboring files (and the `public/` itself) are symlinked —
+the root and relative links keep hitting the real assets, and the
+original on the disk is untouched:
 
-⚠⚠ **Только для локального файла.** Копию делать не из чего, когда страницу
-отдаёт чужой сервер: домешивание живёт на ветке файла, и с `http(s)://` довод
-раньше просто не доезжал — кадр выходил «как есть». Выглядело это как
-«состояние не выставилось», и полчаса уходило на поиски в самой странице:
-снимали вкладку панели с инъекцией переключения, получали первую вкладку. Теперь
-это `ValueError` со словами, а не тихий пропуск.
+⚠⚠ **Only for a local file.** A copy cannot be made out of anything when a page is
+served by someone else's server: the extra mixing lives on the file's branch, and with an `http(s)://` the
+argument simply did not used to arrive — the frame came out "as is".
+It looked like "the state did not set", and half an hour went into searching inside the page:
+they shot a panel's tab with a switching injection, got the first tab. Now
+this is a `ValueError` with words, not a quiet skip.
 
-Страницу **по адресу** в нужное состояние приводят прогоном, а не кадром:
-`web_drive` кликает по-настоящему и отдаёт снимок доводом `shot` (`§ 6`).
+A page **by address** is brought into a needed state by a run, not by a frame:
+a `web_drive` clicks for real and gives out a shot by a `shot` argument (`§ 6`).
 
 ```bash
 python3 -m web_.web_shot www/documents.html --out /tmp/menu.png --size 1080,2265 \
     --inject-js "document.getElementById('docmenu').classList.add('open')"
 ```
 
-Типовой цикл проверки свёрстанного состояния: снимок → `image_scan runs` по
-колонке центра → границы сравнить с телефоном (кадры сверяются с поправкой на
-статус-бар, см. `image_tooling.md` / `mobile_hardware.md`).
+A typical cycle of checking a laid-out state: a shot → `image_scan runs` along
+a column of the center → to compare the boundaries with a phone (frames are reconciled with a correction for
+a status bar, see `image_tooling.md` / `mobile_hardware.md`).
 
-## 4. Пиксель в пиксель
+## 4. A pixel into a pixel
 
-`--force-device-scale-factor=1` + `--window-size=W,H` + `--hide-scrollbars`
-включены всегда: без последнего Chrome рисует панель прокрутки **поверх**
-макета, ширина вьюпорта перестаёт равняться ширине снимка (проверено: сдвиг
-вёрстки на 15 px при заявленных 1080). Вьюпорт высоты кадра телефона не равен:
-`1080×2265` покрывает целые кадры `y 91..2356`, координаты со снимка пересчитываются
-`+91` — та же арифметика, что для кроя статус-бара.
+A `--force-device-scale-factor=1` + `--window-size=W,H` + `--hide-scrollbars`
+are on always: without the last one a Chrome draws a scroll panel **over**
+the layout, a viewport's width stops equaling a shot's width (verified: a shift
+of the layout by 15 px at a declared 1080). A viewport of a phone frame's height is not equal:
+a `1080×2265` covers whole frames `y 91..2356`, the coordinates from a shot are recomputed
+`+91` — the same arithmetic as for a status bar's crop.
 
-## 5. Зонд страницы: `web_probe` — числа вместо снимка
+## 5. A page's probe: a `web_probe` — numbers instead of a shot
 
-«Где страница поставила элемент» проще спросить числами, чем искать рамку по
-пикселям и не поднимая CDP-сессии `web_drive`: `web_probe` врезает в страницу
-async-IIFE-зонд (тело исполняется внутри `async function` и результат ждёт
-через `await` — сам зонд тоже умеет `await`: таймеры страницы при виртуальном
-времени сжимаются, но до дампа доживают), тот пишет результат `JSON.stringify` в скрытый
-`<pre id="__probe__">`, а Chrome с `--dump-dom` сериализует DOM после
-виртуального времени — функция вынимает узел, распрямляет сущности
-(`html.unescape`: Chrome экранирует кавычки, `json.loads` на сыром тексте
-падает) и отдаёт объект Python. `--virtual-time-budget` тут 2000 мс по
-умолчанию — зонду нужны досчитанные шрифты (метрики строк), снимочных 1200
-бывает мало.
+"Where did a page place an element" is simpler to ask by numbers than to search a frame by
+pixels and without raising a CDP session `web_drive`: a `web_probe` embeds into a page
+an async-IIFE probe (a body executes inside an `async function` and waits for a result
+through an `await` — the probe itself also can `await`: a page's timers compress under a virtual
+time, but live to the dump), which writes a result's `JSON.stringify` into a hidden
+`<pre id="__probe__">`, and a Chrome with a `--dump-dom` serializes a DOM after
+a virtual time — the function takes out a node, straightens entities
+(`html.unescape`: a Chrome escapes quotes, a `json.loads` on raw text
+falls) and gives out a Python object. A `--virtual-time-budget` here is 2000 ms by
+default — a probe needs counted-out fonts (a string's metrics), a shot's 1200
+is sometimes little.
 
 ```python
 from web_.web_probe import web_probe, web_probe_rects
 
 rects = web_probe_rects('www/documents.html', ['#tax-num', '.ticker.tax'])
 # {'#tax-num': {'x': 1212.9, 'y': 1451.6, 'width': 446.6, 'height': 78.1}, ...}
-# не найден — None, тоже ответ; rect'ы viewport-относительные, слайд карусели
-# за правым краем даёт честный x > 1080
+# not found — None, that is also an answer; the rect's are viewport-relative, a carousel's slide
+# beyond the right edge gives an honest x > 1080
 
 num = web_probe('www/documents.html',
                 "return document.getElementById('tax-num').textContent",
@@ -103,145 +103,145 @@ num = web_probe('www/documents.html',
                         "{rnokpp: '1234567890'}))")
 ```
 
-`seed_js` вставляется сразу после открывающего `<head>` — до скриптов
-страницы: посев в `inject_js` (перед `</body>`) страница прочитала бы уже
-после своего рендера. Зонд исполняется в конце `<body>`, то есть видит
-домашнее состояние всех скриптов страницы, но измеряет момент своего запуска:
-анимированный `transform` в значения не попадает, это снимок состояния, а не
-запись (для записей — `web_drive`). Падение зонда прилетает `RuntimeError` с
-текстом JS-ошибки; нет узла в дампе — страница упала раньше зонда.
+A `seed_js` is inserted right after an opening `<head>` — before a page's
+scripts: a seed in an `inject_js` (before a `</body>`) a page would have read already
+after its own render. A probe executes at the end of a `<body>`, that is, it sees
+the home state of all a page's scripts, but measures the moment of its own launch:
+an animated `transform` does not get into the values, that is a snapshot of a state, not
+a recording (for recordings — a `web_drive`). A probe's fall arrives as a `RuntimeError` with
+the text of a JS error; there is no node in the dump — the page fell before the probe.
 
-## 6. Длинный кадр: снять с запасом, резать `crop`
+## 6. A long frame: shot with a margin, cut by a `crop`
 
-Вьюпорт конечен, страница — нет; вертикальный скролл headless не доигрывает
-(`scrollTop` из `inject_js` даёт белую половину кадра), поэтому «весь кадр»
-снимают высоким вьюпортом и режут:
+A viewport is finite, a page is not; a vertical scroll a headless does not play out
+(a `scrollTop` from an `inject_js` gives a white half of the frame), which is why "a whole frame"
+is shot by a tall viewport and cut:
 `web_shot_capture(src, out, size=(1080, scrollH + 120), crop=(0, 1400, 1080, 2400))`
-— кроп применяется к готовому рендеру, пиксели до него не трогаются. Высоту
-содержимого перед этим мерят тем же `web_probe`
-(`document.body.scrollHeight`), а геометрию окон листа — `web_probe_rects`, и
-уж с готовыми числами ставят `crop` и сравнивают с эталоном. Сшивка
-прокрутки (`image_frames_stitch`) остаётся для телефонов, где высота кадра
-задана железом.
+— a crop applies to a ready render, the pixels before it are untouched. A height
+of the content is measured beforehand by the same `web_probe`
+(`document.body.scrollHeight`), and the geometry of a sheet's windows — by `web_probe_rects`, and
+only with ready numbers do they set a `crop` and compare with a standard. A stitching
+of a scroll (`image_frames_stitch`) remains for phones, where a frame's height is set
+by hardware.
 
-## 7. Страница под управлением: `web_drive` по CDP
+## 7. A page under control: a `web_drive` over CDP
 
-Скриншот — одно действие; когда страницу надо **прогнать** (подать файл в
-input, дождаться асинхронной цепочки, почитать `localStorage`, собрать
-`console`), снимок с `virtual-time-budget` не годится: виртуальное время
-ломает асинхронию `FileReader`/`Image` — колбэки не наступают никогда
-(проверено на загрузчике QR: цепочка `readAsDataURL → Image.onload` в дампе
-не выполняется). `web_drive_eval` поднимает headless Chrome с
-`--remote-debugging-port=0`, подключается по CDP поверх транспортного
-`adb_ws` (сырой WebSocket без зависимостей) и гоняет код внутри страницы:
+A screenshot is one action; when a page must be **run** (to feed a file into an
+input, to wait for an asynchronous chain, to read a `localStorage`, to collect a
+`console`), a shot with a `virtual-time-budget` does not serve: a virtual time
+breaks the asynchrony of a `FileReader`/`Image` — the callbacks never come
+(verified on a QR loader: a `readAsDataURL → Image.onload` chain in a dump
+does not execute). A `web_drive_eval` raises a headless Chrome with
+a `--remote-debugging-port=0`, connects over CDP on top of an `adb_ws` transport
+(a raw WebSocket without dependencies) and runs code inside a page:
 
 ```python
 res = web_drive_eval('www/menu_secret.html', """
   const dt = new DataTransfer();
   dt.items.add(new File([bytes], 'qr.png', {type: 'image/png'}));
   const inp = document.getElementById('zpass_qr');
-  inp.files = dt.files;                          // прямое присваивание — можно
+  inp.files = dt.files;                          // a direct assignment — is allowed
   inp.dispatchEvent(new Event('change', {bubbles: true}));
-  await new Promise(r => setTimeout(r, 400));    // дождаться FileReader+Image
+  await new Promise(r => setTimeout(r, 400));    // wait out FileReader+Image
   return document.getElementById('qrNote').textContent;
 """, storage=('diaData',), shot='/tmp/after.png')
 ```
 
-Код — тело async-функции (`return` или `done(v)`); `awaitPromise` ждёт
-обещание, `returnByValue` возвращает JSON; ответ — `{value, console,
-storage, shot}`; консоль собирается из `Runtime.consoleAPICalled`,
-`Runtime.exceptionThrown` и `Log.entryAdded` — падение страницы видно, а не
-молчит, и приходит с `where` ('url:строка') и `chunk` (эта строка исходника): у
-непарсящегося модуля стек пуст — модуль не исполнился вовсе, и адрес с куском
-единственный след. Локальный HTML раздаётся тем же `web_shot_serve`, порт ждём
-через `DevToolsActivePort` профиля.
+The code — a body of an async function (a `return` or a `done(v)`); an `awaitPromise` waits for
+a promise, a `returnByValue` returns a JSON; an answer — `{value, console,
+storage, shot}`; a console is collected from `Runtime.consoleAPICalled`,
+`Runtime.exceptionThrown` and `Log.entryAdded` — a page's fall is visible, and does not
+keep silent, and arrives with a `where` ('url:line') and a `chunk` (this line of a source): a
+non-parsing module's stack is empty — the module did not execute at all, and an address with a piece is the
+single trace. A local HTML is served by the same `web_shot_serve`, a port we wait for
+through a `DevToolsActivePort` of a profile.
 
-### Страница панели как у человека: `web_drive_page`
+### A panel's page like a human's: `web_drive_page`
 
-Живая страница панели добавляет к `web_drive_eval` три куска бойлерплейта,
-которые каждый скрипт писал заново: вход (пароль в скрипт через `sed` —
-пустая переменная в момент подстановки, и вместо ответа страницы — 422
-«вход»), вынимание встроенного ES-модуля из HTML страницы и вызов его
-инициализации, и свой `wait`, который без базовой линии довольствовался
-старой таблицей: строка уже стояла в DOM от прежнего рендера, условие
-«появилось» было истинно сразу, и скрипт читал прежние числа, пока страница
-ещё перерисовывала новые. `web_drive_page(url, script)` берёт всё это на
-себя: входит учёткой из `.env` **в момент вызова**, подключает модуль страницы
-и зовёт инициализацию — `init={'file','name','argument'}` называет их прямо, а
-без `init` автопоиск берёт первый импорт, чьё имя вызвано со строковым
-аргументом, и на странице с двумя модулями ошибается, — ставит разметку в DOM,
-— и даёт скрипту `wait(fn, ms, base)`: вернуть значение, когда `fn()` ОТЛИЧИТСЯ
-от `base` (или станет истинным без `base`). Скрипту остаётся само дело.
+A live panel's page adds to a `web_drive_eval` three pieces of boilerplate
+that each script wrote anew: a login (a password into a script through a `sed` — an
+empty variable at the moment of substitution, and instead of a page's answer — a 422 "login"), taking
+an embedded ES-module out of an HTML page and calling its
+initialization, and its own `wait`, which without a baseline contented itself with
+an old table: a line already stood in the DOM from a former render, the condition
+"appeared" was true right away, and a script read former numbers while a page
+was still redrawing new ones. A `web_drive_page(url, script)` takes all this upon
+itself: logs in with an account from a `.env` **at the moment of a call**, connects a page's module
+and calls an initialization — an `init={'file','name','argument'}` names them directly, and
+without an `init` an auto-search takes the first import whose name is called with a string
+argument, and on a page with two modules makes a mistake, — sets the markup into a DOM,
+— and gives a script a `wait(fn, ms, base)`: to return a value when `fn()` DIFFERS
+from a `base` (or becomes true without a `base`). To the script remains the work itself.
 
 ```python
-res = web_drive_page('<адрес страницы панели>', """
-    const карточка = await wait(() => [...document.querySelectorAll('[data-id]')]
-        .find(n => n.textContent.includes('<сущность>')));   // ждёт ИЗМЕНЕНИЕ
-    return document.querySelector('<поле>').value;
+res = web_drive_page('<panel page url>', """
+    const card = await wait(() => [...document.querySelectorAll('[data-id]')]
+        .find(n => n.textContent.includes('<entity>')));   // waits for a CHANGE
+    return document.querySelector('<field>').value;
 """)
 ```
 
-## 8. Страница как юнит: `web_unit` без браузера
+## 8. A page as a unit: a `web_unit` without a browser
 
-Проверять логику обработчиков (дефолты, мосты `window.X_SET`, проценты)
-быстрее без Chrome: `web_unit_run` вытаскивает последний инлайн-`<script>`
-страницы как есть, дописывает тесты и гонит на node с заглушками
-DOM/`FileReader`/`Image` — вытаскивать скрипт в отдельный js-файл не надо,
-страница тестируется в том виде, в каком лежит. Тесты — тело async-функции с
-хелперами `t(имя, усл.)`, `fire(id, 'change')`, `await tick()`; заглушка
-`Image` берёт размеры из хука `__image_size(url)` (`null` — «битая картинка»,
-стреляет `onerror`).
+To check the logic of handlers (defaults, `window.X_SET` bridges, percents)
+is faster without a Chrome: a `web_unit_run` pulls out the last inline `<script>`
+of a page as is, appends tests and runs on a node with stubs of
+a DOM/`FileReader`/`Image` — pulling a script out into a separate js-file is not needed,
+a page is tested in the form it lies in. The tests — a body of an async function with
+helpers `t(name, cond.)`, `fire(id, 'change')`, `await tick()`; a stub
+`Image` takes sizes from a hook `__image_size(url)` (`null` — "a broken picture",
+fires an `onerror`).
 
 ## CLI
 
 ```bash
 python3 -m web_.web_shot https://example.com --out /tmp/shot.png
 python3 -m web_.web_shot www/page.html --out /tmp/s.png --size 390,844
-python3 -m web_.web_shot www/page.html --out /tmp/s.png --budget 0   # снять сразу
+python3 -m web_.web_shot www/page.html --out /tmp/s.png --budget 0   # shot right away
 python3 -m web_.web_shot www/page.html --out /tmp/cut.png \
-    --size 1080,2520 --crop 0,1400,1080,2400                       # длинный кадр + рез
+    --size 1080,2520 --crop 0,1400,1080,2400                         # a long frame + a cut
 python3 -m web_.web_probe www/page.html --rect '#tax-num' --rect '.ticker.tax'
 python3 -m web_.web_probe www/page.html --probe-js "return document.title" \
     --seed-js "localStorage.setItem('diaData', JSON.stringify({…}))"
 python3 -m web_.web_drive www/page.html --js-file probe.js --storage diaData --shot /tmp/a.png
-python3 -m web_.web_drive_page <адрес страницы панели> -e 'return document.querySelector("<поле>").value'
-python3 -m web_.web_unit www/page.html tests.js      # код возврата 1 — есть провалы
+python3 -m web_.web_drive_page <panel page url> -e 'return document.querySelector("<field>").value'
+python3 -m web_.web_unit www/page.html tests.js      # a return code 1 — there are failures
 ```
 
-## Грабли
+## Pitfalls
 
-1. **Снимок ловит середину анимации** — слои в переходе полупрозрачны,
-   пороговые замеры цвета врут (233 вместо 255); нужен `--budget`.
-2. **`file://` без ассетов** — корневые ссылки `/…` не резолвятся; отсюда вся
-   конструкция с раздачей.
-3. **Скроллбар съедает 15 px ширины вьюпорта** — вёрстка сдвигается, замеры
-   «от 1080» расходятся; флаг `--hide-scrollbars` не отключать.
-4. **`window-size` ≠ «страница целиком»** — снимается вьюпорт, длинная
-   страница обрезана по высоте; для «всей страницы» скроллить и сшивать
+1. **A shot catches the middle of an animation** — layers in a transition are semi-transparent,
+   threshold color measurements lie (233 instead of 255); a `--budget` is needed.
+2. **A `file://` without assets** — root links `/…` do not resolve; from this the whole
+   construction with a serving.
+3. **A scrollbar eats 15 px of a viewport's width** — the layout shifts, the measurements
+   "from 1080" drift apart; do not switch off the `--hide-scrollbars` flag.
+4. **A `window-size` ≠ "a whole page"** — a viewport is shot, a long
+   page is cut by height; for a "whole page" one must scroll and stitch
    (`image_frames_stitch`).
-5. **Виртуальное время ест асинхронию** — под `virtual-time-budget`
-   `FileReader`/`Image` не стреляют никогда; гонять страницу надо `web_drive`
-   (§ 7), а чистую логику — `web_unit` (§ 8).
-6. **`web_unit` заглушки повторяют браузерные сигнатуры** — `File(parts,
-   name, opts)`, колбэки через `setTimeout`, `navigator` в node ≥ 21 только
-   геттер; упростить их «по-своему» значит проверить не страницу, а заглушку.
-7. **JSON из дампа — после `html.unescape`** — сериализация Chrome превращает
-   кавычки и `&` в сущности, `json.loads` на сыром тексте узла падает на
-   первой же строчной цене.
-8. **Посев — в `<head>`, замер — в конце `<body>`** — страница читает
-   `localStorage` на старте: посеянное поздно она не увидит; зато зонд,
-   наоборот, обязан идти после её скриптов, иначе измерит разметку до
-   рендера. И то и другое — два разных слота `_served_page` (`head_js`,
+5. **A virtual time eats asynchrony** — under a `virtual-time-budget`
+   a `FileReader`/`Image` never fire; one must run a page by a `web_drive`
+   (§ 7), and a pure logic — by a `web_unit` (§ 8).
+6. **A `web_unit`'s stubs repeat browser signatures** — a `File(parts,
+   name, opts)`, callbacks through a `setTimeout`, a `navigator` in node ≥ 21 is a getter
+   only; to simplify them "in one's own way" means to check not a page, but a stub.
+7. **A JSON from a dump — after an `html.unescape`** — a Chrome's serialization turns
+   quotes and an `&` into entities, a `json.loads` on a raw text of a node falls on
+   the very first string value.
+8. **A seed — into a `<head>`, a measurement — at the end of a `<body>`** — a page reads
+   a `localStorage` at a start: what was seeded late it will not see; but a probe,
+   the reverse, is obliged to go after its scripts, otherwise it will measure a markup before
+   a render. Both — two different slots of a `_served_page` (`head_js`,
    `inject_js`).
-9. **Зонд мерит момент запуска, не момент дампа** — анимированный `transform`
-   в числа не попадает (бюджет времени двигает анимацию, но читается
-   состояние на t запуска зонда); для динамики — `web_drive` с явными
-   `setTimeout`-паузами.
-10. **Первый импорт шаблона — не модуль страницы** — шаблоны зовут общим
-    `api.js` раньше своего модуля; взяв первый `import {…}`, инициализацию
-    уговариваешь не там. Верен импорт, чьё имя в самой странице вызвано со
-    строковым аргументом (`<xxx>Init("…")`) — так `web_drive_page` и берёт.
-11. **Без сессии целевая страница редиректом уходит на страницу входа** —
-    цель DevTools ищется по URL и промахивается. `web_drive_page` сажает
-    браузер на ручку входа, а целевую открывает внутри оболочки через
-    `fetch` — URL цели остаётся своим.
+9. **A probe measures the moment of launch, not the moment of a dump** — an animated `transform`
+   does not get into the numbers (a time budget moves an animation, but the state at the moment t of a probe's
+   launch is what is read); for dynamics — a `web_drive` with explicit
+   `setTimeout` pauses.
+10. **A template's first import is not a page's module** — templates call a common
+    `api.js` before their own module; taking a first `import {…}`, you argue an
+    initialization in the wrong place. An import is right whose name is called in the page itself with a
+    string argument (`<xxx>Init("…")`) — that is how `web_drive_page` takes it.
+11. **Without a session a target page leaves by a redirect to a login page** —
+   a DevTools target is searched by URL and misses. A `web_drive_page` seats a
+   browser on a login handler, and opens a target inside a shell through a
+   `fetch` — a target's URL stays its own.

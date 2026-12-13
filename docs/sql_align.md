@@ -1,48 +1,47 @@
-# Сверка списков колонок в коде (sql_align)
+# Reconciling column lists in code (sql_align)
 
-> `INSERT` и `SELECT` одной таблицы в одном файле должны перечислять колонки
-> одним голосом: этот инструмент сверяет списки текстом, не дожидаясь падения
-> теста, читающего кортеж по индексу.
+> `INSERT` and `SELECT` of one table in one file must list the columns
+> in one voice: this tool reconciles the lists by text, without waiting for the fall
+> of a test that reads a tuple by index.
 
-## 1. Зачем
+## 1. Why
 
-Добавление колонки в таблицу-снимок — три ручных правки: список `INSERT` в
-сохранителе, список `SELECT` в читателе и порядок `VALUES`. Забыл одну — и
-`row[17]` в тесте вдруг читает соседнюю колонку: провал выглядит как враньё
-данных, а не как сдвиг. Порядок `%s` против длины списка расходится — запрос
-падает уже на живой базе.
+Adding a column to a snapshot table — three manual edits: the `INSERT` list in the
+saver, the `SELECT` list in the reader, and the `VALUES` order. Forget one — and
+`row[17]` in a test suddenly reads a neighboring column: the failure looks like data
+lying, not like a shift. The count of `%s` against the list length diverges — the query
+already falls on the live database.
 
-## 2. Что сверяется
+## 2. What is reconciled
 
-- **списки равной длины** одной таблицы в одном файле: множества (пропала/
-  лишняя) и порядок (переставили);
-- длина списка `INSERT` против числа **значений** в `VALUES` — литералы вроде
-  `1, NULL` считаются, функции с запятыми внутри — нет (снять ложный счёт).
+- **equal-length lists** of one table in one file: the sets (a column missing/
+  extra) and the order (moved);
+- the length of the `INSERT` list against the number of **values** in `VALUES` — literals like
+  `1, NULL` are counted, functions with commas inside — are not (to remove a false count).
 
-Разная длина — штатное чтение подзадачей: `SELECT at, price` из таблицы, куда
-сохранитель пишет пять колонок, — не расхождение.
+Lists of different length are a regular sub-task read: `SELECT at, price` from a table
+the saver writes five columns into — not a divergence.
 
-## 3. Чего здесь нет
+## 3. What is not here
 
-- **Схемы базы.** `mysql_schema` сверяет таблицы с миграциями; этот модуль
-  не соединяется никуда и работает даже с пустой базой.
-- **Межфайльных пар**: пишет один файл, читает другой — это чужой договор.
-- **Подзапросов и f-строк** со сборкой колонок строкой — список не разобрать,
-  молчание, не находка.
+- **The database schema.** `mysql_schema` reconciles tables with migrations; this module
+  connects nowhere and works even with an empty database.
+- **Cross-file pairs**: one file writes, another reads — that is someone else's contract.
+- **Subqueries and f-strings** assembling columns by string — the list cannot be parsed,
+  that is silence, not a find.
 
 ## 4. CLI
 
 ```bash
-python3 -m sql_.sql_align [root] [--table имя]     # выход 1 — есть расхождения
+python3 -m sql_.sql_align [root] [--table name]     # exit 1 — there are divergences
 ```
 
-## Грабли
+## Pitfalls
 
-1. **SQL живёт в склеенных литералах** — `'INSERT INTO t (a, ' 'b) VALUES …'`;
-   перед разбором текст сшивается (`_joined`), иначе список дробится на огрызки.
-2. **Первый `from` не всегда нужный** — между `SELECT` и `from` не должно
-   попадаться чужих `select`/`from`/`join`, такой захват выбрасывается;
-   жадность к первому `from` иначе ловит подзапросы как список колонок.
-3. **Порядок — не приговор сам по себе**: именованный курсор переживает
-   разнобой, но чтение по индексу — нет; находка говорит «набор тот же,
-   порядок разный», решает читающая сторона.
+1. **SQL lives in glued literals** — `'INSERT INTO t (a, ' 'b) VALUES …'`;
+   before parsing the text is stitched (`_joined`), otherwise the list shatters into stubs.
+2. **The first `from` is not always the needed one** — between `SELECT` and `from` there must
+   not turn out to be foreign `select`/`from`/`join`, such a capture is thrown away;
+   greed to the first `from` otherwise catches subqueries as a column list.
+3. **The order is not a verdict by itself**: a named cursor survives the mismatch, but reading by
+   index does not; the find says "the set is the same, the order differs", the reading side decides.

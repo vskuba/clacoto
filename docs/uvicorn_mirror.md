@@ -1,61 +1,61 @@
-# Копия страницы панели как полноценный исток: тело — своё, всё прочее — прокси
+# A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy
 
-> `uvicorn_mirror('/admin/photo/girls')` — contextmanager: снимает страницу свежей,
-> отдаёт её по её же пути со своего эфемерного порта, а `/static/` и `/api/`
-> проксирует на панель вошедшим клиентом. URL копии суют `web_probe`/`web_shot`/
-> `web_drive` как обычную страницу. Инструмент — `.clacoto/core/uvicorn_/uvicorn_mirror.py`,
-> CLI: `python3 -m uvicorn_.uvicorn_mirror СТРАНИЦА [--probe 'JS с return']`.
+> `uvicorn_mirror('/admin/photo/girls')` — a contextmanager: it takes the page fresh,
+> serves it by its own path from its own ephemeral port, and proxies `/static/` and `/api/`
+> to the panel with a logged-in client. The copy's URL is shoved into `web_probe`/`web_shot`/
+> `web_drive` like an ordinary page. The tool is `.clacoto/core/uvicorn_/uvicorn_mirror.py`,
+> the CLI: `python3 -m uvicorn_.uvicorn_mirror PAGE [--probe 'JS with a return']`.
 
-## 1. Зачем не `capture` + руки
+## 1. Why not a `capture` + hands
 
-`uvicorn_page_capture` переписывает корневые ссылки на адрес панели и кладёт
-HTML в temp: годится мерить геометрию одного куска, но страница на такой копии
-живёт неполно — её собственные `fetch` уезжают в чужой исток и глохнут без куки.
-Здесь наоборот: тело отдаётся по **своему** пути, копией правит сам прокси —
-`{{ base }}` и относительные ссылки внутри копии продолжают указывать туда же,
-куда указывали, и руками не нужно ни symlink'ов `static`, ни sed-ов pathname.
+`uvicorn_page_capture` rewrites root links to the panel's address and puts the HTML into a temp:
+it is fine for measuring one piece's geometry, but a page on such a copy
+lives incompletely — its own `fetch`es leave into a foreign origin and choke without a cookie.
+Here it is the reverse: the body is served by **its own** path, the copy is ruled by the proxy itself —
+`{{ base }}` and the relative links inside the copy keep pointing where
+they used to point, and neither `static` symlinks nor pathname seds are needed by hand.
 
-## ⚠⚠ Кадр страницы за входом — одной командой
+## ⚠⚠ A frame of a page behind a login — in one command
 
 ```bash
-python3 -m uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/кадр.png \
+python3 -m uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/frame.png \
     --js 'document.querySelector("[data-tab=\"work\"]").click();'
 ```
 
-Иначе кадр не снять: `web_shot` по адресу панели получит login-стену, а
-скрипт на питоне прячет саму работу — по его команде не видно, снимали кадр
-или нет. Это важно и человеку, и заставе вёрстки
-(`claude_hook_gate_design_review_live`), которая держит ход, пока кадра не видит.
+Otherwise a frame cannot be taken: a `web_shot` by the panel's address will get a login wall, and
+a script in python hides the work itself — by its command you cannot see whether a frame was taken
+or not. This matters both to a human and to the layout gate
+(`claude_hook_gate_design_review_live`) which holds the course until it sees a frame.
 
-⚠ `--js` обязателен для страниц с вкладками: вкладка берётся из
-`localStorage`, а у свежего Chrome он пуст — кадр придёт с умолчательной, а не
-с той, которую правили. Поймано живьём: правил «Заказы», снимал «Настройки».
+⚠ `--js` is mandatory for pages with tabs: a tab is taken from
+`localStorage`, and a fresh Chrome's one is empty — the frame will come with the default tab, not
+with the one you edited. Caught live: edited "Orders", shot "Settings".
 
-⚠ Скрипт стартует на загрузке, а панельный JS дорисовывает содержимое после
-своих `fetch`: без выдержки `querySelectorAll` вернёт пустоту, а клик по `[2]`
-кинет `TypeError` — и вместо действия получишь таймаут обёртки `web_drive`.
-По умолчанию страница успевает договорить секунду (`--settle МС`, `0` — сразу);
-тело без `return` и без `done(...)` дополняется `return 1` — иначе прогон молча
-дожидается потолка обёртки, даже когда всё сделано.
+⚠ The script starts on load, and the panel's JS draws content in afterward
+its own `fetch`es: without a retention `querySelectorAll` will return emptiness, and a click on `[2]`
+will throw a `TypeError` — and instead of an action you will get the `web_drive` wrapper's timeout.
+By default the page has a second to finish talking (`--settle MS`, `0` — right away);
+a body without a `return` and without a `done(...)` is completed with a `return 1` — otherwise the run silently
+waits out the wrapper's ceiling, even when everything is done.
 
-⚠ Ответ `--js` печатается рядом с путём кадра: его `return` — это числа из
-DOM, ради которых зонд и писали. Без этого кадр приходится снимать дважды:
-один раз ради картинки, другой ради чисел.
+⚠ The `--js` answer is printed next to the frame's path: its `return` is the numbers from the
+DOM, for which the probe was written in the first place. Without this, a frame has to be taken twice:
+once for the picture, the other for the numbers.
 
-⚠ Ошибки консоли печатаются там же. Кадр показывает, что человек
-увидел; консоль — что при этом сломалось молча. Половина поломок страницы не
-даёт ни того, ни другого по отдельности.
+⚠ Console errors are printed in the same place. A frame shows what a human
+saw; the console — what broke silently meanwhile. Half of a page's breakages give
+neither one nor the other separately.
 
-## 2. Порядок
+## 2. The order
 
-Снимок тела и кука входа — одним заходом (`uvicorn_panel_client`); сервер —
-`ThreadingTCPServer` на эфемерном порте в daemon-потоке; выход из контекстного
-менеджера гасит его и закрывает клиента. Тело живёт в памяти и снимается
-свежим при каждом входе: копия из /tmp, пережившая правку шаблона, врёт незаметно.
+A snapshot of the body and the login cookie — in one visit (`uvicorn_panel_client`); the server is a
+`ThreadingTCPServer` on an ephemeral port in a daemon thread; leaving the context
+manager extinguishes it and closes the client. The body lives in memory and is taken
+fresh on each entry: a copy from a /tmp that outlived a template edit lies unnoticed.
 
-## Грабли
+## Pitfalls
 
-- **панель отвечает своей страницей только вошедшему**: запрос без куки увидел
-  бы login-стену — поэтому прокси несёт куку панели, а не изобретает вход.
-- **проксирует все методы**: страница не только читает, загрузка материалов
-  POST-ом; страница без POST врёт про половину кнопок.
+- **the panel answers with its own page only to a logged-in one**: a query without a cookie would see
+  a login wall — which is why the proxy carries the panel's cookie, and does not invent a login.
+- **it proxies all methods**: a page does not only read, uploading materials is by a POST;
+  a page without a POST lies about half of the buttons.

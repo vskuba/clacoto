@@ -1,55 +1,55 @@
-# web_links — перепись внешних ссылок: живой факт обязан быть с живой ссылкой
+# web_links — a census of external links: a live fact is obliged to have a live link
 
-> Разведдок живёт ссылками; ссылки умирают молча — статью снимают, реестр
-> переезжает, архив теряет снимок. «Все факты со ссылками» без свежей проверки
-> — память, а не проверка. Здесь — честный обход всех `http(s)` в `.md`/`.html`
-> пачкой, с повтором там, где host троттлит, и отдельной стопкой того, что
-> мёртвым назвать нельзя.
+> An intel note lives by links; links die silently — an article is taken down, a registry
+> moves, an archive loses a snapshot. "All facts with links" without a fresh check
+> is a memory, not a check. Here — an honest walk of all `http(s)` in `.md`/`.html`
+> in a batch, with a repeat where a host throttles, and a separate stack of what
+> cannot be called dead.
 
-## 1. Как
+## 1. How
 
 ```python
 from web_.web_links import web_links_check
 
 r = web_links_check(['shop_fingerprint.md', 'shop_network_map.html'])
-r['checked']                 # уникальных ссылок
-r['dead']                    # [{url, status, note, where}] — приговор
-r['ask']                     # 401/403/405/429 и 5xx — решить руками
+r['checked']                 # unique links
+r['dead']                    # [{url, status, note, where}] — a sentence
+r['ask']                     # 401/403/405/429 and 5xx — to be decided by hand
 ```
 
-Один адрес — одна проверка, где бы ни встречался; `where` — до трёх мест
-`файл:строка`.
+One address — one check, wherever it occurs; a `where` — up to three places
+`file:line`.
 
-## 2. Вердикт
+## 2. The verdict
 
-| ответ | вердикт | почему |
+| answer | verdict | why |
 |-------|---------|--------|
-| 2xx/3xx | `ok` | жива |
-| 404/410 | `dead` | страницы точно нет |
-| коннект/таймаут после 4 заходов | `dead` | хост не отвечает |
-| 401/403/405/429 | `ask` | закрывается на скрипт, не «сдохла»; вики, VK — так |
-| 5xx | `ask` | сервер есть, но барахлит (crt.sh под нагрузкой) |
+| 2xx/3xx | `ok` | alive |
+| 404/410 | `dead` | there is exactly no page |
+| a connect/timeout after 4 tries | `dead` | a host does not answer |
+| 401/403/405/429 | `ask` | it closes itself to a script, not "went dead"; wikis, VK — like this |
+| 5xx | `ask` | there is a server, but it glitches (a crt.sh under load) |
 
-Connect-ошибку повторяем до 4 раз с нарастающей паузой: web.archive.org
-отвечает и за 2 секунды, и отказом подряд — в параллельном прогоне это
-троттлинг, а не смерть снимка.
+A connect error we repeat up to 4 times with a growing pause: web.archive.org
+answers both in 2 seconds and with refusals in a row — in a parallel run that is
+throttling, not a snapshot's death.
 
-## 3. Пачкой из-под CLI
+## 3. In a batch from under the CLI
 
 ```bash
-PYTHONPATH=. python3 -m web_.web_links docs/*.md        # non-ok строки + счёт
-PYTHONPATH=. python3 -m web_.web_links --workers 4 a.md b.html   # щадяще к архиву
+PYTHONPATH=. python3 -m web_.web_links docs/*.md        # non-ok lines + a count
+PYTHONPATH=. python3 -m web_.web_links --workers 4 a.md b.html   # gently to the archive
 ```
 
-exit 0 — мёртвых нет; exit 1 — есть `dead` (ставится в заставу доков).
+exit 0 — there are no dead ones; exit 1 — there are `dead` ones (put as a docs gate).
 
-## Грабли
+## Pitfalls
 
-⚠⚠ **UA с контактом, не браузерный**: `research-script/1.0 (contact: …)` —
-браузерный UA Википедия и реестра отшивают 403, и проверка выдала бы живые
-ссылки мёртвыми.
-⚠ «https://www» и обрывки с `…` из прозы — не адреса: хост без точки
-отсекается, скобки Википедии (`Ariete_(azienda)`) достраиваются обратно.
-⚠ Ссылка за логином не откроется ничем — это стопка `ask`, не баг.
-⚠ `--workers` выше 4 для веба архива: архив режет одновременные соединения,
-часть снимков встанет мёртвой ложно.
+⚠⚠ **A UA with a contact, not a browser one**: a `research-script/1.0 (contact: …)` —
+Wikipedia and a registry repel a browser UA with a 403, and the check would give out live
+links as dead.
+⚠ A "https://www" and fragments with a `…` from prose are not addresses: a host without a dot
+is cut off, Wikipedia's parentheses (`Ariete_(azienda)`) are built back.
+⚠ A link behind a login will not open by anything — that is an `ask` stack, not a bug.
+⚠ An `--workers` above 4 is bad for the web of the archive: the archive cuts simultaneous connections,
+part of the snapshots will stand falsely dead.

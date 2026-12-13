@@ -1,776 +1,808 @@
-# Tool Find — найти инструмент по намерению, а не по памяти
+# Tool Find — find a tool by intent, not by memory
 
-> Функций в общем слое больше четырёх сотен, реестра и точки входа нет. Второй вариант
-> уже существующей функции пишется обычно не от лени, а оттого, что первую **не нашли**.
-> Вход один: сказать словами, что нужно. Опись собирается обходом дерева — секунды, а
-> повтор того же дерева — из дискового кеша с проверкой меток файлов (`~/.cache/clacoto/tool_catalog.pickle`):
-> правка любого файла собирает обход заново, устаревших ответов кеш не отдаёт.
+> The shared layer has more than four hundred functions; there is no registry and no single
+> entry point. A second variant of an existing function is usually written not from laziness
+> but from the fact that the first one was **never found**. There is one entry point: say in
+> words what you need. The inventory is built by walking the tree — seconds; a repeat of the
+> same tree comes from a disk cache with file-stamp checks (`~/.cache/clacoto/tool_catalog.pickle`):
+> editing any file rebuilds the walk, and the cache never serves stale answers.
 
-## 1. Когда звать
+## 1. When to call
 
-Перед тем как писать функцию, файл или namespace — и перед тем как тянуться к `grep`.
+Before you write a function, a file, or a namespace — and before you reach for `grep`.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона"
-PYTHONPATH=. python3 -m tool_.tool_find "сравнить два кадра" --limit 5
-PYTHONPATH=. python3 -m tool_.tool_find --map          # карта: namespace и темы
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "какой CI собирает репозиторий"  # и свои, §2
-PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --all   # список целиком, не карточку
-PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --sem   # позвать смысловой добор явно, §6.3
-cct find "разовый запрос к базе"  # то же в проекте, со своими модулями: §6
+PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen"
+PYTHONPATH=. python3 -m tool_.tool_find "compare two frames" --limit 5
+PYTHONPATH=. python3 -m tool_.tool_find --map          # the map: namespaces and topics
+PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "which CI builds the repository"  # with your own, §2
+PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --all   # the whole list, not a card
+PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --sem   # call the semantic top-up explicitly, §6.3
+cct find "one-off database query"  # the same in a project, with its own modules: §6
 ```
 
-Обычный вызов отвечает короткой карточкой: три верхние находки по строке (причиной
-зовётся первая строка докстринга, на строке же — `[CLI]`, корень и ⚠ зависимостей)
-и честный счётчик остальных — «ещё N — `--all`». Верхние находки отделены от хвоста
-весом порядков, хвост лишь размазывает взгляд; `--all` возвращает прежний список
-целиком. У `cct find` те же флаги.
+A normal call answers with a short card: the top three findings by line (the reason for the
+call is the first line of the docstring; on the line too — `[CLI]`, the root, and ⚠ dependencies)
+and an honest counter of the rest — "N more — `--all`". The top findings are set apart from the
+tail by the weight of their ranks; the tail only smears the eye; `--all` returns the old full
+list. `cct find` has the same flags.
 
-Из кода — одной функцией:
+From code — one function:
 
 ```python
 from tool_.tool_find import tool_find
 
-for hit in tool_find('разовый запрос к базе'):
+for hit in tool_find('one-off database query'):
     print(hit['where'], hit['name'], hit['weight'])
 ```
 
-## 2. Слои поиска: общий слой и корни проекта
+## 2. Search layers: shared layer and project roots
 
-`clacoto` не знает инструментов проекта: своего `.clacoto/tools/ci_/acme_ci_which.py` он не
-видит, и агент угадывает имена модулей. Поиск наводят на корень проекта:
+`clacoto` does not know the project's tools: it does not see its own `.clacoto/tools/ci_/acme_ci_which.py`,
+and the agent guesses module names. Search is pointed at the project roots:
 
 ```bash
-# из корня проекта: свой каталог (`.clacoto/tools/`) и общий (`clacoto`) — одним запросом
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "какой CI собирает репозиторий"
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map   # namespace-ы по каждому корню
+# from the project root: its own directory (`.clacoto/tools/`) and the shared one (`clacoto`) — in one query
+PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "which CI builds the repository"
+PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map   # namespaces per root
 ```
 
-`--root` повторяемо; те же корни читаются из переменной `TOOL_FIND_ROOTS` (пути через
-`os.pathsep`). Переменную читает сама `tool_find()`, поэтому хуки и вызовы из кода
-видят слой проекта без правок.
+`--root` is repeatable; the same roots are read from the `TOOL_FIND_ROOTS` variable (paths
+through `os.pathsep`). The variable is read by `tool_find()` itself, so hooks and calls from
+code see the project layer without any edits.
 
-Ни `--root`, ни переменной — корень берётся сам: каталоги инструментов (`.clacoto/tools/`,
-у немигрированных ещё `.clacoto/`, `project_ai/` и `src/`) git toplevel-а от текущего
-каталога, если в них есть
-каталоги вида `dashboard_/`. Обычный вызов из проекта
-(`PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "…"`) видит свои инструменты без
-наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
-прошли поиск (`Корни поиска: [acme-service-ai/.clacoto/tools], [clacoto]`): слепоту на
-проектный слой видно сразу, а не через час по молчаливо написанному велосипеду. Нет
-git или в нём нет namespace-ов — молчание, не предупреждение: cwd бывает любым.
+Neither `--root` nor the variable — the roots are taken automatically: tool directories
+(`.clacoto/tools/`, on un-migrated ones still `.clacoto/`, `project_ai/` and `src/`) of the
+git toplevel from the current directory, if they contain directories of the `dashboard_/` form.
+A normal call from a project (`PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "…"`) sees
+its own tools without leading arguments. The first printed line is the list of roots that were
+really searched (`Search roots: [acme-service-ai/.clacoto/tools], [clacoto]`): blindness to the
+project layer is visible at once, not an hour later over a silently rebuilt bicycle. No git, or
+no namespaces in it — silence, not a warning: cwd can be anything.
 
-Корень — каталог, чьи подкаталоги — namespace-ы (как сам `clacoto`: пакет `ci_/`
-с файлами `ci_*.py`). Опись корня собирает тот же `tool_catalog` — отдельного сканера
-для проекта нет и не будет. Из выдачи исключён тестовый код: файлы `*_test.py` и
-функции `test_*` — проверки инструментов, а не инструменты; своими словами они только
-вставляют «джобу» и «uuid» проверок между рабочих кандидатов. Вес их находки модулю
-**не передаётся**: до 2026-12-06 модуль получал половину веса лучшего теста, и замер
-цепочек (§6.1, 19 запросов) показал вред — 8 верных с подмешиванием против 9 без него
-(«снимок страницы» уводило к `browser_probe_page` словами теста «порядок снимка»).
-Модуль находится словами своего докстринга. `--tests` возвращает тесты в выдачу как есть.
+A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the `ci_/`
+package with `ci_*.py` files). The root inventory is built by the same `tool_catalog` — there
+is no separate scanner for a project and there never will be. Test code is excluded from the
+output: `*_test.py` files and `test_*` functions are checks of tools, not tools; in their own
+words they only insert the checks' "job" and "uuid" between working candidates. The weight of
+their finding is **not passed to the module**: until 2026-12-06 the module got half the weight
+of its best test, and the chain measurement (§6.1, 19 queries) showed the harm — 8 correct with
+the mixing versus 9 without it («снимок страницы» was drawn to `browser_probe_page` by the test
+words «порядок снимка»). The module is found by the words of its own docstring. `--tests` returns
+the tests into the output as they are.
 
-Выдача у каждого попадания указывает, откуда оно и как его звать:
+Every hit's output says where it is from and how to call it:
 
 ```
-🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto/tools]  (вес 6.0)
-    запуск: cct ci_.acme_ci_which
+🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto/tools]  (weight 6.0)
+    run: cct ci_.acme_ci_which
 ```
 
-строка запуска — `python3 -m <ns>.<module>`; если у корня есть точка входа проекта —
-`cct <module>`: имя входа общее во всех проектах (§6). Без поискового класса
-точку входа выдаёт `bin` рядом с корнем: сперва общее имя `cct`, потом старая
-эвристика — единственный исполняемый скрипт или тот, чьё содержимое зовёт namespace-ы;
-двух диспетчеров слой не различает — тогда `python3 -m`. У общего корня (`clacoto`
-submodule) строка запуска показывается, когда рядом лежит `cct`:
-находку слоя в проекте можно запустить прямо этой строкой. Оценивание попаданий одинаковое для всех корней; при равном весе
-находка проектного корня идёт выше находки общего слоя, чтобы свои инструменты не тонули
-среди четырёхсот общих. Несуществующий и пустой корни пропускаются одной строкой
-предупреждения — не ошибкой.
+The run line is `python3 -m <ns>.<module>`; if the root has a project entry point — `cct <module>`:
+the entry name is shared across all projects (§6). Without a search class the entry point is
+given by `bin` next to the root: first the shared name `cct`, then the old heuristic — the only
+executable script or the one whose content calls namespaces; two dispatchers are not told apart
+by the layer — then `python3 -m`. For a shared root (`clacoto` submodule) the run line is shown
+when `cct` lies next to it: a layer finding in a project can be run right by this line. Hit
+scoring is the same for all roots; at equal weight a finding of the project root goes above a
+finding of the shared layer, so its own tools do not drown among the four hundred shared ones.
+A missing and empty root is skipped with one warning line (`⚠ Roots skipped (missing or empty): …`)
+— not an error.
 
-## 3. Что лежит в описи
+## 3. What goes into the inventory
 
-Две половины, потому что ищут одно, а зовут другое.
+Two halves, because one is searched for and another is called.
 
-| Половина | Откуда | Отвечает на |
-|----------|--------|-------------|
-| функции | докстринги публичных функций уровня модуля | «чем это делают» |
-| темы | таблица «Состав» из `docs/readme.md` | «как устроено и обо что спотыкались» |
+| Half | From | Answers |
+|------|------|---------|
+| functions | docstrings of module-level public functions | "what does it do" |
+| topics | the "Contents" table of `docs/readme.md` | "how it is built and what tripped people up" |
 
-Опись строит `tool_catalog` — разбором синтаксического дерева, **без импорта**: тяжёлые
-зависимости не поднимаются, код файлов не исполняется. Цена приёма — видны только функции
-уровня модуля, методы классов в опись не попадают.
+The inventory is built by `tool_catalog` — by parsing the syntax tree, **without importing**:
+heavy dependencies are not loaded, the code of files is not executed. The price of the approach —
+only module-level functions are visible; class methods do not get into the inventory.
 
-Отсюда прямое следствие: **качество поиска равно качеству первых строк докстрингов**.
-Первая строка отвечает «зачем звать» не для красоты — она и есть корпус (`code_rules.md`,
-§7.1). Функция без докстринга невидима для поиска, каким бы он ни был.
+Hence a direct consequence: **the quality of search equals the quality of the first lines of
+docstrings**. The first line answers "why to call", not for beauty — it is the corpus itself
+(`code_rules.md`, §7.1). A function without a docstring is invisible to search, whatever it is.
 
-Метка `[CLI]` ставится по функции, а не по наличию `__main__` в файле: до функции
-доезжает команда модуля, если она вызывается из блока `if __name__ == '__main__'`
-(прямо или через помощников) либо названа так же, как одна из объявленных в
-`add_parser` подкоманд. В выдаче метка раскрывается именем команды, чтобы не читалась
-как приглашение угадывать:
+The `[CLI]` mark is set per function, not by the presence of `__main__` in the file: the module's
+command reaches the function if it is called from the `if __name__ == '__main__'` block (directly
+or through helpers) or is named the same as one of the subcommands declared in `add_parser`. In
+the output the mark expands to the command name, so it does not read as an invitation to guess:
 
 ```
 🔧 tools/service/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
 🔧 tools/service/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
 ```
 
-В первой строке функция и есть команда; во второй — помощник, которого зовёт любая
-команда модуля: перечисление означает «исполняется CLI модуля», а не «зови по этому
-имени». Модуль без `add_parser` даёт просто `[CLI]`. Файл, где `__main__` встречается
-только в тексте документации, не получает ничего: прежняя метка была проверкой
-подстроки в исходнике и ставила крест на каждой функции такого файла.
+In the first line the function is the command itself; in the second — a helper that any command
+of the module calls: the enumeration means "runs by the module CLI", not "call by this name". A
+module without `add_parser` gets just `[CLI]`. A file where `__main__` occurs only in documentation
+text gets nothing: the old mark was a substring check in the source and put a cross on every
+function of such a file.
 
-Тем же обходом опись собирает и библиотеки модуля — все `import` файла, включая
-ленивые, спрятанные в теле функции (`from pypdf import PdfReader` внутри функции —
-та же зависимость модуля). Проверка дорогой не выходит: `find_spec` модуль только
-ищет, но не импортирует, — всё дерево импортов стоит единицы миллисекунд. Если
-чего-то из списка в окружении нет, находка получает честную пометку:
+The same walk collects the module's libraries too — all `import`s of the file, including lazy
+ones hidden in the function body (`from pypdf import PdfReader` inside a function — the same
+module dependency). The check is not expensive: `find_spec` only looks for the module, does not
+import it — the whole import tree costs a few milliseconds. If something from the list is missing
+in the environment, the finding gets an honest mark:
 
 ```
-🔧 tools/media/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ нет pypdf  (вес 6.2)
+🔧 tools/media/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (weight 6.2)
 ```
 
-Код на месте, заработает после `pip install` — лучше узнать это до вызова, чем из
-traceback. Зря не пугаем: запасной импорт, свёрнутый в `try:`, из счёта снят (без
-него модуль живёт), имена с нижним подчёркиванием на конце и всё, что лежит в самом
-корне, — свои, местные. Сбой самой проверки считается «библиотека есть».
+The code is there; it will work after `pip install` — better to learn it before the call, than
+in a traceback. We do not scare for nothing: a fallback import folded in `try:` is removed from
+the count (without it the module lives); names with a trailing underscore, and everything that
+lies in the very root, are its own, local. A failure of the check itself counts as "library present".
 
-## 3.1. Кеш описи: где лежит и когда перечитывается
+## 3.1. Inventory cache: where it lives and when it gets re-read
 
-Первый вызов обходит дерево и читает синтаксические деревья — секунды. Повтор того же
-дерева берётся из pickle-кеша `~/.cache/clacoto/tool_catalog.pickle` — десятки
-миллисекунд. В кеше лежат записи описи и метки дерева: папки — `mtime_ns`, файлы —
-`(mtime_ns, размер)`.
+The first call walks the tree and reads syntax trees — seconds. A repeat of the same tree comes
+from the pickle cache `~/.cache/clacoto/tool_catalog.pickle` — tens of milliseconds. The cache
+holds the inventory records and tree stamps: folders — `mtime_ns`, files — `(mtime_ns, size)`.
 
-**Годность — только `stat`, без обхода.** Перед ответом сверяются метки записанных
-папок и файлов; изменившийся файл ловит его метка, новая или удалённая под папкой —
-метка времени самой папки (каталог меняет `mtime` при любом добавлении и удалении
-внутри). Пропала метка, сдвинулась, другой корень или версия формата — опись
-собирается заново и кеш переписывается. Сомнение — и есть повод пересобрать: кеш
-устаревших записей не отдаёт.
+**Validity is `stat` only, without a walk.** Before answering, the stamps of the recorded folders
+and files are checked; a changed file is caught by its stamp, a new or deleted one under a folder —
+by the timestamp of the folder itself (a directory changes `mtime` on any addition or deletion
+inside). A stamp is gone, moved, a different root or format version — the inventory is rebuilt
+and the cache is rewritten. Doubt is itself a reason to rebuild: the cache does not serve stale
+records.
 
-**Отключить и переехать:**
+**Turn off and move:**
 
-- `TOOL_CATALOG_CACHE=/путь/к/файлу.pickle` — готовый путь к файлу кеша;
-- `TOOL_CATALOG_CACHE=` (пусто) или `TOOL_CATALOG_CACHE=0` — кеш выключен совсем,
-  каждый вызов обходит дерево;
-- `TOOL_CATALOG_CACHE_DIR=/каталог` — каталог для имени по умолчанию (тесты).
+- `TOOL_CATALOG_CACHE=/path/to/file.pickle` — a ready path to the cache file;
+- `TOOL_CATALOG_CACHE=` (empty) or `TOOL_CATALOG_CACHE=0` — the cache is off entirely, every call
+  walks the tree;
+- `TOOL_CATALOG_CACHE_DIR=/directory` — the directory for the default name (tests).
 
-Кеш — только ускорение: его отсутствие, сбой записи или битый файл ответа не меняют —
-обход как при выключенном кеше. Запись атомарная (временный файл + `os.replace`),
-параллельные сборщики не мешают друг другу.
+The cache is only an acceleration: its absence, a write failure, or a broken file do not change
+the answer — the walk is as with the cache off. The write is atomic (temp file + `os.replace`);
+parallel builders do not interfere with each other.
 
-⚠ Метка времени — не содержимое: файловая система с грубыми часами (сетевые диски,
-старые ext) могла бы не заметить запись в тот же такт, что и построение кеша. На
-обычных локальных FS `mtime_ns` этого не боится; для гарантии «правка видна сразу»
-есть тесты с явным сдвигом метки (`tool_catalog_cache_test.py`).
+⚠ The timestamp is not content: a file system with coarse clocks (network disks, old ext) could
+miss a write in the same tick as the cache build. On ordinary local file systems `mtime_ns` is
+not afraid of this; for the "edit visible at once" guarantee there are tests with an explicit
+stamp shift (`tool_catalog_cache_test.py`).
 
-⚠ Кеш не знает про смену настроек плагинов (`clacoto_path_plugin_enabled`): включение
-или выключение плагина само по себе не двигает меток — опись обновится при первой же
-правке файла в дереве. Лечится выключателем: `TOOL_CATALOG_CACHE=0`.
+⚠ The cache does not know about plugin-setting changes (`clacoto_path_plugin_enabled`): enabling
+or disabling a plugin by itself does not move the stamps — the inventory updates at the first
+file edit in the tree. Cured by the switch: `TOOL_CATALOG_CACHE=0`.
 
-## 4. Как сводятся слова
+## 4. How words are matched
 
-Совпадение лексическое, но не буквальное: слова запроса и слова описи считаются роднёй.
-Слова сперва сворачиваются (`ё` → `е`: «отчёт» и «отчета» — одно слово, а на клавиатуре
-ещё и разное начало) и приводятся к основе (у слова срезается одно самое длинное
-окончание, но лишь то, после которого остаётся не меньше `TOOL_FIND_MIN_ROOT` букв).
-Четыре степени родства, и различать их обязательно:
+The match is lexical, but not literal: the words of the query and the words of the inventory are
+counted as kin. English words are first lowercased and reduced to a stem: one longest ending from
+`TOOL_FIND_EN_ENDINGS` (`ing`, `ed`, `es`, `s`) is cut, but only one after which at least
+`TOOL_FIND_EN_MIN_ROOT` (3) letters remain — `captures`, `capturing`, `captured` all compare with
+`capture`. The stem is cut by an endings list, not a stemmer: the inventory is a dictionary of
+terms, not live speech; what the list did not cut is compared by the old ways — the miss is only
+in the undiscovered kinship, not in the invented one. Four degrees of kinship, and telling them
+apart is required:
 
-| Родство | Пример | Цена |
-|---------|--------|------|
-| то же слово | `кадр` ↔ `кадр` | 1.0 |
-| та же основа | `вкладку` ↔ `вкладки` | 1.0 |
-| общее начало | `закрыть` ↔ `закрывается` | `TOOL_FIND_PREFIX` |
-| кусок в середине | `логин` внутри `залогиниться` | `TOOL_FIND_FRAGMENT` |
+| Kinship | Example | Cost |
+|---------|---------|------|
+| same word | `capture` ↔ `capture` | 1.0 |
+| same stem | `screenshots` ↔ `screenshot` | 1.0 |
+| shared prefix | `capture` ↔ `capturing` | `TOOL_FIND_PREFIX` |
+| mid-word fragment | `view` inside `preview` | `TOOL_FIND_FRAGMENT` |
 
-Последняя степень дешёвая намеренно: кусок в середине слова часто совпадает случайно, и
-выдача, собранная только из таких находок, обязана признаться, что она слабая. Основа
-срезается списком окончаний, не стеммером: опись — словарь терминов, а не живая речь;
-что список не срезал, сравнивается прежними способами — промах только в необнаруженное
-родство, но не в выдуманное.
+The last degree is deliberately cheap: a fragment in the middle of a word often matches by
+chance, and an output assembled only from such findings must admit that it is weak.
 
-Чего окончания не связывают, довязывает таблица синонимов `tool_find_synonyms.txt`
-(строка `а; б; в` — группа, `#` — комментарий): «зависшую» находит «не отвечают»,
-«chrome» — `browser`. Совпадение по синониму считается скидкой `TOOL_FIND_SYNONYM` и
-только когда прямое родство не сработало — своё, прямое, всегда дороже чужого.
-Ряд слов, которым не помогают ни форма, ни синоним, докстринг дописывает строкой
-«Ищут словами: …» — она индексируется под весом `TOOL_FIND_WEIGHT['search']`,
-самым большим в описи.
+A Russian query is allowed as input and does not fall out of the ranking: every Cyrillic word is
+translated by the dictionary `tool_find_ru_en.txt` (`russian -> english words`, one line per
+word), the CLI answers with one hint line — `translated query: one-off database query; for best
+results ask in English` — and scoring uses groups of the original word and its translation, so
+coverage counts concepts, not words. Unmatched words are kept as they are, so a half-Russian
+query still works. For the fallback path Russian words are stemmed by the same endings-list idea
+with a longer minimum root, `TOOL_FIND_MIN_ROOT` (4): «разовый» and «разового» are one word.
 
-Ранг — **вес, умноженный на покрытие**, а не сумма. Иначе одно слово, попавшее в имя
-функции, перевешивает три слова, попавшие в описание темы: на запросе «разовый запрос к
-базе» так и случилось — тема `project_runtime.md` с покрытием 95% уехала под функции с 33%.
-То же число, `weight`, и печатается в скобках: какой номер сверху, тот и больше, —
-«67% третьей после 64%» агент читает как сломанную сортировку.
+What endings do not bind, the synonym table `tool_find_synonyms.txt` binds (a line `a; b; c` —
+a group, `#` — a comment): "stuck" finds "not responding", `chrome` — `browser`. A match by
+synonym is counted with a discount `TOOL_FIND_SYNONYM` and only when the direct kinship did not
+fire — one's own, direct, is always dearer than another's. A row of words that neither form nor
+synonym helps, the docstring adds by the line "Search: phrases, comma-separated" — it is indexed
+under the weight `TOOL_FIND_WEIGHT['search']`, the biggest in the inventory. The legacy Russian
+marker «Ищут словами: …» is still indexed too.
 
-Вклад каждого совпадения весится ещё и редкостью слова запроса в описи (`_idf`: ≈1 у слова,
-живущего в √N записей, потолок `TOOL_FIND_RARE`): частое слово — фон, редкое — признак, и
-частое слово не выносит своего носителя наверх самой частотой. Редкость — у слова, а не у
-формы: считается один раз на слово — по суммарной частоте всех его форм и синонимов — и
-одинакова для всех, кто этому слову подошёл; иначе редкая форма («публикацией») тянула бы
-вниз верный ответ против частой («опубликовать») — так и было до 07.12.2026 на замере ca.10.
-Указательные местоимения («они», «этот», «этого», …) — не слова поиска: стоят в стоп-списке,
-по одному такому слову опись молчит.
+The rank is **weight multiplied by coverage**, not a sum. Otherwise one word that hit the function
+name outweighs three words that hit the topic description: on the query "one-off database query"
+it happened just so — the topic `project_runtime.md` with 95% coverage was pushed under the
+functions with 33%. The same number, `weight`, is printed in parentheses: whichever number is on
+top, that one is bigger — "67% third after 64%" an agent reads as a broken sort.
 
-## 5. Когда поиск не справился — карта
+Each match's contribution is also weighted by the rarity of the query word in the inventory
+(`_idf`: ≈1 for a word living in √N records, ceiling `TOOL_FIND_RARE`): a frequent word is
+background, a rare one is a sign, and a frequent word does not carry its carrier to the top by
+frequency alone. The rarity is of the word, not of the form: counted once per word — by the total
+frequency of all its forms and synonyms — and the same for everyone who matched that word;
+otherwise a rare form ("publication") would drag down a correct answer against a frequent one
+("publish") — so it was until 07.12.2026 on the ca.10 measurement. Demonstrative pronouns ("they",
+"this", "that", …) are not search words: they stand in the stop list, for one such word the
+inventory stays silent.
 
-`coverage` считается по качеству совпадений, а не по их числу. Ниже `TOOL_FIND_WEAK`
-выдача признаётся слабой, и вместо неё печатается карта: namespace со счётчиком функций и
-темы документации одной строкой.
+## 5. When search failed — the map
 
-Это не заглушка, а рабочий путь. «Хочу залогиниться» не находит панель, потому что слова
-`логин` нет нигде рядом с ней — зато по карте видно `uvicorn_panel`, и второй запрос уже
-попадает. **Честное «не нашлось, вот карта» дешевле уверенно неверного ответа.**
+`coverage` is counted by the quality of the matches, not by their number. Below `TOOL_FIND_WEAK`
+the output admits itself weak, and instead of it the map is printed: a namespace with a function
+counter and documentation topics in one line.
 
-С 06.12.2026 слабость меряется двумя числами: лучшее покрытие ниже `TOOL_FIND_WEAK` и вес
-лучшей находки ниже `TOOL_FIND_WEAK_WEIGHT` (2.5) — семейное совпадение с малым покрытием,
-но реальным весом (например, code_map на «иконка типа узла схемы») уже не объявляется
-слабым, а «хочу залогиниться» (вес 1.6) остаётся слабым.
+This is not a stub, but a working path. "I want to log in" does not find the panel, because the
+word `login` is nowhere near it — but the map shows `uvicorn_panel`, and the second query already
+hits. **An honest "not found, here is the map" is cheaper than a confidently wrong answer.**
 
-## 6. Проектный поиск: свои модули поверх общего слоя
+From 06.12.2026 the weakness is measured by two numbers: the best coverage below `TOOL_FIND_WEAK`
+and the weight of the best finding below `TOOL_FIND_WEAK_WEIGHT` (2.5) — a family match with small
+coverage but real weight (for example, code_map on "node-type schema icon") is no longer declared
+weak, and "I want to log in" (weight 1.6) stays weak.
 
-Корни проекта (§2) дают описи **функции** проекта, а намерение модуля живёт в первой
-строке его докстринга — той самой, что печатает `cct list`. Общий слой докстринги
-модулей не индексирует, и запрос «разовый запрос к базе» находит `db_/db_query.py:db_query`,
-но теряет модуль `report_/report_query.py` с заголовком «Разовый запрос к базе», о котором человек
-и спрашивал.
+## 6. Project search: your own modules on top of the shared layer
 
-Разводить такие ранжировщики по репозиториям нельзя: их было бы по одному на проект, и
-каждый склеивал бы свой ответ с общим по-своему. Механика собрана в базе
-`ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); от наследника зависит одно слово — где
-лежат его инструменты (файл фиксирован: `.clacoto/tools/clacoto_/clacoto_find.py`, §6 docs/project_tools.md):
+The project roots (§2) give the inventory of the project's **functions**, but the intent of a
+module lives in the first line of its docstring — the very one that `cct list` prints. The shared
+layer does not index module docstrings, and the query "one-off database query" finds
+`db_/db_query.py:db_query`, but loses the module `report_/report_query.py` with the heading "One-off
+database query", which is exactly what the human asked about.
+
+Separate such rankers per repository is impossible: there would be one per project, and each
+would glue its answer to the shared one its own way. The mechanics is gathered in the base
+`ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); one word depends on the heir — where
+its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/project_tools.md §6):
 
 ```python
-# .clacoto/tools/clacoto_/clacoto_find.py — весь проектный поиск
+# .clacoto/tools/clacoto_/clacoto_find.py — the whole project search
 class ClacotoFind(ToolFindProject):
-    def roots(self): return clacoto_tool_dirs(ROOT)    # уходят в tool_find как roots
+    def roots(self): return clacoto_tool_dirs(ROOT)    # go into tool_find as roots
 
-    def local(self, query, limit):        # что общий слой не видит
+    def local(self, query, limit):        # what the shared layer does not see
         return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
 
 if __name__ == '__main__':
-    tool_find_project_main(ClacotoFind)  # разбор argv, выдача, код возврата — в базе
+    tool_find_project_main(ClacotoFind)  # argv parsing, output, exit code — in the base
 ```
 
-`roots()` — единственное обязательное; `entry()` даёт база: вход у всех проектов общий,
-`cct find`. `docs()` (сверх `roots()` каталоги документации) и `local()` по
-умолчанию пусты, `limit` — число кандидатов. Всё остальное даёт база, и в наследнике своей
-копии этих строк быть не должно:
+`roots()` is the only required one; `entry()` is given by the base: the entry is shared by all
+projects, `cct find`. `docs()` (documentation directories on top of `roots()`) and `local()` are
+empty by default; `limit` — the number of candidates. Everything else the base gives, and in the
+heir there should be no own copy of these lines:
 
-| Что делает база | Как |
-|-----------------|-----|
-| общий слой | `search()` зовёт `tool_find()` **в процессе**, с корнями проекта как `roots` — не подпроцесс, ранжирование одно |
-| заголовок | `show()` печатает `Корни поиска: …` — та же строка, что печатает CLI, со своими корнями первыми |
-| выдача | свои находки сверху, далее общий список `tool_find_text()` без изменений |
-| склейка | свои находки с `score >= strong`, не больше `prepend` штук, дедупликация по `путь:имя` |
-| откат | общий слой не позвался (нет `clacoto`, упал импорт) — ответом остаётся местный индекс, с причиной |
-| цепочка | многошаговый запрос (§6.1) — `tool_find_steps` поверх своего поиска: шаги ищутся по отдельности, свои модули участвуют в шагах на равных с общими; шаг, выбравший функцию общего слоя, которую проект импортирует, переставляется на обёртку проекта с пометкой `wraps:` |
-| журнал | по одной записи на шаг цепочки (плоский запрос — одной записью); двойной записи нет: пробы цепочки в журнал не пишут |
-| CLI | `main(argv)`: слова запроса, `--limit`, `--map`, `--flat`; без слов — подсказка в `stderr` кодом 2 |
+| What the base does | How |
+|--------------------|-----|
+| shared layer | `search()` calls `tool_find()` **in process**, with the project roots as `roots` — not a subprocess, the ranking is one |
+| header | `show()` prints `Search roots: …` — the same line the CLI prints, with its own roots first |
+| output | its own findings on top, then the shared list `tool_find_text()` unchanged |
+| gluing | its own findings with `score >= strong`, no more than `prepend` of them, deduplication by `path:name` |
+| fallback | the shared layer did not answer (no `clacoto`, import fell) — the answer remains the local index, with the reason |
+| chain | multi-step query (§6.1) — `tool_find_steps` on top of its own search: steps are searched separately, its own modules take part in steps on equal with shared; a step that chose a shared-layer function the project imports is moved to the project wrapper with the `wraps:` mark |
+| journal | one record per chain step (a flat query — one record); no double record: chain probes do not write to the journal |
 
-Выдача, где местный индекс добавил то, чего общий слой не видит:
+The output where the local index adds what the shared layer does not see:
 
 ```
-Корни поиска: [acme-service-ai/.clacoto], [clacoto]
+Search roots: [acme-service-ai/.clacoto], [clacoto]
 
-⚠ общий поиск не видит докстрингов модулей — местный индекс добавляет первыми:
-  report_query         Разовый запрос к базе
+⚠ shared search does not see module docstrings — the local index adds first:
+  report_query         One-off database query
 
-  🔧 db_/db_query.py:db_query  [acme-service-ai/.clacoto]  (вес 6.0)
-      Разовый запрос к базе.
-      запуск: cct db_.db_query
+  🔧 db_/db_query.py:db_query  [acme-service-ai/.clacoto]  (weight 6.0)
+      run: cct db_.db_query
+      One-off database query.
 ```
 
-Регрессионный замер поиска (§6.1) проекту не надо писать самому: `tool_find_bench(flat,
-chains, *, find, find_steps)` принимает строки проекта и его поиск; ожидаемые имена — те,
-что носит находка проекта (функция — имя функции, своя находка местного индекса — файл
-модуля без `.py`); без аргументов замер остаётся строками и поиском `clacoto`:
+A project does not need to write its own search measurement (§6.1): `tool_find_bench(flat, chains,
+*, find, find_steps)` takes the project's lines and its search; the expected names — the ones the
+project finding bears (a function — the function name; its own local-index finding — the module
+file without `.py`); without arguments the measurement stays the lines and search of `clacoto`:
 
 ```python
-# clacoto_bench.py — замер проектного поиска, тот же регрессионный тест
+# clacoto_bench.py — the project search measurement, the same regression test
 from clacoto_.clacoto_find import ClacotoFind
 from tool_.tool_find_bench import tool_find_bench
 
 FIND = ClacotoFind()
-rows = tool_find_bench(FLAT, CHAINS, find=FIND.search)   # строки свои, поиск свой
+rows = tool_find_bench(FLAT, CHAINS, find=FIND.search)   # own lines, own search
 ```
 
-⚠⚠ База появилась **до второго наследника по решению Хозяина от 2026-12-02**: это база
-запланированного семейства — у каждого проекта со своими инструментами будет свой поиск
-словами, наследующий `ToolFindProject`. Первый — поиск из `acme-service-ai`, за ним
-остальные. Причина, по которой абстракция опередила `code_rules.md` §4.2 (там третий повтор),
-продублирована в докстринге модуля — чтобы правка «лишнего абстрактного класса» не съела её
-до переезда первого проекта; по той же причине `code_overengineering` показывает `single_impl`.
+⚠⚠ The base appeared **before the second heir by the Owner's decision of 2026-12-02**: this is
+the base of the planned family — every project with its own tools will have its own word search,
+inheriting `ToolFindProject`. The first heir is the search of `acme-service-ai` (the example
+above), then the rest. The reason the abstraction outran `code_rules.md` §4.2 (there the third
+repeat) is duplicated in the module docstring — so that the "extra abstract class" edit does not
+eat it before the first project moves; for the same reason `code_overengineering` shows `single_impl`.
 
-## 6.1. Цепочка инструментов: многошаговый запрос
+## 6.1. Tool chain: multi-step query
 
-Запрос из нескольких действий одним мешком слов ищется плохо: слова соседних шагов
-топят нужное. На «отчёт человеческим языком, в PDF и отправить клиенту в WhatsApp»
-`tool_find` выдал WhatsApp и PDF, а `text_humanize`, первого шага, в шести лучших не
-было вовсе. Для такого запроса — `tool_find_steps`:
+A query of several actions in one bag of words is searched poorly: the words of neighbouring steps
+drown the needed one. On "report in plain language, to PDF, and send to WhatsApp" `tool_find` gave
+WhatsApp and PDF, and `text_humanize`, the first step, was not in the six best at all. For such a
+query — `tool_find_steps`:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_steps "отчёт простым языком, потом в PDF, потом отправить в WhatsApp"
-# у шага несколько формулировок — через «|», шаги — через «;»
+PYTHONPATH=. python3 -m tool_.tool_find_steps "report in plain language, then to PDF, then send to WhatsApp"
+# a step has several formulations — via "|", steps via ";"
 PYTHONPATH=. python3 -m tool_.tool_find_steps \
-  "разбудить экран телефона | включить экран устройства; снять скриншот | снимок экрана устройства"
+  "wake the phone screen | turn on the device screen; take a screenshot | screen capture of the device"
 ```
 
-Цепочка — не отдельный вход, а закон многошагового запроса: тем же отвечают и
-`python3 -m tool_.tool_find`, и проектный вход (`cct find`, §6) — где ищут словами, там
-цепочка; `--flat` — один ранжированный список, как было до цепочек. Журнал `tool_usage`
-при этом пишет по записи на шаг, каким бы входом ни искали; в записи — номер сессии консоли
-(одной из подключённых) и печатный список шага: пик и «ещё:» (`shown`). Своим CLI `tool_find_steps`
-остаётся: им удобно подбирать `--per-step` и ловить формулировки шага. Каждый настоящий поиск
-дописывает ещё и запись в журнал показов (§6.6) — по ней хук показывает рецепт человеку.
+The output is an honest chain: the header, the caveat, and one line per step — with run command,
+formulation counter, and "more:":
 
-- **Шаги** режут «потом», «→», «->», «;» — всегда; «затем», «далее» и «после» — только
-  на границе части: в начале запроса, после запятой или точки с запятой, либо в оборотах
-  «после этого», «после чего», «а после». «Проверить логи после выкладки» — один шаг:
-  внутри части «после» — модификатор слова, а не порядок действий, и разрез по нему
-  рождал мусорный шаг «выкладки» (05.12.2026). Запятая и «и» режут, только если каждая
-  часть ищется уверенно сама («картинки и видео» — один шаг). «Уверенно» здесь измеримо:
-  часть режет шаг, только когда её покрытие ≥ `TOOL_FIND_STEPS_STRONG` (0.75) и не ниже
-  покрытия целого — иначе «проверить процесс сборки и загрузки модели на gx10 по ssh»
-  режется по «и», и первая половина теряет контекст gx10/ssh (06.12.2026, holdout W34).
-  Глагольная часть — исключение: начинается с инфинитива — это действие, а не зависимое
-  слово чужой фразы, и ей довольно покрытия `TOOL_FIND_WEAK` (тоже не ниже целого):
-  «войти в дашборд stage, найти транзакцию по uuid, снять скриншот для отчёта» — три
-  шага, «…сборки и загрузки…» — один: «загрузки» — не глагол (06.12.2026). Повелительное
-  считается тем же действием, что инфинитив («запусти сборку и проверь логи» — два шага):
-  концы 2-го лица узнаются закрытым правилом со стоп-листом, чтобы «старой», «пароль» и
-  «загрузки» действием не считались (07.12.2026). «заодно» и
-  «попутно» — вторая задача: режут в любом месте, не глядя на вес половин; после оборота
-  «, а потом» на краю шага не висит ни «а», ни запятая за ним (07.12.2026).
-- **Формулировки шага** (`|`) ищутся каждая, кандидаты — голосованием: сначала в скольких
-  формулировках всплыл, потом сумма `1/(ранг+1)`; темы документации идут после функций.
-  Кандидатов шаг получает, выстроив по весу, а не половинами: своя слабая находка не
-  впереди сильной функции общего слоя (07.12.2026).
-- **Связанность областей** (`tool_find_affinity`, 0–10): из топ-3 каждого шага берётся
-  сочетание, где соседние шаги из теснее связанных namespace. Считается каждый раз из
-  **импортов** между namespace и **журнала** `tool_usage` (запуски двух областей в одной
-  сессии не дальше 10 минут друг от друга). Таблицы руками нет и не будет: на сотню
-  namespace это тысячи пар, и устарела бы она с первым новым namespace. Одна запись не
-  встаёт на два шага сразу: своя область с собой связана максимально, и без этого правила
-  запись соседнего шага из того же namespace выбивала бы у шага его сильную свою находку.
-  Переставленный по связи шаг печатает на одну находку больше: перенесённый пик встаёт
-  сверху, а свои топ-`TOOL_FIND_STEPS_PER_STEP` остаются под ним — исходная верхняя шага
-  становится первым «ещё» и из выдачи не пропадает (07.12.2026).
+```text
+Chain of 2 steps:
+  ⚠ The chain is approximate, not binding: steps are cut by the query words, a step tool is the
+    closest match, not necessarily the best one. Read the docstring and the "more:" lines; if not
+    right — search the step on its own.
+  1. "wake the phone screen | turn on the device screen" → adb_input_wake  (weight 5.2)  in 2/2 wordings
+       run: cct adb_.adb_input_wake
+  2. "take a screenshot | screen capture of the device" → screenshot  (weight 6.0)
+       more: browser_.browser_page_capture
+```
 
-На проектном входе (§6) у шага есть ещё один слой: если выбранная находка — функция
-общего слоя, которую модуль проекта импортирует, шагом правит этот модуль — инструмент,
-которым проект и пользуется: обёрнутый адрес уходит в строку `wraps:`, а под выбором
-печатаётся команда запуска (`запуск: cct …`). Скан импортов — `tool_find_wraps`,
-тот же обход, что у связанности, только направление из корня наружу; импорты внутри
-проекта обёртками не считаются. Обёртки нет в коротком списке шага (в её докстринге нет
-слов намерения) — шаг переспрашивают глубже, и если обёртка видна там — берут её; из функций
-её модуля сперва та, чьё имя повторяет слово обёрнутого (`rabbit_scan` ← `rabbitmq_fleet_scan`).
-Не видна и в дозапросе — выбор остаётся как есть: уверенная подсказка не про то честнее
-молчания (07.12.2026).
+The chain is not a separate entry, but a law of the multi-step query: the same answers both
+`python3 -m tool_.tool_find` and the project entry (`cct find`, §6) — where words are searched,
+there the chain; `--flat` — one ranked list, as it was before chains. The `tool_usage` journal
+meanwhile writes one record per step, whichever entry searched; in the record — the session number
+of the console (one of the connected ones) and the printed list of the step: the peak and "more:"
+(`shown`). `tool_find_steps` keeps its own CLI: it is convenient for picking `--per-step` and
+catching step formulations. Every real search also appends a record to the shows journal (§6.6) —
+by it the hook shows a recipe to the human.
+
+- **Steps** are cut by "then", "→", "->", ";" — always; "and then" — always; "заодно"/"попутно" —
+  a second task: they cut anywhere, without looking at the weight of the halves. "," and "and"
+  (also «и») are soft: they cut a step only when each part searches confidently alone — coverage
+  ≥ `TOOL_FIND_STEPS_STRONG` (0.75) and not below the whole's coverage; otherwise "check the build
+  process and model loading on gx10 by ssh" gets cut at "and" and the first half loses the gx10/ssh
+  context (06.12.2026, holdout W34). A verb part is an exception: it starts with an infinitive —
+  it is an action, not a dependent word of another phrase, and it is enough with `TOOL_FIND_WEAK`
+  coverage (also not below the whole): "log in to the stage dashboard, find a transaction by uuid,
+  take a screenshot for the report" — three steps. An imperative counts as the same action as an
+  infinitive ("run the build and check the logs" — two steps): second-person endings are recognized
+  by a closed rule with a stop list, so "old", "password", "loading" are not counted as actions
+  (07.12.2026). After the turn ", and then" at the edge of a step neither "and" nor the comma after
+  it hangs (07.12.2026).
+
+- **Step formulations** (`|`) are searched each; candidates — by voting: first in how many
+  formulations it surfaced, then the sum of `1/(rank+1)`; documentation topics go after functions.
+  A step gets candidates by building by weight, not by halves: its own weak finding is not ahead
+  of a strong function of the shared layer (07.12.2026).
+
+- **Region relatedness** (`tool_find_affinity`, 0–10): from the top-3 of each step the combination
+  is taken where neighbouring steps are from more closely related namespaces. Counted every time
+  from **imports** between namespaces and the **journal** `tool_usage` (runs of two regions in one
+  session no further than 10 minutes from each other). There is no hand-made table and there never
+  will be: for a hundred namespaces that is thousands of pairs, and it would go stale with the
+  first new namespace. One record does not stand for two steps at once: its own region is maximally
+  related to itself, and without this rule a neighbouring step's record from the same namespace
+  would knock out the step's strong own finding. A step moved by relatedness prints one finding
+  more: the moved peak stands on top, and its own top-`TOOL_FIND_STEPS_PER_STEP` stay under it —
+  the step's original top becomes the first "more" and does not disappear from the output
+  (07.12.2026).
+
+On the project entry (§6) a step has another layer: if the chosen finding is a shared-layer function
+that the project module imports, the step is ruled by that module — the tool the project uses: the
+wrapped address goes into the `wraps:` line, and under the choice the run command is printed
+(`run: cct …`). The imports scan is `tool_find_wraps`, the same walk as relatedness, only the
+direction from the root outward; imports inside the project are not counted as wrappers. The wrapper
+is not in the short list of the step (in its docstring there are no intent words) — the step is
+asked deeper, and if the wrapper is visible there — it is taken; from the functions of its module
+first the one whose name repeats the word of the wrapped (`rabbit_scan` ← `rabbitmq_fleet_scan`).
+Not visible in the follow-up query either — the choice stays as is: a confident hint is more honest
+than silence about it (07.12.2026).
 
 ```
-  2. «выкладки» → logs_rollout  [CLI]  (вес 9.0)
-       запуск: cct logs_.logs_rollout
+  2. "deploy" → logs_rollout  [CLI]  (weight 9.0)
+       run: cct logs_.logs_rollout
        wraps: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
-       ещё: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
+       more: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
 ```
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_affinity adb_          # соседи области
-PYTHONPATH=. python3 -m tool_.tool_find_affinity deploy_ mysql_  # пара с разбором: импорты, переходы
+PYTHONPATH=. python3 -m tool_.tool_find_affinity adb_           # neighbours of a region
+PYTHONPATH=. python3 -m tool_.tool_find_affinity deploy_ mysql_  # a pair with a breakdown: imports, transitions
 ```
 
-Замер — три цепочки, 13 шагов с известным ответом, на каждый шаг три формулировки:
+The measurement — three chains, 13 steps with a known answer, on each step three formulations:
 
-| | первым верный | в первых двух |
+| | first correct | in the first two |
 |---|---|---|
-| одна формулировка | 9/13 | 11/13 |
-| три формулировки | 11/13 | **13/13** |
-| три формулировки + связанность | 11/13 | 13/13 |
-| то же + группы «скриншот», «телефон» (§6.2) | 12/13 | 13/13 |
-| то же, выбор цепочки согласован с порядком шага (05.12.2026) | 11/13 | **13/13** |
+| one formulation | 9/13 | 11/13 |
+| three formulations | 11/13 | **13/13** |
+| three formulations + relatedness | 11/13 | 13/13 |
+| the same + "screenshot", "phone" groups (§6.2) | 12/13 | 13/13 |
+| the same, the chain choice agreed with the step order (05.12.2026) | 11/13 | **13/13** |
 
-Второй замер (06.12.2026) — 19 строк: 12 одиночных запросов и 3 цепочки (7 шагов). После
-четырёх тысяч новых тестов верных было 8/19. Подмешивание веса тестов к модулю убрано
-(9/19), остальное — «Ищут словами» в докстрингах настоящих инструментов и запрет одной
-записи на два шага цепочки: **19/19**. Строку, починенную приклейкой фразы к чужой
-функции (CDP-подключение у `browser_login_check`), замер считает ошибкой, а не победой.
+The second measurement (06.12.2026) — 19 lines: 12 single queries and 3 chains (7 steps). After
+four thousand new tests the correct were 8/19. The mixing of test weights to the module was removed
+(9/19), the rest — "Search:" lines in the docstrings of real tools and the ban of one record for
+two steps of a chain: **19/19**. A line fixed by gluing a phrase to another function's docstring
+(CDP connection at `browser_login_check`) the measurement counts as an error, not a win.
 
-Замер стал регрессионным тестом: `tools/dev/tool_/tool_find_bench.py` держит эти 19 проверок
-данными (`tool_find_bench()` отдаёт строки `query`/`expected`/`actual`/`ok`, CLI печатает
-таблицу и итог вида `19/19`, код возврата 1 при любом провале), а `tools/dev/tool_/tool_find_bench_test.py`
-проверяет каждую строку отдельно — провал называет запрос. Замер идёт по живому
-репозиторию: ожидаемые ответы — настоящие инструменты. Новый докстринг или строка
-синонимов обязан держать все строки зелёными; строку замера меняют только когда меняется
-сам ожидаемый инструмент — никогда чтобы сделать верным неверный ответ. Шаг цепочки в
-замере проверяется по видимости: ожидаемое имя — пик шага или стоит в его «ещё»
-(`TOOL_FIND_STEPS_PER_STEP` находок на шаг); число шагов сверяется отдельно — пропавший
-шаг агент не увидит вовсе.
+The measurement became a regression test: `tools/dev/tool_/tool_find_bench.py` holds these 19
+checks as data (`tool_find_bench()` returns `query`/`expected`/`actual`/`ok` lines, the CLI prints
+the table and a total like `19/19`, exit code 1 on any failure), and
+`tools/dev/tool_/tool_find_bench_test.py` checks each line separately — a failure names the query.
+The measurement goes over the live repository: the expected answers are real tools. A new docstring
+or synonym line must keep all lines green; a measurement line is changed only when the expected
+tool itself changes — never to make a wrong answer correct. A chain step in the measurement is
+checked by visibility: the expected name — the step peak or stands in its "more"
+(`TOOL_FIND_STEPS_PER_STEP` findings per step); the number of steps is checked separately — a lost
+step the agent will not see at all.
 
-⚠ **12/13 в предпоследней строке — случайность ошибки.** Пул шага упорядочен «сперва в
-скольких формулировках всплыл (`seen`), потом голоса», а перебор цепочки считал одни
-голоса. Шаг тогда переставлялся с пометкой «↺ по связи», хотя связанность была ни при
-чём: оба кандидата из `adb_`. На «разбудить экран» это вытащило верный `adb_input_wake`, а
-на «разбудить телефон | включить экран» — неверный `adb_device_info`. Теперь счёт
-перебора — `seen + голоса`, и «↺» значит только связанность. Какое правило лучше,
-«`seen` впереди» или «только голоса» (то же 12/13, но пример с телефоном мимо), на 13 шагах
-не решить: каждое проигрывает свой шаг. Нужен набор шагов больше.
+⚠ **The 12/13 in the second-to-last line — an accident of an error.** The step pool is ordered
+"first in how many formulations it surfaced (`seen`), then votes", and the chain enumeration counted
+only votes. A step was then moved with the mark "↺ by affinity", although relatedness was not
+involved: both candidates were from `adb_`. On "wake the screen" it pulled out the correct
+`adb_input_wake`, and on "wake the phone | turn on the screen" — the wrong `adb_device_info`. Now
+the enumeration count is `seen + votes`, and "↺" means only relatedness. Which rule is better,
+"`seen` first" or "votes only" (the same 12/13, but the phone example misses), on 13 steps cannot
+be decided: each loses its own step. A bigger set of steps is needed.
 
-Отсюда правило чтения выдачи: **смотреть обе находки шага**, а не только первую. Цепочка
-по-прежнему собирается заново на каждый запрос, а для частых задач поверх этого хранятся
-рецепты (§6.4): блок рецептов печатается сверху выдачи и не мешает подбору нового.
+Hence the rule of reading the output: **look at both findings of a step**, not only the first. The
+chain is still rebuilt for each query, and for frequent tasks on top of this recipes are stored
+(§6.4): the recipe block is printed on top of the output and does not interfere with picking a new one.
 
-## 6.2. Синонимы из промахов: `tool_find_grow`
+## 6.2. Synonyms from misses: `tool_find_grow`
 
-Журнал `tool_usage` помечает слабые поиски (`weak`). `tool_find_grow` разбирает их в
-**предложения** строк для `tool_find_synonyms.txt`; сам файл не правит никогда.
+The `tool_usage` journal marks weak searches (`weak`). `tool_find_grow` parses them into
+**proposals** of lines for `tool_find_synonyms.txt`; it never edits the file itself.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_grow --limit 10                   # слабые запросы журнала
-PYTHONPATH=. python3 -m tool_.tool_find_grow --query "переписать канцелярит попроще"
+PYTHONPATH=. python3 -m tool_.tool_find_grow --limit 10                   # weak queries of the journal
+PYTHONPATH=. python3 -m tool_.tool_find_grow --query "rewrite bureaucratic language more plainly"
 ```
 
-Ход: слова запроса, которых нет в описи (сироты) → GX10 подбирает им слова **из списка
-описи** (выдуманное отбрасывается) → строка меряется на живой выдаче через временную
-копию таблицы → в предложение идёт, если покрытие выросло на 0.1 или сменился первый.
+The move: words of the query that are not in the inventory (orphans) → GX10 picks words for them
+**from the inventory list** (invented ones are discarded) → the line is measured on the live output
+through a temporary copy of the table → it goes into the proposal if the coverage grew by 0.1 or
+the first changed.
 
-Два урока первого применения («снять скриншот телефона» уходил в задачу фоновому
-субагенту):
+Two lessons of the first use ("capture the phone screen" went to the background subagent task):
 
-- **Неоднозначность модуль не видит.** «Скриншот» описи знаком — его упоминает
-  докстринг задачи субагенту; сирот нет, предложений нет. Знакомое, но привязанное не к тому
-  инструменту слово чинят руками: строка группы или «Ищут словами» в докстринге.
-- **Строка, полезная одному запросу, ломает соседние.** `скриншот; capture; screenshot; экран`
-  починила скриншот и уронила «разбудить экран» и «разницу между скриншотами»: «экран»
-  потянул съёмку куда не надо. Без «экрана» — замер §6.1 стал 12/13 первым. Поэтому
-  предложение принимает человек, а принятую строку проверяют замером цепочек, не одним
-  запросом. «Сменился первый» — не «стал верным»: смотреть, **кто** встал первым.
+- **The module does not see ambiguity.** "Screenshot" of the inventory is known — it is mentioned
+  by the docstring of the subagent task; there are no orphans, no proposals. A known but attached
+  to the wrong tool word is fixed by hand: a group line or a "Search:" line in the docstring.
+- **A line useful to one query breaks the neighbours.** `скриншот; capture; screenshot; screen`
+  fixed the screenshot and dropped "wake the screen" and "difference between screenshots": "screen"
+  pulled the capture where it was not needed. Without "screen" — the §6.1 measurement became 12/13
+  first. Therefore the proposal is accepted by a human, and an accepted line is checked by the chain
+  measurement, not one query. "The first changed" is not "became correct": look **who** stood first.
 
-## 6.3. Смысловой добор: «по смыслу:»
+## 6.3. Semantic top-up: "by meaning:"
 
-Лексический поиск сверяет слова; запрос без знакомых слов описи — «забрать картинку
-с телефона» — может промахнуться мимо нужного инструмента. Смысловой добор выдачу
-**не переставляет**, а **дополняет**: под выдачей каждого шага цепочки (и под плоским
-поиском) печатается короткий блок — до трёх находок эмбеддингов, которых лексическая
-выдача не показала, с адресом и строчкой описания:
+Lexical search compares words; a query without known inventory words — "grab a picture from the
+phone" — can miss the needed tool. The semantic top-up does **not reorder** the output, it
+**completes** it: under the output of each chain step (and under the flat search) a short block is
+printed — up to three embedding findings the lexical output did not show, with the address and a
+description line:
 
 ```text
-  по смыслу:
-      🔧 adb_capture  [clacoto]  0.75  — Снять текущий экран устройства — готовым для vision-моделей RGB-JPEG.
+  by meaning:
+      🔧 adb_capture  [clacoto]  0.75  — Capture the current device screen — ready for vision models as RGB-JPEG.
 ```
 
-Модель — `bge-m3` int8 ONNX (1024 мер, CPU, onnxruntime + tokenizers): по вектору на
-первую строку докстринга и на каждую фразу «Ищут словами», кеш на диске
-(`~/.cache/tool_find_semantic/vectors.npz`) по хэшу текста — перекодируются только
-изменившиеся докстринги. Добор необязателен: нет зависимостей или модели, или что-то
-упало при загрузке — блок молча пропускается (одна строка в stderr на процесс), поиск
-работает как раньше. Выключить: `TOOL_FIND_SEMANTIC=0` — добор выключен, поиск только
-лексический. Сам добор можно позвать и вручную:
-`python3 -m tool_.tool_find_semantic "забрать картинку с телефона"`.
+The model is `bge-m3` int8 ONNX (1024 dimensions, CPU, onnxruntime + tokenizers): one vector per
+first docstring line and per "Search:" phrase, cache on disk (`~/.cache/tool_find_semantic/vectors.npz`)
+by text hash — only changed docstrings are re-encoded. The model is multilingual (XLM-RoBERTa, over
+100 languages including Russian), so a Russian query is encoded directly: the semantic path needs
+no ru→en dictionary — the dictionary only feeds the lexical one. The top-up is optional: no
+dependencies or model, or something fell on load — the block is silently skipped (one line in
+stderr per process), the search works as before. Turn off: `TOOL_FIND_SEMANTIC=0` — the top-up is
+off, the search is only lexical. The top-up itself can be called manually:
+`python3 -m tool_.tool_find_semantic "grab a picture from the phone"`.
 
-⚠ Ленивый зов. Модель и индекс стоят ~1.8 c на тёплый процесс, а греются они даже тогда,
-когда лексика уже ответила уверенно. Поэтому добор зовётся **условно** (`tool_find_semantic_needed`):
-только когда ответ слабый — ни одна находка не добралась до порога уверенности
-(`TOOL_FIND_WEAK`, §2) или показанных меньше трёх — либо когда его попросили явно:
-`--sem` (как и `--all`). На уверенной лексике вместо блока печатается одна строка
-«по смыслу — `--sem`», и тёплый `tool_find` укладывается в ~0.5 с вместо ~2.5 с. Порог
-смотрит на покрытие находок (`coverage`); у местной находки проекта покрытия нет — оно
-считается полным. Подсказку не печатать, когда смысл выключен, — за это отвечает тот же
-`TOOL_FIND_SEMANTIC=0`.
+⚠ Lazy call. The model and index cost ~1.8 s on a warm process, and they warm up even when the
+lexis already answered confidently. Therefore the top-up is called **conditionally**
+(`tool_find_semantic_needed`): only when the answer is weak — no finding reached the confidence
+threshold (`TOOL_FIND_WEAK`, §2) or fewer than three are shown — or when it is asked explicitly:
+`--sem` (like `--all`). On confident lexis instead of the block one line is printed "by meaning —
+`--sem`", and a warm `tool_find` fits in ~0.5 s instead of ~2.5 s. The threshold looks at the
+coverage of the findings (`coverage`); a local project finding has no coverage — it counts as full.
+The hint is not printed when the meaning is off — that is what the same `TOOL_FIND_SEMANTIC=0` is for.
 
-Зачем (замер на слепом наборе запросов): видимость нужного инструмента среди показанных
-выдач выросла с 62% до 72% на clacoto и с 76% до 94% на проекте (Acme). Ранги
-лексической выдачи не меняются — блок дописывается снизу, поэтому бенчмарки остаются
-зелёными.
+Why (measurement on a blind set of queries): the visibility of the needed tool among the shown
+outputs grew from 62% to 72% on clacoto and from 76% to 94% on a project (Acme). The ranks of the
+lexical output do not change — the block is appended from below, so the benchmarks stay green.
 
-⚠ Вендоренная копия `clacoto` внутри проекта отдельным корнем не индексируется:
-это та же библиотека, что общий слой, и её вектора топят инструменты самого проекта —
-у проекта свой набор векторов, общий слой добавляется сам.
+⚠ A vendored copy of `clacoto` inside a project is not indexed as a separate root: it is the same
+library as the shared layer, and its vectors drown the tools of the project itself — the project
+has its own set of vectors, the shared layer is added by itself.
 
-## 6.4. Рецепты: сохранённые цепочки для задачи
+## 6.4. Recipes: saved chains for a task
 
-Рецепт — задача человеческими словами и упорядоченная цепочка функций под неё, **которую
-поиск сам не выводит** (правило хранения ниже). Пример на выбор по контексту: «открыть задачу
-Jira, проверить в памяти, что известно про неё, добавить комментарий» — «память» у слоя бывает
-пятью разными (эмулятор, GPU, ферма, Redis, MySQL), и что здесь нужна память агента в Redis,
-из слов задачи не следует. Рецепты ищутся **первыми**: блок печатается сверху выдачи
-`tool_find` — и плоского поиска, и цепочки (§6.1), и проектного входа (§6); лексическая
-выдача и смысловой добор (§6.3) остаются ниже как были.
+A recipe is a task in human words and an ordered chain of functions for it, **which the search
+itself does not derive** (the storage rule below). An example on a choice by context: "open a Jira
+task, check in memory what is known about it, add a comment" — "memory" at the layer comes in five
+different ones (emulator, GPU, farm, Redis, MySQL), and what is needed here is the agent memory in
+Redis does not follow from the words of the task. Recipes are searched **first**: the block is
+printed on top of the `tool_find` output — and of the flat search, and of the chain (§6.1), and of
+the project entry (§6); the lexical output and the semantic top-up (§6.3) stay below as they were.
 
 ```text
-рецепты (реранкер):
-  ℞ jira-память-комментарий  (оценка 0.98) — открыть задачу Jira, проверить в памяти, что известно, добавить комментарий
-    1. открыть задачу → tools/service/jira_/<файл>.py:<функция>
-    2. что известно про задачу — память агента в Redis → <файл>.py:<функция>
-    3. добавить комментарий → tools/service/jira_/<файл>.py:<функция>
+recipes (reranker):
+  ℞ jira-memory-comment  (score 0.98) — open a Jira task, check in memory what is known, add a comment
+    1. open the task → tools/service/jira_/<file>.py:<function>
+    2. what is known about the task — agent memory in Redis → <file>.py:<function>
+    3. add a comment → tools/service/jira_/<file>.py:<function>
 ```
-(Иллюстрация формата: имена функций условные. База стартует пустой — рецепты добавляются
-по ходу работы, когда поиск ошибся не из-за описания.)
 
-Хранилище — **личное**, не в git: `<корень проекта>/.recipe/<область>.jsonl`, по файлу
-на область — namespace первого шага (`web_` → `web_.jsonl`). У каждого человека и агента
-свои формулировки и свои промахи поиска: общая база превратилась бы в чужое ранжирование
-с рецензиями и бэкапами, поэтому рецепты не коммитятся и резервных копий не имеют —
-родились в `.recipe/`, там и живут. Создавая папку, код пишет в неё `.gitignore` с `'*'`:
-папка игнорирует сама себя в любом репозитории, `.gitignore` проекта не правится никогда.
-Корень проекта — main-корень репозитория директории запуска: агентские worktree-и
-(`<repo>/.claude/worktrees/…`) и checkout сабмодля дают тот же корень — сессии видят одни
-рецепты; внутри сабмодля корень берётся у суперпроекта (проект с `clacoto` сабмодолем —
-это проект, не `clacoto`). Обход разбора — `TOOL_RECIPE_DIR` (путь самой папки).
-Поля рецепта: `id` (slug, уникальный в файле области), `task`, `phrases` (другие
-формулировки задачи), `steps` (`{text, fn}`, где `fn` — `относительный/путь.py:функция`),
-обязательная пара `why` (категория причины хранить: `hidden_step`, `context_choice`,
-`order` или `split`) и `why_text` (чем рецепт отличается от того, что поиск и так
-найдёт), необязательные `note`, `added` и `force` (рецепт сохранён вопреки сверке
-с поиском — ставит `--force`).
+(Illustration of the format: function names are conditional. The base starts empty — recipes are
+added along the way, when the search erred not because of the description.)
 
-**Правило хранения**: рецепт нужен там, где поиск его сам не даст.
+The storage is **personal**, not in git: `<project root>/.recipe/<area>.jsonl`, one file per area —
+the namespace of the first step (`web_` → `web_.jsonl`). Every human and agent has its own
+formulations and its own search failures: a shared base would have turned into another's ranking
+with reviews and backups, so recipes are not committed and have no backups — born in `.recipe/`,
+there they live. Creating the folder, the code writes into it a `.gitignore` with `'*'`: the folder
+ignores itself in any repository, the project's `.gitignore` is never edited. The project root —
+the main root of the repository of the launch directory: agent worktrees see the same ones; inside
+a submodule the root is taken at the superproject (a project with the `clacoto` submodule — it is
+a project, not `clacoto`). The walk bypass is `TOOL_RECIPE_DIR` (the path of the folder itself).
 
-- цепочку **находит и так поиск** — не сохраняй; сохранённый рецепт лишь шумит рядом с находкой;
-- поиск отвечает **не тем из-за описания** — правь докстринг или строку «Ищут словами»,
-  а не плоди рецепт;
-- в опыте есть **неочевидное** — скрытый шаг, которого поиск не всплывает (`hidden_step`),
-  выбор контекста или инструмента не по названию задачи (`context_choice`), важный порядок
-  шагов (`order`) или нетривиальное разбиение задачи на шаги (`split`) — сохраняй рецепт
-  и называй причину в `why`/`why_text`.
+The fields of a recipe: `id` (slug, unique in the area file), `task`, `phrases` (other formulations
+of the task), `steps` (`{text, fn}`, where `fn` is `relative/path.py:function`), the required pair
+`why` (the reason category to store: `hidden_step`, `context_choice`, `order`, or `split`) and
+`why_text` (how the recipe differs from what the search would find anyway), optional `note`, `added`,
+and `force` (the recipe is saved despite the check with the search — set by `--force`).
 
-Сверка с поиском встроена в CLI сохранения: если все функции цепочки уже в топ-3 поиска по
-её шагам — рецепт не пишется (обход — `--force`). Каждый показанный рецепт считается в
-журнале usage (`kind: recipe`, `project: tool_find`) — видно, что блок реально отвечает.
+**Storage rule**: a recipe is needed where the search itself will not give it.
 
-Правила размещения нет: рецепт живёт в проекте того, кто его сохранил, — из чьих бы
-функций (проектных или общих) цепочка ни состояла, он пишется в `.recipe/` текущего
-проекта. Живость функций шагов при выдаче сверяется по корням поиска как раньше (§2):
-файл шага ищется под каждым корнем, шаг помечается мёртвым, когда не нашёлся нигде.
+- a chain the **search finds anyway** — do not save; a saved recipe only noises next to the finding;
+- the search answers **wrong because of the description** — fix the docstring or the "Search:" line,
+  do not breed a recipe;
+- the experience has **something non-obvious** — a hidden step the search does not surface
+  (`hidden_step`), a choice of context or tool not by the name of the task (`context_choice`), an
+  important order of steps (`order`), or a non-trivial split of the task into steps (`split`) — save
+  the recipe and name the reason in `why`/`why_text`.
 
-Поиск — объединение двух списков (дедупликация по `id`): лексический — по задаче, фразам и
-текстам шагов (тот же токенайзер, IDF и синонимы, что у `tool_find`); смысловой — эмбеддинги
-`bge-m3` задачи с фразами (модель и кеш — как у §6.3, кеш `~/.cache/tool_recipe/recipes.npz`).
-Порядок: если реранкер включён (`LLM_RERANK_API_URL`) — реранк строкой «Задача: … Шаги: …»,
-иначе RRF-слияние двух списков (k=60). В выдачу идут топ-3 (`TOOL_RECIPE_TOP`) с порогом:
-реранк ≥ 0.2, для RRF — присутствие в топ-5 любого из списков. Заголовок честно называет
-порядок: «рецепты (реранкер):» либо «рецепты (без реранкера):».
+The check with the search is built into the save CLI: if all functions of the chain are already in
+the top-3 of the search by its steps — the recipe is not written (bypass — `--force`). Every shown
+recipe counts in the usage journal (`kind: recipe`, `project: tool_find`) — it is visible that the
+block really answers.
 
-Запись — через CLI, он печатает путь файла области и её имя:
+The placement rule: a recipe lives in the project of whoever saved it — whatever functions (project
+or shared) the chain is made of, it is written into the `.recipe/` of the current project. The
+liveness of the step functions at output time is checked by the search roots as before (§2): the
+step file is searched under each root; the step is marked dead when it is found nowhere.
+
+The search — the union of two lists (deduplication by `id`): lexical — by the task, phrases, and
+step texts (the same tokenizer, IDF, and synonyms as `tool_find`); semantic — `bge-m3` embeddings
+of the task with phrases (the model and cache — as in §6.3, cache `~/.cache/tool_recipe/recipes.npz`).
+Order: if the reranker is on (`LLM_RERANK_API_URL`) — rerank by the line "Task: … Steps: …",
+otherwise RRF-merge of the two lists (k=60). The top-3 go into the output (`TOOL_RECIPE_TOP`) with
+a threshold: rerank ≥ 0.2; for RRF — presence in the top-5 of any of the lists. The header honestly
+names the order: "recipes (reranker):" or "recipes (without a reranker):".
+
+Writing — through the CLI; it prints the path of the area file and its name:
 
 ```bash
 PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
-  --task 'открыть задачу Jira, проверить в памяти, что известно, добавить комментарий' \
-  --phrase 'что мы знаем про задачу и комментарий в Jira' \
-  --step 'открыть задачу=tools/service/jira_/<файл>.py:<функция>' \
-  --step 'что известно про задачу — память агента в Redis=<файл>.py:<функция>' \
-  --step 'добавить комментарий=tools/service/jira_/<файл>.py:<функция>' \
+  --task 'open a Jira task, check in memory what is known, add a comment' \
+  --phrase 'what we know about the task and the comment in Jira' \
+  --step 'open the task=tools/service/jira_/<file>.py:<function>' \
+  --step 'what is known about the task — agent memory in Redis=<file>.py:<function>' \
+  --step 'add a comment=tools/service/jira_/<file>.py:<function>' \
   --why context_choice \
-  --why-text 'из пяти видов памяти нужна память агента в Redis — по словам задачи не выбрать'
+  --why-text 'of the five kinds of memory the one needed is the agent memory in Redis — not choosable from the words of the task'
 ```
 
-⚠ Рецепты старятся: функция переименована, сигнатура устарела — цепочка ломается.
-Живучесть проверяется при выдаче: мёртвый шаг помечается `⚠ шаг устарел` (файла шага нет
-или в файле нет функции с таким именем; файл не парсится — считаем шаг живым), рецепт не
-пропадает молча — битая ссылка видна и честна. Цена проверки — один AST-разбор файла на
-каждый показанный рецепт, с кэшем на процесс; полный каталог корня под живость не строится.
-Выключить блок целиком: `TOOL_RECIPE=0`. Любой сбой внутри блока (живость, эмбеддинги,
-реранкер) — блок молча пропускается, одна строка в stderr, поиск работает как раньше.
-Нет у проекта папки `.recipe/` — блок не тратит ничего: ни кода, ни модели, ни обхода.
+⚠ Recipes age: a function is renamed, a signature is outdated — the chain breaks. Liveness is
+checked at output time: a dead step is marked `⚠ step is outdated` (the step file is not there or
+the file has no function with such a name; the file does not parse — the step counts as alive);
+the recipe does not disappear silently — a broken link is visible and honest. The price of the
+check — one AST parse of the file per shown recipe, with a cache per process; the full catalog of
+the root is not built for liveness. Turn off the block entirely: `TOOL_RECIPE=0`. Any failure
+inside the block (liveness, embeddings, reranker) — the block is silently skipped, one line in
+stderr; the search works as before. The project has no `.recipe/` folder — the block costs nothing:
+no code, no model, no walk.
 
-## 6.5. Строка реранкера: «лучшее (реранкер):»
+## 6.5. Reranker line: "best (reranker):"
 
-Лексический порядок выдачи не переставляется (правило §6.3) — а какой из уже найденных
-кандидатов лучше всего подходит запросу, решает реранкер. Под каждой строкой шага цепочки
-(§6.1), под плоской выдачей `tool_find` и под плоской выдачей проектного входа (§6)
-печатается одна добавочная строка:
+The lexical order of the output is not reordered (the §6.3 rule) — but which of the already found
+candidates best fits the query, the reranker decides. Under each step line of the chain (§6.1),
+under the flat output of `tool_find`, and under the flat output of the project entry (§6) one
+additive line is printed:
 
 ```text
-  лучшее (реранкер): logs_/logs_rollout.py:logs_rollout  (оценка 1.00)
-  лучшее (реранкер): db_/db_query.py:db_query  (оценка 0.93)  = совпадает с первой строкой
+  best (reranker): logs_/logs_rollout.py:logs_rollout  (score 1.00)
+  best (reranker): db_/db_query.py:db_query  (score 0.93)  = matches the first line
 ```
 
-Строка — **только добавка**: выдача над ней печатается как раньше, ни один порядок не
-меняется; пометка «= совпадает с первой строкой» говорит, что реранкер подтвердил лексический
-пик, а не заменил его. Запрос реранкера — текст шага (не вся задача), кандидаты — уже
-посчитанные вызывающим лексические находки (верхние десять) и смысловой добор §6.3, слитые
-без дублей по имени; повторных поисков нет. Шаги реранкуются параллельно: замер на живом
-прогоне — ~0.2–0.3 с на весь пакет шагов, цель ≤ 0.5 с на шаг с запасом.
+The line is **only an addition**: the output above it is printed as before; no order changes; the
+mark "= matches the first line" says that the reranker confirmed the lexical peak, did not replace
+it. The reranker's query — the text of the step (not the whole task); candidates — the already
+counted lexical findings of the caller (the top ten) and the semantic top-up of §6.3, merged
+without duplicates by name; there are no repeat searches. Steps are reranked in parallel: a
+measurement on a live run — ~0.2–0.3 s for the whole package of steps, the goal ≤ 0.5 s per step
+with room.
 
-Документ кандидата — «адрес:имя. первая строка докстринга. Ищут словами: …» (тот же формат,
-чем замерялся бенчмарк): адрес даёт файлу имя, докстринг — смысл, «Ищут словами» — слова,
-которыми к находке обращаются.
+The candidate document — "address:name. first docstring line. Search: …" (the same format the
+benchmark measures against): the address gives the file a name, the docstring — the meaning,
+"Search:" — the words by which the finding is called.
 
-Бенчмарк на 32 строках DEV-задач: цепочная точность 72% → 88% при реранке по шагам
-(по шагам — лучший из трёх замеренных вариантов; реранкер по всей цепочке сразу дал 28%,
-контекст всей задачи — 78%, оба не взяты). Настройки — как у сервиса реранкера в общем:
-`LLM_RERANK_API_URL`, `LLM_RERANK_API_KEY`, `LLM_RERANK_TIMEOUT` (по умолчанию 3.0 с).
-Выключить строку: `TOOL_FIND_RERANK=0`; сервис не задан или лежит — строк нет вовсе,
-любой сбой внутри строки молча пропускается (одна строка в stderr), поиск работает как раньше.
+Benchmark on 32 lines of DEV tasks: chain accuracy 72% → 88% with rerank per step (per step — the
+best of the three measured variants; the reranker over the whole chain at once gave 28%, the
+context of the whole task — 78%, both not taken). Settings — as the reranker service in general:
+`LLM_RERANK_API_URL`, `LLM_RERANK_API_KEY`, `LLM_RERANK_TIMEOUT` (default 3.0 s). Turn off the
+line: `TOOL_FIND_RERANK=0`; the service is not set or is down — there are no lines at all, any
+failure inside the line is silently skipped (one line in stderr); the search works as before.
 
-## 6.6. Журнал показов: поиск пишет, хук показывает
+When the reranker believes nobody, the line honestly says so:
 
-Рецепт, найденный поиском, человек видит не всегда: и `cct find`, и `tool_find_steps`
-работают в Bash, чей stdout в терминал не попадает. Разделено на две точки, чтобы каждая
-отвечала за своё: **поиск сам пишет запись, хук показывает её человеку** — разбора чужого
-вывода по регуляркам нет вовсе, хук читает журнал.
+```text
+  best (reranker): no suitable tool  (best score 0.41)
+```
 
-- **Пишет поиск** (`tools/dev/tool_/tool_find_journal.py`): каждый настоящий поиск — цепочка шагов
-  (§6.1, проектный вход без `--flat`) или плоская выдача (`tool_find --flat`) — дописывает одну
-  строку JSON в `~/.cache/claude_recipe_show/recipes.jsonl`. Поля: `t` (unix-время), `session`
-  (номер сессии консоли), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` шага,
-  `lexical` с весом `lexical_score` (лексический пик), `reranker` и `reranker_score` (или `null`), `reranker_none`
-  (реранкер не поверил ни одному кандидату), `affinity_moved`; `saved_recipe` — `title` +
-  `similarity`, или `null`. Запись собирается из того, что поиск уже посчитал: реранкер второй
-  раз не зовётся, опись не перестраивается. `TOOL_USAGE_OFF=1` журнал не пишет, сбой записи
-  молчалив (журнал не имеет права держать поиск), файл — 0600. Читать:
-  `tool_find_journal_load(path=None, session='', since=0.0)`. Шаг с `reranker_none` дописывается
-  ещё и в реестр промахов — `tool_missing`, §6.7.
-- **Показывает хук** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` на Bash): записи
-  своей сессии, свежее курсора `~/.cache/claude_recipe_show/cursor-<session>`, одним полем
-  `systemMessage` (до 8 рецептов, сверх — `… ещё N`; рецепт — до 15 строк, хвост — «…»).
-  Заголовок `Рецепт: «запрос»`, по строке на шаг, у плоской выдачи — одна строка
-  `Поиск: «запрос» → инструмент ✓ (оценка)`; 📒-строка — найденный сохранённый рецепт. Знаки:
-  `✓` — реранкер подтвердил лексический пик (жёлтый, когда позвал другое), `→` — стрелка к
-  выбору (оранжевая), `↺` — шаг сдвинут по связи; реранкер не поверил никому — `→ нет
-  подходящего инструмента (оценка)`. Показ одноразовый: после показа курсор на время последнего
-  показанного, следующий вызов молчит; код возврата всегда `0`, своя ошибка — молчаливый пропуск.
-  Цвет выключается `CLAUDE_RECIPE_SHOW_COLOR=0`, в журнал цвет не попадает. Подробности —
-  `docs/claude_session_switch.md`.
+## 6.6. Show journal: search writes, hook shows
 
-⚠ Записи пишут только точки, что печатают результат человеку: библиотека `tool_recipe_show`
-(её зовут и из библиотеки, и из CLI) и ветка `--map` — журнала не пишут, иначе журнал полон был
-бы прогонов замеров и тестов. ⚠ И журнал, и курсор — чужие файлы: битая строка журнала
-пропускается, а не роняет чтение; сбой записи курсора молчалив, показ тогда повторится.
+A recipe found by search is not always seen by the human: both `cct find` and `tool_find_steps`
+work in Bash, whose stdout does not reach the terminal. Split into two points so each is
+responsible for its own: **search writes the record itself, the hook shows it to the human** —
+there is no parsing of someone else's output by regularities at all; the hook reads the journal.
 
-## 6.7. Реестр промахов: `tool_missing` — что искали и не нашли
+- **Search writes** (`tools/dev/tool_/tool_find_journal.py`): every real search — a chain of steps
+  (§6.1, the project entry without `--flat`) or a flat output (`tool_find --flat`) — appends one
+  JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time), `session`
+  (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` of the
+  step, `lexical` with weight `lexical_score` (the lexical peak), `reranker` and `reranker_score`
+  (or `null`), `reranker_none` (the reranker believed no candidate), `affinity_moved`;
+  `saved_recipe` — `title` + `similarity`, or `null`. The record is assembled from what the search
+  already counted: the reranker is not called a second time, the inventory is not rebuilt.
+  `TOOL_USAGE_OFF=1` — the journal does not write; a write failure is silent (the journal has no
+  right to hold the search); the file — 0600. Read: `tool_find_journal_load(path=None, session='', since=0.0)`.
+  A step with `reranker_none` is also appended to the miss registry — `tool_missing`, §6.7.
+- **Hook shows** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` on Bash): records
+  of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in
+  one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a recipe — up to 15 lines, the
+  tail — "…"). Header `Recipe: "query"`, one line per step; for a flat output — one line
+  `Search: "query" → tool ✓ (score)`; the 📒 line — the found saved recipe. Marks: `✓` — the
+  reranker confirmed the lexical peak (yellow, when it called another); `→` — the arrow to the
+  choice (orange); `↺` — the step moved by affinity; the reranker believed nobody —
+  `→ no suitable tool (score)`. The show is one-shot: after the show the cursor at the time of the
+  last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
+  skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
+  journal. Details — `docs/claude_session_switch.md`.
 
-Промах поиска (`reranker_none`) тонет в журнале показов: там строка на поиск, а «не нашлось» —
-одно поле внутри. Без контекста промах бесполезен: «отправить колбэк повторно» ничего не говорит
-о том, что человек делал. `tools/dev/tool_/tool_missing.py` даёт каждому шагу-промаху отдельную строку в
-`~/.cache/tool_usage/missing.jsonl` — тот же каталог, что у журнала `tool_usage`, тот же
-выключатель `TOOL_USAGE_OFF`, путь меняется `TOOL_MISSING_FILE`:
+⚠ Records are written only by the points that print the result to the human: the `tool_recipe_show`
+library (it is called from the library and from the CLI) and the `--map` branch — the journal does
+not write, otherwise the journal would be full of measurement runs and tests.
 
-| Поле | Что в нём |
-|------|-----------|
-| `t`, `session`, `cwd` | те же, что в записи журнала показов |
-| `project` | basename проекта: git toplevel от cwd, нет git — basename cwd |
-| `query`, `step` | запрос целиком и текст шага-промаха |
-| `lexical`, `lexical_score` | лексический пик и его вес — **если** были (пустая выдача — null) |
-| `reranker`, `reranker_score` | реранкер не поверил никому; оценка отказа |
-| `context` | последняя реплика человека перед поиском, ≤400 знаков, в одну строку |
+⚠ And the journal and the cursor are someone else's files: a broken journal line is skipped, does
+not drop the reading; a cursor write failure is silent — the show will then repeat.
 
-Пишет сам журнал: `tool_find_journal_add` зовёт `tool_missing_add` только когда в записи есть
-промах. Транскрипт читается хвостом (`claude_hook_transcript_rows`), без промаха не открывается
-вовсе; любой сбой чтения — строка без контекста, поиск не держится. Сводка — `tool_missing_report`
-и CLI:
+## 6.7. Miss registry: `tool_missing` — what was searched and not found
+
+A search miss (`reranker_none`) drowns in the show journal: there a line per search, and "not found"
+is one field inside. Without context a miss is useless: "send a callback again" says nothing about
+what the human was doing. `tools/dev/tool_/tool_missing.py` gives each miss step a separate line in
+`~/.cache/tool_usage/missing.jsonl` — the same directory as the `tool_usage` journal, the same
+switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
+
+| Field | What is in it |
+|-------|---------------|
+| `t`, `session`, `cwd` | the same as in the show-journal record |
+| `project` | the project basename: git toplevel from cwd; no git — the cwd basename |
+| `query`, `step` | the whole query and the text of the miss step |
+| `lexical`, `lexical_score` | the lexical peak and its weight — **if** there were (an empty output — null) |
+| `reranker`, `reranker_score` | the reranker believed nobody; the score of the refusal |
+| `context` | the last human utterance before the search, ≤400 characters, in one line |
+
+The journal writes itself: `tool_find_journal_add` calls `tool_missing_add` only when the record
+has a miss. The transcript is read by the tail (`claude_hook_transcript_rows`); without a miss it
+is not opened at all; any read failure — a line without context; the search does not hold. The
+summary — `tool_missing_report` and the CLI:
 
 ```bash
 PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
-PYTHONPATH=. python3 -m tool_.tool_missing --backfill   # донести старые промахи из recipes.jsonl
+PYTHONPATH=. python3 -m tool_.tool_missing --backfill   # bring old misses from recipes.jsonl
 ```
 
-Группировка по (проект, текст шага), таблица `Раз | Проект | Запрос | Сессий | Последний раз |
-Контекст`, повторы впереди: то, что ищут снова и снова, — кандидат в инструмент
-(`retrospective.md`, §3). `--backfill` идемпотентен: связка (сессия, время, шаг) уже в реестре —
-пропускается; контекст берётся как последняя реплика **до** времени записи.
+Grouping by (project, step text); the table `Times | Project | Query | Sessions | Last time | Context`,
+repeats in front: what is searched again and again is a candidate for a tool (`retrospective.md`, §3).
+`--backfill` is idempotent: the pair (session, time, step) is already in the registry — skipped;
+the context is taken as the last utterance **before** the time of the record.
 
-⚠ **Контекст — последняя реплика человека, а не намерение запроса**: между ней и шагом мог лечь
-весь ход агента, и реплика могла устареть. Это якорь для памяти, не цитата задания.
+⚠ **The context is the last human utterance, not the intention of the query**: between it and the
+step the whole agent turn could have lain, and the utterance could have aged. This is an anchor for
+memory, not a quote of the task.
 
-⚠ **Группировка текстовая** (регистр, пробелы, хвостовая пунктуация): «найти платёж» и «платёж
-по uuid» — разные строки отчёта, даже про одно и то же. Синонимы сводит человек глазами, не код;
-число повторов тогда занижено, а не завышено — это честный нижний край.
+⚠ **The grouping is textual** (case, spaces, trailing punctuation): "find a payment" and "payment
+by uuid" — different report lines, even about the same thing. Synonyms are merged by the human eye,
+not by code; the number of repeats is then under-stated, not over-stated — this is an honest lower edge.
 
-⚠ Сессии фоновых субагентов лежат вне `~/.claude/projects` — их промахи попадают
-в реестр без контекста: транскрипт не найден, строка всё равно пишется.
+⚠ Sessions of background subagents lie outside `~/.claude/projects` — their misses get into the
+registry without context: the transcript is not found, the line is written anyway.
 
-⚠ В длинной сессии контекст промаха тоже может остаться пустым: транскрипт читается хвостом
-(2 МБ), и если сессия пережила промах на несколько дней, реплика до него в хвост не попадает.
-Глубже не читаем сознательно: реестр не имеет права держать поиск (ни живой, ни `--backfill`).
+⚠ In a long session the context of a miss can also stay empty: the transcript is read by the tail
+(2 MB), and if the session survived the miss by several days, the utterance before it does not get
+into the tail. We do not read deeper deliberately: the registry has no right to hold the search
+(neither live, nor `--backfill`).
 
-## 6.8. Сводный отчёт: `tool_stats` — все три журнала одним взглядом
+## 6.8. Consolidated report: `tool_stats` — all three journals at one glance
 
-Поиск (§6.1–6.6), промахи (§6.7) и запуски живут в разных журналах; вопрос «как слой
-используется за неделю» требует всех разом. `tools/dev/tool_/tool_stats.py` собирает `usage.jsonl`,
-`recipes.jsonl`, `missing.jsonl` и опись в один отчёт — markdown в терминал, standalone HTML
-и PDF; хук-команда `/tool-stats` печатает его человеку без токенов. Устройство, области
-видимости и грабли — `tool_report.md`.
+Search (§6.1–6.6), misses (§6.7), and launches live in different journals; the question "how is
+the layer used in a week" requires all at once. `tools/dev/tool_/tool_stats.py` gathers
+`usage.jsonl`, `recipes.jsonl`, `missing.jsonl`, and the inventory into one report — markdown to
+the terminal, standalone HTML and PDF; the hook command `/tool-stats` prints it to the human
+without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
 
-## 7. Границы
+## 7. Boundaries
 
-- **Связанные слова живут в таблице, а не в голове.** «Залогиниться» и «вошедший клиент»
-  — разные слова; лексический поиск их не свяжет, пока пара не записана в
-  `tool_find_synonyms.txt`. Не записана — работает §5; нашёл по карте — допиши строку.
-- **Служебные папки в опись не попадают.** Обход срезает любую ветку с точки
-  (`file_walk`): `.claude/worktrees` — рабочие деревья той же библиотеки, и без среза
-  каждая ветка удваивала половину выдачи.
-- **Опись строится каждый запуск** (~2 с на 500 записей), но каждый корень — один раз
-  за процесс: заголовок и поиск считают корни вдвоём, а не дважды. Индекса на диске нет
-  сознательно: устаревший отвечает уверенно и неправильно, а это хуже, чем не ответить.
-- **Себя инструмент из выдачи убирает.** Иначе слова примеров из его же докстрингов
-  становятся корпусом и ловят чужие запросы — на «залогиниться» он находил сам себя.
-- **Корень без описи — не ошибка.** Несуществующий и пустой проектный корень пропускается
-  одной строкой предупреждения; поиск отвечает по остальным слоям (§2).
-- **В опись идут только обычные файлы.** Ссылка на устройство или fifo внутри корня
-  (`zero.py -> /dev/zero`) не читается вовсе: иначе обход читал бы до конца памяти,
-  а не до конца файла.
+- **Related words live in the table, not in the head.** "Log in" and "a logged-in client" —
+  different words; the lexical search will not link them until the pair is written into
+  `tool_find_synonyms.txt`. Not written — §5 works; found by the map — add the line.
+- **Service folders do not get into the inventory.** The walk cuts any branch with a dot
+  (`file_walk`): `.claude/worktrees` — the working trees of the same library; without the cut each
+  branch would double half the output.
+- **The inventory is built every launch** (~2 s for 500 records), but each root — once per
+  process: the header and the search count the roots in pair, not twice. There is no index on disk
+  deliberately: a stale one answers confidently and wrongly, and that is worse than not answering.
+- **The tool removes itself from the output.** Otherwise the words of the examples from its own
+  docstrings become the corpus and catch other queries — on "I want to log in" it found itself.
+- **A root without an inventory — not an error.** A nonexistent and empty project root is skipped
+  with one warning line; the search answers by the remaining layers (§2).
+- **Only ordinary files go into the inventory.** A link to a device or a fifo inside the root
+  (`zero.py -> /dev/zero`) is not read at all: otherwise the walk would read to the end of memory,
+  not to the end of the file.
 
-## Грабли
+## Pitfalls
 
-1. **Функция без докстринга не находится ничем** — ни этим поиском, ни `grep` по смыслу.
-   Пустой докстринг публичной функции ловится автопроверкой из `code_rules.md`.
-2. **Первая строка вида «Возвращает X»** — слова, которыми не ищут. Функция формально
-   описана и практически невидима.
-3. **`tool_` — это не ветка инструментов проекта.** `<root>/tool/**` из `tool_rules.md` —
-   автообнаруживаемые инструменты, которые видит LLM и которые знают таблицы проекта.
-   Здесь же обычный namespace общего слоя, и про проект он не знает ничего.
-4. **Слова примеров в докстрингах — тоже корпус.** Пример запроса, вписанный в докстринг
-   функции, начинает ловить этот запрос. Себя `tool_find` отфильтровывает, но соседям
-   примеры лучше писать теми словами, которыми модуль и так описан.
-5. **Высокий `score` при низком `coverage` — мусор.** Совпало одно слово в имени, и вес
-   набежал весом поля. Поэтому ранг и есть `score × coverage` — `weight`, он же в скобках;
-   одно слово с обрывком-родством на весь верх списка уже не залезет.
-6. **`--root` — это каталог namespace-ов, а не корень репозитория.** Укажи `.clacoto`, а не
-   `/var/www/acme-service-ai`: корень — каталог, чьи подкаталоги — namespace-ы (§2);
-   с репозиторием целиком в опись попадут служебные и чужие ветки, которые обычно ищутся
-   отдельно. Авто-поиск (§2) этой границы не нарушает: он берёт существующие каталоги
-   инструментов (`.clacoto`, `src`) и только когда своих корней не названо вовсе.
+1. **A function without a docstring is found by nothing** — neither by this search, nor by `grep`
+   by meaning. An empty docstring of a public function is caught by the auto-check from `code_rules.md`.
+2. **A first line of the form "Returns X"** — words by which they do not search. The function is
+   formally described and practically invisible.
+3. **`tool_` is not a branch of the project's tools.** `<root>/tool/**` from `tool_rules.md` — the
+   auto-discoverable tools that the LLM sees and that know the tables of the project. Here it is
+   an ordinary namespace of the shared layer, and it knows nothing about the project.
+4. **The words of examples in docstrings — also corpus.** An example query written into a function's
+   docstring starts to catch that query. `tool_find` filters itself, but for neighbours the examples
+   are better written in the words by which the module is described anyway.
+5. **A high `score` with a low `coverage` — junk.** One word matched in the name, and the weight
+   ran up by the weight of the field. Therefore the rank is `score × coverage` — `weight`, it is
+   also in parentheses; one word with a fragment kinship over the whole top of the list will no
+   longer climb.
+6. **`--root` is a directory of namespaces, not the root of the repository.** Point at `.clacoto`,
+   not at `/var/www/acme-service-ai`: the root is the directory whose subdirectories are namespaces
+   (§2); with the whole repository the service and foreign branches get into the inventory, which
+   are usually searched separately. The auto-search (§2) does not break this boundary: it takes the
+   existing tool directories (`.clacoto`, `src`) and only when its own roots are not named at all.
+7. **Project search is not a second ranker.** An heir of `ToolFindProject` that overrides `search()`
+   or `show()` loses the roots, the gluing, and the fallback: overriding is allowed for `local()`
+   and `docs()` (§6). And do not forget `score` in your own findings: a record without a weight the
+   base counts as strong, and an unranked local index would drag the shared answer down.
+8. **Relatedness does not judge the neighbours of a region.** `ssh_put` versus `ssh_x`,
+   `adb_screen_describe` versus `adb_input_wake` — they have the same neighbours, the score is the
+   same. Both errors of the §6.1 measurement are exactly such; they are cured by the step
+   formulations and synonyms, and the reader — by the second finding of the step. On the measurement
+   the relatedness has not shown benefit yet (the cross-region error is already cured by voting)
+   and has not worsened a step — the assessment of benefit awaits a bigger set.
+9. **`config`, `logging_`, `tool_` are related to almost everything** — every second namespace
+   imports them, and the relatedness with them is high by infrastructure, not by subject. Steps of
+   the chain rarely land there, so there is no harm on the measurement; if it starts to interfere —
+   the correction is by computation (weight by the number of neighbours), not by an exclusion list.
+10. **Common words in the "Search:" line pull foreign queries.** "code into an image" and "find
+    errors in the logic" in `code_map` dragged the map onto "static map osm tiles as an image" and
+    onto watching errors in the logs; write the phrases in the words of the module itself, and the
+    common words — only if they truly describe it (06.12.2026, holdout W28/W19).
+11. **A typo in the "Search:" line silently returns it to ordinary prose:** "Search phrase —" and
+    "Search -" are not indexed; the tool stops being found by its own words, although the docstring
+    looks described. They are caught by `tool_catalog_search_typos`
+    (`python3 -m tool_.tool_catalog --typos [ROOT]`, exit code 1 — there are lines that the search
+    will not see), and the project must run it over its own tool catalog.
 
-7. **Проектный поиск — не второй ранжировщик.** Наследник `ToolFindProject`, переопределивший
-   `search()` или `show()`, теряет и корни, и склейку, и откат: переопределять положено
-   `local()` и `docs()` (§6). И не забывай `score` в своих находках: запись без веса база
-   считает сильной, и неранжированный местный индекс уводил бы общий ответ вниз.
-
-8. **Связанность не рассудит соседей по области.** `ssh_put` против `ssh_x`,
-   `adb_screen_describe` против `adb_input_wake` — у них одни соседи, оценка одинакова.
-   Обе ошибки замера §6.1 именно такие; лечат их формулировки шага и синонимы, а читающий —
-   второй находкой шага. На замере связанность пользы пока не показала (межобластную
-   ошибку уже чинит голосование) и не ухудшила ни шага — оценка пользы ждёт набора больше.
-9. **`config`, `logging_`, `tool_` связаны почти со всем** — их импортирует каждый второй
-   namespace, и связанность с ними высокая по инфраструктуре, а не по предмету. Шаги
-   цепочки туда почти не попадают, поэтому вреда на замере нет; начнёт мешать —
-   поправка вычислением (вес по числу соседей), а не списком исключений.
-10. **Общие слова в строке «Ищут словами» тянут чужие запросы.** «код в картинку» и
-   «найти ошибки в логике» в `code_map` тащили карту на «статичная карта osm тайлами
-   картинкой» и на наблюдение за ошибками в логах; фразы пиши словами самого модуля, а
-   общие слова — только если они правда его описывают (06.12.2026, holdout W28/W19).
-11. **Опечатка в строке «Ищут словами» молча возвращает её в обычную прозу:** «Ищут
-   словом:» и «Ищут словами -» не индексируются, инструмент перестаёт находиться своими
-   словами, хотя докстринг выглядит описанным; ловит их `tool_catalog_search_typos`
-   (`python3 -m tool_.tool_catalog --typos [ROOT]`, код возврата 1 — есть строки, которые
-   поиск не увидит), и проекту гонять её по своему каталогу инструментов обязательно.
-
-## Проверка
+## Verification
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "снять экран телефона" --limit 3
-PYTHONPATH=. python3 -m tool_.tool_find "хочу залогиниться"      # обязан признать слабость
-PYTHONPATH=. python3 -m tool_.tool_catalog --typos               # строки «Ищут словами» без опечаток
+PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --limit 3
+PYTHONPATH=. python3 -m tool_.tool_find "I want to log in"      # must admit the weakness
+PYTHONPATH=. python3 -m tool_.tool_catalog --typos               # "Search:" lines without typos
 PYTHONPATH=. python -c "from tool_.tool_catalog import tool_catalog; print(len(tool_catalog()))"
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_test.py -q        # корни проекта: фикстуры, без сети
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_project_test.py -q  # база проектного поиска
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_steps_test.py tools/dev/tool_/tool_find_affinity_test.py -q  # цепочки
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/recipe/ -q                                 # рецепты: хранилище, поиск, блок, CLI
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_journal_test.py -q                # журнал показов: запись и чтение
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_missing_test.py -q                     # реестр промахов: сводка и backfill
-PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py -q   # показ журнала человеку
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_test.py -q        # project roots: fixtures, without the network
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_project_test.py -q  # the base of project search
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_steps_test.py tools/dev/tool_/tool_find_affinity_test.py -q  # chains
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/recipe/ -q                                 # recipes: storage, search, block, CLI
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_journal_test.py -q                # show journal: writing and reading
+PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_missing_test.py -q                     # miss registry: summary and backfill
+PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py -q   # showing the journal to the human
 ```

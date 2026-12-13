@@ -1,67 +1,67 @@
-# Telegram Stars: оплата в боте звёздами
+# Telegram Stars: payment in a bot with stars
 
-> Звёзды (`XTR`) — валюта внутри Telegram: бот берёт их за цифровые товары и
-> услуги без платёжного провайдера, KYC и эквайринга. Модуль
-> `tools/service/telegram_/telegram_stars.py` — это весь обмен Bot API вокруг оплаты: счёт,
-> подтверждение, зачисление, возврат и сверка. От библиотеки бота он не зависит:
-> на входе токен и апдейт как `dict`, на выходе `{'ok', …, 'error'}`.
+> Stars (`XTR`) are a currency inside Telegram: a bot takes them for digital goods and
+> services without a payment provider, KYC, or acquiring. The module
+> `tools/service/telegram_/telegram_stars.py` is the whole Bot API exchange around a payment: an invoice,
+> a confirmation, a credit, a refund, and reconciliation. It does not depend on the bot's library:
+> on the input a token and an update as a `dict`, on the output `{'ok', …, 'error'}`.
 
-## Ход одной оплаты
+## The course of one payment
 
 ```python
 from telegram_.telegram_stars import (telegram_stars_checkout, telegram_stars_checkout_answer,
                                       telegram_stars_invoice_send, telegram_stars_payment,
                                       telegram_stars_refund)
 
-# 1. счёт: payload — ваш ключ заказа (1–128 байт), цена — целые звёзды
-await telegram_stars_invoice_send(token, chat_id, 'Апскейл ×4', 'Чёткое фото из мелкого',
+# 1. an invoice: payload is your order's key (1–128 bytes), the price — whole stars
+await telegram_stars_invoice_send(token, chat_id, 'Upscale ×4', 'A sharp photo from a small one',
                                   payload=f'order-{order_id}', amount=20)
 
-# 2. «Оплатить» нажато — ответить за 10 секунд
+# 2. "Pay" was pressed — answer within 10 seconds
 if (query := telegram_stars_checkout(update)):
-    order = await order_get(query['payload'])           # быстрая проверка, не прогон
+    order = await order_get(query['payload'])           # a quick check, not a run
     await telegram_stars_checkout_answer(token, query['query_id'],
                                          ok=order is not None and order.price == query['amount'],
-                                         error='Заказ устарел, создайте новый')
+                                         error='The order expired, create a new one')
 
-# 3. деньги списаны — зачислить ровно один раз
+# 3. the money is charged — credit exactly once
 if (paid := telegram_stars_payment(update)):
     await payment_save(paid['charge_id'], paid['user_id'], paid['amount'], paid['payload'])
-    # INSERT с UNIQUE(charge_id): повторный апдейт — no-op, а не двойной баланс
+    # an INSERT with UNIQUE(charge_id): a repeat update is a no-op, not a doubled balance
 
-# 4. услуга не вышла — вернуть
+# 4. the service did not come off — refund
 await telegram_stars_refund(token, paid['user_id'], paid['charge_id'])
 ```
 
-Ссылка на счёт вместо сообщения (кнопка, Mini App `openInvoice`, пост в канале)
-— `telegram_stars_invoice_link`. Сверка учёта: `telegram_stars_balance` —
-звёзды на счету бота, `telegram_stars_transactions` — журнал поступлений (`in`)
-и возвратов (`out`); `id` входящей записи равен `charge_id` оплаты.
+An invoice link instead of a message (a button, a Mini App `openInvoice`, a post in a channel)
+— `telegram_stars_invoice_link`. Reconciling the accounting: `telegram_stars_balance` —
+the stars on the bot's account, `telegram_stars_transactions` — the log of receipts (`in`)
+and refunds (`out`); an incoming record's `id` equals the payment's `charge_id`.
 
 ```bash
-# токен — из TELEGRAM_BOT_TOKEN (окружение или .env проекта)
+# the token is from TELEGRAM_BOT_TOKEN (the environment or the project's .env)
 PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars balance
 PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars transactions --limit 20
-PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars link 'Апскейл' 20
+PYTHONPATH=.clacoto/core python3 -m telegram_.telegram_stars link 'Upscale' 20
 ```
 
-## Грабли
+## Pitfalls
 
-1. **«Да» на `pre_checkout_query` — ещё не деньги.** Списание может не пройти
-   после него. Единственное подтверждение — `successful_payment`; выдача
-   услуги по `pre_checkout` — выдача даром.
-2. **Апдейт об оплате приходит повторно**, если бот не подтвердил его вовремя
-   (рестарт посреди обработки). Зачислять с уникальным ключом на `charge_id`.
-3. **На ответ `pre_checkout_query` — 10 секунд.** Проверка там — только быстрая
-   (заказ есть, цена совпала); прогон, генерация, обращение к ферме — после
+1. **A "yes" to a `pre_checkout_query` is not money yet.** The charge may not go through
+   after it. The only confirmation is `successful_payment`; issuing a service by
+   `pre_checkout` is issuing it for free.
+2. **A payment update comes again** if the bot did not confirm it in time
+   (a restart in the middle of processing). Credit with a unique key on `charge_id`.
+3. **The answer to `pre_checkout_query` has 10 seconds.** The check there is only a quick
+   one (the order exists, the price matched); a run, generation, a call to a farm — after
    `successful_payment`.
-4. **`provider_token` для звёзд — пустой.** Модуль его не передаёт вовсе;
-   непустой Telegram отклоняет. Цена — ровно одна строка `prices`.
-5. **Ссылка на счёт многоразовая**: по ней платит любой и сколько угодно раз.
-   Заказ узнаётся по `payload` и `user_id` из оплаты, а не по ссылке.
-6. **Повторный возврат** отвечает `CHARGE_ALREADY_REFUNDED` (`ok=False`), хотя
-   деньги уже у пользователя: отмечайте возврат у себя по первому успеху.
-7. **Токен — в адресе запроса.** Текст ошибки собирается из `description` Bot
-   API или типа исключения, не из `str(exc)` httpx, где адрес целиком.
-8. **Отказ без текста** (`ok=False` без `error`) Telegram не принимает — модуль
-   отвечает `ok=False` до похода в сеть.
+4. **The `provider_token` for stars is empty.** The module does not pass it at all;
+   a non-empty one Telegram rejects. The price is exactly one `prices` line.
+5. **An invoice link is multi-use**: by it anyone pays, as many times as they want.
+   The order is recognized by the payment's `payload` and `user_id`, not by the link.
+6. **A repeated refund** answers `CHARGE_ALREADY_REFUNDED` (`ok=False`), although
+   the money is already with the user: mark the refund on your side by the first success.
+7. **The token is in the query's address.** The error text is assembled from the Bot
+   API's `description` or the exception's type, not from httpx's `str(exc)`, where the address is whole.
+8. **A refusal without text** (`ok=False` without `error`) Telegram does not accept — the module
+   answers `ok=False` before the trip into the network.

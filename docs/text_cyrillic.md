@@ -1,37 +1,37 @@
-# Текст: кириллица (text_cyrillic)
+# Text: Cyrillic (text_cyrillic)
 
-`tools/media/text_/text_cyrillic.py` — одна проверка: есть ли в строке хоть один знак
-кириллицы. Ответ — `True`/`False`, без позиций и прочего разбора.
+`tools/media/text_/text_cyrillic.py` — one check: whether there is at least one Cyrillic
+character in a string. The answer is `True`/`False`, without positions or other parsing.
 
-## Почему кириллиц тут две
+## Why there are two Cyrillic tools here
 
-Инструментов с таким словом два, и путать их дорого — они смотрят на разное:
+There are two tools with this word, and confusing them is expensive — they look at different things:
 
-| | Что находит | Почему так |
+| | What it finds | Why so |
 |---|---|---|
-| `tools/dev/code_/code_cyrillic.py` | кириллицу в **именах** кода | в коде русские комментарии и строки — норма, текстовый поиск по ним тонет; имена видит только `ast` |
-| `tools/media/text_/text_cyrillic.py` | кириллицу в **произвольной строке** | имена не нужны вовсе: важен сам факт чужого алфавита в тексте |
+| `tools/dev/code_/code_cyrillic.py` | Cyrillic in code **names** | in code, Russian comments and strings are the norm, a text search over them drowns; only `ast` sees names |
+| `tools/media/text_/text_cyrillic.py` | Cyrillic in an **arbitrary string** | names are not needed at all: the very fact of a foreign alphabet in text matters |
 
-## Как устроено
+## How it is arranged
 
-Одна предкомпилированная регулярка по всему блоку `U+0400`–`U+04FF`, поиск
-`.search()`. Это единственный узел, где можно наколоться, и накололись уже
-не раз: `[а-яА-Я]` теряет `ё`/`Ё` (они на `U+0401`/`U+0451`, вне диапазона),
-а заодно украинские `є і ї ґ`, белорусское `ў` и всю сербскую мелочь. Целый
-блок разом закрывает русский, украинский, белорусский и сербский, обе
-раскладки и `ё`; дополнение `U+0500`–`U+052F` (исторические зырянские и
-ханты-мансийские) не взято — в выводе и переписке их не бывает.
+One precompiled regex over the whole `U+0400`–`U+04FF` block, a `.search()`
+find. This is the single node where you can stub your toe, and people already
+stubbed it more than once: `[а-яА-Я]` loses `ё`/`Ё` (they are at `U+0401`/`U+0451`, outside the range),
+and along with them the Ukrainian `є і ї ґ`, the Belarusian `ў`, and all the Serbian small print. The whole
+block at once covers Russian, Ukrainian, Belarusian and Serbian, both
+layouts and `ё`; the supplement `U+0500`–`U+052F` (historical Komi and
+Khanty-Mansi) is not taken — they do not happen in output and correspondence.
 
-## Марка алфавита — не язык
+## An alphabet mark is not a language
 
-Знак кириллицы отвечает на вопрос «не латиница ли», а не «русский ли»: блоком
-пишут и по-украински, и по-казахски, а в английском тексте бывает цитата
-(`Толстой`). Поэтому функция — флаг для вызывающего: обычно им и пользуются,
-чтобы браковать строку, уехавшую из требуемого языка; окончательный вердикт
-за тем, кто зовёт.
+A Cyrillic character answers the question "is this not Latin", not "is this Russian": the block
+is written both Ukrainian and Kazakh, and an English text can happen to hold a quote
+(`Толстой` — a quoted surname). That is why the function is a flag for the caller: usually it is
+used exactly so, to reject a string that ran away from the required language; the final
+verdict belongs to whoever calls it.
 
-## Где звать
+## Where to call it
 
-На границе, где вывод модели или чужого сервиса обязан быть в заданном языке:
-пришла строка — проверили — не годится, отправляем обратно. Внутри своего
-кода, где текст изначально пишется по-русски, проверке делать нечего.
+At a border where a model's or a foreign service's output is obliged to be in the given language:
+a string arrived — checked — not fit, we send it back. Inside your own
+code, where text is originally written in Russian, a check has nothing to do.

@@ -1,67 +1,67 @@
-# SSH Fleet — несколько машин разом и файл на цель
+# SSH Fleet — several machines at once and a file onto a target
 
-> `ssh_x` умеет говорить с одной машиной, а спрашиваем мы ферму: «все живы?»,
-> «где крутится этот контейнер?», «положи конфиг на оба узла». Насадить цикл
-> по `ssh_x` можно и руками, но последовательный обход четырёх узлов мёртвого
-> роется в таймаутах по очереди, а перенос файла каждый раз сочиняется заново
-> — и каждый раз без `--chmod`, отчего файл живёт чужими правами.
+> `ssh_x` can talk to one machine, but we ask the farm: "are they all alive?",
+> "where does this container spin?", "put the config on both nodes". Building a loop
+> over `ssh_x` by hand is possible, but a sequential walk of four nodes digs through
+> timeouts one by one, and a file transfer is composed anew each time —
+> and each time without `--chmod`, so the file lives with foreign rights.
 
-## 1. Флот: одна команда всем целям, параллельно
+## 1. The fleet: one command to all targets, in parallel
 
 ```python
 from ssh_.ssh_fleet import ssh_fleet_run
 
-r = ssh_fleet_run(['узел-1', 'узел-2'], 'uptime -p', timeout=25.0)
-# {'узел-1': {'code': 0, 'output': 'up 3 weeks...', 'error': ''},
-#  'узел-2': {'code': -1, 'output': '', 'error': 'ssh: ...'}}
+r = ssh_fleet_run(['node-1', 'node-2'], 'uptime -p', timeout=25.0)
+# {'node-1': {'code': 0, 'output': 'up 3 weeks...', 'error': ''},
+#  'node-2': {'code': -1, 'output': '', 'error': 'ssh: ...'}}
 ```
 
-Ключ ответа — **строка цели ровно как передали**; узел, до которого не
-доехались, не выбрасывается из словаря, а приезжает записью `code: -1`:
-флот отвечает ведомостью, а не исключением — иначе одна мёртвая машина
-съедает ответы живых. Потолок параллельности — `SSH_FLEET_PARALLEL` (8):
-больше — уже похоже на флуд sshd.
+The answer's key — **the target's string exactly as passed**; a node you did not
+reach is not thrown out of the dictionary, it arrives as a `code: -1` record:
+the fleet answers with a roster, not an exception — otherwise one dead machine
+eats the live ones' answers. The parallelism ceiling is `SSH_FLEET_PARALLEL` (8):
+more already looks like flooding sshd.
 
-Значения в скрипт — так же, как `ssh_x`: аргументы через `args=`, скрипт
-уходит по stdin, кавычки целы.
+Values into the script — the same way as `ssh_x`: arguments through `args=`, the script
+goes over stdin, quotes intact.
 
 ```bash
-PYTHONPATH=. python3 -m ssh_.ssh_fleet узел-1 узел-2 'uptime -p'   # цели — повторяемые
-# позиционные; вывод JSON; код возврата — число узлов, ответивших не нулём
+PYTHONPATH=. python3 -m ssh_.ssh_fleet node-1 node-2 'uptime -p'   # targets are repeatable
+# positional; output JSON; the exit code — the number of nodes that answered non-zero
 ```
 
-## 2. Файл на цель: `ssh_put` с правами в один поход
+## 2. A file onto a target: `ssh_put` with rights in one trip
 
 ```python
 from ssh_.ssh_put import ssh_put
 
-ssh_put('local/unit.service', 'узел-2', '/tmp/unit.service', mode='644')
+ssh_put('local/unit.service', 'node-2', '/tmp/unit.service', mode='644')
 ```
 
-Идёт `rsync -a --`, где нет `rsync` — `scp`; форма цели ровно `ssh_x`
-(`[флаг...] пользователь@хост`), один хост на вызов. `mode` — восьмеричные
-цифры: при `rsync` живёт в `--chmod`, при `scp` досказывается отдельным
-походцем `chmod`. Ответ — та же форма `{'code', 'output', 'error'}`, что у
-всего ssh-слоя; таймаут — `code: -1`, не исключение.
+It goes `rsync -a --`, where there is no `rsync` — `scp`; the target form is exactly `ssh_x`'s
+(`[flag...] user@host`), one host per call. `mode` — octal
+digits: with `rsync` it lives in `--chmod`, with `scp` it is appended with a separate
+`chmod` trip. The answer — the same `{'code', 'output', 'error'}` form as the whole ssh layer's;
+a timeout — `code: -1`, not an exception.
 
-⚠️ `dest` на чужую машину — просто строка для удаленной шелла: путь с
-пробелами без кавычек разъедется. Экранировать самому, а лучше не селить
-пробелы там, где их не просят.
+⚠️ `dest` on a foreign machine is just a string for the remote shell: a path with
+spaces without quotes will drift apart. Escape it yourself, and better do not house spaces
+where they are not asked for.
 
-## Грабли
+## Pitfalls
 
-1. **Одна мёртвая цель — не исключение, а запись** с `code: -1`: флот
-   обязан ответить про каждую, молчание про узел хуже вранья про узел.
-2. **Ключ словаря — строка цели как передали**: `'user@host'` и `'alias'`
-   для одного узла — два ключа, и сверка «все ли ответили» по имени
-   разъедется со списком целей.
-3. **`ssh_put` не катит каталоги рекурсивно назло `rsync -a`** — на это
-   не накладываем табу: каталог на цель это тоже `rsync`, но сверка
-   содержимого уже задача покрупнее. Пока — файлы.
-4. **Права между переносом и `chmod`**: при fallback на `scp` файл короткое
-   время живёт своими (маска umask). Для публичного `/tmp`-файла это
-   секунды, для секрета — причина не тащить секрет через `scp` вовсе.
-5. **`ssh_x` — транспорт флота**, и его молчание на предупреждениях
-   (`Warning: Permanently added`) распространяется сюда же: первая встреча
-   с новым узлом не спросит подтверждения — известность ключа решает
-   `ssh_config`, а не этот слой.
+1. **One dead target is not an exception but a record** with `code: -1`: the fleet
+   is obliged to answer about each one; silence about a node is worse than lying about a node.
+2. **The dictionary key is the target's string as passed**: `'user@host'` and `'alias'`
+   for one node are two keys, and a "did they all answer" check by name will drift
+   apart from the target list.
+3. **`ssh_put` does not roll out directories recursively despite `rsync -a`** — we do not put
+   a ban on this: a directory onto a target is also `rsync`, but a content
+   reconciliation is already a bigger task. For now — files.
+4. **Rights between the transfer and `chmod`**: on fallback to `scp` the file lives briefly with its own
+   (the umask mask). For a public `/tmp` file that is seconds, for a secret — a reason not to carry
+   a secret through `scp` at all.
+5. **`ssh_x` is the fleet's transport**, and its silence on warnings
+   (`Warning: Permanently added`) spreads here too: the first meeting
+   with a new node will not ask for confirmation — the key's known-ness is decided by
+   `ssh_config`, not this layer.

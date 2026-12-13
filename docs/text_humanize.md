@@ -1,62 +1,62 @@
-# text_humanize — ИИ-текст отчёта живым языком, локальной моделью
+# text_humanize — a report's AI text in living language, with a local model
 
-> Humanize ai text / переписать текст нейросети понятно: отчёты и репорты, написанные
-> ИИ, полны канцелярита и воды; здесь их переписывает локальный GX10 на том же
-> языке, а числа, код, ссылки и разметка сверяются с оригиналом.
+> Humanize ai text / rewrite a neural network's text clearly: reports written
+> by AI are full of officialese and padding; here a local GX10 rewrites them in the same
+> language, while numbers, code, links, and markup are reconciled against the original.
 
-## 1. Что это и чем не является
+## 1. What this is and what it is not
 
-Отдельной базы или скачиваемой модели «для очеловечивания» нет: коммерческие
-humanizer'ы — это языковая модель с промптом. У нас она уже стоит (Qwen3.8-27B на
-GX10, `~/.claude/bin/gx10`), качество определяют **системный промпт и сверка после
-правки**. Это правка стиля **на том же языке**; перевод — `html_translate`.
+There is no separate database or downloadable model "for humanizing": commercial
+humanizers are a language model with a prompt. Ours already stands (Qwen3.8-27B on
+GX10, `~/.claude/bin/gx10`); the quality is determined by the **system prompt and the reconciliation after
+the edit**. This is a style fix **in the same language**; translation is `html_translate`.
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
-`text_humanize_file(src, out)` — файл рядом `<имя>.human<расш>`; CLI —
-`python3 -m text_.text_humanize report.md [--tone friendly --keep Имя]`.
+`text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; the CLI —
+`python3 -m text_.text_humanize report.md [--tone friendly --keep Name]`.
 
-## 2. Охрана
+## 2. The guard
 
-- text/md: блоки кода, `inline`-код и URL прячутся в заглушки `§N§` и возвращаются
-  на место; сверяются заглушки, числа, PASS/FAIL, число заголовков и пунктов.
-- html: модели уходит **только текст** абзацев, пунктов и ячеек (пронумерованным списком `@@N@@`),
-  разметка страницы не трогается. Элемент не прошёл сверку тегов, ссылок, `<code>`, чисел,
-  PASS/FAIL — повтор один раз, затем остаётся как был (в счёте `kept`), страница не падает.
-- text/md: не сошлось — один повтор, затем `RuntimeError`.
+- text/md: code blocks, `inline` code, and URLs hide into `§N§` stubs and return
+  into place; the stubs, numbers, PASS/FAIL, the count of headings and items are reconciled.
+- html: **only the text** of paragraphs, items, and cells leaves to the model (as a numbered
+  list `@@N@@`), the page's markup is untouched. An element did not pass the reconciliation of tags, links, `<code>`, numbers,
+  PASS/FAIL — one retry, then it stays as it was (in the `kept` count), the page does not fall.
+- text/md: no match — one retry, then a `RuntimeError`.
 
-## 2.1. Защита от потери смысла
+## 2.1. Protection against losing meaning
 
-Счёт тегов и чисел не видит выброшенной мысли, поэтому на каждый элемент — ещё две проверки:
-длина правки (короче 60% или длиннее 160% оригинала — подозрение) и **оборот без единого
-общего слова** (оборот из 2+ значимых слов, ни один корень которого не дожил до правки).
-Вводные обороты-вода («стоит отметить, что», «в заключение») из проверки исключены:
-их вырезание и есть цель. Не прошло — модели уходит повтор **с замечанием, что именно
-потеряно**; на реальном отчёте так вернулось «через их лицензию и ответственность».
-Не прошло и со второго раза — элемент остаётся как был.
-⚠ Эвристика даёт ложные флаги на синонимах («продлевают оплату» → «списывают деньги»): цена —
-элемент остаётся оригиналом, а не потеря смысла. Модель-проверяющая «OK/LOST» не годится:
-настоящую потерю она назвала OK.
+A count of tags and numbers does not see a dropped thought, so for each element there are two more checks:
+the edit's length (shorter than 60% or longer than 160% of the original — a suspicion) and **a turn of phrase without a single
+common word** (a phrase of 2+ significant words, none of whose roots survived into the edit).
+Filler phrases-padding ("it is worth noting that", "in conclusion") are excluded from the check:
+cutting them out is the very goal. Did not pass — a retry **with a remark on exactly what was
+lost** leaves to the model; on a real report this is how "through their license and responsibility" came back.
+Did not pass even the second time — the element stays as it was.
+⚠ The heuristic gives false flags on synonyms ("they extend the payment" → "they charge money"): the price is
+an element staying the original, not a lost meaning. A checking model voting "OK/LOST" does not do:
+it called a real loss OK.
 
-## 2.2. Параллельность
+## 2.2. Parallelism
 
-`workers=4` по умолчанию (`--workers N`): пачки независимы, порядок и сверка те же.
-Замер на GX10: 4 запроса — 3,9 с против 10,0 с по очереди (×2,6); отчёт в 193 блока —
-3 мин 7 с против 7 мин 12 с. ⚠ Работает, только если сервер держит несколько запросов
-разом; иначе они встанут в очередь — проверяй замером, не верой.
+`workers=4` by default (`--workers N`): the batches are independent, the order and reconciliation are the same.
+A measurement on GX10: 4 queries — 3.9 s against 10.0 s in turn (×2.6); a report of 193 blocks —
+3 min 7 s against 7 min 12 s. ⚠ This works only if the server holds several queries
+at once; otherwise they will stand in a queue — check by a measurement, not by faith.
 
-## 3. Грабли
+## 3. Pitfalls
 
-- ⚠ Температура 0.5, не 0.2: при низкой модель переписывает канцелярит теми же словами.
-- ⚠ Правит стиль, не факты: ошибка в исходнике останется; выводы человек читает сам.
-- ⚠ URL в конце фразы: точка и запятая в ссылку не входят (иначе «acme..»).
-- ⚠ Проверка — только то, что видно счётом; смысловой дрейф и выброшенные части фразы ловит глаз (§4), не код.
-- ⚠ Блоки короче 40 знаков в html не переписываются; текст прямо в `<li>` рядом с вложенным списком — тоже.
+- ⚠ Temperature 0.5, not 0.2: at a low one the model rewrites officialese with the same words.
+- ⚠ It fixes style, not facts: an error in the source will remain; a human reads the conclusions themselves.
+- ⚠ A URL at the end of a phrase: a period and a comma do not enter the link (otherwise "acme..").
+- ⚠ The check is only what a count can see; semantic drift and dropped parts of a phrase are caught by an eye (§4), not by code.
+- ⚠ Blocks shorter than 40 characters are not rewritten in html; text straight in an `<li>` next to a nested list — either.
 
-## 4. Страница «было / стало»
+## 4. The "was / became" page
 
-`python3 -m text_.text_humanize_diff исходник.html переписанный.html --out diff.html` — две
-колонки, пословная подсветка, только изменённые блоки по разделам. Элементы сопоставляются
-по номеру, поэтому разметка у обоих файлов должна совпадать (так выдаёт `text_humanize`).
-⚠ Страница нужна затем, что счёт чисел и тегов **не ловит потерю смысловой части фразы**:
-на отчёте «Ниши для ИИ-агентов» модель выбросила «через их лицензию и их ответственность».
-Перед выдачей людям правку просматривают глазами.
+`python3 -m text_.text_humanize_diff source.html rewritten.html --out diff.html` — two
+columns, word-by-word highlighting, only the changed blocks by sections. Elements are matched
+by number, therefore the markup of both files must match (this is how `text_humanize` gives it).
+⚠ The page is needed because a count of numbers and tags **does not catch losing a phrase's semantic part**:
+on the "Niches for AI Agents" report the model dropped "through their license and their responsibility".
+Before handing to people, the edit is looked over by eye.
