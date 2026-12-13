@@ -1,107 +1,106 @@
 """
-Раскладка слоя: как находят namespace-пакеты clacoto, когда они разложены по `hooks/`, `scripts/` и `tools/<тема>/`.
+Layer layout: how clacoto's namespace packages are found once they are spread across `hooks/`, `scripts/`, and `tools/<topic>/`.
 
-Проект кладёт на путь только корень слоя (переменной `PYTHONPATH`, строкой `sys.path.insert`
-или `pythonpath` в pytest-ini) — а пакеты слоя лежат этажом глубже. Этот файл один раз
-раскладывает этажи по `sys.path`: сам вызывается из `sitecustomize` (когда корень слоя
-попал в `PYTHONPATH`), из корневого `conftest.py` (свои тесты) и из обвязок файлов-хуков
-(когда хук запускают как файл). Повторный импорт ничего не делает.
+The project puts only the layer root on the path (via the `PYTHONPATH` variable, a `sys.path.insert`
+line, or `pythonpath` in pytest ini) — but the layer's packages sit one floor deeper. This file lays out the floors on `sys.path` once:
+it is called from `sitecustomize` (when the layer root is on `PYTHONPATH`), from the root `conftest.py` (own tests), and from the hook file wrappers
+(when a hook is run as a file). A repeated import does nothing.
 
-⚠ Этот файл импортируется на старте каждого python-а, у которого корень слоя на пути
-(`sitecustomize`), поэтому здесь только `os`/`sys`: `pathlib` подключается лениво внутри
-функций, которым нужен `Path`, — на старте он не грузится вовсе.
+⚠ This file is imported at the start of every python whose layer root is on the path
+(`sitecustomize`), so only `os`/`sys` here: `pathlib` is imported lazily inside the
+functions that need `Path` — it is not loaded at all at startup.
 
-Порядок записей — записью позже корня слоя: собственные пакеты проекта остаются
-главными, `import config` в проекте находит проект `config`, а не слой (тень
-`pkgutil.extend_path` при этом работает как раньше).
+Entries are written later than the layer root: the project's own packages remain
+primary, `import config` in a project finds the project's `config`, not the layer's (the shadow of
+`pkgutil.extend_path` still works as before).
 
-Три вопроса, на которые здесь отвечают, — в одном месте:
-    где корень слоя            → `layer_root` (принимает и старую плоскую раскладку),
-    какие каталоги положить    → `topic_dirs` (для путей), `layer_dirs` (для списков),
-    как зовётся модуль по пути → `module_name` (тот же адрес и в старой раскладке).
+Three questions answered here, in one place:
+    where the layer root is      → `layer_root` (also accepts the old flat layout),
+    which directories to put     → `topic_dirs` (for paths), `layer_dirs` (for listings),
+    how a module is named by path → `module_name` (the same address in the old layout too).
 
-Сама раскладка:
-    <слой>/hooks/             хуки Claude Code: пакет `claude_hook` (+ запускатель `hook.sh`)
-    <слой>/scripts/           код плагина: пакет `claude_plugin`
-    <слой>/tools/<тема>/      универсальные пакеты шести тем (data, web, media, service, system, dev),
-                              код сессий (`tools/dev/claude_/` — пакет `claude_`)
+The layout itself:
+    <layer>/hooks/             Claude Code hooks: the `claude_hook` package (+ the `hook.sh` launcher)
+    <layer>/scripts/           plugin code: the `claude_plugin` package
+    <layer>/tools/<topic>/      universal packages of six topics (data, web, media, service, system, dev),
+                                session code (`tools/dev/claude_/` — the `claude_` package)
 
-⚠ Плагины живут вне слоя — каждый в своём маркетплейсе. Этажи плагина — его каталоги
-`hooks/` и `scripts/`: поиск по реестру установок (`~/.claude/plugins/installed_plugins.json`)
-среди включённых плагинов, зависящих от clacoto (`clacoto_path_plugin_floors`). Прежний
-этаж `harness/` поддерживается ещё один релиз как резервный — так старые установки
-плагинов не теряют точки расширения в день переезда слоя.
-Плагин без такой зависимости этажа не даёт, выключенный — не кладётся на путь:
-репозиторий приезжает целиком каждой установкой, а расширение, замеченное молча,
-работало бы в процессах, где его никто не просил. Адрес с этажа складывается вне
-зависимости от включённости (`clacoto_path_module_name`): каталог этажа — не часть адреса.
+⚠ Plugins live outside the layer — each in its own marketplace. The plugin's floors are its `hooks/` and `scripts/`
+directories: a search through the installations registry (`~/.claude/plugins/installed_plugins.json`)
+among the enabled plugins that depend on clacoto (`clacoto_path_plugin_floors`). The former
+`harness/` floor is supported for one more release as a fallback — so that old plugin installations
+do not lose their extension points on the day of the layer's move.
+A plugin without such a dependency gives no floor, a disabled one is not put on the path:
+the repository arrives whole with each installation, and an extension noticed silently
+would run in processes where nobody asked for it. The address with a floor is composed independently
+of whether it is enabled (`clacoto_path_module_name`): a floor directory is not part of the address.
 """
 import os
 import sys
 
-# Корень этого checkout слоя: файл лежит в нём самом. Строка, не Path — старт дешевле.
+# Root of this layer checkout: the file lies in it itself. A string, not a Path — startup is cheaper.
 CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
 
-# Каталоги раскладки этого checkout — имена слоя, не наследуются проектами.
+# Layout directories of this checkout — layer names, not inherited by projects.
 CLACOTO_PATH_TOOLS = 'tools'
-# Этажи кода: хуки плагина и его python-код; имена — из официальной раскладки плагинов.
+# Code floors: plugin hooks and its python code; names from the official plugin layout.
 CLACOTO_PATH_HOOKS = 'hooks'
 CLACOTO_PATH_SCRIPTS = 'scripts'
-# Этажи собственного кода слоя, которые кладутся на путь рядом с темами.
+# Floors of the layer's own code, put on the path next to the topics.
 CLACOTO_PATH_FLOORS = (CLACOTO_PATH_HOOKS, CLACOTO_PATH_SCRIPTS)
-# Прежний каталог кода Claude Code — ещё один релиз как резервный этаж плагинов-надстроек.
+# Former Claude Code code directory — one more release as a fallback floor for extension plugins.
 CLACOTO_PATH_PLUGIN = 'harness'
-# Прежний каталог плагинов внутри слоя — только для адресов старых лет и старых проектов.
+# Former plugins directory inside the layer — only for old-year addresses and old projects.
 CLACOTO_PATH_PLUGINS = 'plugins'
 
-# Признаки checkout слоя: новые — эти файлы, старые — плоская раскладка до переезда.
+# Layer checkout markers: new — these files, old — the flat layout before the move.
 _MARKER_NEW = 'clacoto_path.py'
 _MARKER_OLD = ('requirements.txt', 'project_/project_.py')
 
 _SETUP_DONE = '_clacoto_path_done'
 
-# Где Claude Code хранит решение «плагин включён»: файл пользователя (каталог можно
-# переназначить переменной `CLAUDE_CONFIG_DIR`), затем файлы проекта — по возрастанию
-# приоритета. Ключ вида `<имя>@<что угодно>` в словаре `enabledPlugins`.
+# Where Claude Code stores the «plugin is enabled» decision: the user file (the directory can be
+# reassigned by the `CLAUDE_CONFIG_DIR` variable), then the project files — in increasing
+# priority. A key of the form `<name>@<anything>` in the `enabledPlugins` dictionary.
 CLAUDE_SETTINGS_DIR_ENV = 'CLAUDE_CONFIG_DIR'
 CLAUDE_SETTINGS_PROJECT = ('.claude/settings.json', '.claude/settings.local.json')
 _CLAUDE_SETTINGS_TRUE = ('1', 'true', 'yes', 'on')
-_PLUGIN_ENABLED = {}          # кеш решения: настройки за прогон не меняются
+_PLUGIN_ENABLED = {}          # decision cache: settings do not change during a run
 
-# Реестр установок плагинов Claude Code: `<каталог настроек>/plugins/installed_plugins.json`;
-# ключи — `<имя>@<маркетплейс>`, значения — список записей по объёмам или одна запись;
-# у записи есть `installPath`. Этажи плагина — `<installPath>/hooks` и `<installPath>/scripts`
-# (прежний `<installPath>/harness` — резервный ещё один релиз), если манифест
-# `.claude-plugin/plugin.json` перечисляет зависимость от clacoto. Только `os`/`json` — старт дешёв.
+# Claude Code plugin installations registry: `<settings dir>/plugins/installed_plugins.json`;
+# keys — `<name>@<marketplace>`, values — a list of records by scopes or a single record;
+# a record has `installPath`. Plugin floors — `<installPath>/hooks` and `<installPath>/scripts`
+# (the former `<installPath>/harness` — fallback for one more release), if the manifest
+# `.claude-plugin/plugin.json` lists a dependency on clacoto. Only `os`/`json` — startup is cheap.
 _PLUGIN_INSTALLS_DIR = 'plugins'
 _PLUGIN_INSTALLED_FILE = 'installed_plugins.json'
 _PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
-_DEPENDS_ON = 'clacoto'       # имя зависимости, которое делает плагин расширением этого слоя
-_PLUGIN_FLOORS = {}           # кеш поиска этажей: home -> [(имя, этаж)] — за прогон не меняются
+_DEPENDS_ON = 'clacoto'       # the dependency name that makes the plugin an extension of this layer
+_PLUGIN_FLOORS = {}           # floor-search cache: home -> [(name, floor)] — do not change during a run
 
 
 def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
-    """Включён ли плагин `name` в настройках Claude Code — по имени каталога, без имён плагинов.
+    """Whether the plugin `name` is enabled in the Claude Code settings — by the directory name, without plugin names.
 
-    Места, по возрастанию приоритета: `~/.claude/settings.json` пользователя (каталог
-    может переназначать `CLAUDE_CONFIG_DIR`), затем `.claude/settings.json` и
-    `.claude/settings.local.json` проекта — проект перекрывает пользователя. Ключ —
-    `enabledPlugins`, имя вида `<name>@<что угодно>`; значение из более позднего места
-    перекрывает прежнее, явный false выключает. Ключа нет нигде — выключен: «включено
-    по умолчанию» и есть та поломка, из-за которой чужое расширение попадало в чужие
-    процессы.
+    Places, in increasing priority: the user's `~/.claude/settings.json` (the directory can be
+    reassigned via `CLAUDE_CONFIG_DIR`), then the project's `.claude/settings.json` and
+    `.claude/settings.local.json` — the project overrides the user. The key —
+    `enabledPlugins`, a name of the form `<name>@<anything>`; a value from a later place
+    overrides an earlier one, an explicit false turns it off. The key is not found anywhere — disabled: «enabled
+    by default» is exactly the breakage that made a foreign extension land in foreign
+    processes.
 
     Args:
-        name: имя плагина — часть ключа реестра до `@` (например, `clacoto-extension`).
-        cwd: проект, чьи настройки смотреть; пусто — текущий каталог.
-        home: дом, чьи настройки смотреть; пусто — `$HOME`.
+        name: plugin name — the part of the registry key before `@` (for example, `clacoto-extension`).
+        cwd: project whose settings to inspect; empty — the current directory.
+        home: home whose settings to inspect; empty — `$HOME`.
 
     Returns:
-        bool: включён ли плагин настройками.
+        bool: whether the plugin is enabled by the settings.
     """
     try:
         here = str(cwd) if cwd else os.getcwd()
-    except OSError:                       # каталог исчез — остаётся домашнее решение
+    except OSError:                       # directory is gone — the home decision remains
         here = ''
     key = (str(name), here, str(home) if home else '')
     if key in _PLUGIN_ENABLED:
@@ -112,13 +111,13 @@ def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
                           'settings.json')]
     if here:
         files.extend(os.path.join(here, *rel.split('/')) for rel in CLAUDE_SETTINGS_PROJECT)
-    import json                           # лениво: настройки читают процессы с этажами плагинов
+    import json                           # lazily: the settings are read by processes with plugin floors
     state = False
     for setting in files:
         try:
             with open(setting, encoding='utf-8', errors='replace') as fh:
                 plugins = json.load(fh).get('enabledPlugins')
-        except (OSError, ValueError, AttributeError):     # нет файла / не JSON / не словарь
+        except (OSError, ValueError, AttributeError):     # no file / not JSON / not a dictionary
             continue
         if not isinstance(plugins, dict):
             continue
@@ -133,33 +132,34 @@ def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
 
 
 def clacoto_path_expand(core=None) -> list:
-    """Разложить эту раскладку по `sys.path` и вернуть добавленные записи.
+    """Lay out this layout on `sys.path` and return the added entries.
 
-    Записи вставляются сразу за записью корня слоя (или в конец, если корня в пути нет):
-    собственные пакеты проекта остаются выше, stdlib — ниже. Идемпотентно: уже стоящие
-    записи не дублируются.
+    Entries are inserted right after the layer root entry (or at the end if the root is not on the path):
+    the project's own packages stay above, stdlib — below. Idempotent: entries already standing
+    are not duplicated.
 
     Args:
-        core: корень слоя; пусто — корень этого файла.
+        core: layer root; empty — the root of this file.
 
     Returns:
-        list: строки sys.path, добавленные этим вызовом (пусто — всё уже стояло).
+        list: sys.path strings added by this call (empty — everything was already standing).
     """
     core_entry = str(core) if core else CLACOTO_PATH_CORE
     added = []
-    # Каталог запускаемого файла (`sys.path[0]` при `python <файл>`) не должен стоять
-    # выше этажей: файл `claude_hook.py` рядом с `hooks/claude_hook/claude_hook_dispatch.py`
-    # закрыл бы одноимённый пакет. Внутри слоя scriptdir тенью проекта не бывает —
-    # убираем его за этажи; тень проекта (каталог вне слоя) остаётся где стояла.
+    # The directory of the launched file (`sys.path[0]` under `python <file>`) must not stand
+    # above the floors: a `claude_hook.py` file next to `hooks/claude_hook/claude_hook_dispatch.py`
+    # would shadow the same-named package. Inside the layer a scriptdir is never a shadow of the
+    # project — we move it behind the floors; the project's shadow (a directory outside the layer)
+    # stays where it was.
     core_real = os.path.realpath(core_entry)
     for script_dir in _script_dirs():
         if script_dir.startswith(core_real + os.sep):
             clacoto_path_demote(None, script_dir)
-    # множество реализованных путей считаем один раз: realpath по всему sys.path на каждую
-    # запись — это те самые лишние миллисекунды старта
+    # the set of realized paths is computed once: realpath over the whole sys.path for each
+    # entry — that is exactly the extra milliseconds of startup
     have = _real_paths()
 
-    # Корень слоя — сам на пути: без него `import clacoto_path` следующего круга не найдёт.
+    # The layer root — on the path itself: without it the next round's `import clacoto_path` will not find it.
     if os.path.realpath(core_entry) not in have:
         sys.path.append(core_entry)
 
@@ -172,19 +172,19 @@ def clacoto_path_expand(core=None) -> list:
 
 
 def clacoto_path_layer_root(start=None):
-    """Корень слоя по файлу или каталогу внутри него; старый плоский checkout тоже.
+    """Layer root by a file or directory inside it; the old flat checkout too.
 
-    Новый checkout узнаётся по этому файлу, старый (проекты держат pinned submodule) —
-    по паре `requirements.txt` + `project_/project_.py`. Ошибочных срабатываний нет:
-    каталог темы (`tools/dev`) второго признака не имеет.
+    A new checkout is recognized by this file, an old one (projects keep a pinned submodule) —
+    by the pair `requirements.txt` + `project_/project_.py`. No false hits: a topic
+    directory (`tools/dev`) does not have the second marker.
 
     Args:
-        start: файл или каталог внутри слоя; пусто — корень этого файла.
+        start: file or directory inside the layer; empty — the root of this file.
 
     Returns:
-        Path: корень слоя; при пустом входе — корень этого файла.
+        Path: the layer root; with empty input — the root of this file.
     """
-    from pathlib import Path    # лениво: на старте этот путь не проходит
+    from pathlib import Path    # lazily: this path does not occur at startup
 
     if not start:
         return Path(CLACOTO_PATH_CORE)
@@ -200,12 +200,12 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Каталоги этой раскладки, которые должны стоять на пути: `hooks/`, `scripts/`, каждая тема `tools/`, этаж включённого плагина.
+    """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, each `tools/` topic, the floor of an enabled plugin.
 
-    Строки (для `sys.path`); списки пакетов даёт `layer_dirs`. Темы и этажи плагинов находятся
-    списком (темы — каталогами `tools/`, этажи — реестром установок), а не списком из головы:
-    новая тема или новый плагин — это папка или установка, а не правка этого файла.
-    Старая плоская раскладка даёт пустой список: там всё и так лежит в корне.
+    Strings (for `sys.path`); the package list is given by `layer_dirs`. Topics and plugin floors are found
+    by listing (topics — directories of `tools/`, floors — the installations registry), not by a list from memory:
+    a new topic or a new plugin is a folder or an installation, not an edit of this file.
+    The old flat layout gives an empty list: there everything lies in the root anyway.
     """
     core = str(core) if core else CLACOTO_PATH_CORE
     dirs = []
@@ -222,12 +222,12 @@ def clacoto_path_topic_dirs(core=None) -> list:
                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    # Этажи установленных плагинов: `hooks/` и `scripts/` (плюс прежний `harness/` — релиз)
-    # плагинов, зависящих от clacoto.
-    # Кладётся на путь этаж только включённого плагина (`clacoto_path_plugin_enabled`):
-    # репозиторий приезжает целиком каждой установкой, и без этого правила точки расширения
-    # чужих плагинов молча попадали бы в процессы слоя, где их никто не включал. Свой
-    # запускатель плагина кладёт этаж через PYTHONPATH сам — там раскладка его не дублирует.
+    # Floors of installed plugins: `hooks/` and `scripts/` (plus the former `harness/` — one release)
+    # of plugins that depend on clacoto.
+    # Only an enabled plugin's floor (`clacoto_path_plugin_enabled`) is put on the path: the
+    # repository arrives whole with each installation, and without this rule the extension points
+    # of foreign plugins would silently land in layer processes where nobody enabled them. The
+    # plugin's own launcher puts the floor via PYTHONPATH itself — there the layout does not duplicate it.
     for name, floor in clacoto_path_plugin_floors():
         if clacoto_path_plugin_enabled(name):
             dirs.append(floor)
@@ -235,12 +235,12 @@ def clacoto_path_topic_dirs(core=None) -> list:
 
 
 def clacoto_path_layer_dirs(core=None) -> list:
-    """Каталоги-пакеты слоя для списков и меток: та же витрина, что была у плоского корня.
+    """Layer package directories for listings and labels: the same showcase that the flat root had.
 
-    Новая раскладка выставляет пакеты со всех этажей (`hooks/*`, `scripts/*`, `tools/<тема>/*`) плюс
-    то, что всегда лежало в корне (`docs`, `bin`); старая — детей корня как раньше.
+    The new layout exposes packages from all floors (`hooks/*`, `scripts/*`, `tools/<topic>/*`) plus
+    what always lay in the root (`docs`, `bin`); the old — the root's children as before.
     """
-    from pathlib import Path    # лениво: список пакетов нужен спискам, не старту
+    from pathlib import Path    # lazily: the package list is needed by listings, not startup
 
     core = Path(str(core) if core else CLACOTO_PATH_CORE)
     dirs = _child_dirs(core)
@@ -254,20 +254,20 @@ def clacoto_path_layer_dirs(core=None) -> list:
 
 
 def clacoto_path_module_name(where, core=None) -> str:
-    """Имя модуля по пути к файлу: `tools/dev/tool_/tool_find.py` → `tool_.tool_find`.
+    """Module name by a file path: `tools/dev/tool_/tool_find.py` → `tool_.tool_find`.
 
-    Адрес модуля не зависит от этажа раскладки — и в старом плоском checkout, и рядом с
-    точкой входа `cct` модуль зовётся одинаково. Пути проекта (не слоя) возвращаются как
-    лежали: этажа раскладки у них нет.
+    The module address does not depend on the layout floor — in the old flat checkout as well as next to
+    the `cct` entry point the module is named the same. Project (not layer) paths are returned as
+    they were: they have no layout floor.
 
     Args:
-        where: путь к .py (или module-строка через `/`) относительно корня слоя или абсолютный.
-        core: корень слоя; нужен только для абсолютных путей вне этого checkout.
+        where: path to a .py (or a module string via `/`) relative to the layer root or absolute.
+        core: layer root; needed only for absolute paths outside this checkout.
 
     Returns:
-        str: имя вида `package.module`; без `.py` на конце.
+        str: a name of the form `package.module`; without `.py` at the end.
     """
-    text = _strip_plugin_floor(str(where))     # этаж плагина из реестра — не часть адреса
+    text = _strip_plugin_floor(str(where))     # a plugin floor from the registry — not part of the address
     text = text.replace(os.sep, '/')
     if text.endswith('.py'):
         text = text[:-3]
@@ -275,100 +275,100 @@ def clacoto_path_module_name(where, core=None) -> str:
     if parts and parts[-1] == '__init__':
         parts = parts[:-1]
     if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
-        # Прежний этаж плагина внутри слоя — не часть адреса: адрес модуля не меняется
-        # от переезда пакета в соседний плагин (строки статистики старых лет).
+        # The former plugin floor inside the layer — not part of the address: the module address does not
+        # change when the package moves to a neighboring plugin (old-year statistics lines).
         parts = parts[3:]
     elif (parts and parts[0] == CLACOTO_PATH_PLUGINS and len(parts) > 4
           and parts[2] in CLACOTO_PATH_FLOORS):
-        parts = parts[3:]                        # этаж плагина новой раскладки — тоже не адрес
+        parts = parts[3:]                        # a new-layout plugin floor — also not the address
     elif parts and parts[0] == 'plugin':
-        parts = parts[1:]                           # прежний этаж: строки статистики старых лет
+        parts = parts[1:]                           # former floor: old-year statistics lines
     elif len(parts) > 2 and parts[0] == CLACOTO_PATH_TOOLS:
         parts = parts[2:]
     else:
         folded = _FLOOR_PACKAGES.get(parts[0] if parts else '', ())
         if len(parts) > 1 and tuple(parts[1:2]) == folded:
-            parts = parts[1:]                       # этаж новой раскладки: `hooks/`, `scripts/`
+            parts = parts[1:]                       # new-layout floor: `hooks/`, `scripts/`
         elif parts and parts[0] == CLACOTO_PATH_PLUGIN:
-            parts = parts[1:]                       # прежний этаж кода: строки старых лет
+            parts = parts[1:]                       # former code floor: old-year lines
     return '.'.join(_legacy_module_parts(parts))
 
 
 def clacoto_path_module_path(module: str, core=None):
-    """Файл модуля по имени: `tool_.tool_find` → `.../tools/dev/tool_/tool_find.py`; нет — None.
+    """Module file by name: `tool_.tool_find` → `.../tools/dev/tool_/tool_find.py`; none — None.
 
-    Тот же адрес, что печатает `module_name`, в обе стороны и для обеих раскладок — по нему
-    статистика решает, чей модуль (слой или этот проект).
+    The same address that `module_name` prints, in both directions and for both layouts — by it
+    statistics decides whose module it is (the layer or this project).
     """
-    from pathlib import Path    # лениво: адрес модуля статистике нужен, не старту
+    from pathlib import Path    # lazily: statistics needs the module address, not startup
 
     parts = _legacy_module_parts(str(module).split('.'))
     if not parts or parts == ['']:
         return None
     core = str(core) if core else CLACOTO_PATH_CORE
-    # Этажи плагинов складываются в адреса независимо от включения: адрес по известному
-    # имени обязан найтись, даже когда этаж не лежит на пути, — раскладка здесь не для импорта.
+    # Plugin floors are composed into addresses regardless of whether they are enabled: an address by a
+    # known name must be found, even when the floor is not on the path — the layout here is not for imports.
     floors = clacoto_path_topic_dirs(core)
     floors += [one for _, one in clacoto_path_plugin_floors() if one not in floors]
     for base in [core, *floors]:
         target = os.path.join(base, *parts)
         if os.path.isfile(target + '.py'):
-            return Path(target + '.py')         # модуль — файл
+            return Path(target + '.py')         # module — a file
         if os.path.isfile(os.path.join(target, '__init__.py')):
-            return Path(target)                 # модуль — пакет
+            return Path(target)                 # module — a package
     return None
 
 
 def clacoto_path_owner(base, path) -> str:
-    """Имя области-пакета, которой принадлежит файл внутри корня (слой или каталог инструментов).
+    """Name of the package-area a file inside the root belongs to (layer or tools directory).
 
-    Считает область по относительному пути: `tools/dev/tool_/tool_find.py` → `tool_`,
+    Computes the area from the relative path: `tools/dev/tool_/tool_find.py` → `tool_`,
     `hooks/claude_hook/...` → `claude_hook`, `scripts/claude_plugin/...` → `claude_plugin`,
-    плоский путь → первый компонент, как раньше. Файл с этажа плагина из реестра —
-    область-пакет под этажом (одного файла под этажом мало: области-пакета нет); прежние
-    этажи сворачиваются так же (строки статистики старых лет).
+    a flat path → the first component, as before. A file from a registry plugin floor —
+    the package-area under the floor (a single file under a floor is not enough: there is no package-area);
+    former floors are folded the same way (old-year statistics lines).
     """
     text = str(path).replace(os.sep, '/')
     stripped = _strip_plugin_floor(text)
-    if stripped == text:                      # пути с этажом нет: rel по base, как раньше
+    if stripped == text:                      # no floor in the path: rel by base, as before
         rel = os.path.relpath(text, str(base)).replace(os.sep, '/')
     else:
         parts = [p for p in stripped.split('/') if p not in ('', '.')]
         return parts[0] if len(parts) > 1 else ''
     parts = [p for p in rel.split('/') if p not in ('', '.')]
     if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
-        # Прежний этаж плагина — не часть адреса: область — пакет под ним.
+        # The former plugin floor — not part of the address: the area is the package under it.
         parts = parts[3:]
     if (parts and parts[0] == CLACOTO_PATH_PLUGINS and len(parts) > 4
             and parts[2] in CLACOTO_PATH_FLOORS):
-        parts = parts[3:]                # этаж плагина новой раскладки — тоже не область
+        parts = parts[3:]                # a new-layout plugin floor — also not an area
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
     folded = _FLOOR_PACKAGES.get(parts[0] if parts else '', ())
     if len(parts) > 1 and tuple(parts[1:2]) == folded:
         return parts[1]                                   # `hooks/claude_hook/…`, `scripts/claude_plugin/…`
     if parts and parts[0] in (CLACOTO_PATH_PLUGIN, 'plugin'):
-        return parts[1] if len(parts) > 2 else ''         # прежние этажи: строки статистики старых лет
+        return parts[1] if len(parts) > 2 else ''         # former floors: old-year statistics lines
     return parts[0] if parts else ''
 
 
-# Пакеты, которые лежат под этажом раскладки: сверка при сворачивании адреса.
-# Этажи `hooks/` и `scripts/` — слова общие, сверяются с именем пакета, чтобы не
-# свернуть чужой путь проекта; `harness/` и `plugin/` сворачиваются как прежние этажи.
+# Packages that lie under a layout floor: a check when folding the address.
+# The `hooks/` and `scripts/` floors — generic words, checked against the package name so as not to
+# fold a foreign project path; `harness/` and `plugin/` are folded as former floors.
 _FLOOR_PACKAGES = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
-# Прежние имена модулей — прежний адрес того же файла (строки статистики старых лет).
+# Former module names — the former address of the same file (old-year statistics lines).
 _LEGACY_MODULE_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
                            ('claude_', 'plugin'): ('claude_plugin',),
                            ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
 
 
 def _legacy_module_parts(parts: list) -> list:
-    """Свёрнутые прежние имена: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → новый адрес.
+    """Folded former names: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → the new address.
 
-    Проход до насыщения: сворачивание прежнего адреса может открыть следующий переезд —
-    заставы переехали один раз: `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
-    (и в прежней раскладке `claude_.hook.gate.claude_gate_*` — сначала этаж, потом имя).
+    A pass until saturation: folding a former address may open the next move — the gates moved once:
+    `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
+    (and in the former layout `claude_.hook.gate.claude_gate_*` — first the floor, then the name).
     """
     parts = list(parts)
     changed = True
@@ -386,13 +386,13 @@ def _legacy_module_parts(parts: list) -> list:
 
 
 def clacoto_path_module_alias(module) -> str:
-    """Нынешнее имя модуля по его прежнему адресу: строки статистики старых лет.
+    """The current module name by its former address: old-year statistics lines.
 
     `claude_.hook.*` → `claude_hook.*`, `claude_.plugin.*` → `claude_plugin.*`,
     `claude_.claude_ext` → `claude_plugin.claude_plugin_ext`; `claude_.session.*`
-    и прочие — как были. Заставы переехали один раз: `claude_hook.gate.claude_gate_*`
-    → `claude_hook.gate.claude_hook_gate_*`. Читатели статистики сводят старые и новые
-    ключи в один.
+    and the rest — as they were. The gates moved once: `claude_hook.gate.claude_gate_*`
+    → `claude_hook.gate.claude_hook_gate_*`. Readers of statistics fold old and new
+    keys into one.
     """
     return '.'.join(_legacy_module_parts(str(module).split('.')))
 
@@ -401,19 +401,19 @@ def clacoto_path_module_alias(module) -> str:
 
 
 def clacoto_path_plugin_floors(home=None) -> list:
-    """Все этажи установленных плагинов: `(имя, этаж)` для тех, что зависят от clacoto.
+    """All floors of installed plugins: `(name, floor)` for those that depend on clacoto.
 
-    Реестр установок — `<каталог настроек>/plugins/installed_plugins.json` (каталог настраивается
-    `CLAUDE_CONFIG_DIR`); ключ `<имя>@<маркетплейс>`, значение — список записей по объёмам или
-    одна запись. Этажами считаются каталоги установки `hooks/` и `scripts/` — те, что в ней есть,
-    если манифест `.claude-plugin/plugin.json` перечисляет зависимость от clacoto (`clacoto`,
-    `clacoto@<маркетплейс>` или объект с полем `name`). Один плагин даёт несколько пар — по
-    каталогу этажа. Прежний `harness/` принимается ещё один релиз как резервный этаж: переезд
-    слоя не должен в день выхода отрезать точки расширения у прежних установок.
+    The installations registry — `<settings dir>/plugins/installed_plugins.json` (the directory is configurable
+    via `CLAUDE_CONFIG_DIR`); key `<name>@<marketplace>`, value — a list of records by scopes or a
+    single record. The installation directories `hooks/` and `scripts/` count as floors — the ones that exist in it,
+    if the `.claude-plugin/plugin.json` manifest lists a dependency on clacoto (`clacoto`,
+    `clacoto@<marketplace>`, or an object with a `name` field). One plugin gives several pairs — one per
+    floor directory. The former `harness/` is accepted for one more release as a fallback floor: the layer's move
+    must not, on release day, cut off extension points from former installations.
 
-    Включённость сюда не входит: адрес с этажа складывается и для выключенного плагина, а на путь
-    этаж кладёт `clacoto_path_topic_dirs` только у включённого. Поиск кэшируется на процесс: реестр
-    и манифесты за прогон не меняются, а стартовая цена — два-три файла `os`/`json`.
+    Whether it is enabled does not enter here: the address with a floor is composed even for a disabled plugin, and
+    `clacoto_path_topic_dirs` puts the floor on the path only for an enabled one. The search is cached per process: the registry
+    and manifests do not change during a run, and the startup cost is two or three `os`/`json` files.
     """
     key = home if home is not None else os.path.expanduser('~')
     if key not in _PLUGIN_FLOORS:
@@ -430,17 +430,17 @@ def clacoto_path_plugin_floors(home=None) -> list:
 
 
 def _plugin_install_entries(home: str) -> list:
-    """Пары `(имя, installPath)` из реестра установок: ключ `<имя>@<маркетплейс>`, значение — список записей или одна запись."""
+    """`(name, installPath)` pairs from the installations registry: key `<name>@<marketplace>`, value — a list of records or a single record."""
     base = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(home, '.claude')
     try:
-        import json    # лениво: старту слоя json не нужен, пока плагинов не устанавливали
+        import json    # lazily: the layer startup does not need json until plugins are installed
         with open(os.path.join(base, _PLUGIN_INSTALLS_DIR, _PLUGIN_INSTALLED_FILE), encoding='utf-8') as fh:
             data = json.load(fh)
     except (OSError, ValueError):
         return []
     rows = data.get('plugins') if isinstance(data, dict) else None
     if not isinstance(rows, dict):
-        rows = data if isinstance(data, dict) else {}   # плоский словарь ключей тоже принимается
+        rows = data if isinstance(data, dict) else {}   # a flat dictionary of keys is also accepted
     out = []
     for key, value in rows.items():
         if not isinstance(key, str) or '@' not in key:
@@ -452,13 +452,13 @@ def _plugin_install_entries(home: str) -> list:
 
 
 def _plugin_depends_on_clacoto(install_path: str) -> bool:
-    """Перечисляет ли манифест плагина `.claude-plugin/plugin.json` зависимость от clacoto.
+    """Whether the plugin manifest `.claude-plugin/plugin.json` lists a dependency on clacoto.
 
-    Зависимость — строка (`clacoto` или `clacoto@<маркетплейс>`) или объект с полем `name`
-    того же вида; словарь зависимостей принимается по ключам.
+    The dependency — a string (`clacoto` or `clacoto@<marketplace>`) or an object with a `name`
+    field of the same kind; a dictionary of dependencies is accepted by its keys.
     """
     try:
-        import json    # тот же ленивый импорт, что и в реестре установок
+        import json    # the same lazy import as in the installations registry
         with open(os.path.join(install_path, _PLUGIN_MANIFEST), encoding='utf-8') as fh:
             data = json.load(fh)
     except (OSError, ValueError):
@@ -476,12 +476,12 @@ def _plugin_depends_on_clacoto(install_path: str) -> bool:
 
 
 def _strip_plugin_floor(where) -> str:
-    """Путь без префикса найденного этажа плагина: каталог этажа — не часть адреса модуля.
+    """Path without the prefix of the found plugin floor: the floor directory is not part of the module address.
 
-    Абсолютный путь установки (`<installPath>/hooks/<пакет>/…`, `<installPath>/scripts/…`,
-    и у прежних установок `<installPath>/harness/<пакет>/…`) теряет всё до этажа
-    включительно; прежний относительный вид (`plugins/<имя>/harness/…`) срезается выше,
-    в `module_name` и `owner`. Префикса нет — строка как есть.
+    An absolute installation path (`<installPath>/hooks/<package>/…`, `<installPath>/scripts/…`,
+    and for former installations `<installPath>/harness/<package>/…`) loses everything up to and including the floor;
+    the former relative form (`plugins/<name>/harness/…`) is cut higher up,
+    in `module_name` and `owner`. No prefix — the string as is.
     """
     text = str(where).replace(os.sep, '/')
     for _, floor in clacoto_path_plugin_floors():
@@ -492,18 +492,18 @@ def _strip_plugin_floor(where) -> str:
 
 
 def _real_paths() -> set:
-    """Реализованные пути всего sys.path (PYTHONPATH бывает относительным)."""
+    """Realized paths of the whole sys.path (PYTHONPATH can be relative)."""
     cwd = os.getcwd()
     return {os.path.realpath(item or cwd) for item in sys.path}
 
 
 def clacoto_path_demote(near_file, script_dir: str = ''):
-    """Унести каталог запускаемого файла под этажи: `claude_hook.py` рядом с
-    `hooks/claude_hook/claude_hook_dispatch.py` не должен закрывать одноимённый пакет.
+    """Move the launched file's directory below the floors: a `claude_hook.py` next to
+    `hooks/claude_hook/claude_hook_dispatch.py` must not shadow the same-named package.
 
-    Вызывается бутстрапом хуков (`python <файл>`: `sys.path[0]` — каталог файла, а
-    `sitecustomize` мог разложить пути раньше, чем `__main__` появился). Повторный
-    импорт `clacoto_path` этажи не переставляет, поэтому хук зовёт это сам.
+    Called by the hooks bootstrap (`python <file>`: `sys.path[0]` is the file's directory, and
+    `sitecustomize` may have laid out the paths before `__main__` appeared). A repeated
+    import of `clacoto_path` does not reshuffle the floors, so the hook calls this itself.
     """
     if not script_dir and near_file:
         script_dir = os.path.dirname(os.path.realpath(near_file))
@@ -513,22 +513,22 @@ def clacoto_path_demote(near_file, script_dir: str = ''):
 
 
 def _script_dirs() -> set:
-    """Каталоги, которые интерпретатор считает каталогом запускаемого файла."""
+    """Directories that the interpreter considers the launched file's directory."""
     out = set()
     if sys.path:
-        out.add(os.path.realpath(sys.path[0] or os.getcwd()))   # запуск файла: site ещё без __main__
+        out.add(os.path.realpath(sys.path[0] or os.getcwd()))   # file launch: site without __main__ yet
     main_file = getattr(sys.modules.get('__main__'), '__file__', '')
     if main_file:
-        out.add(os.path.dirname(os.path.realpath(main_file)))   # бутстрап после insert(0)
+        out.add(os.path.dirname(os.path.realpath(main_file)))   # bootstrap after insert(0)
     return out
 
 
 def _insert_after(anchor: str, entry: str):
-    """Вставить `entry` сразу за первой записью `anchor`; нет якоря — в конец (тень проекта важнее порядка).
+    """Insert `entry` right after the first `anchor` entry; no anchor — at the end (the project's shadow matters more than order).
 
-    ⚠ Якорь — ПЕРВОЕ вхождение: при дубле корня (корень в `PYTHONPATH` плюс вставка
-    запускателя) этаж обязан встать до каталога самого скрипта в `sys.path[0]`, иначе
-    файл `claude_hook.py` рядом с запускаемым файлом закроет одноимённый пакет.
+    ⚠ The anchor is the FIRST occurrence: with a duplicate of the root (the root in `PYTHONPATH` plus the launcher's insert)
+    the floor must stand before the script's own directory in `sys.path[0]`, otherwise
+    a `claude_hook.py` file next to the launched file would shadow the same-named package.
     """
     want = os.path.realpath(anchor)
     index = -1
@@ -543,7 +543,7 @@ def _insert_after(anchor: str, entry: str):
 
 
 def _ancestors(here: str) -> list:
-    """Каталог и все его родители до корня файловой системы."""
+    """The directory and all its parents up to the filesystem root."""
     out = [here]
     while True:
         parent = os.path.dirname(here)
@@ -554,16 +554,16 @@ def _ancestors(here: str) -> list:
 
 
 def _child_dirs(base):
-    """Неслужебные подкаталоги: без скрытых и без `__pycache__`."""
+    """Non-service subdirectories: without hidden ones and without `__pycache__`."""
     try:
         return [p for p in base.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
     except OSError:
         return []
 
 
-# ------------------------------------------------------------------ setup на импорте
+# ------------------------------------------------------------------ setup at import
 
-# Импорт уже был (второй заход в том же процессе) — путь не трогаем.
+# The import already happened (a second entry in the same process) — we do not touch the path.
 if not getattr(sys.modules[__name__], _SETUP_DONE, False):
     clacoto_path_expand()
     setattr(sys.modules[__name__], _SETUP_DONE, True)
