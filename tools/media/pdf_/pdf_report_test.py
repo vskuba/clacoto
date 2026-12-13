@@ -1,4 +1,4 @@
-"""Тесты `pdf_report` — офлайн: печать подменена PDF из pypdf, chrome не зовём."""
+"""Tests for `pdf_report` — offline: printing is swapped for a pypdf PDF, we never call chrome."""
 import json
 import os
 
@@ -9,8 +9,8 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Na
 from pdf_ import pdf_report as m
 from pdf_.pdf_report import _md_html, pdf_report_build, pdf_report_check
 
-# Поток обязан уехать indirect-объектом: pypdf иначе пишет stream внутри
-# словаря страницы — pypdf такое читает, а pdfium (растер `pdf_render`) нет.
+# The stream must move into an indirect object: otherwise pypdf writes the stream
+# inside the page dictionary — pypdf reads such a thing, pdfium (`pdf_render` raster) does not.
 
 
 def _stream(writer, data):
@@ -20,7 +20,7 @@ def _stream(writer, data):
 
 
 def _page(writer, dense=True):
-    """Плотная страница — серый квадрат на всё поле; разряженная — точка в углу."""
+    """A dense page — a gray square over the whole field; a sparse one — a dot in a corner."""
     p = writer.add_blank_page(width=842, height=595)
     box = b'0.5 0.5 0.5 rg 0 0 842 595 re f' if dense else b'0 0 0 rg 10 10 6 6 re f'
     p[NameObject('/Contents')] = _stream(writer, box)
@@ -28,8 +28,8 @@ def _page(writer, dense=True):
 
 
 def _page_with_image(writer, tall=False, base_dense=True, tone=b'\x80', wide=800):
-    """Страница с Image XObject: tall — фигура 500pt (176 mm), выше тела landscape;
-    wide — ширина рамки в pt (узкая фигура почти не влияет на покрытие)."""
+    """A page with an Image XObject: tall — a 500pt (176 mm) figure, above the landscape body;
+    wide — the frame width in pt (a narrow figure barely affects the coverage)."""
     p = _page(writer, dense=base_dense)
     img = DecodedStreamObject()
     img.set_data(tone * 64)
@@ -59,11 +59,11 @@ def _printer(*makers):
     return print_fn
 
 
-def _report_md(tmp_path, body='Данные прогона.\n\n![Deposit](pic.png)\n'):
+def _report_md(tmp_path, body='Run data.\n\n![Deposit](pic.png)\n'):
     from PIL import Image
     Image.new('RGB', (600, 300), 'white').save(str(tmp_path / 'pic.png'))
     md = tmp_path / 'report.md'
-    md.write_text(f'# Отчёт 11.27\n\n{body}', encoding='utf-8')
+    md.write_text(f'# Report 11.27\n\n{body}', encoding='utf-8')
     return md
 
 
@@ -75,7 +75,7 @@ def test_build_from_markdown_is_clean(tmp_path):
     assert len(got['pages']) == 2 and os.path.isfile(got['sheet'])
     html = open(got['html'], encoding='utf-8').read()
     assert 'A4 landscape' in html and 'max-height: 132mm' in html
-    assert '<th>a</th>' not in html                       # таблиц в теле нет
+    assert '<th>a</th>' not in html                       # no tables in the body
     assert '<figure><img src="pic.png"' in html
 
 
@@ -91,12 +91,12 @@ def test_orphan_page_flagged(tmp_path):
                            print_fn=_printer(lambda w: _page(w), lambda w: _page(w, dense=False)))
     bad = [i for i in got['issues'] if i['kind'] == 'empty-page']
     assert bad and bad[0]['page'] == 2 and not got['ok']
-    # та же страница, пропущенная явным списком, не проблема
+    # the same page skipped by an explicit list is not a problem
     assert pdf_report_check(out, skip_pages=(2,)) == []
 
 
 def test_white_figure_counts_as_content(tmp_path):
-    """Скриншот живой страницы белый: чернил нет, но картинка — содержимое."""
+    """A live page screenshot is white: no ink, but the picture is content."""
     _report_md(tmp_path)
     got = pdf_report_build(str(tmp_path), str(tmp_path / 'r.pdf'), landscape=True,
                            print_fn=_printer(lambda w: _page_with_image(
@@ -110,7 +110,7 @@ def test_tall_figure_flagged(tmp_path):
                            print_fn=_printer(lambda w: _page_with_image(w, tall=True)))
     kinds = [i['kind'] for i in got['issues']]
     assert 'tall-figure' in kinds and not got['ok']
-    # влезшая фигура — чисто
+    # a fitted figure — clean
     ok = pdf_report_build(str(tmp_path), str(tmp_path / 'r2.pdf'), landscape=True,
                           print_fn=_printer(lambda w: _page_with_image(w, tall=False)))
     assert ok['ok']
@@ -121,7 +121,7 @@ def test_sections_json_source(tmp_path):
     Image.new('RGB', (600, 300), 'white').save(str(tmp_path / 'pic.png'))
     (tmp_path / 'sections.json').write_text(json.dumps(
         {'title': 'R', 'meta': {'date': '2025-11-27'},
-         'sections': [{'title': 'A', 'text': 'раз\n\nдва', 'figure': {'src': 'pic.png', 'caption': 'c'}}]},
+         'sections': [{'title': 'A', 'text': 'one\n\ntwo', 'figure': {'src': 'pic.png', 'caption': 'c'}}]},
         ensure_ascii=False), encoding='utf-8')
     got = pdf_report_build(str(tmp_path), str(tmp_path / 'r.pdf'),
                            print_fn=_printer(lambda w: _page(w)))
@@ -130,13 +130,13 @@ def test_sections_json_source(tmp_path):
 
 
 def test_forbid_catches_secret_in_source(tmp_path):
-    _report_md(tmp_path, body='Данные.\n\nkey supersecretvalue999\n')
+    _report_md(tmp_path, body='Data.\n\nkey supersecretvalue999\n')
     got = pdf_report_build(str(tmp_path), str(tmp_path / 'r.pdf'),
                            print_fn=_printer(lambda w: _page(w)),
                            forbid=['supersecretvalue999'])
     assert not got['ok'] and got['sweep']['hits']
     hit = got['sweep']['hits'][0]
-    assert hit['value'] == 'supersecre'            # наружу — только префикс
+    assert hit['value'] == 'supersecre'            # outward — only the prefix
     assert 'supersecretvalue999' not in str(got)
 
 
@@ -148,11 +148,11 @@ def test_html_source_gets_cap_over_author_css(tmp_path):
                            print_fn=_printer(lambda w: _page(w)))
     html = open(got['html'], encoding='utf-8').read()
     assert html.index('max-height:172mm') < html.index('max-height:132mm!important')
-    assert ':not([style*="max-height"])' in html  # потолок догоняет те, кто молчит
+    assert ':not([style*="max-height"])' in html  # the ceiling reaches those who stay silent
 
 
 def test_author_inline_max_height_wins_under_cap(tmp_path):
-    """Инлайн `max-height` меньше потолка — сила; больше — зажимается min()."""
+    """An inline `max-height` below the ceiling stands; above it — min() clamps."""
     (tmp_path / 'report.html').write_text(
         '<html><head><style>img{max-height:172mm}</style></head><body>'
         '<figure><img src="pic.png" style="max-height:60mm">'
@@ -160,13 +160,13 @@ def test_author_inline_max_height_wins_under_cap(tmp_path):
     got = pdf_report_build(str(tmp_path), str(tmp_path / 'r.pdf'), landscape=True,
                            print_fn=_printer(lambda w: _page(w)))
     html = open(got['html'], encoding='utf-8').read()
-    assert 'max-height:min(132mm,60mm)' in html      # автор просил меньше — меньшее и стоит
-    assert 'max-height:min(132mm,300mm)' in html     # просил больше — потолок поверх
-    assert '{max-height:132mm!important}' in html    # молчащих закрывает общее правило
+    assert 'max-height:min(132mm,60mm)' in html      # the author asked less — the less stands
+    assert 'max-height:min(132mm,300mm)' in html     # asked more — the ceiling sits on top
+    assert '{max-height:132mm!important}' in html    # the general rule covers the silent ones
 
 
 def test_cover_page_exempted_in_build(tmp_path):
-    """Обложка без чернил — не провал сборки: skip_pages (он же --cover) доходит до проверок."""
+    """A cover without ink is not a build failure: skip_pages (--cover) reaches the checks."""
     _report_md(tmp_path)
     makers = (lambda w: _page(w, dense=False), lambda w: _page(w))
     got = pdf_report_build(str(tmp_path), str(tmp_path / 'r.pdf'), landscape=True, print_fn=_printer(*makers))
@@ -205,13 +205,13 @@ def test_cli_figure_max_height_alias(monkeypatch):
 
 
 def test_empty_page_reason_names_the_layout(tmp_path):
-    """Провал по пустоте обязан сказать, что именно править: хвост, свободное место, фигуру."""
+    """A failure on emptiness must say what exactly to fix: the tail, the free room, the figure."""
     _report_md(tmp_path)
     out = str(tmp_path / 'r.pdf')
     pdf_report_build(str(tmp_path), out, landscape=True,
                      print_fn=_printer(lambda w: _page(w), lambda w: _page(w, dense=False)))
     bad = [i for i in pdf_report_check(out) if i['kind'] == 'empty-page'][0]
-    assert 'хвост' in bad['detail'] and 'фигур впереди нет' in bad['detail']
+    assert 'tail' in bad['detail'] and 'no figures ahead' in bad['detail']
     assert bad['free_mm'] > 0
 
 
@@ -223,29 +223,29 @@ def test_empty_page_reason_points_to_the_figure(tmp_path):
                           lambda w: _page_with_image(w, tall=True, base_dense=False,
                                                      tone=b'\xff', wide=60)))
     bad = [i for i in got['issues'] if i['kind'] == 'empty-page' and i['page'] == 2][0]
-    assert 'следующая фигура' in bad['detail'] and 'не влезла' in bad['detail']
+    assert 'next figure' in bad['detail'] and 'did not fit' in bad['detail']
     assert bad['figure_mm'] > 130
 
 
 def test_summary_names_the_file_every_problem_and_the_verdict():
-    """Сводка говорит, что PDF собран, перечисляет проблемы по одной и даёт вердикт."""
+    """The summary says the PDF is built, lists the problems one by one and gives a verdict."""
     from pdf_.pdf_report import pdf_report_summary
 
     bad = {'pdf': 'out/r.pdf', 'pages': ['p1.png', 'p2.png'], 'ok': False,
-           'issues': [{'page': 2, 'kind': 'empty', 'detail': 'картинка не загрузилась'}],
+           'issues': [{'page': 2, 'kind': 'empty', 'detail': 'the picture did not load'}],
            'sweep': {'hits': [{'file': 'r.html', 'value': '4111', 'count': 2}]}}
     text = pdf_report_summary(bad)
-    assert 'PDF собран: out/r.pdf (2 стр.)' in text
-    assert 'страница 2: empty — картинка не загрузилась' in text
-    assert 'r.html' in text and 'проблем: 2' in text and text.splitlines()[-1].startswith('FAIL')
+    assert 'PDF built: out/r.pdf (2 pages)' in text
+    assert 'page 2: empty — the picture did not load' in text
+    assert 'r.html' in text and 'problems: 2' in text and text.splitlines()[-1].startswith('FAIL')
 
     good = {'pdf': 'out/r.pdf', 'pages': ['p1.png'], 'ok': True, 'issues': [], 'sweep': None}
-    assert pdf_report_summary(good).splitlines() == ['PDF собран: out/r.pdf (1 стр.)',
-                                                     'PASS: проверка вёрстки чистая']
+    assert pdf_report_summary(good).splitlines() == ['PDF built: out/r.pdf (1 page)',
+                                                     'PASS: the layout check is clean']
 
 
 def test_missing_image_is_named_by_file(tmp_path):
-    """Картинка вёрстки без файла — проблема с именем файла; есть файл или внешняя ссылка — тихо."""
+    """A layout picture without a file — a problem naming the file; with a file or an external link — silence."""
     from pdf_.pdf_report import _missing_images
 
     (tmp_path / 'ok.png').write_bytes(b'png')
