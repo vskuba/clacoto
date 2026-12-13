@@ -1,44 +1,43 @@
-"""Сколько агент делал бы инструменты сам, если бы готовых не было.
+"""How long the agent would have spent building the tools itself if no ready ones existed.
 
-Считает по транскрипту запуска С инструментами (Claude Code stream-json, файл или папка
-`.jsonl`), сколько времени занял бы тот же запуск БЕЗ них: агент шел бы тем же путем,
-но каждый вызванный инструмент пришлось бы сочинять под задачу заново.
+From a transcript of a run WITH tools (Claude Code stream-json, a file or a folder of
+`.jsonl`) it counts how long the same run would have taken WITHOUT them: the agent would
+walk the same path, but every called tool would have to be composed for the task anew.
 
-    python3 -m tool_.tool_cost <транскрипт|папка> [--repo PATH] [--calibration cal.json] [--json]
+    python3 -m tool_.tool_cost <transcript|folder> [--repo PATH] [--calibration cal.json] [--json]
     python3 -m tool_.tool_cost fit <calibration.json>
 
-Модель, вшитая в формулу: разовый инструмент — не «наколяка за шаг» и не «полноценный
-общий инструмент»: он под статью задачи годится и непригоден для следующих, а общий слой
-при этом продолжает допиливаться. Поэтому цена инструмента — не весь его объем, а
-**сложность той части, которую задача реально выполнила**, умноженная на коэффициент.
+The model sewn into the formula: a one-off tool is neither "a scribble per step" nor "a full
+shared tool": it fits this task and is unfit for the next ones, while the shared layer keeps
+being polished meanwhile. So the price of a tool is not its whole volume but **the complexity
+of the part the task actually executed**, multiplied by a coefficient.
 
-Формула (подробнее — `docs/tool_cost.md`):
+The formula (more in `docs/tool_cost.md`):
 
-    points(инструмент)  = строки + 2·ветвления + 8·интеграции + 2·ловушки
-    минуты(инструмент)  = k · points,  k — минут на пункт сложности
-    без инструментов    = замер − время_на_шаги_инструментов + Σ минуты_создания
+    points(tool)   = lines + 2·branches + 8·integrations + 2·traps
+    minutes(tool)  = k · points,  k — minutes per complexity point
+    without tools  = measured − time_on_tool_steps + Σ creation_minutes
 
-где
-* `строки`     — логические строки выполненного кода (пустые и комментарии не в счет);
-* `ветвления`  — цикломатика выполненных функций: `if`/`for`/`while`/`except`/тернарник/
-                 comprehension по 1, `and`/`or` по (членов − 1), плюс 1 на функцию;
-* `интеграции` — сколько разнородных внешних миров трогает выполненный код (ssh, база,
-                 http, браузер, pdf, картинка, git, docker…) — по импортам и вызовам;
-* `ловушки`    — выполненные строки, чей последний коммит — исправление (`fix`, «исправ…»,
-                 «почин…», «не падает», «регресс»…): их знание куплено прежними ошибками;
-* `k`          — из калибровки: прогоны шаг-в-шаг без инструментов дают пары
-                 (сложность, минуты), по ним фитится `k = Σ c·m / Σ c²` (МК через ноль).
+where
+* `lines`        — logical lines of the executed code (blank and comment lines do not count);
+* `branches`     — cyclomatics of the executed functions: `if`/`for`/`while`/`except`/ternary/
+                   comprehension 1 each, `and`/`or` (members − 1) each, plus 1 per function;
+* `integrations` — how many distinct external worlds the executed code touches (ssh, db,
+                   http, browser, pdf, image, git, docker…) — by imports and calls;
+* `traps`        — executed lines whose last commit is a fix (`fix`, «исправ…», «почин…»,
+                   «не падает», «регресс»…): their knowledge was bought by earlier errors;
+* `k`            — from calibration: step-by-step runs without tools give (complexity, minutes)
+                   pairs, `k = Σ c·m / Σ c²` is fitted on them (least squares through zero).
 
-Без файла калибровки коэффициент не выдуман: отчет печатает «коэффициент не откалиброван»
-и только сложность по инструментам.
+Without a calibration file the coefficient is not invented: the report prints "coefficient
+not calibrated" and only the per-tool complexity.
 
-Выполненный код берется из покрытия, если рядом с запуском лежат его данные (`.coverage*`
-или экспорт `coverage json` — их рождает `COVERAGE_PROCESS_START` в стенде); иначе —
-статический транзитивный граф вызовов внутри репозитория от вызванной функции входа
-(в отчете поле `source`: `coverage`, `static` или `mixed`).
+The executed code is taken from coverage when its data lies next to the run (`.coverage*` or
+a `coverage json` export — born by `COVERAGE_PROCESS_START` in the stand); otherwise — the
+static transitive call graph inside the repository from the called entry function (the report
+field `source`: `coverage`, `static` or `mixed`).
 
-Ищут словами: цена инструментов; сколько без инструментов; оценка времени агента;
-сколько стоит сделать инструмент с нуля.
+Search: tool cost, how long without tools, agent time estimate, cost of building a tool from scratch
 """
 import argparse
 import ast
@@ -51,63 +50,63 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
-# ------------------------------------------------------------------ разбор транскрипта
+# ------------------------------------------------------------------ transcript parsing
 
-# Шаги-инструменты в bash-команде: диспетчер проекта, модуль общего слоя, вызов его
-# функции. Вход `cct` — голый или с путём до `bin/` любого прежнего входа.
+# Tool steps in a bash command: the project dispatcher, a shared-layer module, a call of its
+# function. The `cct` entry — bare or with a path to `bin/` of any former entry.
 TOOL_COST_AI_RE = re.compile(
     r'(?:^|[\s;|&(])(?:\S*/)?(?:(?:bin/)?cct|bin/project_ai)\s+([A-Za-z0-9_.-]+)')
 TOOL_COST_PY_M_RE = re.compile(r'-m\s+([A-Za-z_][A-Za-z0-9_.]*)')
 TOOL_COST_FROM_RE = re.compile(
     r'from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+([A-Za-z_][A-Za-z0-9_]*)')
-# Подкоманды диспетчера, ведущие в общий слой: поиск — в `tool_find`, список — в опись.
+# Dispatcher subcommands leading to the shared layer: search — to `tool_find`, list — to the inventory.
 TOOL_COST_AI_SUBS = {'find': 'tool_.tool_find', 'list': 'tool_.tool_catalog'}
-# Разделители команд в одной строке bash'а: шаг с `&&` разбирается по частям.
+# Command separators in one bash line: a step with `&&` is parsed by parts.
 TOOL_COST_SEP_RE = re.compile(r'&&|\|\||[;\n|]')
 
-# ------------------------------------------------------------------ формула сложности
+# ------------------------------------------------------------------ the complexity formula
 
-# Веса пунктов формулы: строка, ветвление, интеграция, ловушка.
+# The formula point weights: line, branch, integration, trap.
 TOOL_COST_W_LINE = 1
 TOOL_COST_W_BRANCH = 2
 TOOL_COST_W_INTEGRATION = 8
 TOOL_COST_W_PITFALL = 2
 
-# Интеграции по корню импорта — какой внешний мир трогает выполненный код. `git`
-# добавляется отдельно: по строковой константе команды (`git …`) в теле модуля.
+# Integrations by the import root — which external world the executed code touches. `git`
+# is added separately: by the command string constant (`git …`) in the module body.
 TOOL_COST_INTEGRATIONS = {
-    'ssh_': 'ssh', 'mysql_': 'база', 'sql_': 'база', 'sqllite3': 'база', 'redis_': 'база',
-    'qdrant_': 'база', 'opensearch_': 'база', 'rabbitmq_': 'база',
+    'ssh_': 'ssh', 'mysql_': 'db', 'sql_': 'db', 'sqllite3': 'db', 'redis_': 'db',
+    'qdrant_': 'db', 'opensearch_': 'db', 'rabbitmq_': 'db',
     'http_': 'http', 'net_': 'http', 'socketio_': 'http', 'uvicorn_': 'http',
-    'browser_': 'браузер', 'web_': 'браузер',
-    'pdf_': 'pdf', 'docx_': 'документ',
-    'image_': 'картинка', 'video_': 'картинка', 'font_': 'картинка',
-    'docker_': 'docker', 'adb_': 'телефон', 'apk_': 'телефон',
-    'telegram_': 'мессенджер', 'whatsapp_': 'мессенджер', 'slack_': 'мессенджер',
-    'email_': 'почта', 'mail_': 'почта',
-    'deploy_': 'выкладка', 'circleci_': 'ci',
+    'browser_': 'browser', 'web_': 'browser',
+    'pdf_': 'pdf', 'docx_': 'document',
+    'image_': 'image', 'video_': 'image', 'font_': 'image',
+    'docker_': 'docker', 'adb_': 'phone', 'apk_': 'phone',
+    'telegram_': 'messenger', 'whatsapp_': 'messenger', 'slack_': 'messenger',
+    'email_': 'mail', 'mail_': 'mail',
+    'deploy_': 'deploy', 'circleci_': 'ci',
 }
-# Паттерн коммита-исправления: строка, тронутая таким, — ловушка (знание куплено ошибкой).
+# The fix-commit pattern: a line touched by such a commit is a trap (knowledge bought by an error).
 TOOL_COST_FIX_RE = re.compile(
     r'(?i)\bfix(es|ed|ing)?\b|hotfix|исправ|почин|чинит|не пада|не падает|падает пр|'
     r'регресс|обход|костыл|краш|откат|вылеч')
 
-# Потолки статического графа: цикл по импортам слоя без них обошел бы весь репозиторий.
+# The static graph caps: without them the layer-import loop would walk the whole repository.
 TOOL_COST_MAX_FUNCS = 500
 TOOL_COST_MAX_FILES = 80
 
-# Имена функций входа при запуске модуля как CLI.
+# Entry function names when a module is run as a CLI.
 TOOL_COST_MAINS = ('main', 'cli', '_main')
 
 
 def tool_cost_detect(command: str, repo: str = '') -> list:
-    """Инструменты, вызванные одной bash-командой: [(модуль, {функции-входы}), …].
+    """Tools called by one bash command: [(module, {entry functions}), …].
 
-    Ищут словами: какие инструменты вызвала команда; чем запущен инструмент.
+    Search: which tools a command called, what launched a tool
 
-    Видит `bin/project_ai <mod|find>` (и новый layout `cct …`),
-    `python3 -m ns_.mod`, `from ns_.mod import func` внутри `python -c`. С `repo` чужие
-    импорты отсекаются: инструмент — только тот модуль, файл которого лежит в репозитории.
+    Sees `bin/project_ai <mod|find>` (and the new layout `cct …`),
+    `python3 -m ns_.mod`, `from ns_.mod import func` inside `python -c`. With `repo` foreign
+    imports are cut off: a tool is only a module whose file lies in the repository.
     """
     found = []
     for part in TOOL_COST_SEP_RE.split(command or ''):
@@ -120,8 +119,8 @@ def tool_cost_detect(command: str, repo: str = '') -> list:
         if 'python' in part:
             for m in TOOL_COST_PY_M_RE.finditer(part):
                 found.append((m.group(1), ''))
-        # `from …` ловим и в кусках без слова python: тело `python -c` режется
-        # разделителями на строки, импорт оказывается в куске, где python уже не видно.
+        # `from …` is caught even in pieces without the word python: the `python -c` body is cut
+        # by the separators into lines, the import lands in a piece where python is no longer visible.
         for m in TOOL_COST_FROM_RE.finditer(part):
             mod, func = m.group(1), m.group(2)
             if '.' in mod and _tool_cost_file(repo, mod):
@@ -139,14 +138,14 @@ def tool_cost_detect(command: str, repo: str = '') -> list:
 
 
 def tool_cost_parse(paths, repo: str = '') -> list:
-    """Запуски из транскриптов Claude Code (файл или папка `*.jsonl`), по файлу на запуск.
+    """Runs from Claude Code transcripts (a file or a folder of `*.jsonl`), one run per file.
 
-    Ищут словами: разобрать транскрипт; время шагов инструмента; что запускал агент.
+    Search: parse a transcript, tool step time, what the agent ran
 
-    Каждый шаг — вызов инструмента с временем: `t_end` — timestamp строки `tool_result`;
-    `t_start` — timestamp строки `tool_use`, а в версиях лога без него — последний
-    timestamp до `tool_use` (шаги, отданные одним сообщением, стартуют от него). Замер
-    запуска — `duration_ms` строки `result`, без нее — крайний разрыв timestamps.
+    Every step is a tool call with time: `t_end` — the timestamp of the `tool_result` line;
+    `t_start` — the timestamp of the `tool_use` line, and in log versions without it — the last
+    timestamp before `tool_use` (steps given by one message start from it). The run's measure
+    is `duration_ms` of the `result` line, without it — the extreme timestamp gap.
     """
     runs = []
     for path in _tool_cost_expand(paths):
@@ -194,11 +193,11 @@ def tool_cost_parse(paths, repo: str = '') -> list:
 
 
 def tool_cost_exercised(tool: str, repo: str, funcs=('',), coverage=None) -> dict:
-    """Код, который задача реально выполнила в инструменте: строки по файлам и функции.
+    """The code the task actually executed in the tool: lines by files and functions.
 
-    Покрытие (`coverage` — карта из `tool_cost_coverage`) важнее статики: файлы, закрытые
-    им, берутся из него; остальное добирается статическим графом вызовов от `funcs`
-    (пустое имя — вход CLI модуля). `source`: `coverage`, `static` или `mixed`.
+    Coverage (`coverage` — the map from `tool_cost_coverage`) outranks statics: files covered
+    by it are taken from it; the rest is gathered by the static call graph from `funcs`
+    (an empty name — the module's CLI entry). `source`: `coverage`, `static` or `mixed`.
     """
     starts = [f for f in (funcs or ('',)) if f]
     graph = _tool_cost_graph(tool, repo, starts)
@@ -220,10 +219,10 @@ def tool_cost_exercised(tool: str, repo: str, funcs=('',), coverage=None) -> dic
 
 def tool_cost_complexity(tool: str, repo: str, funcs=('',), coverage=None,
                          blame: bool = True) -> dict:
-    """Сложность выполненной части инструмента: `points` и состав формулы.
+    """Complexity of the executed part of the tool: `points` and the formula's composition.
 
-    `points = строки + 2·ветвления + 8·интеграции + 2·ловушки` — веса константами
-    `TOOL_COST_W_*` файла; логические строки — без пустых и чистых комментариев.
+    `points = lines + 2·branches + 8·integrations + 2·traps` — the weights are the file's
+    `TOOL_COST_W_*` constants; logical lines — without blank and pure-comment ones.
     """
     ex = tool_cost_exercised(tool, repo, funcs, coverage)
     loc = branches = pitfalls = 0
@@ -248,12 +247,12 @@ def tool_cost_complexity(tool: str, repo: str, funcs=('',), coverage=None,
 
 
 def tool_cost_coverage(dirs) -> dict:
-    """Карта покрытия «файл репозитория → выполненные строки» из `.coverage*` и json-экспорта.
+    """The coverage map "repository file → executed lines" from `.coverage*` and the json export.
 
-    Форматы: экспорт `coverage json` (`files` → `executed_lines`) и sqlite `.coverage`
-    от `COVERAGE_PROCESS_START` (таблица `context`, колонка `line_bits`: префикс `CTR_` —
-    zlib-сжатый текст интервалов). Пути покрытий сопоставляются репозиторию хвостом
-    `папка/модуль.py`.
+    Formats: the `coverage json` export (`files` → `executed_lines`) and the sqlite `.coverage`
+    from `COVERAGE_PROCESS_START` (the `context` table, the `line_bits` column: the `CTR_`
+    prefix — zlib-compressed interval text). Coverage paths are matched to the repository by
+    the `folder/module.py` tail.
     """
     out = {}
     for root in [str(d) for d in (dirs or []) if d and os.path.isdir(d)]:
@@ -264,16 +263,16 @@ def tool_cost_coverage(dirs) -> dict:
 
 
 def tool_cost_fit(rows: list) -> dict:
-    """Коэффициент k (минут на пункт) наименьшими квадратами через ноль: `k = Σ c·m / Σ c²`.
+    """The coefficient k (minutes per point) by least squares through zero: `k = Σ c·m / Σ c²`.
 
-    Ищут словами: откалибровать коэффициент; фит по замерам; минут на пункт сложности.
+    Search: calibrate the coefficient, fit by measurements, minutes per complexity point
 
     Args:
-        rows: `[{'tool', 'complexity', 'minutes'}, …]` — прогоны шаг-в-шаг без инструментов.
+        rows: `[{'tool', 'complexity', 'minutes'}, …]` — step-by-step runs without tools.
 
     Returns:
-        `{'k', 'rms', 'n', 'rows'}`; в `rows` у каждой строки — поле `residual`; при
-        пустом входе или нулевых сложностях `k = 0`.
+        `{'k', 'rms', 'n', 'rows'}`; in `rows` every row gets a `residual` field; with an
+        empty input or zero complexities `k = 0`.
     """
     rows = [dict(r) for r in rows]
     num = sum(float(r['complexity']) * float(r['minutes']) for r in rows)
@@ -286,7 +285,7 @@ def tool_cost_fit(rows: list) -> dict:
 
 
 def tool_cost_load_calibration(path: str) -> dict:
-    """Калибровка из файла: готовые строки фитятся на месте, готовый `k` берется как есть."""
+    """Calibration from a file: ready rows are fitted on the spot, a ready `k` is taken as it is."""
     if not path or not os.path.exists(path):
         return {}
     try:
@@ -302,12 +301,12 @@ def tool_cost_load_calibration(path: str) -> dict:
 
 def tool_cost_run_report(paths, repo: str = '', calibration: dict | None = None,
                          coverage_dirs=None, blame: bool = True) -> dict:
-    """Отчет по запускам: замер, время на шаги инструментов, цена создания, путь без них.
+    """The report over runs: the measure, time on tool steps, the creation price, the path without them.
 
-    «Без инструментов» = замер − время шагов инструментов + Σ минуты создания; по каждому
-    инструменту — сложность выполненной части и (при калибровке с `k`) оценка создания.
-    Покрытие по умолчанию ищется в рабочей папке запуска (его `cwd` из транскрипта) и
-    рядом с файлом транскрипта.
+    "Without tools" = measured − tool-step time + Σ creation minutes; per tool — the complexity
+    of the executed part and (with a calibration carrying `k`) the creation estimate.
+    Coverage is searched by default in the run's working folder (its `cwd` from the transcript)
+    and next to the transcript file.
     """
     calibration = calibration or {}
     k = float(calibration.get('k') or 0.0)
@@ -355,7 +354,7 @@ def tool_cost_run_report(paths, repo: str = '', calibration: dict | None = None,
 
 
 def tool_cost_text(report: dict) -> str:
-    """Человеческий отчет: по запуску — заголовок и таблица инструментов, сверху — сводка."""
+    """The human report: per run — a header and a tool table, on top — the summary."""
     out = [f'repository: {report["repo"]}' if report.get('repo') else 'repository: —',
            f'coefficient: {report["k"]} min/point' if report['calibrated']
            else 'coefficient not calibrated']
@@ -382,7 +381,7 @@ def tool_cost_text(report: dict) -> str:
 
 
 def main(argv=None) -> int:
-    """CLI: отчет по транскриптам или фит коэффициента по файлу калибровки."""
+    """CLI: a report over transcripts or the coefficient fit from a calibration file."""
     ap = argparse.ArgumentParser(prog='tool_cost', description=__doc__.splitlines()[0])
     ap.add_argument('paths', nargs='+', help='transcripts .jsonl or a folder of them; '
                                             'for `fit` — calibration.json')
@@ -413,11 +412,11 @@ def main(argv=None) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- приватное
+# --------------------------------------------------------------------------- private
 
 
 def _tool_cost_expand(paths) -> list:
-    """Транскрипты из аргументов: файлы как есть, папки — `*.jsonl` в алфавитном порядке."""
+    """Transcripts from the arguments: files as they are, folders — `*.jsonl` in alphabetical order."""
     out = []
     for p in paths or []:
         p = str(p)
@@ -429,13 +428,13 @@ def _tool_cost_expand(paths) -> list:
 
 
 def _tool_cost_content(d: dict) -> list:
-    """Блоки сообщения строки транскрипта: списком, чем бы они ни были свернуты."""
+    """The message blocks of a transcript line: a list, or empty when the content is folded otherwise."""
     content = (d.get('message') or {}).get('content')
     return content if isinstance(content, list) else []
 
 
 def _tool_cost_ts(value) -> float:
-    """ISO-timestamp строки транскрипта в секунды; без него — 0."""
+    """The ISO timestamp of a transcript line in seconds; without it — 0."""
     if not value:
         return 0.0
     try:
@@ -445,7 +444,7 @@ def _tool_cost_ts(value) -> float:
 
 
 def _tool_cost_file(repo: str, tool: str) -> str:
-    """Файл инструмента в репозитории: `ns_.mod` → `repo/ns_/mod.py`; нет — пусто."""
+    """The tool's file in the repository: `ns_.mod` → `repo/ns_/mod.py`; absent — empty."""
     if not repo or not tool or '.' not in tool:
         return ''
     path = os.path.join(repo, *tool.split('.')) + '.py'
@@ -453,7 +452,7 @@ def _tool_cost_file(repo: str, tool: str) -> str:
 
 
 def _tool_cost_tree(path: str):
-    """AST файла репозитория: кэш на процесс, битый файл — None."""
+    """The AST of a repository file: a per-process cache, a broken file — None."""
     cache = _tool_cost_tree.__dict__.setdefault('cache', {})
     if path not in cache:
         try:
@@ -464,11 +463,11 @@ def _tool_cost_tree(path: str):
 
 
 def _tool_cost_module(path: str) -> dict:
-    """Разбор модуля для графа: defs (функции и классы), импорты, строки верха файла.
+    """Parsing a module for the graph: defs (functions and classes), imports, the file's top lines.
 
-    Импорт внутри `try:` с обработкой `ImportError` — факультативный: граф в него не
-    идет (там, где библиотека не стоит, код не исполнялся), но строки верха остаются —
-    сам try исполняется при import.
+    An import inside `try:` with an `ImportError` handler is optional: the graph does not go
+    into it (where the library is not installed the code did not execute), but the top lines
+    stay — the try itself executes at import.
     """
     tree = _tool_cost_tree(path)
     imports, defs, top = {}, {}, set()
@@ -495,7 +494,7 @@ def _tool_cost_module(path: str) -> dict:
 
 
 def _tool_cost_optional(node) -> set:
-    """Идентичеры import-узлов под `try:` с обработкой ImportError — факультативные."""
+    """Identities of the import nodes under a `try:` with an ImportError handler — optional."""
     out = set()
     for sub in ast.walk(node):
         if isinstance(sub, ast.Try) and any(
@@ -507,7 +506,7 @@ def _tool_cost_optional(node) -> set:
 
 
 def _tool_cost_def_lines(node) -> set:
-    """Строки определения: у функции — все тело, у класса — шапка и поля, не методы."""
+    """The definition's lines: a function — the whole body, a class — the header and fields, not methods."""
     if not isinstance(node, ast.ClassDef):
         return set(range(node.lineno, getattr(node, 'end_lineno', node.lineno) + 1))
     out = {node.lineno}
@@ -519,11 +518,12 @@ def _tool_cost_def_lines(node) -> set:
 
 
 def _tool_cost_graph(tool: str, repo: str, funcs: list) -> dict:
-    """Статический транзитивный граф вызовов внутри репозитория от входов инструмента.
+    """The static transitive call graph inside the repository from the tool's entries.
 
-    Вход — названная функция, а при пустом списке — CLI-вход модуля (`main`), а если и
-    его нет — все публичные функции модуля. Строки верха каждого затронутого файла
-    считаются выполненными: import исполняет модуль. Чужие модули в граф не идут.
+    The entry is a named function, and with an empty list — the module's CLI entry (`main`),
+    and if even that is absent — all public functions of the module. The top lines of every
+    touched file count as executed: import executes the module. Foreign modules do not enter
+    the graph.
     """
     files, funcs_seen, queue = {}, set(), []
     entry_file = _tool_cost_file(repo, tool)
@@ -559,7 +559,7 @@ def _tool_cost_graph(tool: str, repo: str, funcs: list) -> dict:
                 t_path = _tool_cost_file(repo, t_mod)
                 t_func = t_name
                 if not t_path and t_name and _tool_cost_file(repo, f'{t_mod}.{t_name}'):
-                    # `from pkg import obj`, obj — модуль или функция пакета.
+                    # `from pkg import obj`, obj is a module or a function of the package.
                     t_path, t_func = _tool_cost_file(repo, f'{t_mod}.{t_name}'), ''
                 if not t_path:
                     continue
@@ -571,7 +571,7 @@ def _tool_cost_graph(tool: str, repo: str, funcs: list) -> dict:
 
 
 def _tool_cost_resolve(call: ast.Call, mod: dict):
-    """Куда указывает вызов: (`модуль`, `функция`) — локальная defs или импорт; нет — None."""
+    """Where the call points: (`module`, `function`) — local defs or an import; none — None."""
     fn = call.func
     if isinstance(fn, ast.Name):
         if fn.id in mod['defs']:
@@ -588,7 +588,7 @@ def _tool_cost_resolve(call: ast.Call, mod: dict):
 
 
 def _tool_cost_logical(path: str, lines) -> int:
-    """Логические строки из набора физических: без пустых и чисто комментных."""
+    """Logical lines from a set of physical ones: without blank and pure-comment ones."""
     try:
         text = Path(path).read_text(encoding='utf-8').splitlines()
     except OSError:
@@ -598,7 +598,7 @@ def _tool_cost_logical(path: str, lines) -> int:
 
 
 def _tool_cost_branches(node) -> int:
-    """Цикломатика определения: 1 + решения; `and`/`or` — по (членов − 1)."""
+    """Cyclomatics of a definition: 1 + decisions; `and`/`or` — (members − 1) each."""
     n = 1
     decision_types = tuple(t for t in (getattr(ast, name, None) for name in
                                        ('If', 'IfExp', 'For', 'AsyncFor', 'While',
@@ -612,7 +612,7 @@ def _tool_cost_branches(node) -> int:
 
 
 def _tool_cost_integrations(tree) -> set:
-    """Внешние миры модуля: по корням импортов и по строковой константе команды git."""
+    """The module's external worlds: by import roots and by the git command string constant."""
     out = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
@@ -627,7 +627,7 @@ def _tool_cost_integrations(tree) -> set:
 
 
 def _tool_cost_pitfalls(repo: str, rel: str, lines) -> int:
-    """Выполненные строки, чей последний коммит — исправление: знание, купленное ошибкой."""
+    """Executed lines whose last commit is a fix: knowledge bought by an error."""
     blame = _tool_cost_blame(repo, rel)
     if not blame:
         return 0
@@ -636,8 +636,8 @@ def _tool_cost_pitfalls(repo: str, rel: str, lines) -> int:
 
     def subject(sha: str) -> str:
         if sha not in resolved:
-            # поле sha в blame строго 40 колонок: у границы истории занят «^»,
-            # и хвост отрезан — несуществующий ключ добирается префиксом.
+            # the sha field in blame is strictly 40 columns: at the history boundary «^» takes
+            # a column and the tail is cut — a non-existent key is fetched by prefix.
             resolved[sha] = '' if sha == '0' * 40 else (
                 subjects.get(sha) or next(
                     (s for k, s in subjects.items() if k.startswith(sha)), ''))
@@ -648,7 +648,7 @@ def _tool_cost_pitfalls(repo: str, rel: str, lines) -> int:
 
 
 def _tool_cost_blame(repo: str, rel: str) -> dict:
-    """Строка → sha последнего коммита строки; нечитаемый/неотслеживаемый файл — пусто."""
+    """Line → the sha of the line's last commit; an unreadable/untracked file — empty."""
     cache = _tool_cost_blame.__dict__.setdefault('cache', {})
     if (repo, rel) not in cache:
         rows = {}
@@ -656,7 +656,7 @@ def _tool_cost_blame(repo: str, rel: str) -> dict:
             proc = subprocess.run(['git', '-C', repo, 'blame', '-l', '-w', '--', rel],
                                   capture_output=True, text=True, timeout=60)
             for i, line in enumerate(proc.stdout.splitlines(), start=1):
-                sha = line.lstrip('^').split(' ', 1)[0]  # «^» — коммит-граница истории.
+                sha = line.lstrip('^').split(' ', 1)[0]  # «^» — the history boundary commit.
                 if re.fullmatch(r'[0-9a-f]{7,40}', sha):
                     rows[i] = sha
         except (OSError, subprocess.TimeoutExpired):
@@ -666,7 +666,7 @@ def _tool_cost_blame(repo: str, rel: str) -> dict:
 
 
 def _tool_cost_subjects(repo: str) -> dict:
-    """sha → тема коммита по всей истории репозитория — один `git log` на отчет."""
+    """sha → the commit subject over the whole repository history — one `git log` per report."""
     cache = _tool_cost_subjects.__dict__.setdefault('cache', {})
     if repo not in cache:
         rows = {}
@@ -683,7 +683,7 @@ def _tool_cost_subjects(repo: str) -> dict:
 
 
 def _tool_cost_coverage_files(root: str) -> list:
-    """Файлы покрытия под папкой запуска: `.coverage*` и `*coverage.json`, без чужих деревьев."""
+    """Coverage files under the run folder: `.coverage*` and `*coverage.json`, without foreign trees."""
     found, walk = set(), [root]
     while walk:
         cur = walk.pop()
@@ -703,7 +703,7 @@ def _tool_cost_coverage_files(root: str) -> list:
 
 
 def _tool_cost_coverage_read(path: str) -> dict:
-    """Выполненные строки одного файла покрытия: json-экспорт или sqlite `.coverage`."""
+    """Executed lines of one coverage file: the json export or the sqlite `.coverage`."""
     try:
         with open(path, 'rb') as fh:
             blob = fh.read()
@@ -740,7 +740,7 @@ def _tool_cost_coverage_read(path: str) -> dict:
 
 
 def _tool_cost_cov_rel(fname: str) -> str:
-    """Путь покрытия → относительный путь в репозитории: хвост `папка/модуль.py`."""
+    """A coverage path → the relative path in the repository: the `folder/module.py` tail."""
     parts = str(fname).replace(os.sep, '/').rstrip('/').split('/')
     for i in range(len(parts) - 1, 0, -1):
         if parts[i].endswith('.py') and re.fullmatch(r'[A-Za-z0-9_]+', parts[i - 1] or ''):
@@ -749,7 +749,7 @@ def _tool_cost_cov_rel(fname: str) -> str:
 
 
 def _tool_cost_ranges(bits) -> list:
-    """Колонка `line_bits` sqlite-покрытия: `CTR_` + zlib текст `1,3-7,…` либо просто текст."""
+    """The `line_bits` column of the sqlite coverage: `CTR_` + zlib text `1,3-7,…` or plain text."""
     if isinstance(bits, memoryview):
         bits = bits.tobytes()
     text = ''
