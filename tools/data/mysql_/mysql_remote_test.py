@@ -1,33 +1,33 @@
-"""`mysql_remote_test`: разовый запрос к проду — ssh подменён, проверяем собранный скрипт и разбор.
+"""`mysql_remote_test`: a one-off query to production — ssh is substituted; we check the assembled script and the parsing.
 
-Стратегия офлайн: `ssh_x` — единственная дверь наружу; подменяем её записью
-вызовов и готовыми ответами. Решение «читать или править», разбор имени в
-запрос, путь до `.env` и разбор TSV — чистая логика этого модуля, её и
-проверяем по результату.
+Offline strategy: `ssh_x` is the only door outside; we substitute it with call
+logging and ready answers. The "read or edit" decision, the name parsing into
+the query, the path to `.env` and the TSV parsing are this module's pure
+logic, and we check them by result.
 """
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
 import mysql_.mysql_remote as mod
 
 
-# ————— читать или править —————
+# ————— read or edit —————
 
 
 @pytest.mark.parametrize('sql', [
     'SELECT 1', 'show tables', 'DESCRIBE t', 'desc t', 'explain select 1',
     'WITH x AS (SELECT 1) SELECT * FROM x',
-    "SELECT 'а;б'",                       # `;` внутри строки — один читающий запрос
-    '-- разведка\nSELECT 1',               # шапка-комментарий не команда
+    "SELECT 'а;б'",                       # `;` inside a string — one reading query
+    '-- reconnaissance\nSELECT 1',               # a header comment is not a command
     'SELECT 1; SELECT 2',
 ])
 def test_read_only_words_pass(sql):
@@ -35,9 +35,9 @@ def test_read_only_words_pass(sql):
 
 
 @pytest.mark.parametrize('sql', [
-    '',                                     # пусто — не читающий: отказ, а не «пусто ок»
+    '',                                     # empty — not reading: a refusal, not "empty is fine"
     'UPDATE t SET a = 1',
-    'SELECT 1; DELETE FROM t',              # читающий запрос, а внутри правка
+    'SELECT 1; DELETE FROM t',              # a reading query, and an edit inside
     'INSERT INTO t VALUES (1)',
     'LOAD DATA INFILE "x" INTO TABLE t',
 ])
@@ -46,9 +46,9 @@ def test_write_words_refused(sql):
 
 
 def test_write_guard_refuses_without_ssh(monkeypatch):
-    """Без `write=True` до хоста не доходит ни слова: сам вызов — провал теста."""
+    """Without `write=True` not a word reaches the host: the call itself is a test failure."""
     def boom(*a, **kw):
-        raise AssertionError('правки без write=True до хоста доходить не должны')
+        raise AssertionError('edits without write=True must not reach the host')
 
     monkeypatch.setattr(mod, 'ssh_x', boom)
     got = mod.mysql_remote_sql('DELETE FROM t', 'prod')
@@ -62,28 +62,28 @@ def test_write_true_passes_through(monkeypatch):
     assert mod.mysql_remote_sql('DELETE FROM t', 'prod', write=True)['output'] == 'ok'
 
 
-# ————— сборка скрипта —————
+# ————— assembling the script —————
 
 
 def test_script_loads_env_on_host_and_keeps_secret_out(monkeypatch):
-    """Учётки читаются там: `set -a`, `. файл`, пароль только через окружение контейнера."""
+    """The credentials are read there: `set -a`, `. file`, the password only through the container environment."""
     seen = _capture_ssh(monkeypatch)
 
     mod.mysql_remote_sql('SELECT 1', 'prod', container='prod-mysql',
                          env_file='.env.prod', app_dir='~/app')
     script = '\n'.join(seen['script'])
 
-    assert script.startswith('cd "$HOME/app"')          # тильда разбирается вне кавычек
+    assert script.startswith('cd "$HOME/app"')          # the tilde is resolved outside quotes
     assert 'set -a\n. ./.env.prod\nset +a' in script
     assert 'docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" prod-mysql mysql' in script
-    assert '--default-character-set=utf8mb4' in script  # без неё кириллица в JSON бьётся
+    assert '--default-character-set=utf8mb4' in script  # without it, Cyrillic in JSON breaks
     assert script.endswith(' -u"$MYSQL_USER" "$MYSQL_DATABASE"')
-    assert seen['args'] == {'CLACOTO_SQL': 'SELECT 1'}      # SQL не светится в argv
+    assert seen['args'] == {'CLACOTO_SQL': 'SELECT 1'}      # SQL does not show up in argv
     assert seen['quiet'] == mod.MYSQL_REMOTE_QUIET
 
 
 def test_rows_flag_switches_table_to_bare_tabs(monkeypatch):
-    """`rows=True` — голые строки (`-N -B`) для разбора; без него человек видит таблицу."""
+    """`rows=True` — bare rows (`-N -B`) for parsing; without it the human sees a table."""
     seen = _capture_ssh(monkeypatch)
     mod.mysql_remote_sql('SELECT 1', 'prod', rows=True)
     assert '-N -B' in '\n'.join(seen['script']) and ' -t ' not in '\n'.join(seen['script'])
@@ -94,21 +94,21 @@ def test_rows_flag_switches_table_to_bare_tabs(monkeypatch):
 
 
 def test_sql_with_dollar_on_start_goes_untouched(monkeypatch):
-    """Значение с `$` на начале ssh_x счёл бы ссылкой на локальное окружение."""
+    """A value starting with `$` ssh_x would have taken for a reference to the local environment."""
     seen = _capture_ssh(monkeypatch)
     mod.mysql_remote_sql('$REPLACE INTO t VALUES (1)', 'prod', write=True)
 
     assert seen['args']['CLACOTO_SQL'].startswith('\n')
 
 
-# ————— разведка —————
+# ————— reconnaissance —————
 
 
 def test_tables_mask_is_quoted_literal(monkeypatch):
     seen = _capture_ssh(monkeypatch, answer={'code': 0, 'output': 'orders\nusers\n', 'error': ''})
 
     assert mod.mysql_remote_tables('prod', like="ord'er%") == ['orders', 'users']
-    assert "LIKE 'order%'" in seen['sql']       # кавычка из маски вон, маска `%` жива
+    assert "LIKE 'order%'" in seen['sql']       # the quote out of the mask, the `%` mask alive
 
 
 def test_columns_shapes_describe_rows(monkeypatch):
@@ -122,7 +122,7 @@ def test_columns_shapes_describe_rows(monkeypatch):
     assert got == [{'column': 'id', 'type': 'int', 'null': 'NO', 'key': 'PRI'},
                    {'column': 'title', 'type': 'varchar(200)', 'null': 'YES', 'key': ''},
                    {'column': 'short', 'type': 'date', 'null': '', 'key': ''}]
-    assert seen['sql'] == 'DESCRIBE `заказыx`'  # имя в кавачки, обратные кавычки из него вон
+    assert seen['sql'] == 'DESCRIBE `заказыx`'  # the name into backticks, backticks out of it
 
 
 def test_find_joins_table_and_column(monkeypatch):
@@ -130,26 +130,26 @@ def test_find_joins_table_and_column(monkeypatch):
                                             'output': 'film\ttitle\nfilms\t\n', 'error': ''})
     got = mod.mysql_remote_find('prod', 'fil%t')
 
-    assert got == ['film.title', 'films.']  # попадание по имени таблицы — с точкой на конце
-    assert "LIKE '%filt%'" in seen['sql']   # `%` из слова — не маска: в запрос уходит имя
+    assert got == ['film.title', 'films.']  # a hit by table name — with a dot at the end
+    assert "LIKE '%filt%'" in seen['sql']   # `%` from a word is not a mask: the name goes into the query
     assert 'information_schema.COLUMNS' in seen['sql'] and 'information_schema.TABLES' in seen['sql']
 
 
 def test_recon_failure_raises_not_empty(monkeypatch):
-    """Молчаливый пустой ответ на разведке хуже слова: оператор решит, что базы пусты."""
+    """A silent empty answer in reconnaissance is worse than a word: the operator will think the databases are empty."""
     _capture_ssh(monkeypatch, answer={'code': 1, 'output': '', 'error': 'ERROR 2002: socket'})
 
     with pytest.raises(RuntimeError, match='ERROR 2002'):
         mod.mysql_remote_tables('prod')
 
 
-# ————— приватные мелочи, за которые наступали —————
+# ————— private details one stepped on —————
 
 
 @pytest.mark.parametrize('path, want', [
     ('.env', './.env'),
-    ('.env.prod', './.env.prod'),            # имя с точкой на начале — голое, не относительный путь
-    ('cfg/app.env', 'cfg/app.env'),          # со слэшем POSIX ищет сам
+    ('.env.prod', './.env.prod'),            # a name starting with a dot is bare, not a relative path
+    ('cfg/app.env', 'cfg/app.env'),          # with a slash POSIX searches itself
     ('a b.env', "'./a b.env'"),
 ])
 def test_dot_makes_bare_names_relative(path, want):
@@ -166,11 +166,11 @@ def test_ident_strips_everything_not_name():
     assert mod._ident("заказ`orders`1-x'; DROP t--") == 'заказorders1xDROPt'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _capture_ssh(monkeypatch, answer=None):
-    """`ssh_x`-подставка: журнал последнего вызова + готовый ответ (успех по умолчанию)."""
+    """An `ssh_x` stand-in: a journal of the last call + a ready answer (success by default)."""
     seen = {'script': [], 'args': {}, 'quiet': None, 'target': None, 'sql': ''}
     answer = answer or {'code': 0, 'output': '', 'error': ''}
 
