@@ -1,4 +1,4 @@
-"""Тесты `html_translate` — офлайн: модель подменена, бинарь gx10 не зовём (кроме формы вызова)."""
+"""`html_translate` tests — offline: the model is replaced, the gx10 binary is not called (except the call shape)."""
 import os
 
 import pytest
@@ -18,11 +18,11 @@ SAMPLE = _doc('<p>Deposit flow</p><h2>Overview</h2>'
 
 
 def test_head_style_untouched_sections_translated():
-    got = html_translate_html(SAMPLE, call=lambda t, s: t.replace('Overview', 'Обзор'))
+    got = html_translate_html(SAMPLE, call=lambda t, s: t.replace('Overview', 'Recap'))
     head = got['html'].split('<body')[0]
     assert '<style>img{max-height:132mm}</style>' in head and '<title>Report</title>' in head
-    assert 'Обзор' in got['html'] and got['chunks'] == 3 and got['retried'] == []
-    assert '<p>Deposit flow</p>' in got['html']      # преамбула до первого h2 цела
+    assert 'Recap' in got['html'] and got['chunks'] == 3 and got['retried'] == []
+    assert '<p>Deposit flow</p>' in got['html']      # the preamble before the first h2 is whole
 
 
 def test_chunks_split_before_each_h2():
@@ -30,7 +30,7 @@ def test_chunks_split_before_each_h2():
     html_translate_html(SAMPLE, call=lambda t, s: seen.append(t) or t)
     assert len(seen) == 3
     assert seen[0].startswith('<p>Deposit') and seen[1].startswith('<h2>') and seen[2].startswith('<h2>')
-    assert not HTML_TRANSLATE_SPLIT.search('<h2x>ok</h2x>')  # заголовок-двойник не режется
+    assert not HTML_TRANSLATE_SPLIT.search('<h2x>ok</h2x>')  # a look-alike heading is not cut
 
 
 def test_tag_mismatch_retried_once_then_ok():
@@ -41,11 +41,11 @@ def test_tag_mismatch_retried_once_then_ok():
         return text.replace('</ul>', '') if len(calls) == 2 else text
 
     got = html_translate_html(SAMPLE, call=mock)
-    assert len(calls) == 4 and got['retried'] == [2]  # второй кусок — с <ul>
+    assert len(calls) == 4 and got['retried'] == [2]  # the second piece — the one with <ul>
 
 
 def test_persistent_mismatch_fails_loudly():
-    with pytest.raises(RuntimeError, match='потерей разметки'):
+    with pytest.raises(RuntimeError, match='markup loss'):
         html_translate_html(SAMPLE, call=lambda t, s: t.replace('<li>PASS</li>', '<li>PASS'))
 
 
@@ -57,8 +57,8 @@ def test_img_count_guard():
 def test_glossary_and_keep_reach_the_prompt():
     systems = []
     html_translate_html(SAMPLE, call=lambda t, s: systems.append(s) or t,
-                        glossary={'acme': 'кассовый сервис'}, keep=['HeroPayments'])
-    assert 'кассовый сервис' in systems[0] and 'HeroPayments' in systems[0]
+                        glossary={'acme': 'payment service'}, keep=['HeroPayments'])
+    assert 'payment service' in systems[0] and 'HeroPayments' in systems[0]
     assert 'Russian' in systems[0] and 'English' in systems[0]
 
 
@@ -85,34 +85,34 @@ def test_gx10_call_shape_and_fence_stripped(monkeypatch):
         assert input.startswith('<p>')
 
         class Proc:
-            stdout, stderr = '```html\n<p>текст</p>\n```', ''
+            stdout, stderr = '```html\n<p>translated</p>\n```', ''
 
         return Proc()
 
     monkeypatch.setattr(m.subprocess, 'run', fake_run)
-    assert m.html_translate_gx10('<p>text</p>', 'SYS') == '<p>текст</p>'
+    assert m.html_translate_gx10('<p>text</p>', 'SYS') == '<p>translated</p>'
 
     class Empty:
         stdout, stderr = '', 'boom'
 
     monkeypatch.setattr(m.subprocess, 'run', lambda *a, **k: Empty())
-    with pytest.raises(RuntimeError, match='пустой'):
+    with pytest.raises(RuntimeError, match='empty'):
         m.html_translate_gx10('<p>text</p>', 'SYS')
 
 
 def test_glossary_file_both_flavours(tmp_path):
-    (tmp_path / 'terms.json').write_text('{"acme": "кассовый сервис"}', encoding='utf-8')
-    assert m._read_glossary(str(tmp_path / 'terms.json')) == {'acme': 'кассовый сервис'}
-    (tmp_path / 'terms.txt').write_text('acme = кассовый сервис\n# комментарий\n', encoding='utf-8')
-    assert m._read_glossary(str(tmp_path / 'terms.txt')) == {'acme': 'кассовый сервис'}
+    (tmp_path / 'terms.json').write_text('{"acme": "payment service"}', encoding='utf-8')
+    assert m._read_glossary(str(tmp_path / 'terms.json')) == {'acme': 'payment service'}
+    (tmp_path / 'terms.txt').write_text('acme = payment service\n# comment\n', encoding='utf-8')
+    assert m._read_glossary(str(tmp_path / 'terms.txt')) == {'acme': 'payment service'}
 
 
 def test_file_level_default_name(tmp_path):
     src = tmp_path / 'report.html'
     src.write_text(SAMPLE, encoding='utf-8')
-    got = html_translate(str(src), lang='ru', call=lambda t, s: t.replace('Summary', 'Сводка'))
+    got = html_translate(str(src), lang='ru', call=lambda t, s: t.replace('Summary', 'Recap'))
     assert got['out'].endswith('report.ru.html') and os.path.isfile(got['out'])
-    assert 'Сводка' in open(got['out'], encoding='utf-8').read()
+    assert 'Recap' in open(got['out'], encoding='utf-8').read()
 
 
 def test_cli_passes_flags(monkeypatch, capsys):
@@ -126,4 +126,4 @@ def test_cli_passes_flags(monkeypatch, capsys):
     assert m._cli(['report.html', '--lang', 'ru', '--glossary', 'terms.txt',
                    '--keep', 'HeroPayments']) == 0
     assert seen['glossary_file'] == 'terms.txt' and seen['keep'] == ['HeroPayments']
-    assert 'кусков 3' in capsys.readouterr().out
+    assert 'chunks 3' in capsys.readouterr().out

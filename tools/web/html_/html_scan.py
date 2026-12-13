@@ -1,17 +1,18 @@
 """
-Классы, которые JS лепит, против CSS, который о них знает: дыра видна числом.
+Classes JS slaps on vs the CSS that knows about them: the gap shows as numbers.
 
-Страницы панелей живут разметкой из JS (template literal'ы, `classList.toggle`)
-и стилями шаблона; расходятся они молча — «js-класс без css» не роняет ничего,
-просто выглядит не так и ловится глазами позже. Функция раскладывает пару
-шаблон ↔ скрипты и отвечает числом с каждой стороны: что лепит JS и не описано
-в CSS; что CSS знает и никому не нужно; какие id из JS не встали в разметку.
+Panel pages live off JS markup (template literals, `classList.toggle`) and the
+template's styles; they diverge silently — a "js class without css" crashes
+nothing, it just looks wrong and gets caught by eye later. The function unpacks
+a template ↔ scripts pair and answers with counts on each side: what JS slaps
+on and CSS never described; what CSS knows and nobody needs; which ids from JS
+never landed in the markup.
 
-Грабли сверки: разметка в template literal'ах пестрит `${...}` — выражения
-вырезаются целиком и условные классы из них не извлекаются (лучше недобор,
-чем `${x ? 'done' : ''}` считалось классом); пары подаются как поданы — класс
-из соседнего общего css-файла, не переданного в аргументы, честно встанет в
-`js_unstyled`.
+Reconciliation pitfalls: markup in template literals is full of `${...}` —
+expressions are cut out whole and conditional classes are not extracted from
+them (an undercount beats `${x ? 'done' : ''}` counting as a class); pairs are
+fed as served — a class from a neighboring shared css file not passed as an
+argument will honestly land in `js_unstyled`.
 """
 import argparse
 import re
@@ -29,12 +30,12 @@ _JS_ID = re.compile(r"getElementById\(['\"]([\w-]+)|querySelector(?:All)?\("
 _SRC = re.compile(r'<script[^>]*\ssrc="([^"]+)"', re.I)
 _IMPORT = re.compile(r"""\bimport\b[^;'"]*['"]([^'"]+)['"]""")
 _GIVES = re.compile(r'\bwindow\.([A-Za-z_]\w*)\s*=')
-# Верхнеуровневая функция — ровно с нулевой колонки. Вложенная в IIFE наружу
-# не торчит, и считать её глобалью значит обещать то, чего нет.
+# A top-level function — exactly from column zero. One nested in an IIFE does
+# not stick out, and counting it as a global means promising what isn't there.
 _DECLARES = re.compile(r'^(?:async\s+)?function\s+([A-Za-z_]\w*)', re.M)
-# Своё имя страницы — с любым отступом и в любой форме. Строже нельзя: `load`
-# объявляют внутри блока почти на каждой второй странице, и строгий якорь
-# выдавал чужой `function load` за недостающую глобаль.
+# The page's own name — with any indent and in any form. Stricter is impossible:
+# `load` is declared inside a block on nearly every other page, and a strict
+# anchor passed a foreign `function load` off as a missing global.
 _OWN = re.compile(r'^\s*(?:(?:async\s+)?function\s+|(?:const|let|var)\s+)'
                   r'([A-Za-z_]\w*)', re.M)
 _MODULE = re.compile(r'^\s*(?:import\b[^;]*?[\'"]|export\b)', re.M)
@@ -43,16 +44,16 @@ _CALLS = re.compile(r'(?<![.\w$])([A-Za-z_]\w*)\s*\(')
 
 
 def html_scan_pairs(html_paths, js_paths=()) -> dict:
-    """Пара шаблон ↔ скрипты: чем разъехались классы и id.
+    """A template ↔ scripts pair: how classes and ids drifted apart.
 
     Args:
-        html_paths: шаблоны (с инлайн-`<style>` и разметкой).
-        js_paths: скрипты; пусто — только инлайн-скрипты шаблонов.
+        html_paths: templates (with inline `<style>` and markup).
+        js_paths: scripts; empty — only the templates' inline scripts.
 
     Returns:
-        {'js_unstyled': классы из JS без CSS, 'css_unused': селекторы CSS,
-         о которых не знает ни JS, ни разметка, 'ids_missing': id из JS,
-         которых нет в разметке}.
+        {'js_unstyled': JS classes without CSS, 'css_unused': CSS selectors
+         neither JS nor markup knows about, 'ids_missing': ids from JS that are
+         absent from the markup}.
     """
     html_text = '\n'.join(Path(p).read_text(encoding='utf-8')
                           for p in map(str, html_paths))
@@ -82,42 +83,45 @@ def html_scan_pairs(html_paths, js_paths=()) -> dict:
 
 def html_scan_globals(html_paths, roots, prefix: str = '/static/',
                       templates=()) -> dict:
-    """Глобали, которые страница зовёт, но не подключает: кто и чем лечится.
+    """Globals a page calls but never loads: who is called and what cures it.
 
     Args:
-        html_paths: шаблоны страниц.
-        roots: каталоги раздачи статики, в порядке поиска (свой, потом общий) —
-            по ним разрешается `src="/static/js/x.js"`.
-        prefix: под каким путём смонтирована раздача.
-        templates: каталоги шаблонов, в том же порядке — по ним разрешается
-            `{% extends %}`. ⚠⚠ Без них проверка врёт на каждой странице,
-            которая живёт наследованием: скрипт подключает **родитель**
-            (`base.html` грузит `tz.js` всем сразу), и страница, законно на это
-            опирающаяся, объявлялась бы забывшей подключение.
+        html_paths: the page templates.
+        roots: static-serving directories, in lookup order (own first, then
+            shared) — `src="/static/js/x.js"` resolves along them.
+        prefix: the path the serving is mounted under.
+        templates: template directories, in the same order — `{% extends %}`
+            resolves along them. ⚠⚠ Without them the check lies on every page
+            that lives off inheritance: the script is loaded by the **parent**
+            (`base.html` pulls `tz.js` in for everyone at once), and a page
+            legitimately relying on that would be declared to have forgotten
+            the include.
 
     Returns:
-        {'missing': [{'name': звавшаяся глобаль, 'gives': файл, который её
-         объявляет, 'page': шаблон}], 'unresolved': ссылки `src`, которых нет
-        ни в одном каталоге}.
+        {'missing': [{'name': the global that was called, 'gives': the file
+         declaring it, 'page': the template}], 'unresolved': `src` links absent
+         from every directory}.
 
-    Зачем отдельно от `html_scan_pairs`: тот сверяет имена **внутри** пары, а
-    здесь вопрос другой — хватает ли странице того, что она грузит.
+    Why separate from `html_scan_pairs`: that one reconciles names **inside** a
+    pair; here the question is different — whether the page has enough of what
+    it loads.
 
-    ⚠⚠ Ловит поломку, которой **не видно ничем другим**. Страница общего
-    каркаса звала `loadTz()`, а объявлял её `tz.js`, подключённый в `base.html`
-    только одного проекта. У соседа страница не работала вовсе: вёрстка
-    рисовалась, обе колонки навсегда в «Загрузка…», в журнале чисто, в консоли
-    один `ReferenceError`. Ни кадром, ни сюитой, ни `js_check` это не ловится:
-    каждый файл сам по себе цел, не сходится только их набор на странице.
+    ⚠⚠ Catches a breakage **nothing else can see**. A shared-frame page called
+    `loadTz()`, and `tz.js` declared it, loaded in `base.html` of one project
+    only. Next door the page did not work at all: the layout drew, both columns
+    stayed in "Loading…" forever, the journal was clean, the console held one
+    `ReferenceError`. No frame, no suite, no `js_check` catches it: every file
+    is whole on its own, only their set on the page fails to add up.
 
-    ⚠ Отвечает не «неизвестное имя», а **именем файла, который лечит**: список
-    поставщиков собирается по `window.X =` и верхнеуровневым `function X` во
-    всех файлах каталогов. Имя, которого не даёт никто, не считается находкой —
-    это браузерный API или чужая библиотека, и шуметь на них нельзя.
+    ⚠ Answers not with "unknown name" but with **the curing file's name**: the
+    supplier list is built from `window.X =` and top-level `function X` across
+    all files of the directories. A name nobody gives is not a find — that is a
+    browser API or a foreign library, and making noise about them is not on.
 
-    ⚠ Зовущая сторона — сам шаблон, его inline-скрипты и все подключённые
-    файлы вместе с их `import`-графом: глобаль зовут обычно из модуля, а
-    подключают строкой в шаблоне, и разъезжаются именно эти два места.
+    ⚠ The calling side is the template itself, its inline scripts, and all
+    loaded files together with their `import` graph: a global is usually called
+    from a module and loaded by a line in the template — and it is exactly these
+    two places that drift apart.
     """
     roots = [Path(str(r)) for r in roots]
     tpl_roots = [Path(str(t)) for t in templates]
@@ -131,16 +135,17 @@ def html_scan_globals(html_paths, roots, prefix: str = '/static/',
         for src in _SRC.findall(text):
             found = _html_scan_resolve(src, roots, prefix)
             if found is None:
-                # Наша ссылка, но файла нет — находка. Чужая (CDN, внешний
-                # адрес) — молчим: за чужой диск мы не отвечаем.
+                # Our link, no file on disk — a find. A foreign one (CDN,
+                # external address) — silence: we are not answerable for foreign
+                # disks.
                 if src.startswith(prefix) or '{{' in src:
                     unresolved.append(src)
                 continue
             _html_scan_follow(found, roots, prefix, loaded, code)
 
         body = '\n'.join(code)
-        # Объявленное на самой странице глобалью не считается: вопрос в том,
-        # чего ей не хватает, а не в том, что она определяет у себя.
+        # A global declared on the page itself does not count: the question is
+        # what the page lacks, not what it defines of its own.
         own = set(_OWN.findall(body)) | set(_GIVES.findall(body))
         for name in set(_CALLS.findall(body)) - own:
             supplier = gives.get(name)
@@ -152,28 +157,28 @@ def html_scan_globals(html_paths, roots, prefix: str = '/static/',
 
 
 def _tokens(blob: str) -> set:
-    """Имена классов из куска разметки: `${...}`-выражения вырезаются целиком
-    (условные классы из них не извлекаем — это честная потеря, не мусор);
-    годятся только осмысленные имена, не обрывки кода."""
+    """Class names from a piece of markup: `${...}` expressions are cut out whole
+    (conditional classes are not extracted from them — an honest loss, not litter);
+    only meaningful names count, no code scraps."""
     clean = re.sub(r'\$\{[^{}]*\}', ' ', blob)
     return {t for t in re.split(r"[\s'\"]+", clean)
             if re.fullmatch(r'[A-Za-z][\w-]*', t)}
 
 
 def _html_scan_suppliers(roots) -> dict:
-    """Имя глобали → файл, который её объявляет.
+    """A global's name → the file declaring it.
 
-    Глобалью считается `window.X =` у любого файла и верхнеуровневая
-    `function X` — **только у обычного скрипта**.
+    A global is `window.X =` in any file, and a top-level `function X` — **only
+    in a plain script**.
 
-    ⚠⚠ У ES-модуля верхнеуровневая функция наружу не торчит вовсе: у него своя
-    область видимости. Считать её глобалью — прямой путь к ложной тревоге на
-    общих именах: `journal.js` объявляет `function load`, и страница со своим
-    `load` объявлялась «забывшей подключить journal.js».
+    ⚠⚠ An ES module's top-level function never sticks out: it has its own scope.
+    Counting it as a global leads straight to false alarms on common names:
+    `journal.js` declares `function load`, and a page with its own `load` would
+    be declared to have "forgotten to load journal.js".
 
-    ⚠ Каталоги просматриваются в обратном порядке, чтобы первый в списке
-    перетирал последующие: раздача ищет файл сперва у проекта, и свой файл с
-    тем же именем обязан перекрывать общий здесь так же, как там.
+    ⚠ Directories are scanned in reverse so the first in the list overrides the
+    rest: serving looks for a file in the project first, and a same-named own
+    file must override the shared one here exactly as there.
     """
     gives = {}
     for root in reversed(list(roots)):
@@ -192,13 +197,13 @@ def _html_scan_suppliers(roots) -> dict:
 
 
 def _html_scan_inherit(page, tpl_roots, seen=None) -> str:
-    """Текст страницы вместе с её родителями по `{% extends %}`.
+    """A page's text together with its `{% extends %}` parents.
 
-    Родитель приклеивается целиком, а не разбирается по блокам: вопрос здесь —
-    что на странице **подключено и позвано**, а не какой блок кого перекрыл.
+    The parent is glued in whole, not parsed block by block: the question here
+    is what is **loaded and called** on the page, not which block overrode which.
 
-    ⚠ Каталоги шаблонов не заданы — возвращаем страницу как есть. Молча, без
-    отказа: проверка одиночного файла тоже имеет смысл, просто она уже.
+    ⚠ No template directories given — the page is returned as is. Silently, no
+    refusal: checking a single file makes sense too, just on a smaller scale.
     """
     text = page.read_text(encoding='utf-8')
     if not tpl_roots:
@@ -216,19 +221,19 @@ def _html_scan_inherit(page, tpl_roots, seen=None) -> str:
 
 
 def _html_scan_resolve(src: str, roots, prefix: str):
-    """Ссылка `src` → файл на диске; `None` — не нашёлся или ведёт наружу.
+    """A `src` link → a file on disk; `None` — not found or leading outward.
 
-    ⚠⚠ Понимает и шаблонный помощник: `{{ static_url('js/x.js') }}`,
-    `{{ url_for('static', filename='js/x.js') }}`. Литеральным путём статику
-    подключают далеко не везде, и разбор, знающий только `/static/…`, объявлял
-    бы «не подключено» на странице, где подключено помощником — то есть ровно
-    там, где всё в порядке.
+    ⚠⚠ Understands template helpers too: `{{ static_url('js/x.js') }}`,
+    `{{ url_for('static', filename='js/x.js') }}`. Statics are loaded by
+    literal path far from everywhere, and a parser that knows only `/static/…`
+    would declare "not loaded" on a page where it is loaded via a helper —
+    which is exactly where everything is fine.
     """
     tail = ''
     if '{{' in src:
-        # Из выражения берём первый довод, похожий на файл: у `static_url` он
-        # единственный, у `url_for('static', filename=…)` первым идёт имя
-        # раздачи, и брать «первый кавычный» было бы неверно.
+        # From the expression take the first argument that looks like a file:
+        # `static_url` has just one, in `url_for('static', filename=…)` the
+        # serving name comes first, and taking "the first quoted" would be wrong.
         for token in re.findall(r"['\"]([^'\"]+)['\"]", src):
             if re.search(r'\.\w+$', token):
                 tail = token.lstrip('/')
@@ -248,10 +253,10 @@ def _html_scan_resolve(src: str, roots, prefix: str):
 
 
 def _html_scan_follow(path, roots, prefix: str, loaded: set, code: list) -> None:
-    """Подключить файл и всё, что он импортирует, в набор страницы.
+    """Add a file and everything it imports to the page's set.
 
-    ⚠ Обход с защитой от повторов: модули ссылаются друг на друга кругами, и
-    без `loaded` первый же такой круг уводил бы в бесконечность.
+    ⚠ The walk is guarded against repeats: modules reference each other in
+    cycles, and without `loaded` the first such cycle would run off forever.
     """
     if path.name in loaded:
         return
@@ -270,17 +275,17 @@ def _html_scan_follow(path, roots, prefix: str, loaded: set, code: list) -> None
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Классы/ид из JS против шаблона: чем разъехались.')
-    ap.add_argument('html', nargs='+', help='шаблон(ы)')
-    ap.add_argument('--js', default='', help='скрипты через запятую')
+        description='Classes/ids from JS vs the template: how they drifted apart.')
+    ap.add_argument('html', nargs='+', help='template(s)')
+    ap.add_argument('--js', default='', help='scripts, comma-separated')
     ap.add_argument('--globals', default='',
-                    help='каталоги раздачи через запятую (свой, потом общий): '
-                         'проверить, что страница подключает звавшиеся глобали')
-    # ⚠ `%%`, а не `%`: argparse прогоняет help через %-форматирование, и живой
-    # процент в тексте роняет даже `--help`, а не только эту ветку.
+                    help='serving directories, comma-separated (own first, then '
+                         'shared): check the page loads the globals it calls')
+    # ⚠ `%%`, not `%`: argparse runs help through %-formatting, and a live
+    # percent in the text crashes even `--help`, not just this branch.
     ap.add_argument('--templates', default='',
-                    help='каталоги шаблонов через запятую — разрешать '
-                         '{%% extends %%}; без них страницы с наследованием врут')
+                    help='template directories, comma-separated — resolves '
+                         '{%% extends %%}; without them pages with inheritance lie')
     ns = ap.parse_args()
     try:
         if ns.globals:
@@ -288,14 +293,14 @@ if __name__ == '__main__':
                 ns.html, ns.globals.split(','),
                 templates=ns.templates.split(',') if ns.templates else ())
             for one in res['missing']:
-                print(f"🔴 {one['page']}: зовёт {one['name']}(), "
-                      f"но не подключает {one['gives']}")
+                print(f"🔴 {one['page']}: calls {one['name']}() "
+                      f"but does not load {one['gives']}")
             for src in res['unresolved']:
-                print(f'⚠ {src}: файла нет ни в одном каталоге')
+                print(f'⚠ {src}: no file in any directory')
             raise SystemExit(len(res['missing']) + len(res['unresolved']))
 
         res = html_scan_pairs(ns.html, ns.js.split(',') if ns.js else ())
         for key in ('js_unstyled', 'css_unused', 'ids_missing'):
             print(f'{key} ({len(res[key])}): {", ".join(res[key]) or "—"}')
     except (RuntimeError, ValueError, OSError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
