@@ -3,21 +3,21 @@ from diffusers import AutoPipelineForText2Image
 from PIL import Image, ImageDraw, ImageFont
 
 def add_text_to_image(img, text):
-    """Подписать кадр — чёрная плашка снизу и белый текст поверх неё.
+    """Caption a frame — a black plate at the bottom and white text over it.
 
     Args:
-        img: картинка Pillow; правится **на месте**.
-        text: подпись в одну строку — по ширине кадра не переносится и уходит за край.
+        img: a Pillow picture; edited **in place**.
+        text: a one-line caption — not wrapped to the frame width, runs past the edge.
 
     Returns:
-        Та же картинка, что пришла, — для удобства цепочки вызовов.
+        The same picture that came in — for the call chain's convenience.
 
-    ⚠ Имя историческое, без префикса namespace: переименование сломает соседние
-    проекты, поэтому его не трогают.
+    ⚠ The name is historical, without the namespace prefix: renaming would break
+    neighboring projects, so it is left alone.
 
-    ⚠ Файл вокруг — не библиотека, а **скрипт**: на импорте он поднимает SDXL-turbo
-    на процессоре и рисует восемнадцать кадров в текущий каталог. Ради одной этой
-    функции импортировать модуль нельзя.
+    ⚠ The file around it is not a library but a **script**: on import it raises
+    SDXL-turbo on the processor and draws eighteen frames into the current
+    directory. Importing the module for this one function is out of the question.
     """
     draw = ImageDraw.Draw(img)
     try:
@@ -25,20 +25,20 @@ def add_text_to_image(img, text):
     except:
         font = ImageFont.load_default()
 
-    # Рисуем черную подложку внизу
+    # draw the black backing at the bottom
     width, height = img.size
     draw.rectangle([0, height - 40, width, height], fill="black")
-    # Пишем текст
+    # write the text
     draw.text((10, height - 30), text, font=font, fill="white")
     return img
 
-# Загружаем турбо-модель (она легче стандартных)
+# Load the turbo model (it is lighter than the standard ones)
 pipe = AutoPipelineForText2Image.from_pretrained(
     "stabilityai/sdxl-turbo",
-    torch_dtype=torch.float32  # Для CPU используем float32
+    torch_dtype=torch.float32  # use float32 for the CPU
 )
 
-# Настройка для работы на процессоре
+# Setup for running on the processor
 pipe.to("cpu")
 
 persons = {
@@ -48,7 +48,7 @@ persons = {
 
 prompt_default = "B&W comic book style, ink drawing, 320x448"
 
-# Промпт для черно-белого комикса
+# The prompt for a black-and-white comic
 data = [
     {
         "img_desc": "A heavy robot R-600 sitting in a dark corner of the 'Oil Tank' diner, a single shaft of light illuminating a tiny espresso cup in his massive iron hand, steam rising.",
@@ -125,20 +125,20 @@ data = [
 ]
 
 for k, item in enumerate(data):
-    # Создаем копию описания для модификации
+    # make a copy of the description for modification
     enhanced_desc = item['img_desc']
 
-    # Заменяем упоминания персонажей их подробным описанием
+    # replace character mentions with their detailed descriptions
     for name, description in persons.items():
         name = name.lower()
         enhanced_desc = enhanced_desc.lower()
         if name in enhanced_desc:
             enhanced_desc = enhanced_desc.replace(name, f"{name} ({description})")
 
-    # Формируем итоговый промпт
+    # build the final prompt
     full_prompt = f"{prompt_default}, {enhanced_desc}"
 
-    # Генерация
+    # generation
     image = pipe(
         prompt=full_prompt,
         num_inference_steps=1,
@@ -147,7 +147,7 @@ for k, item in enumerate(data):
         height=448
     ).images[0]
 
-    # Накладываем текст и сохраняем
+    # overlay the text and save
     image_with_text = add_text_to_image(image, item['text'])
     image_with_text.save(f"story_{k}.png")
-    print(f"Кадр {k} готов (с заменой персон): {item['text']}")
+    print(f"Frame {k} ready (with persona substitution): {item['text']}")
