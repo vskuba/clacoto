@@ -1,18 +1,18 @@
-"""`mysql_seed_test`: подъём seeded-базы — соединения подменены, решает разбор и решение.
+"""`mysql_seed_test`: bringing up a seeded database — connections are substituted, parsing and decision decide.
 
-Стратегия офлайн: `mysql_conn_get` — единственная дверь в базу; подменяем её
-фабрикой фиктивных соединений с журналом запросов. Выбор последнего файла,
-решение «пуста ли база» и подсчёт запросов — логика модуля, её и проверяем.
+Offline strategy: `mysql_conn_get` is the only door into the database; we substitute it
+with a factory of fake connections carrying a statement journal. Picking the latest file,
+deciding "is the database empty" and counting statements — the module's logic, and that is what we check.
 """
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pymysql
 import pytest
@@ -22,11 +22,11 @@ import mysql_.mysql_seed as mod
 
 @pytest.fixture
 def quiet(monkeypatch):
-    """Журналирование в этих тестах — шум: проверяем решения, а не прозу в лог."""
+    """Logging in these tests is noise: we check decisions, not prose in the log."""
     monkeypatch.setattr(mod, 'logger_info', lambda *a, **kw: None)
 
 
-# ————— разбор seed-файла —————
+# ————— parsing a seed file —————
 
 
 def test_split_drops_header_and_keeps_semicolon_in_string():
@@ -35,22 +35,22 @@ def test_split_drops_header_and_keeps_semicolon_in_string():
     assert mod.mysql_seed_split(sql) == ["INSERT INTO t VALUES ('а;б')", 'SELECT 1']
 
 
-# ————— выбор файла —————
+# ————— file choice —————
 
 
 def test_latest_picks_name_desc_and_ignores_junk(tmp_path):
     (tmp_path / '2024-01-01.sql').write_text('SELECT 1;', encoding='utf-8')
     (tmp_path / '2025-06-02.sql').write_text('SELECT 2;', encoding='utf-8')
-    (tmp_path / 'readme.md').write_text('не sql', encoding='utf-8')
+    (tmp_path / 'readme.md').write_text('not sql', encoding='utf-8')
 
     assert Path(mod._latest(str(tmp_path))).name == '2025-06-02.sql'
 
 
 def test_latest_without_files_is_empty(tmp_path):
-    (tmp_path / 'readme.md').write_text('не sql', encoding='utf-8')
+    (tmp_path / 'readme.md').write_text('not sql', encoding='utf-8')
 
-    assert mod._latest(str(tmp_path)) == ''                    # есть, но не seed
-    assert mod._latest(str(tmp_path / 'нет-такого')) == ''     # и каталога нет
+    assert mod._latest(str(tmp_path)) == ''                    # files exist, but not a seed
+    assert mod._latest(str(tmp_path / 'no-such-dir')) == ''     # and the directory is missing
 
 
 def test_dir_falls_back_to_project_root(tmp_path, monkeypatch):
@@ -60,11 +60,11 @@ def test_dir_falls_back_to_project_root(tmp_path, monkeypatch):
     assert mod._dir('seeds') == str(Path('seeds').resolve())
 
 
-# ————— пуста ли база —————
+# ————— is the database empty —————
 
 
 def test_fresh_refuses_without_probe():
-    """Умолчания нет и быть не может: угаданная таблица дала бы seed по живой базе."""
+    """There is no default and cannot be one: a guessed table would run a seed against a live database."""
     with pytest.raises(ValueError, match='probe_table'):
         mod._fresh('   ')
 
@@ -79,27 +79,27 @@ def test_fresh_count_decides(monkeypatch):
 
 
 def test_fresh_dict_row_too(monkeypatch):
-    """Драйвер с dict-курсором отдаёт словарь — счёт в нём тоже находится."""
+    """A driver with a dict cursor returns a dictionary — the count is found there too."""
     _install(monkeypatch, count=('dict', 0))
 
     assert mod._fresh('users') is True
 
 
 def test_fresh_error_means_not_fresh(monkeypatch, quiet):
-    """Ошибка проверки — «не пуста», а не «пуста»: seed на живую базу задвоил бы справочники."""
+    """A check error means "not empty", not "empty": a seed onto a live database would double the dictionaries."""
     def boom(sql):
-        raise pymysql.err.OperationalError(1146, 'нет таблицы')
+        raise pymysql.err.OperationalError(1146, 'no such table')
 
     _install(monkeypatch, execute_boom=boom)
 
-    assert mod._fresh('опечатка') is False
+    assert mod._fresh('misspelled') is False
 
 
 def test_fresh_closes_connection(monkeypatch):
     conns = _install(monkeypatch, count=('tuple', 0))
     mod._fresh('users')
 
-    assert conns[0].closed                       # соединение из пула должно возвращаться
+    assert conns[0].closed                       # the pooled connection must be returned
 
 
 # ————— mysql_seed_up —————
@@ -127,26 +127,26 @@ def test_up_skips_populated_database(tmp_path, monkeypatch, quiet):
     got = mod.mysql_seed_up('users', str(tmp_path))
 
     assert got == {'applied': False, 'file': str(tmp_path / '02.sql'),
-                   'statements': 0, 'reason': 'база не пуста'}
+                   'statements': 0, 'reason': 'database not empty'}
     assert not any('INSERT' in one for conn in conns for one in conn.log)
 
 
 def test_up_without_files_says_so(tmp_path, monkeypatch, quiet):
     _install(monkeypatch, count=('tuple', 0))
 
-    got = mod.mysql_seed_up('users', str(tmp_path / 'пусто'))
+    got = mod.mysql_seed_up('users', str(tmp_path / 'empty'))
 
-    assert got['applied'] is False and got['reason'] == 'нет файлов'
+    assert got['applied'] is False and got['reason'] == 'no files'
 
 
 def test_up_failure_rolls_back_whole(tmp_path, monkeypatch, quiet):
-    """Полуприменённый seed хуже неприменённого: повтор уже не пройдёт проверку пустоты."""
+    """A half-applied seed is worse than an unapplied one: a retry no longer passes the emptiness check."""
     (tmp_path / '02.sql').write_text('INSERT INTO a VALUES (1);\nINSERT INTO b VALUES (2);',
                                      encoding='utf-8')
 
     def boom(sql):
         if 'INSERT INTO b' in sql:
-            raise pymysql.err.IntegrityError(1062, 'дубликат')
+            raise pymysql.err.IntegrityError(1062, 'duplicate')
 
     conns = _install(monkeypatch, count=('tuple', 0), execute_boom=boom)
 
@@ -156,14 +156,14 @@ def test_up_failure_rolls_back_whole(tmp_path, monkeypatch, quiet):
     assert conns[-1].rolled and not conns[-1].committed and conns[-1].closed
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _install(monkeypatch, count=None, execute_boom=None):
-    """Фабрика фиктивных соединений: журнал запросов, флажки commit/rollback/close.
+    """A factory of fake connections: a statement journal, commit/rollback/close flags.
 
-    Каждое обращение к базе получает свежее соединение — как в бою: `_fresh` и
-    применение держат соединения раздельно.
+    Each call into the database gets a fresh connection — as in battle: `_fresh` and
+    the apply hold connections separately.
     """
     conns = []
 

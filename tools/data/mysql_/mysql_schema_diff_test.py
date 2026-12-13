@@ -1,18 +1,18 @@
-"""`mysql_schema_diff_test`: сверка двух схем — база подменена, сверка и отчёт чистые.
+"""`mysql_schema_diff_test`: comparing two schemas — the database is substituted, the comparison and report are pure.
 
-Стратегия офлайн: `mysql_source_rows` — единственная дверь; снимок собираем из
-готовых TSV-строк. Порядок тяжёлых находок, поле за полем, пустые значения в
-`—` и отчёт словами — логика этого модуля, её и проверяем.
+Offline strategy: `mysql_source_rows` is the only door; the snapshot is assembled from
+ready TSV lines. The order of heavy findings, field by field, empty values as
+`—` and the report in words — this module's logic, and that is what we check.
 """
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
@@ -23,7 +23,7 @@ def _col(type_, collation='', nullable='NO', default='—', extra=''):
     return (type_, collation, nullable, default, extra)
 
 
-# ————— сверка: отсутствие и расхождение полей —————
+# ————— comparison: absence and field divergence —————
 
 
 def test_same_schema_is_empty():
@@ -35,8 +35,8 @@ def test_missing_column_reported_with_sides():
     found = mod.mysql_schema_diff({'columns': {'t.a': _col('int')}},
                                   {'columns': {}})
 
-    assert found == [{'kind': 'columns', 'what': 'нет', 'where': 't.a',
-                      'left': 'есть', 'right': 'нет'}]
+    assert found == [{'kind': 'columns', 'what': 'missing', 'where': 't.a',
+                      'left': 'present', 'right': 'missing'}]
 
 
 def test_every_field_of_columns_becomes_own_finding():
@@ -48,19 +48,19 @@ def test_every_field_of_columns_becomes_own_finding():
     found = mod.mysql_schema_diff(left, right)
 
     assert [(one['what'], one['where']) for one in found] == [
-        ('тип', 't.a'), ('сличение', 't.a'), ('null', 't.a'),
-        ('умолчание', 't.a'), ('extra', 't.a')]
-    assert found[1]['left'] == 'utf8mb4_general_ci'       # сличение видно полем, а не догадкой
+        ('type', 't.a'), ('collation', 't.a'), ('null', 't.a'),
+        ('default', 't.a'), ('extra', 't.a')]
+    assert found[1]['left'] == 'utf8mb4_general_ci'       # the collation is visible as a field, not as a guess
 
 
 def test_heavy_findings_sort_first():
-    """Столбец «нет» ломает запрос, недостающий индекс лишь замедляет — порядок значим."""
+    """A missing column breaks the query, a missing index only slows down — the order matters."""
     left = {'columns': {'z.a': _col('int')}, 'indexes': {'z.ix': ('a', '0')}}
     right = {'columns': {'z.a': _col('bigint')}, 'indexes': {}}
 
     found = mod.mysql_schema_diff(left, right)
 
-    assert [one['what'] for one in found] == ['нет', 'тип']
+    assert [one['what'] for one in found] == ['missing', 'type']
 
 
 def test_indexes_and_keys_kinds():
@@ -70,7 +70,7 @@ def test_indexes_and_keys_kinds():
     found = mod.mysql_schema_diff(left, right)
 
     assert [(one['kind'], one['what']) for one in found] == \
-        [('indexes', 'столбцы'), ('indexes', 'не-уникальный'), ('keys', 'правила')]
+        [('indexes', 'columns'), ('indexes', 'non-unique'), ('keys', 'rules')]
 
 
 def test_empty_value_renders_as_dash():
@@ -80,7 +80,7 @@ def test_empty_value_renders_as_dash():
     assert mod.mysql_schema_diff(left, right)[0]['left'] == '—'
 
 
-# ————— снимок: разбор ответа базы —————
+# ————— snapshot: parsing the database answer —————
 
 
 def test_read_groups_rows_by_name(monkeypatch):
@@ -99,40 +99,40 @@ def test_read_groups_rows_by_name(monkeypatch):
 
 
 def test_read_propagates_refusal(monkeypatch):
-    """Пустой снимок сравнился бы с полным и объявил «на проде нет ничего»."""
+    """An empty snapshot would compare against a full one and declare production has nothing."""
     def boom(*a, **kw):
-        raise RuntimeError('ssh: порт закрыт')
+        raise RuntimeError('ssh: port closed')
 
     monkeypatch.setattr(mod, 'mysql_source_rows', boom)
 
-    with pytest.raises(RuntimeError, match='порт закрыт'):
+    with pytest.raises(RuntimeError, match='port closed'):
         mod.mysql_schema_diff_read('ssh prod mysql')
 
 
-# ————— отчёт —————
+# ————— the report —————
 
 
 def test_format_empty_says_same():
-    assert mod.mysql_schema_diff_format([]) == 'Устройство баз совпадает.'
+    assert mod.mysql_schema_diff_format([]) == 'The database layouts match.'
 
 
 def test_format_counts_breaking_and_shows_tail():
-    found = [{'kind': 'columns', 'what': 'нет', 'where': f't.c{i}',
-              'left': 'есть', 'right': 'нет'} for i in range(5)]
-    found.append({'kind': 'indexes', 'what': 'столбцы', 'where': 't.ix',
+    found = [{'kind': 'columns', 'what': 'missing', 'where': f't.c{i}',
+              'left': 'present', 'right': 'missing'} for i in range(5)]
+    found.append({'kind': 'indexes', 'what': 'columns', 'where': 't.ix',
                   'left': 'a', 'right': 'a,b'})
 
     said = mod.mysql_schema_diff_format(found, show=3)
 
-    assert 'Расхождений: 6' in said and 'ломающих запрос: 5' in said
+    assert 'Divergences: 6' in said and 'query-breaking: 5' in said
     assert '── columns' in said
-    assert 'и ещё 3' in said                       # потолок + честный хвост
+    assert 'and 3 more' in said                       # the ceiling plus an honest tail
 
 
 def test_format_line_carries_both_values():
     said = mod.mysql_schema_diff_format(
-        [{'kind': 'columns', 'what': 'сличение', 'where': 't.title',
+        [{'kind': 'columns', 'what': 'collation', 'where': 't.title',
           'left': 'utf8mb4_general_ci', 'right': 'utf8mb4_0900_ai_ci'}])
 
-    assert 'сличение' in said and 't.title' in said
+    assert 'collation' in said and 't.title' in said
     assert 'utf8mb4_general_ci │ utf8mb4_0900_ai_ci' in said

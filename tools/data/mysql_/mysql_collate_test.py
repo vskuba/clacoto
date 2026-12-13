@@ -1,8 +1,8 @@
-"""`mysql_collate_test`: сличения (collation) — разбор TSV, сверка словарей, поиск рисков в тексте.
+"""`mysql_collate_test`: collations — TSV parsing, dictionary diffing, risk search in the text.
 
-Стратегия офлайн: база подменена — `mysql_collate_of` либо читает TSV из
-подставленной команды, либо спрашивает `mysql_query_run`, который мы и
-патчим. Остальное (diff, риски, формат) — чистые функции над текстом.
+Offline strategy: the database is substituted — `mysql_collate_of` either reads TSV from
+a plugged-in command or asks `mysql_query_run`, which is what we
+patch. The rest (diff, risks, format) are pure functions over text.
 """
 import subprocess
 import os
@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
@@ -23,14 +23,14 @@ import mysql_.mysql_collate as mod
 import mysql_.mysql_query
 
 
-# ————— snapshot: откуда читать сличения —————
+# ————— snapshot: where to read collations from —————
 
 
 def test_of_from_source_tsv_skips_null_and_junk(monkeypatch):
-    # `import subprocess` внутри функции — правим сам модуль subprocess.
+    # `import subprocess` sits inside the function — we patch the subprocess module itself.
     monkeypatch.setattr(subprocess, 'run', lambda *a, **kw: SimpleNamespace(
         returncode=0, stderr='',
-        stdout='title\tutf8mb4_bin\nghost\tNULL\nempty\t\nсломанная_строка\n'))
+        stdout='title\tutf8mb4_bin\nghost\tNULL\nempty\t\nbroken_line\n'))
 
     assert mod.mysql_collate_of('t', source='docker exec db mysql -e ...') == \
         {'title': 'utf8mb4_bin'}
@@ -40,7 +40,7 @@ def test_of_source_failure_raises(monkeypatch):
     monkeypatch.setattr(subprocess, 'run', lambda *a, **kw: SimpleNamespace(
         returncode=1, stderr='ssh: connect to host failed', stdout=''))
 
-    with pytest.raises(RuntimeError, match='источник не ответил'):
+    with pytest.raises(RuntimeError, match='the source did not answer'):
         mod.mysql_collate_of('t', source='ssh db mysql -e ...')
 
 
@@ -73,7 +73,7 @@ def test_of_own_db_single_column(monkeypatch):
     assert seen['params'] == ('article', 'title')
 
 
-# ————— расхождение —————
+# ————— divergence —————
 
 
 def test_diff_sorted_with_placeholder():
@@ -87,7 +87,7 @@ def test_diff_empty_when_same():
     assert mod.mysql_collate_diff({'a': 'x'}, {'a': 'x'}) == []
 
 
-# ————— рискованные места в тексте —————
+# ————— risky spots in the text —————
 
 
 def test_risks_find_all_known_forms():
@@ -102,7 +102,7 @@ def test_risks_find_all_known_forms():
 
 
 def test_risks_ignore_commented_lines():
-    # Тот же `UNION` в комментарии не опасен — и пугать им не должен.
+    # The same `UNION` in a comment is harmless — and must not scare anyone.
     assert mod.mysql_collate_risks('-- CREATE TEMPORARY TABLE t\n'
                                   '# SELECT 1 UNION SELECT 2\n') == []
 
@@ -118,41 +118,41 @@ def test_risks_text_capped_to_seventy():
 
 
 def test_risks_line_number_survives_block_comment():
-    sql = ('/*\n заголовок\n в несколько строк\n*/\n'
+    sql = ('/*\n header\n spanning several lines\n*/\n'
            'SELECT 1 UNION SELECT 2;\n')
 
-    # `UNION` стоит на 5-й строке файла — человек по этому номеру и пойдёт смотреть.
+    # `UNION` sits on line 5 of the file — a person will go look by exactly that number.
     assert mod.mysql_collate_risks(sql)[0][0] == 5
 
 
-# ————— отчёт —————
+# ————— the report —————
 
 
 def test_format_shows_diff_and_warning():
     said = mod.mysql_collate_format([('title', 'a_bin', 'a_general_ci')], [])
 
-    assert 'разошлись' in said and 'title' in said
-    assert 'опасных мест в тексте не видно' in said  # расхождение без рисков — проверка неполна
+    assert 'diverged' in said and 'title' in said
+    assert 'no dangerous spots are visible' in said  # a divergence without risks — the check is incomplete
 
 
 def test_format_says_same_when_no_diff_and_no_risks():
-    assert 'сличения совпадают' in mod.mysql_collate_format([], [])
+    assert 'collations match' in mod.mysql_collate_format([], [])
 
 
 def test_format_lists_risks_even_without_diff():
-    said = mod.mysql_collate_format([], [(7, 'SELECT 1 UNION SELECT 2', 'UNION таблиц')])
+    said = mod.mysql_collate_format([], [(7, 'SELECT 1 UNION SELECT 2', 'UNION tables')])
 
-    assert 'падающие при разных сличениях' in said
-    assert 'строка 7' in said
-    assert '⚠ И расхождение' not in said
+    assert 'spots that fall over on differing collations' in said
+    assert 'line 7' in said
+    assert '⚠ Both the divergence' not in said
 
 
 def test_format_warns_on_both_at_once():
     said = mod.mysql_collate_format([('a', 'x', 'y')], [(2, 'code', 'why')])
-    assert 'И расхождение, и опасные места' in said
+    assert 'Both the divergence and the dangerous spots' in said
 
 
-# ————— запуск как программы —————
+# ————— running as a program —————
 
 
 def test_cli_help_exits_zero():
