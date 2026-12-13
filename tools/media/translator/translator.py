@@ -5,25 +5,25 @@ from logging_.logging_ import logger_info
 
 def translate_text(text, target='ru'):
     """
-        Переводит текст, учитывая ограничения Google (до 5000 символов)
-        и возможные ошибки сети.
+        Translates text, minding Google limits (up to 5000 characters)
+        and possible network errors.
         """
     if not text or text.isspace():
         return text
 
     try:
-        # GoogleTranslator имеет лимит около 5000 символов на один запрос.
-        # Если текст большой, deep_translator может выдать ошибку или обрезать его.
+        # GoogleTranslator has a limit of about 5000 characters per request.
+        # If the text is large, deep_translator may error out or trim it.
         translator = GoogleTranslator(source='auto', target=target)
 
-        # Если текст ОЧЕНЬ большой, используем встроенный метод translate_batch или разбиваем сами
+        # If the text is VERY large, use the built-in translate_batch or split it ourselves
         if len(text) > 4500:
-            # Разрезаем текст по строкам, чтобы не сломать предложения
+            # cut the text along lines so as not to break sentences
             lines = text.split('\n')
             return translator.translate_batch(lines)
 
         return translator.translate(text)
 
     except Exception as e:
-        logger_info(f"Ошибка перевода: {e}")
+        logger_info(f"translation error: {e}")
         return f"[Error Translate]: {text}"
