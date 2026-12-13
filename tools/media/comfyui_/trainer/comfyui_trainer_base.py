@@ -1,16 +1,17 @@
-"""Диффузерс-база для трейнера из монолита: один safetensors → папка базы на ферме.
+"""The trainer's diffusers base from a monolith: one safetensors → a base folder on the farm.
 
-ai-toolkit читает базу папкой diffusers (transformer/ text_encoder/ text_encoder_2/
-vae/ tokenizer/ tokenizer_2/ scheduler/), а чекпойнты у ComfyUI — одиночными
-файлами с comfy-именами ключей (qkv слитый, индексы ldm-смещённые). Функция
-загоняет монолит в diffusers-раскладку прямо на ферме: тела ключей маппятся
-точным совпадением с named_parameters пустой модели, разметка имён (qkv-сплиты
-с явными размерами, block_N→resnets.N-1, attn_1→attentions.0, reshape под
-conv1×1) — в тексте конвертера; разошлось — молчать не должен, SystemExit
-показывает, где именно. Веса остаются как были (fp8) — cast делает загрузчик.
+ai-toolkit reads the base as a diffusers folder (transformer/ text_encoder/
+text_encoder_2/ vae/ tokenizer/ tokenizer_2/ scheduler/), while ComfyUI's
+checkpoints are single files with comfy key names (qkv fused, indices
+ldm-shifted). The function fits the monolith into the diffusers layout right on
+the farm: key bodies are mapped by exact match against an empty model's
+named_parameters, the name markup (qkv splits with explicit sizes,
+block_N→resnets.N-1, attn_1→attentions.0, reshape for conv1×1) lives in the
+converter's text; if they diverge it must not stay silent — SystemExit shows
+exactly where. The weights stay as they were (fp8) — the loader does the cast.
 
-Скрипт-конвертер живёт здесь текстом и на ферме после прогона стирается:
-ферма — производство, не склад.
+The converter script lives here as text and is erased on the farm after the run:
+the farm is production, not a warehouse.
 """
 import subprocess
 
@@ -82,7 +83,7 @@ def get(path):
 def convert(pfx, rules, tgt, out, cfg, subs_=None):
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'diffusion_pytorch_model.safetensors').exists():
-        print(out.name, 'уже готово'); return
+        print(out.name, 'already ready'); return
     srcs = {k[len(pfx):]: k for k in KEYS if k.startswith(pfx)}
     got = {}
     with safe_open(SRC, framework='pt') as f:
@@ -93,7 +94,7 @@ def convert(pfx, rules, tgt, out, cfg, subs_=None):
                 pb = f"{'transformer' if m.group(1) == 'double' else 'single_transformer'}_blocks.{m.group(2)}."
                 k = m.group(3).rsplit('.', 1)[0]
                 if k not in R:
-                    raise SystemExit(f'правило не найдено: {body}')
+                    raise SystemExit(f'no rule found: {body}')
                 dsts = [pb + d for d in R[k][0]]
                 sizes = R[k][1]
             elif core in TOP:
@@ -112,20 +113,20 @@ def convert(pfx, rules, tgt, out, cfg, subs_=None):
                 full = next((p for p in cand if p.rsplit('.', 1)[-1] == body.rsplit('.', 1)[-1]), cand[0] if cand else None)
                 if full is None or full in got:
                     if full is None and rules is not R:
-                        print('лишний (не параметр модели):', body); continue
-                    raise SystemExit(f'нет параметра для {body} -> {dsts}')
+                        print('extra (not a model parameter):', body); continue
+                    raise SystemExit(f'no parameter for {body} -> {dsts}')
                 if tuple(tgt[full].shape) != tuple(part.shape):
                     if part.numel() == tgt[full].numel():
                         part = part.reshape(tgt[full].shape)
                     else:
-                        raise SystemExit(f'форма {body}->{full}: {tuple(part.shape)} vs {tuple(tgt[full].shape)}')
+                        raise SystemExit(f'shape {body}->{full}: {tuple(part.shape)} vs {tuple(tgt[full].shape)}')
                 got[full] = part
     miss = set(tgt) - set(got)
     if miss:
-        raise SystemExit(f'не покрыто {len(miss)}, напр. {sorted(miss)[:3]}')
+        raise SystemExit(f'not covered {len(miss)}, e.g. {sorted(miss)[:3]}')
     (out / 'config.json').write_text(json.dumps(cfg, indent=2))
     save_file(got, out / 'diffusion_pytorch_model.safetensors')
-    print(out.name, len(got), 'параметров')
+    print(out.name, len(got), 'parameters')
 
 def cd(c):
     return dict(c.to_dict() if hasattr(c, 'to_dict') else c)
@@ -172,30 +173,30 @@ for p in RAW:
     try:
         body = urllib.request.urlopen(f'{REPO}/{p}', timeout=20).read()
     except Exception as e:
-        print('нет', p, str(e)[:40]); continue
+        print('no', p, str(e)[:40]); continue
     (DST / p).parent.mkdir(parents=True, exist_ok=True)
     (DST / p).write_bytes(body)
     print(p, len(body))
-# transformers требует model.safetensors — у нас файл лежит как у diffusers
+# transformers demands model.safetensors — our file lies as diffusers keeps it
 for d in ('text_encoder', 'text_encoder_2'):
     t = DST / d / 'diffusion_pytorch_model.safetensors'
     if t.exists() and not (DST / d / 'model.safetensors').exists():
         (DST / d / 'model.safetensors').symlink_to(t.name)
-print('готово:', DST)
+print('done:', DST)
 '''
 
 
 def comfyui_trainer_wrap(container: str, cmd: str, stdin: bool = False) -> str:
-    """Команда для фермы: внутри контейнера или прямо на хосте.
+    """The command for the farm: inside the container or straight on the host.
 
-    ⚠ Пустой `container` значит «инструмент стоит НА ХОСТЕ». Так бывает:
-    ai-toolkit это отдельный `run.py` со своим venv, ComfyUI ему не нужен, и
-    заводить контейнер только ради него незачем. Прежде пустое имя давало
-    `docker exec -i  bash -s` — docker ругался на пустой аргумент, и отказ
-    выглядел как «ферма недоступна».
+    ⚠ An empty `container` means "the tool sits ON THE HOST". It happens:
+    ai-toolkit is a separate `run.py` with its own venv, it needs no ComfyUI, and
+    spinning a container just for it is pointless. Earlier an empty name gave
+    `docker exec -i  bash -s` — docker complained about the empty argument, and
+    the refusal looked like "the farm is unavailable".
 
-    `stdin=True` — команде скармливают скрипт через поток (`bash -s`), и для
-    контейнера нужен флаг `-i`, иначе docker закроет ввод.
+    `stdin=True` — the command is fed a script through the stream (`bash -s`),
+    and the container needs the `-i` flag, otherwise docker closes the input.
     """
     name = str(container or '').strip()
     if not name:
@@ -206,13 +207,14 @@ def comfyui_trainer_wrap(container: str, cmd: str, stdin: bool = False) -> str:
 def comfyui_trainer_base(src, dst, *, farm_ssh, farm_container,
                         python='/opt/ComfyUI/tools/aitk/bin/python',
                         repo=COMFYUI_TRAINER_BASE_REPO):
-    """Собрать diffusers-папку базы из монолита; вернуть собранный каталог.
+    """Assemble the base's diffusers folder from the monolith; return the assembled catalog.
 
-    src — одиночный safetensors на ферме (comfy-имена ключей), dst — каталог
-    базы на ферме же (создаётся; уже готовая часть не переписывается), repo —
-    зеркало конфигов/токенизаторов (gated-репозиторий не годится — тут же и
-    конфиги, и Tokenizer-файлы качаются без токена). Прогон блокирует вызов на
-    минуты: это конверт 17 ГиБ весов, не фоновая задача.
+    src — a single safetensors on the farm (comfy key names), dst — the base
+    catalog on the same farm (created; an already ready part is not rewritten),
+    repo — the mirror of configs/tokenizers (a gated repository will not do —
+    both the configs and the Tokenizer files here are downloaded without a
+    token). The run blocks the call for minutes: this is a 17 GiB weight
+    conversion, not a background task.
     """
     script = (COMFYUI_TRAINER_BASE_SCRIPT
               .replace('__SRC__', src).replace('__DST__', str(dst))
@@ -228,9 +230,9 @@ def comfyui_trainer_base(src, dst, *, farm_ssh, farm_container,
         return subprocess.run(cmd, capture_output=True, text=True,
                               check=True, errors='replace').stdout
 
-    # ⚠ Прогоны — через `comfyui_trainer_wrap`, как и заливка: при пустом
-    # контейнере (инструмент на хосте) прямой `docker exec {farm_container}` давал
-    # `docker exec  python …` — docker ругался на пустой аргумент.
+    # ⚠ The runs go through `comfyui_trainer_wrap`, like the upload: with an empty
+    # container (the tool on the host) a direct `docker exec {farm_container}` gave
+    # `docker exec  python …` — docker complained about the empty argument.
     out = _run(['ssh', *str(farm_ssh).split(), comfyui_trainer_wrap(
         farm_container, f'{python} /tmp/comfyui_trainer_base.py')])
     _run(['ssh', *str(farm_ssh).split(), comfyui_trainer_wrap(
@@ -242,9 +244,9 @@ def comfyui_trainer_base(src, dst, *, farm_ssh, farm_container,
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(
-        description='Собрать diffusers-папку базы для трейнера из одиночного safetensors.')
-    ap.add_argument('src', help='одинокий safetensors на ферме')
-    ap.add_argument('dst', help='каталог базы на ферме')
+        description='Assemble the base diffusers folder for the trainer from a single safetensors.')
+    ap.add_argument('src', help='a single safetensors on the farm')
+    ap.add_argument('dst', help='the base catalog on the farm')
     ap.add_argument('--python', default='/opt/ComfyUI/tools/aitk/bin/python')
     ap.add_argument('--repo', default=COMFYUI_TRAINER_BASE_REPO)
     ap.add_argument('--farm-ssh', required=True)
@@ -255,4 +257,4 @@ if __name__ == '__main__':
                                    farm_container=ns.farm_container,
                                    python=ns.python, repo=ns.repo))
     except (RuntimeError, OSError, subprocess.CalledProcessError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

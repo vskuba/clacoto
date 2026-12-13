@@ -1,9 +1,9 @@
-"""Тесты сборки базы трейнера — офлайн: `subprocess` подменён, фермы, ssh и сети нет.
+"""Trainer base assembly tests — offline: `subprocess` is substituted, no farm, ssh or network.
 
-Проверяются решения, а не вызовы подделок: «контейнер пуст — инструмент стоит НА
-ХОСТЕ», подстановка путей и зеркала в текст конвертера, порядок прогонов (залить
-скрипт → собрать → стереть), разметка имён VAE в тексте конвертера и то, что сбой
-фермы не глотается.
+The decisions are checked, not the fakes' calls: "the container is empty — the
+tool sits ON THE HOST", the substitution of paths and the mirror into the
+converter's text, the run order (upload the script → assemble → erase), the VAE
+name markup in the converter's text, and that a farm failure is not swallowed.
 """
 import re
 import subprocess
@@ -20,37 +20,37 @@ from comfyui_.trainer.comfyui_trainer_base import (COMFYUI_TRAINER_BASE_REPO,
 REPO = Path(__file__).resolve().parents[4]
 
 
-# ————— обёртка команды фермы —————
+# ————— the farm command wrapper —————
 
 def test_wrap_puts_command_into_named_container():
-    """Контейнер назван — команда идёт через `docker exec`, без `-i` на пустом вводе."""
+    """The container is named — the command goes via `docker exec`, without `-i` on empty input."""
     assert comfyui_trainer_wrap('comfyui', 'nvidia-smi') == 'docker exec comfyui nvidia-smi'
 
 
 def test_wrap_stdin_needs_the_interactive_flag():
-    """Скрипт скармливают по stdin: без `-i` docker закрывает ввод, и `bash -s` пустой."""
+    """The script is fed over stdin: without `-i` docker closes the input and `bash -s` is empty."""
     assert comfyui_trainer_wrap('comfyui', 'bash -s', stdin=True) == 'docker exec -i comfyui bash -s'
 
 
 @pytest.mark.parametrize('container', ['', '   ', None])
 def test_wrap_without_container_runs_command_on_host(container):
-    """Пустой контейнер — инструмент на хосте: `docker` в команду не попадает вообще.
+    """An empty container — the tool on the host: `docker` never enters the command at all.
 
-    ⚠ Прежний вариант давал `docker exec -i  bash -s`: docker ругался на пустой
-    аргумент, и это выглядело как «ферма недоступна».
+    ⚠ The earlier variant gave `docker exec -i  bash -s`: docker complained about
+    the empty argument, and it looked like "the farm is unavailable".
     """
     cmd = comfyui_trainer_wrap(container, 'bash -s', stdin=True)
     assert cmd == 'bash -s'
     assert 'docker' not in cmd
 
 
-# ————— сборка папки базы —————
+# ————— the base folder assembly —————
 
-def _farm(monkeypatch, *, stdout='готово: /f/base', fails=None):
-    """Подмена `subprocess.run`: команды в список, `fails` — подстрока команды-ловушки.
+def _farm(monkeypatch, *, stdout='done: /f/base', fails=None):
+    """The `subprocess.run` substitute: commands go to a list, `fails` — a substring of the trap command.
 
-    Ловушка бросает `CalledProcessError`, как настоящий `check=True`: провал фермы
-    видно по факту, а не по тому, что подделка договорилась молчать.
+    The trap throws `CalledProcessError`, like a real `check=True`: the farm's
+    failure is visible by the fact, not by the fake having agreed to stay silent.
     """
     calls = []
 
@@ -72,7 +72,7 @@ def _base(**over):
 
 
 def test_script_carries_src_dst_and_mirror(monkeypatch):
-    """Скрипт улетает на ферму без заглушек: пути и зеркало вписаны в текст."""
+    """The script flies to the farm without placeholders: the paths and the mirror are written into the text."""
     calls = _farm(monkeypatch)
     _base(repo='https://mirror.example/FLUX.1-dev-diffusers/resolve/main')
     script = calls[0]['input'].decode()
@@ -84,7 +84,7 @@ def test_script_carries_src_dst_and_mirror(monkeypatch):
 
 
 def test_default_mirror_is_ungated_repo(monkeypatch):
-    """Без своего `repo` — зеркало по умолчанию: gated-репозиторий даёт 401 на конфигах."""
+    """Without an own `repo` — the default mirror: a gated repository gives 401 on the configs."""
     calls = _farm(monkeypatch)
     _base()
     assert f"REPO = '{COMFYUI_TRAINER_BASE_REPO}'" in calls[0]['input'].decode()
@@ -92,7 +92,7 @@ def test_default_mirror_is_ungated_repo(monkeypatch):
 
 
 def test_script_uploads_through_interactive_exec(monkeypatch):
-    """Заливка скрипта — `bash -c "cat > …"` с `-i`: без stdin-флага файл вышел бы пустым."""
+    """The script upload — `bash -c \"cat > …\"` with `-i`: without the stdin flag the file would come out empty."""
     calls = _farm(monkeypatch)
     _base()
     assert calls[0]['cmd'] == ['ssh', 'user@farm',
@@ -100,7 +100,7 @@ def test_script_uploads_through_interactive_exec(monkeypatch):
 
 
 def test_ssh_address_is_split_into_flags(monkeypatch):
-    """Адрес несёт флаги: `-i ключ -o …` уходят отдельными аргументами, а не одним куском."""
+    """The address carries flags: `-i key -o …` go as separate arguments, not one piece."""
     calls = _farm(monkeypatch)
     _base(farm_ssh='-i /keys/farm -o StrictHostKeyChecking=no root@10.0.0.9')
     assert calls[0]['cmd'][:5] == ['ssh', '-i', '/keys/farm',
@@ -109,7 +109,7 @@ def test_ssh_address_is_split_into_flags(monkeypatch):
 
 
 def test_converter_is_wiped_after_the_run(monkeypatch):
-    """Ферма — не склад: после сборки скрипт стёрт, а вызывающему вернут каталог базы."""
+    """The farm is not a warehouse: after assembly the script is erased, and the caller gets back the base catalog."""
     calls = _farm(monkeypatch)
     assert _base() == '/f/flux1-diffusers'
     assert 'rm -f /tmp/comfyui_trainer_base.py' in calls[-1]['cmd'][-1]
@@ -118,14 +118,14 @@ def test_converter_is_wiped_after_the_run(monkeypatch):
 
 
 def test_every_farm_run_is_checked(monkeypatch):
-    """Все прогоны с `check=True`: иначе провалившийся конверт молча вернул бы путь базы."""
+    """All runs with `check=True`: otherwise a failed conversion would silently return the base path."""
     calls = _farm(monkeypatch)
     _base()
     assert calls and all(c['check'] is True for c in calls)
 
 
 def test_farm_failure_is_not_swallowed(monkeypatch):
-    """SSH оборвался на прогоне — наружу идёт `CalledProcessError` со словом фермы."""
+    """SSH broke on a run — a `CalledProcessError` with the farm's word goes out."""
     _farm(monkeypatch, fails='aitk/bin/python')
     with pytest.raises(subprocess.CalledProcessError) as err:
         _base()
@@ -133,7 +133,7 @@ def test_farm_failure_is_not_swallowed(monkeypatch):
 
 
 def test_host_mode_runs_converter_on_the_host(monkeypatch):
-    """Пустой контейнер — конвертер и уборка без docker, той же командой, что и заливка."""
+    """An empty container — the converter and the cleanup without docker, the same command as the upload."""
     calls = _farm(monkeypatch)
     _base(farm_container='')
     assert calls[0]['cmd'][-1] == 'bash -c "cat > /tmp/comfyui_trainer_base.py"'
@@ -141,18 +141,17 @@ def test_host_mode_runs_converter_on_the_host(monkeypatch):
         assert 'docker exec' not in c['cmd'][-1], c['cmd'][-1]
 
 
-# ————— размечка имён в тексте конвертера —————
+# ————— the name markup in the converter's text —————
 
 def _converter_func(name: str):
-    """Функция из текста конвертера, поднятая без torch: `subs` зависит только от `re`.
+    """A function from the converter's text, lifted without torch: `subs` depends only on `re`.
 
-    Разметка имён — единственное решение конвертера, проверяемое офлайн (остальное
-    требует torch, diffusers и 17 ГиБ весов), и вынуть её можно, ничего не подделывая.
+    The name markup is the converter's only decision checkable offline (the rest needs torch, diffusers and 17 GiB of weights), and it can be extracted without faking anything.
     """
     lines = base_mod.COMFYUI_TRAINER_BASE_SCRIPT.splitlines()
     start = next((i for i, line in enumerate(lines) if line.startswith(f'def {name}(')), None)
     if start is None:
-        pytest.fail(f'в тексте конвертера нет функции {name}: разметку имён перенесли?')
+        pytest.fail(f'the converter text has no function {name}: did the name markup move?')
     body = [lines[start]]
     for line in lines[start + 1:]:
         if line.strip() and not line.startswith((' ', '\t')):
@@ -180,10 +179,9 @@ def subs():
     ('quant_conv.weight', 'quant_conv.weight'),
 ])
 def test_converter_maps_comfy_vae_names_to_diffusers(subs, comfy, diffusers):
-    """Имена VAE из монолита — в раскладку diffusers: номера `up` разворачиваются, `block_2` → `resnets.1`.
+    """The monolith's VAE names — into the diffusers layout: the `up` numbers expand, `block_2` → `resnets.1`.
 
-    Ошибка здесь молча калечит базу: веса лягут не в те слои, а трейнер получит
-    «не покрыто N» или, хуже, соберётся и будет учить мусор.
+    An error here silently maims the base: the weights land in the wrong layers, and the trainer gets "not covered N" or, worse, assembles and trains on garbage.
     """
     assert subs(comfy) == diffusers
 
@@ -191,7 +189,7 @@ def test_converter_maps_comfy_vae_names_to_diffusers(subs, comfy, diffusers):
 # ————— CLI —————
 
 def test_cli_help_names_farm_options():
-    """Дым: `--help` CLI не трогает ферму и перечисляет обязательные параметры фермы."""
+    """Smoke: the `--help` CLI does not touch the farm and lists the mandatory farm parameters."""
     proc = subprocess.run([sys.executable, '-m', 'comfyui_.trainer.comfyui_trainer_base', '--help'],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=30)
