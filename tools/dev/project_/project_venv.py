@@ -1,28 +1,26 @@
 """
-Виртуальное окружение проекта: setup создаёт `.venv` и ставит зависимости сам.
+The virtual environment of a project: setup creates `.venv` and installs the dependencies itself.
 
-«Просто выполни pip install -r requirements.txt» — тупик: ядро тонкое, а хуки,
-доктор и половина инструментов живут поверх `requirements-tools.txt` (там же и
-python-dotenv). Указание «поставь сам» срабатывает ровно у того, кто уже знает,
-что ставить; чистая установка на голой system python умирала на
-`No module named 'dotenv'` — включая сам setup. Поэтому зависимости заводит
-`setup`, а не человек:
+"Just run pip install -r requirements.txt" is a dead end: the core is thin, while the hooks, the
+doctor and half of the tools live on top of `requirements-tools.txt` (python-dotenv is there too).
+The instruction "install it yourself" works exactly for someone who already knows what to install;
+a clean install on a bare system python died at `No module named 'dotenv'` — including setup
+itself. So the dependencies are put in place by `setup`, not by a person:
 
-* `.venv` нет — создаём (`uv venv`, если uv в PATH, иначе `python3 -m venv`) и
-  ставим `requirements-tools.txt`;
-* `.venv` есть и зависимости импортируются — ничего не делаем (второй прогон —
-  секунды);
-* `.venv` есть, зависимостей нет — доустанавливаем в него, не пересоздавая;
-* `.venv` — симлинк (связанная выкладка) или задан `CLACOTO_PYTHON` — только
-  сообщаем: чужое окружение setup не трогает.
+* there is no `.venv` — create one (`uv venv` if uv is in PATH, otherwise `python3 -m venv`) and
+  install `requirements-tools.txt`;
+* `.venv` exists and the dependencies import — do nothing (the second run takes seconds);
+* `.venv` exists, the dependencies are missing — install them into it without recreating it;
+* `.venv` is a symlink (a linked checkout) or `CLACOTO_PYTHON` is set — only report it: setup does
+  not touch a foreign environment.
 
-Отказ установки — отдельная красная строка и ненулевой код возврата setup-а;
-файлы при этом разложены. Печатает каждое действие до того, как его сделать.
+An install refusal is a separate red line and a non-zero setup return code; the files are laid out
+all the same. It prints every action before doing it.
 
-    python3 -m project_.project_venv [root]        # показать, что с .venv
+    python3 -m project_.project_venv [root]        # show what is up with .venv
 
-Модуль намеренно на голом stdlib: его зовёт system python3, в котором нет пока
-ничего — с него и начинается установка.
+The module is deliberately on bare stdlib: system python3 calls it, which holds nothing yet — the
+install begins with it.
 """
 import os
 import shutil
@@ -32,15 +30,15 @@ from pathlib import Path
 
 from project_.project_ import clacoto_submodule_dirs, clacoto_tool_dirs
 
-# Каталог Clacoto: от него — путь к requirements-tools.txt, где бы проект ни стоял.
+# The Clacoto directory: it gives the path to requirements-tools.txt wherever the project stands.
 PROJECT_VENV_MODULES_DIR = Path(__file__).resolve().parents[3]
-# Что ставим: инструменты слоя (dotenv, PIL, numpy, …) — не тощее ядро requirements.txt.
+# What we install: the tools of the layer (dotenv, PIL, numpy, …) — not the thin requirements.txt core.
 PROJECT_VENV_REQUIREMENTS = PROJECT_VENV_MODULES_DIR / 'requirements-tools.txt'
-# Имя venv в корне проекта — его читают bin.sh.tmpl, hooks и `project_python`.
+# The venv name in the project root — bin.sh.tmpl, the hooks and `project_python` read it.
 PROJECT_VENV_DIR = '.venv'
 PROJECT_VENV_PYTHON = '.venv/bin/python'
-# Проба «живы ли зависимости»: слой + пакеты, без которых половина модулей не импортируется.
-# Первая позиция — сам слой: ловит слишком старый интерпретатор без PYTHONPATH.
+# The "are the dependencies alive" probe: the layer + the packages without which half of the modules do not import.
+# The first entry is the layer itself: it catches an interpreter that is too old for PYTHONPATH.
 PROJECT_VENV_PROBE_MODULES = ('dotenv', 'PIL', 'numpy', 'cryptography', 'Crypto')
 PROJECT_VENV_PROBE = '''
 import sys
@@ -54,33 +52,33 @@ if missing:
     print('; '.join(missing))
     sys.exit(1)
 '''
-# Установка пакета — минуты (pydantic-ai, mcp), вечно висящий pip вешает и setup.
+# Installing a package takes minutes (pydantic-ai, mcp); a pip that hangs forever hangs setup too.
 PROJECT_VENV_TIMEOUT = 1800.0
 
 
 def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     """
-    Довести `.venv` проекта до живого: создать, доустановить или только доложить.
+    Bring the `.venv` of a project to life: create it, install into it, or only report it.
 
-    Ищут словами: создать venv проекта; поставить зависимости clacoto;
-    установка clacoto без pip вручную.
+    Search: create the project venv; install the clacoto dependencies; a clacoto
+    install without pip by hand.
 
-    Правила — в шапке файла. Идемпотентен: живой `.venv` прогоняется пробой и
-    остаётся как есть; чужое окружение (`CLACOTO_PYTHON`, `.venv`-симлинк) не
-    создаётся, не удаляется и не дополняется.
+    The rules are in the file header. It is idempotent: a live `.venv` passes the probe and stays
+    as it is; a foreign environment (`CLACOTO_PYTHON`, a `.venv` symlink) is not created, not
+    deleted and not extended.
 
     Args:
-        root: корень проекта.
-        no_venv: ничего не создавать и не ставить (`setup --no-venv`); только диагноз.
-        say: куда печатать действия; по умолчанию — stderr процесса.
+        root: the project root.
+        no_venv: create nothing and install nothing (`setup --no-venv`); a diagnosis only.
+        say: where to print the actions; the process stderr by default.
 
     Returns:
         dict: {'state': 'skipped' | 'external' | 'symlink' | 'ok' | 'created' |
                        'installed' | 'broken' | 'failed',
-               'python': путь к интерпретатору venv (или ''),
-               'lines': [строки того, что делали/сообщили],
-               'error': красная строка отказа или '',
-               'reboot': перезапустить ли setup уже новым интерпретатором}.
+               'python': the path to the venv interpreter (or ''),
+               'lines': [the lines of what was done/reported],
+               'error': the red refusal line or '',
+               'reboot': whether to restart setup under the new interpreter already}.
     """
     say = say or (lambda text: print(text, file=sys.stderr, flush=True))
     root = Path(root).resolve()
@@ -95,44 +93,44 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
     env_py = os.environ.get('CLACOTO_PYTHON', '').strip()
     if no_venv:
         out['state'] = 'skipped'
-        report('+ --no-venv: .venv не создаю, зависимости не ставлю')
+        report('+ --no-venv: I create no .venv and install no dependencies')
         return out
     if env_py:
         out['state'] = 'external'
-        out['python'] = env_py                    # работают им — .venv-путь из заготовки не в счёт
-        report(f'+ CLACOTO_PYTHON={env_py}: venv не трогаю, зависимости — на стороне интерпретатора')
+        out['python'] = env_py                    # they work with it — the .venv path from the scaffold does not count
+        report(f'+ CLACOTO_PYTHON={env_py}: I leave the venv alone, the dependencies are the interpreter side')
         return out
     if venv.is_symlink():
         ok, detail = project_venv_probe(str(py) if py.is_file() else '', root)
         out['state'] = 'symlink'
-        report(f'+ {venv.name} — симлинк (связанная выкладка): в него не устанавливаю'
-               + ('' if ok else f', и зависимости не импортируются ({detail})'))
+        report(f'+ {venv.name} is a symlink (a linked checkout): I install nothing into it'
+               + ('' if ok else f', and the dependencies do not import ({detail})'))
         return out
     if not venv.exists():
-        report('+ .venv нет — создаю окружение проекта и ставлю его зависимости')
+        report('+ there is no .venv — I create the project environment and install its dependencies')
         if not _project_venv_create(root, py, report):
             out['state'] = 'failed'
-            out['error'] = (f'.venv не создан: {out["lines"][-1]} — починка: '
+            out['error'] = (f'the .venv was not created: {out["lines"][-1]} — the fix: '
                             'python3 -m venv .venv && .venv/bin/python3 -m pip install -r '
-                            f'{PROJECT_VENV_REQUIREMENTS} (или поставь uv в PATH)')
+                            f'{PROJECT_VENV_REQUIREMENTS} (or put uv into PATH)')
             return out
         out['state'] = 'created'
         out['reboot'] = True
         return out
     if not (py.is_file() and os.access(py, os.X_OK)):
         out['state'] = 'broken'
-        out['error'] = (f'.venv есть, но {PROJECT_VENV_PYTHON} не исполняется — не пересоздаю '
-                        f'и не удаляю: почини сам (python3 -m venv --clear {PROJECT_VENV_DIR}) '
-                        'или снеси каталог и повтори setup')
+        out['error'] = (f'the .venv exists but {PROJECT_VENV_PYTHON} does not execute — I neither recreate '
+                        f'nor delete it: fix it yourself (python3 -m venv --clear {PROJECT_VENV_DIR}) '
+                        'or remove the directory and repeat setup')
         return out
     ok, detail = project_venv_probe(str(py), root)
     if ok:
-        out['state'] = 'ok'                       # живой venv: второй прогон — без установки
+        out['state'] = 'ok'                       # a live venv: the second run goes without an install
         return out
-    report(f'+ в существующем .venv не хватает зависимостей ({detail}) — ставлю в него')
+    report(f'+ the existing .venv lacks dependencies ({detail}) — I install into it')
     if not _project_venv_install(py, report):
         out['state'] = 'failed'
-        out['error'] = (f'зависимости в .venv не встали: {out["lines"][-1]} — починка: '
+        out['error'] = (f'the dependencies did not install into the .venv: {out["lines"][-1]} — the fix: '
                         f'.venv/bin/python3 -m pip install -r {PROJECT_VENV_REQUIREMENTS}')
         return out
     out['state'] = 'installed'
@@ -141,42 +139,42 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
 
 
 def project_venv_probe(py: str, root='.'):
-    """Живы ли зависимости слоя в этом интерпретаторе: проба импортом с PYTHONPATH как у входа.
+    """Whether the dependencies of the layer are alive in this interpreter: an import probe with the PYTHONPATH of an entry point.
 
     Args:
-        py: путь к python; пусто — заведомо False.
-        root: корень проекта (его `.clacoto` и `clacoto` уходят в PYTHONPATH пробы).
+        py: the path to python; empty — False for certain.
+        root: the project root (its `.clacoto` and `clacoto` go into the PYTHONPATH of the probe).
 
     Returns:
-        tuple: (bool, причина отказа) — ''.
+        tuple: (bool, the refusal reason) — ''.
     """
     if not py or not (Path(py).is_file() and os.access(py, os.X_OK)):
-        return False, 'интерпретатор не исполняется'
+        return False, 'the interpreter does not execute'
     root = Path(root).resolve()
-    env = dict(os.environ, PYTHONPATH=':'.join(       # слой где лежит, там и в PYTHONPATH
+    env = dict(os.environ, PYTHONPATH=':'.join(       # wherever the layer lies, there it goes into PYTHONPATH
         [str(d) for d in clacoto_tool_dirs(root) + clacoto_submodule_dirs(root)]
         + [str(PROJECT_VENV_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_VENV_PROBE, *PROJECT_VENV_PROBE_MODULES],
                               capture_output=True, text=True, timeout=120, env=env, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return False, f'проба не запустилась: {exc}'
+        return False, f'the probe did not start: {exc}'
     if done.returncode != 0:
         detail = done.stdout.strip() or (done.stderr.strip().splitlines() or [''])[-1]
-        return False, detail or f'код возврата {done.returncode}'
+        return False, detail or f'the return code {done.returncode}'
     return True, ''
 
 
-# ----------------------------------------------------------------------- ниже
+# ----------------------------------------------------------------------- below
 
 def _project_venv_create(root: Path, py: Path, report) -> bool:
-    """Создать `.venv` и поставить в него requirements-tools.txt; False — строка отказа уже сказана."""
+    """Create `.venv` and put requirements-tools.txt into it; False — the refusal line was already said."""
     uv = shutil.which('uv')
     if uv:
         report(f'  {uv} venv {root / PROJECT_VENV_DIR}')
         if subprocess.run([uv, 'venv', str(root / PROJECT_VENV_DIR)],
                           capture_output=True, text=True).returncode != 0:
-            report('uv venv не прошёл')
+            report('uv venv did not pass')
             return False
         return _project_venv_install(py, report, uv=uv)
     base = shutil.which('python3') or sys.executable
@@ -184,34 +182,34 @@ def _project_venv_create(root: Path, py: Path, report) -> bool:
     done = subprocess.run([base, '-m', 'venv', str(root / PROJECT_VENV_DIR)],
                           capture_output=True, text=True)
     if done.returncode != 0:
-        report('python3 -m venv не прошёл: ' + _project_venv_tail(done))
+        report('python3 -m venv did not pass: ' + _project_venv_tail(done))
         return False
     return _project_venv_install(py, report)
 
 
 def _project_venv_install(py: Path, report, uv: str = '') -> bool:
-    """requirements-tools.txt в интерпретатор venv: uv, если умеет, иначе pip этого python-а."""
+    """requirements-tools.txt into the venv interpreter: uv if it can, otherwise the pip of that python."""
     uv = uv or (shutil.which('uv') or '')
-    if uv:                                    # uv venv создаёт venv без pip — ставит сам uv
+    if uv:                                    # uv venv creates a venv without pip — uv itself installs
         cmd = [uv, 'pip', 'install', '--python', str(py), '-r', str(PROJECT_VENV_REQUIREMENTS)]
     else:
         cmd = [str(py), '-m', 'pip', 'install', '-r', str(PROJECT_VENV_REQUIREMENTS)]
-    report('  ' + ' '.join(cmd) + '   # это минуты, не зависло')
+    report('  ' + ' '.join(cmd) + '   # this takes minutes, it is not hung')
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=PROJECT_VENV_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        report(f'установка не удалась: {exc}')
+        report(f'the install failed: {exc}')
         return False
     if done.returncode != 0:
-        report('pip не прошёл: ' + _project_venv_tail(done))
+        report('pip did not pass: ' + _project_venv_tail(done))
         return False
     return True
 
 
 def _project_venv_tail(done) -> str:
-    """Последняя осмысленная строка отказа процесса — без трейсбайла на пол-экрана."""
+    """The last meaningful line of a process refusal — without a traceback over half the screen."""
     lines = [one for one in (done.stderr or done.stdout or '').strip().splitlines() if one.strip()]
-    return lines[-1] if lines else f'код возврата {done.returncode}'
+    return lines[-1] if lines else f'the return code {done.returncode}'
 
 
 if __name__ == '__main__':

@@ -1,8 +1,8 @@
-"""`project_venv_test`: установка окружения — состояния, отказы, идемпотентность.
+"""`project_venv_test`: the environment install — states, refusals, idempotence.
 
-Никаких настоящих venv и pip: `subprocess.run` подменный, каталоги — подлинные, а
-`shutil.which` тоже подменный: разбор обязан давать один ответ на любой машине,
-с uv или без него. Домашний каталог и фоновый `CLACOTO_PYTHON` стёрты.
+No real venv and pip: `subprocess.run` is a stand-in, the directories are genuine, and
+`shutil.which` is a stand-in too: the parse must give one answer on any machine, with uv or without
+it. The home directory and a background `CLACOTO_PYTHON` are wiped.
 """
 import os
 import sys
@@ -21,7 +21,7 @@ def _quiet_machine(tmp_path, monkeypatch):
 
 
 class _FakeRun:
-    """Подменный `subprocess.run`: проба импорта и команды venv/pip различаются по составу."""
+    """A stand-in `subprocess.run`: the import probe and the venv/pip commands differ by their makeup."""
 
     def __init__(self, probe_ok=True, create_ok=True, install_ok=True):
         self.probe_ok, self.create_ok, self.install_ok = probe_ok, create_ok, install_ok
@@ -36,7 +36,7 @@ class _FakeRun:
             stdout, stderr = '', ''
 
         done = Done()
-        if '-c' in cmd:                                   # проба импортов
+        if '-c' in cmd:                                   # the import probe
             if not self.probe_ok:
                 done.returncode, done.stderr = 1, "dotenv: No module named 'dotenv'"
         elif 'venv' in cmd:                               # `python3 -m venv` / `uv venv`
@@ -49,7 +49,7 @@ class _FakeRun:
 
 
 def _venv_project(tmp_path, executable=True):
-    """Корень с готовым `.venv/bin/python`: фиктивный файл, но исполняемый — как требует разбор."""
+    """A root with a ready `.venv/bin/python`: an imaginary file, but executable — as the parse requires."""
     root = tmp_path / 'shop'
     (root / '.venv' / 'bin').mkdir(parents=True)
     py = root / '.venv' / 'bin' / 'python'
@@ -59,7 +59,7 @@ def _venv_project(tmp_path, executable=True):
 
 
 def _kinds(fake):
-    """Какие команды реально звались: probe / create / install."""
+    """Which commands actually ran: probe / create / install."""
     return ['probe' if '-c' in c else 'create' if 'venv' in c else
             'install' if 'pip' in c else 'other' for c in fake.calls]
 
@@ -70,7 +70,7 @@ def test_missing_venv_is_created_and_reboot_is_requested(tmp_path, monkeypatch):
     got = project_venv.project_venv_ensure(tmp_path / 'shop')
     assert got['state'] == 'created' and got['reboot'] and not got['error']
     assert got['python'] == str(tmp_path / 'shop' / '.venv' / 'bin' / 'python')
-    assert _kinds(fake) == ['create', 'install']          # создал и поставил, пробу не играл
+    assert _kinds(fake) == ['create', 'install']          # created and installed, the probe was not played
 
 
 def test_living_venv_is_left_alone(tmp_path, monkeypatch):
@@ -79,7 +79,7 @@ def test_living_venv_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
     got = project_venv.project_venv_ensure(root)
     assert got['state'] == 'ok' and not got['reboot'] and not got['error']
-    assert _kinds(fake) == ['probe']                      # живой venv: только проба, ни установки
+    assert _kinds(fake) == ['probe']                      # a live venv: the probe only, no install
 
 
 def test_venv_without_dependencies_is_toppped_up_not_recreated(tmp_path, monkeypatch):
@@ -88,7 +88,7 @@ def test_venv_without_dependencies_is_toppped_up_not_recreated(tmp_path, monkeyp
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
     got = project_venv.project_venv_ensure(root)
     assert got['state'] == 'installed' and got['reboot']
-    assert _kinds(fake) == ['probe', 'install']           # доустановили в существующий
+    assert _kinds(fake) == ['probe', 'install']           # installed into the existing one
 
 
 def test_unexecutable_venv_python_is_broken_not_recreated(tmp_path, monkeypatch):
@@ -97,7 +97,7 @@ def test_unexecutable_venv_python_is_broken_not_recreated(tmp_path, monkeypatch)
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
     got = project_venv.project_venv_ensure(root)
     assert got['state'] == 'broken' and '--clear' in got['error']
-    assert fake.calls == []                               # сломанный не пересоздаём молча
+    assert fake.calls == []                               # a broken one is not recreated silently
 
 
 def test_venv_symlink_is_reported_only(tmp_path, monkeypatch):
@@ -108,7 +108,7 @@ def test_venv_symlink_is_reported_only(tmp_path, monkeypatch):
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
     got = project_venv.project_venv_ensure(root)
     assert got['state'] == 'symlink' and not got['error']
-    assert all(kind == 'probe' for kind in _kinds(fake))  # ни создания, ни установки в чужой venv
+    assert all(kind == 'probe' for kind in _kinds(fake))  # no creation and no install into a foreign venv
 
 
 def test_external_python_is_reported_only(tmp_path, monkeypatch):
@@ -166,10 +166,10 @@ def test_probe_passes_dependency_names(tmp_path, monkeypatch):
 
 
 def test_every_action_is_said_before_it_is_done(tmp_path, monkeypatch):
-    """Каждое действие печатается до команды: висящая установка не выглядит зависшей."""
+    """Every action prints before its command: a slow install does not look like a hang."""
     heard = []
     root = tmp_path / 'shop'
     monkeypatch.setattr(project_venv.subprocess, 'run', _FakeRun())
     got = project_venv.project_venv_ensure(root, say=heard.append)
-    assert heard and any('создаю' in line for line in heard)
-    assert len(heard) == len(got['lines'])                # сказали ровно то, что напечатали
+    assert heard and any('I create' in line for line in heard)
+    assert len(heard) == len(got['lines'])                # exactly what was printed was said
