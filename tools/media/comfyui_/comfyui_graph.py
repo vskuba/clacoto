@@ -1,37 +1,38 @@
-"""Граф до очереди: возьмёт ли его ферма как есть и свежая ли копия у персоны.
+"""The graph before the queue: whether the farm takes it as is and whether the persona's copy is fresh.
 
-Оба вопроса стоили смены по прогону каждый: граф, заведённый под flux, ехал с
-пустым кондом к SDXL-базе и валился после двух попыток; копия графа у персоны
-пересоздавалась из полу-исправленного шаблона — и перестановки прогона лечили
-не его, а только молчали, пока сверку не делал рукой. `comfyui_graph_check`
-отвечает structural: класс объявлен, required-входы поданы, линия из узла
-даёт тип, который вход ждёт, файла в enumerate загрузчика нет — словами и ДО
-отправки. Семантику (что патч — не юнет) проверка не ловит: для неё —
-`comfyui_.comfyui_node`.
+Each of the two questions cost a run-shift: a graph made for flux rode with an
+empty cond to an SDXL base and died after two tries; the persona's graph copy was
+recreated from a half-fixed template — and rerunning the run healed not it, it
+just kept silent until the check was done by hand. `comfyui_graph_check` answers
+structurally: the class is declared, required inputs are given, a line from a
+node gives the type the input expects, the file is absent in the loader's
+enumerate — in words and BEFORE sending. Semantics (that a patch is not a u-net)
+the check does not catch: for that — `comfyui_.comfyui_node`.
 
-`comfyui_graph_stale` — второй вопрос: копия шаблона у персоны сверяется с
-шаблоном молча и по содержимому, а не по mtime.
+`comfyui_graph_stale` is the second question: the persona's copy of the template
+is compared with the template silently and by content, not by mtime.
 
-Знания о конкретном проекте тут нет: графы и адреса приходят вызывающему;
-разметка проекта (`_cls`, маркеры `__…__`) — оба формата (и API-`class_type`)
-читаются одинаково.
+There is no knowledge of a concrete project here: graphs and addresses come from
+the caller; the project markup (`_cls`, `__…__` markers) — both formats (and the
+API `class_type`) read the same way.
 """
 import json
 
 
 def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
-    """Возьмёт ли ферма граф как есть; словами о каждом узле, что не так.
+    """Whether the farm takes the graph as is; in words about each node that is wrong.
 
     Args:
-        graph: dict (разметка проекта `_cls`/`inputs` или API-`class_type`) или
-            путь к json.
-        base: адрес ComfyUI; пусто — `comfyui_node`-ный дефолт.
+        graph: dict (project markup `_cls`/`inputs` or API `class_type`) or a
+            path to json.
+        base: the ComfyUI address; empty — the `comfyui_node` default.
 
     Returns:
-        {'fit': bool, 'nodes': [{'node', 'why'}]} — проверки структурные:
-        класс объявлен, required-вход подан, линия из узла даёт ждёмый тип,
-        строковое имя файла видно в enumerate входа. Значения с маркером `__…__`
-        (их подставит исполнитель) не сверяются.
+        {'fit': bool, 'nodes': [{'node', 'why'}]} — the checks are structural:
+        the class is declared, a required input is given, a line from a node
+        gives the expected type, a string file name is visible in the input's
+        enumerate. Values with a `__…__` marker (the executor substitutes them)
+        are not compared.
     """
     from comfyui_.comfyui_node import comfyui_node_info
     graph = _graph(graph)
@@ -40,7 +41,7 @@ def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
     for key, node in nodes.items():
         cls = _node_class(node)
         if not cls:
-            problems.append({'node': key, 'why': 'узел без класса'})
+            problems.append({'node': key, 'why': 'node without a class'})
             continue
         try:
             info = comfyui_node_info(cls, base)
@@ -50,21 +51,21 @@ def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
         contract = dict(info['required'])
         contract.update(info['optional'])
         given = node.get('inputs', {})
-        # ⚠ Отсутствие спрашивается только с ОБЯЗАТЕЛЬНЫХ входов. Необязательный
-        # ферма подставляет сама, и требовать его значит кричать «не возьмёт»
-        # там, где возьмёт: рабочие графы раздела не подают ни `device` у
-        # DualCLIPLoader, ни `attn_mask` у ApplyPulidFlux — и прекрасно идут.
-        # Инструмент, который ошибается на заведомо годном, перестают читать.
-        # Тип по-прежнему сверяется у всех поданных — `contract` ниже полный.
+        # ⚠ Absence is asked only of REQUIRED inputs. The farm substitutes an
+        # optional one itself, and demanding it means shouting "will not take"
+        # where it will: the section's working graphs give neither `device` for
+        # DualCLIPLoader nor `attn_mask` for ApplyPulidFlux — and go fine.
+        # A tool that errs on the plainly good stops being read.
+        # The type is still checked for all given ones — `contract` below is full.
         for name in info['required']:
             if name not in given:
                 problems.append({'node': f'{key} ({cls})', 'why':
-                                f'не подан обязательный вход «{name}»: нода ждёт '
+                                f'required input "{name}" is not given: the node expects '
                                 f'{contract[name]["type"]}'})
         for name, value in given.items():
             if name not in contract:
                 problems.append({'node': f'{key} ({cls})',
-                                 'why': f'у входа «{name}» такой ноды нет'})
+                                 'why': f'the node has no input "{name}"'})
                 continue
             expected = ([contract[name]['type']]
                         if contract[name]['type'] != 'COMBO'
@@ -73,37 +74,37 @@ def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
                 src, idx = str(value[0]), int(value[1])
                 if src not in nodes:
                     problems.append({'node': f'{key}.{name}', 'why':
-                                    f'линия с узла «{src}», а такого узла нет'})
+                                    f'the line comes from node "{src}", and there is no such node'})
                     continue
                 outs = _outputs(nodes[src], base) if src in nodes else []
                 if not outs or idx >= len(outs):
                     problems.append({'node': f'{key}.{name}', 'why':
-                                    f'у «{src}» нет выхода {idx}'})
+                                    f'"{src}" has no output {idx}'})
                     continue
                 got = outs[idx] if outs[idx] else 'COMBO'
                 if expected and got != 'COMBO' and got not in expected:
                     problems.append({'node': f'{key}.{name}', 'why':
-                                    f'вход ждёт {"/".join(map(str, expected))}, '
-                                    f'линия с «{src}» даёт {got}'})
+                                    f'the input expects {"/".join(map(str, expected))}, '
+                                    f'the line from "{src}" gives {got}'})
             elif isinstance(value, str) and '__' not in value:
                 enum = contract[name].get('values') or []
                 if enum and value not in enum:
                     problems.append({'node': f'{key}.{name}', 'why':
-                                    f'файл «{value}» ферма не видит; видит '
+                                    f'the farm does not see the file "{value}"; it sees '
                                     f'{enum[:5]}{"…" if len(enum) > 5 else ""}'})
     return {'fit': not problems, 'nodes': problems}
 
 
 def comfyui_graph_stale(template: dict | str, copy: dict | str) -> dict:
-    """Свежая ли копия графа у персоны: чем именно разнится с шаблоном.
+    """Whether the persona's graph copy is fresh: how exactly it differs from the template.
 
     Args:
-        template, copy: dict или путь к json.
+        template, copy: dict or a path to json.
 
     Returns:
         {'same': bool, 'diffs': [{'node', 'field', 'in_template', 'in_copy'}]} —
-        узлы, заведённые лишь в одной из половин, тоже отличия (`in_*` пустое
-        там, где узла нет).
+        nodes defined in only one of the halves are differences too (`in_*` is
+        empty where there is no node).
     """
     template, copy = _graph(template), _graph(copy)
     diffs = []
@@ -111,13 +112,13 @@ def comfyui_graph_stale(template: dict | str, copy: dict | str) -> dict:
         if not (isinstance(template.get(key), dict) or isinstance(copy.get(key), dict)):
             continue
         if key not in template or key not in copy:
-            diffs.append({'node': key, 'field': 'узел целиком',
-                          'in_template': 'есть' if key in template else '',
-                          'in_copy': 'есть' if key in copy else ''})
+            diffs.append({'node': key, 'field': 'whole node',
+                          'in_template': 'present' if key in template else '',
+                          'in_copy': 'present' if key in copy else ''})
             continue
         node_t, node_c = template[key], copy[key]
         if _node_class(node_t) != _node_class(node_c):
-            diffs.append({'node': key, 'field': 'класс',
+            diffs.append({'node': key, 'field': 'class',
                           'in_template': _node_class(node_t),
                           'in_copy': _node_class(node_c)})
         fields = set(node_t.get('inputs', {})) | set(node_c.get('inputs', {}))
@@ -130,15 +131,15 @@ def comfyui_graph_stale(template: dict | str, copy: dict | str) -> dict:
     return {'same': not diffs, 'diffs': diffs}
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _node_class(node: dict) -> str:
-    """Класс узла в обеих разметках: проект (`_cls`) или API (`class_type`)."""
+    """The node's class in both markups: project (`_cls`) or API (`class_type`)."""
     return node.get('_cls') or node.get('class_type') or ''
 
 
 def _graph(graph: dict | str) -> dict:
-    """Граф как есть либо прочитанный из json по пути."""
+    """The graph as is or read from json by the path."""
     if isinstance(graph, str):
         with open(graph, encoding='utf-8') as f:
             return json.load(f)
@@ -146,7 +147,7 @@ def _graph(graph: dict | str) -> dict:
 
 
 def _outputs(node: dict, base: str) -> list:
-    """Типы выходов узла с той же фермы (для сверки линии)."""
+    """The node's output types from the same farm (to check a line)."""
     from comfyui_.comfyui_node import comfyui_node_info
     try:
         return comfyui_node_info(_node_class(node), base)['outputs']
@@ -157,12 +158,12 @@ def _outputs(node: dict, base: str) -> list:
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(
-        description='график перед очередью: возьмёт ли ферма граф как есть '
-                    '(check) и свежая ли копия у персоны (compare).')
+        description='the graph before the queue: whether the farm takes the graph as is '
+                    '(check) and whether the copy of the persona is fresh (compare).')
     ap.add_argument('mode', choices=['check', 'compare'])
-    ap.add_argument('graph', help='путь к json графа (check) или копии')
-    ap.add_argument('--template', default='', help='путь к шаблону (compare)')
-    ap.add_argument('--base', default='', help='адрес ComfyUI')
+    ap.add_argument('graph', help='path to the graph json (check) or the copy')
+    ap.add_argument('--template', default='', help='path to the template (compare)')
+    ap.add_argument('--base', default='', help='the ComfyUI address')
     ns = ap.parse_args()
     if ns.mode == 'check':
         print(json.dumps(comfyui_graph_check(ns.graph, ns.base),

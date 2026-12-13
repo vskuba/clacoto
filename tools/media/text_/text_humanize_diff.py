@@ -1,10 +1,10 @@
 """
-Страница «было / стало» для переписанного отчёта: слева оригинал, справа правка, слова подсвечены.
+A "before / after" page for a rewritten report: original on the left, edit on the right, words highlighted.
 
-Показывает, что именно сделал `text_humanize` с HTML-отчётом: только изменённые
-абзацы, пункты и ячейки, по разделам исходника, с пословной подсветкой
-(красным — ушло, зелёным — пришло). Страница самодостаточна: один файл, тёмная
-тема, на телефоне колонки встают друг под друга.
+Shows what exactly `text_humanize` did to an HTML report: only the changed
+paragraphs, items and cells, grouped by the source's sections, with word-level
+highlighting (red — gone, green — arrived). The page is self-contained: one
+file, dark theme, on a phone the columns stack under each other.
 
 CLI:
 
@@ -34,14 +34,14 @@ ins{background:var(--ins);color:var(--instx);text-decoration:none;border-radius:
 
 
 def text_humanize_diff_html(src_html: str, new_html: str, title: str = '') -> dict:
-    """Собрать страницу «слева оригинал, справа правка»; вернуть {'html', 'changed', 'total'}.
+    """Build the "original on the left, edit on the right" page; return {'html', 'changed', 'total'}.
 
-    ⚠ Разметка у обоих текстов обязана совпадать (так выдаёт `text_humanize`):
-    элементы сопоставляются по номеру, не по тексту. Не совпало число — ValueError.
+    ⚠ The markup of both texts must be identical (that is what `text_humanize`
+    produces): elements are matched by index, not by text. Counts disagree — ValueError.
     """
     a_spans, b_spans = text_humanize_leaves(src_html), text_humanize_leaves(new_html)
     if len(a_spans) != len(b_spans):
-        raise ValueError(f'разметка разошлась: элементов {len(a_spans)} против {len(b_spans)}')
+        raise ValueError(f'markup diverged: {len(a_spans)} elements vs {len(b_spans)}')
     title = title or _title(src_html)
     rows, section, changed = [], '', 0
     for (a0, a1), (b0, b1) in zip(a_spans, b_spans):
@@ -54,20 +54,20 @@ def text_humanize_diff_html(src_html: str, new_html: str, title: str = '') -> di
             continue
         changed += 1
         l_html, r_html = _words(left, right)
-        rows.append('<div class="row"><div class="cell"><small>было</small>' + l_html
-                    + '</div><div class="cell"><small>стало</small>' + r_html + '</div></div>')
+        rows.append('<div class="row"><div class="cell"><small>before</small>' + l_html
+                    + '</div><div class="cell"><small>after</small>' + r_html + '</div></div>')
     body = _drop_empty_sections(rows)
     page = (f'<!doctype html><html lang="ru"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{html.escape(title)}: было и стало</title><style>{TEXT_HUMANIZE_DIFF_CSS}</style></head>'
-            f'<body><main><h1>{html.escape(title)}: было и стало</h1>'
-            f'<p class="sub">Изменено {changed} из {len(a_spans)} текстовых блоков. '
-            f'Слева оригинал, справа правка; <del>красным</del> — что ушло, <ins>зелёным</ins> — что пришло. '
-            f'Без изменений блоки не показаны.</p>{body}</main></body></html>')
+            f'<title>{html.escape(title)}: before and after</title><style>{TEXT_HUMANIZE_DIFF_CSS}</style></head>'
+            f'<body><main><h1>{html.escape(title)}: before and after</h1>'
+            f'<p class="sub">Changed {changed} of {len(a_spans)} text blocks. '
+            f'Original on the left, the edit on the right; <del>red</del> — what left, <ins>green</ins> — what arrived. '
+            f'Unchanged blocks are not shown.</p>{body}</main></body></html>')
     return {'html': page, 'changed': changed, 'total': len(a_spans)}
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _plain(fragment: str) -> str:
@@ -77,7 +77,7 @@ def _plain(fragment: str) -> str:
 
 def _title(src_html: str) -> str:
     m = re.search(r'<title>(.*?)</title>', src_html, re.S | re.I)
-    return _plain(m.group(1)) if m else 'Отчёт'
+    return _plain(m.group(1)) if m else 'Report'
 
 
 def _words(left: str, right: str):
@@ -97,7 +97,7 @@ def _words(left: str, right: str):
 
 
 def _drop_empty_sections(rows: list) -> str:
-    """Заголовок без единой правки под ним не показывается."""
+    """A heading with no fix under it is not shown."""
     out = []
     for i, row in enumerate(rows):
         if row.startswith('<h2>') and (i + 1 == len(rows) or rows[i + 1].startswith('<h2>')):
@@ -108,9 +108,9 @@ def _drop_empty_sections(rows: list) -> str:
 
 def _cli(argv=None):
     ap = argparse.ArgumentParser(prog='python -m text_.text_humanize_diff',
-                                 description='страница «было / стало» для переписанного HTML-отчёта')
-    ap.add_argument('src', help='исходный HTML')
-    ap.add_argument('new', help='переписанный HTML (результат text_humanize)')
+                                 description='"before / after" page for a rewritten HTML report')
+    ap.add_argument('src', help='source HTML')
+    ap.add_argument('new', help='rewritten HTML (the text_humanize result)')
     ap.add_argument('--out', default='diff.html')
     ap.add_argument('--title', default='')
     ns = ap.parse_args(argv)
@@ -118,10 +118,10 @@ def _cli(argv=None):
         got = text_humanize_diff_html(open(ns.src, encoding='utf-8').read(),
                                       open(ns.new, encoding='utf-8').read(), ns.title)
     except (ValueError, OSError) as exc:
-        print(f'отказ: {exc}', file=sys.stderr)
+        print(f'refused: {exc}', file=sys.stderr)
         return 1
     open(ns.out, 'w', encoding='utf-8').write(got['html'])
-    print(f"{ns.out}: изменено {got['changed']} из {got['total']}")
+    print(f"{ns.out}: changed {got['changed']} of {got['total']}")
     return 0
 
 

@@ -1,25 +1,25 @@
 """
-Пара кадров: где именно отличаются и как вшить полосу из второго кадра.
+A frame pair: where exactly they differ and how to splice a band from the second frame.
 
-Две стороны одной работы с артефактами, поверх которых правили руками:
+Two sides of one job with artifacts edited over by hand:
 
-`image_pair_diff_rows` отвечает на «чем эти два кадра различаются, строка за
-строкой»: сгруппированные интервалы строк (или столбцов) с максимумом
-различий выше порога, число пикселей и границы островков. Прежде чем
-перезаписать артефакт перегенерацией, так ищут, где лежат ручные правки —
-`image_diff_zones` с её сеткой 3×3 для этого слишком крупна: правка в 10
-пикселей тонет в «зоне не изменилась».
+`image_pair_diff_rows` answers "how do these two frames differ, row by row":
+grouped intervals of rows (or columns) whose maximum difference is above the
+threshold, the pixel count and the islets' borders. Before an artifact is
+overwritten by regeneration, this is where hand edits are found —
+`image_diff_zones` with its 3x3 grid is too coarse for it: a 10-pixel edit
+drowns in "the zone did not change".
 
-`image_pair_splice` — латание без перегенерации: когда верх артефакта трогать
-нельзя (ручные правки), а тон нижней части вышел неверным, вычищенные строки
-из новой генерации вшиваются в разложенный файл от `pos` и дальше по оси.
-Формат и режим сохраняются, webp переписывается с теми же параметрами, что
-конвейер (quality/method).
+`image_pair_splice` — patching without regeneration: when the artifact's top
+must not be touched (hand edits) and the bottom's tone came out wrong, clean
+rows from a new generation are spliced into the laid-out file from `pos` and
+on along the axis. Format and mode are kept, webp is rewritten with the
+pipeline's own parameters (quality/method).
 """
 import numpy as np
 from PIL import Image
 
-IMAGE_PAIR_THRESH = 6      # пород «строка отличается», по каналу; шум кодирования ниже
+IMAGE_PAIR_THRESH = 6      # the "row differs" bar, per channel; coding noise is lower
 IMAGE_PAIR_WEBP_QUALITY = 90
 IMAGE_PAIR_WEBP_METHOD = 6
 
@@ -27,38 +27,38 @@ IMAGE_PAIR_WEBP_METHOD = 6
 def image_pair_diff_rows(path_a, path_b, thresh=IMAGE_PAIR_THRESH,
                          axis='y', rect=None) -> dict:
     """
-    Построчная (постолбцовая) сверка двух кадров одного размера.
+    Row-wise (column-wise) comparison of two frames of the same size.
 
-    Строка считается отличающейся, если максимум |разности| по всем каналам
-    и всем пикселям строки (в окне) превышает `thresh`. Идущие подряд
-    отличающиеся строки слипаются в один интервал.
+    A row counts as differing if the maximum |difference| over all channels
+    and all row pixels (in the window) exceeds `thresh`. Consecutive
+    differing rows stick together into one interval.
 
     Args:
-        path_a, path_b: кадры; размеры и режимы должны совпадать.
-        thresh: порог по каналу, 0-255.
-        axis: 'y' — группировать строки, 'x' — столбцы.
-        rect: (x0, y0, x1, y1) — окно сверки; пусто — весь кадр.
+        path_a, path_b: the frames; sizes and modes must match.
+        thresh: the per-channel threshold, 0-255.
+        axis: 'y' — group rows, 'x' — columns.
+        rect: (x0, y0, x1, y1) — the comparison window; empty — the whole frame.
 
     Returns:
-        {'file_a', 'file_b', 'axis', 'thresh', 'pixels': сколько пикселей
-         окна отличаются, 'groups': [(начало, конец)] включительно вдоль оси,
-         'bbox': (x0, y0, x1, y1) островков или None, 'max': максимальная
-         разность по каналу}.
+        {'file_a', 'file_b', 'axis', 'thresh', 'pixels': how many window
+         pixels differ, 'groups': [(start, end)] inclusive along the axis,
+         'bbox': the islets' (x0, y0, x1, y1) or None, 'max': the maximum
+         per-channel difference}.
 
     Raises:
-        ValueError: размеры или режимы кадров не совпали; rect вне кадра.
+        ValueError: the frames' sizes or modes differ; rect outside the frame.
     """
     if axis not in ('x', 'y'):
-        raise ValueError("axis — 'y' (строки) или 'x' (столбцы)")
+        raise ValueError("axis — 'y' (rows) or 'x' (columns)")
     ia, ib = Image.open(path_a), Image.open(path_b)
     if ia.size != ib.size or ia.mode != ib.mode:
-        raise ValueError(f'кадры не пара: {ia.size} {ia.mode} vs {ib.size} {ib.mode}')
+        raise ValueError(f'the frames are not a pair: {ia.size} {ia.mode} vs {ib.size} {ib.mode}')
     a = np.asarray(ia.convert('RGB'), dtype=np.int32)
     b = np.asarray(ib.convert('RGB'), dtype=np.int32)
     h, w = a.shape[:2]
     x0, y0, x1, y1 = (int(v) for v in rect) if rect else (0, 0, w, h)
     if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-        raise ValueError(f'rect {tuple(rect)!r} не лежит в кадре {w}x{h}')
+        raise ValueError(f'rect {tuple(rect)!r} does not lie in the frame {w}x{h}')
     diff = np.abs(a - b)[y0:y1, x0:x1, :].max(axis=2)
     differs = diff.max(axis=1 if axis == 'y' else 0) > thresh
     groups = _runs(differs, y0 if axis == 'y' else x0)
@@ -76,39 +76,39 @@ def image_pair_splice(base, patch, out, pos, axis='y',
                       quality=IMAGE_PAIR_WEBP_QUALITY,
                       method=IMAGE_PAIR_WEBP_METHOD) -> dict:
     """
-    Вшивка: в `base` часть от `pos` до конца оси заменяется частью `patch`.
+    Splice: in `base` the part from `pos` to the axis end is replaced with `patch`'s.
 
-    Кадры — строго пара (размер и режим), это не композитинг: так пересобирают
-    артефакт, у которого верх правлен руками, а низ вышел из конвейера
-    заново. Формат выхода — по расширению `out`: webp переписывается с
-    `quality`/`method` (как конвейер), jpg — с `quality`, остальное — как
-    умеет Pillow по расширению. Альфа переезжает как есть.
+    The frames are strictly a pair (size and mode), this is not compositing:
+    that is how an artifact is rebuilt whose top is hand-edited and whose
+    bottom just came off the pipeline. The output format follows `out`'s
+    extension: webp is rewritten with `quality`/`method` (like the pipeline),
+    jpg with `quality`, the rest as Pillow does by extension. Alpha moves as is.
 
     Args:
-        base, patch: кадры-пара (одинаковые размер и режим).
-        out: куда писать; может совпадать с base (правит на месте).
-        pos: координата границы вшивки вдоль оси, строки/столбцы от pos
-            берутся из patch.
-        axis: 'y' — горизонтальный шов (строки), 'x' — вертикальный.
-        quality, method: параметры webp/jpeg.
+        base, patch: the frame pair (same size and mode).
+        out: where to write; may equal base (edits in place).
+        pos: the splice border coordinate along the axis, rows/columns from pos
+            come from patch.
+        axis: 'y' — a horizontal seam (rows), 'x' — a vertical one.
+        quality, method: webp/jpeg parameters.
 
     Returns:
         {'base', 'patch', 'out', 'axis', 'pos', 'size': [w, h], 'mode'}.
 
     Raises:
-        ValueError: кадры не пара; pos вне оси.
+        ValueError: the frames are not a pair; pos outside the axis.
     """
     if axis not in ('x', 'y'):
-        raise ValueError("axis — 'y' (строки) или 'x' (столбцы)")
+        raise ValueError("axis — 'y' (rows) or 'x' (columns)")
     ibase, ipatch = Image.open(base), Image.open(patch)
     if ibase.size != ipatch.size or ibase.mode != ipatch.mode:
-        raise ValueError(f'base и patch не пара: {ibase.size} {ibase.mode} '
+        raise ValueError(f'base and patch are not a pair: {ibase.size} {ibase.mode} '
                          f'vs {ipatch.size} {ipatch.mode}')
     w, h = ibase.size
     along = h if axis == 'y' else w
     pos = int(pos)
     if not 0 <= pos <= along:
-        raise ValueError(f'pos {pos} вне оси {axis}={along}')
+        raise ValueError(f'pos {pos} outside the axis {axis}={along}')
     comp = ibase.copy()
     if axis == 'y':
         comp.paste(ipatch.crop((0, pos, w, h)), (0, pos))
@@ -123,7 +123,7 @@ def image_pair_splice(base, patch, out, pos, axis='y',
 
 
 def _runs(flags, start: int) -> list:
-    """Слипшиеся True в интервалы (включительно, со сдвигом start)."""
+    """Run-together Trues into intervals (inclusive, shifted by start)."""
     groups, s = [], None
     for i, f in enumerate(flags):
         if f and s is None:
@@ -141,47 +141,47 @@ def main() -> None:
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Сверка пары кадров построчно и вшивка полосы из второго кадра.')
+        description='Row-wise frame-pair comparison and splicing a band from the second frame.')
     ap.add_argument('command', choices=['diff-rows', 'splice'])
     ap.add_argument('files', nargs='+',
-                    help='diff-rows: a и b; splice: base и patch')
+                    help='diff-rows: a and b; splice: base and patch')
     ap.add_argument('--thresh', type=int, default=IMAGE_PAIR_THRESH,
-                    help='diff-rows: порог «строка отличается», по каналу')
+                    help='diff-rows: the "row differs" bar, per channel')
     ap.add_argument('--axis', default='y', choices=['x', 'y'],
-                    help='ось: y — строки, x — столбцы')
-    ap.add_argument('--rect', default='', help='diff-rows: окно x0,y0,x1,y1')
-    ap.add_argument('--out', default='', help='splice: куда писать')
+                    help='axis: y — rows, x — columns')
+    ap.add_argument('--rect', default='', help='diff-rows: window x0,y0,x1,y1')
+    ap.add_argument('--out', default='', help='splice: where to write')
     ap.add_argument('--pos', type=int, default=None,
-                    help='splice: от какой координаты берутся строки patch')
+                    help='splice: from which coordinate patch rows are taken')
     ap.add_argument('--quality', type=int, default=IMAGE_PAIR_WEBP_QUALITY,
-                    help='splice: качество webp/jpeg')
+                    help='splice: webp/jpeg quality')
     ap.add_argument('--method', type=int, default=IMAGE_PAIR_WEBP_METHOD,
-                    help='splice: метод кодирования webp')
+                    help='splice: webp encoding method')
     ns = ap.parse_args()
     rect = tuple(int(v) for v in ns.rect.split(',')) if ns.rect else None
 
     try:
         if ns.command == 'diff-rows':
             if len(ns.files) != 2:
-                raise SystemExit('нужно ровно два кадра')
+                raise SystemExit('need exactly two frames')
             d = image_pair_diff_rows(ns.files[0], ns.files[1], thresh=ns.thresh,
                                      axis=ns.axis, rect=rect)
-            what = 'строки' if ns.axis == 'y' else 'столбцы'
-            print(f'{ns.files[0]} vs {ns.files[1]}: пикселей {d["pixels"]}, '
-                  f'макс {d["max"]}, групп {len(d["groups"])}')
+            what = 'rows' if ns.axis == 'y' else 'columns'
+            print(f'{ns.files[0]} vs {ns.files[1]}: pixels {d["pixels"]}, '
+                  f'max {d["max"]}, groups {len(d["groups"])}')
             for g0, g1 in d['groups']:
                 print(f'  {what} {g0}..{g1}')
             if d['bbox']:
-                print(f'  островки: {d["bbox"]}')
+                print(f'  islets: {d["bbox"]}')
         else:
             if len(ns.files) != 2 or not ns.out or ns.pos is None:
-                raise SystemExit('splice: нужны base, patch, --out и --pos')
+                raise SystemExit('splice: need base, patch, --out and --pos')
             r = image_pair_splice(ns.files[0], ns.files[1], ns.out, ns.pos,
                                   axis=ns.axis, quality=ns.quality, method=ns.method)
-            print(f'{ns.files[0]} + {ns.files[1]} от pos {ns.pos} ({ns.axis}) '
+            print(f'{ns.files[0]} + {ns.files[1]} from pos {ns.pos} ({ns.axis}) '
                   f'→ {r["out"]} ({r["size"][0]}x{r["size"][1]} {r["mode"]})')
     except (OSError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
 
 if __name__ == '__main__':

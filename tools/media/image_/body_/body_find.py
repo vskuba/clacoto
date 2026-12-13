@@ -1,15 +1,16 @@
 """
-Разовый круг поиска похожих по фигуре: исходники → Instagram → ранг кандидатов.
+A one-off round of searching for similar figures: sources → Instagram → a candidate rank.
 
-Никакого корпуса: паспорт источника считается один раз, каждый источник отдаёт
-посты (web_insta), посты качаются в каталог, каждый кадр кандидата получает свой
-паспорт и сверяется с источником; пост с несколькими кадрами в ранге усредняется
-по своим кадрам. Каталог по умолчанию временный: разовый прогон ничего не
-переживает, что бы индексировалось.
+No corpus: the passport of the source is computed once, each source hands out
+posts (web_insta), posts are downloaded into a catalog, each candidate frame
+gets its own passport and is checked against the source; a post with several
+frames ranks by the average over its frames. The catalog is temporary by
+default: a one-off run survives nothing, whatever might be indexed.
 
-Исходники необязательны: без них сверять нечего, и тогда кадры из источников
-отдаются списком без оценки (`score: null`, `fields: []`) — судья глаза, а не
-страж-цифра. Сверка включается только тем, что пришло с фото-исходниками.
+The source photos are optional: without them there is nothing to compare, and
+then frames from the sources are returned as a list without a score
+(`score: null`, `fields: []`) — the judge is the eye, not a guardian number.
+The compare is switched on only by what came with the photo sources.
 """
 import argparse
 import asyncio
@@ -25,25 +26,25 @@ from image_.body_.body_compare import body_compare
 async def body_find(photos: list[str], sources: list[str], out: str = '',
                     limit: int = 10, model_name: str = '',
                     concurrency: int = 6) -> dict:
-    """Найти в источниках кадры с фигурой, похожей на фигуру исходников.
+    """Find frames in the sources whose figure resembles the sources' figure.
 
     Args:
-        photos: файлы фото-исходников (по ним строится паспорт источника);
-            пусто — сверять нечего, кадры отдаются списком без оценки
-        sources: URL источников (профили/посты Instagram — что читает web_insta)
-        out: каталог для скачанных кандидатов; пусто — временный (разовый прогон)
-        limit: сколько кандидатов вернуть максимум
-        model_name: модель зрения с префиксом сервиса; пусто — по умолчанию
-        concurrency: сколько кадров качать и читать параллельно
+        photos: photo source files (the source passport is built from them);
+            empty — nothing to compare, frames are returned as a list without a score
+        sources: source URLs (Instagram profiles/posts — whatever web_insta reads)
+        out: a catalog for downloaded candidates; empty — temporary (one-off run)
+        limit: at most how many candidates to return
+        model_name: a vision model with the service prefix; empty — the default
+        concurrency: how many frames to download and read in parallel
 
     Returns:
-        success: дошли ли до ранга
-        passport: сведённый паспорт исходников — пояснение «на что похожи»;
-            без исходников — пустой, а `items` тогда идут без оценки
-        conflicts: поля, где исходные кадры не сошлись
-        items: [{pk, score, taken_at, files, fields, caveats}] ранжированно по
-            сходству; fields — полевое пояснение кандидата перед человеком
-        error: только при success=false
+        success: whether the rank was reached
+        passport: the merged passport of the sources — an explanation of "what
+            to look like"; without sources — empty, and `items` then come unranked
+        conflicts: fields where the source frames disagreed
+        items: [{pk, score, taken_at, files, fields, caveats}] ranked by
+            similarity; fields — the candidate's per-field explanation before the human
+        error: only when success=false
     """
     from web_.web_insta import web_insta_posts, web_insta_download
 
@@ -52,7 +53,7 @@ async def body_find(photos: list[str], sources: list[str], out: str = '',
         src = await body_passport(photos, model_name=model_name)
         if not src['success']:
             return {'success': False,
-                    'error': f'исходники не прочитаны: {src["error"]}'}
+                    'error': f'the sources were not read: {src["error"]}'}
 
     with contextlib.ExitStack() as stack:
         dir_ = Path(out) if out else Path(
@@ -65,11 +66,11 @@ async def body_find(photos: list[str], sources: list[str], out: str = '',
                                            str(dir_), concurrency)
             rows += [r for r in got if 'err' not in r]
         if not rows:
-            return {'success': False, 'error': 'источники не отдали ни одного кадра'}
+            return {'success': False, 'error': 'the sources gave not a single frame'}
 
         if src is None:
-            # исходников нет — ни паспорта, ни сверки, ни vision-чтения кадров:
-            # список в порядке ленты, судья — глаза
+            # no sources — no passport, no compare, no vision reading of frames:
+            # the list in feed order, the judge is the eye
             return {'success': True, 'passport': {}, 'conflicts': {},
                     'items': [{'pk': r['pk'] or Path(r['file']).stem,
                                'score': None, 'taken_at': r['taken_at'],
@@ -112,15 +113,15 @@ async def body_find(photos: list[str], sources: list[str], out: str = '',
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Поиск по источникам: исходники (необязательны) → паспорта '
-                    '→ ранг кандидатов; без исходников — лента как есть.')
+        description='A search over sources: source photos (optional) → passports '
+                    '→ a candidate rank; without sources — the feed as is.')
     p.add_argument('photo', nargs='*', default=[],
-                   help='файлы фото-исходников; пусто — список без сверки')
+                   help='photo source files; empty — a list without the compare')
     p.add_argument('--from-url', dest='from_url', action='append', required=True,
-                   help='источник (профиль/пост Instagram); повторяемо')
-    p.add_argument('--out', default='', help='каталог кандидатов; пусто — временный')
-    p.add_argument('--limit', type=int, default=10, help='сколько кандидатов вернуть')
-    p.add_argument('--model', default='', help='модель зрения с префиксом сервиса')
+                   help='a source (Instagram profile/post); repeatable')
+    p.add_argument('--out', default='', help='the candidate catalog; empty — temporary')
+    p.add_argument('--limit', type=int, default=10, help='how many candidates to return')
+    p.add_argument('--model', default='', help='a vision model with the service prefix')
     ns = p.parse_args()
     print(json.dumps(asyncio.run(body_find(
         ns.photo, ns.from_url, out=ns.out, limit=ns.limit,

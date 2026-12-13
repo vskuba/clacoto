@@ -1,17 +1,18 @@
-"""Инвентарь и докатка весов: что лежит под шаблоном, целое ли, доедет ли с HF.
+"""Inventory and fetching of weights: what lies under the pattern, whether it is whole, whether HF delivers.
 
-У плагина-загрузчика свой шаблон имени: граф зовёт `ViT.H.14*s32B*b79K`, а на
-диске файл лежит под именем репозитория-источника — метод запускается и молча
-рисует не то, пока кто-то не догадается сверить список и не дотянет симлинк-
-алиас. А огрызки в 0 байт уже вешали трейнер: «файл есть» не значит «файл
-целый». Здесь — оба вопроса одной парой функций: посмотреть (шаблон → файлы,
-размер, целость, куда смотрит симлинк, недостающий алиас дотягивается) и
-докать (файл с HF сверяется ДО того, как попадёт в дело; битый огрызок не
-остаётся в папке).
+The loader plugin has its own name pattern: the graph calls `ViT.H.14*s32B*b79K`
+while on disk the file lies under the source repository's name — the method
+starts and silently draws the wrong thing until someone thinks to check the
+listing and pull a symlink alias. And 0-byte stubs have already hung the
+trainer: "the file exists" does not mean "the file is whole". Here both
+questions live in one pair of functions: look (pattern → files, size,
+integrity, where the symlink points, the missing alias is pulled in) and fetch
+(a file from HF is checked BEFORE it gets into play; a broken stub does not stay
+in the folder).
 
-Знания о конкретном проекте тут нет: папка, шаблон и URL приходят вызывающему.
-На ферме те же функции работают поверх `ssh_x` — скрипт-инвентарь доезжает
-как есть.
+There is no knowledge of a concrete project here: the folder, pattern and URL
+come from the caller. On the farm the same functions work over `ssh_x` — the
+inventory script travels as is.
 """
 import glob as glob_
 import os
@@ -20,20 +21,20 @@ import urllib.request
 
 def comfyui_model_present(models_dir: str, pattern: str, *,
                         alias: str = '') -> dict:
-    """Что из весов под шаблоном лежит и цело ли; недостающий алиас-симлинок дотягивает.
+    """Which weights under the pattern lie there and whether they are whole; pulls in the missing alias symlink.
 
     Args:
-        models_dir: папка весов (`/opt/ComfyUI/models/clip_vision`, …).
-        pattern: шаблон имени (`*ViT.H.14*s32B*`); ищет glob-ом по имени файла.
-        alias: имя симлинка, который должен смотреть на первый найденный
-            цельный файл; создаётся, если его нет. Пусто — ничего не создаётся.
+        models_dir: the weights folder (`/opt/ComfyUI/models/clip_vision`, …).
+        pattern: the name pattern (`*ViT.H.14*s32B*`); globs over file names.
+        alias: the symlink name that must point at the first whole file found;
+            created if absent. Empty — nothing is created.
 
     Returns:
         {'found': [{'file', 'bytes', 'intact', 'why', 'dest'}], 'total': int,
-        'alias': {'name', 'target', 'status'}}: `dest` — на что смотрит симлинк
-        (пусто у обычного файла), `status` — 'был', 'создан' или 'нет цельного
-        файла'. Целость сверяет `file_check`: пустышка, огрызок, голова не по
-        расширению.
+        'alias': {'name', 'target', 'status'}}: `dest` — what the symlink points
+        at (empty for a regular file), `status` — 'was', 'created' or 'no whole
+        file'. Integrity is checked by `file_check`: an empty file, a stub, a
+        header that does not match the extension.
     """
     from file_.file_check import file_check
     found = []
@@ -48,41 +49,42 @@ def comfyui_model_present(models_dir: str, pattern: str, *,
         path = os.path.join(models_dir, alias)
         whole = next((f for f in found if f['intact']), None)
         if os.path.islink(path):
-            alias_info = {'name': alias, 'target': os.readlink(path), 'status': 'был'}
+            alias_info = {'name': alias, 'target': os.readlink(path), 'status': 'was'}
         elif whole:
             tmp = path + '.tmp'
             try:
                 os.symlink(whole['file'], tmp)
                 os.replace(tmp, path)
-                alias_info = {'name': alias, 'target': whole['file'], 'status': 'создан'}
+                alias_info = {'name': alias, 'target': whole['file'], 'status': 'created'}
             except OSError as e:
                 alias_info = {'name': alias, 'target': whole['file'],
-                              'status': f'не создался: {e}'}
+                              'status': f'not created: {e}'}
         else:
             alias_info = {'name': alias, 'target': '',
-                          'status': 'нет цельного файла'}
+                          'status': 'no whole file'}
     return {'found': found, 'total': len(found), 'alias': alias_info}
 
 
 def comfyui_model_get(folder: str, url: str, *, name: str = '', size: int = 0,
                     sha256: str = '') -> dict:
-    """Скачать вес в папку и проверить целость ДО того, как он попадёт в дело.
+    """Download a weight into the folder and check integrity BEFORE it gets into play.
 
-    Качается во временный файл, сверяется `file_check` (заголовок safetensors,
-    размер, хеш — что задано), только целый переименовывается; огрызок удаляется
-    и уезжает в ответе словом, а не остаётся в папке притворяться моделью.
+    It downloads into a temporary file, `file_check` verifies it (the safetensors
+    header, size, hash — whatever is set), only a whole one is renamed; the stub
+    is deleted and leaves in the answer as a word, instead of staying in the
+    folder pretending to be a model.
 
     Args:
-        folder: папка весов на этой машине.
-        url: ссылка на файл (resolve/main репозитория — именованный файл,
-            не карточка).
-        name: имя файла; пусто — последнее колено URL.
-        size: ожидаемый размер, если известен (0 — не сверять).
-        sha256: ожидаемый хеш (пусто — не сверять).
+        folder: the weights folder on this machine.
+        url: the link to the file (a resolve/main of the repository — a named
+            file, not a card).
+        name: the file name; empty — the last URL segment.
+        size: the expected size, if known (0 — do not check).
+        sha256: the expected hash (empty — do not check).
 
     Returns:
-        {'intact': bool, 'file': путь, 'bytes': int, 'why': str} — при провале
-        файла на месте нет.
+        {'intact': bool, 'file': path, 'bytes': int, 'why': str} — on a failure
+        the file is not there.
     """
     from file_.file_check import file_check
     name = name or url.rsplit('/', 1)[-1]
@@ -95,13 +97,13 @@ def comfyui_model_get(folder: str, url: str, *, name: str = '', size: int = 0,
         if os.path.exists(tmp):
             os.remove(tmp)
         return {'intact': False, 'file': '', 'bytes': 0,
-                'why': f'не скачался: {e}'}
+                'why': f'did not download: {e}'}
     chk = file_check(tmp, size, sha256)
     if chk['intact']:
         os.replace(tmp, path)
     else:
-        # непрошедший проверку огрызок убираем: docstring обещает, что при
-        # провале файла на месте нет, а не что он лежит и притворяется моделью
+        # we remove the stub that failed the check: the docstring promises that on
+        # a failure the file is not there, not that it lies around pretending to be a model
         os.remove(tmp)
     return {'intact': chk['intact'], 'file': path if chk['intact'] else '',
             'bytes': chk['bytes'], 'why': chk['why']}
@@ -111,18 +113,18 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='инвентарь и докатка весов: что лежит под шаблоном и цело '
-                    'ли; или скачать в папку и проверить до постановки в дело.')
-    ap.add_argument('mode', choices=['есть', 'докать'],
-                    help='«есть» — список под шаблоном, «докать» — скачать')
-    ap.add_argument('dir', help='папка весов')
-    ap.add_argument('pattern', help='glob-шаблон (есть) или имя файла (докать)')
-    ap.add_argument('--alias', default='', help='имя симлинка-алиаса для «есть»')
-    ap.add_argument('--url', default='', help='откуда качать для «докать»')
-    ap.add_argument('--size', type=int, default=0, help='ожидаемый размер')
-    ap.add_argument('--sha', default='', help='ожидаемый sha256')
+        description='inventory and fetching of weights: what lies under the pattern and '
+                    'whether it is whole; or download into the folder and check before use.')
+    ap.add_argument('mode', choices=['present', 'download'],
+                    help='"present" — the listing under the pattern, "download" — fetch it')
+    ap.add_argument('dir', help='the weights folder')
+    ap.add_argument('pattern', help='a glob pattern (present) or the file name (download)')
+    ap.add_argument('--alias', default='', help='the alias symlink name for "present"')
+    ap.add_argument('--url', default='', help='where to download from for "download"')
+    ap.add_argument('--size', type=int, default=0, help='the expected size')
+    ap.add_argument('--sha', default='', help='the expected sha256')
     ns = ap.parse_args()
-    if ns.mode == 'есть':
+    if ns.mode == 'present':
         print(json.dumps(comfyui_model_present(ns.dir, ns.pattern,
                                             alias=ns.alias),
                          ensure_ascii=False, indent=2))

@@ -1,10 +1,10 @@
-"""Полосы-локаторы: где в кадре лежит нужная цветная плашка.
+"""Locator bands: where the wanted color plate lies in the frame.
 
-Скан здесь настоящий — строки перебираются пиксель за пикселем, — поэтому
-тесты меряют арифметику сканера, а не вызовы мок'ов: границы полосы, долю
-совпавших точек, склейку соседних строк, расширение `pad` и клампы по краю
-кадра. Кадр собирается в памяти (`PIL.Image.new`), файлы кропов — только в
-`tmp_path`: на диск тесты не пишут.
+The scan here is real — rows are walked pixel by pixel — so the tests measure
+the scanner's arithmetic, not mock calls: the band borders, the share of
+matching points, the stitching of adjacent rows, the `pad` extension and the
+clamps at the frame edge. The frame is assembled in memory (`PIL.Image.new`),
+crop files go only to `tmp_path`: tests do not write to disk.
 """
 
 from PIL import Image
@@ -18,7 +18,7 @@ WIDE, TALL = 80, 40
 
 
 def _canvas(rows=(), wide=WIDE, tall=TALL, color=BEIGE, ground=OTHER):
-    """Кадр `wide`x`tall`, где строки из `rows` залиты `color`, прочее — `ground`."""
+    """A `wide`x`tall` frame where the `rows` rows are filled with `color`, the rest is `ground`."""
     im = Image.new('RGB', (wide, tall), ground)
     for y in rows:
         for x in range(wide):
@@ -27,24 +27,24 @@ def _canvas(rows=(), wide=WIDE, tall=TALL, color=BEIGE, ground=OTHER):
 
 
 def test_band_row_matches_by_color():
-    """Строка нужного цвета — полоса, соседние чужие строки в неё не входят."""
+    """A row of the wanted color is a band, foreign neighbouring rows do not join it."""
     assert image_band_find(_canvas([5, 6, 7, 8, 20, 21, 22, 23]), BEIGE) == [(5, 8), (20, 23)]
 
 
 def test_band_wrong_color_finds_nothing():
-    """Другой эталон — пустой список: полоса ищется по цвету, а не по контрасту."""
+    """Another reference — an empty list: the band is sought by color, not by contrast."""
     assert image_band_find(_canvas([5, 6, 7, 8]), (10, 20, 30)) == []
 
 
 def test_band_tolerance_absorbs_near_colors():
-    """Цвет в допуске `tol` — та же плашка: JPEG вокруг неё дрожит на единицы."""
+    """A color within `tol` is the same plate: JPEG dithers around it by units."""
     im = _canvas([5, 6, 7, 8], color=(244, 231, 213))
     assert image_band_find(im, BEIGE, tol=(6, 6, 6)) == [(5, 8)]
     assert image_band_find(im, BEIGE, tol=(0, 0, 0)) == []
 
 
 def test_band_ratio_decides_whether_row_is_band():
-    """Доля совпавших точек решает: половина строки — это полоса или уже нет."""
+    """The matching-point share decides: half a row — is it a band or not anymore."""
     im = Image.new('RGB', (WIDE, TALL), OTHER)
     for y in (10, 11, 12, 13):
         for x in range(WIDE // 2):
@@ -54,35 +54,35 @@ def test_band_ratio_decides_whether_row_is_band():
 
 
 def test_band_y_step_merges_gap_within_two_steps():
-    """Соседние строки через пропуск в один шаг шагомера — одна полоса."""
+    """Neighbouring rows one sampler step apart — one band."""
     assert image_band_find(_canvas([5, 7]), BEIGE, min_height=1) == [(5, 7)]
 
 
 def test_band_y_step_splits_distant_rows():
-    """Дыра больше двух шагов — две полосы, а не одна растянутая."""
+    """A hole bigger than two steps — two bands, not one stretched."""
     assert image_band_find(_canvas([5, 6, 9, 10]), BEIGE) == [(5, 6), (9, 10)]
 
 
 def test_band_coarse_y_step_blurs_boundary_by_step():
-    """Шаг `y_step` не рисует несуществующих границ: пропущенные строки входят в полосу."""
+    """The `y_step` stride draws no nonexistent borders: skipped rows join the band."""
     assert image_band_find(_canvas([5, 6, 9, 10]), BEIGE, y_step=2) == [(6, 10)]
 
 
 def test_band_min_height_drops_noise_rows():
-    """Одиночная шумовая строка отсекается, с `min_height=1` она видна."""
+    """A single noise row is cut off, with `min_height=1` it is visible."""
     rows = [3, 30, 31, 32, 33, 34]
     assert image_band_find(_canvas(rows), BEIGE) == [(30, 34)]
     assert image_band_find(_canvas(rows), BEIGE, min_height=1) == [(3, 3), (30, 34)]
 
 
 def test_band_pad_widens_and_clamps_to_frame():
-    """`pad` расширяет полосу и не вылезает за кадр: нижняя плашка урезана."""
+    """`pad` extends the band and does not leave the frame: the bottom plate is clipped."""
     assert image_band_find(_canvas([5, 6, 7, 8, 20, 21, 22, 23]), BEIGE, pad=3) == [(2, 11), (17, 26)]
     assert image_band_find(_canvas([37, 38, 39]), BEIGE, pad=5) == [(32, TALL - 1)]
 
 
 def test_band_path_and_image_answer_same(tmp_path):
-    """Путь и открытая картинка — один ответ: `src` принимается и так, и так."""
+    """A path and an opened image — one answer: `src` is accepted either way."""
     im = _canvas([12, 13, 14])
     path = tmp_path / 'frame.png'
     im.save(str(path))
@@ -90,7 +90,7 @@ def test_band_path_and_image_answer_same(tmp_path):
 
 
 def test_band_crop_writes_numbered_files(tmp_path):
-    """Каждая полоса — файл с номером; кроп равен полосе по высоте и ширине кадра."""
+    """Each band is a numbered file; the crop equals the band in height and the frame in width."""
     out = tmp_path / 'b'
     got = image_band_crop(_canvas([5, 6, 7, 8, 20, 21, 22, 23]), str(out),
                           color=BEIGE)
@@ -104,7 +104,7 @@ def test_band_crop_writes_numbered_files(tmp_path):
 
 
 def test_band_crop_pad_grows_files(tmp_path):
-    """Кроп с `pad` шире полосы на `2 * pad` — ровно то, что вернул сканер."""
+    """A crop with `pad` is wider than the band by `2 * pad` — exactly what the scanner returned."""
     got = image_band_crop(_canvas([20, 21, 22, 23]), str(tmp_path / 'p'),
                           color=BEIGE, pad=3)
     assert got['bands'] == [(17, 26)]
@@ -112,14 +112,14 @@ def test_band_crop_pad_grows_files(tmp_path):
 
 
 def test_band_crop_without_bands_reports_not_ok(tmp_path):
-    """Ни одной полосы — `ok: False` и ни одного файла: молча пустой список тут не ответ."""
+    """No bands at all — `ok: False` and no files: a silently empty list is no answer here."""
     got = image_band_crop(_canvas([5, 6]), str(tmp_path / 'none'), color=(1, 2, 3))
     assert got == {'ok': False, 'bands': [], 'files': []}
     assert list(tmp_path.iterdir()) == []
 
 
 def test_band_crop_format_and_ext_name_files(tmp_path):
-    """`fmt` задаёт формат и расширение, `ext` перебивает расширение."""
+    """`fmt` sets the format and extension, `ext` overrides the extension."""
     jpeg = image_band_crop(_canvas([5, 6, 7, 8]), str(tmp_path / 'j'), fmt='jpeg',
                            color=BEIGE)
     assert jpeg['files'][0].endswith('_01.jpeg')

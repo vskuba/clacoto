@@ -1,21 +1,23 @@
-"""Состояние коллекции: из журнала манифеста — вердикт, что закрыто и что добить.
+"""Collection state: from the manifest journal — a verdict on what is closed and what to finish.
 
-comfyui_gen пишет манифест журналом строк (по строке на кадр), а вопрос о коллекции
-— вопрос состояния: сколько сцен уже закрыто, какие заскорены и каким скором, каких
-кадров нет вовсе. Вердикт строится по двум файлам персоны: scenes.dataset.json
-(что должно) и collection/manifest.json (что уже нагенерено).
+comfyui_gen writes the manifest as a journal of lines (one line per frame), while
+the question about the collection is a state question: how many scenes are
+already closed, which are scored and with what score, which frames are missing
+entirely. The verdict is built from the persona's two files: scenes.dataset.json
+(what should be) and collection/manifest.json (what is already generated).
 """
 import json
 from pathlib import Path
 
 
 def comfyui_collection_status(persona_dir):
-    """Вердикт строкой о коллекции персоны: закрыто, слабо, нет кадров.
+    """A line verdict on the persona's collection: closed, weak, no frames.
 
-    persona_dir — каталог персоны: scenes.dataset.json лежит рядом, строки в
-    collection/manifest.json кладёт comfyui_gen. Сцену с лицом считает закрытой
-    только при pass-строке; проваленные показывает с лучшим скором — их добивать
-    seed+1000; безлицую считает закрытой любой строкой (скора там не бывает).
+    persona_dir — the persona's catalog: scenes.dataset.json lies nearby, the
+    lines in collection/manifest.json are placed by comfyui_gen. A scene with a
+    face counts as closed only on a pass line; failed ones show with the best
+    score — finish them off with seed+1000; a faceless one counts as closed on
+    any line (there is never a score there).
     """
     d = Path(persona_dir)
     man = json.loads((d / 'collection' / 'manifest.json').read_text(encoding='utf-8'))
@@ -32,14 +34,14 @@ def comfyui_collection_status(persona_dir):
         elif not scored or any(r.get('pass') for r in rows):
             done.append(f"{s['id']} {max(scored):.2f}" if scored else s['id'])
         else:
-            weak.append(f"{s['id']} (лучший {max(scored):.2f})")
-    return (f"коллекция закрыла {len(done)}/{len(scenes)}"
-            + (f"; добить seed+1000: {', '.join(weak)}" if weak else '')
-            + (f"; кадров нет вовсе: {', '.join(gone)}" if gone else ''))
+            weak.append(f"{s['id']} (best {max(scored):.2f})")
+    return (f"the collection closed {len(done)}/{len(scenes)}"
+            + (f"; finish off seed+1000: {', '.join(weak)}" if weak else '')
+            + (f"; frames missing entirely: {', '.join(gone)}" if gone else ''))
 
 
 if __name__ == '__main__':
     import argparse
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument('persona_dir', help='каталог персоны: scenes.dataset.json + collection/')
+    a.add_argument('persona_dir', help='the persona catalog: scenes.dataset.json + collection/')
     print(comfyui_collection_status(**vars(a.parse_args())))

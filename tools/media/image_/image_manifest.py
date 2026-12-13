@@ -1,14 +1,14 @@
 """
-Паспорт батча при рождении: каждый создаваемый кадр сам дописывает, откуда он.
+A batch passport at birth: every created frame appends where it came from.
 
-«Восстанови вчерашнюю формулу» стоило часа раскопок git log и /tmp: имена
-файлов молчат, seed/workflow/box помнились только в голове писавшего. Модуль
-закрывает дыру с обеих сторон: при создании файла строка с временем, батчем,
-seed, workflow и указателями ложится в соседний manifest.json, а «откуда этот
-файл» — один запрос по хэшу, имени или временному окну.
+"Restore yesterday's formula" once cost an hour of digging git log and /tmp:
+file names stay silent, seed/workflow/box lived only in the writer's head. The
+module plugs the hole from both sides: when a file is created a line with time,
+batch, seed, workflow and pointers goes to the neighbouring manifest.json, and
+"where is this file from" is one query by hash, name or time window.
 
-Читает и чужие манифеды без переписывания: список строк (photos) и словарь
-«1»..«16» (source) — обычные формы, правится то, что уже лежит.
+It reads foreign manifests without rewriting them: a list of lines (photos) and
+a "1".."16" dict (source) are the common shapes; what already lies there is edited.
 """
 import argparse
 import hashlib
@@ -18,7 +18,7 @@ from pathlib import Path
 from tool_.tool_cli import ToolArgumentParser
 
 MANIFEST = 'manifest.json'
-IMAGE_MANIFEST_SHA = 8   # первых хэшей достаточно: имя+хэш различают кадры батча
+IMAGE_MANIFEST_SHA = 8   # of the hash is enough: name+hash tell a batch's frames apart
 
 
 def _sha(path, n=IMAGE_MANIFEST_SHA):
@@ -26,7 +26,7 @@ def _sha(path, n=IMAGE_MANIFEST_SHA):
 
 
 def _read(target):
-    """Манифест как список строк: dict-форма («1»..«16») сворачивается в строки."""
+    """The manifest as a list of lines: the dict form ("1".."16") collapses to lines."""
     p = Path(target)
     man = p if p.name == MANIFEST else p / MANIFEST
     if not man.exists():
@@ -36,11 +36,11 @@ def _read(target):
 
 
 def image_manifest_save(files, dest, **origin):
-    """Дописать/обновить строки паспортов; вернуть их. Файл правится на месте.
+    """Append/update the passport lines; return them. The file is edited in place.
 
-    Строка: {file, t (UTC, ISO), sha} плюс всё, что передавший зовёт ключами
-    (batch, seed, workflow, box, kps …). Существующая строка с тем же именем
-    обновляется полями зовущего, а не удваивается.
+    A line: {file, t (UTC, ISO), sha} plus whatever the caller passes by keys
+    (batch, seed, workflow, box, kps …). An existing line with the same name is
+    updated with the caller's fields, not doubled.
     """
     rows, man = _read(dest)
     by_name = {r.get('file'): r for r in rows}
@@ -59,7 +59,7 @@ def image_manifest_save(files, dest, **origin):
 
 
 def image_manifest_find(target, name='', sha='', since='', until='', **fields):
-    """Строки-паспорта по имени, хэшу, времени (ISO) или полям origin; молчит пусто."""
+    """Passport lines by name, hash, time (ISO) or origin fields; silent on empty."""
     rows, _ = _read(target)
     out = []
     for r in rows:
@@ -80,14 +80,14 @@ def image_manifest_find(target, name='', sha='', since='', until='', **fields):
 
 if __name__ == '__main__':
     ap = ToolArgumentParser(prog='image_manifest',
-                                 description='паспорт батча: сохранить/найти')
+                                 description='batch passport: save/find')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    s = sub.add_parser('save', help='дописать строки при создании файлов')
+    s = sub.add_parser('save', help='append lines when creating files')
     s.add_argument('files', nargs='+')
-    s.add_argument('--dest', required=True, help='каталог или манифест')
-    s.add_argument('--origin', default='{}', help='JSON полей passportа')
-    f_ = sub.add_parser('find', help='откуда файл: хэш/имя/окно/поля')
-    f_.add_argument('target', help='каталог с manifest.json или сам манифест')
+    s.add_argument('--dest', required=True, help='a directory or a manifest')
+    s.add_argument('--origin', default='{}', help='JSON of passport fields')
+    f_ = sub.add_parser('find', help='where a file is from: hash/name/window/fields')
+    f_.add_argument('target', help='a directory with manifest.json or the manifest itself')
     f_.add_argument('--name', default='')
     f_.add_argument('--sha', default='')
     f_.add_argument('--since', default='')

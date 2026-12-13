@@ -1,62 +1,64 @@
-"""Грамматика и орфография текста через LanguageTool — и правка, не задевающая разметку.
+"""Grammar and spelling checks via LanguageTool — with edits that never touch markup.
 
-Зачем: перевод с русского на украинский оставляет русизмы («вопрос»,
-«без всякій», «кликни по»), которые глазами в длинной странице не ловятся,
-а модель, если ей сказать «поправь язык», переписывает заодно и смысл, и
-HTML. Здесь проверку делает словарь и правила LanguageTool (у украинского там
-отдельная категория русизмов и кальок), а правку — точечная замена только в
-тех местах, где лежит видимый текст.
+Why: a Russian-to-Ukrainian translation leaves behind rusisms («вопрос»,
+«без всякій», «кликни по») that the eye misses on a long page, and a model told
+"fix the language" rewrites the meaning and the HTML along with it. Here the
+check is done by the LanguageTool dictionary and rules (Ukrainian has a
+separate category of rusisms and calques there), and the fix is a targeted
+replacement applied only where visible text lives.
 
 ```bash
-python -m text_.text_grammar server                    # поднять LanguageTool (docker, :8010)
+python -m text_.text_grammar server                    # bring up LanguageTool (docker, :8010)
 python -m text_.text_grammar check site/*.html --json out.json
 python -m text_.text_grammar check --text "Кликни по кирилицу" --lang uk
 python -m text_.text_grammar apply site/index.html --fixes fixes.json --dry-run
 ```
 
-## Что считается текстом
+## What counts as text
 
-Для `.html` — три вида мест, и только они:
+For `.html` — exactly three kinds of places:
 
-- текстовые узлы вне `<style>`, `<code>`, `<pre>`, `<kbd>`, `<samp>`;
-  строчные теги (`<b>`, `<a>`, `<span>`…) фразу не рвут — LanguageTool видит
-  предложение целиком, блочные (`<p>`, `<td>`, `<li>`…) рвут;
-- значения атрибутов `title`, `alt`, `aria-label`, `placeholder`, `content`
-  (если в них есть кириллица) — это тоже видит человек;
-- строковые литералы внутри `<script>`, где есть кириллица: подписи, которые
-  скрипт вставляет в страницу. Комментарии JS пропускаются.
+- text nodes outside `<style>`, `<code>`, `<pre>`, `<kbd>`, `<samp>`;
+  inline tags (`<b>`, `<a>`, `<span>`…) do not break a phrase — LanguageTool
+  sees the whole sentence, block tags (`<p>`, `<td>`, `<li>`…) do break it;
+- values of the `title`, `alt`, `aria-label`, `placeholder`, `content`
+  attributes (when they contain Cyrillic) — a human sees those too;
+- string literals inside `<script>` that contain Cyrillic: captions the
+  script injects into the page. JS comments are skipped.
 
-Остальные файлы (`.md`, `.txt`) проверяются целиком, по абзацам.
+Other files (`.md`, `.txt`) are checked in full, paragraph by paragraph.
 
-## Правка: `apply`
+## Fixing: `apply`
 
-`fixes.json` — список `{"from": "...", "to": "...", "word": true}`. Замена
-идёт **только внутри перечисленных выше мест**: тег, URL, имя класса, код JS
-не трогаются, даже если в них то же слово. `word` (по умолчанию да) — границы
-слова с учётом кириллицы и апострофа: `вопрос` не заденет `вопроси`.
-Замена экранируется по месту: в литерале JS — его кавычка и `\\`
-(прямой апостроф `зв'язує` в `'…'` иначе ломает весь скрипт — случилось
-на первом же прогоне), в атрибуте — его кавычка, в тексте HTML — `< > &`.
-Фраза, разорванная тегом (`без <b>всякій</b>`), одной заменой не найдётся —
-делите на части. Каждая правка печатает число попаданий; ноль — выход с
-кодом 1, чтобы молчаливый промах не прошёл.
+`fixes.json` is a list of `{"from": "...", "to": "...", "word": true}`. The
+replacement runs **only inside the places listed above**: tags, URLs, class
+names and JS code are left alone even if they contain the same word. `word`
+(on by default) — word boundaries aware of Cyrillic and apostrophes: `вопрос`
+will not touch `вопроси`. The replacement is escaped for its location: inside
+a JS literal — that literal's quote and `\\` (a bare apostrophe in `зв'язує`
+inside `'…'` otherwise breaks the whole script — it happened on the very
+first run), inside an attribute — its quote, in HTML text — `< > &`. A phrase
+torn apart by a tag (`без <b>всякій</b>`) will not be found by one
+replacement — split it into parts. Each fix prints its hit count; zero exits
+with code 1, so a silent miss cannot slip through.
 
-## ⚠ Чего модуль НЕ делает
+## ⚠ What the module does NOT do
 
-**Не решает, какая подсказка верна.** Первая подсказка LanguageTool для
-русизма часто мимо (он предлагает ближайшее по буквам, а не по смыслу).
-Выбор `to` — за тем, кто читает отчёт; модуль даёт отчёт и безопасную
-замену.
+**It does not decide which suggestion is right.** LanguageTool's first
+suggestion for a rusism is often off (it offers the closest in letters, not in
+meaning). Choosing `to` is on whoever reads the report; the module gives the
+report and a safe replacement.
 
-**Не ловит всё.** Русизм, который сам является украинским словом с другим
-значением, правилом не пойман. После `apply` перечитать — обязательно.
+**It does not catch everything.** A rusism that is itself a Ukrainian word
+with a different meaning is not caught by any rule. Re-reading after `apply`
+is mandatory.
 
-## Сервер
+## Server
 
-Локальный `erikvl87/languagetool` в docker, контейнер `languagetool`, порт
-8010 (`LANGUAGETOOL_URL` переопределяет). Публичный `https://api.languagetool.org`
-тоже подходит (`--url`), но там 20 запросов в минуту и 20 КБ на запрос, а
-текст уходит наружу.
+Local `erikvl87/languagetool` in docker, container `languagetool`, port
+8010 (`LANGUAGETOOL_URL` overrides). The public `https://api.languagetool.org`
+works too (`--url`), but it allows 20 requests per minute and 20 KB per
+request, and the text leaves the machine.
 """
 from __future__ import annotations
 
@@ -76,8 +78,8 @@ LT_URL_DEFAULT = os.environ.get("LANGUAGETOOL_URL", "http://localhost:8010")
 LT_IMAGE = "erikvl87/languagetool"
 LT_CONTAINER = "languagetool"
 
-# Чанк запроса: локальный сервер переварит и больше, но длинные запросы
-# дольше ждут и хуже ретраятся; публичный API режет на 20 КБ.
+# Request chunk: a local server swallows more, but long requests wait longer and
+# retry worse; the public API cuts at 20 KB.
 CHUNK_CHARS = 15000
 
 CYR = re.compile(r"[Ѐ-ӿ]")
@@ -101,7 +103,7 @@ TOKEN = re.compile(
 ATTR = re.compile(r"""([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')""")
 
 
-# --- сервер ---------------------------------------------------------------
+# --- server ---------------------------------------------------------------
 
 def _lt_alive(url: str) -> bool:
     try:
@@ -112,12 +114,12 @@ def _lt_alive(url: str) -> bool:
 
 
 def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
-    """Поднять LanguageTool, если не отвечает: docker-контейнер `languagetool` на :8010; вернуть адрес."""
+    """Start LanguageTool if it is not answering: docker container `languagetool` on :8010; return the address."""
     url = url or LT_URL_DEFAULT
     if _lt_alive(url):
         return url
     if not url.startswith("http://localhost") and not url.startswith("http://127.0.0.1"):
-        raise RuntimeError(f"LanguageTool по адресу {url} не отвечает")
+        raise RuntimeError(f"LanguageTool at {url} is not answering")
     port = urllib.parse.urlparse(url).port or 8010
     existing = subprocess.run(
         ["docker", "ps", "-a", "--filter", f"name=^{LT_CONTAINER}$", "--format", "{{.Names}}"],
@@ -136,10 +138,10 @@ def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
         if _lt_alive(url):
             return url
         time.sleep(2)
-    raise RuntimeError(f"LanguageTool не поднялся за {wait_s} с: docker logs {LT_CONTAINER}")
+    raise RuntimeError(f"LanguageTool did not come up within {wait_s} s: docker logs {LT_CONTAINER}")
 
 
-# --- проверка -------------------------------------------------------------
+# --- checking -------------------------------------------------------------
 
 def _lt_request(text: str, lang: str, url: str, disabled: tuple[str, ...]) -> list[dict]:
     data = {"text": text, "language": lang}
@@ -166,10 +168,10 @@ def _lt_request(text: str, lang: str, url: str, disabled: tuple[str, ...]) -> li
 
 def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
                        disabled: tuple[str, ...] = ()) -> list[dict]:
-    """Проверить текст LanguageTool-ом; вернуть находки: offset, length, word, message, rule, category, replacements."""
+    """Check text with LanguageTool; return findings: offset, length, word, message, rule, category, replacements."""
     url = url or LT_URL_DEFAULT
     out: list[dict] = []
-    # Режем по абзацам, чтобы смещения оставались точными.
+    # Cut on paragraph boundaries so offsets stay exact.
     pos = 0
     while pos < len(text):
         end = min(len(text), pos + CHUNK_CHARS)
@@ -192,10 +194,10 @@ def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
     return out
 
 
-# --- места с текстом в HTML -----------------------------------------------
+# --- places holding text in HTML ------------------------------------------
 
 def _js_literals(src: str, base: int) -> list[tuple[int, int, str]]:
-    """Смещения (start, end, кавычка) содержимого строковых литералов JS; комментарии пропускаются."""
+    """Offsets (start, end, quote) of JS string-literal bodies; comments are skipped."""
     spans, i, n = [], 0, len(src)
     while i < n:
         c = src[i]
@@ -221,7 +223,7 @@ def _js_literals(src: str, base: int) -> list[tuple[int, int, str]]:
 
 
 def text_grammar_regions(raw: str) -> list[dict]:
-    """Места видимого текста в HTML: [{kind: text|attr|js, start, end, block}] — смещения в сыром файле."""
+    """Visible-text places in HTML: [{kind: text|attr|js, start, end, block}] — offsets in the raw file."""
     regions: list[dict] = []
     skip = 0
     block = 0
@@ -240,7 +242,7 @@ def text_grammar_regions(raw: str) -> list[dict]:
             continue
         tag = (m.group("tag") or "").lower()
         if not tag:
-            continue  # комментарий
+            continue  # a comment
         if tag in SKIP_TAGS:
             skip = max(0, skip - 1) if m.group("close") else skip + (0 if m.group(0).endswith("/>") else 1)
         if tag in BLOCK_TAGS:
@@ -270,7 +272,7 @@ def _visible(raw_piece: str, kind: str) -> str:
 
 
 def text_grammar_blocks(raw: str) -> list[dict]:
-    """Видимый текст HTML блоками-фразами: [{text, line, kind}] — строчные теги фразу не рвут."""
+    """Visible HTML text as phrase blocks: [{text, line, kind}] — inline tags do not break a phrase."""
     out: list[dict] = []
     cur = None
     for r in text_grammar_regions(raw):
@@ -285,7 +287,7 @@ def text_grammar_blocks(raw: str) -> list[dict]:
 
 def text_grammar_file(path: str, lang: str = "uk", url: str | None = None,
                       disabled: tuple[str, ...] = ()) -> list[dict]:
-    """Проверить файл (.html — только видимый текст); вернуть находки с line, kind и context."""
+    """Check a file (.html — visible text only); return findings with line, kind and context."""
     raw = open(path, encoding="utf-8").read()
     if path.endswith((".html", ".htm")):
         blocks = text_grammar_blocks(raw)
@@ -313,10 +315,10 @@ def text_grammar_file(path: str, lang: str = "uk", url: str | None = None,
     return found
 
 
-# --- правка ---------------------------------------------------------------
+# --- fixing ---------------------------------------------------------------
 
 def _escape_for(region: dict, to: str) -> str:
-    """Замена должна остаться тем же видом текста: кавычка литерала JS или атрибута её не закрывает."""
+    """The replacement must stay the same kind of text: a JS-literal or attribute quote must not close it."""
     kind, q = region.get("kind"), region.get("quote")
     if kind == "js":
         to = to.replace("\\", "\\\\").replace(q, "\\" + q)
@@ -331,7 +333,7 @@ def path_is_html(region: dict) -> bool:
 
 
 def text_grammar_apply(path: str, fixes: list[dict], dry_run: bool = False) -> list[dict]:
-    """Заменить from→to только в видимом тексте HTML (узлы, атрибуты, литералы JS); вернуть число попаданий на каждую правку."""
+    """Replace from→to only in visible HTML text (nodes, attributes, JS literals); return hit counts per fix."""
     raw = open(path, encoding="utf-8").read()
     regions = text_grammar_regions(raw) if path.endswith((".html", ".htm")) else \
         [{"kind": "text", "start": 0, "end": len(raw), "html": False}]
@@ -365,16 +367,16 @@ def text_grammar_apply(path: str, fixes: list[dict], dry_run: bool = False) -> l
 def main(argv: list[str] | None = None) -> int:
     ap = ToolArgumentParser(prog="python -m text_.text_grammar", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sv = sub.add_parser("server", help="поднять LanguageTool и напечатать адрес")
+    sv = sub.add_parser("server", help="bring up LanguageTool and print its address")
     sv.add_argument("--url")
-    ck = sub.add_parser("check", help="проверить файлы или --text")
+    ck = sub.add_parser("check", help="check files or --text")
     ck.add_argument("files", nargs="*")
     ck.add_argument("--text")
     ck.add_argument("--lang", default="uk")
     ck.add_argument("--url")
-    ck.add_argument("--disable", action="append", default=[], help="id правила (повторяется)")
-    ck.add_argument("--json", help="все находки — в файл JSON")
-    apl = sub.add_parser("apply", help="применить правки from→to к файлу")
+    ck.add_argument("--disable", action="append", default=[], help="rule id (repeatable)")
+    ck.add_argument("--json", help="write all findings to a JSON file")
+    apl = sub.add_parser("apply", help="apply from→to fixes to a file")
     apl.add_argument("file")
     apl.add_argument("--fixes", required=True, help="JSON: [{from, to, word?}]")
     apl.add_argument("--dry-run", action="store_true")
@@ -389,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         for r in res:
             miss += r["hits"] == 0
             print(f"{r['hits']:>4}  {r['from']} → {r['to']}")
-        print(f"{'(dry-run) ' if a.dry_run else ''}правок {len(res)}, без попаданий {miss}")
+        print(f"{'(dry-run) ' if a.dry_run else ''}{len(res)} fixes, {miss} with no hits")
         return 1 if miss else 0
 
     url = text_grammar_server(a.url)
@@ -407,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     by_rule: dict[str, int] = {}
     for f in found:
         by_rule[f["rule"]] = by_rule.get(f["rule"], 0) + 1
-    print(f"\nнаходок {len(found)}: " + ", ".join(f"{k} {v}" for k, v in sorted(by_rule.items(), key=lambda x: -x[1])))
+    print(f"\n{len(found)} findings: " + ", ".join(f"{k} {v}" for k, v in sorted(by_rule.items(), key=lambda x: -x[1])))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as fh:
             json.dump(found, fh, ensure_ascii=False, indent=1)

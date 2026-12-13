@@ -1,59 +1,59 @@
-"""Кириллица в строке: есть хоть один знак — True, нет — False.
+"""Cyrillic in a string: at least one character — True, none — False.
 
-Знак кириллицы в тексте — маркер, что строка поехала не в тот язык: ответ
-просили на английском, а вернулся он, например, русским. Отличить одно от
-другого иначе дёшево не получается, а сам признак — наличие буквы
-кириллического блока — становится делом одной проверки.
+A Cyrillic character in text is a marker that the string ended up in the wrong
+language: an English answer was requested, a Russian one came back, say. There
+is no other cheap way to tell the two apart, and the tell itself — the presence
+of a letter from the Cyrillic block — becomes a one-line check.
 
-## ⚠⚠ `[а-яА-Я]` — неверная примета, берите весь блок
+## ⚠⚠ `[а-яА-Я]` is the wrong tell — take the whole block
 
-Привычный `[а-яА-Я]` годится только для русского, и то не всего: в диапазон
-`а-я` не входят `ё` и `Ё` (они уехали на `U+0401`/`U+0451`), вне его остаются
-украинские `є і ї ґ`, белорусское `ў`, сербские `ђ ћ ј љ њ џ`. Проверка,
-написанная через `а-я`, на ровном месте пропускает половину того, зачем её
-писали. Здесь взят весь блок `U+0400`–`U+04FF` разом: русский, украинский,
-белорусский, сербский, — и обе раскладки, и `ё` внутри.
+The familiar `[а-яА-Я]` works only for Russian, and even then not all of it:
+the `а-я` range excludes `ё` and `Ё` (they moved to `U+0401`/`U+0451`), and
+Ukrainian `є і ї ґ`, Belarusian `ў`, Serbian `ђ ћ ј љ њ џ` stay outside it too.
+A check written with `а-я` misses half of what it was written for, out of
+nowhere. Here the entire block `U+0400`–`U+04FF` is taken at once: Russian,
+Ukrainian, Belarusian, Serbian — both layouts, and `ё` included.
 
-Дополнение кириллицы (`U+0500`–`U+052F`) не взята намеренно: это исторические
-зырянские и ханты-мансийские буквы, в переписке и в выводе моделей они не
-бывают.
+The Cyrillic Supplement (`U+0500`–`U+052F`) is left out on purpose: those are
+historic Zyrian and Khanty-Mansi letters, never seen in correspondence or in
+model output.
 
-## ⚠ Марка алфавита — это не язык
+## ⚠ An alphabet mark is not a language
 
-Кириллица в строке не значит «русский»: тем же блоком пишут украинский,
-болгарский, казахский. И наоборот: в английский текст человек может вставить
-цитату или фамилию (`Толстой`) — кириллица есть, язык английский. Достаточен
-ли одного знака, чтобы браковать строку, решает вызывающий.
+Cyrillic in a string does not mean "Russian": Ukrainian, Bulgarian and Kazakh
+use the same block. And the reverse: a person can drop a quote or a surname
+(`Толстой`) into English text — Cyrillic present, language English. Whether a
+single character is enough to reject a string is up to the caller.
 
-## Чего модуль НЕ делает
+## What the module does NOT do
 
-**Не ищет кириллицу в именах кода.** Для этого есть
-`code_/code_cyrillic.py`: там разбор `ast`, потому что в коде русские
-комментарии — норма, и текстовый поиск по ним тонет.
+**It does not look for Cyrillic in code names.** For that there is
+`code_/code_cyrillic.py`: it parses with `ast`, because Russian comments in
+code are normal and a textual search drowns in them.
 
-**Не чинит и не вырезает.** Он отвечает «да/нет»; переписывать чужой текст —
-не его дело.
+**It does not fix or cut.** It answers yes/no; rewriting someone's text is not
+its job.
 """
 import re
 
-# Признак кириллицы — весь блок U+0400–U+04FF: см. заголовок модуля, почему
-# не `[а-яА-Я]`.
+# The Cyrillic tell is the whole U+0400–U+04FF block: see the module header for
+# why not `[а-яА-Я]`.
 TEXT_CYRILLIC_RE = re.compile('[\u0400-\u04FF]')
 
 
 def text_cyrillic_has(text) -> bool:
-    """Есть ли в строке кириллица: хоть один знак — True.
+    """Whether the string contains Cyrillic: even one character — True.
 
     Args:
-        text: любая строка. Не строка (`None`, `bytes`, число) — False: знак
-        ищут в тексте, в байтах смотреть не на что.
+        text: any string. A non-string (`None`, `bytes`, number) — False: the
+        character is searched in text, bytes have nothing to look at.
 
     Returns:
-        bool: True — кириллица есть, False — нет.
+        bool: True — Cyrillic is present, False — it is not.
 
-    ⚠ Это марка алфавита, а не языка: блок общий у русского, украинского,
-    сербского. Когда одного знака достаточно и когда нет — в заголовке
-    модуля.
+    ⚠ This is an alphabet mark, not a language: the block is shared by
+    Russian, Ukrainian and Serbian. When one character suffices and when it
+    does not — in the module header.
 
     >>> text_cyrillic_has('Спорю, ты сейчас улыбнулся')
     True

@@ -1,35 +1,35 @@
-"""`image_sbi_test`: реверс-поиск по картинке без аккаунтов — офлайн.
+"""`image_sbi_test`: reverse image search without accounts — offline.
 
-Контейнер-браузер и файлодержатель — двойники: проверяется та логика, что
-видно по результату, а не по сети. Это адреса трёх движков (с экранированием
-`url=`), разные вердикты `blocked` и `nothing`, заголовок-узнавание `## `,
-фильтр соцсетей с ограничением, multipart-выкладка и разбор CLI.
-Ничего не выходит за пределы процесса.
+The browser container and the file host are doubles: what is checked is the
+logic visible in the result, not the network. That is the three engine
+addresses (with `url=` escaping), the different `blocked` and `nothing`
+verdicts, the `## ` recognition heading, the social filter with a cap,
+multipart upload and CLI parsing. Nothing leaves the process.
 """
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import image_` спотыкается
-# о соседний `image_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips this file's directory into sys.path, and `import image_` stumbles
+# over the neighboring `image_.py`; expand paths the way the layer's modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — spreads hooks/, scripts/ and tools/* onto the path itself
 
 import pytest
 
 import image_.image_sbi as mod
 
-_DEFAULT = object()  # «страница не задавалась» — в отличие от переданного None
+_DEFAULT = object()  # "the page was never set" — unlike a passed None
 
 
-# ————— адреса движков —————
+# ————— engine addresses —————
 
 
 def test_bing_sends_picture_through_query(monkeypatch):
-    """Bing принимает ссылку как `q=imgurl:` и без экранирования — так устроен его ящик ввода."""
+    """Bing takes the link as `q=imgurl:` without escaping — that is how its input box works."""
     calls = _wire(monkeypatch)
     mod._engine('bing', 'http://h/a.png?x=1', '')
     (_, addr), = calls['goto']
@@ -42,7 +42,7 @@ def test_bing_sends_picture_through_query(monkeypatch):
     ('lens', 'https://lens.google.com/uploadbyurl?url='),
 ])
 def test_yandex_and_lens_pass_url_only_quoted(monkeypatch, engine, base):
-    """Параметры самой картинки не должны растекаться по запросу движка: `url=` — целиком в процентах."""
+    """The picture's own parameters must not leak into the engine query: `url=` goes fully percent-encoded."""
     calls = _wire(monkeypatch)
     mod._engine(engine, 'https://catbox.moe/a.png?x=1&y=2', '')
     (_, addr), = calls['goto']
@@ -50,24 +50,24 @@ def test_yandex_and_lens_pass_url_only_quoted(monkeypatch, engine, base):
 
 
 def test_session_named_by_engine_and_goes_to_given_container(monkeypatch):
-    """Имя сессии говорит, какой движок в ней сидит; адрес контейнера — из аргумента."""
+    """The session name says which engine sits in it; the container address comes from the argument."""
     calls = _wire(monkeypatch)
     mod._engine('lens', 'http://x/a.png', 'http://browser:9222')
     (name, base), = calls['open']
     assert name.startswith('sbi-lens-')
     assert base == 'http://browser:9222'
-    assert calls['sid'][-1].endswith(name)  # goto/close идут в ту же сессию
+    assert calls['sid'][-1].endswith(name)  # goto/close go into the same session
 
 
 def test_sessions_of_repeated_checks_do_not_collide(monkeypatch):
-    """В имени токен: без него два прогона сели бы в одну вкладку и смешали выдачу."""
+    """The name carries a token: without it two runs would sit in one tab and mix the results."""
     calls = _wire(monkeypatch)
     mod._engine('bing', 'http://x/a.png', '')
     mod._engine('bing', 'http://x/a.png', '')
     assert len(set(calls['names'])) == 2
 
 
-# ————— вердикт по выдаче —————
+# ————— verdict from the results —————
 
 
 @pytest.mark.parametrize('signal,marker', [
@@ -76,10 +76,10 @@ def test_sessions_of_repeated_checks_do_not_collide(monkeypatch):
     ('our systems detected unusual traffic', 'unusual traffic'),
 ])
 def test_captcha_words_are_blocked(monkeypatch, signal, marker):
-    """Капчу не путаем с пустой выдачей: направление живое, менять надо адрес выхода."""
-    got = _verdict(monkeypatch, signal + ' — но ничего не найдено')  # и пустота в тексте тоже есть
+    """A captcha is not confused with empty results: the direction is alive, the exit address must change."""
+    got = _verdict(monkeypatch, signal + ' — но ничего не найдено')  # emptiness is in the text too
     assert got['status'] == 'blocked' and got['note'] == marker
-    assert got['links'] == []  # ссылки с непройденной страницы — не ответ
+    assert got['links'] == []  # links from a page that did not load are not an answer
 
 
 def test_yandex_captcha_marker_survives_lowering(monkeypatch):
@@ -90,69 +90,69 @@ def test_yandex_captcha_marker_survives_lowering(monkeypatch):
 @pytest.mark.parametrize('phrase', ['No results found', 'Find an image: пусто',
                                     'не удалось найти', 'did not match any files'])
 def test_engines_silence_is_named_nothing(monkeypatch, phrase):
-    """Свои слова движка про пустоту — вердикт `nothing`, регистр не важен."""
+    """The engine's own words about emptiness — a `nothing` verdict, case does not matter."""
     got = _verdict(monkeypatch, phrase.upper())
     assert got['status'] == 'nothing' and got['note'] in mod.IMAGE_SBI_EMPTY
 
 
 def test_empty_word_with_links_is_still_ok(monkeypatch):
-    """Ссылки соцсетей перевешивают слово «пусто»: выдача есть, раз есть что показать."""
+    """Social links outweigh the word "пусто": results exist, since there is something to show."""
     got = _verdict(monkeypatch, 'no results', links=[{'href': 'https://x.com/user'}])
     assert got['status'] == 'ok' and got['links'] == ['https://x.com/user']
 
 
 def test_recognition_heading_outranks_empty_words(monkeypatch):
-    """Заголовок-узнавание и есть ответ у анонимной выдачи — он важнее формальной пустоты ссылок."""
+    """The recognition heading IS the answer of anonymous results — it matters more than the formal emptiness of links."""
     got = _verdict(monkeypatch, 'no results\n## Фильм «Зеркало», 1979')
     assert got['status'] == 'ok' and got['note'] == 'Фильм «Зеркало», 1979'
 
 
 def test_image_appears_heading_is_not_topic(monkeypatch):
-    """Описание внешности — не опознание: с пустым вердиктом остаётся пустым вердиктом."""
+    """A description of looks is not recognition: with an empty verdict it stays an empty verdict."""
     got = _verdict(monkeypatch, 'no results\n## Image appears to contain: cat')
     assert got['status'] == 'nothing'
 
 
 def test_plain_results_are_ok_without_notes(monkeypatch):
-    """Ни пустоты, ни опознания, ни соцссылок — обычная выдача, `ok` без примечаний."""
-    got = _verdict(monkeypatch, 'похожие картинки с 12 сайтов')
-    assert got['status'] == 'ok' and got['note'] == 'выдача есть' and got['links'] == []
+    """No emptiness, no recognition, no social links — ordinary results, `ok` without notes."""
+    got = _verdict(monkeypatch, 'similar images from 12 sites')
+    assert got['status'] == 'ok' and got['note'] == 'results present' and got['links'] == []
 
 
 def test_note_never_exceeds_hundred_chars(monkeypatch):
-    """Заметка — в прокрустово ложе: печать таблицы не разъезжается длиннотами."""
-    got = _verdict(monkeypatch, '## ' + 'д' * 300)
+    """The note is on the procrustean bed: table printing does not splay with length."""
+    got = _verdict(monkeypatch, '## ' + 'x' * 300)
     assert got['status'] == 'ok' and len(got['note']) == 100
 
 
 def test_only_social_links_reach_answer(monkeypatch):
-    """Из выдачи берутся только соцсети — мусор агрегаторов решению не помогает."""
+    """Only social networks are taken from the results — aggregator junk does not help the solution."""
     links = [{'href': 'https://vk.com/id1'},
              {'href': 'https://agg0.aggregator.ru/probnoe'},
              {'href': 'https://twitter.com/i/photo'},
              {'href': 'https://x.com/user'},
              {'href': 'https://example.com/page'}]
-    got = _verdict(monkeypatch, 'выдача', links=links)
+    got = _verdict(monkeypatch, 'results', links=links)
     assert got['links'] == ['https://vk.com/id1', 'https://twitter.com/i/photo',
                             'https://x.com/user']
 
 
 def test_links_capped_at_twenty(monkeypatch):
-    """Двадцать — потолок: таблица не превращается в простыню."""
+    """Twenty is the ceiling: the table does not turn into a scroll."""
     links = [{'href': f'https://ok.ru/{i}'} for i in range(25)]
-    got = _verdict(monkeypatch, 'выдача', links=links)
+    got = _verdict(monkeypatch, 'results', links=links)
     assert len(got['links']) == 20
 
 
 def test_page_without_text_is_error_not_empty(monkeypatch):
-    """Пустой ответ контейнера — сломанный прочит, а не «движок сказал пусто»."""
+    """The container's empty answer is a broken read, not "the engine said empty"."""
     _wire(monkeypatch, page={})
     got = mod._engine('bing', 'http://x/a.png', '')
-    assert got['status'] == 'error' and got['note'] == 'страница не прочиталась'
+    assert got['status'] == 'error' and got['note'] == 'the page did not read'
 
 
 def test_crash_inside_engine_is_error_and_session_extinguished(monkeypatch):
-    """Срыв посреди прогона — `error` с обрезанной заметкой; сессию гасим в любом случае."""
+    """A crash mid-run — `error` with a trimmed note; the session is extinguished either way."""
     calls = _wire(monkeypatch, fail_on='goto', fail_text='E' * 300)
     got = mod._engine('bing', 'http://x/a.png', '')
     assert got == {'status': 'error', 'note': 'E' * 120, 'links': []}
@@ -160,7 +160,7 @@ def test_crash_inside_engine_is_error_and_session_extinguished(monkeypatch):
 
 
 def test_engine_without_page_is_error(monkeypatch):
-    """Двойник вернул None вместо страницы — это тоже `error`, а не traceback наружу."""
+    """The double returned None instead of a page — that is also `error`, not a traceback outward."""
     _wire(monkeypatch, page=None)
     got = mod._engine('bing', 'http://x/a.png', '')
     assert got['status'] == 'error' and len(got['note']) <= 120
@@ -172,20 +172,20 @@ def test_session_open_failure_becomes_error_status(monkeypatch):
     assert got['status'] == 'error'
 
 
-# ————— распределение по движкам —————
+# ————— spread across engines —————
 
 
 def test_ready_link_not_reuploaded(monkeypatch):
-    """Ссылка на входе — спрашиваем движки сразу, держателю делать нечего."""
+    """A link on input — we ask the engines right away, the host has nothing to do."""
     seen = _ask(monkeypatch)
     res = mod.image_sbi_search('https://host/a.png')
     assert seen['host'] == []
-    assert list(res) == list(mod.IMAGE_SBI_ENGINES)  # порядок вывода — порядок движков по умолчанию
+    assert list(res) == list(mod.IMAGE_SBI_ENGINES)  # the output order is the default engine order
     assert [u for _, u, _ in seen['engine']] == ['https://host/a.png'] * 3
 
 
 def test_file_goes_to_host_once(monkeypatch):
-    """Файл выкладывается ровно один раз, все движки смотрят на одну и ту же ссылку."""
+    """The file is uploaded exactly once, all engines look at the same link."""
     seen = _ask(monkeypatch)
     mod.image_sbi_search('/tmp/pic.png', engines=('bing', 'lens'))
     assert seen['host'] == ['/tmp/pic.png']
@@ -193,11 +193,11 @@ def test_file_goes_to_host_once(monkeypatch):
 
 
 def test_silent_host_means_error_everywhere(monkeypatch):
-    """Держатель молчит — спрашивать нечего: всем движкам `error`, браузер не открыт."""
+    """The host is silent — nothing to ask: every engine gets `error`, no browser opened."""
     seen = _ask(monkeypatch, host='')
     res = mod.image_sbi_search('/tmp/pic.png')
     assert seen['engine'] == []
-    assert all(r['status'] == 'error' and 'выложить' in r['note'] for r in res.values())
+    assert all(r['status'] == 'error' and 'upload' in r['note'] for r in res.values())
 
 
 def test_silent_host_result_keeps_links_key(monkeypatch):
@@ -207,18 +207,18 @@ def test_silent_host_result_keeps_links_key(monkeypatch):
 
 
 def test_engine_subset_and_browser_forwarded(monkeypatch):
-    """Список движков и адрес контейнера доезжают до запроса без потерь."""
+    """The engine list and the container address reach the request without losses."""
     seen = _ask(monkeypatch)
     res = mod.image_sbi_search('http://h/a.png', engines=('lens',), browser='http://b:1')
     assert list(res) == ['lens']
     assert seen['engine'] == [('lens', 'http://h/a.png', 'http://b:1')]
 
 
-# ————— выкладка на держатель —————
+# ————— upload to the host —————
 
 
 def test_host_sends_multipart_and_returns_bare_link(monkeypatch, tmp_path):
-    """Кошка принимает form-data без ключей: тело, имя файла, голая ссылка в ответе."""
+    """The cat takes keyless form-data: body, file name, a bare link in the answer."""
     seen = {}
 
     def fake(req, timeout=0):
@@ -236,15 +236,15 @@ def test_host_sends_multipart_and_returns_bare_link(monkeypatch, tmp_path):
     assert b'name="reqtype"' in body and b'fileupload' in body
     assert b'name="fileToUpload"; filename="a.png"' in body
     assert b'\x89PNG fake bytes' in body
-    assert str(tmp_path).encode() not in body  # имя, а не путь вместе с домашним каталогом
+    assert str(tmp_path).encode() not in body  # the name, not the path with the home directory
     assert seen['ctype'] == 'multipart/form-data; boundary=x' and seen['ua'] == 'Mozilla/5.0'
 
 
 def test_host_failure_answers_empty_string(monkeypatch, tmp_path):
-    """Держатель лег — ответом пустая строка: по ней image_sbi_search и ставит всем `error`."""
+    """The host fell — the answer is an empty string: by it image_sbi_search marks everyone `error`."""
 
     def fake(req, timeout=0):
-        raise OSError('держатель лег')
+        raise OSError('the host fell')
 
     monkeypatch.setattr(urllib.request, 'urlopen', fake)
     pic = tmp_path / 'a.png'
@@ -264,7 +264,7 @@ def test_main_host_only_prints_link(monkeypatch, capsys):
 def test_main_host_only_names_silence(monkeypatch, capsys):
     monkeypatch.setattr(mod, 'image_sbi_host', lambda src: '')
     assert mod.image_sbi_main(['a.png', '--host-only']) == 0
-    assert 'держатель молчит' in capsys.readouterr().out
+    assert 'the host is silent' in capsys.readouterr().out
 
 
 def test_main_forwards_engines_and_browser(monkeypatch):
@@ -277,11 +277,11 @@ def test_main_forwards_engines_and_browser(monkeypatch):
 
 def test_main_prints_table_with_indented_links(monkeypatch, capsys):
     monkeypatch.setattr(mod, 'image_sbi_search', lambda *a: {
-        'bing': {'status': 'ok', 'note': 'выдача есть', 'links': ['https://vk.com/id1']},
+        'bing': {'status': 'ok', 'note': 'results present', 'links': ['https://vk.com/id1']},
         'lens': {'status': 'blocked', 'note': 'captcha', 'links': []}})
     assert mod.image_sbi_main(['http://h/a.png']) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].split() == ['bing', 'ok', 'выдача', 'есть']
+    assert lines[0].split() == ['bing', 'ok', 'results', 'present']
     assert lines[1] != lines[1].lstrip() and lines[1].strip() == 'https://vk.com/id1'
     assert lines[2].split() == ['lens', 'blocked', 'captcha']
 
@@ -292,13 +292,13 @@ def test_main_demands_picture_without_default():
     assert e.value.code == 2
 
 
-# ————— помощники —————
+# ————— helpers —————
 
 
-def _wire(monkeypatch, page=_DEFAULT, fail_on='', fail_text='контейнер лёг'):
-    """Подменяет четыре browser_http_*; `fail_on` — какой шаг падает и чем."""
+def _wire(monkeypatch, page=_DEFAULT, fail_on='', fail_text='the container fell'):
+    """Replaces the four browser_http_*; `fail_on` is which step falls and with what."""
     calls = {'open': [], 'names': [], 'sid': [], 'goto': [], 'close': []}
-    resolved = {'text': 'выдача есть', 'links': []} if page is _DEFAULT else page
+    resolved = {'text': 'results present', 'links': []} if page is _DEFAULT else page
 
     def fake_open(name, proxy='', base=''):
         if fail_on == 'open':
@@ -330,14 +330,14 @@ def _wire(monkeypatch, page=_DEFAULT, fail_on='', fail_text='контейнер 
 
 
 def _verdict(monkeypatch, text, links=None):
-    """Один проход `_engine` над страницей с текстом `text` и ссылками `links`."""
+    """One `_engine` pass over a page with `text` and `links`."""
     _wire(monkeypatch, page={'text': text, 'links': [] if links is None else links})
 
     return mod._engine('bing', 'http://x/a.png', '')
 
 
 def _ask(monkeypatch, host='http://upload/a.png'):
-    """Двойники image_sbi_host и _engine, записывающие, к кому и с чем ходили."""
+    """Doubles of image_sbi_host and _engine that record where they went and with what."""
     seen = {'host': [], 'engine': []}
 
     def fake_host(src):

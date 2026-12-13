@@ -1,4 +1,4 @@
-"""Тесты `image_frames` — монтаж скролла, дрейф по полосам, период серии, сетка плиток."""
+"""Tests for `image_frames` — scroll stitching, drift by bands, series period, tile grid."""
 import sys
 
 import numpy as np
@@ -13,10 +13,10 @@ DOC_ROWS, DOC_COLS = 1120, 200
 
 
 def _doc(rows=DOC_ROWS):
-    """«Документ» для монтажа: каждая строка — своё постоянное значение.
+    """A "document" for stitching: each row has its own constant value.
 
-    Сумма двух синусов плюс остаток от 7: без локальной периодичности, чтобы
-    поиск дельты имел единственный нуль на верном сдвиге.
+    The sum of two sines plus the remainder of 7: no local periodicity, so that
+    the delta search has a single null at the right shift.
     """
     i = np.arange(rows, dtype=np.float64)
     f = (60 + 40 * np.sin(i / 9.0) + 30 * np.sin(i / 71.0 + 1.7) + (i % 7)).clip(0, 255)
@@ -30,7 +30,7 @@ def _png(tmp_path, name, arr):
 
 
 def _canvas(res):
-    """Полотно из результата: стич пишет RGB, сверяем по нулевому каналу."""
+    """A canvas from the result: stitch writes RGB, we compare on the zero channel."""
     arr = np.asarray(Image.open(res['file']))
     return arr[..., 0] if arr.ndim == 3 else arr
 
@@ -101,10 +101,10 @@ def test_stitch_crop_shortens_frames(tmp_path):
 
 
 def test_stitch_prefer_last_takes_later_pixels(tmp_path):
-    """prefer_last: спорные строки — из позднего кадра; иначе остаются из раннего."""
+    """prefer_last: contested rows come from the later frame; otherwise they stay from the early one."""
     doc = _doc()
     a = _png(tmp_path, 'a.png', doc[:1000])
-    # сдвиг на константу: high-pass профиля её снимает — дельта та же 120
+    # a shift by a constant: the profile's high-pass removes it — the delta is the same 120
     b = _png(tmp_path, 'b.png', np.clip(doc[120:1120].astype(int) + 60,
                                         0, 255).astype(np.uint8))
     keep = image_frames_stitch([a, b], str(tmp_path / 'keep.png'))
@@ -120,7 +120,7 @@ def test_stitch_prefer_last_takes_later_pixels(tmp_path):
 def test_drift_named_bands(tmp_path):
     a = np.full((64, 64, 3), 90, np.uint8)
     b = a.copy()
-    b[24:, :, 0] = 120                                  # нижняя полоса: +30 по красному
+    b[24:, :, 0] = 120                                  # bottom band: +30 on red
     pa, pb = _png(tmp_path, 'a.png', a), _png(tmp_path, 'b.png', b)
     res = image_frames_drift(pa, pb,
                              bands=[('top', (0, 0, 64, 24)),
@@ -135,7 +135,7 @@ def test_drift_named_bands(tmp_path):
 def test_drift_default_grid_names_rows(tmp_path):
     a = np.full((64, 64, 3), 90, np.uint8)
     b = a.copy()
-    b[32:40, :, :] = 110                                # полоса row5 при rows=8
+    b[32:40, :, :] = 110                                # band row5 at rows=8
     pa, pb = _png(tmp_path, 'a.png', a), _png(tmp_path, 'b.png', b)
     bands = image_frames_drift(pa, pb)['bands']
     assert [z['name'] for z in bands] == [f'row{i}' for i in range(1, 9)]
@@ -146,14 +146,14 @@ def test_drift_default_grid_names_rows(tmp_path):
 def test_drift_rejects_ragged_pair(tmp_path):
     a = _png(tmp_path, 'a.png', np.full((64, 64, 3), 90, np.uint8))
     b = _png(tmp_path, 'b.png', np.full((64, 72, 3), 90, np.uint8))
-    with pytest.raises(ValueError, match='кадры разного размера'):
+    with pytest.raises(ValueError, match='frames of different sizes'):
         image_frames_drift(a, b)
 
 
 # --------------------------------------------------------------------- shift
 
 def _ticker(width=240, height=60, x_shift=0):
-    """Бегущая строка: колоночный узор уезжает, строчный стоит на месте."""
+    """A ticker line: the column pattern moves off, the row pattern stands still."""
     x = np.arange(width)
     y = np.arange(height)
     cols = (128 + 12 * np.sin(2 * np.pi * x / 23)
@@ -165,7 +165,7 @@ def _ticker(width=240, height=60, x_shift=0):
 
 def test_shift_reports_right_shift_and_speed():
     a = _ticker()
-    b = np.roll(a, 5, axis=1)                           # контент уехал вправо
+    b = np.roll(a, 5, axis=1)                           # the content moved right
     res = image_frames_shift(a, b, search=15, dt=0.5)
     assert res['dx'] == 5 and res['dy'] == 0
     assert res['corr'] > 0.9
@@ -182,7 +182,7 @@ def test_shift_left_and_band():
 
 def test_shift_rejects_band_outside_frame():
     a = _ticker()
-    with pytest.raises(ValueError, match='не лежит в кадре'):
+    with pytest.raises(ValueError, match='does not lie in the frame'):
         image_frames_shift(a, a.copy(), band=(0, 0, 300, 60))
 
 
@@ -215,11 +215,11 @@ def test_cycle_tol_absorbs_drift(tmp_path):
 
 
 def test_cycle_rect_ignores_overlay(tmp_path):
-    """Фон мигает периодом 2, поверх — оверлей со своим периодом 3: без окна цикла нет."""
+    """The background blinks with period 2, an overlay with its own period 3 lies on top: without the window there is no cycle."""
     frames = []
     for i in range(6):
         img = np.full((20, 20, 3), 50 if i % 2 == 0 else 80, np.uint8)
-        img[:, :4] = [255, 40, 99][i % 3]               # бегущий оверлей, cols 0..3
+        img[:, :4] = [255, 40, 99][i % 3]               # a moving overlay, cols 0..3
         frames.append(img)
     paths = [str(tmp_path / f'c{i}.png') for i in range(6)]
     for p, img in zip(paths, frames):
@@ -229,7 +229,7 @@ def test_cycle_rect_ignores_overlay(tmp_path):
 
 
 def test_cycle_needs_two_frames():
-    with pytest.raises(ValueError, match='хотя бы два'):
+    with pytest.raises(ValueError, match='at least two'):
         image_frames_cycle(['/tmp/whatever.png'])
 
 
@@ -240,10 +240,10 @@ def test_grid_tiles_and_canvas(tmp_path):
                   np.full((20, 20, 3), 40 + 30 * i, np.uint8)) for i in range(3)]
     res = image_frames_grid(paths, str(tmp_path / 'g.png'), cols=2)
     assert res['tiles'] == 3
-    assert res['size'] == (52, 52)                      # 20+12+20 на 20+12+20
+    assert res['size'] == (52, 52)                      # 20+12+20 by 20+12+20
     canvas = np.asarray(Image.open(res['file']))
     assert tuple(canvas[0, 0]) == (40, 40, 40)
-    assert tuple(canvas[30, 30]) == (32, 32, 32)        # подложка в кресте швов
+    assert tuple(canvas[30, 30]) == (32, 32, 32)        # backing at the seam cross
 
 
 def test_grid_box_and_scale(tmp_path):
@@ -259,11 +259,11 @@ def test_grid_tile_width_wins_over_scale(tmp_path):
     full = _png(tmp_path, 't.png', np.zeros((20, 20, 3), np.uint8))
     res = image_frames_grid([(full, (0, 0, 10, 20))], str(tmp_path / 'g.png'),
                             cols=1, scale=0.5, tile_width=40)
-    assert res['size'] == (40, 80)                      # 10-ширина поднята до 40
+    assert res['size'] == (40, 80)                      # the 10-wide tile raised to 40
 
 
 def test_grid_empty_raises():
-    with pytest.raises(ValueError, match='пустой список плиток'):
+    with pytest.raises(ValueError, match='empty tile list'):
         image_frames_grid([], '/tmp/none.png')
 
 
@@ -285,7 +285,7 @@ def test_cli_delta_prints_rows(tmp_path, monkeypatch, capsys):
     b = _png(tmp_path, 'b.png', doc[120:1120])
     monkeypatch.setattr(sys, 'argv', ['prog', 'delta', a, b])
     main()
-    assert '120 строк' in capsys.readouterr().out
+    assert '120 rows' in capsys.readouterr().out
 
 
 def test_cli_stitch_requires_out(tmp_path, monkeypatch):
@@ -302,18 +302,18 @@ def test_cli_stitch_and_cycle(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv',
                         ['prog', 'stitch', a, b, '--out', str(tmp_path / 'o.png')])
     main()
-    assert '1120 строк из 2 кадров' in capsys.readouterr().out
+    assert '1120 rows from 2 frames' in capsys.readouterr().out
     grays = _grays(tmp_path, [(n, v) for n, v in zip(range(4), [60, 90, 120, 60])])
     monkeypatch.setattr(sys, 'argv', ['prog', 'cycle', *grays])
     main()
-    assert 'период 3 кадров' in capsys.readouterr().out
+    assert 'period 3 frames' in capsys.readouterr().out
 
 
 def test_cli_cycle_no_period(tmp_path, monkeypatch, capsys):
     grays = _grays(tmp_path, [(n, v) for n, v in zip(range(3), [10, 40, 70])])
     monkeypatch.setattr(sys, 'argv', ['prog', 'cycle', *grays])
     main()
-    assert 'цикла не видно за серию из 3 кадров' in capsys.readouterr().out
+    assert 'no cycle visible over the series of 3 frames' in capsys.readouterr().out
 
 
 def test_cli_grid_with_box_specs(tmp_path, monkeypatch, capsys):
@@ -322,13 +322,13 @@ def test_cli_grid_with_box_specs(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['prog', 'grid', f'{full}@0,0,10,20', full,
                                       '--out', out, '--cols', '2'])
     main()
-    assert 'плиток 2' in capsys.readouterr().out
-    assert Image.open(out).size == (42, 20)             # 10+12+20 на 20
+    assert 'tiles 2' in capsys.readouterr().out
+    assert Image.open(out).size == (42, 20)             # 10+12+20 by 20
 
 
 def test_cli_error_wrapped_in_systemexit(tmp_path, monkeypatch):
     a = _png(tmp_path, 'a.png', np.full((64, 64, 3), 90, np.uint8))
     b = _png(tmp_path, 'b.png', np.full((72, 64, 3), 90, np.uint8))
     monkeypatch.setattr(sys, 'argv', ['prog', 'drift', a, b])
-    with pytest.raises(SystemExit, match='ошибка:'):
+    with pytest.raises(SystemExit, match='error:'):
         main()

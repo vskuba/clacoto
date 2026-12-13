@@ -1,8 +1,8 @@
-"""Тесты `font_`: паспорт, покрытие, сверка по upem, чернила и подбор кегля — офлайн.
+"""Tests for `font_`: passport, coverage, upem-normalized compare, ink and size fitting — offline.
 
-Шрифты синтетические, собираются `fontTools.fontBuilder` в память: прямоугольный
-глиф 50..550 x 0..700 при upem 1000 — все числа в проверках выводимы руками.
-Ни одного системного шрифта, ни сети, ни диска кроме `tmp_path`.
+Fonts are synthetic, built by `fontTools.fontBuilder` into memory: a rectangular
+glyph 50..550 x 0..700 at upem 1000 — every number in the checks is computable
+by hand. No system font, no network, no disk but `tmp_path`.
 """
 import io
 import json
@@ -23,7 +23,7 @@ from font_.font_ import (font_baseline_top, font_compare, font_coverage, font_fi
 def _font_bytes(upem: int = 1000, scale: int = 1, asc: int = 800, desc: int = -200,
                 ps_name: str = 'TestFont:Regular', chars: dict | None = None,
                 wide: bool = False, drop_os2: bool = False) -> bytes:
-    """TTF в байтах: .notdef/space пустые, прочие глифы — прямоугольник; метрики заданы числами."""
+    """A TTF in bytes: .notdef/space empty, other glyphs — a rectangle; metrics set by numbers."""
     chars = chars or {32: 'space', 97: 'a'}
     fb = FontBuilder(upem, isTTF=True)
     order = ['.notdef'] + sorted(set(chars.values()))
@@ -53,10 +53,10 @@ def _font_bytes(upem: int = 1000, scale: int = 1, asc: int = 800, desc: int = -2
     return buf.getvalue()
 
 
-# ————— паспорт (font_info) —————
+# ————— the passport (font_info) —————
 
 def test_info_reports_passport_fields():
-    """Каждое поле паспорта — из своей таблицы, значения совпадают с заложенными."""
+    """Every passport field comes from its own table, values match the laid-in ones."""
     info = font_info(_font_bytes())
     assert info['format'] == 'TrueType'
     assert (info['upem'], info['num_glyphs']) == (1000, 3)
@@ -66,67 +66,67 @@ def test_info_reports_passport_fields():
 
 
 def test_info_subset_prefix_by_postscript_name():
-    """Префикс `ABCDEF+` в PostScript-имени — подмножество; строчный — нет, шаблон только A-Z."""
+    """The `ABCDEF+` prefix in the PostScript name — a subset; lowercase — not, the pattern is A-Z only."""
     assert font_info(_font_bytes(ps_name='ABCDEF+Test'))['subset_prefix'] is True
     assert font_info(_font_bytes(ps_name='abcdef+Test'))['subset_prefix'] is False
     assert font_info(_font_bytes())['subset_prefix'] is False
 
 
 def test_info_same_from_path_and_bytes(tmp_path):
-    """Вход общий: путь, байты и поток дают один паспорт (подмножество из PDF — байтами)."""
+    """The input is shared: path, bytes and stream give one passport (a PDF subset — as bytes)."""
     data = _font_bytes()
     p = tmp_path / 'f.ttf'
     p.write_bytes(data)
     assert font_info(str(p)) == font_info(data) == font_info(io.BytesIO(data))
 
 
-# ————— baseline от верха строки (font_baseline_top) —————
+# ————— baseline from the line top (font_baseline_top) —————
 
 def test_baseline_top_hhea_when_typo_flag_off():
-    """`(1 + asc + desc)/2` em от верха строки: (1 + 0.8 − 0.2)/2 = 0.8 em, при 28pt — 22.4."""
+    """`(1 + asc + desc)/2` em from the line top: (1 + 0.8 − 0.2)/2 = 0.8 em, at 28pt — 22.4."""
     assert font_baseline_top(_font_bytes(), 28.0) == pytest.approx(22.4)
 
 
 def test_baseline_top_switches_to_typo_metrics_with_flag():
-    """Бит 0x80 в fsSelection — движок берёт sTypo-выступы, раздутые hhea не читаются."""
+    """Bit 0x80 in fsSelection — the engine takes sTypo ascents, the inflated hhea go unread."""
     data = _font_bytes()
     t = TTFont(io.BytesIO(data))
     t['OS/2'].fsSelection |= 0x80
     t['OS/2'].sTypoAscender, t['OS/2'].sTypoDescender = 500, -200
     buf = io.BytesIO(); t.save(buf)
-    # (1 + 0.5 − 0.2)/2 = 0.65 em → 18.2pt, а не 22.4 по hhea.
+    # (1 + 0.5 − 0.2)/2 = 0.65 em → 18.2pt, not 22.4 by hhea.
     assert font_baseline_top(buf.getvalue(), 28.0) == pytest.approx(18.2)
 
 
 def test_baseline_top_without_os2_falls_to_hhea():
-    """Шрифт без OS/2 вовсе — та же формула по hhea, без отказа."""
+    """A font without OS/2 at all — the same formula on hhea, no refusal."""
     assert font_baseline_top(_font_bytes(drop_os2=True), 28.0) == pytest.approx(22.4)
 
 
-# ————— покрытие cmap (font_coverage) —————
+# ————— cmap coverage (font_coverage) —————
 
 def test_coverage_missing_chars_in_order_deduped():
-    """Дырки cmap — списком в порядке появления, без повторов: 'aaéàa' даёт ['é','à']."""
+    """cmap holes — a list in order of appearance, without repeats: 'aaéàa' gives ['é','à']."""
     assert font_coverage(_font_bytes(), 'aaéàa') == ['é', 'à']
 
 
 def test_coverage_full_covered_is_empty():
-    """Символы из cmap (и повтор пробелом) — пустой список дырок."""
+    """Symbols present in cmap (and a space repeat) — an empty hole list."""
     assert font_coverage(_font_bytes(), 'a a') == []
 
 
-# ————— сверка контуров (font_compare) —————
+# ————— outline compare (font_compare) —————
 
 def test_compare_identical_font_no_differences():
     same = _font_bytes()
     res = font_compare(same, same)
-    assert res['count_a'] == res['count_b'] == 2  # .notdef не считается
+    assert res['count_a'] == res['count_b'] == 2  # .notdef is not counted
     assert res['outlines_differ'] == [] and res['only_a'] == res['only_b'] == []
     assert res['upems'] == [1000, 1000] and res['formats'] == ['TrueType', 'TrueType']
 
 
 def test_compare_upem_scaled_contours_are_equal():
-    """Суть функции: те же контуры x2 при upem x2 — тот же шрифт (PDF-перекодировка)."""
+    """The essence of the function: the same outlines x2 at upem x2 — the same font (PDF re-encode)."""
     a = _font_bytes(upem=1000, scale=1)
     b = _font_bytes(upem=2000, scale=2)
     res = font_compare(a, b)
@@ -134,24 +134,24 @@ def test_compare_upem_scaled_contours_are_equal():
 
 
 def test_compare_shifted_contour_flagged():
-    """Тот же upem, другой контур — глиф назван по имени, а не «всё различается»."""
+    """The same upem, another outline — the glyph is named by name, not "everything differs"."""
     res = font_compare(_font_bytes(), _font_bytes(wide=True))
     assert res['outlines_differ'] == ['a'] and res['common'] == 2
 
 
 def test_compare_glyph_set_exclusives():
-    """Разные наборы глифов: расхождение названо в only_a / only_b, общее — только space."""
-    a = _font_bytes()  # глифы space, a
-    b = _font_bytes(chars={32: 'space', 98: 'b'})  # глифы space, b
+    """Different glyph sets: the divergence is named in only_a / only_b, common is only space."""
+    a = _font_bytes()  # glyphs space, a
+    b = _font_bytes(chars={32: 'space', 98: 'b'})  # glyphs space, b
     res = font_compare(a, b)
     assert res['only_a'] == ['a'] and res['only_b'] == ['b'] and res['common'] == 1
-    assert res['outlines_differ'] == []  # сравнивать нечего
+    assert res['outlines_differ'] == []  # nothing to compare
 
 
-# ————— растр и чернила (font_render_text / font_text_ink) —————
+# ————— raster and ink (font_render_text / font_text_ink) —————
 
 def test_render_text_canvas_formula(tmp_path):
-    """Холст `max(2s, 2*s*len) x 3s`, PNG на диске — по формуле шапки функции."""
+    """The canvas `max(2s, 2*s*len) x 3s`, a PNG on disk — per the function header formula."""
     out = str(tmp_path / 'sub' / 'x.png')
     path = font_render_text(_font_bytes(), 'aa', out, size=40)
     assert path == out and os.path.isfile(out)
@@ -160,7 +160,7 @@ def test_render_text_canvas_formula(tmp_path):
 
 
 def test_ink_box_relative_to_baseline():
-    """Чернила над базовой линией: y0 < 0, `ascent == -y0`, `h == y1 - y0`, кегль echo."""
+    """Ink above the baseline: y0 < 0, `ascent == -y0`, `h == y1 - y0`, the size echo."""
     ink = font_text_ink(_font_bytes(), 'a', size=32)
     assert ink['y0'] < 0 and ink['w'] > 0 and ink['h'] > 0
     assert ink['ascent'] == -ink['y0']
@@ -174,30 +174,30 @@ def test_ink_empty_text_raises():
 
 
 def test_ink_whitespace_only_raises():
-    """Строка без чернил (пробелы — пустой глиф) — отказ, а не нулевой габарит."""
+    """A line without ink (spaces — an empty glyph) — a refusal, not zero bounds."""
     with pytest.raises(ValueError):
         font_text_ink(_font_bytes(), '   ', 32)
 
 
-# ————— подбор кегля (font_fit_size) —————
+# ————— size fitting (font_fit_size) —————
 
 def test_fit_size_largest_within_target():
-    """Возвращает наибольший кегль, чьи чернила не шире цели: у result+1 уже шире."""
+    """Returns the largest size whose ink is not wider than the target: result+1 already is."""
     data = _font_bytes()
     target = font_text_ink(data, 'a', 40)['w']
     size = font_fit_size(data, 'a', target, max_size=96)
-    assert size >= 40  # цели достичь обязаны
+    assert size >= 40  # the target must be reachable
     assert font_text_ink(data, 'a', size)['w'] <= target
     assert font_text_ink(data, 'a', size + 1)['w'] > target
 
 
 def test_fit_size_unreachable_target_raises():
-    """Даже кегль 1 оставляет чернила — цель недостижима, это ValueError со словами."""
+    """Even size 1 leaves ink — the target is unreachable, this is a worded ValueError."""
     with pytest.raises(ValueError):
         font_fit_size(_font_bytes(), 'a', 0, max_size=96)
 
 
-# ————— спор растром (font_text_diff) —————
+# ————— the raster dispute (font_text_diff) —————
 
 def test_text_diff_identical_fonts_are_zero():
     res = font_text_diff(_font_bytes(), _font_bytes(), 'aa')
@@ -219,13 +219,13 @@ def test_text_diff_out_dir_writes_three_images(tmp_path):
         assert os.path.isfile(p)
 
 
-# ————— приватные детали —————
+# ————— private details —————
 
 def test_norm_divides_coordinates_by_upem():
-    """Записи пера к upem: координаты делятся и округляются, имена операций целы."""
+    """Pen records to upem: coordinates divide and round, operation names stay."""
     norm = _norm([('moveTo', ((100, 200),)), ('lineTo', ((300, 400), (500, 600)))], 1000)
     assert norm == [('moveTo', ((0.1, 0.2),)), ('lineTo', ((0.3, 0.4), (0.5, 0.6)))]
-    assert _norm([('lineTo', ((1, 1),))], 3) == [('lineTo', ((0.3333, 0.3333),))]  # round 4 знака
+    assert _norm([('lineTo', ((1, 1),))], 3) == [('lineTo', ((0.3333, 0.3333),))]  # round to 4 digits
 
 
 def test_format_detects_cff_table():
@@ -252,7 +252,7 @@ def test_cli_info_prints_json(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_fit_prints_bare_number(tmp_path, monkeypatch, capsys):
-    """`fit` — целое число, не JSON: значение подставляют в CSS/шаблон."""
+    """`fit` — a whole number, not JSON: the value is pasted into CSS/template."""
     p = tmp_path / 'f.ttf'
     p.write_bytes(_font_bytes())
     target = font_text_ink(str(p), 'a', 40)['w']

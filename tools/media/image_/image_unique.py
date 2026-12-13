@@ -1,78 +1,80 @@
-"""Насколько кадр отличим от исходного: перцептивные хеши и точки-приметы.
+"""How distinguishable a frame is from the original: perceptual hashes and landmark points.
 
-Зачем: после подмены лица кадр — производная чужой фотографии, и вопрос «узнают
-ли в нём исходник» решается не на глаз. Обработку подбирают по двум числам
-сразу, потому что они тянут в разные стороны: отличие растёт вместе с порчей
-кадра, и без второго числа первое всегда можно довести до предела.
+Why: after a face swap the frame is a derivative of someone else's photo, and
+"will they recognize the original in it" is not settled by eye. The processing
+is tuned by two numbers at once, because they pull in different directions:
+difference grows together with damage to the frame, and without the second
+number the first can always be pushed to the limit.
 
-Что меряем:
+What we measure:
 
-* **хеши** — `aHash` (средняя яркость), `dHash` (перепад соседних), `pHash`
-  (низкие частоты DCT). По 64 бита, сравниваются расстоянием Хэмминга. Это то,
-  чем ищут дубликаты в больших базах, и первое, обо что спотыкается «то же фото,
-  чуть подкрашенное»;
-* **точки** — доля совпавших ORB-дескрипторов. Хеш смотрит на кадр целиком и
-  слепнет от кропа, а точки держатся за углы и края: они переживают поворот и
-  обрезку, и находят кадр там, где хеш уже сдался.
+* **hashes** — `aHash` (mean luma), `dHash` (neighbor steps), `pHash` (low DCT
+  frequencies). 64 bits each, compared by Hamming distance. This is what finds
+  duplicates in large databases, and the first thing "the same photo, slightly
+  tinted" stumbles over;
+* **points** — the share of matched ORB descriptors. A hash looks at the whole
+  frame and goes blind from a crop, while points hold on to corners and edges:
+  they survive rotation and trimming, and find the frame where the hash has
+  already given up.
 
-⚠ **Расстояния хешей — не гарантия.** Они описывают поиск по хешам, а не
-современный поиск по картинке: тот считает глубокие признаки сцены и узнаёт кадр
-после кропа, перекраски и пересжатия. Ноль здесь означает «точно найдётся»,
-большое число — «по хешу не найдётся», и только.
+⚠ **Hash distances are no guarantee.** They describe hash search, not modern
+image search: the latter computes deep scene features and recognizes the frame
+after a crop, recolor and re-compression. Zero here means "will certainly be
+found", a large number — "not found by hash", nothing more.
 
-Порог: расстояние **10 из 64** — обычная граница «другое изображение» в
-дедупликации; ниже 5 — тот же кадр с правками.
+The bar: distance **10 of 64** — the usual "different image" boundary in
+deduplication; below 5 — the same frame with edits.
 
 CLI:
 
-    python -m image_.image_unique <исходник> <обработанный>
-    python -m image_.image_unique <файл>          # только хеши кадра
+    python -m image_.image_unique <original> <processed>
+    python -m image_.image_unique <file>           # the frame's hashes only
 """
 
 from pathlib import Path
 
-# Сторона миниатюры, по которой считают хеш. 8×8 = 64 бита — размер, на котором
-# держится вся шкала расстояний ниже.
+# The thumbnail side the hash is computed on. 8x8 = 64 bits — the size the
+# whole distance scale below rests on.
 IMAGE_UNIQUE_SIDE = 8
 
-# Для pHash берём DCT от кадра вчетверо большего и оставляем низкие частоты:
-# они несут форму сцены, а высокие — шум и следы JPEG, от которых хеш должен
-# быть свободен.
+# For pHash the DCT is taken from a four times larger frame and the low
+# frequencies are kept: they carry the scene's shape, while the high ones are
+# noise and JPEG traces from which the hash must be free.
 IMAGE_UNIQUE_DCT = 32
 
-# Граница «другое изображение» в битах из 64. Не выдумана: столько берут в
-# дедупликации, и на наших кадрах ниже неё оказываются варианты одного кадра.
+# The "different image" boundary in bits of 64. Not invented: deduplication
+# takes this, and on our frames variants of one frame land below it.
 IMAGE_UNIQUE_FAR = 10
 
-# Сколько точек-примет искать. Больше тысячи — время растёт, а доля совпавших
-# уже не меняется.
+# How many landmark points to look for. Beyond a thousand time grows while
+# the matched share stops changing.
 IMAGE_UNIQUE_POINTS = 1000
 
-# Порог совпадения дескрипторов по Хэммингу (ORB — бинарный, 256 бит).
+# The descriptor match threshold by Hamming distance (ORB is binary, 256 bits).
 IMAGE_UNIQUE_MATCH = 64
 
 
 def image_unique_hash(path) -> dict:
-    """Три хеша кадра: `{'ahash','dhash','phash'}` — по 16 шестнадцатеричных цифр."""
+    """The frame's three hashes: `{'ahash','dhash','phash'}` — 16 hex digits each."""
     import cv2
     import numpy as np
     img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
     if img is None:
-        raise ValueError(f'не прочитан кадр: {path}')
+        raise ValueError(f'cannot read the frame: {path}')
     n = IMAGE_UNIQUE_SIDE
     small = cv2.resize(img, (n, n), interpolation=cv2.INTER_AREA)
     a = small > small.mean()
 
-    # dHash смотрит на ЗНАК перепада между соседями, а не на сами значения:
-    # поэтому он не замечает общего осветления кадра, но ловит перерисовку.
+    # dHash watches the SIGN of the step between neighbors, not the values:
+    # that is why it misses a global brightening but catches a repaint.
     wide = cv2.resize(img, (n + 1, n), interpolation=cv2.INTER_AREA)
     d = wide[:, 1:] > wide[:, :-1]
 
     big = cv2.resize(img, (IMAGE_UNIQUE_DCT, IMAGE_UNIQUE_DCT),
                      interpolation=cv2.INTER_AREA).astype('float32')
     freq = cv2.dct(big)[:n, :n]
-    # Медиана без самого первого коэффициента: в нём общая яркость кадра, и
-    # порог по ней сместился бы от любого осветления.
+    # The median without the very first coefficient: it holds the frame's
+    # overall luma, and a threshold on it would drift from any brightening.
     flat = freq.flatten()[1:]
     p = freq > np.median(flat)
 
@@ -80,11 +82,12 @@ def image_unique_hash(path) -> dict:
 
 
 def image_unique_diff(before, after) -> dict:
-    """Насколько `after` отличим от `before`: расстояния хешей и доля точек.
+    """How distinguishable `after` is from `before`: hash distances and the point share.
 
-    Возвращает `{'ahash','dhash','phash','mean_of','points','matched',
-    'points_share','recognizable','threshold'}`. `recognizable` — вердикт по
-    хешам: средний сдвиг меньше порога, то есть дедупликация сочтёт кадры одним.
+    Returns `{'ahash','dhash','phash','mean_of','points','matched',
+    'points_share','recognizable','threshold'}`. `recognizable` is the hash
+    verdict: the mean shift is below the bar, i.e. deduplication would count
+    the frames as one.
     """
     ha, hb = image_unique_hash(before), image_unique_hash(after)
     bits = {k: _hamming(ha[k], hb[k]) for k in ('ahash', 'dhash', 'phash')}
@@ -96,28 +99,29 @@ def image_unique_diff(before, after) -> dict:
 
 
 def image_unique_cost(before, after) -> dict:
-    """Цена обработки: что она сделала с фотореалистичностью кадра.
+    """The processing's price: what it did to the frame's photorealism.
 
-    Отличие само по себе ничего не стоит — его довели бы до предела одним
-    шумом. Поэтому рядом с ним всегда идут три числа, по которым видно, во что
-    оно обошлось: зерно (фактура кожи и матрицы), резкость и общая яркость.
-    Коридоры те же, что в приёмке подмены лица: зерно 0.8–1.2 от исходного,
-    резкость не ниже 0.8 — иначе кадр «глаже оригинала», а это первое, что
-    выдаёт обработку.
+    Difference alone is worth nothing — one noise would push it to the limit.
+    That is why three numbers always walk beside it, showing what it cost:
+    grain (the skin and sensor texture), sharpness and overall luma. The
+    corridors are the face-swap acceptance ones: grain 0.8-1.2 of the
+    original's, sharpness no lower than 0.8 — otherwise the frame is "smoother
+    than the original", the first thing that gives processing away."
     """
     import cv2
     import numpy as np
     a = cv2.imread(str(before))
     b = cv2.imread(str(after))
     if a is None or b is None:
-        raise ValueError('не прочитан один из кадров')
-    # Сравниваем ОДНИ И ТЕ ЖЕ пиксели, а не два кадра целиком. Кроп — законная
-    # часть обработки, но он выбрасывает края, где как раз стоят резкие детали
-    # фона; сравнив обрезанный кадр с полным, мы получили бы «резкость ×0.61» на
-    # пустом месте — не от обработки, а от того, что мерили разные области.
+        raise ValueError('cannot read one of the frames')
+    # We compare THE SAME pixels, not two whole frames. A crop is a legitimate
+    # part of processing, but it throws away the edges where the sharp background
+    # detail sits; comparing a trimmed frame to the full one would give
+    # "sharpness x0.61" out of thin air — not from processing but from measuring
+    # different regions.
     #
-    # Поэтому обрезанный кадр сначала находится в исходном (`matchTemplate`), и
-    # дальше сравнивается только его область.
+    # That is why the trimmed frame is first located in the original
+    # (`matchTemplate`), and only its region is compared from then on.
     a, b = _align(a, b)
     ga = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)
     gb = cv2.cvtColor(b, cv2.COLOR_BGR2GRAY)
@@ -135,7 +139,7 @@ def image_unique_cost(before, after) -> dict:
 
 
 def _bits_hex(bits) -> str:
-    """Матрицу True/False — в шестнадцатеричную строку, по биту на клетку."""
+    """A True/False matrix into a hex string, one bit per cell."""
     value = 0
     for bit in bits.flatten():
         value = (value << 1) | int(bool(bit))
@@ -143,20 +147,20 @@ def _bits_hex(bits) -> str:
 
 
 def _hamming(a: str, b: str) -> int:
-    """Сколько битов разошлось в двух хешах."""
+    """How many bits diverged between the two hashes."""
     return bin(int(a, 16) ^ int(b, 16)).count('1')
 
 
 def _align(a, b):
-    """Свести пару к общей области: где в исходном лежит обработанный кадр.
+    """Reduce the pair to a common region: where in the original the processed frame lies.
 
-    Обработка вправе обрезать и масштабировать — от этого меняется размер, но
-    сравнивать фактуру надо на тех же пикселях. Обрезанный кадр ищется в
-    исходном по образцу; масштаб возвращается к исходному шагу, иначе резкость
-    мерила бы интерполяцию.
+    Processing may trim and scale — size changes, but texture must be compared
+    on the same pixels. The trimmed frame is located in the original by
+    template; scale is returned to the original stride, otherwise sharpness
+    would measure interpolation.
 
-    Не нашлось (кадр перерисован целиком, отражён, повёрнут) — сравниваем как
-    есть, приведя к общему размеру: это огрубление, но лучше отказа.
+    Not found (the frame is repainted whole, mirrored, rotated) — we compare
+    as is, bringing both to a common size: a coarsening, but better than a refusal.
     """
     import cv2
     if a.shape == b.shape:
@@ -164,9 +168,9 @@ def _align(a, b):
     ah, aw = a.shape[:2]
     bh, bw = b.shape[:2]
     if bh <= ah and bw <= aw:
-        # Ищем по уменьшенным копиям: полноразмерный поиск по кадру 2400×3600
-        # считается секунды, а положение рамки нужно с точностью до пикселей,
-        # которых всё равно нет у кропа в процентах.
+        # Searching on downscaled copies: a full-size search over a 2400x3600
+        # frame takes seconds, while the box needs pixel accuracy the
+        # percent-based crop does not have anyway.
         scale = 640 / max(ah, aw)
         sa = cv2.resize(a, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         sb = cv2.resize(b, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
@@ -183,10 +187,10 @@ def _align(a, b):
 
 
 def _sigma(gray) -> float:
-    """Сигма шума по Иммеркеру — та же оценка, что у зерна заплатки.
+    """The Immerkaer noise sigma — the same estimate as the patch grain's.
 
-    Свёртка с ядром, которое гасит любой плавный переход: остаётся только то,
-    что меняется от пикселя к пикселю, то есть шум.
+    A convolution with a kernel that nulls any smooth transition: only what
+    changes from pixel to pixel survives, i.e. noise.
     """
     import cv2
     import numpy as np
@@ -196,12 +200,12 @@ def _sigma(gray) -> float:
 
 
 def _points(before, after) -> dict:
-    """Доля точек-примет, совпавших у двух кадров.
+    """The share of landmark points matched between the two frames.
 
-    Хеш слепнет от кропа: сдвинули рамку — и биты поехали все сразу, хотя кадр
-    тот же. Точки держатся за углы и края, поэтому переживают и обрезку, и
-    поворот. Малое число здесь — единственный признак, что кадр не найдут и по
-    фрагменту.
+    A hash goes blind from a crop: shift the box and all bits move at once,
+    though the frame is the same. Points hold corners and edges, so they
+    survive both trimming and rotation. A small number here is the only sign
+    the frame will not be found by fragment either."
     """
     import cv2
     a = cv2.imread(str(before), cv2.IMREAD_GRAYSCALE)
@@ -223,8 +227,8 @@ if __name__ == '__main__':
     import json
 
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('before', help='исходный кадр')
-    parser.add_argument('after', nargs='?', default='', help='обработанный кадр')
+    parser.add_argument('before', help='the original frame')
+    parser.add_argument('after', nargs='?', default='', help='the processed frame')
     ns = parser.parse_args()
     if not ns.after:
         print(json.dumps(image_unique_hash(ns.before), ensure_ascii=False, indent=1))

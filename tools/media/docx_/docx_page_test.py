@@ -1,4 +1,4 @@
-"""Тесты `docx_page` — пакет на лету, три секции, колонтитулы создаются правкой."""
+"""Tests for `docx_page` — the package on the fly, three sections, headers created by the edit."""
 import zipfile
 
 import pytest
@@ -23,16 +23,16 @@ _MAR = ('<w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="1417" w:heade
 
 
 def _sect(extra: str = '') -> str:
-    """Абзац с разрывом секции — письмом `sectPr` внутри `w:pPr`.
+    """A paragraph with a section break — the letter `sectPr` inside `w:pPr`.
 
-    У второй и третьей секции намеренно нет `w:pgSz`: он наследуется, и правка обязана
-    дописать его сама, а не рассчитывать на готовое.
+    The second and third sections deliberately lack `w:pgSz`: it is inherited, and the
+    edit must add it itself, not count on a ready one.
     """
     return f'<w:p><w:pPr><w:sectPr>{_LETTER}{_MAR}{extra}</w:sectPr></w:pPr></w:p>'
 
 
 def _pkg(tmp_path, sections: int = 3) -> str:
-    body = '<w:p><w:r><w:t>раз</w:t></w:r></w:p>'
+    body = '<w:p><w:r><w:t>one</w:t></w:r></w:p>'
     if sections:
         body += _sect() + _sect('<w:type w:val="continuous"/>') * (sections - 1)
     with zipfile.ZipFile(str(tmp_path / 'src.docx'), 'w', zipfile.ZIP_DEFLATED) as z:
@@ -55,7 +55,7 @@ def test_docx_page_setup_sets_size_and_halves_header_distance(tmp_path):
         assert docx_attr_num(mar, 'w:header') == round(20 * DOCX_TWIPS_PER_MM) // 2
         assert docx_attr_num(mar, 'w:footer') == round(20 * DOCX_TWIPS_PER_MM) // 2
         tags = [c.tagName for c in docx_children(sect)]
-        assert sorted(tags, key=SECTPR_ORDER.index) == tags      # порядок схемы, не порядок правки
+        assert sorted(tags, key=SECTPR_ORDER.index) == tags      # the schema order, not the edit order
 
 
 def test_docx_page_setup_refuses_junk_arguments(tmp_path):
@@ -80,7 +80,7 @@ def test_docx_page_number_adds_part_rels_and_content_type(tmp_path):
     assert len(sects[0].getElementsByTagName('w:footerReference')) == 0
     assert len(sects[1].getElementsByTagName('w:footerReference')) == 1
     assert docx_attr_num(docx_child(sects[1], 'w:pgNumType'), 'w:start') == 2
-    assert docx_child(sects[2], 'w:pgNumType') is None      # счётчик один на всю нумерацию
+    assert docx_child(sects[2], 'w:pgNumType') is None      # one counter for the whole numbering
 
 
 def test_docx_page_number_second_call_reuses_the_same_part(tmp_path):
@@ -104,11 +104,11 @@ def test_docx_page_number_hide_first_keeps_first_page_blank(tmp_path):
 
 
 def test_docx_page_number_pulls_footer_back_from_the_text(tmp_path):
-    pkg = _pkg(tmp_path)                                  # footer 708 при нижнем поле 850
+    pkg = _pkg(tmp_path)                                  # footer 708 at a bottom margin of 850
     docx_page_number(pkg, 'bottom-right', from_section=2)
     mar = docx_child(docx_load(pkg).getElementsByTagName('w:sectPr')[1], 'w:pgMar')
-    assert docx_attr_num(mar, 'w:footer') == 850 // 2      # не глубже половины поля
-    assert docx_attr_num(mar, 'w:top') == 850              # верхнее поле не тронуто
+    assert docx_attr_num(mar, 'w:footer') == 850 // 2      # no deeper than half the margin
+    assert docx_attr_num(mar, 'w:top') == 850              # the top margin is untouched
 
 
 def test_docx_page_number_refuses_junk_arguments(tmp_path):

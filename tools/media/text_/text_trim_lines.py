@@ -1,38 +1,38 @@
-"""Обрезка текста до предела — целыми строками, а не по знаку.
+"""Trimming text to a limit — by whole lines, not by character.
 
-Текст, который уезжает языковой модели, приходится ограничивать: не ради экономии
-токенов, а ради её внимания — полторы тысячи знаков это уже «простыня», в которой
-тонет сам вопрос.
+Text sent to a language model has to be bounded: not to save tokens but to
+protect its attention — fifteen hundred characters is already a wall of text in
+which the actual question drowns.
 
-## ⚠ Почему по границе строки
+## ⚠ Why on a line boundary
 
-Оборванная на полуслове строка выглядит как сбой, и модель начинает её
-«досочинять» — то есть выдумывать то, чего в источнике не было. Целая строка
-меньше, но честнее.
+A line cut off mid-word looks like a glitch, and the model starts "completing"
+it — inventing what was never in the source. A whole line is smaller, but
+honest.
 
-## ⚠⚠ Первая строка длиннее предела даёт пустоту
+## ⚠⚠ A first line longer than the limit yields emptiness
 
-Это осознанное свойство, а не недосмотр: половина первой строки — то самое
-«оборвано на полуслове», от которого функция и защищает. Вызывающий обязан это
-учитывать: кладите в неё **список строк**, а не один абзац, либо режьте только ту
-часть текста, которой не жалко.
+This is a deliberate property, not an oversight: half of the first line is
+exactly that "cut off mid-word" thing the function guards against. The caller
+must account for it: pass in a **list of lines**, not one paragraph, or trim
+only the part of the text you can afford to lose.
 
-Так и сделано у обоих нынешних вызывающих: био собеседника (`companion_bio`) —
-это строки «Поле: значение», а био девушки (`agent_bio`) режет **только блок
-параметров**, оставляя прозу от первого лица нетронутой.
+Both current callers do exactly that: the companion's bio (`companion_bio`) is
+"Field: value" lines, and the girl's bio (`agent_bio`) trims **only the
+parameters block**, leaving the first-person prose untouched.
 """
 
 
 def text_trim_lines(text, limit: int) -> str:
-    """Текст не длиннее предела: целые строки с начала, хвост отброшен.
+    """Text no longer than the limit: whole lines from the start, tail dropped.
 
     Args:
-        text: исходный текст; `None` и пустое — законный ввод.
-        limit: предел в знаках, считая переводы строк между оставленными.
+        text: source text; `None` and empty are legal input.
+        limit: limit in characters, counting the newlines between what is kept.
 
     Returns:
-        str: обрезанный текст без пробелов по краям. Пустая строка, когда не
-        поместилась даже первая строка.
+        str: the trimmed text without surrounding whitespace. An empty string
+        when not even the first line fits.
     """
     said = str(text or '').strip()
     if len(said) <= int(limit):
@@ -40,8 +40,8 @@ def text_trim_lines(text, limit: int) -> str:
 
     kept, left = [], int(limit)
     for line in said.split('\n'):
-        # +1 — перевод строки, которым строка будет приклеена к предыдущей;
-        # первой приклеивать не к чему, и её перевод места не стоит.
+        # +1 — the newline this line will be glued to the previous one with;
+        # the first line has nothing to glue to, so its newline costs nothing.
         cost = len(line) + (1 if kept else 0)
         if cost > left:
             break

@@ -1,4 +1,4 @@
-"""Тесты `text_humanize` — офлайн: модель подменена, бинарь gx10 не зовём."""
+"""Tests for `text_humanize` — offline: the model is substituted, the gx10 binary is never called."""
 import pytest
 
 from text_.text_humanize import text_humanize
@@ -18,7 +18,7 @@ def test_placeholders_restored_and_url_period_kept():
 
 
 def test_changed_number_retried_then_fails():
-    with pytest.raises(RuntimeError, match='числа'):
+    with pytest.raises(RuntimeError, match='numbers'):
         text_humanize(SRC, call=lambda t, s: t.replace('12', '13'))
 
 
@@ -74,7 +74,7 @@ def test_dropped_clause_flagged_and_retry_gets_feedback():
 
     def model(text, system):
         systems.append(system)
-        if len(systems) == 1:   # первая попытка выбрасывает оборот
+        if len(systems) == 1:   # the first attempt drops a clause
             return text.replace('@@0@@ ' + SRC_LONG, '@@0@@ Продавать нужно юридическим фирмам, а не частным лицам.')
         return text
 
@@ -108,7 +108,7 @@ def test_workers_same_result_as_sequential_and_order_kept():
 
     from text_ import text_humanize as m
     old = m.TEXT_HUMANIZE_BATCH
-    m.TEXT_HUMANIZE_BATCH = 200          # много маленьких пачек, чтобы потокам было что делать
+    m.TEXT_HUMANIZE_BATCH = 200          # many small batches, so the threads have work
     try:
         one = text_humanize(html, call=model, workers=1)
         many = text_humanize(html, call=model, workers=4)

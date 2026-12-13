@@ -1,7 +1,7 @@
-"""Тесты линейных замеров `image_scan` — офлайн, на PIL-картинках в tmp_path.
+"""Tests for the linear measures of `image_scan` — offline, on PIL images in tmp_path.
 
-Канва строится прямоугольниками: «панель», «строки текста», «иконка» — чтобы
-границы отрезков, строк и габаритов были точными числами, а не порогами.
+The canvas is built from rectangles: a "panel", "text rows", an "icon" — so
+that the borders of runs, rows, and bounds are exact numbers, not thresholds.
 """
 import numpy as np
 import pytest
@@ -20,14 +20,14 @@ def _save(tmp_path, img, name='shot.png'):
 
 
 def _panel(tmp_path, w=120, h=200, band=(40, 140)):
-    """Серый кадр с белой горизонтальной панелью y ∈ [band0, band1)."""
+    """A gray frame with a white horizontal panel y ∈ [band0, band1)."""
     img = Image.new('RGB', (w, h), (128, 128, 128))
     img.paste('white', (0, band[0], w, band[1]))
     return _save(tmp_path, img)
 
 
 def _text_rows(tmp_path, gaps=(), bands=((20, 28), (40, 48))):
-    """Белый кадр с тёмными горизонтальными полосами «строк»."""
+    """A white frame with dark horizontal "row" bands."""
     img = Image.new('RGB', (100, 200), 'white')
     for y0, y1 in bands:
         img.paste('black', (10, y0, 90, y1))
@@ -46,7 +46,7 @@ def test_runs_axis_must_be_x_or_y():
 def test_runs_finds_white_panel_along_center_column(tmp_path):
     got = image_scan_runs(_panel(tmp_path))
     assert got['runs'] == [(40, 139)] and got['count'] == 1
-    assert got['axis'] == 'y' and got['pos'] == 60      # разрез по центру
+    assert got['axis'] == 'y' and got['pos'] == 60      # cut through the center
 
 
 def test_runs_horizontal_axis_and_pos(tmp_path):
@@ -57,9 +57,9 @@ def test_runs_horizontal_axis_and_pos(tmp_path):
 
 def test_runs_rect_limits_search_along_the_cut_axis(tmp_path):
     got = image_scan_runs(_panel(tmp_path), rect=(0, 0, 120, 100))
-    assert got['runs'] == [(40, 99)]                    # низ окна y1=100 отсекает панель
+    assert got['runs'] == [(40, 99)]                    # the window bottom y1=100 clips the panel
     got = image_scan_runs(_panel(tmp_path), axis='x', pos=100, rect=(30, 0, 100, 200))
-    assert got['runs'] == [(30, 99)]                    # правый край окна x1=100
+    assert got['runs'] == [(30, 99)]                    # the window right edge x1=100
 
 
 def test_runs_min_len_drops_compression_noise(tmp_path):
@@ -97,9 +97,9 @@ def test_bbox_rect_excluding_content_returns_none(tmp_path):
 
 
 def test_bbox_alpha_thresh_ignores_buried_transparent_black(tmp_path):
-    """Прозрачные углы RGBA-иконки не должны раздувать габарит 'black'."""
+    """The transparent corners of an RGBA icon must not inflate the 'black' bounds."""
     img = Image.new('RGBA', (40, 40), (0, 0, 0, 0))
-    img.paste((0, 0, 0, 255), (10, 10, 21, 21))         # видимое пятно 10..20
+    img.paste((0, 0, 0, 255), (10, 10, 21, 21))         # the visible blot 10..20
     path = _save(tmp_path, img, 'icon.png')
     assert image_scan_bbox(path, tone='black')['box'] == (0, 0, 39, 39)
     assert image_scan_bbox(path, tone='black', alpha_thresh=128)['box'] == (10, 10, 20, 20)
@@ -119,7 +119,7 @@ def test_rows_pitch_none_for_single_row(tmp_path):
 
 
 def test_rows_merges_one_pixel_aa_gap_keeps_real_gap(tmp_path):
-    """Щель 1 px внутри глифа склеивается, разрыв 5 px — две строки."""
+    """A 1 px slit inside a glyph is merged, a 5 px gap — two rows."""
     joined = image_scan_rows(_text_rows(tmp_path, gaps=(29,), bands=((20, 29), (30, 38))))
     assert joined['rows'] == [(20, 37)]
     split = image_scan_rows(_text_rows(tmp_path, bands=((20, 28), (34, 42))))
@@ -132,7 +132,7 @@ def test_rows_min_height_drops_thin_strip(tmp_path):
 
 
 def test_merge_gaps_edge_of_granularity():
-    """Щель длиной ровно gap склеивается, на пиксель длиннее — остаётся разрывом."""
+    """A slit exactly gap long is merged; one pixel longer — it stays a gap."""
     mask = np.array([True] * 4 + [False] * 2 + [True] * 4)
     assert _merge_gaps(mask, 2).tolist() == [True] * 10
     mask = np.array([True] * 4 + [False] * 3 + [True] * 4)
@@ -143,7 +143,7 @@ def test_merge_gaps_edge_of_granularity():
 
 def test_glyph_bbox_of_dark_rect(tmp_path):
     img = Image.new('RGB', (100, 100), 'white')
-    img.paste('black', (30, 10, 51, 26))                # тёмный блок x 30..50, y 10..25
+    img.paste('black', (30, 10, 51, 26))                # dark block x 30..50, y 10..25
     got = image_scan_glyph(_save(tmp_path, img), (0, 0, 100, 100))
     assert (got['x0'], got['y0'], got['x1'], got['y1']) == (30, 10, 50, 25)
     assert got['w'] == 21 and got['h'] == 16 and got['count'] == 21 * 16
@@ -166,7 +166,7 @@ def test_windows_batch_reports_empty_as_none(tmp_path):
 
 
 def test_windows_window_over_edge_is_clipped_silently(tmp_path):
-    """При смещённой сверке окно законно лезет за край — молча ограничивается."""
+    """In a shifted compare the window legitimately sticks out — clamped in silence."""
     img = Image.new('RGB', (100, 100), 'white')
     img.paste('black', (0, 0, 10, 10))
     box = image_scan_windows(_save(tmp_path, img), {'w': (-5, -5, 1000, 1000)})['windows']['w']
@@ -176,7 +176,7 @@ def test_windows_window_over_edge_is_clipped_silently(tmp_path):
 # ————— windows_diff —————
 
 def _pair_shifted(tmp_path, dx=10):
-    """Пара кадров: тёмный блок тот же, но в b сдвинут на dx по x."""
+    """A frame pair: the same dark block, but shifted by dx along x in b."""
     a = Image.new('RGB', (120, 60), 'white')
     a.paste('black', (20, 20, 40, 30))
     b = Image.new('RGB', (120, 60), 'white')
@@ -204,8 +204,8 @@ def test_diff_offset_none_marks_residual(tmp_path):
 
 
 def test_diff_median_offset_survives_one_moved_window(tmp_path):
-    """Три точки: две сдвинуты на 10, одна уехала на 40 — медиана берёт 10,
-    съехавшая видна по resid и попадает в bad."""
+    """Three points: two shifted by 10, one slid by 40 — the median takes 10,
+    the slipped one shows in resid and lands in bad."""
     a = Image.new('RGB', (220, 60), 'white')
     b = Image.new('RGB', (220, 60), 'white')
     for x in (20, 80, 140):
@@ -228,20 +228,20 @@ def test_diff_empty_both_sides_agrees_empty_one_side_fails(tmp_path):
     assert not one['ok'] and one['windows']['gone']['ok'] is False
 
 
-# ————— CLI-парсеры —————
+# ————— CLI parsers —————
 
 def test_rect_and_windows_parse_specs():
     assert _rect('1,2,3,4') == (1, 2, 3, 4)
     assert _windows(['a=0,0,1,1', 'b=2,3,4,5']) == {'a': (0, 0, 1, 1), 'b': (2, 3, 4, 5)}
     with pytest.raises(SystemExit):
-        _windows(['a:0,0,1,1'])                        # нет «=»
+        _windows(['a:0,0,1,1'])                        # no "="
     with pytest.raises(SystemExit):
-        _windows([])                                   # ни одного окна
+        _windows([])                                   # not a single window
 
 
 def test_windows_rejects_short_box():
     with pytest.raises(SystemExit):
-        _windows(['a=0,0'])                            # два числа вместо четырёх
+        _windows(['a=0,0'])                            # two numbers instead of four
 
 
 def test_offset_accepts_auto_none_and_pair():

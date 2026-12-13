@@ -1,28 +1,28 @@
 """
-Пачка кадров персоны: сцена JSON -> ComfyUI-API -> файл + строка манифеста.
+A batch of the persona's frames: scene JSON -> ComfyUI-API -> file + manifest line.
 
-Драйвер ничего не знает про девушек и сцены: он исполняет workflow в API-форме
-(тот лежит у персоны рядом с scenes.json), подставляя маркеры — __PROMPT__
-(текст сцены), __ANCHOR__ (имя загруженного якоря), __SEED__ (номер запуска).
-Откуда берётся консистентность лица — PuLID в workflow или обученный LoRA, —
-дело workflow, не драйвера.
+The driver knows nothing about girls and scenes: it executes a workflow in API form
+(it lies at the persona's next to scenes.json), substituting the markers — __PROMPT__
+(the scene text), __ANCHOR__ (the uploaded anchor's name), __SEED__ (the run number).
+Where the face's consistency comes from — PuLID in the workflow or a trained LoRA — is
+the workflow's business, not the driver's.
 
-Якорь приходит в ферму POST /upload/image — драйвер не знает ни хостов, ни
-ssh: тот же код гоняет против любой ComfyUI по http. Хозяйский дом — проект:
-если ферма передана как farm_ssh/farm_container (значения даёт вызывающий),
-готовый результат снимается с фермы в --out и стирается на ней — ферма делает,
-проект хранит.
+The anchor reaches the farm by POST /upload/image — the driver knows neither hosts nor
+ssh: the same code runs against any ComfyUI over http. The owner's home is the project:
+if the farm is passed as farm_ssh/farm_container (the caller gives the values), the
+finished result is pulled off the farm into --out and erased there — the farm does the
+work, the project keeps it.
 
-GB10 с единой памятью: задача, влезшая в память только что, роняет всю ферму.
-Поэтому workflow несёт верхним ключом `_mem` — примерный аппетит в ГБ. Память на
-ферме свободна всегда — что держат её прошлые прогоны, а не соседи: драйвер
-обязательно чистит её (`comfyui_gen_free`) перед отправкой задачи, и лишь когда
-после чистки не хватает `_mem` + запас — отказывает, не отправляя.
+GB10 with unified memory: a task that just fit into memory drops the whole farm. So
+the workflow carries `_mem` as a top key — the rough appetite in GB. Memory on the farm
+is always free — what holds it is its past runs, not neighbors: the driver always cleans
+it (`comfyui_gen_free`) before sending a task, and only when after the cleaning
+`_mem` + margin falls short it refuses, without sending.
 
-Кадры сходят с конвейера без EXIF (exiftool -all=) и с именами-хэшами, как
-файлы на сайте: sha256[:32].jpg. Каждая минута провала — seed+1000, это решает
-вызвавший, драйвер лишь честно исполняет прогон и пишет score/pass в манифест
-построчно — их потом правит ai_face(check).
+Frames come off the conveyor without EXIF (exiftool -all=) and with hash names, like
+the site's files: sha256[:32].jpg. Every minute of failure means seed+1000, the caller
+decides that, the driver only honestly runs the run and writes score/pass into the
+manifest line by line — ai_face(check) edits them later.
 """
 import argparse
 import hashlib
@@ -37,54 +37,55 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
-# Прогон тяжёлого workflow (flux + лоры) на ферме — минуты; ждём без стеснения.
+# A heavy workflow's run (flux + loras) on the farm takes minutes; we wait unembarrassed.
 COMFYUI_GEN_TIMEOUT = 900.0
 
-# Сколько ждать живого system_stats после перезапуска контейнера фермы.
+# How long to wait for a live system_stats after the farm container's restart.
 COMFYUI_GEN_FREE_WAIT = 180.0
 
-# Маркеры в API-JSON workflow: значения узлов, которые драйвер подставляет.
+# Markers in the workflow's API-JSON: the node values the driver substitutes.
 COMFYUI_GEN_MARKERS = ('__PROMPT__', '__ANCHOR__', '__SEED__', '__DENOISE__',
                     '__FACE__', '__DETAIL__', '__WIDTH__', '__HEIGHT__',
                     '__STEPS__', '__LORA__')
 
-# Запас к `_mem` workflow: чужие процессы (рабочая чат-модель) уже учтены в
-# ram_free фермы — запас лишь на скачок живого остатка, не на соседей. Запас
-# — фактический зазор, оставленный прогоном: у обучения на 15 заплатках он был
-# 0.4 ГиБ (free 93.6→0.4) и прогон жил; 4 ГиБ «на глаз» тут не оставляют места
-# никакой задаче (свободно максимум 93.7).
+# The margin over the workflow's `_mem`: other processes (the working chat model) are
+# already counted in the farm's ram_free — the margin is only for the jump of the live
+# remainder, not for neighbors. The margin is the actual gap a run leaves behind:
+# training on 15 patches left 0.4 GiB (free 93.6→0.4) and the run lived; 4 GiB
+# "by eye" leave no room for any task here (93.7 free at most).
 COMFYUI_GEN_MEM_MARGIN = 0.3
 
-# Обучение — те же шаги × градиент-аккумуляция прогонов, оно медленнее инференса:
-# полный прогон на 96 заплатках (900–1500 шагов) идёт больше часа — прошлый
-# компас 3600 с не дожил бы до SaveLoRA.
+# Training — the same steps x gradient accumulation of runs, it is slower than inference:
+# a full run on 96 patches (900-1500 steps) goes over an hour — the old
+# compass of 3600 s would not have lived to SaveLoRA.
 COMFYUI_GEN_TRAIN_TIMEOUT = 7200.0
-COMFYUI_GEN_TRAIN_BUDGET = (512, 512)  # бюджет площади кадра: патч сверх неё жался бы пропорционально;
-                                     # flux1-dev-fp8 на 768×1024 (0.79 МП/кадр) не влезает в память
-                                     # и падает torch.OutOfMemoryError — см. docs/comfyui_gen.md
-COMFYUI_GEN_REMOTE = '/opt/ComfyUI/output'  # каталог готовых файлов внутри контейнера фермы
-# Какие файлы пачки считаем кадрами персоны. Не только png: материалы приходят
-# с камеры и лежат jpg, а пачка выкроек — png. Судья обязан видеть и то и другое.
+COMFYUI_GEN_TRAIN_BUDGET = (512, 512)  # the frame area budget: a patch beyond it would squeeze proportionally;
+                                     # flux1-dev-fp8 at 768x1024 (0.79 MP/frame) does not fit into memory
+                                     # and dies with torch.OutOfMemoryError — see docs/comfyui_gen.md
+COMFYUI_GEN_REMOTE = '/opt/ComfyUI/output'  # the finished-files directory inside the farm container
+# Which batch files we count as the persona's frames. Not only png: materials come
+# from a camera and lie as jpg, and a batch of patterns is png. The judge is
+# obliged to see both.
 COMFYUI_GEN_FACE_EXTS = ('.png', '.jpg', '.jpeg', '.webp')
 
-COMFYUI_GEN_MODELS = '/opt/ComfyUI/models/loras'  # куда ложится лора-актив на ферме
+COMFYUI_GEN_MODELS = '/opt/ComfyUI/models/loras'  # where the lora asset lands on the farm
 
-# Длинная сторона рендера выкройки, px. Выкройка идёт в граф В СВОИХ
-# ПРОПОРЦИЯХ: сплющивание в квадрат ломает геометрию лица (flux на 2D RoPE
-# считает по нативному аспекту), а овал, растянутый в квадрат и сжатый обратно,
-# возвращается чужой формы. Кратность 16 — страйд VAE 8 × патч flux 2.
+# The pattern render's long side, px. The pattern goes into the graph IN ITS OWN
+# PROPORTIONS: flattening into a square breaks the face geometry (flux on 2D RoPE
+# computes by the native aspect), and an oval stretched into a square and squeezed
+# back returns in someone else's shape. The 16 multiple is VAE stride 8 x flux patch 2.
 COMFYUI_GEN_SWAP_RENDER = 768
 
-# QA кадра с лицом: косинус против якоря не ниже порога — иначе прогон на seed+сдвиг.
+# QA of a frame with a face: the cosine against the anchor no lower than the threshold — otherwise a run at seed+offset.
 COMFYUI_GEN_QA_PASS = 0.5
 COMFYUI_GEN_QA_RETRY_SEED = 1000
-# Детекция сверки: лицо живого кадра — крупное, на det 640 детектор дробит его
-# до несерьёзных пикселей и не берёт (замер: на close-up 896×1152 детект 640 —
-# 0 лиц, 320 — лицо с det_score 0.85). 320 берёт и крупные, и мелкие лица.
+# The match's detection: a live frame's face is large, at det 640 the detector shatters
+# it into unserious pixels and skips it (measurement: on a close-up 896x1152 detect 640 —
+# 0 faces, 320 — a face with det_score 0.85). 320 takes both large and small faces.
 COMFYUI_GEN_QA_DET = (320, 320)
-# (замер 2026-09-14: тот же кадр swap на det 1024 даёт score 0.0 — крой/embedding
-# при детекции крупнее дет_size ломаются; сверка полным кадром идёт тем же детектором,
-# каким мерилась заплатками — 320.)
+# (measured 2026-09-14: the same swap frame at det 1024 gives score 0.0 — crop/embedding
+# break when detection is above det_size; matching by the full frame goes with the same
+# detector the patches measured with — 320.)
 
 
 def comfyui_gen_batch(workflow, scene, out, *, base, persona='', anchor=None,
@@ -93,21 +94,23 @@ def comfyui_gen_batch(workflow, scene, out, *, base, persona='', anchor=None,
                     width=0, height=0, steps=0, lora=1.0,
                     qa_det=COMFYUI_GEN_QA_DET, farm_ssh='', farm_container='',
                     remote=COMFYUI_GEN_REMOTE, face='', reuse=False):
-    """Прогнать workflow над сценой n раз; вернуть строки манифеста по кадрам.
+    """Run the workflow over the scene n times; return the manifest lines per frame.
 
-    Кадры с лицом (scene.face_on) скорятся лицом-якорем `qa_anchor` детекцией
-    `qa_det` по порогу `qa_pass`, иначе тот же прогон на
-    seed+COMFYUI_GEN_QA_RETRY_SEED. Порог — параметр, а не константа: на лице в
-    сотню пикселей косинус к якорю физически ниже, чем на close-up, и общий 0.5
-    заставлял бы каждый прогон вслепую повторяться. `qa_pass=0` — не пересевать.
+    Frames with a face (scene.face_on) are reconciled with the anchor face `qa_anchor`
+    by the `qa_det` detection at the `qa_pass` threshold, otherwise the same run at
+    seed+COMFYUI_GEN_QA_RETRY_SEED. The threshold is a parameter, not a constant: on a
+    face of a hundred pixels the cosine to the anchor is physically lower than on a
+    close-up, and a shared 0.5 would force every run to repeat blindly. `qa_pass=0` —
+    never reseed.
 
-    workflow — путь к API-JSON; scene — запись scenes.json (id/prompt/nsfw/
-    face_on); out — каталог куда класть кадры; base — адрес ComfyUI
-    («http://хост:порт»); anchor — файл якорного лица, грузится в input фермы,
-    его новое имя подставляется вместо __ANCHOR__ (workflow без якоря его
-    просто не содержит); seed — стартовый, i-й кадр — seed+i; перед отправкой
-    память фермы чистится `comfyui_gen_free` (кэш моделей держит цифру внизу) и
-    лишь потом `_mem` (ГБ) сверяется с свободным — не влезает — отказ.
+    workflow — the path to the API-JSON; scene — a scenes.json record (id/prompt/nsfw/
+    face_on); out — the directory to put frames into; base — the ComfyUI address
+    ("http://host:port"); anchor — the anchor face file, uploaded into the farm's
+    input, its new name substituted instead of __ANCHOR__ (a workflow without an
+    anchor simply does not contain it); seed — the starting one, the i-th frame is
+    seed+i; before sending, the farm's memory is cleared by `comfyui_gen_free` (the
+    model cache holds the figure down) and only then `_mem` (GB) is compared with the
+    free one — does not fit — refusal.
     """
     wf = json.loads(Path(workflow).read_text())
     need = float(wf.pop('_mem', 0))
@@ -145,24 +148,26 @@ def comfyui_gen_batch(workflow, scene, out, *, base, persona='', anchor=None,
 def comfyui_gen_train(workflow, files, *, base, caption, seed=1, budget=COMFYUI_GEN_TRAIN_BUDGET,
                     steps=0, out='', farm_ssh='', farm_container='',
                     remote=COMFYUI_GEN_REMOTE):
-    """Обучить LoRA на пачке кадров; вернуть локальные пути готовых лор.
+    """Train a LoRA on a batch of frames; return the local paths of the finished loras.
 
-    workflow — API-JSON с LoadImageTextDataSetFromFolder/MakeTrainingDataset/
-    TrainLoraNode/SaveLoRA; files — локальные кадры датасета: каждый грузится в
-    input-подпапку фермы с именем caption. Габариты доводятся до кратно 16
-    (страйд VAE 8 × патч flux 2), а сверх бюджета площади `budget` патч жался бы
-    пропорционально — иначе только родной размер: flux на 2D RoPE построен на
-    нативном аспекте, и узел сам ведёт список латентов разных форм (multi-res;
-    LatentBatch требовал одинаковый размер и калечил пропорции лиц).
-    caption — единая подпись датасета (id персоны, не сцены). `steps` — число
-    шагов через маркер `__STEPS__`, если граф его несёт: коротким прогоном
-    (8–16 шагов) меряют ПИК ПАМЯТИ, не тратя часы на полное обучение. Без
-    маркера число шагов остаётся тем, что записано в графе.
+    workflow — an API-JSON with LoadImageTextDataSetFromFolder/MakeTrainingDataset/
+    TrainLoraNode/SaveLoRA; files — the dataset's local frames: each is loaded into
+    the farm's input subfolder under the name caption. The dimensions are brought to
+    a multiple of 16 (VAE stride 8 x flux patch 2), and beyond the area budget
+    `budget` the patch would squeeze proportionally — otherwise only the native size:
+    flux on 2D RoPE is built on the native aspect, and the node itself keeps a list
+    of latents of different shapes (multi-res; LatentBatch demanded the same size and
+    maimed face proportions). caption — the dataset's single caption (the persona id,
+    not the scene's). `steps` — the step count through the `__STEPS__` marker, if the
+    graph carries it: a short run (8-16 steps) measures the MEMORY PEAK without
+    burning hours on a full training. Without the marker the step count stays what is
+    written in the graph.
 
-    Лора — актив проекта, ферма её не хранит: при заданных farm_ssh/
-    farm_container свежий файл снимается с фермы в out (имя — из prefix
-    SaveLoRA без счётчика шагов) и стирается на ферме; без farm_* глухо
-    остаётся на ферме (зачем актив чужой установки лежит здесь).
+    The lora is the project's asset, the farm does not keep it: with farm_ssh/
+    farm_container given, the fresh file is pulled off the farm into out (the name —
+    from the SaveLoRA prefix without the step counter) and erased on the farm;
+    without farm_* it silently stays on the farm (why would another install's asset
+    lie here).
     """
     wf = json.loads(Path(workflow).read_text())
     need = float(wf.pop('_mem', 0))
@@ -199,9 +204,9 @@ def comfyui_gen_train(workflow, files, *, base, caption, seed=1, budget=COMFYUI_
         got.append(_farm_pull(farm_ssh, farm_container, remote, f'{sub}/{name}',
                               Path(out) if out else Path('.'), stem + '.safetensors'))
     if got:
-        # Паспорт прогона рядом с лорой: без него «чем её учили» не
-        # восстанавливается ничем — ни именем файла, ни историей фермы.
-        # Ровно эта дыра и обнаружилась на diana_face.safetensors.
+        # The run's passport next to the lora: without it "what trained it" is
+        # unrestorable by anything — neither the file name nor the farm's history.
+        # This exact hole turned up on diana_face.safetensors.
         from image_.image_manifest import image_manifest_save
         node = next((n['inputs'] for n in wf.values()
                      if n.get('class_type', n.get('_cls')) == 'TrainLoraNode'), {})
@@ -223,39 +228,40 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
                    lora=1.0, grain=1.0, feather=0.0, fit_full=0.0, parts_ask=True,
                    qa_pass=COMFYUI_GEN_QA_PASS, reuse=False,
                    farm_ssh='', farm_container=''):
-    """Натянуть лицо лоры на готовые фото; вернуть строки манифеста по фото.
+    """Put the lora's face onto finished photos; return the manifest lines per photo.
 
-    Драйвер — только диспетчер: выкройку лица (`ai_face_crop` с `mode`) грузит
-    в граф вместо целого кадра — лицо заполняет разрешение графа, и сэмплинг
-    платит за его пиксели целиком (целый кадр, сплющенный в ~512², даёт мыло:
-    лицо ~150 px, резкость 1.6 против 172 у ветки, замер 2026-09-15). Рендер
-    идёт в ПРОПОРЦИЯХ выкройки (`render` — длинная сторона, кратно 16): квадрат
-    растягивает овал и возвращает лицо чужой формы.
+    The driver is only a dispatcher: the face pattern (`ai_face_crop` with `mode`) is
+    loaded into the graph instead of the whole frame — the face fills the graph's
+    resolution, and sampling pays for its pixels in full (a whole frame flattened to
+    ~512^2 gives soap: a ~150 px face, sharpness 1.6 against 172 for the branch,
+    measured 2026-09-15). The render goes IN THE PATTERN'S PROPORTIONS (`render` —
+    the long side, a multiple of 16): a square stretches the oval and returns a face
+    of someone else's shape.
 
-    Здесь же: якорь персоны под ракурс кадра (ai_look_anchor), замеры кадра
-    (ai_look_probe), seed и приёмка цифрами. Сборка обратно — четырьмя
-    стадиями, и порядок у них жёсткий:
+    Here too: the persona's anchor for the frame's pose (ai_look_anchor), the frame's
+    measurements (ai_look_probe), the seed and the acceptance by numbers. The assembly
+    back goes in four stages, and their order is strict:
 
-    1. выход графа сжимается до масштаба кадра — ДО тона и зерна, иначе
-       ресайз сотрёт положенное зерно и вернёт гладкость;
-    2. `ai_look_fit` — каналы к межквартильному тону кожи ТЕЛА кадра (не лица
-       оригинала: оно чужое и своего тона);
-    3. `image_grain_match` — зерно и фокус до настоящей кожи рядом с лицом
-       (`grain` — множитель, 1.0 ровно до эталона). Без этой стадии заплатка
-       остаётся стерильной, и глаз читает подделку раньше, чем смотрит на черты;
-    4. `ai_mask_face` + `ai_face_paste` — вшивка по контуру 106 точек МИНУС
-       перекрытия: прядь поперёк щеки и пальцы у подбородка остаются кадром.
-       Вне маски кадр цел байт в байт (`ai_look_integrity`).
+    1. the graph's output is squeezed to the frame's scale — BEFORE the tone and the
+       grain, else the resize erases the laid grain and returns smoothness;
+    2. `ai_look_fit` — channels to the interquartile skin tone of the frame's BODY
+       (not the original's face: it is foreign and of its own tone);
+    3. `image_grain_match` — grain and focus up to the real skin next to the face
+       (`grain` — a multiplier, 1.0 exactly to the reference). Without this stage the
+       patch stays sterile, and the eye reads the fake before it looks at features;
+    4. `ai_mask_face` + `ai_face_paste` — the sew-in along the 106-point contour MINUS
+       the occlusions: a strand across the cheek and fingers at the chin stay the
+       frame's. Outside the mask the frame is whole byte for byte (`ai_look_integrity`).
 
-    `hf` > 0 — частотная склейка поверх этого: `hf` мелких уровней пирамиды
-    берут текстуру самого кадра. Для чужого лица замер её отвергал (0.537
-    против 0.363 при hf=1, 2026-09-14), и с зерном из стадии 3 она обычно не
-    нужна; ось оставлена для кадров той же персоны.
+    `hf` > 0 — frequency gluing over this: `hf` fine pyramid levels take the frame's
+    own texture. For a foreign face the measurement rejected it (0.537 against 0.363
+    at hf=1, 2026-09-14), and with the grain from stage 3 it is usually not needed;
+    the axis is left for frames of the same persona.
 
-    `parts_ask` — спрашивать ли vision-моделью, что попало в выкройку кроме
-    лица (нужен ключ провайдера; без него — пустой список, прогон идёт).
-    Провал гейта — тот же прогон на seed+COMFYUI_GEN_QA_RETRY_SEED внутри
-    comfyui_gen_batch. Замеры, стадии и вердикты — в строке манифеста.
+    `parts_ask` — whether to ask a vision model what got into the pattern besides the
+    face (a provider key is needed; without it — an empty list, the run proceeds).
+    A gate failure — the same run at seed+COMFYUI_GEN_QA_RETRY_SEED inside
+    comfyui_gen_batch. The measurements, stages and verdicts — in the manifest line.
     """
     from PIL import Image
     from ai.ai_face import ai_face_crop, ai_face_paste, ai_face_score
@@ -273,58 +279,60 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
             box = cut['box']
             lm = ai_landmark_dense(p, det_size=tuple(qa_det))
             f = Path(face) if face else None
-            # Центроид пачки — второй, независимый от ракурса судья: считается
-            # по каталогу патчей рядом с якорем (или рядом с файлом-якорем).
+            # The batch's centroid is the second judge, independent of pose: computed
+            # over the patches directory next to the anchor (or next to the anchor file).
             pack = f if f and f.is_dir() else (f.parent if f else None)
             centroid = _swap_centroid(pack) if pack and pack.is_dir() else None
-            if f and f.is_dir():  # каталог пачки: якорь — самый чистый под ракурс кадра
-                # ⚠ Все кадры пачки, а не только `*.png` — та же грабля, что у
-                # центроида выше. Материалы приходят с камеры и лежат `.jpg`; на
-                # одной установке единственными png в каталоге оказались три
-                # ЧУЖИХ лица, и якорем становились они.
+            if f and f.is_dir():  # the batch directory: the anchor is the cleanest for the frame's pose
+                # ⚠ All the batch's frames, not only `*.png` — the same rake as the
+                # centroid above. Materials come from a camera and lie as `.jpg`; on one
+                # install the only pngs in the directory turned out to be three
+                # FOREIGN faces, and those became the anchor.
                 frames = sorted(x for x in f.iterdir()
                                 if x.is_file() and x.suffix.lower() in COMFYUI_GEN_FACE_EXTS)
                 f = Path(ai_look_anchor(frames, p, parts=parts_ask,
                                         cache=str(f / 'anchors.json'))['face'])
             probe = ai_look_probe(p, box)
-            # Цель подгонки — не лицо оригинала (оно чужое и своего тона), а
-            # настоящая кожа кадра: лицо обязано совпасть с шеей и плечами,
-            # иначе «жёлтое лицо» (замер 12677b19: лицо [199,140,118] против
-            # тела [204,169,152] — минус 34 по синему).
-            # Но полосой «под подбородком» кожу брать нельзя: под ним бывают
-            # волосы, и тогда лицо подгоняется под тон ВОЛОС (замер
-            # 3095684: цель вышла [72,45,28] — это причёска, лицо ушло в
-            # оранжевую тень). Окно кожи ищется тем же инструментом, что и
-            # эталон зерна; не нашлось похожего — падаем на старую полосу,
-            # и это видно по `skin_part` в манифесте.
+            # The fit's target is not the original's face (it is foreign and of its own
+            # tone) but the frame's real skin: the face must match the neck and
+            # shoulders, else "yellow face" (measured 12677b19: face [199,140,118]
+            # against body [204,169,152] — minus 34 in blue).
+            # But taking skin by the "under the chin" strip is forbidden: below it there
+            # can be hair, and then the face fits to the HAIR's tone (measured 3095684:
+            # the target came out [72,45,28] — that is the hairstyle, the face went into
+            # an orange shadow). The skin window is sought by the same tool as the grain
+            # reference; if nothing similar is found, we fall back to the old strip, and
+            # this shows in `skin_part` in the manifest.
             ref = image_grain_ref(p, box, skin=probe['skin'][::-1])
-            # Маска нужна ещё до прогона: по ней меряется ЦЕЛЬ фактуры —
-            # кожа самого лица оригинала (без волос и перекрытий). Соседняя
-            # чистая кожа для этого не годится: у руки нет ни пор, ни веснушек
-            # лицевой плотности (замер 3095684: лицо 2.76 сигмы против 2.13 у
-            # плеча), и заплатка, дотянутая до плеча, остаётся глаже соседа
-            # по кадру — самого лица.
+            # The mask is needed even before the run: the texture's TARGET is measured
+            # by it — the original face's own skin (without hair and occlusions).
+            # Neighboring clean skin does not do for this: an arm has neither pores nor
+            # freckles of facial density (measured 3095684: the face 2.76 sigma against
+            # 2.13 for the shoulder), and a patch pulled up to the shoulder stays
+            # smoother than its frame neighbor — the face itself.
             mpath = Path(td) / (p.stem + '-mask.png')
             msk = ai_mask_face(p, lm['contour'], str(mpath),
                                feather=feather or max(2.0, (box[3] - box[1]) * 0.035))
-            # `flat` — окно прошло по цвету и яркости, но фактуры в нём нет:
-            # это гладкий фон, а не кожа (замер istockphoto-653141840: стена
-            # кухни, сигма 0.16 против 0.86 у лица). Равнять по ней ТОН нельзя —
-            # лицо утащило на [208,164,101] и по контуру пошла синяя кромка.
+            # `flat` — the window passed on color and brightness, but has no texture:
+            # it is a smooth background, not skin (measured istockphoto-653141840: a
+            # kitchen wall, sigma 0.16 against 0.86 for the face). The TONE must not be
+            # leveled by it — the face was dragged to [208,164,101] and a blue rim ran
+            # along the contour.
             if ref.get('own'):
-                # Кожи рядом не нашлось (крупный портрет — обычное дело):
-                # целью тона становится КОЖА ЛИЦА ОРИГИНАЛА. Это верная цель, и
-                # подгонку глушить нельзя — генерация уезжает по цвету сильно
-                # (замер 2026-09-16: синий канал 58 против 97 у оригинала, лицо
-                # жёлто-зелёное). Пятна, которые тут были раньше, шли не от
-                # сдвига, а от весовой карты; её порог исправлен в ai_look_fit.
+                # No skin was found nearby (a large portrait is the usual case): the
+                # tone's target becomes THE ORIGINAL FACE'S OWN SKIN. That is the right
+                # target, and damping the fit is forbidden — generation drifts in color
+                # hard (measured 2026-09-16: the blue channel 58 against the original's
+                # 97, the face yellow-green). The blotches that used to be here came not
+                # from the shift but from the weight map; its threshold is fixed in
+                # ai_look_fit.
                 target = probe
             elif ref['skin_part'] >= 0.5 and not ref.get('flat'):
                 target = ai_look_probe(p, ref['box'])
             else:
-                # кожи рядом нет — равняемся на тон ТОГО ЛИЦА, которое заменяем:
-                # оно заведомо в свете этого кадра, а полоса под подбородком
-                # бывает и волосами, и воротником
+                # no skin nearby — we level to the tone of THAT FACE we replace:
+                # it is certainly in this frame's light, and the strip under the chin
+                # can be hair or a collar
                 target = probe
             parts = ai_look_parts(p, box) if parts_ask else []
             prompt = persona + ai_look_prompt(probe)
@@ -343,36 +351,38 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
             for r in got:
                 gen = Path(out) / r['file']
                 bw, bh = box[2] - box[0], box[3] - box[1]
-                # Порядок стадий — не косметика, а условие фотореализма:
-                # 1) выход графа (рендер w_r×h_r) сжимается до масштаба КАДРА,
-                # 2) только потом тон и зерно — положить зерно до сжатия значит
-                #    сжать его вместе с картинкой и снова получить гладко.
+                # The stage order is not cosmetics but a condition of photorealism:
+                # 1) the graph's output (render w_r×h_r) is squeezed to the FRAME's scale,
+                # 2) only then the tone and the grain — laying grain before the squeeze
+                #    means compressing it together with the picture and getting smooth again.
                 patch = Path(td) / (p.stem + '-patch.png')
                 with Image.open(gen) as im:
                     im.resize((bw, bh), Image.LANCZOS).save(patch)
-                # каналы — до тона КОЖИ ТЕЛА кадра (не лица оригинала: оно чужое
-                # и своего тона; замер 12677b19 — минус 34 по синему)
-                # Цель с самого лица (`own`) — правим равномерно: взвешивать по
-                # «лицевости» нечего, и карта в этом случае красит пятнами.
+                # channels — to the tone of the frame's BODY skin (not the original's
+                # face: it is foreign and of its own tone; measured 12677b19 — minus 34
+                # in blue)
+                # The target from the face itself (`own`) — we fix evenly: there is
+                # nothing to weight by "faceness", and the map paints blotches then.
                 fit = ai_look_fit(patch, target, patch, full=fit_full,
                                   weighted=not ref.get('own'))
-                # зерно: генератор отдаёт стерильный пиксель, а рядом лежит
-                # настоящая кожа с шумом матрицы и следами JPEG. Эталон — то же
-                # окно кожи, что дало цель тона: зерно берётся оттуда же
-                # (спектр этой камеры), а не синтезируется белым шумом.
-                # ЦЕЛЬ — фактура лица оригинала под маской, ИСТОЧНИК спектра —
-                # окно чистой кожи: у лица правильная плотность деталей, у окна
-                # — чистый шум камеры без структуры, которую нельзя тиражировать.
+                # grain: the generator returns a sterile pixel, while real skin with
+                # sensor noise and JPEG traces lies nearby. The reference is the same
+                # skin window that gave the tone's target: the grain is taken from there
+                # (this camera's spectrum), not synthesized as white noise.
+                # The TARGET is the original face's texture under the mask, the
+                # spectrum's SOURCE — the clean skin window: the face has the right
+                # detail density, the window — the camera's pure noise without structure
+                # that must not be duplicated.
                 want = image_grain_measure(p, box, mask=str(mpath))
                 grain_r = image_grain_match(patch, patch, want, ref=str(p),
                                             ref_box=ref['box'], strength=grain)
-                # маска — контур по 106 точкам МИНУС перекрытия (посчитана выше,
-                # ею же мерили цель фактуры): пряди волос поперёк лица и пальцы
-                # у подбородка обязаны остаться кадром, иначе подмена видна
-                # раньше, чем само лицо (спор «эллипс или прямоугольник» был
-                # спором двух неверных форм: 0.305 и 0.689)
+                # the mask — the 106-point contour MINUS occlusions (computed above,
+                # the texture's target was measured by it): strands across the face and
+                # fingers at the chin are obliged to stay the frame's, else the swap
+                # shows before the face itself (the "ellipse or rectangle" dispute was a
+                # dispute of two wrong shapes: 0.305 and 0.689)
                 ai_face_paste(p, patch, gen, box, hf=hf, mask=str(mpath))
-                r['gen_score'] = r['score']  # что дал граф до диспетчерской склейки
+                r['gen_score'] = r['score']  # what the graph gave before the dispatcher's gluing
                 r['fit'] = {k: fit[k] for k in ('before', 'after', 'coef')}
                 r['paste'] = {'hf': hf, 'render': [w_r, h_r],
                               'feather': round(feather or max(2.0, bh * 0.035), 1)}
@@ -384,9 +394,10 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
                 r['integrity'] = ai_look_integrity(gen, p, box)
                 r['score'] = ai_face_score(gen, f or crop, det_size=tuple(qa_det))
                 if centroid:
-                    # шкала честная: −0.14 у чужого лица кадра, 0.78 — потолок
-                    # самих фотографий персоны (coherence). Один якорь столько
-                    # не скажет: в его косинусе сидит ещё и ракурс якоря.
+                    # the scale is honest: −0.14 for the frame's foreign face, 0.78 is
+                    # the ceiling of the persona's own photos (coherence). A single
+                    # anchor will not say that much: its cosine also carries the
+                    # anchor's own pose.
                     r['score_set'] = {
                         'now': ai_face_score(gen, centroid['embedding'],
                                              det_size=tuple(qa_det)),
@@ -413,7 +424,7 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
 
 
 def comfyui_gen_upload(path, base, subfolder=''):
-    """Залить файл в input фермы (в подпапку, если задана) через /upload/image."""
+    """Upload a file into the farm's input (into a subfolder if given) via /upload/image."""
     p = Path(path)
     r = httpx.post(f'{base}/upload/image',
                    files={'image': (p.name, p.read_bytes())},
@@ -424,23 +435,23 @@ def comfyui_gen_upload(path, base, subfolder=''):
 
 
 def comfyui_gen_free(base, farm_ssh='', farm_container='', need=0.0, reuse=False):
-    """Перед каждой задачей: освободить память фермы, вернуть свободно (ГиБ).
+    """Before each task: free the farm's memory, return the free amount (GiB).
 
-    `reuse` — не выгружать, если свободного уже хватает под `need`: для пачки
-    кадров по одному графу перезагрузка модели (17 ГБ с диска) стоит дороже
-    всего остального прогона.
+    `reuse` — do not unload if the free memory already covers `need`: for a batch
+    of frames on one graph, a model reload (17 GB from disk) costs more than the
+    rest of the whole run.
 
-    Память на GB10 свободна всегда — цифра ниже есть только потому, что ComfyUI
-    держит модели в кэше с прошлых прогонов: POST /free их выгружает до `need`.
-    Выгрузила не всё (torch пул не доедает) или ручки нет вовсе — тот же
-    инструмент перезапускает контейнер (farm_ssh/farm_container) и ждёт живого
-    system_stats; ждать «само освободится» нечего.
+    Memory on GB10 is always free — the lower figure exists only because ComfyUI
+    keeps models cached from past runs: POST /free unloads them down to `need`. If
+    it unloaded not everything (the torch pool under-eats) or the handle is absent
+    at all, the same tool restarts the container (farm_ssh/farm_container) and
+    waits for a live system_stats; there is nothing to wait for "to free itself".
     """
     if reuse:
-        # Пачкой по одному графу выгрузка стоит дороже, чем экономит: модель
-        # весит 17 ГБ и читается с диска заново перед КАЖДЫМ кадром. Если
-        # свободного и так хватает — не трогаем кэш. Гейт при этом никуда не
-        # девается: не хватило — идём обычным путём и выгружаем.
+        # For a batch on one graph unloading costs more than it saves: the model
+        # weighs 17 GB and is read from disk anew before EVERY frame. If the free
+        # memory already suffices — we leave the cache alone. The gate goes nowhere
+        # meanwhile: not enough — we take the regular path and unload.
         try:
             free = _gen_alive(base)
             if free >= need + COMFYUI_GEN_MEM_MARGIN:
@@ -458,24 +469,25 @@ def comfyui_gen_free(base, farm_ssh='', farm_container='', need=0.0, reuse=False
         if free >= need + COMFYUI_GEN_MEM_MARGIN:
             return free
     if not farm_ssh:
-        raise RuntimeError(f'ферма {base} кэш не выгрузила'
-                           + (f': свободно {free:.0f} ГиБ' if ok else ' и не ответила')
-                           + f', задаче надо ≥{need + COMFYUI_GEN_MEM_MARGIN:.0f} — не отправляю')
+        raise RuntimeError(f'the farm {base} did not unload the cache'
+                           + (f': {free:.0f} GiB free' if ok else ' and did not answer')
+                           + f', the task needs ≥{need + COMFYUI_GEN_MEM_MARGIN:.0f} — not sending')
     subprocess.run(['ssh', farm_ssh, f'docker restart {farm_container}'],
                    capture_output=True, check=True)
     return _gen_alive(base)
 
 
 def comfyui_gen_model(files, base, farm_ssh, farm_container, dest=COMFYUI_GEN_MODELS):
-    """Лору-актив проекта — в models фермы, контейнер рестартнуть и ждать живого.
+    """Put the project's lora asset into the farm's models, restart the container and wait for it alive.
 
-    LoraLoader ключуется путём: свежий файл под тем же именем без рестарта
-    молча генерит прежним лицом (граф тот же, манифест разницы не видит) —
-    поэтому именно рестарт контейнера, а не только загрузка файла."""
-    # ⚠ Адрес фермы может нести флаги (`-i ключ`, `-o …`): своего ~/.ssh/config
-    # внутри контейнера нет. Разбираем по пробелам — адрес последним словом,
-    # остальное опции. Тот же приём, что в `comfyui_trainer_*._ssh`; без него
-    # `scp` получал всю строку одним аргументом и падал.
+    LoraLoader keys by path: a fresh file under the same name without a restart
+    silently generates with the old face (the graph is the same, the manifest sees
+    no difference) — hence exactly the container restart, not just the file upload."""
+    # ⚠ The farm address may carry flags (`-i key`, `-o …`): there is no own
+    # ~/.ssh/config inside the container. We parse by spaces — the address is the
+    # last word, the rest are options. The same trick as in
+    # `comfyui_trainer_*._ssh`; without it `scp` got the whole string as one
+    # argument and died.
     *opts, host = str(farm_ssh).split()
     for f in files:
         name = Path(f).name
@@ -492,20 +504,21 @@ def comfyui_gen_model(files, base, farm_ssh, farm_container, dest=COMFYUI_GEN_MO
 
 
 def _swap_centroid(folder):
-    """Центроид пачки патчей персоны с кэшем рядом; {'embedding','n','coherence'}.
+    """The centroid of the persona's patch batch with a cache nearby; {'embedding','n','coherence'}.
 
-    Центроид — судья вернее одного якоря (ai_face_centroid), но считается он
-    детекцией по всем патчам: две сотни файлов на CPU это минуты, а прогон
-    swap зовут десятками. Поэтому результат ложится в `centroid.json` рядом с
-    патчами и пересчитывается, только когда пачка изменилась (число файлов).
+    The centroid is a likelier judge than a single anchor (ai_face_centroid), but it
+    is computed by detection over all patches: two hundred files on CPU is minutes,
+    and swap runs are called dozens of times. Hence the result lands in
+    `centroid.json` next to the patches and is recomputed only when the batch
+    changed (the file count).
     """
     from ai.ai_face import ai_face_centroid
-    # ⚠ Берём ВСЕ кадры пачки, а не только `*.png`. Пока брались одни png,
-    # судьёй становилось то, что в папке лежит в этом формате: у одной персоны
-    # там оказались три ЧУЖИХ лица среди сотни своих jpg, и сходство мерилось
-    # к ним. Замер: косинус между таким «судьёй» и настоящим центроидом
-    # персоны — 0.245, то есть они смотрят в разные стороны, а все оценки
-    # прогонов были не о том.
+    # ⚠ We take ALL the batch's frames, not only `*.png`. While only pngs were taken,
+    # whatever lay in the folder in that format became the judge: one persona had three
+    # FOREIGN faces among a hundred of its own jpgs, and similarity was measured to
+    # them. Measurement: the cosine between such a "judge" and the persona's real
+    # centroid — 0.245, that is, they look into different directions, and all the runs'
+    # grades had been about nothing.
     files = sorted(p for p in Path(folder).iterdir()
                    if p.is_file() and p.suffix.lower() in COMFYUI_GEN_FACE_EXTS)
     cache = Path(folder) / 'centroid.json'
@@ -520,11 +533,11 @@ def _swap_centroid(folder):
 
 
 def _swap_render(box, long_side):
-    """Размер рендера выкройки: её пропорции, длинная сторона `long_side`, /16.
+    """The pattern's render size: its proportions, the long side `long_side`, /16.
 
-    Кратность 16 — страйд VAE 8 × патч flux 2; аспект сохраняется, потому что
-    flux построен на 2D RoPE и нативном соотношении сторон, а овал, растянутый
-    в квадрат и сжатый обратно, возвращается лицом другой формы.
+    The 16 multiple is VAE stride 8 x flux patch 2; the aspect is kept because flux
+    is built on 2D RoPE and a native aspect ratio, and an oval stretched into a
+    square and squeezed back returns a face of another shape.
     """
     bw, bh = int(box[2]) - int(box[0]), int(box[3]) - int(box[1])
     k = long_side / max(bw, bh)
@@ -534,7 +547,7 @@ def _swap_render(box, long_side):
 
 
 def _gen_alive(base):
-    """Ждать живого приложения фермы (system_stats отвечает) и вернуть ГиБ свободно."""
+    """Wait for the farm's app to be alive (system_stats answers) and return GiB free."""
     deadline = time.monotonic() + COMFYUI_GEN_FREE_WAIT
     while True:
         try:
@@ -544,12 +557,12 @@ def _gen_alive(base):
         except httpx.TransportError:
             pass
         if time.monotonic() > deadline:
-            raise TimeoutError(f'ферма {base} не ожила за {COMFYUI_GEN_FREE_WAIT:.0f} с')
+            raise TimeoutError(f'the farm {base} did not come alive within {COMFYUI_GEN_FREE_WAIT:.0f} s')
         time.sleep(2)
 
 
 def _wf_fill(node, values):
-    """Заменить строковые значения-маркеры (и подстроки внутри) по всему JSON."""
+    """Replace string marker values (and substrings inside) across the whole JSON."""
 
     def walk(x):
         if isinstance(x, dict):
@@ -565,28 +578,28 @@ def _wf_fill(node, values):
 
 
 def _wf_set(node, path, value):
-    """Точечно: узел.вход = значение, path вида 'node_id.вход' (для workflow
-    без маркеров, где вход надо просто переписать)."""
+    """Pointwise: node.input = value, a path like 'node_id.input' (for workflows
+    without markers, where the input just needs rewriting)."""
     nid, field = path.rsplit('.', 1)
     node[nid]['inputs'][field] = value
 
 
 def _run_one(wf, scene, out, base, seed, need=0.0, timeout=COMFYUI_GEN_TIMEOUT,
              farm_ssh='', farm_container='', remote=COMFYUI_GEN_REMOTE):
-    """Один запуск /prompt -> /history -> /view; кадры на диск, строки манифеста.
+    """One /prompt -> /history -> /view run; frames to disk, manifest lines.
 
-    need>0 — ГБ, которые задача приблизительно съест: память уже выгружена
-    (`comfyui_gen_free` выше по стеку) и этого всё равно не влезает вместе с
-    запасом — отказ, не отправляя (единая память GB10, переполнение валит всю
-    ферму). Приложение фермы перезапускается посреди
-    прогона и стирает свой queue/history — граф досылается заново (_gen_await),
-    прогон доходит до конца, а не падает с Connection refused."""
+    need>0 — the GB the task will roughly eat: the memory is already unloaded
+    (`comfyui_gen_free` higher up the stack) and this still does not fit together
+    with the margin — refusal, without sending (GB10 unified memory, overflow
+    drops the whole farm). The farm's app restarts mid-run and wipes its own
+    queue/history — the graph is resent (_gen_await), the run reaches the end
+    instead of dying with Connection refused."""
     if need:
         free = httpx.get(f'{base}/system_stats', timeout=30).json()['system']['ram_free'] / 2**30
         if free < need + COMFYUI_GEN_MEM_MARGIN:
-            raise RuntimeError(f'на ферме свободно {free:.0f} ГБ, задаче надо '
-                               f'≥{need + COMFYUI_GEN_MEM_MARGIN:.0f} — не отправляю')
-    for n in wf.values():  # API-форма: каждый узел с class_type
+            raise RuntimeError(f'the farm has {free:.0f} GB free, the task needs '
+                               f'≥{need + COMFYUI_GEN_MEM_MARGIN:.0f} — not sending')
+    for n in wf.values():  # API form: every node carries class_type
         if '_cls' in n:
             n.setdefault('class_type', n.pop('_cls'))
     done = _gen_await({'prompt': wf, 'client_id': str(uuid.uuid4())}, base,
@@ -600,20 +613,20 @@ def _run_one(wf, scene, out, base, seed, need=0.0, timeout=COMFYUI_GEN_TIMEOUT,
             rows.append(_save(b.content, Path(img['filename']).suffix or '.png',
                               out, scene, seed))
             if farm_ssh and img.get('type') == 'output':
-                # кадр уже в проекте — на ферме он больше не лежит
+                # the frame is already in the project — it no longer lies on the farm
                 _farm_sh(farm_ssh, farm_container, 'rm -f '
                          + str(Path(remote) / img['subfolder'] / img['filename']))
     return rows
 
 
 class _GenLost(RuntimeError):
-    """Приложение фермы перезапустилось и стёрло граф из своей памяти; досылаем."""
+    """The farm's app restarted and wiped the graph from its memory; we resend."""
 
 
 def _gen_await(body, base, deadline, timeout):
-    """Шлёт body на /prompt и ждёт pid в /history; connection-разрывы и рестарты
-    приложения переживает: в щель крутимся, а если граф пропал с живого фермы
-    (queue чист, в history нет) — досылаем заново, пока не упрёмся в дедлайн."""
+    """Sends body to /prompt and waits for the pid in /history; survives connection
+    breaks and app restarts: we spin in the gap, and if the graph vanished from a
+    live farm (queue clean, absent in history) — we resend, until we hit the deadline."""
     while True:
         try:
             r = httpx.post(f'{base}/prompt', json=body, timeout=60)
@@ -629,25 +642,25 @@ def _gen_await(body, base, deadline, timeout):
                         msgs = st.get('messages', [])
                         if any(m[0] == 'execution_interrupted' and
                                not m[1].get('exception_message') for m in msgs):
-                            # сняли с очереди чужой рукой, без нашей ошибки — дослать
-                            raise _GenLost(f'ферма прервала прогон {pid[:8]}')
+                            # taken off the queue by someone else's hand, no fault of ours — resend
+                            raise _GenLost(f'the farm interrupted the run {pid[:8]}')
                         raise RuntimeError(f'workflow {pid}: '
                                            f'{json.dumps(st, ensure_ascii=False)[:400]}')
                     return entry
                 q = httpx.get(f'{base}/queue', timeout=30).json()
                 if pid not in [it[1] for it in q['queue_running'] + q['queue_pending']]:
-                    raise _GenLost(f'граф пропал с фермы (pid {pid[:8]})')
+                    raise _GenLost(f'the graph vanished from the farm (pid {pid[:8]})')
                 if time.monotonic() > deadline:
-                    raise TimeoutError(f'ComfyUI не закончил {pid} за {timeout} c')
+                    raise TimeoutError(f'ComfyUI did not finish {pid} within {timeout} s')
                 time.sleep(2)
         except (_GenLost, httpx.TransportError) as err:
             if time.monotonic() > deadline:
-                raise TimeoutError(f'за {timeout} с ферма не сделала задачу: {err}') from err
-            time.sleep(5)  # приложение фермы в рестарте — подождать и дослать
+                raise TimeoutError(f'within {timeout} s the farm did not do the task: {err}') from err
+            time.sleep(5)  # the farm's app is restarting — wait and resend
 
 
 def _save(data, ext, out, scene, seed):
-    """EXIF долой, имя — хэш содержимого, расширение как у файла фермы."""
+    """EXIF off, the name — the content's hash, the extension as the farm file's."""
     d = Path(out)
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / ('_gen_raw' + ext)
@@ -668,10 +681,11 @@ def _save(data, ext, out, scene, seed):
 
 def _comfy_gen_qa(rows, out, anchor, det=COMFYUI_GEN_QA_DET,
                   qa_pass=COMFYUI_GEN_QA_PASS):
-    """Скроить кадры с лицом против якоря: score/pass — в строки и в манифест.
+    """Crop the frames with a face against the anchor: score/pass — into the lines and the manifest.
 
-    Кроит лицо кропом и скроит тем же det, каким кроил — та же цепочка, чем
-    мерили сходство вручную, иначе драйвер и человек видят разные числа.
+    It cuts the face by the crop and grades it with the same det it cut with — the same
+    chain similarity was measured by by hand, else the driver and the person see different
+    numbers.
     """
     import tempfile
     from ai.ai_face import ai_face_crop, ai_face_score
@@ -686,7 +700,7 @@ def _comfy_gen_qa(rows, out, anchor, det=COMFYUI_GEN_QA_DET,
                 ai_face_crop(Path(out) / r['file'], crop, det_size=tuple(det))
                 s = ai_face_score(crop, anchor, det_size=tuple(det))
             except (ValueError, OSError):
-                s = 0.0  # лицо не нашлось — это провал кадра, не авария батча
+                s = 0.0  # the face was not found — this is the frame's failure, not the batch's crash
             ok = s >= qa_pass
             r['score'], r['pass'] = s, ok
             if r['file'] in by_file:
@@ -697,13 +711,13 @@ def _comfy_gen_qa(rows, out, anchor, det=COMFYUI_GEN_QA_DET,
 
 
 def _farm_sh(host, container, sh):
-    """Одна команда внутри контейнера фермы (ls/cat/rm готовых файлов); stdout."""
+    """One command inside the farm container (ls/cat/rm of finished files); stdout."""
     return subprocess.run(['ssh', host, f'docker exec {container} sh -c "{sh}"'],
                           capture_output=True, text=True, check=True).stdout
 
 
 def _farm_pull(host, container, remote, rel, out, name):
-    """Готовый файл фермы — в проект и стереть там: ферма не склад готового."""
+    """The farm's finished file — into the project and erase there: the farm is not a warehouse of finished goods."""
     p = Path(out) / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(subprocess.run(
@@ -715,95 +729,95 @@ def _farm_pull(host, container, remote, rel, out, name):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Прогонить workflow персоны над сценой (или всеми сценами).')
+        description='run the workflow of a persona over a scene (or all scenes).')
     parser.add_argument('command', choices=['free', 'model', 'run', 'train', 'swap'],
-                        help='free — выгрузить кэш моделей фермы; model — залить '
-                             'лору-актив в models фермы и рестартнуть её; run — '
-                             'гонять сцены; train — обучить лору на файлах; '
-                             'swap — натянуть лицо лоры на готовые фото')
+                        help='free — unload the model cache of the farm; model — upload '
+                             'the lora asset into the models of the farm and restart it; run — '
+                             'run the scenes; train — train a lora on the files; '
+                             'swap — put the face of the lora onto finished photos')
     parser.add_argument('--workflow', default='', help='API-JSON workflow')
     parser.add_argument('--scenes', default='',
-                        help='scenes.json каталога персоны (список сцен)')
-    parser.add_argument('--scene', default='', help='id одной сцены; пусто — все')
-    parser.add_argument('--persona', default='', help='префикс промпта (имя персоны)')
+                        help='scenes.json of the persona directory (a scene list)')
+    parser.add_argument('--scene', default='', help='id of one scene; empty — all')
+    parser.add_argument('--persona', default='', help='the prompt prefix (the name of the persona)')
     parser.add_argument('--files', nargs='*', default=[],
-                        help='кадры датасета для train; лора-актив для model; '
-                             'фото для swap')
+                        help='dataset frames for train; the lora asset for model; '
+                             'photos for swap')
     parser.add_argument('--mode', default='face',
                         choices=('face', 'face_hair', 'head_neck'),
-                        help='swap: насколько широка выкройка (только лицо / '
-                             'с причёской / голова с шеей)')
-    parser.add_argument('--anchor', default='', help='файл якоря, если workflow ждёт')
+                        help='swap: how wide the pattern is (face only / '
+                             'with hair / head with neck)')
+    parser.add_argument('--anchor', default='', help='the anchor file, if the workflow asks')
     parser.add_argument('--face', default='',
-                        help='swap: лицо персоны — файл или каталог патчей (для '
-                             'каталога инструмент сам берёт самый чистый под '
-                             'ракурс кадра); против него скроится готовая '
-                             'заплата; пусто — против выкроенного лица оригинала')
+                        help='swap: the face of the persona — a file or a patches directory '
+                             '(for a directory the tool takes the cleanest for the '
+                             'pose of the frame itself); the finished patch is graded against '
+                             'it; empty — against the cut original face')
     parser.add_argument('--anchor-input', default='',
-                        help='«узел.вход» для workflow без маркера __ANCHOR__')
+                        help='"node.input" for a workflow without the __ANCHOR__ marker')
     parser.add_argument('--qa-anchor', default='',
-                        help='лицо-якорь для score/pass; провал — тот же прогон на seed+1000')
+                        help='the anchor face for score/pass; a failure — the same run at seed+1000')
     parser.add_argument('--qa-det', default='',
-                        help=f'детекция «W,H» для score/pass (пусто — '
+                        help=f'detection "W,H" for score/pass (empty — '
                              f'{COMFYUI_GEN_QA_DET[0]},{COMFYUI_GEN_QA_DET[1]})')
-    parser.add_argument('--base', default='http://127.0.0.1:8188', help='адрес ComfyUI')
-    parser.add_argument('--out', default='', help='каталог персоны под кадры (run)')
+    parser.add_argument('--base', default='http://127.0.0.1:8188', help='the ComfyUI address')
+    parser.add_argument('--out', default='', help='the persona directory for frames (run)')
     parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--n', type=int, default=1, help='кадров на сцену')
+    parser.add_argument('--n', type=int, default=1, help='frames per scene')
     parser.add_argument('--denoise', type=float, default=1.0,
-                        help='сила изменения кадра-основы: для swap — стадия лица '
-                             '(первый FaceDetailer в графе)')
+                        help='the change strength of the base frame: for swap — the face stage '
+                             '(the first FaceDetailer in the graph)')
     parser.add_argument('--detail', type=float, default=0.22,
-                        help='swap: сила второй стадии FaceDetailer (текстура), '
-                             'не меняющая геометрию')
+                        help='swap: the strength of the second FaceDetailer stage (texture), '
+                             'not changing geometry')
     parser.add_argument('--hf', type=int, default=0,
-                        help='swap: сколько самых мелких уровней пирамиды берут '
-                             'текстуру кадра (0 — заплатка на всех уровнях)')
+                        help='swap: how many finest pyramid levels take the texture '
+                             'of the frame (0 — the patch at all levels)')
     parser.add_argument('--render', type=int, default=COMFYUI_GEN_SWAP_RENDER,
-                        help='swap: длинная сторона рендера выкройки (её '
-                             'пропорции сохраняются, размер кратен 16)')
-    parser.add_argument('--steps', type=int, default=20, help='swap: шагов сэмплера')
+                        help='swap: the long side of the pattern render (its proportions '
+                             'are kept, the size is a multiple of 16)')
+    parser.add_argument('--steps', type=int, default=20, help='swap: sampler steps')
     parser.add_argument('--lora', type=float, default=1.0,
-                        help='swap: сила лоры лица в графе')
+                        help='swap: the strength of the face lora in the graph')
     parser.add_argument('--grain', type=float, default=1.0,
-                        help='swap: множитель зерна (1.0 — ровно до кожи кадра, '
-                             '0 — не класть)')
+                        help='swap: the grain multiplier (1.0 — exactly to the skin of the frame, '
+                             '0 — do not lay)')
     parser.add_argument('--feather', type=float, default=0.0,
-                        help='swap: перо маски в ПИКСЕЛЯХ (0 — от высоты лица)')
+                        help='swap: the mask feather in PIXELS (0 — from the face height)')
     parser.add_argument('--no-parts', action='store_true',
-                        help='swap: не спрашивать vision, что в выкройке кроме лица')
+                        help='swap: do not ask vision what is in the pattern besides the face')
     parser.add_argument('--fit', type=float, default=0.0,
-                        help='swap: сколько ОСТАВШЕГОСЯ рассогласования тона '
-                             'доправить сверх гейта (0 — только избыток, '
-                             '1 — полный сдвиг к коже кадра)')
+                        help='swap: how much of the REMAINING tone mismatch to fix '
+                             'beyond the gate (0 — only the excess, '
+                             '1 — the full shift to the skin of the frame)')
     parser.add_argument('--reuse', action='store_true',
-                        help='не выгружать модели фермы, если памяти и так '
-                             'хватает: для пачки кадров по одному графу это '
-                             'экономит перезагрузку 17 ГБ на каждый кадр')
+                        help='do not unload the models of the farm if memory already '
+                             'suffices: for a frame batch on one graph this saves '
+                             'a 17 GB reload per frame')
     parser.add_argument('--qa-pass', type=float, default=COMFYUI_GEN_QA_PASS,
-                        help='порог косинуса приёмки; 0 — не пересевать прогон '
-                             '(на лице в сотню пикселей общий 0.5 недостижим)')
+                        help='the acceptance cosine threshold; 0 — never reseed the run '
+                             '(on a face of a hundred pixels a shared 0.5 is unreachable)')
     parser.add_argument('--budget', default='512x512',
-                        help='train: бюджет площади «ВхН»: патч сверх него жался бы пропорционально, '
-                             'внутри — родной размер, кратно 16')
+                        help='train: the area budget "HxW": a patch beyond it would squeeze proportionally, '
+                             'inside — the native size, a multiple of 16')
     parser.add_argument('--farm-ssh', default='',
-                        help='ssh-хост фермы; с ним готовые файлы (лора, кадры) снимаются с фермы в --out и стираются там')
+                        help='the ssh host of the farm; with it the finished files (lora, frames) are pulled off the farm into --out and erased there')
     parser.add_argument('--farm-container', default='',
-                        help='именование контейнера ComfyUI на ферме')
+                        help='the name of the ComfyUI container on the farm')
     ns = parser.parse_args()
     try:
         if ns.command == 'model':
             for name in comfyui_gen_model(ns.files, ns.base, ns.farm_ssh,
                                         ns.farm_container):
                 print(name)
-            print('на ферме')
+            print('on the farm')
             raise SystemExit
         if ns.command == 'free':
-            # Перенос строки внутри f-строки — синтаксис 3.12+, а образы
-            # проектов стоят на python:3.11-slim: там это `SyntaxError` при
-            # импорте модуля целиком. Считаем значение заранее.
+            # A newline inside an f-string is 3.12+ syntax, and project images
+            # stand on python:3.11-slim: there it is a `SyntaxError` when importing
+            # the whole module. Compute the value in advance.
             free = comfyui_gen_free(ns.base, ns.farm_ssh, ns.farm_container)
-            print(f'свободно {free:.1f} ГиБ')
+            print(f'free {free:.1f} GiB')
             raise SystemExit
         if ns.command == 'train':
             w, h = (int(v) for v in ns.budget.lower().split('x'))
@@ -811,13 +825,13 @@ if __name__ == '__main__':
                                   caption=ns.persona, seed=ns.seed, budget=(w, h),
                                   steps=ns.steps, out=ns.out, farm_ssh=ns.farm_ssh,
                                   farm_container=ns.farm_container)
-            print(*(str(p) for p in got) or ['обучено'])
+            print(*(str(p) for p in got) or ['trained'])
             if got:
-                print('обучено')
+                print('trained')
             raise SystemExit
         if ns.command == 'swap':
             if not ns.out:
-                raise SystemExit('ошибка: swap требует --out (каталог под фото)')
+                raise SystemExit('error: swap needs --out (a directory for the photos)')
             det = (tuple(int(v) for v in ns.qa_det.split(','))
                    if ns.qa_det else COMFYUI_GEN_QA_DET)
             got = comfyui_gen_swap(ns.files, ns.workflow, ns.out, base=ns.base,
@@ -833,10 +847,10 @@ if __name__ == '__main__':
                                  farm_container=ns.farm_container)
             for r in got:
                 print(r['file'], r['scene'], r['seed'], r['score'], r['pass'],
-                      'зерно', r['grain']['now'], 'маска', r['mask']['cover'])
+                      'grain', r['grain']['now'], 'mask', r['mask']['cover'])
             raise SystemExit
         if not ns.out:
-            raise SystemExit('ошибка: run требует --out (каталог под кадры)')
+            raise SystemExit('error: run needs --out (a directory for the frames)')
         scenes = json.loads(Path(ns.scenes).read_text())
         if ns.scene:
             scenes = [s for s in scenes if s['id'] == ns.scene]
@@ -855,4 +869,4 @@ if __name__ == '__main__':
             print(r['file'], r['scene'], r['seed'], r['score'], r['pass'])
     except (ValueError, KeyError, OSError, RuntimeError,
             httpx.HTTPError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

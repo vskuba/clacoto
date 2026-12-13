@@ -1,32 +1,31 @@
 """
-PDF-отчёт из папки с артефактами: печать, превью страниц, contact sheet, проверки вёрстки.
+A PDF report from a folder of artifacts: printing, page previews, a contact sheet, layout checks.
 
-Когда отчёт собирают руками из артефактов stage-прогона (HTML или Markdown со
-ссылками на картинки), вёрстка ломается в двух местах, и оба видны только после
-печати: картинка выше высоты тела страницы (в A4 landscape тело ~132 mm, а
-`img {max-height:172mm}` из портретного шаблона — фигура не влезает, остаток
-секции уезжает на пустую страницу) и пустая страница после неё. Здесь оба
-грабля названы прямо: при печати потолок фигур дописывается поверх авторского
-CSS — как верхняя граница (`min`), а не как приказ, — готовый PDF проверяется —
-чернила на странице (`pdf_render` + доля тёмных пикселей) и прямоугольники
-картинок (`pdf_xobject_get`).
+When a report is assembled by hand from stage-run artifacts (HTML or Markdown with
+picture links), the layout breaks in two places, both visible only after printing: a
+picture taller than the page body (in A4 landscape the body is ~132 mm, while
+`img {max-height:172mm}` from a portrait template — the figure does not fit, the rest
+of the section slides onto an empty page) and the empty page after it. Both rakes are
+named outright here: when printing, the figure ceiling is appended over the author's
+CSS — as an upper bound (`min`), not an order — and the finished PDF is checked —
+ink on the page (`pdf_render` + the share of dark pixels) and the picture rectangles
+(`pdf_xobject_get`).
 
-Источники (в `src` — каталоге или файле): `report.html` (авторский HTML
-сохраняется как есть, к нему только дописывается исполнительский CSS),
-`report.md` (заголовки, абзацы, списки, таблицы `|…|`, фигуры `![подпись](путь)`),
-`sections.json` (`{'title','meta':{…}, 'sections':[{title,text,figure:{src,caption}}]}`).
-Наружу: PDF, постраничные PNG-превью, contact sheet, список проблем; проверки
-не пройдены — CLI уходит с ненулевым кодом. Секреты — та же страховка, что у
-карточки: `--forbid` гоняет `data_.data_mask.data_mask_sweep` по HTML и тексту PDF.
+Sources (in `src` — a directory or a file): `report.html` (the author's HTML is kept
+as is, only the enforcement CSS is appended), `report.md` (headings, paragraphs,
+lists, `|…|` tables, figures `![caption](path)`), `sections.json`
+(`{'title','meta':{…}, 'sections':[{title,text,figure:{src,caption}}]}`).
+Outward: a PDF, per-page PNG previews, a contact sheet, a problem list; checks
+failed — the CLI leaves with a nonzero code. Secrets — the same insurance as the
+card's: `--forbid` runs `data_.data_mask.data_mask_sweep` over the HTML and the PDF text.
 
-Страницу-обложку (метатаблица без текста) проверки посчитают пустой — обеим
-подкомандам можно сказать, какие страницы на пустоту не смотреть:
-`--skip-page N` (повторяемо) и `--cover` (= не смотреть страницу 1). Потолок
-высоты фигуры — верхняя граница, а не приказ: авторский `max-height` меньше
-потолка остаётся в силе, больше — зажимается до `min(потолок, значение)`.
-Когда страница падает как пустая, в проблеме названа причина в терминах
-вёрстки: какой полосы занимает хвост, сколько свободно снизу и сколько
-просит следующая фигура.
+A cover page (a meta table without text) the checks count as empty — both
+subcommands can be told which pages not to look at for emptiness:
+`--skip-page N` (repeatable) and `--cover` (= ignore page 1). The figure height
+ceiling is an upper bound, not an order: an author's `max-height` below the ceiling
+stands, above it — is clamped to `min(ceiling, value)`. When a page falls as empty,
+the problem names the reason in layout terms: which band the tail occupies, how much
+is free at the bottom, and how much the next figure asks for.
 
 CLI:
 
@@ -46,44 +45,44 @@ import tempfile
 
 from data_.data_mask import data_mask_sweep, data_mask_values
 
-PDF_REPORT_INK_MIN_PCT = 8.0  # страница с чернилами ниже — почти пустая (orphan)
-PDF_REPORT_INK_DPI = 80       # плотность, на которой считается чернильность
-PDF_REPORT_INK_CUTOFF = 241   # пиксель темнее 240 по L — чернила, не бумага
-PDF_REPORT_PREVIEW_DPI = 150  # постраничные превью
-PDF_REPORT_COVER_MIN = 10.0   # картинок на 10 %+ площади — страница уже не пуста
-_MM = 25.4 / 72               # пунктах страницы в миллиметры
-# Потолок высоты фигуры: A4 landscape c полем 11 mm — тело ~132 mm (измерено
-# на отчёте 11.27); портрет — 160 mm, остальное занимает заголовок и текст.
+PDF_REPORT_INK_MIN_PCT = 8.0  # a page with less ink is almost empty (orphan)
+PDF_REPORT_INK_DPI = 80       # the density ink coverage is counted at
+PDF_REPORT_INK_CUTOFF = 241   # a pixel darker than 240 in L is ink, not paper
+PDF_REPORT_PREVIEW_DPI = 150  # per-page previews
+PDF_REPORT_COVER_MIN = 10.0   # pictures over 10% of the area — the page is no longer empty
+_MM = 25.4 / 72               # page points into millimeters
+# The figure height ceiling: A4 landscape with an 11 mm margin — a ~132 mm body
+# (measured on the 11.27 report); portrait — 160 mm, the title and text take the rest.
 PDF_REPORT_FIGURE_MM = {'landscape': 132, 'portrait': 160}
 
 
 def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
                      figure_mm: float | None = None, min_ink: float = PDF_REPORT_INK_MIN_PCT,
                      skip_pages=(), forbid=(), print_fn=None, chrome: str | None = None) -> dict:
-    """Собрать PDF-отчёт из `src` (каталог с report.html/report.md/sections.json или файл); вернуть сводку.
+    """Build a PDF report from `src` (a directory with report.html/report.md/sections.json or a file); return the summary.
 
-    Ищут словами: в PDF; собрать PDF-отчёт из папки с артефактами; отчёт в PDF.
+    Search: "into a PDF"; "build a PDF report from a folder of artifacts"; "report into PDF".
 
-    Печать — `pdf_print_html` (Skia: вектор, `@page` задаёт CSS), печать
-    подменяется `print_fn(html_path, out_pdf)` — тесты живут без chrome.
-    Проверки после печати: `pdf_report_check` + sweep запрещённых значений по
-    собранному HTML, тексту PDF и дереву `src`.
+    Printing is `pdf_print_html` (Skia: vector, CSS sets `@page`); printing is
+    swapped by `print_fn(html_path, out_pdf)` — the tests live without chrome.
+    Checks after printing: `pdf_report_check` + a sweep of forbidden values over
+    the assembled HTML, the PDF text and the `src` tree.
 
     Args:
-        src: каталог с источником отчёта (или сам файл источника).
-        out_pdf: куда лечь PDF; превью и лист кладутся в `<out_pdf>-out/`.
-        landscape: альбомная A4 (`@page size:A4 landscape`).
-        figure_mm: потолок высоты фигуры; по умолчанию по ориентации.
-        min_ink: процент чернил, ниже которого страница считается пустой
-            (если только на ней нет фигуры, занимающей 10 %+ площади).
-        skip_pages: номера страниц (с 1), которые не проверять на пустоту.
-        forbid: значения, которым нельзя попасть в артефакты.
-        print_fn: `fn(html_path, out_pdf)`; по умолчанию `pdf_print_html`.
-        chrome: явный бинарь chrome для печати.
+        src: the directory with the report source (or the source file itself).
+        out_pdf: where the PDF lands; previews and the sheet go into `<out_pdf>-out/`.
+        landscape: landscape A4 (`@page size:A4 landscape`).
+        figure_mm: the figure height ceiling; by orientation by default.
+        min_ink: the ink percent under which a page counts as empty (unless it
+            carries a picture taking 10%+ of the area).
+        skip_pages: page numbers (from 1) not to check for emptiness.
+        forbid: values that must not land in the artifacts.
+        print_fn: `fn(html_path, out_pdf)`; `pdf_print_html` by default.
+        chrome: an explicit chrome binary for printing.
 
     Returns:
-        {'pdf','html','pages','sheet','issues','sweep','ok'}; `ok` — вранье
-        не найдено ни в вёрстке, ни в значениях.
+        {'pdf','html','pages','sheet','issues','sweep','ok'}; `ok` — no lie found
+        in the layout or in the values.
     """
     cap = figure_mm or PDF_REPORT_FIGURE_MM['landscape' if landscape else 'portrait']
     html_path = _assemble_html(src, landscape, cap)
@@ -114,22 +113,22 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
 
 def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
                      min_ink: float = PDF_REPORT_INK_MIN_PCT, skip_pages=()) -> list:
-    """Проверить готовый PDF на вранье вёрстки; вернуть список проблем (пусто — чисто).
+    """Check a finished PDF for layout lies; return the problem list (empty — clean).
 
-    Ищут словами: проверить перед публикацией; готов ли PDF к отправке;
-    пустые страницы в PDF; проверить свёрстанный PDF.
+    Search: "check before publishing"; "is the PDF ready to send"; "empty pages
+    in the PDF"; "check the laid-out PDF".
 
-    Две проверки: доля тёмных пикселей на растере страницы (`ink_pct`) —
-    страница ниже `min_ink` **и без картинок** это тот самый orphan после
-    невылезшей фигуры; картинка, занятая 10 %+ площади, — уже содержимое:
-    скриншоты живых страниц белые и по чернилам не читаются. И высота каждого
-    нарисованного Image-XObject — выше потолка фигуры значит картинка не
-    влезает в тело и толкает за собой остаток секции. `figure_mm` по умолчанию
-    берётся по ориентации первой страницы.
+    Two checks: the share of dark pixels on the page raster (`ink_pct`) — a page
+    below `min_ink` **and without pictures** is that very orphan after a figure
+    that did not fit; a picture covering 10%+ of the area is already content:
+    screenshots of live pages are white and unreadable by ink. And the height of
+    every drawn Image-XObject — above the figure ceiling means the picture does
+    not fit into the body and drags the rest of the section after it. `figure_mm`
+    defaults to the first page's orientation.
 
-    Пустая страница получает причину в терминах вёрстки: полоса хвоста,
-    сколько свободно снизу самой страницы и какой высоты ближайшая фигура, —
-    `free_mm` и `figure_mm` лежат в проблеме отдельными полями.
+    An empty page gets its reason in layout terms: the tail's band, how much the
+    page itself has free at the bottom and how tall the nearest figure is —
+    `free_mm` and `figure_mm` sit in the problem as separate fields.
     """
     import numpy as np
     from PIL import Image
@@ -145,15 +144,15 @@ def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
     with tempfile.TemporaryDirectory(prefix='pdfreport-') as tmp:
         rasters = pdf_render(pdf_path, tmp, dpi=PDF_REPORT_INK_DPI)
         px_mm = 25.4 / PDF_REPORT_INK_DPI
-        rows = []  # по растеру на страницу: (номера тёмных строк, высота строки в mm)
+        rows = []  # one raster per page: (dark row numbers, row height in mm)
         xos = []
         for number, raster in enumerate(rasters, start=1):
             try:
                 got = pdf_xobject_get(pdf_path, page=number - 1)
-            except Exception as exc:  # разбор потока чужого PDF может не удаться
+            except Exception as exc:  # parsing a foreign PDF's stream may fail
                 got = None
                 issues.append({'page': number, 'kind': 'unreadable',
-                               'detail': f'потоки страницы не разобраны: {exc}'})
+                               'detail': f'the page streams were not parsed: {exc}'})
             xos.append(got or ())
             img = Image.open(raster).convert('L')
             rows.append(np.flatnonzero((np.asarray(img) < PDF_REPORT_INK_CUTOFF).any(axis=1)))
@@ -166,7 +165,7 @@ def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
             hist = img.histogram()
             ink = 100.0 * sum(hist[:PDF_REPORT_INK_CUTOFF]) / max(1, img.width * img.height)
             cover = 0.0
-            for xo in xos[number - 1]:  # clipping не вернём — считаем площадь прямоугольника
+            for xo in xos[number - 1]:  # we return no clipping — the rectangle area is what we count
                 x, y, w, h = xo['rect_mm']
                 clipped = (max(0.0, min(x + w, page[2] * _MM) - max(x, 0.0))
                            * max(0.0, min(y + h, page[3] * _MM) - max(y, 0.0)))
@@ -188,45 +187,46 @@ def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
                 if height_mm > cap + 0.5:
                     issues.append({'page': number, 'kind': 'tall-figure', 'name': xo['name'],
                                    'height_mm': round(height_mm, 1),
-                                   'detail': f'фигура {height_mm:.0f} mm выше тела {cap} mm'})
+                                   'detail': f'figure {height_mm:.0f} mm is taller than the body {cap} mm'})
     return issues
 
 
 def pdf_report_summary(got: dict) -> str:
-    """Что сказать человеку после сборки PDF: где файл, какие проблемы, что делать.
+    """What to tell a person after building the PDF: where the file is, which problems, what to do.
 
-    Ищут словами: итог сборки pdf; почему pdf с ошибкой; список проблем отчёта.
+    Search: "the pdf build result"; "why did pdf exit with an error"; "the report problem list".
 
-    PDF собирается и при найденных проблемах — файл на месте, а проверка вёрстки
-    говорит, что в нём не так. Без этой сводки обёртки печатали «проблемы» одним
-    словом, и агент минутами искал, собрался ли PDF вообще (замер 2026-12-08).
+    The PDF is built even when problems are found — the file is there, and the layout
+    check says what is wrong with it. Without this summary wrappers printed "problems"
+    as one word, and an agent spent minutes looking for whether the PDF was built at
+    all (measured 2026-12-08).
 
     Args:
-        got: ответ `pdf_report_build` (или `{'issues', 'sweep', 'ok'}` от проверки).
+        got: the `pdf_report_build` answer (or `{'issues', 'sweep', 'ok'}` from the check).
 
     Returns:
-        str: многострочный текст — строка про файл, по строке на проблему, вердикт.
+        str: multiline text — a line about the file, one line per problem, a verdict.
     """
     lines = []
     if got.get('pdf'):
         pages = got.get('pages') or []
-        lines.append(f"PDF собран: {got['pdf']}" + (f' ({len(pages)} стр.)' if pages else ''))
+        lines.append(f"PDF built: {got['pdf']}" + (f' ({len(pages)} {"page" if len(pages) == 1 else "pages"})' if pages else ''))
     for issue in got.get('issues') or []:
-        where = f"страница {issue['page']}" if issue['page'] else 'источник'
+        where = f"page {issue['page']}" if issue['page'] else 'source'
         lines.append(f"⚠ {where}: {issue['kind']} — {issue['detail']}")
     for hit in (got.get('sweep') or {}).get('hits', []):
-        lines.append(f"⚠ {hit['file']}: запрещённое значение {hit['value']}… x{hit['count']}")
+        lines.append(f"⚠ {hit['file']}: forbidden value {hit['value']}… x{hit['count']}")
     problems = len(got.get('issues') or []) + len((got.get('sweep') or {}).get('hits', []))
     if got.get('ok'):
-        lines.append('PASS: проверка вёрстки чистая')
+        lines.append('PASS: the layout check is clean')
     else:
-        lines.append(f'FAIL: проверка нашла проблем: {problems} — PDF лежит, но в отчёт в таком виде '
-                     'не годится: поправь источник и собери заново')
+        lines.append(f'FAIL: the check found problems: {problems} — the PDF is there, but into the report '
+                     'as it stands it does not go: fix the source and build it again')
     return '\n'.join(lines)
 
 
 def _missing_images(html_path: str) -> list[dict]:
-    """Картинки вёрстки, чьих файлов нет: в PDF они пропадут молча, видна лишь пустая страница."""
+    """The layout pictures whose files are missing: in the PDF they vanish in silence, only an empty page shows."""
     base = os.path.dirname(html_path)
     with open(html_path, encoding='utf-8') as handle:
         html_text = handle.read()
@@ -237,13 +237,13 @@ def _missing_images(html_path: str) -> list[dict]:
         path = ref if os.path.isabs(ref) else os.path.join(base, unquote(ref))
         if not os.path.exists(path):
             missing.append({'page': 0, 'kind': 'missing-image',
-                            'detail': f'нет файла {ref} — картинка в PDF не попала'})
+                            'detail': f'there is no file {ref} — the picture did not make it into the PDF'})
     return missing
 
 
 def _next_figure(xos: list, number: int):
-    """Ближайшая фигура от страницы `number` (с 1) и дальше: (страница, высота mm) или None."""
-    for offset in (0, 1):  # на этой странице или следующей: дальше гадать нечем
+    """The nearest figure from page `number` (from 1) onward: (page, height mm) or None."""
+    for offset in (0, 1):  # on this page or the next: beyond that there is nothing to guess by
         idx = number - 1 + offset
         if idx < len(xos) and xos[idx]:
             xo = max(xos[idx], key=lambda one: one['rect_mm'][3])
@@ -253,21 +253,21 @@ def _next_figure(xos: list, number: int):
 
 def _empty_reason(number: int, ink: float, min_ink: float, dark_rows, free_mm: float,
                   nxt, px_mm: float) -> str:
-    """Причина пустоты страницы в терминах вёрстки: хвост, свободное место, следующая фигура."""
+    """The reason a page is empty, in layout terms: the tail, the free room, the next figure."""
     if not len(dark_rows):
-        where = 'ни одной строки'
+        where = 'not a single line'
     else:
         top, bottom = dark_rows[0] * px_mm, (dark_rows[-1] + 1) * px_mm
-        where = f'хвост {bottom - top:.0f} mm в полосе {top:.0f}–{bottom:.0f} mm от верха'
+        where = f'a tail {bottom - top:.0f} mm in the band {top:.0f}-{bottom:.0f} mm from the top'
     if nxt:
-        return (f'чернил {ink:.1f}% < {min_ink}%, {where}; снизу свободно {free_mm:.0f} mm, '
-                f'следующая фигура {nxt[1]:.0f} mm на стр. {nxt[0]} — '
-                + ('не влезла, правь её размер или поля' if nxt[1] > free_mm
-                   else 'влезла бы — правь переносы/page-break'))
-    return f'чернил {ink:.1f}% < {min_ink}%, {where}; фигур впереди нет — правь текст секции'
+        return (f'ink {ink:.1f}% < {min_ink}%, {where}; {free_mm:.0f} mm free at the bottom, '
+                f'the next figure is {nxt[1]:.0f} mm on page {nxt[0]} — '
+                + ('did not fit, fix its size or the margins' if nxt[1] > free_mm
+                   else 'it would fit — fix the wraps/page-break'))
+    return f'ink {ink:.1f}% < {min_ink}%, {where}; no figures ahead — fix the section text'
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _print_default(html_path: str, out_pdf: str, chrome) -> None:
@@ -276,10 +276,10 @@ def _print_default(html_path: str, out_pdf: str, chrome) -> None:
 
 
 def _assemble_html(src: str, landscape: bool, cap: float) -> str:
-    """Собрать печатаемый HTML рядом с источником; вернуть его путь.
+    """Assemble printable HTML next to the source; return its path.
 
-    Рядом — не прихоть: figure ссылаются на `png/…` относительно источника, и
-    chrome печатает `file://` именно оттуда.
+    "Next to" is no whim: figures refer to `png/…` relative to the source, and
+    chrome prints `file://` exactly from there.
     """
     root = src if os.path.isdir(src) else os.path.dirname(os.path.abspath(src))
     for name in ('report.html', 'report.htm'):
@@ -297,7 +297,7 @@ def _assemble_html(src: str, landscape: bool, cap: float) -> str:
         return _write_sibling(os.path.dirname(spec_path) or '.', 'sections.json',
                               _shell(landscape, cap, _sections_html(spec)))
     raise FileNotFoundError(
-        f'в {src} нет источника: ожидал report.html, report.md или sections.json')
+        f'there is no source in {src}: expected report.html, report.md or sections.json')
 
 
 def _write_sibling(root: str, source_name: str, html_text: str) -> str:
@@ -308,13 +308,13 @@ def _write_sibling(root: str, source_name: str, html_text: str) -> str:
 
 
 def _inject_css(body: str, cap: float) -> str:
-    """Дописать исполнительский CSS ПОСЛЕ авторского: равная специфичность,
-    последние правила выигрывают; `!important` — против inline-стилей.
+    """Append the enforcement CSS AFTER the author's: equal specificity, the
+    last rules win; `!important` — against inline styles.
 
-    Потолок — верхняя граница, а не приказ: inline `max-height` сворачивается
-    в `min(потолок, значение)` и такие теги выводятся из-под `!important`-правила
-    через `:not()` — меньшее значение автора остаётся в силе, большее всё равно
-    зажимается. `!important` у inline-декларации (автор настаивает) не трогаем."""
+    The ceiling is an upper bound, not an order: an inline `max-height` folds into
+    `min(ceiling, value)` and such tags step out of the `!important` rule via
+    `:not()` — the author's smaller value stands, a bigger one is clamped anyway.
+    We do not touch `!important` on an inline declaration (the author insists)."""
     body = _clamp_inline_max(body, cap)
     style = ('<style>figure img,figure svg,img{max-width:100%!important}'
              'figure img:not([style*="max-height"]),figure svg:not([style*="max-height"]),'
@@ -327,7 +327,7 @@ def _inject_css(body: str, cap: float) -> str:
 
 
 def _clamp_inline_max(body: str, cap: float) -> str:
-    """Inline `max-height` у img/svg свернуть в `min(потолок, значение)`."""
+    """Fold the inline `max-height` of img/svg into `min(ceiling, value)`."""
     def fix_style(match):
         quote, value = match.group(1), match.group(2)
 
@@ -370,12 +370,12 @@ _MD_FIGURE = re.compile(r'^!\[([^\]]*)\]\(([^)]+)\)$')
 
 
 def _md_html(text: str) -> str:
-    """Markdown → HTML subset: заголовки, абзацы, списки, таблицы, фигуры `![c](src)`."""
+    """Markdown → HTML subset: headings, paragraphs, lists, tables, figures `![c](src)`."""
     out, para, items, rows = [], [], [], []
 
     def flush():
         if rows:
-            # `-` в конце класса: в середине `:-|` превращается в диапазон `:`–`|`
+            # `-` at the end of the class: in the middle `:-|` turns into the range `:`-`|`
             cells = [[_inline(c.strip()) for c in r.strip().strip('|').split('|')]
                      for r in rows if not re.match(r'^\|?[\s|:-]+\|?$', r)]
             head = f'<tr><th>{"</th><th>".join(cells[0])}</th></tr>' if cells else ''
@@ -423,7 +423,7 @@ def _md_html(text: str) -> str:
 
 
 def _sections_html(spec: dict) -> str:
-    """sections.json → HTML: заголовок, meta-таблица, секции с текстом и фигурой."""
+    """sections.json → HTML: a title, a meta table, sections with text and a figure."""
     parts = [f'<h1>{_inline(spec.get("title", ""))}</h1>']
     meta = spec.get('meta')
     if isinstance(meta, dict) and meta:
@@ -458,31 +458,31 @@ def _inline(text) -> str:
 
 def _cli(argv=None):
     ap = argparse.ArgumentParser(prog='python -m pdf_.pdf_report',
-                                 description='PDF-отчёт из папки: печать, превью, проверки вёрстки')
+                                 description='a PDF report from a folder: printing, previews, layout checks')
     ap.add_argument('cmd', choices=('build', 'check'))
-    ap.add_argument('src', help='каталог с report.html/report.md/sections.json (build) или PDF (check)')
-    ap.add_argument('--out', default='report.pdf', help='build: путь PDF')
-    ap.add_argument('--landscape', action='store_true', help='build: альбомная A4')
+    ap.add_argument('src', help='a directory with report.html/report.md/sections.json (build) or a PDF (check)')
+    ap.add_argument('--out', default='report.pdf', help='build: the PDF path')
+    ap.add_argument('--landscape', action='store_true', help='build: landscape A4')
     ap.add_argument('--figure-mm', '--figure-max-height', dest='figure_mm', type=float,
                     default=None, metavar='MM',
-                    help='потолок высоты фигуры (он же --figure-max-height); '
-                         'по умолчанию 132 (landscape) / 160')
+                    help='the figure height ceiling (same as --figure-max-height); '
+                         '132 (landscape) / 160 by default')
     ap.add_argument('--min-ink', type=float, default=PDF_REPORT_INK_MIN_PCT, metavar='PCT',
-                    help='доля чернил, ниже которой страница считается пустой')
+                    help='the ink share under which a page counts as empty')
     ap.add_argument('--skip-page', action='append', default=[], type=int,
-                    help='страница (с 1), не проверять на пустоту; можно несколько')
+                    help='a page (from 1) not to check for emptiness; repeatable')
     ap.add_argument('--cover', action='store_true',
-                    help='страницу 1 (обложку) не проверять на пустоту; то же, что --skip-page 1')
+                    help='do not check page 1 (the cover) for emptiness; same as --skip-page 1')
     ap.add_argument('--forbid', default='', metavar='FILE',
-                    help='список значений (JSON-массив или построчно), которым нельзя попасть в отчёт')
+                    help='a list of values (a JSON array or line by line) that must not land in the report')
     ns = ap.parse_args(argv)
     forbid = ns.forbid
     skip_pages = list(ns.skip_page) + ([1] if ns.cover else [])
     if ns.cmd == 'build':
         got = pdf_report_build(ns.src, ns.out, landscape=ns.landscape, figure_mm=ns.figure_mm,
                                min_ink=ns.min_ink, skip_pages=skip_pages, forbid=forbid)
-        print(f"превью: {os.path.dirname(got['pages'][0]) if got['pages'] else '?'}"
-              f"\nлист: {got['sheet']}")
+        print(f"preview: {os.path.dirname(got['pages'][0]) if got['pages'] else '?'}"
+              f"\nsheet: {got['sheet']}")
     else:
         issues = pdf_report_check(ns.src, figure_mm=ns.figure_mm, min_ink=ns.min_ink,
                                   skip_pages=skip_pages)
@@ -490,10 +490,10 @@ def _cli(argv=None):
         if forbid:
             values, err = data_mask_values(forbid)
             if err:
-                raise SystemExit(f'ошибка: forbid: {err}')
+                raise SystemExit(f'error: forbid: {err}')
             swept, err = data_mask_sweep([ns.src], values)
             if err:
-                raise SystemExit(f'ошибка: forbid: {err}')
+                raise SystemExit(f'error: forbid: {err}')
             hits = swept['hits']
         got = {'issues': issues, 'sweep': {'hits': hits},
                'ok': not issues and not hits}

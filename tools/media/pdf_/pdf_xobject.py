@@ -1,15 +1,15 @@
 """
-XObject'ы страницы с их местами: где на самом деле нарисована картинка.
+The page's XObjects with their places: where a picture is truly drawn.
 
-Наивный разбор потока (`/Im\\d+ Do` regex'ом) не знает про `cm`: картинку,
-растянутую матрицей `50 0 0 30 100 200 cm`, regex видит квадратом 1×1 pt в
-нуле координат — размеры и место врут. Здесь поток обходится операторами
-честно: стек `q/Q`, пред-умножение `cm` на текущую матрицу, а `/name Do`
-разрешается через `Resources` страницы с учётом наследования.
+Naive stream parsing (a `/Im\\d+ Do` regex) knows nothing of `cm`: a picture
+stretched by the `50 0 0 30 100 200 cm` matrix, the regex sees as a 1x1 pt square at
+coordinate zero — the sizes and the place lie. Here the stream is walked by
+operators honestly: a `q/Q` stack, `cm` pre-multiplied onto the current matrix, and
+`/name Do` resolved through the page `Resources` with inheritance honored.
 
-Наружу — прямоугольник от верхнего левого угла в миллиметрах (как
-`pdf_whiteout` и `pdf_spans_get`) и сама матрица: поворот по ней видно
-честнее, чем по описывающему прямоугольнику повёрнутой картинки.
+Outward — a rectangle from the top left corner in millimeters (like
+`pdf_whiteout` and `pdf_spans_get`) and the matrix itself: a rotation shows in it
+more honestly than in the bounding rectangle of a turned picture.
 """
 import argparse
 import json
@@ -17,32 +17,31 @@ import re
 
 PDF_XOBJECT_MM_PER_PT = 25.4 / 72.0
 
-# Токены содержимого PDF: `<<` и `>>` — самостоятельные ограничители (Word
-# печатает `<</MCID 51 >>BDC` без пробела, и наивный `\S+` слипает `>>BDC` в
-# одно слово, теряя оператор BDC); строки и массивы — отдельными кусками,
-# остальное — слова без пробелов; имя `/Im1` не склеивается со следующим.
+# PDF content tokens: `<<` and `>>` are standalone delimiters (Word prints
+# `<</MCID 51 >>BDC` without a space, and a naive `\S+` glues `>>BDC` into one
+# word, losing the BDC operator); strings and arrays go as separate pieces, the
+# rest — spaceless words; the name `/Im1` does not merge with the next one.
 _PDF_XOBJECT_TOKENS = re.compile(
     r"(<<|>>|\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|\[[^\]]*]|\S+)")
 
 
 def pdf_xobject_get(path: str, page: int = 0) -> list:
     """
-    Картинки страницы с фактическими прямоугольниками.
+    The page's pictures with their actual rectangles.
 
     Args:
-        path: файл PDF.
-        page: номер страницы с нуля.
+        path: the PDF file.
+        page: the page number from zero.
 
     Returns:
-        Список `[{'name','rect_mm': [x,y,w,h],'width_px','height_px',
-        'transform': [a,b,c,d,e,f]}]` в порядке отрисовки; `rect_mm` —
-        от верхнего левого угла страницы, `width_px`/`height_px` — пиксели
-        исходника, `transform` — матрица, с которой картинка легла на
-        страницу (единичный квадрат `/Do` умножается на неё). Повёрнутая
-        картинка даёт прямоугольник-описание четырёх углов; честный вид —
-        в матрице.
+        A list `[{'name','rect_mm': [x,y,w,h],'width_px','height_px',
+        'transform': [a,b,c,d,e,f]}]` in draw order; `rect_mm` — from the page's
+        top left corner, `width_px`/`height_px` — the source's pixels, `transform`
+        — the matrix the picture landed on the page with (the unit square of `/Do`
+        is multiplied by it). A turned picture gives a bounding rectangle of four
+        corners; the honest view is in the matrix.
     """
-    from pypdf import PdfReader  # лениво: ядро pdf_ живёт без колёс
+    from pypdf import PdfReader  # lazily: the pdf_ core lives without wheels
 
     reader = PdfReader(path)
     page_obj = reader.pages[page]
@@ -66,8 +65,7 @@ def pdf_xobject_get(path: str, page: int = 0) -> list:
 
 
 def _resources_xobjects(page_obj) -> dict:
-    """XObject'ы страницы ключами без косой черты (как операнд `Do`);
-    `Resources` наследуется от родителя, ссылки разрешены."""
+    """The page XObjects keyed without the slash (like the `Do` operand); `Resources` inherits from the parent, references are resolved."""
     resources = page_obj.get("/Resources")
     if resources is None:
         return {}
@@ -81,12 +79,12 @@ def _resources_xobjects(page_obj) -> dict:
 
 
 def _is_operator(token: str) -> bool:
-    """Оператор — голое слово: числа, имена `/x`, строки `(...)` — не они."""
+    """An operator is a bare word: numbers, names `/x`, strings `(...)` are not."""
     return bool(re.fullmatch(r"[A-Za-z'\"*]+", token))
 
 
 def _mat_mul(m: list, c: list) -> list:
-    """Произведение матриц PDF: точка row-вектором, `m` применяется раньше."""
+    """The PDF matrix product: a point as a row vector, `m` applies first."""
     a1, b1, c1, d1, e1, f1 = m
     a2, b2, c2, d2, e2, f2 = c
     return [a1 * a2 + b1 * c2, a1 * b2 + b1 * d2,
@@ -96,7 +94,7 @@ def _mat_mul(m: list, c: list) -> list:
 
 def _apply(token: str, operands: list, ctm: list, stack: list, xobjects: dict,
            results: list, height_pt: float) -> tuple:
-    """Один оператор поверх состояния обхода; возвращает `(ctm, stack)`."""
+    """One operator over the walk state; returns `(ctm, stack)`."""
     if token == 'q':
         return ctm, stack + [list(ctm)]
     if token == 'Q':
@@ -117,7 +115,7 @@ def _apply(token: str, operands: list, ctm: list, stack: list, xobjects: dict,
 
 
 def _rect_mm(ctm: list, height_pt: float) -> list:
-    """Описывающий прямоугольник единичного квадрата после CTM, мм сверху."""
+    """The bounding rectangle of the unit square after the CTM, mm from the top."""
     xs, ys = [], []
     for (ux, uy) in ((0, 0), (0, 1), (1, 0), (1, 1)):
         a, b, c, d, e, f = ctm
@@ -130,10 +128,10 @@ def _rect_mm(ctm: list, height_pt: float) -> list:
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='XObject\'ы страницы с местами на листе.')
+    parser = argparse.ArgumentParser(description='the page XObjects with their places on the sheet.')
     parser.add_argument('command', choices=['list'])
-    parser.add_argument('path', help='файл PDF')
-    parser.add_argument('--page', type=int, default=0, help='страница с нуля')
+    parser.add_argument('path', help='the PDF file')
+    parser.add_argument('--page', type=int, default=0, help='the page from zero')
     ns = parser.parse_args()
     for x in pdf_xobject_get(ns.path, page=ns.page):
         print(json.dumps(x, ensure_ascii=False))

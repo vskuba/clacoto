@@ -1,9 +1,10 @@
-"""Шрифт, которым можно написать вот этот текст: найти установленный в системе.
+"""A font you can write this very text with: find one installed on the system.
 
-Подписать картинку нечем: Pillow рисует только тем шрифтом, который ему дали,
-а встроенный (`ImageFont.load_default`) знает латиницу и больше ничего. Русская
-подпись выходит рядом пустых прямоугольников — и заметно это не в коде, а на
-готовом кадре, когда он уже уехал человеку.
+There is nothing to caption a picture with: Pillow draws only with the font it
+is given, and the built-in one (`ImageFont.load_default`) knows Latin and
+nothing else. A Russian caption comes out a row of empty boxes — and this
+shows not in code but in the finished frame, once it has already left to the
+human.
 
 ```python
 from font_.font_pick import font_pick, font_pick_covers
@@ -12,28 +13,27 @@ font = font_pick(28, 'Шаг 7')
 draw.text((x, y), 'Шаг 7' if font_pick_covers(font, 'Шаг 7') else 'Step 7', font=font)
 ```
 
-## ⚠⚠ Покрытие проверяется РАСТРОМ, а не таблицей cmap
+## ⚠⚠ Coverage is checked BY RASTER, not by the cmap table
 
-`font_coverage` из соседнего файла отвечает на тот же вопрос точнее, но ему
-нужен путь к файлу и `fontTools` — а встроенный шрифт Pillow файла не имеет
-вовсе. Здесь сравнивается отрисовка: символ, которого в шрифте нет, рисуется
-тем же «.notdef», что и заведомо отсутствующий знак из приватной области.
-Приём работает для любого шрифта, включая встроенный, и не тянет зависимостей
-сверх Pillow.
+`font_coverage` from the neighboring file answers the same question better, but
+it needs a file path and `fontTools` — and Pillow's built-in font has no file
+at all. Here the drawing is compared: a symbol the font lacks draws with the
+same ".notdef" as a knowingly absent sign from the private area. The trick
+works for any font, the built-in included, and drags no dependency beyond Pillow.
 
-## ⚠ Список путей, а не `fc-list`
+## ⚠ A path list, not `fc-list`
 
-`fontconfig` есть не везде: в `python:*-slim`, на котором стоит половина
-контейнеров, нет ни его, ни шрифтов вообще. Вызов внешней команды дал бы
-отказ там, где нужен ответ «ничего нет», — и стоил бы процесса на каждую
-подпись.
+`fontconfig` is not everywhere: in `python:*-slim`, which half of the
+containers run on, there is neither it nor any fonts at all. Calling an
+external command would error out where the answer "there is nothing" is
+needed — and cost a process per caption.
 """
 
 import pathlib
 
-# Где смотреть шрифты. ⚠ Порядок — порядок предпочтения: DejaVu первым, у него
-# самое широкое покрытие из тех, что ставят пакетами (кириллица, греческий,
-# знаки). Дальше — то, что встречается в образах и на машинах разработчиков.
+# Where to look for fonts. ⚠ The order is an order of preference: DejaVu
+# first, it has the widest coverage among packaged ones (Cyrillic, Greek,
+# signs). Then — what is met in images and on developers' machines.
 FONT_PICK_PATHS = (
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
@@ -47,41 +47,41 @@ FONT_PICK_PATHS = (
     'C:/Windows/Fonts/arial.ttf',
 )
 
-# Каталоги, которые обходим, если ни один известный путь не подошёл. ⚠ Обход
-# второй очередью, а не первой: он стоит сотен обращений к диску, а известные
-# пути закрывают девять случаев из десяти.
+# Directories we walk when no known path fit. ⚠ Walking is the second
+# queue, not the first: it costs hundreds of disk calls, and the known paths
+# cover nine cases out of ten.
 FONT_PICK_DIRS = (
     '/usr/share/fonts',
     '/usr/local/share/fonts',
 )
 
-# Сколько файлов смотрим при обходе. ⚠ Предел обязателен: на машине с
-# установленным офисным пакетом шрифтов тысячи, и перебор всех ради подписи в
-# три слова — это секунды на каждый кадр.
+# How many files we look at while walking. ⚠ A limit is mandatory: a
+# machine with an office suite has thousands of fonts, and scanning them all
+# for a three-word caption is seconds per frame.
 FONT_PICK_SCAN_MAX = 60
 
-# Знак, которого в шрифтах не бывает: приватная область Unicode. Его растр —
-# образец «.notdef», с которым сравниваются проверяемые символы.
+# A sign fonts never have: the Unicode private area. Its raster is the
+# ".notdef" sample the checked symbols are compared against.
 FONT_PICK_ABSENT = '\ue000'
 
 
 def font_pick(size: int, text: str = ''):
-    """Шрифт нужного кегля, по возможности умеющий написать `text`.
+    """A font of the needed size, able to write `text` where possible.
 
     Args:
-        size: кегль в точках.
-        text: что собираемся писать; пусто — сойдёт любой шрифт.
+        size: the size in points.
+        text: what we mean to write; empty — any font will do.
 
     Returns:
-        Объект шрифта Pillow. **Всегда** — не нашлось подходящего, вернётся
-        встроенный: подпись латиницей лучше отказа рисовать кадр.
+        A Pillow font object. **Always** — if nothing fitting was found, the
+        built-in one comes back: a Latin caption beats refusing to draw the frame.
 
-    ⚠⚠ Проверяйте результат `font_pick_covers`, если текст не латинский. Встроенный
-    шрифт кириллицу не знает и нарисует пустые прямоугольники — молча, и
-    увидите вы это на готовой картинке.
+    ⚠⚠ Check the result with `font_pick_covers` if the text is not Latin. The
+    built-in font does not know Cyrillic and draws empty boxes — silently, and
+    you will see it on the finished picture.
 
     Raises:
-        RuntimeError: нет Pillow.
+        RuntimeError: no Pillow.
     """
     font_mod = _pillow_font()
 
@@ -95,8 +95,8 @@ def font_pick(size: int, text: str = ''):
         if font and (not text or font_pick_covers(font, text)):
             return font
 
-    # ⚠ `size` у встроенного поддерживается с Pillow 10.1; на старой версии
-    # вернётся крошечный растровый шрифт, и это лучше отказа.
+    # ⚠ the built-in supports `size` since Pillow 10.1; on an old version a
+    # tiny raster font comes back, and that beats a refusal.
     try:
         return font_mod.load_default(size=size)
     except TypeError:
@@ -104,21 +104,21 @@ def font_pick(size: int, text: str = ''):
 
 
 def font_pick_covers(font, text: str) -> bool:
-    """Умеет ли шрифт написать этот текст; `False` — будут прямоугольники.
+    """Whether the font can write this text; `False` — there will be boxes.
 
-    ⚠ Сравнение растров, а не таблицы символов: см. шапку модуля. Пробелы и
-    переносы пропускаются — у них нет видимого глифа, и «.notdef» им не
-    грозит.
+    ⚠ A comparison of rasters, not of symbol tables: see the module header.
+    Spaces and newlines are skipped — they have no visible glyph, and
+    ".notdef" does not threaten them.
 
-    ⚠ Не бросает на странном шрифте: отвечает `False`. Вопрос задают, чтобы
-    выбрать подпись, а не чтобы получить отказ посреди рисования.
+    ⚠ Does not throw on a strange font: answers `False`. The question is asked
+    to pick a caption, not to get a refusal mid-drawing.
     """
     if not text:
         return True
 
-    # ⚠ `bytes(...)`, а не `.tobytes()`: `getmask` отдаёт `ImagingCore`, и у
-    # него такого метода нет — зато есть буферный протокол. Ошибка эта тихая,
-    # её ловит `except` ниже и отвечает «не покрывает» на любом шрифте.
+    # ⚠ `bytes(...)`, not `.tobytes()`: `getmask` returns `ImagingCore`, which
+    # has no such method — but has the buffer protocol. The error is quiet, the
+    # `except` below catches it and answers "does not cover" for any font.
     try:
         absent = bytes(font.getmask(FONT_PICK_ABSENT))
         for one in set(text):
@@ -126,39 +126,39 @@ def font_pick_covers(font, text: str) -> bool:
                 continue
             if bytes(font.getmask(one)) == absent:
                 return False
-    except Exception:  # noqa: BLE001 — подпись не стоит прогона
+    except Exception:  # noqa: BLE001 — a caption is not worth a run
         return False
 
     return True
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ─────────────────────────────────────────────────
 
 def _pillow_font():
-    """Модуль `ImageFont` Pillow; нет его — отказ словами, а не `ImportError`."""
+    """Pillow's `ImageFont` module; without it a worded refusal, not `ImportError`."""
     try:
         from PIL import ImageFont
     except ImportError as fault:
-        raise RuntimeError('для подписи нужен Pillow: pip install Pillow') \
+        raise RuntimeError('the caption needs Pillow: pip install Pillow') \
             from fault
 
     return ImageFont
 
 
 def _font_load(path: str, size: int):
-    """Шрифт по пути; файла нет или он не шрифт — `None`, без отказа."""
+    """A font by path; no file or not a font — `None`, no refusal."""
     try:
         return _pillow_font().truetype(path, size)
-    except Exception:  # noqa: BLE001 — перебираем кандидатов, а не падаем
+    except Exception:  # noqa: BLE001 — we scan candidates, not crash
         return None
 
 
 def _font_scan() -> list:
-    """Шрифты из системных каталогов, не больше `FONT_PICK_SCAN_MAX`.
+    """Fonts from system directories, no more than `FONT_PICK_SCAN_MAX`.
 
-    ⚠ Сортировка по имени нужна не для красоты, а ради повторяемости: без неё
-    порядок обхода зависит от файловой системы, и подпись меняла бы начертание
-    от машины к машине.
+    ⚠ Sorting by name is needed not for beauty but for repeatability: without
+    it the walking order depends on the file system, and the caption would
+    change its typeface from machine to machine.
     """
     out = []
     for where in FONT_PICK_DIRS:

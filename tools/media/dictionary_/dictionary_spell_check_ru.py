@@ -1,56 +1,58 @@
 """
-Орфография русской прозы репозитория — то, чего `tool_typo` не ловит и не может.
+Spelling of the repository's Russian prose — what `tool_typo` does not catch and cannot.
 
-`tool_/tool_typo.py` ищет **механические следы правки**: буквы из двух алфавитов в одном
-слове, слипшиеся при вставке слова, повтор слова подряд. Орфографии у него нет
-сознательно — попытка обойтись частотностью корпуса провалилась наглядно: у флективного
-языка законные формы похожи друг на друга сильнее («сериалу»/«сериал» — 0.92), чем
-опечатка на верное слово («пояснем»/«пояснение» — 0.75), и порога между этими случаями
-не существует.
+`tool_/tool_typo.py` looks for **mechanical traces of editing**: letters from two
+alphabets in one word, words glued together on paste, a word repeated in a row.
+It has no spelling on purpose — an attempt to get by with corpus frequency
+failed visibly: in an inflected language legitimate word forms resemble each
+other more closely («сериалу»/«сериал» — 0.92) than a typo hits a real word
+(«пояснем»/«пояснение» — 0.75), and no threshold between those cases exists.
 
-Словарь снимает именно эту беду. Но одного его мало, и это замерено: на живом
-репозитории он объявил незнакомыми **1758 слов** — весь профессиональный словарь проекта
-(«докстринг», «воркфлоу», «инвайт», «кронджоб») вперемешку с настоящими опечатками.
-Список, который выключат на второй день.
+The dictionary removes exactly this trouble. But it alone is not enough, and
+this was measured: on the live repository it declared **1758 words** unknown —
+the project's whole jargon («докстринг», «воркфлоу», «инвайт», «кронджоб»)
+mixed in with real typos. A list that gets switched off by day two.
 
-## ⚠⚠ Опечатку от термина отличает не словарь, а его подсказка
+## ⚠⚠ What tells a typo from a term is not the dictionary but its suggestion
 
-Словарь на незнакомое слово предлагает замены, и у двух случаев они выглядят
-по-разному — живой замер этого репозитория:
+The dictionary offers replacements for an unknown word, and in the two cases
+they look different — measured on this very repository:
 
-    кавышки    → кавычки ×74      одна буква, и правильное слово всюду в корпусе
-    заголошки  → заголовки ×73    то же
-    докстринг  → декстрин          три буквы, и такого слова в корпусе нет вовсе
-    кронджоб   → корундом           пять букв, мимо
+    кавышки    → кавычки ×74      one letter, and the right word is all over the corpus
+    заголошки  → заголовки ×73    the same
+    докстринг  → декстрин          three letters, and no such word is in the corpus at all
+    кронджоб   → корундом           five letters, a miss
 
-Отсюда подпись опечатки, из трёх условий сразу: словарь слова **не знает**, его
-подсказка отстоит на **одну букву**, и эта подсказка **живёт в нашем корпусе**. Термину
-все три не пройти: ему неоткуда быть похожим на частое русское слово.
+Hence a typo's signature, three conditions at once: the dictionary does **not
+know** the word, its suggestion is **one letter** away, and that suggestion
+**lives in our corpus**. A term cannot pass all three: it has nowhere to come
+from to look like a frequent Russian word.
 
-## ⚠⚠ И ещё два отсева, оба замерены, а не придуманы
+## ⚠⚠ And two more filters, both measured rather than invented
 
-**Короткое слово.** На слове из трёх букв одна правка — это треть слова, и «дет» → «нет»
-(×4195), «кам» → «как», «нод» → «под» лезут пачками. Порог в шесть букв убирает их все,
-не теряя ни одной настоящей находки: 321 → 193.
+**Short word.** In a three-letter word one edit is a third of the word, and
+«дет» → «нет» (×4195), «кам» → «как», «нод» → «под» come in bundles. A six-letter
+threshold removes them all without losing a single real find: 321 → 193.
 
-**Различие в хвосте — это словоформа, а не опечатка.** «габарити» → «габарит»,
-«сервисам» → «сервиса», «рестарты» → «рестарт»: словарь не знает падежной формы термина,
-и подсказывает его же в другом падеже. Опечатка выглядит иначе — буква ломается
-**внутри** слова: «кавышки», «заголошки», «оригнал», «обьект». Правило срезало ещё
-половину: 193 → 98.
+**A difference in the tail is a word form, not a typo.** «габарити» → «габарит»,
+«сервисам» → «сервиса», «рестарты» → «рестарт»: the dictionary does not know a
+term's case form and suggests the same term in another case. A typo looks
+different — a letter breaks **inside** the word: «кавышки», «заголошки»,
+«оригнал», «обьект». The rule cut another half: 193 → 98.
 
-## ⚠ Чего здесь нет: согласования и управления
+## ⚠ What is not here: agreement and government
 
-«по непустоте вопроса» вместо «по непустому вопросу» — не опечатка: слова написаны
-верно, неверен падеж. Словарь такое пропускает по устройству, и ловит это только
-вычитка — человеком или моделью (`tool_typo --prose`).
+«по непустоте вопроса» instead of «по непустому вопросу» is not a typo: the
+words are spelled right, the case is wrong. A dictionary misses this by design,
+and only proofreading catches it — by a human or a model (`tool_typo --prose`).
 
-## ⚠ Почему namespace `dictionary_`, а не `tool_`
+## ⚠ Why the namespace is `dictionary_` and not `tool_`
 
-Здесь не «инструмент про репозиторий», а **работа со словарём языка**: движок, его
-наличие, подсказки. Имя файла несёт язык (`_ru`) потому, что от языка зависит всё —
-пакет словаря, проба на живость и само понятие «похоже»; английскому понадобится
-соседний файл, а не флаг.
+This is not "a tool about the repository" but **work with a language
+dictionary**: the engine, its presence, its suggestions. The file name carries
+the language (`_ru`) because everything depends on it — the dictionary
+package, the liveness probe and the very notion of "similar"; English will
+need a neighbouring file, not a flag.
 """
 import re
 import subprocess
@@ -59,108 +61,119 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-# Файл запускают и путём. Тогда первым в путях лежит каталог файла, и соседний
-# namespace не находится вовсе — та же починка, что в `tool_/tool_typo.py`.
+# The file is also run by path. Then the file's own directory is first on the
+# paths and the neighbouring namespace is not found at all — the same fix as in
+# `tool_/tool_typo.py`.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from tool_.tool_typo import tool_typo_prose
 
-# Слово — **только кириллица**. Латиницу русскому словарю не показывают вовсе:
-# `workflow`, `INSERT`, `uid` он не знает все до одного, и выдача утонула бы в них.
-# Смешанные слова — дело `tool_typo --kind mixed`.
+# A word is **Cyrillic only**. Latin is never shown to a Russian dictionary at
+# all: it knows none of `workflow`, `INSERT`, `uid`, and the output would drown
+# in them. Mixed words are `tool_typo --kind mixed`'s business.
 DICTIONARY_SPELL_CHECK_RU_WORD = re.compile(r'[а-яёА-ЯЁ]+')
 
-# Короче этого слово не судим: одна правка на трёх буквах — треть слова, и такие
-# подсказки находятся у чего угодно. Замер в шапке модуля: 321 находка против 193.
+# Shorter than this a word is not judged: one edit in three letters is a third
+# of the word, and such suggestions are found for anything. The measurement is
+# in the module header: 321 findings vs 193.
 DICTIONARY_SPELL_CHECK_RU_SHORT = 6
 
-# Сколько раз слово может встретиться в корпусе и всё ещё считаться подозрительным.
+# How often a word may occur in the corpus and still count as suspicious.
 #
-# ⚠ Двойка, а не единица: опечатку копируют вместе со строкой, когда правят соседний
-# файл по образцу. Выше поднимать смысла нет — тремя повторами слово заявляет себя
-# термином.
+# ⚠ Two, not one: a typo gets copied along with the line when an adjacent file
+# is edited after it. Raising further is pointless — three repeats make a word
+# declare itself a term.
 DICTIONARY_SPELL_CHECK_RU_RARE = 2
 
-# На сколько букв подсказка словаря может отстоять от слова, чтобы считаться «тем
-# самым словом, которое хотели написать».
+# How many letters a dictionary suggestion may sit from the word to count as
+# "the very word one meant to write".
 #
-# ⚠⚠ Единица — **замеренная граница, а не осторожность**. На расстоянии 1 выдача
-# состоит из опечаток, на 2 в неё входят словоформы терминов, на 3 — уже только шум
-# («докстринг» → «декстрин»). Поднимают разовым `--distance 2`, когда ищут прицельно.
+# ⚠⚠ One — **a measured boundary, not caution**. At distance 1 the output
+# consists of typos, at 2 term word forms join it, at 3 there is only noise
+# («докстринг» → «декстрин»). People raise it once with `--distance 2` when
+# they look with a scope.
 DICTIONARY_SPELL_CHECK_RU_NEAR = 1
 
-# Сколько общих букв с начала делают пару «слово и его же словоформой».
+# How many common letters from the start make a pair "a word and its own word
+# form".
 #
-# ⚠ Пять, а не четыре: «времям» → «время» имеет общими четыре и опечаткой быть не
-# перестаёт, а «ширинам» → «ширина» с шестью общими — честная падежная форма.
+# ⚠ Five, not four: «времям» → «время» shares four and does not stop being a
+# typo, while «ширинам» → «ширина» with six common is an honest case form.
 DICTIONARY_SPELL_CHECK_RU_STEM = 5
 
-# Свои слова проекта, которых нет в словаре: по слову в строке, `#` — комментарий.
-# Лежит в корне проверяемого репозитория, а не здесь: словарь терминов у каждого свой.
+# The project's own words that are not in the dictionary: one word per line,
+# `#` is a comment. It lives in the checked repository's root, not here: every
+# project has its own term glossary.
 DICTIONARY_SPELL_CHECK_RU_ALLOW = '.spell-allow'
 
-# Чем спрашивать словарь. Порядок — порядок предпочтения, берётся первый живой.
+# What to ask the dictionary with. The order is the preference order, the first
+# live one is taken.
 #
-# ⚠⚠ Движка два не ради щедрости: `aspell` стоит в системе почти всегда, но русского
-# словаря к нему может не быть, а `hunspell-ru` ставится как **данные без бинарника** —
-# пакет кладёт `.dic`/`.aff` и не кладёт `hunspell`. Связка «есть пакет → есть проверка»
-# не работает ни в одну сторону, поэтому спрашиваем обе.
+# ⚠⚠ Two engines not out of generosity: `aspell` is on the system almost
+# always, but its Russian dictionary may be missing, and `hunspell-ru`
+# installs as **data without a binary** — the package drops `.dic`/`.aff` and
+# not `hunspell`. The chain "package installed → check available" fails in
+# neither direction, so we ask both.
 #
-# ⚠ Режим `-a` (pipe), а не `-l`/`list`: нам нужен не факт незнания, а **подсказки** —
-# на них держится весь отбор (см. шапку).
+# ⚠ Mode `-a` (pipe), not `-l`/`list`: we need not the fact of ignorance but
+# the **suggestions** — the whole filtering rides on them (see the header).
 DICTIONARY_SPELL_CHECK_RU_ENGINES = (
     ('aspell', ('aspell', '--encoding=utf-8', '-d', 'ru', '-a')),
     ('hunspell', ('hunspell', '-d', 'ru_RU', '-a')))
 
-# Сколько мест показывать у одного слова. Опечатка живёт в одном месте; больше трёх
-# адресов — это уже не находка, а термин, и смотреть надо на него, а не на список.
+# How many places to show for one word. A typo lives in one place; more than
+# three addresses is no longer a find but a term, and one should look at it,
+# not at the list.
 DICTIONARY_SPELL_CHECK_RU_PLACES = 3
 
-# Проба словаря: пара «настоящее слово — испорченное». Живым словарь считается, только
-# если вернул второе и не вернул первое.
+# Dictionary probe: a pair "real word — corrupted one". The dictionary counts
+# as live only if it returned the second and did not return the first.
 #
-# ⚠⚠ **Пары, а не одного слова, и это поймано дымовой проверкой.** Чужой словарь
-# кириллицу не объявляет незнакомой — он её **пропускает**: `aspell -d en` на «проверка»
-# отвечает пустотой ровно как русский. Одним словом «словарь есть, но не тот» не
-# отличить от «словарь на месте»; испорченное слово в паре отличает их обоих.
+# ⚠⚠ **A pair, not a single word, and a smoke test caught this.** A foreign
+# dictionary does not declare Cyrillic unknown — it **passes** it:
+# `aspell -d en` answers "проверка" with emptiness exactly like the Russian
+# one. With one word "there is a dictionary, but the wrong one" is
+# indistinguishable from "the dictionary is in place"; the corrupted word in
+# the pair tells the two apart.
 DICTIONARY_SPELL_CHECK_RU_PROBE_GOOD = 'проверка'
 DICTIONARY_SPELL_CHECK_RU_PROBE_BAD = 'провреказьх'
 
 
 def dictionary_spell_check_ru(root=None, rare: int = DICTIONARY_SPELL_CHECK_RU_RARE,
                               near: int = DICTIONARY_SPELL_CHECK_RU_NEAR) -> list[dict]:
-    """Найти опечатки в русской прозе репозитория по системному словарю.
+    """Find typos in the repository's Russian prose via the system dictionary.
 
-    Смотрит ту же прозу, что `tool_typo`: докстринги и комментарии `*.py`,
-    комментарии js-семейства и `*.md`; код в обратных кавычках, заборы и адреса
-    из неё уже вырезаны.
+    Looks at the same prose as `tool_typo`: `*.py` docstrings and comments, the
+    js family's comments and `*.md`; backticked code, fences and addresses are
+    already cut from it.
 
     Args:
-        root: корень репозитория; пусто — **текущий каталог**. ⚠ Не как у
-            `tool_typo`, который по умолчанию берёт корень общего слоя: орфографию
-            спрашивают про тот репозиторий, в котором стоят.
-        rare: сколько раз слово может встретиться и остаться подозрительным.
-        near: на сколько букв подсказка словаря может отстоять от слова.
+        root: repository root; empty — **the current directory**. ⚠ Not like
+            `tool_typo`, which takes the shared layer's root by default:
+            spelling is asked about the repository you are standing in.
+        rare: how often a word may occur and stay suspicious.
+        near: how many letters a dictionary suggestion may sit from the word.
 
     Returns:
-        list[dict]: находки полями `word`, `count`, `like` (чем словарь предлагает
-        заменить), `like_count` (сколько раз замена встречается в корпусе),
-        `places`. Порядок — по частоте замены убывающе: бесспорное сверху. Пустой
-        список — либо чисто, либо словаря нет; что именно, отвечает
-        `dictionary_spell_check_ru_ready`.
+        list[dict]: findings with fields `word`, `count`, `like` (what the
+        dictionary suggests instead), `like_count` (how often the replacement
+        occurs in the corpus), `places`. Order — by replacement frequency,
+        descending: the indisputable on top. An empty list means either clean
+        or no dictionary; `dictionary_spell_check_ru_ready` says which.
 
-    ⚠⚠ **Находка — это четыре условия сразу**, а не «словарь не знает»: слово от
-    шести букв, встречается редко, подсказка в одну букву, и подсказка живёт в
-    нашем корпусе **не хвостом слова, а серединой**. Поодиночке ни одно не работает
-    — замеры и причина каждого в шапке модуля.
+    ⚠⚠ **A find is four conditions at once**, not "the dictionary does not
+    know it": the word is six letters or more, it occurs rarely, the suggestion
+    is one letter away, and the suggestion lives in our corpus **by its
+    middle, not its tail**. Each condition alone does not work — the
+    measurements and the reason for each are in the module header.
 
-    ⚠ **Словаря нет — пустой список, а не исключение.** Проверка стоит в заставе
-    перед коммитом, и падать из-за ненастроенной машины ей нельзя: застава при
-    своей поломке пропускает, а не держит.
+    ⚠ **No dictionary — an empty list, not an exception.** The check runs in
+    the gate before a commit, and it must not crash because of an unconfigured
+    machine: a broken gate lets through, it does not hold.
     """
     base = Path(root) if root else Path.cwd()
     if not dictionary_spell_check_ru_ready():
@@ -195,17 +208,19 @@ def dictionary_spell_check_ru(root=None, rare: int = DICTIONARY_SPELL_CHECK_RU_R
 
 
 def dictionary_spell_check_ru_ready() -> str:
-    """Каким словарём проверяем. Пустая строка — русского словаря в системе нет.
+    """Which dictionary we check with. Empty string — no Russian dictionary on the system.
 
     Returns:
-        str: `aspell` или `hunspell`; пусто — ни одного рабочего.
+        str: `aspell` or `hunspell`; empty — neither works.
 
-    ⚠ Проверяется **вызовом**, а не наличием файла: `hunspell-ru` ставит данные
-    без бинарника, и «пакет стоит» ещё не значит «спросить есть чем».
+    ⚠ Checked by **calling**, not by a file being there: `hunspell-ru`
+    installs data without a binary, and "package installed" does not yet mean
+    "there is something to ask with".
 
-    ⚠⚠ Проба — **пара слов**, настоящее и испорченное: чужой словарь кириллицу не
-    объявляет незнакомой, а пропускает, и на одном слове «не тот язык» неотличимо
-    от «всё в порядке» (см. `DICTIONARY_SPELL_CHECK_RU_PROBE_GOOD`).
+    ⚠⚠ The probe is **a pair of words**, a real one and a corrupted one: a
+    foreign dictionary does not declare Cyrillic unknown, it passes it, and
+    with one word "wrong language" is indistinguishable from "all fine"
+    (see `DICTIONARY_SPELL_CHECK_RU_PROBE_GOOD`).
     """
     for name, command in DICTIONARY_SPELL_CHECK_RU_ENGINES:
         said = _ask(command, (DICTIONARY_SPELL_CHECK_RU_PROBE_GOOD,
@@ -220,39 +235,40 @@ def dictionary_spell_check_ru_ready() -> str:
 def main() -> int:
     """CLI: `python -m dictionary_.dictionary_spell_check_ru [--root .] [--rare N]`.
 
-    Код возврата — число находок (0 — чисто, потолок 125), как у `tool_typo`:
-    проверку вешают хуком, а хук читает код, а не глазами вывод.
+    The exit code is the number of findings (0 — clean, capped at 125), like
+    `tool_typo`: the check is hung as a hook, and a hook reads the code rather
+    than eyeballing the output.
     """
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Опечатки в русской прозе по системному словарю: слово, которого '
-                    'словарь не знает, а его замена — частое слово нашего корпуса в '
-                    'одну букву отсюда.')
-    ap.add_argument('--root', default='', help='корень; пусто — текущий каталог')
+        description='Typos in Russian prose via the system dictionary: a word the '
+                    'dictionary does not know, whose replacement is a frequent word '
+                    'of our corpus one letter away.')
+    ap.add_argument('--root', default='', help='root; empty — the current directory')
     ap.add_argument('--rare', type=int, default=DICTIONARY_SPELL_CHECK_RU_RARE,
-                    help='сколько раз слово может встретиться (умолчание '
+                    help='how often a word may occur (default '
                          f'{DICTIONARY_SPELL_CHECK_RU_RARE})')
     ap.add_argument('--distance', type=int, default=DICTIONARY_SPELL_CHECK_RU_NEAR,
-                    help=f'букв до замены (умолчание {DICTIONARY_SPELL_CHECK_RU_NEAR}; '
-                         '2 добавит словоформы терминов)')
+                    help=f'letters to the replacement (default {DICTIONARY_SPELL_CHECK_RU_NEAR}; '
+                         '2 adds term word forms)')
     ns = ap.parse_args()
 
     engine = dictionary_spell_check_ru_ready()
     if not engine:
-        print('русского словаря в системе нет — проверка пропущена.\n'
-              'поставить: sudo apt install -y aspell-ru')
+        print('no Russian dictionary on the system — check skipped.\n'
+              'to install: sudo apt install -y aspell-ru')
         return 0
 
     rows = dictionary_spell_check_ru(ns.root or None, rare=ns.rare, near=ns.distance)
     if not rows:
-        print(f'орфографических находок нет (словарь: {engine}; '
-              'согласование и управление это не проверяет)')
+        print(f'no spelling findings (dictionary: {engine}; '
+              'agreement and government are not checked)')
         return 0
 
-    print(f'📖 ПОХОЖЕ НА ОПЕЧАТКУ — {len(rows)} (словарь: {engine})')
+    print(f'📖 LOOKS LIKE A TYPO — {len(rows)} (dictionary: {engine})')
     for row in rows:
-        print(f"  «{row['word']}» ×{row['count']}  →  похоже на «{row['like']}» "
+        print(f"  «{row['word']}» ×{row['count']}  →  looks like «{row['like']}» "
               f"×{row['like_count']}")
         for place in row['places']:
             print(f'      {place}')
@@ -261,14 +277,15 @@ def main() -> int:
 
 
 def _like(word: str, hints: list, counts, near: int) -> str:
-    """Чем словарь предлагает заменить слово, если это похоже на опечатку.
+    """What the dictionary suggests for the word, if that looks like a typo.
 
-    Пустая строка — не похоже: замена далеко, её нет в корпусе либо расходится со
-    словом одним хвостом (то есть это падежная форма того же термина).
+    Empty string — not similar: the replacement is far, absent from the corpus,
+    or differs from the word by a tail only (that is, it is the same term's
+    case form).
 
-    ⚠ Подсказки с пробелом и дефисом выброшены: `непустоте` → `не пустоте` это не
-    замена слова, а разбиение, и расстояние у него всегда мало — такие подсказки
-    есть почти у каждого слитного термина.
+    ⚠ Suggestions with a space or a hyphen are dropped: `непустоте` →
+    `не пустоте` is not replacing a word but splitting one, and its distance is
+    always small — almost every glued term has such suggestions.
     """
     near_ones = [(_distance(word, one), one) for one in hints
                  if ' ' not in one and '-' not in one and counts.get(one)]
@@ -281,13 +298,13 @@ def _like(word: str, hints: list, counts, near: int) -> str:
 
 
 def _same_stem(word: str, like: str) -> bool:
-    """Слова расходятся только хвостом — значит это одна основа в двух формах.
+    """The words differ by the tail only — so this is one stem in two forms.
 
-    ⚠⚠ Главный отсев после словаря, и он не косметический: словарь не знает
-    падежных форм терминов и подсказывает тот же термин в другом падеже —
-    «габарити» → «габарит», «сервисам» → «сервиса», «рестарты» → «рестарт».
-    Опечатка же ломает букву **внутри** слова: «кавышки», «заголошки», «оригнал».
-    Замер: 193 находки против 98.
+    ⚠⚠ The main filter after the dictionary, and not a cosmetic one: the
+    dictionary does not know terms' case forms and suggests the same term in
+    another case — «габарити» → «габарит», «сервисам» → «сервиса»,
+    «рестарты» → «рестарт». A typo breaks a letter **inside** the word:
+    «кавышки», «заголошки», «оригнал». Measured: 193 findings vs 98.
     """
     common = 0
     for one, two in zip(word, like):
@@ -300,11 +317,11 @@ def _same_stem(word: str, like: str) -> bool:
 
 
 def _lines(base: Path) -> list[tuple]:
-    """Проза репозитория тройками (файл, строка, текст).
+    """The repository's prose as triples (file, line, text).
 
-    ⚠ Берётся у `tool_typo_prose` и разбирается обратно, а не собирается своим
-    обходом: вырезание кода в обратных кавычках, заборов и адресов — его работа, и
-    вторая копия этих правил разошлась бы с первой молча.
+    ⚠ Taken from `tool_typo_prose` and parsed back, not gathered with our own
+    walk: cutting backticked code, fences and addresses is its job, and a
+    second copy of those rules would silently drift from the first.
     """
     out = []
     for row in tool_typo_prose(str(base)).split('\n'):
@@ -317,14 +334,15 @@ def _lines(base: Path) -> list[tuple]:
 
 
 def _unknown(words) -> dict:
-    """Незнакомые словарю слова и его замены к ним: `{слово: [замены]}`.
+    """Words unknown to the dictionary and its suggestions: `{word: [replacements]}`.
 
-    Спрашивается **одним вызовом** на все слова: тринадцать тысяч запусков `aspell`
-    стоили бы минут, один поток — секунды.
+    Asked in **one call** for all words: thirteen thousand `aspell` launches
+    would cost minutes, one process — seconds.
 
-    ⚠ Ответ `-a` читается построчно, и нас занимают только строки `&` — «не знаю,
-    вот замены». Строка `#` («не знаю, замен нет») находкой стать не может по
-    устройству отбора: без замены сравнивать не с чем.
+    ⚠ The `-a` answer is read line by line, and only the `&` lines concern us —
+    "do not know, here are replacements". A `#` line ("do not know, no
+    replacements") cannot become a find by the filter's design: with no
+    replacement there is nothing to compare against.
     """
     command = next((c for n, c in DICTIONARY_SPELL_CHECK_RU_ENGINES
                     if n == dictionary_spell_check_ru_ready()), None)
@@ -350,11 +368,11 @@ def _unknown(words) -> dict:
 
 
 def _ask(command, words, timeout: int = 60):
-    """Спросить движок словаря про слова. `None` — движка нет или он не ответил.
+    """Ask a dictionary engine about words. `None` — no engine or it did not answer.
 
-    ⚠ Первая строка ввода — `!`: у обоих движков это «режим терпимости», без него
-    длинный список слов они разбирают как команды при первом же символе `*` или `+`
-    в начале строки.
+    ⚠ The first input line is `!`: for both engines that is "lax mode";
+    without it they parse a long word list as commands at the first `*` or `+`
+    at the start of a line.
     """
     try:
         done = subprocess.run(command, input='!\n' + '\n'.join(words) + '\n',
@@ -367,11 +385,11 @@ def _ask(command, words, timeout: int = 60):
 
 
 def _distance(first: str, second: str) -> int:
-    """Сколько правок (вставка, удаление, замена) между словами — Левенштейн.
+    """How many edits (insert, delete, substitute) between words — Levenshtein.
 
-    ⚠ Разница длин больше трёх отвечает сразу: нас занимает только близкое, и
-    считать полную матрицу ради заведомо далёкой пары незачем — слов в прогоне
-    тринадцать тысяч, у каждого до сорока замен.
+    ⚠ A length difference over three answers at once: only close pairs concern
+    us, and building the full matrix for an obviously far pair is pointless —
+    a run has thirteen thousand words, each with up to forty replacements.
     """
     if abs(len(first) - len(second)) > 3:
         return 9
@@ -387,7 +405,7 @@ def _distance(first: str, second: str) -> int:
 
 
 def _allow(base: Path) -> set:
-    """Свои слова проекта из `.spell-allow`. Нет файла — пустое множество."""
+    """The project's own words from `.spell-allow`. No file — an empty set."""
     path = base / DICTIONARY_SPELL_CHECK_RU_ALLOW
     try:
         rows = path.read_text(encoding='utf-8').split('\n')

@@ -1,14 +1,14 @@
 """
-Замер зон кадра: что и насколько изменилось, где край заплатки — цифрами.
+Frame zone measurement: what changed and by how much, where the patch edge is — in numbers.
 
-Раунды спорили вслепую «лицо жёлтое / квадрат видно», пока каждый раз не
-придумывался heredoc-замер. Теперь один вызов: медианы зон композита против
-оригинала, Δ по ним, максимум вне области вшивки (должен быть 0 — вне маски
-кадр байт в байт) и скачок на самой границе (перо сглаживает, большой скачок
-значит маска резала лицо).
+Rounds argued blind "the face is yellow / the square shows" until a heredoc
+measurement was invented each time. Now it is one call: zone medians of the
+composite against the original, Δ over them, the maximum outside the paste
+area (must be 0 — outside the mask the frame is byte-identical) and the jump
+right at the border (the feather smooths, a big jump means the mask cut the face).
 
-Зоны берутся из геометрии точек (лоб/щёки/подбородок/тело), а не на глаз:
-те же доли, что режет маска ai_face_paste.
+Zones come from the points' geometry (forehead/cheeks/chin/body), not by eye:
+the same fractions the ai_face_paste mask cuts by.
 """
 import argparse
 import json
@@ -22,7 +22,7 @@ def _core(px):
 
 
 def image_probe_zones(box, kps=None, body=0.45):
-    """{'имя зоны': (x0,y0,x1,y1)} по боксу и точкам — те же доли, что маска."""
+    """{'zone name': (x0,y0,x1,y1)} from the box and points — the mask's same fractions."""
     x0, y0, x1, y1 = (int(v) for v in box)
     if not kps:
         return {'top': (x0, y0, x1, y0 + int((y1 - y0) * 0.3)),
@@ -39,12 +39,13 @@ def image_probe_zones(box, kps=None, body=0.45):
 
 
 def image_probe_diff(composite, source, box=None, kps=None):
-    """Зоны композита против оригинала; {'zones','outside','seam'}.
+    """Composite zones against the original; {'zones','outside','seam'}.
 
-    `zones[имя]` = {'now','was','delta'} — медианы RGB (RGB, не BGR) зоны
-    композита и оригинала и их разница; `outside` — max |Δ| вне бокса (0 =
-    кадр вне вшивки не тронут); `seam` — max |Δ| на полосе 2 px у границы бокса
-    изнутри (большой — маска резала лицо, малый — перо работает).
+    `zones[name]` = {'now','was','delta'} — the RGB medians (RGB, not BGR) of
+    the composite's and the original's zone and their difference; `outside` —
+    max |Δ| outside the box (0 = the frame beyond the paste is untouched);
+    `seam` — max |Δ| on a 2 px band inside the box border (large — the mask cut
+    the face, small — the feather works).
     """
     import cv2
     import numpy as np
@@ -53,7 +54,7 @@ def image_probe_diff(composite, source, box=None, kps=None):
     src = cv2.imdecode(np.frombuffer(open(source, 'rb').read(), np.uint8),
                        cv2.IMREAD_COLOR)
     if comp is None or src is None:
-        raise ValueError('не прочитана пара кадров для probe')
+        raise ValueError('the frame pair for probe is unreadable')
     box = box or [0, 0, comp.shape[1], comp.shape[0]]
     zones = image_probe_zones(box, kps)
     out = {'zones': {}, 'outside': 0, 'seam': 0}
@@ -86,7 +87,7 @@ def image_probe_diff(composite, source, box=None, kps=None):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(prog='image_probe',
-                                 description='замер зон и шва композита')
+                                 description='composite zone and seam measurement')
     ap.add_argument('composite')
     ap.add_argument('--source', default='')
     ap.add_argument('--box', default='')

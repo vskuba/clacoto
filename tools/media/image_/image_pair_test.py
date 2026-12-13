@@ -1,4 +1,4 @@
-"""Тесты `image_pair` — построчная/постолбцовая сверка кадров и вшивка части."""
+"""Tests for `image_pair` — row/column-wise frame comparison and splicing a part."""
 import sys
 
 import numpy as np
@@ -18,7 +18,7 @@ def _png(tmp_path, name, arr, mode=None):
 
 
 def _pair(tmp_path):
-    """Пара 30x40: во втором кадре блок cols 25..29, rows 5..9 инвертирован."""
+    """A 30x40 pair: in the second frame the block cols 25..29, rows 5..9 is inverted."""
     a = np.full((30, 40, 3), 200, np.uint8)
     b = a.copy()
     b[5:10, 25:30] = 40
@@ -31,7 +31,7 @@ def test_diff_rows_groups_and_bbox(tmp_path):
     a, b = _pair(tmp_path)
     res = image_pair_diff_rows(a, b)
     assert res['axis'] == 'y' and res['pixels'] == 25
-    assert res['groups'] == [(5, 9)]                    # включительно
+    assert res['groups'] == [(5, 9)]                    # inclusive
     assert res['bbox'] == (25, 5, 30, 10)
     assert res['max'] == 160
 
@@ -48,11 +48,11 @@ def test_diff_rows_identical_and_thresh(tmp_path):
     res = image_pair_diff_rows(a, a)
     assert res['pixels'] == 0 and res['groups'] == [] and res['bbox'] is None
     assert res['max'] == 0
-    a2, b2 = _pair(tmp_path)                            # тот же блок, но слабее
+    a2, b2 = _pair(tmp_path)                            # the same block, but weaker
     b2 = str(tmp_path / 'soft.png')
     base = np.full((30, 40, 3), 200, np.uint8)
     soft = base.copy()
-    soft[5:10, 25:30] = 190                             # дельта 10
+    soft[5:10, 25:30] = 190                             # delta 10
     Image.fromarray(soft).save(b2)
     assert image_pair_diff_rows(a2, b2, thresh=2)['pixels'] == 25
     assert image_pair_diff_rows(a2, b2, thresh=50)['pixels'] == 0
@@ -72,9 +72,9 @@ def test_diff_rows_errors(tmp_path):
     with pytest.raises(ValueError, match="axis — 'y'"):
         image_pair_diff_rows(a, a, axis='z')
     gray = _png(tmp_path, 'g.png', np.full((30, 40, 3), 200, np.uint8), mode='L')
-    with pytest.raises(ValueError, match='кадры не пара'):
+    with pytest.raises(ValueError, match='the frames are not a pair'):
         image_pair_diff_rows(a, gray)
-    with pytest.raises(ValueError, match='не лежит в кадре'):
+    with pytest.raises(ValueError, match='does not lie in the frame'):
         image_pair_diff_rows(a, a, rect=(0, 0, 41, 30))
 
 
@@ -117,10 +117,10 @@ def test_splice_keeps_alpha(tmp_path):
 
 def test_splice_pos_bounds(tmp_path):
     a = _png(tmp_path, 'b.png', np.full((30, 40, 3), 100, np.uint8))
-    res = image_pair_splice(a, a, str(tmp_path / 'o.png'), 30)   # весь из base
+    res = image_pair_splice(a, a, str(tmp_path / 'o.png'), 30)   # all from base
     assert np.array_equal(np.asarray(Image.open(res['out'])),
                           np.full((30, 40, 3), 100, np.uint8))
-    with pytest.raises(ValueError, match='вне оси'):
+    with pytest.raises(ValueError, match='outside the axis'):
         image_pair_splice(a, a, str(tmp_path / 'o.png'), 31)
 
 
@@ -129,7 +129,7 @@ def test_splice_errors(tmp_path):
     with pytest.raises(ValueError, match="axis — 'y'"):
         image_pair_splice(a, a, '', 5, axis='q')
     small = _png(tmp_path, 's.png', np.full((30, 20, 3), 100, np.uint8))
-    with pytest.raises(ValueError, match='не пара'):
+    with pytest.raises(ValueError, match='not a pair'):
         image_pair_splice(a, small, str(tmp_path / 'o.png'), 5)
 
 
@@ -149,5 +149,5 @@ def test_cli_splice(tmp_path, monkeypatch):
 def test_cli_diff_rows_needs_two(tmp_path, monkeypatch):
     a = _png(tmp_path, 'a.png', np.zeros((10, 10, 3), np.uint8))
     monkeypatch.setattr(sys, 'argv', ['prog', 'diff-rows', a, a, a])
-    with pytest.raises(SystemExit, match='нужно ровно два кадра'):
+    with pytest.raises(SystemExit, match='need exactly two frames'):
         main()

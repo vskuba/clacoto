@@ -1,4 +1,4 @@
-"""Тесты `docx_toc` — оглавление правится на пакете из `zipfile`; печать подменена, кроме одной пробы."""
+"""Tests for `docx_toc` — the TOC is edited on a `zipfile` package; printing is swapped out but one probe."""
 import shutil
 import tempfile
 import zipfile
@@ -36,7 +36,7 @@ _TITLES = {'ВСТУП': 5, '1.1. Пункт': 6, 'СПИСОК ВИКОРИСТ
 
 
 def _docx(path: str, body: str = _BODY) -> str:
-    """Минимальный .docx с оглавлением и двумя секциями."""
+    """A minimal .docx with a table of contents and two sections."""
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr(DOCX_TYPES, _CT)
         z.writestr('_rels/.rels', _RELS)
@@ -47,13 +47,13 @@ def _docx(path: str, body: str = _BODY) -> str:
 
 
 def _pkg(tmp_path, body: str = _BODY) -> str:
-    """Распакованный пакет: правкам `docx_toc_*` нужен документ на диске, а не в памяти."""
+    """An unpacked package: the `docx_toc_*` edits need the document on disk, not in memory."""
     target = str(Path(tmp_path if isinstance(tmp_path, str) else tempfile.mkdtemp()) )
     return docx_unpack(_docx(str(Path(target) / 'src.docx'), body), str(Path(target) / 'pkg'))
 
 
 def _fake_print(monkeypatch, plan: dict, calls: list) -> None:
-    """Печать и поиск по PDF подменены: страницы берутся из плана, soffice не зовётся."""
+    """Printing and the PDF search are swapped: pages come from the plan, soffice is not called."""
     monkeypatch.setattr(toc_module, 'docx_toc_render', lambda src, out_dir=None: 'fake.pdf')
 
     def find(pdf_path, titles, skip_pages=()):
@@ -84,7 +84,7 @@ def test_docx_toc_write_replaces_lines_and_marks_missing_pages(tmp_path):
     assert docx_text(first).endswith('5') and docx_text(second).endswith('?')
     assert 'w:leader="dot"' in first.toxml() and 'w:tab w:val="right"' in first.toxml()
     assert '.gutter' not in first.toxml() and '.....' not in docx_text(first)
-    assert docx_body_blocks(dom)[3].tagName == 'w:p'       # разрыв секции под строками цел
+    assert docx_body_blocks(dom)[3].tagName == 'w:p'       # the section break under the lines survives
 
 
 def test_docx_toc_pages_applies_offset_and_reports_shift(monkeypatch):
@@ -94,9 +94,9 @@ def test_docx_toc_pages_applies_offset_and_reports_shift(monkeypatch):
     assert got['pages'] == {'ВСТУП': '5', '1.1. Пункт': '6', 'СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ': '25'}
     assert got['offset'] == 0 and got['shifted'] == []
     back = docx_toc_pages('fake.pdf', ['СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ', 'ВСТУП'])
-    assert back['shifted'] == ['ВСТУП']                    # страницы идут назад — видно сразу
+    assert back['shifted'] == ['ВСТУП']                    # pages go backwards — visible at once
     with pytest.raises(ValueError):
-        docx_toc_pages('fake.pdf', ['ВСТУП'], 'нет такого', 25)
+        docx_toc_pages('fake.pdf', ['ВСТУП'], 'no such title', 25)
 
 
 def test_docx_toc_fill_converges_and_keeps_section_break(tmp_path, monkeypatch):
@@ -110,7 +110,7 @@ def test_docx_toc_fill_converges_and_keeps_section_break(tmp_path, monkeypatch):
     lines = [docx_text(b) for b in docx_body_blocks(docx_load(docx_unpack(
         out, str(tmp_path / 'check'))))[1:4]]
     assert lines[0].startswith('ВСТУП') and lines[0].endswith('5') and lines[2].endswith('25')
-    assert '.....' not in '\n'.join(lines)                 # старые строки вычищены
+    assert '.....' not in '\n'.join(lines)                 # the old lines are scrubbed
     assert docx_info(out)['section_count'] == 2
 
 
@@ -122,7 +122,7 @@ def test_docx_toc_fill_refuses_junk_arguments(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         docx_toc_fill(src, out, 99, r'^(ВСТУП|СПИСОК)\b')
     with pytest.raises(ValueError):
-        docx_toc_fill(src, out, 0, r'^(нет такого)\b')
+        docx_toc_fill(src, out, 0, r'^(no such heading)\b')
 
 
 def test_docx_toc_render_refuses_without_soffice(monkeypatch):
@@ -131,7 +131,7 @@ def test_docx_toc_render_refuses_without_soffice(monkeypatch):
         docx_toc_render('anything.docx')
 
 
-@pytest.mark.skipif(shutil.which('soffice') is None, reason='LibreOffice не установлен')
+@pytest.mark.skipif(shutil.which('soffice') is None, reason='LibreOffice not installed')
 def test_docx_toc_render_prints_pdf(tmp_path):
     pdf = Path(docx_toc_render(_docx(str(tmp_path / 'src.docx')), str(tmp_path / 'out')))
     assert pdf.exists() and pdf.read_bytes()[:4] == b'%PDF' and pdf.stat().st_size > 1000

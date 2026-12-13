@@ -1,9 +1,10 @@
-"""Тесты `dictionary_spell_check_ru`: подпись опечатки — офлайн, без системного словаря.
+"""Tests for `dictionary_spell_check_ru`: the typo signature — offline, without a system dictionary.
 
-Движок подделан в единственной точке, где его спрашивают (`_ask`): проба-пара, разбор
-вывода `-a`, четыре условия отбора и порядок выдачи проходят на настоящей логике и
-настоящем мини-корпусе в `tmp_path`. `aspell`/`hunspell` не зовутся вовсе — проверка
-стоит заставой перед коммитом и обязана вести себя как тишина там, где словаря нет.
+The engine is faked at the single point where it is asked (`_ask`): the probe pair,
+the parsing of `-a` output, the four filter conditions and the output order all run
+on the real logic and a real mini-corpus in `tmp_path`. `aspell`/`hunspell` are
+never called — the check stands as a pre-commit gate and must behave like silence
+where there is no dictionary.
 """
 import subprocess
 import sys
@@ -15,81 +16,81 @@ from dictionary_.dictionary_spell_check_ru import (
     dictionary_spell_check_ru, dictionary_spell_check_ru_ready, main)
 
 
-# ————— слово и расстояние —————
+# ————— word and distance —————
 
 def test_word_split_takes_only_cyrillic():
-    """Регистр латиницы и смешанные слова прозе не отдают: в выборку только кириллица."""
+    """Latin case and mixed words are not given to the prose: only Cyrillic makes the sample."""
     words = spell.DICTIONARY_SPELL_CHECK_RU_WORD.findall(
         'workflow кавычки INSERT uid Ёлка ёлка-раз two')
     assert words == ['кавычки', 'Ёлка', 'ёлка', 'раз']
 
 
 def test_distance_counts_single_edits():
-    """Замена, вставка и удаление буквы — по одной правке; равные слова — ноль."""
+    """Substituting, inserting and deleting a letter — one edit each; equal words — zero."""
     assert spell._distance('кавышки', 'кавычки') == 1
-    assert spell._distance('оригинал', 'оригнал') == 1      # пропуск буквы
+    assert spell._distance('оригинал', 'оригнал') == 1      # a missing letter
     assert spell._distance('abc', 'abc') == 0
-    assert spell._distance('abc', 'abcd') == 1             # вставка
-    assert spell._distance('abcd', 'abc') == 1             # удаление
+    assert spell._distance('abc', 'abcd') == 1             # an insertion
+    assert spell._distance('abcd', 'abc') == 1             # a deletion
 
 
 def test_distance_far_pair_shortcuts_to_nine():
-    """Разница длин больше трёх — девятка, полная матрица ради далёкой пары не считается."""
+    """A length difference over three — nine; the full matrix is not built for a far pair."""
     assert spell._distance('abc', 'abcdefg') == 9
     assert spell._distance('', 'abcd') == 9
-    assert spell._distance('abc', 'abcdef') == 3           # ровно три — ещё считаем
+    assert spell._distance('abc', 'abcdef') == 3           # exactly three — still counted
 
 
-# ————— «то же слово в другой форме» —————
+# ————— "the same word in another form" —————
 
 def test_same_stem_tail_only_pairs_are_forms():
-    """Расходятся только хвостом — это падежная форма термина, не опечатка."""
+    """Differing by the tail only — that is a term's case form, not a typo."""
     for word, like in (('габарити', 'габарит'), ('сервисам', 'сервиса'),
                        ('рестарты', 'рестарт'), ('ширинам', 'ширина')):
         assert spell._same_stem(word, like), (word, like)
 
 
 def test_same_stem_inner_break_is_typo():
-    """Буква сломана внутри — общим префиксом это не прикроешь: «кавышки» не «кавычки»."""
+    """A letter broken inside — a common prefix will not cover it: «кавышки» is not «кавычки»."""
     for word, like in (('кавышки', 'кавычки'), ('обьект', 'объект'),
                        ('оригнал', 'оригинал'), ('заголошки', 'заголовки'),
                        ('лотерея', 'лотарея')):
         assert not spell._same_stem(word, like), (word, like)
 
 
-# ————— выбор замены —————
+# ————— picking the replacement —————
 
 def test_like_picks_near_hint_present_in_corpus():
-    """Одна буква до частого слова корпуса — это замена, и она называется."""
+    """One letter to a frequent corpus word — that is the replacement, and it is named."""
     assert spell._like('кавышки', ['кавычки'], Counter({'кавычки': 74}), 1) == 'кавычки'
 
 
 def test_like_drops_absent_far_hyphenated_and_split_hints():
-    """Замена обязана жить в корпусе, стоять близко и быть словом, а не разбиением."""
-    assert spell._like('докстринг', ['декстрин'], Counter(), 1) == ''       # в корпусе нет
+    """The replacement must live in the corpus, sit close, and be a word, not a split."""
+    assert spell._like('докстринг', ['декстрин'], Counter(), 1) == ''       # absent from the corpus
     assert spell._like('непустоте', ['не пустоте'], Counter({'не пустоте': 5}), 1) == ''
     assert spell._like('похорошему', ['по-хорошему'], Counter({'по-хорошему': 5}), 1) == ''
-    assert spell._like('файлик', ['файл'], Counter({'файл': 4}), 1) == ''   # две буквы — далеко
+    assert spell._like('файлик', ['файл'], Counter({'файл': 4}), 1) == ''   # two letters — too far
 
 
 def test_like_drops_wordform_of_same_term():
-    """Подсказка — тот же термин в другом падеже: находки нет, словарь подсказывает форму."""
+    """The suggestion is the same term in another case: no find, the dictionary hints a form."""
     assert spell._like('габарити', ['габарит'], Counter({'габарит': 9}), 1) == ''
 
 
 def test_like_prefers_nearer_then_frequent():
-    """Сперва близость, только при равной близости — частотность в корпусе."""
+    """Closeness first; only at equal closeness — corpus frequency."""
     assert spell._like('лотерея', ['лотаре', 'лотарея'],
                        Counter({'лотаре': 50, 'лотарея': 3}), 2) == 'лотарея'
-    # равная близость — берём то, что чаще живёт в корпусе:
+    # equal closeness — take the one that lives in the corpus more often:
     assert spell._like('лотерея', ['лотарея', 'лотврея'],
                        Counter({'лотарея': 5, 'лотврея': 50}), 1) == 'лотврея'
 
 
-# ————— разговор с движком —————
+# ————— talking to the engine —————
 
 def test_ask_builds_pipe_input_and_reads_stdout(monkeypatch):
-    """Вход — строка `!` и слова построчно; выход — stdout при коде 0."""
+    """Input — the `!` line and the words line by line; output — stdout at exit code 0."""
     seen = {}
 
     def fake_run(command, input=None, **kwargs):
@@ -105,7 +106,7 @@ def test_ask_builds_pipe_input_and_reads_stdout(monkeypatch):
 
 
 def test_ask_silent_on_failure_and_absent_engine(monkeypatch):
-    """Движок умер, не найден или вернул ненулевой код — `None`, а не исключение."""
+    """Engine dead, not found or a nonzero exit code — `None`, not an exception."""
     def run_absent(*a, **kw):
         raise FileNotFoundError('aspell')
 
@@ -121,10 +122,10 @@ def test_ask_silent_on_failure_and_absent_engine(monkeypatch):
     assert spell._ask(('aspell',), ('слово',)) is None
 
 
-# ————— проба: жив ли русский словарь —————
+# ————— probe: is the Russian dictionary alive —————
 
 def test_ready_takes_first_engine_that_flags_only_corrupted(monkeypatch):
-    """`aspell` с русским словарём: испорченное слово знает незнакомым, настоящее молчит."""
+    """`aspell` with a Russian dictionary: flags the corrupted word, stays silent on the real one."""
     def fake_ask(command, words, timeout=60):
         if command[0] == 'aspell':
             return f'# {spell.DICTIONARY_SPELL_CHECK_RU_PROBE_BAD} 1 1\n'
@@ -135,10 +136,10 @@ def test_ready_takes_first_engine_that_flags_only_corrupted(monkeypatch):
 
 
 def test_ready_skips_engine_that_passes_cyrillic_or_flags_both(monkeypatch):
-    """Чужой словарь кириллицу пропускает, «-flag-all» знает и испорченное — обоим нет."""
+    """A foreign dictionary passes Cyrillic, "flag-all" knows the corrupted one too — neither qualifies."""
     def fake_ask(command, words, timeout=60):
         if command[0] == 'aspell':
-            return ''                                    # молчит и на хорошем, и на битом
+            return ''                                    # silent on both the good and the broken one
         return f'# {spell.DICTIONARY_SPELL_CHECK_RU_PROBE_GOOD} 1 1\n' \
                f'# {spell.DICTIONARY_SPELL_CHECK_RU_PROBE_BAD} 1 1\n'
 
@@ -147,7 +148,7 @@ def test_ready_skips_engine_that_passes_cyrillic_or_flags_both(monkeypatch):
 
 
 def test_ready_falls_to_hunspell_when_aspell_dead(monkeypatch):
-    """`aspell` без русского словаря мёртв — берём `hunspell`, если пробу прошёл он."""
+    """`aspell` without a Russian dictionary is dead — take `hunspell` if it passed the probe."""
     def fake_ask(command, words, timeout=60):
         if command[0] == 'aspell':
             return None
@@ -157,10 +158,10 @@ def test_ready_falls_to_hunspell_when_aspell_dead(monkeypatch):
     assert dictionary_spell_check_ru_ready() == 'hunspell'
 
 
-# ————— разбор вывода `-a` и прозы —————
+# ————— parsing `-a` output and prose —————
 
 def test_unknown_parses_pipe_lines(monkeypatch):
-    """Строку `&` читаем в {слово: замены} (нижним регистром); `#`, `@`, `?` — мимо."""
+    """The `&` lines read into {word: replacements} (lowercased); `#`, `@`, `?` — skipped."""
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: 'aspell')
 
     def fake_ask(command, words, timeout=60):
@@ -177,10 +178,10 @@ def test_unknown_parses_pipe_lines(monkeypatch):
 
 
 def test_unknown_without_working_engine_is_empty(monkeypatch):
-    """Словаря нет — пустой ответ без вызова движка; движок умер — тоже пусто."""
+    """No dictionary — an empty answer without calling the engine; engine dead — also empty."""
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: '')
     monkeypatch.setattr(spell, '_ask',
-                        lambda *a, **kw: (_ for _ in ()).throw(AssertionError('спрашивать некого')))
+                        lambda *a, **kw: (_ for _ in ()).throw(AssertionError('nobody to ask')))
     assert spell._unknown({'кавышки'}) == {}
 
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: 'aspell')
@@ -189,21 +190,21 @@ def test_unknown_without_working_engine_is_empty(monkeypatch):
 
 
 def test_lines_parses_prose_rows(monkeypatch):
-    """Строки `tool_typo_prose` разбираются обратно; мусор без адреса и номера — мимо."""
+    """`tool_typo_prose` rows parse back; junk without an address and a number is skipped."""
     monkeypatch.setattr(spell, 'tool_typo_prose', lambda root: (
         'a.py:3\tтекст\nb.md:10\tдругое\nмусор без таба\na.py:икс\tне номер'))
     assert spell._lines(Path('/x')) == [('a.py', 3, 'текст'), ('b.md', 10, 'другое')]
 
 
 def test_allow_reads_words_skips_comments_and_absence(tmp_path):
-    """.spell-allow: слова нижним регистром, пустяки и комментарии — мимо; нет файла — пусто."""
+    """.spell-allow: words lowercased, blanks and comments skipped; no file — empty."""
     (tmp_path / spell.DICTIONARY_SPELL_CHECK_RU_ALLOW).write_text(
-        'Кронджоб\n\n# свои термины\n  воркфлоу  \n', encoding='utf-8')
+        'Кронджоб\n\n# own terms\n  воркфлоу  \n', encoding='utf-8')
     assert spell._allow(tmp_path) == {'кронджоб', 'воркфлоу'}
     assert spell._allow(tmp_path / 'nope') == set()
 
 
-# ————— целиком: подпись опечатки на мини-корпусе —————
+# ————— whole: the typo signature on a mini-corpus —————
 
 CORPUS = """про кавычки в разметке
 кавычки и ещё кавычки повсюду
@@ -220,8 +221,8 @@ CORPUS = """про кавычки в разметке
 
 
 def test_typo_detected_and_others_filtered(tmp_path, monkeypatch):
-    """Находка — четыре условия сразу: редкое слово от шести букв и подсказка в одну букву."""
-    root = _repo(tmp_path, allow='# свои термины\nкронджоб\n')
+    """A find — four conditions at once: a rare word of six letters and a one-letter suggestion."""
+    root = _repo(tmp_path, allow='# own terms\nкронджоб\n')
     asked = []
     unknown = {'кавышки': ['кавычки'], 'габарити': ['габарит'],
                'докстринг': ['декстрин'], 'файлик': ['файл'], 'кронджоб': ['кронджейб']}
@@ -233,15 +234,15 @@ def test_typo_detected_and_others_filtered(tmp_path, monkeypatch):
     assert row['word'] == 'кавышки' and row['count'] == 1
     assert row['like'] == 'кавычки' and row['like_count'] == 3
     assert len(row['places']) == 1 and row['places'][0].startswith('pkg/mod.py:')
-    # форма термина («габарити»), термин вне корпуса («докстринг») — отброшены после словаря;
-    # короткое, частое и разрешённое — до него:
+    # a term's form («габарити»), a term outside the corpus («докстринг») — dropped after the dictionary;
+    # short, frequent and allowed — before it:
     assert 'кам' not in asked and 'кронджоб' not in asked
     assert 'терминов' not in asked and 'кавычки' not in asked
     assert 'кавышки' in asked and 'габарити' in asked
 
 
 def test_root_defaults_to_current_dir(tmp_path, monkeypatch):
-    """Без `root` спрашивают текущий каталог, а не корень общего слоя."""
+    """Without `root` the current directory is asked, not the shared layer's root."""
     root = _repo(tmp_path)
     monkeypatch.setattr(spell, '_ask', _engine({'кавышки': ['кавычки']}))
     monkeypatch.chdir(root)
@@ -250,24 +251,24 @@ def test_root_defaults_to_current_dir(tmp_path, monkeypatch):
 
 
 def test_no_dictionary_is_silence_not_crash(tmp_path, monkeypatch):
-    """Ни одного живого движка — пустой список, а не исключение: застава не держит."""
+    """Not one live engine — an empty list, not an exception: the gate does not hold."""
     monkeypatch.setattr(spell, '_ask', lambda command, words, timeout=60: None)
     assert dictionary_spell_check_ru(tmp_path / 'nope') == []
 
 
 def test_wider_near_admits_farther_replacement(tmp_path, monkeypatch):
-    """`near=2` зовёт и дальние подсказки; по умолчанию их нет, порядок — по частоте замены."""
+    """`near=2` pulls in farther suggestions; by default they are out, order — by replacement frequency."""
     root = _repo(tmp_path)
     monkeypatch.setattr(spell, '_ask',
                         _engine({'кавышки': ['кавычки'], 'файлик': ['файл']}))
 
     assert [row['word'] for row in dictionary_spell_check_ru(root)] == ['кавышки']
     assert [row['word'] for row in dictionary_spell_check_ru(root, near=2)] == \
-        ['файлик', 'кавышки']            # «файл» ×4 в корпусе — частотнее «кавычки» ×3
+        ['файлик', 'кавышки']            # «файл» ×4 in the corpus — more frequent than «кавычки» ×3
 
 
 def test_rare_zero_clamped_to_one(tmp_path, monkeypatch):
-    """`rare=0` не выключает проверку: порог зажат в единицу, двукратное слово не спрашивается."""
+    """`rare=0` does not switch the check off: the threshold clamps to one, a twice-occurring word is not asked."""
     root = _repo(tmp_path)
     asked = []
     unknown = {'кавышки': ['кавычки'], 'докстринг': ['декстрин', 'докстрин']}
@@ -276,11 +277,11 @@ def test_rare_zero_clamped_to_one(tmp_path, monkeypatch):
     rows = dictionary_spell_check_ru(root, rare=0)
 
     assert [row['word'] for row in rows] == ['кавышки']
-    assert 'докстринг' not in asked      # дважды в корпусе — выше сжатого порога
+    assert 'докстринг' not in asked      # twice in the corpus — above the clamped threshold
 
 
 def test_places_capped_at_three(tmp_path, monkeypatch):
-    """Адресов показываем не больше трёх — опечатка живёт в одном месте, не в списке."""
+    """No more than three addresses shown — a typo lives in one place, not in a list."""
     lines = ('лотерея и лотерея\nлотерея снова тут\nтут снова лотерея и снова\n'
              'лотарея дважды и лотарея')
     root = _repo(tmp_path, lines)
@@ -296,7 +297,7 @@ def test_places_capped_at_three(tmp_path, monkeypatch):
 # ————— CLI —————
 
 def test_cli_no_dictionary_skips_with_hint(monkeypatch, capsys):
-    """Словаря нет — пояснение с командой установки и код 0: хук не должен падать."""
+    """No dictionary — an explanation with the install command and code 0: a hook must not crash."""
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: '')
     monkeypatch.setattr(sys, 'argv', ['dictionary_spell_check_ru', '--root', '/unused'])
 
@@ -305,18 +306,18 @@ def test_cli_no_dictionary_skips_with_hint(monkeypatch, capsys):
 
 
 def test_cli_clean_reports_engine_and_zero(monkeypatch, capsys):
-    """Чисто — строка с именем словаря и код 0, молчания быть не должно."""
+    """Clean — a line naming the dictionary and code 0; silence is not allowed."""
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: 'aspell')
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru', lambda *a, **kw: [])
     monkeypatch.setattr(sys, 'argv', ['dictionary_spell_check_ru'])
 
     assert main() == 0
     out = capsys.readouterr().out
-    assert 'находок нет' in out and 'aspell' in out
+    assert 'no spelling findings' in out and 'aspell' in out
 
 
 def test_cli_prints_findings_returns_count(monkeypatch, capsys):
-    """Находки — заголовок со счётом, пары «слово → замена» и адреса; код — число находок."""
+    """Findings — a heading with a count, "word → replacement" pairs and addresses; the code — the finding count."""
     rows = [{'word': 'кавышки', 'count': 1, 'like': 'кавычки', 'like_count': 74,
              'places': ['pkg/mod.py:7', 'pkg/mod.py:31']}]
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: 'aspell')
@@ -325,11 +326,11 @@ def test_cli_prints_findings_returns_count(monkeypatch, capsys):
 
     assert main() == 1
     out = capsys.readouterr().out
-    assert 'ПОХОЖЕ НА ОПЕЧАТКУ — 1' in out and '«кавышки»' in out and 'pkg/mod.py:31' in out
+    assert 'LOOKS LIKE A TYPO — 1' in out and '«кавышки»' in out and 'pkg/mod.py:31' in out
 
 
 def test_cli_exit_code_capped_at_125(monkeypatch):
-    """Код возврата — потолок 125: хук читает код, а коды возврата меньше 256."""
+    """The exit code caps at 125: a hook reads the code, and return codes are below 256."""
     rows = [{'word': 'слово', 'count': 1, 'like': 'слова', 'like_count': 2, 'places': []}
             for _ in range(200)]
     monkeypatch.setattr(spell, 'dictionary_spell_check_ru_ready', lambda: 'aspell')
@@ -339,14 +340,14 @@ def test_cli_exit_code_capped_at_125(monkeypatch):
     assert main() == 125
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 def _engine(unknown, asked=None):
-    """Словарь-подделка: `unknown` — {слово: [замены]}, прочие слова он «знает».
+    """A fake dictionary: `unknown` is {word: [replacements]}, it "knows" every other word.
 
-    Отвечает так же, как живой русский движок в режиме `-a`: пробу-пару помечает
-    («испорченное не знаю», настоящее не вспоминает), про corpus-слово молчит,
-    если знает его.
+    Answers the way a live Russian engine does in `-a` mode: marks the probe pair
+    ("do not know the corrupted one", stays silent on the real one), and says
+    nothing about a corpus word it knows.
     """
     def ask(command, words, timeout=60):
         words = list(words)
@@ -368,7 +369,7 @@ def _engine(unknown, asked=None):
 
 
 def _repo(tmp_path, lines=None, allow=''):
-    """Мини-репозиторий: проза в комментариях `pkg/mod.py` и опциональный `.spell-allow`."""
+    """A mini-repository: prose in `pkg/mod.py` comments and an optional `.spell-allow`."""
     root = tmp_path / 'repo'
     (root / 'pkg').mkdir(parents=True)
     body = '\n'.join(f'# {row}' for row in (CORPUS if lines is None else lines).splitlines()

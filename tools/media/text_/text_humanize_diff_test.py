@@ -1,4 +1,4 @@
-"""Тесты `text_humanize_diff` — офлайн, на двух крошечных страницах."""
+"""Tests for `text_humanize_diff` — offline, on two tiny pages."""
 import pytest
 
 from text_.text_humanize_diff import text_humanize_diff_html
@@ -15,5 +15,5 @@ def test_only_changed_blocks_with_word_marks():
 
 
 def test_markup_mismatch_refused():
-    with pytest.raises(ValueError, match='разошлась'):
+    with pytest.raises(ValueError, match='diverged'):
         text_humanize_diff_html(A, B.replace('<p>Без правок.</p>', ''))

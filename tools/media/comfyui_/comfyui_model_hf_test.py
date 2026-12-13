@@ -1,8 +1,8 @@
-"""Тесты ожидания файла с HF — офлайн: tree-API подменён, сети нет.
+"""Tests of the HF file expectation — offline: the tree-API is substituted, no network.
 
-Проверяется разбор листинга: точное совпадение пути, запасное — по имени файла,
-lfs.oid как sha256, ссылка resolve с закаченным путём. Отдельно — слово при
-провале API и заголовок Bearer для гейтнутых репо.
+The listing parse is checked: the exact path match, the fallback by file name,
+lfs.oid as sha256, the resolve link with the quoted path. Separately — the word
+on an API failure and the Bearer header for gated repos.
 """
 import json
 
@@ -11,9 +11,9 @@ from comfyui_.comfyui_model_hf import comfyui_model_hf_expect
 
 
 def _api(monkeypatch, listing=None, raises=None):
-    """Подмена `urlopen`: отдаёт `listing` деревом HF (или бросает `raises`).
+    """The `urlopen` substitute: returns `listing` as the HF tree (or throws `raises`).
 
-    Возвращает список объектов Request, с которыми звали сеть.
+    Returns the list of Request objects the network was called with.
     """
     seen = []
 
@@ -38,7 +38,7 @@ def _api(monkeypatch, listing=None, raises=None):
 
 
 def test_lfs_file_gives_url_size_and_sha(monkeypatch):
-    """lfs-файл: точный путь, размер и sha из lfs.oid, resolve-ссылка собрана."""
+    """An lfs file: exact path, size and sha from lfs.oid, the resolve link assembled."""
     _api(monkeypatch, [{'path': 'sd_xl.safetensors', 'size': 6938000000,
                         'lfs': {'oid': 'a' * 64, 'size': 6938000000}}])
     got = comfyui_model_hf_expect('stabilityai/sd_xl', 'sd_xl.safetensors')
@@ -48,7 +48,7 @@ def test_lfs_file_gives_url_size_and_sha(monkeypatch):
 
 
 def test_matched_by_tail(monkeypatch):
-    """Точного пути нет — годится совпадение по имени файла в любой папке репо."""
+    """No exact path — a match by file name in any repo folder will do."""
     _api(monkeypatch, [{'path': 'diffusers/pytorch/weight.safetensors',
                         'size': 10, 'lfs': {'oid': 'b' * 64}}])
     got = comfyui_model_hf_expect('repo/x', 'weight.safetensors')
@@ -56,7 +56,7 @@ def test_matched_by_tail(monkeypatch):
 
 
 def test_exact_path_wins_over_tail_match(monkeypatch):
-    """Одно имя в двух папках — берётся запись с точным путём, а не первая попавшаяся."""
+    """One name in two folders — the record with the exact path is taken, not the first met."""
     _api(monkeypatch, [{'path': 'sub/model.safetensors', 'size': 1,
                         'lfs': {'oid': 'old'}},
                        {'path': 'model.safetensors', 'size': 2,
@@ -66,15 +66,15 @@ def test_exact_path_wins_over_tail_match(monkeypatch):
 
 
 def test_non_lfs_file_warns_size_only(monkeypatch):
-    """Мелкий файл вне lfs: sha пустой, why предупреждает сверять только размер."""
+    """A small file outside lfs: sha is empty, why warns to check only the size."""
     _api(monkeypatch, [{'path': 'tiny.bin', 'size': 512}])
     got = comfyui_model_hf_expect('r', 'tiny.bin')
     assert got['sha256'] == '' and got['bytes'] == 512
-    assert 'вне lfs' in got['why']
+    assert 'outside lfs' in got['why']
 
 
 def test_absent_file_named_with_repo_and_ref(monkeypatch):
-    """Файла нет в листинге — слово с именем, репо и рефом; поля пустые."""
+    """The file is absent in the listing — a word with the name, repo and ref; the fields are empty."""
     _api(monkeypatch, [{'path': 'other.bin', 'size': 1}])
     got = comfyui_model_hf_expect('r', 'ghost.safetensors', ref='v2')
     assert got['url'] == '' and got['bytes'] == 0
@@ -82,15 +82,15 @@ def test_absent_file_named_with_repo_and_ref(monkeypatch):
 
 
 def test_api_failure_words_not_traceback(monkeypatch):
-    """HTTPError из API — поля пустые, why начинается с «HF API молчит»."""
+    """HTTPError from the API — the fields are empty, why starts with \"the HF API is silent\"."""
     _api(monkeypatch, raises=OSError('401 Unauthorized'))
     got = comfyui_model_hf_expect('private/repo', 'f.safetensors')
     assert got['url'] == '' and got['bytes'] == 0 and got['sha256'] == ''
-    assert got['why'].startswith('HF API молчит') and '401' in got['why']
+    assert got['why'].startswith('the HF API is silent') and '401' in got['why']
 
 
 def test_token_rides_as_bearer_header(monkeypatch):
-    """Token задан — запрос с Authorization: Bearer; без него — без заголовка."""
+    """Token given — the request carries Authorization: Bearer; without it — no header."""
     seen = _api(monkeypatch, [])
     comfyui_model_hf_expect('r', 'f', token='secret-tok')
     assert seen[0].get_header('Authorization') == 'Bearer secret-tok'
@@ -99,7 +99,7 @@ def test_token_rides_as_bearer_header(monkeypatch):
 
 
 def test_ref_and_quoted_path_in_api_and_urls(monkeypatch):
-    """Реф в адресе API; путь с пробелом в resolve-ссылке — закачен."""
+    """The ref is in the API address; the path with a space in the resolve link — quoted."""
     seen = _api(monkeypatch, [{'path': 'a b/f.bin', 'size': 4, 'lfs': {'oid': 'c'}}])
     got = comfyui_model_hf_expect('org/r', 'a b/f.bin', ref='rev%42')
     assert '/tree/rev%42?recursive=true' in seen[0].full_url

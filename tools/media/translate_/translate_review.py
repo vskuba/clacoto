@@ -1,45 +1,45 @@
-"""Смысловая вычитка перевода моделью: кандидаты правок {from, to, why}, а не переписанный текст.
+"""Semantic proofreading of a translation by a model: fix candidates {from, to, why}, not rewritten text.
 
-Словарь (`translate_falsefriend`) ловит известные ошибки, LanguageTool —
-орфографию. Остаётся то, что видно только по смыслу: «студія названа ім’ям
-господині» про мужчину, «зібрані одним канатом тим», «Кожна працює без
-будь-якої теми» вместо «незалежно від». Это дело редактора, и его здесь делает
-модель — но под охраной: она не переписывает текст, а предлагает точечные
-замены, и каждая проходит проверку, прежде чем попасть в список.
+The dictionary (`translate_falsefriend`) catches known errors, LanguageTool —
+spelling. What remains is visible only by meaning: «студія названа ім’ям
+господині» about a man, «зібрані одним канатом тим», «Кожна працює без
+будь-якої теми» instead of «незалежно від». That is an editor's job, and here a
+model does it — but under a guard: it does not rewrite text, it offers pinpoint
+replacements, and each passes a check before entering the list.
 
 ```bash
-set -a; . ~/.claude/gx10.env; set +a          # адрес, ключ и GX10_MODEL локальной модели
+set -a; . ~/.claude/gx10.env; set +a          # address, key and GX10_MODEL of the local model
 .venv/bin/python -m translate_.translate_review site/index.html --out review.json
 python -m translate_.translate_review site/index.html --lines 600-900 --model gx10/qwen-large
 python -m translate_.translate_fixes merge review.json --file site/index.html --out ok.json
 ```
 
-## Окружение
+## Environment
 
-Вызов модели идёт через реестр провайдеров (`ai/provider`), а он тянет
-`pydantic_ai` — в системном Python его нет. Запускать из `clacoto/.venv`.
+The model call goes through the provider registry (`ai/provider`), which pulls
+`pydantic_ai` — absent from the system Python. Run it from `clacoto/.venv`.
 
-## Охрана
+## Guard
 
-- `from` обязан **дословно** стоять в куске, который видела модель, — иначе
-  выдумка, отброшена;
-- цифры, латиница, домены, IP в `from` и `to` совпадают (`translate_fixes_guard`);
-- дословные цитаты («…») модель просят не трогать, но гарантии нет —
-  выход смотрит человек или второй агент.
+- `from` must sit **verbatim** in the chunk the model saw — otherwise it is an
+  invention, dropped;
+- digits, latin, domains, IPs must match between `from` and `to` (`translate_fixes_guard`);
+- verbatim quotes («…») the model is asked not to touch, but there is no
+  guarantee — a human or a second agent reviews the output.
 
-Текст режется на куски по ~2500 знаков по границам блоков HTML (те же места,
-что у `text_grammar`: узлы, атрибуты, литералы JS), каждый кусок — отдельный
-запрос, `--workers` разом.
+The text is cut into ~2500-char chunks along HTML block boundaries (the same
+spots as `text_grammar`: nodes, attributes, JS literals), each chunk a separate
+request, `--workers` at a time.
 
-## ⚠ Чего модуль НЕ делает
+## ⚠ What this module does NOT do
 
-**Не применяет.** Итог — JSON для `translate_fixes merge` → `text_grammar
-apply`. Модель ошибается (локальная Qwen в Q4 — заметно), поэтому список
-читает человек или агент; модуль лишь сокращает чтение с 170 тысяч знаков до
-сотни кандидатов.
+**It does not apply.** The result is JSON for `translate_fixes merge` →
+`text_grammar apply`. The model makes mistakes (a local Qwen at Q4 — visibly),
+so a human or an agent reads the list; the module only cuts the reading from
+170 thousand characters down to a hundred candidates.
 
-**Не знает пару языков по умолчанию шире ru→uk.** `--src`/`--dst` меняют
-подсказку модели, словарь ложных друзей — в `translate_falsefriend`.
+**It knows no default language pair beyond ru→uk.** `--src`/`--dst` change the
+model's hint; the false-friend dictionary lives in `translate_falsefriend`.
 """
 from __future__ import annotations
 
@@ -70,13 +70,13 @@ TEXT (each block starts with its line number):
 
 def translate_review_chunk(chunk: dict, model: str = TRANSLATE_REVIEW_MODEL, src: str = 'Russian',
                            dst: str = 'Ukrainian', timeout: float = 600) -> tuple[list[dict], list[dict]]:
-    """Один кусок — один запрос: (принятые кандидаты, отброшенные с причиной `reason`)."""
+    """One chunk — one request: (accepted candidates, dropped ones with a `reason`)."""
     prompt = TRANSLATE_REVIEW_PROMPT.format(src=src, dst=dst, text=chunk['text'])
     ok, bad = [], []
     for c in _parse(_ask(model, prompt, timeout)):
         c = {'from': str(c['from']), 'to': str(c['to']), 'why': str(c.get('why', ''))}
         if c['from'] not in chunk['text']:
-            bad.append(dict(c, reason='нет в тексте (выдумка модели)'))
+            bad.append(dict(c, reason='not in text (model invention)'))
             continue
         reason = translate_fixes_guard(c)
         if reason:
@@ -91,7 +91,7 @@ def translate_review_chunk(chunk: dict, model: str = TRANSLATE_REVIEW_MODEL, src
 def translate_review_file(path: str, model: str = TRANSLATE_REVIEW_MODEL, lines: tuple[int, int] | None = None,
                           workers: int = 2, src: str = 'Russian', dst: str = 'Ukrainian',
                           size: int = TRANSLATE_REVIEW_CHUNK, progress=None) -> tuple[list[dict], list[dict]]:
-    """Вычитать видимый текст файла моделью: (кандидаты правок, отброшенные охраной)."""
+    """Proofread the file's visible text with the model: (fix candidates, ones dropped by the guard)."""
     raw = open(path, encoding='utf-8').read()
     blocks = text_grammar_blocks(raw) if path.endswith(('.html', '.htm')) else [{'text': p, 'line': i + 1}
                                                                    for i, p in enumerate(raw.split('\n\n'))]
@@ -104,8 +104,8 @@ def translate_review_file(path: str, model: str = TRANSLATE_REVIEW_MODEL, lines:
     def run(ch):
         try:
             return translate_review_chunk(ch, model, src, dst)
-        except Exception as e:  # кусок не прошёл — остальные не теряем
-            return [], [{'from': '', 'to': '', 'reason': f"кусок со строки {ch['line']}: {e}"}]
+        except Exception as e:  # one chunk failed — the rest are not lost
+            return [], [{'from': '', 'to': '', 'reason': f"chunk from line {ch['line']}: {e}"}]
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for i, (o, b) in enumerate(pool.map(run, chunks), 1):
@@ -134,13 +134,13 @@ def _ask(model: str, prompt: str, timeout: float) -> str:
     from ai.provider.ai_provider_registry import ai_provider_registry_get
     provider = ai_provider_registry_get(model)
     if not provider:
-        raise ValueError(f"модель '{model}' не найдена в реестре провайдеров")
+        raise ValueError(f"model '{model}' not found in the provider registry")
     clean = model.partition('/')[2]
     base, key = provider.raw_endpoint(clean)
     if not base:
-        raise ValueError(f"для '{model}' нет адреса — для gx10: set -a; . ~/.claude/gx10.env")
-    # Имя в тело кладёт стратегия: vLLM знает только то, под которым поднял модель
-    # (`GX10_MODEL` в ~/.claude/gx10.env), и на реестровый хвост отвечает 404.
+        raise ValueError(f"no address for '{model}' — for gx10: set -a; . ~/.claude/gx10.env")
+    # The strategy puts the name in the body: vLLM only knows the name it served the
+    # model under (`GX10_MODEL` in ~/.claude/gx10.env) and answers 404 to the registry tail.
     body = {'model': provider.raw_model(clean), 'temperature': 0.1, 'max_tokens': 4000,
             'messages': [{'role': 'user', 'content': prompt}]}
     body.update(provider.raw_body_no_thinking())
@@ -164,27 +164,27 @@ def _parse(answer: str) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog='python -m translate_.translate_review', description=__doc__.split('\n')[0])
     ap.add_argument('file')
-    ap.add_argument('--out', required=True, help='кандидаты правок JSON')
+    ap.add_argument('--out', required=True, help='fix candidates JSON')
     ap.add_argument('--model', default=TRANSLATE_REVIEW_MODEL)
-    ap.add_argument('--lines', help='диапазон строк файла: 600-900')
+    ap.add_argument('--lines', help='line range of the file: 600-900')
     ap.add_argument('--workers', type=int, default=2)
     ap.add_argument('--src', default='Russian')
     ap.add_argument('--dst', default='Ukrainian')
     a = ap.parse_args(argv)
     rng = tuple(map(int, a.lines.split('-'))) if a.lines else None
     ok, bad = translate_review_file(a.file, a.model, rng, a.workers, a.src, a.dst,
-                                    progress=lambda i, n, k: print(f"  кусок {i}/{n}, кандидатов {k}",
+                                    progress=lambda i, n, k: print(f"  chunk {i}/{n}, candidates {k}",
                                                                    file=sys.stderr, flush=True))
     json.dump(ok, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for c in ok:
         print(f"{a.file}:{c['line']}: {c['from']} → {c['to']}   ({c['why']})")
-    print(f"\nкандидатов {len(ok)}, отброшено охраной {len(bad)} → {a.out}")
+    print(f"\ncandidates {len(ok)}, dropped by guard {len(bad)} → {a.out}")
     for b in bad[:20]:
         print(f"  ✗ {b['reason']}: {b.get('from')} → {b.get('to')}")
-    failed = sum(1 for b in bad if b['reason'].startswith('кусок '))
+    failed = sum(1 for b in bad if b['reason'].startswith('chunk '))
     if failed:
-        # Упавший кусок — не «ошибок нет»: молчаливый ноль кандидатов выглядит как чистый текст.
-        print(f"⚠ кусков не прочитано: {failed} — список неполон", file=sys.stderr)
+        # A failed chunk is not "no errors": a silent zero candidates looks like clean text.
+        print(f"⚠ chunks unread: {failed} — the list is incomplete", file=sys.stderr)
     return 1 if failed else 0
 
 

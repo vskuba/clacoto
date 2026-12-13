@@ -1,14 +1,14 @@
 """
-Таблица .docx: ширину и центровку правят так, чтобы их видел и Word, и LibreOffice.
+A .docx table: width and centering are set so both Word and LibreOffice see them.
 
-Центр таблицы — это `w:jc w:val="center"` внутри `w:tblPr`, но рисовать его начинают
-только при известной ширине: пока `w:tblW` стоит `w:type="auto"`, таблица считается
-во всю ширину строки, и `w:jc` ничем не выражается — в Word таблица посередине, в
-LibreOffice прилипает к левому полю. Проверить это глазами по Word-скриншоту нельзя,
-сверка идёт по рендеру LibreOffice.
+The table center is a `w:jc w:val="center"` inside `w:tblPr`, but it starts being drawn
+only at a known width: while `w:tblW` stays `w:type="auto"`, the table counts as the
+full row width and `w:jc` shows in nothing — in Word the table sits in the middle, in
+LibreOffice it sticks to the left margin. You cannot check this by eye on a Word
+screenshot; the check goes by the LibreOffice render.
 
-Отсюда приём один: шириной делать сумму `w:gridCol` (`dxa`), и только тогда ставить
-центрирование.
+Hence one trick: make the width the sum of `w:gridCol` (`dxa`), and only then set the
+centering.
 """
 import sys
 from pathlib import Path
@@ -17,11 +17,11 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from docx_.docx_ import docx_attr_num, docx_child, docx_children, docx_children_sort, docx_element
 
-# Порядок детей w:tblPr (CT_TblPrBase): w:jc идёт сразу за w:tblW, раньше w:tblInd.
+# The order of w:tblPr children (CT_TblPrBase): w:jc goes right after w:tblW, before w:tblInd.
 TBLPR_ORDER = ['w:tblStyle', 'w:tblpPr', 'w:tblOverlap', 'w:bidiVisual', 'w:tblStyleRowBandSize',
                'w:tblStyleColBandSize', 'w:tblW', 'w:jc', 'w:tblCellSpacing', 'w:tblInd',
                'w:tblBorders', 'w:shd', 'w:tblLayout', 'w:tblCellMar', 'w:tblLook', 'w:tblCaption',
@@ -29,20 +29,20 @@ TBLPR_ORDER = ['w:tblStyle', 'w:tblpPr', 'w:tblOverlap', 'w:bidiVisual', 'w:tblS
 
 
 def docx_table_center(tbl) -> int:
-    """Центрировать таблицу так, чтобы центр увидел и LibreOffice: ширина = сумма колонок.
+    """Center the table so LibreOffice sees the center too: width = the sum of columns.
 
-    Ищут словами: «таблица по центру в docx не стоит», «центрирование таблицы игнорируется».
+    Search: "docx table not centered", "table centering ignored".
 
     Args:
-        tbl: элемент `w:tbl`.
+        tbl: the `w:tbl` element.
 
     Returns:
-        Ширина таблицы в twips; 0 — если сетки колонок (`w:tblGrid`) в ней нет.
+        The table width in twips; 0 if it has no column grid (`w:tblGrid`).
 
-    ⚠ Без `w:tblW w:type="dxa"` центровка — пустой жест: LibreOffice рисует таблицу во
-    всю ширину, Word — по центру, и «проверено в Word» на этом расхождении обнуляется.
-    ⚠ Считается только собственная `w:tblGrid`: вложенные таблицы (их `w:gridCol` внутри
-    `w:tc`) в сумму не входят.
+    ⚠ Without `w:tblW w:type="dxa"` the centering is a futile gesture: LibreOffice draws
+    the table full width, Word centers it, and "checked in Word" is voided by this gap.
+    ⚠ Only the table's own `w:tblGrid` counts: nested tables (their `w:gridCol` inside
+    `w:tc`) are not in the sum.
     """
     dom = tbl.ownerDocument
     grid = docx_child(tbl, 'w:tblGrid')

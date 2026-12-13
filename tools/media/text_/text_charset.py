@@ -1,43 +1,44 @@
-"""Алфавит проекта: кириллица только в комментариях, иероглифов нет нигде.
+"""Project alphabet: Cyrillic only in comments, no CJK characters anywhere.
 
-Правило языка в проекте знает каждый, а проверить его одним `re` нельзя: в этих
-репозиториях комментарии русские, строки — английские, HTML обязан быть чист
-целиком, а в комментарии однажды приехал иероглиф — на кириллическом фоне
-квадратик глазами выглядит «ещё одним символом». Скан каждый раз писался руками
-по новой — этот модуль кладёт ему место.
+Everyone in the project knows the language rule, but no single `re` can check
+it: in these repositories comments are Russian, strings are English, HTML must
+be entirely clean, and once a CJK character slipped into a comment — on a
+Cyrillic background a tofu box just looks like "one more character". The scan
+was hand-written from scratch every time; this module gives it a home.
 
-## Роль буквы зависит от роли файла
+## A letter's meaning depends on the file's role
 
-| Файл | Что проверяется | Находка |
+| File | What is checked | Finding |
 |------|-----------------|---------|
-| `.py` | строки вне docstring | кириллица (строки, доходящие до глаз, — английские) |
-| `.py` | комментарии и docstring | только иероглифы: кириллица здесь — норма |
-| `.html` | весь файл целиком, вплоть до `<style>` | кириллица и иероглифы |
-| `.sql` | синтаксис (строки и комментарии сбиты `sql_split_masked`) | кириллица и иероглифы |
-| `.sql`, `.md`, `.js`, `.css`, `.json`, `.yml` | весь текст | иероглифы — след вставки из чужого источника |
+| `.py` | strings outside docstrings | Cyrillic (strings that reach the eye are English) |
+| `.py` | comments and docstrings | CJK only: Cyrillic here is normal |
+| `.html` | the whole file, down to `<style>` | Cyrillic and CJK |
+| `.sql` | syntax (strings and comments split out by `sql_split_masked`) | Cyrillic and CJK |
+| `.sql`, `.md`, `.js`, `.css`, `.json`, `.yml` | the whole text | CJK — a trace of pasting from a foreign source |
 
-## ⚠ Мера — чужой алфавит, а не «любой байт выше 0x7F»
+## ⚠ The measure is a foreign alphabet, not "any byte above 0x7F"
 
-Тире, кавычки-лапки, `°`, `×` — типографика, а не язык: em dash в английской
-строке — не нарушение, а фильтр по любому байту выше 0x7F выгнал бы их все.
-Судятся только буквы чужих письменностей: блок кириллицы `U+0400–U+04FF` (весь,
-как в `text_cyrillic`: `[а-я]` теряет `ё`) и каны/хани/хангыль вместе с
-CJK-пунктуацией и полноширинной ASCII-формой.
+Dashes, curly quotes, `°`, `×` are typography, not language: an em dash in an
+English string is not a violation, and a filter on any byte above 0x7F would
+chase them all out. Only letters of foreign scripts are judged: the Cyrillic
+block `U+0400–U+04FF` (the whole block, as in `text_cyrillic`: `[а-я]` loses
+`ё`) and kana/hanzi/hangul together with CJK punctuation and fullwidth ASCII.
 
-## ⚠ `strings_ascii` судит не везде
+## ⚠ `strings_ascii` does not judge everywhere
 
-Кириллица в строках — нарушение в проектах-панелях, где весь пользовательский
-текст английский. Там, где русский текст и есть продукт (бот, рассылка),
-строки судить нельзя — `strings_ascii=False`.
+Cyrillic in strings is a violation in panel-style projects where all
+user-facing text is English. Where Russian text is the product itself (a bot,
+a mailing), strings must not be judged — `strings_ascii=False`.
 
-## Чего модуль НЕ делает
+## What the module does NOT do
 
-**Не судит идентификаторы** — в именах кириллицу ищет `code_cyrillic`, ей
-там и быть. **Не ищет опечатки и склейки** — это `tool_typo`; пересечение одно
-(иероглифы в прозе), и оно осознанно: здесь судья — роль файла, а не текст.
-**Не чинит.** Найденное правит человек: подсунутый иероглиф в русском слове
-чинится стиранием, а русская строка в html — переводом, и то и другое требует
-взгляда.
+**It does not judge identifiers** — `code_cyrillic` looks for Cyrillic in
+names, where it belongs. **It does not look for typos and glue-ups** — that is
+`tool_typo`; the overlap is one (CJK in prose) and it is deliberate: here the
+judge is the file's role, not the text. **It does not fix.** A human edits
+what is found: a pasted CJK character inside a Russian word is fixed by
+deletion, and a Russian string in html is fixed by translation — both need a
+look.
 """
 import argparse
 import ast
@@ -52,15 +53,15 @@ from file_.file_walk import FILE_WALK_SKIP, file_walk
 from sql_.sql_split import sql_split_masked
 from text_.text_cyrillic import TEXT_CYRILLIC_RE
 
-# Каны, хани, хангыль, CJK-пунктуация и полноширинная ASCII-форма — тот же
-# набор, чем судит tool_typo: иероглиф в коде — всегда след вставки.
+# Kana, hanzi, hangul, CJK punctuation and fullwidth ASCII — the same set
+# tool_typo judges by: a CJK character in code is always a paste trace.
 TEXT_CHARSET_CJK = re.compile('[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf'
                               '\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff'
                               '\uff01-\uff5e]')
 
-# Строка, целиком собранная из чужой письменности и дефисов — это определение
-# класса букв (диапазоны, перечисленные прямо в регулярке), а не текст,
-# доходящий до глаз.
+# A string built entirely of foreign-script characters and dashes is a letter
+# class definition (ranges listed right in the regex), not text that reaches
+# the eye.
 TEXT_CHARSET_CLASSISH = re.compile(r'^[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf'
                                   r'\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff'
                                   r'\uff01-\uff5e\^\]\[-]+$')
@@ -74,28 +75,31 @@ TEXT_CHARSET_ALL = TEXT_CHARSET_PY + TEXT_CHARSET_HTML + TEXT_CHARSET_SQL + TEXT
 
 
 def text_charset(root: str = '.', strings_ascii: bool = True) -> list[dict]:
-    """Найти чужие алфавиты там, где их быть не должно.
+    """Find foreign alphabets where they should not be.
 
     Args:
-        root: каталог-корень; обход с пропусками `file_walk`.
-        strings_ascii: судить кириллицу в питоновских строках вне docstring;
-            `False` — для проектов, где русский текст и есть продукт.
+        root: root directory; traversal with `file_walk` skips.
+        strings_ascii: judge Cyrillic in Python strings outside docstrings;
+            `False` for projects where Russian text is the product.
 
     Returns:
-        Список находок `{'file', 'line', 'col', 'kind', 'snippet'}`; `kind` —
-        `cjk` | `cyrillic` | `cyrillic-string`. Пустой список — алфавит чист.
+        List of findings `{'file', 'line', 'col', 'kind', 'snippet'}`; `kind` —
+        `cjk` | `cyrillic` | `cyrillic-string`. An empty list means the alphabet is clean.
 
-    ⚠⚠ Строки судятся деревом, а не текстом: кириллица в `docstring` — норма,
-    та же кириллица в `raise ValueError('нет данных')` — нарушение, и глазами
-    по файлу этих двух не развести. Отсюда и синтаксическая ошибка в файле —
-    молчание: судить парсеру нечего, а кричать не о чём.
+    ⚠⚠ Strings are judged by the tree, not by text: Cyrillic in a `docstring`
+    is normal, the same Cyrillic in `raise ValueError('нет данных')` is a
+    violation, and the two cannot be told apart by eye across a file. Hence a
+    syntax error in a file — silence: the parser has nothing to judge and
+    nothing to shout about.
 
-    ⚠ Колонка питоновской строки — начало литерала, а не самого символа:
-    у f-строки и строки из нескольких частей внутренний офсет AST не честнее.
+    ⚠ The column of a Python string — the start of the literal, not of the
+    character itself: for f-strings and multi-part strings the AST offset is
+    no more honest.
 
-    ⚠ Подмодули и минифицированный вендор (`.min.js`, `.min.css`) не судятся:
-    чужой код правится у себя, а в склейке глазами не разобраться. Подмодули
-    берутся из `.gitmodules` корня — у них свой хозяин и свой проход.
+    ⚠ Submodules and minified vendor (`.min.js`, `.min.css`) are not judged:
+    foreign code is fixed at its own home, and a minified blob cannot be read
+    by eye. Submodules are taken from the root's `.gitmodules` — they have
+    their own owner and their own pass.
     """
     findings: list[dict] = []
     walk_skip = tuple(FILE_WALK_SKIP) + _submodule_skips(root)
@@ -113,12 +117,12 @@ def text_charset(root: str = '.', strings_ascii: bool = True) -> list[dict]:
             findings += _raw(path, text, cyrillic=True)
         elif suffix in TEXT_CHARSET_SQL:
             findings += _raw(path, text, cyrillic=False)
-            # Снаружи строк и комментариев остаются только имена и ключевые
-            # слова: кириллица в них — это уже чужой синтаксис, а не текст.
+            # Outside strings and comments only names and keywords remain:
+            # Cyrillic in them is already foreign syntax, not text.
             findings += _raw(path, sql_split_masked(text), cyrillic=True, kinds=('cyrillic',))
         elif suffix == '.md':
-            # Код в обратных кавычках и блоки-заборы — цитаты, а не проза:
-            # документ, описывающий класс иероглифов, не нарушает его же.
+            # Backticked code and fenced blocks are quotes, not prose: a
+            # document describing a class of CJK characters does not violate it.
             findings += _raw(path, TEXT_CHARSET_MD_CODE.sub(lambda m: ' ' * len(m.group()), text),
                              cyrillic=False)
         else:
@@ -126,15 +130,15 @@ def text_charset(root: str = '.', strings_ascii: bool = True) -> list[dict]:
     return findings
 
 
-# ── детали реализации ─────────────────────────────────────────────────────────
+# ── implementation details ───────────────────────────────────────────────────
 
 def _python(path: str, text: str, strings_ascii: bool) -> list[dict]:
-    """Строки вне docstring — глазами AST; комментарии — глазами токенизатора."""
+    """Strings outside docstrings — with AST eyes; comments — with tokenizer eyes."""
     out: list[dict] = []
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return out  # непарсящийся файл судит не этот модуль
+        return out  # a file that does not parse is judged by another module
     docs = set()
     doc_nodes = []
     for node in ast.walk(tree):
@@ -144,7 +148,7 @@ def _python(path: str, text: str, strings_ascii: bool) -> list[dict]:
                     and isinstance(body[0].value.value, str):
                 docs.add(id(body[0].value))
                 doc_nodes.append(body[0].value)
-    # Docstring — проза: кириллица в ней норма, но иероглиф — след и там.
+    # A docstring is prose: Cyrillic in it is normal, but a CJK character is a trace there too.
     for node in doc_nodes:
         found = TEXT_CHARSET_CJK.search(node.value)
         if found:
@@ -152,14 +156,14 @@ def _python(path: str, text: str, strings_ascii: bool) -> list[dict]:
                         'snippet': node.value[max(0, found.start() - 8):found.start() + 8]})
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
-            # Одна находка на литерал: находка про строку, а не про букву —
-            # иначе сообщение тонет в повторе одного и того же окна.
+            # One finding per literal: the finding is about the string, not the letter —
+            # otherwise the message drowns in repeats of the same window.
             classish = bool(TEXT_CHARSET_CLASSISH.fullmatch(node.value))
             for pattern, kind in ((TEXT_CHARSET_CJK, 'cjk'), (TEXT_CYRILLIC_RE, 'cyrillic-string')):
                 if kind == 'cyrillic-string' and not strings_ascii:
                     continue
                 if classish and kind == 'cjk':
-                    continue  # определение класса букв, не текст
+                    continue  # a letter class definition, not text
                 found = pattern.search(node.value)
                 if found:
                     out.append({'file': path, 'line': node.lineno, 'col': node.col_offset, 'kind': kind,
@@ -174,22 +178,23 @@ def _python(path: str, text: str, strings_ascii: bool) -> list[dict]:
 
 
 def _raw(path: str, text: str, cyrillic: bool, kinds: tuple = ()) -> list[dict]:
-    """Кириллица/иероглифы по тексту как он есть, с номерами строк исходника."""
+    """Cyrillic/CJK over text as it stands, with source line numbers."""
     out, seen = [], set()
-    # Маска из sql_split_masked сохраняет длины и переводы строк, поэтому
-    # позиции в ней переводятся в исходные номера без разбора.
+    # The mask from sql_split_masked preserves lengths and newlines, so its
+    # positions map to source line numbers with no bookkeeping.
     break_points = [m.start() for m in re.finditer('\n', text)]
     checks = [(TEXT_CHARSET_CJK, 'cjk')]
     if cyrillic:
         checks.append((TEXT_CYRILLIC_RE, kinds[0] if kinds else 'cyrillic'))
     for pattern, kind in checks:
         for found in pattern.finditer(text):
-            # Колонку берём из `_pos`: у него отсчёт от начала ЭТОЙ строки,
-            # а `break_points[line-1]` при 1-based `line` тычет в прошлый
-            # перевод — колонка уходит за ноль, а в файле без `\n` — IndexError.
+            # The column comes from `_pos`: it counts from the start of THIS
+            # line, while `break_points[line-1]` with 1-based `line` pokes at
+            # the previous newline — the column goes negative, and in a file
+            # without `\n` — IndexError.
             line, col = _pos(break_points, found.start())
             if (line, kind) in seen:
-                continue  # находка про строку, а не про букву
+                continue  # the finding is about the line, not the letter
             seen.add((line, kind))
             out.append({'file': path, 'line': line, 'col': col, 'kind': kind,
                         'snippet': text[max(0, found.start() - 8):found.start() + 8]})
@@ -197,14 +202,14 @@ def _raw(path: str, text: str, cyrillic: bool, kinds: tuple = ()) -> list[dict]:
 
 
 def _pos(break_points: list, offset: int) -> tuple:
-    """Офсет — в (строка, колонка): бинарный поиск по переводам строк."""
+    """Offset to (line, column): binary search over the newline positions."""
     line = bisect.bisect_right(break_points, offset)
     start = break_points[line - 1] + 1 if line else 0
     return line + 1, offset - start
 
 
 def _submodule_skips(root: str) -> tuple:
-    """Имена веток подмодулей из `.gitmodules` корня: у чужого договора свой суд."""
+    """Top-level names of submodules from the root's `.gitmodules`: a foreign contract has its own judge."""
     try:
         text = (Path(root) / '.gitmodules').read_text(encoding='utf-8')
     except (UnicodeDecodeError, OSError):
@@ -214,10 +219,10 @@ def _submodule_skips(root: str) -> tuple:
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Алфавит проекта: где завелись чужие буквы.')
-    parser.add_argument('root', nargs='?', default='.', help='каталог-корень')
+    parser = argparse.ArgumentParser(description='Project alphabet: where foreign letters appeared.')
+    parser.add_argument('root', nargs='?', default='.', help='root directory')
     parser.add_argument('--no-strings', dest='strings', action='store_false',
-                        help='не судить кириллицу в строках (проект с русским текстом)')
+                        help='do not judge Cyrillic in strings (project with Russian text)')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
@@ -226,7 +231,7 @@ if __name__ == '__main__':
         import json
         print(json.dumps(hits, ensure_ascii=False, indent=2, default=str))
     elif not hits:
-        print('чисто')
+        print('clean')
     else:
         for hit in hits:
             print(f"{hit['file']}:{hit['line']}:{hit['col']} {hit['kind']} «{hit['snippet']}»")

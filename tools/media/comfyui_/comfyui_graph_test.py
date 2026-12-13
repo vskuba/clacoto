@@ -1,15 +1,16 @@
-"""Тесты проверки графа до очереди — офлайн: каталог нод подменён, сети нет.
+"""Tests of the graph check before the queue — offline: the node catalog is substituted, no network.
 
-`comfyui_node_info` заменяется словарём контрактов, поэтому слова проверки — про
-структуру графа, а не про живую ферму. Второй блок — `comfyui_graph_stale`:
-сверка копии персоны с шаблоном по содержимому, чистая логика без сети.
+`comfyui_node_info` is replaced with a dict of contracts, so the check's words are
+about the graph's structure, not the live farm. The second block is
+`comfyui_graph_stale`: comparing the persona's copy with the template by content,
+pure logic without network.
 """
 import json
 
 import comfyui_.comfyui_node as node_mod
 from comfyui_.comfyui_graph import comfyui_graph_check, comfyui_graph_stale
 
-# Каталога-подделки достаточно такого: загрузчик даёт MODEL/VAE, сэмплер ждёт MODEL.
+# The fake catalog needs only this: the loader gives MODEL/VAE, the sampler expects MODEL.
 CATALOG = {
     'LoadCheckpoint': {'node': 'LoadCheckpoint',
                        'required': {'ckpt_name': {'type': 'COMBO',
@@ -25,12 +26,12 @@ CATALOG = {
 
 
 def _farm(monkeypatch, catalog=None):
-    """Подмена `comfyui_node_info`: контракт из `catalog`, `ValueError` для чужих."""
+    """The `comfyui_node_info` substitute: the contract from `catalog`, `ValueError` for foreign ones."""
     catalog = CATALOG if catalog is None else catalog
 
     def fake(name, base=''):
         if name not in catalog:
-            raise ValueError(f'узел «{name}» на ферме не объявлен')
+            raise ValueError(f'the node {name} is not declared on the farm')
         return catalog[name]
 
     monkeypatch.setattr(node_mod, 'comfyui_node_info', fake)
@@ -43,7 +44,7 @@ def _why(res):
 # ————— comfyui_graph_check —————
 
 def test_good_graph_fits_silently(monkeypatch, tmp_path):
-    """Требуемое подано, линия даёт MODEL, файл в enumerate — `fit: True` без слов."""
+    """The required is given, the line gives MODEL, the file is in enumerate — `fit: True` without words."""
     _farm(monkeypatch)
     graph = {'1': {'_cls': 'LoadCheckpoint', 'inputs': {'ckpt_name': 'sd.safetensors'}},
              '2': {'_cls': 'Sampler', 'inputs': {'model': ['1', 0], 'seed': '42'}}}
@@ -51,7 +52,7 @@ def test_good_graph_fits_silently(monkeypatch, tmp_path):
 
 
 def test_api_class_type_format_reads_same(monkeypatch):
-    """API-форма (`class_type`) читается так же, как проектная (`_cls`)."""
+    """The API form (`class_type`) reads the same as the project one (`_cls`)."""
     _farm(monkeypatch)
     graph = {'1': {'class_type': 'LoadCheckpoint',
                    'inputs': {'ckpt_name': 'sd.safetensors'}},
@@ -60,7 +61,7 @@ def test_api_class_type_format_reads_same(monkeypatch):
 
 
 def test_graph_loaded_from_json_path(monkeypatch, tmp_path):
-    """Путь к json вместо dict — читается с диска тем же вызовом."""
+    """A path to json instead of dict — read from disk by the same call."""
     _farm(monkeypatch)
     p = tmp_path / 'graph.json'
     p.write_text(json.dumps({'1': {'_cls': 'Sampler',
@@ -70,16 +71,16 @@ def test_graph_loaded_from_json_path(monkeypatch, tmp_path):
 
 
 def test_missing_required_input_named(monkeypatch):
-    """Обязательный вход не подан — слово про него и ждёмый тип."""
+    """A required input is not given — a word about it and the expected type."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'Sampler', 'inputs': {'model': 'MODEL'}}})
     assert res['fit'] is False
-    assert 'не подан обязательный вход «seed»' in _why(res)
+    assert 'required input "seed" is not given' in _why(res)
     assert 'INT' in _why(res)
 
 
 def test_absent_optional_input_is_not_a_problem(monkeypatch):
-    """Необязательный вход не подан — ферма подставит сама; молчим (рабочий граф)."""
+    """An optional input is not given — the farm will substitute it; we stay silent (a working graph)."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'Sampler',
                                      'inputs': {'model': 'M', 'seed': '1'}}})
@@ -87,34 +88,34 @@ def test_absent_optional_input_is_not_a_problem(monkeypatch):
 
 
 def test_unknown_input_of_that_node_rejected(monkeypatch):
-    """Подан вход, которого у такой ноды нет — кричим, а не молча игнорируем."""
+    """An input is given that such a node does not have — we shout, not silently ignore."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'Sampler', 'inputs': {'seed': '1',
                                                                    'model': 'MODEL',
                                                                    'weird': 5}}})
-    assert 'у входа «weird» такой ноды нет' in _why(res)
+    assert 'the node has no input "weird"' in _why(res)
 
 
 def test_line_wrong_type_named_both_sides(monkeypatch):
-    """Линия даёт не тот тип — в слове и ждёмый, и приехавший."""
+    """The line gives the wrong type — the words carry both the expected and the arrived one."""
     _farm(monkeypatch)
     graph = {'1': {'_cls': 'LoadVae', 'inputs': {'vae_name': 'v.safetensors'}},
              '2': {'_cls': 'Sampler', 'inputs': {'model': ['1', 0], 'seed': '1'}}}
     res = comfyui_graph_check(graph)
-    assert 'вход ждёт MODEL, линия с «1» даёт VAE' in _why(res)
+    assert 'the input expects MODEL, the line from "1" gives VAE' in _why(res)
 
 
 def test_line_to_undeclared_node_flagged(monkeypatch):
-    """Линия на несуществующий узел — назван и узел, и вход."""
+    """A line to a nonexistent node — both the node and the input are named."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'2': {'_cls': 'Sampler',
                                      'inputs': {'model': ['9', 0], 'seed': '1'}}})
     assert "2.model" in ' '.join(p['node'] for p in res['nodes'])
-    assert 'линия с узла «9», а такого узла нет' in _why(res)
+    assert 'the line comes from node "9", and there is no such node' in _why(res)
 
 
 def test_marker_values_not_checked(monkeypatch):
-    """Значение с маркером `__…__` подставит исполнитель — сверять рано."""
+    """The executor substitutes the value with the `__…__` marker — too early to compare."""
     _farm(monkeypatch)
     graph = {'1': {'_cls': 'LoadCheckpoint', 'inputs': {'ckpt_name': '__MODEL__'}},
              '2': {'_cls': 'Sampler', 'inputs': {'model': ['1', 0], 'seed': '__SEED__'}}}
@@ -122,30 +123,30 @@ def test_marker_values_not_checked(monkeypatch):
 
 
 def test_file_absent_from_enumerate_lists_first_five(monkeypatch):
-    """Файла нет в enumerate загрузчика — «не возьмёт» со списком, что видно."""
+    """The file is absent in the loader's enumerate — "will not take" with a list of what is visible."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'LoadCheckpoint',
                                      'inputs': {'ckpt_name': 'other.safetensors'}}})
-    assert 'файл «other.safetensors» ферма не видит' in _why(res)
+    assert 'the farm does not see the file "other.safetensors"' in _why(res)
     assert 'sd.safetensors' in _why(res)
 
 
 def test_unknown_class_reported_not_raised(monkeypatch):
-    """Класса нет на ферме — узел попадает в список проблем, исключения нет."""
+    """The class is absent on the farm — the node lands in the problems list, no exception."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'GhostNode', 'inputs': {}}})
-    assert res['fit'] is False and 'не объявлен' in _why(res)
+    assert res['fit'] is False and 'not declared' in _why(res)
 
 
 def test_node_without_class_flagged(monkeypatch):
-    """Узел без `_cls`/`class_type` — «узел без класса», дальше не проверяется."""
+    """A node without `_cls`/`class_type` — "node without a class", no further checks."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'inputs': {'seed': '1'}}})
-    assert _why(res) == 'узел без класса'
+    assert _why(res) == 'node without a class'
 
 
 def test_combo_input_accepts_line_of_listed_type(monkeypatch):
-    """COMBO-вход: линия типом из списка значений — годно (например, MODEL в LoRA)."""
+    """A COMBO input: a line typed from the value list — good (e.g. MODEL in LoRA)."""
     combo = dict(CATALOG, Loader={'node': 'Loader', 'required': {}, 'optional': {},
                                   'outputs': ['MODEL']})
     combo['Sampler'] = dict(CATALOG['Sampler'],
@@ -158,7 +159,7 @@ def test_combo_input_accepts_line_of_listed_type(monkeypatch):
 
 
 def test_combo_input_rejects_line_of_other_type(monkeypatch):
-    """COMBO-вход: линия типом вне списка значений — та же формулировка несходства."""
+    """A COMBO input: a line typed outside the value list — the same mismatch wording."""
     combo = dict(CATALOG, Sampler=dict(
         CATALOG['Sampler'],
         required={'model': {'type': 'COMBO', 'values': ['CONDITIONING']},
@@ -167,11 +168,11 @@ def test_combo_input_rejects_line_of_other_type(monkeypatch):
     graph = {'1': {'_cls': 'LoadCheckpoint', 'inputs': {'ckpt_name': 'sd.safetensors'}},
              '2': {'_cls': 'Sampler', 'inputs': {'model': ['1', 0], 'seed': '1'}}}
     res = comfyui_graph_check(graph)
-    assert "вход ждёт CONDITIONING, линия с «1» даёт MODEL" in _why(res)
+    assert 'the input expects CONDITIONING, the line from "1" gives MODEL' in _why(res)
 
 
 def test_both_problems_reported_together(monkeypatch):
-    """Два узла с разными бедами — названы оба, а не первый встречный."""
+    """Two nodes with different ailments — both named, not just the first met."""
     _farm(monkeypatch)
     res = comfyui_graph_check({'1': {'_cls': 'Sampler', 'inputs': {'model': 'MODEL'}},
                                '2': {'_cls': 'Ghost', 'inputs': {}}})
@@ -181,13 +182,13 @@ def test_both_problems_reported_together(monkeypatch):
 # ————— comfyui_graph_stale —————
 
 def test_identical_copy_is_not_stale(tmp_path):
-    """Копия = шаблон — `same: True`, пустой список различий."""
+    """Copy = template — `same: True`, an empty diff list."""
     g = {'1': {'_cls': 'Sampler', 'inputs': {'seed': '__SEED__'}}}
     assert comfyui_graph_stale(g, json.loads(json.dumps(g))) == {'same': True, 'diffs': []}
 
 
 def test_replaced_value_makes_copy_stale(tmp_path):
-    """Переставили значение руками — различие названо узлом, входом и обеими сторонами."""
+    """A value was moved by hand — the diff names the node, the input and both sides."""
     template = {'1': {'_cls': 'Sampler', 'inputs': {'seed': '1'}}}
     copy = {'1': {'_cls': 'Sampler', 'inputs': {'seed': '1001'}}}
     res = comfyui_graph_stale(template, copy)
@@ -198,28 +199,28 @@ def test_replaced_value_makes_copy_stale(tmp_path):
 
 
 def test_class_difference_detected(tmp_path):
-    """Сменили класс ноды — это различие, помечено полем `класс`."""
+    """The node's class changed — this is a diff, marked by the `class` field."""
     res = comfyui_graph_stale({'1': {'_cls': 'Sampler', 'inputs': {}}},
                               {'1': {'_cls': 'KSamplerAdvanced', 'inputs': {}}})
     assert res['same'] is False
-    assert res['diffs'][0]['field'] == 'класс'
+    assert res['diffs'][0]['field'] == 'class'
     assert res['diffs'][0]['in_template'] == 'Sampler'
     assert res['diffs'][0]['in_copy'] == 'KSamplerAdvanced'
 
 
 def test_missing_node_lists_whole_loss(tmp_path):
-    """Узла нет в копии — поле `field` говорит «узел целиком», копия пуста."""
+    """A node is absent in the copy — the `field` says "whole node", the copy is empty."""
     res = comfyui_graph_stale({'1': {'_cls': 'Sampler', 'inputs': {}},
                                '2': {'_cls': 'VAEDecode', 'inputs': {}}},
                               {'1': {'_cls': 'Sampler', 'inputs': {}}})
     assert res['same'] is False
     [d] = res['diffs']
-    assert d['node'] == '2' and d['field'] == 'узел целиком'
-    assert d['in_template'] == 'есть' and d['in_copy'] == ''
+    assert d['node'] == '2' and d['field'] == 'whole node'
+    assert d['in_template'] == 'present' and d['in_copy'] == ''
 
 
 def test_extra_input_in_copy_detected(tmp_path):
-    """В копии лишний вход — различие по нему, шаблонная сторона пуста."""
+    """The copy has an extra input — the diff is about it, the template side is empty."""
     res = comfyui_graph_stale({'1': {'_cls': 'Sampler', 'inputs': {'seed': '1'}}},
                               {'1': {'_cls': 'Sampler',
                                      'inputs': {'seed': '1', 'extra': 7}}})
@@ -228,7 +229,7 @@ def test_extra_input_in_copy_detected(tmp_path):
 
 
 def test_non_dict_sections_are_ignored(tmp_path):
-    """Служебные не-dict секции (`_meta` строкой) не порождают ложных различий."""
+    """Service non-dict sections (`_meta` as a string) do not breed false diffs."""
     res = comfyui_graph_stale({'1': {'_cls': 'S', 'inputs': {}}, 'title': 'a'},
                               {'1': {'_cls': 'S', 'inputs': {}}, 'title': 'b'})
     assert res['same'] is True

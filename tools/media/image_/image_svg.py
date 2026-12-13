@@ -1,16 +1,16 @@
 """
-SVG в PNG точного размера: растр ImageMagick-ом с суперсэмплингом.
+SVG to a PNG of an exact size: rasterizing with ImageMagick plus supersampling.
 
-Растеризаторы SVG капризны не в одинаковости результата, а в деталях: часть
-из них рисует «дырки» глифов — counters букв Д, Я, B — на сторону штриха, и
-буква зарастает. ImageMagick печатает counters правильно и стоит в системе,
-когда cairosvg/rsvg/inkscape не ставились вовсе; это единственная ниточка из
-вектора (например, pathData, вынутых `apk_.apk_` из чужого APK) в растр,
-который меряют `image_.image_scan`.
+SVG rasterizers are fussy not about sameness of the result but about details:
+some draw glyph counters — the holes of letters B, R, A — to the wrong side of
+the stroke, and the letter grows over. ImageMagick prints counters correctly
+and is already installed when cairosvg/rsvg/inkscape never were; it is the
+single thread from vector (e.g. pathData extracted by `apk_.apk_` from someone
+else's APK) into the raster that `image_.image_scan` measures.
 
-Кривую нельзя рисовать сразу в мелкую сетку: точки попадает между пикселями и
-край ступенится. Поэтому растр берётся в `supersample` раз крупнее и ужимается
-LANCZOS-ом — так размер на выходе точный, а край гладкий.
+A curve cannot be drawn straight into a small grid: points land between pixels
+and the edge goes stair-steppy. So the raster is taken `supersample` times
+larger and shrunk with LANCZOS — the output size is exact and the edge smooth.
 """
 import argparse
 import os
@@ -19,42 +19,41 @@ import shutil
 import subprocess
 import tempfile
 
-# Корневой тег svg: атрибуты могут стоять на нескольких строках — DOTALL.
+# The svg root tag: attributes may span several lines — DOTALL.
 IMAGE_SVG_ROOT_RE = re.compile(r'<svg\b[^>]*>', re.DOTALL)
 
-# width/height корня: снимаем перед установкой своего размера.
+# The root's width/height: stripped before setting our own size.
 IMAGE_SVG_SIDE_RE = re.compile(r'\s(?:width|height)\s*=\s*"[^"]*"')
 
-# Числовой width/height (без %, em и прочего) — из них синтезируется viewBox.
+# Numeric width/height (no %, em, etc.) — viewBox is synthesized from them.
 IMAGE_SVG_NUM_RE = re.compile(r'\b(width|height)\s*=\s*"(\d+(?:\.\d+)?)"')
 
 
 def image_svg_render(svg, out: str = '', size=512, supersample: int = 3) -> str:
-    """
-    Наложить SVG (файл или разметку строкой) в PNG заданного размера с прозрачностью.
+    """Raster an SVG (a file or a markup string) into a transparent PNG of a given size.
 
-    Размер ставится атрибутом на корень svg, поэтому масштабируется всё
-    содержимое: если viewBox в разметке нет, он синтезируется из числовых
-    width/height оригинала. Фон — прозрачный (`-background none`), альфа
-    доживает до выходного PNG: так иконку видно и на светлом, и на тёмном.
+    The size is set as an attribute on the svg root, so all content scales: if
+    the markup has no viewBox, it is synthesized from the original's numeric
+    width/height. The background is transparent (`-background none`), alpha
+    survives to the output PNG: the icon shows on both light and dark.
 
     Args:
-        svg: путь к .svg или сама разметка (начинается с `<`).
-        out: куда положить png; пусто — рядом с исходником `то же .png`,
-            для строки-разметки — `/tmp/image_svg.png`.
-        size: сторона (или пара `(w, h)`) выходного PNG в пикселях.
-        supersample: во сколько раз крупнее брать растр перед ужимкой LANCZOS;
-            1 = без суперсэмплинга (край ступенчатый).
+        svg: a path to .svg or the markup itself (starts with `<`).
+        out: where to put the png; empty — next to the source as `same .png`,
+            for a markup string — `/tmp/image_svg.png`.
+        size: the output PNG's side (or `(w, h)` pair) in pixels.
+        supersample: how many times larger to rasterize before the LANCZOS
+            shrink; 1 = no supersampling (stair-steppy edge).
 
     Returns:
-        Путь записанного png.
+        The path of the written png.
 
     Raises:
-        FileNotFoundError: ImageMagick не установлен или файла-исходника нет.
-        ValueError: разметка без viewBox и без числовых размеров — нечем
-            масштабировать содержимое.
+        FileNotFoundError: ImageMagick is not installed or the source file is missing.
+        ValueError: markup without viewBox and without numeric sizes — nothing
+            to scale the content with.
     """
-    from PIL import Image      # тяжёлый стек — лениво, как в остальных модулях
+    from PIL import Image      # heavy stack — lazily, like in the other modules
 
     if isinstance(size, (tuple, list)):
         w, h = (int(v) for v in size)
@@ -76,7 +75,7 @@ def image_svg_render(svg, out: str = '', size=512, supersample: int = 3) -> str:
         done = subprocess.run([_magick(), '-background', 'none', src, raster],
                               capture_output=True, text=True, timeout=120)
         if done.returncode != 0 or not os.path.exists(raster):
-            raise RuntimeError(f'ImageMagick не rasterизовал svg: '
+            raise RuntimeError(f'ImageMagick did not rasterize the svg: '
                                f'{(done.stderr or done.stdout).strip()[-300:]}')
         os.makedirs(os.path.dirname(os.path.abspath(out)) or '.', exist_ok=True)
         Image.open(raster).convert('RGBA').resize((w, h), Image.LANCZOS).save(out)
@@ -87,12 +86,12 @@ def image_svg_render(svg, out: str = '', size=512, supersample: int = 3) -> str:
 
 def _magick() -> str:
     """
-    ImageMagick: v7 `magick`, иначе v6 `convert`; чужая одноимённая утилита — не он.
+    ImageMagick: v7 `magick`, else v6 `convert`; a foreign namesake is not it.
 
-    `convert` — имя, которое на части систем занимает утилита ext2fs (обычно
-    вне PATH, но не всегда), поэтому версия проверяется по слову ImageMagick,
-    а не фактом нахождения бинарника. v7 предпочтительнее: у v6 внутренний
-    MSVG-рендер хуже рисует пути, если не собран с librsvg.
+    `convert` is a name partly owned by the ext2fs utility on some systems
+    (usually outside PATH, not always), so the version is checked for the word
+    ImageMagick rather than the binary being found. v7 is preferred: v6's
+    internal MSVG renderer draws paths worse unless built with librsvg.
     """
     for name in ('magick', 'convert'):
         path = shutil.which(name)
@@ -103,28 +102,28 @@ def _magick() -> str:
         if 'ImageMagick' in done.stdout:
             return path
     raise FileNotFoundError(
-        'ImageMagick (magick или convert) не найден в PATH — без него svg в '
-        'растр не превратить; колесом в pip он не ставится, это системный пакет')
+        'ImageMagick (magick or convert) not found in PATH — without it svg cannot '
+        'become a raster; pip does not wheel it in, it is a system package')
 
 
 def _with_size(text: str, w: int, h: int) -> str:
     """
-    Разметка с width/height корня = w/h пикселей; viewBox приводится в порядок.
+    Markup with root width/height = w/h pixels; viewBox is put in order.
 
-    Нет viewBox — синтезируется из числовых width/height оригинала: без него
-    атрибут размера расширяет только холст, содержимое остаётся в углу. Если
-    исходник без viewBox и с процентами в размерах — масштабировать не от
-    чего, это ValueError, а не тихая лужа в углу кадра.
+    No viewBox — it is synthesized from the original's numeric width/height:
+    without it a size attribute only enlarges the canvas, content stays in the
+    corner. If the source has no viewBox and percent sizes — there is nothing
+    to scale from, that is a ValueError, not a silent puddle in the frame's corner.
     """
     root = IMAGE_SVG_ROOT_RE.search(text)
     if not root:
-        raise ValueError('в разметке нет корневого тега <svg>')
+        raise ValueError('the markup has no root <svg> tag')
     tag = root.group(0)
     if 'viewBox' not in tag:
         nums = dict(IMAGE_SVG_NUM_RE.findall(tag))
         if not {'width', 'height'} <= set(nums):
-            raise ValueError('svg без viewBox и без числовых width/height — '
-                             'нечем масштабировать содержимое')
+            raise ValueError('svg without viewBox and without numeric width/height — '
+                             'nothing to scale the content with')
         tag = tag[:4] + f' viewBox="0 0 {nums["width"]} {nums["height"]}"' + tag[4:]
     tag = IMAGE_SVG_SIDE_RE.sub('', tag)
     tag = tag[:4] + f' width="{w}" height="{h}"' + tag[4:]
@@ -132,24 +131,24 @@ def _with_size(text: str, w: int, h: int) -> str:
 
 
 def _is_file(svg) -> bool:
-    """Похож ли аргумент на существующий путь к файлу, а не на строку разметки."""
+    """Whether the argument looks like an existing file path, not a markup string."""
     return isinstance(svg, str) and not svg.lstrip().startswith('<') \
         and os.path.isfile(svg)
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='SVG в PNG точного размера: ImageMagick + суперсэмплинг, '
-                    'прозрачный фон.')
-    ap.add_argument('svg', help='путь к .svg')
-    ap.add_argument('-o', '--out', default='', help='куда положить png '
-                    '(пусто — рядом с исходником)')
-    ap.add_argument('--size', type=int, default=512, help='сторона png, px')
+        description='SVG to a PNG of an exact size: ImageMagick + supersampling, '
+                    'transparent background.')
+    ap.add_argument('svg', help='a path to .svg')
+    ap.add_argument('-o', '--out', default='', help='where to put the png '
+                    '(empty — next to the source)')
+    ap.add_argument('--size', type=int, default=512, help='the png side, px')
     ap.add_argument('--supersample', type=int, default=3,
-                    help='увеличение растра перед ужимкой LANCZOS')
+                    help='raster enlargement before the LANCZOS shrink')
     ns = ap.parse_args()
     try:
         print(image_svg_render(ns.svg, out=ns.out, size=ns.size,
                                supersample=ns.supersample))
     except (RuntimeError, FileNotFoundError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

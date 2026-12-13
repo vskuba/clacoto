@@ -1,74 +1,78 @@
 """
-Скролл-кадры и анимация: смещение, склейка полотна, «шевелится ли кадр»,
-монтаж кропов для визуальной проверки.
+Scroll frames and animation: shift, canvas stitching, "does the frame move",
+montage of crops for visual check.
 
-Отвечает на вопросы, которыми работают с сериями снимков одного экрана:
-«на сколько строк уехал контент между кадрами» (`image_frames_delta`:
-сравниваются high-pass профили строк, потому что фон-градиент привязан к
-экрану и между кадрами различается — прямое сравнение сплывает на градиент),
-«собери из серии со скроллом одно полотно» (`image_frames_stitch`: доклеивает
-только дельту, стык растягивает косой альфой, спорные строки может брать из
-позднего кадра — там, где ранний перекрыт тостом), «анимируется ли фон и куда
-плывёт» (`image_frames_drift`: знаковое среднее сдвига по каналам по полосам —
-в отличие от `image_.image_ diff` это не вердикт «тон/не тон», а направление
-и величина: «фон светлеет в жёлтый», «карточка стоит на месте»), «на
-сколько сдвинулась полоса и с какой скоростью» (`image_frames_shift`:
-кросс-корреляция полосы по всему окну поиска — бегущая строка, карусель;
-в отличие от `delta` смещение двустороннее и считается по пикселям полосы,
-а не по ряду строк), и «покажи десять кропов одним взглядом»
-(`image_frames_grid`: монтаж полос с разных кадров в одну картинку —
-глазами десять файлов не сверить), и «за какой период анимации кадр
-возвращается к первому» (`image_frames_cycle`: первый повтор первого кадра
-по среднему по каналам — дыхание обоев, webp-луп, экран после тоста).
+Answers the questions one works with when handling series of shots of one
+screen: "by how many rows did the content move between frames"
+(`image_frames_delta`: high-pass row profiles are compared, because the
+background gradient is tied to the screen and differs between frames — a
+direct comparison slides onto the gradient), "join the scroll series into one
+canvas" (`image_frames_stitch`: appends only the delta, stretches the seam
+with a diagonal alpha, contested rows may be taken from the later frame —
+where the earlier one is covered by a toast), "is the background animated and
+which way does it drift" (`image_frames_drift`: signed mean of the per-channel
+shift over bands — unlike `image_.image_diff` this is not a "tone/not a tone"
+verdict but direction and magnitude: "the background lightens toward yellow",
+"the card stands still"), "by how much did the band move and at what speed"
+(`image_frames_shift`: cross-correlation of the band across the whole search
+window — a ticker, a carousel; unlike `delta` the shift is two-way and is
+counted over the band's pixels, not a run of rows), "show ten crops at one
+glance" (`image_frames_grid`: a montage of bands from different frames into
+one picture — ten files cannot be compared by eye), and "after what period of
+animation does the frame return to the first" (`image_frames_cycle`: the first
+repeat of the first frame by per-channel means — wallpaper breathing, a
+webp loop, the screen after a toast).
 
-Грабли серии — `image_frames.md`.
+The series' rakes — `image_frames.md`.
 """
 import argparse
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-# Окно high-pass фильтра профилей строк: дольше самой плотной строки текста,
-# короче заметных перепадов фона; поле профиля постоянные — фильтр не должен
-# подмешивать края.
+# The high-pass window of the row profiles: longer than the densest text row,
+# shorter than visible background swings; the profile edges are constant — the
+# filter must not mix edges in.
 IMAGE_FRAMES_HIGHPASS = 151
 
-# Полоса сравнения при поиске дельты: стартует с 1/6 высоты кадра — выше
-# лежит прилипающий заголовок, который не ездит вместе с контентом, и окно
-# длиной `window` строк.
+# The comparison band when searching the delta: starts at 1/6 of the frame
+# height — above it lies the sticky header that does not travel with the
+# content, and a window `window` rows long.
 IMAGE_FRAMES_BAND_FRAC = 1 / 6
 IMAGE_FRAMES_WINDOW = 400
 
-# Строки косой альфы на стыке: строки содержимого там и так совпадают,
-# а ступенька градиента фона растягивается на 12 строк вместо одной.
+# Diagonal-alpha rows at the seam: the content rows there match anyway, and the
+# background-gradient step is spread over 12 rows instead of one.
 IMAGE_FRAMES_BLEND = 12
 
-# Полуокно поиска сдвига shift, пиксели. По x — с запасом на полосу, бегущую
-# до ~90 px/s, между снимками в ~4 с (screencap короче ~1.5 с не даёт честного
-# Δt — кадр «зависает» и рапортует ложный покой); по y — только на AA-тряску,
-# горизонтальный контент по вертикали не ездит. Перебор профиля линеен, окно
-# в 400 стоит доли секунды.
+# The half-window of shift search, pixels. Along x — with a margin for a band
+# running up to ~90 px/s between shots ~4 s apart (a screencap shorter than
+# ~1.5 s gives no honest Δt — the frame "hangs" and reports false stillness);
+# along y — only for AA jitter, horizontal content does not travel vertically.
+# The profile sweep is linear, a 400 window costs fractions of a second.
 IMAGE_FRAMES_SHIFT_SEARCH = 400
 IMAGE_FRAMES_SHIFT_SEARCH_Y = 4
 
-# Полос поперёк кадра в сетке drift-полос; по умолчанию кадр режется на 8
-# горизонтальных полос: асимметрия анимированного фона по горизонтали ниже,
-# чем по вертикали.
+# Bands across the frame in the drift-band grid; by default the frame is cut
+# into 8 horizontal bands: the animated background's asymmetry along x is
+# lower than along y.
 IMAGE_FRAMES_DRIFT_ROWS = 8
 
-# Допуск совпадения средних по каналу при поиске периода цикла, единицы
-# канала: крупнее ±1 — шум повторного lossy-квантования не выдаётся за ход
-# анимации; мельче — «повтор» не сойдётся даже на одном и том же кадре.
+# The tolerance of per-channel mean match when searching the cycle period, in
+# channel units: looser than ±1 — repeated lossy requantization noise is not
+# passed off as an animation step; tighter — even the same frame will not
+# count as a "repeat".
 IMAGE_FRAMES_CYCLE_TOL = 2.0
 
 
 def image_frames_delta(a, b, max_delta=None, window=IMAGE_FRAMES_WINDOW):
-    """На сколько строк кадр b уехал вглубь контента относительно a.
+    """By how many rows frame b moved deeper into the content relative to a.
 
-    Вход — пути, PIL-картины или массивы одинаковой ширины. Сравнение по
-    high-pass профилям: градиент подложки между кадрами разный, содержимое
-    на верной дельте — одинаковое. Поиск грубый шагом 4, затем уточнение
-    поштучно ±6 вокруг лучшего. Дельта неотрицательна: b — продолжение a.
+    Input — paths, PIL images, or arrays of the same width. Comparison runs on
+    high-pass profiles: the backing gradient differs between frames, the
+    content at the right delta is identical. The search is coarse with a step
+    of 4, then refined row by row ±6 around the best. The delta is
+    non-negative: b is a continuation of a.
     """
     pa = _highpass(_profile(a))
     pb = _highpass(_profile(b))
@@ -93,15 +97,15 @@ def image_frames_delta(a, b, max_delta=None, window=IMAGE_FRAMES_WINDOW):
 
 def image_frames_stitch(paths, out, crop=None, start_row=0, quality=88,
                         blend=IMAGE_FRAMES_BLEND, prefer_last=False):
-    """Полотно из серии скриншотов одного скролла; возвращает высоту.
+    """A canvas from a series of screenshots of one scroll; returns the height.
 
-    У каждого кадра отрезается окно [crop[0]:crop[1]] (панели статуса и
-    вкладок в полотно не входят), дельта считается между соседними кадрами,
-    доклеиваются только последние dy строк следующего. blend строк перед
-    стыком перетекают косой альфой. prefer_last берёт перекрытие из позднего
-    кадра: тост на раннем кадре висит поверх содержимого, поздний показывает
-    те же строки чистыми — но только ниже start_row, строки выше в позднем
-    кадре это сам прилипающий заголовок, а не уехавший контент.
+    Each frame is cut to the window [crop[0]:crop[1]] (status and tab panels do
+    not enter the canvas), the delta is counted between neighboring frames,
+    only the last dy rows of the next one are appended. blend rows before the
+    seam cross-fade with a diagonal alpha. prefer_last takes the overlap from
+    the later frame: a toast hangs over the content on the early frame, the
+    later one shows the same rows clean — but only below start_row, the rows
+    above it in the later frame are the sticky header itself, not moved content.
     """
     frames = []
     for p in paths:
@@ -131,20 +135,19 @@ def image_frames_stitch(paths, out, crop=None, start_row=0, quality=88,
 
 
 def image_frames_drift(a, b, bands=None, rows=IMAGE_FRAMES_DRIFT_ROWS):
-    """Чем кадр b отличается от кадра a по полосам: сдвиг анимации или покоя.
+    """How frame b differs from frame a per band: the shift of animation or rest.
 
-    Для каждой полосы (именованный rect или автоматическая сетка из `rows`
-    горизонтальных полос): **знаковое** среднее смещение каждого канала
-    (b − a) и |Δ| в среднем/максимум. Знак — это направление («низ уходит
-    в синий» — B положителен), он и отвечает на вопрос «что вообще
-    анимируется»: у спокойного контента mean_abs ≈ 0 при любом тон-дрейфе
-    вокруг. Кадры должны быть по одному и тому же состоянию страницы, снятые
-    без перезагрузки — навигация сбрасывает фазу анимации.
+    For each band (a named rect or an automatic grid of `rows` horizontal
+    bands): the **signed** mean shift of each channel (b − a) and |Δ| mean/max.
+    The sign is direction ("the bottom drifts toward blue" — B is positive),
+    and it answers "what is animated at all": calm content has mean_abs ≈ 0
+    under any tone drift around it. The frames must be shot of the same page
+    state without a reload — navigation resets the animation phase.
     """
     fa = np.asarray(Image.open(a).convert('RGB'), dtype=np.float32)
     fb = np.asarray(Image.open(b).convert('RGB'), dtype=np.float32)
     if fa.shape != fb.shape:
-        raise ValueError(f'кадры разного размера: {fa.shape} и {fb.shape}')
+        raise ValueError(f'frames of different sizes: {fa.shape} and {fb.shape}')
     h, w = fa.shape[:2]
     if bands is None:
         bands = [(f'row{i + 1}', (0, h * i // rows, w, h * (i + 1) // rows))
@@ -161,60 +164,61 @@ def image_frames_drift(a, b, bands=None, rows=IMAGE_FRAMES_DRIFT_ROWS):
 
 def image_frames_shift(a, b, band=None, search=IMAGE_FRAMES_SHIFT_SEARCH,
                        search_y=IMAGE_FRAMES_SHIFT_SEARCH_Y, dt=None) -> dict:
-    """На сколько пикселей содержимое полосы кадра b уехало относительно a.
+    """By how many pixels frame b's band content moved relative to a.
 
-    Сравнение по **профилям полосы**, не по пикселям: текст строкой едет на
-    субпиксель, глифы каждый кадр дорисовываются с новым AA, и пиксельная
-    корреляция тонкого текста поверх цветного градиента почти не различает
-    сдвиги (проверено на живом тикере: 2D-корреляция по пикселям дала −34 px
-    при corr 0.37 там, где колоночный профиль находит −175 px при corr 0.91;
-    невязка профилей на верном сдвиге 6% против ~30% вокруг). Профиль
-    темноты колонок (сумма яркости по строкам полосы) сдвигу инвариантен:
-    пик острый, идентичные кадры дают 1.00. Профиль строк — dy.
+    Comparison runs on **band profiles**, not pixels: text runs a row move by
+    a subpixel, glyphs are redrawn each frame with new AA, and the pixel
+    correlation of thin text over a colored gradient barely tells shifts apart
+    (verified on a live ticker: 2D pixel correlation gave −34 px at corr 0.37
+    where the column profile finds −175 px at corr 0.91; profile residual at
+    the right shift is 6% vs ~30% around it). The column-darkness profile (the
+    luma summed over the band's rows) is shift-invariant: the peak is sharp,
+    identical frames give 1.00. The row profile is dy.
 
     Args:
-        a, b: пути, PIL-картины или массивы одного размера; b — поздний кадр.
-        band: rect (x0, y0, x1, y1) в координатах кадра — полоса движения
-            (бегущая строка, карусель). Без неё центральная треть высоты:
-            прилипающий заголовок и панель вкладок не ездят и разбавляют
-            сигнал. Полоса должна быть ШИРЕ шага движения хотя бы вдвое,
-            иначе overlap мал и corr неострая.
-        search: полуокно поиска по x, px.
-        search_y: полуокно поиска по y, px.
-        dt: секунды между кадрами — тогда в ответе есть скорость px/s.
+        a, b: paths, PIL images, or arrays of one size; b is the later frame.
+        band: rect (x0, y0, x1, y1) in frame coordinates — the motion band
+            (a ticker line, a carousel). Without it — the middle third of the
+            height: the sticky header and the tab panel do not travel and
+            dilute the signal. The band must be WIDER than the motion step at
+            least twofold, or the overlap is small and corr is blunt.
+        search: the half-window of the search along x, px.
+        search_y: the half-window of the search along y, px.
+        dt: seconds between frames — then the answer carries a speed in px/s.
 
     Returns:
-        {'band', 'dx', 'dy', 'corr', 'dt', 'px_per_s'} — dx > 0 значит,
-        содержимое в b уехало ВПРАВО на dx (бегущая строка даёт dx < 0);
-        'px_per_s': {'x', 'y'} при dt, иначе None; corr — корреляция
-        колоночных профилей на лучшем сдвиге (< 0.7 — пик, скорее всего,
-        алиасинг или сдвиг не влез в --search, см. грабли).
+        {'band', 'dx', 'dy', 'corr', 'dt', 'px_per_s'} — dx > 0 means the
+        content in b moved RIGHT by dx (a ticker gives dx < 0);
+        'px_per_s': {'x', 'y'} with dt, else None; corr — the correlation of
+        the column profiles at the best shift (< 0.7 — the peak is most likely
+        aliasing, or the shift did not fit into --search, see the rakes).
 
-    Грабли честного Δt: `screencap` короткими тиражами «зависает» — соседние
-    кадры байт-в-байт идентичны, corr=1.00 при dx=0 выглядит как «стоит», а
-    на деле это тот же кадр; скорость мерить цепочкой пар с Δt ≥ ~1.5 с
-    (серию снимает `adb_.adb_burst`) и считать сумма(dx)/сумма(Δt) —
-    одиночная пара на длинном шаге даёт алиасинг, а на коротком — зависание.
-    Если corr < 0.7 — за окно поиска сдвиг не влез, увеличивай search.
+    The honest Δt rakes: `screencap` "hangs" in short bursts — neighboring
+    frames are byte-for-byte identical, corr=1.00 at dx=0 looks like "stands
+    still" while it is actually the same frame; measure the speed by a chain
+    of pairs with Δt ≥ ~1.5 s (the series is shot by `adb_.adb_burst`) and
+    compute sum(dx)/sum(Δt) — a single pair at a long step gives aliasing, at
+    a short one — a hang. If corr < 0.7 — the shift did not fit into the
+    search window, raise search.
     """
     fa = np.asarray(_to_float(a), dtype=np.float64)
     fb = np.asarray(_to_float(b), dtype=np.float64)
     if fa.shape != fb.shape:
-        raise ValueError(f'кадры разного размера: {fa.shape} и {fb.shape}')
+        raise ValueError(f'frames of different sizes: {fa.shape} and {fb.shape}')
     h, w = fa.shape[:2]
     if band is None:
         band = (0, h // 3, w, 2 * h // 3)
     x0, y0, x1, y1 = (int(v) for v in band)
     if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-        raise ValueError(f'полоса {tuple(band)} не лежит в кадре {w}x{h}')
-    # Rec.601, не среднее каналов: подложка тикера цветная (зелёный→голубой),
-    # равные веса уводят профиль и corr падает с 0.99 до 0.89.
+        raise ValueError(f'the band {tuple(band)} does not lie in the frame {w}x{h}')
+    # Rec.601, not the channel mean: the ticker backing is colored (green→cyan),
+    # equal weights drag the profile and corr falls from 0.99 to 0.89.
     luma_w = np.array([0.299, 0.587, 0.114])
     reg = fa[y0:y1, x0:x1] @ luma_w
     reg_b = fb[y0:y1, x0:x1] @ luma_w
     corr_x, s_x = _shift_1d(reg.mean(axis=0), reg_b.mean(axis=0), search)
     corr_y, s_y = _shift_1d(reg.mean(axis=1), reg_b.mean(axis=1), search_y)
-    dx, dy = -int(s_x), -int(s_y)  # профиль совпал со сдвигом вперёд = контент уехал влево
+    dx, dy = -int(s_x), -int(s_y)  # the profile matched shifted forward = the content moved left
     result = {'band': (x0, y0, x1, y1), 'dx': dx, 'dy': dy,
               'corr': round(corr_x, 4), 'dt': dt, 'px_per_s': None}
     if dt:
@@ -224,26 +228,27 @@ def image_frames_shift(a, b, band=None, search=IMAGE_FRAMES_SHIFT_SEARCH,
 
 def image_frames_grid(items, out, cols=3, scale=1.0, pad=12, labels=None,
                       tile_width=0):
-    """Монтаж кропов с разных кадров в одну картинку для визуальной сверки.
+    """A montage of crops from different frames into one picture for visual compare.
 
-    items — список (путь, box) либо путей; box = (x0, y0, x1, y1) — полоса,
-    которая нужна с этого кадра (без box — весь кадр). Плитки масштабируются
-    `scale` и раскладываются по строкам; тёмная подложка между ними — чтобы
-    шов между разными кадрами не выглядел продолжением картинки. Десять
-    «низов слайдов» или «строк точек со всех страниц» одним read — только
-    так и сверяются.
+    items — a list of (path, box) or of paths; box = (x0, y0, x1, y1) — the
+    band needed from that frame (without box — the whole frame). Tiles are
+    scaled by `scale` and laid out in rows; the dark backing between them keeps
+    the seam between different frames from looking like a continuation of the
+    picture. Ten "slide bottoms" or "dot rows from all pages" in one read —
+    that is the only way they get compared.
 
-    `labels` — подписи по порядку плиток, поверх левого верхнего угла.
+    `labels` — captions in tile order, over the top-left corner.
 
-    ⚠⚠ `tile_width` — привести КАЖДУЮ плитку к этой ширине, у каждой своим
-    множителем. Нужно, когда исходники разного разрешения: общий `scale` тогда
-    сравнивает не предмет, а масштаб. Замер, на котором это поймано: окно щеки
-    220 px с кадра 2048 покрывает вдвое меньший кусок лица, чем те же 220 px с
-    кадра 1024, — и кожа «выглядит мельче зерном» просто оттого, что ближе.
-    Брать одинаковую ДОЛЮ предмета в box и равнять ширину здесь — тогда глаз
-    сравнивает кожу, а не разрешение.
+    ⚠⚠ `tile_width` — bring EACH tile to this width, each by its own factor.
+    Needed when sources differ in resolution: a shared `scale` would then
+    compare not the subject but the scale. The measure where this was caught:
+    a 220 px cheek window from a 2048 frame covers a twofold smaller piece of
+    the face than the same 220 px from a 1024 frame — and the skin "looks
+    finer-grained" simply because it is closer. Take the same SHARE of the
+    subject in box and even the width here — then the eye compares skin, not
+    resolution.
 
-    ⚠ `tile_width` сильнее `scale`: заданы оба — работает он.
+    ⚠ `tile_width` outweighs `scale`: with both given, it works.
     """
     tiles = []
     for item in items:
@@ -257,7 +262,7 @@ def image_frames_grid(items, out, cols=3, scale=1.0, pad=12, labels=None,
                             max(1, int(im.height * k))), Image.LANCZOS)
         tiles.append(im)
     if not tiles:
-        raise ValueError('пустой список плиток')
+        raise ValueError('empty tile list')
     if labels:
         from image_.image_ import image_font
         font = image_font(max(12, tiles[0].width // 16))
@@ -285,33 +290,35 @@ def image_frames_grid(items, out, cols=3, scale=1.0, pad=12, labels=None,
 def image_frames_cycle(paths, interval=None, tol=IMAGE_FRAMES_CYCLE_TOL,
                        rect=None) -> dict:
     """
-    Период цикла анимации по серии кадров — первый повтор первого кадра.
+    The cycle period of an animation over a frame series — the first repeat of the first frame.
 
-    Кадры снимают с равным шагом, период — первый кадр после нулевого, чей
-    средний по каналам совпал с нулевым в допуске `tol`: «дыхание» обоев,
-    webp-луп, возврат экрана после тоста. Среднее по окну вместо попиксельного
-    сравнения — осознанный компромисс: вернувшийся кадр совпадает и в среднем,
-    а среднее не сходит с ума от шума сжатия живых скриншотов. `period_frames`
-    1 — соседние кадры уже одинаковы: покой или шаг выборки мельче хода
-    анимации. None честнее нуля: за эту серию повтор не наступил, период
-    длиннее серии — а не «цикла нет». Окном `rect` вырезают движущиеся
-    оверлеи (часы, счётчик), которые портят среднее и прячут возврат фона.
+    Frames are shot at an even step, the period is the first frame after the
+    zeroth whose per-channel mean matched the zeroth's within `tol`:
+    wallpaper "breathing", a webp loop, the screen returning after a toast.
+    A window mean instead of pixel-wise compare is a deliberate compromise: a
+    returned frame matches in the mean too, and the mean does not go mad over
+    the compression noise of live screenshots. `period_frames` 1 — neighboring
+    frames are already identical: rest, or a sampling step finer than the
+    animation step. None is more honest than zero: over this series the repeat
+    did not come, the period is longer than the series — not "there is no
+    cycle". The `rect` window cuts out moving overlays (a clock, a counter)
+    that spoil the mean and hide the background's return.
 
     Args:
-        paths: упорядоченные кадры серии, минимум два.
-        interval: шаг съёмки, секунды; с ним приходит `period_s`.
-        tol: допуск совпадения средних по каналу, 0-255.
-        rect: (x0, y0, x1, y1) — окно кадра без движущихся оверлеев.
+        paths: the ordered frames of the series, at least two.
+        interval: the shot step, seconds; with it comes `period_s`.
+        tol: the tolerance of per-channel mean match, 0-255.
+        rect: (x0, y0, x1, y1) — the frame window without moving overlays.
 
     Returns:
         {'frames', 'period_frames': int|None, 'period_s': float|None,
-         'means': [(r, g, b)] — средние по кадру, ряд видно глазами}.
+         'means': [(r, g, b)] — per-frame means, the run visible by eye}.
 
     Raises:
-        ValueError: кадров меньше двух — период по одному кадру не считается.
+        ValueError: fewer than two frames — a period is not counted from one frame.
     """
     if len(paths) < 2:
-        raise ValueError('нужны хотя бы два кадра серии')
+        raise ValueError('need at least two frames of the series')
     means = []
     for p in paths:
         a = _to_float(p)
@@ -327,14 +334,14 @@ def image_frames_cycle(paths, interval=None, tol=IMAGE_FRAMES_CYCLE_TOL,
 
 
 def _profile(img) -> np.ndarray:
-    """Профиль яркости строк: среднее по ширине, float32."""
+    """The luma profile of rows: the mean across the width, float32."""
     a = np.asarray(_to_float(img), dtype=np.float32)
     return a.reshape(a.shape[0], -1).mean(axis=1)
 
 
 def _highpass(p, k=IMAGE_FRAMES_HIGHPASS) -> np.ndarray:
-    """Минус скользящее среднее: экранная подложка-градиент вычитается,
-    остаются строки содержимого. Поля — постоянные."""
+    """Minus a moving average: the screen's gradient backing subtracts out,
+    the content rows stay. Edges — constant."""
     kernel = np.ones(k, dtype=np.float32) / k
     pad = k // 2
     q = np.concatenate([np.full(pad, p[0], dtype=np.float32), p,
@@ -343,7 +350,7 @@ def _highpass(p, k=IMAGE_FRAMES_HIGHPASS) -> np.ndarray:
 
 
 def _to_float(img) -> np.ndarray:
-    """Путь или PIL-картина → массив float32; массив проходит как есть."""
+    """A path or a PIL image → a float32 array; an array passes as is."""
     if isinstance(img, np.ndarray):
         return img
     if isinstance(img, Image.Image):
@@ -352,11 +359,11 @@ def _to_float(img) -> np.ndarray:
 
 
 def _shift_1d(pa: np.ndarray, pb: np.ndarray, search: int) -> tuple:
-    """Лучший целочисленный сдвиг профиля pb относительно pa: (corr, s).
+    """The best integer shift of profile pb relative to pa: (corr, s).
 
-    Перебор −search…+search с нормировкой НА ПЕРЕКРЫТИИ: нормировка целым
-    профилем занижала бы corr на краях окна ровно там, где лежит верный
-    большой сдвиг, и пик уезжал бы к нулю.
+    A sweep −search…+search normalized OVER THE OVERLAP: normalizing by the
+    whole profile would understate corr at the window edges exactly where the
+    right large shift lies, and the peak would drift toward zero.
     """
     best = (-2.0, 0)
     n = pa.shape[0]
@@ -373,52 +380,52 @@ def _shift_1d(pa: np.ndarray, pb: np.ndarray, search: int) -> tuple:
 
 def main() -> None:
     """CLI: `python -m image_.image_frames delta|stitch|drift|shift|grid|cycle …`."""
-    ap = argparse.ArgumentParser(description='Скролл-кадры и анимация')
+    ap = argparse.ArgumentParser(description='Scroll frames and animation')
     ap.add_argument('command',
                     choices=['delta', 'stitch', 'drift', 'shift', 'grid', 'cycle'])
     ap.add_argument('files', nargs='+',
-                    help='delta/drift/shift: два кадра; stitch/cycle: серия; '
-                         "grid: path или path@x0,y0,x1,y1 (повторяемо)")
-    ap.add_argument('--out', help='stitch/grid: файл результата')
-    ap.add_argument('--crop', help='stitch: окно кадра top,bottom')
+                    help='delta/drift/shift: two frames; stitch/cycle: a series; '
+                         "grid: path or path@x0,y0,x1,y1 (repeatable)")
+    ap.add_argument('--out', help='stitch/grid: the result file')
+    ap.add_argument('--crop', help='stitch: the frame window top,bottom')
     ap.add_argument('--start-row', type=int, default=0)
     ap.add_argument('--blend', type=int, default=IMAGE_FRAMES_BLEND)
     ap.add_argument('--prefer-last', action='store_true')
     ap.add_argument('--band', action='append',
-                    help='drift: имя:x0,y0,x1,y1 (повторяемо; без него — '
-                         'сетка полос); shift: одна полоса x0,y0,x1,y1')
+                    help='drift: name:x0,y0,x1,y1 (repeatable; without it — '
+                         'a band grid); shift: one band x0,y0,x1,y1')
     ap.add_argument('--search', type=int, default=IMAGE_FRAMES_SHIFT_SEARCH,
-                    help='shift: полуокно поиска по x, px')
+                    help='shift: the half-window of the search along x, px')
     ap.add_argument('--search-y', type=int, default=IMAGE_FRAMES_SHIFT_SEARCH_Y,
-                    help='shift: полуокно поиска по y, px')
+                    help='shift: the half-window of the search along y, px')
     ap.add_argument('--dt', type=float,
-                    help='shift: секунды между кадрами — для скорости px/s')
+                    help='shift: seconds between frames — for the speed in px/s')
     ap.add_argument('--rows', type=int, default=IMAGE_FRAMES_DRIFT_ROWS)
     ap.add_argument('--cols', type=int, default=3)
     ap.add_argument('--scale', type=float, default=1.0)
     ap.add_argument('--interval', type=float,
-                    help='cycle: секунды между кадрами съёмки — для периода в секундах')
+                    help='cycle: seconds between the shots — for the period in seconds')
     ap.add_argument('--tol', type=float, default=IMAGE_FRAMES_CYCLE_TOL,
-                    help='cycle: допуск совпадения средних по каналу')
-    ap.add_argument('--rect', help='cycle: x0,y0,x1,y1 окно без движущихся оверлеев')
+                    help='cycle: the tolerance of per-channel mean match')
+    ap.add_argument('--rect', help='cycle: x0,y0,x1,y1 the window without moving overlays')
     ns = ap.parse_args()
     try:
         if ns.command == 'delta':
             if len(ns.files) != 2:
-                raise SystemExit('нужно ровно два кадра')
-            print(f'дельта {ns.files[0]} → {ns.files[1]}: '
-                  f'{image_frames_delta(ns.files[0], ns.files[1])} строк')
+                raise SystemExit('need exactly two frames')
+            print(f'delta {ns.files[0]} → {ns.files[1]}: '
+                  f'{image_frames_delta(ns.files[0], ns.files[1])} rows')
         elif ns.command == 'stitch':
             if not ns.out:
-                raise SystemExit('нужен --out файл полотна')
+                raise SystemExit('need --out the canvas file')
             crop = tuple(int(v) for v in ns.crop.split(',')) if ns.crop else None
             r = image_frames_stitch(ns.files, ns.out, crop=crop,
                                     start_row=ns.start_row, blend=ns.blend,
                                     prefer_last=ns.prefer_last)
-            print(f'{r["file"]}: {r["height"]} строк из {r["frames"]} кадров')
+            print(f'{r["file"]}: {r["height"]} rows from {r["frames"]} frames')
         elif ns.command == 'drift':
             if len(ns.files) != 2:
-                raise SystemExit('нужно ровно два кадра одного экрана')
+                raise SystemExit('need exactly two frames of one screen')
             bands = None
             if ns.band:
                 bands = []
@@ -429,11 +436,11 @@ def main() -> None:
                                    rows=ns.rows)
             for z in d['bands']:
                 s = z['shift']
-                print(f'{z["name"]:>6} {z["box"]}: сдвиг ({s[0]:+d},{s[1]:+d},{s[2]:+d}) '
-                      f'|Δ| среднее {z["mean_abs"]:>5}, max {z["max_abs"]}')
+                print(f'{z["name"]:>6} {z["box"]}: shift ({s[0]:+d},{s[1]:+d},{s[2]:+d}) '
+                      f'|Δ| mean {z["mean_abs"]:>5}, max {z["max_abs"]}')
         elif ns.command == 'shift':
             if len(ns.files) != 2:
-                raise SystemExit('нужно ровно два кадра')
+                raise SystemExit('need exactly two frames')
             band = None
             if ns.band:
                 spec = ns.band[-1].rpartition(':')[2]
@@ -441,36 +448,36 @@ def main() -> None:
             r = image_frames_shift(ns.files[0], ns.files[1], band=band,
                                    search=ns.search, search_y=ns.search_y,
                                    dt=ns.dt)
-            line = (f"смещение b относительно a: dx {r['dx']:+d} px, "
-                    f"dy {r['dy']:+d} px, корреляция {r['corr']}")
+            line = (f"shift of b relative to a: dx {r['dx']:+d} px, "
+                    f"dy {r['dy']:+d} px, correlation {r['corr']}")
             if r['corr'] < 0.7:
-                line += ' — низкая, возможен алиасинг или мало --search'
+                line += ' — low, possible aliasing or too little --search'
             if r['px_per_s']:
-                line += (f"; скорость {r['px_per_s']['x']:+g} px/с "
-                         f"при dt {r['dt']:g} с")
+                line += (f"; speed {r['px_per_s']['x']:+g} px/s "
+                         f"at dt {r['dt']:g} s")
             print(line)
         elif ns.command == 'cycle':
             rect = tuple(int(v) for v in ns.rect.split(',')) if ns.rect else None
             r = image_frames_cycle(ns.files, interval=ns.interval,
                                    tol=ns.tol, rect=rect)
             if r['period_frames'] is None:
-                print(f"цикла не видно за серию из {r['frames']} кадров")
+                print(f"no cycle visible over the series of {r['frames']} frames")
             else:
-                line = f"период {r['period_frames']} кадров"
+                line = f"period {r['period_frames']} frames"
                 if r['period_s'] is not None:
-                    line += f" = {r['period_s']} с"
+                    line += f" = {r['period_s']} s"
                 print(line)
         else:
             if not ns.out:
-                raise SystemExit('нужен --out файл монтажа')
+                raise SystemExit('need --out the montage file')
             items = []
             for spec in ns.files:
                 path, _, box = spec.partition('@')
                 items.append((path, box.split(',') if box else None))
             r = image_frames_grid(items, ns.out, cols=ns.cols, scale=ns.scale)
-            print(f'{r["file"]}: плиток {r["tiles"]}, кадр {r["size"][0]}×{r["size"][1]}')
+            print(f'{r["file"]}: tiles {r["tiles"]}, frame {r["size"][0]}×{r["size"][1]}')
     except (OSError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
 
 if __name__ == '__main__':
