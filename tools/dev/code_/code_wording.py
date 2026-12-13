@@ -1,20 +1,19 @@
 """
-Где про правку всё ещё сказано словами по-старому: комментарии, докстринги, доки.
+Where the change is still told in the old words: comments, docstrings, docs.
 
-`code_impact` ходит **по имени**: кто зовёт `send_every`, что останется мёртвым
-при переименовании. А беда бывает и при живом имени: ключ не переименован, а
-**смысл поехал** — было «общий замок на три пула», стало «у каждого пула свой
-срок». Имена целы, зовущие целы, а проза везде старая: строка в доке про
-«общую норму» переживает правку на месяц, и следующий читатель делает вывод из
-неё, а не из кода.
+`code_impact` walks **by name**: who calls `send_every`, what will stay dead on a rename.
+But trouble also comes with a live name: the key is not renamed, but **the meaning moved**
+— it was "a shared lock for three pools", it became "each pool has its own term". Names
+are intact, callers are intact, and the prose is old everywhere: a line in the doc about a
+"shared norm" survives the edit for a month, and the next reader draws a conclusion from
+it, not from the code.
 
-Инструмент отвечает на второй вопрос — **кто про это пишет**: все места, где
-имя встречается в прозе (комментарий, докстринг, `.md`), с самой строкой.
-Разбор «старое это уже или нет» — дело человека: отсюда `взгляд` по природе,
-список мест, а не приговор.
+The tool answers the second question — **who writes about it**: all places where the name
+meets in prose (comment, docstring, `.md`), with the very line. Parsing "whether it is old
+already" is a human's job: hence a **look** by nature, a list of places, not a verdict.
 
-Имена берутся из уезжающего диффа (snake_case-токены изменённых строк — ключи
-настроек и столбцы так и пишутся) или называются прямо.
+Names are taken from the leaving diff (snake_case tokens of changed lines — settings keys
+and columns are written exactly so) or named directly.
 """
 import argparse
 import ast
@@ -22,29 +21,29 @@ import re
 import subprocess
 from pathlib import Path
 
-# Имена, которые ищем в прозе: snake_case-токены изменённых строк — ключи
-# настроек, столбцы, имена функций. Короче пяти букв предмета нет.
+# Names we look for in prose: snake_case tokens of changed lines — settings keys,
+# columns, function names. Shorter than five letters there is no subject.
 _SNAKE = re.compile(r'\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b')
 
-# Что не обходим никогда: чужой код и мусор дерева.
+# What we never walk into: someone else's code and tree junk.
 _SKIP = ('/.venv/', '/.git/', '/__pycache__/', '/node_modules/',
          '/.git_worktree/')
 
 
 def code_wording(names=(), root='.', base='origin/master') -> list[dict]:
-    """Где эти имена описаны словами — в комментариях, докстрингах, документах.
+    """Where these names are described in words — in comments, docstrings, documents.
 
     Args:
-        names: имена; пусто — берём из уезжающего диффа (`base..HEAD` + дерево).
-        root: корень проекта.
-        base: база диффа для сбора имён.
+        names: names; empty — taken from the leaving diff (`base..HEAD` + tree).
+        root: project root.
+        base: diff base for collecting names.
 
     Returns:
-        [{'name', 'kind', 'where', 'text'}, ...] — `kind`: «комментарий»,
-        «докстринг», «док»; `where` — файл:строка; `text` — строка прозы.
+        [{'name', 'kind', 'where', 'text'}, ...] — `kind`: 'comment', 'docstring', 'doc';
+        `where` — file:line; `text` — the prose line.
 
-    ⚠ Про зовущих тут молчит: кто **зовёт** имя — дело `code_impact`, этот
-    модуль отвечает только за то, где имя **описано** словами.
+    ⚠ Silent here about callers: who **calls** the name is `code_impact`'s job; this module
+    answers only for where the name is **described** in words.
     """
     base_root = Path(root).resolve()
     wanted = set(names) or code_wording_changed(base_root, base)
@@ -71,10 +70,10 @@ def code_wording(names=(), root='.', base='origin/master') -> list[dict]:
 
 
 def code_wording_changed(root='.', base='origin/master') -> set:
-    """Имена из уезжающего диффа: snake_case-токены изменённых строк.
+    """Names from the leaving diff: snake_case tokens of changed lines.
 
-    ⚠ Смотрят и **контекст** вокруг хунки (`-U3`): прозу пугает не только
-    новая строка, но и то, что правка тронула рядом.
+    ⚠ The **context** around the hunk is looked at too (`-U3`): prose scares not only the
+    new line, but also what the edit touched nearby.
     """
     out = set()
     for args in (['diff', '-U3', f'{base}...HEAD'], ['diff', '-U3', 'HEAD'],
@@ -92,7 +91,7 @@ def code_wording_changed(root='.', base='origin/master') -> set:
 
 
 def _files(base: Path):
-    """Все .py и .md дерева, кроме чужих мест."""
+    """All .py and .md of the tree, except foreign places."""
     for ext in ('.py', '.md'):
         for path in base.rglob(f'*{ext}'):
             if not any(one in str(path) for one in _SKIP):
@@ -100,11 +99,11 @@ def _files(base: Path):
 
 
 def _python_prose(path: Path) -> dict:
-    """Номера строк, которые проза python-файла: {строка: «докстринг»}.
+    """Line numbers that are prose of a python file: {line: 'docstring'}.
 
-    Всё остальное проза — комментарий: строка с `#`. Разбор через `ast`:
-    строка внутри докстринга перестает быть строкой только потому, что её
-    разобрал анализатор — на глаз её не отличить.
+    All the rest of the prose is a comment: a line with `#`. Parsing via `ast`: a string
+    inside a docstring stops being a string only because the analyzer parsed it — by eye
+    it is not distinguishable.
     """
     spans = {}
     try:
@@ -120,22 +119,22 @@ def _python_prose(path: Path) -> dict:
         if body and ast.get_docstring(node, clean=False) \
                 and isinstance(body[0], ast.Expr):
             for num in range(body[0].lineno, body[0].end_lineno + 1):
-                spans[num] = 'докстринг'
+                spans[num] = 'docstring'
     return spans
 
 
 def _prose(line: str, spans, num: int) -> tuple:
-    """Проза ли это строка и какая: ('', '') для кода.
+    """Whether this line is prose and which kind: ('', '') for code.
 
-    ⚠ Код строки не считается: `send_every = ...` ниже по файлу — это код, им
-    ходит `code_impact`. Сюда проходит только то, что написано про имя.
+    ⚠ A code line does not count: `send_every = ...` lower in the file is code, it is
+    `code_impact`'s walk. Only what is written about the name passes here.
     """
     if spans is None:
-        return line, 'док'                  # .md: всё в файле — проза
+        return line, 'doc'                  # .md: everything in the file is prose
     if num in spans:
-        return line, 'докстринг'
+        return line, 'docstring'
     if '#' in line:
-        return line.split('#', 1)[1], 'комментарий'
+        return line.split('#', 1)[1], 'comment'
     return '', ''
 
 
@@ -148,10 +147,10 @@ def _short(base: Path, path) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Где про имена правки всё ещё сказано словами по-старому.')
-    ap.add_argument('names', nargs='*', help='имена; пусто — из уезжающего диффа')
-    ap.add_argument('--root', default='.', help='корень проекта')
-    ap.add_argument('--base', default='origin/master', help='база диффа')
+        description='Where the names of the change are still told in the old words.')
+    ap.add_argument('names', nargs='*', help='names; empty — from the leaving diff')
+    ap.add_argument('--root', default='.', help='project root')
+    ap.add_argument('--base', default='origin/master', help='diff base')
     args = ap.parse_args()
 
     found = code_wording(tuple(args.names), args.root, args.base)
@@ -159,9 +158,9 @@ if __name__ == '__main__':
     for one in found:
         by.setdefault(one['name'], []).append(one)
     for name, rows in sorted(by.items()):
-        print(f'● {name} — прозы {len(rows)}')
+        print(f'● {name} — prose rows: {len(rows)}')
         for one in rows[:8]:
             print(f"    {one['where']} [{one['kind']}] {one['text'][:100]}")
         if len(rows) > 8:
-            print(f'    … и ещё {len(rows) - 8}')
-    print(f'имён затронуто: {len(by)}, строк прозы: {len(found)}')
+            print(f'    … and {len(rows) - 8} more')
+    print(f'names touched: {len(by)}, prose lines: {len(found)}')
