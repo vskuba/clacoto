@@ -1,32 +1,31 @@
-"""Сессии Claude Code после перезагрузки или закрытия IDE: снимок вкладок и возврат их.
+"""Claude Code sessions after a reboot or closing the IDE: a snapshot of the tabs and bringing them back.
 
-Перезагрузка машины убивает все сессии разом, и поднимать их приходилось руками —
-`claude --resume` по одной; закрытие IDE их не убивает (живут в tmux), но вкладки
-пропадают, и выводить приходилось кликом по одной. Теперь:
+A reboot of the machine kills all sessions at once, and they had to be raised by hand — `claude
+--resume` one at a time; closing the IDE does not kill them (they live in tmux), but the tabs
+disappear, and each had to be brought out by a click. Now:
 
-* **Снимок** — сборка таблицы сессий (раз в ~2 с, `claude_session_switch_table`) отмечает
-  сессии, открытые **во вкладках** (`visible`): id беседы, папка, название, когда видели
-  последний раз (`claude_session_restore_snapshot`). Скрытые копии не отмечаются — их во
-  вкладки не возвращают.
-* **Подъём** — claude-shell при старте спрашивает: других живых сессий нет? Значит, это
-  первый запуск после обрыва — поднимаются все сессии снимка (`claude_session_restore_run`):
-  каждая — своей сессией tmux с `claude-shell --resume <id>` в своей папке; есть IDE с
-  проектом этой папки — выходит её вкладкой, нет — видна в таблице «скрытой», клик выводит.
-* **Вкладки** — каждый старт claude-shell: сессии, что были во вкладках на момент обрыва
-  или закрытия IDE, живы, но без вкладки, — открываются вкладками там, где открыт их
-  проект (`claude_session_restore_attach`). Закрыл и открыл IDE — вкладки вернулись;
-  две IDE — каждая забирает свои, когда в ней открыли терминал.
+* **Snapshot** — the assembly of the session table (once per ~2 s, `claude_session_switch_table`) marks
+  the sessions opened **in tabs** (`visible`): the conversation id, the folder, the name, when it was
+  seen last (`claude_session_restore_snapshot`). Hidden copies are not marked — they are not brought back into tabs.
+* **Raising** — claude-shell at start asks: are there no other live sessions? Then this is the first
+  launch after a break — all the sessions of the snapshot are raised (`claude_session_restore_run`):
+  each one as its own tmux session with `claude-shell --resume <id>` in its own folder; if an IDE holds
+  the project of this folder it comes out as its tab, otherwise it shows in the table as "hidden", a click brings it out.
+* **Tabs** — every start of claude-shell: the sessions that were in tabs at the moment of the break or
+  of closing the IDE, are alive but without a tab — they open as tabs where their project is open
+  (`claude_session_restore_attach`). Closed and opened the IDE — the tabs came back; two IDEs — each
+  takes its own when a terminal is opened in it.
 
-«Были во вкладках на момент обрыва» — отметки не раньше чем за
-`CLAUDE_SESSION_RESTORE_WINDOW` до самой свежей отметки среди сессий, которых **сейчас во
-вкладках нет** (иначе новая вкладка, открытая после старта IDE, сдвинула бы окно, и старый
-набор выпал бы). При обрыве все гаснут разом и попадают в окно; закрытая руками (✖)
-выпадает сама: остальные отмечаются дальше, её отметка стареет.
+"Were in tabs at the moment of the break" — marks no earlier than `CLAUDE_SESSION_RESTORE_WINDOW`
+before the freshest mark among the sessions that are **not in tabs right now** (otherwise a new tab
+opened after the IDE start would shift the window and the old set would fall out). At a break all go
+out at once and land in the window; one closed by hand (✖) drops out on its own: the others keep
+getting marked, its mark ages.
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore list   # что подняли бы
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore run    # поднять (если первый запуск)
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach # вернуть вкладки живым
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore list   # what would be raised
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore run    # raise them (if it is the first launch)
+PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach # give the tabs back to the living
 ```
 """
 import fcntl
@@ -42,23 +41,23 @@ from claude_.session.claude_session_name import claude_session_name_get
 from jetbrains_.jetbrains_tab import jetbrains_tab_attach
 from tmux_.tmux_ import tmux_clients, tmux_session_new
 
-# Снимок открытых сессий: {sessionId: {cwd, title, project, seen}}.
+# The snapshot of open sessions: {sessionId: {cwd, title, project, seen}}.
 CLAUDE_SESSION_RESTORE_FILE = '~/.cache/claude-session-snapshot.json'
-# Сессия «была открыта на момент обрыва», если её видели не раньше чем за столько секунд
-# до самой свежей отметки снимка (сборка таблицы — раз в 2 с, под нагрузкой реже).
+# A session "was open at the moment of the break" if it was seen no earlier than this many seconds
+# before the freshest mark of the snapshot (the table assembles once per 2 s, rarer under load).
 CLAUDE_SESSION_RESTORE_WINDOW = 120
-# Старее — из снимка долой: столько не открытая сессия уже не «на момент обрыва».
+# Older — out of the snapshot: a session closed this long is no longer "at the moment of the break".
 CLAUDE_SESSION_RESTORE_KEEP = 7 * 86400
-# Подъём раз на обрыв: второй терминал, открытый следом, не поднимает те же сессии снова.
+# Raising once per break: a second terminal opened right after does not raise the same sessions again.
 CLAUDE_SESSION_RESTORE_STAMP = '~/.cache/claude-session-restore.stamp'
 CLAUDE_SESSION_RESTORE_COOLDOWN = 300
 
 
 def claude_session_restore_snapshot(rows: list) -> None:
-    """Отметить открытые во вкладках сессии в снимке. Зовётся сборкой таблицы со списком живых.
+    """Mark the sessions open in tabs in the snapshot. Called by the table assembly with the list of the living.
 
-    Только видимые (`visible`) сессии человека — в tmux или во вкладке IDE. Скрытые копии,
-    фоновые (`bg`) и вложенные запуски не в счёт: во вкладки их не возвращают.
+    Only the visible (`visible`) sessions of a human — in tmux or in an IDE tab. Hidden copies, background
+    (`bg`) ones and nested launches do not count: they are not brought back into tabs.
     """
     now = time.time()
     with _claude_session_restore_locked() as snapshot:
@@ -66,8 +65,8 @@ def claude_session_restore_snapshot(rows: list) -> None:
             if (row.get('kind') == 'bg' or not row.get('visible') or not (row.get('pane') or row.get('host'))
                     or not row.get('sessionId')):
                 continue
-            # IDE, где была сессия (`host`: PyCharm, PhpStorm…) — для журнала и для человека:
-            # вкладку выбирает папка проекта (`strict_only`), а не имя IDE.
+            # The IDE that held the session (`host`: PyCharm, PhpStorm…) — for the journal and for a human:
+            # the tab is chosen by the folder of the project (`strict_only`), not by the name of the IDE.
             snapshot[row['sessionId']] = {'cwd': row.get('cwd') or '', 'title': row.get('title') or '',
                                           'project': os.path.basename((row.get('cwd') or '').rstrip('/')),
                                           'host': row.get('host') or '', 'seen': now}
@@ -76,7 +75,7 @@ def claude_session_restore_snapshot(rows: list) -> None:
 
 
 def claude_session_restore_pending(rows: list = None) -> list:
-    """Сессии, открытые на момент обрыва и сейчас не живые: `[{sessionId, cwd, title, project}]`."""
+    """The sessions open at the moment of the break and not living now: `[{sessionId, cwd, title, project}]`."""
     rows = claude_session_live_list() if rows is None else rows
     alive = {row['sessionId'] for row in rows}
     pending = [item for item in _claude_session_restore_last_open(rows)
@@ -85,17 +84,17 @@ def claude_session_restore_pending(rows: list = None) -> list:
 
 
 def claude_session_restore_run(force: bool = False) -> list:
-    """Первый запуск после обрыва — поднять сессии снимка. Не первый — ничего.
+    """The first launch after a break — raise the sessions of the snapshot. Not the first — nothing.
 
-    Первый — когда живых сессий человека нет, кроме зовущей (claude-shell зовёт до старта
-    своего `claude`, так что обычно их ноль). Подъём — раз на обрыв (`…restore.stamp`).
+    The first one — when there are no live sessions of a human except the calling one (claude-shell calls
+    before its own `claude` starts, so usually there are none). Raising happens once per break (`…restore.stamp`).
 
     Args:
-        force: поднять, даже если живые есть и отметка свежая (руками, `run --force`).
+        force: raise even when there are living ones and the mark is fresh (by hand, `run --force`).
 
     Returns:
-        Поднятые: `[{sessionId, title, project, tmux, tab}]`; `tab` — проект IDE, где открыта
-        вкладка, пусто — сессия «скрыта» (клик в таблице выводит её).
+        The raised ones: `[{sessionId, title, project, tmux, tab}]`; `tab` is the IDE project holding an
+        open tab, empty — the session is "hidden" (a click in the table brings it out).
     """
     rows = claude_session_live_list()
     human = [row for row in rows if row.get('kind') != 'bg' and (row.get('pane') or row.get('host'))]
@@ -109,17 +108,17 @@ def claude_session_restore_run(force: bool = False) -> list:
     restored = []
     for number, item in enumerate(pending, 1):
         session = f"cc-restore-{number}"
-        # PATH человека — через интерактивный bash: из службы и фона голого claude-shell нет.
-        # ⚠ Флаги самого claude — после `--`: claude-shell разбирает свои и `--resume` не знает.
-        # Цель сессии (`g …`) переживает перезагрузку в файле, а её круги (`/loop`) — нет:
-        # первым сообщением поднятой сессии уходит `g +` — хук цели поднимает круги заново.
-        # Цель на паузе человека (`g =`) не будится: её поднимают только руками.
+        # The PATH of a human comes through an interactive bash: a service and a bare claude-shell background have none.
+        # ⚠ The flags of claude itself go after `--`: claude-shell parses its own and does not know `--resume`.
+        # The goal of a session (`g …`) survives a reboot in a file, its rounds (`/loop`) do not: `g +` goes as
+        # the first message of the raised session — the goal hook raises the rounds anew.
+        # A goal on a human pause (`g =`) is not woken: it is raised by hand only.
         stored = claude_session_goal_get(item['sessionId'])
         resume = " 'g +'" if stored and not stored.get('held_at') else ''
         command = ['bash', '-ic', f"exec claude-shell -- --resume {shlex.quote(item['sessionId'])}{resume}"]
         if not tmux_session_new(session, item['cwd'], command):
             continue
-        # Вкладка — только в IDE, где открыт проект этой папки: в чужой IDE она лишняя.
+        # A tab appears only in the IDE that has the project of this folder open: in a foreign IDE it is redundant.
         tab = jetbrains_tab_attach(item['cwd'], session, strict_only=True)
         restored.append({'sessionId': item['sessionId'], 'project': item['project'],
                          'title': claude_session_name_get(item['sessionId']) or item['title'],
@@ -128,15 +127,15 @@ def claude_session_restore_run(force: bool = False) -> list:
 
 
 def claude_session_restore_attach() -> list:
-    """Вернуть вкладки сессиям, что были во вкладках на момент обрыва или закрытия IDE.
+    """Give tabs back to the sessions that were in tabs at the moment of the break or of closing the IDE.
 
-    Зовётся при каждом старте claude-shell (кроме первого после перезагрузки — там подъём):
-    живая сессия из набора снимка, которую не показывает ни один терминал, открывается
-    вкладкой в IDE, где открыт её проект (`strict_only`). Вкладка — на сессию tmux целиком:
-    в одной сессии tmux бывает несколько окон-сессий, вкладка покажет их все.
+    Called at every start of claude-shell (except the first one after a reboot — that one raises): a
+    living session of the snapshot set that no terminal shows opens as a tab in the IDE holding its
+    project (`strict_only`). A tab covers a whole tmux session: one tmux session may hold several
+    window-sessions, the tab shows them all.
 
     Returns:
-        Открытые: `[{tmux, project, tab}]`; IDE с проектом ещё нет — сессия ждёт следующего старта.
+        The opened ones: `[{tmux, project, tab}]`; there is no IDE with the project yet — the session waits for the next start.
     """
     rows = claude_session_live_list()
     wanted = {item['sessionId'] for item in _claude_session_restore_last_open(rows)}
@@ -165,8 +164,8 @@ def _claude_session_restore_read() -> dict:
 
 
 class _claude_session_restore_locked:
-    # Снимок под замком: сборку таблицы зовут несколько окон разом — без замка одно
-    # затирало бы отметки другого.
+    # The snapshot goes under a lock: the table assembly is called by several windows at once — without a
+    # lock one would overwrite the marks of another.
     def __enter__(self):
         path = os.path.expanduser(CLAUDE_SESSION_RESTORE_FILE)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -189,8 +188,8 @@ class _claude_session_restore_locked:
 
 
 def _claude_session_restore_last_open(rows: list) -> list:
-    # Набор «во вкладках на момент обрыва»: окно от самой свежей отметки среди тех, кого
-    # сейчас во вкладках нет — новая вкладка после старта IDE окно не сдвигает.
+    # The set "in tabs at the moment of the break": a window back from the freshest mark among those not
+    # in tabs right now — a new tab after the IDE start does not shift the window.
     snapshot = _claude_session_restore_read()
     visible = {row['sessionId'] for row in rows if row.get('visible')}
     away = [item.get('seen', 0) for key, item in snapshot.items() if key not in visible]
@@ -224,7 +223,7 @@ if __name__ == '__main__':
             print(f"{item['tmux']}  {item['project']}  → {item['tab']}")
     elif command == 'run':
         for item in claude_session_restore_run(force='--force' in sys.argv):
-            print(f"{item['tmux']}  {item['project']}: {item['title']}  → {item['tab'] or 'скрыта'}")
+            print(f"{item['tmux']}  {item['project']}: {item['title']}  → {item['tab'] or 'hidden'}")
     else:
         print(__doc__)
         sys.exit(2)
