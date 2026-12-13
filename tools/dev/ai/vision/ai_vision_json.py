@@ -1,72 +1,72 @@
-"""Vision со структурным ответом: картинка -> модель -> разобранный объект.
+"""Vision with a structured answer: image -> model -> parsed object.
 
-Отдельно от `ai_vision.py`, потому что отвечает на другой вопрос. Та даёт
-прозу — человеку в журнал, в отчёт, на глаз. Здесь ответ кладут в колонки и
-поля: описание и теги снимка, замеры, перечень найденного.
+Separate from `ai_vision.py` because it answers a different question. That one gives
+prose — to a human in the log, in a report, by eye. Here the answer is put into columns and
+fields: shot description and tags, measurements, a list of what was found.
 
-Превращение прозы в данные всегда одинаковое, и собирать его заново в каждом
-проекте незачем: попросить JSON, снять обрамление ```json и болтовню вокруг,
-разобрать, а на невнятный ответ переспросить ровно один раз. Разбор берёт
-`json_from_string` — он изначально писан под ответы LLM и на их чистоту не
-рассчитывает.
+Turning prose into data is always the same, and assembling it anew in every
+project is pointless: ask for JSON, strip the ```json framing and the chatter around,
+parse, and on an unclear answer re-ask exactly once. Parsing is taken by
+`json_from_string` — it was originally written for LLM answers and does not
+count on their cleanliness.
 
-⚠ **Поля называют в просьбе.** Модель не угадывает схему: не назовёшь поля —
-придумает свои, и каждый раз другие. Просьба «опиши фото» даст то `caption`,
-то `text`, то `summary`, и колонку заполнять будет нечем.
+⚠ **Fields are named in the request.** The model does not guess the schema: do not name the fields —
+it will invent its own, and different ones each time. A "describe the photo" request gives now `caption`,
+now `text`, now `summary`, and there will be nothing to fill the column with.
 
-⚠ **Пустой словарь отсюда не возвращается никогда.** «Модель не смогла» и «на
-снимке ничего нет» — разные исходы, и первый обязан быть отказом: тихий `{}`
-ложится в базу как достоверное «ничего» и больше не пересматривается.
+⚠ **An empty dict is never returned from here.** "The model could not" and "there is
+nothing in the shot" are different outcomes, and the first must be a refusal: a quiet `{}`
+lands in the database as a trustworthy "nothing" and is never revisited.
 
-Тема целиком — `docs/vision_llm.md`.
+The whole topic — `docs/vision_llm.md`.
 """
 
 import asyncio
 
 from ai.vision.ai_vision import ai_vision_describe
 
-# Требование формата дописывается к просьбе вызывающего. Отдельной константой,
-# потому что это часть контракта, а не часть вопроса: вопрос меняет вызывающий,
-# формат — нет.
+# The format requirement is appended to the caller's request. A separate constant,
+# because it is part of the contract, not part of the question: the question is changed by the caller,
+# the format — not.
 AI_VISION_JSON_DEMAND = (
-    'Ответь только объектом JSON, без пояснений до и после и без обрамления '
-    'markdown. Строки — в двойных кавычках.'
+    'Answer with a JSON object only, no explanations before or after and no markdown '
+    'framing. Strings — in double quotes.'
 )
 
 
 async def ai_vision_json(image: bytes, prompt: str, model_name: str = '',
                          max_tokens: int = 2500, timeout: float = 180.0,
                          out: dict | None = None) -> dict:
-    """Описание, теги и прочие поля по картинке — готовым JSON, а не прозой.
+    """Description, tags and other fields from an image — as ready JSON, not prose.
 
-    Для случаев, когда ответ модели кладут в колонки базы: что изображено,
-    какие теги, что найдено. Проза `ai_vision_describe` для этого непригодна —
-    её пришлось бы разбирать на стороне каждого вызывающего.
+    For cases when the model answer is put into database columns: what is depicted,
+    which tags, what was found. The prose of `ai_vision_describe` is unfit for this —
+    it would have to be parsed on every caller's side.
 
     Args:
-        image: байты картинки любого формата — нормализуются внутри
-            (`ai_vision_normalize`, см. его про RGBA-PNG).
-        prompt: о чём спрашиваем. **Поля назовите прямо здесь** — см. шапку.
-        model_name: модель с префиксом сервиса; пусто — как у `ai_vision_describe`.
-        max_tokens: потолок ответа.
-        timeout: секунды на **один** запрос; переспрос стоит ещё столько же.
-        out: `url` и `status` последнего запроса, как у `ai_vision_describe`.
+        image: image bytes of any format — normalized inside
+            (`ai_vision_normalize`, see its note on RGBA-PNG).
+        prompt: what we ask about. **Name the fields right here** — see the header.
+        model_name: model with the service prefix; empty — as in `ai_vision_describe`.
+        max_tokens: answer ceiling.
+        timeout: seconds for **one** request; a re-ask costs as much again.
+        out: `url` and `status` of the last request, as in `ai_vision_describe`.
 
     Returns:
-        Разобранный объект ответа модели.
+        The parsed model answer object.
 
     Raises:
-        RuntimeError: модель и со второй попытки ответила не объектом; сервис
-            отказал или вернул пустоту (из `ai_vision_describe`).
-        ValueError: сервис в имени модели неизвестен.
+        RuntimeError: the model answered with a non-object even on the second try; the service
+            refused or returned emptiness (from `ai_vision_describe`).
+        ValueError: the service in the model name is unknown.
 
-    ⚠ **Годится только объект верхнего уровня** (ограничение `json_from_string`).
-    Нужен список — просите его **полем**: `{"tags": [...]}`, а не голым массивом.
+    ⚠ **Only a top-level object fits** (a `json_from_string` restriction).
+    Need a list — ask for it **as a field**: `{"tags": [...]}`, not a bare array.
 
-    ⚠ **Переспрос стоит второго вызова модели.** На локальной машине это
-    секунды и не страшно; на платном сервисе — двойная цена у каждого
-    невнятного ответа, и если такие пошли чередой, дело в просьбе, а не в
-    модели: назовите поля точнее.
+    ⚠ **A re-ask costs a second model call.** On a local machine this is
+    seconds and not scary; on a paid service — double price for every
+    unclear answer, and if such come in a row, the trouble is in the request, not the
+    model: name the fields more precisely.
     """
     from json_.json_ import json_from_string
 
@@ -75,25 +75,25 @@ async def ai_vision_json(image: bytes, prompt: str, model_name: str = '',
     parsed = json_from_string(answer)
 
     if not parsed:
-        # Переспрашиваем, назвав беду: «верни только JSON» в пустоту работает
-        # хуже, чем та же просьба вместе с указанием, что предыдущий ответ не
-        # разобрался.
-        again = (f'{ask}\n\nПредыдущий ответ не разобрался как JSON. '
-                 f'Верни только объект JSON, без пояснений до и после.')
+        # Re-ask naming the trouble: "return only JSON" into the void works
+        # worse than the same request together with an indication that the previous answer
+        # did not parse.
+        again = (f'{ask}\n\nThe previous answer did not parse as JSON. '
+                 f'Return only a JSON object, no explanations before or after.')
         answer = await ai_vision_describe(image, again, model_name, max_tokens, timeout, out)
         parsed = json_from_string(answer)
 
     if not parsed:
-        raise RuntimeError(f'Vision: модель дважды ответила не объектом JSON: {answer[:200]}')
+        raise RuntimeError(f'Vision: the model twice answered with a non-JSON object: {answer[:200]}')
     return parsed
 
 
 def ai_vision_json_wait(image: bytes, prompt: str, model_name: str = '',
                         max_tokens: int = 2500, timeout: float = 180.0) -> dict:
-    """Синхронный вход в `ai_vision_json` — для скриптов, CLI и тестов.
+    """Synchronous entry into `ai_vision_json` — for scripts, CLI and tests.
 
-    В событийном цикле движка пользоваться нельзя: свой цикл не заводится,
-    когда чужой уже крутится — там прямой `await ai_vision_json(...)`.
+    Must not be used inside the engine event loop: an own loop is not started
+    when a foreign one already spins — there a direct `await ai_vision_json(...)`.
     """
     return asyncio.run(ai_vision_json(image, prompt, model_name, max_tokens, timeout))
 
@@ -104,13 +104,13 @@ if __name__ == '__main__':
     import sys
 
     parser = argparse.ArgumentParser(
-        description='Спросить vision-модель о картинке и получить JSON.',
-        epilog="пример: ai.vision.ai_vision_json снимок.png 'поля: description, tags'")
-    parser.add_argument('path', help='файл изображения; `-` — байты со stdin')
-    parser.add_argument('prompt', nargs='+', help='просьба; назовите поля в ней')
-    parser.add_argument('--model', default='', help='модель с префиксом сервиса')
-    parser.add_argument('--tokens', type=int, default=2500, help='потолок ответа')
-    parser.add_argument('--timeout', type=float, default=180.0, help='секунды на запрос')
+        description='Ask a vision model about an image and get JSON.',
+        epilog="example: ai.vision.ai_vision_json shot.png 'fields: description, tags'")
+    parser.add_argument('path', help='image file; `-` — bytes from stdin')
+    parser.add_argument('prompt', nargs='+', help='request; name the fields in it')
+    parser.add_argument('--model', default='', help='model with the service prefix')
+    parser.add_argument('--tokens', type=int, default=2500, help='answer ceiling')
+    parser.add_argument('--timeout', type=float, default=180.0, help='seconds per request')
     ns = parser.parse_args()
 
     raw = sys.stdin.buffer.read() if ns.path == '-' else open(ns.path, 'rb').read()
@@ -119,4 +119,4 @@ if __name__ == '__main__':
                                   max_tokens=ns.tokens, timeout=ns.timeout)
         print(json.dumps(got, ensure_ascii=False, indent=2))
     except (RuntimeError, ValueError, OSError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

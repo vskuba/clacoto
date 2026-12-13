@@ -23,7 +23,7 @@ class AiFrameworkResult:
 
 
 class AgentRateLimitError(Exception):
-    """Вызывается, когда AI-провайдер возвращает 429 (Rate Limit) или 413 (Context Window Exceeded)"""
+    """Called when the AI provider returns 429 (Rate Limit) or 413 (Context Window Exceeded)"""
 
     def __init__(self, message, status_code=None):
         super().__init__(message)
@@ -31,8 +31,8 @@ class AgentRateLimitError(Exception):
 
 
 class LlmProviderError(Exception):
-    """Вызывается, когда AI-провайдер возвращает некорректный ответ
-    (не-JSON вместо JSON, UnexpectedModelBehavior и т.п.)"""
+    """Called when the AI provider returns an incorrect answer
+    (non-JSON instead of JSON, UnexpectedModelBehavior, etc.)"""
 
     def __init__(self, message, status_code=None):
         super().__init__(message)
@@ -66,20 +66,20 @@ class AbstractAiFramework(ABC):
         pass
 
     async def message_history_save(self, framework_model: AiFrameworkModel):
-        """Сложить историю вызова модели в журнал сессии — руками потребителя.
+        """Put the model call history into the session log — by the consumer's hands.
 
-        ⚠⚠ **`companion_id` сюда больше не передаётся, и это не упущение.** Столбец
-        `agent_session.companion_id` у потребителя убран намеренно: журнал отвечает
-        «что спросили у модели и что она ответила», а «кто с кем разговаривает» —
-        вопрос отдельной таблицы разговоров, где у обмена своя строка.
+        ⚠⚠ **`companion_id` is no longer passed here, and this is not an omission.** The
+        `agent_session.companion_id` column was removed from the consumer on purpose: the log answers
+        "what was asked of the model and what it answered", while "who talks to whom" is
+        a question of a separate conversations table, where an exchange has its own row.
 
-        Слой же продолжал слать этот довод, метод проекта его уже не принимал, и
-        **каждый** заход агента падал `TypeError: … unexpected keyword argument
-        'companion_id'` — причём внутри сохранения истории, то есть уже после
-        удачного ответа модели: работа сделана, деньги потрачены, ответ потерян.
+        The layer kept sending this argument, the project method no longer accepted it, and
+        **every** agent run fell with `TypeError: … unexpected keyword argument
+        'companion_id'` — and inside history saving, that is, already after
+        a successful model answer: work done, money spent, answer lost.
 
-        ⚠ Убран и из абстрактного объявления, и из полей модели: там он был мёртв —
-        никто не присваивал (значение всегда оставалось нулём) и никто не читал.
+        ⚠ Removed from the abstract declaration and from the model fields too: there it was dead —
+        no one assigned it (the value always stayed zero) and no one read it.
         """
         if framework_model.session_disabled:
             return
@@ -88,14 +88,14 @@ class AbstractAiFramework(ABC):
         if model_name not in self.message_history:
             return
 
-        logger_info('История сообщений: ' + str(self.message_history[model_name]))
+        logger_info('Message history: ' + str(self.message_history[model_name]))
 
         llm_id = framework_model.entity_agent.get('llm_id')
 
         for m in self.message_history[model_name]:
             tokens_count = None
 
-            # 1. ЗАПРОСЫ (User, System, Tool Return)
+            # 1. REQUESTS (User, System, Tool Return)
             if hasattr(m, 'kind') and m.kind == 'request':
                 for p in getattr(m, 'parts', []):
                     part_kind = getattr(p, 'part_kind', 'text')
@@ -107,11 +107,11 @@ class AbstractAiFramework(ABC):
                     if not content:
                         continue
 
-                    # Мы сохраняем только пользовательские запросы, остальные в workflow
+                    # We save only user requests, the rest in the workflow
                     if part_kind != 'user-prompt':
                         continue
 
-                    # Определяем роль
+                    # Determine the role
                     # role = 'user'
                     # if part_kind == 'system-prompt':
                     #     role = 'system'
@@ -124,7 +124,7 @@ class AbstractAiFramework(ABC):
                     role = 'workflow'
                     part_kind = 'final-user-prompt'
 
-                    # Используем твою функцию для добавления
+                    # Use your function for adding
                     await self.session_message_add(
                         session_uuid=framework_model.session_uuid,
                         request_uuid=framework_model.request_uuid,
@@ -136,9 +136,9 @@ class AbstractAiFramework(ABC):
                         content=str(content).strip()
                     )
 
-            # 2. ОТВЕТЫ (Assistant, Thinking, Tool Calls)
+            # 2. ANSWERS (Assistant, Thinking, Tool Calls)
             elif hasattr(m, 'kind') and m.kind == 'response':
-                # Ассистент всегда имеет роль assistant
+                # The assistant always has the assistant role
                 role = 'llm'
                 is_final = getattr(m, 'finish_reason', None) == 'stop'
 
@@ -151,7 +151,7 @@ class AbstractAiFramework(ABC):
                     for part in m.parts:
                         p_type = str(type(part))
 
-                        # Размышления
+                        # Thinking
                         if "ThinkingPart" in p_type:
                             await self.session_message_add(
                                 session_uuid=framework_model.session_uuid,
@@ -165,7 +165,7 @@ class AbstractAiFramework(ABC):
                                 token=tokens_count
                             )
 
-                        # Текст ответа (Финальный или промежуточный)
+                        # Answer text (final or intermediate)
                         elif "TextPart" in p_type:
                             kind = 'response-final' if is_final and not framework_model.is_transition else 'response'
                             await self.session_message_add(
@@ -180,7 +180,7 @@ class AbstractAiFramework(ABC):
                                 token=tokens_count
                             )
 
-                        # Вызовы инструментов
+                        # Tool calls
                         elif "ToolCallPart" in p_type:
                             tool_content = getattr(part, 'content', '')
                             await self.session_message_add(
@@ -200,22 +200,22 @@ class AbstractAiFramework(ABC):
     @staticmethod
     def llm_model_get(framework_model: AiFrameworkModel) -> Model:
         """
-        Модель для этого хода. Как её собрать, знает стратегия своего сервиса
-        (`ai/provider/`) — здесь только общий клиент и журнальная строка.
+        The model for this run. How to assemble it is known by its service strategy
+        (`ai/provider/`) — here only the common client and the log line.
 
-        ## ⚠⚠ Подмена выбирается **именем модели**, а не режимом процесса
+        ## ⚠⚠ The substitute is chosen **by model name**, not a process mode
 
-        Тестовая нода держит единственную модель `fake/echo`, и реестр находит
-        её стратегию по префиксу, как у любого другого сервиса. Никакого
-        выключателя для этого не нужно: подмена — свойство **ноды**, то есть
-        тех же данных, где и так выбирается модель.
+        The test node holds the single model `fake/echo`, and the registry finds
+        its strategy by prefix, like any other service. No
+        switch is needed for this: the substitute is a property of the **node**, that is,
+        of the same data where the model is already chosen.
 
-        ⚠⚠ Короткое время здесь стоял глобальный `LLM_FAKE`, уводивший любой
-        ход на подмену. Он решал задачу, которой больше нет: пока сюита гоняла
-        боевые workflow ноды знакомств, иначе было не подменить их модель. С
-        переездом тестов на свою ноду (`tests_llm/conftest.py`, шапка) довод
-        исчез — а вместе с ним и режим, который надо было помнить включённым на
-        тестовой машине и выключенным на проде.
+        ⚠⚠ For a short time a global `LLM_FAKE` stood here, leading any
+        run to the substitute. It solved a task that no longer exists: while the suite ran
+        the combat workflows of the dating node, there was no other way to substitute its model. With
+        the tests moving to their own node (`tests_llm/conftest.py`, header) the argument
+        disappeared — and with it the mode that had to be remembered on
+        on the test machine and off on prod.
         """
         model_name = config_get('llm')
         if framework_model.entity_llm_current:
@@ -232,8 +232,8 @@ class AbstractAiFramework(ABC):
 
         model = ai_provider_registry_model_get(model_name, framework_model, http_client)
 
-        logger_info(f'🧠 LLM модель: {model_name} ({type(model).__name__}), размышления: '
-                    f'{"запрещены" if framework_model.thinking_disabled else "как у модели"}')
+        logger_info(f'🧠 LLM model: {model_name} ({type(model).__name__}), thinking: '
+                    f'{"disabled" if framework_model.thinking_disabled else "as the model decides"}')
 
         return model
 
@@ -250,13 +250,13 @@ class AbstractAiFramework(ABC):
             content,
             token=None
     ):
-        """Строка журнала вызова модели: промпт, ответ, вызов инструмента.
+        """Model call log line: prompt, answer, tool call.
 
-        ⚠⚠ **Собеседника здесь нет и быть не должно.** Журнал отвечает на вопрос
-        «что мы спросили у модели и что она ответила»; «кто с кем разговаривает» —
-        вопрос отдельной таблицы разговоров, где у обмена своя строка с парой и
-        временем. Пока `companion_id` стоял здесь, он же был единственным местом,
-        куда попадала переписка, — и попадала слепком промпта, из которого разговор
-        не выбрать ни по паре, ни по времени.
+        ⚠⚠ **There is no interlocutor here and there must not be.** The log answers the question
+        "what we asked the model and what it answered"; "who talks to whom" is
+        a question of a separate conversations table, where an exchange has its own row with the pair and
+        time. While `companion_id` stood here, it was also the only place
+        the correspondence landed — and it landed as a prompt cast, from which a conversation
+        cannot be selected either by pair or by time.
         """
         pass
