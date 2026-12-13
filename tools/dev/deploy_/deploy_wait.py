@@ -1,33 +1,33 @@
 """
-Дождаться выкладки и ответить: на проде уже новый код или ещё старый.
+Wait for the deploy and answer: is prod already on the new code or still old.
 
-Выкладка идёт минутами, и всё это время всякая проверка на проде отвечает про
-**старый** код. Отсюда два промаха, которые повторяются:
+A deploy takes minutes, and all that time every check on prod is about the
+**old** code. Hence two misses that repeat:
 
-- смотришь журнал прогонов и видишь беду, которую только что починил, — а прогон
-  был до выкладки;
-- решаешь, что правка не работает, и начинаешь чинить уже починенное.
+- you look at the test-run log and see a trouble you just fixed — but the run
+  was before the deploy;
+- you decide the change does not work and start fixing what is already fixed.
 
-Различить это по времени нельзя: метки прода идут в его поясе, а твои часы — в
-своём, и разница в три часа выглядит как «час назад». Различить можно только по
-**коммиту**: он либо доехал, либо нет.
+Time alone cannot tell these apart: prod stamps go in its own zone, your clock —
+in yours, and a three-hour difference looks like "an hour ago". Only the
+**commit** can tell: it either arrived or it did not.
 
-## Что делает
+## What it does
 
-`deploy_wait_run()` ждёт, пока выкладка кончится, и говорит исход словами.
-`deploy_wait_landed()` отвечает на главный вопрос — тот ли коммит сейчас на
-проде; ей всё равно, что показывает CI, она спрашивает сам сервер.
+`deploy_wait_run()` waits until the deploy finishes and states the outcome in
+words. `deploy_wait_landed()` answers the main question — whether this very
+commit is on prod now; it does not care what CI shows, it asks the server itself.
 
-## ⚠ Ответ «выкладка удалась» — не то же, что «код на проде»
+## ⚠ "The deploy succeeded" is not the same as "the code is on prod"
 
-Между зелёной галочкой CI и перезапущенным контейнером проходят секунды, а
-иногда и минуты: образ выкладывается, старый процесс дорабатывает запрос. Оттого
-`deploy_wait_landed` спрашивает не CI, а прод, и спрашивает про коммит.
+Between the green CI check and the restarted container pass seconds, sometimes
+minutes: the image is rolled out, the old process finishes a request. That is why
+`deploy_wait_landed` asks prod, not CI, and asks about the commit.
 
-## ⚠ Чего этот модуль не делает
+## ⚠ What this module does not do
 
-Не выкладывает и не откатывает. Только смотрит — чтобы вывод «работает / не
-работает» делался по тому, что вправду крутится.
+It neither deploys nor rolls back. It only watches — so that the "works / does
+not work" verdict is made on what actually runs.
 """
 import argparse
 import json
@@ -36,12 +36,12 @@ import sys
 import time
 from pathlib import Path
 
-# Как часто спрашивать CI. Реже — узнаёшь об отказе с опозданием, чаще — стучишь
-# впустую: выкладка идёт минутами, а не секундами.
+# How often to ask CI. Less often — you learn about a failure late; more often —
+# you knock for nothing: a deploy takes minutes, not seconds.
 DEPLOY_WAIT_EVERY = 20
 
-# Предел ожидания. Выкладка, идущая дольше получаса, — уже повод посмотреть на
-# неё глазами, а не ждать дальше.
+# Waiting limit. A deploy running longer than half an hour is already a reason to
+# look at it with your own eyes, not to keep waiting.
 DEPLOY_WAIT_LIMIT = 1800
 
 
@@ -50,29 +50,30 @@ def deploy_wait_run(run_id: str = '', repo_dir: str = '.',
                     limit: int = DEPLOY_WAIT_LIMIT,
                     workflow: str = '') -> dict:
     """
-    Дождаться окончания выкладки.
+    Wait for the deploy to finish.
 
     Args:
-        run_id: номер прогона; пусто — последний по текущей ветке.
-        repo_dir: каталог репозитория.
-        every: как часто спрашивать, секунд.
-        limit: сколько ждать всего, секунд.
-        workflow: кусок имени нужного CI-процесса. ⚠ Почти обязателен: на толчок
-            отвечают несколько (сама выкладка и уведомление о её исходе), и
-            «последний» оказывается коротким уведомлением — оно кончается первым,
-            и ожидание завершается до выкладки.
-            ⚠⚠ Кусок должен быть **различающим**: `deploy` находит и
-            «Deploy to Oracle Cloud», и «On Deploy Status». Берите то, чего у
-            соседа нет: `oracle`, `cloud`.
+        run_id: the run number; empty — the latest on the current branch.
+        repo_dir: the repository directory.
+        every: how often to ask, seconds.
+        limit: total wait time, seconds.
+        workflow: a piece of the wanted CI process name. ⚠ Almost mandatory:
+            several processes answer one push (the deploy itself and the
+            notification of its outcome), and "the latest" turns out to be the
+            short notification — it finishes first, and the wait ends before
+            the deploy.
+            ⚠⚠ The piece must be **discriminating**: `deploy` matches both
+            "Deploy to Oracle Cloud" and "On Deploy Status". Take what the
+            neighbour lacks: `oracle`, `cloud`.
 
     Returns:
         `{'id', 'status', 'conclusion', 'title', 'waited'}`.
 
     Raises:
-        RuntimeError: `gh` недоступен или прогон не найден.
+        RuntimeError: `gh` unavailable or the run not found.
 
-    ⚠ Ждём **по номеру**, а не «последний каждый раз»: пока ждёшь, может уехать
-    ещё один толчок, и ожидание незаметно переедет на чужую выкладку.
+    ⚠ We wait **by number**, not "the latest every time": while you wait, another
+    push may leave, and the wait quietly moves onto someone else's deploy.
     """
     run_id = str(run_id or '') or _last_run(repo_dir, workflow)
     started = time.monotonic()
@@ -86,38 +87,38 @@ def deploy_wait_run(run_id: str = '', repo_dir: str = '.',
 
         if waited >= limit:
             return {**got, 'id': run_id, 'waited': waited,
-                    'conclusion': 'таймаут ожидания'}
+                    'conclusion': 'wait timed out'}
 
         time.sleep(max(1, int(every)))
 
 
 def deploy_wait_landed(commit: str, probe: str) -> dict:
     """
-    Тот ли коммит сейчас на проде.
+    Whether this very commit is on prod now.
 
     Args:
-        commit: ожидаемый коммит (хватит первых семи знаков).
-        probe: команда, печатающая **признак** выложенного кода. Чем именно
-            проверять — зависит от стенда, и одного способа на все нет:
+        commit: the expected commit (the first seven characters suffice).
+        probe: the command printing a **marker** of the deployed code. What
+            exactly to check depends on the stand, and no single way fits all:
 
-                ssh хост 'cd ~/app && git rev-parse HEAD'   # выкладка клонирует
-                ssh хост 'cat ~/app/.commit'                # пишет метку файлом
-                curl -s https://…/version                   # отдаёт версию сам
+                ssh host 'cd ~/app && git rev-parse HEAD'   # the deploy clones
+                ssh host 'cat ~/app/.commit'                # writes a stamp as a file
+                curl -s https://…/version                   # serves the version itself
 
-            ⚠ `git rev-parse` — не универсальный ответ: у половины стендов
-            выкладка кладёт **файлы**, и `.git` там нет вовсе. Проверено на двух
-            соседних проектах: у одного репозиторий есть, у другого нет.
+            ⚠ `git rev-parse` is not a universal answer: half the stands roll out
+            **files**, and there is no `.git` there at all. Verified on two
+            neighbouring projects: one has a repository, the other does not.
 
     Returns:
-        `{'want', 'got', 'landed'}` — `landed` отвечает на вопрос.
+        `{'want', 'got', 'landed'}` — `landed` answers the question.
 
-    ⚠ Спрашиваем **прод**, а не CI: зелёная галочка означает «выкладка прошла», а
-    не «процесс перезапущен». Между ними секунды, и именно в них рождается вывод
-    «правка не работает».
+    ⚠ We ask **prod**, not CI: the green check means "the deploy went through",
+    not "the process restarted". Between them are seconds, and it is in those
+    seconds that the "the change does not work" verdict is born.
     """
     want = str(commit or '').strip()
     if not want:
-        raise RuntimeError('нужен коммит, который ждём')
+        raise RuntimeError('the commit we expect is required')
 
     got = _shell(probe).strip().splitlines()
     here = got[-1].strip() if got else ''
@@ -128,34 +129,34 @@ def deploy_wait_landed(commit: str, probe: str) -> dict:
 
 
 def deploy_wait_format(run: dict, landed: dict = None) -> str:
-    """Исход словами: что с выкладкой и что на проде."""
-    mark = {'success': '✓ удалась', 'failure': '✗ УПАЛА',
-            'cancelled': '⊘ отменена'}.get(str(run.get('conclusion')),
-                                           str(run.get('conclusion') or '—'))
-    lines = [f"выкладка #{run.get('id')}: {mark}"
-             f"  ({run.get('waited', 0)} с, «{str(run.get('title') or '')[:48]}»)"]
+    """Outcome in words: what with the deploy and what is on prod."""
+    mark = {'success': '✓ succeeded', 'failure': '✗ FAILED',
+            'cancelled': '⊘ cancelled'}.get(str(run.get('conclusion')),
+                                            str(run.get('conclusion') or '—'))
+    lines = [f"deploy #{run.get('id')}: {mark}"
+             f"  ({run.get('waited', 0)} s, \"{str(run.get('title') or '')[:48]}\")"]
 
     if landed:
-        lines.append('на проде: ' + ('тот самый коммит' if landed.get('landed')
-                                     else f"ЕЩЁ СТАРЫЙ ({landed.get('got') or '?'})"))
+        lines.append('on prod: ' + ('the very commit' if landed.get('landed')
+                                    else f"STILL OLD ({landed.get('got') or '?'})"))
         if not landed.get('landed'):
-            lines.append('⚠ Проверять поведение рано: крутится прежний код.')
+            lines.append('⚠ Too early to check behaviour: the old code is running.')
 
     return '\n'.join(lines)
 
 
 def _last_run(repo_dir: str, workflow: str = '') -> str:
-    """Номер последнего подходящего прогона.
+    """The number of the last matching run.
 
-    ⚠ Берём десяток и отбираем по имени: на один толчок отвечают несколько
-    процессов, и «самый последний» — обычно короткое уведомление, а не выкладка.
+    ⚠ We take ten and filter by name: several processes answer one push, and the
+    "most recent" is usually the short notification, not the deploy.
     """
     raw = _shell('gh run list --limit 10 --json databaseId,workflowName,name',
                  repo_dir)
     try:
         got = json.loads(raw or '[]')
     except ValueError as err:
-        raise RuntimeError(f'gh ответил не JSON: {raw[:120]}') from err
+        raise RuntimeError(f'gh answered not-JSON: {raw[:120]}') from err
 
     want = str(workflow or '').lower()
     for row in got:
@@ -163,29 +164,29 @@ def _last_run(repo_dir: str, workflow: str = '') -> str:
         if not want or want in title:
             return str(row['databaseId'])
 
-    raise RuntimeError(f'прогон не найден: {workflow or "любой"}')
+    raise RuntimeError(f'run not found: {workflow or "any"}')
 
 
 def _run_view(run_id: str, repo_dir: str) -> dict:
-    """Состояние прогона по номеру."""
+    """The state of the run by its number."""
     raw = _shell(f'gh run view {int(run_id)} '
                  f'--json status,conclusion,displayTitle', repo_dir)
     try:
         got = json.loads(raw or '{}')
     except ValueError as err:
-        raise RuntimeError(f'gh ответил не JSON: {raw[:120]}') from err
+        raise RuntimeError(f'gh answered not-JSON: {raw[:120]}') from err
 
     return {'status': got.get('status'), 'conclusion': got.get('conclusion'),
             'title': got.get('displayTitle')}
 
 
 def _shell(command: str, cwd: str = None) -> str:
-    """Команда оболочки.
+    """A shell command.
 
-    ⚠ `shell=True` намеренно: сюда приходит команда оператора с ssh и кавычками
-    в три слоя (`--probe`). Строка берётся из своей же командной строки, чужого
-    ввода здесь нет. Номер прогона при этом приводится к `int` — он-то приходит
-    из ответа `gh`.
+    ⚠ `shell=True` is deliberate: the operator's command comes here with ssh and
+    three layers of quotes (`--probe`). The string comes from the operator's own
+    command line; foreign input has no place here. The run number, however, is
+    cast to `int` — it is the one that arrives from the `gh` answer.
     """
     got = subprocess.run(command, shell=True, capture_output=True,
                          text=True, timeout=300,
@@ -198,16 +199,16 @@ def _shell(command: str, cwd: str = None) -> str:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Дождаться выкладки и сказать, доехал ли коммит до прода.')
-    parser.add_argument('--run', default='', help='номер прогона; пусто — последний')
-    parser.add_argument('--dir', default='.', help='каталог репозитория')
+        description='Wait for the deploy and say whether the commit reached prod.')
+    parser.add_argument('--run', default='', help='run number; empty — the latest')
+    parser.add_argument('--dir', default='.', help='repository directory')
     parser.add_argument('--commit', default='',
-                        help='коммит, которого ждём на проде; пусто — HEAD')
+                        help='the commit we expect on prod; empty — HEAD')
     parser.add_argument('--probe', default='',
-                        help='команда, печатающая коммит с прода')
+                        help='the command printing the commit from prod')
     parser.add_argument('--workflow', default='',
-                        help='кусок имени нужного CI-процесса: на толчок '
-                             'отвечают несколько, и «последний» бывает не тем')
+                        help='a piece of the wanted CI process name: several '
+                             'answer one push, and "the latest" may be the wrong one')
     parser.add_argument('--every', type=int, default=DEPLOY_WAIT_EVERY)
     parser.add_argument('--limit', type=int, default=DEPLOY_WAIT_LIMIT)
     args = parser.parse_args()
@@ -224,4 +225,4 @@ if __name__ == '__main__':
         print(deploy_wait_format(run, landed))
         raise SystemExit(0 if run.get('conclusion') == 'success' else 1)
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

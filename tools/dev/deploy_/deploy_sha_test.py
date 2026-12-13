@@ -1,7 +1,8 @@
-"""Тесты `deploy_sha`: выкладка на surge и сверка sha256 — офлайн.
+"""Tests for `deploy_sha`: push to surge and sha256 verification — offline.
 
-`npx surge` и `httpx` подставлены: проверяется решение «то ли легло, то ли отдаётся»,
-а не Surge. Файлы — только внутри `tmp_path`, сеть не трогается.
+`npx surge` and `httpx` are stubbed: what is checked is the "did it land and is
+it served" decision, not Surge itself. Files live only inside `tmp_path`; the
+network is not touched.
 """
 import hashlib
 import subprocess
@@ -13,10 +14,10 @@ import deploy_.deploy_sha as sha_mod
 from deploy_.deploy_sha import deploy_sha_push
 
 
-# ————— сверка хешей —————
+# ————— hash comparison —————
 
 def test_push_all_files_match_is_ok(tmp_path, monkeypatch):
-    """Всё выложенное отдаётся байт в байт — `ok`, ошибок нет, файлы перечислены путями от каталога."""
+    """Everything pushed is served byte for byte — `ok`, no errors, files listed by paths from the directory."""
     site = _site(tmp_path, {'index.html': b'abc', 'sub/app.js': b'xyz'})
     _stub(monkeypatch, served=lambda rel: (site / rel).read_bytes())
 
@@ -28,18 +29,18 @@ def test_push_all_files_match_is_ok(tmp_path, monkeypatch):
 
 
 def test_push_flags_stale_file_by_name(tmp_path, monkeypatch):
-    """«Выложил, а отдаётся старое» — главное, ради чего модуль: несовпадении названо файлом."""
+    """"Pushed, but the old one is served" — the main thing the module is for: the mismatch is named by file."""
     site = _site(tmp_path, {'index.html': b'abc', 'app.js': b'xyz'})
     _stub(monkeypatch, served=lambda rel: (site / rel).read_bytes() if rel != 'index.html' else b'old bytes')
 
     res = deploy_sha_push(str(site), 'map.surge.sh')
-    assert res['ok'] is False and 'не совпало: index.html' == res['error']
+    assert res['ok'] is False and 'mismatch: index.html' == res['error']
     by_name = {one['file']: one for one in res['files']}
     assert by_name['index.html']['match'] is False and by_name['app.js']['match'] is True
 
 
 def test_push_records_http_status_on_missing_file(tmp_path, monkeypatch):
-    """Отдаётся 404 — хеш пустой, код записан, файл числится несовпавшим, а не пропущенным."""
+    """A 404 is served — the hash is empty, the code is recorded, the file counts as mismatched, not skipped."""
     site = _site(tmp_path, {'index.html': b'abc'})
     _stub(monkeypatch, status=404)
 
@@ -50,7 +51,7 @@ def test_push_records_http_status_on_missing_file(tmp_path, monkeypatch):
 
 
 def test_push_network_failure_is_status_zero(tmp_path, monkeypatch):
-    """Сеть легла — статус 0 и несовпадение, а не исключение наружу: оператор получит список."""
+    """The network is down — status 0 and a mismatch, not an exception outward: the operator gets a list."""
     site = _site(tmp_path, {'index.html': b'abc'})
     _stub(monkeypatch, boom=httpx.ConnectError('no route'))
 
@@ -59,26 +60,26 @@ def test_push_network_failure_is_status_zero(tmp_path, monkeypatch):
 
 
 def test_push_of_empty_dir_is_not_ok(tmp_path, monkeypatch):
-    """Пустой каталог — сверять нечего: `ok` ложь, молчаливое «успех» исключено."""
+    """An empty directory — nothing to verify: `ok` is false, a silent "success" is excluded."""
     _stub(monkeypatch, served=lambda rel: b'')
     res = deploy_sha_push(str(tmp_path / 'empty'), 'map.surge.sh')
     assert res['ok'] is False and res['files'] == []
 
 
-# ————— запуск surge —————
+# ————— running surge —————
 
 def test_push_surge_failure_short_circuits_verification(tmp_path, monkeypatch):
-    """Surge вернул ненулевой код — никакого сравнения: вывод хвостом, ошибка словами."""
+    """Surge returned a nonzero code — no comparison: output by the tail, error in words."""
     site = _site(tmp_path, {'index.html': b'abc'})
     _stub(monkeypatch, surge_rc=1, surge_out='push failed' + '!' * 400)
 
     res = deploy_sha_push(str(site), 'map.surge.sh')
     assert res['ok'] is False and res['files'] == []
-    assert res['error'] == 'surge вернул 1' and res['pushed'].endswith('!!!!')
+    assert res['error'] == 'surge returned 1' and res['pushed'].endswith('!!!!')
 
 
 def test_push_surge_absent_is_named_error(tmp_path, monkeypatch):
-    """Нет `npx` в системе — это тоже честная ошибка с именем проблемы, а не падение."""
+    """No `npx` on the system — this too is an honest error naming the problem, not a crash."""
     site = _site(tmp_path, {'index.html': b'abc'})
     _stub(monkeypatch, surge_raises=FileNotFoundError('npx'))
 
@@ -87,7 +88,7 @@ def test_push_surge_absent_is_named_error(tmp_path, monkeypatch):
 
 
 def test_push_uses_gzip_aware_request_to_host(tmp_path, monkeypatch):
-    """Surge отдаёт gzip'ом: качать обязаны с `Accept-Encoding` и по адресу `https://хост/путь`."""
+    """Surge serves gzip: fetching must send `Accept-Encoding` and go to `https://host/path`."""
     seen = []
     site = _site(tmp_path, {'sub/app.js': b'xyz'})
     _stub(monkeypatch, served=lambda rel: (site / rel).read_bytes(), spy=seen)
@@ -99,7 +100,7 @@ def test_push_uses_gzip_aware_request_to_host(tmp_path, monkeypatch):
 
 
 def test_push_npm_cache_lives_next_to_directory(tmp_path, monkeypatch):
-    """Обход npm-кэша — своим каталогом рядом с выкладываемым, а не трогая глобальный."""
+    """The npm cache bypass — its own directory next to the pushed one, not touching the global one."""
     site = _site(tmp_path, {'index.html': b'abc'})
     envs = []
     _stub(monkeypatch, served=lambda rel: (site / rel).read_bytes(), env_spy=envs)
@@ -109,10 +110,10 @@ def test_push_npm_cache_lives_next_to_directory(tmp_path, monkeypatch):
     assert (tmp_path / '.npmcache').is_dir()
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 def _site(tmp_path, files):
-    """Каталог выкладки в `tmp_path`: {путь_от_каталога: байты}."""
+    """A deploy directory in `tmp_path`: {path_from_directory: bytes}."""
     site = tmp_path / 'site'
     for rel, data in files.items():
         full = site / rel
@@ -128,7 +129,7 @@ def _sha(data):
 
 def _stub(monkeypatch, served=None, surge_rc=0, surge_out='pushed', surge_raises=None,
           status=200, boom=None, spy=None, env_spy=None):
-    """Surge и HTTP вместе: команда выкладки — поддельная, отдача файлов — из `served`/`status`."""
+    """Surge and HTTP together: the push command is fake, file serving comes from `served`/`status`."""
     def fake_run(args, **kw):
         if surge_raises:
             raise surge_raises
@@ -143,7 +144,7 @@ def _stub(monkeypatch, served=None, surge_rc=0, surge_out='pushed', surge_raises
             raise boom
         if served is None:
             return types.SimpleNamespace(status_code=status, content=b'')
-        rel = url.partition('://')[2].partition('/')[2]      # https://host/путь → путь
+        rel = url.partition('://')[2].partition('/')[2]      # https://host/path → path
         return types.SimpleNamespace(status_code=status, content=served(rel))
 
     monkeypatch.setattr(sha_mod, 'subprocess', types.SimpleNamespace(
