@@ -1,47 +1,47 @@
-"""Подменная модель: тесты маршрута без единого запроса к живой машине.
+"""Substitute model: route tests without a single request to a live machine.
 
-## ⚠⚠ Зачем
+## ⚠⚠ Why
 
-Тесты, проверяющие **маршрут** workflow, живой модели не требуют: им нужно знать,
-каким шагом пошёл поток и что доехало до промпта, — а это решают переходы и
-подстановка, а не текст ответа. Плата за живую модель при этом высокая:
+Tests checking the workflow **route** do not need a live model: they need to know
+which step the flow took and what reached the prompt — and that is decided by transitions and
+substitution, not the answer text. The price of a live model here is high:
 
-* **модель одна на тесты и на прод.** Та же нода, что отвечает `pytest`, отвечает
-  живым людям на сайте знакомств; прогон сюиты — отнятые у них ответы;
-* **прогон идёт минутами.** Пятнадцать тестов ветвления — пять минут;
-* **и он недетерминирован.** Живой прогон уронил проверку ветки «ответ на письмо»
-  не поломкой, а решением модели: шаг разбора счёл, что отвечать не нужно, и увёл
-  поток на «Тишину». Назавтра то же самое случилось бы с соседним тестом.
+* **the model is one for tests and prod.** The same node that answers `pytest` answers
+  live people on a dating site; a suite run is answers taken from them;
+* **the run takes minutes.** Fifteen branching tests — five minutes;
+* **and it is non-deterministic.** A live run dropped the "reply to letter" branch check
+  not by a breakdown but by a model decision: the parsing step decided no reply was needed and led
+  the flow to "Silence". The next day the same would happen to the neighbouring test.
 
-Подмена снимает все три: ответ задан заранее, и красное значит «маршрут сломан»,
-а не «модель сегодня решила иначе».
+The substitute removes all three: the answer is set in advance, and red means "the route is broken",
+not "the model decided differently today".
 
-## ⚠⚠ Включается ИМЕНЕМ МОДЕЛИ, а не режимом процесса
+## ⚠⚠ Enabled BY MODEL NAME, not a process mode
 
-Тестовая нода держит единственную модель `fake/echo`, и реестр находит эту
-стратегию по префиксу, как у любого другого сервиса. Выключателя нет и не
-нужно: подмена — свойство **ноды**, то есть тех же данных, где и так выбирается
-модель.
+The test node holds the single model `fake/echo`, and the registry finds this
+strategy by prefix, like any other service. There is no switch and none is
+needed: the substitute is a property of the **node**, that is, of the same data where the model
+is already chosen.
 
-⚠ Короткое время здесь жил глобальный `LLM_FAKE`, уводивший на подмену любой
-ход. Он решал задачу, которой больше нет: пока сюита гоняла боевые workflow
-ноды знакомств, иначе было не подменить их модель. Тесты переехали на свою ноду
-(`tests_llm/conftest.py`, шапка) — и режим, который надо было помнить
-включённым на тестовой машине и выключенным на проде, исчез вместе с доводом.
+⚠ For a short time a global `LLM_FAKE` lived here, leading any run to the substitute.
+It solved a task that no longer exists: while the suite ran the combat workflows
+of the dating node, there was no other way to substitute its model. The tests moved to their own node
+(`tests_llm/conftest.py`, header) — and the mode that had to be remembered
+on on the test machine and off on prod disappeared together with the argument.
 
-## ⚠ Это обычный сервис, а не заглушка в памяти
+## ⚠ This is an ordinary service, not an in-memory stub
 
-Адрес и ключ берутся так же, как у любого другого провайдера, — из окружения
-(`LLM_FAKE_API_URL`, `LLM_FAKE_API_KEY`), и запрос уходит по HTTP на маленький
-OpenAI-совместимый сервер. Так подмена проходит **тот же путь**, что и живая
-модель: тот же клиент, те же заголовки, тот же разбор ответа. Заглушка в памяти
-этот путь обошла бы — и не заметила бы поломки именно в нём.
+The address and key are taken like any other provider's — from the environment
+(`LLM_FAKE_API_URL`, `LLM_FAKE_API_KEY`), and the request goes over HTTP to a small
+OpenAI-compatible server. So the substitute passes **the same path** as a live
+model: the same client, the same headers, the same answer parsing. An in-memory stub
+would bypass this path — and would not notice a breakdown exactly in it.
 
-## ⚠ Чего она **не** проверяет
+## ⚠ What it does **not** check
 
-Качество текста, работу судьи, осмысленность решений разбора — всё, ради чего
-модель и нужна. Это остаётся живому прогону (`LLM_LIVE=1`), и он по-прежнему
-единственный способ убедиться, что агент вправду отвечает разумно.
+Text quality, judge work, meaningfulness of parsing decisions — everything the
+model is needed for. That stays with the live run (`LLM_LIVE=1`), and it is still
+the only way to make sure the agent really answers sensibly.
 """
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -51,40 +51,40 @@ from ai.framework.ai_framework_model import AiFrameworkModel
 from ai.provider.ai_provider import AiProvider
 from config.config import config_get
 
-# Адрес и ключ подменного сервиса. ⚠ Имена не по общему правилу
-# (`FAKE_API_URL`), а с приставкой `LLM_`: в окружении рядом живут переменные
-# самых разных служб, и `FAKE_API_URL` не говорит, чей он.
+# Address and key of the substitute service. ⚠ The names are not by the common rule
+# (`FAKE_API_URL`) but with the `LLM_` prefix: variables of the most diverse services
+# live nearby in the environment, and `FAKE_API_URL` does not say whose it is.
 AI_PROVIDER_FAKE_URL_ENV = 'LLM_FAKE_API_URL'
 AI_PROVIDER_FAKE_KEY_ENV = 'LLM_FAKE_API_KEY'
 
-# Заголовок, которым прогон называет себя подменному сервису. ⚠ То же имя, что в
-# `ai_llm_fake.FAKE_SESSION_HEADER`: разойдись они — правила лягут в одну ячейку, а
-# ответы придут из другой, и тест покраснеет на пустых ответах без понятной причины.
+# The header by which the run names itself to the substitute service. ⚠ The same name as in
+# `ai_llm_fake.FAKE_SESSION_HEADER`: if they diverge — the rules land in one cell while
+# the answers come from another, and the test goes red on empty answers without a clear cause.
 AI_PROVIDER_FAKE_SESSION_HEADER = 'X-Fake-Session'
 
 
 class AiProviderFake(AiProvider):
-    """Стратегия подменного сервиса: тот же путь, другой адрес."""
+    """Strategy of the substitute service: the same path, a different address."""
 
     name = 'fake'
 
-    # ⚠ Считается локальной: пинговать подмену незачем, а «жива ли она» тест
-    # узнаёт иначе — по ручке режима, и до первого же вызова.
+    # ⚠ Considered local: pinging the substitute is pointless, and "is it alive" the test
+    # learns otherwise — by the mode handle, and before the first call.
     local = True
 
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
-        # ⚠⚠ **Прогон называет себя заголовком.** Сценарий у подменного сервиса
-        # хранится по ключу, и без этой строки правила легли бы в общую ячейку —
-        # два pytest разом затирали бы друг другу ответы.
+        # ⚠⚠ **The run names itself by a header.** The substitute service stores
+        # the scenario by key, and without this line the rules would land in the common cell —
+        # two pytest runs at once would overwrite each other's answers.
         #
-        # Ключом служит `session_uuid`: он уже уникален, уже приходит от теста в
-        # `/chat/ask` и уже идёт до самой модели, включая подпрогоны. Своего
-        # заводить не надо — второй ключ на то же значило бы держать их в согласии.
+        # The key is `session_uuid`: it is already unique, already comes from the test into
+        # `/chat/ask` and already goes to the model itself, including sub-runs. No need to start
+        # an own one — a second key for the same would mean keeping them in agreement.
         #
-        # ⚠ Клиент правим без опаски: сборка создаёт **новый** на каждый ход
-        # (`ai_framework.llm_model_get`), и он принадлежит этому вызову. Будь он
-        # общим, заголовок протёк бы в соседний прогон — тот самый разнос, от
-        # которого мы здесь и уходим.
+        # ⚠ The client is edited without fear: assembly creates a **new** one per run
+        # (`ai_framework.llm_model_get`), and it belongs to this call. Were it
+        # shared, the header would leak into a neighbouring run — the very spread
+        # we are escaping here.
         session = str(getattr(framework_model, 'session_uuid', '') or '').strip()
 
         if session and self.http_client is not None:
@@ -96,13 +96,13 @@ class AiProviderFake(AiProvider):
             http_client=self.http_client,
         )
 
-        # ⚠ Через общую сборку, а не своим вызовом: запрет размышлений подмена
-        # обязана переживать так же, как живой сервис, — иначе тест на запрет
-        # проверял бы не то, что поедет на прод.
+        # ⚠ Through the common assembly, not an own call: the substitute must survive
+        # the thinking ban just like a live service — otherwise the ban test
+        # would check not what goes to prod.
         return self.model_assemble(OpenAIChatModel, model_name, provider,
                                    framework_model)
 
     def raw_endpoint(self, model_name: str) -> tuple[str, str]:
-        """Адрес и ключ для запроса мимо pydantic-ai — те же, что у сборки."""
+        """Address and key for a request bypassing pydantic-ai — the same as in assembly."""
         return (config_get(AI_PROVIDER_FAKE_URL_ENV),
                 config_get(AI_PROVIDER_FAKE_KEY_ENV) or 'fake')

@@ -1,13 +1,13 @@
 """
-Сервисы, говорящие по протоколу OpenAI: сам OpenAI и совместимые с ним.
+Services speaking the OpenAI protocol: OpenAI itself and compatibles.
 
-Один класс на всех, потому что различаются они только адресом и ключом — и то и
-другое лежит в окружении под именем сервиса (`GROQ_API_URL`, `GROQ_API_KEY`).
-Поведение же одинаково вплоть до формата ответа, ради этого совместимость и
-делается.
+One class for all, because they differ only in address and key — both
+lie in the environment under the service name (`GROQ_API_URL`, `GROQ_API_KEY`).
+The behaviour is identical down to the answer format, which is what compatibility
+is made for.
 
-Сервис, у которого появится своя особенность, отсюда уезжает в собственный файл —
-так уже случилось с OpenRouter (`ai_provider_openrouter.py`) и с локальной моделью
+A service that grows its own peculiarity moves from here to its own file —
+so it already happened with OpenRouter (`ai_provider_openrouter.py`) and the local model
 (`ai_provider_gx10.py`).
 """
 from pydantic_ai.models import Model
@@ -20,7 +20,7 @@ from config.config import config_get
 
 
 class AiProviderOpenai(AiProvider):
-    """Сервис по протоколу OpenAI. Адрес и ключ — из окружения по имени сервиса."""
+    """Service by the OpenAI protocol. Address and key — from the environment by service name."""
 
     name = 'openai'
 
@@ -41,7 +41,7 @@ class AiProviderClaude(AiProviderOpenai):
 class AiProviderOllama(AiProviderOpenai):
     name = 'ollama'
 
-    # Ollama поднимают на своём железе — то же ограничение, что и у gx10.
+    # Ollama is raised on own hardware — the same restriction as gx10.
     local = True
 
 

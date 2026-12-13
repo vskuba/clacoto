@@ -1,19 +1,19 @@
 """
-OpenRouter — маршрутизатор к чужим моделям.
+OpenRouter — a router to foreign models.
 
-Свой файл появился не ради порядка, а из-за дефекта. Собранный общим
-`OpenAIProvider` с подменённым адресом, OpenRouter для pydantic-ai — «какой-то
-совместимый сервер», и профиль модели она берёт общий. В нём `deepseek-v4-flash`
-помечен неразмышляющим, а настройку `thinking` таким моделям библиотека **молча
-выбрасывает**: запрет размышлений не доезжал до запроса вовсе, тело уходило
-пустым, хотя флаг в базе стоял.
+Its own file appeared not for order but because of a defect. Assembled by the common
+`OpenAIProvider` with a substituted address, OpenRouter for pydantic-ai is "some
+compatible server", and it takes a common model profile. In it `deepseek-v4-flash`
+is marked non-thinking, and the library **silently throws away** the `thinking` setting for such models:
+the thinking ban did not reach the request at all, the body went
+empty although the flag stood in the database.
 
-`OpenRouterProvider` знает каталог моделей маршрутизатора, и с ним тот же запрет
-превращается в `reasoning_effort`. Адрес он берёт свой, поэтому `OPENROUTER_API_URL`
-здесь не нужен — ключ тот же.
+`OpenRouterProvider` knows the router's model catalog, and with it the same ban
+turns into `reasoning_effort`. It takes its own address, so `OPENROUTER_API_URL`
+is not needed here — the key is the same.
 
-Имя модели у него двухуровневое: `openrouter/deepseek/deepseek-v4-flash-0731`. До
-первого слэша — сам маршрутизатор, дальше — имя у него, вместе с автором модели.
+Its model name is two-level: `openrouter/deepseek/deepseek-v4-flash-0731`. Before the
+first slash — the router itself, after — the name there, together with the model author.
 """
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -37,25 +37,25 @@ class AiProviderOpenrouter(AiProvider):
 
     def raw_endpoint(self, model_name: str) -> tuple[str, str]:
         """
-        Адрес по общему соглашению; пустой `OPENROUTER_API_URL` — не беда.
+        Address by the common convention; an empty `OPENROUTER_API_URL` is no trouble.
 
-        Для сборки модели адрес не нужен вовсе (`OpenRouterProvider` знает его сам),
-        но сырому запросу деваться некуда: он идёт обычным HTTP, и адрес назвать
-        обязан. Соглашение то же, что у соседей, — переопределение здесь только
-        ради этой оговорки.
+        For model assembly the address is not needed at all (`OpenRouterProvider` knows it itself),
+        but a raw request has nowhere to go: it goes by ordinary HTTP, and must name
+        the address. The convention is the same as the neighbours' — the override here is only
+        for this reservation.
         """
         return super().raw_endpoint(model_name)
 
     def raw_body_no_thinking(self) -> dict:
         """
-        У маршрутизатора размышления гасит собственное поле `reasoning`.
+        The router's thinking is extinguished by its own `reasoning` field.
 
-        Не `reasoning_effort`: в него единый ключ переводит уже pydantic-ai, а сырой
-        запрос идёт мимо неё. Проверено живьём на `qwen/qwen3.7-flash`: без поля
-        ответ пришёл с `content: null` и полным `reasoning`, с полем — «Pong» за
-        820 мс.
+        Not `reasoning_effort`: pydantic-ai already translates the unified key into it, while a raw
+        request goes bypassing it. Checked live on `qwen/qwen3.7-flash`: without the field
+        the answer came with `content: null` and full `reasoning`, with the field — "Pong" in
+        820 ms.
 
-        `{'max_tokens': 0}` вместо `enabled` не годится — маршрутизатор рвёт
-        соединение, не отвечая вовсе.
+        `{'max_tokens': 0}` instead of `enabled` is unfit — the router tears
+        the connection without answering at all.
         """
         return {'reasoning': {'enabled': False}}
