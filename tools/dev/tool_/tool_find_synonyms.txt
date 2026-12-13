@@ -1,135 +1,135 @@
-# Синонимы и морфология для `tool_find`.
+# Synonyms and morphology for `tool_find`.
 #
-# Одна строка — одна группа равноправных слов; слова через `;`, порядок не важен.
-# Слово запроса попадает в группу, если равно или после снятия окончания равно
-# любому слову группы; дальше запрос ищется ещё и остальными словами группы,
-# чуть дешевле точного совпадения. Так «зависшую» находит «не отвечают», а
-# «chrome» — `browser` в путях.
+# One line is one group of equal words; words separated by `;`, order does not matter.
+# A query word enters a group if it equals, or after stripping the ending equals,
+# any word of the group; then the query is also searched by the group's other words,
+# slightly cheaper than an exact match. Thus «зависшую» finds «не отвечают», and
+# «chrome» finds `browser` in paths.
 #
-# Формы падежей дописывать не нужно — их ловит stemming; в группу кладут то,
-# что он не ловит: чередования корней (закрыть / закрывается), переводы и
-# предметные прозвища. Строки с `#` в начале — комментарии. Пустая группа —
-# ошибка молча пропускается.
+# Case forms need not be added — stemming catches them; the group holds what
+# it does not catch: root alternations (закрыть / закрывается), translations and
+# domain nicknames. Lines starting with `#` are comments. An empty group is
+# an error, silently skipped.
 
-# Зависшая вкладка: симптом словами человека. «Зависла» и «не отвечает» — одна беда,
-# поэтому глагол «отвечать» в группе: запрос про зависшее тянет за собой и формулировку
-# модуля, и наоборот.
+# A stuck tab: the symptom in a person's words. «Зависла» and «не отвечает» are one trouble,
+# so the verb «отвечать» is in the group: a query about a stuck thing pulls the module's
+# wording along, and vice versa.
 зависнуть; завис; зависла; зависло; зависли; зависшая; висит; залип; залипла; unresponsive; hung; stuck; отвечать; отвечает; отвечают; ответить; ответили; ответит
 
-# Вкладка; ею зовут и страницу
+# A tab; a page is called that too
 вкладка; tab; page; страница
 
-# Подключение к живому браузеру
+# Connecting to a live browser
 подключиться; подключать; подключение; подключённый; connect; connection; attach
 
-# Порт отладки, которым подключаются
+# The debug port used to connect
 cdp; devtools; debug; debugging; remote; отладка
 
-# Браузер любым именем
+# A browser by any name
 браузер; browser; chrome; chromium; хром
 
-# Речь и её текст
+# Speech and its text
 речь; голос; speech; voice; whisper; recognize; recognizer; распознавание; распознавать; распознаёт; расшифровка
 
-# Субтитры
+# Subtitles
 субтитры; caption; captions
 
-# Читать и прочитывать: приставку stemming не видит
+# To read and read through: stemming does not see the prefix
 читать; прочитать; чтение; read
 
-# Открыть: чередование корней stemming не сводит
+# To open: stemming does not reduce the root alternation
 открыть; открыл; открыта; открывать; открывается; open; opens
 
-# Закрыть: то же чередование
+# To close: the same alternation
 закрыть; закрыл; закрыта; закрывать; закрывается; close; closed
 
-# Форма и её отправка
+# A form and its submission
 форма; form; заполнить; заполнять; заполнение; fill; отправка; отправить; submit
 
-# Снимок экрана телефона. «Скриншот» знаком описи, но мог уходить к снимкам фоновых
-# субагентов плагина-надстройки (картинку передают субагенту) — без группы «снять скриншот
-# телефона» уходил туда, а не в `adb_capture`. Снимок страницы — тот же корень по-английски.
+# A phone screen capture. «Скриншот» is familiar to the inventory, but could go to the background
+# subagent shots of the add-on plugin (the image is passed to a subagent) — without the group «снять скриншот
+# телефона» went there, not to `adb_capture`. A page capture is the same root in English.
 скриншот; снимок; capture; screenshot; snapshot; shot
 
-# Телефон словами человека, а в описи — устройство, device, adb; phone — частое имя в англоязычных описях
+# A phone in a person's words, but in the inventory — a device, device, adb; phone is a frequent name in English inventories
 телефон; устройство; device; android; adb; phone
 
-# PDF, названный по-русски как слышится; в описи формат только как PDF
+# PDF named in Russian as it sounds; in the inventory the format is only PDF
 пдф; pdf
 
-# Тикет; в описи та же вещь — задача или issue
+# A ticket; in the inventory the same thing is a task or issue
 тикет; задача; issue
 
-# Перевести (в статус): чередование корней (перевести / переведёт) stemming не сводит
+# To move (to a status): stemming does not reduce the root alternation (перевести / переведёт)
 перевести; перевёл; переведи; переведёт; переведён; переводить
 
-# Одобрение по-английски и по-русски: в описях — то approvals, то одобрение
+# Approval in English and Russian: in inventories — sometimes approvals, sometimes одобрение
 одобрение; одобрить; одобрил; одобренный; approve; approval; approvals; апрув
 
-# Репозиторий коротко; в описях — полное слово или repository
+# A repository short; in inventories — the full word or repository
 репа; репы; репозиторий; repository
 
-# Выкладка и выкатка — одно действие; в описях ещё деплой и deploy
+# Deployment and rollout are one action; in inventories also деплой and deploy
 выкладка; выкатка; выложить; выкатить; деплой; deploy; публикация; publish; publishing; выпустить; release
 прод; production; prod
 
-# Сравнение двух вещей: diff — и глагол, и существительное по-английски
+# Comparing two things: diff is both a verb and a noun in English
 сравнить; сравнение; compare; comparison; diff; разница; difference; разницу
 
-# Запрос к данным: база, database, запрос — в описях и по-русски, и по-английски
+# A data query: база, database, запрос — in inventories both in Russian and English
 база; database; запрос; query; sql
 
-# Разовый — единоразовый вызов без permanency
+# One-off — a single call without permanency
 разовый; единоразовый; one; single; once
 
-# Ночь — ночной прогон логов и метрик
+# Night — an overnight run of logs and metrics
 ночь; ночью; overnight; night
 
-# Память и сколько её осталось: proc_mem_stat и такие вопросы
+# Memory and how much is left: proc_mem_stat and such questions
 память; memory; ram; оперативка; осталось; left; remaining; free
 
-# Посмотреть — показ и взгляд; в описях view/show/look
+# To look — a show and a glance; in inventories view/show/look
 посмотреть; смотреть; view; show; look; see
 
-# Обновить — подтянуть версию зависимости: submodule bump и refresh
+# To update — pull a dependency version: submodule bump and refresh
 обновить; подтянуть; update; refresh; bump; подмодуль; submodule
 
-# Залогиниться на сайт: log in, login, sign in — одно действие
+# To log in to a site: log in, login, sign in — one action
 залогиниться; войти; log; login; sign; auth
 
-# Скачать и загрузить: web_peek и загрузчики страниц
+# To download and fetch: web_peek and page loaders
 скачать; download; загрузить; get; fetch; fetch
 
-# Картинка и её английское имя в описи — перевод запроса уводит к image/picture, корпус
-# по-русски: группа связывает обе стороны.
+# An image and its English name in the inventory — the query translation leads to image/picture, the corpus
+# is in Russian: the group links both sides.
 картинка; image; picture; photo; img; иллюстрация; рисунок
 
-# Кэш: запрос «нужен кэш» после перевода ищет cache — корпус по-русски.
+# Cache: the query «нужен кэш» after translation searches cache — the corpus is in Russian.
 кэш; cache; caching; кеширование; буфер; buffer; хранение; хранится; store; stored
 
-# Цепочка шагов поиска и общие «этапы»
+# A chain of search steps and the common «этапы»
 цепочка; шаг; chain; step; stage; этап; порядок; sequence
 
-# Отчёт: и по-русски, и английское имя в описи
+# A report: both in Russian and the English name in the inventory
 отчёт; отчет; отчётность; report; reporting; сводка; summary; briefing
 
-# Журнал и лог: журнал событий, счётчик вызовов
+# A journal and log: an event journal, a call counter
 журнал; journal; audit; трассировка; trace
 
-# Счётчик и статистика: посчитать, метрики, статистика
+# A counter and statistics: to count, metrics, statistics
 счётчик; count; counter; counting; считать; посчитать; many; много; сколько; several; статистика; stats; statistics; метрика; metric
 
-# Искать и находить: перевод запроса уводит к search/find
+# To search and find: the query translation leads to search/find
 искать; найти; поиск; search; find; lookup; подбор
 
-# Перевод и локализация: запрос «перевести» уходит к translate
+# Translation and localization: the query «перевести» goes to translate
 перевод; translate; translation; localize; localization; локализовать; адаптация; adapt
 
-# Карта и обзор: карта пространств имён и тем — map/overview
+# A map and overview: a map of namespaces and topics — map/overview
 карта; map; chart; обзор; overview; оглавление; список; list
 
-# Ошибка и сбой: английский запрос встречает русский корпус
+# An error and failure: an English query meets a Russian corpus
 ошибка; error; errors; сбой; exception; fail; failure; провал; unsuccessful
 
-# Хук и шлюз: проверки перед действием — hook/gate в путях и описях
+# A hook and gate: checks before an action — hook/gate in paths and inventories
 хук; hook; шлюз; gate; gateway; перехват; intercept
