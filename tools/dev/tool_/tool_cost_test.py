@@ -1,7 +1,7 @@
-"""Проверки `tool_cost`: разбор транскриптов, граф и покрытие, фит, арифметика отчета.
+"""Checks for `tool_cost`: transcript parsing, graph and coverage, fit, report arithmetic.
 
-Транскрипты синтетические (строки stream-json как их пишет Claude Code), репозиторий —
-tmp с парой модулей; git для ловушек заводится настоящий, с одним коммитом-исправлением.
+Transcripts are synthetic (stream-json lines as Claude Code writes them), the repository —
+a tmp with a pair of modules; git for traps is real, with one fix commit.
 """
 import json
 import sqlite3
@@ -13,7 +13,7 @@ from tool_ import tool_cost as tc
 
 
 def _ts(sec: int) -> str:
-    """ISO-timestamp вида `2026-12-09T00:01:23.000Z` из секунд эпохи."""
+    """An ISO-timestamp like `2026-12-09T00:01:23.000Z` from epoch seconds."""
     import datetime
     return datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) \
         .strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -37,7 +37,7 @@ def _write_transcript(path: Path, lines: list):
 
 
 def _mini_repo(tmp_path: Path) -> Path:
-    """Репозиторий с инструментом `ns_.mod`: вход зовет функцию своей и чужой модулей."""
+    """A repository with the tool `ns_.mod`: the entry calls functions of its own and foreign modules."""
     (tmp_path / 'ns_').mkdir()
     (tmp_path / 'ns_' / 'mod.py').write_text(
         '"""Инструмент."""\n'
@@ -217,7 +217,7 @@ def test_report_arithmetic_and_text(tmp_path):
     ])
     uncal = tc.tool_cost_run_report([str(p)], str(repo), {}, blame=False)
     assert not uncal['calibrated']
-    assert 'коэффициент не откалиброван' in tc.tool_cost_text(uncal)
+    assert 'coefficient not calibrated' in tc.tool_cost_text(uncal)
     row = uncal['runs'][0]['tools'][0]
     assert row['tool'] == 'ns_.mod' and row['seconds'] == 6.0
 
@@ -225,7 +225,7 @@ def test_report_arithmetic_and_text(tmp_path):
     r0 = rep['runs'][0]
     # 130 с замера − 6 с шага инструмента + минуты создания (k·пункты) в секундах.
     assert r0['without_tools_s'] == round(130.0 - 6.0 + 0.5 * row['points'] * 60, 1)
-    assert 'создание ≈' in tc.tool_cost_text(rep)
+    assert 'creation ≈' in tc.tool_cost_text(rep)
 
 
 def test_main_cli_fit_and_report(tmp_path, capsys):

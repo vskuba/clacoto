@@ -1,11 +1,11 @@
-"""Тесты движка статистики: сбор по вымышленным журналам, области видимости и трёх форм отчёта."""
+"""Tests for the statistics engine: collection from synthetic journals, scopes and the three report forms."""
 import json
 import os
 import time
 
 from tool_.tool_stats import (_main, tool_stats_collect, tool_stats_html, tool_stats_report)
 
-# «Сейчас» тестов: фиксированное, чтобы даты в отчёте не зависели от минуты прогона.
+# The tests' "now": fixed, so report dates do not depend on the minute of the run.
 NOW = time.time()
 
 
@@ -18,7 +18,7 @@ def _write(tmp_path, name, rows):
 
 
 def _journals(tmp_path):
-    """Три журнала одного маленького проекта: два события в области видимости и два чужих."""
+    """Three journals of one small project: two events in scope and two foreign ones."""
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'find', 'project': 'tool_find_steps', 'session': 's1',
          'cwd': '', 'query': 'статистика инструментов',
@@ -69,15 +69,15 @@ def _collect(tmp_path, **kwargs):
 def test_collect_totals(tmp_path):
     data = _collect(tmp_path)
     totals = data['totals']
-    # чужая пара find/run (другой cwd и другая метка) в область видимости не попала
+    # the foreign find/run pair (different cwd and label) does not get into scope
     assert totals['searches'] == 2 and totals['runs'] == 1 and totals['sessions'] == 2
-    assert totals['catalog'] == 2 and totals['catalog_used'] == 1  # tool_stats запущен, tool_usage — нет
+    assert totals['catalog'] == 2 and totals['catalog_used'] == 1  # tool_stats launched, tool_usage — not
     assert totals['recipes_shown'] == 1 and totals['miss_events'] == 1 and totals['miss_groups'] == 1
-    assert totals['searches_followed'] == 1  # после поиска tool_.tool_stats запущен в окне
+    assert totals['searches_followed'] == 1  # after the search tool_.tool_stats was launched in the window
 
 
 def test_collect_scoping_by_session(tmp_path):
-    # событие поиска без cwd и без сессии-папки причисляется только меткой; с сессией — картой
+    # a search event without cwd and without a session folder is attributed by label only; with a session — by the map
     data = _collect(tmp_path)
     assert data['project'] == 'proj'
     names = {r['name'] for r in data['tools']}
@@ -88,8 +88,8 @@ def test_collect_tools_shown_not_run(tmp_path):
     data = _collect(tmp_path)
     rows = {r['name']: r for r in data['tools']}
     assert rows['tool_.tool_stats']['shown_not_run'] is False
-    assert rows['tool_.tool_usage']['shown_not_run'] is True  # показан в поиске, но не запущен
-    assert rows['tool_.tool_stats']['last']  # дата последнего запуска проставлена
+    assert rows['tool_.tool_usage']['shown_not_run'] is True  # shown in search, but not launched
+    assert rows['tool_.tool_stats']['last']  # last-run date is set
 
 
 def test_collect_weak_and_recipes_and_misses(tmp_path):
@@ -104,34 +104,34 @@ def test_collect_weak_and_recipes_and_misses(tmp_path):
 
 def test_report_headers(tmp_path):
     report = tool_stats_report(_collect(tmp_path))
-    for header in ('## Статистика', '## Инструменты', '## Рецепты', '## Не найдено', '## По дням'):
+    for header in ('## Statistics', '## Tools', '## Recipes', '## Not found', '## By day'):
         assert header in report, header
-    assert 'Опись: 2 функций' in report
+    assert 'Catalog: 2 functions' in report
 
 
 def test_html_selfcontained(tmp_path):
     page = tool_stats_html(_collect(tmp_path))
     assert page.startswith('<!doctype html>') and 'prefers-color-scheme: dark' in page
-    assert 'http://' not in page and 'https://' not in page  # никаких внешних библиотек и CDN
+    assert 'http://' not in page and 'https://' not in page  # no external libraries and CDN
     assert 'tool_.tool_stats' in page
 
 
 def test_html_layout_template(tmp_path):
-    """Вёрстка берётся из макета в репозитории: файл на месте, токены заполнены, разделы целы."""
+    """Layout comes from the in-repository template: file in place, tokens filled, sections intact."""
     import os
     from tool_ import tool_stats as module
     layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(module.__file__))),
                           'project_', 'report', 'tool_report.html')
     assert os.path.isfile(layout), layout
     page = tool_stats_html(_collect(tmp_path))
-    assert '{{' not in page  # незаполненных токенов не бывает
-    for title in ('Статистика', 'Инструменты', 'По дням'):
+    assert '{{' not in page  # there are no unfilled tokens
+    for title in ('Statistics', 'Tools', 'By day'):
         assert f'<h2>{title}</h2>' in page, title
     assert 'class="kpi"' in page and '@media print' in page
-    assert 'Статистика использования инструментов на проекте' in page
-    assert page.count('href="#sec-') == page.count('<section class="card"')  # меню ведёт на каждый раздел
+    assert 'Tool usage stats for the project' in page
+    assert page.count('href="#sec-') == page.count('<section class="card"')  # the menu leads to every section
     import re
-    assert re.search(r'\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}', page)  # период окна в строке заголовка
+    assert re.search(r'\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}', page)  # window period in the title line
 
 
 def test_html_escapes_queries(tmp_path):
@@ -170,7 +170,7 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
 
 
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
-    # сессия без записи в журнале рецептов докартовывается слагами транскриптов
+    # a session without a recipe-journal record is filled by transcript slugs
     monkeypatch.setattr('tool_.tool_stats.claude_session_transcript_cwd',
                         lambda sid: str(tmp_path / 'proj') if sid == 'sX' else '')
     import tool_.tool_stats as mod
@@ -181,11 +181,11 @@ def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
 
 
 def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
-    # без переменной — .clacoto/report внутри корня; .env.local и окружение переопределяют
+    # without the variable — .clacoto/report inside the root; .env.local and the environment override
     from tool_.tool_stats import tool_stats_reports_dir
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv('TOOL_STATS_REPORTS_DIR', raising=False)
-    # репозиторий без `.clacoto` — в ~/.cache, папку раскладки не заводим
+    # a repository without `.clacoto` — goes to ~/.cache, no layout folder is created
     assert tool_stats_reports_dir().startswith(os.path.expanduser(f'~{os.sep}.cache'
                                                                   f'{os.sep}clacoto{os.sep}report'))
     assert not (tmp_path / '.clacoto').exists()
@@ -198,11 +198,11 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
 
 
 def test_recipes_chain_marks(tmp_path):
-    """Цепочка инструментов рядом с рецептом: расцветка хука в HTML и знаки в markdown."""
+    """Tool chain next to the recipe: hook colors in HTML and marks in markdown."""
     data = _collect(tmp_path)
     data['recipes'][0]['chain'] = [{'text': 'шаг', 'lexical': 'aaa', 'reranker': 'bbb',
                                     'reranker_score': 0.9}]
     page = tool_stats_html(data)
     assert 'class="chain"' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
     report = tool_stats_report(data)
-    assert 'Цепочка инструментов' in report and 'aaa ✓ → bbb ✓' in report
+    assert 'Tool chain' in report and 'aaa ✓ → bbb ✓' in report

@@ -1,17 +1,19 @@
-"""Вся картинка по инструментам проекта за N дней — одним нажатием: CLI и хук-команда.
+"""The whole picture for the project tools over N days in one shot: CLI and hook command.
 
-Собирает в один словарь, что запускали, как закончились поиски, какие рецепты показывали
-и сохраняли, что не находилось — из трёх журналов (`~/.cache/tool_usage/usage.jsonl`,
-журнал рецептов `tool_find_journal`, реестр промахов `tool_missing`) и описи `tool_catalog`.
-Отчёт печатается в терминал (markdown), в файл HTML (единый макет `tool_.tool_report`, свой
-CSS, без внешних библиотек) или в PDF (печать Chrome из `pdf_.pdf_`). Та же картинка доступна
-из Claude Code хук-командой `/tool-stats` без единого токена модели — см.
+Gathers into one dictionary what was run, how searches ended, which recipes were shown
+and saved, and what was not found — from three journals (`~/.cache/tool_usage/usage.jsonl`,
+the `tool_find_journal` recipe journal, the `tool_missing` miss registry) and the `tool_catalog`
+catalog. The report prints to the terminal (markdown), to an HTML file (single layout `tool_.tool_report`,
+own CSS, no external libraries) or to PDF (Chrome print from `pdf_.pdf_`). The same picture is
+available from Claude Code as the hook command `/tool-stats` without a single model token — see
 `claude_/hook/claude_hook_tool_stats`.
 
-⚠ Привязка события к проекту идёт по `cwd` (явное поле события или карта сессия→папка из
-журнала рецептов и слагов транскриптов), а не по метке `project`: у событий поиска метка
-бывает именем модуля (`tool_find_steps`), а не проекта. Старые записи без `cwd` причисляются
-только по метке или сессии — это documented ограничение, см. `docs/tool_report.md`.
+⚠ Event-to-project binding goes by `cwd` (an explicit event field or a session→folder map from
+the recipe journal and transcript slugs), not by the `project` label: search events carry a label
+that may be a module name (`tool_find_steps`), not a project. Old records without `cwd` are
+attributed only by label or session — a documented limitation, see `docs/tool_report.md`.
+
+Search: project statistics; tool usage over days; weak searches and misses report.
 """
 import argparse
 import json
@@ -31,36 +33,36 @@ from tool_.tool_missing import tool_missing_load
 from tool_.tool_report import tool_report_chain_html, tool_report_chain_plain, tool_report_html
 from tool_.tool_usage import tool_usage_load, tool_usage_stats
 
-# Сколько дней по умолчанию и строк в таблицах отчёта.
+# Default number of days and rows in the report tables.
 TOOL_STATS_DEFAULT_DAYS = 7
 TOOL_STATS_TOP = 25
 
-# Куда хук кладёт файлы отчётов (`--html`/`--pdf` в команде `/tool-stats`).
-TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # относительно корня проекта; видимый каталог
-TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # переопределение из окружения или .env.local проекта
+# Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
+TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
+TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environment or the project .env.local
 
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
                        now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                        missing_path: str = '', catalog: list | None = None) -> dict:
     """
-    Свести журналы и опись в одну статистику проекта: итог, инструменты, слабые поиски,
-    рецепты, промахи, разбивка по дням.
+    Merge the journals and the catalog into one project statistics: totals, tools, weak searches,
+    recipes, misses, breakdown by day.
 
     Args:
-        days: окно в днях от `now`; 0 — весь журнал.
-        project: имя проекта или путь: путь (есть `/` или каталог существует) задаёт корень,
-            имя переопределяет только метку журнала. Пусто — имя берётся из корня.
-        root: корень проекта; пусто — git-вершина текущей папки (для worktree — главная
-            папка проекта), ещё пусто — сама текущая папка.
-        now: «сейчас» в секундах; 0 — `time.time()` (тесты подставляют своё).
-        usage_path, recipes_path, missing_path: файлы журналов для тестов; пусто — умолчания
-            из окружения.
-        catalog: готовая опись `tool_catalog`; пусто — строится сама.
+        days: window in days from `now`; 0 — the whole journal.
+        project: project name or path: a path (has `/` or the directory exists) sets the root,
+            a name only overrides the journal label. Empty — the name comes from the root.
+        root: project root; empty — the git top of the current folder (for a worktree — the main
+            project folder), still empty — the current folder itself.
+        now: "now" in seconds; 0 — `time.time()` (tests substitute their own).
+        usage_path, recipes_path, missing_path: journal files for tests; empty — defaults
+            from the environment.
+        catalog: a ready `tool_catalog` catalog; empty — built on its own.
 
     Returns:
         dict: `{'days', 'project', 'root', 'since', 'generated', 'totals', 'tools', 'weak',
-        'recipes', 'misses', 'daily'}` — см. `tool_stats_report` (читает эти же ключи).
+        'recipes', 'misses', 'daily'}` — see `tool_stats_report` (reads the same keys).
     """
     now = float(now or time.time())
     root = _tool_stats_root(root, project) or os.getcwd()
@@ -105,128 +107,128 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
 
 def tool_stats_report(data: dict) -> str:
     """
-    Отчёт статистики словами и таблицами для терминала: итог, инструменты, слабые поиски,
-    рецепты, промахи, разбивка по дням — markdown.
+    A statistics report in words and tables for the terminal: totals, tools, weak searches,
+    recipes, misses, breakdown by day — markdown.
 
     Args:
-        data: словарь `tool_stats_collect`.
+        data: a `tool_stats_collect` dictionary.
 
     Returns:
-        str: готовый к печати текст; пустые секции опускаются (кроме итога и таблиц-заголовков).
+        str: ready-to-print text; empty sections are dropped (except the totals and table headers).
     """
     t = data['totals']
-    lines = [f"# Инструменты — {data['project']} — за {data['days']} дн.",
-             f"Корень: `{data['root']}`", '',
-             '## Статистика',
-             f"- Опись: {t['catalog']} функций, запущено {t['catalog_used']} ({t['catalog_used_pct']}%)",
-             f"- Поисков: {t['searches']}; пустых {t['searches_zero']}, слабых {t['searches_weak']}, "
-             f"закончились запуском {t['searches_followed']} ({t['followed_pct']}%)",
-             f"- Запусков: {t['runs']}; сессий: {t['sessions']}",
-             f"- Рецептов показано: {t['recipes_shown']}; запусков рецептов: {t['recipes_run']}",
-             f"- Не найдено: {t['miss_events']} событий, {t['miss_groups']} разных запросов", '']
+    lines = [f"# Tools — {data['project']} — over {data['days']} d.",
+             f"Root: `{data['root']}`", '',
+             '## Statistics',
+             f"- Catalog: {t['catalog']} functions, launched {t['catalog_used']} ({t['catalog_used_pct']}%)",
+             f"- Searches: {t['searches']}; empty {t['searches_zero']}, weak {t['searches_weak']}, "
+             f"ended in a launch {t['searches_followed']} ({t['followed_pct']}%)",
+             f"- Runs: {t['runs']}; sessions: {t['sessions']}",
+             f"- Recipes shown: {t['recipes_shown']}; recipe runs: {t['recipes_run']}",
+             f"- Not found: {t['miss_events']} events, {t['miss_groups']} distinct queries", '']
     if data['tools']:
-        lines += ['## Инструменты (топ по запускам)', '| Инструмент | Запусков | Показан в поиске '
-                  '| Показан, но не запущен | Последний запуск |', '|---|---|---|---|---|']
+        lines += ['## Tools (top by runs)', '| Tool | Runs | Shown in search '
+                  '| Shown but not run | Last run |', '|---|---|---|---|---|']
         lines += [f"| {r['name']} | {r['runs']} | {r['shown']} | "
-                  f"{'да' if r['shown_not_run'] else '—'} | {r['last']} |" for r in data['tools']]
+                  f"{'yes' if r['shown_not_run'] else '—'} | {r['last']} |" for r in data['tools']]
         lines.append('')
     if data['weak']:
-        lines += ['## Слабые и пустые поиски', '| Раз | Запрос | Что лексика предлагала |', '|---|---|---|']
+        lines += ['## Weak and empty searches', '| Times | Query | What the lexicon offered |', '|---|---|---|']
         lines += [f"| {r['count']} | «{r['query']}» | {r['offered'] or '—'} |" for r in data['weak']]
         lines.append('')
     if data['recipes']:
-        lines += ['## Рецепты', '| Запрос | Показан | Сохранён | Запущен | Последний | Зачем | Цепочка инструментов |',
+        lines += ['## Recipes', '| Query | Shown | Saved | Run | Last | Why | Tool chain |',
                   '|---|---|---|---|---|---|---|']
         lines += [f"| {r['query']} | {r['shown']} | {r['saved']} | {r['runs']} | {r['last']} "
                   f"| {r['why'] or '—'} | {tool_report_chain_plain(r['chain'])} |" for r in data['recipes']]
         lines.append('')
     if data['misses']:
-        lines += ['## Не найдено / затребовано', '| Раз | Проект | Запрос | Сессий | Последний '
-                  '| Контекст |', '|---|---|---|---|---|---|']
+        lines += ['## Not found / requested', '| Times | Project | Query | Sessions | Last '
+                  '| Context |', '|---|---|---|---|---|---|']
         lines += [f"| {r['count']} | {r['project']} | «{r['step']}» | {r['sessions']} | {r['last']} "
                   f"| {r['context'][:60]} |" for r in data['misses']]
         lines.append('')
     if data['daily']:
-        lines += ['## По дням', '| Дата | Поисков | Запусков | Промахов |', '|---|---|---|---|']
+        lines += ['## By day', '| Date | Searches | Runs | Misses |', '|---|---|---|---|']
         lines += [f"| {r['date']} | {r['searches']} | {r['runs']} | {r['misses']} |" for r in data['daily']]
     return '\n'.join(lines)
 
 
 def tool_stats_html(data: dict) -> str:
     """
-    Тот же отчёт как самодостаточная HTML-страница: статистика приводится к форме данных
-    `tool_.tool_report.tool_report_html`, вёрстка (CSS, шапка, плитки, карточки, печать) живёт
-    в макете `project_/report/tool_report.html`. Читается на светлом и на тёмном фоне,
-    печатается в PDF тем же файлом.
+    The same report as a self-contained HTML page: the statistics are shaped into the data form
+    of `tool_.tool_report.tool_report_html`, the layout (CSS, header, tiles, cards, print) lives
+    in the `project_/report/tool_report.html` template. Reads on light and dark backgrounds,
+    prints to PDF with the same file.
 
     Args:
-        data: словарь `tool_stats_collect`.
+        data: a `tool_stats_collect` dictionary.
 
     Returns:
-        str: полный документ `<!doctype html>…` — открыть файлом или напечатать в PDF.
+        str: a full `<!doctype html>…` document — open as a file or print to PDF.
     """
     t = data['totals']
     days_rows = data.get('daily') or []
     period = ''
-    if days_rows:  # период окна датами: первый и последний день разбивки по дням
+    if days_rows:  # window period as dates: the first and last day of the daily breakdown
         fmt = lambda s: datetime.strptime(s, '%Y-%m-%d').strftime('%d.%m.%Y')
         period = f'{fmt(days_rows[0]["date"])} – {fmt(days_rows[-1]["date"])}'
     cards = [
-        {'title': 'Статистика', 'items': [
-            f'Опись: {t["catalog"]} функций, запущено {t["catalog_used"]} ({t["catalog_used_pct"]}%)',
-            f'Поисков: {t["searches"]}; пустых {t["searches_zero"]}, слабых {t["searches_weak"]}, '
-            f'закончились запуском {t["searches_followed"]} ({t["followed_pct"]}%)',
-            f'Запусков: {t["runs"]}; сессий: {t["sessions"]}',
-            f'Рецептов показано: {t["recipes_shown"]}; запусков рецептов: {t["recipes_run"]}',
-            f'Не найдено: {t["miss_events"]} событий, {t["miss_groups"]} разных запросов']},
-        {'title': 'Инструменты',
-         'head': ['Инструмент', 'Запусков', 'Показан в поиске', 'Показан, но не запущен',
-                  'Последний запуск'],
-         'rows': [[r['name'], r['runs'], r['shown'], 'да' if r['shown_not_run'] else '—', r['last']]
+        {'title': 'Statistics', 'items': [
+            f'Catalog: {t["catalog"]} functions, launched {t["catalog_used"]} ({t["catalog_used_pct"]}%)',
+            f'Searches: {t["searches"]}; empty {t["searches_zero"]}, weak {t["searches_weak"]}, '
+            f'ended in a launch {t["searches_followed"]} ({t["followed_pct"]}%)',
+            f'Runs: {t["runs"]}; sessions: {t["sessions"]}',
+            f'Recipes shown: {t["recipes_shown"]}; recipe runs: {t["recipes_run"]}',
+            f'Not found: {t["miss_events"]} events, {t["miss_groups"]} distinct queries']},
+        {'title': 'Tools',
+         'head': ['Tool', 'Runs', 'Shown in search', 'Shown but not run',
+                  'Last run'],
+         'rows': [[r['name'], r['runs'], r['shown'], 'yes' if r['shown_not_run'] else '—', r['last']]
                   for r in data['tools']]},
-        {'title': 'Слабые и пустые поиски', 'head': ['Раз', 'Запрос', 'Что лексика предлагала'],
+        {'title': 'Weak and empty searches', 'head': ['Times', 'Query', 'What the lexicon offered'],
          'rows': [[r['count'], f'«{r["query"]}»', r['offered'] or '—'] for r in data['weak']]},
-        {'title': 'Рецепты',
-         'head': ['Запрос и цепочка', 'Показан', 'Сохранён', 'Запущен', 'Последний', 'Зачем'],
+        {'title': 'Recipes',
+         'head': ['Query and chain', 'Shown', 'Saved', 'Run', 'Last', 'Why'],
          'rows': [[{'html': escape(r['query']) + tool_report_chain_html(r.get('chain'))},
                    r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—']
                   for r in data['recipes']]},
-        {'title': 'Не найдено / затребовано',
-         'head': ['Раз', 'Проект', 'Запрос', 'Сессий', 'Последний', 'Контекст'],
+        {'title': 'Not found / requested',
+         'head': ['Times', 'Project', 'Query', 'Sessions', 'Last', 'Context'],
          'rows': [[r['count'], r['project'], f'«{r["step"]}»', r['sessions'], r['last'],
                    r['context'][:60]] for r in data['misses']]},
-        {'title': 'По дням', 'bars': [{'date': d['date'],
-                                       'value': d['searches'] + d['runs'] + d['misses'],
-                                       'label': f"{d['searches']}+{d['runs']}+{d['misses']}"}
-                                      for d in data['daily']]},
+        {'title': 'By day', 'bars': [{'date': d['date'],
+                                      'value': d['searches'] + d['runs'] + d['misses'],
+                                      'label': f"{d['searches']}+{d['runs']}+{d['misses']}"}
+                                     for d in data['daily']]},
     ]
     return tool_report_html({
         'project': data['project'], 'days': data['days'], 'root': data['root'],
-        'kpis': [(t['catalog'], 'инструментов в описи'),
-                 (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'использовано'),
-                 (t['searches'], 'поисков'), (t['runs'], 'запусков'),
-                 (t['recipes_shown'], 'рецептов показано'), (t['miss_events'], 'не найдено')],
+        'kpis': [(t['catalog'], 'tools in catalog'),
+                 (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'used'),
+                 (t['searches'], 'searches'), (t['runs'], 'runs'),
+                 (t['recipes_shown'], 'recipes shown'), (t['miss_events'], 'not found')],
         'cards': cards, 'period': period,
-        'footer': 'Источники: журнал поисков и запусков, журнал показов рецептов, '
-                  'реестр промахов. «Не найдено» — ответ реранкера «нет подходящего»; '
-                  'контекст — последнее сообщение человека сессии.'})
+        'footer': 'Sources: the search and run journal, the recipe shown journal, '
+                  'the miss registry. "Not found" is the reranker answer "nothing fits"; '
+                  'context is the last human message of the session.'})
 
 
 def tool_stats_reports_dir() -> str:
     """
-    Куда класть файлы отчётов: `TOOL_STATS_REPORTS_DIR` из окружения, затем из `.env.local`
-    и `.env` корня проекта (так переменную задаёт развёртывание проекта); без переменной —
-    `.clacoto/report/` внутри корня текущего проекта. Относительное значение считается
-    от корня проекта, `~` раскрывается.
+    Where to put report files: `TOOL_STATS_REPORTS_DIR` from the environment, then from `.env.local`
+    and `.env` of the project root (that is how a project deployment sets the variable); without
+    the variable — `.clacoto/report/` inside the current project root. A relative value is counted
+    from the project root, `~` is expanded.
 
     Returns:
-        str: раскрытый путь к каталогу отчётов; каталог может ещё не существовать.
+        str: the expanded path to the reports folder; the folder may not exist yet.
 
-    ⚠ Каталог обязан быть видимым: snap-браузеры (Firefox) не открывают файлы из скрытых
-    `~/.cache` — «Access to the file was denied». Поэтому в проекте отчёт лежит в
-    `.clacoto/report/`, а в `~/.cache` уходит только репозиторий без `.clacoto` — там
-    папку раскладки заводить не за чем. Значение из `.env` берётся как есть,
-    кавычки по краям снимаются.
+    ⚠ The folder must be visible: snap browsers (Firefox) do not open files from hidden
+    `~/.cache` — "Access to the file was denied". So in the project the report lies in
+    `.clacoto/report/`, and only a repository without `.clacoto` goes to `~/.cache` — there
+    there is no point creating a layout folder. A value from `.env` is taken as is,
+    edge quotes are stripped.
     """
     value = os.environ.get(TOOL_STATS_REPORTS_ENV, '')
     root = _tool_stats_root()
@@ -243,18 +245,18 @@ def tool_stats_reports_dir() -> str:
                 continue
             if value:
                 break
-    # старый consumer: писал в `project_ai/report/`; явная настройка (абсолютный путь)
-    # и уже заведённый новый каталог имеют приоритет.
-    # старый consumer: писал в `project_ai/report/`; явная настройка (абсолютный путь)
-    # и уже заведённый новый каталог имеют приоритет; `project_ai/` не создаём никогда.
+    # the old consumer wrote to `project_ai/report/`; an explicit setting (absolute path)
+    # and an already created new folder have priority.
+    # the old consumer wrote to `project_ai/report/`; an explicit setting (absolute path)
+    # and an already created new folder have priority; `project_ai/` is never created.
     if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
             and not os.path.isdir(os.path.join(root, TOOL_STATS_REPORTS_DIR))
             and os.path.isdir(os.path.join(root, CLACOTO_LEGACY_DIR, 'report'))):
         value = os.path.join(root, f'{CLACOTO_LEGACY_DIR}/report')
     if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
             and not os.path.isdir(os.path.join(root, CLACOTO_DIR))):
-        # репозиторий без `.clacoto` (и чекаут самого слоя тоже): папку раскладки
-        # здесь не заводим — отчёты в `~/.cache/clacoto/report/<проект>`.
+        # a repository without `.clacoto` (and a checkout of the layer itself): no layout
+        # folder here — reports go to `~/.cache/clacoto/report/<project>`.
         value = os.path.join(os.path.expanduser('~'), '.cache', 'clacoto', 'report',
                              os.path.basename(root.rstrip('/')) or 'project')
     value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
@@ -262,7 +264,7 @@ def tool_stats_reports_dir() -> str:
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:
-    """Корень проекта: явный, или git-вершина текущей папки; worktree поднимает до главной папки."""
+    """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
     if root:
         return os.path.realpath(os.path.expanduser(root))
     if project and (os.sep in project or os.path.isdir(os.path.expanduser(project))):
@@ -275,7 +277,7 @@ def _tool_stats_root(root: str = '', project: str = '') -> str:
             cwd = top
     except (OSError, subprocess.SubprocessError):
         pass
-    parts = cwd.split(os.sep)  # worktree: …/<проект>/.claude/worktrees/<имя> → …/<проект>
+    parts = cwd.split(os.sep)  # worktree: …/<project>/.claude/worktrees/<name> → …/<project>
     if '.claude' in parts and 'worktrees' in parts:
         cut = max(i for i, p in enumerate(parts) if p == '.claude')
         cwd = os.sep.join(parts[:cut]) or os.sep
@@ -283,28 +285,28 @@ def _tool_stats_root(root: str = '', project: str = '') -> str:
 
 
 def _tool_stats_is_name(value) -> bool:
-    """Строка ли это-короткое имя проекта (не путь): метка журнала переопределяется только именем."""
+    """Whether this is a short project name (not a path): the journal label is overridden by name only."""
     text = str(value or '')
     return bool(text) and os.sep not in text and not text.startswith('~') and not os.path.isdir(text)
 
 
 def _tool_stats_is_dir(cwd, root: str) -> bool:
-    """Лежит ли папка события в корне проекта (сам корень тоже считается)."""
+    """Whether the event folder lies inside the project root (the root itself counts too)."""
     cwd = str(cwd or '')
     return bool(cwd) and (cwd == root or cwd.startswith(root.rstrip(os.sep) + os.sep))
 
 
 def _tool_stats_session_cwds(event, recipes_path: str = '') -> dict:
     """
-    Карта сессия→рабочая папка: журнал рецептов (фоновые сессии пишут туда свою папку),
-    для оставшихся — слаг транскрипта Claude Code. Карта на всё окно строится один раз.
+    A session→working folder map: the recipe journal (background sessions write their folder there),
+    for the rest — the Claude Code transcript slug. The map for the whole window is built once.
 
     Args:
-        event: одно событие журнала — по его `session` докартовываются пропуски карты.
-        recipes_path: файл журнала рецептов; пусто — умолчание из окружения.
+        event: one journal event — missing map entries are filled by its `session`.
+        recipes_path: the recipe journal file; empty — the default from the environment.
 
     Returns:
-        dict: `{session: cwd}`; сессий без папки в карте нет.
+        dict: `{session: cwd}`; sessions without a folder are absent from the map.
     """
     global _tool_stats_session_cache
     key = recipes_path
@@ -320,20 +322,20 @@ def _tool_stats_session_cwds(event, recipes_path: str = '') -> dict:
     if session and session not in cwds:
         try:
             cwds[session] = claude_session_transcript_cwd(session)
-        except Exception:  # сбой слагов не должен ронять статистику: сессия просто без папки
+        except Exception:  # a slug failure must not drop the statistics: the session just has no folder
             cwds[session] = ''
     return cwds
 
 
-_tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — между вызовами collect
+_tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — between collect calls
 
 
 def _tool_stats_in_scope(event: dict, root: str, short: str, cwds: dict) -> bool:
-    """Принадлежит ли событие проекту: метка запуска, `cwd` события или карта сессии.
+    """Whether the event belongs to the project: the run label, the event `cwd` or the session map.
 
-    У запуска метка журнала — владелец `cwd` в момент запуска, ей верим первой: исторические
-    записи запусков `cwd` не несут вовсе. У поиска метка ненадёжна (имя под-пакета), там
-    сначала `cwd`, потом карта сессии, и только потом метка.
+    For a run the journal label is the owner of `cwd` at the launch moment, we trust it first:
+    historical run records carry no `cwd` at all. For a search the label is unreliable (a
+    sub-package name), there first comes `cwd`, then the session map, and only then the label.
     """
     if str(event.get('kind') or '') == 'run' and str(event.get('project') or '') == short:
         return True
@@ -346,7 +348,7 @@ def _tool_stats_in_scope(event: dict, root: str, short: str, cwds: dict) -> bool
 
 
 def _tool_stats_funcs(catalog: list) -> list:
-    """Ключи описи на уровне функций (`путь.имя`) публичных функций с описанием; дублей нет."""
+    """Catalog keys at the function level (`path.name`) for public functions with a description; no duplicates."""
     keys = set()
     for row in catalog or []:
         where, name = str(row.get('where') or ''), str(row.get('name') or '')
@@ -359,7 +361,7 @@ def _tool_stats_funcs(catalog: list) -> list:
 
 
 def _tool_stats_tools(stats: dict, last_at: dict, limit: int = TOOL_STATS_TOP) -> list:
-    """Строки таблицы инструментов: запуски, показы, «показан, но не запущен», последний запуск."""
+    """Tool table rows: runs, shows, "shown but not run", last run."""
     shown = stats.get('shown') or {}
     run_names = [name for name, _n in stats['runs']]
     rows = []
@@ -379,7 +381,7 @@ def _tool_stats_tools(stats: dict, last_at: dict, limit: int = TOOL_STATS_TOP) -
 
 
 def _tool_stats_last_runs(events: list) -> dict:
-    """Время последнего запуска каждого имени: для колонки «Последний запуск» таблицы инструментов."""
+    """Time of the last run of each name: for the "Last run" column of the tool table."""
     out = {}
     for event in events:
         if event.get('kind') != 'run':
@@ -391,12 +393,12 @@ def _tool_stats_last_runs(events: list) -> dict:
 
 
 def _tool_stats_norm(text) -> str:
-    """Норма текста для группировки запросов: регистр, пробелы, хвостовая пунктуация."""
+    """Text norm for query grouping: case, spaces, trailing punctuation."""
     return ' '.join(str(text or '').lower().split()).rstrip('.!?«»"\'')
 
 
 def _tool_stats_weak(events: list, recipes: list) -> list:
-    """Слабые и пустые поиски: повторы запросов и что лексика на них предлагала."""
+    """Weak and empty searches: query repeats and what the lexicon offered for them."""
     offered_by_step = {}
     for rec in recipes:
         for step in rec.get('steps') or []:
@@ -422,7 +424,7 @@ def _tool_stats_weak(events: list, recipes: list) -> list:
 
 
 def _tool_stats_recipes(recipes: list, events: list) -> list:
-    """Рецепты по цепочкам: показан, сохранён, запущен (события `recipe` по папке или заголовку)."""
+    """Recipes by chains: shown, saved, run (`recipe` events by folder or title)."""
     groups = {}
     for rec in recipes:
         key = _tool_stats_norm(rec.get('query'))
@@ -432,7 +434,7 @@ def _tool_stats_recipes(recipes: list, events: list) -> list:
                                         'runs': 0, 'why': '', 'last': 0.0, 'cwd': str(rec.get('cwd') or '')})
         group['shown'] += 1
         t = float(rec.get('t') or 0)
-        if t >= group['last']:  # цепочка инструментов — из самой свежей записи группы
+        if t >= group['last']:  # the tool chain comes from the freshest record of the group
             group['steps'] = rec.get('steps') or []
         group['last'] = max(group['last'], t)
         saved = rec.get('saved_recipe') or {}
@@ -457,7 +459,7 @@ def _tool_stats_recipes(recipes: list, events: list) -> list:
 
 
 def _tool_stats_miss_groups(rows: list) -> list:
-    """Группировка промахов как в `tool_missing_report`, но по своим строкам (фильтр по папке)."""
+    """Miss grouping like in `tool_missing_report`, but over its own rows (folder filter)."""
     groups = {}
     for row in rows:
         stamp = float(row.get('t') or 0)
@@ -480,7 +482,7 @@ def _tool_stats_miss_groups(rows: list) -> list:
 
 
 def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> list:
-    """Разбивка по дням: поиски, запуски, промахи; от сегодня назад, пустые дни нулями."""
+    """Breakdown by day: searches, runs, misses; from today back, empty days as zeros."""
     by_day = {}
     for event in events:
         if event.get('kind') not in ('find', 'run'):
@@ -500,30 +502,30 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
 
 
 def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
-    """Печать HTML в PDF через Chrome из `pdf_.pdf_`; импорт ленивый — слой не тянет pdf_ просто так."""
+    """Print HTML to PDF via Chrome from `pdf_.pdf_`; the import is lazy — the layer does not pull pdf_ for nothing."""
     from pdf_.pdf_ import pdf_print_html
     pdf_print_html(html_path, out_pdf)
 
 
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='tool_stats', description=__doc__.split('\n')[1])
-    ap.add_argument('--days', type=int, default=TOOL_STATS_DEFAULT_DAYS, help='за сколько дней')
-    ap.add_argument('--project', default='', help='имя проекта или путь к его папке')
-    ap.add_argument('--root', default='', help='корень проекта вместо вывода из текущей папки')
-    ap.add_argument('--json', action='store_true', help='печать JSON вместо markdown')
-    ap.add_argument('--limit', type=int, default=TOOL_STATS_TOP, help='строк в таблицах')
-    ap.add_argument('--html', default='', help='записать HTML-отчёт в файл')
-    ap.add_argument('--pdf', default='', help='напечатать PDF-отчёт в файл')
+    ap.add_argument('--days', type=int, default=TOOL_STATS_DEFAULT_DAYS, help='over how many days')
+    ap.add_argument('--project', default='', help='project name or path to its folder')
+    ap.add_argument('--root', default='', help='project root instead of deriving it from the current folder')
+    ap.add_argument('--json', action='store_true', help='print JSON instead of markdown')
+    ap.add_argument('--limit', type=int, default=TOOL_STATS_TOP, help='rows in the tables')
+    ap.add_argument('--html', default='', help='write the HTML report to a file')
+    ap.add_argument('--pdf', default='', help='print the PDF report to a file')
     a = ap.parse_args(argv)
     data = tool_stats_collect(days=a.days, project=a.project, root=a.root)
-    if a.limit and a.limit != TOOL_STATS_TOP:  # таблица режется при сборе; пересчёт только для таблиц
+    if a.limit and a.limit != TOOL_STATS_TOP:  # the table is cut at collect time; recount only for tables
         data['tools'] = data['tools'][:a.limit]
     if a.json:
         print(json.dumps(data, ensure_ascii=False, indent=1))
         return 0
     if a.html or a.pdf:
         html_path = a.html or os.path.join(os.path.dirname(os.path.abspath(a.pdf)), 'tool-stats.html')
-        for path in (html_path, a.pdf):  # каталога может не быть: .clacoto/report создаётся сам
+        for path in (html_path, a.pdf):  # the folder may be absent: .clacoto/report is created on its own
             if path:
                 os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(html_path, 'w', encoding='utf-8') as out:

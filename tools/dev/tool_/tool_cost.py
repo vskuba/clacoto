@@ -356,54 +356,54 @@ def tool_cost_run_report(paths, repo: str = '', calibration: dict | None = None,
 
 def tool_cost_text(report: dict) -> str:
     """Человеческий отчет: по запуску — заголовок и таблица инструментов, сверху — сводка."""
-    out = [f'репозиторий: {report["repo"]}' if report.get('repo') else 'репозиторий: —',
-           f'коэффициент: {report["k"]} мин/пункт' if report['calibrated']
-           else 'коэффициент не откалиброван']
+    out = [f'repository: {report["repo"]}' if report.get('repo') else 'repository: —',
+           f'coefficient: {report["k"]} min/point' if report['calibrated']
+           else 'coefficient not calibrated']
     for run in report['runs']:
         out.append('')
-        out.append(f'=== {os.path.basename(run["file"])}: замер {run["measured_s"]} с, '
-                   f'шаги инструментов {run["tool_seconds"]} с'
-                   + (f', создание ≈ {run["creation_min"]} мин, '
-                      f'без инструментов ≈ {run["without_tools_s"]} с'
+        out.append(f'=== {os.path.basename(run["file"])}: measured {run["measured_s"]} s, '
+                   f'tool steps {run["tool_seconds"]} s'
+                   + (f', creation ≈ {run["creation_min"]} min, '
+                      f'without tools ≈ {run["without_tools_s"]} s'
                       if report['calibrated'] else ''))
-        out.append(f'{"инструмент":<32}{"выз.":>5}{"шаг,с":>8}{"пункты":>8}'
-                   f'{"строк":>7}{"ветвл":>6}{"ловуш":>6}  источник')
+        out.append(f'{"tool":<32}{"calls":>5}{"step,s":>8}{"points":>8}'
+                   f'{"lines":>7}{"br":>6}{"traps":>6}  source')
         for row in sorted(run['tools'], key=lambda r: -r['points']):
             out.append(f'{row["tool"]:<32}{row["calls"]:>5}{row["seconds"]:>8.1f}'
                        f'{row["points"]:>8}{row["lines"]:>7}{row["branches"]:>6}'
                        f'{row["pitfalls"]:>6}  {row["source"]}'
-                       + (f' → {row["creation_min"]} мин' if report['calibrated'] else ''))
+                       + (f' → {row["creation_min"]} min' if report['calibrated'] else ''))
     if len(report['runs']) > 1:
         out.append('')
-        out.append('=== сверху: все запуски, инструменты по сложности')
+        out.append('=== summary: all runs, tools by complexity')
         for tool, agg in sorted(report['tools'].items(), key=lambda kv: -kv[1]['points'])[:15]:
-            out.append(f'  {tool:<32}{agg["points"]:>7} пунктов  {agg["calls"]} вызовов')
+            out.append(f'  {tool:<32}{agg["points"]:>7} points  {agg["calls"]} calls')
     return '\n'.join(out)
 
 
 def main(argv=None) -> int:
     """CLI: отчет по транскриптам или фит коэффициента по файлу калибровки."""
     ap = argparse.ArgumentParser(prog='tool_cost', description=__doc__.splitlines()[0])
-    ap.add_argument('paths', nargs='+', help='транскрипты .jsonl или папка с ними; '
-                                            'для `fit` — calibration.json')
-    ap.add_argument('--repo', default='', help='репозиторий инструментов; '
-                                               'пусто — этот Clacoto')
-    ap.add_argument('--calibration', default='', help='калибровка json: строки '
-                                                      '(tool, complexity, minutes) или k')
+    ap.add_argument('paths', nargs='+', help='transcripts .jsonl or a folder of them; '
+                                            'for `fit` — calibration.json')
+    ap.add_argument('--repo', default='', help='the tools repository; '
+                                               'empty — this Clacoto')
+    ap.add_argument('--calibration', default='', help='calibration json: rows '
+                                                      '(tool, complexity, minutes) or k')
     ap.add_argument('--coverage', nargs='*', default=None,
-                    help='папки с .coverage*/coverage.json; пусто —cwd запуска и рядом')
-    ap.add_argument('--no-blame', action='store_true', help='не считать ловушки по git blame')
-    ap.add_argument('--json', action='store_true', help='машинный вывод')
+                    help='folders with .coverage*/coverage.json; empty — the cwd of the run and nearby')
+    ap.add_argument('--no-blame', action='store_true', help='do not count traps by git blame')
+    ap.add_argument('--json', action='store_true', help='machine output')
     args = ap.parse_args(argv)
     if args.paths[0] == 'fit':
         cal = tool_cost_load_calibration(args.paths[1] if len(args.paths) > 1 else '')
         if not cal:
-            print('нет файла калибровки или он пуст')
+            print('no calibration file or it is empty')
             return 2
-        print(f'k = {cal["k"]} мин/пункт, rms = {cal["rms"]} мин, строк {cal["n"]}')
+        print(f'k = {cal["k"]} min/point, rms = {cal["rms"]} min, rows {cal["n"]}')
         for r in cal['rows']:
-            print(f'  {r.get("tool", "?"):<32} {r["complexity"]:>7} пунктов '
-                  f'{r["minutes"]:>7} мин  невязка {r["residual"]:+}')
+            print(f'  {r.get("tool", "?"):<32} {r["complexity"]:>7} points '
+                  f'{r["minutes"]:>7} min  residual {r["residual"]:+}')
         return 0
     repo = args.repo or str(Path(__file__).resolve().parents[3])
     report = tool_cost_run_report(args.paths, repo=repo,
