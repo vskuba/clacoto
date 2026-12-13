@@ -1,22 +1,21 @@
 """
-Доменный код **в контейнере прода**: тем же окружением панели, на той машине.
+Domain code **inside the container of prod**: with the same environment of the panel, on that machine.
 
-Вопрос «дожила ли правка до живого стека» до сих пор решался заклинанием:
-`ssh хост 'cd ~/app && docker exec контейнер python -c "from x import y;
-print(...)"'`. Кавычки в нём съедаются дважды (ssh-оболочка, потом sh
-контейнера), многострочный код в `-c` не влезает вовсе, а `project_probe` —
-двойник этого приёма — поднимает код **своей** машины, наружу из контейнера, с
-подменой адресов; к чужому хосту у него дороги нет.
+The question "did the edit reach the live stack" was solved by an incantation: `ssh host 'cd
+~/app && docker exec container python -c "from x import y; print(...)"'`. Its quotes get eaten
+twice (the ssh shell, then the sh of the container), multiline code does not fit into `-c` at all,
+and `project_probe` — the double of this trick — runs code on **its own** machine, outside the
+container, with the addresses substituted; it has no way to a foreign host.
 
-Здесь обратная половина приёма: исполнение **внутри** поднятого контейнера,
-его же окружением — `PYTHONPATH`, `.env`, имена сервисов из внутренней сети.
-Ничего не подменяется и не угадывается: код видит стек ровно так, как его
-видит панель. Этим и проверяют реестры настройки, состав импортов и «есть ли
-у функции новый параметр» — не глазами по диффу, одним выражением.
+This is the opposite half of the trick: execution **inside** the raised container, with its own
+environment — `PYTHONPATH`, `.env`, the service names of the internal network. Nothing is
+substituted or guessed: the code sees the stack exactly as the panel sees it. That is how they
+check the configuration registries, the set of imports and "does the function have the new
+parameter" — not by eye over a diff, but with one expression.
 
-Contract — как у `project_probe`: кусок кода, stdout ответом, чужой код
-возврата — `RuntimeError` с хвостом stderr. Тело с `await` оборачивается в
-коручину само, тем же правилом, что у двойника.
+The contract is the one of `project_probe`: a piece of code, stdout as the answer, a foreign return
+code — `RuntimeError` with a stderr tail. A body with `await` wraps into a coroutine itself, by
+the same rule as the double's.
 """
 import argparse
 import shlex
@@ -27,27 +26,26 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 from ssh_.ssh_x import ssh_x
 
 
 def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str:
-    """Выполнить кусок доменного кода внутри контейнера на том хосте.
+    """Run a piece of domain code inside the container on that host.
 
     Args:
-        code: текст программы (обычно импорт + print); тело с `await`
-            оборачивается в корутину само.
-        target: куда ходить — алиас ssh или `пользователь@хост`.
-        container: контейнер, чьим окружением запускать; точное имя или
-            подстрока среди поднятых (`uvicorn` найдёт `dating_uvicorn`).
+        code: the text of the program (usually an import + print); a body with `await` wraps into a
+            coroutine itself.
+        target: where to go — an ssh alias or `user@host`.
+        container: the container whose environment to run with; an exact name or a substring among
+            the raised ones (`uvicorn` finds `dating_uvicorn`).
 
     Returns:
-        stdout процесса.
+        The stdout of the process.
 
     Raises:
-        RuntimeError: контейнер не поднят или код вернулся с ошибкой — хвост
-        stderr в тексте.
+        RuntimeError: the container is not raised, or the code came back with an error — the tail of stderr goes into the text.
     """
     code = _wrap(code)
     script = [
@@ -57,7 +55,7 @@ def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str
         '2>/dev/null | tr -d /)',
         f'[ -n "$NAME" ] || NAME=$(docker ps --format "{{{{.Names}}}}" | '
         f'grep -m1 -- {shlex.quote(container)})',
-        '[ -n "$NAME" ] || { echo "контейнер не поднят" >&2; rm -f "$TMP"; '
+        '[ -n "$NAME" ] || { echo "the container is not raised" >&2; rm -f "$TMP"; '
         'exit 3; }',
         'docker exec -i "$NAME" sh -c \'command -v python >/dev/null 2>&1 '
         '&& exec python -u -; exec python3 -u -\' < "$TMP"',
@@ -67,21 +65,20 @@ def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str
     ]
     answer = ssh_x(target, script, args={'CLACOTO_CODE': _dollar(code)})
     if answer['code'] != 0:
-        raise RuntimeError(f"прод ответил {answer['code']}: "
+        raise RuntimeError(f"prod answered {answer['code']}: "
                            f"{(answer['error'] or answer['output']).strip()[-500:]}")
     return answer['output']
 
 
 def _dollar(text: str) -> str:
-    """Код с `$` на начале `ssh_x` счёл бы ссылкой на локальное окружение;
-    перевод строки на начале безвреден для Python.
+    """`ssh_x` would read code starting with `$` as a reference to the local environment; a leading newline is harmless for Python.
     """
     return '\n' + text if text.startswith('$') else text
 
 
 def _wrap(code: str) -> str:
-    """Тело корутины — корутиной; то же правило, что в `project_probe`
-    (`code_rules.md`, §4.2: две копии ещё не паттерн).
+    """A coroutine body as a coroutine; the same rule as in `project_probe`
+    (`code_rules.md`, §4.2: two copies are not a pattern yet).
     """
     if 'await ' not in code:
         return code
@@ -92,15 +89,15 @@ def _wrap(code: str) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='кусок доменного кода внутри контейнера на том хосте')
-    ap.add_argument('-a', '--async-code', required=True, metavar='КОД',
-                    help='код (тело корутины оборачивается само)')
-    ap.add_argument('--target', required=True, help='куда ходить: алиас ssh')
+        description='a piece of domain code inside the container on that host')
+    ap.add_argument('-a', '--async-code', required=True, metavar='CODE',
+                    help='the code (a coroutine body is wrapped itself)')
+    ap.add_argument('--target', required=True, help='where to go: an ssh alias')
     ap.add_argument('--container', default='uvicorn',
-                    help='контейнер на том хосте (точное имя или подстрока)')
+                    help='the container on that host (an exact name or a substring)')
     ns = ap.parse_args()
     try:
         print(project_probe_ssh(ns.async_code, ns.target, ns.container),
               end='')
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
