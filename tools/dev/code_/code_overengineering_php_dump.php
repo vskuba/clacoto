@@ -1,13 +1,13 @@
 <?php
 /**
- * Разбор PHP для code_overengineering: классы, методы, параметры, тела-обёртки и
- * вызовы своих методов — JSON в stdout. Правила судит Python, здесь только факты.
+ * PHP parsing for code_overengineering: classes, methods, parameters, wrapper bodies and
+ * calls of own methods — JSON to stdout. The rules are judged by Python, here only the facts.
  *
- *     php code_overengineering_php_dump.php <vendor-dir> < список-файлов
+ *     php code_overengineering_php_dump.php <vendor-dir> < list-of-files
  *
- * ⚠ Грузится только nikic/php-parser из vendor проекта, а не composer-автозагрузчик:
- * проектный autoload проверяет платформу (PHP 8.4) и падает на хостовом 7.4, а парсеру
- * версия рантайма не важна — синтаксис 8.x он разбирает и под 7.4.
+ * ⚠ Loads only nikic/php-parser from the project vendor, not the composer autoloader:
+ * the project autoload checks the platform (PHP 8.4) and falls over on the host 7.4, while the parser
+ * does not care about the runtime version — it parses 8.x syntax under 7.4 too.
  */
 
 declare(strict_types=1);
@@ -69,7 +69,7 @@ foreach (array_filter(array_map('trim', explode("\n", (string) stream_get_conten
                 'line' => $m->getStartLine(),
                 'private' => $m->isPrivate(),
                 'abstract' => $m->isAbstract() || $kind === 'interface',
-                // Вход каркаса (маршрут, слушатель): зовётся не по имени — как декоратор в питоне.
+                // A frame entry (a route, a listener): it is called not by name — like a decorator in python.
                 'routed' => $m->attrGroups !== []
                     || (bool) preg_match('/@(Rest\\\\|Route\\b|Method\\b|ParamConverter\\b)/', (string) $m->getDocComment()),
                 'params' => $params,
@@ -92,8 +92,8 @@ foreach (array_filter(array_map('trim', explode("\n", (string) stream_get_conten
 echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
 /**
- * Тело — один `return вызов(...)` (или вызов без return): кому отдано и какие аргументы.
- * null — тело делает что-то своё.
+ * The body is one `return call(...)` (or a call without return): to whom it is given and with which arguments.
+ * null — the body does something of its own.
  */
 function _forward(Node\Stmt\ClassMethod $m, Standard $printer): ?array
 {
@@ -110,7 +110,7 @@ function _forward(Node\Stmt\ClassMethod $m, Standard $printer): ?array
         return null;
     }
 
-    // ⚠ без `match`: скрипт гоняется хостовым PHP 7.4, а не рантаймом проекта.
+    // ⚠ no `match`: the script runs under host PHP 7.4, not the project's runtime.
     $target = '?';
     if ($expr instanceof Node\Expr\MethodCall || $expr instanceof Node\Expr\NullsafeMethodCall) {
         $target = $printer->prettyPrintExpr($expr->var) . '->'
@@ -135,8 +135,8 @@ function _forward(Node\Stmt\ClassMethod $m, Standard $printer): ?array
 }
 
 /**
- * Вызовы методов своего класса (`$this->m()`, `self::m()`, `static::m()`): имя и аргументы
- * — позиционные по порядку, именованные по имени; значение — литерал или null.
+ * Calls of own class methods (`$this->m()`, `self::m()`, `static::m()`): the name and the arguments
+ * — positional in order, named by name; the value is a literal or null.
  */
 function _own_calls(Node\Stmt\ClassMethod $m, NodeFinder $finder, Standard $printer): array
 {
@@ -175,7 +175,7 @@ function _own_calls(Node\Stmt\ClassMethod $m, NodeFinder $finder, Standard $prin
     return $out;
 }
 
-/** Литерал ли выражение: скаляр, константа true/false/null, массив литералов. */
+/** Whether the expression is a literal: a scalar, a true/false/null constant, an array of literals. */
 function _literal(Node\Expr $e): bool
 {
     if ($e instanceof Node\Scalar && !$e instanceof Node\Scalar\InterpolatedString) {

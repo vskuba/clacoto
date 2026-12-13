@@ -1,36 +1,36 @@
 """
-Приметы overengineering в PHP — те же, что у `code_overengineering`, по разбору nikic/php-parser.
+Overengineering marks in PHP — the same ones as `code_overengineering`, parsed by nikic/php-parser.
 
-    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src processors   # .php берутся сами
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src processors   # .php are taken by themselves
 
-Факты (классы, методы, параметры, тела-обёртки, вызовы своих методов) достаёт
-`code_overengineering_php_dump.php` одним запуском хостового `php` на все файлы;
-правила судит Python — одним словарём с питоньей половиной, чтобы приметы не
-разъехались по двум языкам.
+The facts (classes, methods, parameters, wrapper bodies, calls of own methods) are got by
+`code_overengineering_php_dump.php` in one run of the host `php` over all files; the rules are
+judged by Python — one dictionary with the python half, so the marks do not drift apart across
+two languages.
 
-| kind | в PHP |
+| kind | in PHP |
 |------|-------|
-| `passthrough` | метод, чьё тело — один вызов со своими параметрами по порядку |
-| `fixed_param` | у **private**-метода параметр с умолчанием, а вызовы `$this->`/`self::`/`static::` его не меняют или всегда передают один литерал |
-| `single_impl` | interface / abstract class с ≤1 реализацией под корнем |
+| `passthrough` | a method whose body is one call with its own parameters in order |
+| `fixed_param` | a **private** method has a parameter with a default, and the `$this->`/`self::`/`static::` calls do not change it or always pass one literal |
+| `single_impl` | an interface / abstract class with ≤1 implementation under the root |
 
-⚠⚠ Не находка (шум первого прогона по acme-payment-gateway, 226 → см. `docs/code_overengineering.md`):
-методы протоколов SPL (`current`, `offsetGet`, … — делегирование требует интерфейс),
-фабричные методы `createX(): new X(...)` — точка подмены в наследнике, и входы каркаса
-(PHP-атрибуты, `@Rest\\Route`/`@Route` в докблоке) — их зовут не по имени.
+⚠⚠ Not a finding (the noise of the first run over acme-payment-gateway, 226 → see `docs/code_overengineering.md`):
+the SPL protocol methods (`current`, `offsetGet`, … — the delegation an interface requires),
+the factory methods `createX(): new X(...)` — the substitution point in the heir, and the frame
+entries (PHP attributes, `@Rest\\Route`/`@Route` in the docblock) — they are called not by name.
 
-⚠⚠ `class_as_function` для PHP **выключен**: в Symfony любой сервис — конструктор с
-зависимостями и один метод (обработчик, команда, резолвер). Примета дала бы сотни
-находок, и все про устройство фреймворка, а не про переусложнение.
+⚠⚠ `class_as_function` is **off** for PHP: in Symfony any service is a constructor with
+dependencies and one method (a handler, a command, a resolver). The mark would give hundreds
+of findings, all about the device of the framework, not about over-complication.
 
-⚠⚠ Парсер берётся из **vendor проекта** (`nikic/php-parser` ставит psalm/phpunit), а не
-из composer-автозагрузчика: проектный autoload проверяет платформу и падает на хостовом
-PHP другой версии. Нет парсера или `php` — PHP молча пропускается (`code_overengineering`
-говорит об этом в отчёте).
+⚠⚠ The parser is taken from the **project vendor** (`nikic/php-parser` installs psalm/phpunit), not
+from the composer autoloader: the project autoload checks the platform and falls over on the host
+PHP of another version. No parser or `php` — PHP is silently skipped (`code_overengineering`
+says so in the report).
 
-⚠ Интерфейс с одной реализацией в Symfony часто держат ради подмены в тестах
-(`createMock(XInterface::class)`) — это кандидат, а не приговор; оставляешь — причину в
-докблок интерфейса.
+⚠ An interface with one implementation in Symfony is often kept for substitution in tests
+(`createMock(XInterface::class)`) — it is a candidate, not a verdict; you keep it — put the reason in
+the docblock of the interface.
 """
 import json
 import os
@@ -42,23 +42,23 @@ from pathlib import Path
 CODE_OVERENGINEERING_PHP_DUMP = Path(__file__).with_name('code_overengineering_php_dump.php')
 CODE_OVERENGINEERING_PHP_PARSER = Path('nikic') / 'php-parser' / 'lib' / 'PhpParser' / 'ParserFactory.php'
 CODE_OVERENGINEERING_PHP_TIMEOUT = 300
-# Методы протоколов SPL/JSON — делегирование, которого требует интерфейс (как dunder в питоне).
+# SPL/JSON protocol methods — the delegation an interface requires (like dunder in python).
 CODE_OVERENGINEERING_PHP_PROTOCOL = ('current', 'key', 'next', 'rewind', 'valid', 'count', 'offsetGet',
                                      'offsetSet', 'offsetExists', 'offsetUnset', 'getIterator',
                                      'jsonSerialize', 'getChildren', 'hasChildren', 'accept')
 
 
 def code_overengineering_php(files, root, texts=None) -> tuple:
-    """Приметы по `.php`-файлам: (находки, причина пропуска или '').
+    """Marks over the `.php` files: (findings, the reason of the skip or '').
 
     Args:
-        files: пути `.php`.
-        root: корень, где ищутся реализации интерфейсов и абстрактных классов.
-        texts: кэш текстов корня `{путь: текст}` — делится с вызывающим.
+        files: the `.php` paths.
+        root: the root where the implementations of interfaces and abstract classes are sought.
+        texts: a cache of the root texts `{path: text}` — shared with the caller.
 
     Returns:
-        tuple: (list[dict] находок {'kind','file','line','name','hint'}, str — почему PHP
-            не разобран: нет `php`, нет парсера в vendor; '' — разобран).
+        tuple: (list[dict] findings {'kind','file','line','name','hint'}, str — why PHP
+            was not parsed: no `php`, no parser in vendor; '' — it was parsed).
     """
     if not files:
         return [], ''
@@ -67,7 +67,7 @@ def code_overengineering_php(files, root, texts=None) -> tuple:
     vendor = _vendor(files, root)
 
     if not php or not vendor:
-        return [], 'PHP пропущен: ' + ('нет `php` в PATH' if not php else 'нет nikic/php-parser в vendor')
+        return [], 'PHP skipped: ' + ('no `php` in PATH' if not php else 'no nikic/php-parser in vendor')
 
     run = subprocess.run([php, '-d', 'memory_limit=2G', str(CODE_OVERENGINEERING_PHP_DUMP), str(vendor)],
                          input='\n'.join(str(f) for f in files), capture_output=True, text=True,
@@ -76,7 +76,7 @@ def code_overengineering_php(files, root, texts=None) -> tuple:
     try:
         dump = json.loads(run.stdout or '{}')
     except json.JSONDecodeError:
-        return [], f'PHP пропущен: разбор упал ({(run.stderr or run.stdout)[:200]})'
+        return [], f'PHP skipped: the parsing fell over ({(run.stderr or run.stdout)[:200]})'
 
     texts = {} if texts is None else texts
     out = []
@@ -91,10 +91,10 @@ def code_overengineering_php(files, root, texts=None) -> tuple:
 
 
 def _php_files(root) -> list:
-    """`.php` под корнем без vendor и служебных — где искать реализации.
+    """`.php` under the root without vendor and service ones — where to seek the implementations.
 
-    ⚠ Свой обход, а не `code_overengineering_files`: тот модуль импортирует этот, и
-    обратный импорт замкнул бы круг.
+    ⚠ Own walk, not `code_overengineering_files`: that module imports this one, and the
+    reverse import would close the circle.
     """
     skip = ('vendor', 'node_modules', '.git', 'var', 'cache')
 
@@ -102,7 +102,7 @@ def _php_files(root) -> list:
 
 
 def _vendor(files, root) -> Path | None:
-    """vendor с nikic/php-parser: `CODE_OVERENGINEERING_PHP_VENDOR`, иначе вверх от корня и от первого файла."""
+    """vendor with nikic/php-parser: `CODE_OVERENGINEERING_PHP_VENDOR`, else upward from the root and from the first file."""
     hint = os.environ.get('CODE_OVERENGINEERING_PHP_VENDOR')
 
     if hint and (Path(hint) / CODE_OVERENGINEERING_PHP_PARSER).is_file():
@@ -119,7 +119,7 @@ def _vendor(files, root) -> Path | None:
 
 
 def _passthrough(cls) -> list:
-    """Методы-обёртки: тело — вызов со своими параметрами по порядку."""
+    """Wrapper methods: the body is one call with its own parameters in order."""
     private = {m['name'] for m in cls['methods'] if m['private']}
     out = []
 
@@ -134,20 +134,20 @@ def _passthrough(cls) -> list:
         target = fwd['target']
 
         if target.startswith('$this->') and target[len('$this->'):] in private:
-            continue           # публичная дверь к своей private-реализации — §4.3
+            continue           # a public door to one private implementation — §4.3
 
         if target.startswith('new '):
-            continue           # фабричный метод: точка подмены в наследнике (шаблон процессоров), не второе имя
+            continue           # factory method: the substitution point in the heir (the processors pattern), not a second name
 
         if params and fwd['args'] == params:
             out.append({'kind': 'passthrough', 'line': m['line'], 'name': f"{cls['name']}::{m['name']}",
-                        'hint': f'только передаёт параметры в `{target}` — второе имя одного действия'})
+                        'hint': f'only forwards the parameters into `{target}` — a second name for one action'})
 
     return out
 
 
 def _fixed_param(cls) -> list:
-    """Параметры private-методов, которые вызовы класса не меняют или передают одним литералом."""
+    """Parameters of private methods that the class calls do not change or pass with one literal."""
     calls = {}
 
     for m in cls['methods']:
@@ -164,7 +164,7 @@ def _fixed_param(cls) -> list:
 
         for index, p in enumerate(m['params']):
             if p['default'] is None or p['default'].lower() == 'null' or p['variadic']:
-                continue       # `null` — точка подмены, как `None` в питоне
+                continue       # `null` is a substitution point, like `None` in python
 
             values = []
 
@@ -177,43 +177,43 @@ def _fixed_param(cls) -> list:
 
             if not values:
                 out.append({'kind': 'fixed_param', 'line': m['line'], 'name': name,
-                            'hint': f"ни один из {len(mine)} вызовов не меняет умолчание "
-                                    f"`{p['default']}` — опция без пользователя"})
+                            'hint': f"none of the {len(mine)} calls changes the default "
+                                    f"`{p['default']}` — an option without a user"})
             elif len(values) == len(mine) > 1 and len(set(values)) == 1 and values[0] is not None:
                 out.append({'kind': 'fixed_param', 'line': m['line'], 'name': name,
-                            'hint': f'все {len(mine)} вызова передают `{values[0]}` — '
-                                    'параметр не различает ничего'})
+                            'hint': f'all {len(mine)} calls pass `{values[0]}` — '
+                                    'the parameter does not distinguish anything'})
 
     return out
 
 
 def _single_impl(cls, root, texts) -> list:
-    """Интерфейсы и абстрактные классы с ≤1 реализацией под корнем (поиск текстом)."""
+    """Interfaces and abstract classes with ≤1 implementation under the root (text search)."""
     if cls['kind'] not in ('interface', 'abstract'):
         return []
 
     heirs = _heirs(cls['name'], root, texts)
 
-    # Единственный наследник сам абстрактный со своими реализациями (интерфейс →
-    # абстрактный класс → провайдеры) — слой не пустой, считаем транзитивно.
+    # The only heir is itself abstract with its own implementations (interface →
+    # abstract class → providers) — the layer is not empty, counted transitively.
     if len(heirs) == 1 and len(_heirs(heirs[0][1], root, texts)) > 1:
         return []
 
     if len(heirs) > 1:
         return []
 
-    who = f'единственная — `{heirs[0][1]}` ({heirs[0][0]})' if heirs else 'ни одной'
-    what = 'интерфейс' if cls['kind'] == 'interface' else 'абстрактный класс'
+    who = f'the only one — `{heirs[0][1]}` ({heirs[0][0]})' if heirs else 'none'
+    what = 'interface' if cls['kind'] == 'interface' else 'abstract class'
 
     return [{'kind': 'single_impl', 'line': cls['line'], 'name': cls['name'],
-             'hint': f'{what}, реализаций {who}'}]
+             'hint': f'{what}, implementations: {who}'}]
 
 
 def _heirs(name, root, texts) -> list:
-    """Пары (файл, класс) под корнем, у которых `name` стоит в extends/implements.
+    """Pairs (file, class) under the root where `name` stands in extends/implements.
 
-    ⚠⚠ Считаются пары, а не имена: у каждого провайдера свой `ApiManager`, и по именам
-    95 реализаций `AbstractApiManager` схлопывались в одну.
+    ⚠⚠ Pairs are counted, not names: each provider has its own `ApiManager`, and by names the
+    95 implementations of `AbstractApiManager` collapsed into one.
     """
     if not texts:
         for spot in _php_files(root):

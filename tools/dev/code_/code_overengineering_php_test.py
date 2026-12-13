@@ -1,4 +1,4 @@
-"""Тесты PHP-примет overengineering: правила на словарях разбора и один сквозной прогон через php."""
+"""Tests of the PHP overengineering marks: rules on the parsing dictionaries and one end-to-end run through php."""
 import os
 import shutil
 from pathlib import Path
@@ -7,12 +7,12 @@ import pytest
 
 from code_.code_overengineering_php import _fixed_param, _passthrough, _single_impl, code_overengineering_php
 
-# vendor с nikic/php-parser — из CODE_OVERENGINEERING_PHP_VENDOR; без него php-прогон пропускается
+# vendor with nikic/php-parser — from CODE_OVERENGINEERING_PHP_VENDOR; without it the php run is skipped
 VENDOR = Path(os.environ.get('CODE_OVERENGINEERING_PHP_VENDOR', ''))
 
 
 def test_passthrough_skips_doors_factories_routes_and_protocol():
-    """Обёртка — находка; дверь к private, `new X`, маршрут и метод Iterator — нет."""
+    """A wrapper is a finding; a door to a private, `new X`, a route, and an Iterator method — are not."""
     found = _passthrough(_cls(
         _method('getWallet', ['id'], forward={'target': '$this->apiManager->walletCreate', 'args': ['id']}),
         _method('pay', ['p'], forward={'target': '$this->doPay', 'args': ['p']}),
@@ -25,7 +25,7 @@ def test_passthrough_skips_doors_factories_routes_and_protocol():
 
 
 def test_fixed_param_private_only_literal_and_null_skipped():
-    """Private-опция без пользователя и «всегда один литерал»; `null` и публичные — не судятся."""
+    """A private option without a user and "always one literal"; `null` and public ones are not judged."""
     found = _fixed_param(_cls(
         _method('run', [], calls=[_call('gen', []), _call('gen', []),
                                   _call('send', [None, "'eu'"]), _call('send', [None, "'eu'"]),
@@ -39,7 +39,7 @@ def test_fixed_param_private_only_literal_and_null_skipped():
 
 
 def test_single_impl_counts_file_class_pairs_and_transitive(tmp_path):
-    """Одноимённые реализации в разных файлах — разные; интерфейс над абстрактным с детьми — не находка."""
+    """Same-named implementations in different files are different; an interface over an abstract with children is not a finding."""
     (tmp_path / 'a').mkdir()
     (tmp_path / 'b').mkdir()
     (tmp_path / 'a' / 'ApiManager.php').write_text('<?php class ApiManager extends AbstractApiManager {}')
@@ -57,9 +57,9 @@ def test_single_impl_counts_file_class_pairs_and_transitive(tmp_path):
 
 @pytest.mark.skipif(not shutil.which('php') or not os.environ.get('CODE_OVERENGINEERING_PHP_VENDOR')
                     or not (VENDOR / 'nikic').is_dir(),
-                    reason='нужны php и vendor с nikic/php-parser (CODE_OVERENGINEERING_PHP_VENDOR)')
+                    reason='php and vendor with nikic/php-parser are needed (CODE_OVERENGINEERING_PHP_VENDOR)')
 def test_end_to_end_through_php(tmp_path, monkeypatch):
-    """Настоящий разбор: обёртка над чужим методом находится, PHP 8-синтаксис не мешает."""
+    """The real parsing: a wrapper over someone else's method is found, PHP 8 syntax does not interfere."""
     monkeypatch.setenv('CODE_OVERENGINEERING_PHP_VENDOR', str(VENDOR))
     src = tmp_path / 'Manager.php'
     src.write_text('<?php\nfinal class Manager {\n'
