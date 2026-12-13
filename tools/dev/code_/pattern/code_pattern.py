@@ -1,22 +1,22 @@
 """
-Архитектурные паттерны кода — отчёт в той же форме, что и code_map: инстансы паттернов как сценарии.
+Architectural code patterns — a report in the same form as code_map: pattern instances as scenarios.
 
-Одна папка с кодом → страница, где видно **устройство**, а не логику: какие паттерны каталога
-(`code_pattern_catalog`) найдены, где они живут (класс и строка), по каким признакам определены и
-что не дотянуло до инстанса (подсказки). Вверху главной колонки — видимый блок «Найденные
-паттерны» (`_code_pattern_extra`): имя, уверенность, классы, **блок-схема состава**
-(`code_pattern_render_diagram` — Mermaid: контекст, контракт, реализации и связи) и улики каждого
-инстанса — человек видит их, не раскрывая ничего. У имени каждого паттерна — иконка ⓘ: наведение
-показывает описание паттерна из каталога (`desc`). Дерево файлов, схемы и находки рисует общий
-рендер `code_map_render` — отчёт выглядит как карта кода, только сценарии в нём это паттерны.
+One code folder → a page showing **structure**, not logic: which catalog patterns
+(`code_pattern_catalog`) were found, where they live (class and line), by which signs they were detected and
+what fell short of an instance (hints). At the top of the main column — a visible "Found
+patterns" block (`_code_pattern_extra`): name, confidence, classes, a **composition flowchart**
+(`code_pattern_render_diagram` — Mermaid: context, contract, implementations and links) and the evidence of each
+instance — a person sees them without expanding anything. Next to each pattern name — an ⓘ icon: hovering
+shows the pattern description from the catalog (`desc`). The file tree, schemas and findings are drawn by the common
+`code_map_render` renderer — the report looks like a code map, only its scenarios are patterns.
 
     PYTHONPATH=.clacoto/core python -m code_.pattern.code_pattern src/App --out /tmp/patterns --png
-    # → index.html (дерево + схемы паттернов), artifact.html (фрагмент для артефакта),
-    #   model.json, patterns.json; --json — инстансы и подсказки в stdout; --png — кадр страницы
+    # → index.html (tree + pattern schemas), artifact.html (a fragment for an artifact),
+    #   model.json, patterns.json; --json — instances and hints to stdout; --png — a page frame
 
-Конвейер: `code_map_parse` (факты) + исходники → `code_pattern_detect` (инстансы и подсказки) →
-модель в форме code_map (сценарии = инстансы) → `code_map_render_page` (та же страница, что и у
-code_map). Каталог паттернов и признаки — `docs/code_pattern.md`.
+Pipeline: `code_map_parse` (facts) + sources → `code_pattern_detect` (instances and hints) →
+a model in code_map form (scenarios = instances) → `code_map_render_page` (the same page as
+code_map). The pattern catalog and signs — `docs/code_pattern.md`.
 """
 import argparse
 import html
@@ -36,29 +36,29 @@ from code_.pattern.code_pattern_render import code_pattern_render_diagram
 from project_.project_ import CLACOTO_DIR, project_git
 
 
-# Переопределение каталога отчёта из окружения — как у tool_stats; без него путь
-# строит `_code_pattern_target`: `.clacoto/report/` проекта, вне раскладки — `~/.cache`.
+# Report catalog override from the environment — like tool_stats; without it the path
+# is built by `_code_pattern_target`: the project's `.clacoto/report/`, outside the layout — `~/.cache`.
 CODE_PATTERN_HOME_ENV = 'CODE_PATTERN_HOME'
-# Категория каталога — словами, как в доке: ключ `category` записи каталога.
-CODE_PATTERN_CATEGORIES = {'creational': 'создающие', 'structural': 'структурные',
-                           'behavioral': 'поведенческие', 'architectural': 'архитектурные'}
-# Уверенность инстанса — словами; класс бейджа — уровень, цвета как у находок.
-CODE_PATTERN_CONFIDENCE = {'high': 'высокая', 'medium': 'средняя'}
-# Подсказка бейджа: что значит уверенность детектора (не оценка качества кода).
+# Catalog category in words, as in the doc: the `category` key of a catalog entry.
+CODE_PATTERN_CATEGORIES = {'creational': 'creational', 'structural': 'structural',
+                           'behavioral': 'behavioral', 'architectural': 'architectural'}
+# Instance confidence in words; the badge class is the level, colors as for findings.
+CODE_PATTERN_CONFIDENCE = {'high': 'high', 'medium': 'medium'}
+# Badge tooltip: what detector confidence means (not a code quality score).
 CODE_PATTERN_CONFIDENCE_WHY = {
-    'high': 'Уверенность детектора: высокая — нашлась сильная улика '
-            '(структура паттерна или конфиг контейнера).',
-    'medium': 'Уверенность детектора: средняя — совпали две средние улики '
-              '(имя и структурный признак); по одной средней инстанс не засчитывается.',
+    'high': 'Detector confidence: high — a strong piece of evidence was found '
+            '(pattern structure or container config).',
+    'medium': 'Detector confidence: medium — two medium pieces of evidence matched '
+              '(a name and a structural sign); one medium alone does not count as an instance.',
 }
-# Описание паттерна по id — подсказка title у иконки ⓘ рядом с именем в шапке группы.
+# Pattern description by id — the title tooltip of the ⓘ icon next to the name in the group header.
 CODE_PATTERN_DESCS = {entry['id']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
 
 
 def _code_pattern_target(root: Path, name: str) -> Path:
-    """Каталог отчёта по умолчанию: `.clacoto/report/<имя>` корня разбора; в репозитории
-    без `.clacoto` — `~/.cache/clacoto/report/<проект>/<имя>` (папку раскладки не заводим,
-    `project_ai/` — никогда). `CODE_PATTERN_HOME` перекрывает всё."""
+    """Default report catalog: `.clacoto/report/<name>` of the parse root; in a repository
+    without `.clacoto` — `~/.cache/clacoto/report/<project>/<name>` (we do not create the layout folder,
+    `project_ai/` — never). `CODE_PATTERN_HOME` overrides everything."""
     env = os.environ.get(CODE_PATTERN_HOME_ENV, '')
     if env:
         return Path(os.path.expanduser(env)) / name
@@ -69,19 +69,19 @@ def _code_pattern_target(root: Path, name: str) -> Path:
 
 def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False) -> dict:
     """
-    Найти в папке с кодом архитектурные паттерны и собрать отчёт в форме карты кода: инстансы
-    паттернов — сценарии страницы, подсказки — находки, файлы и функции — дерево как у code_map.
+    Find architectural patterns in a code folder and build a report in code map form: pattern
+    instances — page scenarios, hints — findings, files and functions — the tree as in code_map.
 
-    Ищут словами: архитектурные паттерны; паттерны проектирования; какие паттерны в коде; найти
-    паттерны в папке; gof; design patterns; architectural patterns; detect patterns in code;
+    Search: architectural patterns; design patterns; which patterns are in the code; find patterns
+    in a folder; gof; detect patterns in code;
     pattern report; code structure patterns.
 
     Args:
-        paths: файлы или каталоги с кодом.
-        out: каталог результата (создаётся); пусто — `.clacoto/report/<имя>` разобранного
-            корня, вне раскладки — `~/.cache/clacoto/report/<проект>/<имя>`.
-        title: заголовок страницы; пусто — имя первого пути.
-        png: снять кадр страницы (`web_shot`) в `index.png`.
+        paths: files or directories with code.
+        out: result directory (created); empty — `.clacoto/report/<name>` of the parsed
+            root, outside the layout — `~/.cache/clacoto/report/<project>/<name>`.
+        title: page title; empty — the first path name.
+        png: capture a page frame (`web_shot`) into `index.png`.
 
     Returns:
         {'page', 'model', 'patterns', 'instances', 'hints', 'files', 'langs', 'png'?}
@@ -97,10 +97,10 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
     target.mkdir(parents=True, exist_ok=True)
     page = target / 'index.html'
     extra = _code_pattern_extra(found, facts, texts, root)
-    page.write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root, facts=facts,
+    page.write_text(code_map_render_page(model, findings, f'Code patterns: {name}', root, facts=facts,
                                          extra=extra, dirs=False),
                     encoding='utf-8')
-    (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Паттерны кода: {name}', root,
+    (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Code patterns: {name}', root,
                                                                fragment=True, facts=facts, extra=extra,
                                                                dirs=False),
                                           encoding='utf-8')
@@ -113,17 +113,17 @@ def code_pattern(paths: list, out: str = '', title: str = '', png: bool = False)
               'instances': len(found['instances']), 'hints': len(found['hints']),
               'files': facts['files'], 'langs': facts['langs']}
     if png:
-        from web_.web_shot import web_shot_capture     # браузер нужен только для кадра
+        from web_.web_shot import web_shot_capture     # the browser is needed only for the frame
         shot = web_shot_capture(str(page), str(target / 'index.png'), size=(1400, 9000), virtual_time_ms=8000)
         result['png'] = shot['file']
     return result
 
 
 def _code_pattern_texts(facts: dict) -> dict:
-    """Исходники разобранных файлов {путь: текст} — для регулярных признаков детектора.
+    """Sources of parsed files {path: text} — for the detector regex signs.
 
-    Нечитаемый файл (двоичный, кодировка) молча пропускается: признаки по тексту для него нет,
-    имена классов и методов из фактов разбора остаются.
+    An unreadable file (binary, encoding) is silently skipped: no text signs for it,
+    class and method names from parse facts remain.
     """
     texts = {}
     for path in facts.get('paths') or []:
@@ -135,19 +135,19 @@ def _code_pattern_texts(facts: dict) -> dict:
 
 
 def _code_pattern_model(model: dict, found: dict) -> dict:
-    """Модель в форме code_map: сценарии — инстансы паттернов, ключи не передаются, endpoints — якоря.
+    """Model in code_map form: scenarios — pattern instances, no keys passed, endpoints — anchors.
 
-    Шаг инстанса — подсказка-доказательство (вид `external`, якорь — имя класса): рендер показывает
-    «в функции ИмяКласса()» и дерево файлов. Функции классов-якорей помечаются входными (`entry`),
-    чтобы дерево подчёркивало найденные классы.
+    An instance step is an evidence cue (kind `external`, anchor — the class name): the render shows
+    "in function ClassName()" and the file tree. Functions of anchor classes are marked as entries (`entry`)
+    so the tree highlights the found classes.
     """
     anchors = {name for item in found['instances'] for name in item['classes']}
     scenarios, endpoints = [], {}
     used = set()
     for index, item in enumerate(found['instances']):
         anchor = item['classes'][0] if item['classes'] else Path(item['file']).stem
-        # Идентификатор сценария = id первой функции класса-якоря: дерево файлов берёт из него
-        # «занятые» функции (см. code_map_render_tree_index), иначе файлы паттернов — пустые.
+        # Scenario id = id of the first function of the anchor class: the file tree takes the
+        # "busy" functions from it (see code_map_render_tree_index), otherwise pattern files are empty.
         class_funcs = (func['id'] for func in model['funcs'] if func['cls'] == anchor)
         scenario_id = next((func_id for func_id in class_funcs if func_id not in used), f'{anchor}#{index}')
         used.add(scenario_id)
@@ -168,10 +168,10 @@ def _code_pattern_model(model: dict, found: dict) -> dict:
 
 
 def _code_pattern_findings(found: dict) -> list:
-    """Находки для рендера из подсказок детектора: warn/minor на якоре паттерна.
+    """Findings for the render from detector hints: warn/minor on the pattern anchor.
 
-    Поле `scenario` — метка инстанса на том же якоре (файл+строка), если инстанс там есть: обзор
-    раскрашивает сценарий по худшей находке его метки. Иначе пустая строка — подсветка не нужна.
+    The `scenario` field is the instance label on the same anchor (file+line) if an instance is there: the overview
+    colors the scenario by the worst finding of its label. Otherwise an empty string — no highlight needed.
     """
     labels = {(item['file'], item['line']): f"{item['name_ru']} ({item['confidence']})"
               for item in found['instances']}
@@ -182,19 +182,19 @@ def _code_pattern_findings(found: dict) -> list:
 
 
 def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str:
-    """Видимый блок «Найденные паттерны» — в начало главной колонки страницы (`extra` рендера).
+    """Visible "Found patterns" block — at the top of the page main column (render `extra`).
 
-    Без него дефолтный вид страницы показывает только карточки файлов: имена паттернов,
-    уверенность, классы и улики живут в JSON-скрипте данных и человеку не видны. Группировка —
-    по паттерну: шапка несёт имена, категорию и иконку ⓘ с описанием паттерна подсказкой title,
-    карточки под ней — инстансы (бейдж уверенности, якорь со ссылкой в IDE, классы-чипы,
-    реализации контрактов, улики со ссылками).
+    Without it the default page view shows only file cards: pattern names,
+    confidence, classes and evidence live in the JSON data script and are invisible to a person. Grouping —
+    by pattern: the header carries names, category and an ⓘ icon with the pattern description as a title tooltip,
+    cards under it — instances (confidence badge, anchor with an IDE link, class chips,
+    contract implementations, evidence with links).
     """
     instances = found['instances']
     if not instances:
         return ''
     ctx = _CodePatternCtx(facts, texts)
-    # Шапка: какой проект/репозиторий/ветка разобраны — без неё видно только имя папки.
+    # Header: which project/repository/branch was parsed — without it only the folder name is visible.
     top = project_git(root, 'rev-parse', '--show-toplevel') or root
     remote = project_git(root, 'config', '--get', 'remote.origin.url')
     branch = project_git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
@@ -206,12 +206,12 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
                  '0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>')
     repo_head = ('<div class="pattern-repo"><span class="pattern-project">'
                  + html.escape(Path(top).name) + '</span>'
-                 + ' · <span class="pattern-repo-url" title="репозиторий: '
+                 + ' · <span class="pattern-repo-url" title="repository: '
                  + html.escape(remote or '—', quote=True) + '">' + repo_icon
                  + html.escape(remote or '—') + '</span>'
-                 + ' · <span class="pattern-branch">ветка: ' + html.escape(branch or '—')
+                 + ' · <span class="pattern-branch">branch: ' + html.escape(branch or '—')
                  + '</span></div>')
-    # Род из исходников (`extends`+`implements`) в форме фактов: по нему схема рисует реализации.
+    # Lineage from sources (`extends`+`implements`) in facts form: by it the schema draws implementations.
     rfacts = {'classes': {name: cls['parents'] for name, cls in ctx.classes.items()}}
     groups = {}
     for item in instances:
@@ -227,25 +227,25 @@ def _code_pattern_extra(found: dict, facts: dict, texts: dict, root: str) -> str
                 + html.escape(CODE_PATTERN_DESCS.get(first['id'], ''), quote=True) + '">ⓘ</span></div>')
         cards.append('<div class="pattern">' + head
                      + ''.join(_code_pattern_card(item, ctx, root, rfacts) for item in items) + '</div>')
-    sub = f'инстансов {len(instances)}, паттернов {len(groups)}'
+    sub = f'instances {len(instances)}, patterns {len(groups)}'
     if found['hints']:
-        sub += f', подсказок {len(found["hints"])} — они в карточках файлов'
+        sub += f', hints {len(found["hints"])} — they are in the file cards'
     return ('<section class="patterns" id="patterns" aria-labelledby="patterns-h">' + repo_head
             + '<h2 id="patterns-h">'
-            'Найденные паттерны: всего ' + sub + '</h2>' + ''.join(cards) + '</section>')
+            'Found patterns: total ' + sub + '</h2>' + ''.join(cards) + '</section>')
 
 
 def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str, rfacts: dict = None) -> str:
-    """Карточка инстанса: бейдж уверенности, якорь, классы, блок-схема состава, реализации, улики.
+    """Instance card: confidence badge, anchor, classes, composition flowchart, implementations, evidence.
 
-    Схема (`code_pattern_render_diagram`) — в `<pre class="mermaid">`: на странице её рисует
-    JS отрисовки статичных блоков (`code_map_render_tree`), во фрагменте без скрипта Mermaid
-    остаётся видимым исходник схемы — это документированный вид артефакта.
+    The schema (`code_pattern_render_diagram`) — in `<pre class="mermaid">`: on the page it is drawn by
+    the static-block rendering JS (`code_map_render_tree`), in the fragment without the Mermaid script
+    the schema source stays visible — that is the documented artifact view.
     """
     rel = _code_pattern_rel(item['file'], root)
     why = CODE_PATTERN_CONFIDENCE_WHY.get(item['confidence'], '')
     levels = ', '.join(e.get('level', '') for e in item.get('evidence') or [])
-    conf_title = html.escape(f'{why} Улики этого инстанса: {levels}.', quote=True)
+    conf_title = html.escape(f'{why} Evidence of this instance: {levels}.', quote=True)
     top = (f'<div class="pattern-top"><span class="pattern-conf {item["confidence"]}" '
            f'title="{conf_title}">'
            f'{CODE_PATTERN_CONFIDENCE.get(item["confidence"], item["confidence"])}</span>'
@@ -264,11 +264,11 @@ def _code_pattern_card(item: dict, ctx: '_CodePatternCtx', root: str, rfacts: di
 
 
 def _code_pattern_impls(item: dict, ctx: '_CodePatternCtx') -> str:
-    """Реализации контрактов инстанса в разобранном дереве: состав стратегии или декоратора виден целиком.
+    """Contract implementations of the instance in the parsed tree: the composition of a strategy or decorator is visible whole.
 
-    Контракт — имя из классов инстанса или предок его класса; род читается тем же механизмом,
-    что и детекция (`_CodePatternCtx`: `extends`/`implements` из исходника — грабля 5 дока).
-    Строку даём только когда реализации нашлись в дереве.
+    A contract is a name from the instance classes or an ancestor of its class; lineage is read by the same mechanism
+    as detection (`_CodePatternCtx`: `extends`/`implements` from the source — pitfall 5 of the doc).
+    The row is given only when implementations were found in the tree.
     """
     rows, seen = [], set()
     for name in item['classes']:
@@ -282,8 +282,8 @@ def _code_pattern_impls(item: dict, ctx: '_CodePatternCtx') -> str:
             concrete = sorted(other for other in ctx.implementors(base) if other not in item['classes'])
             if not concrete:
                 continue
-            rows.append('<div class="pattern-cls"><span class="pattern-en">реализации «' + html.escape(base)
-                        + '»:</span>' + ''.join(
+            rows.append('<div class="pattern-cls"><span class="pattern-en">implementations of "' + html.escape(base)
+                        + '":</span>' + ''.join(
                             f'<span class="pattern-chip">{html.escape(other)}</span>'
                             + _code_pattern_link(ctx.classes[other]['file'], ctx.classes[other]['line'])
                             for other in concrete if other in ctx.classes) + '</div>')
@@ -291,14 +291,14 @@ def _code_pattern_impls(item: dict, ctx: '_CodePatternCtx') -> str:
 
 
 def _code_pattern_link(file: str, line: int, text: str = '') -> str:
-    """Ссылка в IDE как в дереве файлов: `CODE_MAP_RENDER_TREE_IDE?file=…&line=…` на строке `line`."""
+    """IDE link as in the file tree: `CODE_MAP_RENDER_TREE_IDE?file=…&line=…` at line `line`."""
     href = f'{CODE_MAP_RENDER_TREE_IDE}?file={quote(file, safe="")}&line={line}'
-    return (f'<a class="ln" target="_blank" rel="noopener" title="открыть в IDE" '
+    return (f'<a class="ln" target="_blank" rel="noopener" title="open in IDE" '
             f'href="{html.escape(href, quote=True)}">{html.escape(text or f":{line}")}</a>')
 
 
 def _code_pattern_rel(path: str, root: str) -> str:
-    """Путь к файлу словами от корня разбора; вне корня — как есть."""
+    """File path in words from the parse root; outside the root — as is."""
     try:
         return str(Path(path).relative_to(root)) if root else path
     except ValueError:
@@ -306,24 +306,24 @@ def _code_pattern_rel(path: str, root: str) -> str:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description='архитектурные паттерны кода — отчёт в форме code_map')
-    parser.add_argument('paths', nargs='+', help='файлы или каталоги с кодом')
-    parser.add_argument('--out', default='', help='каталог результата; по умолчанию '
-                    '<проект>/.clacoto/report/<имя папки>, вне раскладки — ~/.cache/clacoto/report')
-    parser.add_argument('--title', default='', help='заголовок; по умолчанию имя папки')
-    parser.add_argument('--png', action='store_true', help='снять кадр страницы в index.png')
-    parser.add_argument('--json', action='store_true', help='инстансы и подсказки JSON в stdout')
+    parser = argparse.ArgumentParser(description='architectural code patterns — a report in code_map form')
+    parser.add_argument('paths', nargs='+', help='files or directories with code')
+    parser.add_argument('--out', default='', help='result directory; default '
+                    '<project>/.clacoto/report/<folder name>, outside the layout — ~/.cache/clacoto/report')
+    parser.add_argument('--title', default='', help='title; default the folder name')
+    parser.add_argument('--png', action='store_true', help='capture a page frame into index.png')
+    parser.add_argument('--json', action='store_true', help='instances and hints as JSON to stdout')
     args = parser.parse_args()
     missing = [path for path in args.paths if not Path(path).exists()]
     if missing:
-        print(f'ошибка: нет такого пути: {", ".join(missing)}', file=sys.stderr)
+        print(f'error: no such path: {", ".join(missing)}', file=sys.stderr)
         return 2
     result = code_pattern(args.paths, args.out, args.title, args.png)
     if args.json:
         data = json.loads(Path(result['patterns']).read_text(encoding='utf-8'))
         print(json.dumps({'instances': data['instances'], 'hints': data['hints']}, ensure_ascii=False, indent=1))
-    print(f"файлов {result['files']} ({', '.join(result['langs']) or '—'}), инстансов {result['instances']}, "
-          f"подсказок {result['hints']}")
+    print(f"files {result['files']} ({', '.join(result['langs']) or '—'}), instances {result['instances']}, "
+          f"hints {result['hints']}")
     print(result['page'])
     return 0
 

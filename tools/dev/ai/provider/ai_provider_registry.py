@@ -1,12 +1,12 @@
 """
-Выбор стратегии по имени модели и сборка модели ею.
+Strategy selection by model name and model assembly by it.
 
-Единственная точка, которая знает обо всех сервисах разом. Всё, что различается
-между ними, лежит в их файлах; здесь только соответствие «префикс имени — класс».
+The only point that knows all services at once. Everything that differs
+between them lies in their files; here only the "name prefix — class" correspondence.
 
-Реестр перечислен явно, а не собирается обходом модуля. Список сервисов — часть
-контракта: по нему видно, что вообще поддерживается, а имя незнакомого сервиса
-должно давать внятный отказ, а не молчаливый пропуск.
+The registry is listed explicitly, not assembled by a module walk. The service list is part
+of the contract: it shows what is supported at all, and an unfamiliar service name
+must give a clear refusal, not a silent pass.
 """
 import httpx
 
@@ -23,7 +23,7 @@ from ai.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude
                                             AiProviderOpenai)
 from ai.provider.ai_provider_openrouter import AiProviderOpenrouter
 
-# Все стратегии. Ключ — то, что стоит до первого слэша в имени модели.
+# All strategies. Key — what stands before the first slash in the model name.
 AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {
     provider.name: provider for provider in (
         AiProviderOpenrouter,
@@ -36,10 +36,10 @@ AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {
         AiProviderMistral,
         AiProviderHuggingface,
         AiProviderCerebras,
-        # ⚠⚠ Подменный сервис тестов. Выбирается **именем модели**, как любой
-        # другой: тестовая нода держит `fake/echo`, и реестр находит его по
-        # префиксу. Никакого режима процесса для этого не нужно — подмена есть
-        # свойство ноды, то есть тех же данных, где и так выбирается модель.
+        # ⚠⚠ The test substitute service. Chosen **by model name**, like any
+        # other: the test node holds `fake/echo`, and the registry finds it by
+        # prefix. No process mode is needed for this — the substitute is
+        # a property of the node, that is, of the same data where the model is already chosen.
         AiProviderFake,
     )
 }
@@ -48,18 +48,18 @@ AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {
 def ai_provider_registry_get(model_name: str,
                              http_client: httpx.AsyncClient = None) -> AiProvider | None:
     """
-    Стратегия сервиса по имени модели — без сборки самой модели.
+    Service strategy by model name — without assembling the model itself.
 
-    Нужна тем, кто говорит с сервисом сырым HTTP и модель не собирает: пингу пула
-    (`team_llm_ping`) от стратегии нужны только адрес с ключом и поля, глушащие
-    размышления. Собирать ради этого объект модели значило бы требовать `thinking`,
-    настройки хода и прочее, которого у пинга нет и быть не может.
+    Needed by those who talk to the service by raw HTTP and do not assemble a model: the pool ping
+    (`team_llm_ping`) needs from the strategy only the address with key and the fields silencing
+    thinking. Assembling a model object for this would mean requiring `thinking`,
+    run settings and the rest, which the ping does not and cannot have.
 
-    `None` — сервис незнакомый. Здесь это не отказ, в отличие от сборки модели:
-    вызов сырого запроса вправе решить, что делать с неизвестным именем, — пинг,
-    например, помечает такую модель «проверить не смогли», а не «мертва».
+    `None` — the service is unfamiliar. Here this is not a refusal, unlike model assembly:
+    the raw request call has the right to decide what to do with an unknown name — the ping,
+    for example, marks such a model "could not check", not "dead".
 
-    `http_client` необязателен: сырому вызову он не нужен, у него свой.
+    `http_client` is optional: a raw call does not need it, it has its own.
     """
     provider_name, _, model_name_clean = str(model_name or '').partition('/')
     provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
@@ -73,26 +73,26 @@ def ai_provider_registry_get(model_name: str,
 def ai_provider_registry_model_get(model_name: str, framework_model: AiFrameworkModel,
                                    http_client: httpx.AsyncClient) -> Model:
     """
-    Собрать модель стратегией её сервиса.
+    Assemble the model by its service strategy.
 
     Args:
-        model_name: полное имя с префиксом сервиса — `openrouter/deepseek/…`.
-        framework_model: ход целиком; из него стратегия берёт настройки размышлений.
-        http_client: общий клиент с журналированием запросов.
+        model_name: full name with the service prefix — `openrouter/deepseek/…`.
+        framework_model: the whole run; the strategy takes thinking settings from it.
+        http_client: shared client with request logging.
 
     Raises:
-        ValueError: имя без известного префикса. Отказываем сразу и по имени: без
-            этого вызов уходил бы в никуда и падал позже, уже на ответе провайдера.
+        ValueError: a name without a known prefix. We refuse at once and by name: without
+            this the call would go nowhere and fall later, already on the provider answer.
 
-    ⚠ Про подмену здесь ничего знать не надо: `fake/echo` — такое же имя с
-    префиксом сервиса, как `openrouter/…`, и разбирается тем же правилом.
+    ⚠ Nothing about the substitute needs to be known here: `fake/echo` is the same name with
+    a service prefix as `openrouter/…`, and is parsed by the same rule.
     """
     provider_name, _, model_name_clean = str(model_name or '').partition('/')
     provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
 
     if not provider_class or not model_name_clean:
         raise ValueError(
-            f"Для LLM модели '{model_name}' не найден подходящий провайдер. "
-            f"Известные: {', '.join(sorted(AI_PROVIDER_REGISTRY))}. Проверьте конфигурацию.")
+            f"No suitable provider found for LLM model '{model_name}'. "
+            f"Known: {', '.join(sorted(AI_PROVIDER_REGISTRY))}. Check the configuration.")
 
     return provider_class(http_client).model_get(model_name_clean, framework_model)

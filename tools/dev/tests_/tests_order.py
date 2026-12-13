@@ -1,24 +1,24 @@
-"""Провал от порядка, а не от правки: каждый упавший тест — отдельно.
+"""Failure from order, not from the change: each fallen test — separately.
 
-Правя общий скелет (круги, делегаты, хуки), легко получить «красную группу»,
-которая к правке отношения не имеет: тесты делят модульное состояние —
-отметку темпа в памяти процесса, кольцо ленты, — и в общем прогоне кто-то
-приходит вторым туда, где первому было зелёно. Замерено на одной сессии:
-две ложные волны заходов, обе лечились «изолированный перезапуск зелёный —
-винить не правку», и каждый раз это были ручные вызовы.
+Editing the common skeleton (rounds, delegates, hooks), it is easy to get a "red group"
+unrelated to the change: tests share module state —
+a tempo mark in process memory, a feed ring — and in the common run someone
+comes second to where the first was green. Measured in one session:
+two false waves of runs, both cured by "isolated restart green —
+do not blame the change", and each time they were manual calls.
 
-## Что делает
+## What it does
 
-`tests_order(вывод_прогона)` — берёт строки `FAILED ...::test_x` из вывода
-`pytest`, перезапускает каждый упавший узел **один** тем же интерпретатором и
-делит на два списка: «валится и один» (правка виновата) и «один зелёный»
-(плывёт от порядка или общего состояния).
+`tests_order(report)` — takes `FAILED ...::test_x` lines from
+`pytest` output, restarts each fallen node **alone** with the same interpreter and
+splits into two lists: "falls alone too" (the change is to blame) and "green alone"
+(drifts from order or shared state).
 
-## ⚠ Это разбор прогона, не новый сторож
+## ⚠ This is run analysis, not a new guard
 
-Среду тестов он не чинит и не меняет: окружение то, в котором запущен, —
-проект с `.env` надо запускать уже с ним. И «один зелёный» не значит «тест
-плохой»: значит «это не твоя правка, ищи соседа по состоянию».
+It does not fix or change the test environment: the environment is the one it was launched in —
+a project with `.env` must be launched with it already. And "green alone" does not mean "the test
+is bad": it means "this is not your change, look for a state neighbour".
 """
 import argparse
 import ast
@@ -31,33 +31,33 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — itself lays out hooks/, scripts/ and tools/* along the path
 
 TESTS_ORDER_FAILED_RE = re.compile(r'^FAILED (\S+::\S+)', re.M)
 
 
 def tests_order(report: str, extra: tuple = ()) -> list:
-    """Каждый упавший тест — изолированно: правка виновата или порядок.
+    """Each fallen test — isolated: the change is to blame or order.
 
     Args:
-        report: вывод прогона с `FAILED ...` строками (обычно `pytest -q`).
-        extra: дополнительные аргументы pytest (`('-m', 'chat')`).
+        report: run output with `FAILED ...` lines (usually `pytest -q`).
+        extra: additional pytest arguments (`('-m', 'chat')`).
 
     Returns:
-        Список `{'nodeid', 'alone_ok'}`: `alone_ok=True` — один зелёный,
-        провал пришёл от порядка/общего состояния; `False` — валится и один.
+        A list of `{'nodeid', 'alone_ok'}`: `alone_ok=True` — green alone,
+        the failure came from order/shared state; `False` — falls alone too.
 
     Raises:
-        RuntimeError: в выводе нет ни одного упавшего узла — нечего разбирать.
+        RuntimeError: no fallen node in the output — nothing to analyze.
     """
     nodeids = TESTS_ORDER_FAILED_RE.findall(report)
 
     if not nodeids:
-        raise RuntimeError('в выводе нет ни одной строки FAILED — нечего разбирать')
+        raise RuntimeError('no FAILED line in the output — nothing to analyze')
 
     out = []
 
-    for nodeid in dict.fromkeys(nodeids):  # порядок без повторов
+    for nodeid in dict.fromkeys(nodeids):  # order without repeats
         proc = subprocess.run(
             [sys.executable, '-m', 'pytest', nodeid, '-q', '--no-header', '-p', 'no:cacheprovider', *extra],
             capture_output=True, text=True, timeout=300)
@@ -67,25 +67,25 @@ def tests_order(report: str, extra: tuple = ()) -> list:
 
 
 def tests_order_format(rows: list) -> str:
-    """Отчёт словами: сначала виновники правки, потом жертвы порядка."""
+    """Report in words: first the change culprits, then the order victims."""
     blame = [r for r in rows if not r['alone_ok']]
     order = [r for r in rows if r['alone_ok']]
 
-    lines = ['валятся и в одиночку — винить правку:' if blame else 'одиночных провалов нет, правка чиста']
+    lines = ['fail alone too — blame the change:' if blame else 'no solo failures, the change is clean']
     lines += [f"   {r['nodeid']}" for r in blame]
     lines.append('')
-    lines.append('один зелёный — провал пришёл от порядка/общего состояния:'
-                 if order else 'жертв порядка нет')
+    lines.append('green alone — the failure came from order/shared state:'
+                 if order else 'no order victims')
     lines += [f"   {r['nodeid']}" for r in order]
     return '\n'.join(lines)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Что из упавшего валится и в одиночку — а что приползло от порядка.')
-    parser.add_argument('report', help='файл с выводом прогона; «-» — из stdin')
+        description='What of the fallen falls alone too — and what crawled in from order.')
+    parser.add_argument('report', help='file with run output; "-" — from stdin')
     parser.add_argument('-m', dest='marks', action='append', default=[],
-                        help='метки, как в основном прогоне (повторяемо)')
+                        help='markers, as in the main run (repeatable)')
     args = parser.parse_args()
 
     try:
@@ -93,6 +93,6 @@ if __name__ == '__main__':
         extra = tuple(x for m in args.marks for x in ('-m', m))
         print(tests_order_format(tests_order(text, extra)))
     except (RuntimeError, OSError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     raise SystemExit(0)

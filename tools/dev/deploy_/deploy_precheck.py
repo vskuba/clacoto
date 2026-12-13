@@ -1,58 +1,59 @@
 """
-Что проверить перед выкладкой: быстрые статические проверки одной командой.
+What to check before a deploy: fast static checks in one command.
 
-    PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # весь проект
+    PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # whole project
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
 
-## ⚠⚠ Зачем отдельный вход, когда есть сюита
+## ⚠⚠ Why a separate entry point when a test suite exists
 
-Сюита проверяет **поведение**, и на то, что ломается ровно при выкладке, у неё нет
-ни глаз, ни повода: кириллическое имя работает, порядок функций работает,
-`.js`-файл с опечаткой ломает страницу молча (сюита его не грузит), а миграция в
-подкаталоге просто не едет — `yoyo` не спускается в подпапки. Всё это видно только
-разбором файлов и находится за секунды.
+The suite checks **behaviour**, and it has neither eyes nor reason for what
+breaks exactly at deploy time: a Cyrillic identifier works, function order works,
+a `.js` file with a typo breaks the page silently (the suite does not load it),
+and a migration in a subdirectory simply does not run — `yoyo` does not descend
+into subfolders. All of this is visible only by parsing files and takes seconds.
 
-Отсюда набор: проверки **статические, быстрые и без сети с базой**. Живое —
-прогон сюиты, состояние прода, применённые миграции — сюда намеренно не входит:
-проверка, длящаяся минуты, перестаёт запускаться перед каждой выкладкой, а нужна
-она именно каждый раз.
+Hence the set: checks that are **static, fast, and offline from the database**.
+Live things — running the suite, production state, applied migrations — are
+deliberately not included here: a check that takes minutes stops being run before
+every deploy, and it is needed exactly every time.
 
-## Что проверяется
+## What is checked
 
-| Проверка       | Чем               | Почему это ломает выкладку |
-|----------------|-------------------|----------------------------|
-| `cyrillic`     | `code_cyrillic` + `tool_typo_cyrillic` | имена **и ключи словарей** латиницей — правило `code_rules.md` §1.2 |
-| `order`        | `code_def_order`  | публичное выше приватного: файл читают сверху |
-| `js`           | `js_check`        | опечатка в модуле = мёртвая страница, и сюита молчит |
-| `migrations`   | `mysql_migration_check_check` | `ALTER` раньше `CREATE`, подкаталоги вне глаз `yoyo` |
-| `collate`      | `mysql_collate_risks` | разные сличения у прода и локально — падение на проде |
-| `pages`        | `page_wire_check` | шаблон, которого нет, и страница вне навигации |
-| `dead`         | `code_dead`       | имя, которое правка оставила без зовущих |
-| `instead`      | `tool_instead`    | своё поверх готового в общем слое |
-| `keys`         | разбор dict-реестров | ключ исчез из реестра — выставленное значение на проде молча откатится к умолчанию |
+| Check         | With                | Why it breaks a deploy                     |
+|---------------|---------------------|--------------------------------------------|
+| `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
+| `order`       | `code_def_order`    | public above private: a file is read from the top |
+| `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
+| `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
+| `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
+| `pages`       | `page_wire_check`   | a template that does not exist, a page outside navigation |
+| `dead`        | `code_dead`         | a name the change left without callers |
+| `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
+| `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 
-⚠⚠ У `dead` отбор **двойной**: мёртвое в уезжающем файле плюс мёртвое, чьё имя
-стояло в **убранных** строках правки. Вторая половина важнее: убрав последний зов в
-файле `A`, мёртвой делаешь функцию в файле `B`, которого правка не касалась, — и это
-самый частый способ завести мёртвый код.
+⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
+dead code whose name stood in the **removed** lines of the change. The second half
+matters more: removing the last call in file `A` makes a function in file `B` —
+untouched by the change — dead, and that is the most common way dead code appears.
 
-## ⚠ Две строгости, и разница существенна
+## ⚠ Two strictness levels, and the difference is essential
 
-`стоп` — то, что ломает выкладку или нарушает правило: чинится до выкладки.
-`взгляд` — догадки: `collate` ищет по образцу, `pages` не знает, что страница
-скрыта намеренно, `instead` отдаёт кандидатов. Они печатаются, но выкладку не
-держат — иначе набор быстро научатся пропускать целиком.
+`stop` — what breaks the deploy or violates a rule: fixed before the deploy.
+`look` — guesses: `collate` searches by pattern, `pages` does not know the page
+is hidden on purpose, `instead` returns candidates. They are printed but do not
+hold the deploy — otherwise people would quickly learn to skip the whole set.
 
-## ⚠⚠ Пути берутся по договору, а чего нет — молча пропускается
+## ⚠⚠ Paths are taken by convention, and what is missing is silently skipped
 
-`.clacoto/` (у немигрированных — `src/`), `hooks/`, `migrations/`,
-`data/**/public/js`, `data/**/template` — соглашение
-этих проектов, а не настройка. Нет каталога — проверка пропущена с пометкой `нет`, и
-это не ошибка: библиотеке без `migrations/` нечего там смотреть. `cyrillic` и `order`
-смотрят все каталоги кода, что есть на диске: заставы — тоже код, правило то же.
+`.clacoto/` (`src/` for unmigrated ones), `hooks/`, `migrations/`,
+`data/**/public/js`, `data/**/template` — the convention of these projects, not
+a setting. No directory — the check is skipped with a `missing` note, and that is
+not an error: a library without `migrations/` has nothing to look at there.
+`cyrillic` and `order` look at every code directory on disk: gate scripts are
+code too, the rule is the same.
 
-⚠ `js` требует `node` в системе. Нет его — проверка честно скажется
-непроведённой, а не тихо пройдёт: «проверено» и «проверить не смогли» — разное.
+⚠ `js` requires `node` on the system. Without it the check honestly says it was
+not run, rather than passing silently: "checked" and "could not check" are different.
 """
 import ast
 import re
@@ -62,13 +63,13 @@ import warnings
 
 from pathlib import Path
 
-# Файл запускают и путём. Тогда первым в путях лежит каталог файла, и `import deploy_`
-# находит соседний модуль вместо пакета.
+# The file is also run directly by path. Then the file's own directory is first
+# on the path, and `import deploy_` finds the sibling module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from file_.file_walk import file_walk
 from code_.code_def_order import code_def_order
@@ -83,98 +84,98 @@ from code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
 
-# Строгости. ⚠ Держать выкладку вправе только `стоп`: набор, срабатывающий на
-# догадках, отключают целиком — и вместе с догадками уходят настоящие находки.
-DEPLOY_PRECHECK_STOP = 'стоп'
-DEPLOY_PRECHECK_LOOK = 'взгляд'
+# Strictness levels. ⚠ Only `stop` may hold a deploy: a set that fires on guesses
+# gets switched off entirely — and real findings go away with the guesses.
+DEPLOY_PRECHECK_STOP = 'stop'
+DEPLOY_PRECHECK_LOOK = 'look'
 
-# Порядок проверок в отчёте. ⚠ Имена короткие: ими же пользуются `--only`/`--skip`.
+# Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys')
 
-# Каталоги кода по договору проектов. ⚠ `cyrillic` и `order` смотрят все, что есть
-# на диске: заставы — тоже код.
+# Code directories by the projects' convention. ⚠ `cyrillic` and `order` look at
+# everything on disk: gate scripts are code too.
 DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
-                                                       # каталоги кода: новый и, до migrate, прежние
+                                           # code directories: the new one and, until migrate, the old ones
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 
-# Сколько находок показываем на проверку: остальное — числом. ⚠ Длинный отчёт
-# читают по диагонали, а пропущенная первая находка обычно объясняет остальные.
+# How many findings to show per check: the rest as a count. ⚠ Long reports are read
+# diagonally, and the first finding shown usually explains the rest.
 DEPLOY_PRECHECK_SHOW = 8
 
-# Ветка, против которой смотрим «что уезжает». ⚠ Нет её — остаётся рабочее дерево:
-# свежий клон и своё имя у ветки не должны ронять набор.
+# The branch to compare against for "what is departing". ⚠ Without it the working
+# tree remains: a fresh clone or a differently named branch must not crash the set.
 DEPLOY_PRECHECK_BASE = 'origin/master'
 
-# Виды находок миграций, вправду ломающие выкладку. ⚠⚠ Остальные виды проверка
-# отдаёт как `взгляд`, и это не мягкость: `unguarded`, `no-stage-markers` и
-# `non-latin-in-query` — про оформление, а `alter-before-create` и `shared-label`
-# означают, что миграция не проедет или проедет не та.
+# Kinds of migration findings that really break a deploy. ⚠⚠ The other kinds are
+# returned as `look`, and this is not leniency: `unguarded`, `no-stage-markers`, and
+# `non-latin-in-query` are about style, while `alter-before-create` and `shared-label`
+# mean the migration will not run or will run the wrong one.
 #
-# ⚠⚠ `merged-statements` держит выкладку по той же причине, и он здесь дороже
-# прочих: миграция со склеенными запросами не просто «не та» — она обрывается на
-# середине, а приложение падает на старте вместе с ней. Один такой файл уже уронил
-# прод-выкладку, и ни глаза, ни репетиция его не увидели: репетиция гоняет файл
-# клиентом `mysql`, а прод — yoyo, и режут они по-разному
-# (`mysql_migration_split_merged`).
+# ⚠⚠ `merged-statements` holds a deploy for the same reason, and it costs more here
+# than the others: a migration with glued statements does not just "run wrong" — it
+# stops halfway, and the application crashes at startup along with it. One such file
+# already took down a prod deploy, and neither eyes nor rehearsal saw it: a rehearsal
+# runs the file through the `mysql` client, while prod runs yoyo, and they split
+# differently (`mysql_migration_split_merged`).
 #
-# ⚠⚠ `unique-on-defaulted-column` стоит здесь по тому же признаку и тоже оплачен
-# упавшим продом (31.10.2026, девять минут, двенадцать рестартов): новый `UNIQUE`
-# на колонке с умолчанием падает на накопленных дублях, миграция откатывается, и
-# приложение не поднимается ни с одной попытки. Репетиция молчит, потому что
-# дубли живут **на проде**, а не на своей базе. Избирательность для `стоп`
-# измерена: 376 живых миграций двух проектов — ни одной находки.
+# ⚠⚠ `unique-on-defaulted-column` stands here by the same criterion and was also paid
+# for by a crashed prod (31.10.2026, nine minutes, twelve restarts): a new `UNIQUE`
+# on a column with a default fails on accumulated duplicates, the migration rolls
+# back, and the application never comes up on any attempt. The rehearsal stays silent
+# because the duplicates live **on prod**, not in your own database. Selectivity for
+# `stop` is measured: 376 live migrations of two projects — not a single finding.
 DEPLOY_PRECHECK_MIGRATION_STOP = ('alter-before-create', 'shared-label',
                                   're-runs-on-start', 'merged-statements',
                                   'unique-on-defaulted-column')
 
-# Виды находок миграций, которые не показываются вовсе.
+# Kinds of migration findings that are not shown at all.
 #
-# ⚠⚠ `non-latin-in-query` — про кириллицу в тексте запроса, а в этих проектах
-# отчётные подписи миграций пишутся по-русски намеренно (`SELECT 'ДО' AS этап`,
-# `AS осталось_старых`): их читает человек в выводе миграции. Проверка честна, но
-# для принятого здесь стиля срабатывает на каждой миграции — 313 строк «взгляда»
-# на один заход, в которых тонет всё остальное.
+# ⚠⚠ `non-latin-in-query` is about Cyrillic in the query text, and in these projects
+# migration report labels are written in Russian on purpose (`SELECT 'ДО' AS этап`,
+# `AS осталось_старых`): a human reads them in the migration output. The check is
+# honest, but for the style adopted here it fires on every migration — 313 lines of
+# "looks" per run, drowning everything else.
 #
-# ⚠ Это решение **показа**, а не самой проверки: `mysql_migration_check` оставлен
-# как есть, и проекту с другим соглашением довод пригодится.
+# ⚠ This is a decision about **display**, not about the check itself:
+# `mysql_migration_check` is left as is, and a project with another convention will
+# find the knob useful.
 DEPLOY_PRECHECK_MIGRATION_MUTE = ('non-latin-in-query',)
 
-# Слово в тексте правки — им ищут, что убрали из убранных строк.
+# A word in the change text — it is used to search what was removed from removed lines.
 _WORD = re.compile(r'\w+')
 
 
 def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
-    """Быстрые проверки кода перед выкладкой: кириллица, порядок, js, миграции.
+    """Fast pre-deploy code checks: Cyrillic, order, js, migrations.
 
-    Ищут словами: залинить ветку; прогнать линтер перед выкладкой; статические
-    проверки кода перед выкладкой.
+    Search: deploy pre-check; run linting before deploy; static code checks before release; gate checks for deployment.
 
     Args:
-        root: корень проекта.
-        only: только эти проверки (имена из `DEPLOY_PRECHECK_ORDER`); пусто — все.
-        skip: эти пропустить.
-        whole: смотреть весь проект, а не только уезжающее.
+        root: project root.
+        only: only these checks (names from `DEPLOY_PRECHECK_ORDER`); empty — all of them.
+        skip: skip these.
+        whole: look at the whole project, not only the departing changes.
 
     Returns:
-        list[dict]: записи `{check, level, where, what}` — имя проверки, строгость
-        (`стоп`/`взгляд`), место и суть. Записи со `level` пустым — сообщения о
-        самой проверке («каталога нет», «нет node»), а не находки.
+        list[dict]: entries `{check, level, where, what}` — check name, strictness
+        (`stop`/`look`), place, and substance. Entries with an empty `level` are
+        notes about the check itself ("missing directory", "no node"), not findings.
 
-    ⚠⚠ По умолчанию проверяется **то, что уезжает**, а не весь проект. На живом
-    проекте разница решающая: полный проход дал 642 держащих находки — весь
-    накопленный долг разом, включая замороженную начальную схему. Набор, который
-    в первый же день требует починить 642 места, не запускают во второй.
+    ⚠⚠ By default **what is departing** is checked, not the whole project. On a live
+    project the difference is decisive: a full pass gave 642 blocking findings — all
+    the accumulated debt at once, including the frozen initial schema. A set that
+    demands fixing 642 places on day one does not get run on day two.
 
-    ⚠ `whole=True` — для разового разбора долга, а не для выкладки.
+    ⚠ `whole=True` is for a one-off debt survey, not for a deploy.
 
-    ⚠ Порядок — как в `DEPLOY_PRECHECK_ORDER`, а не по строгости: отчёт читают
-    сверху вниз, и одна проверка не должна быть размазана по нему в двух местах.
+    ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the report is read
+    top to bottom, and one check should not be smeared across it in two places.
 
-    ⚠⚠ Своя ошибка проверки не роняет набор: она становится записью `взгляд` с
-    текстом исключения. Иначе одна сломанная проверка отменяла бы все остальные —
-    ровно перед выкладкой, когда набор и нужен.
+    ⚠⚠ A check's own error does not crash the set: it becomes a `look` entry with
+    the exception text. Otherwise one broken check would cancel all the others —
+    right before a deploy, when the set is needed.
     """
     base = Path(root).resolve()
     want = [one for one in DEPLOY_PRECHECK_ORDER
@@ -182,25 +183,25 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
     going = None if whole else _changed(base)
     found = []
 
-    # ⚠ Разбор чужих файлов сыплет `SyntaxWarning` (устаревшая экранировка в чужих
-    # строках), и предупреждения уходили в stderr **вперемешку с отчётом заставы**.
-    # К находкам они отношения не имеют: чинить их — не дело проверки перед выкладкой.
+    # ⚠ Parsing foreign files sprinkles `SyntaxWarning` (obsolete escapes in someone
+    # else's strings), and the warnings went to stderr **interleaved with the gate report**.
+    # They have nothing to do with findings: fixing them is not the job of a pre-deploy check.
     warnings.simplefilter('ignore', SyntaxWarning)
 
     for name in want:
         try:
             found += _CHECKS[name](base, going)
-        except Exception as bad:      # noqa: BLE001 — см. ⚠⚠ выше
+        except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
             found.append({'check': name, 'level': DEPLOY_PRECHECK_LOOK,
-                          'where': '', 'what': f'проверка сорвалась: {bad}'})
+                          'where': '', 'what': f'check crashed: {bad}'})
 
     return found
 
 
 def deploy_precheck_format(found, show=DEPLOY_PRECHECK_SHOW) -> str:
-    """Отчёт словами. Пусто — проверки прошли."""
+    """Report in words. Empty — the checks passed."""
     if not found:
-        return 'Проверки перед выкладкой прошли.'
+        return 'Pre-deploy checks passed.'
 
     out = []
 
@@ -218,40 +219,40 @@ def deploy_precheck_format(found, show=DEPLOY_PRECHECK_SHOW) -> str:
 
         stop = sum(1 for one in real if one['level'] == DEPLOY_PRECHECK_STOP)
         mark = '✗' if stop else '·'
-        out.append(f"\n{mark} {name} — находок {len(real)}"
-                   + (f', из них стоп {stop}' if stop else ''))
+        out.append(f"\n{mark} {name} — {len(real)} findings"
+                   + (f', of them stop {stop}' if stop else ''))
 
         for one in real[:show]:
             place = f"{one['where']}: " if one['where'] else ''
             out.append(f"    {one['level']:6} {place}{one['what']}")
 
         if len(real) > show:
-            out.append(f"    … и ещё {len(real) - show}")
+            out.append(f"    … and {len(real) - show} more")
 
     stopped = deploy_precheck_stopped(found)
-    out.append(f"\n{'✗ Выкладку держит' if stopped else '· Держащих находок нет'}"
-               f": стоп-находок {stopped}.")
+    out.append(f"\n{'✗ Deploy is held' if stopped else '· No blocking findings'}"
+               f": {stopped} stop findings.")
 
     return '\n'.join(out)
 
 
 def deploy_precheck_stopped(found) -> int:
-    """Сколько находок держат выкладку. Ноль — можно выкладывать."""
+    """How many findings hold the deploy. Zero — you can deploy."""
     return sum(1 for one in found if one.get('level') == DEPLOY_PRECHECK_STOP)
 
 
 def main() -> int:
-    """CLI: код возврата 1 — есть находки `стоп`; 0 — можно выкладывать."""
+    """CLI: exit code 1 — there are `stop` findings; 0 — you can deploy."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Быстрые статические проверки перед выкладкой.')
-    ap.add_argument('root', nargs='?', default='.', help='корень проекта')
-    ap.add_argument('--only', default='', help='только эти проверки, через запятую')
-    ap.add_argument('--skip', default='', help='пропустить эти')
-    ap.add_argument('--full', action='store_true', help='все находки, без сокращения')
+        description='Fast static checks before a deploy.')
+    ap.add_argument('root', nargs='?', default='.', help='project root')
+    ap.add_argument('--only', default='', help='only these checks, comma-separated')
+    ap.add_argument('--skip', default='', help='skip these')
+    ap.add_argument('--full', action='store_true', help='all findings, no truncation')
     ap.add_argument('--whole', action='store_true',
-                    help='весь проект, а не только уезжающее (разбор долга)')
+                    help='the whole project, not only the departing changes (debt survey)')
     ns = ap.parse_args()
 
     found = deploy_precheck(ns.root,
@@ -265,35 +266,36 @@ def main() -> int:
 
 
 def _check_cyrillic(base: Path, going) -> list[dict]:
-    """Кириллица в именах кода и в ключах словарей: имена латиницей, русский в прозе.
+    """Cyrillic in code identifiers and dict keys: names in Latin, Russian in prose.
 
-    ## ⚠⚠ Две проверки под одной строкой, и вторая появилась позже
+    ## ⚠⚠ Two checks under one line, and the second appeared later
 
-    `code_cyrillic` судит **имена** — `ast` видит их узлами. Ключ словаря для
-    него обычный строковый литерал, и ему он не виден вовсе: `{'текст': ''}` стояло
-    в разборщике таблицы годами при зелёной заставе. Ключи судит
-    `tool_typo_cyrillic`, и зовётся она здесь же — правило §1.2 одно на имена и
-    ключи, и разводить его по двум строкам отчёта значило бы разводить и внимание.
+    `code_cyrillic` judges **identifiers** — `ast` sees them as nodes. A dict key
+    is an ordinary string literal for it and is invisible there: `{'текст': ''}`
+    stood in a table parser for years with a green gate. Keys are judged by
+    `tool_typo_cyrillic`, called right here — the §1.2 rule covers names and keys
+    alike, and splitting it across two report lines would split attention too.
 
-    ⚠ Чужой ключ (имя шага сценария, поле протокола) помечается в коде
-    `# cyrillic-key: причина` — пометка без причины находкой **остаётся**.
+    ⚠ A foreign key (a scenario step name, a protocol field) is marked in code with
+    `# cyrillic-key: reason` — a mark without a reason **remains** a finding.
     """
     spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
              if (base / one).exists()]
     if not spots:
-        return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
+        return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     out = [{'check': 'cyrillic', 'level': DEPLOY_PRECHECK_STOP,
             'where': f"{_short(base, one['file'])}:{one['line']}",
-            'what': f"имя `{one['name']}`"}
+            'what': f"name `{one['name']}`"}
            for spot in spots
            for one in code_cyrillic(str(spot), skip=_check_cyrillic_skip(spot))
            if _going(base, one['file'], going)]
 
     for spot in spots:
         for one in tool_typo_cyrillic(str(spot)):
-            # ⚠ `where` у этой проверки — путь **от своего корня**, а не от корня
-            # проекта: собираем полный, иначе отбор по уезжающим файлам не сойдётся.
+            # ⚠ The `where` of this check is a path **relative to its own root**, not
+            # to the project root: we build the full one, otherwise the selection by
+            # departing files will not match.
             where = str(spot / one['where'])
             if not _going(base, where, going):
                 continue
@@ -306,45 +308,45 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
 
 
 def _check_cyrillic_skip(spot: Path) -> tuple:
-    """Что не код внутри каталога инструментов: под `.clacoto/` артефакты не проверяем."""
+    """What is not code inside the tools directory: under `.clacoto/` artifacts are not checked."""
     return (CODE_CYRILLIC_SKIP + CLACOTO_ARTIFACT_DIRS
             if spot.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) else CODE_CYRILLIC_SKIP)
 
 
 def _check_order(base: Path, going) -> list[dict]:
-    """Публичные функции выше приватных: файл читают сверху вниз."""
+    """Public functions above private ones: a file is read from top to bottom."""
     spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
              if (base / one).exists()]
     if not spots:
-        return [_note('order', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
+        return [_note('order', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     return [{'check': 'order', 'level': DEPLOY_PRECHECK_STOP,
              'where': f"{_short(base, one['file'])}:{one['line']}",
-             'what': f"{one['name']} после {one['after']} "
-                     f"(стр. {one['after_line']})"}
+             'what': f"{one['name']} after {one['after']} "
+                     f"(line {one['after_line']})"}
             for spot in spots
             for one in code_def_order(str(spot))
             if _going(base, one['file'], going)]
 
 
 def _check_js(base: Path, going) -> list[dict]:
-    """Каждый модуль страницы обязан разбираться: опечатка — мёртвая страница.
+    """Every page module must parse: a typo is a dead page.
 
-    ⚠⚠ Именно здесь `node` — системная зависимость. Нет его — отчёт говорит
-    «не проверено»: это не то же, что «проверено и цело».
+    ⚠⚠ This is where `node` is a system dependency. Without it the report says
+    "not checked": that is not the same as "checked and intact".
     """
     files = [one for one in file_walk(base / 'data', ('.js',))
              if '/public/js/' in str(one).replace('\\', '/')
              and _going(base, one, going)]
     if not files:
-        return [_note('js', 'уезжающих модулей страниц нет — пропущено')]
+        return [_note('js', 'no departing page modules — skipped')]
 
     out = []
     for one in files:
         try:
             got = js_check(one)
         except FileNotFoundError:
-            return [_note('js', 'нет node — НЕ ПРОВЕРЕНО')]
+            return [_note('js', 'no node — NOT CHECKED')]
 
         if not got['intact']:
             out.append({'check': 'js', 'level': DEPLOY_PRECHECK_STOP,
@@ -355,15 +357,15 @@ def _check_js(base: Path, going) -> list[dict]:
 
 
 def _check_migrations(base: Path, going) -> list[dict]:
-    """Каталог миграций глазами yoyo: порядок, метки, опасные места.
+    """The migrations directory through yoyo's eyes: order, markers, dangerous spots.
 
-    ⚠⚠ Разбирается **весь** каталог, а отбираются находки уезжающих файлов:
-    «`ALTER` раньше `CREATE`» и «метка занята» — свойства набора, и по одному
-    файлу их не увидеть вовсе.
+    ⚠⚠ The **whole** directory is parsed, and findings are selected for departing
+    files: "`ALTER` before `CREATE`" and "marker taken" are properties of the set,
+    and from a single file they are invisible altogether.
     """
     where = base / DEPLOY_PRECHECK_MIGRATIONS
     if not where.is_dir():
-        return [_note('migrations', f'{DEPLOY_PRECHECK_MIGRATIONS}/ нет — пропущено')]
+        return [_note('migrations', f'{DEPLOY_PRECHECK_MIGRATIONS}/ missing — skipped')]
 
     out = []
     for one in mysql_migration_check_check(where):
@@ -382,14 +384,14 @@ def _check_migrations(base: Path, going) -> list[dict]:
 
 
 def _check_collate(base: Path, going) -> list[dict]:
-    """Места миграций, падающие при разных сличениях у прода и локально.
+    """Migration spots that fail when prod and local use different collations.
 
-    ⚠ `взгляд`, а не `стоп`: ищется по образцу, и у баз с одним сличением
-    находка ничего не значит. Но стоило проверки на копии прода — дважды.
+    ⚠ `look`, not `stop`: it searches by pattern, and for databases with a single
+    collation a finding means nothing. But it earned its keep on a prod copy — twice.
     """
     where = base / DEPLOY_PRECHECK_MIGRATIONS
     if not where.is_dir():
-        return [_note('collate', f'{DEPLOY_PRECHECK_MIGRATIONS}/ нет — пропущено')]
+        return [_note('collate', f'{DEPLOY_PRECHECK_MIGRATIONS}/ missing — skipped')]
 
     out = []
     for one in sorted(where.glob('*.sql')):
@@ -405,11 +407,12 @@ def _check_collate(base: Path, going) -> list[dict]:
 
 
 def _check_pages(base: Path, going) -> list[dict]:
-    """Три места страницы: точка роутера, файл шаблона, строка навигации.
+    """Three places of a page: router endpoint, template file, navigation entry.
 
-    ⚠ `взгляд`: страница вне навигации бывает намеренной (служебная, по ссылке).
-    А вот шаблона, которого нет, не бывает намеренно — но и он тут `взгляд`:
-    литерал шаблона роутер иногда собирает по частям, и разбор видит обрывок.
+    ⚠ `look`: a page outside navigation can be deliberate (a service one, reached by
+    link). But a template that does not exist is never deliberate — still it is a
+    `look` here: the router sometimes assembles the template literal in pieces, and
+    the parse sees a fragment.
     """
     routers = next((base / one / 'uvicorn' / 'routers' for one in DEPLOY_PRECHECK_SRCS
                     if (base / one / 'uvicorn' / 'routers').exists()),
@@ -418,56 +421,56 @@ def _check_pages(base: Path, going) -> list[dict]:
     nav = templates / 'base.html'
 
     if not (routers.exists() and templates.is_dir() and nav.is_file()):
-        return [_note('pages', 'роутеров и шаблонов по договору нет — пропущено')]
+        return [_note('pages', 'no routers or templates by convention — skipped')]
 
-    # ⚠ Отбор по уезжающему здесь другой: `page_wire_check` отдаёт страницы, а не
-    # файлы, и какой роутер её объявил — не говорит. Поэтому проверка либо идёт
-    # целиком (роутеры или шапка тронуты), либо не идёт вовсе.
+    # ⚠ The departing selection here is different: `page_wire_check` returns pages,
+    # not files, and does not say which router declared one. So the check either runs
+    # entirely (routers or the header touched) or not at all.
     if going is not None and not any(
             one.startswith(tuple(f'{one}/uvicorn/routers' for one in DEPLOY_PRECHECK_SRCS)
                            + ('data/uvicorn/template',))
             for one in going):
-        return [_note('pages', 'роутеры и шаблоны не тронуты — пропущено')]
+        return [_note('pages', 'routers and templates untouched — skipped')]
 
     out = []
     for one in page_wire_check(routers, templates, nav):
-        holes = [name for name, ok in (('шаблона нет', one['file']),
-                                       ('нет в навигации', one['nav'])) if not ok]
+        holes = [name for name, ok in (('no template', one['file']),
+                                       ('not in navigation', one['nav'])) if not ok]
         if holes:
             out.append({'check': 'pages', 'level': DEPLOY_PRECHECK_LOOK,
                         'where': one['url'],
-                        'what': f"{one['template']}: {', и '.join(holes)}"})
+                        'what': f"{one['template']}: {', and '.join(holes)}"})
 
     return out
 
 
 def _check_dead(base: Path, going) -> list[dict]:
-    """Имена, которых никто не читает, — но только те, что относятся к этой правке.
+    """Names nobody reads — but only those that belong to this change.
 
-    ⚠⚠ Отбор здесь **двойной**, и вторая половина важнее первой:
+    ⚠⚠ The selection here is **doubly scoped**, and the second half matters more:
 
-        определено в уезжающем файле  →  правка завела мёртвое
-        упомянуто в убранных строках  →  правка убрала последнего зовущего
+        defined in a departing file  →  the change introduced dead code
+        mentioned in removed lines   →  the change removed the last caller
 
-    Без второй половины проверка была бы почти бесполезной: убрав последний зов в
-    файле `A`, мёртвой делаешь функцию в файле `B`, которого правка не касалась, —
-    а это и есть самый частый способ завести мёртвый код.
+    Without the second half the check would be almost useless: removing the last
+    call in file `A` makes a function in file `B` — untouched by the change — dead,
+    and that is exactly the most common way dead code appears.
 
-    ⚠ `взгляд`, а не `стоп`: `code_dead` отдаёт кандидатов (имя может приезжать из
-    базы или из workflow соседа), и держать выкладку догадкой нельзя.
+    ⚠ `look`, not `stop`: `code_dead` returns candidates (a name may arrive from the
+    database or from a neighbour's workflow), and a deploy must not be held by a guess.
 
-    ⚠ По всему проекту не показываем никогда: на живом дереве это 159 находок
-    накопленного долга. Разовый обход — `python -m code_.code_dead .clacoto`.
+    ⚠ Across the whole project we never show them: on a live tree that is 159 findings
+    of accumulated debt. A one-off sweep — `python -m code_.code_dead .clacoto`.
     """
     srcs = [base / one for one in DEPLOY_PRECHECK_SRCS if (base / one).exists()]
     if not srcs:
-        return [_note('dead', f'{DEPLOY_PRECHECK_SRCS[0]}/ нет — пропущено')]
+        return [_note('dead', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     files = going if going is not None else _changed(base)
     dropped = _dropped(base)
 
     if not files and not dropped:
-        return [_note('dead', 'уезжающего не видно — пропущено')]
+        return [_note('dead', 'no departing changes visible — skipped')]
 
     out = []
     for src in srcs:
@@ -476,9 +479,9 @@ def _check_dead(base: Path, going) -> list[dict]:
                 continue
 
             if _short(base, one['file']) in files:
-                why = 'заведено этой правкой'
+                why = 'introduced by this change'
             elif one['name'] in dropped:
-                why = 'правка убрала последнего зовущего'
+                why = 'the change removed the last caller'
             else:
                 continue
 
@@ -490,18 +493,18 @@ def _check_dead(base: Path, going) -> list[dict]:
 
 
 def _check_instead(base: Path, going) -> list[dict]:
-    """Своё поверх готового: что из уезжающего кода уже умеет общий слой.
+    """Your own code on top of what exists: what the departing code already has in the shared layer.
 
-    ⚠ `взгляд` по устройству: `tool_instead` отдаёт кандидатов, а подходят они
-    или нет — решает человек. Держать выкладку догадкой нельзя.
+    ⚠ `look` by design: `tool_instead` returns candidates, and whether they fit — a
+    human decides. A deploy must not be held by a guess.
 
-    ⚠⚠ Эта проверка смотрит только уезжающее **всегда**, даже при `whole`: по
-    всему проекту она отвечала бы страницами кандидатов на код, написанный годы
-    назад и давно работающий.
+    ⚠⚠ This check looks only at the departing changes **always**, even with `whole`:
+    across the whole project it would answer with pages of candidates for code written
+    years ago and long working.
     """
     files = going if going is not None else _changed(base)
     if not files:
-        return [_note('instead', 'уезжающих файлов не видно — пропущено')]
+        return [_note('instead', 'no departing files visible — skipped')]
 
     out = []
     for one in files:
@@ -519,14 +522,14 @@ def _check_instead(base: Path, going) -> list[dict]:
 
 
 def _changed(base: Path) -> list[str]:
-    """Файлы, уезжающие этой выкладкой: против базовой ветки плюс рабочее дерево.
+    """Files departing with this deploy: against the base branch plus the working tree.
 
-    ⚠ Своя пара вызовов `git`, а не `commit_scope_changes`: тот показывает
-    изменённое **в дереве**, а выкладка уносит и то, что уже закоммичено, но
-    ещё не на origin. Вопросы разные, и ответы тоже.
+    ⚠ Its own pair of `git` calls rather than `commit_scope_changes`: that one shows
+    what is changed **in the tree**, while a deploy also carries what is already
+    committed but not yet on origin. Different questions, different answers.
 
-    ⚠ Нет базовой ветки (свежий клон, своё имя у ветки) — остаётся рабочее
-    дерево. Пустой ответ законен: выкладывают и без правок в коде.
+    ⚠ No base branch (fresh clone, own branch name) — the working tree remains. An
+    empty answer is legal: deploys happen without code changes too.
     """
     out = []
 
@@ -538,17 +541,17 @@ def _changed(base: Path) -> list[str]:
         if got.returncode == 0:
             out += [one for one in got.stdout.split('\n') if one.strip()]
 
-    # ⚠ Только код, который проверки умеют читать: снимки, дампы и картинки в
-    # выдаче `git` тоже есть, и `tool_instead` нашёл бы в них приметы текстом.
+    # ⚠ Only code the checks can read: `git` output also contains snapshots, dumps,
+    # and images, and `tool_instead` would find text-like marks in them.
     return sorted({one for one in out if one.endswith(('.py', '.sh', '.sql', '.js'))})
 
 
 def _going(base: Path, path, going) -> bool:
-    """Уезжает ли этот файл. `going` пустой список — не уезжает ничего.
+    """Is this file departing. An empty `going` list — nothing departs.
 
-    ⚠ `None` и `[]` здесь разное: `None` значит «смотрим весь проект» (флаг
-    `whole`), пустой список — «выкладка ничего не меняет в коде». Сведи их в одно
-    `if not going`, и `--whole` перестал бы работать, показывая пусто.
+    ⚠ `None` and `[]` are different here: `None` means "look at the whole project"
+    (the `whole` flag), an empty list means "the deploy changes no code". Collapse
+    them into one `if not going` and `--whole` would stop working, showing nothing.
     """
     if going is None:
         return True
@@ -557,16 +560,16 @@ def _going(base: Path, path, going) -> bool:
 
 
 def _dropped(base: Path) -> set:
-    """Слова, встречавшиеся в **убранных** строках этой правки.
+    """Words met in the **removed** lines of this change.
 
-    Нужны, чтобы поймать самый частый способ завести мёртвый код: убрать последний
-    зов функции, которая живёт в другом, не тронутом правкой файле.
+    Needed to catch the most common way dead code appears: removing the last call of
+    a function that lives in another file untouched by the change.
 
-    ⚠ Берутся слова, а не разобранные вызовы: убранная строка бывает половиной
-    выражения, и разбирать её как код нельзя — она не обязана быть валидной.
+    ⚠ Words are taken, not parsed calls: a removed line can be half an expression,
+    and parsing it as code would not do — it need not be valid.
 
-    ⚠ Слова добавленных строк вычитаются: строка, лишь переехавшая внутри файла,
-    убранной не считается, иначе каждый перенос функции давал бы находку.
+    ⚠ Words of added lines are subtracted: a line that merely moved within the file
+    does not count as removed, otherwise every function move would yield a finding.
     """
     out, back = set(), set()
 
@@ -587,20 +590,21 @@ def _dropped(base: Path) -> set:
 
 
 def _check_keys(base: Path, going) -> list[dict]:
-    """Ключи, исчезнувшие из dict-реестров: на проде значение молча откатится к умолчанию.
+    """Keys that vanished from dict registries: on prod the value silently reverts to the default.
 
-    Правило проектов: ключ настройки не переименовывают — выставленное человеком
-    значение живёт в базе под **старым** именем, и с переименованием оно теряется
-    для глаза молча: реестр цел, а панель показывает умолчание.
+    The projects' rule: a setting key is not renamed — a value set by a human lives
+    in the database under the **old** name, and with a rename it is silently lost
+    for the eye: the registry is intact, and the panel shows the default.
 
-    ⚠ `взгляд`, а не `стоп`: общий слой не знает, какие dict здесь данные
-    (JSON настроек, контракты), а какие — временные структуры. Человек сверяет
-    сам; парный «исчез X — появился Y» в том же dict — почти всегда переименование.
+    ⚠ `look`, not `stop`: the shared layer does not know which dicts here are data
+    (settings JSON, contracts) and which are temporary structures. A human checks it
+    themselves; a paired "X disappeared — Y appeared" in the same dict is almost
+    always a rename.
     """
     files = [one for one in (going if going is not None else _changed(base))
              if one.endswith('.py')]
     if not files:
-        return [_note('keys', 'уезжающих python-файлов нет — пропущено')]
+        return [_note('keys', 'no departing python files — skipped')]
 
     out = []
     for one in files:
@@ -615,21 +619,21 @@ def _check_keys(base: Path, going) -> list[dict]:
             if not gone:
                 continue
             arrived = [k for k in became if k not in was]
-            hint = f', рядом появились {", ".join(arrived[:2])} — переименованы?' \
+            hint = f', nearby appeared {", ".join(arrived[:2])} — renamed?' \
                 if arrived else ''
             out.append({'check': 'keys', 'level': DEPLOY_PRECHECK_LOOK,
                         'where': f'{one}:{line}',
-                        'what': f'`{name}`: ключи {", ".join(gone[:3])} исчезли{hint}'})
+                        'what': f'`{name}`: keys {", ".join(gone[:3])} disappeared{hint}'})
 
     return out
 
 
 def _dicts(text: str) -> dict:
-    """Dict-реестры верхнего уровня файла: {имя: (строка, строковые ключи)}.
+    """Top-level dict registries of a file: {name: (line, string keys)}.
 
-    ⚠ Только уровень модуля и только константные строковые ключи: реестры
-    настроек пишутся именно так, а выдумывать ключ из `f"..."` — находок ради
-    плодить ложь.
+    ⚠ Module level only and constant string keys only: settings registries are
+    written exactly like that, and inventing a key from `f"..."` would multiply
+    findings at the price of truth.
     """
     try:
         tree = ast.parse(text)
@@ -638,8 +642,8 @@ def _dicts(text: str) -> dict:
 
     out = {}
     for node in tree.body:
-        # `Assign` даёт `targets` — список, `AnnAssign` — один `target`:
-        # имя реестра в обоих случаях на первом месте.
+        # `Assign` gives `targets` — a list, `AnnAssign` — a single `target`:
+        # the registry name is first in both cases.
         value = getattr(node, 'value', None)
         targets = getattr(node, 'targets', None) or [getattr(node, 'target', None)]
         target = targets[0] if isinstance(targets, list) and targets else None
@@ -653,9 +657,9 @@ def _dicts(text: str) -> dict:
 
 
 def _show(base: Path, rel: str) -> str:
-    """Файл по ту сторону диффа — тем же путём; нет в базе — пустой текст.
+    """The file on the other side of the diff — same path; absent in the base — empty text.
 
-    Пустой — законно: новый файл не мог потерять ключ, ему неоткуда.
+    Empty is legal: a new file could not lose a key, there is nowhere for it to come from.
     """
     got = subprocess.run(['git', '-C', str(base), 'show',
                           f'{DEPLOY_PRECHECK_BASE}:{rel}'],
@@ -664,20 +668,20 @@ def _show(base: Path, rel: str) -> str:
 
 
 def _note(check: str, what: str) -> dict:
-    """Сообщение о самой проверке, а не находка: `level` пуст намеренно."""
+    """A message about the check itself, not a finding: `level` is empty on purpose."""
     return {'check': check, 'level': '', 'where': '', 'what': what}
 
 
 def _short(base: Path, path) -> str:
-    """Путь от корня проекта — в отчёте абсолютные пути только мешают."""
+    """Path from the project root — absolute paths only get in the way in a report."""
     try:
         return str(Path(path).resolve().relative_to(base))
     except ValueError:
         return str(path)
 
 
-# ⚠ Ниже словаря — потому что он ссылается на функции: собрать его выше значило
-# бы держать имена строками и терять проверку опечаток при запуске.
+# ⚠ Below the dictionary — because it references the functions: building it above
+# would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'order': _check_order, 'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,

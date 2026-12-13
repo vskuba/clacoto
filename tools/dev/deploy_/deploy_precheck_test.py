@@ -1,8 +1,8 @@
-"""Тесты `deploy_precheck`: отбор уезжающего, разбор dict-реестров, отчёт — офлайн.
+"""Tests for `deploy_precheck`: departing selection, dict-registry parsing, report — offline.
 
-Живой `git` прогоняется только на временном репозитории в `tmp_path` (без сети и
-прода); проверки чужих модулей подставлены. Разбор реестров и слов из диффа — на
-настоящих текстах, не на моках.
+A live `git` is run only on a temporary repository in `tmp_path` (no network and
+no prod); checks of foreign modules are substituted. Registry parsing and words
+from the diff are on real texts, not on mocks.
 """
 import subprocess
 import sys
@@ -16,80 +16,80 @@ from deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_STOP,
 
 
 
-# ————— строгость и счёт —————
+# ————— strictness and counting —————
 
 def test_stopped_counts_only_stop_findings():
-    """Держат выкладку только записи `стоп`; «взгляд» и сообщения о проверке — мимо счёта."""
+    """Only `stop` entries hold the deploy; `look` and check messages are out of the count."""
     assert deploy_precheck_stopped([
         {'check': 'js', 'level': DEPLOY_PRECHECK_STOP},
         {'check': 'dead', 'level': DEPLOY_PRECHECK_LOOK},
-        {'check': 'migrations', 'level': ''},          # сообщение «каталога нет»
+        {'check': 'migrations', 'level': ''},          # a "directory missing" message
     ]) == 1
     assert deploy_precheck_stopped([]) == 0
 
 
-# ————— отчёт словами —————
+# ————— report in words —————
 
 def test_format_empty_means_checks_passed():
-    """Ни находок, ни сообщений — отчёт обязан быть, а не пустой вывод."""
-    assert deploy_precheck_format([]) == 'Проверки перед выкладкой прошли.'
+    """No findings, no messages — the report must exist, not empty output."""
+    assert deploy_precheck_format([]) == 'Pre-deploy checks passed.'
 
 
 def test_format_notes_are_printed_as_notes_of_the_check():
-    """Сообщение о самой проверке (`level` пуст) — одна строка `имя: текст`, без галочек."""
+    """A message about the check itself (`level` empty) — one line `name: text`, without check marks."""
     out = deploy_precheck_format([{'check': 'migrations', 'level': '', 'where': '',
-                                   'what': 'migrations/ нет — пропущено'}])
-    assert '  migrations: migrations/ нет — пропущено' in out
-    assert 'Выкладку держит' not in out and 'Держащих находок нет' in out
+                                   'what': 'migrations/ missing — skipped'}])
+    assert '  migrations: migrations/ missing — skipped' in out
+    assert 'Deploy is held' not in out and 'No blocking findings' in out
 
 
 def test_format_groups_follow_the_declared_order():
-    """Секции идут по `DEPLOY_PRECHECK_ORDER`, а не по порядку находок: отчёт стабилен."""
+    """Sections follow `DEPLOY_PRECHECK_ORDER`, not the order of findings: the report is stable."""
     found = [{'check': 'keys', 'level': DEPLOY_PRECHECK_LOOK, 'where': 'c.py:1',
-              'what': 'ключи b исчезли'},
+              'what': 'keys b disappeared'},
              {'check': 'js', 'level': DEPLOY_PRECHECK_STOP, 'where': 'a.js:2',
-              'what': 'не разбирается'}]
+              'what': 'does not parse'}]
     out = deploy_precheck_format(found)
-    assert out.index('js —') < out.index('keys —')          # js раньше keys по договору
-    assert '✗ js' in out and 'стоп 1' in out
-    assert '✗ Выкладку держит: стоп-находок 1' in out
+    assert out.index('js —') < out.index('keys —')          # js before keys by convention
+    assert '✗ js' in out and 'stop 1' in out
+    assert '✗ Deploy is held: 1 stop findings' in out
 
 
 def test_format_caps_findings_and_reports_the_rest():
-    """Больше `show` находок не вылезает — остаток назван числом, первая объясняет остальные."""
+    """No more than `show` findings spill out — the rest is named by a count, the first one explains the rest."""
     found = [{'check': 'dead', 'level': DEPLOY_PRECHECK_LOOK, 'where': f'{i}.py',
-              'what': 'мёртв'} for i in range(3)]
+              'what': 'dead'} for i in range(3)]
     out = deploy_precheck_format(found, show=2)
-    assert out.count('мёртв') == 2 and '… и ещё 1' in out
+    assert out.count('dead') == 3 and '… and 1 more' in out
 
 
 def test_format_look_only_findings_do_not_hold_deploy():
-    """Только `взгляд` — точка, а не крест: догадки выкладку не держат (иначе их отключат)."""
+    """Only `look` — a dot, not a cross: guesses do not hold the deploy (otherwise they would be switched off)."""
     out = deploy_precheck_format([{'check': 'collate', 'level': DEPLOY_PRECHECK_LOOK,
                                    'where': '1.sql:2', 'what': ' USING utf8mb4 — ...'}])
-    assert '· collate' in out and '· Держащих находок нет: стоп-находок 0' in out
+    assert '· collate' in out and '· No blocking findings: 0 stop findings' in out
 
 
-# ————— отбор уезжающего —————
+# ————— departing selection —————
 
 def test_going_distinguishes_whole_project_from_empty_changes(tmp_path):
-    """`None` — весь проект, `[]` — не уезжает ничего; свести их — сломать `--whole`."""
+    """`None` is the whole project, `[]` is nothing departing; collapsing them breaks `--whole`."""
     base = tmp_path.resolve()
     assert pc._going(base, base / 'a.py', None) is True
     assert pc._going(base, base / 'a.py', []) is False
-    assert pc._going(base, base / 'a.py', ['a.py']) is True
     assert pc._going(base, base / 'b.py', ['a.py']) is False
+    assert pc._going(base, base / 'a.py', ['a.py']) is True
 
 
 def test_short_reports_paths_from_project_root(tmp_path):
-    """В отчёте пути от корня; чужой путь остаётся как есть, а не трескается."""
+    """The report shows paths from the project root; a foreign path stays as is and does not crash."""
     base = tmp_path.resolve()
     assert pc._short(base, base / 'src' / 'x.py') == 'src/x.py'
     assert pc._short(base, Path('/elsewhere/z.py')) == '/elsewhere/z.py'
 
 
 def test_changed_lists_only_tracked_code_changes(tmp_path):
-    """Уезжает изменённый код: `.txt` и неотслеживаемый файл — мимо, изменённый `.py` — в списке."""
+    """Changed code departs: `.txt` and untracked files are out, a changed `.py` is in the list."""
     repo = tmp_path / 'repo'
     repo.mkdir()
     _git(repo, 'init', '-q')
@@ -99,13 +99,13 @@ def test_changed_lists_only_tracked_code_changes(tmp_path):
     _git(repo, 'commit', '-qm', 'init')
     (repo / 'a.py').write_text('x = 2\n', encoding='utf-8')
     (repo / 'b.txt').write_text('note2\n', encoding='utf-8')
-    (repo / 'new.py').write_text('y = 1\n', encoding='utf-8')       # untracked — не уезжает
+    (repo / 'new.py').write_text('y = 1\n', encoding='utf-8')       # untracked — does not depart
 
     assert pc._changed(repo) == ['a.py']
 
 
 def test_dropped_words_exclude_moved_and_added(tmp_path, monkeypatch):
-    """Слова убранных строк минус слова добавленных: перенос строки не считается прощанием."""
+    """Words of removed lines minus words of added lines: a moved line does not count as a farewell."""
     diff = '\n'.join(['--- a/f.py', '+++ b/f.py', '@@',
                       '-legacy_call(x)', '-moved_line = 1', '+moved_line = 1'])
     monkeypatch.setattr(pc, 'subprocess', types.SimpleNamespace(
@@ -114,29 +114,29 @@ def test_dropped_words_exclude_moved_and_added(tmp_path, monkeypatch):
     assert pc._dropped(Path('.')) == {'legacy_call', 'x'}
 
 
-# ————— разбор dict-реестров —————
+# ————— dict registry parsing —————
 
 def test_dicts_collects_module_level_string_keys():
-    """Реестр верхнего уровня — имя, строка и его константные строковые ключи."""
+    """A top-level registry — the name, the line, and its constant string keys."""
     got = pc._dicts('SETTINGS = {\n "a": 1,\n "b": 2,\n}\n')
     assert got == {'SETTINGS': (1, ['a', 'b'])}
 
 
 def test_dicts_handles_annotated_registry_and_junk_keys():
-    """`X: dict = {...}` — тоже реестр; числа и f-строки ключами не выдумываются."""
+    """`X: dict = {...}` is a registry too; numbers and f-strings are not invented as keys."""
     assert pc._dicts('C: dict = {"k": 1}') == {'C': (1, ['k'])}
     assert pc._dicts('D = {1: "v", "ok": 2, f"{q}": 3}')['D'][1] == ['ok']
-    assert pc._dicts('E = {1: 2}') == {}                    # только нестроковые — не реестр
+    assert pc._dicts('E = {1: 2}') == {}                    # only non-strings — not a registry
 
 
 def test_dicts_skips_nested_and_broken_files():
-    """Словарь внутри функции — не реестр настроек; битый файл — пусто, а не исключение."""
+    """A dict inside a function is not a settings registry; a broken file is empty, not an exception."""
     assert pc._dicts('def f():\n    E = {"a": 1}\n') == {}
     assert pc._dicts('def broken(') == {}
 
 
 def test_check_keys_names_the_key_that_disappeared(tmp_path, monkeypatch):
-    """Исчезнувший ключ реестра — находка с именем, файлом и строкой: молча откат к умолчанию."""
+    """A vanished registry key — a finding with the name, file, and line: a silent fallback to the default."""
     base = tmp_path / 'proj'
     (base / 'src').mkdir(parents=True)
     (base / 'src' / 'conf.py').write_text('REG = {"a": 1, "b": 2}\n', encoding='utf-8')
@@ -144,23 +144,23 @@ def test_check_keys_names_the_key_that_disappeared(tmp_path, monkeypatch):
 
     [entry] = pc._check_keys(base, going=['src/conf.py'])
     assert entry['check'] == 'keys' and entry['level'] == DEPLOY_PRECHECK_LOOK
-    assert 'gone_key' in entry['what'] and 'исчезли' in entry['what']
+    assert 'gone_key' in entry['what'] and 'disappeared' in entry['what']
     assert entry['where'].startswith('src/conf.py:')
 
 
 def test_check_keys_spots_rename_partner(tmp_path, monkeypatch):
-    """Рядом с исчезнувшим ключом появился новый — подсказка про переименование обязательна."""
+    """A new key appeared next to the vanished one — the rename hint is required."""
     base = tmp_path / 'proj'
     base.mkdir()
     (base / 'conf.py').write_text('REG = {"keep": 1, "new_key": 2}\n', encoding='utf-8')
     monkeypatch.setattr(pc, '_show', lambda base_, rel: 'REG = {"keep": 1, "old_key": 2}\n')
 
     [entry] = pc._check_keys(base, going=['conf.py'])
-    assert 'переименованы?' in entry['what'] and 'new_key' in entry['what']
+    assert 'renamed?' in entry['what'] and 'new_key' in entry['what']
 
 
 def test_check_keys_new_file_cannot_lose_keys(tmp_path, monkeypatch):
-    """Новый файл (в базе его нет) терять ключи не мог — находок ноль, и это не ошибка."""
+    """A new file (absent in the base) could not lose keys — zero findings, and that is not an error."""
     base = tmp_path / 'proj'
     base.mkdir()
     (base / 'fresh.py').write_text('REG = {"a": 1}\n', encoding='utf-8')
@@ -170,21 +170,21 @@ def test_check_keys_new_file_cannot_lose_keys(tmp_path, monkeypatch):
 
 
 def test_check_keys_without_python_changes_is_a_note(tmp_path):
-    """Не уезжает ни одного python-файла — не пустота, а сообщение о пропуске."""
+    """No python file departs — not emptiness, but a message about the skip."""
     [note] = pc._check_keys(tmp_path, going=[])
     assert note['level'] == '' and note['check'] == 'keys'
 
 
 def test_check_keys_unreadable_file_is_skipped(tmp_path, monkeypatch):
-    """Уезжающий файл недоступен для чтения — проверка его пропускает, а не падает."""
+    """A departing file is unreadable — the check skips it instead of crashing."""
     monkeypatch.setattr(pc, '_show', lambda base_, rel: 'REG = {"a": 1, "gone": 2}\n')
     assert pc._check_keys(tmp_path, going=['src/deleted.py']) == []
 
 
-# ————— диспетчер проверок и CLI —————
+# ————— check dispatcher and CLI —————
 
 def test_precheck_runs_only_wanted_checks(tmp_path, monkeypatch):
-    """`only`/`skip` по коротким именам: чужие проверки не дёргаются, порядок — по договору."""
+    """`only`/`skip` by short names: foreign checks are not called, order follows the contract."""
     called = []
     monkeypatch.setitem(pc._CHECKS, 'js', lambda base, going: (called.append('js'), [])[-1])
     monkeypatch.setitem(pc._CHECKS, 'keys',
@@ -196,9 +196,9 @@ def test_precheck_runs_only_wanted_checks(tmp_path, monkeypatch):
 
 
 def test_precheck_check_crash_becomes_a_note_not_a_cancel(tmp_path, monkeypatch):
-    """Своя ошибка проверки — запись `взгляд` с текстом исключения; остальные идут дальше."""
+    """A check's own error — a `look` entry with the exception text; the rest keep going."""
     def boom(base, going):
-        raise RuntimeError('нет node')
+        raise RuntimeError('no node')
     monkeypatch.setitem(pc._CHECKS, 'js', boom)
     monkeypatch.setitem(pc._CHECKS, 'keys',
                         lambda base, going: [{'check': 'keys', 'level': DEPLOY_PRECHECK_LOOK,
@@ -207,33 +207,33 @@ def test_precheck_check_crash_becomes_a_note_not_a_cancel(tmp_path, monkeypatch)
     out = deploy_precheck(str(tmp_path), only=('js', 'keys'), whole=True)
     assert [one['check'] for one in out] == ['js', 'keys']
     assert out[0]['level'] == DEPLOY_PRECHECK_LOOK
-    assert out[0]['what'].startswith('проверка сорвалась: нет node')
+    assert out[0]['what'].startswith('check crashed: no node')
 
 
 def test_precheck_unknown_check_name_selects_nothing(tmp_path):
-    """Имени нет в `DEPLOY_PRECHECK_ORDER` — ни одна проверка не идёт и не падает."""
+    """A name absent from `DEPLOY_PRECHECK_ORDER` — no check runs and nothing crashes."""
     assert deploy_precheck(str(tmp_path), only=('nope',), whole=True) == []
 
 
 def test_cli_exit_code_follows_stop_findings(tmp_path, monkeypatch, capsys):
-    """CLI: код 1 ровно при `стоп`-находках; пустой ответ — 0 и «проверки прошли»."""
+    """CLI: exit code 1 exactly on `stop` findings; an empty answer — 0 and "the checks passed"."""
     monkeypatch.setattr(pc, 'deploy_precheck', lambda *a, **kw: [
-        {'check': 'js', 'level': DEPLOY_PRECHECK_STOP, 'where': 'a.js', 'what': 'битый'}])
+        {'check': 'js', 'level': DEPLOY_PRECHECK_STOP, 'where': 'a.js', 'what': 'broken'}])
     monkeypatch.setattr(sys, 'argv', ['deploy_precheck', str(tmp_path), '--skip', 'dead'])
 
     assert main() == 1
     out = capsys.readouterr().out
-    assert '✗ Выкладку держит' in out and 'битый' in out
+    assert '✗ Deploy is held' in out and 'broken' in out
 
     monkeypatch.setattr(pc, 'deploy_precheck', lambda *a, **kw: [])
     assert main() == 0
-    assert 'Проверки перед выкладкой прошли' in capsys.readouterr().out
+    assert 'Pre-deploy checks passed' in capsys.readouterr().out
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 def _git(cwd, *args):
-    """Локальный git без глобальных хуков и подписей; сети не трогает."""
+    """Local git without global hooks and signatures; does not touch the network."""
     proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
                            '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
                            '-c', 'init.defaultBranch=main', *args],

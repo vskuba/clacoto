@@ -1,8 +1,8 @@
-"""Тесты `commit_status`: чем ответил CI на коммит — без gh и без сети.
+"""Tests for `commit_status`: what CI answered for the commit — without gh and without network.
 
-`subprocess.run` подменён: ответы gh и git заготовлены, но решения — слияние
-status-ов с check-runs, разбор remote, сверка с головой и коды выхода CLI —
-модуля.
+`subprocess.run` is stubbed: gh and git answers are prepared, but the decisions — merging
+statuses with check-runs, remote parsing, head check and CLI exit codes —
+are the module's.
 """
 import subprocess
 from collections import namedtuple
@@ -15,14 +15,14 @@ Done = namedtuple('Done', 'returncode stdout stderr')
 
 
 def _fake(monkeypatch, stdout=''):
-    """Подмена команд: любая команда печатает заготовленный stdout."""
+    """Command stub: any command prints the prepared stdout."""
     def run(argv, **kw):
         return Done(0, stdout, '')
     monkeypatch.setattr(m.subprocess, 'run', run)
 
 
 def test_repo_path_forms(monkeypatch):
-    """`org/repo` из ssh- и https-remote github.com; чужой хост — RuntimeError."""
+    """`org/repo` from ssh- and https-remote github.com; a foreign host — RuntimeError."""
     for url, want in [('git@github.com:org/repo.git', '/org/repo'),
                       ('https://github.com/org/repo.git', '/org/repo'),
                       ('https://github.com/org/repo/', '/org/repo')]:
@@ -34,16 +34,16 @@ def test_repo_path_forms(monkeypatch):
 
 
 def test_gh_missing_raises_clearly(monkeypatch):
-    """gh в системе нет — RuntimeError «gh не установлен», а не traceback."""
+    """No gh in the system — RuntimeError "gh not installed", not a traceback."""
     def run(argv, **kw):
         raise FileNotFoundError('gh')
     monkeypatch.setattr(m.subprocess, 'run', run)
-    with pytest.raises(RuntimeError, match='gh не установлен'):
+    with pytest.raises(RuntimeError, match='gh not installed'):
         m.commit_status_checks('abc', repo='o/r')
 
 
 def test_gh_error_wrapped_with_stderr(monkeypatch):
-    """gh api ошибся — RuntimeError с хвостом stderr."""
+    """gh api errored — RuntimeError with the stderr tail."""
     def run(argv, **kw):
         raise subprocess.CalledProcessError(1, argv, stderr=b'HTTP 422 too large')
     monkeypatch.setattr(m.subprocess, 'run', run)
@@ -58,7 +58,7 @@ def _status_payload(state='failure'):
 
 
 def test_checks_merges_status_and_check_runs(monkeypatch):
-    """Два источника вместе: старый статус, упавший check-run и бегущий без conclusion."""
+    """Two sources together: old status, a fallen check-run and a running one without conclusion."""
     def gh(path):
         assert path.startswith('repos/o/r/commits/full_sha')
         if path.endswith('/status'):
@@ -77,7 +77,7 @@ def test_checks_merges_status_and_check_runs(monkeypatch):
 
 
 def test_check_run_overrides_same_context(monkeypatch):
-    """Check-run с тем же именем перекрывает старый статус — свежее заявление важнее."""
+    """A check-run with the same name overrides the old status — the fresher statement matters."""
     def gh(path):
         if path.endswith('/status'):
             return {'sha': 's', 'state': 'success',
@@ -91,7 +91,7 @@ def test_check_run_overrides_same_context(monkeypatch):
 
 
 def test_check_runs_absence_is_tolerated(monkeypatch):
-    """check-runs нет (древний enterprise) — одного статуса хватает, не падение."""
+    """No check-runs (ancient enterprise) — one status is enough, not a crash."""
     def gh(path):
         if path.endswith('/check-runs'):
             raise RuntimeError('gh api: 404')
@@ -112,7 +112,7 @@ def _ls(monkeypatch, out='', fail=False):
 
 
 def test_is_head_prefix_and_mismatch(monkeypatch):
-    """Свежесть прогона: полный sha и префикс — да, другой sha и пустой ответ — нет."""
+    """Run freshness: full sha and prefix — yes, another sha and empty answer — no."""
     _ls(monkeypatch, 'a' * 40 + '\trefs/heads/main\n')
     assert m.commit_status_is_head('a' * 40, 'main') is True
     assert m.commit_status_is_head('aaa', 'main') is True
@@ -122,7 +122,7 @@ def test_is_head_prefix_and_mismatch(monkeypatch):
 
 
 def test_is_head_failure_raises(monkeypatch):
-    """ls-remote упал — RuntimeError с веткой, а не молчаливое «не голова»."""
+    """ls-remote fell — RuntimeError with the branch, not a silent "not head"."""
     _ls(monkeypatch, fail=True)
     with pytest.raises(RuntimeError, match='ls-remote main'):
         m.commit_status_is_head('a' * 40, 'main')
@@ -131,7 +131,7 @@ def test_is_head_failure_raises(monkeypatch):
 @pytest.mark.parametrize('state, code', [('success', 0), ('pending', 3),
                                          ('failure', 4)])
 def test_cli_exit_code_by_state(state, code, monkeypatch, capsys):
-    """Коды CLI: success 0, pending 3, всё остальное 4; в выводе sha и чеки."""
+    """CLI codes: success 0, pending 3, everything else 4; output carries sha and checks."""
     monkeypatch.setattr(m, 'commit_status_checks', lambda sha, repo='': {
         'sha': sha, 'state': state, 'branch_head': '',
         'checks': {'ci': {'state': state, 'target_url': ''}}})
@@ -143,7 +143,7 @@ def test_cli_exit_code_by_state(state, code, monkeypatch, capsys):
 
 
 def test_cli_head_resolves_through_git(monkeypatch, capsys):
-    """sha по умолчанию HEAD — берётся из git rev-parse до запроса к gh."""
+    """Default sha HEAD — taken from git rev-parse before the gh request."""
     monkeypatch.setattr(m.subprocess, 'run',
                         lambda argv, **kw: Done(0, 'f' * 40 + '\n', ''))
     monkeypatch.setattr(m, 'commit_status_checks', lambda sha, repo='': {

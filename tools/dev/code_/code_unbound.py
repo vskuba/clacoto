@@ -1,56 +1,55 @@
-"""Локальная переменная, прочитанная РАНЬШЕ первого присваивания: UnboundLocalError до запуска.
+"""A local variable read EARLIER than its first assignment: UnboundLocalError before the run.
 
-Питон решает судьбу имени по всей функции сразу: присвоил где угодно в теле — имя
-локальное ВЕЗДЕ, включая строки выше присваивания. Поэтому такой код разбирается,
-импортируется и живёт в репозитории, а падает лишь тогда, когда до строки дойдёт
-исполнение:
+Python decides the fate of a name over the whole function at once: assigned anywhere in
+the body — the name is local EVERYWHERE, including lines above the assignment. So such code
+parses, imports, and lives in the repository, and crashes only when execution reaches the
+line:
 
     def collect(p):
-        refs = pick(p, seed)          # UnboundLocalError: seed ещё не связан
+        refs = pick(p, seed)          # UnboundLocalError: seed not bound yet
         ...
-        seed = p['seed'] or random()  # ...а связывается сотней строк ниже
+        seed = p['seed'] or random()  # ...but bound a hundred lines below
 
-Цена этого — прогон. В PersonaAI так упала работа №745: правка выглядела рабочей,
-сюита её не трогала (функция ходит на ферму), а сторож свободных имён промолчал —
-`seed` в функции связан, просто ниже по тексту. Он ищет имена, не связанные НИГДЕ,
-и про порядок ничего не знает; здесь же ровно про порядок.
+The price of this is a run. In PersonaAI this is how run №745 fell: the change looked
+working, the suite did not touch it (the function goes to the farm), and the free-names
+watcher stayed silent — `seed` is bound in the function, just lower in the text. It seeks
+names bound NOWHERE and knows nothing about order; here it is exactly about order.
 
-⚠ **Инструмент обязан молчать там, где кода нет ошибки** — иначе его перестанут
-читать, и настоящая находка утонет среди ложных. Поэтому разобраны все области
-видимости, а не только текст:
+⚠ **The tool must stay silent where there is no bug in the code** — otherwise it stops
+being read, and a true finding drowns among the false ones. So every scope is analyzed,
+not only the text:
 
-* **comprehension — своя область.** `{k: v for k, v in x.items()}` читает `k` в
-  строке, где `k` ещё «не присвоен» по тексту; для питона это другая функция.
-  Наивная проверка по номерам строк даёт тут ложную тревогу первой же;
-* **вложенная функция и lambda исполняются ПОТОМ.** Чтение внутри них — не чтение
-  сейчас, и к порядку внешней функции отношения не имеет;
-* **тело класса исполняется СРАЗУ** — его чтения считаются, а присваивания в нём
-  внешнюю функцию не связывают;
-* **`global`/`nonlocal`** снимают локальность: такое имя не наше дело;
-* **параметры** связаны входом в функцию, до любой строки.
+* **comprehension — its own scope.** `{k: v for k, v in x.items()}` reads `k` on the line
+  where `k` is not yet "assigned" by the text; for python it is another function. A naive
+  check by line numbers would give a false alarm here at once;
+* **a nested function and a lambda run LATER.** A read inside them is not a read now and
+  has nothing to do with the order of the outer function;
+* **a class body runs IMMEDIATELY** — its reads count, and assignments in it do not bind
+  the outer function;
+* **`global`/`nonlocal`** remove locality: such a name is none of our business;
+* **parameters** are bound by entering the function, before any line.
 
-Связывают имя не только `=`: `for`, `with ... as`, `except ... as`, `import`,
-`:=`, `def`, `class`, `match ... as` и дополненное присваивание. Пропусти любую из
-форм — и получишь ложную тревогу на ровном месте, поэтому они перечислены явно.
+Not only `=` binds a name: `for`, `with ... as`, `except ... as`, `import`, `:=`, `def`,
+`class`, `match ... as`, and augmented assignment. Miss any of the forms — and you get a
+false alarm on solid ground, which is why they are listed explicitly.
 
-Второй разбор — «точное связывание» (`_branchy`): имя, связанное лишь в одной
-ветке и читаемое после развилки. `if c: x = 1` … `print(x)` он ловит.
+The second analysis is "exact binding" (`_branchy`): a name bound in only one branch and
+read after the fork. `if c: x = 1` … `print(x)` it catches.
 
-⚠ **Внутри цикла второй разбор МОЛЧИТ, и это не лень.** Тело цикла проходится
-со всеми его связываниями сразу, потому что имя, связанное в конце тела, на
-следующем витке уже есть. Строгий разбор (как на первом витке) проверен:
-**420 находок в `clacoto` и 186 в `src`**, почти все ложные — обычный приём
-«связал в одной ветке, прочитал в другой, а до чтения ветка всегда
-отрабатывала» неотличим от ошибки без знания данных.
+⚠ **Inside a loop the second analysis stays SILENT, and this is not laziness.** The loop
+body is walked with all its bindings at once, because a name bound at the end of the body
+is already there on the next round. A strict analysis (as on the first round) was checked:
+**420 findings in `clacoto` and 186 in `src`**, almost all false — the ordinary trick
+"bound in one branch, read in another, and before the read the branch always ran" is
+indistinguishable from a bug without knowing the data.
 
-Цена этого предела известна поимённо: прогон №805 упал `UnboundLocalError` на
-`cos_mid`, связанном в одной ветке ВНУТРИ цикла кадров, и этот инструмент его
-НЕ ловит. Ловит соседние случаи — вне цикла (`_branchy`) и любой порядок строк
-(основной разбор).
+The price of this limit is known by name: run №805 fell with `UnboundLocalError` on
+`cos_mid`, bound in one branch INSIDE a frame loop, and this tool does NOT catch it. It
+catches the neighbouring cases — outside a loop (`_branchy`) and any line order (the main
+analysis).
 
-⚠ Не ловит также `del` и случай, когда одно и то же условие проверяется дважды,
-а между проверками меняется: совпадение текста условия считается признаком
-безопасности (`_under`).
+⚠ It also does not catch `del` and the case when the same condition is checked twice and
+changes between the checks: matching condition text is taken as a sign of safety (`_under`).
 """
 import argparse
 import ast
@@ -58,28 +57,28 @@ import sys
 
 from pathlib import Path
 
-# Что считаем исходником.
+# What we count as a source.
 CODE_UNBOUND_GLOB = '*.py'
 
-# `except*` (3.11+) связывает имя обработчика ровно как обычный `except`,
-# поэтому `TryStar` разбирается тем же ходом, что и `Try`.
+# `except*` (3.11+) binds the handler name exactly like an ordinary `except`,
+# so `TryStar` is analyzed with the same move as `Try`.
 _TRY_NODES = (ast.Try, ast.TryStar) if hasattr(ast, 'TryStar') else (ast.Try,)
 
-# Куда не ходим: чужое, собранное и кэш.
+# Where we do not go: foreign, generated, and cache.
 CODE_UNBOUND_SKIP = ('__pycache__', '.git', '.venv', 'venv', 'node_modules',
-                         'build', 'dist', 'migrations')
+                     'build', 'dist', 'migrations')
 
 
 def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
-    """Чтения локальных имён до первого присваивания; пусто — таких нет.
+    """Reads of local names before their first assignment; empty — there are none.
 
     Args:
-        root: файл или дерево с исходниками.
-        skip: имена каталогов, внутрь которых не заходим.
+        root: a file or a tree with sources.
+        skip: directory names we do not go into.
 
     Returns:
-        list: `[{'file', 'func', 'name', 'read', 'bound'}]` — где прочитано
-        (`read`) и где связано (`bound`), номера строк.
+        list: `[{'file', 'func', 'name', 'read', 'bound'}]` — where it is read
+        (`read`) and where it is bound (`bound`), line numbers.
     """
     where = Path(root)
     files = ([where] if where.is_file()
@@ -92,7 +91,7 @@ def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
         except (SyntaxError, UnicodeDecodeError) as err:
             out.append({'file': str(path), 'func': '', 'name': '',
                         'read': getattr(err, 'lineno', 0) or 0, 'bound': 0,
-                        'why': f'файл не разбирается: {err}'})
+                        'why': f'file does not parse: {err}'})
             continue
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -101,11 +100,11 @@ def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
 
 
 def _scope(file: str, fn) -> list:
-    """Одна функция: имена, чьё первое чтение выше первого связывания."""
-    declared = set()                  # global/nonlocal — локальность снята
-    binds: dict = {}                  # имя -> первая строка связывания
-    reads: dict = {}                  # имя -> первая строка чтения
-    augread: set = set()              # чтения своего связывания: `x += 1`
+    """One function: names whose first read sits above their first binding."""
+    declared = set()                  # global/nonlocal — locality removed
+    binds: dict = {}                  # name -> first binding line
+    reads: dict = {}                  # name -> first read line
+    augread: set = set()              # reads of their own binding: `x += 1`
 
     def bind(name, line):
         if name:
@@ -135,9 +134,9 @@ def _scope(file: str, fn) -> list:
         elif isinstance(node, ast.MatchStar) and node.name:
             bind(node.name, node.lineno)
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
-            # `total += 1` не только связывает, но и читает имя — притом ДО
-            # своего же связывания на той же строке; сравнением номеров строк
-            # это не поймать, заводим отдельную отметку.
+            # `total += 1` not only binds but also reads the name — and BEFORE
+            # its own binding on the same line; comparing line numbers cannot
+            # catch this, so we keep a separate mark.
             read(node.target.id, node.lineno)
             augread.add((node.target.id, node.lineno))
 
@@ -155,31 +154,31 @@ def _scope(file: str, fn) -> list:
 
 
 def _branchy(file: str, fn, local: set, ready: set) -> list:
-    """Имена, связанные ЛИШЬ В ОДНОЙ ветке, но читаемые после развилки.
+    """Names bound in ONE branch only but read after the fork.
 
-    Порядок строк такое не ловит: связывание стоит ВЫШЕ чтения, просто до него
-    исполнение может не дойти. Цена пропуска взыскана — прогон №805 упал
-    `UnboundLocalError` на `cos_mid`, который заводился только в ветке «этапов
-    нет», а прогон шёл с этапами.
+    Line order does not catch these: the binding sits ABOVE the read, but execution may
+    simply not reach it first. The price of missing this was paid — run №805 fell with
+    `UnboundLocalError` on `cos_mid`, which was set only in the "no stages" branch, while
+    the run went with stages.
 
-    Считается «точное связывание»: после `if` без `else` имя из тела НЕ
-    считается связанным, после `if/else` — только связанное в ОБЕИХ ветках.
-    Ветка, которая всегда выходит (`return`, `raise`, `continue`, `break`),
-    ничего не требует: после неё исполнение сюда не вернётся.
+    "Exact binding" counts: after an `if` without `else` a name from the body is NOT
+    counted as bound; after `if/else` — only one bound in BOTH branches. A branch that
+    always exits (`return`, `raise`, `continue`, `break`) requires nothing: execution will
+    not return here after it.
 
-    ⚠ Тело цикла проходится со ВСЕМИ его связываниями сразу. Иначе обычный
-    приём `for ...: prev = cur` с чтением `prev` на следующем витке читался бы
-    ошибкой. Ценой — внутри цикла этот разбор молчит.
+    ⚠ The loop body is walked with ALL its bindings at once. Otherwise the ordinary trick
+    `for ...: prev = cur` with `prev` read on the next round would be read as a bug. The
+    cost — inside a loop this analysis stays silent.
     """
     out, seen = [], set()
-    # Под каким условием имя связали и под каким читают. Совпали — чтение
-    # безопасно: `if ok: free = …` ниже `… if ok else …` читает `free` только
-    # тогда, когда та же ветка уже отработала. Разобрать это потоком нельзя —
-    # два `if ok` для разбора независимы, — а глазами видно сразу.
+    # Under which condition the name was bound and under which it is read. Matching —
+    # the read is safe: `if ok: free = …` below `… if ok else …` reads `free` only when
+    # that same branch already ran. A flow cannot resolve this — two `if ok` for the
+    # analysis are independent — but to the eye it is visible at once.
     under = _under(fn)
 
     def look(node, bound):
-        """Чтения ЭТОГО узла, не заходя в чужие области видимости."""
+        """Reads of THIS node, without going into foreign scopes."""
         for x in _walk([node]):
             if (isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)
                     and x.id in local and x.id not in bound
@@ -191,7 +190,7 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
                             'read': x.lineno, 'bound': 0})
 
     def binds_of(body) -> set:
-        """Всё, что связывает этот кусок, без оглядки на ветви."""
+        """Everything this piece binds, regardless of branches."""
         got = set()
         for x in _walk(body):
             if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store):
@@ -208,7 +207,7 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
         return got
 
     def walk(body, bound) -> tuple:
-        """Пройти блок; вернуть `(связано после, всегда ли выходит)`."""
+        """Walk a block; return `(bound after, does it always exit)`."""
         bound = set(bound)
         for st in body:
             if isinstance(st, (ast.Return, ast.Raise)):
@@ -218,8 +217,8 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
                 return bound, True
             if isinstance(st, ast.If):
                 look(st.test, bound)
-                # ⚠ Условие ИСПОЛНЯЕТСЯ всегда, значит его моржовое связывание
-                # (`if (n := len(x)) > 2:`) действует и после развилки.
+                # ⚠ The condition RUNS always, so its walrus binding
+                # (`if (n := len(x)) > 2:`) holds after the fork too.
                 bound |= binds_of([st.test])
                 a, a_out = walk(st.body, bound)
                 b, b_out = (walk(st.orelse, bound) if st.orelse
@@ -230,17 +229,17 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
                 continue
             if isinstance(st, (ast.For, ast.AsyncFor, ast.While)):
                 look(getattr(st, 'iter', None) or st.test, bound)
-                # ⚠ ЦЕЛЬ цикла (`for i in ...`) живёт в `st.target`, а не в
-                # теле: без неё `i` внутри тела читался бы несвязанным — три
-                # ложные тревоги на четырёх законных образцах.
-                # ⚠ Моржовое связывание в условии `while` действует и в теле,
-                # и ПОСЛЕ цикла: условие вычисляется хотя бы раз. Без этого
-                # `while chunk := f.read(...)` давал ложную тревогу на `chunk`.
+                # ⚠ The loop TARGET (`for i in ...`) lives in `st.target`, not in the
+                # body: without it `i` inside the body would be read as unbound — three
+                # false alarms on four legitimate samples.
+                # ⚠ A walrus binding in a `while` condition holds in the body and
+                # AFTER the loop too: the condition is evaluated at least once. Without
+                # this `while chunk := f.read(...)` would give a false alarm on `chunk`.
                 if isinstance(st, ast.While):
                     bound |= binds_of([st.test])
-                    # ⚠ `while True:` покидают только через `break` или `raise`,
-                    # а перед `break` имя обычно как раз и связывают. Считать
-                    # тело необязательным тут значит обвинять рабочий приём.
+                    # ⚠ `while True:` is left only through `break` or `raise`, and
+                    # before `break` the name is usually bound precisely there. Counting
+                    # the body as optional here means blaming a working trick.
                     if (isinstance(st.test, ast.Constant) and st.test.value
                             and not st.orelse):
                         bound |= binds_of(st.body)
@@ -249,18 +248,17 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
                 walk(st.body, bound | inside)
                 if st.orelse:
                     walk(st.orelse, bound)
-                continue          # тело могло не выполниться — ничего не добавляем
+                continue          # the body may not have run — add nothing
             if isinstance(st, _TRY_NODES):
-                # ⚠ В `except` попадают с ЛЮБОГО места `try`, поэтому связывания
-                # `try` там не считаются. После всего — пересечение выходов.
+                # `except` is entered from ANY place of the `try`, so the `try`
+                # bindings there do not count. After everything — intersection of exits.
                 t, t_out = walk(st.body + st.orelse, bound)
                 ends = [] if t_out else [t]
-                # ⚠ Обработчику отдаём и связывания `try` — НАРОЧНО, хотя
-                # строго говоря упасть могло и до них. Строгий разбор даёт
-                # ложные тревоги на самом обычном приёме: имя заводится первой
-                # строкой `try`, падает третья, а `except` имя читает. Такой
-                # тревоги больше, чем настоящих находок, а сторож, которому не
-                # верят, бесполезен.
+                # ⚠ We hand the handler the `try` bindings too — ON PURPOSE, although
+                # strictly speaking it could have fallen before them. A strict analysis
+                # gives false alarms on the most ordinary trick: the name is set on the
+                # first `try` line, falls on the third, and `except` reads the name. Such
+                # alarms outnumber the true findings, and a watcher nobody trusts is useless.
                 for h in st.handlers:
                     h_bound, h_out = walk(
                         h.body, bound | binds_of(st.body)
@@ -280,7 +278,7 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
                 continue
             if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef,
                                ast.ClassDef)):
-                bound.add(st.name)    # тело исполнится позже — внутрь не идём
+                bound.add(st.name)    # the body runs later — we do not go inside
                 continue
             look(st, bound)
             bound |= binds_of([st])
@@ -291,20 +289,20 @@ def _branchy(file: str, fn, local: set, ready: set) -> list:
 
 
 def _under(fn) -> dict:
-    """Под какими условиями имена связывают и под какими читают.
+    """Under which conditions names are bound and under which they are read.
 
-    Возвращает `{'bind': {имя: {ключи условий}}, 'read': {id(узла): {ключи}}}`.
-    Ключ условия — разбор его текста (`ast.dump`), то есть два РАЗНЫХ по месту
-    `if ok:` дают один ключ. Это и нужно: связали под `ok`, читаем под `ok` —
-    значит к моменту чтения ветка уже отработала.
+    Returns `{'bind': {name: {condition keys}}, 'read': {node id: {keys}}}`.
+    A condition key is a parse of its text (`ast.dump`), so two DIFFERENT-by-place
+    `if ok:` give one key. This is what is needed: bound under `ok`, read under `ok` —
+    so by the moment of the read the branch already ran.
 
-    Считаются и `if`-оператор, и тернарный `a if ok else b`: во втором виде
-    чтение и пряталось (`comfyui_gen_free`, строка 462).
+    Both the `if` statement and the ternary `a if ok else b` count: in the second form
+    the read was hiding (`comfyui_gen_free`, line 462).
 
-    ⚠ Совпадение текста условия — не доказательство, а признак. Между двумя
-    `if ok:` значение `ok` может измениться, и тогда находка была настоящей.
-    Молчим намеренно: доля таких случаев мала, а поток ложных тревог убивает
-    доверие ко всему инструменту разом.
+    ⚠ Matching condition text is not a proof, but a sign. Between two `if ok:` the value
+    of `ok` may change, and then the finding was true. We stay silent on purpose: the
+    share of such cases is small, while a flow of false alarms kills trust in the whole
+    tool at once.
     """
     out = {'bind': {}, 'read': {}}
 
@@ -338,30 +336,30 @@ def _under(fn) -> dict:
 
 
 def _args(fn) -> list:
-    """Имена параметров: связаны входом в функцию, до любой её строки."""
+    """Parameter names: bound by entering the function, before any of its lines."""
     a = fn.args
     got = [x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs)]
     return got + [x.arg for x in (a.vararg, a.kwarg) if x]
 
 
 def _walk(body) -> list:
-    """Узлы ТЕЛА функции, минус чужие области видимости.
+    """Nodes of the function BODY, minus foreign scopes.
 
-    Вложенная функция и lambda исполняются позже — их чтения к порядку этой
-    функции не относятся, и внутрь мы не идём (само имя `def` связывается
-    снаружи, это делает вызывающий). У comprehension область своя: её цели —
-    не наши имена, и считать их здесь значит выдумать ошибку. А вот ЧТЕНИЯ
-    внутри comprehension наши: она исполняется той же строкой.
+    A nested function and a lambda run later — their reads do not belong to this
+    function's order, and we do not go inside (the `def` name itself is bound outside,
+    the caller does that). A comprehension has its own scope: its targets are not our
+    names, and counting them here means inventing a bug. But READS inside a
+    comprehension are ours: it runs on the same line.
 
-    Тело класса — наоборот: исполняется сразу, поэтому чтения из него берём, а
-    присваивания в нём внешнюю функцию не связывают (они живут в классе).
+    A class body is the other way around: it runs immediately, so we take its reads, and
+    assignments in it do not bind the outer function (they live in the class).
     """
     out, stack = [], list(body)
     while stack:
         node = stack.pop()
         out.append(node)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            continue                  # исполнится потом — не наш порядок
+            continue                  # runs later — not our order
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp,
                              ast.GeneratorExp)):
             out += _comprehension(node)
@@ -375,24 +373,23 @@ def _walk(body) -> list:
 
 
 def _comprehension(node, outer=()) -> list:
-    """Чтения comprehension, кроме целей — её собственных и вложенных в неё.
+    """Comprehension reads, except targets — its own and nested in it.
 
-    Цели (`for k, v in …`) живут в её области и снаружи не существуют. Без
-    этого отсева первая же строка вида `{k: v for k, v in x.items()}` даёт
-    ложную тревогу: по тексту `k` читается там же, где связывается.
+    Targets (`for k, v in …`) live in its scope and do not exist outside. Without this
+    filter the first line of the form `{k: v for k, v in x.items()}` gives a false alarm:
+    by the text `k` is read where it is bound.
 
-    ⚠ Рекурсия обязательна: comprehension вкладывают друг в друга, и цель
-    ВНУТРЕННЕЙ так же невидима снаружи. Плоский отсев (только свои цели) уже
-    соврал на живом коде — `[max(t.height for t in r) for r in rows]`
-    (`image_frames.py`): `t` принадлежит вложенному генератору, а инструмент
-    считал его чтением внешней функции и обвинял строку ниже, где `t` честно
-    заводится циклом.
+    ⚠ Recursion is mandatory: comprehensions nest into each other, and the target of an
+    INNER one is just as invisible outside. A flat filter (own targets only) already lied
+    on live code — `[max(t.height for t in r) for r in rows]` (`image_frames.py`): `t`
+    belongs to the nested generator, and the tool counted it as a read of the outer
+    function and blamed the line below, where `t` is honestly set by the loop.
     """
     own = set(outer)
     for gen in node.generators:
         own.update(x.id for x in ast.walk(gen.target)
                    if isinstance(x, ast.Name))
-    # Цели не обходим вовсе: они связывают, а не читают.
+    # Targets are not walked at all: they bind, they do not read.
     stack = []
     for child in ast.iter_child_nodes(node):
         if isinstance(child, ast.comprehension):
@@ -407,7 +404,7 @@ def _comprehension(node, outer=()) -> list:
             out += _comprehension(item, own)
             continue
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            continue                  # исполнится потом — не наш порядок
+            continue                  # runs later — not our order
         if (isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load)
                 and item.id not in own):
             out.append(item)
@@ -416,10 +413,10 @@ def _comprehension(node, outer=()) -> list:
 
 
 def main() -> int:
-    """CLI: `python -m code_.code_unbound <путь>`; код 1 — есть находки."""
+    """CLI: `python -m code_.code_unbound <path>`; exit code 1 — there are findings."""
     parser = argparse.ArgumentParser(
-        description='Локальные имена, прочитанные раньше первого присваивания.')
-    parser.add_argument('root', nargs='?', default='.', help='файл или дерево')
+        description='Local names read before their first assignment.')
+    parser.add_argument('root', nargs='?', default='.', help='file or tree')
     args = parser.parse_args()
 
     found = code_unbound(args.root)
@@ -427,10 +424,10 @@ def main() -> int:
         if row.get('why'):
             print(f"  ⚠ {row['file']}:{row['read']} — {row['why']}", file=sys.stderr)
             continue
-        print(f"  ⚠ {row['file']}:{row['read']} {row['func']}(): «{row['name']}» "
-              f"читается раньше, чем связывается (строка {row['bound']}) — "
-              f'UnboundLocalError, когда исполнение дойдёт')
-    print(f'имён до присваивания: {len(found)}')
+        print(f"  ⚠ {row['file']}:{row['read']} {row['func']}(): \"{row['name']}\" "
+              f"is read before it is bound (line {row['bound']}) — "
+              f'UnboundLocalError when execution reaches it')
+    print(f'names before assignment: {len(found)}')
     return 1 if found else 0
 
 

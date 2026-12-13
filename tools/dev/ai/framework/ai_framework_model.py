@@ -15,11 +15,11 @@ class AiFrameworkModel:
     user_id: int
     request_uuid: str
     session_uuid: str
-    # ⚠⚠ `companion_id` здесь был и убран: собеседник — не дело прогона модели.
-    # Поле было мёртвым и до удаления — никто его не присваивал (оставался ноль) и
-    # никто не читал, а слой на его основании слал лишний довод в журнал вызовов и
-    # ронял этим каждый заход агента. Кто с кем разговаривает — вопрос отдельной
-    # таблицы разговоров, и переменной прогона он не является.
+    # ⚠⚠ `companion_id` was here and was removed: the interlocutor is not the model run's business.
+    # The field was dead even before removal — no one assigned it (stayed zero) and
+    # no one read it, while the layer on its basis sent an extra argument to the call log and
+    # dropped every agent run with it. Who talks to whom is a question of a separate
+    # conversations table, and it is not a run variable.
     tools: list[str] = field(default_factory=list)
     mcp_servers: list[str] = field(default_factory=list)
     on_complete: Callable | None = None
@@ -35,23 +35,23 @@ class AiFrameworkModel:
 
     node_id: int | None = None
     llm_parallel_per_agent_max: int = 1
-    # Сколько секунд заявка может ждать освобождения занятого агента.
+    # How many seconds a request may wait for a busy agent to free up.
     #
-    # ⚠ Едет **в заявке**, а не читается диспетчером: тот крутится каждые 0,1 с, и
-    # поход в базу на каждом обороте стоил бы дороже самой очереди. Заполняет
-    # проект при сборке модели — тем же приёмом, что `llm_parallel_per_agent_max`.
+    # ⚠ Goes **in the request**, not read by the dispatcher: it spins every 0.1 s, and
+    # a database trip on every turn would cost more than the queue itself. Filled by
+    # the project at model assembly — the same trick as `llm_parallel_per_agent_max`.
     #
-    # ⚠ Умолчание оставлено прежним (`AI_FRAMEWORK_QUEUE_TTL`): проект, который
-    # поле не заполняет, работает как раньше.
+    # ⚠ The default is left as before (`AI_FRAMEWORK_QUEUE_TTL`): a project that
+    # does not fill the field works as before.
     llm_workflow_queue_ttl: float = 60.0
     tokens_input: int | None = None
     tokens_output: int | None = None
     thinking_enable: bool = False
 
-    # GBNF-грамматика ответа этого вызова ('' — без ограничения). Просьбу кладёт
-    # вызывающий — например, workflow-шаг с чипсами ответов, — собирая её через
-    # `ai_gbnf_enum_grammar`. Применяет только тот провайдер, который грамматику
-    # понимает (gx10); остальные поле игнорируют — ответ свободный, как было.
+    # GBNF answer grammar of this call ('' — no restriction). The request is put by
+    # the caller — for example, a workflow step with answer chips — assembling it via
+    # `ai_gbnf_enum_grammar`. Applied only by the provider that understands
+    # grammar (gx10); the rest ignore the field — the answer is free, as before.
     gbnf_grammar: str = ''
 
     # params for operation using
@@ -60,21 +60,21 @@ class AiFrameworkModel:
     @property
     def thinking_disabled(self) -> bool:
         """
-        Запрещены ли размышления этой модели — колонка `llm.reasoning_disable`.
+        Whether thinking is disabled for this model — the `llm.reasoning_disable` column.
 
-        Запрет ставят там, где размышления ломают ответ: локальная модель с ними
-        тратит на внутренний монолог весь бюджет и возвращает пустой `content` (та
-        же причина, по которой `enable_thinking: false` зашит в `~/.claude/bin/gx10`).
+        The ban is set where thinking breaks the answer: a local model with it
+        spends the whole budget on the inner monologue and returns empty `content` (the
+        same reason `enable_thinking: false` is sewn into `~/.claude/bin/gx10`).
 
-        Это **не то же самое**, что `thinking_enable` шага. Шаг говорит, нужны ли
-        размышления самой работе, и по умолчанию не просит их вовсе; модель говорит,
-        можно ли их давать в принципе. Слить эти два признака нельзя: тогда любой
-        шаг без явной просьбы глушил бы размышления у всех моделей разом, а это уже
-        не настройка модели, а смена поведения по умолчанию.
+        This is **not the same** as the step's `thinking_enable`. The step says whether
+        thinking is needed for the work itself, and by default does not ask for it at all; the model says
+        whether it may be given in principle. These two flags cannot be merged: then any
+        step without an explicit request would silence thinking for all models at once, and that is
+        no longer a model setting but a change of default behaviour.
 
-        Значение из БД приводим сами: `TINYINT(1)` приезжает единицей, но та же
-        строка приходит из seed и чужих клиентов, где ноль мог стать строкой `'0'`,
-        а `bool('0')` — истина, то есть запрет там, где его не ставили.
+        The DB value is converted ourselves: `TINYINT(1)` arrives as one, but the same
+        row comes from seed and foreign clients, where zero could become the string `'0'`,
+        and `bool('0')` is true, that is, a ban where none was set.
         """
         disabled = (self.entity_llm_current or {}).get('reasoning_disable')
         if isinstance(disabled, str):
@@ -85,9 +85,9 @@ class AiFrameworkModel:
     @property
     def thinking(self) -> bool:
         """
-        Давать ли модели размышления на этом ходе: шаг просит и модели не запрещено.
+        Whether to give the model thinking on this run: the step asks and the model is not banned.
 
-        Запрет модели сильнее просьбы шага — шаг про конкретную модель ничего не
-        знает, он один на все модели ноды и переживает их замену.
+        The model ban is stronger than the step request — the step knows nothing about a concrete
+        model, it is one for all node models and survives their replacement.
         """
         return bool(self.thinking_enable) and not self.thinking_disabled

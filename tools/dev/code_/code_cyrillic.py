@@ -1,69 +1,70 @@
-"""Кириллица в ИМЕНАХ кода: найти, не спутав с комментариями и строками.
+"""Cyrillic in code IDENTIFIERS: find them, without confusing them with comments and strings.
 
-Правило простое — имена латиницей, кириллица только в комментариях и текстах для
-человека. Проверить его `grep`-ом нельзя: в этих проектах комментарии и сообщения
-русские, и любой поиск по `[а-яё]` тонет в них с первой строки.
+The rule is simple — names in Latin letters, Cyrillic only in comments and human
+texts. Checking it with `grep` is impossible: in these projects comments and messages are
+in Russian, and any search for `[а-яё]` drowns in them from the very first line.
 
-Отличить имя от текста умеет только разбор: `ast` видит `Name` и `arg`, а
-содержимое строк и комментариев ему не видно вовсе. Отсюда этот модуль.
+Only parsing can tell a name from text: `ast` sees `Name` and `arg`, while the contents
+of strings and comments are simply invisible to it. Hence this module.
 
-## ⚠⚠ `col_offset` — это БАЙТЫ, а не символы
+## ⚠⚠ `col_offset` is in BYTES, not characters
 
-Главная ловушка, и она стоила испорченного прохода по четырнадцати файлам.
-`ast` отдаёт `col_offset` смещением в **UTF-8**, где кириллица занимает два
-байта. На строке с русским комментарием или строкой позиция уезжает ровно на
-число таких символов левее:
+The main trap, and it cost a spoiled pass over fourteen files. `ast` hands out
+`col_offset` as an offset in **UTF-8**, where Cyrillic takes two bytes. On a line with a
+Russian comment or a string literal the position shifts exactly by the number of such
+characters to the left:
 
-    имя = row['ключ']  # и комментарий по-русски
-          ^^^ col_offset тут больше, чем индекс символа
+    имя = row['ключ']  # and the comment in Russian
+          ^^^ col_offset here is bigger than the character index
 
-Резать надо байты:
+Slice the bytes:
 
     raw = line.encode('utf-8')
-    было = raw[col:col_end].decode('utf-8')
+    was = raw[col:col_end].decode('utf-8')
 
-Поэтому находка несёт и `col` (байты, как у `ast`), и `col_char` (символы, как у
-среза строки) — чтобы переименование не пришлось переоткрывать заново.
+That is why the finding carries both `col` (bytes, like `ast`) and `col_char`
+(characters, like a string slice) — so that a rename does not have to be reopened from
+scratch.
 
-## ⚠⚠ Перед переименованием — проверка на занятость
+## ⚠⚠ Before a rename — check for occupancy
 
-Имя, которое кажется свободным, бывает занято в той же области, и питон об этом
-молчит до исполнения. Дважды пойманное живьём:
+A name that looks free may be taken in the same scope, and python says nothing about it
+until execution. Caught live, twice:
 
-* `лица` → `faces`, а `faces` был параметром: вышло `const faces = faces` (это
-  было в JS, но в питоне выйдет тише — переменная просто затрётся);
-* `ушло` → `sent`, а `sent` в той же функции уже держал результат круга. Тест
-  сравнивал список с числом и падал на утверждении, которое до правки работало.
+* `лица` → `faces`, but `faces` was a parameter: it came out `const faces = faces`
+  (that was in JS, but in python it will be quieter — the variable is simply overwritten);
+* `ушло` → `sent`, but `sent` in the same function already held the round's result. The
+  test compared a list with a number and failed on an assertion that worked before the fix.
 
-Оба раза правка выглядела механической и безопасной. Поэтому
-`code_cyrillic_taken` есть здесь, а не оставлено на внимательность.
+Both times the edit looked mechanical and safe. Therefore `code_cyrillic_taken` lives here,
+rather than left to attentiveness.
 
-## Чего модуль НЕ делает
+## What the module does NOT do
 
-**Не переименовывает.** Имя по смыслу подбирает человек: одно слово в разных
-местах значит разное — `куда` бывает и адресом ссылки, и сдвигом прокрутки.
-Механическая замена превратила бы это в одно слово на оба случая.
+**It does not rename.** A human picks the name by meaning: one word in different places
+means different things — `куда` can be a link address and a scroll offset at once. A
+mechanical replacement would turn this into one word for both cases.
 
-**Не смотрит в SQL внутри строк.** `SELECT ... AS сутки` — тоже код, и его тоже
-надо чинить, но для `ast` это обычная строка. Ищется отдельно, глазами или
+**It does not look into SQL inside strings.** `SELECT ... AS сутки` is code too, and it
+needs fixing too, but for `ast` it is an ordinary string. Found separately, by eye or with
 `grep 'AS [а-яё_]'`.
 
-## Что добирает `--decls`
+## What `--decls` adds
 
-По умолчанию модуль смотрит только обращения (`ast.Name`) и параметры (`ast.arg`)
-— это имена, которые можно починить на месте. Объявления же молчали: строка
+By default the module looks only at references (`ast.Name`) and parameters (`ast.arg`) —
+these are names that can be fixed in place. Declarations stayed silent though:
 
-    def перепиши(куда):          # аргумент найден, а имя функции — нет
+    def перепиши(куда):          # the argument is found, the function name is not
 
-давала чистый отчёт при кириллической функции, и так же проходили `class`,
-`import ... как`, `global`/`nonlocal`, `except ... как` и `case ... as`. Между тем
-именно объявление попадает в чужие файлы: переименовать обращение, оставив
-объявление, — значит получить `NameError` у соседа.
+gave a clean report on a Cyrillic function, and the same went for `class`, `import ... as`,
+`global`/`nonlocal`, `except ... as`, and `case ... as`. Yet it is exactly the declaration
+that reaches other files: renaming a reference while leaving the declaration means a
+`NameError` for the neighbour.
 
-`--decls` добавляет их к отчёту, с пометкой рода (`def`, `class`, `import`,
-`global`, `except`, `match`). ⚠ У таких узлов `col_offset` указывает на ключевое
-слово (`def`, `global`, `except`), а не на имя, так что позиция имени ищется в
-строке как отдельное слово — иначе указатель уезжает влево ровно на длину слова.
+`--decls` adds them to the report, marked by kind (`def`, `class`, `import`, `global`,
+`except`, `match`). ⚠ On such nodes `col_offset` points at the keyword (`def`, `global`,
+`except`), not at the name, so the name's position is searched in the line as a separate
+word — otherwise the pointer shifts left by exactly the length of the word.
 """
 import argparse
 import ast
@@ -72,48 +73,48 @@ import sys
 
 from pathlib import Path
 
-# Что считаем исходником.
+# What counts as a source.
 CODE_CYRILLIC_GLOB = '*.py'
 
-# Куда не ходим: чужое, собранное и кэш.
+# Where we do not go: foreign, generated, and cache.
 CODE_CYRILLIC_SKIP = ('__pycache__', '.git', '.venv', 'venv', 'node_modules',
-                          'build', 'dist', 'migrations')
+                      'build', 'dist', 'migrations')
 
-# Признак кириллицы. ⚠ `ё` и `Ё` стоят отдельно: в диапазон `а-я` они не входят.
+# The Cyrillic marker. ⚠ `ё` and `Ё` stand apart: they are not inside the `а-я` range.
 CODE_CYRILLIC_RE = re.compile('[а-яёА-ЯЁ]')
 
-# Род имени, у которого `col_offset` указывает на само имя; у прочих — на
-# ключевое слово строки, и позиция имени ищется отдельно.
+# The kind of name whose `col_offset` points at the name itself; for the others — at the
+# statement's keyword, and the name's position is searched separately.
 CODE_CYRILLIC_OFFSET_KINDS = ('name', 'arg')
 
-# Как род объявления подписан в отчёте.
-CODE_CYRILLIC_KINDS = {'name': 'обращение', 'arg': 'параметр', 'def': 'функция',
-                           'class': 'класс', 'import': 'импорт',
-                           'global': 'область', 'except': 'исключение',
-                           'match': 'сопоставление'}
+# How the declaration kind is labelled in the report.
+CODE_CYRILLIC_KINDS = {'name': 'reference', 'arg': 'parameter', 'def': 'function',
+                       'class': 'class', 'import': 'import',
+                       'global': 'scope', 'except': 'exception',
+                       'match': 'match'}
 
 
 def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
-                      decls: bool = False) -> list:
-    """Кириллические имена в коде; пусто — таких нет.
+                  decls: bool = False) -> list:
+    """Cyrillic names in code; empty — there are none.
 
     Args:
-        root: файл или дерево с исходниками.
-        skip: имена каталогов, внутрь которых не заходим.
-        decls: считать и объявления — `def`, `class`, `import ... as`,
-            `global`/`nonlocal`, `except ... as`, `case ... as`. Без них
-            модуль видит только обращения и параметры, и кириллическое
-            объявление проходит чисто (подробности — в заголовке модуля).
+        root: a file or a tree with sources.
+        skip: directory names we do not go into.
+        decls: count declarations too — `def`, `class`, `import ... as`,
+            `global`/`nonlocal`, `except ... as`, `case ... as`. Without them
+            the module sees only references and parameters, and a Cyrillic
+            declaration passes clean (details — in the module docstring).
 
     Returns:
         list: `[{'file', 'func', 'name', 'line', 'col', 'col_char', 'end_char',
-        'kind'}]`. `col` — байты (как отдаёт `ast`), `col_char` и `end_char` —
-        символы (как режется строка). Почему их двое — в заголовке модуля.
-        `kind` — чем является имя: `name`, `arg`, `def`, `class`, `import`,
+        'kind'}]`. `col` is bytes (as `ast` gives them), `col_char` and `end_char` are
+        characters (as a string is sliced). Why there are two — in the module docstring.
+        `kind` is what the name is: `name`, `arg`, `def`, `class`, `import`,
         `global`, `except`, `match`.
 
-    ⚠ `func` — **ближайшая** функция, то есть область имени. Одно слово в разных
-    функциях значит разное, и переименовывать их надо порознь.
+    ⚠ `func` is the **nearest** function, i.e. the scope of the name. One word in
+    different functions means different things, and they must be renamed separately.
     """
     where = Path(root)
     files = ([where] if where.is_file()
@@ -128,7 +129,7 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
             out.append({'file': str(path), 'func': '', 'name': '', 'kind': '',
                         'line': getattr(err, 'lineno', 0) or 0, 'col': 0,
                         'col_char': 0, 'end_char': 0,
-                        'why': f'файл не разбирается: {err}'})
+                        'why': f'file does not parse: {err}'})
             continue
 
         lines = src.split('\n')
@@ -140,7 +141,7 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
             start = len(line.encode('utf-8')[:node.col_offset].decode(
                 'utf-8', 'ignore'))
             if kind not in CODE_CYRILLIC_OFFSET_KINDS:
-                # `col_offset` объявления указывает на ключевое слово, а не на имя.
+                # A declaration's `col_offset` points at the keyword, not at the name.
                 start = _word_char(line, name, start)
             out.append({'file': str(path), 'func': _owner(tree, node),
                         'name': name, 'kind': kind, 'line': node.lineno,
@@ -150,22 +151,22 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
 
 
 def code_cyrillic_taken(path, func: str, want: str) -> bool:
-    """Занято ли имя `want` в области функции `func`. `True` — переименовывать нельзя.
+    """Is the name `want` taken in the scope of the function `func`. `True` — do not rename.
 
     Args:
-        path: файл с исходником.
-        func: имя функции, в которой собираются переименовывать.
-        want: новое имя, которое хотят дать.
+        path: the file with the source.
+        func: the name of the function where the rename is planned.
+        want: the new name being proposed.
 
-    ⚠⚠ **Спрашивать обязательно, а не «на глаз».** Питон не ругается на затёртое
-    имя: переменная просто получает чужое значение, и ошибка вылезает там, где её
-    никто не связывает с переименованием. Оба случая, на которых это выучено, —
-    в заголовке модуля.
+    ⚠⚠ **Asking is mandatory, not "by eye".** Python does not complain about an
+    overwritten name: the variable simply receives someone else's value, and the error
+    surfaces where nobody connects it to the rename. Both cases this was learned from —
+    in the module docstring.
 
-    ⚠ Проверяется и объемлющая область: замыкание видит имена внешней функции, и
-    затереть их так же легко.
-    ⚠ Считаются и объявления: `def` или `class` с таким именем занимает область
-    ровно так же, как параметр, — а без этого проверки имя казалось свободным.
+    ⚠ The enclosing scope is checked too: a closure sees the outer function's names, and
+    overwriting them is just as easy.
+    ⚠ Declarations count too: a `def` or `class` with such a name takes the scope
+    exactly like a parameter — without this the name looked free.
     """
     tree = ast.parse(Path(path).read_text(encoding='utf-8'), filename=str(path))
 
@@ -179,24 +180,24 @@ def code_cyrillic_taken(path, func: str, want: str) -> bool:
             if name == want:
                 return True
 
-    # Верхний уровень модуля: имя оттуда видно внутри любой функции.
+    # The module's top level: a name from there is visible inside any function.
     return any(name == want for _kid, name, _kind in _named(tree, top_only=True,
                                                             decls=True))
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ───────────────────────────────────────────────────────────────────
 
 
 def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None):
-    """Узлы, несущие имя: обращения, параметры, а с `decls` — и объявления.
+    """Nodes that carry a name: references, parameters, and with `decls` — declarations too.
 
-    ⚠ Без `decls` это `ast.Name` и `ast.arg`, а не всё подряд: имена функций и
-    классов не трогаем — переименование объявления тянет за собой всех вызывающих,
-    и это другая работа, которую нельзя делать заодно. Поэтому объявления за
-    пределами проверки — вопрос отдельного прогона с `--decls`, а не случайность.
+    ⚠ Without `decls` this is `ast.Name` and `ast.arg`, not everything: function and
+    class names are left alone — renaming a declaration drags all callers along, and that
+    is a different job that cannot be done together. That is why declarations outside the
+    check are a question of a separate run with `--decls`, not an accident.
 
-    `skip_self` — узел, чьё собственное имя считать не надо: так `def` не делает
-    занятым имя самой функции, когда спрашивают о её области.
+    `skip_self` is the node whose own name should not count: so `def` does not make the
+    function's own name taken when asking about its scope.
     """
     nodes = (tree.body if top_only else ast.walk(tree))
     for node in nodes:
@@ -215,13 +216,13 @@ def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None):
 
 
 def _decl(node):
-    """Объявления, связывающие имя в этом файле: род и само имя узла."""
+    """Declarations binding a name in this file: the kind and the node's own name."""
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         yield node, node.name, 'def'
     elif isinstance(node, ast.ClassDef):
         yield node, node.name, 'class'
     elif isinstance(node, ast.alias):
-        # Псевдоним связывает имя здесь; путь модуля без `as` — имя чужого файла.
+        # The alias binds the name here; a module path without `as` is another file's name.
         yield node, (node.asname or node.name), 'import'
     elif isinstance(node, ast.ImportFrom) and node.module:
         yield node, node.module, 'import'
@@ -237,10 +238,10 @@ def _decl(node):
 
 
 def _word_char(line: str, name: str, after: int) -> int:
-    """Где в строке стоит слово `name` (после `after`); не нашлось — `after`.
+    """Where in the line the word `name` stands (after `after`); not found — `after`.
 
-    Нужно потому, что у объявления `col_offset` показывает на ключевое слово, а
-    имя идёт правее. Ищем целым словом: `err` внутри `ValueError` не считается.
+    Needed because a declaration's `col_offset` points at the keyword, and the name
+    follows to the right. Search as a whole word: `err` inside `ValueError` does not count.
     """
     for match in re.finditer(r'\b' + re.escape(name) + r'\b', line[after:]):
         return after + match.start()
@@ -248,7 +249,7 @@ def _word_char(line: str, name: str, after: int) -> int:
 
 
 def _owner(tree, want) -> str:
-    """Ближайшая функция, в теле которой лежит узел. Вне функций — `<модуль>`."""
+    """The nearest function whose body holds the node. Outside functions — `<module>`."""
     best = ''
     best_line = -1
 
@@ -259,17 +260,17 @@ def _owner(tree, want) -> str:
         if node.lineno <= want.lineno <= end and node.lineno > best_line:
             best, best_line = node.name, node.lineno
 
-    return best or '<модуль>'
+    return best or '<module>'
 
 
 def main() -> int:
-    """CLI: `python -m code_.code_cyrillic <путь> [--decls]`; 1 — есть находки."""
+    """CLI: `python -m code_.code_cyrillic <path> [--decls]`; 1 — there are findings."""
     parser = argparse.ArgumentParser(
-        description='Кириллица в именах кода (комментарии и строки не считаются).')
-    parser.add_argument('root', nargs='?', default='.', help='файл или дерево')
+        description='Cyrillic in code names (comments and strings do not count).')
+    parser.add_argument('root', nargs='?', default='.', help='file or tree')
     parser.add_argument('--decls', action='store_true',
-                        help='смотреть и объявления: def, class, import as, '
-                             'global/nonlocal, except as, case as')
+                        help='count declarations too (def, class, import, global, '
+                             'except as, case as)')
     args = parser.parse_args()
 
     found = code_cyrillic(args.root, decls=args.decls)
@@ -285,10 +286,10 @@ def main() -> int:
         seen.add(key)
         kind = ('' if row['kind'] in ('name', 'arg', '')
                 else f" — {CODE_CYRILLIC_KINDS.get(row['kind'], row['kind'])}")
-        print(f"  ⚠ {row['file']}:{row['line']} [{row['func']}] «{row['name']}»{kind}")
+        print(f"  ⚠ {row['file']}:{row['line']} [{row['func']}] \"{row['name']}\"{kind}")
 
-    print(f'кириллических имён: {len(seen)} (мест: {len(found)})'
-          + ('' if args.decls else '; с --decls видно и объявления'))
+    print(f'cyrillic names: {len(seen)} (places: {len(found)})'
+          + ('' if args.decls else '; with --decls declarations are visible too'))
     return 1 if found else 0
 
 

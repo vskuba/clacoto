@@ -1,25 +1,25 @@
-"""Одинаковые тела, названные разными словами: кандидаты стать одним паттерном.
+"""Identical bodies named in different words: candidates to become one pattern.
 
-Правило — `docs/code_rules.md` §4.2: три места делают одно и то же — это не три
-функции, а один паттерн с точкой различия. Порог названо числом (правило трёх) и
-не зависит от того, «кажется ли похоже» автору.
+The rule — `docs/code_rules.md` §4.2: three places doing the same thing — it is not three
+functions but one pattern with a point of difference. The threshold is a named number (the
+rule of three) and does not depend on whether the author "feels it looks similar".
 
-## Чем инструмент, а не heredoc из правил
+## Why a tool and not a heredoc from the rules
 
-Автопроверка в правилах сравнивает `ast.dump` тел — и ловит лишь **буквальную**
-копию: «тела с заменёнными именами переменных деревья различают, и „похожее с
-двумя другими словами“ проверка пропустит» — сказано там же, с досадой. Здесь
-тела нормализуются: аргументы и локальные имена получают места по порядку
-появления, чужие имена (константы настроек, ключи) — тоже. После этого семь
-обёрток круга, различавших ключами настройки и словом в журнал, совпадают
-деревом, и правило трёх становится вызовом, а не цитатой.
+The auto-check in the rules compares `ast.dump` of bodies — and catches only a **literal**
+copy: "bodies with replaced variable names — trees differ, and 'similar with two other
+words' — the check will pass" — said there too, with irritation. Here bodies are
+normalized: arguments and local names get slots by order of appearance, foreign names
+(settings constants, keys) — too. After that seven wrappers of a circle, differing by
+settings keys and a word in the log, match as a tree, and the rule of three becomes a call,
+not a quote.
 
-## ⚠ Это подсказка, а не запрет
+## ⚠ This is a hint, not a ban
 
-Как и группы в §1.1: вывод не обязан быть пустым, осознанный дубль живёт,
-если объяснён в докстринге. Инструмент показывает **что** сошлось деревом —
-что это один предмет или два разных (ложное обобщение дороже дубля) решает
-человек, как §4.2 и велит.
+Like groups in §1.1: the output does not have to be empty, a deliberate duplicate lives on
+if explained in the docstring. The tool shows **what** matched by tree — whether it is one
+thing or two different (a false generalization costs more than a duplicate) is decided by
+a human, as §4.2 commands.
 """
 import argparse
 import ast
@@ -31,33 +31,33 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path itself
 
-# Каталоги, которые не смотрим никогда: чужой код и следы сборки.
+# Directories we never look at: someone else's code and build traces.
 CODE_TWIN_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
                       'migrations')
 
 
 def code_twin(root: str, min_nodes: int = 5) -> list:
-    """Совпавшие тела определений — группы кандидатов в один паттерн.
+    """Matching bodies of definitions — groups of candidates for one pattern.
 
     Args:
-        root: файл или дерево `.py`.
-        min_nodes: узлов в теле без докстринга, меньше — шум, а не копия
-            (порог унаследован из автопроверки §4.2).
+        root: a file or a `.py` tree.
+        min_nodes: nodes in the body without the docstring, fewer — noise, not a copy
+            (the threshold is inherited from the auto-check of §4.2).
 
     Returns:
-        Список групп; группа — список `{'file', 'line', 'name'}`, определения
-        с совпавшим деревом тела после нормализации имён. Тела сравниваются
-        без докстрингов: докстринг объясняет, но не различает.
+        A list of groups; a group — a list of `{'file', 'line', 'name'}`, definitions
+        with a matching tree of the body after name normalization. Bodies are compared
+        without docstrings: the docstring explains, but does not distinguish.
 
     Raises:
-        RuntimeError: путь не существует.
+        RuntimeError: the path does not exist.
     """
     path = Path(root)
 
     if not path.exists():
-        raise RuntimeError(f'нет такого пути: {root}')
+        raise RuntimeError(f'no such path: {root}')
 
     files = [path] if path.is_file() else sorted(
         one for one in path.rglob('*.py')
@@ -85,27 +85,26 @@ def code_twin(root: str, min_nodes: int = 5) -> list:
 
 
 def code_twin_format(groups: list) -> str:
-    """Отчёт словами: каждая группа — с одной строки на близнеца."""
+    """A report in words: each group — one line per twin."""
     if not groups:
-        return 'тел, совпавших деревом, нет'
+        return 'no bodies matched by tree'
 
     lines = []
     for num, group in enumerate(groups, 1):
-        lines.append(f'\n── кандидат {num}: одно дело в {len(group)} местах')
-        lines += [f"   {d['name']} (стр. {d['line']}) — {d['file']}" for d in group]
+        lines.append(f'\n── candidate {num}: one deed in {len(group)} places')
+        lines += [f"   {d['name']} (line {d['line']}) — {d['file']}" for d in group]
 
-    lines.append(f'\nгрупп: {len(groups)}')
+    lines.append(f'\ngroups: {len(groups)}')
     return '\n'.join(lines).lstrip('\n')
 
 
 def _fingerprint(body: list) -> str:
-    """Дерево тела после нормализации: всякое имя получает место по порядку.
+    """The tree of the body after normalization: every name gets a slot by order.
 
-    Аргументы, локальные и чужие для тела имена (константы настроек, ключи)
-    становятся `_0, _1…` по первому появлению. После этого два тела,
-    различавшиеся только именами, дают одно дерево — ровно то, чего не хватало
-    текстовому рецепту из правил: «тела с заменёнными именами переменных
-    деревья различают», и «похожее с двумя другими словами» проходило мимо.
+    Arguments, locals, and foreign-to-the-body names (settings constants, keys) become
+    `_0, _1…` by first appearance. After that two bodies that differed only by names give
+    one tree — exactly what the textual recipe from the rules lacked: "bodies with replaced
+    variable names — trees differ", and "similar with two other words" passed by.
     """
     tree = ast.Module(body=body, type_ignores=[])
     tree = _Norm().visit(tree)
@@ -114,23 +113,23 @@ def _fingerprint(body: list) -> str:
 
 
 class _Norm(ast.NodeTransformer):
-    """Имя → его позиция первого появления. Порядок появления один — дерево одно."""
+    """Name → its position of first appearance. One appearance order — one tree."""
 
     def __init__(self):
         self.names, self.consts = {}, {}
 
     @staticmethod
     def _slot(seen: dict, key) -> str:
-        """Место имени в порядке первого появления: `_0`, `_1`…
+        """The name's slot in order of first appearance: `_0`, `_1`…
 
-        ⚠ Метода не было вовсе — три `visit_*` ниже звали его с первой версии, и
-        `code_twin` падал `AttributeError` на любом непустом теле. То есть
-        проверка «совпавшие тела», обещанная правилами (§4.2, «Автопроверка»), не
-        работала ни разу с момента написания.
+        ⚠ The method did not exist at all — three `visit_*` below called it from the first
+        version, and `code_twin` fell with `AttributeError` on any non-empty body. That is,
+        the "matching bodies" check promised by the rules (§4.2, "Auto-check") did not work
+        a single time since the moment it was written.
 
-        ⚠⚠ Своя таблица на каждый вид имени (`names`, `consts`) — не мелочь:
-        общая свела бы переменную и строковый литерал в одно место, и два тела,
-        различающиеся **только** ключом настройки, стали бы близнецами.
+        ⚠⚠ A separate table for each kind of name (`names`, `consts`) — not a trifle:
+        a shared one would fold a variable and a string literal into one slot, and two
+        bodies differing **only** by a settings key would become twins.
         """
         if key not in seen:
             seen[key] = f'_{len(seen)}'
@@ -147,22 +146,22 @@ class _Norm(ast.NodeTransformer):
         return node
 
     def visit_Constant(self, node):
-        # ключ настройки и слово в журнал — строки: в близнецах круга различие
-        # живёт именно там, и оно не должно прятаться в литерале.
+        # a settings key and a word in the log — strings: in the twins of a circle the
+        # difference lives exactly there, and it must not hide in the literal.
         node.value = self._slot(self.consts, repr(node.value))
         return node
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Тела, совпавшие деревом: кандидаты стать одним паттерном (§4.2).')
-    parser.add_argument('root', help='файл или дерево')
-    parser.add_argument('--min', type=int, default=5, help='узлов в теле, меньше — шум')
+        description='Bodies matched by tree: candidates to become one pattern (§4.2).')
+    parser.add_argument('root', help='file or tree')
+    parser.add_argument('--min', type=int, default=5, help='nodes in the body, fewer — noise')
     args = parser.parse_args()
 
     try:
         print(code_twin_format(code_twin(args.root, args.min)))
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     raise SystemExit(0)

@@ -1,15 +1,15 @@
 """
-Коммит против стиля истории: `<модуль>: <что и почему>`.
+Commit against the history style: `<module>: <what and why>`.
 
-Коммит здесь читает тот, кто через полгода спрашивает «зачем это было». Стиль
-один на все репозитории человека: префикс — модуль, который правили (такой
-файл/каталог в репо есть), дальше — что и почему, а не «fix». До `git commit`
-это стоит дороже, чем после: переписывать историю ради сообщения — второй
-резо.
+The commit here is read by someone who in half a year asks "why was this". The style
+is one for all the person's repositories: prefix — the module that was edited (such
+a file/directory exists in the repo), then — what and why, not "fix". Before `git commit`
+this costs more than after: rewriting history for a message is a
+second take.
 
-Что сверяется: формат `<module>: <что>`, существо модуля в репозитории
-(`git ls-files`), содержательность subject-а (не «fix»/«wip» и не в одно слово).
-Диффы инструмент не трогает — он про текст.
+What is checked: the `<module>: <what>` format, the module's existence in the repository
+(`git ls-files`), subject meaningfulness (not "fix"/"wip" and not a single word).
+The tool does not touch diffs — it is about text.
 """
 import argparse
 import re
@@ -22,15 +22,15 @@ _STOP = {'fix', 'правка', 'правки', 'wip', 'update', 'обновле
 
 
 def commit_style_lint(n=1, ref='HEAD', root='.') -> list[dict]:
-    """Последние n сообщений history по стилю; список находок {ref, subject, why}.
+    """Last n history messages against the style; a list of findings {ref, subject, why}.
 
     Args:
-        n: сколько последних сообщений смотреть.
-        ref: что смотреть (`HEAD`, диапазон `main..branch`).
-        root: корень репозитория (для сверки имён модулей с `git ls-files`).
+        n: how many last messages to look at.
+        ref: what to look at (`HEAD`, a range `main..branch`).
+        root: repository root (to check module names against `git ls-files`).
 
     Returns:
-        [{'ref', 'subject', 'why'}, ...]; пусто — стиль цел.
+        [{'ref', 'subject', 'why'}, ...]; empty — the style is intact.
     """
     def git(*args):
         return run(('git', '-C', str(root), *args), capture_output=True,
@@ -46,29 +46,29 @@ def commit_style_lint(n=1, ref='HEAD', root='.') -> list[dict]:
         m = _SUBJECT.match(subject)
         if not m:
             out.append({'ref': sha, 'subject': subject[:70],
-                        'why': 'нет формата `<модуль>: <что и почему>`'})
+                        'why': 'no `<module>: <what and why>` format'})
             continue
         module, body = m.group(1), m.group(2)
         if Path(module).name not in stems:
             out.append({'ref': sha, 'subject': subject[:70],
-                        'why': f'модуля `{module}` нет в репозитории'})
+                        'why': f'module `{module}` not in the repository'})
         if body.lower() in _STOP or len(body) < 12:
             out.append({'ref': sha, 'subject': subject[:70],
-                        'why': 'subject без «что и почему»'})
+                        'why': 'subject without "what and why"'})
     return out
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Коммит-сообщения против стиля репо; диффы не трогает.')
-    ap.add_argument('-n', type=int, default=1, help='сколько сообщений смотреть')
-    ap.add_argument('ref', default='HEAD', help='что смотреть (HEAD, A..B)')
-    ap.add_argument('--root', default='.', help='корень репозитория')
+        description='Commit messages against the repo style; does not touch diffs.')
+    ap.add_argument('-n', type=int, default=1, help='how many messages to look at')
+    ap.add_argument('ref', default='HEAD', help='what to look at (HEAD, A..B)')
+    ap.add_argument('--root', default='.', help='repository root')
     ns = ap.parse_args()
     try:
         found = commit_style_lint(ns.n, ns.ref, ns.root)
         for item in found:
             print(f"{item['ref']}: {item['why']}: {item['subject']}")
-        print(f'находок: {len(found)}')
+        print(f'findings: {len(found)}')
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

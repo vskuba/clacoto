@@ -1,8 +1,8 @@
 """
-Тесты публичных помощников выкладки: повтор до успеха, номер PR без гонки.
+Tests of the public ship helpers: retry until success, PR number without a race.
 
-Сеть — подмена: `subprocess.run` и `time.sleep` модуля, живых gh/git и api.github.com
-тест не трогает.
+Network — stubbed: `subprocess.run` and `time.sleep` of the module, no live gh/git or api.github.com
+is touched by the test.
 """
 from collections import namedtuple
 
@@ -15,14 +15,14 @@ Done = namedtuple('Done', 'returncode stdout stderr')
 
 @pytest.fixture
 def no_wait(monkeypatch):
-    """Паузы повтора — в список, не в реальный сон."""
+    """Retry pauses — into a list, not a real sleep."""
     sleeps = []
     monkeypatch.setattr(m.time, 'sleep', lambda s: sleeps.append(s))
     return sleeps
 
 
 def test_retry_gives_stdout_after_failures(monkeypatch, no_wait):
-    """Два i/o промаха, третья попытка удалась: stdout есть, пауз — две."""
+    """Two i/o misses, the third attempt succeeded: stdout present, two pauses."""
     bag = [(1, '', 'dial tcp: i/o timeout'), (1, '', 'dial tcp: i/o timeout'), (0, 'ok-out', '')]
 
     def run(argv, cwd=None, capture_output=False, text=False):
@@ -35,7 +35,7 @@ def test_retry_gives_stdout_after_failures(monkeypatch, no_wait):
 
 
 def test_retry_raises_with_command_and_tail(monkeypatch, no_wait):
-    """Все попытки мимо: `RuntimeError` с командой и хвостом stderr."""
+    """All attempts missed: `RuntimeError` with the command and the stderr tail."""
     def run(argv, cwd=None, capture_output=False, text=False):
         return Done(1, '', 'could not read from remote repository')
 
@@ -47,7 +47,7 @@ def test_retry_raises_with_command_and_tail(monkeypatch, no_wait):
 
 
 def test_pr_ensure_takes_existing_without_create(monkeypatch):
-    """Открытый PR head→base уже есть — create не зовём вовсе."""
+    """An open PR head→base already exists — create is not called at all."""
     def run(argv, cwd=None, capture_output=False, text=False):
         assert argv[:3] == ['gh', 'pr', 'list']
         assert '--state' in argv and 'open' in argv
@@ -58,7 +58,7 @@ def test_pr_ensure_takes_existing_without_create(monkeypatch):
 
 
 def test_pr_ensure_creates_when_absent(monkeypatch, no_wait):
-    """PR нет — создаём и берём номер list'ом без state (view не умеет --head)."""
+    """No PR — create and take the number by list without state (view cannot --head)."""
     calls = []
 
     def run(argv, cwd=None, capture_output=False, text=False):
@@ -74,7 +74,7 @@ def test_pr_ensure_creates_when_absent(monkeypatch, no_wait):
 
 
 def test_pr_ensure_races_already_exists(monkeypatch, no_wait):
-    """Гонка: create говорит «already exists» — номер берём из list, не падаем."""
+    """Race: create says "already exists" — take the number from list, do not fall."""
     def run(argv, cwd=None, capture_output=False, text=False):
         if argv[:3] == ['gh', 'pr', 'create']:
             return Done(1, '', 'pull request already exists for branch "br"')
@@ -85,7 +85,7 @@ def test_pr_ensure_races_already_exists(monkeypatch, no_wait):
 
 
 def test_pr_ensure_propagates_real_failure(monkeypatch, no_wait):
-    """create мимо не по гонке — наружу, с текстом gh."""
+    """create missed not by race — outward, with the gh text."""
     def run(argv, cwd=None, capture_output=False, text=False):
         if argv[:3] == ['gh', 'pr', 'list']:
             return Done(0, '[]', '')
@@ -97,6 +97,6 @@ def test_pr_ensure_propagates_real_failure(monkeypatch, no_wait):
 
 
 def test_helpers_are_public_not_private():
-    """Правило имен: помощники публичные, старых приватных имен не осталось."""
+    """Naming rule: helpers are public, no old private names left."""
     assert callable(m.commit_pr_ship_retry) and callable(m.commit_pr_ship_pr_ensure)
     assert not hasattr(m, '_retry') and not hasattr(m, '_pr_ensure')

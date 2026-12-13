@@ -1,8 +1,8 @@
-"""Офлайн-тесты отрисовки модели схемы в Mermaid и страницы HTML.
+"""Offline tests for rendering the schema model to Mermaid and the HTML page.
 
-Схемы — чистые генераторы текста: feeding synthetic dicts from `code_map_model`,
-ни разбора, ни файлов не нужно; пути — временные, чтобы `_rel` давал стабильные
-относительные пути без учёта симлинков машины.
+Schemas are pure text generators: feeding synthetic dicts from `code_map_model`,
+no parsing or files needed; paths are temporary so `_rel` gives stable
+relative paths regardless of the machine's symlinks.
 """
 import pytest
 
@@ -16,7 +16,7 @@ from code_.map.code_map_render import (
     code_map_render_page)
 from code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_JS, CODE_MAP_RENDER_TREE_SHAPES, code_map_render_tree_index
 
-# ————— передача данных —————
+# ————— data passing —————
 
 
 def test_code_map_render_data_empty():
@@ -25,105 +25,105 @@ def test_code_map_render_data_empty():
 
 
 def test_code_map_render_data_writer_arrow_reader(tmp_path):
-    model = _model([_scenario('s1', 'пишет заказ', file=tmp_path / 'A.php'),
-                    _scenario('s2', 'читает заказ', file=tmp_path / 'B.php')],
+    model = _model([_scenario('s1', 'writes order', file=tmp_path / 'A.php'),
+                    _scenario('s2', 'reads order', file=tmp_path / 'B.php')],
                    keys={'token': {'write': [_ref('s1')], 'read': [_ref('s2', safe=True)]}})
     text = code_map_render_data(model)
     assert text.startswith('flowchart LR\n')
     assert f'  k0[/"{CODE_MAP_RENDER_ICON_SLOT}token"/]:::data' in text
-    assert '  w1["▶\u00a0пишет заказ"] --> k0' in text
-    assert '  k0 -.-> r2["▶\u00a0читает заказ"]' in text
-    assert 'classDef crit' in text                       # хвост с определениями цветов
+    assert '  w1["▶\u00a0writes order"] --> k0' in text
+    assert '  k0 -.-> r2["▶\u00a0reads order"]' in text
+    assert 'classDef crit' in text                       # tail with color definitions
 
 
 def test_code_map_render_data_unsafe_reader_dashed(tmp_path):
-    model = _model([_scenario('s1', 'пишет', file=tmp_path / 'A.php'),
-                    _scenario('s2', 'читает', file=tmp_path / 'B.php')],
+    model = _model([_scenario('s1', 'writes', file=tmp_path / 'A.php'),
+                    _scenario('s2', 'reads', file=tmp_path / 'B.php')],
                    keys={'token': {'write': [_ref('s1')],
                                    'read': [_ref('s2', safe=True), _ref('s2', safe=False, line=9)]}})
     text = code_map_render_data(model)
-    assert '-. "без проверки" .->' in text
+    assert '-. "unvalidated" .->' in text
 
 
 def test_code_map_render_data_writers_deduped(tmp_path):
-    model = _model([_scenario('s1', 'пишет', file=tmp_path / 'A.php')],
+    model = _model([_scenario('s1', 'writes', file=tmp_path / 'A.php')],
                    keys={'a': {'write': [_ref('s1'), _ref('s1', line=7)], 'read': []},
                          'b': {'write': [], 'read': []}})
     text = code_map_render_data(model)
     assert sum(1 for line in text.splitlines() if line.endswith('--> k0')) == 1
 
 
-# ————— обзор —————
+# ————— overview —————
 
 
 def test_code_map_render_overview_colors_and_targets(tmp_path):
-    scenario = _scenario('s1', 'Заказ', steps=[
+    scenario = _scenario('s1', 'Order', steps=[
         _step('external', 'Bank API', file=tmp_path / 'A.php', line=10, url='https://b/api'),
-        _step('db', 'заказ в БД', file=tmp_path / 'A.php', line=11)], file=tmp_path / 'A.php')
-    quiet = _scenario('s2', 'Спокойный', file=tmp_path / 'B.php')
-    findings = [_finding('crit', file=tmp_path / 'A.php', line=10, scenario='Заказ'),
-                _finding('minor', file=tmp_path / 'B.php', line=3, scenario='Спокойный')]
+        _step('db', 'order to DB', file=tmp_path / 'A.php', line=11)], file=tmp_path / 'A.php')
+    quiet = _scenario('s2', 'Quiet', file=tmp_path / 'B.php')
+    findings = [_finding('crit', file=tmp_path / 'A.php', line=10, scenario='Order'),
+                _finding('minor', file=tmp_path / 'B.php', line=3, scenario='Quiet')]
     text = code_map_render_overview(_model([scenario, quiet]), findings)
-    assert '  s0["▶\u00a0Заказ"]:::crit' in text
-    assert '["▶\u00a0Спокойный"]' in text                # мелочь не красит; id следующий — счётчик общий
+    assert '  s0["▶\u00a0Order"]:::crit' in text
+    assert '["▶\u00a0Quiet"]' in text                # minor does not color; next id — shared counter
     assert ':::minor' not in text
     assert f'{{{{"{CODE_MAP_RENDER_ICON_SLOT}Bank API"}}}}:::ext' in text
-    assert f'[("{CODE_MAP_RENDER_ICON_SLOT}хранилище")]:::ext' in text   # цель БД — общая вершина
+    assert f'[("{CODE_MAP_RENDER_ICON_SLOT}storage")]:::ext' in text   # DB target — a shared node
 
 
 def test_code_map_render_overview_repeat_edge_counted(tmp_path):
-    scenario = _scenario('s1', 'Заказ', steps=[
+    scenario = _scenario('s1', 'Order', steps=[
         _step('external', 'Bank API', file=tmp_path / 'A.php', line=10, url='https://b/api'),
         _step('external', 'Bank API', file=tmp_path / 'A.php', line=20, url='https://b/api'),
-        _step('queue', 'отчёт', file=tmp_path / 'A.php', line=30)], file=tmp_path / 'A.php')
+        _step('queue', 'report', file=tmp_path / 'A.php', line=30)], file=tmp_path / 'A.php')
     text = code_map_render_overview(_model([scenario]), [])
     assert '-- "×2" -->' in text
-    assert f'(["{CODE_MAP_RENDER_ICON_SLOT}очередь"]):::ext' in text
+    assert f'(["{CODE_MAP_RENDER_ICON_SLOT}queue"]):::ext' in text
 
 
-# ————— лента сценария —————
+# ————— scenario ribbon —————
 
 
 def test_code_map_render_flow_header(tmp_path):
-    scenario = _scenario('s1', 'Заказ', file=tmp_path / 'A.php')
+    scenario = _scenario('s1', 'Order', file=tmp_path / 'A.php')
     text = code_map_render_flow(scenario, [], {}, str(tmp_path))
-    assert text.splitlines()[:4] == ['sequenceDiagram', '  participant S as ▶\u00a0Заказ',
-                                     '  participant D as Данные и хранилище', '  participant X as Чужая система']
+    assert text.splitlines()[:4] == ['sequenceDiagram', '  participant S as ▶\u00a0Order',
+                                     '  participant D as Data and storage', '  participant X as External system']
 
 
 def test_code_map_render_flow_rows_by_kind(tmp_path):
     scenario = _scenario('s1', steps=[
         _step('external', 'Bank API', file=tmp_path / 'A.php'),
-        _step('db', 'заказ в БД', file=tmp_path / 'A.php'),
-        _step('queue', 'отчёт', file=tmp_path / 'A.php'),
-        _step('throw', 'нет доступа', file=tmp_path / 'A.php'),
-        _step('drop', 'подпись', file=tmp_path / 'A.php'),
+        _step('db', 'order to DB', file=tmp_path / 'A.php'),
+        _step('queue', 'report', file=tmp_path / 'A.php'),
+        _step('throw', 'no access', file=tmp_path / 'A.php'),
+        _step('drop', 'signature', file=tmp_path / 'A.php'),
         _step('key', 'token', file=tmp_path / 'A.php', op='write'),
         _step('key', 'token', file=tmp_path / 'A.php', op='read', line=6),
-        _step('key', 'лишний', file=tmp_path / 'A.php', op='read', line=7),
+        _step('key', 'spare', file=tmp_path / 'A.php', op='read', line=7),
         _step('fn', 'helper()', file=tmp_path / 'A.php', line=8)])
     text = code_map_render_flow(scenario, [], {'token': {}}, str(tmp_path))
     rows = [line.strip() for line in text.splitlines()]
     assert 'S->>X: Bank API' in rows
-    assert 'S->>D: заказ в БД — запись' in rows
-    assert 'S->>X: в очередь — отчёт' in rows
-    assert 'S--xS: нет доступа' in rows
-    assert 'S->>S: подпись() — результат не используется' in rows
-    assert 'S->>D: пишет token' in rows
-    assert 'D-->>S: читает token' in rows
+    assert 'S->>D: order to DB — write' in rows
+    assert 'S->>X: to the queue — report' in rows
+    assert 'S--xS: no access' in rows
+    assert 'S->>S: signature() — result unused' in rows
+    assert 'S->>D: writes token' in rows
+    assert 'D-->>S: reads token' in rows
     assert sum(1 for row in rows if row.startswith('S->>')) + sum(1 for row in rows if row.startswith('D-->>')) == 6
-    assert 'лишний' not in text                          # ключ вне общего списка не рисуется
-    assert 'helper()' not in text                        # свои функции в ленте — не сообщения
+    assert 'spare' not in text                          # a key outside the shared list is not drawn
+    assert 'helper()' not in text                        # own functions in the ribbon are not messages
 
 
 def test_code_map_render_flow_opt_open_and_close(tmp_path):
-    scenario = _scenario('s1', steps=[_step('db', 'пишет', file=tmp_path / 'A.php', line=5, conds=['is_ok']),
-                                      _step('db', 'итог', file=tmp_path / 'A.php', line=9)],
+    scenario = _scenario('s1', steps=[_step('db', 'writes', file=tmp_path / 'A.php', line=5, conds=['is_ok']),
+                                      _step('db', 'total', file=tmp_path / 'A.php', line=9)],
                          file=tmp_path / 'A.php')
     text = code_map_render_flow(scenario, [], {}, str(tmp_path))
     rows = [line.strip() for line in text.splitlines()]
     assert 'opt is_ok' in rows and rows.count('end') == 1
-    assert rows.index('opt is_ok') < rows.index('S->>D: пишет — запись') < rows.index('end')
+    assert rows.index('opt is_ok') < rows.index('S->>D: writes — write') < rows.index('end')
 
 
 def test_code_map_render_flow_nested_opts_reuse(tmp_path):
@@ -133,14 +133,14 @@ def test_code_map_render_flow_nested_opts_reuse(tmp_path):
                          file=tmp_path / 'A.php')
     text = code_map_render_flow(scenario, [], {}, str(tmp_path))
     rows = [line.strip() for line in text.splitlines()]
-    assert rows.count('opt x') == 1                     # общее условие не открывается заново
+    assert rows.count('opt x') == 1                     # a shared condition is not reopened
     assert rows.count('opt y') == 2
     assert rows.count('end') == 3
 
 
 def test_code_map_render_flow_repeated_row_deduped(tmp_path):
-    scenario = _scenario('s1', steps=[_step('db', 'пишет', file=tmp_path / 'A.php', line=5),
-                                      _step('db', 'пишет', file=tmp_path / 'A.php', line=6)],
+    scenario = _scenario('s1', steps=[_step('db', 'writes', file=tmp_path / 'A.php', line=5),
+                                      _step('db', 'writes', file=tmp_path / 'A.php', line=6)],
                          file=tmp_path / 'A.php')
     meta = []
     text = code_map_render_flow(scenario, [], {}, str(tmp_path), meta)
@@ -149,12 +149,12 @@ def test_code_map_render_flow_repeated_row_deduped(tmp_path):
 
 
 def test_code_map_render_flow_finding_red_block(tmp_path):
-    target = _step('db', 'пишет', file=tmp_path / 'A.php', line=5)
+    target = _step('db', 'writes', file=tmp_path / 'A.php', line=5)
     scenario = _scenario('s1', steps=[target], file=tmp_path / 'A.php')
-    text = code_map_render_flow(scenario, [_finding('warn', file=tmp_path / 'A.php', line=5, text='без проверки')],
+    text = code_map_render_flow(scenario, [_finding('warn', file=tmp_path / 'A.php', line=5, text='unvalidated')],
                                 {}, str(tmp_path))
     assert 'rect rgba(178,106,0,0.14)' in text
-    assert 'Note over S: без проверки' in text
+    assert 'Note over S: unvalidated' in text
 
 
 def test_code_map_render_flow_meta_per_row(tmp_path):
@@ -165,26 +165,26 @@ def test_code_map_render_flow_meta_per_row(tmp_path):
     code_map_render_flow(scenario, [], {}, str(tmp_path), meta)
     assert meta[0]['t'] == 'Bank' and meta[0]['k'] == 'external'
     assert meta[0]['f'] == 'dir/A.php' and meta[0]['l'] == 5
-    assert meta[0]['d'] == ['в функции pay()', 'при условии: is_ok']
+    assert meta[0]['d'] == ['in function pay()', 'when: is_ok']
 
 
 def test_code_map_render_flow_steps_capped(tmp_path):
-    steps = [_step('external', f'шаг {n}', file=tmp_path / 'A.php', line=n) for n in range(1, CODE_MAP_RENDER_STEPS + 6)]
+    steps = [_step('external', f'step {n}', file=tmp_path / 'A.php', line=n) for n in range(1, CODE_MAP_RENDER_STEPS + 6)]
     scenario = _scenario('s1', steps=steps, file=tmp_path / 'A.php')
     meta = []
     text = code_map_render_flow(scenario, [], {}, str(tmp_path), meta)
     assert sum(1 for line in text.splitlines() if 'S->>X:' in line) == CODE_MAP_RENDER_STEPS
-    assert 'Note over S,X: … дальше шаги свёрнуты' in text
+    assert 'Note over S,X: … further steps folded' in text
     assert len(meta) == CODE_MAP_RENDER_STEPS
 
 
-# ————— логика файла —————
+# ————— file logic —————
 
 
 def test_code_map_render_file_empty(tmp_path):
     assert code_map_render_file({'scenarios': [], 'keys': {}}, 'A.php', str(tmp_path)) == ''
     model = _model([], funcs=[_func('f1', file=tmp_path / 'A.php')])
-    assert 'subgraph' not in code_map_render_file(model, 'A.php', str(tmp_path))   # без действий — без полос
+    assert 'subgraph' not in code_map_render_file(model, 'A.php', str(tmp_path))   # no actions — no lanes
 
 
 def test_code_map_render_file_lanes_order_and_shapes(tmp_path):
@@ -192,14 +192,14 @@ def test_code_map_render_file_lanes_order_and_shapes(tmp_path):
     f1 = _func('f1', 'worker', 'Api', file, 10, [_act('external', 11, label='GET /v1'),
                                                  _act('call', 12, target='f2')])
     f2 = _func('f2', 'helper', 'Api', file, 30)
-    f3 = _func('f3', 'entry_point', 'Api', file, 20, [_act('db', 21, label='заказ')], entry=True)
+    f3 = _func('f3', 'entry_point', 'Api', file, 20, [_act('db', 21, label='order')], entry=True)
     meta = {}
     text = code_map_render_file(_model([], funcs=[f1, f2, f3]), 'A.php', str(tmp_path), meta)
     assert text.index('function\u00a0entry_point()') < text.index('function\u00a0worker()')
     assert f'{{{{"{CODE_MAP_RENDER_ICON_SLOT}GET /v1"}}}}:::ext' in text
-    assert f'[("{CODE_MAP_RENDER_ICON_SLOT}запись в хранилище")]:::ext' in text
-    assert '→ helper()' not in text                      # свой помощник без действий — шум полосы
-    assert '~~~' in text                                 # полосы связаны невидимой чертой
+    assert f'[("{CODE_MAP_RENDER_ICON_SLOT}write to storage")]:::ext' in text
+    assert '→ helper()' not in text                      # own helper without actions is lane noise
+    assert '~~~' in text                                 # lanes linked by an invisible line
     assert 'classDef entry' in text
     assert meta['lane0']['k'] == 'function'
 
@@ -224,12 +224,12 @@ def test_code_map_render_file_key_merge_and_cap(tmp_path):
     acts = [_act('key', 10 + n, label=f'k{n}', op='write', family='extra') for n in range(1, 9)]
     f1 = _func('f1', 'worker', 'Api', tmp_path / 'A.php', 5, acts)
     text = code_map_render_file(_model([], funcs=[f1]), 'A.php', str(tmp_path))
-    assert 'пишет extra: k1, k2, k3, k4, k5, k6 +2' in text   # соседи одного рода — одна вершина
-    assert text.count('пишет extra') == 1
+    assert 'writes extra: k1, k2, k3, k4, k5, k6 +2' in text   # adjacent keys of one op — one node
+    assert text.count('writes extra') == 1
 
 
 def test_code_map_render_file_lane_steps_capped(tmp_path):
-    acts = [_act('external', 10 + n, label=f'шаг {n}') for n in range(25)]
+    acts = [_act('external', 10 + n, label=f'step {n}') for n in range(25)]
     f1 = _func('f1', 'worker', 'Api', tmp_path / 'A.php', 5, acts)
     text = code_map_render_file(_model([], funcs=[f1]), 'A.php', str(tmp_path))
     assert sum(1 for line in text.splitlines() if ':::ext' in line) == 18
@@ -245,14 +245,14 @@ def test_code_map_render_file_mark_highlights(tmp_path):
     file = tmp_path / 'A.php'
     f1 = _func('f1', 'worker', 'Api', file, 5, [_act('external', 11, label='GET /v1')])
     model = _model([], funcs=[f1])
-    model['marks'] = {'A.php:11': _finding('crit', file=file, line=11, text='читает без проверки')}
+    model['marks'] = {'A.php:11': _finding('crit', file=file, line=11, text='reads without validation')}
     meta = {}
     text = code_map_render_file(model, 'A.php', str(tmp_path), meta)
     assert 'hotcrit' in text
-    assert any(row.startswith('⚠ дефект') for row in meta['s1']['d'])
+    assert any(row.startswith('⚠ defect') for row in meta['s1']['d'])
 
 
-# ————— папка блоками —————
+# ————— folder in blocks —————
 
 
 def test_code_map_render_dir_blocks_empty(tmp_path):
@@ -267,8 +267,8 @@ def test_code_map_render_dir_blocks_parts(tmp_path):
     text = code_map_render_dir_blocks(_model([], funcs=[fa, fb]), '', str(tmp_path), meta)
     assert '[["▣\u00a0a/"]]:::entry' in text
     assert '("▤\u00a0B.php"):::fn' in text
-    assert '-- "зовёт" -->' in text
-    assert 'файлов внутри: 1' in str(meta['c0']['d'])
+    assert '-- "calls" -->' in text
+    assert 'files inside: 1' in str(meta['c0']['d'])
     assert meta['c0']['dir'] == 'a'
 
 
@@ -276,11 +276,11 @@ def test_code_map_render_dir_blocks_about_words(tmp_path):
     fa = _func('fa', 'x', 'X', tmp_path / 'a/X.php', 5, [_act('db', 6, label='x')])
     fb = _func('fb', 'b', '', tmp_path / 'B.php', 30, [_act('db', 31, label='y')])
     model = _model([], funcs=[fa, fb])
-    model['plain'] = {'files': {'B.php': 'Делает B. Детали.'}, 'dirs': {'a': 'Папка A.'}}
+    model['plain'] = {'files': {'B.php': 'Does B. Details.'}, 'dirs': {'a': 'Folder A.'}}
     meta = {}
     text = code_map_render_dir_blocks(model, '', str(tmp_path), meta)
-    assert '▤\u00a0B.php<br/>Делает B' in text and 'Детали' not in text
-    assert '▣\u00a0a/<br/>Папка A' in text
+    assert '▤\u00a0B.php<br/>Does B' in text and 'Details' not in text
+    assert '▣\u00a0a/<br/>Folder A' in text
     assert meta['c1'].get('model') is True
 
 
@@ -288,17 +288,17 @@ def test_code_map_render_dir_blocks_quiet_rows(tmp_path):
     funcs = [_func(f'f{n}', f'n{n}', 'C', tmp_path / f'{name}.php', n, [_act('db', n + 1, label='x')])
              for n, name in enumerate('ABCDE')]
     text = code_map_render_dir_blocks(_model([], funcs=funcs), '', str(tmp_path))
-    assert sum(1 for line in text.splitlines() if '~~~' in line) == 2   # ряды по три
+    assert sum(1 for line in text.splitlines() if '~~~' in line) == 2   # rows of three
 
 
 def test_code_map_render_dir_blocks_repeat_edge(tmp_path):
     fa = _func('fa', 'x', 'X', tmp_path / 'A.php', 5, [_act('call', 6, target='fb'), _act('call', 8, target='fb')])
     fb = _func('fb', 'b', 'B', tmp_path / 'B.php', 30)
     text = code_map_render_dir_blocks(_model([], funcs=[fa, fb]), '', str(tmp_path))
-    assert '-- "зовёт ×2" -->' in text
+    assert '-- "calls ×2" -->' in text
 
 
-# ————— блок-схема функции —————
+# ————— function flowchart —————
 
 
 def test_code_map_render_flowchart_frame_only(tmp_path):
@@ -314,30 +314,30 @@ def test_code_map_render_flowchart_cond_diamond(tmp_path):
     meta = {}
     text = code_map_render_flowchart(func, {'f1': func}, str(tmp_path), meta)
     assert f'{{{{"{CODE_MAP_RENDER_ICON_SLOT}is_ok?"}}}}:::cond' in text
-    assert 'd0 -->|да| s1' in text and 's1 --> en' in text and 'd0 -->|нет| en' in text
-    assert 'en(["конец"]):::fn' in text
+    assert 'd0 -->|yes| s1' in text and 's1 --> en' in text and 'd0 -->|no| en' in text
+    assert 'en(["end"]):::fn' in text
     assert meta['d0']['k'] == 'cond'
     assert meta['st'] is meta['fn'] and meta['fn']['k'] == 'function'
 
 
 def test_code_map_render_flowchart_check_step_single_diamond(tmp_path):
     func = _func('f1', 'op', 'A', tmp_path / 'A.php', 5)
-    plain = {'summary': 'Платит', 'input': 'заказ', 'output': 'квиток',
-             'steps': [{'do': 'проверяет сумму', 'if': 'сумма есть', 'kind': 'check', 'lines': [7]},
-                       {'do': 'отправляет в банк', 'if': '', 'kind': 'send', 'lines': [9]}]}
+    plain = {'summary': 'Pays', 'input': 'order', 'output': 'receipt',
+             'steps': [{'do': 'checks the amount', 'if': 'amount present', 'kind': 'check', 'lines': [7]},
+                       {'do': 'sends to the bank', 'if': '', 'kind': 'send', 'lines': [9]}]}
     meta = {}
     text = code_map_render_flowchart(func, {}, str(tmp_path), meta, plain)
-    assert f'{{{{"{CODE_MAP_RENDER_ICON_SLOT}сумма есть?"}}}}:::cond' in text
-    assert 'd0 --> s1' in text                          # без условия — одна стрелка без подписи
-    assert 'en(' not in text                            # одна стрелка из последнего шага — конец не нужен
-    assert meta['fn']['in'] == 'заказ' and meta['fn']['model'] is True
+    assert f'{{{{"{CODE_MAP_RENDER_ICON_SLOT}amount present?"}}}}:::cond' in text
+    assert 'd0 --> s1' in text                          # no condition — a single unlabeled arrow
+    assert 'en(' not in text                            # one arrow from the last step — no end needed
+    assert meta['fn']['in'] == 'order' and meta['fn']['model'] is True
 
 
 def test_code_map_render_flowchart_throw_breaks_chain(tmp_path):
     func = _func('f1', 'op', 'A', tmp_path / 'A.php', 5,
-                 [_act('throw', 6, label='нет доступа'), _act('external', 9, label='Bank')])
+                 [_act('throw', 6, label='no access'), _act('external', 9, label='Bank')])
     text = code_map_render_flowchart(func, {}, str(tmp_path))
-    assert ' --> s1' not in text                        # после исключения цепочка обрывается
+    assert ' --> s1' not in text                        # after an exception the chain breaks
     assert 'en(' not in text
 
 
@@ -346,14 +346,14 @@ def test_code_map_render_flowchart_mark_lands_on_own_step(tmp_path):
     func = _func('f1', 'op', 'A', tmp_path / 'A.php', 5,
                  [_act('call', 5, target='f2'), _act('key', 5, label='k', op='read', family='extra')])
     meta = {}
-    marks = {'A.php:5': _finding('crit', kind='unsafe', file=tmp_path / 'A.php', line=5, text='без проверки')}
+    marks = {'A.php:5': _finding('crit', kind='unsafe', file=tmp_path / 'A.php', line=5, text='unvalidated')}
     text = code_map_render_flowchart(func, {'f1': func, 'f2': helper}, str(tmp_path), meta, None, marks)
     assert sum(1 for line in text.splitlines() if line.startswith('  class s')) == 1
-    assert 'class s1 hotcrit' in text                   # находка «читает без проверки» — на чтение
-    assert meta['s1']['d'][0].startswith('⚠ дефект')
+    assert 'class s1 hotcrit' in text                   # the "reads without validation" finding lands on the read
+    assert meta['s1']['d'][0].startswith('⚠ defect')
 
 
-# ————— диаграмма классов —————
+# ————— class diagram —————
 
 
 def test_code_map_render_classes_empty():
@@ -368,8 +368,8 @@ def test_code_map_render_classes_members(tmp_path):
     text = code_map_render_classes([f1, f2, f3], {'f1': f1, 'f2': f2, 'f3': f3}, str(tmp_path), meta)
     assert text.startswith('classDiagram')
     assert 'class C0["Api"] {' in text and '    +m1()' in text and '    -m2()' in text
-    assert 'class C1["B"] {' in text and '    <<модуль>>' in text
-    assert meta['C0']['d'][0] == 'методов: 2'
+    assert 'class C1["B"] {' in text and '    <<module>>' in text
+    assert meta['C0']['d'][0] == 'methods: 2'
 
 
 def test_code_map_render_classes_kw_and_calls(tmp_path):
@@ -380,8 +380,8 @@ def test_code_map_render_classes_kw_and_calls(tmp_path):
     meta = {}
     text = code_map_render_classes([f1, f2], {'f1': f1, 'f2': f2, 'f9': f9}, str(tmp_path), meta)
     assert '    <<trait>>' in text
-    assert ' : зовёт ×2' in text and '..>' in text
-    assert 'вне выбранного' in str(meta)                # класс вне выбранного — вершиной-заглушкой
+    assert ' : calls ×2' in text and '..>' in text
+    assert 'outside the selection' in str(meta)                # a class outside the selection — a stub node
 
 
 def test_code_map_render_classes_far_folded(tmp_path):
@@ -394,19 +394,20 @@ def test_code_map_render_classes_far_folded(tmp_path):
         func['acts'] = [_act('db', func['line'] + 1, label='x')]
     by_id = {func['id']: func for func in funcs}
     text = code_map_render_classes(funcs, by_id, str(tmp_path))
-    assert 'ещё 7 без связей' in text
-    assert '["C"]' not in text                          # несвязанные классы — только заметкой
+    assert 'another 7 unlinked' in text
+    assert '["C"]' not in text                          # unlinked classes — only as a note
 
 
 def test_code_map_render_classes_members_cap(tmp_path):
     funcs = [_func(f'f{n}', f'm{n}', 'Big', tmp_path / 'A.php', n, [_act('db', n + 1, label='x')])
              for n in range(15)]
     text = code_map_render_classes(funcs, {f['id']: f for f in funcs}, str(tmp_path))
-    assert '+ещё_1()' in text
-    assert sum(1 for line in text.splitlines() if line.strip().startswith('+m')) == 14
+    assert '+more_1()' in text
+    assert sum(1 for line in text.splitlines()
+               if line.strip().startswith('+m') and not line.strip().startswith('+more_')) == 14
 
 
-# ————— граф вызовов —————
+# ————— call graph —————
 
 
 def test_code_map_render_calls_empty(tmp_path):
@@ -425,47 +426,47 @@ def test_code_map_render_calls_groups_and_counts(tmp_path):
     meta = {}
     text = code_map_render_calls([f1, f2, f3], {'f1': f1, 'f2': f2, 'f3': f3, 'f5': f5}, str(tmp_path), meta)
     assert 'flowchart LR' in text
-    assert '▤\u00a0X.php' in text and '▤\u00a0Y.php' in text   # функции — группами по файлам
-    assert '▤\u00a0Z.php' not in text                  # чужой файл своей подграф-полосы не имеет
+    assert '▤\u00a0X.php' in text and '▤\u00a0Y.php' in text   # functions grouped by file
+    assert '▤\u00a0Z.php' not in text                  # a foreign file has no own subgraph lane
     assert '-- "×2" -->' in text
-    assert '("↗ D.d()"):::other' in text            # вызов наружу — серым
+    assert '("↗ D.d()"):::other' in text            # a call outside — grey
     assert sum(1 for line in text.splitlines() if ' --> ' in line and line.startswith('  f')) == 3
 
 
-# ————— страница —————
+# ————— page —————
 
 
 def _page_fixture(tmp_path):
     file = tmp_path / 'A.php'
     f1 = _func('f1', 'pay', 'C', file, 3, [_act('external', 10, label='Bank')], entry=True)
-    scenario = _scenario('f1', 'Заказ', steps=[_step('external', 'Bank', file=file, line=10)], file=file)
+    scenario = _scenario('f1', 'Order', steps=[_step('external', 'Bank', file=file, line=10)], file=file)
     return _model([scenario], keys={'token': {'write': [], 'read': []}}, funcs=[f1])
 
 
 def test_code_map_render_page_full_document(tmp_path):
     model = _page_fixture(tmp_path)
     facts = {'funcs': [model['funcs'][0]], 'paths': [str(tmp_path / 'A.php')]}
-    page = code_map_render_page(model, [], 'Схема <кода>', str(tmp_path), facts=facts)
-    assert page.startswith('<!doctype html><html lang="ru">')
-    assert 'Схема &lt;кода&gt;' in page
+    page = code_map_render_page(model, [], 'Schema <of code>', str(tmp_path), facts=facts)
+    assert page.startswith('<!doctype html><html lang="en">')
+    assert 'Schema &lt;of code&gt;' in page
     assert CODE_MAP_RENDER_MERMAID in page
-    # автозапуск выключен: статичные pre.mermaid рисует явный mermaid.run в JS дерева,
-    # а сам initialize под `if (window.mermaid)` — иначе при недоступном CDN страница падает целиком
+    # autostart is off: static pre.mermaid is drawn by an explicit mermaid.run in the tree JS,
+    # and initialize itself under `if (window.mermaid)` — otherwise with an unavailable CDN the whole page dies
     assert "if (window.mermaid) { mermaid.initialize({startOnLoad:false, securityLevel:'strict'}); }" in page
     assert '<script type="application/json" id="code-map-data">' in page
-    assert CODE_MAP_RENDER_TREE_JS[:60] in page         # поведение дерева — своим скриптом
-    assert '<aside class="tree"' in page and 'Легенда' in page
+    assert CODE_MAP_RENDER_TREE_JS[:60] in page         # tree behavior — its own script
+    assert '<aside class="tree"' in page and 'Legend' in page
 
 
 def test_code_map_render_page_single_tab_hidden(tmp_path):
-    page = code_map_render_page(_page_fixture(tmp_path), [], 'Тест', str(tmp_path))
-    assert 'Виды схем" hidden>' in page                 # вкладка одна — навигация скрыта
+    page = code_map_render_page(_page_fixture(tmp_path), [], 'Test', str(tmp_path))
+    assert 'Schema views" hidden>' in page                 # one tab — navigation hidden
     assert 'role="tab"' not in page
 
 
 def test_code_map_render_page_fragment_without_facts(tmp_path):
-    page = code_map_render_page(_page_fixture(tmp_path), [], 'Тест', str(tmp_path), fragment=True)
-    assert page.startswith('<title>Тест</title>')
+    page = code_map_render_page(_page_fixture(tmp_path), [], 'Test', str(tmp_path), fragment=True)
+    assert page.startswith('<title>Test</title>')
     assert '<!doctype' not in page
     assert 'code-map-data' not in page and '<aside class="tree"' not in page
     assert CODE_MAP_RENDER_TREE_JS[:60] not in page
@@ -475,24 +476,24 @@ def test_code_map_render_page_json_escapes_script_close(tmp_path):
     file = tmp_path / 'A.php'
     model = _model([_scenario('s1', 'x</script>y', steps=[_step('db', 'd', file=file, line=5)], file=file)])
     facts = {'funcs': [], 'paths': [str(file)]}
-    page = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts)
-    assert 'x<\\/script>y' in page                      # «</» в JSON экранируется
+    page = code_map_render_page(model, [], 'Test', str(tmp_path), facts=facts)
+    assert 'x<\\/script>y' in page                      # "</" in JSON is escaped
 
 
 def test_code_map_render_page_extra_top_of_main(tmp_path):
-    """extra — сырой HTML в начало главной колонки: до вкладок, вне JSON-скрипта, и во фрагменте."""
+    """extra — raw HTML at the top of the main column: before the tabs, outside the JSON script, and in the fragment."""
     model = _page_fixture(tmp_path)
     facts = {'funcs': [model['funcs'][0]], 'paths': [str(tmp_path / 'A.php')]}
-    extra = ('<section class="patterns"><h2>Найденные паттерны</h2><p>Стратегия — '
+    extra = ('<section class="patterns"><h2>Found patterns</h2><p>Strategy — '
              '<span class="pattern-chip">ShippingCalculator</span></p></section>')
-    page = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts, extra=extra)
-    assert page.split('<main>')[1].startswith('\n<section class="patterns">')   # самое начало колонки
-    assert page.index('Найденные паттерны') < page.index('<script type="application/json"')  # вне данных
-    assert page.index('Найденные паттерны') < page.index('<nav class="tabs"')   # до вкладок
-    frag = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts, fragment=True, extra=extra)
-    assert 'ShippingCalculator' in frag                 # фрагмент — тот же блок
-    plain = code_map_render_page(model, [], 'Тест', str(tmp_path), facts=facts)
-    assert '<section class="patterns"' not in plain     # пустой extra — страница без изменений
+    page = code_map_render_page(model, [], 'Test', str(tmp_path), facts=facts, extra=extra)
+    assert page.split('<main>')[1].startswith('\n<section class="patterns">')   # the very top of the column
+    assert page.index('Found patterns') < page.index('<script type="application/json"')  # outside the data
+    assert page.index('Found patterns') < page.index('<nav class="tabs"')   # before the tabs
+    frag = code_map_render_page(model, [], 'Test', str(tmp_path), facts=facts, fragment=True, extra=extra)
+    assert 'ShippingCalculator' in frag                 # fragment — the same block
+    plain = code_map_render_page(model, [], 'Test', str(tmp_path), facts=facts)
+    assert '<section class="patterns"' not in plain     # empty extra — the page unchanged
 
 
 def test_code_map_render_views_flows_marks_and_fns(tmp_path):
@@ -500,26 +501,26 @@ def test_code_map_render_views_flows_marks_and_fns(tmp_path):
     f1 = _func('f1', 'worker', 'C', file, 10, [_act('db', 12, label='x')], end=15)
     f2 = _func('f2', 'handler', 'C', file, 5, [], entry=True)
     f3 = _func('f3', 'getter', 'C', file, 20)
-    model = _model([_scenario('s1', 'Заказ', file=file)], funcs=[f1, f2, f3])
+    model = _model([_scenario('s1', 'Order', file=file)], funcs=[f1, f2, f3])
     findings = [_finding('crit', file=file, line=12), _finding('warn', file=file, line=12)]
     index = code_map_render_tree_index(model, findings, [f1, f2, f3], [str(file)], str(tmp_path))
     _code_map_render_views(index, model, findings, str(tmp_path))
     assert index['mermaid'] == CODE_MAP_RENDER_MERMAID
     assert index['kinds']['ext'] == CODE_MAP_RENDER_TREE_SHAPES['ext'][3]
-    assert model['marks'] == {f'A.php:12': findings[0]}          # на строку — первая находка
-    assert set(index['flows']) == {'f1', 'f2'}                    # без действий и не вход — не схема
+    assert model['marks'] == {f'A.php:12': findings[0]}          # per line — the first finding
+    assert set(index['flows']) == {'f1', 'f2'}                    # no actions and not an entry — no schema
     assert index['flows']['f1']['worst'] == 'crit'
     assert 'flowchart TB' in index['flows']['f1']['text']
-    assert index['scenarios'] == ['Заказ'] and index['seqs'] == []
-    assert index['files']['A.php']['fns'] == ['f2', 'f1']         # входы первыми
+    assert index['scenarios'] == ['Order'] and index['seqs'] == []
+    assert index['files']['A.php']['fns'] == ['f2', 'f1']         # entries first
 
 
-# ————— вспомогательные функции —————
+# ————— helpers —————
 
 
 def test_code_map_render_clean_quotes_and_arrows():
     assert _clean('a"b#c;d<e>f{g}h|i`j') == "a'b'c'd'e'f'g'h'i'j"
-    assert _clean('a -> b') == "a -' b" and _clean('a=>b') == "a='b"  # кавычки съели первую стрелку — как есть
+    assert _clean('a -> b') == "a -' b" and _clean('a=>b') == "a='b"  # quotes ate the first arrow — as is
     assert _clean(' a\n b ') == 'a b'
     assert _clean('y' * 30, 10) == 'y' * 9 + '…'
 
@@ -539,15 +540,15 @@ def test_code_map_render_child_of_folder():
 
 
 def test_code_map_render_short_first_sentence():
-    assert _code_map_render_short('Делает A. И ещё B.') == 'Делает A'
-    assert _code_map_render_short('Просто суть.') == 'Просто суть'
+    assert _code_map_render_short('Does A. And more B.') == 'Does A'
+    assert _code_map_render_short('Just the essence.') == 'Just the essence'
 
 
 def test_code_map_render_keys_cap():
-    assert _code_map_render_keys(f'пишет extra: {", ".join(f"k{n}" for n in range(1, CODE_MAP_RENDER_KEYS + 3))}') \
-        == 'пишет extra: k1, k2, k3, k4, k5, k6 +2'
-    assert _code_map_render_keys('пишет extra: k1') == 'пишет extra: k1'
-    assert _code_map_render_keys('просто текст') == 'просто текст'
+    assert _code_map_render_keys(f'writes extra: {", ".join(f"k{n}" for n in range(1, CODE_MAP_RENDER_KEYS + 3))}') \
+        == 'writes extra: k1, k2, k3, k4, k5, k6 +2'
+    assert _code_map_render_keys('writes extra: k1') == 'writes extra: k1'
+    assert _code_map_render_keys('plain text') == 'plain text'
 
 
 def test_code_map_render_member_safe_names():
@@ -565,21 +566,21 @@ def test_code_map_render_shape_follows_shapes_table():
     for kind, (opener, closer, css, _) in CODE_MAP_RENDER_TREE_SHAPES.items():
         assert _code_map_render_shape('x', kind) == f'{opener}"{CODE_MAP_RENDER_ICON_SLOT}x"{closer}:::{css}'
     with pytest.raises(KeyError):
-        _code_map_render_shape('x', 'нет-такого')
+        _code_map_render_shape('x', 'no-such')
 
 
 def test_code_map_render_step_helper_rows():
     shared = {'token': {}}
     assert _code_map_render_step(_step('external', 'Bank'), shared) == 'S->>X: Bank'
-    assert _code_map_render_step(_step('key', 'token', op='write'), shared) == 'S->>D: пишет token'
-    assert _code_map_render_step(_step('key', 'чужой', op='read'), shared) == ''
+    assert _code_map_render_step(_step('key', 'token', op='write'), shared) == 'S->>D: writes token'
+    assert _code_map_render_step(_step('key', 'foreign', op='read'), shared) == ''
     assert _code_map_render_step(_step('fn', 'helper()'), shared) == ''
 
 
 def test_code_map_render_ids_short_and_stable():
     ids = _Ids()
-    assert ids.get('a', 'раз') == 'a0'
-    assert ids.get('a', 'раз') == 'a0' and ids.get('a', 'два') == 'a1' and ids.get('b', 'раз') == 'b2'
+    assert ids.get('a', 'one') == 'a0'
+    assert ids.get('a', 'one') == 'a0' and ids.get('a', 'two') == 'a1' and ids.get('b', 'one') == 'b2'
 
 
 def test_code_map_render_worst_by_body_lines(tmp_path):
@@ -601,8 +602,8 @@ def test_code_map_render_fns_entries_first(tmp_path):
 
 
 def test_code_map_render_meta_shape():
-    assert _meta('заголовок', 'function', 'A.php', 3, ['строка']) == \
-        {'t': 'заголовок', 'k': 'function', 'f': 'A.php', 'l': 3, 'd': ['строка']}
+    assert _meta('title', 'function', 'A.php', 3, ['row']) == \
+        {'t': 'title', 'k': 'function', 'f': 'A.php', 'l': 3, 'd': ['row']}
     assert _meta('x', 'k', fn='f1', file='A.php') == {'t': 'x', 'k': 'k', 'f': '', 'l': 0, 'd': [],
                                                       'fn': 'f1', 'file': 'A.php'}
 
@@ -614,17 +615,17 @@ def test_code_map_render_func_meta_from_parse(tmp_path):
     f1 = _func('f1', 'op', 'A', tmp_path / 'A.php', 3, acts, entry=True)
     meta = _code_map_render_func_meta(f1, {'f1': f1, 'f2': f2}, str(tmp_path))
     assert meta['t'] == 'A.op()' and meta['fn'] == 'f1' and meta['file'] == 'A.php'
-    assert meta['d'][:4] == ['вход: её зовёт каркас (контроллер, очередь, CLI)', 'зовёт B.m2()',
-                             'пишет extra.k', 'чужая система: Bank']
+    assert meta['d'][:4] == ['entry: called by the framework (controller, queue, CLI)', 'calls B.m2()',
+                             'writes extra.k', 'external system: Bank']
 
 
 def test_code_map_render_func_meta_plain_words(tmp_path):
     f1 = _func('f1', 'op', 'A', tmp_path / 'A.php', 3)
-    plain = {'summary': 'Читает заказ', 'input': 'id', 'output': 'заказ',
-             'steps': [{'do': 'читает кэш', 'if': 'если есть id', 'kind': 'read', 'lines': [3]}]}
+    plain = {'summary': 'Reads the order', 'input': 'id', 'output': 'order',
+             'steps': [{'do': 'reads cache', 'if': 'if id exists', 'kind': 'read', 'lines': [3]}]}
     meta = _code_map_render_func_meta(f1, {}, str(tmp_path), plain)
-    assert meta['t'] == 'Читает заказ' and meta['in'] == 'id' and meta['out'] == 'заказ'
-    assert meta['d'] == ['читает кэш — если есть id']            # «если» подставляет генератор, приставку из шага снимает `_code_map_render_if`
+    assert meta['t'] == 'Reads the order' and meta['in'] == 'id' and meta['out'] == 'order'
+    assert meta['d'] == ['reads cache — if id exists']            # the generator adds "if", `_code_map_render_if` strips the prefix from the step
     assert meta['model'] is True
 
 
@@ -632,13 +633,13 @@ def test_code_map_render_func_meta_long_body(tmp_path):
     acts = [_act('external', 10 + n, label=f'x{n}') for n in range(14)]
     f1 = _func('f1', 'op', 'A', tmp_path / 'A.php', 3, acts)
     meta = _code_map_render_func_meta(f1, {}, str(tmp_path))
-    assert meta['d'][-1] == '… ещё действий: 2'
+    assert meta['d'][-1] == '… more actions: 2'
     assert len(meta['d']) == 13
 
 
 def test_code_map_render_func_meta_empty():
     f1 = _func('f1', 'op', 'A', '/tmp/A.php', 3)
-    assert _code_map_render_func_meta(f1, {}, '')['d'] == ['действий нет']
+    assert _code_map_render_func_meta(f1, {}, '')['d'] == ['no actions']
 
 
 def test_code_map_render_mark_silent_without_marks():
@@ -652,7 +653,7 @@ def test_code_map_render_mark_silent_without_marks():
 
 
 def _func(func_id, name='op', cls='Cls', file=None, line=10, acts=(), entry=False, public=True, end=None, kw=None):
-    """Дайджест функции — как строит `code_map_model`."""
+    """Function digest — as built by `code_map_model`."""
     return {'id': func_id, 'name': name, 'cls': cls, 'kw': kw or 'class', 'file': str(file), 'line': line,
             'entry': entry, 'public': public, 'acts': [dict(act) for act in acts], 'end': end or line}
 
@@ -661,12 +662,12 @@ def _act(kind='external', line=10, cond='', conds=(), **fields):
     return {'kind': kind, 'line': line, 'cond': cond, 'conds': list(conds), **fields}
 
 
-def _step(kind='external', label='шаг', file=None, line=5, conds=(), **fields):
+def _step(kind='external', label='step', file=None, line=5, conds=(), **fields):
     return {'kind': kind, 'label': label, 'file': str(file), 'line': line, 'conds': list(conds),
             'caught': [], 'via': 'A.php::C::op', **fields}
 
 
-def _scenario(sid='s1', label='Заказ', steps=(), file=None, line=1):
+def _scenario(sid='s1', label='Order', steps=(), file=None, line=1):
     return {'id': sid, 'label': label, 'file': str(file), 'line': line, 'steps': [dict(step) for step in steps]}
 
 
@@ -674,7 +675,7 @@ def _ref(scenario, safe=True, line=3):
     return {'scenario': scenario, 'family': 'extra', 'line': line, 'safe': safe}
 
 
-def _finding(level='crit', kind='unsafe', file=None, line=10, text='Находка', scenario=''):
+def _finding(level='crit', kind='unsafe', file=None, line=10, text='Finding', scenario=''):
     return {'kind': kind, 'level': level, 'scenario': scenario, 'text': text, 'file': str(file), 'line': line}
 
 

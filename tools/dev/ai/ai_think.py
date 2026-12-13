@@ -1,62 +1,62 @@
-"""Хвост размышлений в ответе модели: срезаем на входе, одним правилом.
+"""Thinking tail in the model answer: cut at the entrance, by one rule.
 
-## ⚠⚠ ЗАЧЕМ: закрывающий тег приходит без открывающего
+## ⚠⚠ WHY: the closing tag arrives without an opening one
 
-Рассуждающие модели пишут ход мысли в `<think>…</think>` и только потом ответ.
-Обычно движок отделяет это сам и кладёт в `reasoning_content`, а в `content`
-оставляет чистый текст. Но когда размышления **обрывают** — по лимиту или потому
-что их выключили насовсем, — сервер дописывает свою прощальную фразу и закрывает
-тег, а открывающего в выдаче нет вовсе:
+Reasoning models write the train of thought in `think>…</think>` and only then the answer.
+Usually the engine separates it itself and puts it into `reasoning_content`, leaving
+clean text in `content`. But when thinking is **cut off** — by a limit or because
+it was switched off for good — the server appends its farewell phrase and closes
+the tag, while the opening one is absent from the output entirely:
 
     exceeded, let's stop and write the final answer now.</think>
 
     I was thinking about our last chat…
 
-⚠ У llama.cpp это **не редкий случай, а каждый ответ**. Размышления там гасят
-`--reasoning-budget 0`, и ветка «бюджет вышел» срабатывает сразу, до первого
-токена: фраза из `--reasoning-budget-message` приезжает всегда. Замерено на
-проде — 5601 ответ из 5601, включая все удачные.
+⚠ On llama.cpp this is **not a rare case but every answer**. Thinking there is extinguished by
+`--reasoning-budget 0`, and the "budget exhausted" branch fires immediately, before the first
+token: the phrase from `--reasoning-budget-message` always arrives. Measured on
+prod — 5601 answers out of 5601, including all successful ones.
 
-## ⚠ Почему «всё до последнего тега», а не пара
+## ⚠ Why "everything after the last tag", not a pair
 
-Соблазн — регулярка `<think>.*?</think>`. Она требует **пары**, а пары здесь нет,
-и потому молча не находит ничего: строка проходит дальше как есть. Так и вышло —
-в `_json_str_clean` стояла ровно такая, и разбор JSON спасал только поиск скобки
-`{…}`, отбрасывавший мусор заодно. Текстовый ответ спасать было нечем, и в пул
-писем лёг черновик, начинающийся с «exceeded, let's stop…».
+The temptation is the regex `think>.*?</think>`. It requires a **pair**, and there is no pair here,
+so it silently finds nothing: the string passes on as is. That is what happened —
+`_json_str_clean` had exactly such a one, and JSON parsing was saved only by the brace search
+`{…}`, which discarded the garbage along the way. A text answer had nothing to save it, and into the letter pool
+went a draft starting with "exceeded, let's stop…".
 
-Поэтому ищем **последний** закрывающий тег и берём всё после него. Нет тега —
-текст не трогаем.
+So we look for the **last** closing tag and take everything after it. No tag —
+the text is not touched.
 
-⚠ Именно последний, а не первый: модель, размышляя, способна написать `</think>`
-внутри рассуждения (например, пересказывая разметку). Возьми мы первый —
-отрезали бы ответ по середине чужой цитаты.
+⚠ Exactly the last, not the first: a model, while thinking, can write `</think>`
+inside the reasoning (for example, retelling markup). Take the first —
+and we would cut the answer in the middle of a foreign quote.
 
-## ⚠ Это защита, а не лечение
+## ⚠ This is protection, not treatment
 
-Правильное место для починки — настройки сервера: пустая
-`--reasoning-budget-message` либо формат, при котором движок сам уносит блок в
-`reasoning_content`. Но сервер живёт отдельно от кода и переживает его выкладки, а
-цена промаха здесь — текст, уходящий живому человеку. Поэтому срезаем у себя, на
-границе, где ответ модели впервые становится нашим.
+The right place for the fix is server settings: an empty
+`--reasoning-budget-message` or a format where the engine itself carries the block into
+`reasoning_content`. But the server lives apart from the code and survives its deployments, and
+the price of a miss here is text going to a live person. So we cut on our side, at
+the boundary where the model answer first becomes ours.
 """
 
-# Закрывающий тег размышлений. Открывающий не нужен: при обрыве его не бывает.
+# Closing thinking tag. The opening one is not needed: on a cut-off it is absent.
 AI_THINK_MARK = '</think>'
 
 
 def ai_think_strip(text: str) -> str:
-    """Ответ модели без хвоста размышлений.
+    """Model answer without the thinking tail.
 
     Args:
-        text: то, что вернула модель.
+        text: what the model returned.
 
     Returns:
-        str: всё после последнего `</think>`, обрезанное по краям. Тега нет —
-        тот же текст, только без крайних пробелов.
+        str: everything after the last `</think>`, trimmed at the edges. No tag —
+        the same text, only without edge whitespace.
 
-    ⚠ Не-строку возвращаем пустой строкой, а не роняем вызов: сюда приезжает
-    ответ модели, и `None` при обрыве связи — обычный исход.
+    ⚠ A non-string is returned as an empty string, not dropping the call: what arrives here
+    is a model answer, and `None` on a connection break is an ordinary outcome.
     """
     if not isinstance(text, str) or not text:
         return ''

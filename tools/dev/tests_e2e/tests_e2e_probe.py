@@ -1,102 +1,102 @@
-"""Один зонд на страницу: шаги, rect'ы областей и проверки содержимого разом.
+"""One probe per page: steps, area rects and content checks at once.
 
-Зонд идёт **одним** вызовом `web_drive_eval`, а не вызовом на область. Причина
-не в скорости: каждый вызов поднимает свой Chrome и открывает страницу заново,
-то есть мерил бы ДРУГОЕ её состояние. Две области, замеренные порознь, могут не
-сойтись между собой — и расследовать потом будут вёрстку, а не замер.
+The probe goes in **one** `web_drive_eval` call, not a call per area. The reason
+is not speed: each call raises its own Chrome and opens the page anew,
+that is, it would measure a DIFFERENT state of it. Two areas measured separately may not
+agree with each other — and afterwards the layout will be investigated, not the measurement.
 
-Порядок внутри зонда: сперва шаги (нажать вкладку, дождаться), потом замеры.
-Шаг — это приведение страницы в то состояние, про которое случай; без него
-проверялась бы та вкладка, на которой страница открылась.
+Order inside the probe: first steps (click a tab, wait), then measurements.
+A step brings the page into the state the case is about; without it
+the tab the page opened on would be checked.
 
-Шагов четыре: `click`, `set`, `wait_for`, `wait`.
+There are four steps: `click`, `set`, `wait_for`, `wait`.
 
-⚠⚠ `set` — про **формы**, и без него половина страниц панели недостижима:
-отбор там живёт в `<select>`, а щелчок по списку значения не меняет. Поле
-получает `input` и `change` пузырями, потому что страницы слушают разное:
-одна вешает обработчик на `change`, соседняя на `input`, и шаг, шлющий одно
-событие, работал бы через раз — через страницу.
+⚠⚠ `set` is about **forms**, and without it half the panel pages are unreachable:
+selection there lives in `<select>`, and clicking the list does not change the value. The field
+gets `input` and `change` as bubbles, because pages listen to different things:
+one hangs a handler on `change`, the neighbour on `input`, and a step sending one
+event would work every other time — every other page.
 
-⚠ У `set` три вида, и выбор между ними — про то, что в случае можно написать
-честно:
+⚠ `set` has three kinds, and the choice between them is about what can be written
+in the case honestly:
 
-| Вид | Когда | Пример |
+| Kind | When | Example |
 |-----|-------|--------|
-| `value` | значение устойчиво и само себя объясняет | `value: mail` |
-| `label` | значение техническое, а подпись человеческая | `label: Ladadate` |
-| `index` | важен порядок, а не конкретный вариант | `index: 0` |
+| `value` | the value is stable and explains itself | `value: mail` |
+| `label` | the value is technical, the label human | `label: Ladadate` |
+| `index` | order matters, not a specific option | `index: 0` |
 
-`label` ищет **вхождение**, а не точное совпадение: подписи носят счётчики и
-значки («Ladadate · 42»), и точное сравнение ломалось бы от каждой цифры.
+`label` searches for an **occurrence**, not an exact match: labels carry counters and
+badges ("Ladadate · 42"), and exact comparison would break on every digit.
 
-⚠⚠ **`label` работает и там, где `<select>` больше нет.** Отбор в панелях
-переехал с выпадающего списка на полосу вкладок: узел остался тот же и с тем
-же именем, но внутри у него не `<option>`, а кнопки. `set` это различает сам —
-нет `options`, значит выбор делается **щелчком** по потомку с нужной подписью,
-и события `input`/`change` при этом не шлются: щелчок дёргает обработчик
-страницы сам, а лишнее `change` на контейнере слушателей бы не нашло.
+⚠⚠ **`label` works even where there is no `<select>` anymore.** Selection in panels
+moved from a dropdown to a tab strip: the node stayed the same and with the same
+name, but inside it there are buttons, not `<option>`. `set` tells this apart itself —
+no `options` means the choice is made by a **click** on the descendant with the needed label,
+and `input`/`change` events are not sent then: the click pulls the page handler
+itself, and an extra `change` on the container would find no listeners.
 
-Цена пропуска измерена 31.10.2026: два случая из трёх висели до таймаута и
-отвечали «селектор не нашёл узла» — про карточку, до которой заход не доходил,
-потому что падал его собственный первый шаг. Сто две секунды на случай, и
-ни одного слова о настоящей причине.
-`index` нужен спискам с сервера — разговор, анкета, узел: там в `value` лежат
-номера строк, и в случае их знать неоткуда; `index: 0` читается как «первый из
-того, что пришло».
+The price of the omission was measured 31.10.2026: two of three cases hung to timeout and
+answered "the selector found no node" — about a card the run never reached,
+because its own first step fell. A hundred and two seconds per case, and
+not a word about the real cause.
+`index` is needed for server lists — conversation, profile, node: there `value` holds
+row numbers, and the case cannot know them; `index: 0` reads as "the first of
+what came".
 
-⚠⚠ Шагов ожидания два, и это **не** одно и то же. `wait_for` опрашивает условие
-до его наступления — им и надо пользоваться; `wait` просто спит. Ожидание
-временем даёт плавающий тест: на занятой машине лента не успевает прийти, и
-«записей нет» читается как «ошибок нет» — зелёный тест на непроверенной
-странице. А плавающий тест хуже отсутствующего: он приучает не смотреть на
-красное. `wait` оставлен только для пауз, у которых нет наблюдаемого признака
-(анимация), и в случаях его быть почти не должно.
+⚠⚠ There are two wait steps, and they are **not** the same. `wait_for` polls a condition
+until it occurs — that is the one to use; `wait` just sleeps. Waiting
+by time gives a floating test: on a busy machine the feed does not arrive in time, and
+"no records" reads as "no errors" — a green test on an unchecked
+page. And a floating test is worse than an absent one: it teaches not to look at
+red. `wait` is left only for pauses with no observable sign
+(animation), and there should be almost none of it in cases.
 
-⚠ Зонд ловит свои падения сам и возвращает их полем `error` области или
-проверки. Исключение изнутри `Runtime.evaluate` обнулило бы весь ответ, и
-единственный мёртвый селектор стирал бы замеры всех остальных областей.
+⚠ The probe catches its own falls and returns them in the `error` field of an area or
+check. An exception from inside `Runtime.evaluate` would zero the whole answer, and
+a single dead selector would erase the measurements of all other areas.
 """
 
 import json
 
 from web_.web_drive import web_drive_eval
 
-# Запас бюджета сверх того, что случай просит своими шагами: на замеры, кадр и
-# на то, что страница панели добирает данные запросами.
+# Budget reserve beyond what the case asks with its steps: for measurements, the frame and
+# for the panel page fetching data by requests.
 #
-# ⚠⚠ Это ЗАПАС, а не потолок. Потолок считает `tests_e2e_probe_budget` —
-# сумма `timeout` всех шагов плюс этот запас. Пока он был фиксированным, случай
-# с ожиданием в 30 с обрывался на 25-й секунде: зонд не успевал ответить, и
-# строка получала `error` вместо вердикта. Снаружи это выглядело как сбой
-# браузера, а не как «случай просит больше, чем ему дали».
+# ⚠⚠ This is a RESERVE, not a ceiling. The ceiling is computed by `tests_e2e_probe_budget` —
+# the sum of all step `timeout`s plus this reserve. While it was fixed, a case
+# with a 30 s wait was cut at the 25th second: the probe did not manage to answer, and
+# the row got `error` instead of a verdict. From outside it looked like a browser
+# failure, not like "the case asks more than it was given".
 TESTS_E2E_PROBE_WAIT = 20000
 
 
 def tests_e2e_probe(url: str, case: dict, size: tuple, shot: str = '',
                     chrome: str = '') -> dict:
-    """Снять со страницы всё, что нужно случаю: кадр, области и проверки.
+    """Take from the page everything the case needs: frame, areas and checks.
 
     Args:
-        url: адрес живой страницы (копия панели — `uvicorn_mirror`).
-        case: случай (`tests_e2e_case_load`).
-        size: (ширина, высота) вьюпорта.
-        shot: куда положить кадр; пусто — кадр не снимается.
-        chrome: путь к бинарю браузера; пусто — поиск `web_shot`.
+        url: live page address (a panel copy — `uvicorn_mirror`).
+        case: the case (`tests_e2e_case_load`).
+        size: (width, height) of the viewport.
+        shot: where to put the frame; empty — no frame taken.
+        chrome: browser binary path; empty — `web_shot` search.
 
     Returns:
-        dict: `viewport`, `scroll`, `areas` (по селектору), `checks` (по имени),
-        `steps` (что из шагов не вышло), `console` — строки консоли страницы.
+        dict: `viewport`, `scroll`, `areas` (by selector), `checks` (by name),
+        `steps` (which steps failed), `console` — page console lines.
 
     Raises:
-        RuntimeError: страница не открылась или Chrome не ответил — это
-            `error` прогона, а не провал теста.
+        RuntimeError: the page did not open or Chrome did not answer — this is
+            a run `error`, not a test failure.
 
-    ⚠⚠ Кадр снимается ЗДЕСЬ, тем же прогоном, а не отдельным вызовом `web_shot`.
-    Отдельный вызов — это второй запуск Chrome и вторая загрузка страницы, то
-    есть кадр **другого её состояния**: случай нажимает вкладку «Error», а на
-    снимке остаётся та, с которой страница открылась. Поймано глазами на первом
-    же настоящем случае — числа при этом были верные, и беда видна была только
-    в кадре.
+    ⚠⚠ The frame is taken HERE, by the same run, not by a separate `web_shot` call.
+    A separate call is a second Chrome launch and a second page load, that
+    is, a frame of **a different state of it**: the case clicks the "Error" tab, but
+    the shot keeps the one the page opened on. Caught by eye on the very first
+    real case — the numbers were right then, and the trouble was visible only
+    in the frame.
     """
     answer = web_drive_eval(url, tests_e2e_probe_js(case), size=size,
                             wait_ms=tests_e2e_probe_budget(case), shot=shot,
@@ -107,21 +107,21 @@ def tests_e2e_probe(url: str, case: dict, size: tuple, shot: str = '',
 
 
 def tests_e2e_probe_budget(case: dict) -> int:
-    """Сколько времени дать зонду: сумма ожиданий случая плюс запас.
+    """How much time to give the probe: the sum of case waits plus reserve.
 
     Args:
-        case: случай (или его сторона) — читаются `timeout` шагов.
+        case: the case (or its side) — step `timeout`s are read.
 
     Returns:
-        int: потолок в миллисекундах.
+        int: ceiling in milliseconds.
 
-    ⚠⚠ Считается по случаю, а не берётся постоянной. Шаг вправе ждать сколько
-    написано — это его договор со страницей; зонд, оборвавший такое ожидание
-    раньше срока, пишет в строку `error`, и снаружи это читается как сбой
-    браузера, а не как «дали меньше, чем попросили». Поймано на проде: шаг с
-    `timeout: 30000` обрывался на 25-й секунде постоянного бюджета.
+    ⚠⚠ Computed from the case, not taken as a constant. A step has the right to wait as long
+    as written — that is its contract with the page; a probe cutting such a wait
+    short writes `error` into the row, and from outside it reads as a browser
+    failure, not as "given less than asked". Caught in prod: a step with
+    `timeout: 30000` was cut at the 25th second of the constant budget.
 
-    ⚠ `wait` (который просто спит) тоже считается: он так же съедает время.
+    ⚠ `wait` (which just sleeps) counts too: it eats time just the same.
     """
     asked = 0
     for step in (case.get('steps') or []):
@@ -136,7 +136,7 @@ def tests_e2e_probe_budget(case: dict) -> int:
 
 
 def tests_e2e_probe_js(case: dict) -> str:
-    """Тело зонда под случай: шаги, замер областей, проверки содержимого."""
+    """Probe body for the case: steps, area measurement, content checks."""
     selectors = [area['selector'] for area in case.get('areas') or []]
     checks = [{'name': one['name'], 'js': one['js']}
               for one in (case.get('checks') or []) if one.get('js')]
@@ -148,10 +148,10 @@ def tests_e2e_probe_js(case: dict) -> str:
     }
 
 
-# ⚠ Проверка исполняется через `new Function`, а не `eval`: тело приходит из
-# YAML проекта как **тело функции с return**, и `eval` такой текст не примет.
-# Это не дыра: случай лежит в репозитории рядом с кодом и правится так же, как
-# код, — чужого текста сюда не приходит.
+# ⚠ The check runs via `new Function`, not `eval`: the body comes from
+# project YAML as **a function body with return**, and `eval` will not accept such text.
+# This is not a hole: the case lies in the repository next to the code and is edited like
+# code — no foreign text comes here.
 _TESTS_E2E_PROBE_BODY = """
 const steps = %(steps)s;
 const selectors = %(selectors)s;
@@ -160,12 +160,12 @@ const out = {viewport: 0, scroll: 0, areas: {}, checks: {}, steps: []};
 
 const nap = ms => new Promise(res => setTimeout(res, ms));
 
-// Ждать ИЗМЕНЕНИЕ, а не время: условие опрашивается, пока не станет истинным.
+// Wait for a CHANGE, not time: the condition is polled until it becomes true.
 const until = async (body, ms) => {
   const fn = new Function('return (async () => {' + body + '})()');
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
-    try { if (await fn()) return true; } catch (err) { /* страница ещё рисуется */ }
+    try { if (await fn()) return true; } catch (err) { /* the page is still drawing */ }
     await nap(150);
   }
   return false;
@@ -175,38 +175,38 @@ for (const step of steps) {
   try {
     if (step.click) {
       const node = document.querySelector(step.click);
-      if (!node) { out.steps.push({step: 'click ' + step.click, error: 'узла нет'}); continue; }
+      if (!node) { out.steps.push({step: 'click ' + step.click, error: 'no node'}); continue; }
       node.click();
       await nap(300);
     }
     if (step.set) {
       const node = document.querySelector(step.set);
-      if (!node) { out.steps.push({step: 'set ' + step.set, error: 'узла нет'}); continue; }
+      if (!node) { out.steps.push({step: 'set ' + step.set, error: 'no node'}); continue; }
 
       if (step.label !== undefined && step.label !== null) {
-        // Вариант по ПОДПИСИ: в `value` у таких списков технический номер
-        // (id сайта, строки, узла), один на установку, а подпись человеческая
-        // и в случае читается. Совпадение по вхождению, а не точное: подпись
-        // носит счётчики и значки («Ladadate · 42»).
+        // Option by LABEL: in `value` such lists carry a technical number
+        // (site, row, node id), one per installation, while the label is human
+        // and readable in the case. Match by occurrence, not exact: the label
+        // carries counters and badges ("Ladadate · 42").
         const want = String(step.label);
         const options = [...(node.options || [])];
 
         if (!options.length) {
-          // ⚠⚠ Узел прикидывается списком, а списком не является: вкладки,
-          // кнопки-переключатели, плитки. Тогда выбор — это ЩЕЛЧОК по потомку
-          // с нужной подписью, а не `selectedIndex`.
+          // ⚠⚠ The node pretends to be a list but is not: tabs,
+          // toggle buttons, tiles. Then the choice is a CLICK on the descendant
+          // with the needed label, not `selectedIndex`.
           //
-          // Порядок видов не случаен: сперва то, что вправду нажимают
-          // (`button`, `[role=tab]`, ссылка, строка списка). Контейнер такого
-          // выбора обычно носит счётчики и значки своими узлами, и попади они
-          // в список кандидатов раньше — щелчок ушёл бы в значок.
+          // The kind order is not accidental: first what is really clicked
+          // (`button`, `[role=tab]`, a link, a list row). The container of such
+          // a choice usually carries counters and badges as its own nodes, and if they
+          // got into the candidate list earlier — the click would go into a badge.
           const kids = [...node.querySelectorAll(
             'button, [role="tab"], a, li')];
           const hit = kids.find(k => (k.textContent || '').includes(want));
           if (!hit) {
             out.steps.push({step: 'set ' + step.set,
-                            error: 'подписи «' + want + '» нет ни в списке, '
-                                   + 'ни среди вкладок узла'});
+                            error: 'label "' + want + '" is neither in the list, '
+                                   + 'nor among the node tabs'});
             continue;
           }
           hit.click();
@@ -217,44 +217,44 @@ for (const step of steps) {
         const found = options.findIndex(o => (o.textContent || '').includes(want));
         if (found < 0) {
           out.steps.push({step: 'set ' + step.set,
-                          error: 'варианта с подписью «' + want + '» в списке нет'});
+                          error: 'no option with label "' + want + '" in the list'});
           continue;
         }
         node.selectedIndex = found;
       } else if (step.index !== undefined && step.index !== null) {
-        // Вариант по счёту — для списков, пришедших с сервера: их значения
-        // номера строк, и в случае их знать неоткуда.
+        // Option by count — for lists that came from the server: their values
+        // are row numbers, and the case cannot know them.
         const options = node.options || [];
         if (!options.length) {
-          out.steps.push({step: 'set ' + step.set, error: 'список пуст: выбирать не из чего'});
+          out.steps.push({step: 'set ' + step.set, error: 'the list is empty: nothing to choose from'});
           continue;
         }
         const at = Number(step.index) || 0;
         if (at >= options.length) {
           out.steps.push({step: 'set ' + step.set,
-                          error: 'вариантов ' + options.length + ', а просят ' + (at + 1) + '-й'});
+                          error: options.length + ' options, but requesting #' + (at + 1)});
           continue;
         }
         node.selectedIndex = at;
       } else {
         node.value = String(step.value === undefined ? '' : step.value);
-        // Поставили значение, которого в списке нет — браузер молча оставляет
-        // пустое, и дальше случай мерил бы не тот отбор. Говорим прямо.
+        // Set a value absent from the list — the browser silently leaves
+        // it empty, and further the case would measure the wrong selection. Say it directly.
         if (node.options && node.selectedIndex < 0) {
           out.steps.push({step: 'set ' + step.set,
-                          error: 'варианта «' + step.value + '» в списке нет'});
+                          error: 'no option "' + step.value + '" in the list'});
           continue;
         }
       }
 
-      // Оба события и оба пузырём: страницы слушают разное — см. ⚠⚠ в шапке.
+      // Both events and both as bubbles: pages listen to different things — see ⚠⚠ in the header.
       node.dispatchEvent(new Event('input', {bubbles: true}));
       node.dispatchEvent(new Event('change', {bubbles: true}));
       await nap(300);
     }
     if (step.wait_for) {
       const ok = await until(step.wait_for, Number(step.timeout) || 15000);
-      if (!ok) out.steps.push({step: 'wait_for', error: 'условие не наступило за отведённое время'});
+      if (!ok) out.steps.push({step: 'wait_for', error: 'the condition did not occur within the allotted time'});
     }
     if (step.wait) await nap(Number(step.wait) || 0);
   } catch (err) {

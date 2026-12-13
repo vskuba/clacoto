@@ -1,44 +1,44 @@
 """
-Сторож приёма, который не ловит собственные объяснения.
+Acceptance guard that does not catch its own explanations.
 
-Сторож приёма — тест, следящий не за поведением, а за устройством: «правило
-живёт в одном месте», «эта регулярка не вернулась», «переход стоит до вызова».
-Пишут его поиском подстроки, и на этом он ломается: **имя убранного правила
-называют в комментарии рядом с заменой** — иначе следующий читатель не поймёт,
-отчего так, — и поиск находит объяснение вместо возврата.
+An acceptance guard is a test that watches not behaviour but structure: "the rule
+lives in one place", "this regex did not come back", "the transition stands before the call".
+It is written by substring search, and that is where it breaks: **the name of the removed rule
+is named in a comment next to the replacement** — otherwise the next reader will not understand
+why it is so — and the search finds the explanation instead of the return.
 
-Замерено: за одну сессию трижды. Тест искал `_telegram_notify_login`,
-`initiative`, `<think>.*?</think>` — и каждый раз краснел на комментарии,
-который сам же и объяснял правку.
+Measured: three times in one session. The test searched for `_telegram_notify_login`,
+`initiative`, `<think>.*?</think>` — and each time went red on a comment
+that itself explained the edit.
 
-## Чем отвечает
+## What it answers
 
-| | вопрос, на который отвечает |
+| | the question it answers |
 |---|---|
-| `tests_guard_code()` | «есть ли это в коде вообще» — без комментариев и docstring |
-| `tests_guard_calls()` | «зовут ли это» — разбором вызовов |
-| `tests_guard_kwargs()` | «как именно зовут» — какими доводами |
-| `tests_guard_text()` | то же для не-Python: SQL, разметка, стили |
+| `tests_guard_code()` | "is this in the code at all" — without comments and docstrings |
+| `tests_guard_calls()` | "is it called" — by parsing calls |
+| `tests_guard_kwargs()` | "how exactly is it called" — with which arguments |
+| `tests_guard_text()` | the same for non-Python: SQL, markup, styles |
 
-⚠ **Выбирать надо по вопросу, а не по удобству.** `tests_guard_code` снимает
-объяснения, но объявленную рядом функцию видит — она и есть код. Спрашивать «не
-подписан ли обработчик» надо у `tests_guard_calls`: имя, объявленное и не
-позванное, для него не существует. Замер на живом случае:
+⚠ **Choose by the question, not by convenience.** `tests_guard_code` removes
+explanations, but sees a function declared nearby — it is code. Asking "is the handler
+subscribed" must go to `tests_guard_calls`: a name declared and not
+called does not exist for it. Measurement on a live case:
 
-    поиском подстрокой  : True   ← ложная тревога, имя в комментарии
-    tests_guard_code   : True   ← честно: функция объявлена рядом
-    tests_guard_calls  : False  ← верный ответ: не подписан
+    by substring search : True   ← false alarm, the name is in a comment
+    tests_guard_code   : True   ← honest: the function is declared nearby
+    tests_guard_calls  : False  ← correct answer: not subscribed
 
-## ⚠ Строковые литералы остаются
+## ⚠ String literals stay
 
-Соблазн выбросить и строки велик, но искомое часто **и есть строка**: регулярка,
-имя переменной в промпте, кусок SQL. Убери их — сторож перестанет видеть даже
-вернувшееся правило. Поэтому уходят комментарии и docstring, а литералы живут.
+The temptation to throw out strings too is great, but the sought thing often **is a string**: a regex,
+a variable name in a prompt, a piece of SQL. Remove them — the guard will stop seeing even
+a returned rule. So comments and docstrings go, and literals live.
 
-## ⚠ Это не про поведение
+## ⚠ This is not about behaviour
 
-Сторож приёма дополняет проверку работы, а не заменяет её. Он отвечает «правило
-на месте», и только; что оно делает верно — знает обычный тест.
+The acceptance guard complements the work check, it does not replace it. It answers "the rule
+is in place", and only that; whether it does the right thing — an ordinary test knows.
 """
 import argparse
 import ast
@@ -48,10 +48,10 @@ import sys
 import textwrap
 from pathlib import Path
 
-# Комментарии, которые снимаются из не-Python текста: SQL, JS, разметка.
-# ⚠ `#` тоже комментарий MySQL, но в CSS это цвет, а в разметке — якорь;
-# поэтому он снимается только там, где стоит с начала строки. `--` такого
-# соседа не бывает, поэтому его снимаем и в середине строки (комментарий SQL).
+# Comments stripped from non-Python text: SQL, JS, markup.
+# ⚠ `#` is also a MySQL comment, but in CSS it is a color and in markup an anchor;
+# so it is stripped only where it stands at the start of a line. `--` has no such
+# neighbour, so it is stripped even mid-line (an SQL comment).
 TESTS_GUARD_COMMENT_RE = (
     (re.compile(r'/\*.*?\*/', re.S), ' '),
     (re.compile(r'<!--.*?-->', re.S), ' '),
@@ -63,26 +63,26 @@ TESTS_GUARD_COMMENT_RE = (
 
 def tests_guard_code(target) -> str:
     """
-    Сторож приёма: код без комментариев и docstring, искать подстрокой.
+    Acceptance guard: code without comments and docstrings, search by substring.
 
     Args:
-        target: функция, класс, модуль или путь к файлу.
+        target: a function, class, module or file path.
 
     Returns:
-        Исходник, из которого убраны комментарии и docstring. Литералы целы.
+        The source with comments and docstrings removed. Literals intact.
 
     Raises:
-        ValueError: исходник не читается или не разбирается.
+        ValueError: the source cannot be read or parsed.
 
-    ⚠ Именно docstring, а не «первая строка»: у вложенных функций и классов они
-    свои, и объяснение чаще всего лежит как раз там.
+    ⚠ Exactly docstrings, not "the first line": nested functions and classes have
+    their own, and the explanation most often lies right there.
     """
     try:
         tree = ast.parse(_source_of(target))
     except SyntaxError as err:
-        # наружу — только ValueError: на «не читается» его поднимает `_source_of`,
-        # и на «не разбирается» докстринг обещает тот же
-        raise ValueError(f'исходник не разбирается: {err}') from err
+        # outward — only ValueError: on "cannot read" it is raised by `_source_of`,
+        # and on "cannot parse" the docstring promises the same
+        raise ValueError(f'source cannot be parsed: {err}') from err
 
     for node in ast.walk(tree):
         body = getattr(node, 'body', None)
@@ -98,17 +98,17 @@ def tests_guard_code(target) -> str:
 
 def tests_guard_calls(target) -> set:
     """
-    Какие функции вправду зовут внутри.
+    Which functions are really called inside.
 
     Args:
-        target: функция, класс, модуль или путь к файлу.
+        target: a function, class, module or file path.
 
     Returns:
-        Имена вызываемых: `foo`, `obj.method` — как написаны в коде.
+        Called names: `foo`, `obj.method` — as written in the code.
 
-    ⚠ Разбором вызовов, а не поиском имени: упомянуть функцию в комментарии,
-    строке или docstring — не то же, что позвать её. Именно на этом краснели
-    сторожа подписок на события.
+    ⚠ By parsing calls, not by name search: mentioning a function in a comment,
+    string or docstring is not the same as calling it. That is exactly what event
+    subscription guards went red on.
     """
     out = set()
     for node in ast.walk(ast.parse(_source_of(target))):
@@ -123,17 +123,17 @@ def tests_guard_calls(target) -> set:
 
 def tests_guard_kwargs(target, call: str = '') -> dict:
     """
-    С какими именованными доводами зовут функции.
+    With which named arguments functions are called.
 
     Args:
-        target: где смотреть.
-        call: только этот вызов; пусто — все.
+        target: where to look.
+        call: only this call; empty — all.
 
     Returns:
-        `{имя вызова: {довод: текст значения}}`.
+        `{call name: {argument: value text}}`.
 
-    ⚠ Нужно там, где важно **как** позвали, а не что: `mail=True` против
-    `initiative=…` — разные ветки промпта, и различить их можно только здесь.
+    ⚠ Needed where **how** it was called matters, not what: `mail=True` versus
+    `initiative=…` — different prompt branches, and only here can they be told apart.
     """
     out = {}
     for node in ast.walk(ast.parse(_source_of(target))):
@@ -151,17 +151,17 @@ def tests_guard_kwargs(target, call: str = '') -> dict:
 
 def tests_guard_text(text: str) -> str:
     """
-    Текст без комментариев — для не-Python: SQL, разметка, стили.
+    Text without comments — for non-Python: SQL, markup, styles.
 
     Args:
-        text: содержимое файла.
+        text: file content.
 
     Returns:
-        То же, но без `--`, `#` в начале строки, `/* */`, `<!-- -->` и `//`.
+        The same, but without `--`, `#` at line start, `/* */`, `<!-- -->` and `//`.
 
-    ⚠ Разбора здесь нет, только вычёркивание: полноценно разобрать разметку
-    дороже, чем стоит сторож. Поэтому правило обратное — **в комментариях рядом
-    с такой проверкой искомое пишут словами**, а не как оно выглядит в коде.
+    ⚠ There is no parsing here, only crossing out: fully parsing markup
+    costs more than the guard is worth. So the rule is reversed — **in comments next
+    to such a check the sought thing is written in words**, not as it looks in code.
     """
     out = str(text)
     for pattern, repl in TESTS_GUARD_COMMENT_RE:
@@ -171,21 +171,21 @@ def tests_guard_text(text: str) -> str:
 
 
 def _source_of(target) -> str:
-    """Исходник цели: путь, модуль, класс или функция."""
+    """Source of the target: a path, module, class or function."""
     if isinstance(target, (str, Path)):
         path = Path(target)
         if path.exists():
             return path.read_text(encoding='utf-8')
-        raise ValueError(f'файла нет: {target}')
+        raise ValueError(f'no such file: {target}')
 
     try:
         return textwrap.dedent(inspect.getsource(target))
     except (OSError, TypeError) as err:
-        raise ValueError(f'исходник не читается: {err}') from err
+        raise ValueError(f'source cannot be read: {err}') from err
 
 
 def _call_name(node) -> str:
-    """Имя вызываемого: `foo`, `mod.foo`, `obj.method`."""
+    """Name of the called: `foo`, `mod.foo`, `obj.method`."""
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
@@ -198,10 +198,10 @@ def _call_name(node) -> str:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Код без объяснений: для сторожей приёма.')
+        description='Code without explanations: for acceptance guards.')
     parser.add_argument('command', choices=['code', 'calls', 'kwargs', 'text'])
-    parser.add_argument('path', help='файл')
-    parser.add_argument('--call', default='', help='для kwargs: только этот вызов')
+    parser.add_argument('path', help='file')
+    parser.add_argument('--call', default='', help='for kwargs: only this call')
     args = parser.parse_args()
 
     try:
@@ -215,4 +215,4 @@ if __name__ == '__main__':
         else:
             print(tests_guard_text(Path(args.path).read_text(encoding='utf-8')))
     except (ValueError, SyntaxError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

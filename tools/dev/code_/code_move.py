@@ -1,27 +1,25 @@
-"""Перевозка верхнеуровневого определения целиком: шапка, декораторы, тело, швы.
+"""Moving a top-level definition whole: header, decorators, body, seams.
 
-Правило — `docs/code_rules.md` §3: приватное внизу, публичное сверху; правя
-файл, порядок правят заодно. До инструмента блок переезжал руками: heredoc с
-`assert old in text`, вырез по индексу строки, шов из четырёх пустых строк на
-месте выреза. Замерено на одной сессии: четыре шага рефакторинга, два близких
-промаха — условие сайта выехало вместе с докстрингом, швы правили вторым
-заходом.
+The rule — `docs/code_rules.md` §3: privates at the bottom, publics on top; while editing
+a file, the order is fixed at the same time. Before the tool the block moved by hand: a
+heredoc with `assert old in text`, a cut by line index, a seam of four empty lines at the
+cut place. Measured in one session: four refactoring steps, two close misses — the site's
+condition went out together with the docstring, the seams were fixed on the second pass.
 
-## Что делает
+## What it does
 
-* берёт определение целиком: декораторы, тело и шапку-комментарий над ним без
-  пустой строки — комментарий переезжает вместе с делом;
-* ставит по правилу: между определениями ровно две пустые строки, шапка цели
-  не рассекается;
-* показывает `needs` — имена, которые переехавший блок читает в источнике и
-  которых нет в приёмнике: кандидаты стать параметрами (как `shifts`, едва не
-  потерянный при ручном разрезе).
+* takes the definition whole: decorators, body, and the header comment above it without a
+  blank line — the comment moves together with its work;
+* places it by the rule: exactly two blank lines between definitions, the target header is
+  not cut apart;
+* shows `needs` — names that the moved block reads in the source and that the destination
+  lacks: candidates to become parameters (like `shifts`, almost lost in a manual cut).
 
-## ⚠ Чего не решает
+## ⚠ What it does not decide
 
-Не решает, переезжать ли, — перенос меняет порядок чтения и иногда работу,
-это решение человека, как у `code_def_order`. Не сводит близнецов в паттерн —
-для этого `code_twin`.
+It does not decide whether to move — a move changes the reading order and sometimes the
+behaviour, that is a human decision, like with `code_def_order`. It does not merge twins
+into a pattern — that is `code_twin`.
 """
 import argparse
 import ast
@@ -33,40 +31,40 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path itself
 
 
 def code_move(path, name: str, *, to=None, before: str = '', after: str = '',
-                  apply: bool = False) -> dict:
-    """Перенести верхнеуровневое определение — в файле или в другой файл.
+              apply: bool = False) -> dict:
+    """Move a top-level definition — within a file or to another file.
 
     Args:
-        path: файл-источник.
-        name: имя верхнеуровневого `def`/класса/константы.
-        to: приёмник; пусто — тот же файл.
-        before: встать перед этим определением приёмника (с его шапкой).
-        after: встать после него. Ровно один указатель обязателен.
-        apply: записать файлы; без него возвращается только новый текст.
+        path: the source file.
+        name: the name of the top-level `def`/class/constant.
+        to: the destination; empty — the same file.
+        before: stand before this definition of the destination (with its header).
+        after: stand after it. Exactly one pointer is required.
+        apply: write the files; without it only the new text is returned.
 
     Returns:
         `{'name', 'origin', 'dest', 'needs', 'added_imports', 'before', 'files'}`:
-        `before` и `files` — тексты до и после переезда (записаны только при
-        `apply`), `needs` — имена источника, которые блок читает, а в приёмнике
-        их нет: их передают параметрами или тоже везут следом.
+        `before` and `files` are the texts before and after the move (written only with
+        `apply`), `needs` are the source names that the block reads but the destination
+        lacks: they are passed as parameters or also carried along.
 
     Raises:
-        RuntimeError: файла нет, имя не найдено, указателя нет или их два,
-        указатель в приёмнике не найден.
+        RuntimeError: the file is missing, the name is not found, no pointer or two of
+        them, the pointer in the destination is not found.
     """
     src, dst = Path(path), Path(to) if to else Path(path)
     if not src.exists():
-        raise RuntimeError(f'нет файла: {path}')
+        raise RuntimeError(f'no such file: {path}')
     if bool(before) == bool(after):
-        raise RuntimeError('нужен ровно один указатель: before или after')
+        raise RuntimeError('exactly one pointer is needed: before or after')
 
     cross = str(dst) != str(src)
     if cross and not dst.exists():
-        raise RuntimeError(f'нет приёмника: {to}')
+        raise RuntimeError(f'no such destination: {to}')
 
     before_texts = {str(src): src.read_text(encoding='utf-8')}
     if cross:
@@ -101,7 +99,7 @@ def code_move(path, name: str, *, to=None, before: str = '', after: str = '',
 
 
 def code_move_diff(res: dict) -> str:
-    """Диффы переезда: что изменилось в затронутых файлах."""
+    """Diffs of the move: what changed in the touched files."""
     out = []
 
     for one, body in res['files'].items():
@@ -112,7 +110,7 @@ def code_move_diff(res: dict) -> str:
 
 
 def _block_of(text: str, node) -> str:
-    """Блок целиком: шапка-комментарий без пустой строки, декораторы, тело."""
+    """The block whole: the header comment without a blank line, decorators, body."""
     lines = text.splitlines(keepends=True)
     start = min([node.lineno] + [d.lineno for d in getattr(node, 'decorator_list', [])]) - 1
     while start > 0 and lines[start - 1].lstrip().startswith('#'):
@@ -121,7 +119,7 @@ def _block_of(text: str, node) -> str:
 
 
 def _cut(text: str, node) -> str:
-    """Текст без блока: на шве остаются ровно две пустые строки."""
+    """The text without the block: exactly two blank lines remain at the seam."""
     lines = text.splitlines(keepends=True)
     start = min([node.lineno] + [d.lineno for d in getattr(node, 'decorator_list', [])]) - 1
     while start > 0 and lines[start - 1].lstrip().startswith('#'):
@@ -134,7 +132,7 @@ def _cut(text: str, node) -> str:
 
 
 def _place(text: str, anchor, block: str, edge_before: bool) -> str:
-    """Вставить блок к определению: перед его шапкой или после тела."""
+    """Insert the block at the definition: before its header or after the body."""
     lines = text.splitlines(keepends=True)
     at = anchor.lineno - 1
     if edge_before:
@@ -151,7 +149,7 @@ def _place(text: str, anchor, block: str, edge_before: bool) -> str:
 
 
 def _import_into(text: str, line: str) -> str:
-    """Строку импорта — под последний верхнеуровневый импорт файла."""
+    """The import line — under the last top-level import of the file."""
     tree = ast.parse(text)
     last = max((n.end_lineno for n in tree.body
                 if isinstance(n, (ast.Import, ast.ImportFrom))), default=0)
@@ -162,7 +160,7 @@ def _import_into(text: str, line: str) -> str:
 
 
 def _find(body: list, name: str):
-    """Верхнеуровневое определение по имени — `def`, класс или константа."""
+    """The top-level definition by name — `def`, class, or constant."""
     for node in body:
         if getattr(node, 'name', '') == name:
             return node
@@ -170,11 +168,11 @@ def _find(body: list, name: str):
             tg = node.targets if isinstance(node, ast.Assign) else [node.target]
             if any(isinstance(t, ast.Name) and t.id == name for t in tg):
                 return node
-    raise RuntimeError(f'нет такого определения: {name}')
+    raise RuntimeError(f'no such definition: {name}')
 
 
 def _defined(tree: ast.Module) -> set:
-    """Имена, объявленные верхним уровнем модуля."""
+    """Names declared at the top level of the module."""
     out = set()
 
     for n in tree.body:
@@ -187,26 +185,26 @@ def _defined(tree: ast.Module) -> set:
 
 
 def _reads(block: str) -> set:
-    """Имена, которые блок читает."""
+    """Names that the block reads."""
     return {n.id for n in ast.walk(ast.parse(block)) if isinstance(n, ast.Name)}
 
 
 def _dotted(src: Path) -> str:
-    """`.clacoto/dating/x.py` → `.clacoto.dating.x` — как модуль зовут извне."""
+    """`.clacoto/dating/x.py` → `.clacoto.dating.x` — how the module is called from outside."""
     parts = [p for p in Path(src).with_suffix('').parts if p not in ('/', '\\')]
     return '.'.join(parts)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Перевезти верхнеуровневое определение целиком (code_rules §3).')
-    parser.add_argument('path', help='файл-источник')
-    parser.add_argument('name', help='что переезжает')
-    parser.add_argument('--to', default=None, help='приёмник; пусто — тот же файл')
+        description='Move a top-level definition whole (code_rules §3).')
+    parser.add_argument('path', help='the source file')
+    parser.add_argument('name', help='what moves')
+    parser.add_argument('--to', default=None, help='the destination; empty — the same file')
     pos = parser.add_mutually_exclusive_group(required=True)
-    pos.add_argument('--before', default='', help='встать перед этим определением')
-    pos.add_argument('--after', default='', help='встать после него')
-    parser.add_argument('--apply', action='store_true', help='записать; без него — дифф')
+    pos.add_argument('--before', default='', help='stand before this definition')
+    pos.add_argument('--after', default='', help='stand after it')
+    parser.add_argument('--apply', action='store_true', help='write; without it — a diff')
     args = parser.parse_args()
 
     try:
@@ -214,10 +212,10 @@ if __name__ == '__main__':
                             before=args.before, after=args.after, apply=args.apply)
         print(code_move_diff(got))
         if got['needs']:
-            print('нужно блоку, а в приёмнике нет:', ' '.join(got['needs']))
+            print('the block needs, but the destination lacks:', ' '.join(got['needs']))
         if got['added_imports']:
-            print('добавлено:', ' '.join(got['added_imports']))
+            print('added:', ' '.join(got['added_imports']))
     except (RuntimeError, SyntaxError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     raise SystemExit(0)

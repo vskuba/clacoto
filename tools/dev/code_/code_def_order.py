@@ -1,85 +1,84 @@
-"""Порядок определений в файле: публичное сверху, приватное внизу.
+"""Order of definitions in a file: public on top, private at the bottom.
 
-Правило записано в `docs/code_rules.md` §3: **все приватные — ниже всех
-публичных, в конце файла**, а хук `__main__` — самой последней строкой. Причина
-не в красоте: файл открывают, чтобы понять, **что** модуль умеет, а не как он это
-делает. Приватная функция посреди публичных заставляет читать устройство раньше
-назначения.
+The rule is written in `docs/code_rules.md` §3: **all privates below all publics, at the
+end of the file**, and the `__main__` hook as the very last line. The reason is not
+beauty: a file is opened to understand **what** the module can do, not how it does it. A
+private function in the middle of the publics forces reading the machinery before the
+purpose.
 
-## ⚠⚠ Почему инструмент, а не `grep`
+## ⚠⚠ Why a tool and not `grep`
 
-Рецепт в правилах ищет так:
+The recipe in the rules searches like this:
 
-    grep -nP '^(async )?def [a-z]' | tail -1     # последняя публичная
-    grep -nP '^(async )?def _'     | head -1     # первая приватная
+    grep -nP '^(async )?def [a-z]' | tail -1     # last public
+    grep -nP '^(async )?def _'     | head -1     # first private
 
-Он отвечает на вопрос грубо и три вещи пропускает **насовсем**:
+It answers the question crudely and misses three things **forever**:
 
-* **классы и константы** — `class Foo` и `SOME_CONST` он не видит вовсе, хотя
-  правило про них тоже: публичный класс после приватной функции читается так же
-  плохо;
-* **методы внутри класса** — `    def _helper` не начинается с начала строки, и
-  весь класс для него невидим;
-* **хук `__main__` не последним** — правило есть, и цена его нарушения названа
-  там же: CLI падает на `NameError`, потому что нижних приватных ещё нет, а тесты
-  в том же процессе при этом проходят. Правила прямо говорят, что машинная
-  проверка этого «не видит»; здесь — видит.
+* **classes and constants** — `class Foo` and `SOME_CONST` it does not see at all, though
+  the rule covers them too: a public class after a private function reads just as badly;
+* **methods inside a class** — `    def _helper` does not start at the beginning of the
+  line, and the whole class is invisible to it;
+* **the `__main__` hook not last** — the rule exists, and the price of breaking it is
+  named right there: the CLI falls with `NameError` because the lower privates are not
+  there yet, while the tests in the same process pass. The rules say outright that a
+  machine check of this "does not see"; here — it does.
 
-⚠ Разбор `ast` смотрит **тело модуля и тела классов**, а вложенные функции не
-трогает: замыкание внутри функции — часть её устройства, и правило про порядок к
-нему не относится.
+⚠ The `ast` parse looks at **the module body and the class bodies**, and leaves nested
+functions alone: a closure inside a function is part of its machinery, and the order rule
+does not apply to it.
 
-## ⚠ Чего инструмент не решает
+## ⚠ What the tool does not decide
 
-Он не переставляет. Перенос меняет и порядок чтения, и иногда работу (функция,
-вызванная на уровне модуля), — это решение человека.
+It does not move things around. Moving changes the reading order too and sometimes the
+behaviour (a function called at module level) — that is a human decision.
 """
 import argparse
 import ast
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/code_/code_def_order.py`).
-# Тогда первым в путях лежит каталог файла, и `import code_` нашёл бы модуль
-# рядом вместо пакета. Свой каталог убираем, корень ставим в начало.
+# The file is also run by path (`python3 clacoto/code_/code_def_order.py`).
+# Then the file's own directory is first on the path, and `import code_` would find the
+# module next to it instead of the package. Remove our own directory, put the root first.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path itself
 
-# Что считаем нарушением. ⚠ Слова короткие: они уезжают в `--json` и читаются
-# вызывающим кодом, а не только человеком.
+# What counts as a violation. ⚠ The words are short: they go into `--json` and are read
+# by calling code, not only by a human.
 CODE_DEF_ORDER_PUBLIC_LATE = 'public_after_private'
 CODE_DEF_ORDER_MAIN_LATE = 'main_not_last'
 
-# Каталоги, которые не смотрим никогда: чужой код и следы сборки.
+# Directories we never look into: foreign code and build traces.
 CODE_DEF_ORDER_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
                        'migrations')
 
 
 def code_def_order(root: str) -> list:
     """
-    Найти нарушения порядка в файле или дереве.
+    Find order violations in a file or a tree.
 
     Args:
-        root: путь к `.py` либо к каталогу — тогда обходится дерево.
+        root: a path to a `.py` or to a directory — then the tree is walked.
 
     Returns:
-        Список находок `{'file', 'line', 'name', 'kind', 'after', 'after_line',
-        'scope'}`. `kind` — `public_after_private` или `main_not_last`; `scope` —
-        `module` либо имя класса.
+        A list of findings `{'file', 'line', 'name', 'kind', 'after', 'after_line',
+        'scope'}`. `kind` is `public_after_private` or `main_not_last`; `scope` is
+        `module` or the class name.
 
-    ⚠ Пустой список значит «нарушений нет», а не «файл не прочитан»: нечитаемый
-    файл даёт `RuntimeError`, чтобы опечатка в пути не выглядела чистотой.
+    ⚠ An empty list means "no violations", not "the file was not read": an unreadable
+    file gives `RuntimeError`, so a typo in the path does not look like cleanliness.
 
     Raises:
-        RuntimeError: путь не существует.
+        RuntimeError: the path does not exist.
     """
     path = Path(root)
 
     if not path.exists():
-        raise RuntimeError(f'нет такого пути: {root}')
+        raise RuntimeError(f'no such path: {root}')
 
     files = [path] if path.is_file() else sorted(
         one for one in path.rglob('*.py')
@@ -95,18 +94,18 @@ def code_def_order(root: str) -> list:
 
 def code_def_order_format(found: list, full: bool = False) -> str:
     """
-    Отчёт словами. Пусто — порядок верный.
+    A report in words. Empty — the order is correct.
 
     Args:
-        found: находки от `code_def_order`.
-        full: показывать каждую находку; иначе по первой на файл.
+        found: findings from `code_def_order`.
+        full: show every finding; otherwise the first per file.
 
-    ⚠ По умолчанию **одна строка на файл**: нарушений в файле обычно столько,
-    сколько публичных определений ниже приватной, и список из двадцати строк
-    говорит ровно то же, что первая из них — «здесь перенос».
+    ⚠ By default **one line per file**: a file usually has as many violations as there
+    are public definitions below a private one, and a list of twenty lines says exactly
+    what the first of them says — "something to move here".
     """
     if not found:
-        return 'порядок верный: приватные ниже публичных'
+        return 'order is correct: privates below publics'
 
     lines, seen = [], set()
 
@@ -116,36 +115,36 @@ def code_def_order_format(found: list, full: bool = False) -> str:
         if name in seen and not full:
             continue
 
-        # ⚠ Заголовок — один на файл, даже когда находок много: он про место, а
-        # не про находку, и повторённый шесть раз прячет сами находки.
+        # ⚠ The header — one per file, even when there are many findings: it is about
+        # the place, not about the finding, and repeated six times it hides the findings.
         if name not in seen:
             lines.append(f"\n── {name}")
 
         seen.add(name)
 
         if item['kind'] == CODE_DEF_ORDER_MAIN_LATE:
-            lines.append(f"   хук __main__ (стр. {item['line']}) не последний:"
-                         f" ниже него ещё {item['after']}")
+            lines.append(f"   __main__ hook (line {item['line']}) is not last:"
+                         f" {item['after']} still follows it")
             continue
 
-        where = '' if item['scope'] == 'module' else f" в классе {item['scope']}"
-        lines.append(f"   {item['name']} (стр. {item['line']}){where}"
-                     f" — публичное после приватного {item['after']}"
-                     f" (стр. {item['after_line']})")
+        where = '' if item['scope'] == 'module' else f" in class {item['scope']}"
+        lines.append(f"   {item['name']} (line {item['line']}){where}"
+                     f" — public after private {item['after']}"
+                     f" (line {item['after_line']})")
 
-    lines.append(f"\nфайлов с нарушениями: {len(seen)}")
+    lines.append(f"\nfiles with violations: {len(seen)}")
 
     return '\n'.join(lines).lstrip('\n')
 
 
 def _file_check(path: Path) -> list:
-    """Нарушения одного файла: тело модуля, тела классов и место хука."""
+    """Violations of one file: the module body, the class bodies, and the hook's place."""
     try:
         tree = ast.parse(path.read_text(encoding='utf-8'))
     except (SyntaxError, UnicodeDecodeError, OSError):
-        # ⚠ Молча пропускаем: в дереве попадаются файлы под другой питон и
-        # шаблоны с подстановками. Падать на них значило бы не проверить и
-        # остальные — а они как раз нужны.
+        # ⚠ We skip silently: in a tree there are files for another python and
+        # templates with substitutions. Falling on them would mean not checking
+        # the rest — and those are the ones we need.
         return []
 
     out = _body_check(tree.body, str(path), 'module')
@@ -160,7 +159,7 @@ def _file_check(path: Path) -> list:
 
 
 def _body_check(body: list, path: str, scope: str) -> list:
-    """Публичные определения, стоящие ниже первого приватного."""
+    """Public definitions standing below the first private one."""
     private = None
     out = []
 
@@ -171,20 +170,21 @@ def _body_check(body: list, path: str, scope: str) -> list:
             continue
 
         if name.startswith('_') and not name.startswith('__'):
-            # ⚠⚠ Приватную секцию открывает **только определение**, а не
-            # константа. Приватная константа живёт в шапке рядом с публичными —
-            # там ей и место: она объявляется до того, кто её читает. Считай мы
-            # её началом приватной части, весь файл ниже шапки оказался бы
-            # «нарушением»: на общем слое это дало 43 файла, почти все ложно.
+            # ⚠⚠ The private section is opened by **a definition only**, not by a
+            # constant. A private constant lives in the header next to the publics —
+            # that is where its place is: it is declared before whoever reads it. If we
+            # counted it as the start of the private part, the whole file below the header
+            # would turn out to be a "violation": on the shared layer that gave 43 files,
+            # almost all false.
             if private is None and isinstance(
                     node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 private = (name, node.lineno)
 
             continue
 
-        # ⚠ Дандеры (`__init__`, `__str__`) приватными не считаем: их место
-        # задаёт другое правило — они стоят первыми среди методов, и запрет
-        # «публичное после приватного» к ним не относится.
+        # ⚠ Dunders (`__init__`, `__str__`) are not counted as private: their place is
+        # set by another rule — they stand first among the methods, and the ban
+        # "public after private" does not apply to them.
         if name.startswith('__'):
             continue
 
@@ -198,11 +198,11 @@ def _body_check(body: list, path: str, scope: str) -> list:
 
 
 def _main_check(body: list, path: str) -> list:
-    """Хук `if __name__ == '__main__'` обязан быть последним в файле.
+    """The `if __name__ == '__main__'` hook must be the last thing in the file.
 
-    ⚠⚠ Это и есть то, чего не видит рецепт из правил. Хук в середине даёт
-    модуль, который **импортируется** и в тестах проходит, а запуск через CLI
-    падает `NameError`: определений нижних приватных на момент вызова ещё нет.
+    ⚠⚠ This is exactly what the recipe from the rules does not see. A hook in the middle
+    gives a module that **imports** and passes in the tests, while a CLI run falls with
+    `NameError`: the lower private definitions do not exist yet at the moment of the call.
     """
     place = None
 
@@ -222,7 +222,7 @@ def _main_check(body: list, path: str) -> list:
 
 
 def _is_main_guard(node: ast.If) -> bool:
-    """Тот ли это `if`, которым запускают файл напрямую."""
+    """Is this the `if` the file is run through directly."""
     test = node.test
 
     if not isinstance(test, ast.Compare) or not isinstance(test.left, ast.Name):
@@ -232,10 +232,10 @@ def _is_main_guard(node: ast.If) -> bool:
 
 
 def _name_of(node) -> str:
-    """Имя определения или константы модуля. Пусто — не определение.
+    """The name of a definition or a module constant. Empty — not a definition.
 
-    ⚠ Константы смотрим наравне с функциями: правило про порядок чтения, а
-    `SOME_CONST` ниже приватной функции читается так же плохо, как и `def`.
+    ⚠ Constants are looked at on par with functions: the rule is about reading order, and
+    `SOME_CONST` below a private function reads just as badly as a `def` would.
     """
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return node.name
@@ -253,18 +253,18 @@ def _name_of(node) -> str:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Приватные определения обязаны стоять ниже публичных '
+        description='Private definitions must stand below public ones '
                     '(docs/code_rules.md §3).')
-    parser.add_argument('root', help='файл или дерево')
+    parser.add_argument('root', help='file or tree')
     parser.add_argument('--full', action='store_true',
-                        help='все находки, а не первая на файл')
+                        help='all findings, not the first per file')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
     try:
         got = code_def_order(args.root)
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     if args.json:
         import json
@@ -273,6 +273,6 @@ if __name__ == '__main__':
     else:
         print(code_def_order_format(got, args.full))
 
-    # ⚠ Код возврата — чтобы проверку можно было поставить в хук или в CI:
-    # «нашли» обязано отличаться от «не нашли» без разбора текста.
+    # ⚠ The exit code — so the check can be put into a hook or CI:
+    # "found" must differ from "not found" without parsing the text.
     raise SystemExit(1 if got else 0)

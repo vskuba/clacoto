@@ -1,46 +1,49 @@
 """
-Приметы overengineering в готовом коде: обвязка, пережившая свою причину.
+Overengineering signs in finished code: scaffolding that outlived its reason.
 
-    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src            # дерево целиком
-    PYTHONPATH=.clacoto/core python -m code_.code_overengineering a.py b.py      # файлы партии
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering src            # the whole tree
+    PYTHONPATH=.clacoto/core python -m code_.code_overengineering a.py b.py      # a batch of files
 
-Новый код редко пишут «на вырост» — переусложнённым его делают правки. Было три
-реализации, две сняли, а абстракция осталась; было два режима, второй больше никто
-не включает, а параметр и ветка под него живут; функцию переименовали, а старое имя
-оставили обёрткой «на всякий случай». Каждый такой след по отдельности безвреден и
-выглядит частью устройства — читатель строит на нём рассуждение («тут, видимо,
-несколько реализаций») и тратит время на механику, которой давно нет.
+New code is rarely written "for growth" — edits are what make it over-complicated. There
+were three implementations, two were removed, but the abstraction stayed; there were two
+modes, nobody enables the second anymore, but the parameter and the branch for it live on;
+a function was renamed and the old name was kept as a wrapper "just in case". Each such
+trace is harmless on its own and looks like part of the design — the reader builds a
+reasoning on it ("there must be several implementations here") and spends time on machinery
+that no longer exists.
 
-Поэтому инструмент смотрит **файл целиком, а не дифф**: застава ревизии
-(`claude_hook_gate_code_review`) зовёт его по файлам партии, и агент, зашедший в старый
-файл ради одной строки, видит остатки прошлых правок вокруг неё.
+That is why the tool looks at **the whole file, not the diff**: the review gate
+(`claude_hook_gate_code_review`) calls it by the batch files, and an agent who entered an
+old file for a single line sees the remains of past edits around it.
 
-## Приметы — только те, что решаются без контекста
+## The signs — only those that are decidable without context
 
-| kind | что найдено | почему это overengineering |
-|------|-------------|----------------------------|
-| `passthrough` | функция только передаёт свои параметры другой | лишнее имя: второй вход в одно и то же |
-| `fixed_param` | у приватной функции параметр с умолчанием, а вызовы его не меняют или всегда передают одно значение | вариативность, которой больше нет |
-| `single_impl` | абстрактный класс (ABC / Protocol / одни заглушки) с ≤1 наследником | абстракция над одним случаем |
-| `class_as_function` | класс из `__init__` и одного метода | состояние ради одного вызова |
+| kind | what is found | why it is overengineering |
+|------|---------------|---------------------------|
+| `passthrough` | a function that only forwards its parameters to another one | an extra name: a second entrance to the same thing |
+| `fixed_param` | a private function with a parameter that has a default, and the calls never change it or always pass the same value | variability that no longer exists |
+| `single_impl` | an abstract class (ABC / Protocol / stubs only) with ≤1 heir | an abstraction over a single case |
+| `class_as_function` | a class made of `__init__` and one method | state for the sake of a single call |
 
-⚠⚠ `fixed_param` судит **только приватные** функции. У приватной вызывающие живут в
-её же файле — вывод точный; у публичной они могут быть в любом проекте, куда
-подключён слой, и «здесь никто не передаёт» не значит ничего (та же причина, что у
+⚠⚠ `fixed_param` judges **private functions only**. For a private one the callers live in
+its own file — the conclusion is exact; for a public one they may be in any project the
+layer is plugged into, and "nobody passes it here" means nothing (the same reason as
 `code_dead --private`).
 
-⚠ `single_impl` ищет наследников текстом по `root` (`class X(...Base...)`), а не графом:
-регистрация через реестр, `type()` или конфиг его обманет. Поэтому это кандидат.
+⚠ `single_impl` searches heirs by text over `root` (`class X(...Base...)`), not by a graph:
+registration through a registry, `type()`, or a config will fool it. That is why it is a
+candidate.
 
-PHP разбирается соседом `code_overengineering_php` (nikic/php-parser из vendor проекта,
-те же приметы, кроме `class_as_function`). Не нашлось `php` или парсера — в отчёте строка
-`skipped`, а не тихое «чисто». JS и прочее — `code_rules.md` §4.5, смотрит тот, кто правил.
+PHP is handled by the neighbour `code_overengineering_php` (nikic/php-parser from the
+project's vendor, the same signs except `class_as_function`). If `php` or the parser is not
+found — the report has a `skipped` row, not a quiet "clean". JS and others —
+`code_rules.md` §4.5, looked at by whoever made the edit.
 
-## Чего здесь нет намеренно
+## What is deliberately absent here
 
-«Слишком много слоёв», «фабрика ради фабрики», «конфиг, который никто не меняет» —
-судейские вопросы: машина без контекста даст на них больше ложных находок, чем
-верных, а ложная находка «упрости» стоит дороже молчания — её выполняют.
+"Too many layers", "a factory for a factory's sake", "a config nobody changes" — these are
+judgement questions: a machine without context will give more false finds than true ones,
+and a false "simplify" costs more than silence — it gets carried out.
 """
 import argparse
 import ast
@@ -55,24 +58,24 @@ CODE_OVERENGINEERING_ABSTRACT_BASES = ('ABC', 'Protocol', 'ABCMeta')
 
 
 def code_overengineering(paths, root=None) -> list[dict]:
-    """Найти в файлах обвязку, пережившую свою причину: обёртки, мёртвые опции, абстракции над одним случаем.
+    """Find scaffolding that outlived its reason in files: wrappers, dead options, abstractions over a single case.
 
     Args:
-        paths: пути `.py`/`.php` или каталоги; каталог обходится целиком.
-        root: где искать наследников для `single_impl`; пусто — общий корень `paths`.
+        paths: `.py`/`.php` paths or directories; a directory is walked entirely.
+        root: where to look for heirs of `single_impl`; empty — the common root of `paths`.
 
     Returns:
-        list[dict]: {'kind', 'file', 'line', 'name', 'hint'} по файлам и строкам.
-            Пусто — приметы не нашлись (а не «переусложнения нет»: судейские вопросы
-            инструмент не решает, см. докстринг модуля).
+        list[dict]: {'kind', 'file', 'line', 'name', 'hint'} per files and lines.
+            Empty — no signs were found (and not "there is no over-complication":
+            judgement questions the tool does not decide, see the module docstring).
 
-    ⚠ Нечитаемый или неразбираемый файл молча пропускается — находки с остальных
-    важнее, чем падение на одном (застава зовёт это на каждой партии правок).
+    ⚠ An unreadable or unparseable file is skipped silently — the findings from the rest
+    matter more than falling on one (the gate calls this on every batch of edits).
     """
     files = code_overengineering_files(paths)
     php_files = code_overengineering_files(paths, ('.php',))
     base = Path(root) if root else _common_root(files + php_files)
-    texts = {}              # тексты корня для поиска наследников — читаются один раз, лениво
+    texts = {}              # root texts for heir search — read once, lazily
     out = []
 
     for spot in files:
@@ -97,7 +100,7 @@ def code_overengineering(paths, root=None) -> list[dict]:
 
 
 def code_overengineering_files(paths, suffixes=('.py',)) -> list:
-    """Файлы с нужными расширениями из списка путей; каталоги — обходом без служебных (vendor и т.п.)."""
+    """Files with the wanted extensions from a list of paths; directories — a walk without the service ones (vendor and so on)."""
     out = []
 
     for one in paths or []:
@@ -114,11 +117,11 @@ def code_overengineering_files(paths, suffixes=('.py',)) -> list:
 
 
 def code_overengineering_format(found) -> str:
-    """Отчёт словами по файлам. Пусто — `Примет не нашлось.`"""
+    """A report in words by files. Empty — `No signs were found.`"""
     if not found:
-        return 'Примет не нашлось.'
+        return 'No signs were found.'
 
-    out = [f'Кандидатов: {len(found)}.']
+    out = [f'Candidates: {len(found)}.']
     file_now = ''
 
     for one in found:
@@ -128,17 +131,17 @@ def code_overengineering_format(found) -> str:
 
         out.append(f"   {one['line']:>5}  {one['kind']:17} {one['name']} — {one['hint']}")
 
-    out.append('\n⚠ Это кандидаты: обёртка бывает публичным именем для совместимости, '
-               'абстракция — границей чужого формата. Оставляешь — причину в докстринг.')
+    out.append('\n⚠ These are candidates: a wrapper can be a public name for compatibility, '
+               'an abstraction — a boundary of someone else\'s format. Keep it — put the reason in the docstring.')
 
     return '\n'.join(out)
 
 
 def main() -> int:
-    """CLI: код возврата — число находок (0 — чисто)."""
-    ap = argparse.ArgumentParser(description='Приметы overengineering в готовом коде.')
-    ap.add_argument('paths', nargs='*', default=['.'], help='файлы или каталоги')
-    ap.add_argument('--root', default=None, help='где искать наследников абстракций')
+    """CLI: the exit code — the number of findings (0 — clean)."""
+    ap = argparse.ArgumentParser(description='Overengineering signs in finished code.')
+    ap.add_argument('paths', nargs='*', default=['.'], help='files or directories')
+    ap.add_argument('--root', default=None, help='where to look for heirs of abstractions')
     ns = ap.parse_args()
 
     found = code_overengineering(ns.paths, ns.root)
@@ -150,7 +153,7 @@ def main() -> int:
 
 
 def _common_root(files) -> Path:
-    """Общий каталог файлов — по нему ищутся наследники."""
+    """The common directory of the files — the heirs are searched there."""
     if not files:
         return Path('.')
 
@@ -161,7 +164,7 @@ def _common_root(files) -> Path:
 
 
 def _passthrough(tree) -> list:
-    """Функции, чьё тело — один `return f(...)` со своими же параметрами по порядку."""
+    """Functions whose body is a single `return f(...)` with their own parameters in order."""
     out = []
 
     for node in ast.walk(tree):
@@ -169,7 +172,7 @@ def _passthrough(tree) -> list:
             continue
 
         if node.name.startswith('__') and node.name.endswith('__'):
-            continue           # протокол (`__aexit__` → вложенный объект) — не второе имя
+            continue           # protocol (`__aexit__` → nested object) — not a second name
 
         body = _body(node)
 
@@ -183,7 +186,7 @@ def _passthrough(tree) -> list:
             continue
 
         if isinstance(call.func, ast.Name) and call.func.id.startswith('_'):
-            continue           # публичная дверь к своей приватной реализации — §4.3, не лишний слой
+            continue           # a public door to its own private implementation — §4.3, not an extra layer
 
         params = [a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs
                   if a.arg not in ('self', 'cls')]
@@ -193,14 +196,14 @@ def _passthrough(tree) -> list:
 
         if params and passed == params and not extra:
             out.append({'kind': 'passthrough', 'line': node.lineno, 'name': node.name,
-                        'hint': f'только передаёт параметры в `{ast.unparse(call.func)}` — '
-                                'второе имя одного действия'})
+                        'hint': f'only forwards the parameters to `{ast.unparse(call.func)}` — '
+                                'a second name for one action'})
 
     return out
 
 
 def _fixed_param(tree) -> list:
-    """Параметры приватных функций, которые вызовы в файле не меняют или передают одним значением."""
+    """Private function parameters that the calls in the file never change or pass with one value."""
     calls = {}
 
     for node in ast.walk(tree):
@@ -224,7 +227,7 @@ def _fixed_param(tree) -> list:
 
 
 def _fixed_param_of(func, calls) -> list:
-    """Находки `fixed_param` у одной функции по всем её вызовам."""
+    """`fixed_param` findings for one function across all its calls."""
     positional = [a.arg for a in func.args.posonlyargs + func.args.args]
     offset = 1 if positional[:1] in (['self'], ['cls']) else 0
     defaults = dict(zip(positional[len(positional) - len(func.args.defaults):], func.args.defaults))
@@ -233,14 +236,14 @@ def _fixed_param_of(func, calls) -> list:
 
     for param, default in defaults.items():
         if isinstance(default, ast.Constant) and default.value is None:
-            continue           # `argv=None` и подобное — точка подмены для тестов, они в другом файле
+            continue           # `argv=None` and the like — a substitution point for tests, they live in another file
 
         index = positional.index(param) - offset if param in positional else None
         values = []
 
         for call in calls:
             if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
-                values = None          # *args / **kwargs — не видно, что передано
+                values = None          # *args / **kwargs — cannot see what is passed
                 break
 
             given = next((k.value for k in call.keywords if k.arg == param), None)
@@ -256,18 +259,18 @@ def _fixed_param_of(func, calls) -> list:
 
         if not values:
             out.append({'kind': 'fixed_param', 'line': func.lineno, 'name': f'{func.name}({param})',
-                        'hint': f'ни один из {len(calls)} вызовов не меняет умолчание '
-                                f'`{ast.unparse(default)}` — опция без пользователя'})
+                        'hint': f'none of the {len(calls)} calls changes the default '
+                                f'`{ast.unparse(default)}` — an option with no user'})
         elif len(values) == len(calls) > 1 and len(set(values)) == 1 and values[0] is not None:
             out.append({'kind': 'fixed_param', 'line': func.lineno, 'name': f'{func.name}({param})',
-                        'hint': f'все {len(calls)} вызова передают `{values[0]}` — '
-                                'параметр не различает ничего'})
+                        'hint': f'all {len(calls)} calls pass `{values[0]}` — '
+                                'the parameter distinguishes nothing'})
 
     return out
 
 
 def _class_as_function(tree) -> list:
-    """Классы, у которых кроме `__init__` ровно один метод и нет наследования."""
+    """Classes that besides `__init__` have exactly one method and no inheritance."""
     out = []
 
     for node in ast.walk(tree):
@@ -280,13 +283,13 @@ def _class_as_function(tree) -> list:
 
         if '__init__' in names and len(others) == 1 and not others[0].name.startswith('__'):
             out.append({'kind': 'class_as_function', 'line': node.lineno, 'name': node.name,
-                        'hint': f'`__init__` + `{others[0].name}` — хватило бы функции'})
+                        'hint': f'`__init__` + `{others[0].name}` — a function would have been enough'})
 
     return out
 
 
 def _single_impl(tree, base, texts) -> list:
-    """Абстрактные классы файла, у которых по корню нашлось не больше одного наследника."""
+    """The file's abstract classes that turned out to have no more than one heir across the root."""
     out = []
 
     for node in ast.walk(tree):
@@ -296,15 +299,15 @@ def _single_impl(tree, base, texts) -> list:
         heirs = _heirs(node.name, base, texts)
 
         if len(heirs) <= 1:
-            who = f'единственный — `{heirs[0]}`' if heirs else 'ни одного'
+            who = f'the only one — `{heirs[0]}`' if heirs else 'none'
             out.append({'kind': 'single_impl', 'line': node.lineno, 'name': node.name,
-                        'hint': f'абстракция, наследников {who}'})
+                        'hint': f'abstraction, heirs: {who}'})
 
     return out
 
 
 def _is_abstract(node) -> bool:
-    """ABC / Protocol по базам, либо все методы — заглушки (`...`, `pass`, `raise NotImplementedError`)."""
+    """ABC / Protocol by bases, or all methods are stubs (`...`, `pass`, `raise NotImplementedError`)."""
     bases = {ast.unparse(b).split('.')[-1].split('[')[0] for b in node.bases}
     bases |= {ast.unparse(k.value).split('.')[-1] for k in node.keywords if k.arg == 'metaclass'}
 
@@ -317,7 +320,7 @@ def _is_abstract(node) -> bool:
 
 
 def _is_stub(func) -> bool:
-    """Тело метода — заглушка без поведения."""
+    """The method body is a stub without behaviour."""
     body = _body(func)
 
     if len(body) != 1:
@@ -325,8 +328,8 @@ def _is_stub(func) -> bool:
 
     one = body[0]
 
-    # ⚠ `pass` заглушкой не считается: класс из одних `pass` — это намеренный
-    # null-object («тихий» логгер, пустой обработчик), а не абстракция.
+    # ⚠ `pass` does not count as a stub: a class made of `pass` alone is a deliberate
+    # null-object ("quiet" logger, empty handler), not an abstraction.
     if isinstance(one, ast.Expr) and isinstance(one.value, ast.Constant) and one.value.value is Ellipsis:
         return True
 
@@ -334,7 +337,7 @@ def _is_stub(func) -> bool:
 
 
 def _heirs(name, base, texts) -> list:
-    """Имена классов под `base`, у которых `name` стоит в базах (поиск текстом)."""
+    """Class names under `base` that have `name` among their bases (text search)."""
     pattern = re.compile(r'^\s*class\s+(\w+)\s*\(([^)]*\b' + re.escape(name) + r'\b[^)]*)\)', re.M)
     out = []
 
@@ -353,10 +356,10 @@ def _heirs(name, base, texts) -> list:
 
 
 def _literal(node):
-    """Текст литерала (число, строка, кортеж констант) или None — значение не видно из вызова.
+    """The text of a literal (number, string, tuple of constants) or None — the value is not visible from the call.
 
-    ⚠ «Все вызовы передают одно» судится только для литералов: одинаковое имя
-    переменной в трёх местах — три разных значения.
+    ⚠ "All calls pass the same" is judged only for literals: the same variable name in
+    three places — three different values.
     """
     try:
         ast.literal_eval(node)
@@ -367,7 +370,7 @@ def _literal(node):
 
 
 def _body(func) -> list:
-    """Тело функции без докстринга."""
+    """The function body without the docstring."""
     body = list(func.body)
 
     if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
@@ -378,7 +381,7 @@ def _body(func) -> list:
 
 
 def _call_name(call) -> str:
-    """Имя вызываемого: `f(...)` → f, `self.f(...)` / `x.f(...)` → f."""
+    """The name of the callee: `f(...)` → f, `self.f(...)` / `x.f(...)` → f."""
     if isinstance(call.func, ast.Name):
         return call.func.id
 

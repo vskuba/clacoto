@@ -1,9 +1,9 @@
-"""Тесты `code_pattern`: отчёт паттернов в форме code_map — файлы, страница, модель.
+"""Tests for `code_pattern`: the pattern report in code_map form — files, page, model.
 
-Сниппеты во временных файлах доказывают полный конвейер: parse → detect → модель → рендер.
-Проверяется контракт отчёта (index.html с именами паттернов и деревом файлов, artifact.html —
-фрагмент без `<html>`, model.json со сценариями-инстансами, patterns.json с каталогом на 57),
-а не внутренности рендера — его форма уже покрыта тестами code_map.
+Snippets in temporary files prove the full pipeline: parse → detect → model → render.
+The report contract is checked (index.html with pattern names and a file tree, artifact.html —
+a fragment without `<html>`, model.json with instance scenarios, patterns.json with the 57-entry catalog),
+not the render internals — its form is already covered by code_map tests.
 """
 import json
 from pathlib import Path
@@ -46,7 +46,7 @@ class Logger {
 
 
 def _report(tmp_path: Path) -> dict:
-    """Собрать отчёт по сниппету и вернуть результат + пути к артефактам."""
+    """Build a report from a snippet and return the result + artifact paths."""
     src = tmp_path / 'src'
     src.mkdir()
     (src / 'shipping.php').write_text(PHP_FIXTURE, encoding='utf-8')
@@ -56,70 +56,70 @@ def _report(tmp_path: Path) -> dict:
 
 
 def test_report_files_written(tmp_path):
-    """Отчёт пишет четыре файла; patterns.json несёт каталог на 57 и инстансы."""
+    """The report writes four files; patterns.json carries the 57-entry catalog and instances."""
     report = _report(tmp_path)
     out = report['out']
     for name in ('index.html', 'artifact.html', 'model.json', 'patterns.json'):
-        assert (out / name).exists(), f'нет файла {name}'
+        assert (out / name).exists(), f'no file {name}'
     patterns = json.loads((out / 'patterns.json').read_text(encoding='utf-8'))
     assert patterns['catalog'] == 57
-    assert patterns['instances'], 'ожидались инстансы паттернов'
+    assert patterns['instances'], 'pattern instances expected'
     assert report['result']['instances'] == len(patterns['instances'])
     assert report['result']['hints'] == len(patterns['hints'])
 
 
 def test_report_model_scenarios(tmp_path):
-    """Модель в форме code_map: сценарии — инстансы, ключи не передаются, endpoints — якоря."""
+    """Model in code_map form: scenarios — instances, no keys passed, endpoints — anchors."""
     report = _report(tmp_path)
     model = json.loads((report['out'] / 'model.json').read_text(encoding='utf-8'))['model']
-    assert model['scenarios'], 'ожидались сценарии-инстансы'
+    assert model['scenarios'], 'instance scenarios expected'
     for scenario in model['scenarios']:
         assert scenario['label'] and scenario['id']
-        assert scenario['steps'], f'у сценария {scenario["id"]} нет шагов'
+        assert scenario['steps'], f'scenario {scenario["id"]} has no steps'
         for step in scenario['steps']:
             assert step['kind'] == 'external' and step['via']
     assert model['keys'] == {}
-    assert model['endpoints'], 'ожидались якоря endpoints'
+    assert model['endpoints'], 'endpoint anchors expected'
 
 
 def test_page_contains_patterns_and_tree(tmp_path):
-    """Страница показывает имена паттернов, уверенность, файлы и дерево — как карта кода."""
+    """The page shows pattern names, confidence, files and the tree — like a code map."""
     report = _report(tmp_path)
     page = Path(report['result']['page']).read_text(encoding='utf-8')
-    assert 'Паттерны кода' in page, 'нет заголовка отчёта'
-    for name in ('Стратегия', 'Одиночка', 'Репозиторий'):
-        assert name in page, f'на странице нет имени паттерна {name}'
-    assert 'shipping.php' in page, 'на странице нет дерева файлов'
-    assert 'ShippingCalculator' in page, 'на странице нет класса-якоря'
+    assert 'Code patterns' in page, 'no report title'
+    for name in ('Strategy', 'Singleton', 'Repository'):
+        assert name in page, f'pattern name {name} missing from the page'
+    assert 'shipping.php' in page, 'no file tree on the page'
+    assert 'ShippingCalculator' in page, 'no anchor class on the page'
 
 
 def test_page_patterns_block_visible_outside_data(tmp_path):
-    """Блок «Найденные паттерны» — в видимой разметке до JSON-скрипта: имена, чипы, улики со ссылками.
+    """The "Found patterns" block — in visible markup before the JSON script: names, chips, evidence with links.
 
-    Грабель прошлого вида: имена паттернов жили только в `<script id="code-map-data">`, и
-    дефолтная страница показывала лишь карточки файлов. Здесь — разметка до скрипта данных.
+    Pitfall of the previous view: pattern names lived only in `<script id="code-map-data">`, and
+    the default page showed only file cards. Here — markup before the data script.
     """
     report = _report(tmp_path)
     page = Path(report['result']['page']).read_text(encoding='utf-8')
     visible = page.split('<script type="application/json"')[0]
-    assert 'Найденные паттерны' in visible and 'class="patterns"' in visible
-    assert 'Стратегия' in visible and 'Strategy' in visible, 'имени паттерна нет в видимой разметке'
-    assert 'pattern-chip">ShippingCalculator<' in visible, 'класса-носителя нет в видимой разметке'
-    assert 'pattern-conf high' in visible, 'бейджа уверенности нет'
-    assert 'FlatRate' in visible and 'Weighted' in visible, 'реализаций контракта нет — состав не виден'
+    assert 'Found patterns' in visible and 'class="patterns"' in visible
+    assert 'Strategy' in visible, 'pattern name missing from visible markup'
+    assert 'pattern-chip">ShippingCalculator<' in visible, 'carrier class missing from visible markup'
+    assert 'pattern-conf high' in visible, 'no confidence badge'
+    assert 'FlatRate' in visible and 'Weighted' in visible, 'no contract implementations — composition invisible'
     assert 'http://localhost:63342/api/file?file=' in visible and '&amp;line=' in visible, \
-        'улик со ссылками в IDE нет'
+        'no evidence with IDE links'
 
 
 def test_artifact_has_patterns_block(tmp_path):
-    """Фрагмент для артефакта несёт тот же видимый блок паттернов."""
+    """The artifact fragment carries the same visible patterns block."""
     report = _report(tmp_path)
     artifact = Path(report['result']['page']).parent.joinpath('artifact.html').read_text(encoding='utf-8')
-    assert 'Найденные паттерны' in artifact
+    assert 'Found patterns' in artifact
 
 
 def test_page_pattern_info_icon(tmp_path):
-    """У имени паттерна — иконка ⓘ: title содержит описание из каталога, рядом с именем в шапке."""
+    """Next to the pattern name — an ⓘ icon: title contains the catalog description, beside the name in the header."""
     import html
     from code_.pattern.code_pattern import CODE_PATTERN_DESCS
     from code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
@@ -127,19 +127,19 @@ def test_page_pattern_info_icon(tmp_path):
     report = _report(tmp_path)
     page = Path(report['result']['page']).read_text(encoding='utf-8')
     visible = page.split('<script type="application/json"')[0]
-    assert '.pattern-info {' in page, 'стиля иконки нет в CSS'
+    assert '.pattern-info {' in page, 'icon style missing from CSS'
     descs = {entry['name_ru']: entry['desc'] for entry in CODE_PATTERN_CATALOG}
-    for name in ('Стратегия', 'Одиночка', 'Репозиторий'):
+    for name in ('Strategy', 'Singleton', 'Repository'):
         title = html.escape(descs[name], quote=True)
         assert f'<span class="pattern-info" title="{title}">ⓘ</span>' in visible, \
-            f'у «{name}» нет иконки ⓘ с описанием'
+            f'"{name}" has no ⓘ icon with a description'
         en = next(e['name_en'] for e in CODE_PATTERN_CATALOG if e['name_ru'] == name)
         head = visible.split(f'<span class="pattern-name">{en}</span>')[1][:400]
-        assert 'pattern-info' in head, f'иконка ⓘ у «{name}» стоит не рядом с именем'
+        assert 'pattern-info' in head, f'the ⓘ icon of "{name}" is not beside the name'
 
 
 def test_no_dir_overview_and_confidence_title(tmp_path):
-    """Обзор папок выключен (дерево слева уже показывает файлы); бейдж уверенности объясняет себя."""
+    """Folder overview is off (the left tree already shows files); the confidence badge explains itself."""
     import json as _json
     report = _report(tmp_path)
     page = Path(report['result']['page']).read_text(encoding='utf-8')
@@ -147,26 +147,26 @@ def test_no_dir_overview_and_confidence_title(tmp_path):
                        .split('</script>')[0].replace('<\\/', '</'))
     assert all(not card.get('views') for card in data['dirs'].values())
     assert 'pattern-conf high" title="' in page or 'pattern-conf medium" title="' in page
-    assert 'Уверенность детектора' in page
-    assert 'репозиторий:' in page and 'ветка:' in page  # шапка проекта сверху; папка — только в дереве
+    assert 'Detector confidence' in page
+    assert 'repository:' in page and 'branch:' in page  # project header on top; the folder — only in the tree
     assert 'pattern-branch' in page and 'pattern-repo-ico' in page
-    assert 'папка:' not in page
+    assert 'folder:' not in page
 
 
 def test_artifact_is_fragment(tmp_path):
-    """Артефакт — фрагмент для вставки: без `<html>`, но с телом отчёта."""
+    """The artifact is a fragment for embedding: without `<html>`, but with the report body."""
     report = _report(tmp_path)
     artifact = Path(report['result']['page']).parent.joinpath('artifact.html').read_text(encoding='utf-8')
-    assert '<html' not in artifact, 'артефакт не должен быть целой страницей'
-    assert artifact.strip(), 'артефакт пуст'
+    assert '<html' not in artifact, 'the artifact must not be a whole page'
+    assert artifact.strip(), 'the artifact is empty'
 
 
-# ————— страница в браузере: статичные схемы рисуются, конвейер code_map не задет —————
+# ————— page in a browser: static schemas are drawn, the code_map pipeline is untouched —————
 #
-# Зонд (`web_probe`) гоняет headless Chrome на копии страницы, у которой URL Mermaid заменён на
-# заведомо отсутствующий файл — сети тест не требует и ждёт не CDN, а подставной `window.mermaid`
-# из seed'а. Тот же контракт, что у настоящего: `initialize`, `render(id, text) → {svg}`,
-# `run({nodes})` — рисует переданные узлы.
+# The probe (`web_probe`) runs headless Chrome on a page copy whose Mermaid URL is replaced with
+# a deliberately missing file — the test needs no network and waits not for the CDN but for a stub `window.mermaid`
+# from the seed. The same contract as the real one: `initialize`, `render(id, text) → {svg}`,
+# `run({nodes})` — draws the given nodes.
 
 _STUB_MERMAID = '''
 window.__jserr = [];
@@ -188,7 +188,7 @@ window.mermaid = {
 
 
 def _probe_page(tmp_path: Path) -> Path:
-    """Копия index.html без CDN-тэга Mermaid (заменён на отсутствующий файл) — чтобы зонд был офлайн."""
+    """A copy of index.html without the Mermaid CDN tag (replaced with a missing file) — so the probe is offline."""
     from code_.map.code_map_render import CODE_MAP_RENDER_MERMAID
     page = Path(_report(tmp_path)['result']['page'])
     copy = page.parent / 'probe.html'
@@ -198,13 +198,13 @@ def _probe_page(tmp_path: Path) -> Path:
 
 
 def test_page_diagrams_become_svg(tmp_path):
-    """Страница в браузере: extra-схемы становятся SVG, хук зовёт run один раз и только по extra-узлам.
+    """Page in a browser: extra schemas become SVG, the hook calls run once and only on extra nodes.
 
-    Грабель прошлого вида: хук требовал `window.mermaid` в свою синхронную секунду и при
-    незагруженном тэге оставлял схемы текстом навсегда. Здесь: mermaidReady догоняет загрузку,
-    `run` вызван ровно раз, узлы — только из `.pattern-diagram`. Обзор папок выключен
-    (`dirs=False`), поэтому своих видов у страницы паттернов нет; конвейер вкладок code_map
-    проверяется тестами code_map_render_test.
+    Pitfall of the previous view: the hook demanded `window.mermaid` in its synchronous second and with
+    an unloaded tag left the schemas as text forever. Here: mermaidReady catches up with loading,
+    `run` is called exactly once, nodes — only from `.pattern-diagram`. Folder overview is off
+    (`dirs=False`), so the patterns page has no views of its own; the code_map tab pipeline
+    is checked by code_map_render_test.
     """
     from web_.web_probe import web_probe
     probe = _probe_page(tmp_path)
@@ -218,23 +218,23 @@ def test_page_diagrams_become_svg(tmp_path):
           viewSvg: !!document.querySelector('.logic svg')
         };
     ''', seed_js=_STUB_MERMAID)
-    assert not got['jserr'], f'страница сыпет JS-ошибками: {got["jserr"]}'
+    assert not got['jserr'], f'the page throws JS errors: {got["jserr"]}'
     assert got['init'] == {'startOnLoad': False, 'securityLevel': 'strict'}, \
-        'initialize должен выключать автозапуск: иначе pre.mermaid прогонится вторым разом'
-    assert got['svgOf'] and all(got['svgOf']), f'extra-схемы не дорисовались до SVG: {got["svgOf"]}'
+        'initialize must disable autostart: otherwise pre.mermaid runs a second time'
+    assert got['svgOf'] and all(got['svgOf']), f'extra schemas did not finish to SVG: {got["svgOf"]}'
     assert got['runCalls'] == 1 and set(got['kinds']) == {'extra'}, \
-        f'хук должен звать run один раз и только по extra-узлам: {got}'
-    # Конвейер вкладок code_map проверяется своими тестами code_map_render_test; здесь страница
-    # паттернов с выключенным обзором папок (dirs=False) своих видов не имеет — только extra-схемы.
-    assert got['renderCalls'] == 0 and not got['viewSvg'], 'у страницы паттернов не должно быть обзора папок'
+        f'the hook must call run once and only on extra nodes: {got}'
+    # The code_map tab pipeline is checked by its own code_map_render_test; here the patterns
+    # page with folder overview off (dirs=False) has no views of its own — only extra schemas.
+    assert got['renderCalls'] == 0 and not got['viewSvg'], 'the patterns page must have no folder overview'
 
 
 def test_page_survives_without_mermaid(tmp_path):
-    """Без Mermaid страница живёт: ни Uncaught ReferenceError, ни мусора — схемы остаются исходником.
+    """Without Mermaid the page lives: no Uncaught ReferenceError, no garbage — schemas stay as source.
 
-    Грабель прошлого вида: тэг Mermaid не дошёл (сеть/CDN) — и следующая строка
-    `mermaid.initialize(...)` роняла всю страницу ReferenceError'ом, а статичные блоки навечно
-    оставались текстом. Теперь инициализация под `if (window.mermaid)`, схемы — читаемый исходник.
+    Pitfall of the previous view: the Mermaid tag did not arrive (network/CDN) — and the next line
+    `mermaid.initialize(...)` dropped the whole page with a ReferenceError, and static blocks stayed
+    text forever. Now initialization is under `if (window.mermaid)`, schemas — readable source.
     """
     from web_.web_probe import web_probe
     probe = _probe_page(tmp_path)
@@ -248,6 +248,6 @@ def test_page_survives_without_mermaid(tmp_path):
         };
     ''', seed_js='window.__jserr=[]; window.addEventListener("error", '
                 'function (e) { if (e instanceof ErrorEvent) { window.__jserr.push(String(e.message)); } }, true);')
-    assert not got['jserr'], f'без Mermaid страница упала: {got["jserr"]}'
-    assert got['tree'], 'дерево не собралось — JS страницы умер'
-    assert got['raw'] and all(got['raw']), 'без Mermaid схемы обязаны остаться читаемым исходником'
+    assert not got['jserr'], f'without Mermaid the page crashed: {got["jserr"]}'
+    assert got['tree'], 'the tree did not assemble — the page JS died'
+    assert got['raw'] and all(got['raw']), 'without Mermaid schemas must stay readable source'

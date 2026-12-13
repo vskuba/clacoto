@@ -1,12 +1,12 @@
 """
-Gemini — единственный сервис не по протоколу OpenAI.
+Gemini — the only service not by the OpenAI protocol.
 
-У него свой класс модели (`GoogleModel`) и свой провайдер: протокол Google, а не
-OpenAI, и подменой адреса это не обходится.
+It has its own model class (`GoogleModel`) and its own provider: the Google protocol, not
+OpenAI, and an address substitution does not get around it.
 
-Размышления при этом глушатся тем же единым ключом, что и у соседей: pydantic-ai
-сама переводит его в `thinking_budget=0`. Разбирать это здесь не нужно — тем и
-хорош общий ключ.
+Thinking meanwhile is silenced by the same unified key as the neighbours': pydantic-ai
+itself translates it into `thinking_budget=0`. No need to parse this here — that is
+what the common key is good for.
 """
 from pydantic_ai.models import Model
 from pydantic_ai.models.google import GoogleModel

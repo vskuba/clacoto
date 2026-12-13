@@ -1,24 +1,24 @@
 """
-Проверки модели схемы — находки, которые видно на картинке и которые подсвечивает отрисовка.
+Schema model checks — findings visible on the picture and highlighted by the rendering.
 
-Проверки смотрят только на модель (`code_map_model`), поэтому одни на все языки:
+The checks look only at the model (`code_map_model`), so they are the same for all languages:
 
-| вид | уровень | что |
+| kind | level | what |
 |-----|---------|-----|
-| `drop` | crit | результат проверки (`bool`, `validate*`/`verify*`/`is*`) выброшен — проверка ничего не решает |
-| `unsafe` | minor | ключ **входных** данных (запрос, ответ, уведомление, тело, JSON) читается без проверки наличия |
-| `escape` | minor | исключения бросаются и не ловятся до входа — исход решает вызывающий (одна строка на сценарий) |
+| `drop` | crit | a check result (`bool`, `validate*`/`verify*`/`is*`) is dropped — the check decides nothing |
+| `unsafe` | minor | an **input** data key (request, response, notification, body, JSON) is read without a presence check |
+| `escape` | minor | exceptions are thrown and not caught before the entry — the caller decides the outcome (one row per scenario) |
 
-⚠ `unsafe` — только для входа: свои словари программа читает по ключу законно, и на
-`clacoto` проверка без этого фильтра дала 71 шум из 71 (02.12). Вход узнаётся по имени
-переменной (`CODE_MAP_CHECK_INPUT`), разметку ставит модель (`step['input']`); ключ, уже
-проверенный в этом сценарии (защищённое чтение, условие с ним), дальше читается спокойно.
-⚠ Ключ — пара (семейство, имя), как в модели: `threeD` запроса не проверяется условием на
-`threeD` ответа. Ключ, переданный другому сценарию (`step['shared']`), — уже не вход.
-⚠ `escape` — мелочь, а не риск: у библиотеки бросок — договор с вызывающим. Важен он там,
-где вызывающий каркас превращает любое исключение в исход (платёж FAILED) — это видно на ленте.
+⚠ `unsafe` is for input only: the program reads its own dicts by key legitimately, and on
+`clacoto` the check without this filter gave 71 noise out of 71 (02.12). Input is recognized by variable
+name (`CODE_MAP_CHECK_INPUT`), the mark is set by the model (`step['input']`); a key already
+checked in this scenario (a guarded read, a condition with it) is read safely further.
+⚠ A key is a pair (family, name), as in the model: the request's `threeD` is not checked by a condition on
+the response's `threeD`. A key passed to another scenario (`step['shared']`) is no longer input.
+⚠ `escape` is minor, not a risk: for a library a throw is a contract with the caller. It matters where
+the calling framework turns any exception into an outcome (payment FAILED) — that is visible on the ribbon.
 
-Находка: {'kind', 'level', 'scenario', 'text', 'file', 'line'}. Уровни — `crit`, `warn`, `minor`.
+Finding: {'kind', 'level', 'scenario', 'text', 'file', 'line'}. Levels — `crit`, `warn`, `minor`.
 """
 import re
 
@@ -30,7 +30,7 @@ CODE_MAP_CHECK_INPUT = re.compile(
 
 def code_map_check(model: dict) -> list:
     """
-    Находки по модели — от тяжёлых к мелким, без повторов по (вид, файл, строка).
+    Findings over the model — from severe to minor, no duplicates by (kind, file, line).
 
     Returns:
         [{'kind', 'level', 'scenario', 'text', 'file', 'line'}]
@@ -38,7 +38,7 @@ def code_map_check(model: dict) -> list:
     found, seen = [], set()
 
     def add(kind, level, scenario, text, file, line):
-        # `escape` — строка на сценарий: общий бросок (`ApiManager:255`) у двух входов — две находки.
+        # `escape` — one row per scenario: a shared throw (`ApiManager:255`) at two entries — two findings.
         key = (kind, file, line, scenario if kind == 'escape' else '')
         if key not in seen:
             seen.add(key)
@@ -50,21 +50,21 @@ def code_map_check(model: dict) -> list:
         checked, escapes = set(), []
         for step in scenario['steps']:
             if step['kind'] == 'drop':
-                add('drop', 'crit', label, f"результат {step['label']}() выброшен — проверка ни на что не влияет",
+                add('drop', 'crit', label, f"result of {step['label']}() dropped — the check affects nothing",
                     step['file'], step['line'])
             elif step['kind'] == 'throw' and not step['caught']:
                 escapes.append(step)
             elif step['kind'] == 'key' and step['op'] == 'read' and not step['shared']:
-                # Ключ — пара (семейство, имя): `threeD` запроса и `threeD` ответа проверкой
-                # одного не проверяются, и «передан другому сценарию» по одному имени не узнать.
+                # A key is a pair (family, name): the request's `threeD` and the response's `threeD` are not
+                # checked by checking one, and "passed to another scenario" cannot be told by name alone.
                 pair = (step['family'], step['label'])
                 if step['safe'] or any(f"'{step['label']}'" in cond for cond in step['conds']):
                     checked.add(pair)
                 elif pair not in checked and step['input']:
-                    add('unsafe', 'minor', label, f"ключ «{step['label']}» входных данных читается без проверки наличия",
+                    add('unsafe', 'minor', label, f"input data key '{step['label']}' is read without a presence check",
                         step['file'], step['line'])
         if escapes:
             names = sorted({step['label'] for step in escapes})
-            add('escape', 'minor', label, f"наружу уходят: {', '.join(names)} (мест: {len(escapes)}) — исход "
-                                          f"решает вызывающий", escapes[0]['file'], escapes[0]['line'])
+            add('escape', 'minor', label, f"escaping: {', '.join(names)} (places: {len(escapes)}) — the outcome "
+                                          f"is decided by the caller", escapes[0]['file'], escapes[0]['line'])
     return sorted(found, key=lambda item: CODE_MAP_CHECK_LEVELS.index(item['level']))

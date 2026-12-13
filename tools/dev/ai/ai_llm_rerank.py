@@ -1,35 +1,35 @@
-"""Клиент отдельного LLM-сервиса реранжирования (llama.cpp `--reranking`).
+"""Client of a separate LLM reranking service (llama.cpp `--reranking`).
 
-Реранкер — лёгкий standalone-сервис (`/v1/rerank` в llama.cpp, модель вроде
-Qwen3-Reranker-0.6B): получает запрос и список текстов-кандидатов, отвечает
-оценками релевантности. К Qdrant отношения не имеет — это общий LLM-клиент,
-которым могут пользоваться любые вызывающие стороны (поиск, ранжирование).
+The reranker is a lightweight standalone service (`/v1/rerank` in llama.cpp, a model like
+Qwen3-Reranker-0.6B): it receives a query and a list of candidate texts, answers
+with relevance scores. It has nothing to do with Qdrant — this is a common LLM client
+any calling side can use (search, ranking).
 
-Формат запроса: `{query, documents: [...], top_n}`, ответ:
+Request format: `{query, documents: [...], top_n}`, answer:
 `{results: [{index, relevance_score}]}`.
 
-Модуль никогда не бросает исключений: если `LLM_RERANK_API_URL` не задан,
-сервис помечен «лежит» или случилась любая ошибка — `ai_llm_rerank` отвечает
-`None`, и вызывающий сохраняет исходный порядок выдачи.
+The module never throws exceptions: if `LLM_RERANK_API_URL` is not set,
+the service is marked "down" or any error happened — `ai_llm_rerank` answers
+`None`, and the caller keeps the original result order.
 
-## ⚠ Сервис живёт только в LAN — отсюда даун-маркер
+## ⚠ The service lives only in the LAN — hence the down marker
 
-Реранкер поднят локально (`http://127.0.0.1:8080`) и извне недоступен: без
-защиты каждый поиск ждал бы таймаута. Поэтому на сетевую ошибку или таймаут
-пишется маркер `~/.cache/ai_llm_rerank/down-<хеш адреса>` (unix-время), и следующие
-`AI_LLM_RERANK_DOWN_TTL` секунд вызовы пропускаются молча; успешный ответ
-маркер снимает. Отказ вне LAN логируется **один раз** за даун-период через
-`logger_info` — ожидаемая ситуация, а не исключение для журнала.
+The reranker is raised locally (`http://127.0.0.1:8080`) and unreachable from outside: without
+protection every search would wait for a timeout. So on a network error or timeout
+a marker `~/.cache/ai_llm_rerank/down-<address hash>` (unix time) is written, and for the next
+`AI_LLM_RERANK_DOWN_TTL` seconds calls are skipped silently; a successful answer
+removes the marker. A refusal outside the LAN is logged **once** per down period via
+`logger_info` — an expected situation, not an exception for the log.
 
-## Настройки (через `config_get`, т.е. `.env`/`.env.local` проекта)
+## Settings (via `config_get`, i.e. the project's `.env`/`.env.local`)
 
-    LLM_RERANK_API_URL   — база до `/v1`, например http://127.0.0.1:8080/v1;
-                           код сам дописывает `/rerank`. Пусто — выключено.
-    LLM_RERANK_API_KEY   — необязателен; задан — `Authorization: Bearer <key>`.
-    LLM_RERANK_TIMEOUT   — общий таймаут запроса в секундах, по умолчанию 3.
+    LLM_RERANK_API_URL   — base up to `/v1`, e.g. http://127.0.0.1:8080/v1;
+                           the code appends `/rerank` itself. Empty — disabled.
+    LLM_RERANK_API_KEY   — optional; set — `Authorization: Bearer <key>`.
+    LLM_RERANK_TIMEOUT   — total request timeout in seconds, default 3.
 
-Синхронный вызов — для синхронных клиентов слоя (например sync CLI `tool_find`),
-асинхронный (`ai_llm_rerank_async`) — для async-вызывающих; контракт один.
+Synchronous call — for synchronous layer clients (e.g. the sync CLI `tool_find`),
+asynchronous (`ai_llm_rerank_async`) — for async callers; one contract.
 """
 import hashlib
 import time
@@ -40,41 +40,41 @@ import httpx
 from config.config import config_get
 from logging_.logging_ import logger_exception, logger_info
 
-# Имена настроек в окружении. ⚠ Префикс `LLM_` — как у `LLM_FAKE_API_URL`:
-# в окружении живут переменные самых разных служб, голое `RERANK_API_URL`
-# не сказало бы, чей он.
+# Setting names in the environment. ⚠ The `LLM_` prefix — as in `LLM_FAKE_API_URL`:
+# variables of the most diverse services live in the environment, a bare `RERANK_API_URL`
+# would not say whose it is.
 AI_LLM_RERANK_URL_ENV = 'LLM_RERANK_API_URL'
 AI_LLM_RERANK_KEY_ENV = 'LLM_RERANK_API_KEY'
 AI_LLM_RERANK_TIMEOUT_ENV = 'LLM_RERANK_TIMEOUT'
 
-# Общий таймаут запроса по умолчанию, секунды.
+# Default total request timeout, seconds.
 AI_LLM_RERANK_TIMEOUT_DEFAULT = 3.0
 
-# ⚠ Таймаут соединения короткий: реранкер либо в LAN (отвечает за миллисекунды
-# на TCP-рукопожатие), либо его нет вовсе — долгий connect заставлял бы каждый
-# вызов вне LAN висеть до общего таймаута.
+# ⚠ The connect timeout is short: the reranker is either in the LAN (answers the TCP
+# handshake in milliseconds) or absent entirely — a long connect would make every
+# call outside the LAN hang until the total timeout.
 AI_LLM_RERANK_CONNECT_TIMEOUT = 0.5
 
-# Папка маркера «лежит» и её TTL в секундах: свежий маркер — вызовы пропускаются.
+# The "down" marker folder and its TTL in seconds: a fresh marker — calls are skipped.
 AI_LLM_RERANK_CACHE_DIR = Path.home() / '.cache' / 'ai_llm_rerank'
 AI_LLM_RERANK_DOWN_TTL = 300
 
 
 def ai_llm_rerank(query: str, texts: list[str],
                   top_n: int | None = None) -> list[tuple[int, float]] | None:
-    """Отранжировать тексты-кандидаты по релевантности запросу (синхронно).
+    """Rank candidate texts by relevance to the query (synchronously).
 
     Args:
-        query: текст запроса.
-        texts: тексты-кандидаты; позиция в списке — индекс в ответе реранкера.
-        top_n: сколько пар вернуть (лучшие первыми); `None` — все.
+        query: query text.
+        texts: candidate texts; position in the list — the index in the reranker answer.
+        top_n: how many pairs to return (best first); `None` — all.
 
     Returns:
-        list[tuple[int, float]] | None: пары `(индекс, оценка)`, отсортированные
-        по убыванию оценки, не больше `top_n`; индексы вне `[0, len(texts))`
-        и дубликаты отброшены. `None` — когда сервис выключен (`LLM_RERANK_API_URL`
-        не задан), помечен «лежит» или случилась любая ошибка; исключений не
-        бросает. Пустой список кандидатов — пустой результат, без HTTP-вызова.
+        list[tuple[int, float]] | None: `(index, score)` pairs, sorted
+        by score descending, no more than `top_n`; indices outside `[0, len(texts))`
+        and duplicates dropped. `None` — when the service is disabled (`LLM_RERANK_API_URL`
+        not set), marked "down" or any error happened; throws no
+        exceptions. An empty candidate list — an empty result, without an HTTP call.
     """
     settings = _ai_llm_rerank_settings()
     if settings is None or _ai_llm_rerank_down_active(settings['url']):
@@ -88,21 +88,21 @@ def ai_llm_rerank(query: str, texts: list[str],
                                    json=_ai_llm_rerank_payload(query, texts, top_n))
             response.raise_for_status()
             scored = _ai_llm_rerank_scored(response.json(), len(texts), top_n)
-        _ai_llm_rerank_marker_clear(settings['url'])  # сервис жив — даун-метка больше не нужна
+        _ai_llm_rerank_marker_clear(settings['url'])  # service alive — the down mark is no longer needed
         return scored
     except httpx.TransportError:
-        # Сеть или таймаут: сервис вне досягаемости — маркер и тихий пропуск.
+        # Network or timeout: the service out of reach — a marker and a silent skip.
         _ai_llm_rerank_mark_down(settings['url'])
         return None
     except Exception as e:
-        # Сервис ответил, но не так, как ждём: это уже его косяк, в журнал.
-        logger_exception(f"⚠️ LLM rerank: неожиданный ответ реранкера: {e}", e)
+        # The service answered, but not as expected: this is its own fault, into the log.
+        logger_exception(f"⚠️ LLM rerank: unexpected reranker answer: {e}", e)
         return None
 
 
 async def ai_llm_rerank_async(query: str, texts: list[str],
                               top_n: int | None = None) -> list[tuple[int, float]] | None:
-    """То же, что `ai_llm_rerank`, но для async-вызывающих; контракт один к одному."""
+    """The same as `ai_llm_rerank`, but for async callers; the contract is one to one."""
     settings = _ai_llm_rerank_settings()
     if settings is None or _ai_llm_rerank_down_active(settings['url']):
         return None
@@ -116,24 +116,24 @@ async def ai_llm_rerank_async(query: str, texts: list[str],
                                          json=_ai_llm_rerank_payload(query, texts, top_n))
             response.raise_for_status()
             scored = _ai_llm_rerank_scored(response.json(), len(texts), top_n)
-        _ai_llm_rerank_marker_clear(settings['url'])  # сервис жив — даун-метка больше не нужна
+        _ai_llm_rerank_marker_clear(settings['url'])  # service alive — the down mark is no longer needed
         return scored
     except httpx.TransportError:
         _ai_llm_rerank_mark_down(settings['url'])
         return None
     except Exception as e:
-        logger_exception(f"⚠️ LLM rerank: неожиданный ответ реранкера: {e}", e)
+        logger_exception(f"⚠️ LLM rerank: unexpected reranker answer: {e}", e)
         return None
 
 
 def ai_llm_rerank_enabled() -> bool:
-    """Задан ли адрес реранкера и не помечен ли он сейчас «лежит»."""
+    """Whether the reranker address is set and not currently marked "down"."""
     settings = _ai_llm_rerank_settings()
     return settings is not None and not _ai_llm_rerank_down_active(settings['url'])
 
 
 def _ai_llm_rerank_settings() -> dict | None:
-    """Настройки вызова из окружения; `None` — адрес не задан, сервис выключен."""
+    """Call settings from the environment; `None` — address not set, service disabled."""
     url = str(config_get(AI_LLM_RERANK_URL_ENV, '') or '').strip()
     if not url:
         return None
@@ -149,12 +149,12 @@ def _ai_llm_rerank_settings() -> dict | None:
 
 
 def _ai_llm_rerank_url(base: str) -> str:
-    """Адрес ручки `/rerank` от базы настроек: хвостовой слэш не удваивается."""
+    """The `/rerank` endpoint address from the settings base: the trailing slash is not doubled."""
     return base.rstrip('/') + '/rerank'
 
 
 def _ai_llm_rerank_client_kwargs(settings: dict) -> dict:
-    """Ключевые аргументы httpx-клиента: таймаут с коротким connect и bearer-заголовок."""
+    """httpx client keyword arguments: timeout with a short connect and a bearer header."""
     headers = {}
     if settings['key']:
         headers['Authorization'] = f"Bearer {settings['key']}"
@@ -165,17 +165,17 @@ def _ai_llm_rerank_client_kwargs(settings: dict) -> dict:
 
 
 def _ai_llm_rerank_payload(query: str, texts: list[str], top_n: int | None) -> dict:
-    """Тело запроса в формате llama.cpp `/rerank`."""
+    """Request body in the llama.cpp `/rerank` format."""
     return {'query': query, 'documents': list(texts),
             'top_n': len(texts) if top_n is None else top_n}
 
 
 def _ai_llm_rerank_scored(data, count: int, top_n: int | None) -> list[tuple[int, float]]:
-    """Пары `(индекс, оценка)` из ответа реранкера, лучшие первыми.
+    """`(index, score)` pairs from the reranker answer, best first.
 
-    Индексы вне `[0, count)` и дубликаты отбрасываются; не больше `top_n` штук.
-    Мусор в ответе (`KeyError`, `TypeError`, …) бросается наружу — вызывающий
-    превращает это в `logger_exception` и `None`.
+    Indices outside `[0, count)` and duplicates are dropped; no more than `top_n` items.
+    Garbage in the answer (`KeyError`, `TypeError`, …) is thrown out — the caller
+    turns it into `logger_exception` and `None`.
     """
     scored = sorted(data['results'],
                     key=lambda item: float(item['relevance_score']), reverse=True)
@@ -193,7 +193,7 @@ def _ai_llm_rerank_scored(data, count: int, top_n: int | None) -> list[tuple[int
 
 
 def _ai_llm_rerank_down_active(url: str) -> bool:
-    """Стоит ли свежий даун-маркер: внутри TTL вызовы пропускаются."""
+    """Whether a fresh down marker stands: inside the TTL calls are skipped."""
     try:
         marked_at = float(_ai_llm_rerank_marker_path(url).read_text())
     except (OSError, ValueError):
@@ -203,11 +203,11 @@ def _ai_llm_rerank_down_active(url: str) -> bool:
 
 
 def _ai_llm_rerank_mark_down(url: str) -> None:
-    """Пометить сервис «лежит»: маркер с временем и журнал — один раз за даун-период.
+    """Mark the service "down": a marker with time and a log — once per down period.
 
-    ⚠ Повторная отметка при уже живом маркере ничего не меняет: молчаливый пропуск
-    внутри TTL и так не доходит до сети, а лишний журнал за каждый пропущенный вызов
-    только замусорил бы его.
+    ⚠ A repeated mark with an already live marker changes nothing: the silent skip
+    inside the TTL does not reach the network anyway, and an extra log per skipped call
+    would only litter it.
     """
     if _ai_llm_rerank_down_active(url):
         return
@@ -218,15 +218,15 @@ def _ai_llm_rerank_mark_down(url: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(str(time.time()))
     except OSError:
-        # Кэш не записался — даун-период не живуч, но вызовы и так не падают.
+        # The cache did not write — the down period is not durable, but calls do not fall anyway.
         pass
 
-    logger_info(f"ℹ️ LLM rerank недоступен, пропускаем вызовы на "
-                f"{AI_LLM_RERANK_DOWN_TTL} c (маркер {path})")
+    logger_info(f"ℹ️ LLM rerank unavailable, skipping calls for "
+                f"{AI_LLM_RERANK_DOWN_TTL} s (marker {path})")
 
 
 def _ai_llm_rerank_marker_clear(url: str) -> None:
-    """Снять даун-маркер после успешного ответа."""
+    """Remove the down marker after a successful answer."""
     try:
         _ai_llm_rerank_marker_path(url).unlink(missing_ok=True)
     except OSError:
@@ -234,7 +234,7 @@ def _ai_llm_rerank_marker_clear(url: str) -> None:
 
 
 def _ai_llm_rerank_marker_path(url: str) -> Path:
-    """Маркер «лежит» — свой на каждый адрес: у проектов могут быть разные реранкеры,
-    и недоступность одного не должна выключать другой."""
+    """The "down" marker — own per address: projects may have different rerankers,
+    and one's unavailability must not disable another."""
     digest = hashlib.sha1(url.rstrip('/').encode()).hexdigest()[:12]
     return Path(AI_LLM_RERANK_CACHE_DIR) / f'down-{digest}'

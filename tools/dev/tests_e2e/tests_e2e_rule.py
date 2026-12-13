@@ -1,62 +1,62 @@
-"""Правила областей: замер → вердикт с числом.
+"""Area rules: measurement → verdict with a number.
 
-Правило отвечает не «да/нет», а **числом**: «правый край 1147 при вьюпорте
-360». Без числа вердикт нечем проверить и не с чем сравнить в следующем
-прогоне, а «не вылезла» без числа неотличимо от «не проверяли».
+A rule answers not "yes/no" but **with a number**: "right edge 1147 at viewport
+360". Without a number the verdict cannot be checked or compared in the next
+run, and "did not stick out" without a number is indistinguishable from "not checked".
 
-Набор открытый: новое правило — функция в `TESTS_E2E_RULE_ALL` и строка в
-`rules:` случая.
+The set is open: a new rule is a function in `TESTS_E2E_RULE_ALL` and a line in
+the case `rules:`.
 
-⚠ **Имя правила = суффикс его функции**: `inside` → `tests_e2e_rule_inside`.
-Связь не формальная, а рабочая: в YAML видно только имя, и от него до кода,
-который считает вердикт, должен быть один шаг без поиска по словарю.
+⚠ **Rule name = its function suffix**: `inside` → `tests_e2e_rule_inside`.
+The link is not formal but working: only the name is visible in YAML, and from it to the code
+computing the verdict there must be one step without a dictionary search.
 
-⚠⚠ Имена были русскими (`видна`, `не_вылезла`) — соображение было, что их
-читает человек на странице результатов. Соображение неверное: на странице
-правило показывается вместе со своим числом («правый край 1147 при вьюпорте
-360»), и понятно оно оттуда, а не из имени. Платили за это тем, что ключи
-словаря не проходили проверку имён (`tool_typo --cyrillic`) и в YAML шла
-кириллица вперемешку с селекторами.
+⚠⚠ The names used to be Russian (`видна`, `не_вылезла`) — the consideration was that a human
+reads them on the results page. The consideration was wrong: on the page
+the rule is shown together with its number ("right edge 1147 at viewport
+360"), and it is understood from there, not from the name. The price was that dictionary
+keys did not pass the name check (`tool_typo --cyrillic`) and YAML carried
+Cyrillic mixed with selectors.
 
-⚠⚠ Смена ломает старые случаи: незнакомое имя даёт `fail` со своим текстом, а
-не молчание. Поэтому **указатель `clacoto` и YAML проекта едут одним
-коммитом** — иначе прогон после сдвига submodule покраснеет целиком. Уже
-записанные прогоны при этом не трогаются: там имена лежат копией, и вчерашний
-отчёт обязан читаться вчерашними словами.
+⚠⚠ The change breaks old cases: an unfamiliar name gives `fail` with its own text, not
+silence. Therefore **the `clacoto` pointer and the project YAML go in one
+commit** — otherwise the run after a submodule shift goes red whole. Already
+recorded runs are not touched: names lie there as a copy, and yesterday's
+report must read in yesterday's words.
 
-⚠ Мёртвый селектор даёт `fail` со своим текстом, а не ноль. Ноль из мёртвого
-селектора неотличим от сломанного элемента (`frontend_check_rules.md`, § 10):
-устаревший `id` иначе выдаёт «элемент не работает» на рабочий элемент.
+⚠ A dead selector gives `fail` with its own text, not zero. Zero from a dead
+selector is indistinguishable from a broken element (`frontend_check_rules.md`, § 10):
+a stale `id` otherwise gives "the element does not work" on a working element.
 """
 
 
 def tests_e2e_rule_check(names: list, got: dict, viewport: int) -> list:
-    """Проверить область всеми её правилами.
+    """Check an area with all its rules.
 
     Args:
-        names: имена правил из случая.
-        got: замер области из зонда (`None` — селектор не нашёл узла).
-        viewport: ширина вьюпорта этого прогона.
+        names: rule names from the case.
+        got: area measurement from the probe (`None` — the selector found no node).
+        viewport: viewport width of this run.
 
     Returns:
-        list: по словарю на правило — `name`, `status` (`ok`/`fail`), `detail`.
+        list: a dict per rule — `name`, `status` (`ok`/`fail`), `detail`.
     """
     out = []
     for name in names:
         if got is None:
             out.append({'name': name, 'status': 'fail',
-                        'detail': 'элемент не отрисовался: селектор не нашёл узла'})
+                        'detail': 'the element did not render: the selector found no node'})
             continue
 
         rule = TESTS_E2E_RULE_ALL.get(name)
         if not rule:
-            # ⚠ Перечисляем известные прямо в вердикте. В это место упирается
-            # случай, отставший от переименования правил, и «правила с таким
-            # именем нет» заставляло бы лезть в исходник за списком — при том
-            # что ответ короткий и всегда один и тот же.
+            # ⚠ List the known ones right in the verdict. This is where a case
+            # lagging behind a rule rename hits, and "no rule with such
+            # a name" would force going to the source for the list — while
+            # the answer is short and always the same.
             known = ', '.join(sorted(TESTS_E2E_RULE_ALL))
             out.append({'name': name, 'status': 'fail',
-                        'detail': f'правила с таким именем нет; есть: {known}'})
+                        'detail': f'no rule with such name; available: {known}'})
             continue
 
         out.append({'name': name, **rule(got, viewport)})
@@ -64,71 +64,71 @@ def tests_e2e_rule_check(names: list, got: dict, viewport: int) -> list:
 
 
 def tests_e2e_rule_visible(got: dict, viewport: int) -> dict:
-    """Элемент занимает место на экране."""
+    """The element takes place on the screen."""
     ok = got['w'] > 0 and got['h'] > 0
     return {'status': 'ok' if ok else 'fail',
             'detail': f"{got['w']}×{got['h']} px"}
 
 
 def tests_e2e_rule_inside(got: dict, viewport: int) -> dict:
-    """Правый край элемента не выходит за вьюпорт.
+    """The element right edge does not go beyond the viewport.
 
-    ⚠ Допуск в 1 px намеренный: `getBoundingClientRect` отдаёт дробные
-    координаты, и округление само по себе давало бы ложный провал.
+    ⚠ The 1 px tolerance is deliberate: `getBoundingClientRect` returns fractional
+    coordinates, and rounding alone would give a false failure.
     """
     right = got['x'] + got['w']
     return {'status': 'ok' if right <= viewport + 1 else 'fail',
-            'detail': f'правый край {right} при вьюпорте {viewport}'}
+            'detail': f'right edge {right} at viewport {viewport}'}
 
 
 def tests_e2e_rule_whole(got: dict, viewport: int) -> dict:
-    """Содержимое влезло в свой блок — текст не обрезан."""
+    """The content fit into its block — the text is not cut."""
     ok = not got['clipped']
     return {'status': 'ok' if ok else 'fail',
-            'detail': ('содержимое влезло' if ok
-                       else f"содержимое шире блока на {got['over']} px")}
+            'detail': ('content fits' if ok
+                       else f"content wider than the block by {got['over']} px")}
 
 
 def tests_e2e_rule_filled(got: dict, viewport: int) -> dict:
-    """В элементе есть текст: пустой контейнер на месте виджета глазами не
-    отличить от «данные ещё грузятся».
+    """The element has text: an empty container in place of a widget cannot be
+    told by eye from "data still loading".
 
-    ⚠⚠ **Полям ввода это правило не ставят.** Меряется `innerText`, а у
-    `<input>` и `<textarea>`, заполненных из JS (`box.value = …`), текстового
-    узла нет вовсе: правило отвечает «знаков текста 0» на кадре, где значение
-    читается глазами. Непустоту такого поля стережёт `checks` со своим `js`,
-    смотрящим в `value`, — то есть туда, где текст и лежит.
+    ⚠⚠ **This rule is not set on input fields.** `innerText` is measured, and
+    `<input>` and `<textarea>` filled from JS (`box.value = …`) have no text
+    node at all: the rule answers "0 text characters" on a frame where the value
+    reads by eye. Non-emptiness of such a field is guarded by `checks` with its own `js`,
+    looking into `value` — that is, where the text actually lies.
     """
     return {'status': 'ok' if got['text'] > 0 else 'fail',
-            'detail': f"знаков текста {got['text']}"}
+            'detail': f"text characters {got['text']}"}
 
 
 def tests_e2e_rule_check_value(check: dict, seen: dict) -> dict:
-    """Проверка содержимого: ожидаемое число против полученного.
+    """Content check: expected number versus received.
 
     Args:
-        check: `name`, `expect`, `js` из случая.
-        seen: что вернул зонд по этому имени — `{'value': n}` или `{'error': …}`.
+        check: `name`, `expect`, `js` from the case.
+        seen: what the probe returned for this name — `{'value': n}` or `{'error': …}`.
 
     Returns:
-        dict: `name`, `status`, `detail` — как у правила области.
+        dict: `name`, `status`, `detail` — as for an area rule.
     """
     if not seen:
         return {'name': check['name'], 'status': 'fail',
-                'detail': 'зонд не дал ответа на эту проверку'}
+                'detail': 'the probe gave no answer for this check'}
     if 'error' in seen:
         return {'name': check['name'], 'status': 'fail',
-                'detail': f"проверка упала: {seen['error']}"}
+                'detail': f"the check fell: {seen['error']}"}
 
     value = seen.get('value')
     expect = check.get('expect', 0)
     ok = value == expect
     return {'name': check['name'], 'status': 'ok' if ok else 'fail',
-            'detail': f'ожидали {expect}, получили {value}'}
+            'detail': f'expected {expect}, got {value}'}
 
 
-# ⚠ Ключ = суффикс функции (см. шапку). Проверить соответствие дешевле, чем
-# искать: `visible` → `tests_e2e_rule_visible` в этом же файле.
+# ⚠ Key = function suffix (see header). Checking the correspondence is cheaper than
+# searching: `visible` → `tests_e2e_rule_visible` in this same file.
 TESTS_E2E_RULE_ALL = {
     'visible': tests_e2e_rule_visible,
     'inside': tests_e2e_rule_inside,

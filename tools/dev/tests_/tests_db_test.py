@@ -1,7 +1,7 @@
-"""Тесты tests_db: подмена адреса базы, фиксация на модуле, порядок уборки — без сети и без .env.
+"""Tests for tests_db: database address substitution, pinning on the module, cleanup order — without network and without .env.
 
-Здесь нет ничего живого: DNS заглушается, слои .env подменяются фейковыми модулями,
-фоновые задачи — чистый asyncio. Поэтому тесты бегут и в контейнере, и на хосте.
+Nothing live here: DNS is stubbed, .env layers are substituted with fake modules,
+background tasks — pure asyncio. So the tests run both in a container and on the host.
 """
 import asyncio
 import os
@@ -12,11 +12,11 @@ import types
 import tests_.tests_db as db
 
 
-# ————— адрес —————
+# ————— address —————
 
 
 def test_reachable_swaps_host_when_name_does_not_resolve(monkeypatch):
-    """Имя из compose на хосте не резолвится — вступает адрес на 127.0.0.1 и публикованный порт."""
+    """A compose name does not resolve on the host — the 127.0.0.1 address and the published port step in."""
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _never_resolves)
     monkeypatch.setenv('MYSQL_HOST', 'dating_mysql')
@@ -28,7 +28,7 @@ def test_reachable_swaps_host_when_name_does_not_resolve(monkeypatch):
 
 
 def test_reachable_keeps_address_when_name_resolves(monkeypatch):
-    """В контейнере имя резолвится — ничего не подменяем, ответ False."""
+    """In a container the name resolves — substitute nothing, answer False."""
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _resolves)
     monkeypatch.setenv('MYSQL_HOST', 'dating_mysql')
@@ -40,7 +40,7 @@ def test_reachable_keeps_address_when_name_resolves(monkeypatch):
 
 
 def test_reachable_falls_to_default_port_without_published_one(monkeypatch):
-    """Опубликованного порта (MYSQL_PORT_HOST) нет — берется дефолт из аргумента."""
+    """No published port (MYSQL_PORT_HOST) — the default from the argument is taken."""
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _never_resolves)
     monkeypatch.delenv('MYSQL_PORT_HOST', raising=False)
@@ -50,7 +50,7 @@ def test_reachable_falls_to_default_port_without_published_one(monkeypatch):
 
 
 def test_reachable_pins_module_address_too(monkeypatch):
-    """Тот же адрес фиксируется на уже импортированном модуле, а не только в env."""
+    """The same address is pinned on the already imported module, not only in env."""
     module = types.SimpleNamespace(host='mysql', port=3306)
     monkeypatch.setitem(sys.modules, 'mysql_.mysql_', module)
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
@@ -61,11 +61,11 @@ def test_reachable_pins_module_address_too(monkeypatch):
     assert (module.host, module.port) == ('127.0.0.1', 33071)
 
 
-# ————— фиксация на модуле —————
+# ————— pinning on the module —————
 
 
 def test_pin_writes_host_and_numeric_port(monkeypatch):
-    """Модуль, уже читающий адрес на импорте, получает новый адрес числом."""
+    """A module already reading the address at import gets the new address as a number."""
     module = types.SimpleNamespace(host='mysql', port=3306)
     monkeypatch.setitem(sys.modules, 'mysql_.mysql_', module)
 
@@ -77,17 +77,17 @@ def test_pin_writes_host_and_numeric_port(monkeypatch):
 
 
 def test_pin_silent_when_db_module_not_imported(monkeypatch):
-    """Модуля базы еще нет в sys.modules — фиксация молча пропускается, не падает."""
+    """The database module is not in sys.modules yet — pinning is silently skipped, no crash."""
     monkeypatch.delitem(sys.modules, 'mysql_.mysql_', raising=False)
 
     db.tests_db_pin('127.0.0.1', '3306')
 
 
-# ————— слои .env —————
+# ————— .env layers —————
 
 
 def test_env_load_lays_both_layers_in_order(monkeypatch):
-    """Сначала .env, поверх .env.local, оба поверх окружения — как в config.config."""
+    """First .env, then .env.local over it, both over the environment — as in config.config."""
     calls: list = []
     dotenv = types.ModuleType('dotenv')
     dotenv.load_dotenv = lambda path, override: calls.append((path, override))
@@ -102,17 +102,17 @@ def test_env_load_lays_both_layers_in_order(monkeypatch):
 
 
 def test_env_load_silent_without_dotenv(monkeypatch):
-    """Сьют, которому python-dotenv не нужен, не обязан его ставить."""
+    """A suite that does not need python-dotenv is not obliged to install it."""
     monkeypatch.setitem(sys.modules, 'dotenv', None)
 
     db.tests_db_env_load()
 
 
-# ————— уборка —————
+# ————— cleanup —————
 
 
 def test_after_stops_tasks_before_pool_close(monkeypatch):
-    """Сначала фоновые задачи, потом пул: наоборот — сьют висит, см. доктринг модуля."""
+    """First background tasks, then pool: the other way — the suite hangs, see the module docstring."""
     order: list = []
 
     async def fake_stop():
@@ -132,13 +132,13 @@ def test_after_stops_tasks_before_pool_close(monkeypatch):
 
 
 def test_tasks_stop_cancels_and_awaits_background_tasks():
-    """Отмененные задачи дождены на месте: свиста после зеленой сьюты не будет."""
+    """Cancelled tasks are waited out on the spot: no whistle after a green suite."""
     async def scenario():
         async def idle():
             await asyncio.sleep(3600)
 
         tasks = [asyncio.ensure_future(idle()) for _ in range(3)]
-        await asyncio.sleep(0)  # задачи успели стартовать и сесть в await
+        await asyncio.sleep(0)  # the tasks managed to start and sit in await
         await db.tests_db_tasks_stop()
         return tasks
 
@@ -147,7 +147,7 @@ def test_tasks_stop_cancels_and_awaits_background_tasks():
 
 
 def test_tasks_stop_silent_when_nothing_to_cancel():
-    """Фона нет — уборка ничего не выдумывает и не висит."""
+    """No background — cleanup invents nothing and does not hang."""
     async def scenario():
         await db.tests_db_tasks_stop()
         return 'reached'
@@ -155,11 +155,11 @@ def test_tasks_stop_silent_when_nothing_to_cancel():
     assert asyncio.run(scenario()) == 'reached'
 
 
-# ————— служебное —————
+# ————— helpers —————
 
 
 def _never_resolves(host, port=None, **kwargs):
-    raise socket.gaierror('имя не резолвится')
+    raise socket.gaierror('name does not resolve')
 
 
 def _resolves(host, port=None, **kwargs):

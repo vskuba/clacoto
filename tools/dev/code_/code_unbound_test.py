@@ -1,9 +1,8 @@
-"""Тесты `code_unbound`: чтение локальной переменной до первого присваивания — офлайн, на фикстурах.
+"""Tests for `code_unbound`: reading a local variable before its first assignment — offline, on fixtures.
 
-Инструмент судит по AST, поэтому всё проверяется на исходниках-образцах, которые
-кладутся в `tmp_path`: сеть, git и живые проекты не нужны. Отдельными тестами —
-обещания молчать (comprehension, лямбды, циклы, `global`) и одна находка на каждую
-развилку (`_branchy`).
+The tool judges by AST, so everything is checked on sample sources placed in `tmp_path`:
+no network, git, or live projects needed. Separate tests — the promises to stay silent
+(comprehensions, lambdas, loops, `global`) and one finding per fork (`_branchy`).
 """
 import sys
 import textwrap
@@ -13,10 +12,10 @@ import pytest
 
 from code_.code_unbound import CODE_UNBOUND_SKIP, code_unbound, main
 
-# ————— основной разбор: порядок строк —————
+# ————— main analysis: line order —————
 
 def test_code_unbound_flags_read_before_bind(tmp_path):
-    """Чтение локального имени выше его первого связывания — находка с обоими номерами."""
+    """A read of a local name above its first binding — a finding with both line numbers."""
     got = _scan(tmp_path, '''
         def collect(p):
             refs = pick(seed)
@@ -30,7 +29,7 @@ def test_code_unbound_flags_read_before_bind(tmp_path):
 
 
 def test_code_unbound_clean_order_is_silent(tmp_path):
-    """Связал, потом прочитал — порядка не нарушено, находок нет."""
+    """Bound, then read — the order is not broken, there are no findings."""
     assert _scan(tmp_path, '''
         def collect(p):
             seed = p['seed']
@@ -39,7 +38,7 @@ def test_code_unbound_clean_order_is_silent(tmp_path):
 
 
 def test_code_unbound_params_bound_at_entry(tmp_path):
-    """Параметры связаны входом в функцию: любое их чтение ниже `def` — не находка."""
+    """Parameters are bound by entering the function: any read of them below `def` is not a finding."""
     assert _scan(tmp_path, '''
         def f(a, /, b, *args, c=1, **kw):
             print(a, b, args, c, kw)
@@ -48,7 +47,7 @@ def test_code_unbound_params_bound_at_entry(tmp_path):
 
 
 def test_code_unbound_global_declared_is_silent(tmp_path):
-    """`global` снимает локальность: имя не наше, порядок строк не судим."""
+    """`global` removes locality: the name is not ours, the line order is not judged."""
     assert _scan(tmp_path, '''
         seed = 0
 
@@ -60,7 +59,7 @@ def test_code_unbound_global_declared_is_silent(tmp_path):
 
 
 def test_code_unbound_binder_forms_count_as_bindings(tmp_path):
-    """`for`/`with as`/`except as`/`import`/`:=`/`def` связывают имя — чтение ниже молчит."""
+    """`for`/`with as`/`except as`/`import`/`:=`/`def` bind a name — a read below stays silent."""
     assert _scan(tmp_path, '''
         def f(items, path):
             import json
@@ -83,7 +82,7 @@ def test_code_unbound_binder_forms_count_as_bindings(tmp_path):
 
 
 def test_code_unbound_match_as_binds(tmp_path):
-    """`match ... as` связывает: чтение выше — находка, ниже — молчание."""
+    """`match ... as` binds: a read above is a finding, below is silence."""
     assert _names(_scan(tmp_path, '''
         def f(cmd):
             print(target)
@@ -101,7 +100,7 @@ def test_code_unbound_match_as_binds(tmp_path):
 
 
 def test_code_unbound_comprehension_has_own_scope(tmp_path):
-    """Цели comprehension — не наши имена; чтения внутри — наши (comprehension та же строка)."""
+    """Comprehension targets are not our names; reads inside are ours (the comprehension is the same line)."""
     assert _scan(tmp_path, '''
         def f(rows):
             return {k: v for k, v in rows.items()}
@@ -117,7 +116,7 @@ def test_code_unbound_comprehension_has_own_scope(tmp_path):
 
 
 def test_code_unbound_nested_def_and_lambda_run_later(tmp_path):
-    """Вложенная функция и lambda читают ПОТОМ: снаружи молчим, внутри — свой порядок судим."""
+    """A nested function and a lambda run LATER: outside we stay silent, inside we judge its own order."""
     assert _scan(tmp_path, '''
         def f():
             g = lambda: seed
@@ -140,7 +139,7 @@ def test_code_unbound_nested_def_and_lambda_run_later(tmp_path):
 
 
 def test_code_unbound_class_body_runs_now(tmp_path):
-    """Тело класса исполняется сразу: чтение из него считается; присваивание в классе — не наше."""
+    """The class body runs immediately: reads from it count; an assignment in the class is not ours."""
     assert _names(_scan(tmp_path, '''
         def f():
             class C:
@@ -155,10 +154,10 @@ def test_code_unbound_class_body_runs_now(tmp_path):
     ''') == []
 
 
-# ————— второй разбор: связывание в одной ветке (_branchy) —————
+# ————— second analysis: binding in one branch (_branchy) —————
 
 def test_code_unbound_one_branch_bind_read_after_flagged(tmp_path):
-    """Связал в одной ветке, прочитал после развилки — находка с `bound` = 0 (связывания нет)."""
+    """Bound in one branch, read after the fork — a finding with `bound` = 0 (no binding)."""
     [row] = _scan(tmp_path, '''
         def f(c):
             if c:
@@ -169,7 +168,7 @@ def test_code_unbound_one_branch_bind_read_after_flagged(tmp_path):
 
 
 def test_code_unbound_both_branches_or_early_exit_are_silent(tmp_path):
-    """if/else связывает в обеих ветках, а ветка с `return` сюда не возвращается — молчим."""
+    """if/else binds in both branches, and a branch with `return` does not come back here — we stay silent."""
     assert _scan(tmp_path, '''
         def f(c):
             if c:
@@ -187,7 +186,7 @@ def test_code_unbound_both_branches_or_early_exit_are_silent(tmp_path):
 
 
 def test_code_unbound_inside_loop_stays_silent(tmp_path):
-    """Тело цикла проходится со всеми связываниями сразу (документированный предел)."""
+    """The loop body is walked with all its bindings at once (a documented limit)."""
     assert _scan(tmp_path, '''
         def f(items):
             prev = None
@@ -204,7 +203,7 @@ def test_code_unbound_inside_loop_stays_silent(tmp_path):
 
 
 def test_code_unbound_while_walrus_and_while_true(tmp_path):
-    """Морж в условии `while` действует и после цикла; из `while True` выходят через `break`."""
+    """A walrus in a `while` condition holds after the loop too; `while True` is left through `break`."""
     assert _scan(tmp_path, '''
         def f(fp):
             while chunk := fp.read(8):
@@ -225,7 +224,7 @@ def test_code_unbound_while_walrus_and_while_true(tmp_path):
 
 
 def test_code_unbound_same_condition_binds_and_reads(tmp_path):
-    """Связали под `ok`, читают под тем же `ok` — ветка уже отработала, молчим (_under)."""
+    """Bound under `ok`, read under the same `ok` — the branch already ran, we stay silent (_under)."""
     assert _scan(tmp_path, '''
         def f(ok, data):
             if ok:
@@ -236,7 +235,7 @@ def test_code_unbound_same_condition_binds_and_reads(tmp_path):
 
 
 def test_code_unbound_try_handler_sees_try_binds(tmp_path):
-    """В `except` попадают с любого места `try` — связывания `try` обработчику отдаём нарочно."""
+    """`except` is entered from any place of the `try` — we hand the `try` bindings to the handler on purpose."""
     assert _scan(tmp_path, '''
         def f(fp):
             try:
@@ -248,7 +247,7 @@ def test_code_unbound_try_handler_sees_try_binds(tmp_path):
 
 
 def test_code_unbound_two_functions_each_judged(tmp_path):
-    """Каждая функция суда своя; порядок строк в одной не оправдывает другую."""
+    """Each function is judged on its own; the line order in one does not excuse another."""
     got = _scan(tmp_path, '''
         def a():
             print(q)
@@ -261,18 +260,18 @@ def test_code_unbound_two_functions_each_judged(tmp_path):
     assert [(row['func'], row['name']) for row in got] == [('a', 'q'), ('b', 'z')]
 
 
-# ————— обход дерева и CLI —————
+# ————— tree walk and CLI —————
 
 def test_code_unbound_broken_file_reported_why(tmp_path):
-    """Неразбираемый файл — строка с `why` и номером строки, а не падение прогона."""
+    """An unparseable file — a row with `why` and a line number, not a crashed run."""
     (tmp_path / 'bad.py').write_text('def (:\n', encoding='utf-8')
     [row] = code_unbound(tmp_path)
     assert row['file'].endswith('bad.py')
-    assert 'не разбирается' in row['why'] and row['read'] == 1
+    assert 'does not parse' in row['why'] and row['read'] == 1
 
 
 def test_code_unbound_skips_vendor_dirs_and_skip_override(tmp_path):
-    """`migrations` из умолчания не обходим; снятый `skip` возвращает каталог в разбор."""
+    """`migrations` is not walked by default; a removed `skip` returns the directory to the analysis."""
     (tmp_path / 'migrations').mkdir()
     (tmp_path / 'migrations' / 'x.py').write_text('def f():\n    print(b)\n    b = 2\n',
                                                   encoding='utf-8')
@@ -282,22 +281,22 @@ def test_code_unbound_skips_vendor_dirs_and_skip_override(tmp_path):
 
 
 def test_code_unbound_cli_reports_and_exit_code(tmp_path, monkeypatch, capsys):
-    """CLI: находка — печать с именем и счётчиком, код 1; чисто — 0 и без обвинений."""
+    """CLI: a finding — a print with the name and a counter, exit code 1; clean — 0 and no accusations."""
     _scan(tmp_path, 'def f():\n    print(seed)\n    seed = 1\n')
     monkeypatch.setattr(sys, 'argv', ['code_unbound', str(tmp_path)])
     assert main() == 1
     out = capsys.readouterr().out
-    assert 'seed' in out and 'имён до присваивания: 1' in out
+    assert 'seed' in out and 'names before assignment: 1' in out
 
     (tmp_path / 'mod.py').write_text('def f():\n    seed = 1\n    print(seed)\n',
                                      encoding='utf-8')
     assert main() == 0
 
 
-# ————— найденные дефекты инструмента (сознательно красные) —————
+# ————— found defects of the tool (deliberately red) —————
 
 def test_code_unbound_augmented_first_read_flagged(tmp_path):
-    """`total += 1` до первого `total = ...` — то же чтение до связывания, обязан ловиться."""
+    """`total += 1` before the first `total = ...` — the same read-before-binding, must be caught."""
     assert _names(_scan(tmp_path, '''
         def f(items):
             total += 1
@@ -305,9 +304,9 @@ def test_code_unbound_augmented_first_read_flagged(tmp_path):
     ''')) == ['total']
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason='except* — синтаксис 3.11+')
+@pytest.mark.skipif(sys.version_info < (3, 11), reason='except* — syntax of 3.11+')
 def test_code_unbound_except_star_binder_not_flagged(tmp_path):
-    """`except* OSError as eg:` связывает `eg` для своего тела: читать его там — законно."""
+    """`except* OSError as eg:` binds `eg` for its body: reading it there is legal."""
     assert _scan(tmp_path, '''
         def f(fp):
             try:
@@ -317,10 +316,10 @@ def test_code_unbound_except_star_binder_not_flagged(tmp_path):
     ''') == []
 
 
-# ————— детали —————
+# ————— details —————
 
 def _scan(tmp_path, code, name='mod.py'):
-    """Положить код в файл и прогнать инструмент по нему; вернуть находки."""
+    """Put the code into a file and run the tool over it; return the findings."""
     path = tmp_path / name
     path.write_text(textwrap.dedent(code), encoding='utf-8')
     return code_unbound(path)

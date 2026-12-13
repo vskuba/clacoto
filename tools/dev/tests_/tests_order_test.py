@@ -1,8 +1,8 @@
-"""Тесты tests_order: разбор прогона на «винить правку» и «жертвы порядка» — без сети.
+"""Tests for tests_order: splitting a run into "blame the change" and "order victims" — without network.
 
-Настоящий pytest не запускается: subprocess.run подменен, команды собираются и
-считаются фейком. Живой запуск изолированного узла — это уже интеграция, ей тут
-не место.
+Real pytest is not launched: subprocess.run is stubbed, commands are assembled and
+counted by a fake. A live launch of an isolated node is already integration, it has
+no place here.
 """
 import sys
 import types
@@ -13,15 +13,15 @@ import tests_.tests_order as order
 from tests_.tests_order import TESTS_ORDER_FAILED_RE
 
 
-# ————— разбор вывода —————
+# ————— output parsing —————
 
 
 def test_failed_re_grabs_only_full_nodeids():
-    """Нужны строки FAILED с узлом `файл::тест`; прочерк и отступ — не они."""
+    """FAILED lines with a `file::test` node are needed; a dash and an indent are not them."""
     report = (
         'FAILED a_test.py::test_one - assert False\n'
-        'passed, FAILED without nodeid\n'      # нет «::» — не узел
-        '   FAILED b_test.py::test_two\n'      # с отступом — не начало строки
+        'passed, FAILED without nodeid\n'      # no "::" — not a node
+        '   FAILED b_test.py::test_two\n'      # with an indent — not line start
         'FAILED c_test.py::test_three\n'
     )
 
@@ -29,16 +29,16 @@ def test_failed_re_grabs_only_full_nodeids():
 
 
 def test_order_raises_when_nothing_failed():
-    """Прогон без FAILED разбирать нечего — честный RuntimeError, не пустой список."""
+    """A run without FAILED has nothing to analyze — an honest RuntimeError, not an empty list."""
     with pytest.raises(RuntimeError, match='FAILED'):
         order.tests_order('10 passed in 1.20s')
 
 
-# ————— перезапуск по одному —————
+# ————— restart one by one —————
 
 
 def test_order_reruns_each_failed_node_isolated(monkeypatch):
-    """Каждый упавший узел — своим pytest-ом, тихо и без кэша, тем же интерпретатором."""
+    """Each fallen node — its own pytest, quietly and without cache, the same interpreter."""
     runs: list = []
     monkeypatch.setattr(order.subprocess, 'run', _fake_run(runs, green=('b_test.py::test_beta',)))
 
@@ -55,7 +55,7 @@ def test_order_reruns_each_failed_node_isolated(monkeypatch):
 
 
 def test_order_dedups_repeated_nodes_keeps_order(monkeypatch):
-    """Тот же узел из двух строк — один перезапуск; порядок — по первому появлению."""
+    """The same node from two lines — one restart; order — by first appearance."""
     runs: list = []
     monkeypatch.setattr(order.subprocess, 'run', _fake_run(runs, green=()))
 
@@ -67,7 +67,7 @@ def test_order_dedups_repeated_nodes_keeps_order(monkeypatch):
 
 
 def test_order_passes_extra_marks(monkeypatch):
-    """Дополнительные аргументы (например `-m chat`) доезжают до изолированного запуска."""
+    """Additional arguments (e.g. `-m chat`) reach the isolated launch."""
     runs: list = []
     monkeypatch.setattr(order.subprocess, 'run', _fake_run(runs, green=()))
 
@@ -77,50 +77,50 @@ def test_order_passes_extra_marks(monkeypatch):
     assert cmd[cmd.index('no:cacheprovider') + 1:] == ['-m', 'chat']
 
 
-# ————— отчёт словами —————
+# ————— report in words —————
 
 
 def test_format_puts_blame_first_and_victims_second():
-    """Сначала виновники правки, потом жертвы порядка — списки не перепутать."""
+    """First the change culprits, then the order victims — do not mix the lists."""
     text = order.tests_order_format([
         {'nodeid': 'b_test.py::test_victim', 'alone_ok': True},
         {'nodeid': 'a_test.py::test_blame', 'alone_ok': False},
     ])
 
-    assert 'валятся и в одиночку' in text
-    assert text.index('a_test.py::test_blame') < text.index('один зелёный') < text.index('b_test.py::test_victim')
+    assert 'fail alone too' in text
+    assert text.index('a_test.py::test_blame') < text.index('green alone') < text.index('b_test.py::test_victim')
 
 
 def test_format_says_edit_is_clean_when_alone_green():
-    """Все зелёные в одиночку — правка чиста, и это первая строка отчёта."""
+    """All green alone — the change is clean, and that is the first report line."""
     text = order.tests_order_format([{'nodeid': 'x::t', 'alone_ok': True}])
 
-    assert text.splitlines()[0] == 'одиночных провалов нет, правка чиста'
-    assert 'один зелёный' in text and '   x::t' in text
+    assert text.splitlines()[0] == 'no solo failures, the change is clean'
+    assert 'green alone' in text and '   x::t' in text
 
 
 def test_format_says_no_order_victims_when_all_blamed():
-    """Все валятся и в одиночку — жертв порядка нет, второго списка нет."""
+    """All fall alone too — no order victims, no second list."""
     text = order.tests_order_format([{'nodeid': 'x::t', 'alone_ok': False}])
 
-    assert 'валятся и в одиночку' in text
-    assert 'жертв порядка нет' in text
+    assert 'fail alone too' in text
+    assert 'no order victims' in text
     assert '   x::t' in text
 
 
 def test_format_empty_rows_says_both_nothing():
-    """Ни виновников, ни жертв — обе правдивые строки на месте."""
+    """Neither culprits nor victims — both truthful lines in place."""
     text = order.tests_order_format([])
 
-    assert 'одиночных провалов нет' in text
-    assert 'жертв порядка нет' in text
+    assert 'no solo failures' in text
+    assert 'no order victims' in text
 
 
-# ————— служебное —————
+# ————— helpers —————
 
 
 def _fake_run(runs, green):
-    """Запись вызовов subprocess.run: зелёны только узлы из `green`."""
+    """subprocess.run call recording: only nodes from `green` are green."""
     def run(cmd, **kwargs):
         runs.append((cmd, kwargs))
         return types.SimpleNamespace(returncode=0 if cmd[3] in green else 1)

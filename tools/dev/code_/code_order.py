@@ -1,33 +1,33 @@
 """
-Порядок как факт кода: где в файле впервые встречается каждый из кусков.
+Order as a code fact: where in the file each of the pieces first appears.
 
-Бывают места, где порядок строк — предметная правда, а не вкус: очередь,
-которую исполнитель берёт сверху вниз, панель, которая обязана показывать виды в
-порядке исполнителя. Такую правку тестом от дефекта отделяет один шаг —
-проверка «литерал вида встречается раньше следующего». Руками это выглядело
-как `тело.index(...)` посреди теста и ломалось на первой же кавычке.
+There are places where the order of lines is a subject truth, not a taste: a queue that the
+worker takes from top to bottom, a panel that must show the views in the worker's order.
+Such an edit is told apart from a defect by one step of a test — the check "the view literal
+appears earlier than the next one". By hand it looked like `body.index(...)` in the middle
+of a test and broke on the first quote.
 
-Инструмент делает шаг одним вызовом: файл и список «что раньше чего» — ответ
-«где что впервые встретилось» и вердикт. Порядок проверяется по ПОЯВЛЕНИЮ в
-файле — не по работе программы: это про исходник, по которому правят.
+The tool makes the step with one call: the file and the list "what before what" — the answer
+"where what first appeared" and the verdict. The order is checked by APPEARANCE in the file
+— not by the program's work: it is about the source the edit is made on.
 """
 import argparse
 from pathlib import Path
 
 
 def code_order(paths, items: list) -> dict:
-    """Порядок кусков в файлах: где впервые встречается каждый, и сходится ли он с заказанным.
+    """The order of pieces in files: where each one first appears, and whether it matches the ordered one.
 
     Args:
-        paths: файл или список файлов, где искать (литералы ищутся как текст).
-        items: куски в порядке «раньше — позже» (литералы, имена, ключи).
+        paths: a file or a list of files to search in (literals are sought as text).
+        items: the pieces in "earlier — later" order (literals, names, keys).
 
     Returns:
-        {'ok': bool, 'places': [{'item', 'file', 'line'}], 'wrong': [куски вне
-        порядка]}: `places` — где каждый кусок встречается первым, `ok` — что
-        строки идут в заказанном порядке. ⚠ Ищет текстом: если литерал стоит в
-        докстринге выше места сборки, «первое вхождение» — именно докстринг;
-        порядок тогда проверяют по месту сборки, а не по всему модулю.
+        {'ok': bool, 'places': [{'item', 'file', 'line'}], 'missed': [pieces not
+        found]}: `places` — where each piece appears first, `ok` — that the lines go in
+        the ordered sequence. ⚠ Seeks by text: if the literal stands in a docstring above
+        the assembly place, the "first occurrence" is exactly the docstring; the order is
+        then checked by the assembly place, not by the whole module.
     """
     files = [Path(p) for p in (paths if isinstance(paths, (list, tuple))
                                else [paths])]
@@ -53,18 +53,18 @@ def code_order(paths, items: list) -> dict:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Порядок кусков в файле: где что впервые встречается и '
-                    'сходится ли с заказанным.')
-    ap.add_argument('paths', nargs='+', help='файлы, где искать')
-    ap.add_argument('--then', action='append', required=True, metavar='КУСОК',
-                    help='кусок; повторяют несколько раз — раньше, позже')
+        description='The order of pieces in the file: where what first appears and '
+                    'whether it matches the ordered one.')
+    ap.add_argument('paths', nargs='+', help='files to search in')
+    ap.add_argument('--then', action='append', required=True, metavar='PIECE',
+                    help='piece; repeated several times — earlier, later')
     ns = ap.parse_args()
     verdict = code_order(ns.paths, ns.then)
     for p in verdict['places']:
         print(f'  {p["item"]!r}: {p["file"]}:{p["line"]}')
     for missed in verdict['missed']:
-        print(f'  {missed!r}: НЕ НАЙДЕН')
+        print(f'  {missed!r}: NOT FOUND')
     if verdict['ok'] and not verdict['missed']:
-        print('порядок совпадает')
+        print('order matches')
     else:
         raise SystemExit(2)

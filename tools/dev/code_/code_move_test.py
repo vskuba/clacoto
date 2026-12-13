@@ -1,4 +1,4 @@
-"""Проверки `code_move`: переезд определения целиком, швы, кросс-файл, ошибки."""
+"""Checks for `code_move`: moving a definition whole, seams, cross-file, errors."""
 import ast
 import textwrap
 from pathlib import Path
@@ -11,7 +11,7 @@ A_TEXT = '''\
     """Doc a."""
 
 
-    # Шапка переезжаемого
+    # Header of the mover
     @cache
     def _mover(x):
         return x * FACTOR
@@ -33,7 +33,7 @@ B_TEXT = '''\
         return h
 '''
 
-MOVED_BLOCK = '# Шапка переезжаемого\n@cache\ndef _mover(x):\n    return x * FACTOR'
+MOVED_BLOCK = '# Header of the mover\n@cache\ndef _mover(x):\n    return x * FACTOR'
 
 
 def test_same_file_after_anchor_exact_text(tmp_path):
@@ -69,14 +69,14 @@ def test_constant_moves_by_name(tmp_path):
 
 
 def test_cross_file_report_lists_needs_and_import(tmp_path, monkeypatch):
-    # путь для `from ... import` строится из частей файла — зовём из корня, как CLI
+    # the path for `from ... import` is built from the file's parts — call from the root, like the CLI
     monkeypatch.chdir(tmp_path)
     _file(tmp_path, 'a.py', A_TEXT)
     _file(tmp_path, 'b.py', B_TEXT)
 
     res = code_move('a.py', '_mover', to='b.py', after='host')
 
-    assert res['needs'] == ['FACTOR']                      # приёмник его не знает
+    assert res['needs'] == ['FACTOR']                      # the destination does not know it
     assert res['added_imports'] == ['from a import _mover']
     assert res['origin'] == 'a.py' and res['dest'] == 'b.py'
     for body in res['files'].values():
@@ -92,17 +92,17 @@ def test_cross_file_moves_the_block_and_removes_it_from_source(tmp_path, monkeyp
     dest_body = res['files']['b.py']
 
     assert MOVED_BLOCK in dest_body
-    assert 'def host' in dest_body                        # к месту прицепили
+    assert 'def host' in dest_body                        # attached at the spot
     assert 'from a import _mover' in dest_body
     assert MOVED_BLOCK not in res['files']['a.py']
-    assert 'FACTOR = 2' in res['files']['a.py']           # источник на месте
+    assert 'FACTOR = 2' in res['files']['a.py']           # the source is intact
 
 
 def test_apply_writes_dry_run_keeps_disk(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     a, b = _file(tmp_path, 'a.py', A_TEXT), _file(tmp_path, 'b.py', B_TEXT)
 
-    code_move('a.py', '_mover', to='b.py', after='host')  # по умолчанию только чертёж
+    code_move('a.py', '_mover', to='b.py', after='host')  # by default only a drawing
     assert a.read_text(encoding='utf-8') == textwrap.dedent(A_TEXT).lstrip()
     assert b.read_text(encoding='utf-8') == textwrap.dedent(B_TEXT).lstrip()
 
@@ -123,9 +123,9 @@ def test_diff_shows_both_sides(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('kw, message', [
-    ({'after': 'anchor', 'before': 'FACTOR'}, 'нужен ровно один указатель'),
-    ({}, 'нужен ровно один указатель'),
-    ({'after': 'ghost'}, 'нет такого определения'),
+    ({'after': 'anchor', 'before': 'FACTOR'}, 'exactly one pointer'),
+    ({}, 'exactly one pointer'),
+    ({'after': 'ghost'}, 'no such definition'),
 ])
 def test_bad_pointers_raise(tmp_path, kw, message):
     a = _file(tmp_path, 'a.py', A_TEXT)
@@ -137,13 +137,13 @@ def test_bad_pointers_raise(tmp_path, kw, message):
 def test_missing_files_raise(tmp_path):
     _file(tmp_path, 'a.py', A_TEXT)
 
-    with pytest.raises(RuntimeError, match='нет файла'):
+    with pytest.raises(RuntimeError, match='no such file'):
         code_move(tmp_path / 'nope.py', '_mover', after='anchor')
-    with pytest.raises(RuntimeError, match='нет приёмника'):
+    with pytest.raises(RuntimeError, match='no such destination'):
         code_move(tmp_path / 'a.py', '_mover', to=str(tmp_path / 'ghost.py'), after='anchor')
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _file(root, name: str, code: str):

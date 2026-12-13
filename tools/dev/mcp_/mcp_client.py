@@ -1,40 +1,40 @@
-"""MCP streamable-HTTP клиент: handshake, tools/list, tools/call — одним вызовом.
+"""MCP streamable-HTTP client: handshake, tools/list, tools/call in one call.
 
-Треть агентных API сегодня отдаёт свои руки через MCP (JSON-RPC поверх HTTP с
-`Mcp-Session-Id` и SSE-ответами), и каждый раз собирался один и тот же бойлер-
-плейт: initialize → notifications/initialized → tools/call, разбор `data:`-
-строк. Плюс главная грабля живых серверов: **MCP не обязан пробрасывать ключ
-в апстрим** — ключевой вызов обязан заканчиваться честным REST, если MCP его
-не донёс.
+A third of agent APIs today expose their endpoints via MCP (JSON-RPC over HTTP
+with `Mcp-Session-Id` and SSE responses), and every time the same boilerplate
+had to be assembled: initialize → notifications/initialized → tools/call,
+parsing of `data:` lines. Plus the main trap of live servers: **MCP does not
+have to pass the key through to upstream** — a key-carrying call must fall back
+to honest REST when MCP did not relay it.
 """
 
 _MCP_CLIENT_PROTOCOL = '2025-06-18'
 
 
 def mcp_client_tools(url: str, headers: dict | None = None) -> dict:
-    """Список инструментов MCP-сервера: {'tools': [{name, required, properties}]}.
+    """List the tools of an MCP server: {'tools': [{name, required, properties}]}.
 
     Args:
-        url: адрес точки MCP (обычно https://…/mcp).
-        headers: заголовки запроса (например ключ) — что сервер пропустит в
-            апстрим, решено на caller'е, не здесь.
+        url: address of the MCP endpoint (usually https://…/mcp).
+        headers: request headers (e.g. an API key) — what the server passes on
+            upstream is decided by the caller, not here.
     """
     return {'tools': _rpc(url, 'tools/list', {}, headers)}
 
 
 def mcp_client_call(url: str, tool: str, arguments: dict,
                     headers: dict | None = None) -> dict:
-    """Вызвать инструмент MCP и вернуть его результат (или {'error': …}).
+    """Call an MCP tool and return its result (or {'error': …}).
 
-    ⚠ Часть серверов не пробрасывает авторизационные заголовки в апстрим:
-    «Missing API key» из результата — не ошибка ключа, а факт про сервер;
-    тогда зови тот же инструмент честным REST.
+    ⚠ Some servers do not forward authorization headers upstream: a "Missing
+    API key" in the result is not a key error but a fact about the server; in
+    that case call the same tool over honest REST.
     """
     r = _rpc(url, 'tools/call', {'name': tool, 'arguments': arguments}, headers)
     return r
 
 
-# ─── приватное ─────────────────────────────────────────────────────────────
+# ─── private ───────────────────────────────────────────────────────────────
 
 def _rpc(url: str, method: str, params: dict, headers: dict | None):
     import json
@@ -45,7 +45,7 @@ def _rpc(url: str, method: str, params: dict, headers: dict | None):
         'protocolVersion': _MCP_CLIENT_PROTOCOL, 'clientInfo': {'name': 'clacoto', 'version': '1'},
         'capabilities': {}}}
     req = urllib.request.Request(url, data=json.dumps(init).encode(),
-                                headers=h, method='POST')
+                                 headers=h, method='POST')
     with urllib.request.urlopen(req, timeout=20) as resp:
         sid = resp.headers.get('mcp-session-id')
         resp.read()
@@ -63,8 +63,8 @@ def _rpc(url: str, method: str, params: dict, headers: dict | None):
     if method == 'tools/list':
         return j.get('result', {}).get('tools', [])
     if 'error' in j:
-        # JSON-RPC-ошибка верхнего уровня — отказ сервера, а не пустой ответ:
-        # caller обязан отличить одно от другого.
+        # A top-level JSON-RPC error is the server refusing, not an empty reply:
+        # the caller must tell the two apart.
         return {'error': j['error']}
     res = j.get('result', {})
     if res.get('isError'):

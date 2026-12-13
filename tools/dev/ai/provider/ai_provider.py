@@ -1,20 +1,20 @@
 """
-Провайдер LLM: как из имени модели собрать объект, которым говорят с сервисом.
+LLM provider: how to assemble an object for talking to a service from a model name.
 
-Зачем стратегии. Сборка была одной функцией с цепочкой `if` по имени сервиса, и
-каждая особенность оседала там же: у локальной модели свой ключ размышлений, у
-Gemini другой класс модели, у OpenRouter свой провайдер pydantic-ai, у gx10 адрес
-зависит от размера модели. Ветки чужих сервисов при этом стояли рядом и читались
-как общая логика — так и появился дефект, из-за которого запрет размышлений не
-доезжал до моделей за OpenRouter: их собирали общим провайдером, а он подсовывает
-чужой профиль модели.
+Why strategies. The assembly used to be one function with an `if` chain by service name, and
+every peculiarity settled there: a local model has its own thinking key,
+Gemini a different model class, OpenRouter its own pydantic-ai provider, gx10 an address
+depending on model size. Branches of foreign services stood next to each other and read
+as common logic — that is how the defect appeared where the thinking ban did not
+reach models behind OpenRouter: they were assembled by the common provider, which slips in
+a foreign model profile.
 
-Теперь особенность каждого сервиса живёт в своём файле и не мешается с соседями.
-Новый сервис — новый файл, а не ещё одна ветка в общей функции.
+Now each service's peculiarity lives in its own file and does not mix with neighbours.
+A new service — a new file, not one more branch in the common function.
 
-Имя модели несёт и сервис: `openrouter/deepseek/deepseek-v4-flash-0731`. До первого
-слэша — кто её обслуживает, дальше — как она называется у него. Разбор общий, он
-здесь; всё остальное решает конкретная стратегия.
+The model name carries the service too: `openrouter/deepseek/deepseek-v4-flash-0731`. Before the first
+slash — who serves it, after — what it is called there. The parsing is common, it is
+here; everything else is decided by the concrete strategy.
 """
 from abc import ABC, abstractmethod
 
@@ -28,23 +28,23 @@ from config.config import config_get
 
 class AiProvider(ABC):
     """
-    Стратегия одного сервиса LLM.
+    Strategy of one LLM service.
 
-    Наследник обязан объявить `name` — то, что стоит до слэша в имени модели, — и
-    собрать модель в `model_get`. Всё остальное (клиент HTTP, разбор имени, запрет
-    размышлений) даётся готовым.
+    A descendant must declare `name` — what stands before the slash in the model name — and
+    assemble the model in `model_get`. Everything else (HTTP client, name parsing, thinking
+    ban) is given ready.
     """
 
-    # Ключ сервиса в имени модели и префикс его переменных окружения:
+    # Service key in the model name and the prefix of its environment variables:
     # `openrouter` -> `OPENROUTER_API_KEY`, `OPENROUTER_API_URL`.
     name: str = ''
 
-    # Модель считает на нашем железе, а не у поставщика. Разница не в адресе, а в
-    # ресурсе: у локальной одна карта на всех, и каждый лишний запрос отнимает такт
-    # у настоящей работы. Сетевая на это не жалуется — там наш запрос один из многих.
+    # The model computes on our hardware, not the vendor's. The difference is not the address but the
+    # resource: a local one has one card for all, and every extra request takes a tick
+    # from real work. A network one does not complain about this — there our request is one of many.
     #
-    # Отсюда правило: локальные не пингуют (`team_llm_ping`). Проверка живости стоила
-    # бы ровно того, ради чего затевалась, — времени модели.
+    # Hence the rule: locals are not pinged (`team_llm_ping`). An aliveness check would cost
+    # exactly what it was started for — model time.
     local: bool = False
 
     def __init__(self, http_client: httpx.AsyncClient):
@@ -53,33 +53,33 @@ class AiProvider(ABC):
     @abstractmethod
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
         """
-        Собрать модель.
+        Assemble the model.
 
         Args:
-            model_name: имя без префикса сервиса — то, как модель зовут у него.
-            framework_model: ход целиком; из него берутся настройки размышлений.
+            model_name: name without the service prefix — what the model is called there.
+            framework_model: the whole run; thinking settings are taken from it.
         """
 
     def model_assemble(self, model_cls, model_name: str, provider,
                        framework_model: AiFrameworkModel) -> Model:
         """
-        Собрать модель и, если ход просит без размышлений, пересобрать с запретом.
+        Assemble the model and, if the run asks without thinking, reassemble with the ban.
 
-        Три сервиса (OpenAI-совместимые, Gemini, OpenRouter) делали это одним и
-        тем же куском кода, различаясь ровно двумя вещами: каким классом модели
-        и каким провайдером. Куску место здесь — расходясь по трём файлам, он
-        дал бы три разных ответа на один вопрос; в `model_get` наследника
-        остаётся только его отличие.
+        Three services (OpenAI-compatible, Gemini, OpenRouter) did this with one and
+        the same piece of code, differing in exactly two things: which model class
+        and which provider. The piece belongs here — spread over three files, it
+        would give three different answers to one question; in the descendant's `model_get`
+        only its difference remains.
 
         Args:
-            model_cls: класс модели pydantic-ai (`OpenAIChatModel`, `GoogleModel`).
-            model_name: имя без префикса сервиса.
-            provider: собранный провайдер pydantic-ai.
-            framework_model: ход целиком; из него берётся запрет размышлений.
+            model_cls: pydantic-ai model class (`OpenAIChatModel`, `GoogleModel`).
+            model_name: name without the service prefix.
+            provider: assembled pydantic-ai provider.
+            framework_model: the whole run; the thinking ban is taken from it.
 
-        ⚠ Модель собирается дважды намеренно: чем именно глушить размышления,
-        видно только из профиля **собранной** модели. Конструктор по сети не
-        ходит, и это дёшево.
+        ⚠ The model is assembled twice on purpose: what exactly silences thinking
+        is visible only from the profile of the **assembled** model. The constructor does not
+        go over the network, and this is cheap.
         """
         model = model_cls(model_name, provider=provider)
         if not framework_model.thinking_disabled:
@@ -90,55 +90,55 @@ class AiProvider(ABC):
 
     def raw_endpoint(self, model_name: str) -> tuple[str, str]:
         """
-        Адрес и ключ сервиса для запроса **мимо pydantic-ai**: `(base_url, api_key)`.
+        Service address and key for a request **bypassing pydantic-ai**: `(base_url, api_key)`.
 
-        Нужен там, где модель не собирают, а просто стучатся в неё, — пинг моделей
-        пула (`team_llm_ping`). Собирать ради этого объект модели незачем: вопрос к
-        сервису один, «ты отвечаешь», и весь ответ — код HTTP.
+        Needed where the model is not assembled but just knocked on — pool model ping
+        (`team_llm_ping`). Assembling a model object for this is pointless: the question to
+        the service is one, "do you answer", and the whole answer is an HTTP code.
 
-        Умолчание — соглашение об именах: `<СЕРВИС>_API_URL` и `<СЕРВИС>_API_KEY`.
-        Сервис, у которого адрес устроен иначе, переопределяет метод (так у gx10:
-        у него свой адрес на каждый размер модели).
+        The default is a naming convention: `<SERVICE>_API_URL` and `<SERVICE>_API_KEY`.
+        A service whose address is arranged differently overrides the method (so gx10:
+        it has its own address per model size).
 
-        Пустая строка в адресе — переменной нет в `.env`. Это **не** приговор модели:
-        круг роли идёт через свой LiteLLM с собственным окружением, и наша
-        неспособность найти адрес говорит только о нашей установке.
+        An empty string in the address — the variable is absent from `.env`. This is **not** a verdict on the model:
+        the role round goes through its own LiteLLM with its own environment, and our
+        inability to find the address speaks only of our installation.
         """
         return (str(config_get(self.name.upper() + '_API_URL') or ''),
                 str(config_get(self.name.upper() + '_API_KEY') or ''))
 
     def raw_model(self, model_name: str) -> str:
         """
-        Имя модели, которое положить в тело запроса.
+        The model name to put into the request body.
 
-        Большинство сервисов принимает реестровое имя — хвост после префикса
-        (`openrouter/deepseek/deepseek-v4-flash-0731` -> `deepseek/…`), — и
-        умолчание возвращает `model_name` без изменений. Строгий сервис
-        переопределяет метод: vLLM, например, знает только имя, под которым
-        поднял модель, и на реестровое отвечает 404 — так стало на gx10 после
-        переезда с llama.cpp, который принимал любое.
+        Most services accept the registry name — the tail after the prefix
+        (`openrouter/deepseek/deepseek-v4-flash-0731` -> `deepseek/…`), — and
+        the default returns `model_name` unchanged. A strict service
+        overrides the method: vLLM, for example, knows only the name it
+        raised the model under, and answers the registry one with 404 — that is how it became on gx10 after
+        the move from llama.cpp, which accepted any.
 
-        Зовут его там, где тело запроса собирают руками, мимо pydantic-ai
-        (`ai_vision`, `translate_review`); стратегия, собирающая модель через
-        `model_get`, зовёт его и там (gx10) — чтобы имя в запросе не зависело
-        от пути сборки.
+        It is called where the request body is assembled by hand, bypassing pydantic-ai
+        (`ai_vision`, `translate_review`); a strategy assembling the model via
+        `model_get` calls it there too (gx10) — so the name in the request does not depend
+        on the assembly path.
         """
         return model_name
 
     def raw_body_no_thinking(self) -> dict:
         """
-        Поля тела запроса, глушащие размышления при сыром вызове.
+        Request body fields silencing thinking on a raw call.
 
-        То же, что делает `thinking_settings` для pydantic-ai, но на уровне JSON:
-        сырому вызову переводить настройку некому, а размышляющая модель тратит на
-        внутренний монолог весь бюджет ответа. Живьём это и вышло на пинге:
-        `qwen3.7-flash` с `max_tokens: 1` не уложился и в 45 секунд, вернув
-        `content: null` при непустом `reasoning`, — то есть модель работала
-        прекрасно, а проверка объявляла её мёртвой.
+        The same as `thinking_settings` does for pydantic-ai, but at JSON level:
+        a raw call has no one to translate the setting, and a thinking model spends
+        the whole answer budget on the inner monologue. Live this is what happened on ping:
+        `qwen3.7-flash` with `max_tokens: 1` did not fit even in 45 seconds, returning
+        `content: null` with non-empty `reasoning` — that is, the model worked
+        fine, while the check declared it dead.
 
-        Умолчание — пустой словарь: **не знаем, как у этого сервиса, — не пишем
-        ничего**. Выдуманное поле хуже отсутствующего: сервис ответит 400, и живая
-        модель попадёт в мёртвые по вине самой проверки. Знаем — переопределяем
+        The default is an empty dict: **do not know how this service does it — write
+        nothing**. An invented field is worse than an absent one: the service answers 400, and a live
+        model lands among the dead by the check's own fault. Know it — override
         (`gx10`, `openrouter`).
         """
         return {}
@@ -146,25 +146,25 @@ class AiProvider(ABC):
     @staticmethod
     def thinking_settings(model: Model) -> ModelSettings:
         """
-        Настройки, глушащие размышления уже собранной модели.
+        Settings silencing thinking of an already assembled model.
 
-        Ключ `thinking` — единый: pydantic-ai сама переводит его в `reasoning_effort`
-        у OpenAI-совместимых и в `thinking_budget=0` у Google, а модели, которая
-        размышлять не умеет, не передаёт ничего. Разбирать сервисы руками тут не
-        нужно и вредно — свой разбор устарел бы на следующей модели.
+        The `thinking` key is unified: pydantic-ai itself translates it into `reasoning_effort`
+        for OpenAI-compatible and into `thinking_budget=0` for Google, and to a model that
+        cannot think it passes nothing. Parsing services by hand here is not
+        needed and harmful — own parsing would go stale on the next model.
 
-        Значение зависит от модели. `False` у тех, кто размышляет всегда (o-серия,
-        gpt-5, gpt-oss), pydantic-ai **молча отбрасывает**: выключить у них нечего,
-        и запрет не доехал бы до запроса вовсе. Для них ближайшее к запрету — самый
-        низкий уровень усилий.
+        The value depends on the model. `False` for those who always think (o-series,
+        gpt-5, gpt-oss), pydantic-ai **silently discards**: there is nothing to switch off in them,
+        and the ban would not reach the request at all. For them the closest to a ban is the
+        lowest effort level.
 
-        Профиль читается только у собранной модели, поэтому её и приходится
-        собирать дважды: конструктор ничего не запрашивает по сети, это дёшево.
+        The profile is read only from the assembled model, so it has to be
+        assembled twice: the constructor requests nothing over the network, this is cheap.
 
-        Ключа нет в pydantic-ai до 2.x — там возвращаем пустые настройки: запрет
-        молча не применяется, и это лучше отказа, одна настройка модели не должна
-        ронять весь вызов. Форма профиля у версий тоже разная — объект против
-        словаря, читаем обе.
+        The key is absent in pydantic-ai before 2.x — there we return empty settings: the ban
+        is silently not applied, and this is better than refusal, one model setting must not
+        drop the whole call. The profile shape differs across versions too — object versus
+        dict, we read both.
         """
         if 'thinking' not in getattr(ModelSettings, '__annotations__', {}):
             return ModelSettings()

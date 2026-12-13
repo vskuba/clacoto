@@ -1,17 +1,17 @@
 """
-Имя вычёркивают из мест — и из строк, что его описывали: хвосты не молчат.
+A name is struck out from places — and from the lines that described it: tails do not go silent.
 
-`code_impact` отвечает, где имя стоит. Снять его — половина дела: над снятой
-строкой остаётся комментарий, который о ней и говорил. Так правка «имя вышло
-из подстановки» оставила трёхстрочный комментарий над уцелевшей строкой:
-последняя строка комментария слово не содержала — и блок выжил наполовину, а
-следующий читатель принял половину за живое пояснение к соседу.
+`code_impact` answers where the name stands. Removing it — is half the job: above the
+removed line stays a comment that spoke about it. That is how the edit "the name left the
+substitution" left a three-line comment above a surviving line: the last line of the
+comment held no word — and the block survived half, and the next reader took the half for a
+live explanation of the neighbour.
 
-Здесь исполнитель над находками `code_impact`: строка, где имя было целой
-записью (ключ словаря, аргумент, константа), снимается вместе с примкнувшим
-сверху комментарием об имени; всё, где имя — часть уцелевающей строки или проза,
-остаётся человеку и называется в отчёте. О проекте не знает ничего: имя и
-корень передаёт тот, кто зовёт.
+Here the worker sits above `code_impact`'s findings: a line where the name was a whole
+entry (a dict key, an argument, a constant) is removed together with the comment attached
+above it about the name; everything where the name is a part of a surviving line or prose
+stays for the human and is named in the report. Knows nothing about the project: the name
+and root are passed by whoever calls.
 
     PYTHONPATH=.clacoto/core python -m code_.code_strip companion_id src/
     PYTHONPATH=.clacoto/core python -m code_.code_strip companion_id src/ --apply
@@ -26,37 +26,37 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path itself
 
 from code_.code_impact import code_impact
 
-# Строка, где имя — целая запись: ключ словаря (`'имя': ...`), именованный
-# аргумент (`имя=...`), присваивание константы. Только такие строки снимаются
-# целиком; прочее — уцелевающая строка с чужим именем, ей нужен человек.
-CODE_STRIP_ENTRY = 'запись — строка снимается'
-CODE_STRIP_BLOCK = 'хвост над снятой записью — снимается с ней'
-CODE_STRIP_PART = 'часть уцелевающей строки — правят руками'
-CODE_STRIP_WORD = 'слово в прозе — переписывают руками'
+# A line where the name is a whole entry: a dict key (`'name': ...`), a named argument
+# (`name=...`), a constant assignment. Only such lines are removed whole; the rest is a
+# surviving line with a foreign name, it needs a human.
+CODE_STRIP_ENTRY = 'entry — the line is removed'
+CODE_STRIP_BLOCK = 'tail above a removed entry — removed with it'
+CODE_STRIP_PART = 'part of a surviving line — edited by hand'
+CODE_STRIP_WORD = 'word in prose — rewritten by hand'
 
 
 def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
-    """Снять имя из мест, где оно было целой записью, и назвать хвосты.
+    """Remove the name from the places where it was a whole entry, and name the tails.
 
     Args:
-        name: имя, ключ или константа — целое слово.
-        root: где правят; обход и слои — как у `code_impact`.
-        apply: True — вычёркивать записи и их блоки из файлов; пусто — только
-            отчёт, правит тот, кто зовёт.
+        name: name, key, or constant — a whole word.
+        root: where edits happen; the walk and layers — like `code_impact`'s.
+        apply: True — strike entries and their blocks from files; empty — only a
+            report, whoever calls does the editing.
 
     Returns:
-        list[dict]: `{file, line, action, text}` — где стояло и что с ним
-        стало: снимается записью, снимается хвостом над записью, осталось
-        частью строки или словом в прозе. Порядок — слой за слоем, как у
-        `code_impact`: код → разметка → тесты → доки.
+        list[dict]: `{file, line, action, text}` — where it stood and what became
+        of it: removed as an entry, removed as a tail above an entry, stayed a part
+        of a line or a word in prose. The order — layer by layer, like `code_impact`:
+        code → markup → tests → docs.
 
-    ⚠⚠ Снимается **целиком** строка-запись и весь непрерывный `#`-блок над
-    ней, если имя упомянуто хоть в одной его строке: половина блока без
-    записи-соседа читается живым пояснением к тому, что уцелело.
+    ⚠⚠ Removed **whole** is the entry line and the whole continuous `#`-block above it,
+    if the name is mentioned in at least one of its lines: half a block without the
+    neighbouring entry reads as a live explanation of what survived.
     """
     entry = re.compile(rf'^[\x27"]?{re.escape(name)}[\x27"]?\s*[:,=]')
     word = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
@@ -65,9 +65,9 @@ def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
 
     hits = code_impact(name, root)
     for one_file in dict.fromkeys(one['file'] for one in hits):
-        # одним проходом: сначала записи и их блоки (они помечают строки),
-        # затем разбор каждой находки пометкой — иначе комментарий над
-        # записью отчёт видел бы дважды: своим словом и чужим блоком.
+        # in one pass: first the entries and their blocks (they mark the lines),
+        # then the parsing of each finding by its mark — otherwise a comment above
+        # the entry would be seen twice by the report: by its own word and by someone else's block.
         lines = (base / one_file).read_text(encoding='utf-8').splitlines()
         here = [h for h in hits if h['file'] == one_file]
         gone = set()
@@ -82,7 +82,7 @@ def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
             if i in gone:
                 action = (CODE_STRIP_ENTRY if entry.match(said)
                           else CODE_STRIP_BLOCK)
-            elif said.startswith('#') or one['layer'] != 'код':
+            elif said.startswith('#') or one['layer'] != 'code':
                 action = CODE_STRIP_WORD
             else:
                 action = CODE_STRIP_PART
@@ -96,11 +96,11 @@ def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
 
 
 def code_strip_format(found: list) -> str:
-    """Отчёт словами: что снимается, что остаётся человеку."""
+    """A report in words: what is removed, what stays for the human."""
     if not found:
-        return 'Мест не нашлось вовсе.'
+        return 'No places were found at all.'
 
-    out = [f'Мест: {len(found)}.']
+    out = [f'Places: {len(found)}.']
     file_now = ''
     for one in found:
         if one['file'] != file_now:
@@ -111,13 +111,13 @@ def code_strip_format(found: list) -> str:
     return '\n'.join(out)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _block(lines: list, at: int, word: re.Pattern) -> set:
-    """Номера строк `#`-блока, примкнувшего сверху к строке `at`.
+    """Line numbers of the `#`-block attached from above to the line `at`.
 
-    Имя обязано стоять хоть в одной строке блока — иначе это пояснение к
-    соседу, а не хвост записи, и снимать его нельзя.
+    The name must stand in at least one line of the block — otherwise it is an
+    explanation of the neighbour, not a tail of the entry, and it must not be removed.
     """
     start = at - 1
     if start < 0 or not lines[start].lstrip().startswith('#'):
@@ -129,7 +129,7 @@ def _block(lines: list, at: int, word: re.Pattern) -> set:
 
 
 def _cut(path: Path, nums: set) -> None:
-    """Вычёркивание помеченных строк (номера 0-базные) из файла."""
+    """Striking the marked lines (0-based numbers) from the file."""
     if not nums:
         return
     lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
@@ -139,11 +139,11 @@ def _cut(path: Path, nums: set) -> None:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Снять имя из мест, где оно было целой записью, '
-                    'и назвать хвосты.')
-    ap.add_argument('name', help='имя, ключ или константа')
-    ap.add_argument('root', nargs='?', default='.', help='где правят')
+        description='Remove the name from the places where it was a whole entry, '
+                    'and name the tails.')
+    ap.add_argument('name', help='name, key, or constant')
+    ap.add_argument('root', nargs='?', default='.', help='where edits happen')
     ap.add_argument('--apply', action='store_true',
-                    help='вычёркивать записи и их блоки из файлов')
+                    help='strike entries and their blocks from files')
     ns = ap.parse_args()
     print(code_strip_format(code_strip(ns.name, ns.root, ns.apply)))

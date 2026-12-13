@@ -1,22 +1,22 @@
-"""Выкладка статики на surge и сверка по хешу: то, что легло, — то, что отдаётся.
+"""Deploying static files to surge and checking by hash: what was pushed is what is served.
 
-`deploy_wait` и `deploy_proof` стерегут живой бэкенд; у статического сайта
-(разведочная карта, отчёт) вопрос другой и короче: **доехал ли файл байт в
-байт**. Руками это всегда одинаковая цепочка на семь строк: `npx surge` с
-обходом npm-кэша, затем curl и sha256 локального против отдаваемого — и
-промах «выложил, а отдаётся старое по кэшу» ловится только этим сравнением.
-Здесь цепочка — одним вызовом; сверка идёт по всем файлам каталога, а не
-только по index.
+`deploy_wait` and `deploy_proof` watch the live backend; a static site (an
+exploration map, a report) has a different and shorter question: **did the file
+arrive byte for byte**. By hand this is always the same seven-line chain:
+`npx surge` with an npm cache bypass, then curl and sha256 of the local against
+the served one — and the miss "pushed, but the old one is served from cache" is
+caught only by this comparison. Here the chain is one call; the check goes over
+all files of the directory, not only the index.
 
-## Что здесь есть
+## What is here
 
-* `deploy_sha_push` — выложить каталог на surge и сверить sha256 каждого
-  файла с отдаваемым.
+* `deploy_sha_push` — push the directory to surge and compare each file's sha256
+  with the served one.
 
-⚠ Surge отдаёт gzip'ом — качать надо с `Accept-Encoding` и сравнивать
-декодированное; голое сравнение сырых байтов враньё на текстовых файлах.
-⚠ Чужой домен во власти чужой песочницы: не совпал хеш у одного файла —
-смотри, не тронул ли его хостинг (favicon, 404-страница).
+⚠ Surge serves gzip — fetch with `Accept-Encoding` and compare the decoded;
+comparing raw bytes bare is a lie for text files.
+⚠ A foreign domain belongs to a foreign sandbox: a hash mismatch for one file —
+check whether its hosting touched it (favicon, 404 page).
 """
 import hashlib
 import os
@@ -26,18 +26,18 @@ import httpx
 
 
 def deploy_sha_push(directory: str, host: str, *, timeout: float = 60.0) -> dict:
-    """Выложить каталог на surge и сверить sha256 отданного с локальным.
+    """Push the directory to surge and compare the served sha256 with the local one.
 
     Args:
-        directory: локальный каталог (плоский или с подпапками).
-        host: домен выкладки (`site.surge.sh`).
-        timeout: секунд на fetch каждого файла.
+        directory: the local directory (flat or with subfolders).
+        host: the deploy domain (`site.surge.sh`).
+        timeout: seconds per file fetch.
 
     Returns:
-        {'ok': выложен и всё совпало, 'pushed': вывод surge словами,
+        {'ok': pushed and everything matched, 'pushed': surge output in words,
          'files': [{'file','local','served'|'', 'match': bool,
-                    'status': http-код|0}],
-         'error': словами (пусто при удаче)}
+                    'status': http-code|0}],
+         'error': in words (empty on success)}
     """
     pushed, err = _sha_surge(directory, host)
     if err:
@@ -55,11 +55,11 @@ def deploy_sha_push(directory: str, host: str, *, timeout: float = 60.0) -> dict
     bad = [f for f in files if not f['match']]
     return {'ok': bool(files) and not bad, 'pushed': pushed, 'files': files,
             'error': '' if not bad else
-            'не совпало: ' + ', '.join(f['file'] for f in bad)}
+            'mismatch: ' + ', '.join(f['file'] for f in bad)}
 
 
 def _sha_surge(directory: str, host: str) -> tuple:
-    """Один запуск npx surge; вывод хвостом, ошибка — словом."""
+    """One npx surge run; output by the tail, error in words."""
     env = dict(os.environ)
     cache = os.path.join(os.path.dirname(os.path.abspath(directory)),
                          '.npmcache')
@@ -72,12 +72,12 @@ def _sha_surge(directory: str, host: str) -> tuple:
         return '', f'{type(e).__name__}'
     out = (r.stdout or '') + (r.stderr or '')
     if r.returncode != 0:
-        return out[-300:], f'surge вернул {r.returncode}'
+        return out[-300:], f'surge returned {r.returncode}'
     return out[-300:], ''
 
 
 def _sha_fetch(host: str, rel: str, timeout: float) -> tuple:
-    """Скачать файл с выкладки (gzip-aware) → (sha256|'', http-код)."""
+    """Fetch the file from the deploy (gzip-aware) → (sha256|'', http-code)."""
     try:
         r = httpx.get(f'https://{host}/{rel}', timeout=timeout,
                       follow_redirects=True, headers={'Accept-Encoding':

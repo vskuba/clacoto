@@ -1,8 +1,8 @@
-"""Тесты `code_map_model`: сценарии, разрешения вызовов и передача ключей — на синтетических фактах.
+"""Tests for `code_map_model`: scenarios, call resolution and key passing — on synthetic facts.
 
-Модель строится из фактов `code_map_parse`, но разбирать здесь нечего: факты — словари,
-а проверяются решения модели (кто вход, что действие, как зовётся ключ, что раскрылось),
-а не живой разбор. Офлайн: ни tree-sitter, ни файлов, ни сети.
+The model is built from `code_map_parse` facts, but there is nothing to parse here: facts are dicts,
+and the model decisions are checked (who is an entry, what is an action, how a key is named, what resolved),
+not live parsing. Offline: no tree-sitter, no files, no network.
 """
 from code_.map.code_map_model import code_map_model
 
@@ -48,8 +48,8 @@ def test_entry_is_public_function_nobody_calls():
     store = _func('store', 'store', events=[_call('flush', recv='em')])
     entry = _func('entry', 'entry', events=[_call('store')])
     model = _model([entry, store])
-    assert _labels(model) == {'entry'}                   # `store` зовут — он не вход
-    assert ('db', 'flush') in _kinds(model['scenarios'][0])   # но его действие видно у входа
+    assert _labels(model) == {'entry'}                   # `store` is called — it is not an entry
+    assert ('db', 'flush') in _kinds(model['scenarios'][0])   # but its action is visible at the entry
 
 
 def test_private_inner_and_constructor_are_not_entries():
@@ -61,7 +61,7 @@ def test_private_inner_and_constructor_are_not_entries():
 
 
 def test_scenario_needs_a_real_action():
-    # Билдер, пишущий ключи в свой массив, — деталь чужого вызова; чтение входа — уже действие.
+    # A builder writing keys into its own array is a detail of a foreign call; reading the input is already an action.
     builder = _func('b', 'b', events=[_key('payload', op='write')])
     reader = _func('r', 'r', events=[_key('token', base_var='$request')])
     assert _labels(_model([builder, reader])) == {'r'}
@@ -72,7 +72,7 @@ def test_external_step_takes_url_and_its_tail_as_label():
                                     _call('get', recv='client', line=2, args=["'/api/v1/status/'"])])
     steps = {step['label']: step for step in _model([entry])['scenarios'][0]['steps']}
     assert steps['pay.do']['url'] == 'https://api.example.com/v1/pay.do'
-    assert steps['status']['url'] == '/api/v1/status/'     # хвост без слэша — имя вершины
+    assert steps['status']['url'] == '/api/v1/status/'     # a tail without a slash — the node name
 
 
 def test_http_call_recognized_by_receiver_not_by_name_alone():
@@ -91,8 +91,8 @@ def test_dropped_bool_check_is_marked_and_still_inlined():
                     events=[_call('get', recv='requests', line=5)])
     pay = _func('Sign::pay', 'pay', cls='Sign', events=[_call('isSigned', recv='$this', used=False)])
     [scenario] = _model([pay, checker])['scenarios']
-    assert _kinds(scenario)[0] == ('drop', 'isSigned')          # результат выброшен — находка рядом
-    assert ('external', 'requests.get') in _kinds(scenario)     # и тело проверки раскрыто
+    assert _kinds(scenario)[0] == ('drop', 'isSigned')          # result dropped — a finding nearby
+    assert ('external', 'requests.get') in _kinds(scenario)     # and the check body is expanded
     used = _func('Sign::pay', 'pay', cls='Sign', events=[_call('isSigned', recv='$this', used=True)])
     assert ('drop', 'isSigned') not in _kinds(_model([used, checker])['scenarios'][0])
 
@@ -108,8 +108,8 @@ def test_mutual_recursion_stops_instead_of_unfolding():
     b = _func('b', 'b', events=[_call('a', line=2), _call('flush', recv='em', line=3)])
     e = _func('e', 'e', events=[_call('a')])
     model = _model([a, b, e])
-    assert _labels(model) == {'e'}                          # друг друга зовут — оба не входы
-    assert _kinds(model['scenarios'][0]) == [('db', 'flush')]   # a→b→a оборвано на цикле, не зависло
+    assert _labels(model) == {'e'}                          # they call each other — neither is an entry
+    assert _kinds(model['scenarios'][0]) == [('db', 'flush')]   # a→b→a broken at the cycle, not hung
 
 
 def test_this_method_is_taken_from_own_class_first():
@@ -117,7 +117,7 @@ def test_this_method_is_taken_from_own_class_first():
     own = _func('Y::go', 'go', cls='Y', file='X.php', events=[_call('dispatch', recv='bus')])
     run = _func('Y::run', 'run', cls='Y', file='X.php', events=[_call('go', recv='$this')])
     scenario = next(s for s in _model([run, twin_other, own])['scenarios'] if s['label'] == 'Y.run')
-    assert _kinds(scenario) == [('queue', 'dispatch')]          # не тёзка-сосед по файлу
+    assert _kinds(scenario) == [('queue', 'dispatch')]          # not the namesake neighbour by file
 
 
 def test_this_falls_back_to_the_parent_chain():
@@ -129,7 +129,7 @@ def test_this_falls_back_to_the_parent_chain():
 
 def test_parent_call_is_not_own_code():
     run = _func('K::run', 'run', cls='K', events=[_call('getStatus', recv='parent::')])
-    assert _labels(_model([run])) == set()                      # унаследованный геттер — не шаг
+    assert _labels(_model([run])) == set()                      # an inherited getter is not a step
 
 
 def test_plain_call_resolves_only_when_the_name_is_unique():
@@ -140,9 +140,9 @@ def test_plain_call_resolves_only_when_the_name_is_unique():
     e2 = _func('e2', 'e2', events=[_call('tool'), _call('fetch', args=["'https://own.example.com/init'"], line=2)])
     model = _model([util, twin1, twin2, e1, e2])
     s1 = next(s for s in model['scenarios'] if s['id'] == 'e1')
-    assert ('external', 'urlopen') in _kinds(s1)               # единственная — она
+    assert ('external', 'urlopen') in _kinds(s1)               # the only one — it
     s2 = next(s for s in model['scenarios'] if s['id'] == 'e2')
-    assert _kinds(s2) == [('external', 'init')]                # две тёзки — выбор не наш
+    assert _kinds(s2) == [('external', 'init')]                # two namesakes — not our choice
 
 
 def test_receiver_name_must_name_the_class():
@@ -155,7 +155,7 @@ def test_receiver_name_must_name_the_class():
     run2 = _func('P::run2', 'run2', cls='P', events=[_call('notify', recv='mgr'),
                                                      _call('fetch', args=["'https://own.example.com/ping'"], line=2)])
     [scenario2] = [s for s in _model([run2, n1, n2])['scenarios'] if s['id'] == 'P::run2']
-    assert _kinds(scenario2) == [('external', 'ping')]         # под одним получателем два класса — молчим
+    assert _kinds(scenario2) == [('external', 'ping')]         # two classes under one receiver — stay silent
 
 
 def test_same_key_in_two_families_is_two_different_data():
@@ -167,7 +167,7 @@ def test_same_key_in_two_families_is_two_different_data():
     assert set(model['keys']) == {'request:threeD', 'response:threeD'}
     one = _model([_func('w', 'w', events=[_key('tok', op='write', base_var='$request')]),
                   _func('rd', 'rd', events=[_key('tok', base_var='$request')])])
-    assert set(one['keys']) == {'tok'}                        # семейство одно — имя короткое
+    assert set(one['keys']) == {'tok'}                        # one family — the name is short
 
 
 def test_writer_reading_its_own_key_is_not_a_handoff():
@@ -192,7 +192,7 @@ def test_const_urls_and_keys_resolve_through_consts():
                                                  _key('@Bag::MISSING', base_var='$request', line=3)])]
     by_id = {s['id']: s for s in _model(funcs, consts=consts)['scenarios']}
     assert by_id['A::a']['steps'][0]['url'] == '/api/v1/pay.do'
-    assert by_id['B::b']['steps'][0]['url'] == '/api/v1/pay.do'   # self:: — через свой класс
+    assert by_id['B::b']['steps'][0]['url'] == '/api/v1/pay.do'   # self:: — via the own class
     assert [s['label'] for s in by_id['C::c']['steps']] == ['resolved_key', 'MISSING']
 
 
