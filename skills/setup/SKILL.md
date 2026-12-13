@@ -1,40 +1,40 @@
 ---
 name: setup
-description: Развернуть общий слой Clacoto в этом проекте — «подключи clacoto», «установи слой в проект», «сделай cct find доступным тут», «настроить заставы Claude Code в проекте». Одна команда cct_setup с объяснением шагов и проверкой готовности.
+description: Spread the shared Clacoto layer into this project — "connect clacoto", "install the layer into the project", "make cct find available here", "set up the Claude Code checkpoints in the project". One cct_setup command with an explanation of the steps and a readiness check.
 ---
 
-# Развернуть слой в проекте: /clacoto:setup
+# Spread the layer into the project: /clacoto:setup
 
-Плагин даёт поиск и заставы на всю машину, но инструменты проекта и его `.env` живут
-в проекте: подключать слой сюда. Слой — это git submodule, поэтому шаг 0 — про него.
+The plugin gives the search and the checkpoints for the whole machine, but the project's tools and its `.env` live
+in the project: connect the layer here. The layer is a git submodule, so step 0 is about it.
 
-1. Если submodule `.clacoto/core/` (или старый `clacoto/`, `py_modules/`) ещё не подключён — **спроси
-   разрешения** и добавь (изменение состава репозитория — не молча):
+1. If the submodule `.clacoto/core/` (or the old `clacoto/`, `py_modules/`) is not connected yet — **ask for
+   permission** and add it (a change of the repository composition — not silently):
 
    ```bash
    git submodule add https://github.com/vskuba/clacoto .clacoto/core
    ```
 
-   В проекте уже есть слой под другим именем или как ordinary-каталог — не переподключай,
-   скажи как есть и иди дальше с ним.
+   If the project already has the layer under another name or as an ordinary directory — do not reconnect,
+   say it as it is and move on with it.
 
-2. Запусти развертку из корня проекта (если бина не в PATH — `.clacoto/core/tools/dev/project_/bin/cct_setup`):
+2. Run the setup from the project root (if the binary is not in PATH — `.clacoto/core/tools/dev/project_/bin/cct_setup`):
 
    ```bash
    cct_setup --claude-hooks
    ```
 
-   Она заводит `.clacoto/`: точку входа `cct`, `src/` с примером инструмента,
-   `.env`-скелет, секцию в `CLAUDE.md`; при голом python заведёт `.venv` и ставит
+   It creates `.clacoto/`: the `cct` entry point, `src/` with an example tool,
+   an `.env` skeleton, a section in `CLAUDE.md`; on bare python it creates `.venv` and installs
    `requirements-tools.txt`.
-   Если включён плагин clacoto, `--claude-hooks` сам скажет «хуки не нужны» и пропустит
-   запись в settings.json — это нормально, плагин их уже принёс.
+   If the clacoto plugin is enabled, `--claude-hooks` will say itself "the hooks are not needed" and skip
+   the settings.json write — this is normal, the plugin already brought them.
 
-3. Прочитай чеклист вывода: ❌ строки — список того, что ещё не готово (ключи в
-   `.env.local`, права), в каждой — команда починки. Повтори `cct_setup`, пока ❌ не
-   кончатся.
+3. Read the output checklist: the ❌ lines — the list of what is not ready yet (keys in
+   `.env.local`, permissions), each with a fix command. Repeat `cct_setup` until the ❌ run
+   out.
 
-4. Проверь: `cct find "снимок страницы"` должен вернуть кандидатов.
+4. Check: `cct find "page screenshot"` should return candidates.
 
-Подробности — `docs/getting_started.md` и `docs/plugin.md` слоя (ссылка в кэше плагина:
+Details — `docs/getting_started.md` and `docs/plugin.md` of the layer (the link in the plugin cache:
 `${CLAUDE_PLUGIN_ROOT}/docs/`).
