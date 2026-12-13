@@ -1,43 +1,46 @@
-# net_who — кто хостит: DNS-записи, авторитетный ответ, владелец IP и даты
+# net_who — who hosts: DNS records, authoritative answer, IP owner, and dates
 
-> Третий вопрос после «что за движок» — «кто крутит»: NS-серверы и AS выдают
-> хостинг, даты реестра — возраст имени, авторитетный ответ — куда зона
-> указывает без посредников. Всё без ключей: DoH, rdap.org, whois-43, dig.
+> The third question after "what engine is it" is "who runs it": NS servers and
+> AS reveal the hosting, registry dates reveal the name's age, and the
+> authoritative answer reveals where the zone points without middlemen. All
+> without API keys: DoH, rdap.org, whois-43, dig.
 
-## 1. Записи и владелец
+## 1. Records and owner
 
 ```python
 from net_.net_who import net_who_dns, net_who_ip, net_who_reg, net_who_aa, net_who_sweep
 
-await net_who_dns('example.com')          # A/AAAA/NS/MX/TXT через DoH
+await net_who_dns('example.com')          # A/AAAA/NS/MX/TXT via DoH
 await net_who_ip('198.51.100.93')       # {'asn': '200000', 'org': '…', 'country': 'UA'}
-await net_who_reg('example.com')          # created/expiry/регретратор (RDAP, запасной whois-43)
+await net_who_reg('example.com')          # created/expiry/registrar (RDAP, whois-43 as fallback)
 ```
 
-## 2. Авторитетный ответ (`net_who_aa`) — куда зона указывает без посредников
+## 2. The authoritative answer (`net_who_aa`) — where the zone points without middlemen
 
-Рекурсивный резолвер отвечает то, что видят все; NS зоны — то, что лежит в
-зоне. Расхождение ловит переезды, устаревшие NS и зоны под бренд-защитой
-(CSC): `aa: true` у чужого хостера на украденном имени — делегирование под
-подписью владельца бренда, не стелс-сквоттинг.
+A recursive resolver answers what everyone sees; the zone's NS servers answer
+what actually sits in the zone. The discrepancy catches migrations, stale NS,
+and zones under brand protection (CSC): `aa: true` on a foreign hoster for a
+stolen name — delegation signed by the brand owner, not stealth squatting.
 
 ```python
 r = await net_who_aa('example.com')
-r['servers']['udns1.cscdns.net.']['A']      # ['198.51.100.93'] — сам NS, авторитетно
-r['servers']['udns1.cscdns.net.']['soa']    # серийник зоны (замирание — по нему видно)
-r['diff']                                   # разошёлся ли A с рекурсивным
+r['servers']['udns1.cscdns.net.']['A']      # ['198.51.100.93'] — the NS itself, authoritatively
+r['servers']['udns1.cscdns.net.']['soa']    # the zone serial (staleness is visible through it)
+r['diff']                                   # whether A diverged from the recursive answer
 ```
 
-## 3. Пачкой
+## 3. In a batch
 
 ```bash
 PYTHONPATH=. python3 -m net_.net_who dns example.com
 PYTHONPATH=. python3 -m net_.net_who aa example.com
-PYTHONPATH=. python3 -m net_.net_who sweep example.com example.org example.net   # таблица слоёв
+PYTHONPATH=. python3 -m net_.net_who sweep example.com example.org example.net   # a table of layers
 ```
 
-⚠ DoH-ответ разбирается как есть — сырые `name/value` по типу, разбор у
-вызывающего.
-⚠ `diff` — поверхность: NS вправе отвечать по-разному (split-horizon,
-геораздача); польза — сам факт, куда указывает зона без посредников.
-⚠ `aa` зовёт системный `dig`; без него в PATH — `error` словами, не падение.
+⚠ The DoH answer is parsed as-is — raw `name/value` by type, parsing left to
+the caller.
+⚠ `diff` is a surface: NS servers may answer differently (split-horizon,
+geo-serving); the value is the fact itself — where the zone points without
+middlemen.
+⚠ `aa` calls the system `dig`; without it in PATH — a worded `error`, not a
+crash.

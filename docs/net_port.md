@@ -1,49 +1,52 @@
-# Порт как предмет: свободен ли и дождаться, пока займёт
+# The port as a subject: is it free, and wait until it is taken
 
-> «Поднял сервис» и «сервис готов» — разные утверждения, и второе всегда
-> про порт. Проверить порт глазами нельзя, а цикл `while ! nc -z` в каждом
-> скрипте не пишется только по лени. Одна попыка TCP-соединения на половину
-> секунды отвечает на вопрос точнее, чем `ss` без прав.
+> "I started the service" and "the service is ready" are different claims, and
+> the second is always about the port. You cannot eyeball a port, and nobody
+> writes a `while ! nc -z` loop in every script purely out of laziness. A single
+> TCP-connect poke every half second answers the question more precisely than
+> `ss` without privileges.
 
-## 1. Сейчас
+## 1. Right now
 
 ```python
 from net_.net_port import net_port_free
 
-net_port_free(8790)            # False — кто-то принимает
-net_port_free(54321)           # True  — подключиться не к кому
+net_port_free(8790)            # False — someone is accepting
+net_port_free(54321)           # True  — nothing to connect to
 ```
 
-## 2. Когда будет
+## 2. When it happens
 
 ```python
 from net_.net_port import net_port_wait
 
-net_port_wait(8080, timeout=30)          # дождаться занятия: True/False
-net_port_wait(8080, up=False)            # дождаться освобождения (рестарт)
+net_port_wait(8080, timeout=30)          # wait until taken: True/False
+net_port_wait(8080, up=False)            # wait until freed (restart)
 ```
 
-Возвращает **признак**, не исключение: не дождаться — обычный ответ сторожа.
+Returns a **flag**, not an exception: not waiting long enough is an ordinary
+answer from the watchman.
 
 ```bash
-PYTHONPATH=. python3 -m net_.net_port free 8790          # rc 0 — свободен, 1 — занят
+PYTHONPATH=. python3 -m net_.net_port free 8790          # rc 0 — free, 1 — taken
 PYTHONPATH=. python3 -m net_.net_port wait 8080 --timeout 60
-PYTHONPATH=. python3 -m net_.net_port wait 8080 --down   # дождаться, что погас
+PYTHONPATH=. python3 -m net_.net_port wait 8080 --down   # wait until it goes dark
 ```
 
-## Грабли
+## Pitfalls
 
-1. **`up` значит «кто-то принимает TCP», а не «сервис здоров»**: процесс,
-   висящий на полпути к готовности (прогрев модели, миграция БД), порт уже
-   держит — за здоровьем идут по своему ручному признаку (`/health`).
-2. **Свободен ≠ никому не доступен**: `net_port_free` смотрит с указанного
-   `host` (петля по умолчанию). Порт, закрытый файрволом для внешних, с
-   петли выглядит занятым чужим — смотреть надо с той стороны, откуда
-   будут ходить.
-3. **Висящий listener** (принимает, но не дописывает ответ) — попыка
-   коннекта висит до таймаута и считается... коннектом: порт занят. Это
-   правильно, но объясняет, почему `free` может тянуться целую секунду там,
-   где ожидаешь мгновенного ответа.
-4. **Занятый порт чужим процессом — тоже «свободен быть не может»**, но
-   владельца модуль не называет нарочно: `ss -tlnp` требует прав и
-   парсинга, а решение «порт занят, это кто» обычно принимает человек.
+1. **`up` means "someone accepts TCP", not "the service is healthy"**: a process
+   halfway to readiness (model warm-up, DB migration) already holds the port —
+   health is checked through your own explicit signal (`/health`).
+2. **Free ≠ unreachable for everyone**: `net_port_free` looks from the given
+   `host` (loopback by default). A port firewalled off from the outside looks
+   occupied from loopback only if something local holds it — look from the side
+   the traffic will come from.
+3. **A hanging listener** (accepts but never finishes the response) — the
+   connect poke hangs until the timeout and counts as... a connection: the port
+   is taken. That is correct, but it explains why `free` can take a whole
+   second where you expect an instant answer.
+4. **A port taken by a foreign process is also "cannot be free"**, but the
+   module deliberately does not name the owner: `ss -tlnp` requires privileges
+   and parsing, and the decision "port taken, by whom" is usually made by a
+   human.

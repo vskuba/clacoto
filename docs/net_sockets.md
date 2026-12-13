@@ -1,47 +1,50 @@
-# Сокеты машины: кто держит и куда тянется
+# Machine sockets: who holds them and where they lead
 
-> Разбор «что-то висит на соединении» или «кто-то долбит один адрес» руками —
-> это `ss -tn`, угадывание pid'ов и обход `/proc/*/fd` или `docker`. `net_port`
-> отвечает на «порт жив ли» и сознательно без владельцев; здесь другой вопрос —
-> **чей** сокет. Одна команда даёт таблицу соединений хоста и каждого контейнера.
+> Dissecting "something hangs on a connection" or "someone is hammering one
+> address" by hand means `ss -tn`, guessing pids, and walking `/proc/*/fd` or
+> `docker`. `net_port` answers "is the port alive" and deliberately without
+> owners; here the question is different — **whose** socket. One command gives
+> the connection table of the host and of every container.
 
-## 1. Снимок
+## 1. Snapshot
 
 ```python
 from net_.net_sockets import net_sockets_list
 
-net_sockets_list()                       # живые TCP: ESTAB, SYN, FIN-WAIT, CLOSE-WAIT…
-net_sockets_list(all_states=True)        # плюс LISTEN и TIME-WAIT
-net_sockets_list(grep='3306')            # фильтр подстрокой по любому полю
-net_sockets_list(containers=False)       # только хост, без `docker exec`
+net_sockets_list()                       # live TCP: ESTAB, SYN, FIN-WAIT, CLOSE-WAIT…
+net_sockets_list(all_states=True)        # plus LISTEN and TIME-WAIT
+net_sockets_list(grep='3306')            # substring filter over any field
+net_sockets_list(containers=False)       # host only, no `docker exec`
 ```
 
-Каждая строка — `{'container', 'state', 'local', 'peer', 'pid', 'command'}`:
-`container` пуст у хостовых, `pid`/`command` пусты, когда процесса не видно
-(чужой владелец, внутренний сокет контейнера).
+Each row is `{'container', 'state', 'local', 'peer', 'pid', 'command'}`:
+`container` is empty for host sockets; `pid`/`command` are empty when the
+process is not visible (foreign owner, container-internal socket).
 
-## 2. Почему обход, а не один `ss`
+## 2. Why a walk instead of a single `ss`
 
-Хост видит **только своё** сетевое пространство: сокет контейнера с собственным
-netns наружу не виден вовсе. Поэтому инструмент ходит в два места — хостовый
-`ss -tanp` и `/proc/net/tcp*` каждого поднятого контейнера (`ss` в рабочих
-образах не водится, а proc есть всегда). Хостовый pid сворачивается в имя
-контейнера: цепочка родителей в `/proc` поднимается до init-процесса из
+The host sees **only its own** network namespace: a container socket with its
+own netns is invisible from outside at all. So the tool visits two places — the
+host's `ss -tanp` and `/proc/net/tcp*` of every running container (`ss` is not
+installed in work images, but proc always is). A host pid collapses to a
+container name: the parent chain in `/proc` climbs up to the init process from
 `docker inspect`.
 
 ```bash
-PYTHONPATH=. python3 -m net_.net_sockets                    # сводка по состояниям
-PYTHONPATH=. python3 -m net_.net_sockets --grep CLOSE-WAIT  # зависшие полузакрытия
+PYTHONPATH=. python3 -m net_.net_sockets                    # summary by state
+PYTHONPATH=. python3 -m net_.net_sockets --grep CLOSE-WAIT  # stuck half-closes
 PYTHONPATH=. python3 -m net_.net_sockets --all --format json
 ```
 
-## Грабли
+## Pitfalls
 
-- **хостовый `ss` слеп к чужому netns**: «в хосте соединения нет» не значит
-  «его нет нигде» — база и панель живут в контейнерах, их видно только обходом.
-- **pid без прав пуст**: `ss` показывает процессы своего владельца; имя
-  контейнера при этом всё равно находится — по docker и цепочке родителей.
-- **снимок, а не трекер**: хост и контейнеры опрашиваются подряд, состояние
-  между опросами меняется; для наблюдения за одним адресом зовите заново.
-- **TIME-WAIT — не соединение**: по умолчанию их нет, `--all` показывает и их,
-  и LISTEN; иначе лента на сотню строк из мусора, который никто не ждал.
+- **The host's `ss` is blind to foreign netns**: "no connection on the host"
+  does not mean "none anywhere" — databases and panels live in containers and
+  are visible only through the walk.
+- **pid is empty without privileges**: `ss` shows processes of its own owner;
+  the container name is still found — via docker and the parent chain.
+- **A snapshot, not a tracker**: the host and containers are polled in sequence;
+  state changes between polls; to watch a single address, call again.
+- **TIME-WAIT is not a connection**: by default they are absent; `--all` shows
+  them and LISTEN too; otherwise the feed becomes a hundred lines of junk that
+  nobody was waiting for.

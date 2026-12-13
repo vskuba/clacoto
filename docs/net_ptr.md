@@ -1,36 +1,37 @@
-# PTR-перепись: реверс-зона квартала как карта машин хостера
+# PTR census: the neighborhood's reverse zone as the hoster's machine map
 
-> Смотреть на домен умеем (`net_who`); обратный взгляд — «кто подписан на
-> этот адрес» — руками каждый раз одинаковые тридцать строк с `dig` и
-> ThreadPoolExecutor. Здесь он вызовом: DoH (dns.google), без dig и сидов.
+> Looking at a domain is easy (`net_who`); the reverse glance — "who is signed
+> up for this address" — means hand-writing the same thirty `dig` lines plus a
+> ThreadPoolExecutor every time. Here it is one call: DoH (dns.google), no dig,
+> no seeds.
 
-## 1. Один адрес
+## 1. A single address
 
 ```python
 from net_.net_ptr import net_ptr_get
 
-net_ptr_get('157.90.95.176')      # 'h54.default-host.net' — фронт пула
-net_ptr_get('203.0.113.9')         # '' — реверса нет (fresh allocation ≠ мёртв)
+net_ptr_get('157.90.95.176')      # 'h54.default-host.net' — the pool's front
+net_ptr_get('203.0.113.9')         # '' — no reverse (fresh allocation ≠ dead)
 ```
 
-## 2. Кварталом
+## 2. A whole neighborhood
 
 ```python
 from net_.net_ptr import net_ptr_sweep
 
 r = net_ptr_sweep(['2001:db8:0:2d00::/120', '198.51.100.0/24'])
-r['probed']; r['named']            # сколько тыкали, сколько с реверсом
-r['by_name']['business-141.default-host.net']   # имя → все его адреса
+r['probed']; r['named']            # how many probed, how many with a reverse
+r['by_name']['business-141.default-host.net']   # name → all of its addresses
 ```
 
-CIDR разворачивается адресами; `cap` (умолчание 4096) не даст пальцу в /8
-разнести резолвер.
+The CIDR expands to addresses; `cap` (default 4096) keeps a stray /8 from
+hammering the resolver.
 
 ```bash
 PYTHONPATH=. python3 -m net_.net_ptr get 157.90.95.176
 PYTHONPATH=. python3 -m net_.net_ptr sweep 198.51.100.0/24
 ```
 
-⚠ Соседство в квартале ничего не доказывает: business-N и чужие клиенты
-лежат вперемешку, пул общий. Это поверхность перечисления, не вывод о
-владельце.
+⚠ Neighborhood membership proves nothing: business-N boxes and other customers'
+sites lie intermixed, the pool is shared. This is an enumeration surface, not a
+conclusion about the owner.

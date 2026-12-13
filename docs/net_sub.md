@@ -1,30 +1,30 @@
-# Проба поддоменами: живой хост против фантома wildcard-DNS
+# Subdomain probe: a live host versus the wildcard-DNS phantom
 
-> Перебор `dev/shop/stage…` рапортует «стагинг!» на восемь имён из восьми,
-> если зона с wildcard: запись есть на каждое придуманное имя. Живой хост
-> познаётся не по факту записи, а по адресу — он смотрит **не** на IP домена.
+> Cycling through `dev/shop/stage…` reports "staging!" on eight names out of
+> eight when the zone is wildcarded: a record exists for every invented name.
+> A live host is recognized not by the record's existence but by the address —
+> it looks at the **IP**, not at the domain's name.
 
-## Как
+## How
 
 ```python
 from net_.net_sub import net_sub_probe
 
 r = net_sub_probe(['example.net', 'example.org'])
 for row in r['rows']:
-    row['wildcard']    # True: пробы осыпаются адресом apex (дикая зона)
-    row['phantom']     # имена, совпадающие с apex — фантомы
+    row['wildcard']    # True: probes collapse to the apex address (wildcard zone)
+    row['phantom']     # names matching the apex — phantoms
     row['live']        # [{'sub': 'shop.example…', 'a': ['198.51.100…']}]
 ```
 
-Слова-пробы — дефолтная карта (`dev,test,stage,shop,m,cdn,old,admin,api,
-new,demo,beta,www`), передаётся свой `words`. Wildcard — большинство проб
-совпало с apex; две-три совпадения (www+cdn на тот же фронт) зоной не
-считаются.
+Probe words are a default map (`dev,test,stage,shop,m,cdn,old,admin,api,
+new,demo,beta,www`); pass your own `words`. Wildcard — most probes matched the
+apex; two or three matches (www+cdn on the same front) do not count as a zone.
 
 ```bash
 PYTHONPATH=. python3 -m net_.net_sub example.net --words shop,test,demo
 ```
 
-⚠ Резолвящееся имя — не хост: суди по IP, не по записи. ⚠ В дикой зоне
-живой поддомен возможен поверх (shop на чужой машине) — сравнение с apex
-это ловит.
+⚠ A resolvable name is not a host: judge by the IP, not by the record. ⚠ In a
+wildcard zone a live subdomain can sit on top (shop on someone else's machine)
+— the comparison with the apex catches that.

@@ -1,28 +1,31 @@
-# WireGuard для одного процесса — `tools/web/net_/net_wireguard.py`
+# WireGuard for a single process — `tools/web/net_/net_wireguard.py`
 
-> TCP-проброс через WireGuard без root и без VPN на всю машину: `wireproxy`
-> (userspace, gVisor) открывает `127.0.0.1:<порт>` → цель по ту сторону туннеля.
-> Потребитель — `mysql_query --profile` с ключом `MYSQL_<ИМЯ>_WIREGUARD`.
+> TCP forwarding over WireGuard without root and without a whole-machine VPN:
+> `wireproxy` (userspace, gVisor) opens `127.0.0.1:<port>` → the target on the
+> other side of the tunnel. The consumer is `mysql_query --profile` with the
+> key `MYSQL_<NAME>_WIREGUARD`.
 
-| Функция | Контракт |
+| Function | Contract |
 |---|---|
-| `net_wireguard_up(interface='wg0') -> bool` | поднят ли системный WireGuard (по `/sys/class/net`, без sudo) |
-| `net_wireguard_bin() -> str` | путь к `wireproxy` (`WIREPROXY_BIN` → `PATH` → `~/go/bin`) |
-| `net_wireguard_tcp(conf, host, port)` | контекст: `('127.0.0.1', порт)` на время блока; процесс и временный конфиг убираются |
+| `net_wireguard_up(interface='wg0') -> bool` | whether the system WireGuard is up (via `/sys/class/net`, no sudo) |
+| `net_wireguard_bin() -> str` | path to `wireproxy` (`WIREPROXY_BIN` → `PATH` → `~/go/bin`) |
+| `net_wireguard_tcp(conf, host, port)` | context: `('127.0.0.1', port)` for the duration of the block; the process and the temporary config are cleaned up |
 
 ```bash
-go install github.com/pufferffish/wireproxy/cmd/wireproxy@v1.0.9      # один раз
-python3 -m net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # держать до Ctrl+C
+go install github.com/pufferffish/wireproxy/cmd/wireproxy@v1.0.9      # once
+python3 -m net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # hold until Ctrl+C
 ```
 
-## Грабли
+## Pitfalls
 
-- ⚠⚠ **Один ключ — один туннель в моменте.** Скопированный у человека конфиг несёт
-  его ключ: `wireproxy` при поднятом `wg0` с тем же ключом — сервер прыгает между
-  endpoint-ами и рвёт обоих. Поэтому сначала `net_wireguard_up()`. Параллельно —
-  только с отдельным пиром.
-- ⚠ Конфиг с `AllowedIPs = 0.0.0.0/0` через `wg-quick` уводит **весь** трафик машины —
-  ещё одна причина не поднимать системный VPN ради одного порта.
-- `/etc/wireguard` пользователю закрыт: копию делает человек —
+- ⚠⚠ **One key — one tunnel at a time.** A config copied from a human carries
+  their key: with `wg0` up under the same key, `wireproxy` makes the server hop
+  between endpoints and drops both. So call `net_wireguard_up()` first. In
+  parallel — only with a separate peer.
+- ⚠ A config with `AllowedIPs = 0.0.0.0/0` through `wg-quick` routes the
+  machine's **entire** traffic — one more reason not to raise a system VPN for
+  a single port.
+- `/etc/wireguard` is closed to the user: the copy is made by a human —
   `sudo install -m 600 -o $USER -g $USER /etc/wireguard/wg0.conf ~/.config/wireguard/agent.conf`.
-- Порт слушает до рукопожатия: первое соединение ждёт handshake (< 1 с).
+- The port listens before the handshake: the first connection waits for the
+  handshake (< 1 s).
