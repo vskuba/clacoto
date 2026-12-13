@@ -1,22 +1,22 @@
 """
-Ключи проекта из одного `.env` главной выкладки: имена `<PREFIX>_<ENV>_<FIELD>`.
+The project keys from one `.env` of the main checkout: names `<PREFIX>_<ENV>_<FIELD>`.
 
-Инструменты, которые ходят в чужие системы (база, OpenSearch, брокер), всегда спотыкаются
-об один и тот же вопрос — *чей* файл ключей читать. Из агентской выкладки
-(`.claude/worktrees/…`) он выглядит соседним каталогом без `.env.local`, и ответ «читай
-отсюда» уводит к ключам, которых там нет; из чужого каталога — к чужим. Поэтому корень
-ключей спрашивают не у рабочего каталога, а у git: `.env`/`.env.local` лежат в **главной
-выкладке**, одной на проект и все его worktree.
+The tools that reach into foreign systems (a database, OpenSearch, a broker) always stumble on the
+same question — *whose* key file to read. From the agent checkout (`.claude/worktrees/…`) it looks
+like a neighbouring directory without `.env.local`, and the answer "read it from here" leads to
+keys that are not there; from a foreign directory — to foreign keys. So the key root is asked not
+of the working directory but of git: `.env`/`.env.local` lie in the **main checkout**, one for the
+project and all of its worktrees.
 
-Именование — `<PREFIX>_<ENV>_<FIELD>`: префикс проекта, среда (`dev`, `stage`, `prod`),
-поле (`MYSQL_USER`, `TOKEN`). Одна таблица имён на все среды: `SHOP_STAGE_MYSQL_PASSWORD`
-ищется так же, как `SHOP_PROD_MYSQL_PASSWORD`, и опечатка в имени падает словами
-«ключа нет», а не молчаливым пустым значением.
+The naming is `<PREFIX>_<ENV>_<FIELD>`: the project prefix, the environment (`dev`, `stage`,
+`prod`), the field (`MYSQL_USER`, `TOKEN`). One table of names for all environments:
+`SHOP_STAGE_MYSQL_PASSWORD` is looked up the same way as `SHOP_PROD_MYSQL_PASSWORD`, and a typo in
+a name fails with "there is no such key" rather than a silent empty value.
 
-Значения наружу не печатаются никогда: текст ошибки называет ключ и файл, где его ждать.
+The values are never printed outward: the error text names the key and the file where to expect it.
 
     from project_.project_keys import project_key, project_keys
-    project_keys()                      # весь словарь ключей главной выкладки
+    project_keys()                      # the whole key dictionary of the main checkout
     project_key('shop', 'stage', 'mysql_user')
 """
 from pathlib import Path
@@ -28,62 +28,63 @@ from project_.project_ import project_main_root
 
 def project_keys_root(root=None) -> Path:
     """
-    Корень, где лежат `.env`/`.env.local` с ключами: главная выкладка, не worktree.
+    The root where the `.env`/`.env.local` files with keys lie: the main checkout, not a worktree.
 
-    Linked worktree (агентские прогоны) ключей не содержит по устройству — они в одном
-    месте, и вторая копия протухла бы после первой ротации. Путь берётся у git
-    (`project_.project_.project_main_root`); вне git — тот же checkout, откуда подключён
-    Clacoto, чтобы ошибка называла правильный путь, а не случайную соседнюю папку.
+    A linked worktree (agent runs) holds no keys by design — they live in one place, and a second
+    copy would rot after the first rotation. The path is taken from git
+    (`project_.project_.project_main_root`); outside git — the same checkout Clacoto is attached
+    from, so the error names the right path and not a random neighbouring folder.
 
     Args:
-        root: чужой checkout, для которого ищут ключи; пусто — checkout этого Clacoto.
+        root: a foreign checkout the keys are looked up for; empty — the checkout of this Clacoto.
 
     Returns:
-        Абсолютный путь корня ключей.
+        The absolute path of the key root.
     """
     return project_main_root(str(root or ENV_BASE_DIR))
 
 
 def project_keys(root: str = '') -> dict:
     """
-    Ключи проекта из `.env` и `.env.local` (накладка побеждает), `os.environ` не трогая.
+    The project keys from `.env` and `.env.local` (the overlay wins), `os.environ` untouched.
 
-    Только файлы, без переменных окружения процесса: инструмент, нацеленный на соседний
-    проект или на выкладку, не должен отвечать своими значениями. Для process-окружения
-    есть `config.config_get` — здесь же один источник правды, файлы корня
+    The files only, without the process environment variables: a tool aimed at a neighbouring
+    project or at a checkout must not answer with its own values. For the process environment
+    there is `config.config_get` — here there is one source of truth, the files of the root
     `project_keys_root()`.
 
     Args:
-        root: чужой checkout; пусто — `project_keys_root()`.
+        root: a foreign checkout; empty — `project_keys_root()`.
 
     Returns:
-        dict с ключами в верхнем регистре; пустой — файлов нет.
+        dict with the keys in upper case; empty — there are no files.
     """
     return config_env(root or str(project_keys_root()))
 
 
 def project_key(prefix: str, env: str, field: str, root: str = '') -> str:
     """
-    Один ключ по конвенции `<PREFIX>_<ENV>_<FIELD>` — чтобы имя не держать в голове.
+    One key by the convention `<PREFIX>_<ENV>_<FIELD>` — so the name is not held in your head.
 
-    Ищут словами: взять ключ среды из `.env`; пароль базы stage; токен прод-окружения.
+    Search: take an environment key from `.env`; the stage database password; the token of the
+    production environment.
 
     Args:
-        prefix: префикс проекта (`shop` или `SHOP`).
-        env: среда (`dev`, `stage`, `prod`).
-        field: поле (`mysql_user`, `token`).
-        root: чужой checkout; пусто — `project_keys_root()`.
+        prefix: the project prefix (`shop` or `SHOP`).
+        env: the environment (`dev`, `stage`, `prod`).
+        field: the field (`mysql_user`, `token`).
+        root: a foreign checkout; empty — `project_keys_root()`.
 
     Returns:
-        Значение ключа, непустое.
+        The value of the key, not empty.
 
     Raises:
-        ValueError: ключа нет или он пустой — в тексте имя ключа и корень, где его
-            ждать; значение не печатается никогда.
+        ValueError: the key is absent or empty — the text names the key and the root where to
+            expect it; the value is never printed.
     """
     key = '_'.join(p for p in (prefix, env, field) if p).upper()
     value = str(project_keys(root).get(key, ''))
     if not value:
-        raise ValueError(f'ключа {key} нет в файлах .env/.env.local корня '
+        raise ValueError(f'there is no key {key} in the .env/.env.local files of the root '
                          f'{project_keys_root(root if root else None)}')
     return value
