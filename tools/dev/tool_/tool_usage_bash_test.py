@@ -27,14 +27,13 @@ def test_stdlib_pytest_and_unknown_modules_are_not_tools():
 
 
 def test_bin_cai_and_find_are_skipped_they_log_themselves():
-    command = 'bin/cai db_query prod x "SELECT 1"; python -m tool_.tool_find "что-то"'
+    command = 'bin/cai db_query prod x "SELECT 1"; python -m tool_.tool_find "something"'
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
 
 def test_bin_entry_line_is_skipped_it_logs_itself(tmp_path):
-    """Строка с точкой входа — вне счёта целиком: диспетчер пишет журнал сам, с rc.
-
-    Входы: прежние `bin/project_ai`, `.clacoto/bin/cct` и нынешний `cct`.
+    """A line with an entry point is out of the count whole: the dispatcher writes the journal
+    itself, with rc. The entries: the former `bin/project_ai`, `.clacoto/bin/cct` and the current `cct`.
     """
     for entry in ('bin/project_ai', '.clacoto/bin/cct', 'cct'):
         proj = tmp_path / 'proj'
@@ -67,7 +66,7 @@ def test_console_script_from_a_venv_names_its_project(tmp_path, monkeypatch):
 
 
 def test_heredoc_written_to_a_file_is_not_a_run():
-    """`cat > x.py <<EOF … from code_.code_import import …` — запись файла, а не запуск."""
+    """`cat > x.py <<EOF … from code_.code_import import …` — writing a file, not a run."""
     command = "cat > t_test.py <<'EOF'\nfrom code_.code_import import code_import\nEOF\npython -m pytest -q"
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
@@ -84,9 +83,9 @@ def test_same_tool_twice_in_one_command_counts_once():
 
 
 def test_service_modules_of_search_are_not_runs():
-    """Служебные модули поиска и диагностики — не запуски и на стороне записи: в журнал
-    остаётся только чужой модуль (`tool_.tool_find` хук и так пропускает — пишет сам)."""
-    command = ('python -m tool_.tool_find "что-то" && python -m tool_.recipe.tool_recipe_store && '
+    """Service modules of search and diagnostics are not runs on the writing side either: only
+    a foreign module stays in the journal (the hook skips `tool_.tool_find` anyway — it writes itself)."""
+    command = ('python -m tool_.tool_find "something" && python -m tool_.recipe.tool_recipe_store && '
                'python -m web_.web_shot a.png')
     assert _keys(tool_usage_bash_runs(command, [ROOT])) == [('web_.web_shot', '', 'cli')]
 
@@ -99,7 +98,7 @@ def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
     assert tool_usage_bash_log(data, path=str(journal)) == 1
     event = json.loads(journal.read_text())
     assert (event['kind'], event['name'], event['session'], event['via']) == ('run', 'code_.code_import', 's-1', 'cli')
-    assert 'command' not in event and 'a.py' not in journal.read_text()   # аргументов в журнале нет
+    assert 'command' not in event and 'a.py' not in journal.read_text()   # no arguments in the journal
 
 
 def _keys(runs):
@@ -107,7 +106,7 @@ def _keys(runs):
 
 
 def test_worktree_runs_count_for_its_project(tmp_path):
-    """Запуск из `<проект>/.claude/worktrees/<копия>` — проект владельца, а не имя копии."""
+    """A run from `<project>/.claude/worktrees/<copy>` — the owner's project, not the copy's name."""
     from tool_.tool_usage_bash import tool_usage_bash_owner
     copy = tmp_path / 'acme-service-ai' / '.claude' / 'worktrees' / 'retro-integration'
     assert tool_usage_bash_owner(copy) == 'acme-service-ai'

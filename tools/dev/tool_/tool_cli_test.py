@@ -91,7 +91,7 @@ def test_ambiguous_variant_not_accepted_but_offered(capsys):
     p.add_argument('cmd', choices=['a-b_c', 'a_b-c'])
 
     with pytest.raises(SystemExit):
-        p.parse_args(['a_b_c'])  # != ни одному буквально, после нормализации — обоим
+        p.parse_args(['a_b_c'])  # != either literally, after normalization — both
 
     err = capsys.readouterr().err
     assert 'a-b_c' in err and 'a_b-c' in err

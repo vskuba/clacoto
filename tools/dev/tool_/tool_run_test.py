@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def module(tmp_path, monkeypatch, body):
-    """Свой файл на каждый случай: одинаковые по размеру тела в одну секунду делят .pyc."""
+    """A file of its own for each case: bodies equal in size within one second share a .pyc."""
     pkg = tmp_path / 'zz_'
     pkg.mkdir(exist_ok=True)
     name = f'zz_mod{len(list(pkg.glob("zz_mod*.py")))}'
@@ -25,8 +25,8 @@ def test_normal_exit_codes_pass_through(tmp_path, monkeypatch):
 
 
 def test_string_exit_is_one_with_message(tmp_path, monkeypatch, capsys):
-    assert tool_run(module(tmp_path, monkeypatch, 'raise SystemExit("ошибка: нет")\n'), []) == 1
-    assert 'ошибка: нет' in capsys.readouterr().err
+    assert tool_run(module(tmp_path, monkeypatch, 'raise SystemExit("error: no")\n'), []) == 1
+    assert 'error: no' in capsys.readouterr().err
 
 
 def test_uncaught_exception_is_crash_with_traceback(tmp_path, monkeypatch, capsys):
@@ -35,8 +35,8 @@ def test_uncaught_exception_is_crash_with_traceback(tmp_path, monkeypatch, capsy
 
 
 def test_missing_dependency_is_one_line_not_traceback(tmp_path, monkeypatch, capsys):
-    """Инструмент без установленной зависимости падает одной строкой: имя модуля и команда
-    починки; код тот же, что у любого другого падения — `TOOL_RUN_CRASH`."""
+    """A tool without an installed dependency fails with one line: the module name and the fix
+    command; the code is the same as any other crash — `TOOL_RUN_CRASH`."""
     assert tool_run(module(tmp_path, monkeypatch, 'import zzz_missing_dep\n'), []) == TOOL_RUN_CRASH
     err = capsys.readouterr().err
     assert 'Traceback' not in err
@@ -50,7 +50,7 @@ def test_module_sees_main_and_argv(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_without_module_is_usage():
-    env = {**os.environ, 'PYTHONPATH': str(ROOT)}    # слой: PYTHONPATH, остальное — из наследуемых
+    env = {**os.environ, 'PYTHONPATH': str(ROOT)}    # the layer: PYTHONPATH, the rest — from the inherited ones
     done = subprocess.run([sys.executable, '-m', 'tool_.tool_run'], cwd=ROOT, env=env,
                           capture_output=True, text=True)
     assert done.returncode == 2 and 'usage' in done.stderr
