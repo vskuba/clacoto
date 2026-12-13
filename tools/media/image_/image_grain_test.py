@@ -1,4 +1,4 @@
-"""Тесты `image_grain` — замер фактуры, подгонка зерна, поиск эталона кожи рядом."""
+"""Tests for `image_grain` — texture measure, grain fitting, finding the skin reference nearby."""
 import numpy as np
 import pytest
 from PIL import Image
@@ -8,7 +8,7 @@ cv2 = pytest.importorskip('cv2')
 from image_.image_grain import image_grain_match, image_grain_measure, image_grain_ref
 
 SKIN_BGR = (70, 120, 165)
-BLUE_BGR = (180, 60, 40)                                # фон: тон и свет вне кожи
+BLUE_BGR = (180, 60, 40)                                # background: tone and light off-skin
 
 
 def _im(tmp_path, name, arr):
@@ -39,9 +39,9 @@ def test_measure_box_and_scale(tmp_path):
     path = _im(tmp_path, 'n.png', _noisy((64, 64, 3), 6))
     res = image_grain_measure(path, box=(10, 10, 30, 30))
     assert res['n'] == 400 and res['box'] == [10, 10, 30, 30]
-    res = image_grain_measure(path, scale_to=32)          # приводится только вниз
+    res = image_grain_measure(path, scale_to=32)          # brings only down
     assert res['scale'] == 0.5 and res['n'] == 1024 and 'small' not in res
-    res = image_grain_measure(path, scale_to=200)         # вверх не раздувает
+    res = image_grain_measure(path, scale_to=200)         # does not blow up
     assert res['small'] is True and res['scale'] == 1.0 and res['n'] == 4096
 
 
@@ -52,21 +52,21 @@ def test_measure_mask_selects_pixels(tmp_path):
     mask = str(tmp_path / 'm.png')
     cv2.imwrite(mask, mask_arr)
     assert image_grain_measure(path, mask=mask)['n'] == 2048
-    # окно и маска режутся одним box: под маской остаётся треть окна
+    # window and mask are cut by one box: a third of the window stays under the mask
     assert image_grain_measure(path, box=(0, 20, 64, 64), mask=mask)['n'] == 12 * 64
 
 
 def test_measure_errors(tmp_path):
-    with pytest.raises(ValueError, match='не прочитан кадр'):
+    with pytest.raises(ValueError, match='cannot read the frame'):
         image_grain_measure(str(tmp_path / 'nope.png'))
     path = _im(tmp_path, 'n.png', _noisy((64, 64, 3), 4))
-    with pytest.raises(ValueError, match='область пуста'):
+    with pytest.raises(ValueError, match='the area is empty'):
         image_grain_measure(path, box=(70, 70, 90, 90))
-    with pytest.raises(ValueError, match='не прочитана маска'):
+    with pytest.raises(ValueError, match='cannot read the mask'):
         image_grain_measure(path, mask=str(tmp_path / 'm.png'))
     dark = str(tmp_path / 'dark.png')
     cv2.imwrite(dark, np.zeros((64, 64), np.uint8))
-    with pytest.raises(ValueError, match='под маской нет'):
+    with pytest.raises(ValueError, match='no pixels under the mask'):
         image_grain_measure(path, mask=dark)
 
 
@@ -77,7 +77,7 @@ def test_match_adds_gauss_noise(tmp_path):
     want = {'sigma': [3.0, 3.0, 3.0],
             'sharp': image_grain_measure(patch)['sharp'] * 3 + 10}
     res = image_grain_match(patch, str(tmp_path / 'a1.png'), want)
-    assert res['added'] == 'гаусс' and res['blurred'] is False
+    assert res['added'] == 'gauss' and res['blurred'] is False
     assert all(a > b for a, b in zip(res['after']['sigma'], res['before']['sigma']))
     assert all(0.5 * w <= a <= 1.3 * w
                for a, w in zip(res['after']['sigma'], want['sigma']))
@@ -102,7 +102,7 @@ def test_match_blurs_sharper_patch_without_grain(tmp_path):
 
 
 def test_match_rejects_missing_patch(tmp_path):
-    with pytest.raises(ValueError, match='не прочитана заплатка'):
+    with pytest.raises(ValueError, match='cannot read the patch'):
         image_grain_match(str(tmp_path / 'nope.png'), str(tmp_path / 'a.png'),
                           {'sigma': [1, 1, 1], 'sharp': 10})
 
@@ -110,7 +110,7 @@ def test_match_rejects_missing_patch(tmp_path):
 # --------------------------------------------------------------------- ref
 
 def _face_photo(tmp_path, name, surround):
-    """Портрет-макет 200x200: выкройка лица (80,80)-(120,120), вокруг — `surround`."""
+    """A portrait mockup 200x200: the face template at (80,80)-(120,120), around — `surround`."""
     img = np.zeros((200, 200, 3), np.uint8)
     img[:, :] = surround
     img[80:120, 80:120] = SKIN_BGR
@@ -125,13 +125,13 @@ def test_ref_own_core_when_skin_only_on_face(tmp_path):
     photo = _face_photo(tmp_path, 'own.png', BLUE_BGR)
     res = image_grain_ref(photo, (80, 80, 120, 120))
     assert res['own'] is True and res['flat'] is False
-    assert res['box'] == [90, 92, 110, 114]              # ядро самого лица
+    assert res['box'] == [90, 92, 110, 114]              # the core of the face itself
     assert res['skin_part'] == 1.0
 
 
 def test_ref_finds_nearby_skin_window(tmp_path):
-    # кожа с зерном по всему кадру: кольцо вокруг лица проходит по цвету и
-    # фактуре — эталон берётся СНАРУЖИ, а не из ядра лица
+    # skin with grain across the whole frame: the ring around the face passes on
+    # color and texture — the reference is taken OUTSIDE, not from the face core
     rng = np.random.default_rng(5)
     img = np.clip(np.asarray(SKIN_BGR)[None, None, :]
                   + rng.normal(0, 6, (200, 200, 3)), 0, 255).astype(np.uint8)
@@ -140,12 +140,12 @@ def test_ref_finds_nearby_skin_window(tmp_path):
     assert res['own'] is False and res['flat'] is False
     assert res['skin_part'] > 0.5
     x0, y0, x1, y1 = res['box']
-    assert not (x0 < 120 and x1 > 80 and y0 < 120 and y1 > 80)   # лицо не пересекает
+    assert not (x0 < 120 and x1 > 80 and y0 < 120 and y1 > 80)   # does not cross the face
 
 
 def test_ref_flags_smooth_background(tmp_path):
     img = np.zeros((200, 200, 3), np.uint8)
-    img[:, :] = SKIN_BGR                                # везде «кожа», но гладко
+    img[:, :] = SKIN_BGR                                # "skin" everywhere, but smooth
     rng = np.random.default_rng(11)
     img[80:120, 80:120] = np.clip(
         np.asarray(SKIN_BGR)[None, None, :] + rng.normal(0, 6, (40, 40, 3)),
@@ -156,5 +156,5 @@ def test_ref_flags_smooth_background(tmp_path):
 
 
 def test_ref_rejects_missing_photo(tmp_path):
-    with pytest.raises(ValueError, match='не прочитан кадр'):
+    with pytest.raises(ValueError, match='cannot read the frame'):
         image_grain_ref(str(tmp_path / 'nope.png'), (0, 0, 10, 10))
