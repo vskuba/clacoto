@@ -1,30 +1,30 @@
 """
-Факты кода для схемы: функции, их вызовы, ключи данных, исключения, развилки — на любом языке.
+Code facts for the schema: functions, their calls, data keys, exceptions, branches — in any language.
 
-Разбор — tree-sitter (`tree_sitter_language_pack`, грамматики сотни языков); язык задаёт только
-строка `CODE_MAP_PARSE_LANGS`: какие типы узлов дерева значат «функция», «вызов», «исключение»…
-Всё остальное — модель, проверки, отрисовка (`code_map_model`, `code_map_check`,
-`code_map_render`) — от языка не зависит и видит только эти факты.
+Parsing is tree-sitter (`tree_sitter_language_pack`, grammars for hundreds of languages); the language only sets
+the `CODE_MAP_PARSE_LANGS` line: which tree node types mean "function", "call", "exception"…
+Everything else — model, checks, rendering (`code_map_model`, `code_map_check`,
+`code_map_render`) — is language-independent and sees only these facts.
 
-Факт — словарь с `file` и `line`: схема рисует стрелку, только если за ней есть строка кода.
+A fact is a dict with `file` and `line`: the schema draws an arrow only if there is a code line behind it.
 
-    PYTHONPATH=.clacoto/core python -m code_.map.code_map_parse processors/Payco   # факты JSON
+    PYTHONPATH=.clacoto/core python -m code_.map.code_map_parse processors/Payco   # facts JSON
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-# Слова вида «класса» в разборе: объявление трейта или интерфейса так и называется на схеме.
+# "Class-like" words in parsing: a trait or interface declaration keeps its name on the schema.
 CODE_MAP_PARSE_CLASS_WORDS = ('class', 'interface', 'trait', 'enum', 'struct', 'protocol')
-# Типы узлов tree-sitter по языкам. Ключи:
-#   func — объявления функций/методов; cls — классы; namespace — неймспейс файла; heritage — чем
-#   класс наследуется (то, что стоит за `extends` или в скобках класса); call — вызовы; new — создание
-#   объекта; throw — бросок; ret — возврат; branch — развилки; alt — ветки «иначе» (`else`, `elif`);
-#   try — блок try; catch — его обработчик; sub — обращение по ключу `x['k']`; assign — присваивание;
-#   stmt — оператор-выражение (результат вызова в нём выброшен); const — объявление константы
-#   класса/модуля; fallback — «или так» (`??`, `or`, `||`), читающее ключ без падения;
-#   guard — вызовы-проверки наличия ключа.
+# tree-sitter node types per language. Keys:
+#   func — function/method declarations; cls — classes; namespace — file namespace; heritage — what
+#   the class inherits (what stands behind `extends` or in the class parentheses); call — calls; new — object
+#   creation; throw — throw; ret — return; branch — branches; alt — "else" branches (`else`, `elif`);
+#   try — try block; catch — its handler; sub — key access `x['k']`; assign — assignment;
+#   stmt — expression statement (the call result in it is dropped); const — class/module
+#   constant declaration; fallback — "or else" (`??`, `or`, `||`) that reads a key without failing;
+#   guard — calls that check key presence.
 CODE_MAP_PARSE_LANGS = {
     'php': {
         'ext': ('.php',),
@@ -93,40 +93,40 @@ CODE_MAP_PARSE_LANGS = {
 }
 CODE_MAP_PARSE_LANGS['typescript'] = dict(CODE_MAP_PARSE_LANGS['javascript'], ext=('.ts', '.tsx'))
 
-# Каталоги, которые не разбираем: зависимости, сборка, тесты (схема — про рабочий код).
+# Directories we do not parse: dependencies, build, tests (the schema is about working code).
 CODE_MAP_PARSE_SKIP = ('vendor', 'node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build',
                        'var', 'tests', 'test', 'behat')
-# Длина текста условия/аргументов в факте: на схеме длиннее не читается.
+# Condition/argument text length in a fact: longer is unreadable on the schema.
 CODE_MAP_PARSE_TEXT = 90
-# Длина текста условия развилки: хранится почти целиком — по нему ищут проверенные ключи.
+# Branch condition text length: stored almost whole — verified keys are searched by it.
 CODE_MAP_PARSE_COND = 400
-# Безымянные объявления функции: имя носит присваивание, а не сама функция (`const f = () => …`).
+# Anonymous function declarations: the assignment carries the name, not the function itself (`const f = () => …`).
 CODE_MAP_PARSE_ANON = ('arrow_function', 'function_expression')
-# Вставки в строку (`{$x}`, `{x}`, `${x}`): в тексте ключа их занимает заглушка `{…}` — иначе
-# `'payco_' . $suffix` и `'payco_relation'` выглядели бы одним и тем же ключом.
+# String interpolations (`{$x}`, `{x}`, `${x}`): in key text they become the `{…}` placeholder — otherwise
+# `'payco_' . $suffix` and `'payco_relation'` would look like the same key.
 CODE_MAP_PARSE_INTERP = ('interpolation', 'template_substitution', 'variable_name', 'expansion',
                          'shell_expansion', 'escape_braces')
-# Получатель похож на HTTP-клиент, а строка — на адрес чужой системы: `client.get('https://…')`
-# — запрос наружу (`external`), а не чтение ключа данных (`key`).
+# The receiver looks like an HTTP client and the string like an external system address: `client.get('https://…')`
+# — a request outside (`external`), not a data key read (`key`).
 CODE_MAP_PARSE_HTTP = re.compile(r'(requests|httpx|axios|http|client|session)', re.I)
 CODE_MAP_PARSE_URL = re.compile(r'^(https?://|/[\w.-]+/)', re.I)
 
 
 def code_map_parse(paths: list) -> dict:
     """
-    Разобрать файлы и каталоги в факты для схемы.
+    Parse files and directories into facts for the schema.
 
     Args:
-        paths: файлы или каталоги; язык — по расширению, неизвестные расширения пропускаются.
+        paths: files or directories; language by extension, unknown extensions are skipped.
 
     Returns:
-        {'funcs': [функция], 'consts': {'Класс::ИМЯ' | 'Класс.ИМЯ' | 'ИМЯ': значение},
-         'classes': {'Класс': [родитель, …]}, 'files': N, 'paths': [файл], 'langs': [..]}
-        Функция: {'id', 'name', 'cls', 'ns', 'outer', 'file', 'line', 'public', 'returns', 'params',
-        'events'}. Функция, объявленная в другой (`outer` — не пусто), принадлежит её телу.
-        Событие: {'kind': call|new|key|throw|ret|catch, 'line', 'conds': [условие, …], …}.
+        {'funcs': [function], 'consts': {'Class::NAME' | 'Class.NAME' | 'NAME': value},
+         'classes': {'Class': [parent, …]}, 'files': N, 'paths': [file], 'langs': [..]}
+        Function: {'id', 'name', 'cls', 'ns', 'outer', 'file', 'line', 'public', 'returns', 'params',
+        'events'}. A function declared inside another (`outer` not empty) belongs to its body.
+        Event: {'kind': call|new|key|throw|ret|catch, 'line', 'conds': [condition, …], …}.
     """
-    from tree_sitter_language_pack import get_parser   # тяжёлый: только при разборе
+    from tree_sitter_language_pack import get_parser   # heavy: only when parsing
 
     funcs, consts, classes, langs, seen = [], {}, {}, set(), []
     for path, lang in _code_map_parse_files(paths):
@@ -146,13 +146,13 @@ def code_map_parse(paths: list) -> dict:
 
 
 def code_map_parse_lang(path) -> str:
-    """Язык файла по расширению; пусто — язык не поддержан."""
+    """File language by extension; empty — the language is not supported."""
     suffix = Path(path).suffix.lower()
     return next((lang for lang, spec in CODE_MAP_PARSE_LANGS.items() if suffix in spec['ext']), '')
 
 
 class _Walker:
-    """Обход одного дерева: собирает функции и события внутри них."""
+    """Walk of one tree: collects functions and the events inside them."""
 
     def __init__(self, source: bytes, file: str, lang: str):
         self.src, self.file, self.spec = source, file, CODE_MAP_PARSE_LANGS[lang]
@@ -166,17 +166,17 @@ class _Walker:
             outer, self.ns = self.ns, self._text(node.child_by_field_name('name'))
             for child in node.children:
                 self.visit(child, func, conds, tries)
-            # Форма `namespace X { … }` действует в своих скобках; форма `namespace X;` — до конца
-            # файла, объявления дальше идут соседями, поэтому её не снимаем.
+            # The `namespace X { … }` form applies within its braces; the `namespace X;` form — to the end
+            # of the file, later declarations go as neighbours, so we do not pop it.
             if any(child.type == 'declaration_list' for child in node.children):
                 self.ns = outer
             return
         if kind in spec['cls']:
             outer, self.cls = self.cls, self._name(node)
-            # Слово вида — из типа узла: `trait_declaration` → trait, `interface_declaration` → interface.
+            # The kind word comes from the node type: `trait_declaration` → trait, `interface_declaration` → interface.
             outer_kw, self.cls_kw = self.cls_kw, kind.split('_')[0] if kind.split('_')[0] in CODE_MAP_PARSE_CLASS_WORDS else 'class'
             if self.cls:
-                # Имена предков: `$this->x()` может быть унаследовано, а не объявлено здесь.
+                # Ancestor names: `$this->x()` may be inherited, not declared here.
                 self.bases[self.cls] = self._bases(node)
             for child in node.children:
                 self.visit(child, func, conds, tries)
@@ -186,8 +186,8 @@ class _Walker:
             func = self._func(node, func)
             self.funcs.append(func)
             body = node.child_by_field_name('body')
-            # Тело — не только блок: у `() => fetch(…)` телом является само выражение, и его тоже
-            # надо разобрать, иначе у стрелки в чужом теле не остаётся ни одного вызова.
+            # The body is not only a block: for `() => fetch(…)` the expression itself is the body, and it
+            # must be parsed too, otherwise an arrow in a foreign body keeps not a single call.
             for child in ([body] if body is not None else node.children):
                 self.visit(child, func, (), 0)
             return
@@ -196,8 +196,8 @@ class _Walker:
         late = len(func['events']) if func is not None else 0
         if func is not None:
             conds, tries = self._event(node, func, conds, tries)
-        # Вызов, возврат и бросок случаются ПОСЛЕ своих аргументов: событие узла переносим в
-        # конец — иначе лента покажет `payment.do` раньше чтения ключей, которые в него идут.
+        # A call, return and throw happen AFTER their arguments: move the node event to
+        # the end — otherwise the ribbon would show `payment.do` before the key reads that feed it.
         own = func['events'][late:] if func is not None and kind in (spec['call'] + spec['ret'] + spec['throw']) else []
         if own:
             del func['events'][late:]
@@ -207,13 +207,13 @@ class _Walker:
             func['events'] += own
 
     def _event(self, node, func, conds, tries):
-        """Событие узла внутри функции; возвращает условия и глубину try для детей."""
+        """Node event inside a function; returns conditions and try depth for the children."""
         spec, kind, line = self.spec, node.type, node.start_point[0] + 1
         base = {'line': line, 'conds': list(conds), 'caught': tries > 0}
         under = node.parent.type if node.parent is not None else ''
         if kind in spec['branch'] or kind in spec['alt']:
             if under in spec['try']:
-                # `else` блока try: его обработчики уже отработали, сюда исключение не долетает.
+                # The `else` of a try block: its handlers already ran, an exception does not reach here.
                 return conds, 0
             if kind in spec['alt'] or under in spec['alt']:
                 return self._alt(node, conds), tries
@@ -226,9 +226,9 @@ class _Walker:
         if kind in spec['call']:
             name, recv = self._callee(node)
             args = self._args(node)
-            # `x.get('k')` (Python dict, JS Map) — защищённое чтение ключа, а не просто вызов.
-            # У HTTP-клиента (`requests.get('https://…')`) то же `.get()` — запрос наружу, а не
-            # чтение ключа: адресом схему по ключам не разводят.
+            # `x.get('k')` (Python dict, JS Map) — a guarded key read, not just a call.
+            # For an HTTP client (`requests.get('https://…')`) the same `.get()` is a request outside,
+            # not a key read: the schema is not misled by the address.
             if (name in ('get', 'setdefault', 'pop') and recv and args and args[0][:1] in '\'"'
                     and not CODE_MAP_PARSE_HTTP.search(recv)
                     and not CODE_MAP_PARSE_URL.match(args[0].strip('\'"'))):
@@ -252,31 +252,31 @@ class _Walker:
         return conds, tries
 
     def _branch(self, node) -> str:
-        """Подпись развилки: её условие, `subject` у `match` или образец ветки `case`."""
+        """Branch signature: its condition, the `subject` of a `match` or the `case` branch pattern."""
         for field, head in (('condition', ''), ('value', ''), ('subject', 'match ')):
             cond = node.child_by_field_name(field)
             if cond is not None:
-                # Условие — целиком: по нему проверка узнаёт ключ, проверенный в конце длинного
-                # выражения; обрезает подпись уже отрисовка.
+                # The condition in full: by it a check recognizes a key verified at the end of a long
+                # expression; the rendering trims the signature.
                 return head + self._text(cond, CODE_MAP_PARSE_COND)
         pattern = next((child for child in node.children if 'pattern' in child.type), None)
         return 'case ' + self._text(pattern, CODE_MAP_PARSE_COND) if pattern is not None else node.type
 
     def _alt(self, node, conds: tuple) -> tuple:
-        """Ветка «иначе»: у неё своя подпись, а не унаследованное условие родительского `if`."""
+        """An "else" branch: it has its own signature, not the inherited condition of the parent `if`."""
         cond = node.child_by_field_name('condition') or node.child_by_field_name('value')
         if cond is None:
             label = 'else'
         else:
-            # `else { if … }` и `else if …` — одна ветка: условие своей ветки, а не родительского `if`.
+            # `else { if … }` and `else if …` are one branch: the condition of its own branch, not the parent `if`.
             label = ('else if ' if node.type in ('if_statement', 'switch_statement') else 'elif ') + \
                 self._text(cond, CODE_MAP_PARSE_COND)
         return conds[:-1] + ((f'{label} of {conds[-1]}' if conds else label),)
 
-    # --- функции и константы ---
+    # --- functions and constants ---
 
     def _func(self, node, outer=None) -> dict:
-        """Факт функции; объявленная внутри другой — её внутренняя (`run::helper`), а не сосед."""
+        """Function fact; one declared inside another is its inner one (`run::helper`), not a neighbour."""
         name = self._name(node)
         params = node.child_by_field_name('parameters')
         ret = node.child_by_field_name('return_type')
@@ -286,7 +286,7 @@ class _Walker:
         if outer is None:
             ident = f'{cls}::{name}' if cls else f'{Path(self.file).stem}:{name}'
         else:
-            # Имя той, что её объявила: по нему вызов внутри неё и находится, а не у соседа по имени.
+            # Name of the one that declared it: by it a call inside is found, not at a namesake neighbour.
             head = outer['id'] if outer['cls'] or outer['outer'] else outer['name']
             ident = f'{head}::{name}'
         kw = (self.cls_kw if outer is None else outer.get('kw', '')) if cls else ''
@@ -297,14 +297,14 @@ class _Walker:
                 'params': self._text(params) if params else '', 'events': []}
 
     def _bases(self, node) -> list:
-        """Имена классов-предков: то, что стоит за `extends` или в скобках объявления класса."""
+        """Ancestor class names: what stands behind `extends` or in the class declaration parentheses."""
         names = []
         for heritage in node.children:
             if heritage.type not in self.spec['heritage']:
                 continue
             for child in heritage.children:
                 if self._text(child).startswith(('implements', 'with')):
-                    break                                     # интерфейс — не предок
+                    break                                     # an interface is not an ancestor
                 if child.type in _BASES:
                     names.append(self._text(child).split('\\')[-1].split('.')[-1])
         return [name for name in names if name and name != self.cls]
@@ -316,7 +316,7 @@ class _Walker:
                 self.consts[f'{self.cls}::{self._text(name)}'] = self._string(value)
             return
         if node.type == 'field_definition' and not any(child.type == 'static' for child in node.children):
-            return                                            # из полей класса берём только `static`
+            return                                            # from class fields we take only `static`
         left, right = node.child_by_field_name('left') or node.child_by_field_name('name') or \
             node.child_by_field_name('property'), node.child_by_field_name('right') or \
             node.child_by_field_name('value')
@@ -324,10 +324,10 @@ class _Walker:
             return
         name = self._text(left)
         if name.isupper() or name.replace('_', '').isupper():
-            # Ключ — с именем класса: два `BAR` в разных классах — разные значения.
+            # The key carries the class name: two `BAR` in different classes are different values.
             self.consts[f'{self.cls}.{name}' if self.cls else name] = self._string(right)
 
-    # --- разбор частей ---
+    # --- parsing parts ---
 
     def _name(self, node) -> str:
         name = node.child_by_field_name('name')
@@ -336,7 +336,7 @@ class _Walker:
         return self._text(name) if name is not None else ''
 
     def _callee(self, node):
-        """(имя вызываемого, получатель): `$this->api->send()` → ('send', '$this->api')."""
+        """(callee name, receiver): `$this->api->send()` → ('send', '$this->api')."""
         name = node.child_by_field_name('name')
         if name is not None:                                     # php member/scoped call
             recv = node.child_by_field_name('object') or node.child_by_field_name('scope')
@@ -355,7 +355,7 @@ class _Walker:
         return [self._text(arg, 60) for arg in (args.named_children if args else [])][:6]
 
     def _dropped(self, node) -> bool:
-        """Результат вызова выброшен: вызов — весь оператор-выражение."""
+        """Call result dropped: the call is the whole expression statement."""
         parent = node.parent
         return parent is not None and parent.type in self.spec['stmt'] and len(parent.named_children) == 1
 
@@ -374,7 +374,7 @@ class _Walker:
         return ''
 
     def _key(self, node) -> str:
-        """Ключ обращения `x['k']` / `x[self::K]` — строка или константа (раскроет модель)."""
+        """Key of `x['k']` / `x[self::K]` access — a string or a constant (the model will resolve it)."""
         index = node.child_by_field_name('index') or node.child_by_field_name('subscript')
         if index is None:
             named = [child for child in node.named_children]
@@ -385,24 +385,24 @@ class _Walker:
             return self._string(index)
         if index.type in ('class_constant_access_expression', 'identifier', 'attribute', 'member_expression'):
             text = self._text(index)
-            # Индекс-переменная (`x[i]`, `rows[index]`) — не ключ данных; ключ — константа.
+            # A variable index (`x[i]`, `rows[index]`) is not a data key; a key is a constant.
             if index.type != 'class_constant_access_expression' and not text.split('.')[-1].isupper():
                 return ''
             return '@' + self._qual(text)
         return ''
 
     def _qual(self, text: str) -> str:
-        """`self::K`, `self.K`, `this.K` — с именем своего класса: так модель находит значение."""
+        """`self::K`, `self.K`, `this.K` — with the own class name: this way the model finds the value."""
         for head, sep in (('self::', '::'), ('static::', '::'), ('self.', '.'), ('this.', '.')):
             if text.startswith(head):
                 return f'{self.cls}{sep}{text[len(head):]}' if self.cls else text
         return text
 
     def _table(self, node) -> int:
-        """Возврат таблицы-литерала (`return [ … ]`, `{…}`): сколько в ней записей; 0 — не таблица.
+        """Return of a table literal (`return [ … ]`, `{…}`): how many records it has; 0 — not a table.
 
-        Логика файла-словаря (маппинг ошибок, метаданные) — это его таблица: схема файла
-        показывает её размером, а не «нет действий».
+        The logic of a dictionary file (error mapping, metadata) is its table: the file schema
+        shows it by size, not as "no actions".
         """
         value = node.named_children[0] if node.named_children else None
         if value is None or value.type not in _TABLES:
@@ -421,15 +421,15 @@ class _Walker:
         return left is not None and left.start_byte == node.start_byte and left.end_byte == node.end_byte
 
     def _is_writer(self, node) -> bool:
-        """Ключ пишется: `$x['a']['b'] = …` пишет всю цепочку, а не читает её промежуточные имена."""
+        """A key is written: `$x['a']['b'] = …` writes the whole chain, not reads its intermediate names."""
         top = node
         while top.parent is not None and top.parent.type in self.spec['sub']:
             top = top.parent
         return self._is_target(top)
 
     def _safe(self, node) -> bool:
-        """Чтение ключа не падает при его отсутствии: `?? x`, `or`, `isset(…)`, `.get`."""
-        # Цепочка `$r['a']['b']['c'] ?? null` защищена целиком: поднимаемся до её вершины.
+        """A key read does not fail when it is absent: `?? x`, `or`, `isset(…)`, `.get`."""
+        # The chain `$r['a']['b']['c'] ?? null` is guarded as a whole: climb to its top.
         while node.parent is not None and node.parent.type in self.spec['sub']:
             node = node.parent
         parent = node.parent
@@ -445,15 +445,15 @@ class _Walker:
         return False
 
     def _string(self, node) -> str:
-        """Текст строки; вставка (`{$x}`, `{x}`, `${x}`) — заглушка, а не пустое место.
+        """String text; an interpolation (`{$x}`, `{x}`, `${x}`) is a placeholder, not an empty spot.
 
-        Без заглушки `'payco_' . $suffix` и `'payco_session_token'` дали бы один ключ `payco_`,
-        и модель связала бы несвязанное.
+        Without the placeholder `'payco_' . $suffix` and `'payco_session_token'` would give one key `payco_`,
+        and the model would link the unlinked.
         """
         parts = []
         for child in node.named_children:
             if child.type in ('string_start', 'string_end'):
-                continue                                       # кавычки в значение не входят
+                continue                                       # quotes do not go into the value
             if child.type in CODE_MAP_PARSE_INTERP:
                 parts.append('{…}')
             elif 'content' in child.type or child.type in ('string_fragment', 'escape_sequence'):
@@ -468,12 +468,12 @@ class _Walker:
 
 
 _TABLES = ('array_creation_expression', 'dictionary', 'list', 'object', 'array', 'set', 'tuple')
-# Узлы, в которых записано имя предка: `extends Base`, `class C(Base)`, `Mod.Base`.
+# Nodes that carry an ancestor name: `extends Base`, `class C(Base)`, `Mod.Base`.
 _BASES = ('name', 'qualified_name', 'identifier', 'attribute', 'member_expression', 'type_identifier')
 
 
 def _code_map_parse_files(paths: list):
-    from file_.file_walk import FILE_WALK_DOT_KEEP     # точечные каталоги rglob не видит — добавляем
+    from file_.file_walk import FILE_WALK_DOT_KEEP     # rglob does not see dot directories — add them
 
     for raw in paths:
         path = Path(raw)
@@ -484,7 +484,7 @@ def _code_map_parse_files(paths: list):
                            {one for keep in FILE_WALK_DOT_KEEP if (path / keep).is_dir()
                             for one in (path / keep).rglob('*')})
         for item in items:
-            # Пропуски — по пути внутри корня: `/var/www/…` не должен выкинуть всё из-за `var`.
+            # Skips are by path inside the root: `/var/www/…` must not throw everything away because of `var`.
             inner = item.relative_to(path).parts if path.is_dir() else ()
             if not item.is_file() or any(part in CODE_MAP_PARSE_SKIP for part in inner):
                 continue

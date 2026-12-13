@@ -1,18 +1,18 @@
 """
-Суть функций простыми словами — для схем, которые читает человек, а не программист.
+Plain-language essence of functions — for schemas read by a human, not a programmer.
 
-Разбор (`code_map_parse`) знает устройство кода, но не смысл: он видит `$requestData['checksum'] = …`,
-а человеку нужно «собирает данные для запроса к провайдеру». Смысл даёт локальная модель (gx10,
-бесплатно): на функцию — одна фраза сути, что получает, что отдаёт и до 7 шагов словами.
+Parsing (`code_map_parse`) knows the code structure but not the meaning: it sees `$requestData['checksum'] = …`,
+while a human needs "collects data for the provider request". Meaning comes from a local model (gx10,
+free): per function — one essence phrase, what it receives, what it returns and up to 7 steps in words.
 
-Модель держим на привязи, чтобы картинка не врала:
-- каждый шаг ссылается на строки, и строки проверяются — они внутри функции; шаг без строк или со
-  строками снаружи отбрасывается;
-- вид шага — из закрытого списка (`CODE_MAP_DESCRIBE_KINDS`), иначе шаг отбрасывается;
-- ответ не JSON или пустой — описания нет, схема строится по фактам разбора, как раньше.
+The model is kept on a leash so the picture does not lie:
+- every step references lines, and the lines are verified — they are inside the function; a step without lines or with
+  lines outside is discarded;
+- the step kind comes from a closed list (`CODE_MAP_DESCRIBE_KINDS`), otherwise the step is discarded;
+- the answer is not JSON or empty — no description, the schema is built from parse facts as before.
 
-Кеш — по хешу текста функции и версии задания (`~/.cache/code_map/describe.json`): код не менялся —
-модель не зовётся, первый прогон Payco ~15 с на функцию, повторный мгновенный.
+Cache — by hash of the function text and the prompt version (`~/.cache/code_map/describe.json`): code unchanged —
+the model is not called, first Payco run ~15 s per function, repeat instant.
 """
 import hashlib
 import json
@@ -25,54 +25,54 @@ from text_.text_humanize import text_humanize_gx10
 
 CODE_MAP_DESCRIBE_CACHE = Path(os.environ.get('CODE_MAP_DESCRIBE_CACHE')
                                or Path.home() / '.cache' / 'code_map' / 'describe.json')
-# Виды шага: модель выбирает из них; от вида — форма вершины на схеме и пиктограмма.
+# Step kinds: the model chooses from them; the kind sets the node shape and the pictogram on the schema.
 CODE_MAP_DESCRIBE_KINDS = ('call', 'send', 'save', 'read', 'write', 'check', 'error', 'return')
-# Версия задания: меняется задание — старый кеш не годится.
+# Prompt version: the prompt changes — the old cache is invalid.
 CODE_MAP_DESCRIBE_VERSION = '1'
 CODE_MAP_DESCRIBE_STEPS = 7
 CODE_MAP_DESCRIBE_FOLDER = (
-    'Ты объясняешь устройство программы людям, которые не читают код. Дана папка: какие в ней файлы и '
-    'вложенные папки, что делает каждый, и кто из них кого вызывает. Скажи одной-двумя короткими фразами '
-    'простыми словами, ПОЧЕМУ эти части лежат вместе: по какому признаку они объединены (общая задача, '
-    'один этап, один вид работы) и как связаны между собой. Не пересказывай каждую часть. Без технических '
-    'имён. Ответ — только эти фразы, без кавычек и вступлений.')
+    'You explain how a program works to people who do not read code. A folder is given: which files and '
+    'nested folders it has, what each does, and who calls whom among them. Say in one or two short phrases '
+    'in plain words WHY these parts lie together: by what trait they are united (a common task, '
+    'one stage, one kind of work) and how they are linked. Do not retell each part. No technical '
+    'names. The answer is only these phrases, without quotes or introductions.')
 CODE_MAP_DESCRIBE_GROUP = (
-    'Ты объясняешь программу людям, которые не читают код. Дан кусок программы и что делает каждая его '
-    'часть. Скажи одной-двумя короткими фразами простыми словами, ЗАЧЕМ этот кусок существует и что он '
-    'делает в целом — его цель, а не перечень частей. Без технических имён (файлов, классов, функций, '
-    'переменных, адресов). Ответ — только эти фразы, без кавычек и вступлений.')
+    'You explain a program to people who do not read code. A piece of the program is given and what each of its '
+    'parts does. Say in one or two short phrases in plain words WHY this piece exists and what it '
+    'does as a whole — its goal, not a list of parts. No technical names (files, classes, functions, '
+    'variables, addresses). The answer is only these phrases, without quotes or introductions.')
 CODE_MAP_DESCRIBE_WORKERS = 2
 CODE_MAP_DESCRIBE_TOKENS = 900
 CODE_MAP_DESCRIBE_SYSTEM = (
-    'Ты объясняешь код людям, которые его не читают. Отвечай ТОЛЬКО JSON без пояснений. Формат: '
-    '{"summary": "одна короткая фраза простыми словами: что делает функция и зачем", '
-    '"input": "что получает, простыми словами, или ничего", '
-    '"output": "что отдаёт, простыми словами, или ничего", '
-    '"steps": [{"do": "шаг простыми словами, 2-6 слов", "kind": "call|send|save|read|write|check|error|return", '
-    '"if": "условие простыми словами или пусто", "lines": [номера строк]}]}. '
-    'Не больше 7 шагов. Никаких технических имён — ни переменных, ни ключей, ни классов, ни методов, '
-    'ни адресов: только суть (например «получает токен сессии у провайдера», «если ответа нет — ошибка»). '
-    'send — обращение к внешней системе, save — сохранение в базу, call — передача работы другой части '
-    'программы, check — проверка, error — остановка с ошибкой. Номера строк бери из начала строк.')
+    'You explain code to people who do not read it. Answer ONLY with JSON, no explanations. Format: '
+    '{"summary": "one short phrase in plain words: what the function does and why", '
+    '"input": "what it receives, in plain words, or nothing", '
+    '"output": "what it returns, in plain words, or nothing", '
+    '"steps": [{"do": "a step in plain words, 2-6 words", "kind": "call|send|save|read|write|check|error|return", '
+    '"if": "a condition in plain words or empty", "lines": [line numbers]}]. '
+    'No more than 7 steps. No technical names — no variables, keys, classes, methods, '
+    'addresses: only the essence (for example "receives a session token from the provider", "if there is no response — an error"). '
+    'send — a call to an external system, save — saving to the database, call — handing work to another part '
+    'of the program, check — a check, error — stopping with an error. Take line numbers from the line starts.')
 
 
 def code_map_describe(funcs: list, call=None, cache_path=None, workers: int = CODE_MAP_DESCRIBE_WORKERS,
                       contexts: dict = None) -> dict:
     """
-    Описать функции простыми словами (с кешем).
+    Describe functions in plain words (with a cache).
 
-    ⚠ Суть не вычитать из одной функции: нужна её цель — зачем она написана. Поэтому модель получает
-    и место функции в системе (`contexts`: файл, класс, кто её зовёт, кого зовёт она, сценарии).
+    ⚠ The essence cannot be derived from one function alone: its goal is needed — why it was written. So the model also gets
+    the function's place in the system (`contexts`: file, class, who calls it, whom it calls, scenarios).
 
     Args:
-        funcs: функции из фактов (`code_map_parse`): нужны `id`, `file`, `line`, `end`.
-        contexts: {id функции: текст контекста} — идёт перед кодом функции.
-        call: (текст, системный промпт) -> ответ модели; по умолчанию gx10.
-        cache_path: файл кеша; по умолчанию `CODE_MAP_DESCRIBE_CACHE`.
+        funcs: functions from the facts (`code_map_parse`): `id`, `file`, `line`, `end` are needed.
+        contexts: {function id: context text} — goes before the function code.
+        call: (text, system prompt) -> model answer; gx10 by default.
+        cache_path: cache file; `CODE_MAP_DESCRIBE_CACHE` by default.
 
     Returns:
-        {id функции: {'summary', 'input', 'output', 'steps': [{'do', 'kind', 'if', 'lines'}]}} — только
-        функции с годным ответом.
+        {function id: {'summary', 'input', 'output', 'steps': [{'do', 'kind', 'if', 'lines'}]}} — only
+        functions with a valid answer.
     """
     call = call or _code_map_describe_gx10
     path = Path(cache_path or CODE_MAP_DESCRIBE_CACHE)
@@ -83,7 +83,7 @@ def code_map_describe(funcs: list, call=None, cache_path=None, workers: int = CO
         if not source:
             continue
         context = (contexts or {}).get(func['id'], '')
-        source = f'Контекст:\n{context}\n\nКод функции:\n{source}' if context else source
+        source = f'Context:\n{context}\n\nFunction code:\n{source}' if context else source
         key = hashlib.sha1(f'{CODE_MAP_DESCRIBE_VERSION}\n{source}'.encode()).hexdigest()
         if key in cache:
             if cache[key]:
@@ -96,7 +96,7 @@ def code_map_describe(funcs: list, call=None, cache_path=None, workers: int = CO
         try:
             answer = call(source, CODE_MAP_DESCRIBE_SYSTEM)
         except RuntimeError:
-            return key, func['id'], None, False          # модель недоступна — не кешируем, спросим потом
+            return key, func['id'], None, False          # model unavailable — do not cache, ask later
         return key, func['id'], code_map_describe_check(answer, func['line'], func['end']), True
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -113,23 +113,23 @@ def code_map_describe(funcs: list, call=None, cache_path=None, workers: int = CO
 def code_map_describe_group(parts: dict, what: str, call=None, cache_path=None, system: str = '',
                             extra: str = '') -> str:
     """
-    Суть файла, папки или всего кода — одной-двумя фразами из сутей его частей (с кешем).
+    Essence of a file, folder or all code — one or two phrases from the essences of its parts (with a cache).
 
     Args:
-        parts: {имя части: её суть} — функции файла, файлы папки, папки корня.
-        what: что описываем («файл ApiManager.php», «папка Api», «весь код Payco»).
-        system: своё задание модели (папке — `CODE_MAP_DESCRIBE_FOLDER`: почему части вместе).
-        extra: добавка к материалу (папке — кто из частей кого зовёт).
+        parts: {part name: its essence} — file functions, folder files, root folders.
+        what: what is described ("file ApiManager.php", "folder Api", "all Payco code").
+        system: own model prompt (for a folder — `CODE_MAP_DESCRIBE_FOLDER`: why the parts are together).
+        extra: material addition (for a folder — which part calls which).
 
     Returns:
-        Суть простыми словами; пусто — частей нет или модель не ответила.
+        Plain-language essence; empty — no parts or the model did not answer.
     """
     parts = {name: text for name, text in parts.items() if text}
     if not parts:
         return ''
     call = call or _code_map_describe_gx10_group
     path = Path(cache_path or CODE_MAP_DESCRIBE_CACHE)
-    material = f'{what}. Из чего состоит (часть — что делает):\n' + '\n'.join(f'- {name}: {text}' for name, text in parts.items())
+    material = f'{what}. What it consists of (part — what it does):\n' + '\n'.join(f'- {name}: {text}' for name, text in parts.items())
     material += f'\n{extra}' if extra else ''
     system = system or CODE_MAP_DESCRIBE_GROUP
     key = 'group:' + hashlib.sha1(f'{CODE_MAP_DESCRIBE_VERSION}\n{system}\n{material}'.encode()).hexdigest()
@@ -146,7 +146,7 @@ def code_map_describe_group(parts: dict, what: str, call=None, cache_path=None, 
 
 
 def code_map_describe_source(func: dict) -> str:
-    """Текст функции с номерами строк (`12: …`) — модель ссылается на них, проверка их сверяет."""
+    """Function text with line numbers (`12: …`) — the model references them, the check verifies them."""
     try:
         lines = Path(func['file']).read_text(encoding='utf-8', errors='replace').splitlines()
     except OSError:
@@ -157,10 +157,10 @@ def code_map_describe_source(func: dict) -> str:
 
 def code_map_describe_check(answer: str, start: int, end: int) -> dict:
     """
-    Разобрать и проверить ответ модели: шаги — только со строками внутри функции и известного вида.
+    Parse and verify the model answer: steps only with lines inside the function and of a known kind.
 
     Returns:
-        Описание или пустой словарь, если ответ негоден (не JSON, нет сути, нет ни одного шага).
+        Description or an empty dict if the answer is invalid (not JSON, no essence, not a single step).
     """
     match = re.search(r'\{.*\}', answer or '', re.S)
     try:
@@ -181,17 +181,17 @@ def code_map_describe_check(answer: str, start: int, end: int) -> dict:
     if not steps:
         return {}
     return {'summary': _code_map_describe_text(data.get('summary'), 200),
-            'input': _code_map_describe_text(data.get('input'), 160) or 'ничего',
-            'output': _code_map_describe_text(data.get('output'), 160) or 'ничего',
+            'input': _code_map_describe_text(data.get('input'), 160) or 'nothing',
+            'output': _code_map_describe_text(data.get('output'), 160) or 'nothing',
             'steps': steps[:CODE_MAP_DESCRIBE_STEPS]}
 
 
 def _code_map_describe_gx10_group(material: str, system: str) -> str:
-    return text_humanize_gx10(material, system, instruction='Скажи суть:', tokens=300)
+    return text_humanize_gx10(material, system, instruction='State the essence:', tokens=300)
 
 
 def _code_map_describe_gx10(source: str, system: str) -> str:
-    return text_humanize_gx10(source, system, instruction='Объясни функцию:', tokens=CODE_MAP_DESCRIBE_TOKENS)
+    return text_humanize_gx10(source, system, instruction='Explain the function:', tokens=CODE_MAP_DESCRIBE_TOKENS)
 
 
 def _code_map_describe_text(value, limit: int = 90) -> str:
@@ -213,4 +213,4 @@ def _code_map_describe_save(path: Path, cache: dict) -> None:
         tmp.write_text(json.dumps(cache, ensure_ascii=False), encoding='utf-8')
         tmp.replace(path)
     except OSError:
-        pass                                              # кеш — ускорение, не условие
+        pass                                              # cache is an acceleration, not a condition

@@ -1,8 +1,8 @@
-"""Тесты `code_map_parse`: обход файлов, язык и форма фактов — офлайн, на временных файлах.
+"""Tests for `code_map_parse`: file walk, language and fact shape — offline, on temporary files.
 
-Разбор идёт tree-sitter'ом (`pytest.importorskip`), но живой код не читается: примеры —
-маленькие сниппеты в `tmp_path`. Проверяется контракт фактов (id, флаг `public`, `used`,
-безопасность чтения, `caught`), а не внутренности обхода.
+Parsing goes through tree-sitter (`pytest.importorskip`), but no live code is read: examples are
+small snippets in `tmp_path`. The fact contract is checked (id, the `public` flag, `used`,
+read safety, `caught`), not the walk internals.
 """
 import pytest
 
@@ -65,7 +65,7 @@ def _events(func, kind):
     return [e for e in func['events'] if e['kind'] == kind]
 
 
-# ————— язык и обход —————
+# ————— language and walk —————
 
 def test_lang_is_taken_by_extension_case_insensitive():
     assert code_map_parse_lang('a.PHP') == 'php' and code_map_parse_lang('a.py') == 'python'
@@ -86,7 +86,7 @@ def test_walk_skips_deps_tests_and_unknown_files(tmp_path):
     (tmp_path / 'sub' / 'ok.py').write_text('def ok(): pass\n')
     picked = {str(p.relative_to(tmp_path)) for p, _ in _code_map_parse_files([str(tmp_path)])}
     assert picked == {'a.php', 'sub/ok.py'}
-    # Прямой путь к файлу не прячется за каталожными пропусками: `vendor/v.php` разбирается.
+    # A direct file path does not hide behind directory skips: `vendor/v.php` is parsed.
     assert {p.name for p, _ in _code_map_parse_files([str(tmp_path / 'vendor' / 'v.php')])} == {'v.php'}
 
 
@@ -98,14 +98,14 @@ def test_parse_counts_files_and_languages(tmp_path):
     assert facts['files'] == 2 and facts['langs'] == ['php', 'python']
 
 
-# ————— факты php —————
+# ————— php facts —————
 
 def test_php_ids_visibility_and_bases(tmp_path):
     (tmp_path / 'Api.php').write_text(PHP)
     facts = code_map_parse([str(tmp_path)])
     send, quiet = _func(facts, 'send'), _func(facts, '_quiet')
     assert send['id'] == 'ApiManager::send' and send['cls'] == 'ApiManager' and send['ns'] == 'App\\Pay'
-    assert send['public'] is True and quiet['public'] is False       # `_` в имени — не вход
+    assert send['public'] is True and quiet['public'] is False       # `_` in the name — not an entry
     assert send['line'] == 5 and send['end'] == 15
     assert facts['classes']['ApiManager'] == ['BaseClient']
 
@@ -121,17 +121,17 @@ def test_dropped_result_flag_says_whether_call_is_used(tmp_path):
     send = _func(code_map_parse([str(tmp_path)]), 'send')
     flush = next(e for e in send['events'] if e.get('name') == 'flush')
     check = next(e for e in send['events'] if e.get('name') == 'checkSign')
-    assert flush['used'] is False and check['used'] is True    # вызов-оператор — результат выброшен
+    assert flush['used'] is False and check['used'] is True    # a call statement — result dropped
 
 
 def test_key_reads_writes_interpolation_and_guards(tmp_path):
     (tmp_path / 'Api.php').write_text(PHP)
     keys = _events(_func(code_map_parse([str(tmp_path)]), 'send'), 'key')
     by_key = {e['key']: e for e in keys}
-    assert by_key['cres']['op'] == 'read' and by_key['cres']['safe'] is True     # `?? null` — чтение тихое
-    assert 'key_{…}' in by_key and by_key['key_{…}']['safe'] is False            # вставка — заглушка, не пустота
+    assert by_key['cres']['op'] == 'read' and by_key['cres']['safe'] is True     # `?? null` — a quiet read
+    assert 'key_{…}' in by_key and by_key['key_{…}']['safe'] is False            # interpolation — a placeholder, not emptiness
     assert by_key['dest']['op'] == 'write'
-    assert 'key' not in by_key                                                   # `$cache[$key]` — не ключ данных
+    assert 'key' not in by_key                                                   # `$cache[$key]` is not a data key
 
 
 def test_branch_conditions_and_catch_are_facts(tmp_path):
@@ -141,7 +141,7 @@ def test_branch_conditions_and_catch_are_facts(tmp_path):
     assert any("$data['id'] === 'a'" in c for c in fire['conds'])
     danger, fail = next(e for e in send['events'] if e.get('name') == 'danger'), \
         next(e for e in send['events'] if e.get('name') == 'fail')
-    assert danger['caught'] is True and fail['caught'] is False   # внутри catch уже не под try
+    assert danger['caught'] is True and fail['caught'] is False   # inside catch it is no longer under try
     assert _events(send, 'catch')[0]['type'] == 'ApiError'
     throws = _events(send, 'throw')
     assert throws[0]['name'] == 'ApiError' and throws[0]['caught'] is True
@@ -153,7 +153,7 @@ def test_return_table_is_measured(tmp_path):
     assert ret['items'] == 2
 
 
-# ————— факты python —————
+# ————— python facts —————
 
 def test_python_module_and_nested_functions_have_qualified_ids(tmp_path):
     (tmp_path / 'mod.py').write_text(PY)
@@ -175,7 +175,7 @@ def test_python_safe_get_is_key_read_http_get_is_not(tmp_path):
     keys = _events(f, 'key')
     assert [(e['key'], e['safe'], e['base_var']) for e in keys] == [('token', True, 'd')]
     http = next(e for e in f['events'] if e['kind'] == 'call' and e.get('name') == 'get' and e['recv'] == 'requests')
-    assert http['args'] == ["'https://api.example.com/x'"]  # тот же `.get` у клиента — вызов, не ключ
+    assert http['args'] == ["'https://api.example.com/x'"]  # the same client `.get` — a call, not a key
 
 
 def test_python_raise_and_try_mark_caught(tmp_path):
@@ -188,18 +188,18 @@ def test_python_raise_and_try_mark_caught(tmp_path):
     f = _func(code_map_parse([str(tmp_path)]), 'f')
     throws = _events(f, 'throw')
     assert [t['name'] for t in throws] == ['ValueError', 'RuntimeError']
-    assert throws[0]['caught'] is True      # бросок под try — до входа не долетает
-    assert throws[1]['caught'] is False     # в except уже не под try
+    assert throws[0]['caught'] is True      # a throw under try does not reach the entry
+    assert throws[1]['caught'] is False     # in except it is no longer under try
 
 
-# ————— факты javascript —————
+# ————— javascript facts —————
 
 def test_js_anonymous_arrow_takes_its_assignment_name(tmp_path):
     (tmp_path / 'pay.js').write_text(JS)
     pay = _func(code_map_parse([str(tmp_path)]), 'pay')
     assert pay['id'] == 'pay:pay'
     fetch = next(e for e in pay['events'] if e.get('name') == 'fetch')
-    assert fetch['args'] == ["'/api/pay'", "{method: 'POST'}"]    # тело-выражение разобрано
+    assert fetch['args'] == ["'/api/pay'", "{method: 'POST'}"]    # the expression body is parsed
 
 
 def test_js_throw_static_field_and_class_base(tmp_path):
@@ -208,5 +208,5 @@ def test_js_throw_static_field_and_class_base(tmp_path):
     pay = _func(facts, 'pay')
     throw = _events(pay, 'throw')[0]
     assert throw['name'] == 'Error' and any('body.ok' in c for c in throw['conds'])
-    assert facts['consts'] == {'Api.ENDPOINT': 'https://x/y'}     # из полей класса — только static
+    assert facts['consts'] == {'Api.ENDPOINT': 'https://x/y'}     # from class fields — only static
     assert facts['classes']['Api'] == ['Base']

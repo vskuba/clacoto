@@ -1,8 +1,8 @@
-"""Тесты `code_map_check`: находки по готовой модели — без разбора и без дерева файлов.
+"""Tests for `code_map_check`: findings over a ready model — no parsing, no file tree.
 
-Проверки смотрят только на модель (`code_map_model`), поэтому здесь собирается модель
-словарями и проверяются сами решения: что звать находкой, что молчать, что не повторять.
-Офлайн: ни дерева, ни сети, ни живых сценариев.
+The checks look only at the model (`code_map_model`), so here the model is assembled
+from dicts and the decisions themselves are checked: what to call a finding, what to stay silent about, what not to repeat.
+Offline: no tree, no network, no live scenarios.
 """
 from code_.map.code_map_check import CODE_MAP_CHECK_LEVELS, code_map_check
 
@@ -32,7 +32,7 @@ def test_dropped_check_is_a_crit_finding():
 
 
 def test_same_drop_line_counted_once():
-    # Тот же вызов, попавший в ленту дважды (через два раскрытия), — одна находка.
+    # The same call that entered the ribbon twice (via two expansions) — one finding.
     drop = _step('drop', label='checkSign', line=9)
     assert len(code_map_check(_model(_scenario('P.pay', [drop, dict(drop)])))) == 1
 
@@ -44,7 +44,7 @@ def test_unchecked_read_of_input_key_is_minor_unsafe():
 
 
 def test_guarded_read_makes_later_bare_read_quiet():
-    # `!empty($n['cres'])` уже проверил ключ — последующее чтение того же ключа не находка.
+    # `!empty($n['cres'])` already checked the key — a later read of the same key is not a finding.
     steps = [_key('cres', conds=["if (!empty($notification['cres']))"]), _key('cres')]
     assert code_map_check(_model(_scenario('N.handle', steps))) == []
 
@@ -55,26 +55,26 @@ def test_safe_read_marks_pair_checked_for_the_rest_of_scenario():
 
 
 def test_check_does_not_cross_families():
-    # Условие на `threeD` ответа не проверяет `threeD` запроса: ключ — пара (семейство, имя).
+    # A condition on the response's `threeD` does not check the request's `threeD`: a key is a pair (family, name).
     steps = [_key('threeD', family='response', safe=True), _key('threeD', family='request')]
     found = code_map_check(_model(_scenario('N.handle', steps)))
     assert [f['kind'] for f in found] == ['unsafe']
 
 
 def test_own_dictionary_and_shared_key_are_not_input():
-    steps = [_key('threshold', family='config', input_=False),      # свой словарь — чтение законное
-             _key('token', family='request', shared=True)]          # ключ передан другому сценарию
+    steps = [_key('threshold', family='config', input_=False),      # own dict — a legitimate read
+             _key('token', family='request', shared=True)]          # key passed to another scenario
     assert code_map_check(_model(_scenario('B.build', steps))) == []
 
 
 def test_escape_is_one_line_per_scenario_with_sorted_names():
     steps = [_step('throw', label='LogicException', line=7), _step('throw', label='ApiException', line=3),
-             _key('sum')]                                            # бросок — строка на сценарий
+             _key('sum')]                                            # a throw — one row per scenario
     found = code_map_check(_model(_scenario('P.pay', steps)))
     assert [f['kind'] for f in found if f['kind'] == 'escape'] == ['escape']
     escape = next(f for f in found if f['kind'] == 'escape')
-    assert 'ApiException, LogicException' in escape['text'] and 'мест: 2' in escape['text']
-    assert (escape['file'], escape['line']) == ('f.php', 7)           # первая бросившая строка
+    assert 'ApiException, LogicException' in escape['text'] and 'places: 2' in escape['text']
+    assert (escape['file'], escape['line']) == ('f.php', 7)           # the first throwing line
 
 
 def test_caught_throw_does_not_escape():
@@ -84,8 +84,8 @@ def test_caught_throw_does_not_escape():
 
 def test_findings_come_heaviest_first():
     steps = [_key('token', line=1), _step('drop', label='validateSign', line=9)]
-    found = code_map_check(_model(_scenario('P.pay', steps)))        # unsafe раньше в ленте
-    assert [f['kind'] for f in found] == ['drop', 'unsafe']          # но критичнее — первым
+    found = code_map_check(_model(_scenario('P.pay', steps)))        # unsafe earlier in the ribbon
+    assert [f['kind'] for f in found] == ['drop', 'unsafe']          # but the more critical one comes first
     assert all(f['level'] in CODE_MAP_CHECK_LEVELS for f in found)
 
 

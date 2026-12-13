@@ -1,16 +1,16 @@
 """
-Код → схема: сущности, связи и логика действий картинкой — на любом языке (tree-sitter).
+Code → schema: entities, links and action logic as a picture — in any language (tree-sitter).
 
-Против «вайб-кода»: разработчик не читает код, а смотрит, что код **делает** — какие чужие
-системы зовёт, какие данные пишет и кто их потом читает, где бросает и где выбрасывает
-результат проверки. Функций на схеме нет: свои вызовы раскрыты, наружу выходят действия.
+Against "vibe coding": the developer does not read the code but watches what the code **does** — which external
+systems it calls, which data it writes and who reads it later, where it throws and where it drops
+a check result. There are no functions on the schema: own calls are expanded, actions go outside.
 
     PYTHONPATH=.clacoto/core python -m code_.map.code_map processors/Payco --out /tmp/payco_map
-    # → index.html (Mermaid + находки), artifact.html (для артефакта claude.ai), model.json, *.mmd;
-    #   --png — кадр страницы через web_shot
+    # → index.html (Mermaid + findings), artifact.html (for a claude.ai artifact), model.json, *.mmd;
+    #   --png — a page frame via web_shot
 
-Конвейер: `code_map_parse` (факты по языку) → `code_map_model` (сценарии, данные) →
-`code_map_check` (находки) → `code_map_render` (Mermaid, страница). Устройство и грабли —
+Pipeline: `code_map_parse` (facts by language) → `code_map_model` (scenarios, data) →
+`code_map_check` (findings) → `code_map_render` (Mermaid, page). Internals and pitfalls —
 `docs/code_map.md`.
 """
 import argparse
@@ -27,34 +27,27 @@ from code_.map.code_map_render import (code_map_render_data, code_map_render_ove
                                        code_map_render_page)
 
 
-# Куда кладётся страница, если каталог не задан: `~/code-maps/<имя папки>/index.html`.
+# Where the page goes when no directory is given: `~/code-maps/<folder name>/index.html`.
 CODE_MAP_HOME = Path(os.environ.get('CODE_MAP_HOME') or Path.home() / 'code-maps')
 
 
 def code_map(paths: list, out: str = '', title: str = '', png: bool = False, describe: bool = False) -> dict:
     """
-    Построить по папке с кодом HTML-страницу, где логика кода видна схемами для человека, который
-    код не читает: дерево файлов, что делает каждая функция простыми словами, шаги со стрелками
-    и ветками «да/нет», проблемы прямо на шагах. Команда — `code-map <папка>` (терминал) или
-    `/code-map <папка>` (Claude Code, с публикацией страницы).
+    Build an HTML page from a code folder where the code logic is visible as schemas for a person who
+    does not read code: a file tree, what each function does in plain words, steps with arrows
+    and "yes/no" branches, problems right on the steps. The command is `code-map <folder>` (terminal) or
+    `/code-map <folder>` (Claude Code, with page publication).
 
-    Ищут словами: визуализация кода; визуализировать логику; блок-схема кода; блок-схема по коду;
-    схема логики кода; схема кода; карта кода; карта проекта; нарисовать код; нарисовать логику;
-    код в диаграмму; диаграмма по коду; показать логику кода; покажи логику кода; что делает код;
-    что делает эта папка; как работает код; объяснить код; объясни код простыми словами;
-    разобраться в чужом коде; понять код без программирования; код для непрограммиста; обзор кода
-    папки; где в коде проблема; проверить логику кода; против вайбкодинга; проверить код от
-    нейросети; страница кода: mermaid, подграфы, темы, разделитель панелей, легенда узлов,
-    иконка типа узла; code map; code flowchart; code to diagram; visualize code logic; explain
-    code; logic diagram.
+    Search: code visualization; code flowchart; code to diagram; code map; visualize code logic;
+    explain code in plain words; what the code does; check AI-generated code.
 
     Args:
-        paths: файлы или каталоги с кодом.
-        out: каталог результата (создаётся); пусто — `CODE_MAP_HOME/<имя первого пути>`.
-        title: заголовок страницы; пусто — имя первого пути.
-        png: снять кадр страницы (`web_shot`, Mermaid с CDN) в `index.png`.
-        describe: суть функций, файлов и папок простыми словами локальной моделью (`code_map_describe`,
-            с кешем); без неё схемы строятся по фактам разбора.
+        paths: files or directories with code.
+        out: result directory (created); empty — `CODE_MAP_HOME/<first path name>`.
+        title: page title; empty — the first path name.
+        png: capture a page frame (`web_shot`, Mermaid from CDN) into `index.png`.
+        describe: plain-language essence of functions, files and folders by a local model (`code_map_describe`,
+            with a cache); without it schemas are built from parse facts.
 
     Returns:
         {'page', 'model', 'scenarios', 'findings': [...], 'png'?}
@@ -69,9 +62,9 @@ def code_map(paths: list, out: str = '', title: str = '', png: bool = False, des
     target = Path(out) if out else CODE_MAP_HOME / name
     target.mkdir(parents=True, exist_ok=True)
     page = target / 'index.html'
-    page.write_text(code_map_render_page(model, findings, f'Схема кода: {name}', root, facts=facts),
+    page.write_text(code_map_render_page(model, findings, f'Code schema: {name}', root, facts=facts),
                     encoding='utf-8')
-    (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Схема кода: {name}', root,
+    (target / 'artifact.html').write_text(code_map_render_page(model, findings, f'Code schema: {name}', root,
                                                                fragment=True, facts=facts), encoding='utf-8')
     (target / 'model.json').write_text(json.dumps({'model': model, 'findings': findings}, ensure_ascii=False,
                                                   indent=1), encoding='utf-8')
@@ -80,17 +73,17 @@ def code_map(paths: list, out: str = '', title: str = '', png: bool = False, des
     result = {'page': str(page), 'model': str(target / 'model.json'), 'scenarios': len(model['scenarios']),
               'files': facts['files'], 'langs': facts['langs'], 'findings': findings}
     if png:
-        from web_.web_shot import web_shot_capture     # браузер нужен только для кадра
+        from web_.web_shot import web_shot_capture     # the browser is needed only for the frame
         shot = web_shot_capture(str(page), str(target / 'index.png'), size=(1400, 9000), virtual_time_ms=8000)
         result['png'] = shot['file']
     return result
 
 
 def code_map_plain(model: dict, facts: dict, root: str) -> dict:
-    """Суть простыми словами: функции (с их местом в системе), затем файлы, папки и весь код.
+    """Plain-language essence: functions (with their place in the system), then files, folders and all code.
 
     Returns:
-        {'funcs': {id: описание}, 'files': {путь: суть}, 'dirs': {папка: суть}} — пути относительно `root`.
+        {'funcs': {id: description}, 'files': {path: essence}, 'dirs': {folder: essence}} — paths relative to `root`.
     """
     funcs = model.get('funcs') or []
     contexts = code_map_plain_contexts(model, root)
@@ -103,11 +96,11 @@ def code_map_plain(model: dict, facts: dict, root: str) -> dict:
     for func in funcs:
         if func['id'] in plain:
             files.setdefault(_rel(func['file'], root), {})[f"{func['name']}()"] = plain[func['id']]['summary']
-    file_sums = {path: code_map_describe_group(parts, f'файл {Path(path).name}') for path, parts in files.items()}
+    file_sums = {path: code_map_describe_group(parts, f'file {Path(path).name}') for path, parts in files.items()}
     dir_sums = {}
     name = Path(root).name
-    # Папка — от самых глубоких к корню: её части — свои файлы и уже описанные подпапки; суть —
-    # почему они вместе (признак объединения и связи), а не пересказ частей.
+    # Folders — from the deepest to the root: its parts are its own files and already described subfolders; the essence —
+    # why they are together (the unifying trait and links), not a retelling of the parts.
     prefixes = sorted({'/'.join(Path(path).parts[:depth]) for path in file_sums
                        for depth in range(len(Path(path).parts))}, key=lambda p: -len(Path(p).parts) if p else 0)
     for prefix in prefixes:
@@ -118,18 +111,18 @@ def code_map_plain(model: dict, facts: dict, root: str) -> dict:
                 members[path] = child
                 parts.setdefault(child, text if '/' not in child else dir_sums.get(_join(prefix, child.rstrip('/')), ''))
         links = code_map_plain_links(model, root, members)
-        extra = ('Связи (кто кого вызывает): ' + '; '.join(links)) if links else 'Связей между частями нет.'
-        dir_sums[prefix] = code_map_describe_group(parts, f'папка {prefix or name} (часть программы {name})',
+        extra = ('Links (who calls whom): ' + '; '.join(links)) if links else 'No links between the parts.'
+        dir_sums[prefix] = code_map_describe_group(parts, f'folder {prefix or name} (part of program {name})',
                                                    system=CODE_MAP_DESCRIBE_FOLDER, extra=extra)
     return {'funcs': plain, 'files': file_sums, 'dirs': dir_sums}
 
 
 def code_map_plain_align(plain: dict, func: dict) -> dict:
-    """Сверить виды шагов модели с фактами разбора на тех же строках — модель путает вид.
+    """Cross-check model step kinds against parse facts on the same lines — the model confuses the kind.
 
-    «Сохраняет в базу» без записи в хранилище на этих строках — это запись данных; «обращается к
-    внешней системе» без похода наружу — передача работы (02.12: «собирает поля запроса» помечен
-    моделью как сохранение). Факты главнее: вид правится, текст шага — нет.
+    "Saves to the database" without a storage write on those lines is a data write; "calls an
+    external system" without a trip outside is a hand-off (02.12: "collects request fields" was marked
+    by the model as a save). Facts outrank: the kind is corrected, the step text is not.
     """
     for step in plain.get('steps') or []:
         kinds = {act['kind'] for act in func['acts'] if act['line'] in step['lines']}
@@ -145,7 +138,7 @@ def code_map_plain_align(plain: dict, func: dict) -> dict:
 
 
 def code_map_plain_child(path: str, prefix: str) -> str:
-    """Непосредственная часть папки `prefix`, в которой лежит файл: `ApiManager.php` или `Request/`."""
+    """Immediate part of folder `prefix` that contains the file: `ApiManager.php` or `Request/`."""
     inner = path[len(prefix) + 1:] if prefix else path
     if prefix and not path.startswith(prefix + '/'):
         return ''
@@ -154,7 +147,7 @@ def code_map_plain_child(path: str, prefix: str) -> str:
 
 
 def code_map_plain_links(model: dict, root: str, members: dict) -> list:
-    """Связи между частями папки: «A зовёт B» по вызовам функций (members: файл → часть)."""
+    """Links between folder parts: "A calls B" by function calls (members: file → part)."""
     by_id = {func['id']: func for func in model.get('funcs') or []}
     seen = []
     for func in model.get('funcs') or []:
@@ -162,8 +155,8 @@ def code_map_plain_links(model: dict, root: str, members: dict) -> list:
         for act in func['acts']:
             target = by_id.get(act.get('target') or '') if act['kind'] == 'call' else None
             other = members.get(_rel(target['file'], root)) if target else None
-            if source and other and other != source and f'{source} зовёт {other}' not in seen:
-                seen.append(f'{source} зовёт {other}')
+            if source and other and other != source and f'{source} calls {other}' not in seen:
+                seen.append(f'{source} calls {other}')
     return seen
 
 
@@ -172,7 +165,7 @@ def _join(prefix: str, name: str) -> str:
 
 
 def code_map_plain_contexts(model: dict, root: str) -> dict:
-    """Место каждой функции с действиями в системе — для модели: без цели суть не понять."""
+    """Place of each function with actions in the system — for the model: without the goal the essence is unclear."""
     funcs = model.get('funcs') or []
     by_id = {func['id']: func for func in funcs}
     callers = {}
@@ -191,12 +184,12 @@ def code_map_plain_contexts(model: dict, root: str) -> dict:
         rel = _rel(func['file'], root)
         calls = sorted({_who(by_id[act['target']]) for act in func['acts']
                         if act['kind'] == 'call' and act.get('target') in by_id})
-        rows = [f'Программа: {Path(root).name}. Файл: {rel}.' + (f' Класс: {func["cls"]}.' if func['cls'] else ''),
-                'Её вызывает: ' + (', '.join(sorted(callers.get(func['id'], ())))
-                                   or ('внешний каркас (это точка входа)' if func['entry'] else 'неизвестно')),
-                'Она вызывает: ' + (', '.join(calls) or 'ничего из этой программы')]
+        rows = [f'Program: {Path(root).name}. File: {rel}.' + (f' Class: {func["cls"]}.' if func['cls'] else ''),
+                'Called by: ' + (', '.join(sorted(callers.get(func['id'], ())))
+                                   or ('external framework (this is an entry point)' if func['entry'] else 'unknown')),
+                'Calls: ' + (', '.join(calls) or 'nothing from this program')]
         if scenarios.get(func['id']):
-            rows.append('Участвует в сценариях: ' + ', '.join(sorted(set(scenarios[func['id']]))))
+            rows.append('Participates in scenarios: ' + ', '.join(sorted(set(scenarios[func['id']]))))
         out[func['id']] = '\n'.join(rows)
     return out
 
@@ -213,20 +206,20 @@ def _rel(path: str, root: str) -> str:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description='код → схема сущностей и действий (Mermaid + находки)')
-    parser.add_argument('paths', nargs='+', help='файлы или каталоги с кодом')
-    parser.add_argument('--out', default='', help='каталог результата; по умолчанию ~/code-maps/<имя папки>')
-    parser.add_argument('--title', default='', help='заголовок; по умолчанию имя папки')
-    parser.add_argument('--png', action='store_true', help='снять кадр страницы в index.png')
-    parser.add_argument('--no-describe', action='store_true', help='без сути простыми словами (локальная модель)')
+    parser = argparse.ArgumentParser(description='code → schema of entities and actions (Mermaid + findings)')
+    parser.add_argument('paths', nargs='+', help='files or directories with code')
+    parser.add_argument('--out', default='', help='result directory; default ~/code-maps/<folder name>')
+    parser.add_argument('--title', default='', help='title; default the folder name')
+    parser.add_argument('--png', action='store_true', help='capture a page frame into index.png')
+    parser.add_argument('--no-describe', action='store_true', help='without plain-language essence (local model)')
     args = parser.parse_args()
     missing = [path for path in args.paths if not Path(path).exists()]
     if missing:
-        print(f'ошибка: нет такого пути: {", ".join(missing)}', file=sys.stderr)
+        print(f'error: no such path: {", ".join(missing)}', file=sys.stderr)
         return 2
     result = code_map(args.paths, args.out, args.title, args.png, not args.no_describe)
-    print(f"файлов {result['files']} ({', '.join(result['langs']) or '—'}), сценариев {result['scenarios']}, "
-          f"находок {len(result['findings'])}")
+    print(f"files {result['files']} ({', '.join(result['langs']) or '—'}), scenarios {result['scenarios']}, "
+          f"findings {len(result['findings'])}")
     for item in result['findings'][:15]:
         print(f"  [{item['level']}] {item['text']} — {item['file']}:{item['line']}")
     print(result['page'])

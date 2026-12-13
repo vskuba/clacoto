@@ -1,7 +1,7 @@
-"""Код → схема: разбор на трёх языках, сценарии, передача данных, находки, отрисовка.
+"""Code → schema: parsing in three languages, scenarios, data passing, findings, rendering.
 
-Код примеров — маленькая «интеграция» с тем же устройством, что у Payco: депозит пишет токен
-в `extra`, опрос статуса его читает, уведомление выбрасывает результат проверки подписи.
+The example code is a small "integration" with the same structure as Payco: the deposit writes a token
+into `extra`, the status poll reads it, the notification drops the signature check result.
 """
 import pytest
 
@@ -90,7 +90,7 @@ def test_parse_php_resolves_class_constants_and_marks_dropped_call(php):
 def test_entries_are_public_functions_nobody_calls(php):
     labels = {scenario['label'] for scenario in _model(php)['scenarios']}
     assert {'DepositProcessor.process', 'StatusProvider.status', 'NotificationProcessor.handle'} <= labels
-    assert 'ApiManager.sendDeposit' not in labels           # его зовёт процессор — он не вход
+    assert 'ApiManager.sendDeposit' not in labels           # the processor calls it — it is not an entry
 
 
 def test_calls_unfold_into_actions_with_endpoints(php):
@@ -112,7 +112,7 @@ def test_findings_drop_is_crit_and_input_read_without_check_is_minor(php):
     assert kinds[0] == ('drop', 'crit')
     unsafe = [item['text'] for item in findings if item['kind'] == 'unsafe']
     assert any('PPP_ID' in text for text in unsafe)
-    assert not any('cres' in text for text in unsafe)         # проверен `!empty` — дальше спокойно
+    assert not any('cres' in text for text in unsafe)         # checked with `!empty` — safe further
 
 
 def test_python_and_javascript_parse_into_same_model(tmp_path):
@@ -141,7 +141,7 @@ def test_code_map_writes_page_and_model(php, tmp_path):
     assert page.count('class="mermaid"') == 0 and 'data-tab=' not in page and 'tablist' in page
     data = json.loads(re.search(r'id="code-map-data">(.*?)</script>', page, re.S).group(1).replace('<\\/', '</'))
     root = data['dirs']['']
-    # Показывается только «Что делает» — схемы скрытых видов не строятся (страница меньше).
+    # Only "What it does" is shown — schemas of hidden views are not built (smaller page).
     assert set(root['views']) == {'content'} and data['seqs'] == []
     assert data['flows'] and all(flow['text'].count('flowchart TB') == 1 for flow in data['flows'].values())
     assert result['scenarios'] >= 3 and result['langs'] == ['php']
@@ -154,8 +154,8 @@ def test_flowchart_has_decisions_with_yes_no_branches(php):
     handle = next(func for func in model['funcs'] if func['name'] == 'handle')
     meta = {}
     text = code_map_render_flowchart(handle, by_id, str(php), meta)
-    assert '-->|да|' in text, text
-    assert '-->|нет|' in text, text
+    assert '-->|yes|' in text, text
+    assert '-->|no|' in text, text
     assert any(item['k'] == 'cond' for item in meta.values()) and meta['st']['fn'] == handle['id']
 
 
@@ -171,21 +171,21 @@ def test_tree_lists_all_files_and_cards_know_actions_and_scenarios(php, tmp_path
     assert {'external', 'db', 'throw', 'drop'} <= {step['kind'] for step in card['steps']}
     assert card['worst'] == 'crit' and len(card['scenarios']) >= 3
     tree = code_map_render_tree_html(index, 'proj')
-    # Файл без логики — серым и без клика (нет data-file), но в дереве есть.
+    # A file without logic — grey and not clickable (no data-file), but present in the tree.
     assert 'Quiet.php' in tree and 'data-file="lib/Quiet.php"' not in tree and 'file empty' in tree and 'data-dir' in tree
 
 
 def test_describe_keeps_only_steps_grounded_in_function_lines():
     from code_.map.code_map_describe import code_map_describe_check
-    answer = '''Вот: {"summary": "Собирает данные для запроса", "input": "", "output": "данные запроса",
-      "steps": [{"do": "берёт сумму платежа", "kind": "read", "if": "", "lines": [11, 12]},
-                {"do": "выдуманный шаг", "kind": "send", "if": "", "lines": [99]},
-                {"do": "странный вид", "kind": "dance", "if": "", "lines": [11]},
-                {"do": "сообщает об ошибке", "kind": "error", "if": "суммы нет", "lines": [13]}]}'''
+    answer = '''Here: {"summary": "Collects request data", "input": "", "output": "request data",
+      "steps": [{"do": "takes the payment amount", "kind": "read", "if": "", "lines": [11, 12]},
+                {"do": "invented step", "kind": "send", "if": "", "lines": [99]},
+                {"do": "strange kind", "kind": "dance", "if": "", "lines": [11]},
+                {"do": "reports an error", "kind": "error", "if": "no amount", "lines": [13]}]}'''
     plain = code_map_describe_check(answer, 10, 14)
-    assert [step['do'] for step in plain['steps']] == ['берёт сумму платежа', 'сообщает об ошибке']
-    assert plain['input'] == 'ничего' and plain['steps'][1]['if'] == 'суммы нет'
-    assert code_map_describe_check('не json', 1, 5) == {}
+    assert [step['do'] for step in plain['steps']] == ['takes the payment amount', 'reports an error']
+    assert plain['input'] == 'nothing' and plain['steps'][1]['if'] == 'no amount'
+    assert code_map_describe_check('not json', 1, 5) == {}
 
 
 def test_describe_uses_cache_and_plain_steps_drive_the_flowchart(php, tmp_path):
@@ -198,27 +198,27 @@ def test_describe_uses_cache_and_plain_steps_drive_the_flowchart(php, tmp_path):
     def fake(source, system):
         calls.append(source)
         first = handle['line'] + 1
-        return ('{"summary": "Принимает уведомление провайдера", "input": "уведомление", "output": "ответ",'
-                f' "steps": [{{"do": "проверяет подпись", "kind": "check", "if": "", "lines": [{first}]}},'
-                f' {{"do": "ищет платёж", "kind": "read", "if": "есть подтверждение", "lines": [{first + 1}]}}]}}')
+        return ('{"summary": "Receives a provider notification", "input": "notification", "output": "response",'
+                f' "steps": [{{"do": "checks the signature", "kind": "check", "if": "", "lines": [{first}]}},'
+                f' {{"do": "looks up the payment", "kind": "read", "if": "confirmation present", "lines": [{first + 1}]}}]}}')
 
     cache = tmp_path / 'describe.json'
-    first = code_map_describe([handle], call=fake, cache_path=cache, contexts={handle['id']: 'вход каркаса'})
-    again = code_map_describe([handle], call=fake, cache_path=cache, contexts={handle['id']: 'вход каркаса'})
-    assert len(calls) == 1 and first == again and 'вход каркаса' in calls[0]
+    first = code_map_describe([handle], call=fake, cache_path=cache, contexts={handle['id']: 'framework entry'})
+    again = code_map_describe([handle], call=fake, cache_path=cache, contexts={handle['id']: 'framework entry'})
+    assert len(calls) == 1 and first == again and 'framework entry' in calls[0]
     model = _model(php)
     by_id = {func['id']: func for func in model['funcs']}
     meta = {}
     text = code_map_render_flowchart(by_id[handle['id']], by_id, str(php), meta, first[handle['id']])
-    assert 'проверяет подпись' in text and 'есть подтверждение?' in text and 'validateNotification' not in text
-    assert meta['st']['t'] == 'Принимает уведомление провайдера' and meta['st']['in'] == 'уведомление'
+    assert 'checks the signature' in text and 'confirmation present?' in text and 'validateNotification' not in text
+    assert meta['st']['t'] == 'Receives a provider notification' and meta['st']['in'] == 'notification'
 
 
-# --- правки 02.12: по одному случаю на каждую находку разбора ---
+# --- 02.12 fixes: one case per parse finding ---
 
 
 def test_fix1_arrow_without_block_still_makes_its_call(tmp_path):
-    """`const send = () => fetch(…)`: телом стрелки является выражение, и вызов в нём терялся."""
+    """`const send = () => fetch(…)`: the arrow body is the expression, and the call in it was lost."""
     (tmp_path / 'pay.js').write_text('async function pay(body) {\n'
                                      "  const send = () => fetch('https://api.example.com/v1/pay');\n"
                                      '  return send();\n}\n')
@@ -228,7 +228,7 @@ def test_fix1_arrow_without_block_still_makes_its_call(tmp_path):
 
 
 def test_fix2_else_and_match_get_their_own_condition(tmp_path):
-    """Шаги `else` наследовали условие `if`, а ветки `match` — его `subject`."""
+    """`else` steps inherited the `if` condition, and `match` branches — its `subject`."""
     (tmp_path / 'Api.php').write_text('''<?php
 class Holder {
     public function handle($request) {
@@ -246,14 +246,14 @@ class Holder {
                                      "            return requests.post('https://psp.example/failed')\n")
     handle = next(func for func in code_map_parse([str(tmp_path / 'Api.php')])['funcs'] if func['name'] == 'handle')
     saved = [event['conds'][-1] for event in handle['events'] if event.get('name') == 'save']
-    assert saved and saved[0].startswith('else of')          # своя подпись, а не условие `if`
+    assert saved and saved[0].startswith('else of')          # its own signature, not the `if` condition
     route = next(func for func in code_map_parse([str(tmp_path / 'flow.py')])['funcs'] if func['name'] == 'route')
     conds = {event['conds'][-1] for event in route['events'] if event['kind'] == 'call'}
-    assert conds == {"case 'paid'", "case 'failed'"}         # каждая ветка — своё условие
+    assert conds == {"case 'paid'", "case 'failed'"}         # each branch has its own condition
 
 
 def test_fix3_function_inside_function_is_not_a_neighbour(tmp_path):
-    """`helper()` внутри `run()` разрешался в метод соседнего класса с тем же именем."""
+    """`helper()` inside `run()` resolved to a same-named method of a neighbouring class."""
     (tmp_path / 'flow.py').write_text('import requests\n\n'
                                       'class Runner:\n'
                                       '    def run(self, r):\n'
@@ -270,11 +270,11 @@ def test_fix3_function_inside_function_is_not_a_neighbour(tmp_path):
     assert 'Runner::run::helper' not in {scenario['id'] for scenario in model['scenarios']}
     run = next(scenario for scenario in model['scenarios'] if scenario['label'] == 'Runner.run')
     assert {step.get('url') for step in run['steps'] if step['kind'] == 'external'} == \
-           {'https://api.example.com/v1/pay'}                # зовёт свою helper, а не соседнюю
+           {'https://api.example.com/v1/pay'}                # calls its own helper, not the neighbour
 
 
 def test_fix4_class_name_in_two_files_resolves_to_ones_own(tmp_path):
-    """`Api` в двух неймспейсах — два разных класса: `$this->send()` берётся из своего файла."""
+    """`Api` in two namespaces — two different classes: `$this->send()` is taken from its own file."""
     for name, host in (('a', 'a.example'), ('b', 'b.example')):
         (tmp_path / name).mkdir()
         (tmp_path / name / 'Api.php').write_text(f'<?php\nnamespace App\\{name.upper()};\n'
@@ -289,7 +289,7 @@ def test_fix4_class_name_in_two_files_resolves_to_ones_own(tmp_path):
 
 
 def test_fix5_this_call_goes_to_parent_but_not_to_a_namesake(tmp_path):
-    """`$this->token()` у наследника — метод предка; чего нет в классе и у предка — то чужое."""
+    """`$this->token()` in a descendant is an ancestor method; what is neither in the class nor in the ancestor is foreign."""
     (tmp_path / 'Api.php').write_text('''<?php
 class Base {
     public function token() { return $this->client->request('https://base.example/token.do'); }
@@ -304,11 +304,11 @@ class Other {
 ''')
     child = next(scenario for scenario in _model(tmp_path)['scenarios'] if scenario['label'] == 'Child.entry')
     urls = {step['url'] for step in child['steps'] if step['kind'] == 'external'}
-    assert urls == {'https://base.example/token.do'}         # предок; `missing()` — чужой код, не сосед
+    assert urls == {'https://base.example/token.do'}         # ancestor; `missing()` is foreign code, not a neighbour
 
 
 def test_fix6_entry_that_reads_input_data_is_kept_but_write_only_builder_is_not(tmp_path):
-    """Сценарий без действий раньше падал со схемы, и находка о непроверенном ключе пропадала."""
+    """A scenario without actions used to fall off the schema, and the unvalidated-key finding disappeared."""
     (tmp_path / 'Api.php').write_text('''<?php
 class RequestBuilder {
     public function buildRequestData($payment) {
@@ -323,14 +323,14 @@ class PageProcessor {
 ''')
     model = _model(tmp_path)
     labels = {scenario['label'] for scenario in model['scenarios']}
-    assert 'PageProcessor.page' in labels                    # только чтение входа — всё равно сценарий
-    assert 'RequestBuilder.buildRequestData' not in labels   # билдер тела запроса — деталь вызова
+    assert 'PageProcessor.page' in labels                    # only an input read — still a scenario
+    assert 'RequestBuilder.buildRequestData' not in labels   # a request body builder is a call detail
     assert any('required_fields' in item['text'] for item in code_map_check(model))
 
 
 def test_fix7_key_is_a_pair_of_family_and_name(tmp_path):
-    """`data['token']` и `response['token']` — разные данные: по одному имени и ключ не делится,
-    и проверка одного семейства не закрывает чтение другого."""
+    """`data['token']` and `response['token']` are different data: a key is not shared by name alone,
+    and checking one family does not cover reading the other."""
     (tmp_path / 'Api.php').write_text('''<?php
 class TokenWriter {
     public function write($payment) { $extra = $payment->getExtra(); $extra['token'] = 'x';
@@ -350,14 +350,14 @@ class ResponseParser {
 }
 ''')
     model = _model(tmp_path)
-    assert set(model['keys']) == {'token'}                   # только пара (extra, token) и делится
+    assert set(model['keys']) == {'token'}                   # only the pair (extra, token) is shared
     assert model['keys']['token']['family'] == 'extra'
     assert 'RequestBuilder.buildRequestData' not in {scenario['label'] for scenario in model['scenarios']}
     assert any('token' in item['text'] for item in code_map_check(model))
 
 
 def test_fix8_interpolated_part_of_a_key_stays_visible(tmp_path):
-    """Вставка в строке исчезала, и `\"payco_{$suffix}\"` превращался в ключ `payco_`."""
+    """A string interpolation disappeared, and `\"payco_{$suffix}\"` turned into the key `payco_`."""
     (tmp_path / 'Api.php').write_text('''<?php
 class Holder {
     const SUFFIX = "payco_{$name}";
@@ -370,11 +370,11 @@ class Holder {
     facts = code_map_parse([str(tmp_path)])
     assert facts['consts']['Holder::SUFFIX'] == 'payco_{…}'
     keys = [event['key'] for event in facts['funcs'][0]['events'] if event['kind'] == 'key']
-    assert 'payco_{…}' in keys and 'payco_session_token' in keys    # не один и тот же ключ
+    assert 'payco_{…}' in keys and 'payco_session_token' in keys    # not the same key
 
 
 def test_fix9_get_of_an_http_client_is_a_request_not_a_key_read(tmp_path):
-    """`requests.get('https://…')` — вызов наружу; ключом он становился наравне с `store.get('k')`."""
+    """`requests.get('https://…')` is a call outside; it used to become a key on par with `store.get('k')`."""
     (tmp_path / 'flow.py').write_text('import requests\n\n'
                                       'def poll(url):\n'
                                       "    return requests.get('https://psp.example/status.do')\n\n"
@@ -384,7 +384,7 @@ def test_fix9_get_of_an_http_client_is_a_request_not_a_key_read(tmp_path):
                                       "    return store.get('token')\n")
     facts = code_map_parse([str(tmp_path)])
     assert {event['key'] for func in facts['funcs'] for event in func['events'] if event['kind'] == 'key'} == \
-           {'token'}                                         # вход клиента адресом не становится
+           {'token'}                                         # the client input does not become an address
     steps = {(step['kind'], step['label']) for scenario in code_map_model(facts)['scenarios']
              for step in scenario['steps']}
     assert ('external', 'status.do') in steps
@@ -392,7 +392,7 @@ def test_fix9_get_of_an_http_client_is_a_request_not_a_key_read(tmp_path):
 
 
 def test_fix10_class_constant_of_module_language_is_per_class(tmp_path):
-    """`HOST` двух классов хранилась под одним именем — значение бралось не из своего класса."""
+    """`HOST` of two classes was stored under one name — the value was taken not from its own class."""
     (tmp_path / 'flow.py').write_text('import requests\n\n'
                                       'class Api:\n'
                                       "    URL = 'https://psp.example/status.do'\n"
@@ -408,7 +408,7 @@ def test_fix10_class_constant_of_module_language_is_per_class(tmp_path):
     facts = code_map_parse([str(tmp_path)])
     assert facts['consts']['Api.URL'] == 'https://psp.example/status.do'
     assert facts['consts']['Gateway.URL'] == 'https://js.example/pay.do'
-    assert 'Gateway.plain' not in facts['consts']            # поле экземпляра — не константа класса
+    assert 'Gateway.plain' not in facts['consts']            # an instance field is not a class constant
     urls = {step['url'] for scenario in code_map_model(facts)['scenarios'] for step in scenario['steps']
             if step['kind'] == 'external'}
     assert urls == {'https://psp.example/status.do', 'https://other.example/thing.do',
@@ -416,21 +416,21 @@ def test_fix10_class_constant_of_module_language_is_per_class(tmp_path):
 
 
 def test_fix11_named_function_expression_is_named_like_an_arrow(tmp_path):
-    """`const post = function (u) {…}` оставалась без имени: её тело разбиралось как чужое."""
+    """`const post = function (u) {…}` stayed nameless: its body was parsed as foreign."""
     (tmp_path / 'pay.js').write_text('async function pay(body) {\n'
                                      "  const post = function (u) { return fetch(u); };\n"
                                      "  return post('https://api.example.com/v1/pay');\n}\n")
     facts = code_map_parse([str(tmp_path)])
     funcs = {func['id']: func for func in facts['funcs']}
     outer = next(func['id'] for func in facts['funcs'] if func['name'] == 'pay')
-    assert funcs['pay::post']['outer'] == outer              # та же пара имён, что у стрелки
+    assert funcs['pay::post']['outer'] == outer              # the same name pair as for an arrow
     steps = {(step['kind'], step['label']) for scenario in code_map_model(facts)['scenarios']
              for step in scenario['steps']}
     assert ('external', 'fetch') in steps
 
 
 def test_fix12_else_of_a_try_block_is_not_caught(tmp_path):
-    """В блок `else` исключения уже не долетают, но его шаги числились перехваченными."""
+    """Exceptions no longer reach an `else` block, but its steps were counted as caught."""
     (tmp_path / 'flow.py').write_text('def handle(r):\n'
                                       '    try:\n'
                                       "        x = r['amount']\n"
@@ -446,7 +446,7 @@ def test_fix12_else_of_a_try_block_is_not_caught(tmp_path):
 
 
 def test_trait_and_interface_keep_their_word(tmp_path):
-    """Трейт на схеме — trait, а не class: человек ищет в коде то слово, что видит."""
+    """A trait on the schema is trait, not class: a person searches the code for the word they see."""
     path = tmp_path / 'T.php'
     path.write_text('<?php\ntrait Recipient { public function build() { return 1; } }\n'
                     'interface Sender { public function send(); }\nclass Box { public function put() { return 2; } }\n')

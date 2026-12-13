@@ -1,27 +1,27 @@
 """
-Модель схемы: сценарии от точек входа, шаги-действия над сущностями, передача данных ключами.
+Schema model: scenarios from entry points, action steps over entities, data passing by keys.
 
-Функций в модели нет — они растворяются: вызов своей функции раскрывается на месте (с её
-условиями), наружу выходят только **действия**:
+There are no functions in the model — they dissolve: a call to an own function is expanded in place (with its
+conditions), only **actions** go outside:
 
-| шаг | что это | откуда узнаём |
+| step | what it is | how we know |
 |-----|---------|---------------|
-| `external` | вызов чужой системы | аргумент — адрес (`/api/...`, `http…`) или константа с ним; `fetch`, `requests` … |
-| `db` | запись в хранилище | `flush`, `persist`, `commit`, `save` … (`CODE_MAP_MODEL_DB`) |
-| `queue` | сообщение в очередь | `publish`, `dispatch` … (`CODE_MAP_MODEL_QUEUE`) |
-| `key` | запись/чтение ключа данных `x['k']` | ключи, которые один сценарий пишет, а другой читает |
-| `throw` | исключение | бросок; `caught` — перехвачено ли по пути до входа |
-| `drop` | результат проверки выброшен | вызов своей функции, возвращающей `bool`, как оператор |
+| `external` | call to an external system | an argument is an address (`/api/...`, `http…`) or a constant with it; `fetch`, `requests` … |
+| `db` | storage write | `flush`, `persist`, `commit`, `save` … (`CODE_MAP_MODEL_DB`) |
+| `queue` | message to a queue | `publish`, `dispatch` … (`CODE_MAP_MODEL_QUEUE`) |
+| `key` | write/read of a data key `x['k']` | keys one scenario writes and another reads |
+| `throw` | exception | a throw; `caught` — whether intercepted on the way to the entry |
+| `drop` | check result dropped | a call to an own function returning `bool` as a statement |
 
-Точка входа — публичная функция, которую не зовёт никто из разобранного кода (её зовёт
-каркас: контроллер, консьюмер, CLI). Сценарий без единого действия на схему не идёт — кроме
-того, что только и делает, что читает входные данные: его находка (`code_map_check`) нужна.
+An entry point is a public function that nobody from the parsed code calls (it is called
+by the framework: controller, consumer, CLI). A scenario without a single action does not go onto the schema — except
+one that only reads input data: its finding (`code_map_check`) is needed.
 
-⚠ Разрешение вызовов — по имени: `$this->x()` — свой класс, а в нём — ближний по файлу
-(одинаковые имена классов в разных неймспейсах), потом цепочка предков (`extends` из
-разобранного кода); `$this->api->x()` — класс, чьё имя есть в получателе (`api` ⊂ `ApiManager`);
-единственная функция с таким именем — она, а не та, что объявлена внутри другой функции.
-Неразрешённое — чужой код (каркас, библиотека): шагом становится, только если это действие.
+⚠ Call resolution is by name: `$this->x()` — the own class, and within it — the nearest by file
+(same class names in different namespaces), then the ancestor chain (`extends` from
+the parsed code); `$this->api->x()` — the class whose name appears in the receiver (`api` ⊂ `ApiManager`);
+a single function with that name — it, not the one declared inside another function.
+Unresolved — foreign code (framework, library): it becomes a step only if it is an action.
 """
 import re
 from collections import defaultdict
@@ -29,7 +29,7 @@ from collections import defaultdict
 from code_.map.code_map_check import CODE_MAP_CHECK_INPUT
 from code_.map.code_map_parse import CODE_MAP_PARSE_HTTP, CODE_MAP_PARSE_URL
 
-# Вызовы-записи в хранилище; получатель уточняет там, где имя слишком общее.
+# Storage-write calls; the receiver refines where the name is too generic.
 CODE_MAP_MODEL_DB = {'flush', 'persist', 'commit', 'save', 'saveAll', 'bulk_create', 'executeStatement',
                      'insert', 'upsert', 'executemany'}
 CODE_MAP_MODEL_QUEUE = {'publish', 'basic_publish', 'dispatch', 'send_message', 'sendMessage', 'enqueue',
@@ -37,21 +37,21 @@ CODE_MAP_MODEL_QUEUE = {'publish', 'basic_publish', 'dispatch', 'send_message', 
 CODE_MAP_MODEL_HTTP = {'fetch', 'urlopen', 'curl_exec', 'request', 'get', 'post', 'put', 'patch', 'delete'}
 CODE_MAP_MODEL_CHECK_NAME = re.compile(r'^(validate|verify|check|is|has|can)[A-Z_]')
 CODE_MAP_MODEL_CTOR = ('__construct', '__init__', 'constructor')
-# Глубина раскрытия вызовов: глубже — схема не читается, а циклы обрываются раньше.
+# Call expansion depth: deeper — the schema is unreadable, and cycles break earlier.
 CODE_MAP_MODEL_DEPTH = 8
 
 
 def code_map_model(facts: dict) -> dict:
     """
-    Собрать сценарии и передачу данных из фактов `code_map_parse`.
+    Build scenarios and data passing from `code_map_parse` facts.
 
     Returns:
-        {'scenarios': [{'id', 'label', 'file', 'line', 'steps': [шаг]}],
-         'keys': {ключ: {'write': [ссылка], 'read': [ссылка], 'family', 'name'}},  — переданные между сценариями
-         'endpoints': {адрес: [ссылка]}}
-        Шаг: {'kind', 'label', 'file', 'line', 'conds', 'caught', 'via', …}; у шага ключа —
-        'op', 'safe', 'family' и разметка 'input' (входные ли это данные) / 'shared' (ключ
-        передан другому сценарию); ссылка: {'scenario', 'file', 'line'}.
+        {'scenarios': [{'id', 'label', 'file', 'line', 'steps': [step]}],
+         'keys': {key: {'write': [ref], 'read': [ref], 'family', 'name'}},  — passed between scenarios
+         'endpoints': {address: [ref]}}
+        Step: {'kind', 'label', 'file', 'line', 'conds', 'caught', 'via', …}; a key step also has
+        'op', 'safe', 'family' and the marks 'input' (is it input data) / 'shared' (the key
+        is passed to another scenario); ref: {'scenario', 'file', 'line'}.
     """
     funcs = facts['funcs']
     by_name = defaultdict(list)
@@ -62,8 +62,8 @@ def code_map_model(facts: dict) -> dict:
               for callee in [resolve.callee(func, event)] if callee}
     scenarios = []
     for func in funcs:
-        # Функция, объявленная внутри другой, — деталь её тела, а не вход: её зовёт та, в которой
-        # она лежит, и наружу из неё никто не приходит.
+        # A function declared inside another is a detail of its body, not an entry: it is called by the one
+        # it lies in, and nobody comes into it from outside.
         if not func['public'] or func['outer'] or func['name'] in CODE_MAP_MODEL_CTOR or func['id'] in called:
             continue
         steps = _code_map_model_steps(func, resolve, [], False, set(), 0)
@@ -76,10 +76,10 @@ def code_map_model(facts: dict) -> dict:
             if step['kind'] == 'key':
                 step['input'] = bool(CODE_MAP_CHECK_INPUT.search(step['family']))
                 step['shared'] = (step['family'], step['label']) in shared
-    # На схему — сценарии с действием: чужая система, хранилище, очередь, исключение, выброшенная
-    # проверка или ключ, переданный другому сценарию. Билдер тела запроса (одни записи ключей
-    # в свой массив) — не сценарий, а деталь чужого вызова. Чтение входных данных — действие:
-    # не показать его — потерять находку про непроверенный ключ (`code_map_check`).
+    # Onto the schema — scenarios with an action: external system, storage, queue, exception, dropped
+    # check or a key passed to another scenario. A request body builder (only key writes
+    # into its own array) is not a scenario but a detail of a foreign call. Reading input data is an action:
+    # not showing it means losing the finding about an unvalidated key (`code_map_check`).
     scenarios = [scenario for scenario in scenarios if any(_code_map_model_action(step)
                                                            for step in scenario['steps'])]
     entries = {scenario['id'] for scenario in scenarios}
@@ -88,10 +88,10 @@ def code_map_model(facts: dict) -> dict:
 
 
 def _code_map_model_digest(func, resolve, entries) -> dict:
-    """Логика одной функции без раскрытия: прямые действия и вызовы своих функций.
+    """Logic of one function without expansion: direct actions and calls to own functions.
 
-    Из этого строятся схемы файла и папки (`code_map_render_file` / `_dir`): там важно, что
-    делает каждая функция сама и кого зовёт, а не сквозной путь от входа.
+    From this the file and folder schemas are built (`code_map_render_file` / `_dir`): there it matters
+    what each function does itself and whom it calls, not the end-to-end path from the entry.
     """
     acts = []
     for event in func['events']:
@@ -116,7 +116,7 @@ def _code_map_model_digest(func, resolve, entries) -> dict:
             acts.append(dict(here, kind='key', label=key, op=event['op'],
                              family=_code_map_model_family(event.get('base_var', ''))))
         elif kind == 'throw':
-            acts.append(dict(here, kind='throw', label=event['name'] or 'исключение'))
+            acts.append(dict(here, kind='throw', label=event['name'] or 'exception'))
         elif kind == 'ret' and event.get('items'):
             acts.append(dict(here, kind='table', label=str(event['items'])))
     return {'id': func['id'], 'name': func['name'], 'cls': func['cls'], 'kw': func.get('kw') or 'class', 'file': func['file'], 'line': func['line'],
@@ -125,7 +125,7 @@ def _code_map_model_digest(func, resolve, entries) -> dict:
 
 
 class _Resolver:
-    """Разрешение вызова в свою функцию и константы — в значение."""
+    """Resolution of a call to an own function and of constants to values."""
 
     def __init__(self, by_name: dict, consts: dict, classes: dict):
         self.by_name, self.consts, self.classes = by_name, consts, classes
@@ -136,29 +136,29 @@ class _Resolver:
             return None
         recv = event.get('recv') or ''
         if recv in ('parent', 'super') or recv.startswith(('parent::', 'super')):
-            return None                                # родительский класс — не свой метод
+            return None                                # a parent class is not an own method
         if recv in ('$this', 'self', 'static', 'this') or recv.startswith(('self::', 'static::')):
-            # Свой класс, а в нём — ближний по файлу: `ApiManager` в своём неймспейсе и `ApiManager`
-            # по соседству — разные классы (02.12 брался первый встречный). Своего нет — предок
-            # (`extends` из разобранного кода); нет и предка — пусть остаётся чужим: унаследованный
-            # геттер билдера — не одноимённый метод соседа (02.12 так билдеры «ходили» в Payco).
+            # Own class, and within it — the nearest by file: `ApiManager` in its own namespace and `ApiManager`
+            # next door are different classes (02.12 took the first encountered). No own one — an ancestor
+            # (`extends` from the parsed code); no ancestor either — let it stay foreign: an inherited
+            # builder getter is not the namesake method of a neighbour (02.12 this way builders "walked" in Payco).
             own = [func for func in candidates if func['cls'] == caller['cls']]
             return self._near(own or self._inherited(caller, candidates), caller)
-        if not recv:                                   # голый вызов функции
+        if not recv:                                   # a bare function call
             inner = [func for func in candidates if func['outer'] == caller['id']]
             if inner:
-                return inner[0]                        # объявлена внутри этой же функции — она, не тёзка
+                return inner[0]                        # declared inside this very function — it, not the namesake
             plain = [func for func in candidates if not func['cls'] and not func['outer']]
             return plain[0] if len(plain) == 1 else None
-        # ⚠ Метод чужого объекта — только если имя получателя названо классом (`$this->apiManager`
-        # → `ApiManager`): `$apiResponse->getPaymentStatus()` — не провайдер статуса с тем же именем.
+        # ⚠ A method of a foreign object — only if the receiver name names a class (`$this->apiManager`
+        # → `ApiManager`): `$apiResponse->getPaymentStatus()` is not the status provider with the same name.
         tail = re.split(r'->|\.|::', recv)[-1].lstrip('$_').replace('_', '').lower()
         hits = [func for func in candidates if func['cls'] and tail and tail in func['cls'].lower()]
-        # Разные классы под одним получателем — не наш выбор; тёзки одного имени в разных файлах — да.
+        # Different classes under one receiver — not our choice; namesakes of one name in different files — yes.
         return self._near(hits, caller) if len({func['cls'] for func in hits}) <= 1 else None
 
     def _near(self, funcs: list, caller: dict):
-        """Из тёзок — свой: тот же файл, потом тот же неймспейс; не нашёл — первый."""
+        """Among namesakes — the own one: same file, then same namespace; not found — the first."""
         if len(funcs) <= 1:
             return funcs[0] if funcs else None
         for group in ([func for func in funcs if func['file'] == caller['file']],
@@ -168,7 +168,7 @@ class _Resolver:
         return funcs[0]
 
     def _inherited(self, caller: dict, candidates: list) -> list:
-        """Методы предков по цепочке `extends`; глубже разобранного кода — пусто."""
+        """Ancestor methods along the `extends` chain; deeper than the parsed code — empty."""
         seen, queue = {caller['cls']}, list(self.classes.get(caller['cls'], ()))
         while queue:
             cls = queue.pop(0)
@@ -182,7 +182,7 @@ class _Resolver:
         return []
 
     def const(self, text: str, cls: str) -> str:
-        """Значение константы по ссылке `self::K`, `self.K`, `Cls::K`, `Cls.K` или голому `K`."""
+        """Constant value by reference `self::K`, `self.K`, `Cls::K`, `Cls.K` or bare `K`."""
         text = text.lstrip('@')
         names = [text, text.replace('::', '.')]
         if cls:
@@ -205,7 +205,7 @@ def _code_map_model_steps(func, resolve, conds, caught, stack, depth) -> list:
         kind = event['kind']
         if kind == 'throw':
             last_throw = event['line']
-            steps.append(dict(here, kind='throw', label=event['name'] or 'исключение'))
+            steps.append(dict(here, kind='throw', label=event['name'] or 'exception'))
         elif kind == 'key':
             key = event['key']
             if key.startswith('@'):
@@ -231,7 +231,7 @@ def _code_map_model_steps(func, resolve, conds, caught, stack, depth) -> list:
 
 
 def _code_map_model_effect(event, func, resolve) -> dict:
-    """Шаг из вызова чужого кода, если это действие над сущностью; иначе пусто."""
+    """A step from a foreign code call if it is an action over an entity; otherwise empty."""
     name, recv = event['name'], event.get('recv') or ''
     for arg in event.get('args') or []:
         value = arg.strip('\'"') if arg[:1] in '\'"' else resolve.const(arg, func['cls'])
@@ -248,18 +248,18 @@ def _code_map_model_effect(event, func, resolve) -> dict:
 
 
 def _code_map_model_action(step) -> bool:
-    """Ради такого шага сценарий идёт на схему: любое действие, ключ другому сценарию, чтение входа."""
+    """For such a step the scenario goes onto the schema: any action, a key to another scenario, an input read."""
     return (step['kind'] != 'key' or step['shared']
             or step['op'] == 'read' and CODE_MAP_CHECK_INPUT.search(step['family']) is not None)
 
 
 def _code_map_model_keys(scenarios) -> dict:
-    """Ключи, которые один сценарий пишет, а другой читает, — данные, переданные между ними.
+    """Keys one scenario writes and another reads — data passed between them.
 
-    ⚠ Ключ — пара (семейство переменной, имя): `threeD` в теле запроса (`$data[…]`) и в ответе
-    (`$response[…]`) — разные данные с одним именем, связи между ними нет. Поэтому в словарях
-    и проверках ключ живёт парой; на схеме имя остаётся коротким, а то же имя в двух
-    семействах показывается с префиксом семейства — иначе их не отличить.
+    ⚠ A key is a pair (variable family, name): `threeD` in the request body (`$data[…]`) and in the response
+    (`$response[…]`) are different data with one name, no link between them. That is why in dicts
+    and checks the key lives as a pair; on the schema the name stays short, and the same name in two
+    families is shown with the family prefix — otherwise they are indistinguishable.
     """
     found = defaultdict(lambda: {'write': [], 'read': []})
     for scenario in scenarios:
@@ -280,12 +280,12 @@ def _code_map_model_keys(scenarios) -> dict:
 
 
 def _code_map_model_const(key: str, resolve, cls: str) -> str:
-    """Ключ-константа `@Cls::NAME` / `@Cls.NAME` → её значение; не раскрылась — короткое имя."""
+    """Constant key `@Cls::NAME` / `@Cls.NAME` → its value; not resolved — the short name."""
     return resolve.const(key, cls) or re.split(r'::|\.', key[1:])[-1]
 
 
 def _code_map_model_family(base: str) -> str:
-    """Семейство переменной ключа: `$extra`, `$payment->getExtra()`, `self.extra` → `extra`."""
+    """Variable family of a key: `$extra`, `$payment->getExtra()`, `self.extra` → `extra`."""
     head = re.sub(r'\[.*$', '', base)
     words = re.findall(r'[A-Za-z_]\w*', head)
     word = words[-1] if words else head
