@@ -1,13 +1,13 @@
-"""Тесты реестра промахов: строка на шаг без подходящего инструмента, сводка повторов, backfill.
+"""Tests of the miss registry: a line per step with no suitable tool, the repeats summary, backfill.
 
-Реестр дописывается из журнала показов (`tool_find_journal_add`), поэтому здесь проверяются
-форма строки (проект, запрос, шаг, контекст человека), молчание без промаха и без файла,
-сборка контекста из fabricated-транскрипта (реплика человека, не вывод инструментов),
-фильтры чтения, группировка сводки (регистр, пробелы, хвостовая точка — одна строка) и
-идемпотентность `--backfill` с контекстом **до** времени записи.
+The registry is appended from the impressions journal (`tool_find_journal_add`), so checked here are
+the line's shape (project, query, step, human context), silence without a miss and without a file,
+context built from a fabricated transcript (a human remark, not a tool output), read filters, the
+summary grouping (case, spaces, trailing dot — one line) and the idempotence of `--backfill` with the
+context **before** the record time.
 
-Сети и живых транскриптов нет: журнал, реестр и транскрипт — под `tmp_path`, домашний
-кэш тесты не трогают.
+No network and no live transcripts: journal, registry and transcript are under `tmp_path`, the tests
+do not touch the home cache.
 """
 import datetime
 import json
@@ -22,13 +22,13 @@ import tool_.tool_missing as missing
 
 
 def _iso(stamp: float) -> str:
-    """ISO-время строки транскрипта по unix-времени — как пишет Claude Code."""
+    """The ISO time of a transcript line from unix time — as Claude Code writes it."""
     return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
 
 
 @pytest.fixture(autouse=True)
 def _cache_to_tmp(tmp_path, monkeypatch):
-    """Реестр, журнал и cwd — под tmp_path; выключатель снят, сессия фиксирована."""
+    """The registry, journal and cwd under tmp_path; the switch is off, the session is fixed."""
     monkeypatch.setenv(missing.TOOL_MISSING_FILE_ENV, str(tmp_path / 'missing.jsonl'))
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / 'recipes.jsonl'))
     monkeypatch.delenv(missing.TOOL_MISSING_OFF_ENV, raising=False)
@@ -38,28 +38,28 @@ def _cache_to_tmp(tmp_path, monkeypatch):
 
 
 def _registry(path: Path) -> list:
-    """Строки реестра как словари — то, что дописано на диске."""
+    """The registry lines as dictionaries — what was appended to the disk."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
 
 
 def _transcript(tmp_path, rows) -> Path:
-    """Fabricated транскрипт: строки как в `~/.claude/projects/.../<session>.jsonl`."""
+    """A fabricated transcript: lines like in `~/.claude/projects/.../<session>.jsonl`."""
     path = tmp_path / 'session.jsonl'
     path.write_text('\n'.join(json.dumps(row, ensure_ascii=False) for row in rows), encoding='utf-8')
     return path
 
 
 def _transcript_at(tmp_path, monkeypatch, rows):
-    """Транскрипт подменён: вместо поиска по `~/.claude` — fabricated файл."""
+    """The transcript is swapped: instead of searching `~/.claude` — a fabricated file."""
     path = _transcript(tmp_path, rows)
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': str(path))
     return path
 
 
 def _record(steps, stamp=None, query='первый шаг, отправить колбэк повторно'):
-    """Запись журнала показов с шагами — ровно то, что передаёт `tool_find_journal_add`."""
+    """An impressions journal record with steps — exactly what `tool_find_journal_add` passes."""
     return {'t': stamp if stamp is not None else time.time(), 'session': 's-1',
             'cwd': os.getcwd(), 'kind': 'chain', 'query': query, 'steps': steps}
 
@@ -70,7 +70,7 @@ def _miss(text, lexical='notify_send', score=0.04):
 
 
 def test_add_writes_one_row_per_miss_step(tmp_path):
-    """Каждый шаг с `reranker_none` — строка реестра; шаги, где реранкер поверил, мимо."""
+    """Every step with `reranker_none` is a registry line; steps where the reranker believed pass by."""
     record = _record([{'text': 'найти платёж', 'lexical': 'db_query', 'reranker': 'db_query',
                        'reranker_score': 0.9, 'reranker_none': False}, _miss('отправить колбэк повторно')])
 
@@ -85,7 +85,7 @@ def test_add_writes_one_row_per_miss_step(tmp_path):
 
 
 def test_add_without_miss_never_reads_transcript(tmp_path, monkeypatch):
-    """Нет промаха — реестр молчит и транскрипт не открывается: запись не стоит поиска."""
+    """No miss — the registry is silent and the transcript is not opened: the record is not worth the search."""
     calls = []
     monkeypatch.setattr(missing, 'claude_session_transcript_path',
                         lambda session, cwd='': calls.append(session) or '')
@@ -96,7 +96,7 @@ def test_add_without_miss_never_reads_transcript(tmp_path, monkeypatch):
 
 
 def test_add_without_transcript_keeps_record_without_context(tmp_path, monkeypatch):
-    """Транскрипта нет (сессия не от Claude Code) — строка реестра всё равно пишется, без контекста."""
+    """No transcript (the session is not from Claude Code) — the registry line is still written, without context."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
     assert missing.tool_missing_add(_record([_miss('отправить колбэк повторно')])) == 1
@@ -106,7 +106,7 @@ def test_add_without_transcript_keeps_record_without_context(tmp_path, monkeypat
 
 
 def test_context_is_last_human_message_trimmed(tmp_path, monkeypatch):
-    """Контекст — последняя реплика человека: выводы инструментов и вставки харнеса мимо, нововые строки — в пробелы."""
+    """The context is the last human remark: tool outputs and harness inserts pass by, newer lines — into spaces."""
     _transcript_at(tmp_path, monkeypatch, [
         {'type': 'user', 'message': {'role': 'user', 'content': 'Нужно\n\nвручную отправить\nколбэк'},
          'timestamp': _iso(time.time() - 300)},
@@ -122,7 +122,7 @@ def test_context_is_last_human_message_trimmed(tmp_path, monkeypatch):
 
 
 def test_context_of_endless_reply_trims_to_four_hundred(tmp_path, monkeypatch):
-    """Реплика длиннее 400 знаков — обрезана с многоточием, таблица от неё не разъезжается."""
+    """A remark longer than 400 characters — trimmed with an ellipsis, the table does not spread from it."""
     _transcript_at(tmp_path, monkeypatch, [
         {'type': 'user', 'message': {'role': 'user', 'content': 'д' * 900}, 'timestamp': _iso(time.time())}])
 
@@ -134,7 +134,7 @@ def test_context_of_endless_reply_trims_to_four_hundred(tmp_path, monkeypatch):
 
 
 def test_journal_miss_lands_in_registry(tmp_path, monkeypatch):
-    """Промах плоского поиска: журнал записал строку и тем же местом дописал реестр."""
+    """A flat-search miss: the journal wrote a line and appended the registry at the same place."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
     assert journal.tool_find_journal_flat('что-то редкое', [{'name': 'a_tool'}],
@@ -145,7 +145,7 @@ def test_journal_miss_lands_in_registry(tmp_path, monkeypatch):
 
 
 def test_off_switch_writes_nothing(tmp_path, monkeypatch):
-    """`TOOL_USAGE_OFF=1` гасит и журнал, и реестр: обе записи на одном выключателе."""
+    """`TOOL_USAGE_OFF=1` turns off both the journal and the registry: both records are on one switch."""
     monkeypatch.setenv(missing.TOOL_MISSING_OFF_ENV, '1')
 
     assert missing.tool_missing_add(_record([_miss('отправить колбэк повторно')])) == 0
@@ -153,7 +153,7 @@ def test_off_switch_writes_nothing(tmp_path, monkeypatch):
 
 
 def test_load_filters_days_and_project(tmp_path):
-    """Чтение: окно в днях и имя проекта; битая строка — мимо, не ошибка."""
+    """Reading: the window in days and the project name; a broken line passes by, not an error."""
     path = tmp_path / 'missing.jsonl'
     now = time.time()
     path.write_text('\n'.join([
@@ -169,7 +169,7 @@ def test_load_filters_days_and_project(tmp_path):
 
 
 def test_report_groups_repeats_regardless_of_letters_and_dots(tmp_path):
-    """Сводка: один намер в разном написании — одна строка; счёт, сессии, времена — свёрнуты."""
+    """The summary: one intent in different spelling — one line; the count, sessions, times — collapsed."""
     path = tmp_path / 'missing.jsonl'
     now = time.time()
     rows = [{'t': now - 200, 'session': 's-1', 'project': 'alpha', 'step': 'отправить колбэк повторно',
@@ -182,16 +182,16 @@ def test_report_groups_repeats_regardless_of_letters_and_dots(tmp_path):
 
     report = missing.tool_missing_report()
 
-    first, second = report                                   # повторы впереди, одиночка за ними
+    first, second = report                                   # the repeats in front, the singleton after
     assert first['count'] == 2 and first['sessions'] == 2 and first['project'] == 'alpha'
     assert first['first_t'] == pytest.approx(now - 200) and first['last_t'] == pytest.approx(now - 100)
-    assert first['context'] == 'поздний контекст'            # контекст последней записи группы
+    assert first['context'] == 'поздний контекст'            # the context of the group's last record
     assert first['lexical'] == 'callback_send'
     assert second['count'] == 1
 
 
 def test_report_table_shortens_context(tmp_path):
-    """Таблица: шапка и колонки; контекст в таблице — не длиннее 120 знаков."""
+    """The table: header and columns; the context in the table is no longer than 120 characters."""
     path = tmp_path / 'missing.jsonl'
     path.write_text(json.dumps({'t': time.time(), 'session': 's-1', 'project': 'alpha',
                                 'step': 'отправить колбэк повторно', 'context': 'к' * 300}),
@@ -199,18 +199,18 @@ def test_report_table_shortens_context(tmp_path):
 
     table = missing.tool_missing_text(missing.tool_missing_report())
 
-    assert table.splitlines()[0].startswith('Раз | Проект | Запрос | Сессий | Последний раз')
+    assert table.splitlines()[0].startswith('Times | Project | Query | Sessions | Last time')
     assert len(table.splitlines()[1].split(' | ')[-1]) == missing.TOOL_MISSING_TABLE_CONTEXT_CHARS + 1
 
 
 def test_backfill_imports_once_and_takes_context_before_record(tmp_path, monkeypatch):
-    """`--backfill`: промахи журнала попадают в реестр один раз; контекст — реплика ДО времени записи."""
+    """`--backfill`: the journal misses land in the registry once; the context is the remark BEFORE the record time."""
     stamp = time.time() - 3600
     journal.tool_find_journal_add('найти платёж, отправить колбэк', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
                                   [{'text': 'отправить колбэк повторно', 'reranker_none': True,
                                     'lexical': 'notify_send', 'reranker_score': 0.03}], path=tmp_path / 'recipes.jsonl')
     record, = journal.tool_find_journal_load(path=tmp_path / 'recipes.jsonl')
-    record['t'] = stamp                              # запись в прошлое: проверка отсечки по времени
+    record['t'] = stamp                              # the record into the past: checking the time cut
     (tmp_path / 'recipes.jsonl').write_text(json.dumps(record), encoding='utf-8')
     _transcript_at(tmp_path, monkeypatch, [
         {'type': 'user', 'message': {'role': 'user', 'content': 'проверял платёж в stage'},
@@ -218,7 +218,7 @@ def test_backfill_imports_once_and_takes_context_before_record(tmp_path, monkeyp
         {'type': 'user', 'message': {'role': 'user', 'content': 'реплика после записи'},
          'timestamp': _iso(stamp + 600)},
     ])
-    registry = tmp_path / 'other.jsonl'         # не env-ный: живая допись журнала сюда не льётся
+    registry = tmp_path / 'other.jsonl'         # not the env one: the journal's live append does not flow here
     assert missing.tool_missing_backfill(journal=tmp_path / 'recipes.jsonl', path=registry) == 1
     assert missing.tool_missing_backfill(journal=tmp_path / 'recipes.jsonl', path=registry) == 0
 
@@ -228,7 +228,7 @@ def test_backfill_imports_once_and_takes_context_before_record(tmp_path, monkeyp
 
 
 def test_backfill_skips_rows_already_in_registry(tmp_path):
-    """Дедупликация по (сессия, время, шаг): то же время и шаг во второй раз — ноль строк."""
+    """Deduplication by (session, time, step): the same time and step a second time — zero lines."""
     stamp = 1234567890.5
     registry = tmp_path / 'other.jsonl'
     journal_path = tmp_path / 'recipes.jsonl'
@@ -246,9 +246,9 @@ def test_backfill_skips_rows_already_in_registry(tmp_path):
 
 
 def test_cli_table_and_json(tmp_path, capsys):
-    """CLI: пустой реестр — честная строка; с данными — таблица или JSON по флагу."""
+    """CLI: an empty registry — an honest line; with data — a table or JSON by the flag."""
     assert missing._main([]) == 0
-    assert 'Промахов нет' in capsys.readouterr().out
+    assert 'No misses' in capsys.readouterr().out
 
     (tmp_path / 'missing.jsonl').write_text(
         json.dumps({'t': time.time(), 'session': 's-1', 'project': 'alpha',
@@ -263,9 +263,9 @@ def test_cli_table_and_json(tmp_path, capsys):
 
 
 def test_project_of_falls_back_to_cwd(tmp_path, monkeypatch):
-    """Имя проекта — basename git toplevel-а; git молчит или сломан — basename cwd."""
+    """The project name — the basename of the git toplevel; git silent or broken — the basename of cwd."""
     def _broken(*args, **kwargs):
-        raise OSError('git нет')
+        raise OSError('git missing')
 
     monkeypatch.setattr(missing.subprocess, 'run', _broken)
     assert missing._project_of(str(tmp_path)) == tmp_path.name

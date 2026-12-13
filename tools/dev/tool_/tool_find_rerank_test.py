@@ -1,9 +1,9 @@
-"""Тесты строки реранкера `tool_find`: формат, кандидаты, выключатели, сбои (без сети).
+"""Tests of the `tool_find` reranker line: format, candidates, switches, failures (no network).
 
-Сервис реранкера подменный: `ai_llm_rerank` и `ai_llm_rerank_enabled` модуля под теста
-заменяются фикстурой — здесь проверяется, что строка делает с ответом сервиса и что
-выдачу шагов она не переставляет, а не HTTP сервиса самого по себе. Порядок лексической
-выдачи — контракт: строка реранкера всегда добавка под готовой выдачей.
+The reranker service is a stand-in: the module's `ai_llm_rerank` and `ai_llm_rerank_enabled` are
+replaced by the fixture — what is checked here is what the line does with the service answer and
+that it does not reorder the step output, not the HTTP of the service itself. The order of the
+lexical output is a contract: the reranker line is always an add-on under the finished output.
 """
 import pytest
 
@@ -20,7 +20,7 @@ from tool_.tool_find_steps import tool_find_steps_text
 
 @pytest.fixture
 def rerank(monkeypatch):
-    """Подменный реранкер: убывающие оценки по порядку кандидатов, вызовы запоминаются."""
+    """A stand-in reranker: descending scores by the candidate order, the calls are remembered."""
     calls = []
 
     def fake(query, texts, top_n=None):
@@ -35,29 +35,29 @@ def rerank(monkeypatch):
 
 
 def _rec(name, where='', kind='func', coverage=0.9, weight=7.0, summary='', search=''):
-    """Запись вида записей `tool_find`: нужные поля, без остального описи."""
+    """A record in the `tool_find` record shape: the needed fields, without the rest of the catalog."""
     return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
             'summary': summary or f'О функции {name}', 'text': '', 'search': search,
             'cli': False, 'coverage': coverage, 'weight': weight}
 
 
-# ————— формат документа и кандидаты —————
+# ————— document format and candidates —————
 
 
 def test_doc_is_qualified_name_summary_and_phrases():
-    """Документ кандидата — «адрес:имя. первая строка докстринга. Ищут словами: …» (формат бенчмарка)."""
+    """The candidate document — "address:name. the first docstring line. Search: …" (the benchmark format)."""
     record = {'where': 'tool_/x.py', 'name': 'foo', 'summary': 'первая строка',
               'search': 'а, б'}
-    assert tool_find_rerank_doc(record) == 'tool_/x.py:foo. первая строка. Ищут словами: а, б'
+    assert tool_find_rerank_doc(record) == 'tool_/x.py:foo. первая строка. Search: а, б'
 
 
 def test_doc_without_optional_fields_keeps_just_the_name():
-    """У своей находки проекта нет `where` и опися — документ не роняется и не пустеет."""
+    """A project find without `where` and a description — the document does not fall and does not go empty."""
     assert tool_find_rerank_doc({'name': 'acme_find'}) == 'acme_find'
 
 
 def test_candidates_dedup_by_name_and_lexical_top_first():
-    """Кандидаты: верхние десять лексики, смысловые дописываются, дубли по имени отбрасываются."""
+    """The candidates: the top ten lexical, the semantic ones appended, name duplicates thrown away."""
     lexical = [_rec(f'lex_{index}') for index in range(TOOL_FIND_RERANK_LEX_TOP + 3)]
     semantic = [_rec('lex_2'), _rec('sem_1')]
 
@@ -65,15 +65,15 @@ def test_candidates_dedup_by_name_and_lexical_top_first():
 
     names = [record['name'] for record in candidates]
     assert names[:TOOL_FIND_RERANK_LEX_TOP] == [f'lex_{index}' for index in range(TOOL_FIND_RERANK_LEX_TOP)]
-    assert 'sem_1' in names and names.count('lex_2') == 1          # дубль отброшен
-    assert names.index('sem_1') > names.index('lex_0')             # лексика первыми
+    assert 'sem_1' in names and names.count('lex_2') == 1          # duplicate thrown away
+    assert names.index('sem_1') > names.index('lex_0')             # lexical first
 
 
-# ————— выбор лучшего и печатная строка —————
+# ————— best choice and the printed line —————
 
 
 def test_best_returns_scored_pairs_and_passes_step_query(rerank):
-    """Лучший — первая пара (запись, оценка); сервису уходит текст шага и топ `limit`."""
+    """The best is the first pair (record, score); the service gets the step text and the top `limit`."""
     lexical = [_rec('first'), _rec('second')]
 
     best = tool_find_rerank_best('текст шага', lexical, limit=2)
@@ -84,36 +84,36 @@ def test_best_returns_scored_pairs_and_passes_step_query(rerank):
 
 
 def test_line_shows_score_and_agreement_marker(rerank):
-    """Строка — «лучшее (реранкер): адрес:имя (оценка X.XX)»; лучшее = первая строка — с пометкой."""
+    """The line — "best (reranker): address:name (score X.XX)"; the best = the first line — with the marker."""
     lexical = [_rec('first', where='ns_/first.py')]
 
     line = tool_find_rerank_line('запрос', lexical, [])
 
-    assert line == ('  лучшее (реранкер): ns_/first.py:first  (оценка 0.90)'
-                    '  = совпадает с первой строкой')
+    assert line == ('  best (reranker): ns_/first.py:first  (score 0.90)'
+                    '  = matches the first line')
 
 
 def test_line_without_marker_when_best_differs(rerank, monkeypatch):
-    """Лучшее не первой строкой — пометка «совпадает» не ставится; оценка ниже порога — строки нет."""
+    """The best is not the first line — the "matches" marker is not set; a score below the threshold — the "none" line."""
     lexical = [_rec('first'), _rec('second')]
 
     def fake(query, texts, top_n=None):
-        return [(1, 0.55)]                                          # лучше — вторая находка
+        return [(1, 0.55)]                                          # better — the second find
 
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank', fake)
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank_enabled', lambda: True)
 
     line = tool_find_rerank_line('запрос', lexical, [])
-    assert line == '  лучшее (реранкер): ns_/second.py:second  (оценка 0.55)'
+    assert line == '  best (reranker): ns_/second.py:second  (score 0.55)'
 
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank',
-                        lambda query, texts, top_n=None: [(0, 0.1)])  # шум ниже порога
+                        lambda query, texts, top_n=None: [(0, 0.1)])  # noise below the threshold
     assert tool_find_rerank_line('запрос', lexical, []) == (
-        '  лучшее (реранкер): нет подходящего инструмента  (лучшая оценка 0.10)')
+        '  best (reranker): no suitable tool  (best score 0.10)')
 
 
 def test_kill_switch_makes_no_calls(monkeypatch):
-    """`TOOL_FIND_RERANK=0` — ни вызова сервиса, ни строки; выключенный сервис — то же молчание."""
+    """`TOOL_FIND_RERANK=0` — no service call, no line; a switched-off service — the same silence."""
     calls = []
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank',
                         lambda query, texts, top_n=None: calls.append(query) or [(0, 0.9)])
@@ -133,7 +133,7 @@ def test_kill_switch_makes_no_calls(monkeypatch):
 
 
 def test_service_down_hides_line(rerank, monkeypatch):
-    """Сервис ответил `None` (не задан адрес, сервис лежит) — строки нет, выдача не тронута."""
+    """The service answered `None` (no address set, the service is down) — no line, the output untouched."""
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank', lambda query, texts, top_n=None: None)
 
     assert tool_find_rerank_best('запрос', [_rec('first')]) == []
@@ -141,28 +141,28 @@ def test_service_down_hides_line(rerank, monkeypatch):
 
 
 def test_empty_candidates_make_no_calls(rerank):
-    """Пустая выдача шага — реранкер не вызывается вовсе."""
+    """An empty step output — the reranker is not called at all."""
     assert tool_find_rerank_best('запрос', [], []) == []
     assert tool_find_rerank_line('запрос', [], []) == ''
     assert rerank == []
 
 
 def test_failure_hides_line_with_one_stderr(rerank, monkeypatch, capsys):
-    """Любой сбой — строка молча пропускается, одна отладочная строка в stderr."""
+    """Any failure — the line is silently skipped, one debug line in stderr."""
     def boom(query, texts, top_n=None):
-        raise RuntimeError('сервис упал')
+        raise RuntimeError('service fell')
 
     monkeypatch.setattr(rerank_module, 'ai_llm_rerank', boom)
 
     assert tool_find_rerank_line('запрос', [_rec('first')], []) == ''
-    assert 'реранкер' in capsys.readouterr().err
+    assert 'reranker' in capsys.readouterr().err
 
 
-# ————— строка под шагами цепочки —————
+# ————— the line under the chain steps —————
 
 
 def _steps_result():
-    """Два шага цепочки: находки есть у обоих, у второго — «ещё»."""
+    """Two chain steps: both have finds, the second one — a "more" case."""
     return {'steps': [
         {'text': 'проверить поды | проверить поды после выкатки', 'seen': 2,
          'variants': ['проверить поды', 'проверить поды после выкатки'],
@@ -176,44 +176,44 @@ def _steps_result():
 
 
 def test_steps_text_prints_rerank_line_per_step(rerank, monkeypatch):
-    """Под каждым шагом цепочки — своя строка реранкера; сервису уходит текст шага, не задача."""
+    """Under each chain step — its own reranker line; the service gets the step text, not the task."""
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
 
     text = tool_find_steps_text(_steps_result(), query='проверь поды, потом посчитай ошибки')
 
-    assert text.count('лучшее (реранкер):') == 2
+    assert text.count('best (reranker):') == 2
     assert [call['query'] for call in rerank] == ['проверить поды', 'снова посчитать ошибки']
     assert all('проверь поды, потом посчитай ошибки' != call['query'] for call in rerank)
 
 
 def test_steps_text_without_rerank_is_the_old_output(rerank, monkeypatch):
-    """Строка — добавка: выдача без неё байт в байт как без реранкера (порядок не переставлен)."""
+    """The line is an add-on: the output without it is byte for byte as without the reranker (the order is not reordered)."""
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
     with_rerank = tool_find_steps_text(_steps_result(), query='задача').splitlines()
 
     monkeypatch.setenv(TOOL_FIND_RERANK_ENV, '0')
     without = tool_find_steps_text(_steps_result(), query='задача').splitlines()
 
-    assert [line for line in with_rerank if 'лучшее (реранкер)' not in line] == without
+    assert [line for line in with_rerank if 'best (reranker)' not in line] == without
 
 
 def test_lines_parallel_keeps_order_and_length(rerank):
-    """Пул потоков по шагам: столько же строк, сколько элементов, порядок сохранён."""
+    """A thread pool over the steps: as many lines as items, the order kept."""
     items = [(f'шаг {index}', [_rec(f'hit_{index}')], []) for index in range(3)]
 
     lines = tool_find_rerank_lines(items)
 
     assert len(lines) == 3
-    assert all('лучшее (реранкер)' in line for line in lines)
+    assert all('best (reranker)' in line for line in lines)
     assert [call['query'] for call in sorted(rerank, key=lambda call: call['query'])] == \
            ['шаг 0', 'шаг 1', 'шаг 2']
 
 
-# ————— строка под плоской выдачей проекта —————
+# ————— the line under the flat project output —————
 
 
 class _Finder(ToolFindProject):
-    """Поддельный проект: корни заданы, вход — строка, своих находок нет."""
+    """A stand-in project: the roots are set, the entry — a string, its own finds are none."""
 
     def __init__(self, roots):
         self._roots = list(roots)
@@ -226,7 +226,7 @@ class _Finder(ToolFindProject):
 
 
 def test_project_flat_prints_rerank_line(rerank, monkeypatch, tmp_path, capsys):
-    """Плоская выдача проекта — со строкой реранкера под смысловым блоком; порядок не тронут."""
+    """The flat project output — with the reranker line under the semantic block; the order untouched."""
     monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
     monkeypatch.chdir(tmp_path)
@@ -241,19 +241,19 @@ def test_project_flat_prints_rerank_line(rerank, monkeypatch, tmp_path, capsys):
     _Finder([tmp_path]).main(['какой запрос'])
 
     out = capsys.readouterr().out
-    assert 'лучшее (реранкер):' in out
-    assert out.index('db_query') < out.index('лучшее (реранкер)')   # строка — под выдачей
+    assert 'best (reranker):' in out
+    assert out.index('db_query') < out.index('best (reranker)')   # the line — under the output
     assert rerank[0]['query'] == 'какой запрос'
 
 
 def _shared_hit(name, where, weight=3.0):
-    """Находка общего слоя — полная запись, какую выдаёт `tool_find()` (`kind` обязателен)."""
+    """A shared-layer find — the full record `tool_find()` hands out (`kind` is required)."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
 
 def test_imports_without_httpx_and_stays_off():
-    """Системный python3 хуков без httpx: модуль импортируется, реранкер выключен."""
+    """The hooks' system python3 without httpx: the module imports, the reranker is off."""
     import subprocess, sys, textwrap
     code = textwrap.dedent('''
         import builtins, sys

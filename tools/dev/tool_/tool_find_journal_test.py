@@ -1,12 +1,12 @@
-"""Тесты журнала поисков: запись одного поиска, чтение по сессии и времени, запись из входов.
+"""Search journal tests: writing one search, reading by session and time, writing from the entries.
 
-Журнал — данные, а не текст: хук показывает сессии новые строки и двигает свой курсор, поэтому
-здесь проверяется форма записи (вид, шаги выбора, реранкер, сохранённый рецепт), молчание
-выключателя и сбоев записи, фильтры чтения — и то, что каждый текстовый вход поиска оставляет
-запись сам, без зова хука.
+The journal is data, not text: the hook shows the session the new lines and moves its cursor, so
+here the record shape is checked (the kind, the choice steps, the reranker, the saved recipe), the
+silence of the switch and of write failures, the read filters — and that every text entry of the
+search leaves the record itself, without a call to the hook.
 
-Сеть, модели и живой реранкер не зовут: входы записей идут под `TOOL_FIND_RERANK=0`, журнал —
-под `tmp_path`, домашний кэш тесты не трогают вовсе.
+No network, no models and no live reranker are called: the record entries run under
+`TOOL_FIND_RERANK=0`, the journal — under `tmp_path`, and the tests do not touch the home cache at all.
 """
 import os
 import stat
@@ -19,17 +19,17 @@ import tool_.tool_find as tf_module
 import tool_.tool_find_journal as journal
 import tool_.tool_find_project as project_module
 
-RECIPES = 'recipes.jsonl'  # имя журнала в тестах: путь к нему задаёт фикстура ниже
+RECIPES = 'recipes.jsonl'  # the journal name in tests: the fixture below sets its path
 
 
 @pytest.fixture(autouse=True)
 def _journal_to_tmp(tmp_path, monkeypatch):
-    """Журнал — под tmp_path, в пустом каталоге и без реранкера: домашний кэш и сеть мимо."""
+    """The journal goes under tmp_path, into an empty directory and without a reranker: the home cache and the network bypass."""
     path = tmp_path / RECIPES
     monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(path))
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
-    monkeypatch.setenv('TOOL_FIND_RERANK', '0')            # записи входов — без похода к сервису
+    monkeypatch.setenv('TOOL_FIND_RERANK', '0')            # the entries write without a trip to the service
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-journal')
     monkeypatch.delenv(tf_module.TOOL_FIND_ROOTS_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
@@ -37,7 +37,7 @@ def _journal_to_tmp(tmp_path, monkeypatch):
 
 
 def test_chain_record_holds_kind_query_steps_and_recipe():
-    """Запись цепочки: вид, запрос, шаги выбора (первая находка, реранкер, сдвиг) и верх рецепта."""
+    """The chain record: the kind, the query, the choice steps (the top find, the reranker, the shift) and the top of the recipe."""
     result = {
         'steps': [
             {'text': 'проверить выкладку на проде', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False,
@@ -56,7 +56,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_CHAIN
     assert record['query'] == query
     assert record['session'] == 's-journal' and record['cwd'] == os.getcwd()
-    assert abs(record['t'] - time.time()) < 60          # время записи — не строка и не дата
+    assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
     assert record['steps'][0] == {'text': 'проверить выкладку на проде', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
                                   'reranker_none': False, 'affinity_moved': False}
@@ -68,7 +68,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
 
 
 def test_flat_record_is_one_step_holding_the_query():
-    """Плоский поиск: вид `flat`, один шаг — сам запрос, верх находок и выбор реранкера того же запроса."""
+    """The flat search: the kind `flat`, one step — the query itself, the top of the finds and the reranker's pick for the same query."""
     hits = [{'name': 'browser_capture_shot'}, {'name': 'browser_open'}]
     rerank = {'head': 'browser_/browser_capture_shot.py:browser_capture_shot', 'score': 0.95,
               'none': False, 'same': True}
@@ -82,11 +82,11 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['steps'] == [{'text': 'снять скриншот страницы', 'lexical': 'browser_capture_shot',
                                 'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
                                 'reranker_none': False, 'affinity_moved': False}]
-    assert record['saved_recipe'] is None                 # рецепта не было — null, а не пустой словарь
+    assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
 
 
 def test_reranker_that_believed_no_one_is_remembered():
-    """Реранкер не поверил ни одному кандидату: выбора нет (`null`), но признак и оценка на месте."""
+    """The reranker believed no candidate: the choice is gone (`null`), but the mark and the score are in place."""
     rerank = {'head': None, 'score': 0.05, 'none': True, 'same': False}
 
     journal.tool_find_journal_flat('что-нибудь новое', [{'name': 'db_query'}], rerank=rerank)
@@ -98,7 +98,7 @@ def test_reranker_that_believed_no_one_is_remembered():
 
 
 def test_empty_flat_search_still_writes_its_query():
-    """Пустая выдача — запись есть: шаг с запросом и без выбора; человек видит «не нашлось»."""
+    """An empty output — the record is still there: a step with the query and without a choice; the human sees "nothing found"."""
     journal.tool_find_journal_flat('непонятный запрос', [])
 
     record, = journal.tool_find_journal_load()
@@ -109,7 +109,7 @@ def test_empty_flat_search_still_writes_its_query():
 
 
 def test_step_fields_survive_junk():
-    """Шаг — не словарь и поля не те: запись держит форму, лишнее мимо, нет поля — пусто."""
+    """A step is not a dict and the fields are wrong: the record keeps its shape, the extra bypasses, a missing field is empty."""
     journal.tool_find_journal_add('запрос', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
                                   ['мусор', None, {'text': 42, 'lexical': 'a_:b_tool',
                                                    'reranker_score': 'не число', 'affinity_moved': 'да'}])
@@ -118,13 +118,13 @@ def test_step_fields_survive_junk():
     empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
              'reranker_none': False, 'affinity_moved': False}
 
-    assert steps[0] == empty and steps[1] == empty       # не словарь — шаг без формы, но строка есть
+    assert steps[0] == empty and steps[1] == empty       # not a dict — a step without a shape, but the line is there
     assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'reranker': None,
                         'reranker_score': None, 'reranker_none': False, 'affinity_moved': True}
 
 
 def test_saved_recipe_without_title_is_dropped():
-    """Сохранённый рецепт без заголовка в журнал не идёт; `id` годится вместо `title`."""
+    """A saved recipe without a title does not go into the journal; `id` serves instead of `title`."""
     journal.tool_find_journal_flat('первый запрос', [], saved_recipe={'similarity': 0.5})
     journal.tool_find_journal_flat('второй запрос', [], saved_recipe={'id': 'r-1', 'similarity': None})
     journal.tool_find_journal_flat('третий запрос', [], saved_recipe='мусор')
@@ -135,7 +135,7 @@ def test_saved_recipe_without_title_is_dropped():
 
 
 def test_tool_usage_off_writes_nothing(monkeypatch):
-    """Замер (`TOOL_USAGE_OFF=1`): журнал не пишется вовсе — ни цепочка, ни плоский поиск."""
+    """The measurement (`TOOL_USAGE_OFF=1`): the journal is not written at all — neither chain nor flat search."""
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, '1')
 
     assert not journal.tool_find_journal_chain('запрос', {'steps': []})
@@ -143,7 +143,7 @@ def test_tool_usage_off_writes_nothing(monkeypatch):
 
 
 def test_records_append_in_order_not_replace(tmp_path):
-    """Два поиска — две строки в порядке дописывания: файл не перезаписывается."""
+    """Two searches — two lines in append order: the file is not overwritten."""
     journal.tool_find_journal_flat('первый', [])
     journal.tool_find_journal_flat('второй', [])
 
@@ -154,20 +154,20 @@ def test_records_append_in_order_not_replace(tmp_path):
 
 
 def test_journal_file_is_private(tmp_path):
-    """Файл журнала — 0600: в нём запросы и пути человека, чужому читать их не нужно."""
+    """The journal file is 0600: it holds the human's queries and paths, strangers do not need to read them."""
     journal.tool_find_journal_flat('приватный запрос', [])
 
     assert stat.S_IMODE((tmp_path / RECIPES).stat().st_mode) == 0o600
 
 
 def test_write_failure_is_silent_not_fatal(tmp_path):
-    """Путь занят каталогом: запись не случается, но и выброса нет — показ не держит ход."""
+    """The path is taken by a directory: the write does not happen, but there is no throw either — the show does not hold the run."""
     assert not journal.tool_find_journal_flat('запрос', [], path=tmp_path)
     assert not journal.tool_find_journal_add('запрос', journal.TOOL_FIND_JOURNAL_KIND_FLAT, [], path=tmp_path)
 
 
 def test_load_filters_by_session_and_time(monkeypatch):
-    """Чтение: фильтр по сессии и по времени — своё и новое, остальное мимо."""
+    """Reading: the filter by session and by time — own and new, the rest bypasses."""
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'a')
     journal.tool_find_journal_flat('запрос первой', [])
     first = journal.tool_find_journal_load()[0]['t']
@@ -176,16 +176,16 @@ def test_load_filters_by_session_and_time(monkeypatch):
     journal.tool_find_journal_flat('запрос второй', [])
     second = journal.tool_find_journal_load()[-1]['t']
 
-    assert second > first                                # время записи растёт: фильтру есть что отсеять
+    assert second > first                                # the write time grows: the filter has something to cut
     assert [record['query'] for record in journal.tool_find_journal_load(session='a')] == ['запрос первой']
     assert [record['query'] for record in journal.tool_find_journal_load(session='b')] == ['запрос второй']
     assert [record['query'] for record in journal.tool_find_journal_load(since=first)] == ['запрос второй']
     assert journal.tool_find_journal_load(since=second) == []
-    assert len(journal.tool_find_journal_load()) == 2    # без фильтров — все и по порядку
+    assert len(journal.tool_find_journal_load()) == 2    # without filters — all of them, in order
 
 
 def test_load_skips_garbage_lines_and_missing_file(tmp_path):
-    """Журнал — чужой файл: мусор в строках мимо, битого пути — пустой список, а не выброс."""
+    """The journal is someone else's file: garbage in lines bypasses, a broken path — an empty list, not a throw."""
     (tmp_path / RECIPES).write_text(
         '{"t": 1, "query": "живая"}\nне json\n[1, 2]\n\n{"query": "без времени"}\n', encoding='utf-8')
 
@@ -194,7 +194,7 @@ def test_load_skips_garbage_lines_and_missing_file(tmp_path):
 
 
 def test_flat_cli_writes_a_flat_record(monkeypatch):
-    """Плоский вход (`--flat`) оставляет запись сам: вид `flat`, запрос, верх находок, реранкер выключен."""
+    """The flat entry (`--flat`) leaves the record itself: the kind `flat`, the query, the top of finds, the reranker off."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
     tf_module.main(['разовый', 'запрос', 'к', 'базе', '--flat'])
@@ -206,12 +206,12 @@ def test_flat_cli_writes_a_flat_record(monkeypatch):
     step, = record['steps']
 
     assert step['text'] == 'разовый запрос к базе' and step['lexical'] == 'db_query'
-    assert step['reranker'] is None and step['reranker_score'] is None   # реранкер выключен замером
-    assert record['saved_recipe'] is None                                # рецепт в проекте не найден
+    assert step['reranker'] is None and step['reranker_score'] is None   # the reranker is turned off by the measurement
+    assert record['saved_recipe'] is None                                # no recipe found in the project
 
 
 def test_chain_cli_writes_a_chain_record(monkeypatch):
-    """Многошаговый запрос — запись цепочки: по шагу на каждый шаг, порядок шагов как в выдаче."""
+    """A multi-step query — a chain record: one step per each step, the step order as in the output."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
     tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
@@ -220,16 +220,16 @@ def test_chain_cli_writes_a_chain_record(monkeypatch):
 
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_CHAIN
     assert [step['text'] for step in record['steps']] == ['разовый запрос к базе', 'открыть консоль']
-    assert record['steps'][0]['lexical'] == 'db_query'      # шаг взял верх своего проекта
-    assert all(step['lexical'] for step in record['steps'])   # каждый шаг выбрал инструмент
+    assert record['steps'][0]['lexical'] == 'db_query'      # the step took the top of its own project
+    assert all(step['lexical'] for step in record['steps'])   # every step chose a tool
 
 
 def test_project_entry_writes_a_record_per_show(monkeypatch):
-    """Проектный вход пишет журнал сам и на цепочку, и на `--flat`: по записи на показ."""
+    """The project entry writes the journal itself for both the chain and `--flat`: one record per show."""
     _project(Path.cwd())
 
     class AcmeFind(project_module.ToolFindProject):
-        """Проектный вход теста: корни — временный проект, запуск — как у `bin/cai find`."""
+        """The test project entry: the roots — a temporary project, the launch — like `bin/cai find`."""
 
         def roots(self) -> list:
             return [str(Path.cwd() / 'proj' / 'src')]
@@ -246,10 +246,10 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
     assert all(record['steps'] for record in journal.tool_find_journal_load())
 
 
-# ── детали реализации: ниже публичных (code_rules.md, §3) ──
+# ── implementation details: below the public ones (code_rules.md, §3) ──
 
 def _project(base: Path) -> Path:
-    """Каталог проекта с `src/` и докстрингами под запросы тестов: опись мала, поиск быстр."""
+    """A project directory with `src/` and docstrings for the test queries: the inventory is small, the search is fast."""
     for where, text in (
             ('src/db_/db_query.py', 'def db_query(sql):\n    """Разовый запрос к базе."""\n'),
             ('src/ci_/acme_ci_which.py',

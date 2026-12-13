@@ -1,71 +1,75 @@
-"""Строка реранкера для `tool_find`: «лучшее (реранкер): …» под шагом или плоским ответом.
+"""The reranker line for `tool_find`: "best (reranker): …" under a step or a flat answer.
 
-Лексический порядок `tool_find` не переранжируется — это контракт выдачи (раздел 6.3
-`docs/tool_find.md`). Реранкер — **добавка**: у шага (или плоского запроса) уже есть
-кандидаты — лексическая выдача и смысловой блок; они сливаются в список (лексика —
-верхние `TOOL_FIND_RERANK_LEX_TOP`, дубли по имени отбрасываются), отдаются реранкеру
-(`ai_llm_rerank`, запрос — текст шага, не всей задачи), и под ответом печатается одна
-строка:
+The lexical order of `tool_find` is not re-ranked — that is the output contract (section 6.3
+of `docs/tool_find.md`). The reranker is an **add-on**: a step (or a flat query) already has
+candidates — the lexical output and the semantic block; they merge into one list (lexical —
+the top `TOOL_FIND_RERANK_LEX_TOP`, name duplicates thrown away), are handed to the reranker
+(`ai_llm_rerank`, the query — the text of the step, not the whole task), and one line is
+printed under the answer:
 
-    лучшее (реранкер): tool_/tool_find_x.py:foo  (оценка 0.93)
+    best (reranker): tool_/tool_find_x.py:foo  (score 0.93)
 
-Если лучшее совпало с первой строкой лексической выдачи, строка помечается
-`= совпадает с первой строкой` — реранкер подтверждает выбор, а не заменяет его.
+If the best matched the first line of the lexical output, the line is marked
+`= matches the first line` — the reranker confirms the choice, it does not replace it.
 
-Замер цепочного бенчмарка (32 DEV-строки): точность цепочки 72% → 88% при пошаговом
-реранке (S1: запрос = текст шага, кандидаты = лексика ∪ смысл). Цепочный реранк одной
-строкой (28%) и контекст всей задачи (78%) проигшали — не используются. Медиана
-реранк-вызова ~270 мс; шаги цепочки реранкуются параллельно (пул потоков), поэтому
-добавка к латентности цепочки — около одного вызова, а не сумма по шагам.
+Chain benchmark measurement (32 DEV rows): chain accuracy 72% → 88% with per-step reranking
+(S1: query = step text, candidates = lexical ∪ semantic). Chain rerank by one line (28%) and
+whole-task context (78%) lost — not used. Rerank call median ~270 ms; the chain steps are
+reranked in parallel (thread pool), so the latency add-on of a chain is about one call, not
+the sum over the steps.
 
-Мягко: нет `LLM_RERANK_API_URL` или сервис лежит — `ai_llm_rerank` отвечает `None`,
-строка не печатается; оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — шум, строка не
-печатается; любой сбой — строка молча пропускается (не больше одной отладочной строки
-в stderr). Выключается `TOOL_FIND_RERANK=0`.
+Soft: no `LLM_RERANK_API_URL` or the service is down — `ai_llm_rerank` answers `None`, the
+line is not printed; a score below `TOOL_FIND_RERANK_MIN_SCORE` is noise, the line is not
+printed; any failure — the line is silently skipped (no more than one debug line in stderr).
+Switched off by `TOOL_FIND_RERANK=0`.
 
-Решение и его печать разделены: `tool_find_rerank_choice` отдаёт **данные** выбора
-(`head`, `score`, `none`, `same`), `tool_find_rerank_text` — его **строку**. Печать и
-журнал поисков (`tool_/tool_find_journal.py`) берут один и тот же выбор: сервис реранкера
-зовётся один раз на запрос, второй вызов — ещё один поход по сети (~270 мс).
+The decision and its printing are separated: `tool_find_rerank_choice` returns the **data** of
+the choice (`head`, `score`, `none`, `same`), `tool_find_rerank_text` — its **line**. The
+printing and the search journal (`tool_/tool_find_journal.py`) take the same choice: the
+reranker service is called once per query, a second call is another trip over the network
+(~270 ms).
+
+Search: reranker line; best tool suggestion; per-step reranking; search output add-on.
 """
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-# Клиент реранкера тянет httpx (и через logging_ тоже), а `tool_find` импортируют хуки Claude Code
-# системным python3, где httpx нет: застава выкладки (`tool_instead` → `tool_find`) падала
-# ModuleNotFoundError на каждом Bash (2026-12-07). Нет клиента — реранкер выключен, как
-# при пустом `LLM_RERANK_API_URL`; поиск работает без строки реранкера.
+# The reranker client pulls httpx (also through logging_), while the Claude Code hooks import
+# `tool_find` with the system python3, where httpx is missing: the layout checkpoint
+# (`tool_instead` → `tool_find`) fell with ModuleNotFoundError on every Bash (2026-12-07).
+# No client — the reranker is off, like with an empty `LLM_RERANK_API_URL`; the search works
+# without the reranker line.
 try:
     from ai.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
-except ImportError:                                     # интерпретатор без httpx
-    def ai_llm_rerank(query, texts, top_n=None):        # noqa: ARG001 — подпись клиента
+except ImportError:                                     # interpreter without httpx
+    def ai_llm_rerank(query, texts, top_n=None):        # noqa: ARG001 — the client signature
         return None
 
     def ai_llm_rerank_enabled() -> bool:
         return False
 
-# Выключатель строки реранкера: '0' — строка не печатается и реранкер не вызывается.
+# The reranker line switch: '0' — the line is not printed and the reranker is not called.
 TOOL_FIND_RERANK_ENV = 'TOOL_FIND_RERANK'
 
-# Сколько верхних лексических находок идут в кандидаты (бенч S1: лексика — верхние 10).
+# How many top lexical finds go into the candidates (bench S1: the lexical top 10).
 TOOL_FIND_RERANK_LEX_TOP = 10
 
-# Оценка ниже — шум: строка не печатается, чтобы реранкер не подсказывал случайное.
+# A score below is noise: the line is not printed, so the reranker does not suggest a random one.
 TOOL_FIND_RERANK_MIN_SCORE = 0.2
 
-# Текст строки реранкера, когда лучшая оценка ниже порога: кандидата не выбрал.
-TOOL_FIND_RERANK_NONE = 'нет подходящего инструмента'
+# The reranker line text when the best score is below the threshold: no candidate picked.
+TOOL_FIND_RERANK_NONE = 'no suitable tool'
 
-# Сколько шагов цепочки реранкуются одновременно: добавка к латентности — один вызов.
+# How many chain steps are reranked at once: the latency add-on is one call.
 TOOL_FIND_RERANK_WORKERS = 8
 
 
 def tool_find_rerank_enabled() -> bool:
-    """Строка реранкера разрешена: выключатель не задан и сервис реранкера доступен.
+    """The reranker line is allowed: the switch is not set and the reranker service is reachable.
 
-    Выключатель `TOOL_FIND_RERANK=0` гасит строку полностью — ни вызова, ни печати;
-    без `LLM_RERANK_API_URL` (или при лежащем сервисе) реранкер молча выключен сам.
+    The switch `TOOL_FIND_RERANK=0` turns the line off completely — no call, no printing;
+    without `LLM_RERANK_API_URL` (or with the service down) the reranker is silently off by itself.
     """
     if str(os.environ.get(TOOL_FIND_RERANK_ENV, '1')).strip() == '0':
         return False
@@ -73,10 +77,10 @@ def tool_find_rerank_enabled() -> bool:
 
 
 def tool_find_rerank_candidates(lexical_hits, semantic_hits=()) -> list[dict]:
-    """Кандидаты реранкера: верхние `TOOL_FIND_RERANK_LEX_TOP` лексики ∪ смысловые находки.
+    """The reranker candidates: the top `TOOL_FIND_RERANK_LEX_TOP` lexical ∪ the semantic finds.
 
-    Дубли по имени отбрасываются (смысловой блок часто показывает то, что уже стоит в
-    лексической выдаче); порядок сохраняется — лексика первыми, смысловые дописываются.
+    Name duplicates are thrown away (the semantic block often shows what is already in the
+    lexical output); the order is kept — lexical first, the semantic ones appended.
     """
     out, seen = [], set()
     for record in list(lexical_hits)[:TOOL_FIND_RERANK_LEX_TOP] + list(semantic_hits):
@@ -89,10 +93,10 @@ def tool_find_rerank_candidates(lexical_hits, semantic_hits=()) -> list[dict]:
 
 
 def tool_find_rerank_doc(record: dict) -> str:
-    """Документ кандидата для реранкера — тот же формат, что в цепочном бенчмарке.
+    """The candidate document for the reranker — the same format as in the chain benchmark.
 
-    «Квалифицированное имя + первая строка докстринга + фразы „Ищут словами:“» —
-    так реранкер видит и адрес, и смысл, и слова, которыми инструмент ищут.
+    "Qualified name + the first docstring line + the \"Search:\" phrases" — so the reranker
+    sees the address, the meaning and the words the tool is searched by, all at once.
     """
     name = record.get('name') or ''
     where = record.get('where') or ''
@@ -102,25 +106,25 @@ def tool_find_rerank_doc(record: dict) -> str:
         parts.append(summary)
     search = (record.get('search') or '').strip()
     if search:
-        parts.append('Ищут словами: ' + search)
+        parts.append('Search: ' + search)
     return '. '.join(parts)
 
 
 def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
                           limit: int = 1) -> list[tuple[dict, float]]:
-    """Лучшие кандидаты под текст шага: `(запись, оценка)`, лучший первым.
+    """The best candidates under the step text: `(record, score)`, the best first.
 
     Args:
-        query: текст шага (не всей задачи) — под него реранкер оценивает кандидатов.
-        lexical_hits: лексическая выдача шага — верхние `TOOL_FIND_RERANK_LEX_TOP` идут
-            в кандидаты первыми.
-        semantic_hits: смысловые находки блока «по смыслу:» — дописываются к лексике.
-        limit: сколько лучших вернуть.
+        query: the step text (not the whole task) — the reranker scores the candidates against it.
+        lexical_hits: the lexical output of the step — the top `TOOL_FIND_RERANK_LEX_TOP` go
+            into the candidates first.
+        semantic_hits: the semantic finds of the "by meaning:" block — appended to the lexical ones.
+        limit: how many of the best to return.
 
     Returns:
-        list[tuple[dict, float]]: пары (запись, оценка) по убыванию оценки; пустой
-        список, когда строка выключена, кандидатов нет, реранкер ответил `None` или
-        пусто — печать решает вызывающий.
+        list[tuple[dict, float]]: (record, score) pairs by descending score; an empty
+        list when the line is off, there are no candidates, the reranker answered `None` or
+        empty — the printing is decided by the caller.
     """
     if not tool_find_rerank_enabled():
         return []
@@ -129,33 +133,33 @@ def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
         return []
     scored = ai_llm_rerank(query, [tool_find_rerank_doc(record) for record in candidates],
                            top_n=limit)
-    if not scored:  # None — сервис недоступен; [] — реранкер не верил ни одному
+    if not scored:  # None — the service is unreachable; [] — the reranker believed none
         return []
     return [(candidates[index], score) for index, score in scored[:limit]]
 
 
 def tool_find_rerank_choice(query: str, lexical_hits, semantic_hits=()) -> dict:
-    """Выбор реранкера для одного запроса — данные: печать и журнал берут одно и то же решение.
+    """The reranker choice for one query — the data: the printing and the journal take the same decision.
 
     Args:
-        query: текст, под который подбирают инструмент (у шага цепочки — текст шага).
-        lexical_hits: лексическая выдача; первая — текущий выбор, с ним сверяют лучшее.
-        semantic_hits: смысловые находки блока «по смыслу:» — тоже кандидаты.
+        query: the text the tool is picked for (a chain step — the text of the step).
+        lexical_hits: the lexical output; the first — the current choice, against it the best is compared.
+        semantic_hits: the semantic finds of the "by meaning:" block — candidates too.
 
     Returns:
-        dict: `{'head', 'score', 'none', 'same'}` — `head` адрес лучшего `путь:имя` (у записи
-        без пути — одно имя), `score` его оценка, `none` — реранкер не поверил ни одному
-        кандидату (оценка ниже `TOOL_FIND_RERANK_MIN_SCORE`), `same` — лучшее совпало с
-        первой находкой лексики; None — реранкер выключен, кандидатов нет или сервис лежит:
-        тогда выбор остаётся за лексикой и печатать нечего.
+        dict: `{'head', 'score', 'none', 'same'}` — `head` is the address of the best `path:name`
+        (a record without a path — the bare name), `score` its score, `none` — the reranker believed
+        no candidate (the score is below `TOOL_FIND_RERANK_MIN_SCORE`), `same` — the best matched
+        the first lexical find; None — the reranker is off, there are no candidates or the service
+        is down: then the choice stays with the lexical order and there is nothing to print.
 
-    ⚠ Сервис реранкера зовётся один раз на запрос: строка печати и запись журнала обязаны
-    брать один и тот же выбор, повторный вызов — ещё один поход по сети (~270 мс).
+    ⚠ The reranker service is called once per query: the print line and the journal entry must take
+    the same choice, a repeated call is another trip over the network (~270 ms).
     """
     try:
         best = tool_find_rerank_best(query, lexical_hits, semantic_hits, limit=1)
-    except Exception as exc:    # строка — добавка; сбой реранкера не трогает выдачу
-        print(f'tool_find: выбор реранкера пропущен: {exc}', file=sys.stderr)
+    except Exception as exc:    # the line is an add-on; a reranker failure does not touch the output
+        print(f'tool_find: reranker choice skipped: {exc}', file=sys.stderr)
         return None
     if not best:
         return None
@@ -167,38 +171,38 @@ def tool_find_rerank_choice(query: str, lexical_hits, semantic_hits=()) -> dict:
 
 
 def tool_find_rerank_text(choice: dict) -> str:
-    """Печатная строка выбора реранкера «лучшее (реранкер): …»; пустая — печатать нечего.
+    """The printed line of the reranker choice "best (reranker): …"; empty — nothing to print.
 
-    Оценка ниже `TOOL_FIND_RERANK_MIN_SCORE` — строка «нет подходящего инструмента» с лучшей
-    оценкой (реранкер не верит ни одному кандидату); если лучшее совпало с первой строкой
-    лексической выдачи, строка помечается `= совпадает с первой строкой`: реранкер подтверждает
-    выбор, а не заменяет его.
+    A score below `TOOL_FIND_RERANK_MIN_SCORE` — the "no suitable tool" line with the best score
+    (the reranker believes no candidate); if the best matched the first line of the lexical output,
+    the line is marked `= matches the first line`: the reranker confirms the choice, it does not
+    replace it.
     """
     if not choice:
         return ''
     if choice.get('none'):
-        # Реранкер отработал, но не поверил ни одному кандидату: это тоже ответ — нужного
-        # инструмента среди кандидатов, скорее всего, нет (2026-12-07, по просьбе Хозяина).
-        return f'  лучшее (реранкер): {TOOL_FIND_RERANK_NONE}  (лучшая оценка {choice["score"]:.2f})'
-    line = f'  лучшее (реранкер): {choice["head"]}  (оценка {choice["score"]:.2f})'
-    return line + '  = совпадает с первой строкой' if choice.get('same') else line
+        # The reranker did its work but believed no candidate: that is an answer too — the needed
+        # tool is most likely not among the candidates (2026-12-07, at the Owner's request).
+        return f'  best (reranker): {TOOL_FIND_RERANK_NONE}  (best score {choice["score"]:.2f})'
+    line = f'  best (reranker): {choice["head"]}  (score {choice["score"]:.2f})'
+    return line + '  = matches the first line' if choice.get('same') else line
 
 
 def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
-    """Печатная строка «лучшее (реранкер): …» под выдачей шага; пустая — не печатать.
+    """The printed "best (reranker): …" line under the step output; empty — do not print.
 
-    Выбор — `tool_find_rerank_choice`, его печать — `tool_find_rerank_text`; строка нужна там,
-    где печатают выдачу, и не нужна там, где нужен только выбор (журнал поисков).
+    The choice is `tool_find_rerank_choice`, its printing is `tool_find_rerank_text`; the line is
+    needed where the output is printed, and not needed where only the choice is wanted (the search journal).
     """
     return tool_find_rerank_text(tool_find_rerank_choice(query, lexical_hits, semantic_hits))
 
 
 def tool_find_rerank_choices(items) -> list:
-    """Выборы реранкера по элементам `(запрос, лексические находки, смысловые находки)`.
+    """The reranker choices for the items `(query, lexical finds, semantic finds)`.
 
-    Шаги цепочки реранкуются параллельно (пул потоков): добавка к латентности цепочки —
-    около одного вызова реранкера, а не сумма по шагам. Длина ответа равна длине входа;
-    None — для этого шага выбора нет (реранкер выключен, кандидатов нет или сбой).
+    The chain steps are reranked in parallel (thread pool): the latency add-on of a chain is about
+    one reranker call, not the sum over the steps. The answer length equals the input length;
+    None — this step has no choice (the reranker is off, there are no candidates, or a failure).
     """
     items = list(items)
     if not items or not tool_find_rerank_enabled():
@@ -215,17 +219,17 @@ def tool_find_rerank_choices(items) -> list:
 
 
 def tool_find_rerank_lines(items) -> list[str]:
-    """Строки реранкера по элементам `(запрос, лексические находки, смысловые находки)`.
+    """The reranker lines for the items `(query, lexical finds, semantic finds)`.
 
-    Печать выбора (`tool_find_rerank_choices`) под каждый элемент; длина ответа равна длине
-    входа, пустая строка — под этим шагом ничего не печатается.
+    The printing of the choice (`tool_find_rerank_choices`) under each item; the answer length equals
+    the input length, an empty line — under this step nothing is printed.
     """
     return [tool_find_rerank_text(choice) for choice in tool_find_rerank_choices(items)]
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _head_of(record: dict) -> str:
-    """Адрес кандидата для печати и журнала: `путь:имя`; у записи без пути — одно имя."""
+    """The candidate address for the printing and the journal: `path:name`; a record without a path — the bare name."""
     where = record.get('where') or ''
     return f'{where}:{record.get("name", "")}' if where else record.get('name', '')

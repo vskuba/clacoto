@@ -1,15 +1,17 @@
 """
-Выращивание таблицы синонимов из слабых запросов: только предложения, никаких правок.
+Growing the synonym table from weak queries: proposals only, no edits whatsoever.
 
-`tool_find` ищет лексически и глохнет на словах, которых нет в описи: журнал
-`tool_usage` копит такие запросы с пометкой `weak` (покрытие ниже порога доверия).
-Этот модуль читает журнал, находит в запросах слова-сироты — те, что не встречаются
-в именах и сводках инструментов, — просит локальную модель `gx10` подобрать им
-синонимов из слов самой описи и меряет по живой выдаче, сдвинула бы строка таблицы
-результат. Годные строки печатаются для человека; `tool_find_synonyms.txt` здесь
-не правится никогда.
+`tool_find` searches lexically and goes deaf to words that are not in the catalog: the
+`tool_usage` journal accumulates such queries with a `weak` mark (coverage below the confidence
+threshold). This module reads the journal, finds orphan words in the queries — the ones that do
+not appear in tool names and summaries — asks the local model `gx10` to pick synonyms for them
+from the words of the catalog itself, and measures against the live output whether a table row
+would shift the result. Good rows are printed for the human; `tool_find_synonyms.txt` is never
+edited here.
 
     python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]
+
+Search: synonym table growth; weak query mining; orphan word suggestions; search vocabulary expansion.
 """
 import argparse
 import contextlib
@@ -20,55 +22,55 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Запуск без пакета (`python tool_/tool_find_grow.py`): убрать свой каталог из пути,
-# добавить родитель — иначе `tool_` как namespace-пакет не соберётся.
+# Run without a package (`python tool_/tool_find_grow.py`): remove own directory from the path,
+# add the parent — otherwise `tool_` as a namespace package will not assemble.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* onto the path itself
 
 import tool_.tool_find as tool_find_mod
 from tool_.tool_catalog import tool_catalog
 from tool_.tool_usage import tool_usage_load
 
 TOOL_FIND_GROW_LLM = os.environ.get('GX10_BIN', os.path.expanduser('~/.claude/bin/gx10'))
-TOOL_FIND_GROW_SYSTEM = ('Подбираешь синонимы для лексического поиска по описи python-'
-                         'инструментов; отвечаешь одним JSON без пояснений.')
-TOOL_FIND_GROW_TOP = 15          # верхних находок кормят модель списком слов
-TOOL_FIND_GROW_CAP = 300         # потолок слов в подсказке модели
-TOOL_FIND_GROW_WORDS = 4         # максимум синонимов на одно слово-сироту
-TOOL_FIND_GROW_GAIN = 0.1        # на сколько должно вырасти покрытие, чтобы строка годилась
-TOOL_FIND_GROW_MIN_WORD = 4      # слово короче — не сирота, а обрывок или частица
-TOOL_FIND_GROW_LIMIT = 20        # слабых запросов за прогон
-TOOL_FIND_GROW_TIMEOUT = 120     # секунд на один вопрос модели
+TOOL_FIND_GROW_SYSTEM = ('You pick synonyms for a lexical search over a catalog of python tools; '
+                         'you answer with a single JSON without explanations.')
+TOOL_FIND_GROW_TOP = 15          # the top finds feed the model with a word list
+TOOL_FIND_GROW_CAP = 300         # the ceiling of words in the model prompt
+TOOL_FIND_GROW_WORDS = 4         # maximum synonyms per one orphan word
+TOOL_FIND_GROW_GAIN = 0.1        # how much coverage must grow for a row to be good
+TOOL_FIND_GROW_MIN_WORD = 4      # a word shorter — not an orphan, but a fragment or a particle
+TOOL_FIND_GROW_LIMIT = 20        # weak queries per run
+TOOL_FIND_GROW_TIMEOUT = 120     # seconds per one model question
 TOOL_FIND_GROW_STOP = frozenset(tool_find_mod.TOOL_FIND_STOP) | {'чтобы', 'через', 'если', 'когда'}
-TOOL_FIND_GROW_HINT = ('Принятые строки дописать в tool_/tool_find_synonyms.txt вручную — '
-                       'сам файл здесь не правится.')
+TOOL_FIND_GROW_HINT = ('Accepted lines are appended to tool_/tool_find_synonyms.txt by hand — '
+                       'the file itself is not edited here.')
 
 
 def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, root=None) -> list:
     """
-    Предложения строк таблицы синонимов по слабым запросам журнала.
+    Synonym table row proposals from the journal's weak queries.
 
     Args:
-        days: окно журнала в днях; 0 — весь журнал.
-        limit: максимум слабых запросов за прогон.
-        call: `call(system, prompt) -> str` вместо локальной модели — тест подсовывает свою.
-        root: корень описи; пусто — обычные корни `tool_find`.
+        days: the journal window in days; 0 — the whole journal.
+        limit: maximum weak queries per run.
+        call: `call(system, prompt) -> str` instead of the local model — a test passes its own.
+        root: the catalog root; empty — the usual `tool_find` roots.
 
     Returns:
-        Список предложений `tool_find_grow_propose`, пустой когда предложений нет.
+        A list of `tool_find_grow_propose` proposals, empty when there are none.
 
-    ⚠ Журнал и опись только читаются, `tool_find_synonyms.txt` не трогается. Сбой модели
-    на одном запросе не роняет прогон — запрос пропускается, остальные идут дальше.
+    ⚠ The journal and the catalog are only read, `tool_find_synonyms.txt` is not touched. A model
+    failure on one query does not drop the run — the query is skipped, the rest go on.
     """
     vocab = tool_find_grow_vocab(root)
     out = []
     for query in tool_find_grow_weak(days=days)[:limit]:
         try:
             proposal = tool_find_grow_propose(query, vocab=vocab, call=call, root=root)
-        except Exception:  # модель или опись сбойнули — пропускаем запрос, не весь прогон
+        except Exception:  # the model or the catalog failed — skip the query, not the whole run
             continue
         if proposal:
             out.append(proposal)
@@ -77,19 +79,19 @@ def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, 
 
 def tool_find_grow_weak(days: int = 0, path: str = '') -> list:
     """
-    Слабые запросы из журнала `tool_usage`: свежие впереди, повторы сняты без учёта регистра.
+    Weak queries from the `tool_usage` journal: the newest in front, repeats removed ignoring case.
 
-    Запрос слабый, когда событие `kind == 'find'` помечено `weak` — поиск ответил
-    покрытием ниже порога доверия.
+    A query is weak when a `kind == 'find'` event is marked `weak` — the search answered with
+    coverage below the confidence threshold.
 
     Args:
-        days: окно журнала в днях; 0 — весь журнал.
-        path: файл журнала; пусто — `TOOL_USAGE_FILE` из окружения или умолчание.
+        days: the journal window in days; 0 — the whole journal.
+        path: the journal file; empty — `TOOL_USAGE_FILE` from the environment or the default.
 
     Returns:
-        Запросы без повторов, самый свежий первым.
+        The queries without repeats, the freshest first.
 
-    ⚠ Журнал только читается.
+    ⚠ The journal is only read.
     """
     out, seen = [], set()
     events = sorted(tool_usage_load(path=path, days=days), key=lambda e: e.get('t', 0), reverse=True)
@@ -105,47 +107,47 @@ def tool_find_grow_weak(days: int = 0, path: str = '') -> list:
 
 def tool_find_grow_vocab(root=None) -> set:
     """
-    Словарь описи: слова имён (разбивая `_`), сводок и строк «Ищут словами» функций.
+    The catalog vocabulary: words of names (splitting `_`), summaries and the "Search:" lines of functions.
 
-    Сводки тем в словарь не берутся намеренно: это строки указателя `docs`, в них
-    ютятся слова любых сюжетов — такой словарь объявлял бы знакомым что угодно,
-    и слов-сирот не осталось бы ни в одном запросе. К каждому слову кладётся и
-    корень, чтобы форма «вкладку» считалась знакомой по «вкладка» из описи.
+    Topic summaries are deliberately left out of the vocabulary: they are pointer `docs` lines,
+    they hold the words of any subjects — such a vocabulary would declare anything familiar, and
+    no orphan words would remain in any query. Each word also gets its stem, so the form "tabku"
+    counts as familiar via "tab" from the catalog.
 
     Args:
-        root: корень описи; пусто — обычные корни `tool_find`.
+        root: the catalog root; empty — the usual `tool_find` roots.
 
     Returns:
-        Слова и их корни, длина не меньше 3, в нижнем регистре.
+        The words and their stems, length no less than 3, in lower case.
 
-    ⚠ Ничего не пишет; опись сканируется так же, как сканирует её сам поиск.
+    ⚠ Writes nothing; the catalog is scanned the way the search itself scans it.
     """
     vocab = set()
     for record in tool_catalog(root):
         words = str(record.get('name') or '').replace('_', ' ')
         if record.get('kind') == 'func':
             words += ' ' + str(record.get('summary') or '') + ' ' + str(record.get('search') or '')
-        for word in tool_find_mod._tokens(words):  # приватные помощники соседнего модуля
-            vocab.add(word)                        # взяты сознательно: сводить слова надо
-            vocab.add(tool_find_mod._stem(word))   # ровно как сводит сам поиск, иначе разминуемся
+        for word in tool_find_mod._tokens(words):  # the private helpers of the neighbouring module
+            vocab.add(word)                        # taken deliberately: the words must be folded
+            vocab.add(tool_find_mod._stem(word))   # exactly as the search folds them, or we miss each other
     return vocab
 
 
 def tool_find_grow_orphans(query: str, vocab) -> list:
     """
-    Слова запроса, которых нет в словаре: не короче 4 букв, не пустышка, без знакомой формы.
+    The query's words that are not in the vocabulary: not shorter than 4 letters, not a filler, no familiar form.
 
-    Родственная форма считается знакомой: «вкладку», когда в описи есть «вкладка»,
-    сиротой не считается — слово покрыто, просто в другом падеже.
+    A related form counts as familiar: "tabku" when the catalog has "tab" is not an orphan — the
+    word is covered, just in another case.
 
     Args:
-        query: запрос из журнала.
-        vocab: словарь `tool_find_grow_vocab`.
+        query: the query from the journal.
+        vocab: the vocabulary of `tool_find_grow_vocab`.
 
     Returns:
-        Сироты по порядку в запросе, без повторов.
+        The orphans in order of the query, without repeats.
 
-    ⚠ Только разбор строк: ничего не читает и не пишет.
+    ⚠ Only line parsing: reads and writes nothing.
     """
     out = []
     for word in tool_find_mod._tokens(query):
@@ -160,25 +162,26 @@ def tool_find_grow_orphans(query: str, vocab) -> list:
 
 def tool_find_grow_propose(query: str, vocab=None, call=None, root=None):
     """
-    Одно предложение строки таблицы для одного запроса, либо None.
+    One table row proposal for one query, or None.
 
-    Слова-сироты запроса модель переводит на слова описи; каждая строка вида
-    «сирота; слова» меряется на живой выдаче поиска — годится она, когда лучшее
-    покрытие выросло хотя бы на `TOOL_FIND_GROW_GAIN` либо первым встал другой
-    инструмент. Строки, выдачу не сдвинувшие, в предложение не входят.
+    The model turns the query's orphan words into catalog words; each line of the form
+    "orphan; words" is measured on the live search output — it is good when the best coverage
+    grew by at least `TOOL_FIND_GROW_GAIN` or another tool stood first. Lines that did not shift
+    the output do not enter the proposal.
 
     Args:
-        query: слабый запрос.
-        vocab: словарь описи; пусто — собрать самому.
-        call: `call(system, prompt) -> str` вместо `gx10`.
-        root: корень описи; пусто — обычные корни `tool_find`.
+        query: the weak query.
+        vocab: the catalog vocabulary; empty — build it yourself.
+        call: `call(system, prompt) -> str` instead of `gx10`.
+        root: the catalog root; empty — the usual `tool_find` roots.
 
     Returns:
-        {'query', 'before': {'coverage', 'top'}, 'after': {...}, 'lines': [str]} либо None:
-        сирот нет, список слов пуст либо ни одна строка выдачу не сдвинула.
+        {'query', 'before': {'coverage', 'top'}, 'after': {...}, 'lines': [str]} or None:
+        no orphans, the word list is empty, or no line shifted the output.
 
-    ⚠ Боевой `tool_find_synonyms.txt` не пишется: мерки идут по временной копии файла,
-    константа `TOOL_FIND_SYNONYMS_FILE` и кэш групп синонимов возвращаются в `finally`.
+    ⚠ The working `tool_find_synonyms.txt` is not written: the measurements go by a temporary
+    copy of the file, the constant `TOOL_FIND_SYNONYMS_FILE` and the synonym groups cache are
+    returned in `finally`.
     """
     if vocab is None:
         vocab = tool_find_grow_vocab(root)
@@ -207,23 +210,23 @@ def tool_find_grow_propose(query: str, vocab=None, call=None, root=None):
 
 def tool_find_grow_text(proposals: list) -> str:
     """
-    Список предложений для человека: запрос, покрытие до и после, новый первый инструмент.
+    The proposal list for the human: the query, coverage before and after, the new first tool.
 
     Args:
-        proposals: предложения `tool_find_grow` или `tool_find_grow_propose`.
+        proposals: the proposals of `tool_find_grow` or `tool_find_grow_propose`.
 
     Returns:
-        Готовый к печати текст; в конце — напоминание, куда строки дописать руками.
+        Print-ready text; at the end — a reminder where the lines are appended by hand.
 
-    ⚠ Только печать: таблицу синонимов правит человек, этот модуль к файлу не прикасается.
+    ⚠ Printing only: the human edits the synonym table, this module does not touch the file.
     """
     out = []
     for one in proposals:
         before, after = one['before'], one['after']
-        line = (f"«{one['query']}»  покрытие {before['coverage']:.0%} → {after['coverage']:.0%},"
-                f" первым: {after['top'] or '—'}")
+        line = (f"«{one['query']}»  coverage {before['coverage']:.0%} → {after['coverage']:.0%},"
+                f" first: {after['top'] or '—'}")
         if before['top'] != after['top']:
-            line += f" (было {before['top'] or '—'})"
+            line += f" (was {before['top'] or '—'})"
         out.append(line)
         out += [f'  + {item}' for item in one['lines']]
     out.append('')
@@ -232,7 +235,7 @@ def tool_find_grow_text(proposals: list) -> str:
 
 
 def _candidates(hits: list, vocab) -> list:
-    """Слова подсказки модели: слова описи из имён и сводок верхних находок, не больше 300."""
+    """The words of the model hint: catalog words from the names and summaries of the top finds, no more than 300."""
     out = []
     for record in hits:
         words = str(record.get('name') or '').replace('_', ' ') + ' ' + str(record.get('summary') or '')
@@ -245,14 +248,14 @@ def _candidates(hits: list, vocab) -> list:
 
 
 def _ask(call, query: str, orphans: list, words: list) -> dict:
-    """Опрос модели: {сирота: [слова]} — принятые слова только из подсунутого списка."""
-    prompt = (f'Запрос: {query}\n'
-              f'Слова запроса, которых нет в описи инструментов: {", ".join(orphans)}\n'
-              f'Слова из описи: {", ".join(words)}\n'
-              'Для каждого слова из первого списка подбери до четырёх слов из второго — те, '
-              'что значат то же самое в контексте запроса. Брать можно только слова из второго '
-              'списка; не подходит ни одно — пустой список. Ответь одним JSON вида '
-              '{"слово": ["синоним", "..."]} без пояснений.')
+    """The model poll: {orphan: [words]} — the accepted words only from the supplied list."""
+    prompt = (f'Query: {query}\n'
+              f'Query words that are not in the tool catalog: {", ".join(orphans)}\n'
+              f'Words from the catalog: {", ".join(words)}\n'
+              'For each word of the first list pick up to four words of the second — the ones '
+              'that mean the same thing in the context of the query. You may only take words from '
+              'the second list; none fits — an empty list. Answer with a single JSON like '
+              '{"word": ["synonym", "..."]} without explanations.')
     answer = _json_object(call(TOOL_FIND_GROW_SYSTEM, prompt))
     pool = set(words)
     out = {}
@@ -270,26 +273,26 @@ def _ask(call, query: str, orphans: list, words: list) -> dict:
 
 
 def _measure(query: str, lines: list, root) -> dict:
-    """Выдача поиска с дописанными строками таблицы синонимов."""
+    """The search output with the appended synonym table lines."""
     with _synonym_plus(lines):
         return _rank(tool_find_mod.tool_find(query, limit=TOOL_FIND_GROW_TOP, root=root))
 
 
 def _rank(hits: list) -> dict:
-    """Мерка выдачи: лучшее покрытие слов запроса и первый инструмент."""
+    """The measure of the output: the best coverage of the query's words and the first tool."""
     return {'coverage': max((hit.get('coverage', 0.0) for hit in hits), default=0.0),
             'top': _top_name(hits[0]) if hits else ''}
 
 
 def _top_name(record: dict) -> str:
-    """Как показать находку: функцию — именем, тему — путём файла."""
+    """How to show a find: a function by name, a topic by the file path."""
     if record.get('kind') == 'func':
         return str(record.get('name') or '')
     return str(record.get('where') or record.get('name') or '')
 
 
 def _json_object(text) -> dict:
-    """Первый {...} из ответа модели, в какой бы мишуре он ни был, — нет JSON, нет ответа."""
+    """The first {...} from the model's answer, whatever the wrapper is — no JSON, no answer."""
     text = str(text)
     left, right = text.find('{'), text.rfind('}')
     if left < 0 or right <= left:
@@ -304,13 +307,12 @@ def _json_object(text) -> dict:
 @contextlib.contextmanager
 def _synonym_plus(lines: list):
     """
-    Временная доводка таблицы синонимов: боевой файл не тронут, кэш групп на месте.
+    A temporary refinement of the synonym table: the working file is untouched, the groups cache stays.
 
-    Копия `TOOL_FIND_SYNONYMS_FILE` с дописанными строками ложится во временный
-    каталог; на время мерки константа модуля указывает в копию, а кэш
-    `_synonym_groups` — он читает файл один раз — сбрасывается. Обратная дорога
-    в `finally`: константа на место, кэш сброшен, чтобы никто не понюхал группу
-    из уже удалённого файла.
+    A copy of `TOOL_FIND_SYNONYMS_FILE` with the appended lines is laid into a temporary
+    directory; for the time of the measurement the module constant points at the copy, and the
+    `_synonym_groups` cache — it reads the file once — is reset. The way back in `finally`: the
+    constant back in place, the cache reset, so nobody sniffs a group from an already deleted file.
     """
     original = tool_find_mod.TOOL_FIND_SYNONYMS_FILE
     with tempfile.TemporaryDirectory(prefix='tool_find_grow_') as folder:
@@ -330,7 +332,7 @@ def _synonym_plus(lines: list):
 
 
 def _gx10(system: str, prompt: str) -> str:
-    """Один вопрос локальной модели `gx10`; та же команда, что человек печатает в терминале."""
+    """One question to the local model `gx10`; the same command a human types in the terminal."""
     done = subprocess.run(
         [TOOL_FIND_GROW_LLM, '-s', system, '-t', '800', '--temp', '0.2', prompt],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TOOL_FIND_GROW_TIMEOUT)
@@ -343,12 +345,12 @@ def _main(argv=None) -> int:
     """CLI: `python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]`."""
     ap = argparse.ArgumentParser(
         prog='python3 -m tool_.tool_find_grow',
-        description='Предложения строк в таблицу синонимов по слабым запросам журнала; '
-                    'файл таблицы не правится.')
-    ap.add_argument('--days', type=int, default=0, help='окно журнала в днях; 0 — весь журнал')
+        description='Synonym table row proposals from the weak queries of the journal; '
+                    'the table file is not edited.')
+    ap.add_argument('--days', type=int, default=0, help='journal window in days; 0 — the whole journal')
     ap.add_argument('--limit', type=int, default=TOOL_FIND_GROW_LIMIT,
-                    help=f'максимум слабых запросов за прогон (по умолчанию {TOOL_FIND_GROW_LIMIT})')
-    ap.add_argument('--query', default='', help='рассмотреть один запрос, не заглядывая в журнал')
+                    help=f'maximum weak queries per run (default {TOOL_FIND_GROW_LIMIT})')
+    ap.add_argument('--query', default='', help='consider a single query without looking into the journal')
     args = ap.parse_args(argv)
 
     if args.query:
@@ -356,7 +358,7 @@ def _main(argv=None) -> int:
     else:
         proposals = tool_find_grow(days=args.days, limit=args.limit)
     if not proposals:
-        print('Предложений нет: либо слабых запросов нет, либо строки не сдвигают выдачу.')
+        print('No proposals: either there are no weak queries, or the rows do not move the output.')
         return 0
     print(tool_find_grow_text(proposals))
     return 0

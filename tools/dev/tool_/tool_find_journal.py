@@ -1,22 +1,26 @@
 """
-Журнал поисков: каждый живой поиск дописывает строку, хук показывает сессии новые.
+The search journal: every live search appends a line, the hook shows a session the new ones.
 
-Хук `PostToolUse` раньше угадывал по stdout Bash, что нашёл поиск: разбор чужого текста
-хрупок (формат выдачи меняется — разбор молчит мимо) и зависит от того, уцелел ли вывод
-в ленте. Здесь поиск сам оставляет запись — данные, а не текст: запрос, вид поиска
-(цепочка шагов или плоская выдача), шаги с выбором инструмента (первая находка лексики,
-выбор реранкера и его оценка, сдвиг по связи с соседями) и лучший сохранённый рецепт.
-Хук читает журнал, показывает сессии новые строки и двигает курсор сессии — показ
-одноразовый: повторный показ того же поиска хук не делает.
+Search: search journal, find log, journal records, session cursor.
 
-    ~/.cache/claude_recipe_show/recipes.jsonl     # записи поисков (дописываются, 0600)
-    ~/.cache/claude_recipe_show/cursor-<сессия>   # время последнего показа (пишет хук)
+The `PostToolUse` hook used to guess from the Bash stdout what the search found: parsing
+someone else's text is fragile (the output format changes — the parse silently misses) and
+depends on whether the output survived in the ribbon. Here the search leaves a record
+itself — data, not text: the query, the kind of search (a step chain or a flat output), the
+steps with their tool choice (the first lexical find, the reranker's pick and its score, the
+shift by the neighbour connection) and the best saved recipe. The hook reads the journal,
+shows the session the new lines and moves the session cursor — the show is one-shot: a
+repeated show of the same search does not happen.
 
-Запись не бросает и не держит ход поиска: любой сбой — молча. `TOOL_USAGE_OFF=1` гасит
-запись вовсе (тот же выключатель, что у журнала `tool_usage`). Пишут только текстовые входы
-поиска (`tool_find`, `tool_find_steps`, `ToolFindProject.main`) — библиотечные вызовы,
-гейты и бенчи журнал не плодят. Шаг, которому реранкер не поверил ни одному кандидату
-(`reranker_none`), дописывается ещё и в реестр промахов (`tool_missing`, `docs/tool_find.md` §6.7).
+    ~/.cache/claude_recipe_show/recipes.jsonl     # search records (appended, 0600)
+    ~/.cache/claude_recipe_show/cursor-<session>  # the time of the last show (written by the hook)
+
+A record never throws and never holds the search: any failure — silent. `TOOL_USAGE_OFF=1`
+turns the writing off entirely (the same switch as the `tool_usage` journal). Only the text
+inputs of the search write (`tool_find`, `tool_find_steps`, `ToolFindProject.main`) — library
+calls, gates and benches do not multiply the journal. A step the reranker did not believe a
+single candidate for (`reranker_none`) is also appended to the miss registry (`tool_missing`,
+`docs/tool_find.md` §6.7).
 
     from tool_.tool_find_journal import tool_find_journal_flat
     tool_find_journal_flat('снять скриншот страницы', hits, rerank=choice, saved_recipe=top)
@@ -28,50 +32,50 @@ from pathlib import Path
 
 from tool_.tool_usage import tool_usage_session_id
 
-# Каталог журнала показов: записи и курсоры сессий — в одном месте, как и журнал `tool_usage`.
+# The show-journal directory: records and session cursors live in one place, like the `tool_usage` journal.
 TOOL_FIND_JOURNAL_DIR = Path.home() / '.cache' / 'claude_recipe_show'
-# Файл записей: дописываемый JSONL, по строке на поиск; путь меняется `TOOL_FIND_JOURNAL_FILE`.
+# The records file: an appendable JSONL, one line per search; the path changes with `TOOL_FIND_JOURNAL_FILE`.
 TOOL_FIND_JOURNAL_FILE = TOOL_FIND_JOURNAL_DIR / 'recipes.jsonl'
-# Выключатель записи — тот же, что у журнала `tool_usage`: один переключатель на обе записи.
+# The writing switch — the same one as the `tool_usage` journal: one switch for both records.
 TOOL_FIND_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
-# Путь журнала из окружения: тесты и тот, кто держит журнал в своём месте.
+# The journal path from the environment: for tests and for whoever keeps the journal in their own place.
 TOOL_FIND_JOURNAL_FILE_ENV = 'TOOL_FIND_JOURNAL_FILE'
-# Вид поиска: цепочка шагов (`tool_find_steps`) или плоская выдача под один запрос — от вида
-# зависит, как хук рисует строку показа.
+# The kind of search: a step chain (`tool_find_steps`) or a flat output under one query — the kind
+# decides how the hook draws the show line.
 TOOL_FIND_JOURNAL_KIND_CHAIN = 'chain'
 TOOL_FIND_JOURNAL_KIND_FLAT = 'flat'
-# Знаков после запятой в оценках: журнал читают глазами, лишние — шум. Время записи — полное:
-# курсор хука сравнивает его с временем показа, округление потеряло бы запись в тот же миг.
+# Digits after the comma in scores: the journal is read by eyes, extra ones are noise. The write
+# time is full: the hook's cursor compares it with the show time, rounding would lose a record in the same moment.
 TOOL_FIND_JOURNAL_ROUND = 3
 
 
 def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None) -> bool:
-    """Дописать одну запись поиска в журнал; никогда не бросает.
+    """Append one search record to the journal; never throws.
 
     Args:
-        query: запрос человека — то, что он спросил; у цепочки запрос целиком, у плоского
-            поиска — тот же запрос (он же текст единственного шага).
-        kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` или `TOOL_FIND_JOURNAL_KIND_FLAT` — вид поиска.
-        steps: шаги поиска — список словарей; из каждого берутся семь полей выбора
+        query: the human's query — what they asked; for a chain the query whole, for a flat
+            search the same query (it is also the text of the single step).
+        kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
+        steps: the search steps — a list of dicts; seven choice fields are taken from each
             (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
-            `affinity_moved`), лишнее отбрасывается, отсутствующее — пусто. Пустой список
-            — запись всё равно пишется: поиск был, выдачи не было.
-        saved_recipe: лучший сохранённый рецепт — словарь с `title` (и `similarity`) или пусто.
-        path: файл журнала; пусто — `TOOL_FIND_JOURNAL_FILE` из окружения или умолчание.
+            `affinity_moved`), the extra is dropped, the missing — empty. An empty list
+            still writes a record: the search happened, the output did not.
+        saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
+        path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
 
     Returns:
-        bool: True — записано; False — выключено (`TOOL_USAGE_OFF=1`, либо идёт pytest без
-        явного пути и без пути в окружении) или записать не вышло.
+        bool: True — written; False — turned off (`TOOL_USAGE_OFF=1`, or pytest runs without
+        an explicit path and without a path in the environment) or the writing failed.
 
-    ⚠ Реранкер здесь не зовётся: вызывающий передаёт уже сделанный выбор, запись не имеет
-    права стоить похода к сервису (`tool_find_rerank_choice`). Поля имени — `None`, а не
-    пустая строка: в записи нет выбора — это null, а не имя без букв.
+    ⚠ The reranker is not called here: the caller passes the already-made choice, the record
+    has no right to cost a trip to the service (`tool_find_rerank_choice`). The name fields
+    are `None`, not an empty string: the record has no choice — that is null, not a name without letters.
     """
     if os.environ.get(TOOL_FIND_JOURNAL_OFF_ENV) == '1':
         return False
     target = _target(path)
     if target is None:
-        return False  # под pytest без явного пути домашний журнал не пишется
+        return False  # under pytest without an explicit path the home journal is not written
     record = {'t': time.time(), 'session': tool_usage_session_id(),
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
               'steps': [_step_of(step) for step in (steps or [])],
@@ -79,23 +83,23 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
     if not _write(target, record):
         return False
     if any(step['reranker_none'] for step in record['steps']):
-        _missing_note(record)                        # промах живёт и в реестре промахов
+        _missing_note(record)                        # the miss also lives in the miss registry
     return True
 
 
 def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
-    """Записать цепочку поиска: шаги `tool_find_steps` с выбором реранкера и рецепт.
+    """Record a search chain: the `tool_find_steps` steps with the reranker choice and the recipe.
 
     Args:
-        query: запрос целиком — заголовок показа человека.
-        result: что вернула `tool_find_steps()` после печати `tool_find_steps_text()`: шаг —
-            `{'text', 'found', 'moved', 'rerank'}`, где `rerank` — выбор `tool_find_rerank_choice`
-            (или пусто, когда реранкер не работал), а `result['saved_recipe']` — верхняя
-            находка рецептов (или пусто).
-        path: файл журнала; пусто — умолчание.
+        query: the query whole — the title of the human's show.
+        result: what `tool_find_steps()` returned after printing `tool_find_steps_text()`: a step —
+            `{'text', 'found', 'moved', 'rerank'}`, where `rerank` is the `tool_find_rerank_choice`
+            pick (or empty when the reranker did not run), and `result['saved_recipe']` — the top
+            recipe find (or empty).
+        path: the journal file; empty — the default.
 
     Returns:
-        bool: True — записано (см. `tool_find_journal_add`).
+        bool: True — written (see `tool_find_journal_add`).
     """
     result = result if isinstance(result, dict) else {}
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_CHAIN,
@@ -104,17 +108,17 @@ def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
 
 
 def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, path=None) -> bool:
-    """Записать плоский поиск: одна выдача под запрос, без шагов цепочки.
+    """Record a flat search: one output under the query, without a step chain.
 
     Args:
-        query: запрос человека — он же текст единственного шага записи.
-        hits: находки плоской выдачи `tool_find` (первая — выбранная); пусто — выдачи не было.
-        rerank: выбор реранкера того же запроса — `tool_find_rerank_choice` или пусто.
-        saved_recipe: лучший сохранённый рецепт — словарь с `title` (и `similarity`) или пусто.
-        path: файл журнала; пусто — умолчание.
+        query: the human's query — it is also the text of the record's single step.
+        hits: the flat-output findings of `tool_find` (the first — the chosen one); empty — there was no output.
+        rerank: the reranker's choice for the same query — `tool_find_rerank_choice` or empty.
+        saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
+        path: the journal file; empty — the default.
 
     Returns:
-        bool: True — записано (см. `tool_find_journal_add`).
+        bool: True — written (see `tool_find_journal_add`).
     """
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_FLAT,
                                  [_flat_step(query, hits, rerank)],
@@ -122,17 +126,17 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, pat
 
 
 def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> list:
-    """Записи журнала по порядку дописывания; битые строки мимо, `session` и `since` — фильтры.
+    """The journal records in append order; broken lines pass by, `session` and `since` — filters.
 
     Args:
-        path: файл журнала; пусто — `TOOL_FIND_JOURNAL_FILE` из окружения или умолчание.
-        session: номер сессии; пусто — записи всех сессий.
-        since: время последней показанной записи; записи не старше неё (включительно) — мимо.
+        path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
+        session: the session id; empty — the records of all sessions.
+        since: the time of the last shown record; records not older than it (inclusive) — pass by.
 
     Returns:
-        list: записи словарями; нет файла или файл не читается — пустой список. Журнал — чужой
-        файл: строка может быть мусором, мусор пропускается, а не роняет чтение. Под pytest без
-        явного пути — пустой список: домашний журнал в тестах не читается и не пишется.
+        list: the records as dicts; no file or the file does not read — an empty list. The journal
+        is someone else's file: a line can be garbage, the garbage is skipped, not thrown at. Under
+        pytest without an explicit path — an empty list: the home journal is not read and not written in tests.
     """
     target = _target(path)
     if target is None:
@@ -163,13 +167,13 @@ def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> 
     return records
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _target(path):
-    """Файл журнала: явный путь, иначе `TOOL_FIND_JOURNAL_FILE` из окружения, иначе умолчание.
+    """The journal file: an explicit path, else `TOOL_FIND_JOURNAL_FILE` from the environment, else the default.
 
-    None — под pytest без явного пути и без пути в окружении: тесты не пишут в домашний
-    `~/.cache` (то же правило, что у `tool_usage_log`).
+    None — under pytest without an explicit path and without a path in the environment: the tests
+    do not write into the home `~/.cache` (the same rule as `tool_usage_log`).
     """
     if path:
         return Path(path)
@@ -182,7 +186,7 @@ def _target(path):
 
 
 def _write(target: Path, record: dict) -> bool:
-    """Дописать строку записи в журнал: каталог создаётся, файл — 0600; сбой — False, без выброса."""
+    """Append a record line to the journal: the directory is created, the file — 0600; a failure — False, without a throw."""
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
@@ -194,21 +198,21 @@ def _write(target: Path, record: dict) -> bool:
 
 
 def _missing_note(record: dict) -> None:
-    """Промахи записи в реестр `tool_missing`: гость журнала, любой его сбой — молчание.
+    """The misses of the record into the `tool_missing` registry: a journal guest, any of its failures — silence.
 
-    Реестр сам решает, куда писать и читать ли транскрипт; здесь только факт промаха.
-    `tool_missing_add` не бросает, но и эта подстраховка на месте: журнал не теряет
-    свою запись из-за чужой поломки.
+    The registry decides itself where to write and whether to read the transcript; here only the fact of the miss.
+    `tool_missing_add` does not throw, but this safeguard is in place too: the journal does not
+    lose its record because of someone else's brokenness.
     """
     try:
-        from tool_.tool_missing import tool_missing_add        # поздно: без промаха импорт не нужен
+        from tool_.tool_missing import tool_missing_add        # late: without a miss the import is not needed
         tool_missing_add(record)
-    except Exception:                                          # noqa: BLE001 — поиск не имеет права встать
+    except Exception:                                          # noqa: BLE001 — the search has no right to stall
         pass
 
 
 def _step_of(step) -> dict:
-    """Один шаг записи: семь полей выбора; лишнее — мимо, нет поля — пусто (запись читают иначе)."""
+    """One step of the record: seven choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
     step = step if isinstance(step, dict) else {}
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
@@ -217,7 +221,7 @@ def _step_of(step) -> dict:
 
 
 def _chain_step(step) -> dict:
-    """Шаг цепочки в записи: текст, первая находка лексики с весом, выбор реранкера, сдвиг по связи."""
+    """A chain step in the record: the text, the first lexical find with its weight, the reranker's choice, the shift by connection."""
     step = step if isinstance(step, dict) else {}
     found = step.get('found') or []
     top = found[0] if found and isinstance(found[0], dict) else {}
@@ -229,7 +233,7 @@ def _chain_step(step) -> dict:
 
 
 def _flat_step(query: str, hits, rerank=None) -> dict:
-    """Шаг плоского поиска в записи: шаг один — запрос и его выдача (верх находок с весом и выбор)."""
+    """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choice)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
     rerank = rerank if isinstance(rerank, dict) else {}
@@ -240,7 +244,7 @@ def _flat_step(query: str, hits, rerank=None) -> dict:
 
 
 def _saved_of(saved) -> dict:
-    """Лучший сохранённый рецепт в записи: заголовок и сходство; нет рецепта — None."""
+    """The best saved recipe in the record: the title and the similarity; no recipe — None."""
     if not isinstance(saved, dict):
         return None
     title = str(saved.get('title') or saved.get('id') or '').strip()
@@ -250,13 +254,13 @@ def _saved_of(saved) -> dict:
 
 
 def _tool_name(value) -> str:
-    """Имя инструмента из адреса `путь:имя` или из одного имени; выбора нет — None."""
+    """The tool name from the `path:name` address or from a single name; no choice — None."""
     name = str(value or '').rsplit(':', 1)[-1].strip()
     return name or None
 
 
 def _score_of(value):
-    """Оценка (реранкера или сходства рецепта) как число с округлением; нет оценки — None."""
+    """A score (of the reranker or of the recipe similarity) as a number with rounding; no score — None."""
     try:
         return round(float(value), TOOL_FIND_JOURNAL_ROUND)
     except (TypeError, ValueError):

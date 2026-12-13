@@ -1,101 +1,107 @@
 """
-Что из общего слоя делает то же, что вот этот код: проверка **по факту**, а не по намерению.
+What in the shared layer already does the same as this code: a check by **fact**, not by intent.
 
-`tool_find` спрашивают словами, и потому он помогает лишь тому, кто **собрался**
-искать. А своё пишут не по решению, а ползком: сначала одна команда `bash`, потом
-она же с трубой, потом heredoc на тридцать строк, потом файл — и к мигу, когда
-видно, что это инструмент, он уже написан.
+`tool_find` is asked in words, so it only helps someone who **set out** to search. But one's own
+code gets written not by decision but by creeping: first one `bash` command, then the same with a
+pipe, then a thirty-line heredoc, then a file — and by the moment it looks like a tool, it is
+already written.
 
-Этот вход другой: ему дают **готовый текст** — файл, кусок скрипта, команду — и он
-отвечает, что из слоя уже это умеет. Намерения не требуется вовсе.
+This entry is different: it is given the **finished text** — a file, a piece of a script, a
+command — and it answers what in the layer already does this. No intent is needed at all.
 
     PYTHONPATH=.clacoto/core python3 -m tool_.tool_instead scratchpad/shot.py
-    echo "$команда" | PYTHONPATH=.clacoto/core python3 -m tool_.tool_instead
+    echo "$command" | PYTHONPATH=.clacoto/core python3 -m tool_.tool_instead
 
-## ⚠⚠ Ищет по приметам ремесла, а не по словам задачи
+## ⚠⚠ It searches by craft marks, not by the words of the task
 
-Слова задачи в скрипте не написаны: там `docker exec … mysqldump`, `playwright`,
-`ssh … bash -s`. Поэтому поиск идёт от **примет** — команд, модулей, вызовов, —
-и каждая примета знает, какими словами её тема лежит в описи.
+The words of the task are not written in the script: there is `docker exec … mysqldump`,
+`playwright`, `ssh … bash -s`. So the search goes from **marks** — commands, modules, calls —
+and each mark knows which words its topic lies under in the catalog.
 
-Ровно так были бы пойманы случаи, где своё писалось поверх готового: репетиция
-миграции (`mysql_rehearse`), `ssh` с heredoc (`ssh_x`), снимок страницы браузером
-(`web_drive_page`), поиск кириллицы в именах (`code_cyrillic`).
+This is exactly how the cases where one's own was written over the ready one would be caught: a
+migration rehearsal (`mysql_rehearse`), `ssh` with a heredoc (`ssh_x`), a page snapshot by the
+browser (`web_drive_page`), Cyrillic search in names (`code_cyrillic`).
 
-## ⚠ Слабое место — список примет
+## ⚠ The weak spot is the marks list
 
-Он рукописный и потому неполон: чего в нём нет, того инструмент не увидит. Это
-осознанный размен. Угадывать «о чём этот код» без списка можно только моделью, а
-проверка обязана быть мгновенной и работать без сети — иначе её перестанут звать,
-и она повторит судьбу `tool_find`.
+It is hand-written and therefore incomplete: what is not in it, the tool will not see. This is a
+deliberate trade. Guessing "what this code is about" without a list can only be done by a model,
+and the check must be instant and work without a network — otherwise it will stop being called
+and will share the fate of `tool_find`.
 
-⚠ Найденное — **кандидаты, а не приговор**. Совпала примета `docker exec` — это
-может быть и запуск тестов, и дамп; подходит ли, смотреть всё равно человеку.
-Тестовых файлов (`*_test.py`, `test_*.py`) и функций `test_*` в кандидатах нет:
-проверка — не инструмент; тот же порядок, что у `tool_find`.
+⚠ What is found — **candidates, not a verdict**. A `docker exec` mark fired — it could be a test
+run or a dump; whether it fits is still for the human to look at. Test files (`*_test.py`,
+`test_*.py`) and `test_*` functions are not in the candidates: the check is not a tool; the same
+order as `tool_find`.
 
-⚠⚠ Пусто в ответе **не значит «можно писать своё»**: значит лишь, что примета не
-описана. Список примет и пополняют тогда, когда `tool_find` словами что-то нашёл,
-а эта проверка промолчала.
+⚠⚠ Empty in the answer **does not mean "you may write your own"**: it only means the mark is not
+described. The marks list is grown when `tool_find` finds something in words and this check stayed
+silent.
+
+Search: code duplicate check; what already exists in the tool layer; reuse by craft marks; tool layer candidates.
 """
 import re
 import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/tool_instead.py`). Тогда первым в
-# путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also launched by path (`python3 clacoto/tool_/tool_instead.py`). Then the file's
+# own folder is first on the path, and `import tool_` finds the sibling module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path
 
 from tool_.tool_catalog import tool_catalog
-# ⚠ Приватные помощники соседа взяты намеренно и осознанно. Своё сведение слов здесь
-# уже было — подстрочное, — и оно роняло главный пример из докстринга: «миграции» не
-# подстрока «миграцию», и `mysql_rehearse_run` не находился вовсе. Морфология живёт в
-# `tool_find` (`_kinship`), и второй её вариант — ровно то, против чего этот модуль.
+# ⚠ The neighbour's private helpers are taken deliberately and consciously. A word-matching of
+# one's own was here before — a substring one — and it dropped the main example from the
+# docstring: "миграции" is not a substring of "миграцию", and `mysql_rehearse_run` was not found
+# at all. The morphology lives in `tool_find` (`_kinship`), and a second variant of it is exactly
+# what this module stands against.
 #
-# ⚠⚠ Сам `tool_find` целиком здесь не позовёшь: он собирает опись каждым вызовом
-# (полторы секунды), а примет полтора десятка. Отсюда — его сведение, но своя опись.
+# ⚠⚠ `tool_find` itself cannot be called whole here: it builds the catalog on every call (a
+# second and a half), and the marks are a dozen and a half. Hence — its matching, but its own catalog.
 from tool_.tool_find import _is_test, _kinship, _tokens
 
-# Подсказка в отчёте обязана быть командой, выполнимой прямо здесь: в проекте —
-# от точки входа, вне — PYTHONPATH и python3.
+# The hint in the report must be a command runnable right here: inside the project — from the
+# entry point, outside — PYTHONPATH and python3.
 from project_.project_ import project_find_cmd
 
-# Сколько кандидатов показываем на примету. ⚠ Мало намеренно: длинный список
-# читают по диагонали, а смысл проверки — увидеть, что готовое **есть**.
+# How many candidates to show per mark. ⚠ Deliberately few: a long list is read diagonally, and
+# the point of the check is to see that the ready one **exists**.
 TOOL_INSTEAD_LIMIT = 3
 
-# Слова короче этого в приметах не ищутся: «ssh» и «git» — предметы, а «на», «из» —
-# шум, который совпадает с каждой второй строкой описи.
+# Words shorter than this are not searched in the marks: "ssh" and "git" are subjects, while
+# "on", "from" are noise that matches every second line of the catalog.
 TOOL_INSTEAD_MIN_WORD = 3
 
-# Приметы ремесла: что встретилось в коде → где и какими словами это лежит в описи.
+# Craft marks: what was met in the code → where and under which words it lies in the catalog.
+# The matching words stay in the catalog's current (Russian) vocabulary until the catalogs are
+# translated; they are matching data, not display text.
 #
-# ⚠⚠ Три поля: регулярное выражение **по тексту кода**, namespace'ы, внутри которых
-# ищем, и слова для сверки с описью. Имена функций прямо не пишем: переименуют — и
-# примета протухнет молча, а namespace со словами темы переименование переживают.
+# ⚠⚠ Three fields: a regular expression **over the code text**, the namespaces to search inside,
+# and the words for the check against the catalog. Function names are not written directly: they
+# get renamed — and the mark will go stale silently, while a namespace and topic words survive a
+# rename.
 #
-# ⚠⚠ Namespace здесь — не украшение, а то, что делает выдачу читаемой. Без него
-# слово «таблиц» из приметы дампа ловило `adb_burst_timeline` («разложить серию
-# кадров в таблицу метрик»), а «пароль» — `auth_password_hash`: совпадение честное,
-# смысл никакой. Пусто вместо namespace значит «искать по всему слою».
+# ⚠⚠ The namespace here is not decoration but what makes the output readable. Without it the word
+# "tables" from the dump mark caught `adb_burst_timeline` ("lay out a series of frames into a
+# metrics table"), and "password" — `auth_password_hash`: the match is honest, the meaning is
+# none. Empty instead of a namespace means "search over the whole layer".
 #
-# ⚠ Порядок важен: узкая примета идёт раньше общей. Иначе `docker exec` перехватывал
-# бы и дамп, и запрос, и прогон сюиты.
+# ⚠ The order matters: a narrow mark comes before a general one. Otherwise `docker exec` would
+# catch the dump, the query and the suite run all at once.
 #
-# ⚠⚠ Слова приметы пишутся **словарём самого слоя** — теми, что стоят в первой строке
-# докстринга нужной функции, — а не тем, как назвал бы тему автор приметы. Сведение
-# лексическое: «репетиция миграции» не находило `mysql_rehearse_run` вовсе, потому что
-# у него написано «прогнать миграцию на свежей копии дважды», а слово «репетиция»
-# живёт в докстринге **модуля**, в опись функций не попадающем.
+# ⚠⚠ The mark's words are written in **the layer's own dictionary** — the ones standing in the
+# first line of the needed function's docstring — not in what the mark's author would call the
+# topic. The matching is lexical: "репетиция миграции" did not find `mysql_rehearse_run` at all,
+# because it says "прогнать миграцию на свежей копии дважды", and the word "репетиция" lives in
+# the **module's** docstring, which does not get into the function catalog.
 #
-# ⚠ Добавив примету, проверьте её: `python3 -m tool_.tool_instead --marks` печатает
-# лучшего кандидата каждой. Примета, ведущая не туда, хуже отсутствующей — она
-# отвечает уверенно и неверно.
+# ⚠ Having added a mark, check it: `python3 -m tool_.tool_instead --marks` prints the best
+# candidate of each. A mark leading nowhere is worse than an absent one — it answers confidently
+# and wrongly.
 TOOL_INSTEAD_MARKS = (
     (r'mysqldump[^|]*\|\s*gzip|mysqldump[^|]*>\s*\S+\.sql',
      ('mysql_/', 'sql_/'), 'дамп выгрузка таблиц'),
@@ -103,9 +109,9 @@ TOOL_INSTEAD_MARKS = (
      ('mysql_/',), 'прогнать миграцию копии дважды'),
     (r'_yoyo_migration|\byoyo\b',
      ('mysql_/',), 'накатить миграции yoyo'),
-    # ⚠ Третий вид записи — `ssh` элементом списка доводов (`subprocess.run(['ssh',
-    # host, …])`): без него примета видела только командную строку, а из кода `ssh`
-    # чаще зовут именно списком.
+    # ⚠ The third form of the entry — `ssh` as an element of the arguments list
+    # (`subprocess.run(['ssh', host, …])`): without it the mark saw only the command line, but from
+    # code `ssh` is most often called as a list.
     (r'ssh\s+\S+\s+[\'"]?bash\s+-s|ssh\s+\S+\s*<<|\bscp\s|[\'"]ssh[\'"]\s*,',
      ('ssh_/',), 'скрипт на удалённом хосте контейнере'),
     (r'docker\s+exec[^\n]*\bmysql\b',
@@ -116,18 +122,18 @@ TOOL_INSTEAD_MARKS = (
      ('qdrant_/',), 'поиск коллекция сохранение'),
     (r'\bcurl\b[^\n]*(-X\s+POST|Content-Type)|httpx\.AsyncClient\(',
      ('http_/',), 'общий транспорт соединения переиспользует'),
-    # ⚠⚠ Не просто `pytest`: так примета срабатывала на **каждом** файле сюиты —
-    # тест и обязан его импортировать. Речь о запуске прогона из кода и о разборе
-    # чужого кода в приёмке, а не о самом факте тестов.
+    # ⚠⚠ Not just `pytest`: that way the mark fired on **every** file of the suite — a test has
+    # to import it. The talk is about launching a run from code and about reviewing foreign code in
+    # acceptance, not about the very fact of tests.
     (r'subprocess[^\n]*pytest|\bpytest\b\s+-n\s',
      ('tests_/',), 'сюита прогон сторож'),
     (r'ast\.parse|ast\.walk',
      ('code_/', 'tool_/'), 'нарушения порядка файле дереве'),
     (r'cyrillic|def\s+\w*[а-яё]|^\s*[а-яё]\w*\s*=\s*[^=]',
      ('code_/', 'tool_/'), 'кириллические имена коде'),
-    # ⚠ `json.loads` вообще — не примета: им читают настройки, тела запросов, что
-    # угодно. Примета — разбор **ответа модели**, где на чистый JSON рассчитывать
-    # нельзя; отсюда слова рядом в той же строке.
+    # ⚠ `json.loads` in general is not a mark: it is used to read settings, request bodies,
+    # anything. The mark is parsing a **model answer**, where a clean JSON cannot be relied on;
+    # hence the nearby words on the same line.
     (r'json\.loads?\([^\n]*(answer|content|reply|response|llm|ответ)',
      ('json_/',), 'вынуть JSON-объект ответа'),
     (r'\bgit\s+(commit|push|status|diff)\b',
@@ -140,20 +146,20 @@ TOOL_INSTEAD_MARKS = (
 
 
 def tool_instead(code, root=None) -> list[dict]:
-    """Чем это уже делают в общем слое: проверка готового кода на дублирование.
+    """What already does this in the shared layer: a finished code check for duplication.
 
     Args:
-        code: текст скрипта, команды или файла — как есть.
-        root: корень clacoto; пусто — тот, в котором лежит этот файл.
+        code: the text of a script, command or file — as is.
+        root: the clacoto root; empty — the one where this file lies.
 
     Returns:
-        list[dict]: записи `{mark, line, tools}` — слова сработавшей приметы,
-        первая строка кода, где она встретилась, и кандидаты из описи (`where`,
-        `name`, `summary`). Пусто — примета не описана, и это законный исход.
+        list[dict]: `{mark, line, tools}` records — the words of the fired mark,
+        the first line of code where it was met, and the candidates from the catalog (`where`,
+        `name`, `summary`). Empty — the mark is not described, and this is a lawful outcome.
 
-    ⚠ Одна примета на строку не гарантируется, а вот одна находка на примету — да:
-    показывается **первое** место, где она встретилась. Полный список совпадений
-    отчёт бы утопил, а нужно одно — понять, что готовое есть.
+    ⚠ One mark per line is not guaranteed, but one hit per mark is: the **first** place where it
+    was met is shown. A full list of matches would drown the report, and one is needed — to see
+    that the ready one exists.
     """
     text = str(code or '')
     if not text.strip():
@@ -177,13 +183,13 @@ def tool_instead(code, root=None) -> list[dict]:
 
 
 def tool_instead_format(found) -> str:
-    """Отчёт словами. Пусто — примета не описана, а не «готового нет»."""
+    """The report in words. Empty — the mark is not described, not "there is nothing ready"."""
     if not found:
-        return ('Примет не нашлось. ⚠ Это не значит «готового нет» — значит, приметы\n'
-                'нет в списке. Спросите словами: '
-                f'{project_find_cmd()} "<что делаете>"')
+        return ('No marks found. ⚠ This does not mean "there is nothing ready" — it means the\n'
+                'mark is not in the list. Ask in words: '
+                f'{project_find_cmd()} "<what you do>"')
 
-    out = ['Похоже, это уже умеют:']
+    out = ['Looks like this is already done:']
 
     for one in found:
         out.append(f"\n  {one['line']}")
@@ -191,20 +197,20 @@ def tool_instead_format(found) -> str:
             out.append(f"    → {tool['where']}:{tool['name']}")
             out.append(f"       {tool['summary']}")
 
-    out.append('\n⚠ Это кандидаты, а не приговор: подходит ли — смотреть вам.')
+    out.append('\n⚠ These are candidates, not a verdict: whether one fits is up to you.')
 
     return '\n'.join(out)
 
 
 def tool_instead_marks(root=None) -> list[dict]:
-    """Куда ведёт каждая примета: её лучший кандидат.
+    """Where each mark leads: its best candidate.
 
     Returns:
-        list[dict]: `{mark, tool}` по записи на примету; `tool` пуст — примета не
-        находит ничего, и это поломка, а не особенность.
+        list[dict]: `{mark, tool}` one record per mark; `tool` empty — the mark
+        finds nothing, and this is a breakage, not a feature.
 
-    ⚠ Это проверка самого списка примет, а не кода. Зовётся при правке списка:
-    слова пишутся словарём слоя, и промах виден только так.
+    ⚠ This is a check of the marks list itself, not of code. Called when editing the list:
+    the words are written in the layer's dictionary, and a miss is only seen this way.
     """
     catalog = tool_catalog(root)
     out = []
@@ -218,17 +224,17 @@ def tool_instead_marks(root=None) -> list[dict]:
 
 
 def main() -> int:
-    """CLI: `tool_instead <файл>`, текст через stdin, либо `--marks` — куда ведут приметы."""
+    """CLI: `tool_instead <file>`, text through stdin, or `--marks` — where the marks lead."""
     if len(sys.argv) > 1 and sys.argv[1] == '--marks':
         for one in tool_instead_marks():
-            print(f"{one['mark'][:44]:46} → {one['tool'] or '⚠ НИЧЕГО'}")
+            print(f"{one['mark'][:44]:46} → {one['tool'] or '⚠ NOTHING'}")
 
         return 0
 
     if len(sys.argv) > 1:
         path = Path(sys.argv[1])
         if not path.is_file():
-            print(f'Нет файла: {path}')
+            print(f'No file: {path}')
 
             return 1
         code = path.read_text(encoding='utf-8', errors='replace')
@@ -241,7 +247,7 @@ def main() -> int:
 
 
 def _first_line(text, pattern):
-    """Первая строка кода, где встретилась примета. Обрезана до читаемой длины."""
+    """The first line of code where the mark was met. Trimmed to a readable length."""
     look = re.compile(pattern, re.IGNORECASE)
 
     for line in text.splitlines():
@@ -254,15 +260,16 @@ def _first_line(text, pattern):
 
 
 def _pick(catalog, where, words) -> list[dict]:
-    """Кандидаты приметы: сперва отбор по namespace, потом счёт совпавших слов.
+    """The mark's candidates: first the namespace pick, then the count of matched words.
 
-    ⚠ Свой простой подсчёт, а не вызов `tool_find`: тот отдаёт текст для человека и
-    себя из выдачи убирает, а здесь нужны записи. Сведение по общему куску слова
-    здесь не нужно — слова приметы пишутся сразу в той форме, что лежит в описи.
+    ⚠ Its own simple counting, not a `tool_find` call: that one returns text for a human and
+    removes itself from the output, while records are needed here. Matching by a common piece of
+    the word is not needed here — the mark's words are written right in the form that lies in the
+    catalog.
 
-    ⚠⚠ Namespace отбирает **до** счёта, и ни одно слово не выводит за его границы:
-    примета знает, где лежит её тема, а слова лишь расставляют внутри. Пустой
-    `where` снимает границу — тогда работает один счёт слов, со всем его шумом.
+    ⚠⚠ The namespace picks **before** the counting, and no word leads beyond its border:
+    the mark knows where its topic lies, and the words only arrange things inside. An empty
+    `where` lifts the border — then only the word count works, with all its noise.
     """
     need = {one for one in _tokens(words) if len(one) >= TOOL_INSTEAD_MIN_WORD}
     score = []
@@ -271,14 +278,14 @@ def _pick(catalog, where, words) -> list[dict]:
         if row.get('kind') != 'func':
             continue
 
-        # тесты — не кандидаты: примета про инструмент, а соседство с проверкой
-        # («ssh_fleet_test.py:test_answers_…») в кандидатах только путает
+        # tests are not candidates: the mark is about the tool, and a neighbour with a check
+        # ("ssh_fleet_test.py:test_answers_…") only confuses in the candidates
         if _is_test(row):
             continue
 
         place = row.get('where', '')
-        # граница темы — сегмент пути, а не префикс: в выкладке по темам путь
-        # начинается с `tools/<тема>/`, и `startswith` не находил бы ничего
+        # the topic border is a path segment, not a prefix: in the layout by topics the path
+        # starts with `tools/<topic>/`, and `startswith` would find nothing
         if where and not any('/' + one.rstrip('/') + '/' in '/' + place for one in where):
             continue
 
@@ -289,8 +296,8 @@ def _pick(catalog, where, words) -> list[dict]:
         if weight:
             score.append((weight, row))
 
-    # ⚠ При равном весе порядок задаёт путь, а не случай: иначе одна и та же примета
-    # печатала бы разных кандидатов от запуска к запуску, и проверке нельзя верить.
+    # ⚠ At equal weight the order is set by the path, not by chance: otherwise the same mark
+    # would print different candidates from run to run, and the check could not be trusted.
     score.sort(key=lambda pair: (-pair[0], pair[1]['where'], pair[1]['name']))
 
     return [{'where': row['where'], 'name': row['name'],

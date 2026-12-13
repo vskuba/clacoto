@@ -1,30 +1,31 @@
 """
-Реестр промахов поиска: куда смотрели и не нашли — с проектом и контекстом человека.
+Search miss registry: where we looked and did not find — with the project and the human's context.
 
-Шаг поиска с `reranker_none` — «подходящего инструмента нет» — тонет в журнале показов
-(`tool_find_journal`): там строка поиска, а промах — одно поле внутри. Без контекста
-промах бесполезен: «отправить колбэк повторно» ничего не говорит о том, что делал
-человек. Здесь каждый такой шаг получает свою строку в `~/.cache/tool_usage/missing.jsonl`
-с проектом и последней репликой человека перед поиском; `tool_missing_report` сводит
-строки к таблице повторов — то, что ищут снова и снова, и есть кандидат в инструмент
+A search step with `reranker_none` — "there is no suitable tool" — sinks into the impressions
+journal (`tool_find_journal`): there it is a search line, and a miss is one field inside. Without
+context a miss is useless: "send a callback again" says nothing about what the human was doing.
+Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
+the last human remark before the search; `tool_missing_report` collapses the lines into a
+repetition table — what is searched again and again is the candidate for a tool
 (`docs/retrospective.md`, §3.2–3.3).
 
     python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
 
-Пишет сам журнал показов (`tool_find_journal_add` зовёт `tool_missing_add` только когда
-в записи есть промах): без промаха транскрипт не читается вовсе. `--backfill` доносит
-старые промахи из `recipes.jsonl`, которых ещё нет в реестре, — идемпотентно.
+It writes the impressions journal itself (`tool_find_journal_add` calls `tool_missing_add` only
+when the record has a miss): without a miss the transcript is not read at all. `--backfill`
+backfills old misses from `recipes.jsonl` that are not yet in the registry — idempotently.
 
     from tool_.tool_missing import tool_missing_add, tool_missing_report
-    n = tool_missing_add(record)                       # из журнала показов
-    rows = tool_missing_report(days=7)                 # таблица повторов
+    n = tool_missing_add(record)                       # from the impressions journal
+    rows = tool_missing_report(days=7)                 # repetition table
 
-⚠ Контекст — **последняя реплика человека**, а не намерение: между ней и запросом
-мог лечь весь ход агента, и реплика могла устареть. Это якорь для памяти, а не цитата.
+⚠ The context is the **last human remark**, not the intent: an entire agent turn may have lain
+between it and the query, and the remark may have gone stale. This is an anchor for memory, not a quote.
 
-⚠ Группировка текстовая (регистр, пробелы, хвостовая пунктуация): «найти платёж» и
-«платёж по uuid» — разные строки отчёта, даже про одно и то же. Синонимы сводит
-человек глазами, не код.
+⚠ Grouping is textual (case, spaces, trailing punctuation): "find payment" and "payment by uuid"
+— different report lines, even about the same thing. Synonyms are collapsed by the human eye, not code.
+
+Search: search miss registry; what was searched and not found; misses repetition table; tool candidate mining.
 """
 import argparse
 import datetime
@@ -40,51 +41,51 @@ from claude_.session.claude_session_transcript import claude_session_transcript_
 from tool_.tool_find_journal import tool_find_journal_load
 from tool_.tool_usage import tool_usage_session_id
 
-# Реестр лежит рядом с журналом `tool_usage` — там же каталог, тот же выключатель.
+# The registry lies next to the `tool_usage` journal — the same directory, the same switch.
 TOOL_MISSING_DIR = Path.home() / '.cache' / 'tool_usage'
 TOOL_MISSING_FILE = TOOL_MISSING_DIR / 'missing.jsonl'
-TOOL_MISSING_FILE_ENV = 'TOOL_MISSING_FILE'          # путь из окружения: тесты и свои места
-TOOL_MISSING_OFF_ENV = 'TOOL_USAGE_OFF'              # выключатель тот же, что у обеих записей
-# Знаков контекста в реестре и в таблице: реплику обрезаем, таблицы не должны разъезжаться.
+TOOL_MISSING_FILE_ENV = 'TOOL_MISSING_FILE'          # path from the environment: tests and their own places
+TOOL_MISSING_OFF_ENV = 'TOOL_USAGE_OFF'              # the same switch as both records
+# Context characters in the registry and in the table: the remark is trimmed, the tables must not spread.
 TOOL_MISSING_CONTEXT_CHARS = 400
 TOOL_MISSING_TABLE_CONTEXT_CHARS = 120
-# Записей хвоста транскрипта: реплика человека стоит до всех инструментов хода,
-# 400 строк — с запасом на ход из десятков зовов; читается хвост, не файл.
+# Records of the transcript tail: the human remark stands before all the turn's tools,
+# 400 lines — with a margin for a turn of dozens of calls; the tail is read, not the file.
 TOOL_MISSING_ROWS = 400
-# Секунд на вопрос git о корне: `rev-parse` отвечает мгновенно, зависнет — уходим на cwd.
+# Seconds for the git question about the root: `rev-parse` answers instantly, if it hangs we fall back to cwd.
 TOOL_MISSING_GIT_TIMEOUT = 2
-# Пометки «это сказал человек»: вставки харнеса (`system`, `task_notification`) — мимо.
+# Marks "this was said by the human": harness inserts (`system`, `task_notification`) pass by.
 TOOL_MISSING_HUMAN_MARKS = ('', 'human', 'user', 'typed')
-# Знак хвоста при обрезке.
+# The tail sign when trimming.
 TOOL_MISSING_ELLIPSIS = '…'
 
 
 def tool_missing_add(record, path=None) -> int:
-    """Записать промахи поиска из одной записи журнала: по строке на шаг с `reranker_none`.
+    """Record the search misses from one journal record: a line per step with `reranker_none`.
 
     Args:
-        record: запись журнала показов (`tool_find_journal_add`) — `t`, `session`, `cwd`,
+        record: the impressions journal record (`tool_find_journal_add`) — `t`, `session`, `cwd`,
             `query`, `steps`.
-        path: файл реестра; пусто — `TOOL_MISSING_FILE` из окружения или умолчание.
+        path: the registry file; empty — `TOOL_MISSING_FILE` from the environment or the default.
 
     Returns:
-        int: сколько строк дописано; 0 — промахов нет, запись выключена или не записалась.
+        int: how many lines were appended; 0 — no misses, the record is off or did not write.
 
-    ⚠ Не бросает и не держит поиск: транскрипт читается только когда промах есть, любой
-    сбой чтения — строка без контекста, сбой записи — молчание.
+    ⚠ It does not throw and does not hold the search: the transcript is read only when a miss
+    exists, any read failure — a line without context, a write failure — silence.
 
-    ⚠ `context` — последняя реплика человека перед поиском, не намерение запроса; между
-    ней и шагом мог лечь весь ход агента.
+    ⚠ `context` is the last human remark before the search, not the query's intent; an entire
+    agent turn may have lain between it and the step.
     """
     if os.environ.get(TOOL_MISSING_OFF_ENV) == '1':
         return 0
     record = record if isinstance(record, dict) else {}
     steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and s.get('reranker_none')]
     if not steps:
-        return 0                                     # промаха нет — транскрипт не трогаем
+        return 0                                     # no miss — the transcript is not touched
     target = _target(path)
     if target is None:
-        return 0                                     # под pytest без явного пути не пишем
+        return 0                                     # under pytest without an explicit path we do not write
     session = str(record.get('session') or '') or tool_usage_session_id()
     cwd = str(record.get('cwd') or os.getcwd())
     project = _project_of(cwd)
@@ -97,22 +98,22 @@ def tool_missing_add(record, path=None) -> int:
 
 
 def tool_missing_backfill(journal=None, path=None) -> int:
-    """Донести старые промахи из журнала показов, которых ещё нет в реестре; идемпотентно.
+    """Backfill old misses from the impressions journal that are not yet in the registry; idempotently.
 
-    Повтор реестра не плодит: связка `session` + время записи + текст шага, уже
-    присутствующая в реестре, пропускается.
+    A registry repeat does not multiply: the `session` + record time + step text tie, already
+    present in the registry, is skipped.
 
     Args:
-        journal: файл `recipes.jsonl`; пусто — обычный путь `tool_find_journal`:
-            окружение или умолчание.
-        path: файл реестра; пусто — умолчание `tool_missing_add`.
+        journal: the `recipes.jsonl` file; empty — the usual `tool_find_journal` path:
+            environment or default.
+        path: the registry file; empty — the `tool_missing_add` default.
 
     Returns:
-        int: сколько строк дописано.
+        int: how many lines were appended.
 
-    ⚠ Контекст здесь — последняя реплика человека **до** времени записи: транскрипт
-    читают хвостом и отсекают строки новее записи; далеко уехавшие сессии с контекстом
-    разминулись бы (реплика уже другая).
+    ⚠ The context here is the last human remark **before** the record time: the transcript
+    is read from the tail and lines newer than the record are cut; sessions that ran far ahead
+    with context would be missed (the remark is already another).
     """
     if os.environ.get(TOOL_MISSING_OFF_ENV) == '1':
         return 0
@@ -141,16 +142,16 @@ def tool_missing_backfill(journal=None, path=None) -> int:
 
 
 def tool_missing_load(days=None, project=None, path=None) -> list:
-    """Строки реестра промахов по порядку дописывания; битые строки — мимо.
+    """The miss registry lines in append order; broken lines pass by.
 
     Args:
-        days: окно в днях от сейчас; пусто или 0 — весь реестр.
-        project: имя проекта; пусто — все.
-        path: файл реестра; пусто — окружение или умолчание.
+        days: window in days from now; empty or 0 — the whole registry.
+        project: the project name; empty — all.
+        path: the registry file; empty — environment or default.
 
     Returns:
-        list: словари записей; нет файла — пустой список. Под pytest без явного пути —
-        пустой список: домашний кэш тесты не читают.
+        list: dictionaries of records; no file — an empty list. Under pytest without an explicit
+        path — an empty list: the home cache is not read by tests.
     """
     target = _target(path)
     if target is None:
@@ -177,21 +178,21 @@ def tool_missing_load(days=None, project=None, path=None) -> list:
 
 
 def tool_missing_report(days=None, project=None) -> list:
-    """Сводка промахов: строка на (проект, текст шага), повторы впереди.
+    """The misses summary: a line per (project, step text), repeats in front.
 
-    Группировка текстовая: нормализуются регистр, пробелы и хвостовая пунктуация,
-    синонимы одного намера — разные строки (см. ⚠ в докстринге модуля).
+    Grouping is textual: case, spaces and trailing punctuation are normalized, synonyms of one
+    intent are different lines (see the ⚠ in the module docstring).
 
     Args:
-        days: окно в днях; 0 — весь реестр.
-        project: имя проекта; пусто — все.
+        days: window in days; 0 — the whole registry.
+        project: the project name; empty — all.
 
     Returns:
-        list: строки `{'count', 'project', 'step', 'query', 'sessions', 'first_t',
-        'last_t', 'context', 'lexical', 'reranker', 'reranker_score'}` — счёт повторов,
-        число разных сессий, время первого и последнего промаха, контекст и что
-        предлагали лексика и реранкер — из **последней** записи группы. Порядок:
-        count по убыванию, затем последний раз.
+        list: rows `{'count', 'project', 'step', 'query', 'sessions', 'first_t',
+        'last_t', 'context', 'lexical', 'reranker', 'reranker_score'}` — the repeat count,
+        the number of distinct sessions, the times of the first and last miss, the context and
+        what the lexical and reranker offered — from the **last** record of the group. Order:
+        count descending, then the last time.
     """
     groups: dict = {}
     for row in tool_missing_load(days=days, project=project):
@@ -218,16 +219,16 @@ def tool_missing_report(days=None, project=None) -> list:
 
 
 def tool_missing_text(rows: list, limit=None) -> str:
-    """Таблица повторов для печати: `Раз | Проект | Запрос | Сессий | Последний раз | Контекст`.
+    """The repetition table for printing: `Times | Project | Query | Sessions | Last time | Context`.
 
     Args:
-        rows: строки `tool_missing_report`.
-        limit: максимум строк; пусто или 0 — все.
+        rows: the `tool_missing_report` rows.
+        limit: maximum lines; empty or 0 — all.
 
     Returns:
-        str: готовый к печати текст с шапкой.
+        str: print-ready text with the header.
     """
-    lines = ['Раз | Проект | Запрос | Сессий | Последний раз | Контекст']
+    lines = ['Times | Project | Query | Sessions | Last time | Context']
     for row in (rows[:limit] if limit else rows):
         lines.append(' | '.join([str(row['count']), row['project'] or '—', row['step'],
                                  str(row['sessions']), _when(row['last_t']),
@@ -235,22 +236,22 @@ def tool_missing_text(rows: list, limit=None) -> str:
     return '\n'.join(lines)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _target(path):
-    """Файл реестра: явный путь, иначе окружение, иначе умолчание; под pytest без пути — None."""
+    """The registry file: explicit path, else environment, else default; under pytest without a path — None."""
     if path:
         return Path(path)
     override = os.environ.get(TOOL_MISSING_FILE_ENV)
     if override:
         return Path(override)
     if 'PYTEST_CURRENT_TEST' in os.environ:
-        return None                                  # домашний кэш тесты не пишут
+        return None                                  # tests do not write the home cache
     return TOOL_MISSING_FILE
 
 
 def _write(target: Path, row: dict) -> bool:
-    """Дописать строку реестра: каталог создаётся, файл 0600; сбой — False, без выброса."""
+    """Append a registry line: the directory is created, the file is 0600; a failure is False, without a throw."""
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
@@ -262,7 +263,7 @@ def _write(target: Path, row: dict) -> bool:
 
 
 def _row_of(record, step, session, cwd, project, context) -> dict:
-    """Строка реестра из записи журнала и её шага-промаха; оценки — какие есть."""
+    """The registry line from a journal record and its miss step; the scores — whatever there are."""
     row = {'t': _num(record.get('t')) or time.time(), 'session': session, 'project': project,
            'cwd': cwd, 'query': str(record.get('query') or ''), 'step': str(step.get('text') or ''),
            'lexical': step.get('lexical'), 'reranker': step.get('reranker'),
@@ -273,39 +274,39 @@ def _row_of(record, step, session, cwd, project, context) -> dict:
 
 
 def _key(row: dict) -> str:
-    """Ключ повторного промаха: сессия + время записи + текст шага — по нему судит `--backfill`."""
+    """The repeat-miss key: session + record time + step text — `--backfill` judges by it."""
     return f"{row.get('session') or ''}|{round(_num(row.get('t')) or 0.0, 3)}|{row.get('step') or ''}"
 
 
 def _project_of(cwd: str) -> str:
-    """Имя проекта: basename git toplevel-а от cwd, нет git — basename самого cwd."""
+    """The project name: the basename of the git toplevel from cwd, no git — the basename of cwd itself."""
     root = ''
     if cwd:
         try:
             got = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
                                  capture_output=True, text=True, timeout=TOOL_MISSING_GIT_TIMEOUT)
             root = got.stdout.strip() if got.returncode == 0 else ''
-        except Exception:                            # noqa: BLE001 — git не имеет права мешать
+        except Exception:                            # noqa: BLE001 — git has no right to interfere
             root = ''
     return os.path.basename(root.rstrip('/')) or os.path.basename(str(cwd).rstrip('/')) or ''
 
 
 def _context_of(session: str, cwd: str, before=None) -> str:
-    """Последняя реплика человека перед поиском; нет транскрипта или сбой — пусто.
+    """The last human remark before the search; no transcript or a failure — empty.
 
-    `before` — unix-время: строки транскрипта новее его не считаются (нужно `--backfill`).
+    `before` — unix time: transcript lines newer than it do not count (needed for `--backfill`).
     """
     try:
         path = claude_session_transcript_path(session, cwd)
         if not path:
             return ''
         return _last_human_text(claude_hook_transcript_rows(path, TOOL_MISSING_ROWS), before)
-    except Exception:                                # noqa: BLE001 — контекст не стоит поиска
+    except Exception:                                # noqa: BLE001 — the context is not worth the search
         return ''
 
 
 def _last_human_text(rows, before=None) -> str:
-    """Текст последней человеческой реплики в хвосте: без выводов инструментов, в одну строку."""
+    """The text of the last human remark in the tail: without tool outputs, in one line."""
     for row in reversed(rows or []):
         if not isinstance(row, dict) or not _row_is_human(row):
             continue
@@ -320,9 +321,9 @@ def _last_human_text(rows, before=None) -> str:
 
 
 def _row_is_human(row: dict) -> bool:
-    """Реплика человека, а не вставка харнеса: формы Claude Code и журнала субагентного харнеса."""
+    """A human remark, not a harness insert: the forms of Claude Code and the subagent harness journal."""
     kind = str(row.get('type') or '')
-    if kind == 'user/message':                       # форма журнала: реплика — в `data.message`
+    if kind == 'user/message':                       # journal form: the remark is in `data.message`
         return ((row.get('data') or {}).get('source') or {}).get('kind') == 'user'
     if kind != 'user' or row.get('isMeta'):
         return False
@@ -334,13 +335,13 @@ def _row_is_human(row: dict) -> bool:
     if isinstance(origin, dict) and str(origin.get('kind') or '').lower() not in TOOL_MISSING_HUMAN_MARKS:
         return False
     content = (row.get('message') or {}).get('content')
-    if isinstance(content, list):                    # вывод инструментов приходит как type: user
+    if isinstance(content, list):                    # tool output arrives as type: user
         return not any(isinstance(part, dict) and part.get('type') == 'tool_result' for part in content)
     return bool(str(content or '').strip())
 
 
 def _row_text(row: dict) -> str:
-    """Текст реплики: строкой или кусками `text`; в аргументы зовов не заглядываем."""
+    """The remark text: as a string or in `text` parts; we do not peek into the call arguments."""
     body = row.get('message')
     if not isinstance(body, dict):
         body = (row.get('data') or {}).get('message') if isinstance(row.get('data'), dict) else {}
@@ -352,19 +353,19 @@ def _row_text(row: dict) -> str:
 
 
 def _trim(text, chars) -> str:
-    """Проза в одну строку и не длиннее chars: переводы строк и щели — в пробел, хвост — …"""
+    """Prose in one line and no longer than chars: line breaks and gaps — into a space, the tail — …"""
     text = ' '.join(str(text or '').split())
     return text if len(text) <= chars else text[:chars].rstrip() + TOOL_MISSING_ELLIPSIS
 
 
 def _norm(text) -> str:
-    """Текст шага для группировки: нижний регистр, пробелы в один, хвостовая пунктуация снята."""
+    """The step text for grouping: lower case, spaces into one, trailing punctuation removed."""
     text = ' '.join(str(text or '').split()).casefold()
     return text.rstrip('.,;:!?-—«»"\'() ')
 
 
 def _num(value):
-    """Время записи числом; не число — None."""
+    """The record time as a number; not a number — None."""
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -372,7 +373,7 @@ def _num(value):
 
 
 def _epoch_of(stamp):
-    """ISO-время строки транскрипта (`2026-09-25T11:49:26.264Z`) числом; нет — None."""
+    """The ISO time of a transcript line (`2026-09-25T11:49:26.264Z`) as a number; none — None."""
     text = str(stamp or '').strip()
     if not text:
         return None
@@ -383,7 +384,7 @@ def _epoch_of(stamp):
 
 
 def _when(stamp) -> str:
-    """Время записи для таблицы: `дд.мм чч:мм` местного времени."""
+    """The record time for the table: `dd.mm hh:mm` local time."""
     try:
         return time.strftime('%d.%m %H:%M', time.localtime(float(stamp)))
     except (TypeError, ValueError):
@@ -394,23 +395,23 @@ def _main(argv=None) -> int:
     """CLI: `python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
     ap = argparse.ArgumentParser(
         prog='python3 -m tool_.tool_missing',
-        description='Реестр промахов поиска: что искали и не нашли, по проекту и контексту.')
-    ap.add_argument('--days', type=int, default=0, help='окно реестра в днях; 0 — весь реестр')
-    ap.add_argument('--project', default='', help='только этот проект')
-    ap.add_argument('--limit', type=int, default=0, help='максимум строк таблицы; 0 — все')
-    ap.add_argument('--json', action='store_true', help='строки JSON вместо таблицы')
+        description='Search miss registry: what was searched and not found, by project and context.')
+    ap.add_argument('--days', type=int, default=0, help='registry window in days; 0 — the whole registry')
+    ap.add_argument('--project', default='', help='only this project')
+    ap.add_argument('--limit', type=int, default=0, help='maximum table lines; 0 — all')
+    ap.add_argument('--json', action='store_true', help='JSON lines instead of the table')
     ap.add_argument('--backfill', action='store_true',
-                    help='дописать промахи из журнала показов, которых ещё нет в реестре')
+                    help='append the misses from the impressions journal that are not yet in the registry')
     args = ap.parse_args(argv)
 
     if args.backfill:
-        print(f'Журнал показов: дописано {tool_missing_backfill()} промахов.')
+        print(f'Journal: backfilled {tool_missing_backfill()} misses.')
 
     rows = tool_missing_report(days=args.days or None, project=args.project or None)
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
     elif not rows:
-        print('Промахов нет: либо реранкер всем верил, либо реестр пуст — был бы `--backfill`.')
+        print('No misses: either the reranker trusted everything, or the registry is empty — use `--backfill`.')
     else:
         print(tool_missing_text(rows, limit=args.limit or None))
     return 0
