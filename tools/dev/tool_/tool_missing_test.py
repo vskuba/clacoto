@@ -77,7 +77,7 @@ def test_add_writes_one_row_per_miss_step(tmp_path):
     assert missing.tool_missing_add(record) == 1
 
     row, = _registry(tmp_path / 'missing.jsonl')
-    assert row['session'] == 's-1' and row['project'] == tmp_path.name     # git мимо — имя cwd
+    assert row['session'] == 's-1' and row['project'] == tmp_path.name     # git missed — the cwd name
     assert row['query'] == record['query'] and row['step'] == 'отправить колбэк повторно'
     assert row['lexical'] == 'notify_send' and row['lexical_score'] == 3.2
     assert row['reranker'] is None and row['reranker_score'] == 0.04

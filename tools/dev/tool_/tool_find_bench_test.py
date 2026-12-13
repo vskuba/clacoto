@@ -1,10 +1,10 @@
-"""Тесты замера `tool_find`: одна проверка на строку, провал называет запрос (§6.1).
+"""Tests of the `tool_find` bench: one check per row, a failure names the query (§6.1).
 
-Строки и эталоны живут в `tool_find_bench` данными; замер идёт по живому репозиторию —
-ожидаемые ответы настоящие инструменты. Замер строится один раз за процесс (модульная
-фикстура): опись корня кэшируется на процесс, а повторять поиск на каждую проверку —
-два счёта описи впустую; весь файл укладывается в ~10 с даже без разнесения по воркерам.
-Последние тесты — обобщение: чужие строки и чужой поиск прогоняются теми же правилами.
+The rows and references live in `tool_find_bench` as data; the bench runs against the live
+repository — the expected answers are real tools. The bench is built once per process (a module
+fixture): the root inventory is cached per process, and repeating the search per check would be
+two inventory counts wasted; the whole file fits in ~10 s even without spreading over workers.
+The last tests are the generalization: foreign rows and a foreign search run by the same rules.
 """
 import pytest
 
@@ -16,31 +16,31 @@ ALL_ROWS = [(query, want) for query, want in BENCH_FLAT] + list(BENCH_CHAINS)
 
 @pytest.fixture(scope='module')
 def bench():
-    """Замер один раз за модуль: каждая проверка ниже смотрит уже готовую строку."""
+    """The bench once per module: every check below looks at an already-built row."""
     return tool_find_bench()
 
 
 @pytest.mark.parametrize('query,expected', ALL_ROWS, ids=[query for query, _ in ALL_ROWS])
 def test_bench_row(bench, query, expected):
-    """Строка замера верна: №1 (или слабый ответ) для запроса, выбор шагов для цепочки."""
+    """The bench row is correct: No. 1 (or a weak answer) for the query, the step picks for a chain."""
     row = next(one for one in bench if one['query'] == query)
-    # у цепочки эталон в строке — список шагов, у одиночной (имя или кортеж) — как в данных
+    # a chain's reference in the row is a list of steps, a flat one's (name or tuple) — as in the data
     want = list(expected) if 'seen' in row else expected
-    assert row['expected'] == want, f'{query}: эталон в данных сменился'
-    assert row['actual'], f'{query}: выдача пуста'
-    assert row['ok'], f'{query}: эталон {expected}, факт {row["actual"]}'
+    assert row['expected'] == want, f'{query}: the reference in the data changed'
+    assert row['actual'], f'{query}: the output is empty'
+    assert row['ok'], f'{query}: reference {expected}, actual {row["actual"]}'
 
 
 def test_bench_covers_all_rows(bench):
-    """Замер отдаёт строку на каждый запрос данных: 18 одиночных и 3 цепочки."""
+    """The bench gives a row for every data query: 18 flat and 3 chains."""
     queries = [row['query'] for row in bench]
     assert queries == [query for query, _ in ALL_ROWS]
     assert all({'query', 'expected', 'actual', 'ok', 'weak_path'} <= set(row) for row in bench)
 
 
 def test_bench_lazy_gate_covers_both_branches():
-    """Ленивый порог внутри замера: сильная строка добор не зовёт (`weak_path` ложь),
-    слабая — зовёт и остаётся верной на эталоне `weak`: обе ветки под проверкой."""
+    """The lazy gate inside the bench: a strong row does not call the top-up (`weak_path` false),
+    a weak one calls it and stays correct on the `weak` reference: both branches under check."""
     rows = tool_find_bench(
         flat=[('сильный', 'good'), ('слабый', 'weak')], chains=[],
         find=lambda query, **_: [_hit('good')] * 3 if query == 'сильный'
@@ -50,17 +50,17 @@ def test_bench_lazy_gate_covers_both_branches():
     assert weak['ok'] and weak['weak_path']
 
 
-# ————— обобщение: чужие строки и чужой поиск —————
+# ————— generalization: foreign rows and a foreign search —————
 
 
 def _hit(name, coverage=0.9):
-    """Находка вида записей поиска: имя да покрытие — остального verdictу не надо."""
+    """A hit of the search-record shape: a name and coverage — the verdict needs nothing else."""
     return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage}
 
 
 def test_bench_runs_project_rows_through_project_search():
-    """Проектный замер: свои строки и свой поиск — тот же verdict по чужим ответам,
-    и свой предикат слабости: у своих находок местного индекса `coverage` нет."""
+    """The project bench: its own rows and its own search — the same verdict on foreign answers,
+    and its own weakness predicate: the local-index hits of its own have no `coverage`."""
     answers = {'дашборд': [_hit('dashboard_login')], 'тишина': []}
     rows = tool_find_bench(
         flat=[('дашборд', 'dashboard_login'), ('тишина', 'weak')],
@@ -74,8 +74,8 @@ def test_bench_runs_project_rows_through_project_search():
 
 
 def test_bench_chain_step_passes_when_expected_visible_in_more():
-    """Видимость шага: эталон засчитывается и вторым — pick шага или видимое «ещё»
-    (`TOOL_FIND_STEPS_PER_STEP` находок), порядок пиков точности не добавляет."""
+    """Step visibility: the reference counts even as the second — the step's pick or a visible "more"
+    (`TOOL_FIND_STEPS_PER_STEP` hits), the order of the peaks adds no accuracy."""
     def steps(query, **_):
         return {'steps': [{'found': [_hit('other_first'), _hit('dashboard_login')]},
                           {'found': [_hit('dashboard_tx_find')]}]}
@@ -88,7 +88,7 @@ def test_bench_chain_step_passes_when_expected_visible_in_more():
 
 
 def test_bench_chain_fails_when_step_missing():
-    """Пропавший шаг невидим и валит строку, даже если каждый показанный шаг верен."""
+    """A missing step is invisible and fails the row, even if every shown step is correct."""
     def steps(query, **_):
         return {'steps': [{'found': [_hit('dashboard_login')]}]}
 
@@ -99,8 +99,8 @@ def test_bench_chain_fails_when_step_missing():
 
 
 def test_bench_chain_without_find_steps_searches_pieces_by_finder():
-    """Цепочка без `find_steps`: запрос режется, каждый шаг ищется переданным поиском —
-    проекту достаточно назвать `find`, свой ранжировщик цепочки не обязателен."""
+    """A chain without `find_steps`: the query is cut, each step is searched by the passed search —
+    a project need only name `find`, its own chain reranker is not required."""
     seen = []
 
     def find(query, limit=None, **_):
@@ -116,8 +116,8 @@ def test_bench_chain_without_find_steps_searches_pieces_by_finder():
 
 
 def test_bench_flat_tuple_accepts_any_of_the_names():
-    """Эталон-кортеж: №1 верен любой из допустимых имён — у намерения без единственного
-    инструмента (как «хочу залогиниться» в строках замера) №1 любой из набора проходит."""
+    """A tuple reference: No. 1 is correct as any of the allowed names — an intent without a single
+    tool (like «хочу залогиниться» in the bench rows) passes with No. 1 any of the set."""
     rows = tool_find_bench(flat=[('дашборд', ('dashboard_login', 'dashboard_alt'))],
                            find=lambda query, **_: [_hit('dashboard_alt')])
     assert rows[0]['ok'] is True
@@ -128,8 +128,8 @@ def test_bench_flat_tuple_accepts_any_of_the_names():
 
 
 def test_bench_row_counts_single_and_tuple_expected():
-    """Счёт проверок строки: одиночная — одна (в том числе с кортежем эталона), цепочка —
-    по шагам; провал одиночной строки — ноль пройденных."""
+    """The row's check count: a flat one — one (including with a tuple reference), a chain —
+    by steps; a failed flat row — zero passed."""
     assert _bench_row_checks({'expected': 'db_query'}) == 1
     assert _bench_row_checks({'expected': ('a', 'b')}) == 1
     assert _bench_row_checks({'expected': ['a', 'b'], 'seen': [['a'], ['b']]}) == 2
@@ -138,7 +138,7 @@ def test_bench_row_counts_single_and_tuple_expected():
 
 
 def test_bench_cli_help_prints_usage(capsys):
-    """`--help` печатает справку и выходит с кодом 0: CLI замера — настоящий разбор аргументов."""
+    """`--help` prints the usage and exits with code 0: the bench CLI is a real argument parse."""
     with pytest.raises(SystemExit) as info:
         main(['--help'])
     assert info.value.code == 0

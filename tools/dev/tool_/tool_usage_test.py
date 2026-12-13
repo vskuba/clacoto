@@ -15,7 +15,7 @@ def test_key_from_hit_variants():
 
 
 def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
-    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)  # тест про запись: внешнее выключение не должно мешать
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)  # the test is about writing: an external switch-off must not interfere
     path = tmp_path / 'sub' / 'u.jsonl'
     assert tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=0, sec=1)
     assert tool_usage_log('find', 'cai', str(path), query='q', hits=['a_.a_x'])
@@ -24,7 +24,7 @@ def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     assert tool_usage_log('run', 'cai', str(path), name='x') is False
     monkeypatch.delenv('TOOL_USAGE_OFF')
-    assert tool_usage_log('run', 'cai', str(tmp_path)) is False  # каталог вместо файла: не бросает
+    assert tool_usage_log('run', 'cai', str(tmp_path)) is False  # a directory instead of a file: does not throw
 
 
 def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
@@ -41,12 +41,12 @@ def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
     tool_usage_log('run', 'clacoto', str(path), name='x', session='from-hook')
     events = tool_usage_load(str(path))
-    assert 'session' not in events[0]                                  # ручной терминал — без номера
+    assert 'session' not in events[0]                                  # a manual terminal — without a number
     assert events[1]['session'] == 'continuous-11111111-2222-3333-4444-555555555555'
-    assert events[2]['session'] == 'from-hook'                        # payload хука важнее окружения
+    assert events[2]['session'] == 'from-hook'                        # the hook payload outranks the environment
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID')
     monkeypatch.setenv('DSH_SESSION_ID', 'x' * 200)
-    assert tool_usage_session_id() == 'x' * 64                        # журнал не раздувается
+    assert tool_usage_session_id() == 'x' * 64                        # the journal does not bloat
 
 
 def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
@@ -163,7 +163,7 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
                                                            'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
     monkeypatch.setattr(tf, 'tool_find_text', lambda found: '')
     tf.main()
-    events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # блок рецепта пишет свои события
+    events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # the recipe block writes its own events
     event = events[0]
     assert event['project'] == 'tool_find' and event['query'] == 'покрасить забор' and event['hits'] == ['z_.z_job']
 
@@ -193,7 +193,7 @@ def test_weak_finds_counted_and_listed_once():
     got = tool_usage_stats(ev)
     assert got['finds']['weak'] == 2 and got['weak'] == ['факс', 'факс']
     text = tool_usage_format(got)
-    assert 'weak 2' in text and text.count('"факс"') == 2  # раз в «weak», раз в «Queries without an outcome»
+    assert 'weak 2' in text and text.count('"факс"') == 2  # once in «weak», once in «Queries without an outcome»
 
 
 def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):

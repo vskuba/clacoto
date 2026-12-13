@@ -67,7 +67,7 @@ def _mini_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-# ------------------------------------------------------------------ разбор команды
+# ------------------------------------------------------------------ command parsing
 
 
 def test_detect_ai_and_new_layout():
@@ -75,7 +75,7 @@ def test_detect_ai_and_new_layout():
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect('bin/project_ai find логир', repo)
     assert ('tool_.tool_find', {''}) in tc.tool_cost_detect(
         'cct find что', repo)
-    # диспетчерский вызов без адреса модуля — шаг-инструмент, а не модуль репозитория.
+    # a dispatcher call without a module address is a tool step, not a repository module.
     assert ('bin:db', {''}) in tc.tool_cost_detect('bin/project_ai db --sql "select 1"', repo)
 
 
@@ -83,13 +83,13 @@ def test_detect_python_m_and_from_import_with_repo(tmp_path):
     repo = _mini_repo(tmp_path)
     cmd = 'PYTHONPATH=clacoto python3 -m ns_.mod --env dev'
     assert tc.tool_cost_detect(cmd, str(repo)) == [('ns_.mod', {''})]
-    # stdlib мимо: файл модуля ищется в репозитории.
+    # stdlib skipped: the module file is searched in the repository.
     assert tc.tool_cost_detect('python3 -m json.tool f.json', str(repo)) == []
-    # тело `python -c` режется разделителями — импорт ловится и в куске без слова python.
+    # the `python -c` body is cut by separators — the import is caught even in a piece without the word python.
     cmd = ("python3 -c \"import sys; sys.path.insert(0,'clacoto'); "
            "from ns_.mod import helper; print(helper())\"")
     assert tc.tool_cost_detect(cmd, str(repo)) == [('ns_.mod', {'helper'})]
-    # `git commit -m ...` не инструмент.
+    # `git commit -m ...` is not a tool.
     assert tc.tool_cost_detect('git commit -m project_fix', str(repo)) == []
 
 
@@ -98,7 +98,7 @@ def test_detect_step_with_two_tools_shares_step():
     assert calls == [('tool_.tool_find', {''})]
 
 
-# ------------------------------------------------------------------ транскрипт
+# ------------------------------------------------------------------ transcript
 
 
 def test_parse_timing_measured_and_fallback(tmp_path):
@@ -106,7 +106,7 @@ def test_parse_timing_measured_and_fallback(tmp_path):
     _write_transcript(p, [
         json.dumps({'type': 'system', 'subtype': 'init', 'cwd': str(tmp_path),
                     'session_id': 's1', 'timestamp': _ts(100)}),
-        # tool_use без timestamp — началом шага служит последний видимый timestamp.
+        # a tool_use without a timestamp — the step starts at the last visible timestamp.
         _assistant(None, 'c1', 'bin/project_ai find раз'),
         _user_result(_ts(105), 'c1'),
         _assistant(_ts(110), 'c2', 'python3 -m json.tool'),
@@ -127,19 +127,19 @@ def test_parse_empty_and_junk(tmp_path):
     assert runs[0]['measured_s'] == 0.5 and runs[0]['steps'] == []
 
 
-# ------------------------------------------------------------------ выполненный код
+# ------------------------------------------------------------------ executed code
 
 
 def test_graph_static_skips_optional_import(tmp_path):
     repo = _mini_repo(tmp_path)
     cx = tc.tool_cost_complexity('ns_.mod', str(repo), [''], None, blame=False)
     files = set(cx['files'])
-    assert files == {'ns_/mod.py', 'ns_/dep.py'}  # heavy_ под try/ImportError — мимо
+    assert files == {'ns_/mod.py', 'ns_/dep.py'}  # heavy_ under try/ImportError — skipped
     assert cx['source'] == 'static'
     assert cx['points'] == (tc.TOOL_COST_W_LINE * cx['lines']
                             + tc.TOOL_COST_W_BRANCH * cx['branches']
                             + tc.TOOL_COST_W_INTEGRATION * len(cx['integrations']))
-    # вход по названной функции: без main тело main в граф не идет.
+    # entry by a named function: without main the main body does not enter the graph.
     cx2 = tc.tool_cost_complexity('ns_.mod', str(repo), ['helper'], None, blame=False)
     assert cx2['lines'] < cx['lines']
 
@@ -163,10 +163,10 @@ def test_coverage_json_and_sqlite(tmp_path):
     repo = _mini_repo(tmp_path)
     ex = tc.tool_cost_exercised('ns_.mod', str(repo), [''], cov)
     assert ex['source'] in ('mixed', 'coverage')
-    assert ex['files'].get('ns_/dep.py') == [1, 2, 4]  # покрытие важнее статики
+    assert ex['files'].get('ns_/dep.py') == [1, 2, 4]  # coverage outranks statics
 
 
-# ------------------------------------------------------------------ ловушки по blame
+# ------------------------------------------------------------------ traps by blame
 
 
 def test_pitfalls_from_fix_commit(tmp_path):
@@ -178,12 +178,12 @@ def test_pitfalls_from_fix_commit(tmp_path):
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'починили падение на пустом входе')
     cx = tc.tool_cost_complexity('ns_.mod', str(repo), [''], None, blame=True)
     assert cx['pitfalls'] > 0
-    # без blame ловушек нет, и points меньше ровно на их вклад.
+    # without blame there are no traps, and points is smaller by exactly their contribution.
     cx2 = tc.tool_cost_complexity('ns_.mod', str(repo), [''], None, blame=False)
     assert cx['points'] - cx2['points'] == tc.TOOL_COST_W_PITFALL * cx['pitfalls']
 
 
-# ------------------------------------------------------------------ калибровка
+# ------------------------------------------------------------------ calibration
 
 
 def test_fit_through_origin_and_load(tmp_path):
@@ -199,7 +199,7 @@ def test_fit_through_origin_and_load(tmp_path):
     assert tc.tool_cost_load_calibration(str(tmp_path / 'нет.json')) == {}
 
 
-# ------------------------------------------------------------------ отчет
+# ------------------------------------------------------------------ report
 
 
 def test_report_arithmetic_and_text(tmp_path):
@@ -223,7 +223,7 @@ def test_report_arithmetic_and_text(tmp_path):
 
     rep = tc.tool_cost_run_report([str(p)], str(repo), {'k': 0.5}, blame=False)
     r0 = rep['runs'][0]
-    # 130 с замера − 6 с шага инструмента + минуты создания (k·пункты) в секундах.
+    # 130 s measured − 6 s of the tool step + creation minutes (k·points) in seconds.
     assert r0['without_tools_s'] == round(130.0 - 6.0 + 0.5 * row['points'] * 60, 1)
     assert 'creation ≈' in tc.tool_cost_text(rep)
 

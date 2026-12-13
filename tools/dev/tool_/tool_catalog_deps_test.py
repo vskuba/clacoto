@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Зависимости в описи: каких библиотек нет в окружении — поиск помечает находку.
+Dependencies in the inventory: which libraries are absent from the environment — the search marks the hit.
 
-Проверяем обещание из `docs/tool_find.md`: у находки, чей модуль зовёт библиотеку,
-которой в этом окружении нет, в выдаче стоит ⚠ с именем библиотеки; у находок
-полностью сборных — нет. Ловим и обратную сторону: запасной импорт из `try:` и
-местные пакеты пугать не должны.
+We check the promise from `docs/tool_find.md`: a hit whose module calls a library absent from
+this environment carries ⚠ with the library name in the output; fully assembled hits do not.
+We catch the reverse side too: a fallback import from `try:` and local packages must not scare.
 """
 
 import textwrap
@@ -64,7 +63,7 @@ GUARDED = '''
 
 @pytest.fixture
 def layer(tmp_path: Path) -> Path:
-    """Слой из четырёх модулей: с промахом, чистый, местный, запасный."""
+    """A layer of four modules: with a miss, clean, local, fallback."""
     for name, source in (('needs_/needs_pdf', NEEDS), ('fine_/fine_sys', FINE),
                          ('local_/local_use', LOCAL), ('guarded_/guarded_opt', GUARDED)):
         folder = tmp_path / name.rsplit('/', 1)[0]
@@ -72,35 +71,35 @@ def layer(tmp_path: Path) -> Path:
         (folder / (name.rsplit('/', 1)[1] + '.py')).write_text(
             textwrap.dedent(source), encoding='utf-8')
 
-    (tmp_path / 'shop_ns_').mkdir()           # местное пространство имён — «своё»
+    (tmp_path / 'shop_ns_').mkdir()           # a local namespace — "one's own"
     return tmp_path
 
 
 def by_where(records: list) -> dict:
-    """Записи модулей слоя по имени модуля: срез живого слоя от чужих корней."""
+    """The layer's module records by module name: a slice of the live layer apart from foreign roots."""
     return {Path(r['where']).parts[0]: r for r in records if r['kind'] == 'func'
             and Path(r['where']).parts[0] in {'needs_', 'fine_', 'local_', 'guarded_'}}
 
 
 def test_missing_and_clean(layer):
-    """Ленивый импорт с работы, промах на уровне модуля — в `missing`; stdlib — нет."""
+    """A lazy import from work, a miss at module level — into `missing`; stdlib — not."""
     marks = by_where(tool_catalog(layer))
 
     assert marks['needs_']['missing'] == ('sure_absent_mod_7c2', 'sure_absent_pkg_9e1')
     assert marks['fine_']['missing'] == ()
-    assert marks['local_']['missing'] == ()       # имена с `_` на конце — местные
-    assert marks['guarded_']['missing'] == ()     # `try:` — запасной, не пугаем
+    assert marks['local_']['missing'] == ()       # names ending in `_` are local
+    assert marks['guarded_']['missing'] == ()     # `try:` — fallback, do not scare
 
 
 def test_marker_in_find_text(layer):
-    """В выдаче поиска ⚠ с именем библиотеки стоит только у проблемной находки."""
+    """In the search output ⚠ with the library name stands only on the problematic hit."""
     found = [f for f in tool_find('страницы pdf прочитать', roots=[layer], limit=300)
              if f['where'].startswith('needs_')]
     assert found
 
     text = tool_find_text(found)
     assert '⚠ missing sure_absent_mod_7c2' in text
-    assert 'sure_absent_pkg_9e1' in text          # обе названы, не первая же
+    assert 'sure_absent_pkg_9e1' in text          # both named, not just the first
 
     clean = tool_find_text([f for f in tool_find('вернуть версию python', roots=[layer],
                                                  limit=300) if f['where'].startswith('fine_')])
@@ -108,7 +107,7 @@ def test_marker_in_find_text(layer):
 
 
 def test_marker_survives_cache_hit(layer, tmp_path, monkeypatch):
-    """Попадание в кеш — метка на месте: её ставят заново, окружение кешу не видно."""
+    """A cache hit — the mark is in place: it is set anew, the environment is invisible to the cache."""
     box = tmp_path / 'kesh'
     monkeypatch.setattr(tc, '_cache_path', lambda base: box / f'{base.name}.json')
 
@@ -119,7 +118,7 @@ def test_marker_survives_cache_hit(layer, tmp_path, monkeypatch):
 
 
 def test_check_glitch_means_present(layer, monkeypatch):
-    """Проверка сбилась — считаем, что библиотека есть: зря пугать находку нечем."""
+    """The check glitched — we assume the library is present: there is nothing to scare the hit with in vain."""
     def _boom(name):
         raise ValueError('finder не в себе')
 
