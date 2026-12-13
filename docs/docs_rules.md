@@ -1,151 +1,151 @@
-# Docs Rules — формат документации
+# Docs Rules — documentation format
 
-> Документация пишется для того, кто открывает файл, чтобы **сделать задачу**, а не чтобы
-> восхититься архитектурой. Правило попадает в файл после того, как на грабли наступили —
-> и вместе с объяснением, почему они грабли.
+> Documentation is written for whoever opens the file to **get a task done**, not to
+> admire the architecture. A rule enters the file after someone stepped on the rake —
+> together with the explanation of why it is a rake.
 
-## 1. Разделение папок
+## 1. Folder separation
 
-| Папка | Содержимое | Признак |
+| Folder | Contents | Test |
 |-------|-----------|---------|
-| `docs-common/` | универсальные правила | копируется в новый проект без правок |
-| `docs/` | устройство конкретного проекта | содержит имена таблиц, портов, файлов |
+| `docs-common/` | universal rules | copied into a new project without edits |
+| `docs/` | the specific project's device | contains table, port, file names |
 
-**Тест на переносимость:** если из файла нельзя убрать проектные специфики, не потеряв
-смысл, — файл проектный. В общих правилах пишут не «`migrations/20260101000000_initial_schema.sql`», а «единственный
-DDL-файл»; не имя контейнера, а «контейнер приложения».
+**Portability test:** if the project specifics cannot be removed from a file without losing
+meaning — the file is project-specific. General rules say not "`migrations/20260101000000_initial_schema.sql`" but "the single
+DDL file"; not a container name but "the application container".
 
-Обратное тоже верно: общее правило не дублируется в проектной документации. Проектный файл
-**ссылается** на общий и описывает только то, чем проект от правила отличается.
+The reverse holds too: a general rule is not duplicated in project documentation. A project file
+**references** the general one and describes only how the project differs from the rule.
 
-## 2. Структура файла
+## 2. File structure
 
 ```markdown
-# <Название> — <подзаголовок одной строкой>
+# <Title> — <subheading in one line>
 
-> Суть в одном-двух предложениях. Читается вместо всего файла, когда некогда.
+> The essence in one or two sentences. Read instead of the whole file when there is no time.
 
-## 1. <Раздел>
+## 1. <Section>
 ...
 
-## Грабли
-1. **<Симптом>** — <причина/последствие>
+## Rakes
+1. **<Symptom>** — <cause/consequence>
 ```
 
-Обязательные элементы:
+Mandatory elements:
 
-- **H1 с подзаголовком** — чтобы из оглавления было понятно, о чём файл
-- **блокквот-выжимка** сразу после H1 — главное правило файла
-- **нумерованные разделы** — на них удобно ссылаться в обсуждении
-- **раздел «Грабли»** — то, из-за чего файл вообще написан
-- **чек-лист** там, где есть повторяющаяся процедура
-- **команды проверки**, если правило можно проверить машинно
+- **H1 with a subheading** — so the contents line already says what the file is about
+- **a blockquote summary** right after the H1 — the file's main rule
+- **numbered sections** — convenient to reference in discussion
+- **a "Rakes" section** — the reason the file was written at all
+- **a checklist** where there is a repeating procedure
+- **check commands**, if the rule can be checked by machine
 
-## 3. Тон
+## 3. Tone
 
-1. **Правило + причина.** Правило без причины нарушают при первом неудобстве. Одна фраза
-   «иначе будет X» удерживает лучше слова «обязательно».
-2. **Утвердительно, в настоящем времени.** «Схема живёт в одном файле», не «схему следует
-   размещать».
-3. **Показывать ❌ и ✅ парой.** Неправильный пример рядом с правильным читается быстрее
-   абзаца объяснений.
-4. **Таблица вместо перечисления однородного.** Файлы, поля, статусы, соответствия — в
-   таблицу.
-5. **Честно про пробелы.** Не реализовано, не проверено, известная проблема — пишется
-   прямо. Замолчанный пробел находят в аварии.
-6. **Без воды.** «Важно отметить», «как известно», «в современной разработке» — удалить.
+1. **Rule + reason.** A rule without a reason is broken at the first inconvenience. One phrase
+   "otherwise X will happen" holds better than the word "mandatory".
+2. **Assertively, in the present tense.** "The schema lives in one file", not "the schema
+   should be placed".
+3. **Show ❌ and ✅ as a pair.** A wrong example next to a right one reads faster
+   than a paragraph of explanations.
+4. **A table instead of enumerating the homogeneous.** Files, fields, statuses, correspondences — into
+   a table.
+5. **Honest about gaps.** Not implemented, not verified, a known problem — written
+   plainly. A silenced gap is found during an incident.
+6. **No padding.** "It is important to note", "as is well known", "in modern development" — delete.
 
-## 4. Чего в документации нет
+## 4. What documentation does not contain
 
-- **Секретов**: паролей, токенов, ключей — даже «примерных», даже устаревших
-- **Доменов, IP, внутренних адресов** — в общих правилах вообще, в проектных — только если
-  без них нельзя
-- **Персональных данных** и реальных данных пользователей в примерах
-- **Пересказа кода**: перечисление всех функций модуля устаревает через неделю; описывается
-  назначение, контракт и неочевидное
-- **Дублирования**: одно правило живёт в одном месте, остальные ссылаются
-- **Истории изменений** — она в git
+- **Secrets**: passwords, tokens, keys — not even "sample" ones, not even expired ones
+- **Domains, IPs, internal addresses** — in general rules at all, in project ones — only if
+  unavoidable
+- **Personal data** and real user data in examples
+- **Code retelling**: enumerating all of a module's functions goes stale within a week; what is
+  described is purpose, contract and the non-obvious
+- **Duplication**: one rule lives in one place, the rest reference it
+- **Change history** — it is in git
 
-## 5. Именование файлов
+## 5. File naming
 
-Проверять существующий шаблон в целевой папке **до** создания файла (это же правило —
-первое в `code_rules.md`). Внутри одной папки имена однородны: либо все с суффиксом, либо
-все без.
+Check the existing pattern in the target folder **before** creating the file (the same rule is
+first in `code_rules.md`). Within one folder names are homogeneous: either all with a suffix, or
+all without.
 
-- нижний регистр, `snake_case`, расширение `.md`
-- **имя tool-дока — полный неймспейс модуля**: `tools/system/setting_/setting_state.py` →
-  `setting_state.md`, `tools/media/image_/body_/body_.py` → `image_body.md`; неймспейсы — только
-  существующие папки, ничего не выдумывать
-- один файл — одна тема; ориентир ~200 строк, превышение — сигнал разделить
-- индексный файл (`readme.md`) со таблицей состава — чтобы папка читалась без `ls`
+- lowercase, `snake_case`, extension `.md`
+- **a tool doc's name — the module's full namespace**: `tools/system/setting_/setting_state.py` →
+  `setting_state.md`, `tools/media/image_/body_/body_.py` → `image_body.md`; namespaces — only
+  existing folders, invent nothing
+- one file — one topic; the guideline is ~200 lines, exceeding it is a signal to split
+- an index file (`readme.md`) with a contents table — so the folder reads without `ls`
 
-## 6. Поддержание в актуальности
+## 6. Keeping current
 
-0. **Перед коммитом прозу проверяют инструментом.** Секунда работы; вывод обязан быть
-   чистым:
+0. **Before a commit, prose is checked with the tool.** A second of work; the output must be
+   clean:
 
    ```bash
    PYTHONPATH=. python3 -m tool_.tool_typo
    ```
 
-   Ловятся следы неудачной правки — подмена буквы из другого алфавита (`косинуc` с
-   латинской `c` глазами не видна), слипшиеся при вставке слова (`вcwd`, `иTokenizer`),
-   повтор слова подряд. ⚠ **Чистый вывод означает «механических следов нет», а не
-   «текст без ошибок»**: орфографию и согласование это не проверяет — за ними
-   `--prose` и живой читатель. Подробности и границы — `tool_typo.md`.
+   It catches traces of a bad edit — a swapped letter from another alphabet (`косинуc` with
+   a Latin `c`, invisible to the eye), words glued during insertion (`вcwd`, `иTokenizer`),
+   a word repeated in a row. ⚠ **A clean output means "no mechanical traces", not
+   "the text is error-free"**: it does not check spelling or agreement — for those
+   there is `--prose` and a live reader. Details and limits — `tool_typo.md`.
 
-1. **Правка поведения и правка документации — один коммит.** Разнесённые по времени, они
-   не встречаются никогда.
-2. **Устаревший файл хуже отсутствующего**: отсутствующий заставляет читать код,
-   устаревший заставляет верить в неправду.
-3. Файл, потерявший актуальность, **удаляется**, а не оставляется «на всякий случай».
-4. В индексе — только существующие файлы. Строка в индексе на несозданный файл допустима
-   лишь как явно помеченный план.
-5. Раздел «Грабли» пополняется по факту: наступили дважды — записали.
+1. **The behavior edit and the documentation edit — one commit.** Separated in time, they
+   never meet.
+2. **A stale file is worse than a missing one**: a missing one makes you read the code,
+   a stale one makes you believe a lie.
+3. A file that lost relevance is **deleted**, not left "just in case".
+4. The index holds only existing files. A line in the index for a file not yet created is allowed
+   only as an explicitly marked plan.
+5. The "Rakes" section grows as things happen: stepped on twice — written down.
 
-## 7. Новый инструмент приносит свою страницу
+## 7. A new tool brings its own page
 
-Инструмент без страницы находят только чтением кода — а чтение кода и есть то, ради чего
-документация существует. Поэтому **новый namespace или инструмент выходит комплектом**, и
-комплект едет одним коммитом:
+A tool without a page is found only by reading code — and reading code is exactly what
+documentation exists to avoid. Therefore **a new namespace or tool ships as a set**, and the set
+goes in one commit:
 
-| Что | Куда | Зачем |
+| What | Where | Why |
 |-----|------|-------|
-| докстринги публичных функций | рядом с кодом | контракт вызова; формат — `code_rules.md`, §7 |
-| страница `docs/<namespace>.md` | `docs/` | устройство модуля, порядок работы, грабли |
-| строка в `docs/readme.md` | индекс | без неё страницу не найдут |
-| строка в таблице корневого `CLAUDE.md` | корень репозитория | что прочесть перед правкой namespace |
+| docstrings of public functions | next to the code | the call contract; format — `code_rules.md`, §7 |
+| the page `docs/<namespace>.md` | `docs/` | the module's device, work order, rakes |
+| a line in `docs/readme.md` | the index | without it the page is not found |
+| a line in the root `CLAUDE.md` table | repository root | what to read before editing the namespace |
 
-Разнесённые по коммитам, код и документация не встречаются никогда (§6.1).
+Separated across commits, the code and the documentation never meet (§6.1).
 
-**Страница обязательна у того, что зовут руками**: есть CLI, есть режимы, есть порядок
-вызовов. Обёртка из трёх функций без граблей обходится докстрингами — заводить ей файл
-значит плодить индекс, который нечем наполнить.
+**A page is mandatory for what is called by hand**: there is a CLI, there are modes, there is a call
+order. A wrapper of three functions without rakes gets by with docstrings — giving it a file
+means breeding an index with nothing to fill it.
 
-### 7.1 Граница между докстрингом и страницей
+### 7.1 The boundary between a docstring and a page
 
-Они отвечают на разные вопросы — это разделение труда, а не дублирование:
+They answer different questions — this is a division of labor, not duplication:
 
-- **докстринг** — контракт одной функции: что примет, что вернёт, обо что споткнёшься;
-- **страница** — устройство модуля: из чего собран, в каком порядке звать, почему так.
+- **a docstring** — the contract of one function: what it accepts, what it returns, what you can trip on;
+- **a page** — the module's device: what it is built of, in what order to call, why so.
 
-Поэтому пересказ списка функций на странице остаётся запрещённым (§4): он устаревает
-через неделю, а докстринг живёт рядом с кодом и правится вместе с ним.
+That is why retelling the function list on a page stays forbidden (§4): it goes stale
+within a week, while a docstring lives next to the code and is edited with it.
 
 ```text
-❌ «Функция image_tone_rows(path, rect, chan) возвращает список кортежей (y, медиана)»
-✅ «Оттенок меряется по строкам, а не по площади: полоса выдаёт себя скачком медианы
-   g-b, и порог этого скачка — единственное, что здесь настраивают»
+❌ "Function image_tone_rows(path, rect, chan) returns a list of tuples (y, median)"
+✅ "Tone is measured by rows, not by area: a band gives itself away by a jump of the
+    g-b median, and the jump's threshold is the only thing tuned here"
 ```
 
-## Грабли
+## Rakes
 
-1. **Проектные специфики в общих правилах** — файл нельзя перенести, правило умирает
-2. **Правило без причины** — нарушается при первом неудобстве
-3. **Документация отдельным коммитом «потом»** — «потом» не наступает
-4. **Пересказ кода** — устаревает быстрее, чем дописывается
-5. **Одно правило в трёх файлах** — три версии правила, две неверные
-6. **Секрет «для примера»** — навсегда в истории git
-7. **Замолчанный пробел** — обнаруживается аварией, а не чтением
-8. **Подмена буквы из другого алфавита** — глазами не ловится никогда, только машиной
-   (`tool_typo.md`); в докстринге живёт годами и портит корпус поиска
+1. **Project specifics in general rules** — the file cannot be moved, the rule dies
+2. **A rule without a reason** — broken at the first inconvenience
+3. **Documentation as a separate "later" commit** — "later" never arrives
+4. **Code retelling** — goes stale faster than it is written
+5. **One rule in three files** — three versions of the rule, two wrong
+6. **A secret "for example"** — forever in the git history
+7. **A silenced gap** — discovered by an incident, not by reading
+8. **A swapped letter from another alphabet** — never caught by eye, only by machine
+   (`tool_typo.md`); in a docstring it lives for years and pollutes the search corpus

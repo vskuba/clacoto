@@ -1,130 +1,130 @@
-# Dictionary Spell Check RU — опечатки в прозе по системному словарю
+# Dictionary Spell Check RU — typos in prose via the system dictionary
 
-> `tools/media/dictionary_/dictionary_spell_check_ru.py`: русское слово, которого **словарь не
-> знает**, а предложенная им замена — **частое слово нашего корпуса в одну букву
-> отсюда**. Четыре условия сразу; поодиночке ни одно не работает, и каждое из них
-> замерено, а не придумано.
+> `tools/media/dictionary_/dictionary_spell_check_ru.py`: a Russian word the **dictionary does
+> not know**, while its own suggestion is a **frequent word of our corpus one letter
+> away**. Four conditions at once; alone none works, and each of them is
+> measured, not invented.
 
     PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru
     PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru --distance 2
     PYTHONPATH=.clacoto/core python3 -m dictionary_.dictionary_spell_check_ru --root clacoto
 
-## 1. Зачем отдельно от `tool_typo`
+## 1. Why separate from `tool_typo`
 
-`tool_typo` ищет **следы правки**: буквы из двух алфавитов, слипшиеся слова, повтор
-подряд. Орфографии у него нет, и это записано в его шапке как граница, а не как
-недоделка: словаря в системе не было, а эвристика «по похожести» провалилась — у
-флективного языка законные формы похожи сильнее (`сериалу`/`сериал` — 0.92), чем
-опечатка на верное слово (`пояснем`/`пояснение` — 0.75).
+`tool_typo` hunts **edit traces**: letters from two alphabets, glued words, repeats
+in a row. It has no spelling, and that is written in its header as a boundary, not as a
+gap: the system dictionary did not exist, and a "by similarity" heuristic failed — in an
+inflected language legitimate forms are more alike (`сериалу`/`сериал` — 0.92) than a
+typo into a real word (`пояснем`/`пояснение` — 0.75).
 
-Словарь снимает ровно эту беду: вопрос больше не «похоже ли», а «есть такое слово в
-языке или нет».
+The dictionary removes exactly this trouble: the question is no longer "is it similar" but "does such a word exist in
+the language or not".
 
-## 2. Почему одного словаря мало
+## 2. Why a dictionary alone is little
 
-Замер на живом репозитории: 578 тысяч слов, 28 405 разных, словарь объявил незнакомыми
-**1758**. Среди них весь профессиональный словарь проекта — «докстринг», «воркфлоу»,
-«инвайт», «кронджоб». Такой список выключают на второй день.
+Measurement on a live repository: 578 thousand words, 28,405 distinct, the dictionary declared unknown
+**1758**. Among them the project's whole professional vocabulary — «докстринг», «воркфлоу»,
+«инвайт», «кронджоб». Such a list gets switched off by day two.
 
-Отличает опечатку от термина **не словарь, а его замены**:
+What tells a typo from a term is **not the dictionary but its suggestions**:
 
-| Слово | Что предложил словарь | Букв до замены | Замена в корпусе |
+| Word | What the dictionary suggested | Letters to the suggestion | Suggestion in the corpus |
 |-------|----------------------|----------------|------------------|
 | `кавышки` | `кавычки` | 1 | ×74 |
 | `заголошки` | `заголовки` | 1 | ×73 |
-| `докстринг` | `декстрин` | 3 | нет |
-| `кронджоб` | `корундом` | 5 | нет |
+| `докстринг` | `декстрин` | 3 | none |
+| `кронджоб` | `корундом` | 5 | none |
 
-Термину неоткуда быть похожим на частое русское слово — у него нет правильной версии в
-языке. У опечатки она есть, и она же стоит рядом в нашем же тексте.
+A term has no way to resemble a frequent Russian word — it has no correct version in
+the language. A typo does, and that same version sits nearby in our own text.
 
-## 3. Четыре отсева и цена каждого
+## 3. Four filters and the price of each
 
-| Отсев | Было → стало | Что убирает |
+| Filter | Was → became | What it removes |
 |-------|--------------|-------------|
-| словарь не знает слова | 28405 → 1758 | русскую речь |
-| редкое в корпусе (`--rare 2`) | — | термины, которыми пользуются |
-| замена в одну букву (`--distance 1`) | 1758 → 696 | `докстринг` → `декстрин` |
-| замена есть в корпусе | 696 → 321 | подсказки из чужого языка |
-| слово от шести букв | 321 → 193 | `дет` → `нет`, `кам` → `как`, `нод` → `под` |
-| различие **не в хвосте** | 193 → **98** | `габарити` → `габарит`, `сервисам` → `сервиса` |
+| the dictionary does not know the word | 28405 → 1758 | Russian speech |
+| rare in the corpus (`--rare 2`) | — | terms people actually use |
+| the suggestion is one letter off (`--distance 1`) | 1758 → 696 | `докстринг` → `декстрин` |
+| the suggestion exists in the corpus | 696 → 321 | hints from a foreign language |
+| the word is at least six letters | 321 → 193 | `дет` → `нет`, `кам` → `как`, `нод` → `под` |
+| the difference is **not in the tail** | 193 → **98** | `габарити` → `габарит`, `сервисам` → `сервиса` |
 
-⚠⚠ **Последний отсев — главный после словаря.** Словарь не знает падежных форм
-терминов и подсказывает тот же термин в другом падеже: `рестарты` → `рестарт`,
-`ширинам` → `ширина`, `анимаций` → `анимации`. Опечатка выглядит иначе — буква ломается
-**внутри** слова: `кавышки`, `заголошки`, `оригнал`, `обьект`. Порог общей основы — пять
-букв: `времям` → `время` имеет общими четыре и опечаткой быть не перестаёт, а `ширинам`
-→ `ширина` с шестью общими это честная падежная форма.
+⚠⚠ **The last filter is the main one after the dictionary.** The dictionary does not know inflected
+forms of terms and suggests the same term in another case: `рестарты` → `рестарт`,
+`ширинам` → `ширина`, `анимаций` → `анимации`. A typo looks different — a letter breaks
+**inside** the word: `кавышки`, `заголошки`, `оригнал`, `обьект`. The common-stem threshold is five
+letters: `времям` → `время` has four in common and does not stop being a typo, while `ширинам`
+→ `ширина` with six in common is an honest inflected form.
 
-Выдача сортируется по частоте замены убывающе: бесспорное сверху (`страснице` →
-`странице` ×657), спорное внизу.
+The output is sorted by the suggestion's frequency descending: the indisputable on top (`страснице` →
+`странице` ×657), the debatable at the bottom.
 
-## 4. Свои слова — `.spell-allow`
+## 4. Your own words — `.spell-allow`
 
-Термин, встреченный однажды, станет находкой — и это правильное поведение в тот
-единственный раз, когда слово вводят. Признали своим — строка в `.spell-allow` в
-**корне проверяемого репозитория** (по слову в строке, `#` — комментарий). Файл
-проектный, а не общий: словарь ремесла у каждого свой.
+A term met once will become a find — and that is the right behavior the one
+time the word is introduced. Acknowledged as ours — a line in `.spell-allow` in the
+**root of the checked repository** (one word per line, `#` — comment). The file is
+project-level, not common: each trade has its own vocabulary.
 
-⚠ Туда попадает только то, что **посмотрели глазами**. Строка гасит слово навсегда и во
-всём репозитории: это решение о языке проекта, а не способ укоротить вывод.
+⚠ Only what **was looked at by eye** gets in there. A line silences the word forever and in
+the whole repository: that is a decision about the project's language, not a way to shorten the output.
 
-## 5. Чем спрашиваем
+## 5. What we ask with
 
-Движка два, берётся первый живой:
+There are two engines, the first live one is taken:
 
-| Движок | Команда | Пакет |
+| Engine | Command | Package |
 |--------|---------|-------|
-| `aspell` | `aspell --encoding=utf-8 -d ru -a` | `aspell-ru` (сам `aspell` обычно уже стоит) |
-| `hunspell` | `hunspell -d ru_RU -a` | `hunspell-ru` **и** `hunspell` |
+| `aspell` | `aspell --encoding=utf-8 -d ru -a` | `aspell-ru` (plain `aspell` is usually already installed) |
+| `hunspell` | `hunspell -d ru_RU -a` | `hunspell-ru` **and** `hunspell` |
 
 ```bash
 sudo apt install -y aspell-ru
 ```
 
-⚠⚠ **`hunspell-ru` — это данные без бинарника.** Пакет кладёт `.dic`/`.aff` и не кладёт
-`hunspell`; «пакет стоит» ещё не значит «спросить есть чем». Поэтому наличие словаря
-проверяется **вызовом**.
+⚠⚠ **`hunspell-ru` is data without a binary.** The package drops `.dic`/`.aff` and does not drop
+`hunspell`; "the package is installed" does not yet mean "there is something to ask with". Therefore the dictionary's presence
+is checked by **invoking it**.
 
-⚠⚠ Проба — **пара слов**, настоящее и испорченное («проверка» и «провреказьх»), и живым
-словарь считается, только если вернул второе и не вернул первое. Одного слова мало, и
-это поймано дымовой проверкой: чужой словарь кириллицу **не объявляет незнакомой, а
-пропускает** — `aspell -d en` на «проверка» отвечает пустотой ровно как русский. То есть
-проба одним словом принимала английский словарь за рабочий русский.
+⚠⚠ The probe is **a pair of words**, a real and a broken one («проверка» and «провреказьх»), and the
+dictionary counts as live only if it returned the second and did not return the first. One word is
+not enough, and this was caught by the smoke check: a foreign dictionary does **not declare Cyrillic unknown, it
+passes it** — `aspell -d en` answers "проверка" with emptiness exactly like Russian does. That is,
+a one-word probe took the English dictionary for a working Russian one.
 
-⚠ Режим `-a` (pipe), а не `-l`: нам нужен не факт незнания, а **замены** — на них держится
-весь отбор. Первая строка ввода — `!`, режим терпимости: без него длинный список слов
-движок разбирает как команды при первом же `*` или `+` в начале строки.
+⚠ Mode `-a` (pipe), not `-l`: we need not the fact of not-knowing but the **suggestions** — the
+whole selection rests on them. The input's first line is `!`, tolerance mode: without it the engine
+parses a long word list as commands the moment a `*` or `+` starts a line.
 
-## 6. Словаря нет — проверка пропускается
+## 6. No dictionary — the check skips
 
-Пустой список находок и строка «русского словаря в системе нет». Не исключение и не
-ненулевой код возврата: проверку вешают заставой перед коммитом, а застава при своей
-поломке пропускает, а не держит (`claude/hook/claude_hook_gate.md`).
+An empty find list and the line "no Russian dictionary in the system". Not an exception and not a
+nonzero exit code: the check is hung as a gate before a commit, and a gate on its own
+breakage passes, not holds (`claude/hook/claude_hook_gate.md`).
 
-## Грабли
+## Rakes
 
-⚠⚠ **Согласование и управление это не ловит и не может.** «по непустоте вопроса» вместо
-«по непустому вопросу» — слова написаны верно, неверен падеж; для словаря текст чист.
-Такое видит только вычитка — человеком или моделью (`tool_typo --prose`).
+⚠⚠ **Agreement and government it does not catch and cannot.** «по непустоте вопроса» instead of
+«по непустому вопросу» — the words are spelled right, the case is wrong; to the dictionary the text is clean.
+Only proofreading sees that — by a person or a model (`tool_typo --prose`).
 
-⚠⚠ **Повелительное наклонение в условном значении выглядит опечаткой.** «Порвись связь
-— ручка брала бы умолчание», «Заведись однажды круг», «Пересекись они» — законные
-обороты, и словарь их не знает. Проверять по месту, потом в `.spell-allow`.
+⚠⚠ **The imperative in a conditional sense looks like a typo.** «Порвись связь
+— ручка брала бы умолчание», «Заведись однажды круг», «Пересекись они» — legitimate
+turns, and the dictionary does not know them. Check in place, then into `.spell-allow`.
 
-⚠ **Опечатка, размноженная копипастой, проходит.** Три одинаковых опечатки в трёх файлах
-— это `count = 3`, то есть «термин» при пороге 2. Цена фильтра названа прямо; лечится
-`--rare 3` на разовом прогоне, а не поднятием умолчания.
+⚠ **A typo multiplied by copy-paste passes.** Three identical typos in three files
+are `count = 3`, i.e. a "term" at a threshold of 2. The filter's price is stated plainly; it is cured
+with `--rare 3` on a one-off run, not by raising the default.
 
-⚠ **Латиница словарю не показывается вовсе.** `workflow`, `INSERT`, `uid` он не знает
-все до одного. Смешанное слово (`косинуc` с латинской `c`) — дело `tool_typo --kind
-mixed`, у него для этого отдельная проверка.
+⚠ **Latin letters are never shown to the dictionary.** `workflow`, `INSERT`, `uid` — it knows
+none of them. A mixed word (`косинуc` with a Latin `c`) — `tool_typo --kind
+mixed`'s business, it has a separate check for it.
 
-⚠ **Корень по умолчанию — текущий каталог**, а не корень общего слоя. Это отличается от
-`tool_typo` и отличается намеренно: орфографию спрашивают про тот репозиторий, в котором
-стоят, и умолчание «слой» означало бы находки из чужого кода в ответ на вопрос о своём.
-Прозу общего слоя проверяют `--root Clacoto`.
+⚠ **The root defaults to the current directory**, not the common layer's root. This differs from
+`tool_typo` and differs deliberately: spelling is asked about the repository you stand
+in, and a "layer" default would mean finds from foreign code in answer to a question about your own.
+The common layer's prose is checked with `--root Clacoto`.
 
-⚠ **Регистр слова сохраняется при вопросе словарю.** Приведи мы всё к нижнему — имена
-собственные стали бы находками; словарь же с заглавной буквой в начале предложения
-мирится сам.
+⚠ **The word's case is preserved when asking the dictionary.** Had we lowercased everything, proper
+names would have become finds; and the dictionary tolerates a capital at a sentence's start
+by itself.
