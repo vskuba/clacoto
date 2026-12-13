@@ -1,62 +1,61 @@
-"""Страница списка: смещение, предел и число страниц — одним ответом.
+"""List page: offset, limit and page count — in one answer.
 
-Арифметика страниц выглядит на три строки и пишется заново в каждом списке:
-`offset = (page - 1) * per_page`, `pages = max(1, -(-total // per_page))`. К
-моменту появления этого модуля она лежала **в шести местах трёх проектов** —
-покупатели, отпечатки, сессии, блоки, намерения, журнал, — и везде чуть
-по-разному.
+Page arithmetic looks like three lines and gets rewritten in every list:
+`offset = (page - 1) * per_page`, `pages = max(1, -(-total // per_page))`. By
+the time this module appeared it sat **in six places across three projects** —
+buyers, fingerprints, sessions, blocks, intents, journal — and slightly
+different in each.
 
-Беда не в объёме, а в краях: страница меньше единицы, нулевой `per_page`,
-пустой список, номер страницы больше, чем их есть. Каждая копия ошибается в
-своём крае, и ошибка видна не сразу — список просто показывает не то.
+The trouble is not volume but edges: page below one, zero `per_page`, an empty
+list, a page number past what exists. Each copy gets its own edge wrong, and the
+bug shows up late — the list just shows the wrong thing.
 
-## ⚠⚠ `pages` не бывает нулём
+## ⚠⚠ `pages` is never zero
 
-Пустой список — это **одна** страница, а не ноль: страница существует, она
-просто пуста. Ноль здесь означал бы «страниц нет вовсе», и пейджер показывал
-бы «1 из 0».
+An empty list is **one** page, not zero: the page exists, it is merely empty.
+Zero here would mean "no pages at all", and the pager would show "1 of 0".
 
-## ⚠ Номер страницы подрезается, а не отвергается
+## ⚠ The page number is clamped, not rejected
 
-Человек нажал «вперёд» на последней, список за это время ужался — просить
-отказ незачем: отдаётся последняя существующая. Отказ здесь означал бы пустой
-экран вместо списка, который никуда не делся.
+A person pressed "next" on the last page and the list shrank since — there is no
+reason to demand a refusal: the last existing page is returned. A refusal would
+mean an empty screen instead of a list that went nowhere.
 
-## ⚠ Ответ одной формы на все списки
+## ⚠ One answer shape for all lists
 
-`page_answer` собирает конверт, который ждёт общий пейджер панели
+`page_answer` builds the envelope the panel's shared pager expects
 (`dashboard/js/pager.js`): `rows`, `total`, `page`, `pages`, `per_page`,
-`shown`. Своя форма у каждого списка означала бы свой пейджер у каждой
-страницы — ровно то, от чего уходим.
+`shown`. A per-list shape would mean a per-page pager — exactly what we are
+moving away from.
 """
 
-# Сколько строк на странице, если зовущий не сказал. ⚠ Полсотни — не вкус:
-# столько влезает на экран ноутбука без прокрутки таблицы, а больше человек
-# всё равно не читает, он листает.
+# Rows per page when the caller says nothing. ⚠ Fifty is not taste: that is what
+# fits a laptop screen without scrolling the table, and a person reads no more
+# anyway — they page through.
 PAGE_SLICE_PER_PAGE = 50
 
-# Потолок строк на странице. ⚠ Нужен против `?per_page=100000` из адресной
-# строки: такой запрос отдаёт браузеру таблицу, которую он рисует секунду, и
-# выглядит это как «панель повисла».
+# Ceiling for rows per page. ⚠ Needed against `?per_page=100000` in the address
+# bar: such a request hands the browser a table it takes a second to render, and
+# it looks like "the panel hung".
 PAGE_SLICE_PER_PAGE_MAX = 500
 
 
 def page_slice(page: int = 1, per_page: int = PAGE_SLICE_PER_PAGE,
                total: int = None) -> dict:
-    """Границы страницы: `{'page', 'per_page', 'offset', 'limit', 'pages'}`.
+    """Page bounds: `{'page', 'per_page', 'offset', 'limit', 'pages'}`.
 
     Args:
-        page: номер с единицы; меньше или не число — первая.
-        per_page: строк на странице; подрезается `PAGE_SLICE_PER_PAGE_MAX`.
-        total: сколько строк всего. Известно — номер подрезается последней
-            страницей и считается `pages`; `None` — считать нечем, и `pages`
-            приходит нулём как «не знаем».
+        page: number starting at one; below one or not a number — the first page.
+        per_page: rows per page; clamped by `PAGE_SLICE_PER_PAGE_MAX`.
+        total: how many rows in all. If known — the number is clamped to the last
+            page and `pages` is computed; `None` — nothing to compute with, and
+            `pages` comes as zero meaning "unknown".
 
-    ⚠⚠ `total` передавайте, если он известен, и считайте его **до** выборки
-    строк. Без него номер не подрезается, и запрос `?page=9999` берёт строки по
-    смещению, за которым ничего нет: ответ приходит с подрезанным номером («47
-    из 47») и пустым списком. Выглядит это как «последняя страница пуста», а не
-    как выход за край — поймано тестом ровно так.
+    ⚠⚠ Pass `total` when you know it, and compute it **before** fetching rows.
+    Without it the number is not clamped, and a `?page=9999` request fetches rows
+    at an offset past the end: the answer comes with a clamped number ("47 of
+    47") and an empty list. That looks like "the last page is empty", not like a
+    past-the-edge request — caught by a test exactly that way.
     """
     per_page = _whole(per_page, PAGE_SLICE_PER_PAGE)
     per_page = min(max(1, per_page), PAGE_SLICE_PER_PAGE_MAX)
@@ -65,8 +64,8 @@ def page_slice(page: int = 1, per_page: int = PAGE_SLICE_PER_PAGE,
     pages = 0
     if total is not None:
         pages = page_count(total, per_page)
-        # ⚠ Подрезаем, а не отвергаем (см. шапку): список мог ужаться между
-        # двумя нажатиями, и это не повод показывать пустой экран.
+        # ⚠ Clamp, don't reject (see the header): the list may have shrunk
+        # between two clicks, and that is no reason to show an empty screen.
         page = min(page, pages)
 
     return {'page': page, 'per_page': per_page, 'pages': pages,
@@ -74,11 +73,11 @@ def page_slice(page: int = 1, per_page: int = PAGE_SLICE_PER_PAGE,
 
 
 def page_count(total: int, per_page: int = PAGE_SLICE_PER_PAGE) -> int:
-    """Сколько страниц у списка; пустой список — одна.
+    """How many pages a list has; an empty list has one.
 
-    ⚠ Деление с округлением вверх без `math.ceil`: тот переводит в float, и на
-    больших списках (миллионы строк) последняя страница терялась бы на
-    погрешности. `-(-a // b)` считает целыми и точен всегда.
+    ⚠ Round-up division without `math.ceil`: it converts to float, and on large
+    lists (millions of rows) the last page would be lost to rounding.
+    `-(-a // b)` stays integral and is always exact.
     """
     per_page = max(1, _whole(per_page, PAGE_SLICE_PER_PAGE))
 
@@ -87,19 +86,19 @@ def page_count(total: int, per_page: int = PAGE_SLICE_PER_PAGE) -> int:
 
 def page_answer(rows: list, total: int, page: int = 1,
                 per_page: int = PAGE_SLICE_PER_PAGE, **extra) -> dict:
-    """Конверт страницы — тот, что ждёт общий пейджер панели.
+    """The page envelope — the one the panel's shared pager expects.
 
     Args:
-        rows: строки этой страницы.
-        total: сколько строк всего (без учёта страницы).
-        page, per_page: что просили.
-        extra: что добавить к ответу — счётчики, фильтры, что угодно своё.
+        rows: the rows of this page.
+        total: how many rows in all (regardless of page).
+        page, per_page: what was requested.
+        extra: what to add to the answer — counters, filters, anything of your own.
 
     Returns:
         `{'rows', 'total', 'page', 'pages', 'per_page', 'shown', **extra}`.
 
-    ⚠ `shown` — длина `rows`, а не `per_page`: на последней странице их меньше,
-    и подпись «показано 50 из 137» на семи строках была бы ложью.
+    ⚠ `shown` is the length of `rows`, not `per_page`: the last page has fewer,
+    and a caption "showing 50 of 137" over seven rows would lie.
     """
     bounds = page_slice(page, per_page, total)
 
@@ -109,14 +108,14 @@ def page_answer(rows: list, total: int, page: int = 1,
             **extra}
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ─────────────────────────────────────────────────
 
 def _whole(value, default: int) -> int:
-    """Целое из чего угодно; не вышло — умолчание.
+    """An integer from anything; if it fails — the default.
 
-    ⚠ Номер страницы приезжает из адресной строки, где бывает и пусто, и
-    `abc`, и `1.5`. Падать на этом нельзя: это не ошибка сервера, а опечатка
-    в ссылке, и ответом должна быть первая страница.
+    ⚠ A page number arrives from the address bar, where it can be empty, `abc`,
+    or `1.5`. Crashing on that is not allowed: it is not a server error but a
+    typo in a link, and the answer should be the first page.
     """
     try:
         return int(value)

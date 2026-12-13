@@ -1,25 +1,26 @@
-"""x402: платный 402-челлендж на FastAPI-маршруты — продавать данные агентам.
+"""x402: a paid 402 challenge on FastAPI routes — selling data to agents.
 
-Закрываешь уже собранный app платным слоем: без оплаты — 402 с заголовком
-`payment-required` и телем-требованием, с оплатой — обработчик. Посредник
-(facilitator) — публичный x402.org, сеть — testnet Base Sepolia.
+Put a paid layer over an already assembled app: unpaid — 402 with a
+`payment-required` header and a requirement payload; paid — the handler. The
+mediator (facilitator) is the public x402.org, the network is the Base Sepolia
+testnet.
 
-⚠ network в routes — каноническим id (`eip155:84532`), а не «base»: публичный
-  facilitator mainnet не обслуживает и молча молчит про чужие сети;
-⚠ price — строка денег («$0.01»), не float: float разбирается как доллары и
-  центы по своей формуле, строка точна;
-⚠ ключ routes — «GET /путь» одной строкой (метод + пробел + путь), путь
-  сверяется по raw_path маршрутизатора.
+⚠ network in routes — the canonical id (`eip155:84532`), not "base": the public
+  facilitator serves no mainnet and stays silently mute about foreign networks;
+⚠ price — a money string ("$0.01"), not a float: a float is parsed as dollars
+  and cents by its own formula, a string is exact;
+⚠ the routes key — "GET /path" as one string (method + space + path); the path
+  is matched against the router's raw_path.
 """
 
 from __future__ import annotations
 
 
 def x402_serve_wrap(app, routes: dict) -> object:
-    """Защитить маршруты FastAPI-приложения платным 402-челленджем (x402 v2).
+    """Protect FastAPI application routes with a paid 402 challenge (x402 v2).
 
-    routes — {«МЕТОД /путь»: {'accepts': {'scheme': 'exact', 'payTo': '0x…',
-    'price': '$0.01', 'network': 'eip155:84532'}}}; возвращает тот же app.
+    routes — {"METHOD /path": {'accepts': {'scheme': 'exact', 'payTo': '0x…',
+    'price': '$0.01', 'network': 'eip155:84532'}}}; returns the same app.
     """
     from x402.server import x402ResourceServer
     from x402.http import HTTPFacilitatorClient
@@ -40,10 +41,10 @@ def x402_serve_wrap(app, routes: dict) -> object:
 
 
 def x402_serve_demo(port: int = 8137) -> None:
-    """Поднять демо-сервис с одним платным маршрутом — проверить трек живьём.
+    """Start a demo service with one paid route — check the track live.
 
-    CLI: `python -m x402_.x402_serve demo [--port N]`; без оплаты GET вернёт
-    402 с `payment-required` — это и есть проверка, что стек живой.
+    CLI: `python -m x402_.x402_serve demo [--port N]`; unpaid, GET returns 402
+    with `payment-required` — that itself proves the stack is alive.
     """
     import uvicorn
     from fastapi import FastAPI

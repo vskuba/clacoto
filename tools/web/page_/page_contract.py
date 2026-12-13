@@ -1,38 +1,38 @@
 """
-Ключ ответа ручки против ключей, которые читает JS: мёртвые и невзяные.
+Handler response keys against the keys the JS reads: dead fields and unfetched ones.
 
-Между роутером и страницей живёт контракт из строк-ключей: сервер что-то кладёт
-в `result`, страница что-то из `result` читает. Расхождение гниёт тихо: поле
-осталось в ответе и никто его не читает (мёртвый контракт), или JS читает ключ,
-которого в ответе нет (молча `undefined` в разметке). Третье — ключ переехал, а
-правку заметили только с одной стороны.
+Between the router and the page lives a contract of string keys: the server puts
+something into `result`, the page reads something from `result`. Divergence rots
+silently: a field stays in the response and nobody reads it (a dead contract), or
+the JS reads a key that is not in the response (a quiet `undefined` in the markup).
+A third case — the key moved and only one side of the edit was noticed.
 
-Инструмент сверяет литералы: какие ключи роутер кладёт в словари ответа и какие
-ключи читает его JS. Сверка текстом, не типами: это про литералы, которыми они
-и написаны в обоих слоях.
+The tool compares literals: which keys the router puts into response dicts and
+which keys its JS reads. The check is over text, not types: this is about the
+literals both layers are written with.
 """
 import argparse
 import re
 from pathlib import Path
 
-# ключ словаря: `'ключ':` или `['ключ'] =` — и то и другое кладёт значение в ответ.
+# a dict key: `'key':` or `['key'] =` — both put a value into the response.
 _PAGE_CONTRACT_EMIT = re.compile(r'''['"]([\wа-яёА-ЯЁ]+)['"]\s*(?::|\]\s*=)''')
-# доступ в JS: r['ключ'], got["ключ"] — что страница реально читает.
+# access in JS: r['key'], got["key"] — what the page actually reads.
 _PAGE_CONTRACT_READ = re.compile(r'''\[\s*['"]([\wа-яёА-ЯЁ]+)['"]\s*\]''')
 
 
 def page_contract(router, js) -> dict:
-    """Что роутер отдаёт и что его JS читает: мёртвые поля и неотданные ключи.
+    """What the router returns and what its JS reads: dead fields and unfetched keys.
 
     Args:
-        router: файл (или список) роутера — ключи кладутся в словари ответа.
-        js: файл (или список) страницы — читает `r['...']`.
+        router: the router file (or list) — keys are put into response dicts.
+        js: the page file (or list) — reads `r['...']`.
 
     Returns:
-        {'only_server': {ключ: [файл:строка]}, 'only_js': {...}, 'both': N}:
-        `only_server` — отдаётся и никем не читается (мёртвый контракт, править
-        или удалить), `only_js` — читается, но в ответе этого нет (или ключ
-        переехал, или JS смотрит не в этот роутер).
+        {'only_server': {key: [file:line]}, 'only_js': {...}, 'both': N}:
+        `only_server` — returned and read by nobody (a dead contract, fix or
+        delete), `only_js` — read but absent from the response (either the key
+        moved, or the JS is looking at a different router).
     """
     def keys(pattern, sources):
         out = {}
@@ -55,17 +55,17 @@ def page_contract(router, js) -> dict:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Ключи ответа ручки против ключей JS: мёртвые поля, '
-                    'невзяные ключи.')
-    ap.add_argument('--router', nargs='+', required=True, help='файлы роутера')
-    ap.add_argument('--js', nargs='+', required=True, help='файлы страницы')
-    ap.add_argument('--both', action='store_true', help='показать и совпавшие')
+        description='Handler response keys against the JS keys: dead fields, '
+                    'unfetched keys.')
+    ap.add_argument('--router', nargs='+', required=True, help='router files')
+    ap.add_argument('--js', nargs='+', required=True, help='page files')
+    ap.add_argument('--both', action='store_true', help='show matches too')
     ns = ap.parse_args()
     r = page_contract(ns.router, ns.js)
-    for name, title in (('only_server', 'отдаётся и не читается (мёртвый контракт)'),
-                        ('only_js', 'читается, но не отдаётся')):
+    for name, title in (('only_server', 'returned and never read (dead contract)'),
+                        ('only_js', 'read but never returned')):
         for key, where in sorted(r[name].items()):
             print(f'  {key!r} — {title}: {", ".join(where[:3])}')
     gap = len(r['only_server']) + len(r['only_js'])
-    print(f'совпало ключей: {r["both"]}' + (f', расшлось: {gap}'))
-    raise SystemExit(min(gap, 125))   # код возврата живёт в байте, см. file_check
+    print(f'keys matched: {r["both"]}' + (f', diverged: {gap}'))
+    raise SystemExit(min(gap, 125))   # the return code lives in a byte, see file_check

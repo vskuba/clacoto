@@ -1,11 +1,12 @@
 """
-Новая страница — три места; целые ли они, одной командой.
+A new page — three places; whether they are whole, in one command.
 
-Точка в роутере, шаблон, подсветка в навигации: забытое место молчит — страница
-ездит без подсвеченного раздела, роутер ссылается на шаблон, которого нет.
-Функция смотрит на все три сразу и отвечает по каждой странице: где дыра.
-Про конкретный проект она не знает ничего — пути к роутерам, шаблонам и
-навигации передают ей; годится любой FastAPI-проект с map'ом разделов в шаблоне.
+The route in the router, the template, the highlight in navigation: a forgotten
+place stays silent — the page runs with no highlighted section, or the router
+references a template that does not exist. The function looks at all three at
+once and answers per page: where the hole is. It knows nothing about any
+specific project — paths to routers, templates and navigation are passed to it;
+any FastAPI project with a section map in the template will do.
 """
 import argparse
 import re
@@ -13,33 +14,33 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/page_/page_wire.py`). Тогда первым в путях
-# лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
+# The file may be run by path (`python3 clacoto/page_/page_wire.py`). Then the file's
+# own directory leads the paths, and the sibling namespace (`file_`) is not found at all.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from file_.file_walk import file_walk
 
-# decorator с URL → литерал шаблона внутри функции (обычно через хелпер
-# _dashboard_page(request, user, 'admin/x.html') — важен сам литерал).
+# decorator with a URL → a template literal inside the function (usually via a helper
+# _dashboard_page(request, user, 'admin/x.html') — the literal itself is what matters).
 #
-# Границу ставит СЛЕДУЮЩИЙ декоратор, а не длина окна: середина — это «сколько
-# угодно знаков, но ни одного декоратора маршрута». Так совпадение не может
-# утечь в соседнюю точку при любом размере тела функции.
+# The boundary is set by the NEXT decorator, not by window length: the middle is
+# "any number of characters, but not a single route decorator". That way a match
+# cannot leak into a neighbouring route at any function-body size.
 #
-# После строки `def` скан идёт, пока строки тела идут с отступом: модульный код
-# после последней точки (литералы, константы) — не тело её функции, и шаблоном
-# этой точки он оттуда не становится.
+# After the `def` line the scan runs while body lines stay indented: module code
+# after the last route (literals, constants) is not that route's function body,
+# and a template of that route cannot become one from there.
 #
-# ⚠ Здесь стояло окно в 600 знаков, и оно врало в худшую сторону: точка с
-# подробным докстрингом (а в проектах, где решения объясняют прямо в коде,
-# такие и есть самые важные) выпадала из проверки ЦЕЛИКОМ — молча, без строки
-# в выводе. Две страницы PersonaAI так и пропали, едва их докстринги подросли.
-# Сторож, который не видит заведомо годное, хуже отсутствующего: его вывод
-# читают как «дыр нет».
+# ⚠ There used to be a 600-character window here, and it lied in the worst
+# direction: a route with a detailed docstring (in projects that explain
+# decisions right in the code, those are the most important ones) dropped out of
+# the check ENTIRELY — silently, with no line in the output. Two PersonaAI pages
+# vanished that way as soon as their docstrings grew. A guard that cannot see the
+# plainly valid is worse than absent: its output is read as "no holes".
 _ROUTE = re.compile(r'@\w+\.(?:get|post|put|delete)\(\s*[\'"]([^\'"]+)[\'"]'
                     r'(?:(?!@\w+\.(?:get|post|put|delete)\()[\s\S])*?def[^\n]*'
                     r'(?:(?!@\w+\.(?:get|post|put|delete)\()(?!\n[^\s])[\s\S])*?'
@@ -47,16 +48,16 @@ _ROUTE = re.compile(r'@\w+\.(?:get|post|put|delete)\(\s*[\'"]([^\'"]+)[\'"]'
 
 
 def page_wire_check(routers, template_dir, nav_file) -> list[dict]:
-    """Страницы, которые роутеры отдают шаблонами, против шаблонов и навигации.
+    """Pages the routers serve as templates, against templates and navigation.
 
     Args:
-        routers: файл или каталог с роутерами (список тоже годится).
-        template_dir: каталог шаблонов.
-        nav_file: файл навигации (в проектах — шапка с картой разделов).
+        routers: a file or directory of routers (a list works too).
+        template_dir: the templates directory.
+        nav_file: the navigation file (in projects — a header with a section map).
 
     Returns:
-        [{'url', 'template', 'file': bool, 'nav': bool}, ...] — по странице
-        на каждый литерал шаблона в роутере; дыра там, где False.
+        [{'url', 'template', 'file': bool, 'nav': bool}, ...] — one entry per
+        template literal in a router; the hole is wherever False sits.
     """
     roots = [Path(r) for r in (routers if isinstance(routers, (list, tuple))
                                else [routers])]
@@ -76,16 +77,16 @@ def page_wire_check(routers, template_dir, nav_file) -> list[dict]:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Три места новой страницы: точка, шаблон, навигация.')
-    ap.add_argument('routers', help='файл/каталог роутеров через запятую')
-    ap.add_argument('--templates', default='templates', help='каталог шаблонов')
-    ap.add_argument('--nav', required=True, help='файл навигации')
+        description='The three places of a new page: route, template, navigation.')
+    ap.add_argument('routers', help='router file(s)/directory(s), comma-separated')
+    ap.add_argument('--templates', default='templates', help='templates directory')
+    ap.add_argument('--nav', required=True, help='navigation file')
     ns = ap.parse_args()
     try:
         for row in page_wire_check(ns.routers.split(','), ns.templates, ns.nav):
             mark = '✓' if row['file'] and row['nav'] else '✗'
             print(f"{mark} {row['url']:26} {row['template']:26} "
-                  f"шаблон={'✓' if row['file'] else 'НЕТ':4} "
-                  f"навигация={'✓' if row['nav'] else 'НЕТ'}")
+                  f"template={'✓' if row['file'] else 'NO':4} "
+                  f"nav={'✓' if row['nav'] else 'NO'}")
     except (RuntimeError, ValueError, OSError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
