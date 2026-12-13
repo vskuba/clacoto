@@ -1,14 +1,14 @@
 """
-Отрисовка модели схемы в Mermaid: три вида одной модели и страница HTML с находками.
+Rendering the schema model to Mermaid: three views of one model and an HTML page with findings.
 
-| вид | функция | что видно |
+| view | function | what is shown |
 |-----|---------|-----------|
-| данные | `code_map_render_data` | кто пишет ключ → ключ → кто читает: передача данных между сценариями |
-| обзор | `code_map_render_overview` | сценарий → чужие системы, хранилище, очередь; сценарии с находками подсвечены |
-| сценарий | `code_map_render_flow` | лента действий одного входа: условия — блоками `opt`, находки — красным |
+| data | `code_map_render_data` | who writes the key → key → who reads: data passing between scenarios |
+| overview | `code_map_render_overview` | scenario → external systems, storage, queue; scenarios with findings are highlighted |
+| scenario | `code_map_render_flow` | action ribbon of one entry: conditions as `opt` blocks, findings in red |
 
-Mermaid — текст, отрисовывает его браузер (артефакт, страница `code_map_render_page`) или
-`web_shot`. Подписи чистятся от символов, ломающих разбор Mermaid (`"`, `#`, `;`, `<>`).
+Mermaid is text; the browser renders it (artifact, `code_map_render_page` page) or
+`web_shot`. Labels are cleaned of characters that break Mermaid parsing (`"`, `#`, `;`, `<>`).
 """
 import html
 import json
@@ -21,22 +21,22 @@ from code_.map.code_map_render_tree import (CODE_MAP_RENDER_TREE_CSS, CODE_MAP_R
                                              code_map_render_tree_html, code_map_render_tree_index,
                                              code_map_render_tree_icon, code_map_render_tree_legend)
 
-# Сколько шагов в ленте одного сценария: длиннее — не читается, хвост сворачивается.
+# How many steps in one scenario ribbon: longer is unreadable, the tail is folded.
 CODE_MAP_RENDER_STEPS = 40
-# Длина подписи условия в блоке `opt`.
+# Length of the condition label in an `opt` block.
 CODE_MAP_RENDER_COND = 60
-# Сколько имён ключей показывать в одной вершине схемы файла (остальные — «+N»).
+# How many key names to show in one node of the file schema (the rest as "+N").
 CODE_MAP_RENDER_KEYS = 6
-# Место под иконку вида в начале подписи блока (страница меняет «■» на SVG-иконку).
+# Slot for the view icon at the start of a block label (the page replaces "■" with an SVG icon).
 CODE_MAP_RENDER_ICON_SLOT = '■■\u00a0\u00a0'
-# Сколько шагов в полосе функции на схеме файла.
+# How many steps in a function lane on the file schema.
 CODE_MAP_RENDER_LANE = 18
-# Шагов в блок-схеме функции, методов в классе, функций файла в графе вызовов.
+# Steps in a function flowchart, methods in a class, file functions in the call graph.
 CODE_MAP_RENDER_FLOW = 60
 CODE_MAP_RENDER_MEMBERS = 14
-# Больше классов — на диаграмме только связанные, остальные заметкой.
+# More classes — only linked ones on the diagram, the rest as a note.
 CODE_MAP_RENDER_CLASSES = 8
-# Длина условия в ромбе блок-схемы: длиннее — ромб раздувается на пол-листа.
+# Condition length in a flowchart diamond: longer and the diamond inflates to half a page.
 CODE_MAP_RENDER_DIAMOND = 120
 CODE_MAP_RENDER_GRAPH = 30
 CODE_MAP_RENDER_MERMAID ='https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js'
@@ -44,12 +44,12 @@ _CLASSES = ('  classDef crit fill:#fdecec,stroke:#c62828,color:#5c0f0f,stroke-wi
             '  classDef warn fill:#fff4e0,stroke:#b26a00,color:#4a2c00,stroke-width:2px\n'
             '  classDef data fill:#e8f0fc,stroke:#1f5fbf,color:#0d2a55,stroke-width:1.5px\n'
             '  classDef ext fill:#eef7ee,stroke:#2e7d32,color:#123d14\n')
-# Схемы файла и папки — компактнее общих: мельче шрифт и отступы, иначе в натуральную
-# величину полоса `ApiManager.php` уходит за край, а ужатая под карточку — нечитаема.
+# File and folder schemas are more compact than the general ones: smaller font and padding, otherwise at natural
+# size the `ApiManager.php` lane runs off the edge, and squeezed to the card it is unreadable.
 _COMPACT = ('%%{init: {"themeVariables": {"fontSize": "13px"}, '
             '"flowchart": {"nodeSpacing": 18, "rankSpacing": 7, "padding": 6, "wrappingWidth": 320, '
             '"subGraphTitleMargin": {"top": 2, "bottom": 2}}}}%%')
-# Схема функции — с ветками «да/нет»: блокам нужен воздух по высоте (просьба 03.12).
+# Function schema — with "yes/no" branches: blocks need vertical air (03.12 request).
 _FLOW = _COMPACT.replace('"rankSpacing": 7', '"rankSpacing": 14')
 _LOGIC_CLASSES = ('  classDef other fill:#f1f1f1,stroke:#9aa0a6,color:#333,stroke-dasharray:4 3\n'
                   '  classDef entry fill:#e8f0fc,stroke:#1f5fbf,color:#0d2a55,stroke-width:2px\n'
@@ -61,7 +61,7 @@ _LOGIC_CLASSES = ('  classDef other fill:#f1f1f1,stroke:#9aa0a6,color:#333,strok
 
 
 def code_map_render_data(model: dict) -> str:
-    """Передача данных: писатели → ключ → читатели. Пусто — сценарии ничего не передают."""
+    """Data passing: writers → key → readers. Empty — scenarios pass nothing."""
     keys = model.get('keys') or {}
     if not keys:
         return ''
@@ -74,14 +74,14 @@ def code_map_render_data(model: dict) -> str:
         for writer in OrderedDict.fromkeys(ref['scenario'] for ref in refs['write']):
             lines.append(f'  {ids.get("w", writer)}["▶\u00a0{_clean(labels.get(writer, writer))}"] --> {node}')
         for reader in OrderedDict.fromkeys(ref['scenario'] for ref in refs['read']):
-            arrow = '-. "без проверки" .->' if not all(r['safe'] for r in refs['read'] if r['scenario'] == reader) \
+            arrow = '-. "unvalidated" .->' if not all(r['safe'] for r in refs['read'] if r['scenario'] == reader) \
                 else '-.->'
             lines.append(f'  {node} {arrow} {ids.get("r", reader)}["▶\u00a0{_clean(labels.get(reader, reader))}"]')
     return '\n'.join(lines) + '\n' + _CLASSES
 
 
 def code_map_render_overview(model: dict, findings: list) -> str:
-    """Сценарии и чужие системы, с которыми они говорят; уровень находки — цветом сценария."""
+    """Scenarios and the external systems they talk to; the finding level is the scenario color."""
     worst = {}
     for item in findings:
         if item['scenario'] and item['level'] in ('crit', 'warn'):
@@ -97,7 +97,7 @@ def code_map_render_overview(model: dict, findings: list) -> str:
             if step['kind'] == 'external':
                 targets[('x', step.get('url') or step['label'], step['label'])] += 1
             elif step['kind'] in ('db', 'queue'):
-                targets[(step['kind'], step['kind'], 'хранилище' if step['kind'] == 'db' else 'очередь')] += 1
+                targets[(step['kind'], step['kind'], 'storage' if step['kind'] == 'db' else 'queue')] += 1
         for (kind, key, label), count in targets.items():
             target = ids.get(kind, key)
             edge = f'-- "×{count}" -->' if count > 1 else '-->'
@@ -106,15 +106,15 @@ def code_map_render_overview(model: dict, findings: list) -> str:
 
 
 def code_map_render_flow(scenario: dict, findings: list, shared: dict, root: str = '', meta: list = None) -> str:
-    """Лента одного сценария: вход, данные, чужая система; условия — `opt`, находки — красным.
+    """Ribbon of one scenario: entry, data, external system; conditions as `opt`, findings in red.
 
     Args:
-        meta: список, куда по порядку сообщений ленты кладётся расшифровка каждого
-            (страница вешает её на подписи стрелок: n-я подпись — n-я запись).
+        meta: list where the explanation of each message is appended in ribbon order
+            (the page attaches it to arrow labels: n-th label — n-th entry).
     """
     marked = {(item['file'], item['line']): item for item in findings}
     lines = ['sequenceDiagram', f'  participant S as ▶\u00a0{_clean(scenario["label"], 40)}',
-             '  participant D as Данные и хранилище', '  participant X as Чужая система']
+             '  participant D as Data and storage', '  participant X as External system']
     opened, last, count = [], None, 0
     for step in scenario['steps']:
         row = _code_map_render_step(step, shared)
@@ -136,8 +136,8 @@ def code_map_render_flow(scenario: dict, findings: list, shared: dict, root: str
         if meta is not None:
             meta.append(_meta(step['label'], step['kind'] if step['kind'] != 'key' else step.get('op', 'read'),
                               _rel(step['file'], root), step['line'],
-                              [f"в функции {step['via'].split('::')[-1]}()"]
-                              + [f'при условии: {_clean(cond, 120)}' for cond in step['conds']]))
+                              [f"in function {step['via'].split('::')[-1]}()"]
+                              + [f'when: {_clean(cond, 120)}' for cond in step['conds']]))
         finding = marked.get((step['file'], step['line']))
         if finding and finding['level'] in ('crit', 'warn'):
             color = '198,40,40' if finding['level'] == 'crit' else '178,106,0'
@@ -147,27 +147,27 @@ def code_map_render_flow(scenario: dict, findings: list, shared: dict, root: str
             lines.append(pad + row)
         count += 1
         if count >= CODE_MAP_RENDER_STEPS:
-            lines.append(pad + 'Note over S,X: … дальше шаги свёрнуты')
+            lines.append(pad + 'Note over S,X: … further steps folded')
             break
     lines += ['  ' + '  ' * index + 'end' for index in reversed(range(len(opened)))]
     return '\n'.join(lines) + '\n'
 
 
 def code_map_render_file(model: dict, path: str, root: str = '', meta: dict = None, only: str = '') -> str:
-    """Логика одного файла: каждая функция — полоса своих шагов по порядку исполнения.
+    """Logic of one file: each function is a lane of its steps in execution order.
 
-    Полоса: что читает → кого зовёт → куда ходит → что пишет → что бросает. Перекрёстных стрелок
-    между функциями нет: вызов своей функции — шаг «→ имя()», а не линия через весь лист
-    (02.12 вариант «функции — вершины, вызовы — стрелки» дал клубок на `ApiManager.php`).
-    Шаг под условием — пунктирная рамка; вход (▶) — первым.
+    Lane: what it reads → whom it calls → where it goes → what it writes → what it throws. No crossing arrows
+    between functions: a call to an own function is a "→ name()" step, not a line across the whole sheet
+    (the 02.12 variant "functions as nodes, calls as arrows" gave a tangle on `ApiManager.php`).
+    A step under a condition has a dashed frame; the entry (▶) comes first.
 
     Args:
-        path: файл относительно `root` (как в дереве).
-        meta: словарь, куда кладётся расшифровка вершин {id вершины: запись `_meta`}.
-        only: id функции — только её полоса (логика одной функции в средней колонке блока).
+        path: file relative to `root` (as in the tree).
+        meta: dict where node explanations are put {node id: `_meta` entry}.
+        only: function id — only its lane (logic of one function in the middle column of the block).
 
     Returns:
-        Mermaid `flowchart TB`; пусто — функций в файле нет.
+        Mermaid `flowchart TB`; empty — no functions in the file.
     """
     meta = {} if meta is None else meta
     funcs = [func for func in model.get('funcs') or [] if _rel(func['file'], root) == path
@@ -181,9 +181,9 @@ def code_map_render_file(model: dict, path: str, root: str = '', meta: dict = No
         plain = (model.get('plain') or {}).get('funcs', {}).get(func['id'])
         steps = (_code_map_render_plain_steps(plain) if plain
                  else _code_map_render_steps(func, by_id, path, root))[:CODE_MAP_RENDER_LANE]
-        # Одна функция (средняя колонка блока, она узкая) — шаги сверху вниз одним столбцом.
-        # Шаги функции — столбцом сверху вниз, функции — друг под другом: страница листается только
-        # по вертикали, вбок схема не уезжает (просьба 03.12).
+        # One function (middle column of the block, it is narrow) — steps top to bottom in a single column.
+        # Function steps in a top-to-bottom column, functions one under another: the page scrolls only
+        # vertically, the schema does not drift sideways (03.12 request).
         rows = [steps]
         for number, row in enumerate(rows):
             lane = ids.get('lane', f'{func["id"]}#{number}')
@@ -202,23 +202,23 @@ def code_map_render_file(model: dict, path: str, root: str = '', meta: dict = No
             if len(chain) > 1:
                 lines.append('    ' + ' --> '.join(chain))
             lines.append('  end')
-            # ⚠ Полосы связаны только невидимо и только подграфами: стрелка узел→узел через
-            # границу подграфа отменяет его `direction`.
+            # ⚠ Lanes are linked only invisibly and only as subgraphs: a node→node arrow across
+            # a subgraph boundary cancels its `direction`.
             if previous:
                 lines.append(f'  {previous} ~~~ {lane}')
             previous = lane
-    # Функции без логики (конструкторы, пустые геттеры) не рисуются: занимают место, смысла нет.
+    # Functions without logic (constructors, empty getters) are not drawn: they take space, no meaning.
     return '\n'.join(lines + styles) + '\n' + _CLASSES + _LOGIC_CLASSES
 
 
 def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: dict = None) -> str:
-    """Папка — её части блоками: файлы и подпапки с короткой сутью, связи — стрелками «зовёт».
+    """Folder as blocks of its parts: files and subfolders with a short summary, links as "calls" arrows.
 
-    Не пересказ шагов файлов (это видно у файлов), а состав папки: что в ней лежит, что делает
-    каждая часть и как части связаны. Несвязанные части — сеткой в три колонки, а не одной строкой.
+    Not a retelling of file steps (visible on the files) but the folder composition: what lies in it, what
+    each part does and how parts are linked. Unlinked parts form a three-column grid, not a single row.
 
     Returns:
-        Mermaid `flowchart LR`; пусто — в папке нет функций.
+        Mermaid `flowchart LR`; empty — no functions in the folder.
     """
     meta = {} if meta is None else meta
     plain = model.get('plain') or {}
@@ -240,8 +240,8 @@ def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: d
             other = _code_map_render_child(_rel(target['file'], root), prefix) if target else ''
             if source and other and other != source:
                 edges[(source, other)] += 1
-    # Слева направо: кто зовёт — столбцом слева, кого зовут — правее; так шесть входов, зовущих
-    # одну папку, не вытягиваются в строку на весь лист (02.12: корень Payco ужался до нечитаемого).
+    # Left to right: callers in a column on the left, callees to the right; this way six entries calling
+    # one folder do not stretch into a row across the whole sheet (02.12: the Payco root shrank to unreadable).
     lines = [_COMPACT, 'flowchart LR']
     for child, files in children.items():
         node = ids.get('c', child)
@@ -253,7 +253,7 @@ def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: d
         lines.append(f'  {node}{"[[" if folder else "("}"{label}"{"]]" if folder else ")"}:::{"entry" if folder else "fn"}')
         rows = [about] if about else []
         if folder:
-            rows.append(f'файлов внутри: {len(files)}')
+            rows.append(f'files inside: {len(files)}')
         meta[node] = _meta(child, 'dir' if folder else 'file', '' if folder else path, 0, rows,
                            file='' if folder else path)
         if folder:
@@ -261,11 +261,11 @@ def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: d
         elif about:
             meta[node]['model'] = True
     for (source, target), count in edges.items():
-        label = f'-- "зовёт ×{count}" -->' if count > 1 else '-- "зовёт" -->'
+        label = f'-- "calls ×{count}" -->' if count > 1 else '-- "calls" -->'
         lines.append(f'  {ids.get("c", source)} {label} {ids.get("c", target)}')
     linked = {name for pair in edges for name in pair}
     quiet = [ids.get('c', child) for child in children if child not in linked]
-    # Несвязанные — рядами по три друг под другом: невидимая связь ставит соседей ряда рядом.
+    # Unlinked parts in rows of three under each other: an invisible link puts row neighbours side by side.
     for start in range(0, len(quiet), 3):
         chunk = quiet[start:start + 3]
         if len(chunk) > 1:
@@ -275,29 +275,29 @@ def code_map_render_dir_blocks(model: dict, prefix: str, root: str = '', meta: d
 
 def code_map_render_flowchart(func: dict, by_id: dict, root: str = '', meta: dict = None, plain: dict = None,
                               marks: dict = None) -> str:
-    """Блок-схема одной функции: шаги по порядку, условия — ромбы с ветками «да» / «нет».
+    """Flowchart of one function: steps in order, conditions as diamonds with "yes" / "no" branches.
 
-    Строится по условиям шагов (`conds`): условие появилось — ромб и ветка «да», кончилось —
-    ветка «нет» из ромба идёт к следующему шагу после блока. Исключение обрывает ветку.
+    Built from step conditions (`conds`): a condition appears — diamond and "yes" branch; it ends —
+    the "no" branch from the diamond goes to the next step after the block. An exception cuts the branch.
 
     Returns:
-        Mermaid `flowchart TB`; пусто — у функции нет шагов.
+        Mermaid `flowchart TB`; empty — the function has no steps.
     """
     meta = {} if meta is None else meta
     path = _rel(func['file'], root)
-    # Есть суть простыми словами — блок-схема из неё: шаги и условия словами, без имён из кода.
+    # A plain-language summary exists — the flowchart is built from it: steps and conditions in words, no code names.
     steps = (_code_map_render_plain_steps(plain) if plain
              else _code_map_render_steps(func, by_id, path, root, helpers=True))[:CODE_MAP_RENDER_FLOW]
-    # Имя функции — заголовком рамки в левом верхнем углу (как у полос), а не овалом «начало» сверху.
+    # Function name as the frame title in the top-left corner (like lanes), not a "start" oval on top.
     ids, lines = _Ids(), [_FLOW, 'flowchart TB', f'  subgraph fn["function\u00a0{_clean(func["name"])}()"]', '    direction TB']
     meta['st'] = meta['fn'] = _code_map_render_func_meta(func, by_id, root, plain)
     stack, tails = [], []
     for index, step in enumerate(steps):
-        # Проверка с условием — один ромб («идентификатор не найден?»), а не ромб и следом ещё
-        # ромб «проверяет наличие…» (так рисовалось 02.12).
+        # A check with a condition is one diamond ("identifier not found?"), not a diamond followed by another
+        # diamond "checks presence…" (that is how it was drawn on 02.12).
         if step['kind'] == 'cond' and step['conds']:
             while stack:
-                tails.append((stack.pop()[1], 'нет'))
+                tails.append((stack.pop()[1], 'no'))
             decision = ids.get('d', f'{index}|check')
             lines.append(f'  {decision}{{{{"{CODE_MAP_RENDER_ICON_SLOT}{_clean(step["conds"][0], CODE_MAP_RENDER_DIAMOND)}?"}}}}:::cond')
             meta[decision] = _code_map_render_step_meta(step, func, path)
@@ -310,14 +310,14 @@ def code_map_render_flowchart(func: dict, by_id: dict, root: str = '', meta: dic
         while common < min(len(stack), len(conds)) and stack[common][0] == conds[common]:
             common += 1
         while len(stack) > common:
-            tails.append((stack.pop()[1], 'нет'))
+            tails.append((stack.pop()[1], 'no'))
         for cond in conds[common:]:
             decision = ids.get('d', f'{index}|{cond}')
             lines.append(f'  {decision}{{{{"{CODE_MAP_RENDER_ICON_SLOT}{cond}?"}}}}:::cond')
             full = step['conds'][len(stack)] if len(stack) < len(step['conds']) else cond
-            meta[decision] = _meta(_clean(full, 300), 'cond', path, step['line'], ['да — идём по стрелке «да»', 'нет — пропускаем ветку'])
+            meta[decision] = _meta(_clean(full, 300), 'cond', path, step['line'], ['yes — follow the "yes" arrow', 'no — skip the branch'])
             lines += _code_map_render_edges(tails, decision)
-            tails = [(decision, 'да')]
+            tails = [(decision, 'yes')]
             stack.append((cond, decision))
         node = ids.get('s', str(index))
         lines.append(f'  {node}{_code_map_render_shape(step["text"], step["kind"])}')
@@ -326,24 +326,24 @@ def code_map_render_flowchart(func: dict, by_id: dict, root: str = '', meta: dic
         lines += _code_map_render_edges(tails, node)
         tails = [] if step['kind'] == 'throw' else [(node, '')]
     while stack:
-        tails.append((stack.pop()[1], 'нет'))
-    # «Конец» — только точка схода веток, что идут мимо последнего шага; одна стрелка из последнего
-    # шага (обычно «возвращает …») — функция и так кончается, блок лишний (03.12).
+        tails.append((stack.pop()[1], 'no'))
+    # "End" only as a merge point of branches that bypass the last step; a single arrow from the last
+    # step (usually "returns …") — the function ends anyway, the block is redundant (03.12).
     if len(tails) > 1 or any(label for _, label in tails):
-        lines.append('  en(["конец"]):::fn')
-        meta['en'] = _meta('конец функции', 'fn', path, func['line'], ['возврат вызывающему'])
+        lines.append('  en(["end"]):::fn')
+        meta['en'] = _meta('end of function', 'fn', path, func['line'], ['returns to the caller'])
         lines += _code_map_render_edges(tails, 'en')
     lines.append('  end')
     return '\n'.join(lines) + '\n' + _CLASSES + _LOGIC_CLASSES
 
 
 def code_map_render_classes(funcs: list, by_id: dict, root: str = '', meta: dict = None) -> str:
-    """Диаграмма классов выбранного: классы с методами (+ публичный, − закрытый) и кто кого зовёт.
+    """Class diagram of the selection: classes with methods (+ public, − private) and who calls whom.
 
-    Функции без класса (модуль Python, JS) — псевдокласс с именем файла и пометкой «модуль».
+    Functions without a class (Python module, JS) — a pseudo-class named after the file with a "module" tag.
 
     Returns:
-        Mermaid `classDiagram`; пусто — функций нет.
+        Mermaid `classDiagram`; empty — no functions.
     """
     meta = {} if meta is None else meta
     if not funcs:
@@ -351,8 +351,8 @@ def code_map_render_classes(funcs: list, by_id: dict, root: str = '', meta: dict
     ids, groups = _Ids(), OrderedDict()
     for func in funcs:
         groups.setdefault((_rel(func['file'], root), func['cls']), []).append(func)
-    # Много классов — только связанные (кто-то зовёт или его зовут): несвязанные встают в один ряд
-    # и уводят лист вбок (02.12: 30 классов Payco — три видны, остальные за краем). Они — заметкой.
+    # Many classes — only linked ones (someone calls them or they call someone): unlinked ones line up in one row
+    # and drag the sheet sideways (02.12: 30 Payco classes — three visible, the rest off the edge). They go into a note.
     quiet = []
     if len(groups) > CODE_MAP_RENDER_CLASSES:
         linked = _code_map_render_linked(groups, by_id, root)
@@ -361,24 +361,24 @@ def code_map_render_classes(funcs: list, by_id: dict, root: str = '', meta: dict
     lines = ['classDiagram']
     if quiet:
         names = ', '.join(cls or Path(rel).stem for rel, cls in quiet[:6]) + (f' +{len(quiet) - 6}' if len(quiet) > 6 else '')
-        lines.append(f'  note "ещё {len(quiet)} без связей: {_clean(names, 140)}"')
+        lines.append(f'  note "another {len(quiet)} unlinked: {_clean(names, 140)}"')
     calls = Counter()
     for (rel, cls), members in groups.items():
         node = ids.get('C', f'{rel}|{cls}')
         name = cls or Path(rel).stem
         lines.append(f'  class {node}["{_clean(name, 60)}"] {{')
         if not cls:
-            lines.append('    <<модуль>>')
+            lines.append('    <<module>>')
         elif members[0].get('kw', 'class') != 'class':
-            lines.append(f'    <<{members[0]["kw"]}>>')         # трейт и интерфейс — своим словом
+            lines.append(f'    <<{members[0]["kw"]}>>')         # trait and interface get their own word
         for func in members[:CODE_MAP_RENDER_MEMBERS]:
             mark = '+' if func['public'] else '-'
             lines.append(f'    {mark}{_code_map_render_member(func["name"])}()')
         if len(members) > CODE_MAP_RENDER_MEMBERS:
-            lines.append(f'    +ещё_{len(members) - CODE_MAP_RENDER_MEMBERS}()')
+            lines.append(f'    +more_{len(members) - CODE_MAP_RENDER_MEMBERS}()')
         lines.append('  }')
         meta[node] = _meta(name, 'class', rel, members[0]['line'],
-                           [f'методов: {len(members)}'] + [f'{"▶ " if func["entry"] else ""}{func["name"]}()'
+                           [f'methods: {len(members)}'] + [f'{"▶ " if func["entry"] else ""}{func["name"]}()'
                                                           for func in members[:12]], file=rel)
         for func in members:
             for act in func['acts']:
@@ -391,18 +391,18 @@ def code_map_render_classes(funcs: list, by_id: dict, root: str = '', meta: dict
         target = ids.get('C', f'{key[0]}|{key[1]}')
         if key not in groups:
             lines.append(f'  class {target}["{_clean(key[1] or Path(key[0]).stem, 60)}"]')
-            meta[target] = _meta(key[1] or Path(key[0]).stem, 'class', key[0], 0, ['вне выбранного'], file=key[0])
-        lines.append(f'  {source} ..> {target} : зовёт{f" ×{count}" if count > 1 else ""}')
+            meta[target] = _meta(key[1] or Path(key[0]).stem, 'class', key[0], 0, ['outside the selection'], file=key[0])
+        lines.append(f'  {source} ..> {target} : calls{f" ×{count}" if count > 1 else ""}')
     return '\n'.join(lines) + '\n'
 
 
 def code_map_render_calls(funcs: list, by_id: dict, root: str = '', meta: dict = None) -> str:
-    """Граф вызовов выбранного: функции группами по файлам и кто кого зовёт (×N).
+    """Call graph of the selection: functions grouped by file and who calls whom (×N).
 
-    Функции без единого вызова в выбранном не рисуются; вызов наружу — серым пунктиром.
+    Functions without a single call within the selection are not drawn; a call outside is a grey dashed line.
 
     Returns:
-        Mermaid `flowchart LR`; пусто — вызовов нет.
+        Mermaid `flowchart LR`; empty — no calls.
     """
     meta = {} if meta is None else meta
     mine = {func['id'] for func in funcs}
@@ -442,30 +442,30 @@ def code_map_render_calls(funcs: list, by_id: dict, root: str = '', meta: dict =
 
 def code_map_render_page(model: dict, findings: list, title: str, root: str = '', fragment: bool = False,
                          facts: dict = None, *, extra: str = '', dirs: bool = True) -> str:
-    """Страница HTML: дерево файлов, находки, данные, обзор, ленты сценариев — Mermaid рисует браузер.
+    """HTML page: file tree, findings, data, overview, scenario ribbons — Mermaid is drawn by the browser.
 
-    Ищут словами: тёмная тема схемы mermaid; фон подграфов в тёмной теме;
-    перекрасить подграфы схемы под тему; перетаскиваемый разделитель между
-    колонками схемы.
+    Search: dark theme for mermaid schemas; subgraph background in dark theme;
+    recolor schema subgraphs to the theme; draggable divider between schema
+    columns.
 
     Args:
-        fragment: без `<html>`/`<head>` и без своего скрипта Mermaid — для артефакта claude.ai,
-            который сам оборачивает страницу и сам рисует `<pre class="mermaid">`.
-        facts: факты разбора (`funcs`, `paths`) — для дерева файлов; без них дерева нет.
-        extra: сырой HTML в самое начало главной колонки, до вкладок — виден и в виде по
-            умолчанию, и во фрагменте; для отчётов, чьи данные не живут в дереве (паттерны).
-            Пусто — страница не меняется.
-        dirs: обзорные блоки папок в основной колонке; False — убрать (отчёты паттернов:
-            дерево слева уже показывает файлы, обзор папки ничего не добавляет).
+        fragment: without `<html>`/`<head>` and without its own Mermaid script — for a claude.ai artifact,
+            which wraps the page itself and draws `<pre class="mermaid">` itself.
+        facts: parse facts (`funcs`, `paths`) — for the file tree; without them there is no tree.
+        extra: raw HTML at the very start of the main column, before the tabs — visible both in the default
+            view and in the fragment; for reports whose data does not live in the tree (patterns).
+            Empty — the page is unchanged.
+        dirs: folder overview blocks in the main column; False — remove them (pattern reports:
+            the tree on the left already shows the files, a folder overview adds nothing).
     """
     shared = model.get('keys') or {}
-    # Обзор и передача данных на страницу не идут (убраны по просьбе 02.12: повторяют вкладки);
-    # они остаются файлами `overview.mmd` и `data.mmd`.
+    # Overview and data passing do not go onto the page (removed by the 02.12 request: they duplicate the tabs);
+    # they remain as files `overview.mmd` and `data.mmd`.
     tree, data = '', ''
     if facts:
         index = code_map_render_tree_index(model, findings, facts.get('funcs') or [], facts.get('paths') or [], root)
         _code_map_render_views(index, model, findings, root, dirs=dirs)
-        tree = code_map_render_tree_html(index, Path(root).name if root else 'код') + code_map_render_tree_legend()
+        tree = code_map_render_tree_html(index, Path(root).name if root else 'code') + code_map_render_tree_legend()
         data = ('<script type="application/json" id="code-map-data">'
                 + json.dumps(index, ensure_ascii=False).replace('</', '<\\/') + '</script>')
     tabs = ''.join(f'<button type="button" role="tab" data-tab="{key}" '
@@ -477,11 +477,11 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
     script = f'<script>{CODE_MAP_RENDER_TREE_JS}</script>' if facts else ''
     if fragment:
         return f'<title>{html.escape(title)}</title>\n{style}\n{body}\n{script}\n'
-    # Инициализация — только когда Mermaid реально дошёл до страницы (тэг с CDN мог и не загрузиться:
-    # без `if` была бы Uncaught ReferenceError, и страница глохла целиком). `startOnLoad:false` —
-    # статичные схемы рисует один явный `mermaid.run` в JS дерева (ниже, в `script`), а не
-    # autostart'у на DOMContentLoaded: иначе один и тот же узел прогонялся бы дважды.
-    return (f'<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+    # Initialize only when Mermaid actually reached the page (the CDN tag might not have loaded:
+    # without `if` there would be an Uncaught ReferenceError and the whole page would go dead). `startOnLoad:false` —
+    # static schemas are drawn by one explicit `mermaid.run` in the tree JS (below, in `script`), not
+    # by autostart on DOMContentLoaded: otherwise the same node would be processed twice.
+    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(title)}</title>'
             f'{style}</head><body>{body}<script src="{CODE_MAP_RENDER_MERMAID}"></script>'
             f"<script>if (window.mermaid) {{ mermaid.initialize({{startOnLoad:false, securityLevel:'strict'}}); }}"
@@ -490,17 +490,17 @@ def code_map_render_page(model: dict, findings: list, title: str, root: str = ''
 
 
 def _code_map_render_views(index: dict, model: dict, findings: list, root: str, dirs: bool = True) -> None:
-    """Схемы всех видов для дерева: на файл и папку — содержимое, классы, граф вызовов; на функцию —
-    блок-схема; на сценарий — последовательность. Каждая — {'text', 'meta'} для клика по вершине."""
+    """Schemas of all views for the tree: per file and folder — content, classes, call graph; per function —
+    flowchart; per scenario — sequence. Each is {'text', 'meta'} for clicking a node."""
     funcs = model.get('funcs') or []
     by_id = {func['id']: func for func in funcs}
     shared = model.get('keys') or {}
     plain = model.get('plain') or {}
     described = plain.get('funcs') or {}
     index['mermaid'] = CODE_MAP_RENDER_MERMAID
-    # Расшифровка вида блока для подсказки над его иконкой — из той же таблицы, что легенда.
+    # Block-view explanation for the tooltip above its icon — from the same table as the legend.
     index['kinds'] = {kind: row[3] for kind, row in CODE_MAP_RENDER_TREE_SHAPES.items()}
-    # Находки — на шаги схем: строка находки внутри строк шага — шаг подсвечен, в расшифровке «⚠».
+    # Findings onto schema steps: a finding line inside step lines — the step is highlighted, "⚠" in the explanation.
     marks = {}
     for item in findings:
         marks.setdefault(f'{_rel(item["file"], root)}:{item["line"]}', item)
@@ -515,7 +515,7 @@ def _code_map_render_views(index: dict, model: dict, findings: list, root: str, 
                                           'name': func['name'], 'cls': func['cls'], 'kw': func.get('kw') or 'class', 'file': _rel(func['file'], root),
                                           'line': func['line'],
                                           'worst': _code_map_render_worst(func, findings, root)}
-    # Имена сценариев для человека — суть входа словами, где она есть (имя метода — только без неё).
+    # Human scenario names — the essence of the entry in words where available (the method name only without it).
     index['scenarios'] = [(described.get(scenario['id']) or {}).get('summary') or scenario['label']
                           for scenario in model['scenarios']]
     index['seqs'] = []
@@ -543,7 +543,7 @@ def _code_map_render_views(index: dict, model: dict, findings: list, root: str, 
         card['fns'] = _code_map_render_fns(own, index['flows'])
         card['about'] = (plain.get('files') or {}).get(path, '')
     for prefix, card in index['dirs'].items():
-        if not dirs:  # обзор папок выключен: карточка папки остаётся в дереве, но без схем-обзоров
+        if not dirs:  # folder overviews are off: the folder card stays in the tree but without overview schemas
             card['views'] = {}
             card['fns'] = []
             card['about'] = ''
@@ -555,17 +555,17 @@ def _code_map_render_views(index: dict, model: dict, findings: list, root: str, 
 
 
 def _code_map_render_fns(own: list, flows: dict) -> list:
-    """Функции для переключателя блок-схемы: входы первыми, потом с действиями — по порядку в коде."""
+    """Functions for the flowchart switcher: entries first, then those with actions — in code order."""
     ranked = sorted((func for func in own if func['id'] in flows), key=lambda func: (not func['entry'], func['line']))
     return [func['id'] for func in ranked]
 
 
 def _meta(title, kind, where='', line=0, details=None, fn='', file='') -> dict:
-    """Расшифровка вершины для страницы: заголовок, вид, место в коде, подробности, переходы.
+    """Node explanation for the page: title, kind, place in code, details, jumps.
 
     Args:
-        where: файл, где элемент лежит (строка `line` в нём); `file` — файл, который открыть кнопкой;
-            `fn` — функция, чью блок-схему показать кнопкой.
+        where: file where the element lives (line `line` in it); `file` — the file to open by button;
+            `fn` — the function whose flowchart to show by button.
     """
     item = {'t': str(title), 'k': kind, 'f': where, 'l': line, 'd': [str(row) for row in (details or [])]}
     if fn:
@@ -576,34 +576,34 @@ def _meta(title, kind, where='', line=0, details=None, fn='', file='') -> dict:
 
 
 def _code_map_render_func_meta(func, by_id, root, plain: dict = None) -> dict:
-    """Расшифровка функции: суть простыми словами (вход, выход, шаги) или, без неё, действия по разбору."""
+    """Function explanation: plain-language essence (input, output, steps) or, without it, parse actions."""
     where = _rel(func['file'], root)
     if plain:
         item = _meta(plain['summary'], 'function', where, func['line'],
-                     [step['do'] + (f' — если {_code_map_render_if(step["if"])}' if step['if'] else '') for step in plain['steps']],
+                     [step['do'] + (f' — if {_code_map_render_if(step["if"])}' if step['if'] else '') for step in plain['steps']],
                      fn=func['id'], file=where)
         item.update({'in': plain['input'], 'out': plain['output'], 'model': True})
         return item
-    rows = ['вход: её зовёт каркас (контроллер, очередь, CLI)'] if func['entry'] else []
+    rows = ['entry: called by the framework (controller, queue, CLI)'] if func['entry'] else []
     for act in func['acts'][:12]:
         kind = act['kind']
         if kind == 'call' and act.get('target') in by_id:
             target = by_id[act['target']]
-            rows.append(f'зовёт {target["cls"] + "." if target["cls"] else ""}{target["name"]}()')
+            rows.append(f'calls {target["cls"] + "." if target["cls"] else ""}{target["name"]}()')
         elif kind == 'key':
-            rows.append(f'{"пишет" if act["op"] == "write" else "читает"} {act["family"]}.{act["label"]}')
+            rows.append(f'{"writes" if act["op"] == "write" else "reads"} {act["family"]}.{act["label"]}')
         elif kind in _KIND_WORDS:
             rows.append(f'{_KIND_WORDS[kind]}: {act["label"]}')
     if len(func['acts']) > 12:
-        rows.append(f'… ещё действий: {len(func["acts"]) - 12}')
+        rows.append(f'… more actions: {len(func["acts"]) - 12}')
     who = f'{func["cls"]}.{func["name"]}' if func['cls'] else func['name']
     return _meta(f'{who}()', 'function', where, func['line'],
-                 rows or ['действий нет'], fn=func['id'], file=where)
+                 rows or ['no actions'], fn=func['id'], file=where)
 
 
 def _code_map_render_step_meta(step, func, path) -> dict:
-    """Расшифровка шага: что он делает и при каком условии — словами; место в коде — только ссылкой."""
-    rows = [f'если {_code_map_render_if(_clean(cond, 160))}' for cond in step['conds']]
+    """Step explanation: what it does and under which condition — in words; place in code — only as a link."""
+    rows = [f'if {_code_map_render_if(_clean(cond, 160))}' for cond in step['conds']]
     item = _meta(step['text'], step['kind'], path, step['line'], rows, fn=step.get('target') or '')
     if step.get('plain'):
         item['model'] = True
@@ -613,13 +613,13 @@ def _code_map_render_step_meta(step, func, path) -> dict:
 def _code_map_render_file_meta(rel, members) -> dict:
     entries = [func['name'] + '()' for func in members if func['entry']]
     acts = sum(len(func['acts']) for func in members)
-    rows = [f'функций: {len(members)}, действий: {acts}'] + [f'вход: {name}' for name in entries]
+    rows = [f'functions: {len(members)}, actions: {acts}'] + [f'entry: {name}' for name in entries]
     return _meta(Path(rel).name, 'file', rel, 0, rows, file=rel)
 
 
 
 def _code_map_render_linked(groups, by_id, root) -> set:
-    """Классы (файл, класс), у которых есть вызов к другому классу или от другого класса."""
+    """Classes (file, class) that have a call to another class or from another class."""
     linked = set()
     for key, members in groups.items():
         for func in members:
@@ -633,13 +633,13 @@ def _code_map_render_linked(groups, by_id, root) -> set:
 
 
 def _code_map_render_mark(node, step, path, marks, item, siblings=None) -> list:
-    """Находка разбора на шаге схемы: строка находки среди строк шага — подсветка уровнем и «⚠» в
-    расшифровке. Так дефект виден на самой картинке («проверяет подпись» — а результат выброшен)."""
+    """Parse finding on a schema step: the finding line among the step lines — level highlight and "⚠" in
+    the explanation. This way the defect is visible on the picture itself ("checks signature" — but the result is dropped)."""
     if not marks:
         return []
     found = [marks[key] for line in (step.get('lines') or [step['line']]) for key in [f'{path}:{line}'] if key in marks]
-    # Несколько шагов на одной строке (функция в одну строку) — находка ложится на шаг своего вида:
-    # «читает без проверки» — на чтение, «результат проверки выброшен» — на проверку, «уходит» — на исключение.
+    # Several steps on one line (single-line function) — the finding lands on the step of its kind:
+    # "reads without validation" on the read, "check result dropped" on the check, "goes out" on the exception.
     def fits(finding):
         want = _MARK_KINDS.get(finding['kind'])
         if not want or step['kind'] in want:
@@ -652,13 +652,13 @@ def _code_map_render_mark(node, step, path, marks, item, siblings=None) -> list:
         return []
     item['d'] = [f'⚠ {_LEVEL[f["level"]]}: {f["text"]}' for f in found] + item['d']
     item['lvl'] = worst
-    # Класс, а не `style`: цвет блоков страница перекрашивает под тему, и подсветка находки должна
-    # пережить перекраску (класс `hot*` главнее вида шага).
+    # A class, not `style`: the page recolors blocks to the theme, and the finding highlight must
+    # survive the recoloring (the `hot*` class outranks the step kind).
     return [f'  class {node} hot{worst}']
 
 
 def _code_map_render_worst(func: dict, findings: list, root: str) -> str:
-    """Худшая находка внутри функции (по строкам её тела): '' / 'minor' / 'warn' / 'crit'."""
+    """Worst finding inside the function (by its body lines): '' / 'minor' / 'warn' / 'crit'."""
     path = _rel(func['file'], root)
     levels = {item['level'] for item in findings
               if _rel(item['file'], root) == path and func['line'] <= item['line'] <= func.get('end', func['line'])}
@@ -666,12 +666,12 @@ def _code_map_render_worst(func: dict, findings: list, root: str) -> str:
 
 
 def _code_map_render_if(text: str) -> str:
-    """Условие без своего «если»: модель пишет «если опция есть», а подпись добавляет «если» сама."""
+    """Condition without its own "if": the model writes "if the option exists", the label adds "if" itself."""
     return re.sub(r'^(если|if)\s+', '', text, flags=re.I)
 
 
 def _code_map_render_child(rel: str, prefix: str) -> str:
-    """Непосредственная часть папки `prefix`, в которой лежит файл: `ApiManager.php` или `Request/`."""
+    """Immediate part of folder `prefix` that contains the file: `ApiManager.php` or `Request/`."""
     if prefix and not rel.startswith(prefix + '/'):
         return ''
     inner = rel[len(prefix) + 1:] if prefix else rel
@@ -679,7 +679,7 @@ def _code_map_render_child(rel: str, prefix: str) -> str:
 
 
 def _code_map_render_short(text: str) -> str:
-    """Короткая суть для блока: первая фраза описания."""
+    """Short summary for a block: the first sentence of the description."""
     first = re.split(r'(?<=[.!?])\s', text.strip(), maxsplit=1)[0]
     return first.rstrip('.')
 
@@ -689,26 +689,26 @@ def _code_map_render_edges(tails, target) -> list:
 
 
 def _code_map_render_member(name: str) -> str:
-    """Имя метода для `classDiagram`: только буквы, цифры и `_` (иначе разбор ломается)."""
+    """Method name for `classDiagram`: only letters, digits and `_` (otherwise parsing breaks)."""
     return re.sub(r'\W', '_', name) or '_'
 
 
 def _code_map_render_plain_steps(plain: dict) -> list:
-    """Шаги функции простыми словами (`code_map_describe`) в том же виде, что шаги разбора."""
+    """Plain-language function steps (`code_map_describe`) in the same form as parse steps."""
     steps = []
     for step in plain.get('steps') or []:
         kind = _PLAIN_KINDS.get(step['kind'], 'fn')
-        text = _clean(step['do'], 70)                  # вид показывает иконка, а не значок в тексте
+        text = _clean(step['do'], 70)                  # the icon shows the kind, not a badge in the text
         steps.append({'text': text, 'kind': kind, 'cond': bool(step['if']), 'conds': [step['if']] if step['if'] else [],
                       'line': step['lines'][0], 'lines': step['lines'], 'target': '', 'plain': True})
     return steps
 
 
 def _code_map_render_steps(func, by_id, path, root, helpers: bool = False) -> list:
-    """Шаги функции: {'text', 'kind', 'cond', 'conds', 'line', 'target'}; соседние ключи одного рода — одним.
+    """Function steps: {'text', 'kind', 'cond', 'conds', 'line', 'target'}; adjacent keys of one op merge into one.
 
-    Вид (`kind`) — ключ `CODE_MAP_RENDER_TREE_SHAPES`: он задаёт форму вершины и строку легенды.
-    `helpers` — оставлять ли вызовы своих функций без действий (в блок-схеме нужны, в полосе шум).
+    Kind (`kind`) is a `CODE_MAP_RENDER_TREE_SHAPES` key: it sets the node shape and the legend row.
+    `helpers` — whether to keep calls to own functions without actions (needed in the flowchart, noise in the lane).
     """
     steps = []
     for act in func['acts']:
@@ -722,7 +722,7 @@ def _code_map_render_steps(func, by_id, path, root, helpers: bool = False) -> li
             step['target'] = target['id']
             if _rel(target['file'], root) == path:
                 if not target['acts'] and not helpers:
-                    continue                           # свой помощник без действий — шум полосы
+                    continue                           # own helper without actions is lane noise
                 steps.append(dict(step, text=f'→ {_clean(target["name"])}()', kind='fn'))
             else:
                 who = f'{target["cls"]}.{target["name"]}' if target['cls'] else target['name']
@@ -730,16 +730,16 @@ def _code_map_render_steps(func, by_id, path, root, helpers: bool = False) -> li
         elif kind == 'external':
             steps.append(dict(step, text=_clean(act['label']), kind='ext'))
         elif kind in ('db', 'queue'):
-            steps.append(dict(step, text='запись в хранилище' if kind == 'db' else 'в очередь', kind=kind))
+            steps.append(dict(step, text='write to storage' if kind == 'db' else 'to the queue', kind=kind))
         elif kind == 'throw':
             steps.append(dict(step, text=_clean(act['label']), kind='throw'))
         elif kind == 'drop':
-            steps.append(dict(step, text=f'результат {_clean(act["label"])}() выброшен', kind='drop'))
+            steps.append(dict(step, text=f'result of {_clean(act["label"])}() dropped', kind='drop'))
         elif kind == 'table':
-            steps.append(dict(step, text=f'таблица: {act["label"]} записей', kind='table'))
+            steps.append(dict(step, text=f'table: {act["label"]} records', kind='table'))
         elif kind == 'key':
             op = 'write' if act['op'] == 'write' else 'read'
-            head = f'{"пишет" if op == "write" else "читает"} {act["family"] or "данные"}'
+            head = f'{"writes" if op == "write" else "reads"} {act["family"] or "data"}'
             last = steps[-1] if steps else None
             if last and last['kind'] == op and last['text'].startswith(head + ':') and last['conds'] == conds:
                 names = last['text'][len(head) + 2:]
@@ -753,15 +753,15 @@ def _code_map_render_steps(func, by_id, path, root, helpers: bool = False) -> li
 
 
 def _code_map_render_shape(text: str, kind: str) -> str:
-    """Вершина Mermaid в форме своего вида: `{{"…"}}`, `[("…")]`, `[/"…"/]` … и класс цвета."""
+    """Mermaid node in the shape of its kind: `{{"…"}}`, `[("…")]`, `[/"…"/]` … plus the color class."""
     opener, closer, css = CODE_MAP_RENDER_TREE_SHAPES[kind][:3]
-    # «■» — место под иконку вида: Mermaid мерит подпись вместе с ним, страница меняет его на SVG-иконку
-    # с подсказкой (вид блока и его расшифровка) — так иконка не обрезается.
+    # "■" is the slot for the view icon: Mermaid measures the label together with it, the page replaces it with an SVG icon
+    # with a tooltip (block kind and its explanation) — this way the icon is not clipped.
     return f'{opener}"{CODE_MAP_RENDER_ICON_SLOT}{text}"{closer}' + (f':::{css}' if css else '')
 
 
 def _code_map_render_keys(text: str) -> str:
-    """Длинный список ключей в шаге — первые `CODE_MAP_RENDER_KEYS` и «+N»."""
+    """Long key list in a step — the first `CODE_MAP_RENDER_KEYS` and "+N"."""
     head, _, names = text.partition(': ')
     parts = names.split(', ') if names else []
     if len(parts) <= CODE_MAP_RENDER_KEYS:
@@ -775,20 +775,20 @@ def _code_map_render_step(step: dict, shared: dict) -> str:
     if kind == 'external':
         return f'S->>X: {label}'
     if kind == 'db':
-        return f'S->>D: {label} — запись'
+        return f'S->>D: {label} — write'
     if kind == 'queue':
-        return f'S->>X: в очередь — {label}'
+        return f'S->>X: to the queue — {label}'
     if kind == 'throw':
         return f'S--xS: {label}'
     if kind == 'drop':
-        return f'S->>S: {label}() — результат не используется'
+        return f'S->>S: {label}() — result unused'
     if kind == 'key' and step['label'] in shared:
-        return f'S->>D: пишет {label}' if step['op'] == 'write' else f'D-->>S: читает {label}'
+        return f'S->>D: writes {label}' if step['op'] == 'write' else f'D-->>S: reads {label}'
     return ''
 
 
 class _Ids:
-    """Короткие id узлов Mermaid: одна сущность — один id в пределах вида."""
+    """Short Mermaid node ids: one entity — one id within a view."""
 
     def __init__(self):
         self.ids = {}
@@ -810,14 +810,14 @@ def _rel(path: str, root: str) -> str:
         return path
 
 
-_LEVEL = {'crit': 'дефект', 'warn': 'риск', 'minor': 'мелочь'}
-# Вид находки → виды шагов, на которые она ложится, если шагов на её строке несколько.
+_LEVEL = {'crit': 'defect', 'warn': 'risk', 'minor': 'minor'}
+# Finding kind → step kinds it lands on when several steps share its line.
 _MARK_KINDS = {'unsafe': {'read'}, 'drop': {'cond', 'drop'}, 'escape': {'throw'}}
-# Вид шага простыми словами (`code_map_describe`) → вид вершины (`CODE_MAP_RENDER_TREE_SHAPES`).
+# Plain-language step kind (`code_map_describe`) → node kind (`CODE_MAP_RENDER_TREE_SHAPES`).
 _PLAIN_KINDS = {'call': 'fn', 'send': 'ext', 'save': 'db', 'read': 'read', 'write': 'write', 'check': 'cond',
                 'error': 'throw', 'return': 'ret'}
-_KIND_WORDS = {'external': 'чужая система', 'db': 'запись в хранилище', 'queue': 'очередь', 'throw': 'исключение',
-               'drop': 'результат проверки выброшен', 'table': 'таблица, записей'}
+_KIND_WORDS = {'external': 'external system', 'db': 'storage write', 'queue': 'queue', 'throw': 'exception',
+               'drop': 'check result dropped', 'table': 'table, records'}
 
 _STYLE = '''
 :root { --bg:#f6f7f9; --panel:#fff; --fg:#17202b; --muted:#5a6573; --line:#dde2e8; --accent:#1f5fbf; --lane:#f1f4f8;
@@ -883,14 +883,14 @@ td .ico, .sub .ico { margin-right:5px; vertical-align:-3px; }
 .pattern-ev { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; }
 .pattern-ev li { margin:2px 0; }
 '''
-_BODY = '''<div class="layout">{tree}<div class="mv-split" role="separator" aria-orientation="vertical" title="потяните, чтобы изменить ширину"></div><main>
-{extra}<nav class="tabs" role="tablist" aria-label="Виды схем"{hidden}>{tabs}</nav>
+_BODY = '''<div class="layout">{tree}<div class="mv-split" role="separator" aria-orientation="vertical" title="drag to resize"></div><main>
+{extra}<nav class="tabs" role="tablist" aria-label="Schema views"{hidden}>{tabs}</nav>
 <section id="main-view" class="main-view" role="tabpanel"></section>
 </main></div>{data}'''
-# Вкладки — виды схем для главного блока: (id, подпись). Схему вида строит `_code_map_render_views`.
-CODE_MAP_RENDER_VIEWS = (('content', 'Что делает'), ('sequence', 'Последовательность'),
-                         ('classes', 'Классы'), ('calls', 'Граф вызовов'))
-# Показываемые вкладки. Человеку хватает «Что делает» (03.12): остальные — для разработчика, их
-# схемы и не строятся, пока вида нет здесь. Вкладка одна — полосы вкладок на странице нет.
+# Tabs — schema views for the main block: (id, label). The view schema is built by `_code_map_render_views`.
+CODE_MAP_RENDER_VIEWS = (('content', 'What it does'), ('sequence', 'Sequence'),
+                         ('classes', 'Classes'), ('calls', 'Call graph'))
+# Shown tabs. "What it does" is enough for a human (03.12): the rest are for the developer, their
+# schemas are not even built while the view is absent here. One tab — no tab strip on the page.
 CODE_MAP_RENDER_TABS = CODE_MAP_RENDER_VIEWS[:1]
 

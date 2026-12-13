@@ -1,45 +1,45 @@
 """
-Дерево файлов схемы — где лежит код и что каждый файл делает; кликабельно.
+File tree of the schema — where the code lives and what each file does; clickable.
 
-Слева на странице — дерево разобранных файлов (папки сворачиваются). У файла — число его
-действий и цветная точка худшей находки; файлы без действий серые: код там есть, но мира
-не трогает. Клик по файлу — карточка: функции, действия со строками, находки, сценарии,
-через которые он проходит; сценарии с этим файлом подсвечены, остальные приглушены.
-Строка — ссылка «открыть в IDE»: встроенный сервер JetBrains (`localhost:63342/api/file`)
-открывает файл на строке, если IDE запущена.
+On the left of the page — a tree of parsed files (folders collapse). A file shows the number of its
+actions and a colored dot of the worst finding; files without actions are grey: there is code there, but it
+does not touch the world. Clicking a file opens a card: functions, actions with lines, findings, scenarios
+it passes through; scenarios with this file are highlighted, the rest are dimmed.
+A line is an "open in IDE" link: the built-in JetBrains server (`localhost:63342/api/file`)
+opens the file at the line if the IDE is running.
 
-Данные для карточек едут в страницу JSON-ом (`code_map_render_tree_index`), разметку дерева
-строит `code_map_render_tree_html`, поведение — `CODE_MAP_RENDER_TREE_JS`.
+Card data travels into the page as JSON (`code_map_render_tree_index`), the tree markup
+is built by `code_map_render_tree_html`, the behavior — `CODE_MAP_RENDER_TREE_JS`.
 """
 import html
 from pathlib import Path
 
 CODE_MAP_RENDER_TREE_IDE = 'http://localhost:63342/api/file'
-# Действия, которые карточка файла показывает (ключи — только переданные между сценариями).
+# Actions the file card shows (keys — only those passed between scenarios).
 CODE_MAP_RENDER_TREE_KINDS = ('external', 'db', 'queue', 'throw', 'drop', 'key')
 _LEVEL_ORDER = ('crit', 'warn', 'minor')
-# Вид шага на схеме: (открытие, закрытие формы Mermaid, класс цвета, строка легенды). Одна таблица
-# на схемы и легенду — форма в легенде не может разойтись с формой на картинке.
-# ⚠ Эмодзи-значков нет: на машине без цветного эмодзи-шрифта (так у нас, 02.12) они квадратики —
-# вид кодируют форма и цвет, значки — только ▶ → ↗ ✖ ⚠ из обычных шрифтов.
+# Step kind on the schema: (opening, closing of the Mermaid shape, color class, legend row). One table
+# for schemas and legend — the legend shape cannot diverge from the shape in the picture.
+# ⚠ No emoji badges: on a machine without a color emoji font (our case, 02.12) they are squares —
+# shape and color encode the kind, badges are only ▶ → ↗ ✖ ⚠ from regular fonts.
 CODE_MAP_RENDER_TREE_SHAPES = {
-    'entry': ('(', ')', 'entry', '▶ вход — функцию зовёт каркас (контроллер, очередь, CLI)'),
-    'fn': ('(', ')', 'fn', '→ своя функция этого файла'),
-    'other': ('(', ')', 'other', '↗ функция другого файла'),
-    'ext': ('{{', '}}', 'ext', 'чужая система — адрес API'),
-    'db': ('[(', ')]', 'ext', 'хранилище — запись в БД'),
-    'queue': ('([', '])', 'ext', 'очередь сообщений'),
-    'read': ('[/', '/]', 'data', 'читает данные (ключи)'),
-    'write': ('[\\', '\\]', 'data', 'пишет данные (ключи)'),
-    'throw': ('>', ']', 'warn', '✖ исключение'),
-    'drop': ('[', ']', 'crit', '⚠ результат проверки выброшен'),
-    'table': ('[[', ']]', 'data', 'таблица-литерал (словарь, маппинг)'),
-    # Проверка — вытянутый шестиугольник, не ромб: ромб растёт от текста во все стороны, а этот —
-    # только в ширину (просьба 03.12: длинное условие не должно раздувать блок по высоте).
-    'cond': ('{{', '}}', 'cond', 'проверка или условие'),
-    'ret': ('(', ')', 'fn', '↩ отдаёт результат'),
+    'entry': ('(', ')', 'entry', '▶ entry — called by the framework (controller, queue, CLI)'),
+    'fn': ('(', ')', 'fn', '→ own function of this file'),
+    'other': ('(', ')', 'other', '↗ function of another file'),
+    'ext': ('{{', '}}', 'ext', 'external system — API address'),
+    'db': ('[(', ')]', 'ext', 'storage — DB write'),
+    'queue': ('([', '])', 'ext', 'message queue'),
+    'read': ('[/', '/]', 'data', 'reads data (keys)'),
+    'write': ('[\\', '\\]', 'data', 'writes data (keys)'),
+    'throw': ('>', ']', 'warn', '✖ exception'),
+    'drop': ('[', ']', 'crit', '⚠ check result dropped'),
+    'table': ('[[', ']]', 'data', 'table literal (dict, mapping)'),
+    # A check is an elongated hexagon, not a diamond: a diamond grows from text in all directions, this one —
+    # only in width (03.12 request: a long condition must not inflate the block in height).
+    'cond': ('{{', '}}', 'cond', 'check or condition'),
+    'ret': ('(', ')', 'fn', '↩ returns result'),
 }
-# Иконки дерева и карточек — встроенный SVG (цвет — `currentColor`, тема сама).
+# Tree and card icons — inline SVG (color is `currentColor`, the theme applies itself).
 _SVG = '<svg class="ico ico-{name}" viewBox="0 0 16 16" aria-hidden="true">{body}</svg>'
 CODE_MAP_RENDER_TREE_ICONS = {
     'folder': '<path d="M1.5 3.5h4l1.5 1.5h7.5v8h-13z" fill="none" stroke="currentColor" stroke-width="1.3"/>',
@@ -82,18 +82,18 @@ CODE_MAP_RENDER_TREE_ICONS = {
 
 def code_map_render_tree_index(model: dict, findings: list, funcs: list, files: list, root: str) -> dict:
     """
-    Карточки файлов: {'root', 'ide', 'files': {путь: {'funcs', 'steps', 'findings', 'scenarios', 'worst'}}}.
+    File cards: {'root', 'ide', 'files': {path: {'funcs', 'steps', 'findings', 'scenarios', 'worst'}}}.
 
     Args:
-        funcs: функции из фактов (`code_map_parse`) — имя и строка объявления.
-        files: все разобранные файлы — и те, где действий нет.
-        root: общий корень; пути в карточках — относительно него.
+        funcs: functions from the facts (`code_map_parse`) — declaration name and line.
+        files: all parsed files — including those without actions.
+        root: common root; card paths are relative to it.
     """
     shared = model.get('keys') or {}
     entries = {scenario['id'] for scenario in model['scenarios']}
     cards = {_rel(path, root): {'funcs': [], 'steps': [], 'findings': [], 'scenarios': [], 'worst': ''}
              for path in files}
-    # Функции без логики (конструкторы, пустые геттеры) — ни в дереве, ни в списках: место без смысла.
+    # Functions without logic (constructors, empty getters) — neither in the tree nor in lists: space without meaning.
     busy = {func['id'] for func in model.get('funcs') or [] if func['acts']} | entries
     for func in funcs:
         card = cards.setdefault(_rel(func['file'], root), _blank())
@@ -130,7 +130,7 @@ def code_map_render_tree_index(model: dict, findings: list, funcs: list, files: 
 
 
 def _code_map_render_tree_dirs(cards: dict) -> dict:
-    """Карточки папок: файлы под папкой, их находки и сценарии — сумма карточек файлов."""
+    """Folder cards: files under the folder, their findings and scenarios — sum of the file cards."""
     dirs = {}
     for path, card in cards.items():
         parts = Path(path).parts[:-1]
@@ -147,45 +147,45 @@ def _code_map_render_tree_dirs(cards: dict) -> dict:
 
 
 def code_map_render_tree_html(index: dict, name: str) -> str:
-    """Разметка дерева: вложенные `<ul>`, папки — кнопки-переключатели, файлы — кнопки карточки."""
+    """Tree markup: nested `<ul>`, folders are toggle buttons, files are card buttons."""
     tree = {}
     for path in sorted(index['files']):
         node = tree
         for part in Path(path).parts[:-1]:
             node = node.setdefault(part + '/', {})
         node[Path(path).name] = path
-    return (f'<aside class="tree" aria-label="Файлы"><button type="button" class="node tree-root" data-dir-path="">'
+    return (f'<aside class="tree" aria-label="Files"><button type="button" class="node tree-root" data-dir-path="">'
             f'{_icon("folder-open")}<span class="name">{html.escape(name)}/</span></button>'
             f'{_code_map_render_tree_ul(tree, index["files"], "")}</aside>')
 
 
 def code_map_render_tree_icon(name: str) -> str:
-    """SVG-иконка по имени (`folder`, `file`, `class`, `function`, `entry`, `external`, `db` …)."""
+    """SVG icon by name (`folder`, `file`, `class`, `function`, `entry`, `external`, `db` …)."""
     return _SVG.format(name=name, body=CODE_MAP_RENDER_TREE_ICONS[name])
 
 
 def code_map_render_tree_legend() -> str:
-    """Легенда: кнопка у правого края и выезжающая панель — иконки дерева, формы схем, находки."""
-    tree_rows = [('folder', 'папка — клик по имени: логика папки, ▾ — свернуть'),
-                 ('file', 'файл — клик: логика файла, ▾ — его классы и функции'),
-                 ('class', 'класс'), ('function', 'функция')]
+    """Legend: a button at the right edge and a slide-out panel — tree icons, schema shapes, findings."""
+    tree_rows = [('folder', 'folder — click the name: folder logic, ▾ — collapse'),
+                 ('file', 'file — click: file logic, ▾ — its classes and functions'),
+                 ('class', 'class'), ('function', 'function')]
     shapes = ''.join(f'<li><svg class="shape" viewBox="0 0 44 22" aria-hidden="true">{_LEGEND_SHAPES[kind]}</svg>'
                      f'<span>{html.escape(row[3])}</span></li>' for kind, row in CODE_MAP_RENDER_TREE_SHAPES.items())
     icons = ''.join(f'<li>{_icon(name)}<span>{html.escape(text)}</span></li>' for name, text in tree_rows)
-    return ('<button type="button" class="legend-tab" aria-controls="legend" aria-expanded="false">Легенда</button>'
-            '<aside id="legend" class="legend" aria-label="Легенда" hidden>'
-            '<button type="button" class="close legend-close">закрыть</button><h2>Легенда</h2>'
-            f'<h3>Дерево</h3><ul>{icons}</ul>'
-            f'<h3>Схемы: форма — вид шага</h3><ul>{shapes}'
+    return ('<button type="button" class="legend-tab" aria-controls="legend" aria-expanded="false">Legend</button>'
+            '<aside id="legend" class="legend" aria-label="Legend" hidden>'
+            '<button type="button" class="close legend-close">close</button><h2>Legend</h2>'
+            f'<h3>Tree</h3><ul>{icons}</ul>'
+            f'<h3>Schemas: shape = step kind</h3><ul>{shapes}'
             '<li><svg class="shape" viewBox="0 0 44 22" aria-hidden="true"><rect x="3" y="4" width="38" height="14" rx="3"'
-            ' fill="none" stroke="currentColor" stroke-dasharray="4 3"/></svg><span>пунктир — шаг выполняется по условию</span></li>'
+            ' fill="none" stroke="currentColor" stroke-dasharray="4 3"/></svg><span>dashed — the step runs conditionally</span></li>'
             '<li><svg class="shape" viewBox="0 0 44 22" aria-hidden="true"><path d="M3 11h34m-5-4 5 4-5 4" fill="none"'
-            ' stroke="currentColor" stroke-dasharray="3 3"/></svg><span>пунктирная стрелка — данные читаются</span></li>'
-            '<li><span class="glyph">function</span><span>функция (подпись рамки на схеме файла)</span></li>'
-            '<li><span class="glyph">▤</span><span>файл (на схеме папки)</span></li></ul>'
-            '<h3>Находки</h3><ul><li><span class="dot crit"></span><span>дефект</span></li>'
-            '<li><span class="dot warn"></span><span>риск</span></li><li><span class="dot minor"></span><span>мелочь</span></li>'
-            '<li><span class="acts">14</span><span>число действий файла</span></li></ul></aside>')
+            ' stroke="currentColor" stroke-dasharray="3 3"/></svg><span>dashed arrow — data is read</span></li>'
+            '<li><span class="glyph">function</span><span>function (frame label on the file schema)</span></li>'
+            '<li><span class="glyph">▤</span><span>file (on the folder schema)</span></li></ul>'
+            '<h3>Findings</h3><ul><li><span class="dot crit"></span><span>defect</span></li>'
+            '<li><span class="dot warn"></span><span>risk</span></li><li><span class="dot minor"></span><span>minor</span></li>'
+            '<li><span class="acts">14</span><span>file action count</span></li></ul></aside>')
 
 
 def _code_map_render_tree_ul(node: dict, cards: dict, prefix: str) -> str:
@@ -195,23 +195,23 @@ def _code_map_render_tree_ul(node: dict, cards: dict, prefix: str) -> str:
     for key, child in dirs:
         path = (prefix + '/' if prefix else '') + key.rstrip('/')
         items.append(f'<li class="dir"><button type="button" class="node" data-dir-path="{html.escape(path)}" '
-                     f'title="{html.escape(path)}/"><span class="twisty" data-toggle aria-label="свернуть">▾</span>'
+                     f'title="{html.escape(path)}/"><span class="twisty" data-toggle aria-label="collapse">▾</span>'
                      f'{_icon("folder")}{_icon("folder-open")}<span class="name">{html.escape(key)}</span></button>'
                      f'{_code_map_render_tree_ul(child, cards, path)}</li>')
     for key, path in leaves:
         card = cards[path]
         acts = len(card['steps'])
         dot = f'<span class="dot {card["worst"]}"></span>' if card['worst'] else ''
-        # Цифра у файла — сколько в нём функций с логикой: у всех файлов одна мера (раньше — шаги
-        # сценариев через файл, и цифра стояла только у файлов на их пути — непонятно, 03.12).
+        # The number by a file is how many functions with logic it has: one measure for all files (before — scenario
+        # steps through the file, and the number stood only on files on their path — confusing, 03.12).
         count = len(card['funcs'])
-        badge = f'<span class="acts" title="функций: {count}">{count}</span>' if count else ''
+        badge = f'<span class="acts" title="functions: {count}">{count}</span>' if count else ''
         quiet = '' if acts or card['findings'] else ' quiet'
         inner = _code_map_render_tree_members(card['funcs'], path)
-        twisty = '<span class="twisty" data-toggle aria-label="развернуть">▸</span>' if inner else '<span class="twisty"></span>'
-        # Пустой файл (нет ни одной функции с логикой) — серым и без клика: показывать нечего.
+        twisty = '<span class="twisty" data-toggle aria-label="expand">▸</span>' if inner else '<span class="twisty"></span>'
+        # An empty file (not a single function with logic) — grey and not clickable: nothing to show.
         if not card['funcs']:
-            items.append(f'<li class="leaf"><span class="node file empty" title="{html.escape(path)} — логики нет">'
+            items.append(f'<li class="leaf"><span class="node file empty" title="{html.escape(path)} — no logic">'
                          f'{twisty}{_icon("file")}<span class="name">{html.escape(key)}</span></span></li>')
             continue
         items.append(f'<li class="leaf closed"><button type="button" class="node file{quiet}" data-file="{html.escape(path)}" '
@@ -221,7 +221,7 @@ def _code_map_render_tree_ul(node: dict, cards: dict, prefix: str) -> str:
 
 
 def _code_map_render_tree_members(funcs: list, path: str) -> str:
-    """Классы и функции файла — вложенным списком под файлом (свёрнут, пока файл не раскрыт)."""
+    """Classes and functions of the file — a nested list under the file (collapsed until the file is expanded)."""
     if not funcs:
         return ''
     groups = {}
@@ -247,7 +247,7 @@ def _icon(name: str) -> str:
     return code_map_render_tree_icon(name)
 
 
-# Миниатюры форм Mermaid для легенды (44×22): те же формы, что `CODE_MAP_RENDER_TREE_SHAPES`.
+# Mermaid shape thumbnails for the legend (44×22): the same shapes as `CODE_MAP_RENDER_TREE_SHAPES`.
 _LEGEND_SHAPES = {
     'entry': '<rect x="3" y="4" width="38" height="14" rx="3" class="s-entry"/>',
     'fn': '<rect x="3" y="4" width="38" height="14" rx="3" class="s-fn"/>',
@@ -302,7 +302,7 @@ CODE_MAP_RENDER_TREE_CSS = '''
 .tree .file .name { color:var(--hl-file); } .tree .dir > .node .name, .tree-root .name { color:var(--hl-dir); }
 .tree .cls .name { color:var(--hl-class); } .tree .member .name { color:var(--hl-fn); }
 .tree .member:has(.ico-entry) .name { color:var(--hl-entry); } .tree .quiet .name { opacity:.75; }
-.hl { font-weight:inherit; }   /* жирный шире, чем мерил Mermaid, — подпись обрезалась */ .hl-file { color:var(--hl-file) !important; } .hl-dir { color:var(--hl-dir) !important; }
+.hl { font-weight:inherit; }   /* bold is wider than Mermaid measured — the label was clipped */ .hl-file { color:var(--hl-file) !important; } .hl-dir { color:var(--hl-dir) !important; }
 .hl-fn { color:var(--hl-fn) !important; } .hl-entry { color:var(--hl-entry) !important; } .hl-class { color:var(--hl-class) !important; }
 .hl-kw { color:var(--hl-kw) !important; } .hl-punct { color:var(--hl-punct) !important; }
 .mv-left .pick span { color:var(--hl-fn); } .mv-left .pick:has(.ico-entry) span { color:var(--hl-entry); }
@@ -369,7 +369,7 @@ text.clickable:hover { text-decoration:underline; }
   border-radius:4px; padding:2px 8px; }
 
 .ico { width:15px; height:15px; flex:none; color:var(--muted); }
-/* Иконки — того же цвета, что и подсветка имён (одна палитра `--hl-*`). */
+/* Icons are the same color as the name highlighting (one `--hl-*` palette). */
 .ico-folder, .ico-folder-open { color:var(--hl-dir); } .ico-class { color:var(--hl-class); }
 .ico-function { color:var(--hl-fn); } .ico-entry { color:var(--hl-entry); } .ico-file { color:var(--hl-file); }
 .tree li.dir > .node .ico-folder-open, .tree-root .ico-folder { display:none; }
@@ -418,15 +418,15 @@ CODE_MAP_RENDER_TREE_JS = '''
   var data = JSON.parse(el.textContent), view = document.getElementById('main-view');
   var explain = null, seq = 0;
   var state = {type: 'dir', key: '', tab: 'content', fn: null, sc: null};
-  var KIND = {ret: 'отдаёт результат', external: 'чужая система', ext: 'чужая система', db: 'хранилище', queue: 'очередь', 'throw': 'исключение',
-    drop: 'проверка выброшена', table: 'таблица', read: 'чтение данных', write: 'запись данных', key: 'ключ',
-    fn: 'своя функция', entry: 'функция-вход', other: 'функция другого файла', 'function': 'функция',
-    'class': 'класс', file: 'файл', dir: 'папка', cond: 'условие'};
+  var KIND = {ret: 'returns result', external: 'external system', ext: 'external system', db: 'storage', queue: 'queue', 'throw': 'exception',
+    drop: 'check dropped', table: 'table', read: 'data read', write: 'data write', key: 'key',
+    fn: 'own function', entry: 'entry function', other: 'function of another file', 'function': 'function',
+    'class': 'class', file: 'file', dir: 'folder', cond: 'condition'};
   var ICON = {ret: 'output', external: 'external', ext: 'external', db: 'db', queue: 'queue', 'throw': 'throw', drop: 'drop',
     table: 'table', read: 'read', write: 'write', key: 'key', fn: 'function', entry: 'entry', other: 'function',
     'function': 'function', 'class': 'class', file: 'file', dir: 'folder', cond: 'cond'};
-  var LEVEL = {crit: 'дефект', warn: 'риск', minor: 'мелочь'};
-  // Колонка «Расшифровка» выключена (03.12: дублирует описание файла); true — вернуть.
+  var LEVEL = {crit: 'defect', warn: 'risk', minor: 'minor'};
+  // The "Explanation" column is off (03.12: duplicates the file description); true — bring it back.
   var EXPLAIN = false;
   var NODE_FILL = [['hotcrit', '--n-crit'], ['hotwarn', '--n-warn'], ['hotminor', '--n-minor'], ['crit', '--n-crit'],
     ['warn', '--n-warn'], ['cond', '--n-cond'], ['entry', '--n-entry'], ['ext', '--n-ext'], ['data', '--n-data'],
@@ -436,10 +436,10 @@ CODE_MAP_RENDER_TREE_JS = '''
   function link(path, line) {
     if (!path || !line) { return ''; }
     var file = data.root ? data.root + '/' + path : path;
-    return '<a class="ln" target="_blank" rel="noopener" title="открыть в IDE" href="' + data.ide + '?file=' +
+    return '<a class="ln" target="_blank" rel="noopener" title="open in IDE" href="' + data.ide + '?file=' +
       encodeURIComponent(file) + '&line=' + line + '">:' + line + '</a>';
   }
-  function list(rows, fn) { return rows.length ? '<ul>' + rows.map(fn).join('') + '</ul>' : '<p class="sub">нет</p>'; }
+  function list(rows, fn) { return rows.length ? '<ul>' + rows.map(fn).join('') + '</ul>' : '<p class="sub">none</p>'; }
   function info() { return state.type === 'dir' ? data.dirs[state.key] : data.files[state.key]; }
   function mermaidReady() {
     return new Promise(function (ok, fail) {
@@ -452,15 +452,15 @@ CODE_MAP_RENDER_TREE_JS = '''
     });
   }
   function draw(box, item) {
-    box.textContent = 'рисую схему…';
+    box.textContent = 'drawing schema…';
     mermaidReady().then(function (m) { return m.render('code-map-view-' + (++seq), item.text); })
       .then(function (out) {
         box.innerHTML = out.svg;
-        // Ширина — по колонке: узкая схема растягивается (не больше чем в 1,5 раза — иначе шрифт
-        // огромный), широкая ужимается. Вбок страница не листается никогда — только вниз.
+        // Width follows the column: a narrow schema stretches (no more than 1.5× — otherwise the font
+        // is huge), a wide one shrinks. The page never scrolls sideways — only down.
         var svg = box.querySelector('svg'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
         if (vb && vb.width) { fit(svg, vb, box.clientWidth - 16); }
-        // Рамки функций и путей — цветом страницы, а не жёлтым Mermaid: в тёмной теме фон тёмный.
+        // Function and path frames use the page color, not Mermaid yellow: in the dark theme the background is dark.
         if (svg) {
           svg.querySelectorAll('g.cluster > rect').forEach(function (rect) {
             rect.style.fill = 'var(--lane)'; rect.style.stroke = 'var(--line)'; });
@@ -472,11 +472,11 @@ CODE_MAP_RENDER_TREE_JS = '''
             line.style.stroke = 'var(--muted)'; });
           svg.querySelectorAll('marker path').forEach(function (head) {
             head.style.fill = 'var(--muted)'; head.style.stroke = 'var(--muted)'; });
-          // Блоки — цветом своего вида из палитры страницы (тёмные в тёмной теме); находка главнее вида.
+          // Blocks use their kind color from the page palette (dark in the dark theme); a finding outranks the kind.
           svg.querySelectorAll('g.node').forEach(function (g) {
             var kind = NODE_FILL.filter(function (pair) { return g.classList.contains(pair[0]); })[0];
             if (!kind) { return; }
-            // ⚠ Mermaid красит классы правилами с !important — перебить можно только тоже important.
+            // ⚠ Mermaid colors classes with !important rules — only another important can override them.
             g.querySelectorAll('rect, polygon, path, circle, ellipse').forEach(function (shape) {
               if (shape.closest('.label')) { return; }
               shape.style.setProperty('fill', 'var(' + kind[1] + ')', 'important'); });
@@ -486,15 +486,15 @@ CODE_MAP_RENDER_TREE_JS = '''
               label.style.setProperty('fill', 'var(--fg)', 'important'); });
           });
           iconify(svg, item.meta);
-          highlight(svg);                     // после перекраски — иначе цвет текста затрёт подсветку
+          highlight(svg);                     // after recoloring — otherwise the text color would erase the highlighting
         }
         if (svg) { clickable(svg, item.meta); }
       })
-      .catch(function (e) { box.innerHTML = '<p class="sub">схему не нарисовать: ' + esc(e && e.message || e) +
+      .catch(function (e) { box.innerHTML = '<p class="sub">cannot draw the schema: ' + esc(e && e.message || e) +
         '</p><pre class="mono">' + esc(item.text) + '</pre>'; });
   }
-  // Клик по вершине: id вершины Mermaid содержит наш id («flowchart-s3-12», «classId-C0-1») — по нему
-  // берём расшифровку; у последовательности подписи стрелок идут по порядку записей.
+  // Click on a node: the Mermaid node id contains our id ("flowchart-s3-12", "classId-C0-1") — by it
+  // we fetch the explanation; in a sequence the arrow labels follow the entry order.
   function clickable(svg, meta) {
     if (Array.isArray(meta)) {
       svg.querySelectorAll('.messageText').forEach(function (text, i) {
@@ -511,14 +511,14 @@ CODE_MAP_RENDER_TREE_JS = '''
       g.addEventListener('click', function (e) { e.stopPropagation(); pick(g); explainItem(meta[key]); });
     });
   }
-  // Схема — во всю ширину колонки, но без раздутого шрифта: масштаб не больше 1,15, а недостающую
-  // ширину добирает сам лист (viewBox шире), и рамки функций/путей тянутся на всю его ширину.
-  // Шире колонки — ужимается. Вбок не листается никогда.
+  // The schema spans the column width but without an inflated font: scale at most 1.15, and the missing
+  // width is taken by the sheet itself (wider viewBox), so function/path frames stretch to its full width.
+  // Wider than the column — it shrinks. Never scrolls sideways.
   function fit(svg, vb, room) {
     var scale = Math.min(1.15, room / vb.width), wide = room / scale;
     if (wide > vb.width) {
-      // Без рамок (блоки папки, классы) — по левому краю колонки; с рамками — по центру: рамки и так
-      // тянутся на всю ширину. Схема функции («Что делает» у файла) — тоже по центру, как блок-схема.
+      // Without frames (folder blocks, classes) — aligned to the column's left edge; with frames — centered: frames
+      // already stretch to the full width. The function schema ("What it does" of a file) — also centered, like a flowchart.
       var middle = svg.querySelector('g.cluster') || (state.type === 'file' && state.tab === 'content');
       var x = middle ? vb.x - (wide - vb.width) / 2 : vb.x - 8;
       svg.setAttribute('viewBox', [x, vb.y, wide, vb.height].join(' '));
@@ -526,7 +526,7 @@ CODE_MAP_RENDER_TREE_JS = '''
         rect.setAttribute('x', x + 6); rect.setAttribute('width', wide - 12);
       });
     }
-    // Заголовок рамки (имя функции, путь) — в левом верхнем углу рамки, а не по центру над блоками.
+    // Frame title (function name, path) — in the top-left corner of the frame, not centered above the blocks.
     svg.querySelectorAll('g.cluster').forEach(function (cluster) {
       var rect = cluster.querySelector(':scope > rect'), label = cluster.querySelector('.cluster-label');
       if (!rect || !label) { return; }
@@ -536,19 +536,19 @@ CODE_MAP_RENDER_TREE_JS = '''
     svg.setAttribute('width', room); svg.style.width = room + 'px'; svg.style.maxWidth = '100%';
     svg.setAttribute('height', vb.height * scale); svg.style.height = 'auto';
   }
-  // Подсветка имён как в редакторе: имя за значком (▤ файл, ▣ папка, function — функция, ▶ вход, → ↗ вызов)
-  // красится своим цветом, описание остаётся цветом текста — имена видны на его фоне.
+  // Name highlighting like in an editor: the name after the badge (▤ file, ▣ folder, function — function, ▶ entry, → ↗ call)
+  // gets its own color, the description stays in the text color — names are visible against its background.
   var HL = {'▤': 'hl-file', '▣': 'hl-dir', 'function': 'hl-fn', '▶': 'hl-entry', '→': 'hl-fn', '↗': 'hl-fn'};
   function highlight(svg) {
     svg.querySelectorAll('.nodeLabel, .cluster-label .nodeLabel, .cluster-label span, .messageText, .actor tspan').forEach(function (el) {
       var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
       while (walker.nextNode()) { nodes.push(walker.currentNode); }
       nodes.forEach(function (node) {
-        // ⚠ Скрипт — в обычной строке Python: обратные косые здесь удвоены.
+        // ⚠ The script is a regular Python string: backslashes here are doubled.
         var m = /^(\\s*)(function|[▤▣▶→↗])([\\s\\u00a0]+)(\\S.*?)(?=$|\\s\\s)/.exec(node.nodeValue);
         if (!m || node.parentNode.classList && node.parentNode.classList.contains('hl')) { return; }
-        // Токены, как в редакторе (One Dark / One Light): значок функции — ключевое слово, имя — цветом
-        // функции (вход — своим), «(…)» — пунктуация; файл и папка — одним цветом с их значком.
+        // Tokens like in an editor (One Dark / One Light): the function badge is a keyword, the name gets the function
+        // color (entry — its own), "(…)" is punctuation; file and folder share the color of their badge.
         var parts = [[m[2] + m[3], HL[m[2]]]];
         if (m[2] === 'function' || '▶→↗'.indexOf(m[2]) >= 0) {
           var call = /^(.*?)(\\(.*\\))?$/.exec(m[4]);
@@ -562,13 +562,13 @@ CODE_MAP_RENDER_TREE_JS = '''
         parts.forEach(function (part) {
           var span = document.createElement('span');
           span.className = 'hl ' + part[1];
-          // ⚠ Правило Mermaid «#id .класс * { color … !important }» сильнее класса — цвет прямо на элемент.
+          // ⚠ The Mermaid rule "#id .class * { color … !important }" outranks a class — set the color directly on the element.
           span.style.setProperty('color', 'var(--' + part[1] + ')', 'important');
           span.textContent = part[0];
           anchor.parentNode.insertBefore(span, anchor.nextSibling);
           anchor = span;
         });
-        if (rest && rest.indexOf('▶') >= 0) {           // «▶ вход» за именем — цветом входа
+        if (rest && rest.indexOf('▶') >= 0) {           // "▶ entry" after the name — in the entry color
           var mark = document.createElement('span');
           mark.className = 'hl hl-entry';
           mark.style.setProperty('color', 'var(--hl-entry)', 'important');
@@ -578,21 +578,21 @@ CODE_MAP_RENDER_TREE_JS = '''
       });
     });
   }
-  // Иконка вида в начале подписи блока: «■» (место, которое Mermaid уже отмерил) меняется на SVG-иконку
-  // вида; наведение — подсказка: вид блока и его расшифровка (та же, что в легенде).
+  // Kind icon at the start of a block label: "■" (the slot Mermaid already measured) is replaced with an SVG icon
+  // of the kind; hover shows a tooltip: the block kind and its explanation (the same as in the legend).
   function iconify(svg, meta) {
     if (!meta || Array.isArray(meta)) { return; }
     svg.querySelectorAll('g.node').forEach(function (g) {
       var key = (g.id || '').split('-').filter(function (part) { return meta[part]; })[0];
       var kind = key && meta[key].k, name = ICON[kind];
-      // Подсказка у каждого блока: что за вид (цвет и форма), при каком условии выполняется (пунктир),
-      // и проблема, если есть (дефект, риск).
+      // Tooltip on every block: what kind it is (color and shape), under which condition it runs (dashed),
+      // and the problem if any (defect, risk).
       var rows = key ? (meta[key].d || []) : [];
       var problems = rows.filter(function (row) { return row.indexOf('⚠') === 0; });
       if (key) {
         var lines = [(KIND[kind] || kind) + (data.kinds[kind] ? ' — ' + data.kinds[kind].replace(/^[▶→↗✖⚠↩ ]+/, '') : '')];
-        rows.filter(function (row) { return row.indexOf('если ') === 0; }).forEach(function (row) {
-          lines.push(kind === 'cond' ? 'проверяется: ' + row.slice(5) : 'выполняется, только ' + row);   // у ромба условие — это сама проверка
+        rows.filter(function (row) { return row.indexOf('if ') === 0; }).forEach(function (row) {
+          lines.push(kind === 'cond' ? 'checking: ' + row.slice(3) : 'runs only ' + row);   // for a diamond the condition is the check itself
         });
         lines = lines.concat(problems);
         var tip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
@@ -607,12 +607,12 @@ CODE_MAP_RENDER_TREE_JS = '''
         if (at < 0) { continue; }
         var span = document.createElement('span');
         span.className = 'node-ico';
-        // Оранжевый — поверх правил Mermaid с !important (цвет текста блока сюда не доходит).
+        // Orange goes over the Mermaid !important rules (the block text color does not reach here).
         span.style.setProperty('color', 'var(--node-ico)', 'important');
-        // ⚠ Правило Mermaid «.node path { fill … }» красит и линии иконки — заливку/обводку из атрибутов
-        // ставим прямо на элементы, иначе иконка выходит сплошным белым пятном.
+        // ⚠ The Mermaid rule ".node path { fill … }" paints the icon lines too — put fill/stroke from the attributes
+        // directly on the elements, otherwise the icon comes out as a solid white blob.
         span.innerHTML = data.icons[name];
-        span.querySelector('svg').style.setProperty('color', 'inherit', 'important');   // не цвет класса .ico-*
+        span.querySelector('svg').style.setProperty('color', 'inherit', 'important');   // not the .ico-* class color
         span.querySelectorAll('svg *').forEach(function (shape) {
           shape.style.setProperty('fill', shape.getAttribute('fill') || 'none', 'important');
           shape.style.setProperty('stroke', shape.getAttribute('stroke') || 'none', 'important');
@@ -620,17 +620,17 @@ CODE_MAP_RENDER_TREE_JS = '''
         span.title = (KIND[kind] || kind) + (data.kinds[kind] ? ' — ' + data.kinds[kind].replace(/^[▶→↗✖⚠↩ ]+/, '') : '') +
           (problems.length ? '\\n' + problems.join('\\n') : '');
         var after = node.splitText(at);
-        after.nodeValue = after.nodeValue.slice(3);    // «■■» и пробел — место под иконку в рамке
+        after.nodeValue = after.nodeValue.slice(3);    // "■■" and a space — the icon slot in the frame
         node.parentNode.insertBefore(span, after);
         break;
       }
     });
   }
-  // Разделитель между списком функций и схемой: тянется мышью, ширина запоминается в браузере
-  // (localStorage; недоступен — просто не помним). После отпускания схема перерисовывается по ширине.
-  // Ширина левой части: тянется мышью за разделитель и запоминается в браузере (localStorage;
-  // недоступен — просто не помним). Один механизм на два места: дерево файлов | страница и список
-  // функций | схема. После отпускания схема перерисовывается по новой ширине.
+  // Divider between the function list and the schema: dragged with the mouse, the width is remembered in the browser
+  // (localStorage; unavailable — just do not remember). After release the schema is redrawn to the width.
+  // Left part width: dragged with the mouse by the divider and remembered in the browser (localStorage;
+  // unavailable — just do not remember). One mechanism for two places: file tree | page and function list
+  // | schema. After release the schema is redrawn to the new width.
   var SPLITS = {
     page: {key: 'code-map-tree-width', prop: '--tree-w', fallback: 300, min: 180, max: 0.5},
     left: {key: 'code-map-left-width', prop: '--left-w', fallback: 260, min: 140, max: 0.6}
@@ -655,7 +655,7 @@ CODE_MAP_RENDER_TREE_JS = '''
       function up() {
         bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up);
         bar.classList.remove('drag');
-        try { localStorage.setItem(cfg.key, String(Math.round(width))); } catch (err) { /* без памяти */ }
+        try { localStorage.setItem(cfg.key, String(Math.round(width))); } catch (err) { /* no storage */ }
         render();
       }
       bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
@@ -666,11 +666,11 @@ CODE_MAP_RENDER_TREE_JS = '''
     view.querySelectorAll('.picked').forEach(function (n) { n.classList.remove('picked'); });
     node.classList.add('picked');
   }
-  // Левая колонка: что можно выбрать внутри выбранного — функции файла, файлы папки, сценарии.
+  // Left column: what can be selected inside the selection — file functions, folder files, scenarios.
   function leftList(it) {
     if (state.tab === 'sequence') {
       if (state.sc === null || it.scenarios.indexOf(state.sc) < 0) { state.sc = it.scenarios.length ? it.scenarios[0] : null; }
-      return '<h3>Сценарии</h3>' + list(it.scenarios, function (i) {
+      return '<h3>Scenarios</h3>' + list(it.scenarios, function (i) {
         return '<li><button type="button" class="pick' + (i === state.sc ? ' on' : '') + '" data-sc="' + i + '">' +
           ico('entry') + '<span>' + esc(data.seqs[i].label) + '</span></button></li>'; });
     }
@@ -681,56 +681,56 @@ CODE_MAP_RENDER_TREE_JS = '''
       if (f.cls && f.cls !== cls) { cls = f.cls; rows.push('<li class="grp">' + ico('class') + '<span class="kw">' + esc(f.kw || 'class') + '</span><span>' + esc(cls) + '</span></li>'); }
       rows.push('<li><button type="button" class="pick' + (id === state.fn ? ' on' : '') + (f.cls ? ' in' : '') +
         '" data-fn="' + esc(id) + '">' + ico('function') + '<span>' + esc(f.name) + '()</span>' +
-        (f.worst ? '<i class="dot ' + f.worst + '" title="здесь находка"></i>' : '') + '</button></li>');
+        (f.worst ? '<i class="dot ' + f.worst + '" title="finding here"></i>' : '') + '</button></li>');
     });
-    return '<h3>' + (cls ? 'Класс и функции' : 'Функции') + '</h3><ul>' + rows.join('') + '</ul>';
+    return '<h3>' + (cls ? 'Class and functions' : 'Functions') + '</h3><ul>' + rows.join('') + '</ul>';
   }
-  // Средняя колонка: схема по вкладке и выбранному в левом списке.
+  // Middle column: schema by tab and by the selection in the left list.
   function middle(it) {
     var tab = state.tab;
     if (tab === 'sequence') {
-      return {item: state.sc === null ? null : data.seqs[state.sc], empty: 'через выбранное не проходит ни один сценарий'};
+      return {item: state.sc === null ? null : data.seqs[state.sc], empty: 'no scenario passes through the selection'};
     }
-    // У файла всегда выбрана функция с логикой (кнопки «все функции» нет): по умолчанию — первая.
-    // По умолчанию — функция с самой серьёзной находкой (её и надо смотреть), иначе первая.
+    // A file always has a function with logic selected (there is no "all functions" button): the first by default.
+    // By default — the function with the most serious finding (that is the one to look at), otherwise the first.
     if (state.type === 'file' && (!state.fn || it.fns.indexOf(state.fn) < 0)) {
       var rank = {crit: 0, warn: 1, minor: 2};
       var flagged = it.fns.filter(function (id) { return data.flows[id].worst; })
         .sort(function (a, b) { return rank[data.flows[a].worst] - rank[data.flows[b].worst]; });
       state.fn = flagged[0] || it.fns[0] || null;
     }
-    // «Что делает» у файла — схема выбранной функции со стрелками и ветками «да/нет» (бывшая
-    // вкладка «Блок-схема»: те же шаги, только с переходами — две вкладки повторяли друг друга, 03.12).
+    // "What it does" of a file — the schema of the selected function with arrows and "yes/no" branches (the former
+    // "Flowchart" tab: the same steps, only with transitions — the two tabs duplicated each other, 03.12).
     if (state.type === 'file' && tab === 'content') {
-      return {item: state.fn ? data.flows[state.fn] : null, empty: 'в файле нет функций с шагами'};
+      return {item: state.fn ? data.flows[state.fn] : null, empty: 'no functions with steps in the file'};
     }
-    return {item: it.views[tab], empty: tab === 'calls' ? 'вызовов между функциями нет' : 'схемы этого вида нет'};
+    return {item: it.views[tab], empty: tab === 'calls' ? 'no calls between functions' : 'no schema for this view'};
   }
-  // Описание выбранной функции — над схемой, в самом верху колонки: суть, что получает, что отдаёт.
+  // Description of the selected function — above the schema, at the very top of the column: essence, what it receives, what it returns.
   function fnAbout() {
     var flow = state.type === 'file' && state.fn && data.flows[state.fn];
     var m = flow && flow.meta && flow.meta.st;
     if (!m || !m['in']) { return ''; }
     return '<div class="fn-about"><p class="fn-sum">' + ico('idea') + '<span>' + esc(m.t) + '</span></p>' +
-      '<p class="io">' + ico('input') + '<span><b>получает:</b> ' + esc(m['in']) + '</span></p>' +
-      '<p class="io">' + ico('output') + '<span><b>отдаёт:</b> ' + esc(m.out) + '</span></p></div>';
+      '<p class="io">' + ico('input') + '<span><b>receives:</b> ' + esc(m['in']) + '</span></p>' +
+      '<p class="io">' + ico('output') + '<span><b>returns:</b> ' + esc(m.out) + '</span></p></div>';
   }
   function render() {
     var it = info();
     if (!it) { return; }
-    // Обзор папок выключен (dirs=False): у карточки папки нет видов — пустую заглушку не показываем.
+    // Folder overviews are off (dirs=False): the folder card has no views — do not show an empty stub.
     if (state.type === 'dir' && !Object.keys(it.views || {}).length && !(it.fns || []).length && !it.about) {
       view.innerHTML = ''; view.style.display = 'none'; return;
     }
     view.style.display = '';
     if (state.type === 'file' && state.fn && it.fns.indexOf(state.fn) < 0) { state.fn = null; }
-    var name = state.key || (data.rootName || 'весь код'), mid = middle(it), left = leftList(it);
+    var name = state.key || (data.rootName || 'all code'), mid = middle(it), left = leftList(it);
     view.innerHTML = '<h2>' + ico(state.type === 'dir' ? 'folder-open' : 'file') + esc(name + (state.type === 'dir' ? '/' : '')) +
       '</h2>' + (it.about ? '<p class="about">' + ico('idea') + '<span>' + esc(it.about) + '</span></p>' : '') +
 
       '<div class="mv-grid' + (left ? '' : ' no-left') + (EXPLAIN ? '' : ' no-right') + '">' +
       (left ? '<nav class="mv-left">' + left + '</nav><div class="mv-split" role="separator" aria-orientation="vertical" ' +
-        'title="перетащите, чтобы изменить ширину"></div>' : '') +
+        'title="drag to resize"></div>' : '') +
       '<div class="mv-mid">' + fnAbout() + '<div class="logic"></div></div>' +
       (EXPLAIN ? '<aside class="mv-right" id="explain"></aside>' : '') + '</div>';
     explain = view.querySelector('#explain');
@@ -747,7 +747,7 @@ CODE_MAP_RENDER_TREE_JS = '''
     return '<li><span class="pill ' + f.level + '">' + LEVEL[f.level] + '</span> ' + esc(f.text) + ' ' +
       (path ? '' : ico('file') + esc(f.file)) + link(path || f.file, f.line) + '</li>';
   }
-  // Правая колонка по умолчанию: что такое выбранное — функция (её действия) или файл/папка (сводка).
+  // Right column by default: what the selection is — a function (its actions) or a file/folder (summary).
   function summary() {
     if (!explain) { return; }
     var it = info(), file = state.type === 'file';
@@ -757,19 +757,19 @@ CODE_MAP_RENDER_TREE_JS = '''
     }
     if (state.tab === 'sequence' && state.sc !== null && data.seqs[state.sc]) {
       var sq = data.seqs[state.sc];
-      explain.innerHTML = '<h3>Расшифровка</h3><div class="ex-head">' + ico('entry') + '<b>' + esc(sq.label) + '</b></div>' +
-        '<p class="where">' + ico('file') + esc(sq.file) + link(sq.file, sq.line) + '</p><p class="sub">Нажмите на подпись ' +
-        'стрелки — здесь появится, что это за шаг и где он в коде.</p>';
+      explain.innerHTML = '<h3>Explanation</h3><div class="ex-head">' + ico('entry') + '<b>' + esc(sq.label) + '</b></div>' +
+        '<p class="where">' + ico('file') + esc(sq.file) + link(sq.file, sq.line) + '</p><p class="sub">Click an arrow ' +
+        'label — what the step is and where it lives in the code will appear here.</p>';
       return;
     }
-    explain.innerHTML = '<h3>Расшифровка</h3><p class="sub">Нажмите на элемент схемы — здесь появится, что это и где оно ' +
-      'в коде.</p><h3>Сценарии</h3>' + list(it.scenarios, function (i) {
+    explain.innerHTML = '<h3>Explanation</h3><p class="sub">Click a schema element — what it is and where it lives ' +
+      'in the code will appear here.</p><h3>Scenarios</h3>' + list(it.scenarios, function (i) {
         return '<li>' + ico('entry') + '<a class="ln" href="#" data-goto-sc="' + i + '">' + esc(data.scenarios[i]) + '</a></li>'; }) +
-      '<h3>Находки</h3>' + list(it.findings, function (f) { return finding(f, file ? state.key : ''); });
+      '<h3>Findings</h3>' + list(it.findings, function (f) { return finding(f, file ? state.key : ''); });
     wire(explain);
   }
   function explainItem(m, quiet) {
-    // Колонки расшифровки нет (дублировала описание) — клик ведёт туда, куда указывает элемент.
+    // There is no explanation column (it duplicated the description) — a click leads where the element points.
     if (!explain) {
       if (quiet) { return; }
       if (m.dir !== undefined && data.dirs[m.dir]) { select('dir', m.dir); return; }
@@ -783,20 +783,20 @@ CODE_MAP_RENDER_TREE_JS = '''
     }
     var actions = '';
     if (m.fn && data.flows[m.fn] && !(quiet && state.tab === 'content')) {
-      actions += '<button type="button" class="act" data-goto-fn="' + esc(m.fn) + '">' + ico('function') + 'Схема функции</button>'; }
+      actions += '<button type="button" class="act" data-goto-fn="' + esc(m.fn) + '">' + ico('function') + 'Function schema</button>'; }
     if (m.dir !== undefined && data.dirs[m.dir]) {
-      actions += '<button type="button" class="act" data-open-dir="' + esc(m.dir) + '">' + ico('folder') + 'Открыть папку</button>'; }
+      actions += '<button type="button" class="act" data-open-dir="' + esc(m.dir) + '">' + ico('folder') + 'Open folder</button>'; }
     if (m.file && data.files[m.file] && !(state.type === 'file' && state.key === m.file)) {
-      actions += '<button type="button" class="act" data-open="' + esc(m.file) + '">' + ico('file') + 'Открыть файл</button>'; }
-    explain.innerHTML = '<h3>Расшифровка</h3><div class="ex-head">' + ico(ICON[m.k] || 'function') + '<b>' + esc(m.t) +
+      actions += '<button type="button" class="act" data-open="' + esc(m.file) + '">' + ico('file') + 'Open file</button>'; }
+    explain.innerHTML = '<h3>Explanation</h3><div class="ex-head">' + ico(ICON[m.k] || 'function') + '<b>' + esc(m.t) +
       '</b></div><span class="kind">' + esc(KIND[m.k] || m.k) + '</span>' +
-      (m['in'] ? '<p class="io">' + ico('input') + '<span><b>получает:</b> ' + esc(m['in']) + '</span></p>' : '') +
-      (m.out ? '<p class="io">' + ico('output') + '<span><b>отдаёт:</b> ' + esc(m.out) + '</span></p>' : '') +
-      (m.d && m.d.length ? (m['in'] ? '<h3>Шаги</h3>' : '') + list(m.d, function (row) { return '<li>' + esc(row) + '</li>'; }) : '') +
-      (m.f && m.l ? '<p class="where sub">' + ico('file') + 'в коде ' + link(m.f, m.l) + '</p>' : '') +
-      (m.model ? '<p class="model">' + ico('idea') + 'описание написала модель по коду — проверено по строкам</p>' : '') +
+      (m['in'] ? '<p class="io">' + ico('input') + '<span><b>receives:</b> ' + esc(m['in']) + '</span></p>' : '') +
+      (m.out ? '<p class="io">' + ico('output') + '<span><b>returns:</b> ' + esc(m.out) + '</span></p>' : '') +
+      (m.d && m.d.length ? (m['in'] ? '<h3>Steps</h3>' : '') + list(m.d, function (row) { return '<li>' + esc(row) + '</li>'; }) : '') +
+      (m.f && m.l ? '<p class="where sub">' + ico('file') + 'in code ' + link(m.f, m.l) + '</p>' : '') +
+      (m.model ? '<p class="model">' + ico('idea') + 'description written by the model from the code — verified against the lines</p>' : '') +
       (actions ? '<div class="acts-row">' + actions + '</div>' : '') +
-      (quiet ? '' : '<p class="sub"><a class="ln" href="#" data-summary>← к выбранному</a></p>');
+      (quiet ? '' : '<p class="sub"><a class="ln" href="#" data-summary>← back to the selection</a></p>');
     wire(explain);
   }
   function wire(root) {
@@ -868,20 +868,20 @@ CODE_MAP_RENDER_TREE_JS = '''
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { legendOpen(false); } });
   var root = document.querySelector('.tree [data-dir-path=""]');
   if (root) { root.classList.add('sel'); data.rootName = root.textContent.trim().replace(/[/]$/, ''); }
-  // Статичные pre.mermaid-блоки (верхние разделы отчётов, например паттернов): рисуем их один раз
-  // тем же загрузчиком Mermaid, что и вкладки (`mermaidReady`: взять `window.mermaid` или подтянуть
-  // один раз), и перекрашиваем под тему, как схемы в `draw()`. Так статичные схемы не зависят от
-  // того, дошёл ли тэг CDN до этой строки: загрузка на страницу одна и она догоняет провал.
-  // `initialize` здесь не трогаем — его вызывает страница (и `mermaidReady` при подтягивании).
-  // Без таких узлов (code_map без extra) ветка молча пропускается; без Mermaid вовсе (фрагмент,
-  // CDN недоступен) остаётся исходник схемы — документированный вид артефакта.
+  // Static pre.mermaid blocks (top report sections, e.g. patterns): draw them once
+  // with the same Mermaid loader as the tabs (`mermaidReady`: take `window.mermaid` or pull it
+  // once), and recolor to the theme like the schemas in `draw()`. This way static schemas do not depend on
+  // whether the CDN tag reached this line: the page load is single and it catches up after a failure.
+  // `initialize` is not touched here — the page calls it (and `mermaidReady` when pulling).
+  // Without such nodes (code_map without extra) the branch is silently skipped; without Mermaid at all (fragment,
+  // CDN unavailable) the schema source remains — the documented artifact view.
   var statics = Array.prototype.slice.call(document.querySelectorAll('pre.mermaid'));
   if (statics.length) {
     var ROLE_FILL = [['pctx', '--n-entry'], ['pcontract', '--n-cond'], ['pimpl', '--n-fn'], ['ppart', '--n-ext']];
     function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name); }
     statics.forEach(function (box) { box.setAttribute('data-src', box.textContent); });
     mermaidReady().then(function (m) {
-      if (!m.run) { throw new Error('mermaid.run нет'); }
+      if (!m.run) { throw new Error('mermaid.run missing'); }
       return m.run({nodes: statics});
     }).then(function () {
         statics.forEach(function (box) {
@@ -904,7 +904,7 @@ CODE_MAP_RENDER_TREE_JS = '''
           });
         });
     }).catch(function () {
-      // Mermaid не подтянулся или не пустил run — оставляем исходник текста (он читаем и сам по себе).
+      // Mermaid did not load or did not allow run — keep the text source (it is readable on its own).
       statics.forEach(function (box) { box.textContent = box.getAttribute('data-src'); });
     });
   }
