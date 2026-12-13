@@ -1,10 +1,9 @@
-"""Тесты `pdf_xobject` — офлайн: PDF из pypdf с картинным XObject'ом и потоком вручную.
+"""Tests for `pdf_xobject` — offline: a pypdf PDF with a picture XObject and a hand-made stream.
 
-Матричная часть (стек `q/Q`, пред-умножение `cm`, описывающий прямоугольник)
-проверяется числами напрямую; токенизатор — на слипшемся `<</MCID 51 >>BDC`;
-сквозной прогон читает документ, где картинка растянутой матрицей лежит рядом
-с нетронутой копией того же `/Im1`.
-"""
+The matrix part (the `q/Q` stack, `cm` pre-multiplication, the bounding rectangle)
+is checked by numbers directly; the tokenizer — on the glued `<</MCID 51 >>BDC`;
+the end-to-end run reads a document where a matrix-stretched picture lies next to
+an untouched copy of the same `/Im1`."""
 import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
@@ -15,13 +14,13 @@ from pdf_.pdf_xobject import (
     _resources_xobjects, pdf_xobject_get,
 )
 
-_HEIGHT = 842.0  # A4 по высоте, на нём считаются ожидаемые мм
+_HEIGHT = 842.0  # A4 by height, the expected mm are computed on it
 
 
-# ————— токенизатор —————
+# ————— the tokenizer —————
 
 def test_tokenizer_keeps_dict_delimiters_alone():
-    """Word пишет `<</MCID 51 >>BDC` слитно: `>>` обязан отщепиться от BDC."""
+    """Word writes `<</MCID 51 >>BDC` glued: `>>` must split off from BDC."""
     assert _PDF_XOBJECT_TOKENS.findall('<< /MCID 51 >>BDC') == \
         ['<<', '/MCID', '51', '>>', 'BDC']
 
@@ -40,10 +39,10 @@ def test_is_operator_separates_operands():
         assert not _is_operator(not_op), not_op
 
 
-# ————— матрицы —————
+# ————— matrices —————
 
 def test_mat_mul_scales_then_translates():
-    """Точка идёт сначала через первую матрицу, потом через вторую."""
+    """A point goes through the first matrix first, then the second."""
     assert _mat_mul([2, 0, 0, 2, 0, 0], [1, 0, 0, 1, 10, 0]) == \
         pytest.approx([2, 0, 0, 2, 10, 0])
 
@@ -54,18 +53,18 @@ def test_mat_mul_rotated_scale():
 
 
 def test_rect_mm_stretched_image_measured_in_mm():
-    """`50 0 0 30 100 200 cm`: прямоугольник от верхнего левого, в мм."""
+    """`50 0 0 30 100 200 cm`: a rectangle from the top left, in mm."""
     rect = _rect_mm([50, 0, 0, 30, 100, 200], _HEIGHT)
     assert rect == pytest.approx([100 * K, (_HEIGHT - 230) * K, 50 * K, 30 * K])
 
 
 def test_rect_mm_rotated_gives_bounding_box():
-    """Поворот на 90°: описание — по четырём углам, ширина и высота меняются."""
+    """A 90-degree turn: the bounds go over four corners, width and height swap."""
     rect = _rect_mm([0, 20, -30, 0, 100, 200], _HEIGHT)
     assert rect == pytest.approx([70 * K, (_HEIGHT - 220) * K, 30 * K, 20 * K])
 
 
-# ————— обход операторов —————
+# ————— the operator walk —————
 
 def test_apply_q_pushes_and_Q_restores():
     ctm, stack = _apply('q', [], [1., 0., 0., 1., 0., 0.], [], {}, [], _HEIGHT)
@@ -81,7 +80,7 @@ def test_apply_Q_on_empty_stack_resets_to_identity():
 
 
 def test_apply_cm_needs_six_operands():
-    """Недобранная матрица — не `cm`: текущая остаётся."""
+    """An under-filled matrix is not `cm`: the current one stays."""
     ctm, _ = _apply('cm', ['2', '0', '0'], [1., 0., 0., 1., 0., 0.], [], {}, [], _HEIGHT)
     assert ctm == pytest.approx([1., 0., 0., 1., 0., 0.])
 
@@ -98,10 +97,10 @@ def test_apply_do_draws_only_images():
     assert results[0]['transform'] == [2.0, 0.0, 0.0, 2.0, 0.0, 0.0]
 
 
-# ————— Resources страницы —————
+# ————— the page Resources —————
 
 class _Ref:
-    """Имитация косвенной ссылки pypdf: `get_object` разворачивает в значение."""
+    """An imitation of a pypdf indirect reference: `get_object` unfolds to the value."""
 
     def __init__(self, obj):
         self.obj = obj
@@ -120,11 +119,11 @@ def test_resources_xobjects_empty_cases():
     assert _resources_xobjects({'/Resources': {}}) == {}
 
 
-# ————— сквозной прогон по настоящему PDF —————
+# ————— an end-to-end run over a real PDF —————
 
 def _image_obj(writer, subtype='/Image', width=8, height=6):
-    """Картинка без байтов: pdf_xobject читает только словарь, поток не трогает."""
-    return writer._add_object(DictionaryObject({  # приватный реестр: нужен косвенный объект
+    """A picture without bytes: pdf_xobject reads only the dictionary, leaving the stream alone."""
+    return writer._add_object(DictionaryObject({  # the private registry: an indirect object is needed
         NameObject('/Type'): NameObject('/XObject'),
         NameObject('/Subtype'): NameObject(subtype),
         NameObject('/Width'): NumberObject(width),
@@ -133,7 +132,7 @@ def _image_obj(writer, subtype='/Image', width=8, height=6):
 
 
 def _doc(tmp_path, content: bytes):
-    """Страница A4 (595x842) с потоком `content`; XObject'ы вешает вызывающий, потом write."""
+    """An A4 page (595x842) with the `content` stream; XObjects are hung by the caller, then write."""
     writer = PdfWriter()
     page = writer.add_blank_page(width=595, height=int(_HEIGHT))
     stream = DecodedStreamObject()
@@ -145,7 +144,7 @@ def _doc(tmp_path, content: bytes):
 
 
 def test_pdf_xobject_get_stretched_and_plain_placements(tmp_path):
-    """Один `/Im1` дважды: матричный — 50x30 pt в (100,200), после `Q` — единичный."""
+    """One `/Im1` twice: by matrix — 50x30 pt at (100,200), after `Q` — a unit one."""
     writer, path = _doc(tmp_path, b'q 50 0 0 30 100 200 cm /Im1 Do Q /Im1 Do')
     writer.pages[0]['/Resources']['/XObject'][NameObject('/Im1')] = _image_obj(writer)
     with open(path, 'wb') as fh:
@@ -155,7 +154,7 @@ def test_pdf_xobject_get_stretched_and_plain_placements(tmp_path):
     assert got[0]['rect_mm'] == pytest.approx([100 * K, (842 - 230) * K, 50 * K, 30 * K])
     assert got[0]['transform'] == [50.0, 0.0, 0.0, 30.0, 100.0, 200.0]
     assert got[0]['width_px'] == 8 and got[0]['height_px'] == 6
-    # без матрицы — квадрат 1x1 pt в левом нижнем углу, то есть внизу листа
+    # without a matrix — a 1x1 pt square at the bottom left, that is, down the sheet
     assert got[1]['rect_mm'] == pytest.approx([0.0, (842 - 1) * K, K, K])
     assert got[1]['transform'] == [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
 
@@ -171,7 +170,7 @@ def test_pdf_xobject_get_skips_forms_and_unknown_names(tmp_path):
 
 
 def test_pdf_xobject_get_survives_bdc_and_strings(tmp_path):
-    """`<</MCID 1 >>BDC` и `/Im1 Do` внутри строки: вызовов не потерять и не придумать."""
+    """`<</MCID 1 >>BDC` and `/Im1 Do` inside a string: lose no calls, invent none."""
     writer, path = _doc(tmp_path, b'q << /MCID 1 >>BDC (/Im1 Do) Tj /Im1 Do Q')
     writer.pages[0]['/Resources']['/XObject'][NameObject('/Im1')] = _image_obj(writer)
     with open(path, 'wb') as fh:
@@ -181,7 +180,7 @@ def test_pdf_xobject_get_survives_bdc_and_strings(tmp_path):
 
 
 def test_pdf_xobject_get_rotated_reports_matrix(tmp_path):
-    """Повёрнутая матрица: rect — описание, честный поворот виден в transform."""
+    """A turned matrix: rect is the bounds, the honest turn shows in transform."""
     writer, path = _doc(tmp_path, b'q 0 20 -30 0 100 200 cm /Im1 Do Q')
     writer.pages[0]['/Resources']['/XObject'][NameObject('/Im1')] = _image_obj(writer)
     with open(path, 'wb') as fh:

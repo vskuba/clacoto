@@ -1,4 +1,4 @@
-"""Тесты `pdf_sheet` — офлайн: PDF из чистых страниц pypdf, рендер pypdfium2."""
+"""Tests for `pdf_sheet` — offline: a PDF of plain pypdf pages, rendering by pypdfium2."""
 import pytest
 from PIL import Image
 from pypdf import PdfWriter
@@ -20,7 +20,7 @@ def test_pdf_contact_sheet_кладёт_все_страницы(tmp_path):
     out = tmp_path / 'sheet.png'
     got = pdf_contact_sheet(_pdf(tmp_path, 3), str(out))
     assert got['pages'] == 3 and out.exists()
-    assert Image.open(out).size == (6 * 300, 330)  # cols*thumb, thumb+бар
+    assert Image.open(out).size == (6 * 300, 330)  # cols*thumb, thumb+bar
 
 
 def test_pdf_contact_sheet_выборка_страниц(tmp_path):
@@ -30,7 +30,7 @@ def test_pdf_contact_sheet_выборка_страниц(tmp_path):
 
 
 def test_pdf_contact_sheet_страница_вне_документа_объясняет_себя(tmp_path):
-    with pytest.raises(RuntimeError, match='в нём 3'):
+    with pytest.raises(RuntimeError, match='it has 3'):
         pdf_contact_sheet(_pdf(tmp_path, 3), str(tmp_path / 'x.png'), pages=[4])
-    with pytest.raises(RuntimeError, match='в нём 3'):  # страница 0 — не последняя
+    with pytest.raises(RuntimeError, match='it has 3'):  # page 0 is not the last one
         pdf_contact_sheet(_pdf(tmp_path, 3), str(tmp_path / 'x.png'), pages=[0])
