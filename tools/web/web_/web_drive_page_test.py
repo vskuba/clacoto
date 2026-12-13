@@ -1,8 +1,8 @@
-"""Тесты оболочки страницы `web_drive_page`: вход, разметка, старт — офлайн.
+"""Tests of the page shell `web_drive_page`: login, markup, start — offline.
 
-`web_drive_eval` перехвачен на входе: смотрим, что за JS-скрипт и с какого
-стартового URL собрался прогон. Учётка из `.env` подменена — настоящие файлы
-окружения не читаются.
+`web_drive_eval` is intercepted at the entrance: we look at what JS script the run was
+assembled from and from what start URL. The account from `.env` is substituted — real
+environment files are not read.
 """
 import json
 
@@ -10,7 +10,7 @@ from web_ import web_drive_page
 
 
 def _capture(monkeypatch, creds=None):
-    """Ловит аргументы web_drive_eval; config_get отдаёт тестовую учётку."""
+    """Catches web_drive_eval's arguments; config_get yields a test account."""
     calls = []
     monkeypatch.setattr(web_drive_page, 'web_drive_eval',
                         lambda src, script, **kw: calls.append((src, script, kw)))
@@ -21,7 +21,7 @@ def _capture(monkeypatch, creds=None):
 
 
 def test_login_credentials_read_at_call_time(monkeypatch):
-    """Пароль берётся из config в момент вызова и попадает в тело входа JSON."""
+    """The password is taken from config at call time and lands in the login body as JSON."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page('https://panel.example.com/admin', 'return 1')
     src, script, kw = calls[0]
@@ -30,7 +30,7 @@ def test_login_credentials_read_at_call_time(monkeypatch):
 
 
 def test_start_page_is_login_endpoint_under_account(monkeypatch):
-    """Браузер сажают на ручку входа, а не на целевую: редирект без сессии — ловушка."""
+    """The browser is seated on the login handler, not on the target: a redirect without a session is a trap."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page('https://panel.example.com/admin/users?q=1', 'return 1')
     src, script, kw = calls[0]
@@ -41,7 +41,7 @@ def test_start_page_is_login_endpoint_under_account(monkeypatch):
 
 
 def test_login_false_skips_auth_and_starts_on_target(monkeypatch):
-    """Страница без входа (login=False): никакого POST, стартовая — сама цель."""
+    """A page without a login (login=False): no POST at all, the start page is the target itself."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page('https://pub.example/page', 'return 1', login=False)
     src, script, kw = calls[0]
@@ -50,19 +50,19 @@ def test_login_false_skips_auth_and_starts_on_target(monkeypatch):
 
 
 def test_explicit_login_dict_overrides_env(monkeypatch):
-    """Переданная учётка живёт своей: env не опрашивается, url входа — из словаря."""
+    """A passed account lives its own life: env is not polled, the login url comes from the dict."""
     calls = _capture(monkeypatch, creds={})
     web_drive_page.web_drive_page(
         'https://panel.example.com/admin', 'return 1',
         login={'username': 'u2', 'password': 'p2', 'url': '/login'})
     src, script, kw = calls[0]
     assert '"username": "u2"' in script and '"url": "/login"' not in script
-    assert "'/login'" in script or '"/login"' in script  # адрес входа в fetch
-    assert src == 'https://panel.example.com/auth/login'  # старт — по login_url
+    assert "'/login'" in script or '"/login"' in script  # the login address inside the fetch
+    assert src == 'https://panel.example.com/auth/login'  # the start — by login_url
 
 
 def test_explicit_init_skips_autodetect_scan(monkeypatch):
-    """init задан — модуль и аргумент прописаны, автопоиск по разметке отсутствует."""
+    """`init` is given — the module and the argument are spelled out, autodetect by the markup is absent."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page(
         'https://panel.example/admin', 'return 1',
@@ -73,7 +73,7 @@ def test_explicit_init_skips_autodetect_scan(monkeypatch):
 
 
 def test_init_without_argument_is_undefined(monkeypatch):
-    """Аргумент не передан — init вызывается с undefined, не с null и не с ''.  """
+    """The argument was not passed — init is called with undefined, not with null and not with ''."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page(
         'https://panel.example/admin', 'return 1',
@@ -82,14 +82,14 @@ def test_init_without_argument_is_undefined(monkeypatch):
 
 
 def test_autodetect_scan_used_when_init_absent(monkeypatch):
-    """Без init в скрипте живёт запасной автопоиск (regex по import-ам страницы)."""
+    """Without init the fallback autodetect lives in the script (a regex over the page's imports)."""
     calls = _capture(monkeypatch)
     web_drive_page.web_drive_page('https://panel.example/admin', 'return 1')
     assert 'import\\s*\\{([^}]+)' in calls[0][1]
 
 
 def test_user_script_is_appended_after_boot(monkeypatch):
-    """Тело скрипта едет дословно после оболочки: последний кусок — оно."""
+    """The script's body travels verbatim after the shell: the last piece is it."""
     calls = _capture(monkeypatch)
     body = 'return document.title;'
     web_drive_page.web_drive_page('https://panel.example/admin', body)

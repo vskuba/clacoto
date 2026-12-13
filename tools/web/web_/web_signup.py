@@ -1,30 +1,31 @@
-"""Регистрация на чужом сайте: разобрать форму, заполнить личностью, вынести вердикт.
+"""Registration on someone else's site: take the form apart, fill it with a person, deliver a verdict.
 
-Вопрос, на который отвечает модуль: «пускает ли площадка автоматическое
-заведение аккаунта и чем именно ответила». Форма чужая, поля неизвестны, а
-ответ надо разобрать: готово / письмо-подтверждение / стена / дубликат /
-отказ — и не принять одно за другое.
+The question the module answers: "does the platform let automated account creation through,
+and what exactly did it answer". The form is someone else's, the fields are unknown, and the
+answer must be parsed: done / confirmation mail / wall / duplicate / denial — and one must
+not mistake one for the other.
 
-## Границы, они же правила
+## Boundaries, which are also the rules
 
-* **Стена — стоп.** Капча, JS-челлендж, телефон, верификация личности — это
-  вердикт `wall` с классом из `web_wall_scan`; долбить её автоматизмом модуль
-  не пробует и звать солверы не просит.
-* **Один аккаунт на площадку.** С ключом `ledger` модуль сначала читает реестр:
-  если у домена уже стоит строка `kind='account'` — отказ, не глядя на форму.
-  Множить анонимные аккаунты с одного отпечатка — путь к бану всей площадки.
-* **Вердикт `done` — не проверка.** Проверка — публичная страница профиля
-  (`web_peek_markers` без куки) и кадр (`web_shot`); вердикт лишь говорит, что
-  ответ похож на успех.
+* **A wall — stop.** A captcha, a JS challenge, a phone, identity verification — that is
+  the verdict `wall` with a class from `web_wall_scan`; the module does not try to chip at it
+  with automation and does not ask to call solvers.
+* **One account per platform.** With the `ledger` key the module first reads the registry:
+  if the domain already carries a row `kind='account'` — a refusal, without looking at the
+  form. Multiplying anonymous accounts from one fingerprint is the way to a ban of the whole
+  platform.
+* **The verdict `done` is not a check.** The check is a public profile page
+  (`web_peek_markers` without a cookie) and a frame (`web_shot`); the verdict only says the
+  answer looks like success.
 
-## Что здесь есть
+## What is here
 
-* `web_signup_form` — разобрать форму: поля, обязательные, honeypot, csrf, стена;
-* `web_signup_try` — полный круг: GET формы (csrf-токен из неё же, тем же
-  клиентом), заполнение, POST, вердикт.
+* `web_signup_form` — take the form apart: fields, required ones, honeypot, csrf, a wall;
+* `web_signup_try` — a full round: GET of the form (the csrf token from it itself, the same
+  client), filling, POST, a verdict.
 
-Личность — словарь `{'email','login','name','first','last','phone','password'}`;
-прочие поля формы закрываются прямым попаданием имени в ключ словаря.
+The person — a dictionary `{'email','login','name','first','last','phone','password'}`;
+the form's other fields are closed by a direct hit of the name into the dict's key.
 """
 import json
 import re
@@ -35,23 +36,23 @@ from http_.http_pool import http_pool_client
 from web_.web_ledger import web_ledger_get
 from web_.web_wall import WEB_WALL_UA, web_wall_scan
 
-# слова повторной регистрации: «уже такой есть» — не отказ и не успех
+# the words of re-registration: "there already is such" — neither a refusal nor a success
 WEB_SIGNUP_DUP = re.compile(
     r'уже (зарегистрир|создан|существу)|вже (зареєстру|створено|існує)'
     r'|already (registered|exists|taken)|is (already )?(taken|registered)'
     r'|email already|дубликат', re.I)
-# слова «посмотрите почту»: регистрация ушла в подтверждение адресом
+# the words "check your mail": the registration went into confirming the address
 WEB_SIGNUP_MAIL = re.compile(
     r'подтверд\w*.{0,40}(почт|email|адрес)|підтверд\w*.{0,40}(пошт|електронн)'
     r'|check your (e-?mail|inbox)|verify your e-?mail|confirm your (e-?mail|account)'
     r'|activat\w+ (link|page)|письмо отправлен|листа надіслано', re.I)
 WEB_SIGNUP_CSRF = re.compile(r'csrf|token|authenticity|nonce', re.I)
-# обязательный чекбокс согласия — часть регистрации; его ставим сами;
-# несогласие же на маркетинг (без required) не трогаем: личностью не закрыто
+# a required consent checkbox — part of the registration; we set it ourselves;
+# a disagreement with marketing though (without required) we do not touch: a person does not close it
 WEB_SIGNUP_CONSENT = re.compile(r'agree|term|consent|policy|accept', re.I)
-# honeypot: скрытое «человеческое» поле — ловушка на бота; заполнять нельзя
+# honeypot: a hidden "human" field — a trap for a bot; it must not be filled
 WEB_SIGNUP_HP = re.compile(r'website|homepage|company|fax|hp_|web_?url', re.I)
-# порядок значим: подтверждение и пароль раньше логина, имя — самым общим
+# the order matters: the confirmation and the password earlier than the login, the name — the most general
 WEB_SIGNUP_KEYS = (
     ('confirm', ('passwordconfirmation', 'confirmpassword', 'passwordconfirm',
                  'password2', 'rpassword', 'verifypassword')),
@@ -66,19 +67,19 @@ WEB_SIGNUP_KEYS = (
 
 
 async def web_signup_form(url: str, proxy: str = '', timeout: float = 15) -> dict:
-    """Разобрать форму регистрации: поля, csrf, honeypot, обязательные, стена.
+    """Take the registration form apart: fields, csrf, honeypot, required ones, a wall.
 
     Args:
-        url: адрес страницы с формой регистрации.
-        proxy: адрес выхода (`http_proxy_url`) — тем же ходом GET и всё далее.
-        timeout: секунд на запрос.
+        url: the address of a page with a registration form.
+        proxy: the exit's address (`http_proxy_url`) — the same run for the GET and all further.
+        timeout: seconds per request.
 
     Returns:
-        {'ok': bool, 'action': адрес отправки, 'method': 'GET'|'POST',
-         'fields': {имя: {'type','value','required','kind','skip'}},
-         'wall': словарь из `web_wall_scan`, 'status': код, 'url': финальный}
-        kind — на что поле похоже из перечня `WEB_SIGNUP_KEYS`; skip — причина
-        не заполнять ('honeypot', 'submit', 'csrf', ...).
+        {'ok': bool, 'action': the submission address, 'method': 'GET'|'POST',
+         'fields': {name: {'type','value','required','kind','skip'}},
+         'wall': a dict from `web_wall_scan`, 'status': the code, 'url': the final one}
+        kind — what the field resembles from the list `WEB_SIGNUP_KEYS`; skip — the reason
+        not to fill ('honeypot', 'submit', 'csrf', ...).
     """
     async with http_pool_client(timeout=timeout, proxy=proxy, follow_redirects=True,
                                 headers={'User-Agent': WEB_WALL_UA}) as c:
@@ -97,25 +98,25 @@ async def web_signup_form(url: str, proxy: str = '', timeout: float = 15) -> dic
 async def web_signup_try(url: str, person: dict, password: str = '',
                          proxy: str = '', ledger: str = '', timeout: float = 20,
                          force: bool = False) -> dict:
-    """Один круг регистрации: форма → заполнение → ответ → вердикт.
+    """One round of registration: form → filling → answer → verdict.
 
     Args:
-        url: адрес страницы регистрации (форма найдётся сама).
-        person: {'email','login','name','first','last','phone'}; прочее —
-            прямым именем поля формы.
-        password: пароль; без него `person['password']`; нигде — поле останется
-            незакрытым и вердикт скажет `fields`.
-        proxy: адрес выхода — им же GET формы и POST: csrf-пре-сессия привязана
-            к IP, сменить выход между GET и POST — гарантированный отказ.
-        ledger: файл реестра (`web_ledger`); до попытки читается лицо домена.
-        force: True — идти, даже если домен уже в реестре (не нужно без причины).
+        url: the address of the registration page (the form will be found by itself).
+        person: {'email','login','name','first','last','phone'}; the rest — by a direct
+            name of the form's field.
+        password: the password; without it `person['password']`; nowhere — the field stays
+            unclosed and the verdict will say `fields`.
+        proxy: the exit's address — the same GET of the form and POST: the csrf pre-session
+            is tied to the IP, changing the exit between GET and POST — a guaranteed refusal.
+        ledger: the registry file (`web_ledger`); before the attempt the domain's person is read.
+        force: True — go even if the domain is already in the registry (not needed without a reason).
 
     Returns:
         {'ok': bool, 'verdict': 'done'|'mail'|'wall'|'duplicate'|'denied'|
-         'limit'|'fields'|'busy', 'site', 'status', 'url', 'sent': [имя...],
-         'missing': [...], 'wall': {...}, 'error': словами}
-        `done`/`mail` — сигнал записать аккаунт в реестр (web_ledger_put,
-        kind='account') и **проверить публичной страницей**, а не поверить ответу.
+         'limit'|'fields'|'busy', 'site', 'status', 'url', 'sent': [name...],
+         'missing': [...], 'wall': {...}, 'error': in words}
+        `done`/`mail` — a signal to write the account into the registry (web_ledger_put,
+        kind='account') and **to check with a public page**, not to believe the answer.
     """
     site = urlsplit(url).hostname or url
     if ledger and not force:
@@ -124,9 +125,9 @@ async def web_signup_try(url: str, person: dict, password: str = '',
         if busy:
             return {'ok': False, 'verdict': 'busy', 'site': site, 'status': 0,
                     'url': url, 'sent': [], 'missing': [], 'wall': {},
-                    'error': f'площадка уже освоена (login={busy[0].get("login", "?")}); '
-                             'второй аккаунт с того же отпечатка — путь к бану, '
-                             'force=True только по осознанному решению'}
+                    'error': f'the platform is already settled (login={busy[0].get("login", "?")}); '
+                             'a second account from the same fingerprint — the way to a ban, '
+                             'force=True only by a deliberate decision'}
     async with http_pool_client(timeout=timeout, proxy=proxy, follow_redirects=True,
                                 headers={'User-Agent': WEB_WALL_UA}) as c:
         g = await c.get(url)
@@ -135,14 +136,14 @@ async def web_signup_try(url: str, person: dict, password: str = '',
             return {'ok': False, 'verdict': 'denied', 'site': site,
                     'status': g.status_code, 'url': str(g.url), 'sent': [],
                     'missing': [], 'wall': web_wall_scan(g.text, g.status_code, g.headers),
-                    'error': 'форма регистрации на странице не найдена'}
+                    'error': 'the registration form was not found on the page'}
         fields = _signup_fields(form)
         payload, sent, missing = _signup_payload(fields, person, password)
         if missing:
             return {'ok': False, 'verdict': 'fields', 'site': site,
                     'status': g.status_code, 'url': str(g.url), 'sent': sent,
                     'missing': missing, 'wall': {},
-                    'error': 'обязательные поля не закрыты личностью'}
+                    'error': 'the required fields are not closed by the person'}
         action = urljoin(str(g.url), _attr(form, 'action') or str(g.url))
         method = (_attr(form, 'method') or 'POST').upper()
         r = (await c.post(action, data=payload) if method == 'POST'
@@ -152,16 +153,16 @@ async def web_signup_try(url: str, person: dict, password: str = '',
            'sent': sent, 'missing': [], 'wall': wall}
     if wall['wall'] == 'limit':
         return {**out, 'ok': False, 'verdict': 'limit',
-                'error': f'окно ждём до {wall["wait"]} с'}
+                'error': f'the window is awaited until {wall["wait"]} s'}
     if wall['wall']:
         return {**out, 'ok': False, 'verdict': 'wall',
-                'error': 'площадка требует ручного прохода: ' + '; '.join(wall['evidence'])}
+                'error': 'the platform demands a manual pass: ' + '; '.join(wall['evidence'])}
     if WEB_SIGNUP_DUP.search(r.text):
         return {**out, 'ok': False, 'verdict': 'duplicate', 'wall': {},
-                'error': 'площадка говорит, что такой аккаунт уже есть'}
+                'error': 'the platform says such an account already exists'}
     if WEB_SIGNUP_MAIL.search(r.text):
         return {**out, 'ok': True, 'verdict': 'mail', 'wall': {},
-                'error': 'подтверждение ушло на почту — дальше mail_wait'}
+                'error': 'the confirmation went to the mail — further mail_wait'}
     alert = re.search(r'alert[^>]*>(?:<i[^>]*></i>)?\s*([^<]{5,140})<', r.text, re.S | re.I)
     if r.status_code >= 400 or alert:
         return {**out, 'ok': False, 'verdict': 'denied', 'wall': {},
@@ -170,7 +171,7 @@ async def web_signup_try(url: str, person: dict, password: str = '',
 
 
 def _signup_pick(html: str) -> str:
-    """Блок формы на странице: с паролем — регистрация, без — не она."""
+    """The form's block on the page: with a password — registration, without — not it."""
     best, score = '', 0
     for chunk in re.split(r'<form', html, flags=re.I)[1:]:
         block = '<form' + chunk.split('</form>', 1)[0]
@@ -183,7 +184,7 @@ def _signup_pick(html: str) -> str:
 
 
 def _signup_fields(form: str) -> dict:
-    """Поля формы кучей: имя → тип, значение, обязательность, подозреваемый вид."""
+    """The form's fields in a heap: name → type, value, requiredness, suspected kind."""
     fields: dict = {}
     for tag in re.findall(r'<(?:input|textarea)[^>]*>', form, re.I):
         name = _attr(tag, 'name')
@@ -212,7 +213,7 @@ def _signup_fields(form: str) -> dict:
 
 
 def _signup_payload(fields: dict, person: dict, password: str) -> tuple:
-    """Что отправляем: собранное тело, имена посланных, список незакрытых."""
+    """What we send: the assembled body, the names sent, the list of unclosed ones."""
     who = {k.lower(): str(v) for k, v in person.items()}
     if not who.get('name') and (who.get('first') or who.get('last')):
         who['name'] = f"{who.get('first', '')} {who.get('last', '')}".strip()
@@ -230,7 +231,7 @@ def _signup_payload(fields: dict, person: dict, password: str) -> tuple:
             (who.get(f['kind'], '') if f['kind'] else '')
         if not val and f['type'] in ('checkbox', 'radio') and f['required'] and \
                 WEB_SIGNUP_CONSENT.search(name):
-            val = 'on'  # обязательное согласие — часть регистрации, ставим сами
+            val = 'on'  # a required consent — part of the registration, we set it ourselves
         if not val and f['type'] == 'select' and f['value']:
             val = f['value']
         if val:
@@ -242,7 +243,7 @@ def _signup_payload(fields: dict, person: dict, password: str) -> tuple:
 
 
 def _signup_kind(name: str) -> str:
-    """На что похоже поле: по нормализованному имени, по порядку WEB_SIGNUP_KEYS."""
+    """What the field resembles: by the normalized name, by the order of WEB_SIGNUP_KEYS."""
     key = re.sub(r'[^a-z0-9]', '', name.lower())
     for kind, names in WEB_SIGNUP_KEYS:
         if key in names:
@@ -254,7 +255,7 @@ def _signup_kind(name: str) -> str:
 
 
 def _attr(tag: str, attr: str) -> str | None:
-    """Атрибут тега формы: двойные, одиночные кавычки или голый флаг."""
+    """An attribute of a form tag: double quotes, single quotes or a bare flag."""
     m = re.search(rf'{attr}\s*=\s*"([^"]*)"', tag, re.I) or \
         re.search(rf"{attr}\s*=\s*'([^']*)'", tag, re.I)
     if m:
@@ -266,9 +267,9 @@ if __name__ == '__main__':
     import asyncio
     a = sys.argv[1:]
     if len(a) < 2:
-        print('употребление: python -m web_.web_signup form URL [--proxy адрес]')
+        print('usage: python -m web_.web_signup form URL [--proxy address]')
         print('               python -m web_.web_signup try URL --person \'{"email":"..."}\''
-              ' [--password ПАР] [--proxy адрес] [--ledger файл]')
+              ' [--password PASS] [--proxy address] [--ledger file]')
         raise SystemExit(2)
     kv = {a[i]: a[i + 1] for i in range(len(a) - 1) if a[i].startswith('--')}
     if a[0] == 'form':

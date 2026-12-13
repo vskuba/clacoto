@@ -1,35 +1,34 @@
 """
-Разделы сайта из его навигации: подпись и адрес, без браузера.
+The site's sections from its navigation: a caption and an address, without a browser.
 
-Вопрос «какие разделы есть у этого сайта» задают постоянно — обход каталога,
-сбор карты, проверка после выкладки, — и каждый раз отвечают заново: качают
-страницу, вытягивают `<a>`, глазами отделяют разделы от футера и шапки. Работа
-одна и та же, а эвристика у всех своя, и у каждой свои дыры.
+The question "which sections does this site have" is asked constantly — a catalog walk,
+building a map, a check after publishing, — and each time it is answered afresh: they download
+the page, pull out the `<a>`, and separate the sections from the footer and the header by eye.
+The work is the same, but everyone has their own heuristic, and each has its own holes.
 
-Разбор идёт по готовому HTML, а не по живой странице: качать умеет `web_peek`,
-и второй качалке внутри делать нечего. Строчное дело — отделить навигацию от
-всего остального.
+The parsing works over ready HTML, not over a live page: downloading is what `web_peek`
+knows how to do, and a second downloader inside has nothing to do. The line-by-line craft is
+separating the navigation from everything else.
 
-## ⚠ Что считается навигацией
+## ⚠ What counts as navigation
 
-Ссылки внутри `<nav>`, `<ul>` с «menu»/«nav» в классе или id, и `<header>`.
-Этого хватает подавляющему большинству сайтов — меню верстают именно так уже
-лет пятнадцать. Чего в этих блоках нет, того функция не вернёт: лучше честный
-недобор, чем список, в котором половина — ссылки из подвала.
+Links inside `<nav>`, a `<ul>` with "menu"/"nav" in the class or id, and `<header>`.
+This is enough for the overwhelming majority of sites — menus have been built exactly like
+this for fifteen years already. What is not in these blocks, the function will not return:
+an honest shortfall is better than a list where half is links from the basement.
 
-## ⚠⚠ Подпись — то, что видит человек, а не `title` и не кусок адреса
+## ⚠⚠ The caption is what a person sees, not the `title` and not a piece of the address
 
-Текст собирается из всего содержимого ссылки, вместе с вложенными тегами, и
-схлопывается по пробелам. Иконочные ссылки (пустой текст) выбрасываются: это
-корзина и поиск, а не разделы. Длинные (`text_max`) — тоже: так верстают
-баннеры внутри меню, и «Ноутбуки без зайвої націнки Перевір нашу добірку» —
-не название раздела.
+The text is gathered from the whole contents of the link, together with nested tags, and is
+collapsed over whitespace. Icon links (empty text) are thrown out: that is the basket and the
+search, not sections. Long ones (`text_max`) — also: that is how banners inside a menu are
+built, and "Laptops without an overprice Check our selection" is not a section name.
 
-## ⚠ Один раздел — одна запись
+## ⚠ One section — one entry
 
-Меню повторяет себя: десктопное и мобильное, шапка и мегаменю. Ссылки
-схлопываются по подписи, первая выигрывает — она из главного меню, оно идёт
-в разметке раньше.
+The menu repeats itself: the desktop one and the mobile one, the header and the megamenu.
+Links collapse by the caption, the first wins — it is from the main menu, it comes earlier in
+the markup.
 """
 import argparse
 import asyncio
@@ -44,11 +43,11 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* onto the path itself
 
-# Блоки, внутри которых ищем ссылки. Больше пятнадцати лет меню верстают так, и
-# список закрыт намеренно: открытый («любой `ul`») тянет подвал и колонку
-# товаров, а чистить результат потом дороже, чем недобрать здесь.
+# The blocks inside which we look for links. For fifteen years menus have been built this
+# way, and the list is closed on purpose: an open one ("any `ul`") drags in the basement and
+# the column of products, and cleaning the result afterwards is dearer than falling short here.
 _MENU_BLOCKS = (
     r'<nav\b[^>]*>(.*?)</nav>',
     r'<header\b[^>]*>(.*?)</header>',
@@ -60,22 +59,22 @@ _LINK = re.compile(r'<a\b[^>]*\bhref="([^"]*)"[^>]*>(.*?)</a>', re.S | re.I)
 _TAG = re.compile(r'<[^>]+>')
 _SPACE = re.compile(r'\s+')
 
-# Чего в разделах не бывает. Служебные адреса (`mailto:`, `tel:`, `#`) и
-# якоря — это связь и переключатели, а не части сайта.
+# What sections never are. Service addresses (`mailto:`, `tel:`, `#`) and anchors —
+# that is communication and toggles, not parts of the site.
 _SKIP_PREFIX = ('#', 'javascript:', 'mailto:', 'tel:', 'viber:', 'data:')
 
 
 def web_menu_links(html: str, base_url: str = '', text_max: int = 60) -> list:
-    """Разделы из навигации страницы: `[{'text': …, 'url': …}, …]`.
+    """The sections from the page's navigation: `[{'text': …, 'url': …}, …]`.
 
     Args:
-        html: тело страницы как есть — например, из `web_peek(...)['text']`.
-        base_url: адрес, относительно которого достраиваются ссылки. Пусто —
-            адреса возвращаются как в разметке.
-        text_max: длиннее этого подпись считается баннером, а не разделом.
+        html: the page's body as is — for example, from `web_peek(...)['text']`.
+        base_url: the address relative to which the links are built up. Empty —
+            the addresses are returned as in the markup.
+        text_max: longer than this a caption counts as a banner, not a section.
 
-    Порядок — порядок в разметке: он и есть порядок меню, задуманный автором
-    сайта. Сортировать по алфавиту значило бы потерять это знание.
+    The order — is the order in the markup: it is the order of the menu the site's
+    author intended. Sorting by alphabet would mean losing this knowledge.
     """
     out, seen = [], set()
 
@@ -100,15 +99,15 @@ def web_menu_links(html: str, base_url: str = '', text_max: int = 60) -> list:
 async def web_menu_fetch(url: str, text_max: int = 60, timeout: float = 15,
                          headers: dict | None = None,
                          proxy: str = '') -> list:
-    """То же, но страницу качает сам — одной строкой на весь вопрос.
+    """The same, but the page it downloads itself — one line for the whole question.
 
     Args:
-        proxy: через какой выход идти; пусто — с адреса машины. ⚠ Запрос к
-            чужому сайту оставляет там наш адрес: тот, кто потом придёт на
-            эту же площадку через выход, окажется связан с ним сам.
+        proxy: which exit to go through; empty — from the machine's address. ⚠ A request
+            to someone else's site leaves our address there: whoever later comes to this
+            same platform through the exit will find themselves tied to it by themselves.
 
     Raises:
-        RuntimeError: сайт ответил не страницей (код не 2xx или пустое тело).
+        RuntimeError: the site answered not with a page (a code that is not 2xx or an empty body).
     """
     from web_.web_peek import web_peek
 
@@ -117,19 +116,19 @@ async def web_menu_fetch(url: str, text_max: int = 60, timeout: float = 15,
     code = int(answer.get('status') or 0)
     body = answer.get('text') or ''
     if not 200 <= code < 300 or not body:
-        raise RuntimeError(f'{url} ответил {code or "молчанием"}')
+        raise RuntimeError(f'{url} answered {code or "with silence"}')
 
     return web_menu_links(body, url, text_max)
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────
 
 def _menu_areas(html: str) -> list:
-    """Куски разметки, внутри которых имеет смысл искать разделы.
+    """The pieces of markup inside which it makes sense to look for sections.
 
-    ⚠ Блоки могут вкладываться друг в друга (`nav` внутри `header`), и одна и
-    та же ссылка попадётся дважды. Это не беда: схлопывание по подписи выше
-    оставит первую, а она из блока, который стоит в разметке раньше.
+    ⚠ Blocks can nest into each other (`nav` inside `header`), and one and the same
+    link will be met twice. This is not a trouble: the collapse by the caption above will
+    leave the first one, and it is from the block that stands earlier in the markup.
     """
     areas = []
     for pattern in _MENU_BLOCKS:
@@ -139,24 +138,24 @@ def _menu_areas(html: str) -> list:
 
 
 def _text_of(body: str) -> str:
-    """Подпись ссылки: всё видимое внутри неё, схлопнутое по пробелам."""
+    """The link's caption: everything visible inside it, collapsed over whitespace."""
     return _SPACE.sub(' ', html_mod.unescape(_TAG.sub(' ', body))).strip()
 
 
 def _main() -> int:
     parser = argparse.ArgumentParser(
         prog='python -m web_.web_menu',
-        description='Разделы сайта из его навигации: подпись и адрес.')
-    parser.add_argument('url', help='адрес страницы')
+        description='Site sections from its navigation: a caption and an address.')
+    parser.add_argument('url', help='the page address')
     parser.add_argument('--text-max', type=int, default=60,
-                        help='длиннее этого подпись считается баннером')
-    parser.add_argument('--json', action='store_true', help='вывод JSON')
+                        help='longer than this a caption counts as a banner')
+    parser.add_argument('--json', action='store_true', help='JSON output')
     args = parser.parse_args()
 
     try:
         rows = asyncio.run(web_menu_fetch(args.url, args.text_max))
     except Exception as fault:
-        print(f'ошибка: {fault}', file=sys.stderr)
+        print(f'error: {fault}', file=sys.stderr)
         return 1
 
     if args.json:
@@ -164,7 +163,7 @@ def _main() -> int:
     else:
         for row in rows:
             print(f'{row["text"]:40} {row["url"]}')
-        print(f'— разделов: {len(rows)}')
+        print(f'— sections: {len(rows)}')
 
     return 0
 

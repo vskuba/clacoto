@@ -1,8 +1,8 @@
-"""Тесты проверки ссылок `web_links`: extraction из прозы и вердикты статусов — офлайн.
+"""Tests of the `web_links` check: extraction from prose and the status verdicts — offline.
 
-httpx.get и time.sleep перехвачены: сеть не дёргается, паузы не спятся. На
-столу — разборчивость regex'а (скобки википедии, `&amp;`, «https://www») и
-границы классификации ok/ask/dead с повторами коннект-ошибки.
+httpx.get and time.sleep are intercepted: the network is not twitched, the pauses are not
+slept. On the table — the regex's readability (the wikipedia brackets, `&amp;`, "https://www")
+and the ok/ask/dead classification boundaries with the connect-error repeats.
 """
 import httpx
 import pytest
@@ -11,7 +11,7 @@ from web_ import web_links
 
 
 def _patch(monkeypatch, answers, sleeps=None):
-    """httpx.get по таблице url → код | исключение | список-сценарий; sleep в карман."""
+    """httpx.get by a table url → code | exception | scenario-list; sleep into the pocket."""
     calls = []
 
     def fake_get(url, **kw):
@@ -27,10 +27,10 @@ def _patch(monkeypatch, answers, sleeps=None):
     return calls
 
 
-# ————— выписка ссылок из текста —————
+# ————— the link extract from the text —————
 
 def test_prose_punctuaction_and_wiki_parens_recovered(tmp_path, monkeypatch):
-    """Точка фразы не в url, скобка заголовка Вики возвращена, мусорные «хосты» отсечены."""
+    """The sentence's period is not in the url, the Wiki headline's bracket is returned, junk "hosts" are cut."""
     doc = tmp_path / 'd.md'
     doc.write_text(
         'Detail: https://example.com/page.\n'
@@ -47,7 +47,7 @@ def test_prose_punctuaction_and_wiki_parens_recovered(tmp_path, monkeypatch):
 
 
 def test_duplicate_link_checked_once_where_lists_places(tmp_path, monkeypatch):
-    """Повтор — один запрос; where — места до трёх, через запятую."""
+    """A repeat — one request; where — the places up to three, comma-separated."""
     doc = tmp_path / 'd.md'
     doc.write_text('\n'.join(f'see https://x.com/a line {n}' for n in range(5)),
                    encoding='utf-8')
@@ -59,13 +59,13 @@ def test_duplicate_link_checked_once_where_lists_places(tmp_path, monkeypatch):
 
 
 def test_unreadable_file_skipped_quietly(monkeypatch):
-    """Файла нет / не читается — пропуск, а не падение всего обхода."""
+    """The file is absent / unreadable — a skip, not the fall of the whole walk."""
     _patch(monkeypatch, {})
     res = web_links.web_links_check(['/nonexistent/nope.md'], workers=1)
     assert res == {'ok': True, 'checked': 0, 'rows': [], 'dead': [], 'ask': []}
 
 
-# ————— классификация ответа —————
+# ————— the answer classification —————
 
 def _one(tmp_path, monkeypatch, url, answers, sleeps=None):
     doc = tmp_path / 'd.md'
@@ -81,14 +81,14 @@ def _one(tmp_path, monkeypatch, url, answers, sleeps=None):
     (503, 'ask', 'HTTP 503'),
 ])
 def test_status_boundaries_between_ok_ask_dead(tmp_path, monkeypatch, status, kind, note):
-    """Границы вердикта: 4xx кроме «не пущу» — смерть; 401/403/405/429/5xx — человеку."""
+    """The verdict's boundaries: 4xx except "won't let you in" — death; 401/403/405/429/5xx — to a person."""
     res, _ = _one(tmp_path, monkeypatch, f'https://s.example/{status}', status)
     row = res['rows'][0]
     assert (row['kind'], row['note'], row['status']) == (kind, note, status)
 
 
 def test_connect_error_retried_then_judged_dead(tmp_path, monkeypatch):
-    """ConnectError: retries заходов с паузами, итог — dead status 0 с именем беды."""
+    """ConnectError: retries of passes with pauses, the sum — dead status 0 with the trouble's name."""
     sleeps = []
     err = httpx.ConnectError('refused')
     res, calls = _one(tmp_path, monkeypatch, 'https://d.example/x',
@@ -96,11 +96,11 @@ def test_connect_error_retried_then_judged_dead(tmp_path, monkeypatch):
     row = res['rows'][0]
     assert row['kind'] == 'dead' and row['status'] == 0
     assert row['note'] == 'ConnectError'
-    assert len(calls) == 4 and len(sleeps) == 3          # пауза перед 2,3,4 заходом
+    assert len(calls) == 4 and len(sleeps) == 3          # a pause before passes 2, 3, 4
 
 
 def test_fleet_connect_glitch_recovered_counts_ok(tmp_path, monkeypatch):
-    """Троттлинг вебархива: первая попытка отвалилась, вторая ответила — жива."""
+    """The web archive's throttling: the first attempt fell off, the second answered — alive."""
     res, calls = _one(tmp_path, monkeypatch, 'https://w.example/snap',
                       [httpx.ConnectError('x'), 200])
     assert res['rows'][0]['kind'] == 'ok' and len(calls) == 2
@@ -108,12 +108,12 @@ def test_fleet_connect_glitch_recovered_counts_ok(tmp_path, monkeypatch):
 
 
 def test_http_404_not_retried(tmp_path, monkeypatch):
-    """404 — настоящий код, повторами не лечится: ровно один запрос."""
+    """404 is a real code, repeats do not cure it: exactly one request."""
     res, calls = _one(tmp_path, monkeypatch, 'https://g.example/gone', 404)
     assert len(calls) == 1 and res['ok'] is False
 
 
 def test_honest_ua_travels_with_every_request(tmp_path, monkeypatch):
-    """Браузерный UA реестры считают ботом — шлём скриптовый с контактом."""
+    """Registries count a browser UA as a bot — we send a script one with a contact."""
     res, calls = _one(tmp_path, monkeypatch, 'https://r.example/x', 200)
     assert all(h == web_links.WEB_LINKS_UA for _, h in calls)

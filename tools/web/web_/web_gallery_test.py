@@ -1,7 +1,7 @@
-"""Тесты галереи `web_gallery`: отжатие суффиксов и сводка — офлайн, HTTP кукла.
+"""Tests of the `web_gallery` gallery: squeezing the suffixes and the summary — offline, HTTP a doll.
 
-`httpx.AsyncClient` подменён в самом модуле httpx: `web_gallery` импортирует
-его внутри функций, адресного имени в модуле нет.
+`httpx.AsyncClient` is substituted in the httpx module itself: `web_gallery` imports it
+inside the functions, there is no addressable name in the module.
 """
 import asyncio
 import json
@@ -38,7 +38,7 @@ def _client(routes):
     return factory
 
 
-# ————— отжатие суффикса —————
+# ————— squeezing the suffix —————
 
 @pytest.mark.parametrize('thumb,base', [
     ('https://x/a-s.jpg', 'a.jpg'),
@@ -48,24 +48,24 @@ def _client(routes):
     ('https://x/a@2x.jpg', 'a.jpg'),
 ])
 def test_original_strips_thumb_suffix_and_flags_guess(thumb, base):
-    """Оригинал = имя без суффикса; если отжат — оригинал угадан (fallback не пуст)."""
+    """The original is the name without the suffix; if squeezed — the original is guessed (fallback not empty)."""
     orig, guess = web_gallery._original(thumb)
     assert orig.endswith('/' + base)
     assert guess == (thumb if base != thumb.rsplit('/', 1)[-1] else '')
 
 
 def test_original_without_suffix_is_not_a_guess():
-    """Нет суффикса — ссылка и есть настоящий оригинал, угадывать нечего."""
+    """No suffix — the link is the real original, there is nothing to guess."""
     assert web_gallery._original('https://x/a.jpg') == ('https://x/a.jpg', '')
 
 
 def test_original_url_without_file_extension_survives():
-    """Файл без расширения — не повод ронять разбор всей страницы."""
+    """A file without an extension is no reason to drop the parsing of the whole page."""
     orig, guess = web_gallery._original('https://x/v1.2/photo')
     assert orig == 'https://x/v1.2/photo'
 
 
-# ————— выборка из HTML —————
+# ————— selection from the HTML —————
 
 def _gallery(monkeypatch, html, url='https://site.example/g/page'):
     monkeypatch.setattr(httpx, 'AsyncClient', _client({url: _Resp(200, html)}))
@@ -73,21 +73,21 @@ def _gallery(monkeypatch, html, url='https://site.example/g/page'):
 
 
 def test_gallery_prefers_dumped_original_over_guess(monkeypatch):
-    """Миниатюра + оригинал в одном теге: в список попадает a.jpg, угадки нет."""
+    """A thumbnail + the original in one tag: a.jpg gets into the list, no guess."""
     rows = _gallery(monkeypatch,
                     '<img src="/img/a-s.jpg" data-src="/img/a.jpg">')
     assert rows == [{'url': 'https://site.example/img/a.jpg', 'fallback': ''}]
 
 
 def test_gallery_only_guess_keeps_fallback(monkeypatch):
-    """В дампе только миниатюра — оригинал угадан, fallback обязан остаться."""
+    """In the dump there is only a thumbnail — the original is guessed, fallback must stay."""
     rows = _gallery(monkeypatch, '<img src="/img/b-thumb.jpg">')
     assert rows == [{'url': 'https://site.example/img/b.jpg',
                      'fallback': 'https://site.example/img/b-thumb.jpg'}]
 
 
 def test_gallery_srcset_variants_merge_and_query_dropped(monkeypatch):
-    """srcset с дескрипторами и `?v=`: варианты одного фото — одна строка, guess первой."""
+    """srcset with descriptors and `?v=`: variants of one photo — one row, the guess first."""
     rows = _gallery(monkeypatch,
                     '<img srcset="/img/c-200x200.jpg 200w, /img/c-s.jpg 1w" '
                     'src="/img/c.png?v=3">')
@@ -99,16 +99,16 @@ def test_gallery_srcset_variants_merge_and_query_dropped(monkeypatch):
 
 
 def test_gallery_skips_service_graphics(monkeypatch):
-    """svg/ico — служебная графика, в фото не идёт; тег без картинок — пусто."""
+    """svg/ico are utility graphics, they do not go into the photos; a tag without pictures — empty."""
     rows = _gallery(monkeypatch,
                     '<img src="/logo.svg"><img src="/fav.ico"><p>text</p>')
     assert rows == []
 
 
-# ————— закачка —————
+# ————— the download —————
 
 def test_download_falls_back_on_404_and_writes_manifest(monkeypatch, tmp_path):
-    """Угаанный оригинал 404 — качаем fallback, имя файла — оригинал, реестр дописан."""
+    """The guessed original 404s — we download the fallback, the file name — the original, the registry appended."""
     items = [{'url': 'https://site.example/img/x.jpg',
               'fallback': 'https://site.example/img/x-s.jpg'}]
     routes = {'https://site.example/img/x.jpg': _Resp(404),
@@ -124,7 +124,7 @@ def test_download_falls_back_on_404_and_writes_manifest(monkeypatch, tmp_path):
 
 
 def test_download_skips_already_fetched_files(monkeypatch, tmp_path):
-    """Файл по имени уже скачан — повторного запроса нет, реестр не раздут."""
+    """The file by this name is already downloaded — no repeated request, the registry not bloated."""
     (tmp_path / 'y.jpg').write_bytes(b'old')
     (tmp_path / 'gallery.json').write_text(
         json.dumps([{'file': 'y.jpg', 'url': 'u'}]))
@@ -151,7 +151,7 @@ def test_download_skips_already_fetched_files(monkeypatch, tmp_path):
 
 
 def test_download_reports_error_when_both_variants_dead(monkeypatch, tmp_path):
-    """Ни оригинал, ни fallback — строка {'err': имя}, файл не создан."""
+    """Neither the original nor the fallback — a row {'err': name}, the file not created."""
     routes = {u: _Resp(404) for u in
               ('https://site.example/z.jpg', 'https://site.example/z-s.jpg')}
     monkeypatch.setattr(httpx, 'AsyncClient', _client(routes))

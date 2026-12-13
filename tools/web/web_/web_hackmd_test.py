@@ -1,10 +1,10 @@
-"""Тест парсера оглавления и выгрузки книги HackMD; HTTP подменён, сети нет."""
+"""A test of the contents parser and the HackMD book dump; HTTP is swapped, no network."""
 import pytest
 
 from web_ import web_hackmd
 
-# Fixture: три вида ссылок из живого оглавления + дубль, якорь, чужой хост,
-# якорная ссылка, картинка и ссылка внутри fenced-кода.
+# Fixture: three shapes of links from a live contents + a duplicate, an anchor, someone
+# else's host, an anchor link, a picture and a link inside fenced code.
 TOC = """Book Title
 ===
 
@@ -25,7 +25,7 @@ Contents
 
 
 def test_toc_keeps_order_dedupes_and_strips_anchors():
-    """Три вида ссылок сводятся к id; дубль, якорь, чужой хост и fenced-код — вне списка."""
+    """Three shapes of links fold into an id; a duplicate, an anchor, a foreign host and fenced code — off the list."""
     notes = web_hackmd.web_hackmd_toc(TOC)
 
     assert [n['note_id'] for n in notes] == [
@@ -36,7 +36,7 @@ def test_toc_keeps_order_dedupes_and_strips_anchors():
 
 
 def test_book_downloads_rewrites_index_and_concatenates(monkeypatch, tmp_path):
-    """Каталог: NN-slug.md по числу заметок, index.md с местными ссылками, all.md с заголовками."""
+    """The directory: NN-slug.md per the note count, index.md with local links, all.md with headlines."""
     toc_url = 'https://hackmd.io/@AcmeAsia/integrationdocs/download'
 
     def fake_get(url, timeout, retries=4):
@@ -58,7 +58,7 @@ def test_book_downloads_rewrites_index_and_concatenates(monkeypatch, tmp_path):
                      '03-3-legacy-note.md', 'all.md', 'index.md']
     index = (tmp_path / 'index.md').read_text()
     assert '(01-1-introduction-to-acme-pay-api.md)' in index
-    # недубль: обе ссылки на одну заметку ведут в один файл; чужое не тронуто
+    # the non-duplicate: both links to one note lead into one file; the foreign is untouched
     assert index.count('(01-1-introduction-to-acme-pay-api.md)') == 2
     assert 'https://status.example.com/hackmd-integrations' in index
     assert '(/bbbbbbbbbbbbbbbbbbbbbb)' in index
@@ -68,7 +68,7 @@ def test_book_downloads_rewrites_index_and_concatenates(monkeypatch, tmp_path):
 
 
 def test_book_skips_dead_note_keeps_others(monkeypatch, tmp_path):
-    """Снятая заметка — строка с пустым path, а не падение всей выгрузки."""
+    """A fetched-down note — a row with an empty path, not the fall of the whole dump."""
     def fake_get(url, timeout, retries=4):
         if url.endswith('/book/download'):
             return TOC.encode()
@@ -82,12 +82,12 @@ def test_book_skips_dead_note_keeps_others(monkeypatch, tmp_path):
 
     assert [r['path'] != '' for r in rows] == [True, False, True]
     assert not (tmp_path / '02-2-integration-process-flow.md').exists()
-    # битую ссылку index.md оставляет внешней, а не местной
+    # a broken link index.md keeps external, not local
     assert '(/kmlhfCKWR_a6O6YIzgaKEg#flow)' in (tmp_path / 'index.md').read_text()
 
 
 def test_get_retries_network_but_not_404(monkeypatch):
-    """Коннект-ошибка пересидивается повтором, 404 повторяется не больше одного кода."""
+    """A connect error is outlasted by a repeat, a 404 is repeated no more than one code."""
     import httpx
     calls = []
 

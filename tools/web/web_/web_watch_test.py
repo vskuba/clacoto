@@ -1,9 +1,9 @@
-"""Тесты `web_watch`: сборка JS-тела журнала и разбор CLI — офлайн, браузер подменён.
+"""Tests of `web_watch`: assembling the JS body of the journal and parsing the CLI — offline, the browser is substituted.
 
-`web_drive_page` (вход + Chromium) подменён ловушкой на аргументы: проверяется
-то, что `web_watch` сочиняет сам — JSON-врезка селекторов, блоки шагов с
-обнулением журнала, ловушка MutationObserver со старым значением и разбор
-`--init "файл|имя|аргумент"` в `__main__` (через `runpy`, тот же процесс).
+`web_drive_page` (login + Chromium) is substituted with a trap on the arguments: what is
+checked is what `web_watch` composes itself — the JSON insert of the selectors, the step
+blocks with the journal zeroed, the MutationObserver trap with the old value, and the parsing
+of `--init "file|name|argument"` in `__main__` (via `runpy`, the same process).
 """
 import json
 import runpy
@@ -18,7 +18,7 @@ from web_.web_watch import web_watch
 
 @pytest.fixture
 def captured(monkeypatch):
-    """Подмена страницы: собрать аргументы `web_drive_page` и вернуть фиктивный `value`."""
+    """The page substitution: gather the arguments of `web_drive_page` and return a dummy `value`."""
     box = {}
 
     def fake(url, script, *, login=None, init=None, chrome='', size=()):
@@ -30,51 +30,52 @@ def captured(monkeypatch):
 
 
 def _sel_json(script):
-    """Селекторы, реально врезанные в `const sel = ...;`, разобраны из JS обратно."""
+    """The selectors actually inserted into `const sel = ...;`, parsed back out of the JS."""
     line = [l for l in script.splitlines() if l.startswith('const sel = ')][0]
     return json.loads(line[len('const sel = '):].rstrip(';'))
 
 
-# ————— сборка JS-тела —————
+# ————— assembling the JS body —————
 
 def test_watch_selectors_are_valid_json_inside_script(captured):
-    """Кортеж селекторов врезается массивом, из которого JS читает те же строки."""
+    """The tuple of selectors is inserted as an array from which the JS reads the same strings."""
     result = web_watch('https://p/panel', ('#a', '.b c'))
 
     assert _sel_json(captured['script']) == ['#a', '.b c']
-    # ответ — ровно `value` страницы, без оболочки входа/консоли
+    # the answer is exactly the page's `value`, without the login/console shell
     assert result == {'before': {}, 'steps': []}
 
 
 def test_unicode_and_quotes_in_selector_survive_injection(captured):
-    """Кириллица не экранируется в юникод-эскейпы, кавычки экранируются: JS-строка остаётся строкой."""
+    """Cyrillic is not escaped into unicode escapes, quotes are escaped: the JS string stays a string.
+    The Cyrillic selector stays Cyrillic: it is data, the non-ASCII passthrough itself."""
     sel = 'input[placeholder="Ключ"]'
     web_watch('https://p', [sel])
 
     script = captured['script']
     assert _sel_json(script) == [sel]
-    assert '\\u041a' not in script  # ensure_ascii=False: живым текстом, не \u-побегом
+    assert '\\u041a' not in script  # ensure_ascii=False: live text, not a \u-escape
 
 
 def test_step_blocks_reset_log_and_record_outcome(captured):
-    """Каждый шаг: обнулить журнал, исполнить код, отложить подпись+снимок; порядок живёт."""
+    """Each step: zero the journal, run the code, set down the caption+snapshot; the order lives."""
     web_watch('https://p', ['#x'], steps=[
-        {'step': 'первый', 'js': 'click(q("#one"))'},
+        {'step': 'first', 'js': 'click(q("#one"))'},
         {'step': 'two', 'js': 'await wait(() => ready());'},
     ])
     script = captured['script']
 
-    # хвостовая `;` шаблона удваивается у шага со своей `;` — синтаксису не вредит
-    assert ('log.length = 0; click(q("#one"));\nsteps.push({step: "первый", '
+    # the template's trailing `;` doubles at a step with its own `;` — no harm to syntax
+    assert ('log.length = 0; click(q("#one"));\nsteps.push({step: "first", '
             'changes: log.slice(), visible: sum()});') in script
     assert 'log.length = 0; await wait(() => ready());;\nsteps.push' in script
     assert 'steps.push({step: "two", changes: log.slice(), visible: sum()});' in script
     assert script.index('click(q("#one"))') < script.index('await wait(')
-    assert script.count('log.length = 0;') == 2  # по одному сбросу на шаг
+    assert script.count('log.length = 0;') == 2  # one reset per step
 
 
 def test_step_without_label_pushes_empty_caption(captured):
-    """Шаг без подписи — пустая строка в `step`, а не `undefined` в отчёте."""
+    """A step without a caption — an empty string in `step`, not `undefined` in the report."""
     web_watch('https://p', ['#x'], steps=[{'js': 'go();'}])
 
     assert 'steps.push({step: "", changes: log.slice(), visible: sum()});' \
@@ -82,25 +83,25 @@ def test_step_without_label_pushes_empty_caption(captured):
 
 
 def test_no_steps_body_unchanged_but_before_still_taken(captured):
-    """Без шагов: `steps` пустой, но снимок `before` и наблюдатели остаются."""
+    """Without steps: `steps` is empty, but the `before` snapshot and the observers stay."""
     web_watch('https://p', ['#x'])
     script = captured['script']
 
     assert 'steps.push' not in script
     assert 'const before = sum();' in script
-    # наблюдатели навешаны ДО снимка — иначе первая же перемена промахнётся
+    # the observers are hung BEFORE the snapshot — otherwise the very first change is missed
     assert script.index('MutationObserver') < script.index('const before = sum();')
 
 
 def test_observers_record_old_values(captured):
-    """Ловушка ведёт `attributeOldValue`: без неё `was` в записях — вечно null."""
+    """The trap keeps `attributeOldValue`: without it `was` in the entries is forever null."""
     web_watch('https://p', ['#x'])
 
     assert '{attributes: true, attributeOldValue: true}' in captured['script']
 
 
 def test_page_kwargs_forwarded(captured):
-    """src позиционный, login/init/chrome/size — оболочке страницы как есть."""
+    """src is positional, login/init/chrome/size — to the page's shell as is."""
     init = {'file': 'https://p/page.mjs', 'name': 'initPage'}
     web_watch('https://p/panel', ['#a'], login=False, init=init,
               chrome='/bin/ch', size=(1440, 900))
@@ -110,22 +111,22 @@ def test_page_kwargs_forwarded(captured):
     assert captured['chrome'] == '/bin/ch' and captured['size'] == (1440, 900)
 
 
-# ————— CLI (`__main__`) —————
+# ————— the CLI (`__main__`) —————
 
 @pytest.fixture
 def cli(monkeypatch, capsys):
-    """Тот же процесс: подмена страницы в исходном модуле (from-import перетянётся)."""
+    """The same process: the page substitution in the source module (the from-import re-pulls it)."""
     box = {}
 
     def fake(url, script, *, login=None, init=None, chrome='', size=()):
         box.update(url=url, login=login, init=init, steps_seen=script.count('steps.push'))
-        return {'value': {'ok': True, 'why': 'правило display:grid перебивает'}}
+        return {'value': {'ok': True, 'why': 'the display rule:grid overrides'}}
     monkeypatch.setattr(page_mod, 'web_drive_page', fake)
     return box
 
 
 def _run_cli(monkeypatch, capsys, *argv):
-    # убрать уже импортированный модуль, иначе runpy предупредит о двойном импорте
+    # drop the already imported module, otherwise runpy warns about a double import
     monkeypatch.delitem(sys.modules, 'web_.web_watch', raising=False)
     monkeypatch.setattr(sys, 'argv', ['web_.web_watch', *argv])
     runpy.run_module('web_.web_watch', run_name='__main__')
@@ -133,18 +134,18 @@ def _run_cli(monkeypatch, capsys, *argv):
 
 
 def test_cli_repeats_become_watches_and_steps(monkeypatch, capsys, cli):
-    """`--watch`/`--step` по повторам; шаг из CLI — подпись равна коду; вывод — JSON живым текстом."""
+    """`--watch`/`--step` follow the repeats; a step from the CLI — the caption equals the code; output is JSON in live text."""
     out = _run_cli(monkeypatch, capsys, 'https://p/x',
                    '--watch', '#a', '--watch', '.b', '--step', 'go();')
 
     assert cli['url'] == 'https://p/x' and cli['steps_seen'] == 1
-    # `init` пустой → None, а не пустой словарь (оболочка ждёт автопоиск при None)
+    # `init` is empty → None, not an empty dict (the shell expects auto-find on None)
     assert cli['init'] is None
-    assert json.loads(out) == {'ok': True, 'why': 'правило display:grid перебивает'}
+    assert json.loads(out) == {'ok': True, 'why': 'the display rule:grid overrides'}
 
 
 def test_cli_init_two_parts(monkeypatch, capsys, cli):
-    """"файл|имя" без аргумента — два ключа, `argument` отсутствует."""
+    """"file|name" without an argument — two keys, `argument` absent."""
     _run_cli(monkeypatch, capsys, 'https://p', '--watch', '#a',
              '--init', 'page.mjs|initPage')
 
@@ -152,7 +153,7 @@ def test_cli_init_two_parts(monkeypatch, capsys, cli):
 
 
 def test_cli_init_argument_keeps_pipes(monkeypatch, capsys, cli):
-    """Третий сегмент не режется дальше: аргумент сам может несть `|`."""
+    """The third segment is not cut further: the argument itself can carry a `|`."""
     _run_cli(monkeypatch, capsys, 'https://p', '--watch', '#a',
              '--init', 'page.mjs|init|env=stage|fast')
 
@@ -160,7 +161,7 @@ def test_cli_init_argument_keeps_pipes(monkeypatch, capsys, cli):
 
 
 def test_cli_watch_is_required(monkeypatch, capsys, cli):
-    """Без `--watch` следить не за чем — CLI обязан отказать, а не гнать пустой корпус."""
+    """Without `--watch` there is nothing to watch — the CLI must refuse, not run an empty body."""
     with pytest.raises(SystemExit) as e:
         _run_cli(monkeypatch, capsys, 'https://p')
 
@@ -168,8 +169,8 @@ def test_cli_watch_is_required(monkeypatch, capsys, cli):
 
 
 def test_cli_init_single_token_rejects_cleanly(monkeypatch, capsys, cli):
-    """Одно слово без `|` — опечатка, ждём SystemExit с подсказкой, а не трейсбек."""
+    """One word without a `|` — a typo, we expect a SystemExit with a hint, not a traceback."""
     with pytest.raises(SystemExit) as stop:
         _run_cli(monkeypatch, capsys, 'https://p', '--watch', '#a', '--init', 'page.mjs')
     assert stop.value.code == 2
-    assert 'файл|имя' in capsys.readouterr().err
+    assert 'file|name' in capsys.readouterr().err

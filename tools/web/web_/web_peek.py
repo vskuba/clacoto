@@ -1,15 +1,17 @@
 """
-Сырой ответ живой страницы без браузера: статус, заголовки, тело, маркеры.
+The raw answer of a live page without a browser: status, headers, body, markers.
 
-Когда нужен факт «что сервер реально отдаёт», а не что нарисовал Chrome:
-доехал ли шаблон, в каком виде уходит JSON, под каким заголовком стоит кука,
-есть ли в странице её кусок. headless-Chrome-зонды (`web_probe`) для этого
-тяжеловаты: они считают геометрию там, где нужен один `grep` по ответу.
+When the fact "what the server really serves" is needed, and not what Chrome drew:
+whether the template arrived, in what shape the JSON goes out, under which header the
+cookie stands, whether its piece is in the page. The headless-Chrome probes
+(`web_probe`) are too heavy for this: they count geometry where a single `grep` over the
+answer is what is needed.
 
-Тело возвращается как есть и, если это JSON, разобранным тоже — потому что
-двери панелей отвечают JSON'ом, и проверять поле поля дешевле, чем искать его
-подстрокой. Маркеры ищутся построчно и называют номер строки: «куски шаблона
-видны на таких-то строках ответа» — тот же grep, что человек сделал бы руками.
+The body comes back as is and, if it is JSON, parsed as well — because the panel doors
+answer with JSON, and checking a field of the field is cheaper than hunting for it with a
+substring. The markers are sought line by line and name the line number: "the template's
+pieces are visible on such-and-such lines of the answer" — the same grep a person would do
+by hand.
 """
 import argparse
 import asyncio
@@ -21,7 +23,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* onto the path itself
 
 import httpx
 
@@ -31,43 +33,43 @@ from http_.http_pool import http_pool_client
 async def web_peek(url: str, method: str = 'GET', content: str = '',
                    headers: dict | None = None, timeout: float = 15,
                    follow_redirects: bool = False, proxy: str = '') -> dict:
-    """Один запрос без браузера — весь ответ как есть.
+    """One request without a browser — the whole answer as is.
 
-    Ищут словами: завантажити сторінку; загрузить страницу; http get без
-    браузера; сырой ответ сервера; что сайт отдаёт на самом деле.
+    Search: load a page; http get without a browser; the server's raw answer;
+    what the site really serves.
 
     Args:
-        url: адрес (полный; относительный — загляните в `uvicorn_panel_base`).
+        url: the address (full; a relative one — take a look into `uvicorn_panel_base`).
         method: GET/POST/PUT/DELETE.
-        content: тело как есть (JSON-строку сервер поймёт по content-type).
-        headers: заголовки запроса (свой Content-Type — сюда).
-        timeout: секунды.
-        follow_redirects: пройти по 30x до конечной страницы. ⚠ Умолчание —
-            **не ходить**: смысл этой функции в том, что сервер реально
-            прислал, и проглоченный редирект скрыл бы и код, и заголовок
-            `Location`, которые чаще всего и проверяют. Включают его, когда
-            нужна конечная страница, а не ответ по этому адресу: ЧПУ магазинов
-            сплошь и рядом отвечают `301` на вложенный путь, и без перехода
-            приходит пустое тело при живом разделе.
+        content: the body as is (the server will read a JSON string by the content-type).
+        headers: the request's headers (your own Content-Type — in here).
+        timeout: seconds.
+        follow_redirects: walk the 30x to the final page. ⚠ The default —
+            **do not walk**: this function's meaning is what the server really
+            sent, and a swallowed redirect would hide both the code and the
+            `Location` header, which are what gets checked most. It is turned on
+            when the final page is needed, not the answer at this address: the
+            shops' URL trees answer `301` to a nested path all over the place, and
+            without the walk an empty body arrives while the section is alive.
 
-        proxy: через какой выход идти — `http://user:pass@host:port` или
-            `host:port`. Пусто — с адреса машины.
+        proxy: which exit to go through — `http://user:pass@host:port` or
+            `host:port`. Empty — from the machine's address.
 
-            ⚠⚠ Не удобство: запрос к чужому сайту оставляет там наш адрес.
-            Панель, которая ходит за каталогом напрямую, а заказы шлёт через
-            выход, **связывает их для площадки сама** — замер показал два
-            разных адреса у одной работы.
+            ⚠⚠ Not a convenience: a request to someone else's site leaves our address
+            there. A panel that walks for the catalog directly but sends orders through
+            an exit **ties them together for the platform itself** — a measurement
+            showed two different addresses for one job.
 
     Returns:
-        {'status': код, 'headers': заголовки словарём, 'length': байт,
-         'text': тело текстом, 'json': объект, если это JSON, иначе None,
-         'url': конечный адрес — он отличается от запрошенного, если шли по
-         редиректам}
+        {'status': the code, 'headers': the headers as a dict, 'length': bytes,
+         'text': the body as text, 'json': the object if this is JSON, else None,
+         'url': the final address — it differs from the requested one if they
+         walked by redirects}
     """
-    # ⚠ Выход — частью ключа транспорта: у пула свой транспорт на каждый адрес,
-    # поэтому запрос через прокси не попадает в прямое соединение и наоборот
-    # (`http_pool.py`). Своего клиента под прокси здесь больше нет: он каждый раз
-    # закрывал бы себя, а с ним и соединения.
+    # ⚠ The exit is part of the transport's key: the pool has its own transport per
+    # address, so a request through a proxy does not land in the direct connection and
+    # the other way around (`http_pool.py`). There is no longer its own client under a
+    # proxy here: it would close itself each time, and with it the connections.
     async with http_pool_client(timeout=timeout, follow_redirects=follow_redirects,
                                 proxy=_proxy_url(proxy) if proxy else '') as c:
         r = await c.request(method, url, content=content or None,
@@ -82,14 +84,14 @@ async def web_peek(url: str, method: str = 'GET', content: str = '',
 
 
 async def web_peek_markers(url: str, markers: list, **kw) -> dict:
-    """Есть ли маркеры в ответе и на какой строке (в духе grep, одним вызовом).
+    """Are the markers in the answer and on which line (in the spirit of grep, one call).
 
     Args:
-        url, kw: см. `web_peek`.
-        markers: подстроки, которые ищем построчно в теле ответа.
+        url, kw: see `web_peek`.
+        markers: the substrings we seek line by line in the answer's body.
 
     Returns:
-        {маркер: номер строки или None}; статус ответа — под ключом 'status'.
+        {marker: the line number or None}; the answer's status — under the 'status' key.
     """
     page = await web_peek(url, **kw)
     lines = (page['text'] or '').splitlines()
@@ -98,14 +100,14 @@ async def web_peek_markers(url: str, markers: list, **kw) -> dict:
     return {'status': page['status'], **found}
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _proxy_url(proxy: str) -> str:
-    """Адрес выхода в том виде, в каком его ждёт httpx.
+    """The exit's address in the shape httpx expects.
 
-    ⚠ `ip:port` без схемы приходит сплошь и рядом (так его хранят реестры
-    прокси), а httpx на такой строке падает «Unsupported URL protocol».
-    Дописываем `http://`; строку со схемой и с логином не трогаем.
+    ⚠ `ip:port` without a scheme comes in all over the place (that is how proxy
+    registries store it), and httpx falls on such a string with "Unsupported URL
+    protocol". We append `http://`; a string with a scheme and with a login we do not touch.
     """
     clean = str(proxy or '').strip()
 
@@ -114,15 +116,15 @@ def _proxy_url(proxy: str) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Сырой ответ живой страницы: статус, тело, маркеры.')
-    ap.add_argument('url', help='полный адрес')
-    ap.add_argument('--markers', default='', help='подстроки через запятую')
-    ap.add_argument('--method', default='GET', help='метод запроса')
-    ap.add_argument('--body', default='', help='тело как есть')
-    ap.add_argument('--show', action='store_true', help='ещё и тело целиком')
-    ap.add_argument('--header', action='append', default=[], metavar='КЛЮЧ=значение',
-                    help='заголовок запроса, повторять (ключ API, Cookie, свой Content-Type)')
-    ap.add_argument('--timeout', type=float, default=15, help='секунды на запрос')
+        description='The raw answer of a live page: status, body, markers.')
+    ap.add_argument('url', help='the full address')
+    ap.add_argument('--markers', default='', help='the substrings comma-separated')
+    ap.add_argument('--method', default='GET', help='the request method')
+    ap.add_argument('--body', default='', help='the body as is')
+    ap.add_argument('--show', action='store_true', help='and the whole body too')
+    ap.add_argument('--header', action='append', default=[], metavar='NAME=value',
+                    help='a request header, repeatable (an API key, a Cookie, your own Content-Type)')
+    ap.add_argument('--timeout', type=float, default=15, help='seconds per request')
     ns = ap.parse_args()
     head = dict(h.split('=', 1) for h in ns.header) or None
     try:
@@ -138,4 +140,4 @@ if __name__ == '__main__':
                                                    else '')
         print(json.dumps(out, ensure_ascii=False, indent=1, default=str)[:8000])
     except (httpx.HTTPError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

@@ -1,8 +1,8 @@
-"""Тесты отпечатка сайта `web_fingerprint`: карта маркеров и версия — офлайн.
+"""Tests of the site fingerprint `web_fingerprint`: the marker map and the version — offline.
 
-httpx.AsyncClient подменён куклой: зонды приходят из словаря «путь → ответ»,
-сети нет. Проверяется разбор: стек по маркерам, развилка версии OpenCart,
-стопка leaks, слово «сбой» на упавшем зонде.
+httpx.AsyncClient is swapped for a doll: the probes come from a "path → answer" dict,
+there is no network. The parsing is checked: the stack by markers, the OpenCart version
+fork, the leaks stack, the word "failure" on a fallen probe.
 """
 import asyncio
 
@@ -19,7 +19,7 @@ class _Resp:
 
 
 def _client(routes, record=None, raises=None):
-    """AsyncClient-подделка: ответ по пути из `routes`; путь в `raises` — исключение."""
+    """A fake AsyncClient: the answer by path from `routes`; a path in `raises` — an exception."""
     def factory(**kw):
         class C:
             async def __aenter__(self):
@@ -44,7 +44,7 @@ def _run(url='https://site.example', **kw):
 
 
 def test_wordpress_markers_build_stack_and_leaks(monkeypatch):
-    """wp-json в теле и wp-content в robots: стек WordPress, leaks — не главная."""
+    """wp-json in the body and wp-content in robots: a WordPress stack, leaks — not the main page."""
     routes = {'/': _Resp(200, 'see /wp-json/ for api'),
               '/admin/': _Resp(404, ''),
               '/robots.txt': _Resp(200, 'wp-content/themes/x')}
@@ -53,12 +53,12 @@ def test_wordpress_markers_build_stack_and_leaks(monkeypatch):
     assert res['engine'] == 'WordPress'
     assert res['entries'] == {'/': 200, '/admin/': res['entries']['/admin/'],
                               '/robots.txt': 200}
-    assert res['leaks'] == ['/robots.txt']          # главная — не leak
+    assert res['leaks'] == ['/robots.txt']          # the main page is not a leak
     assert {e['marker'] for e in res['evidence']} == {'wp-json', 'wp-content'}
 
 
 def test_marker_from_cookie_counts_and_ua_sent(monkeypatch):
-    """Кука OCSESSID в заголовке — маркер так же силён, как в теле; UA шлём браузерный."""
+    """An OCSESSID cookie in the header — a marker just as strong as in the body; we send a browser UA."""
     seen = []
     routes = {'/': _Resp(200, '', {'Set-Cookie': 'OCSESSID=abc'}),
               '/admin/': _Resp(404, ''), '/robots.txt': _Resp(404, '')}
@@ -66,25 +66,25 @@ def test_marker_from_cookie_counts_and_ua_sent(monkeypatch):
                         _client(routes, record=seen))
     res = _run()
     assert res['engine'] == 'OpenCart'
-    assert 'кука сессии OpenCart' in [e['why'] for e in res['evidence']]
+    assert 'OpenCart session cookie' in [e['why'] for e in res['evidence']]
     assert [u for u, _ in seen] and all(ua == 'Mozilla/5.0' for _, ua in seen)
 
 
 def test_opencart_version_split_by_storage_probe(monkeypatch):
-    """Версия OpenCart: без зонда /system/storage/ — 2.0–2.2, с живым — 2.3+/3."""
+    """The OpenCart version: without a /system/storage/ probe — 2.0–2.2, with a live one — 2.3+/3."""
     routes = {'/': _Resp(200, 'index.php?route=common/home'),
               '/system/storage/': _Resp(404, '')}
     monkeypatch.setattr(web_fingerprint.httpx, 'AsyncClient', _client(routes))
     res = _run(probes=('/', '/system/storage/'))
-    assert res['version'] == '2.0–2.2 (storage не виден)'
-    # теперь storage-зонд отвечает — та же карта даёт другую ветку
+    assert res['version'] == '2.0–2.2 (storage not visible)'
+    # now the storage probe answers — the same map gives the other branch
     routes['/system/storage/'] = _Resp(200, 'index.php?route=install')
     res = _run(probes=('/', '/system/storage/'))
     assert res['version'] == '2.3+/3'
 
 
 def test_header_marker_alone_leaves_engine_unknown(monkeypatch):
-    """X-Powered-By — свидетельство, но не стек: движок остаётся '?'.  """
+    """X-Powered-By — a testimony, but not a stack: the engine stays '?'.  """
     routes = {p: _Resp(200, '', {'X-Powered-By': 'PHP/8.1'})
               for p in ('/', '/admin/', '/robots.txt')}
     monkeypatch.setattr(web_fingerprint.httpx, 'AsyncClient', _client(routes))
@@ -94,18 +94,18 @@ def test_header_marker_alone_leaves_engine_unknown(monkeypatch):
 
 
 def test_dead_probe_recorded_as_failure_not_status(monkeypatch):
-    """Упавший зонд — «сбой: ConnectError» в entries,Leaks его не подхватывает."""
+    """A fallen probe — "failure: ConnectError" in entries, Leaks does not pick it up."""
     import httpx
     routes = {'/': _Resp(200, ''), '/admin/': _Resp(301, '')}
     monkeypatch.setattr(web_fingerprint.httpx, 'AsyncClient',
                         _client(routes, raises={'/robots.txt': httpx.ConnectError('x')}))
     res = _run()
-    assert res['entries']['/robots.txt'] == 'сбой: ConnectError'
-    assert res['leaks'] == []           # 301 не leak, сбой — тем более
+    assert res['entries']['/robots.txt'] == 'failure: ConnectError'
+    assert res['leaks'] == []           # a 301 is not a leak, a failure all the more
 
 
 def test_url_trailing_slash_stripped_before_probing(monkeypatch):
-    """База с хвостовым слэшем не рождает `//admin/` — зонды идут чистыми путями."""
+    """A base with a trailing slash does not breed `//admin/` — the probes go with clean paths."""
     seen = []
     routes = {p: _Resp(200, '') for p in ('/', '/admin/', '/robots.txt')}
     monkeypatch.setattr(web_fingerprint.httpx, 'AsyncClient',

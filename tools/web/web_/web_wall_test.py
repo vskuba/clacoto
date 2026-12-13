@@ -1,8 +1,8 @@
-"""Тесты `web_wall`: вердикт «стена или ответ» — офлайн, вся логика в разборе.
+"""Tests of `web_wall`: the verdict "a wall or an answer" — offline, all the logic is in the parsing.
 
-`web_wall_scan` чистая: проверяются порядок правил (лимит раньше текста,
-challenge раньше капчи), пары-условия (телефон — только с словом) и улики.
-`web_wall_probe` — сеть подменена.
+`web_wall_scan` is pure: what is checked is the order of the rules (the limit before the text,
+the challenge before the captcha), the pair-conditions (the phone — only with a word) and the
+evidence. `web_wall_probe` — the network is substituted.
 """
 import asyncio
 
@@ -10,37 +10,38 @@ import web_.web_wall as wall_mod
 from web_.web_wall import web_wall_probe, web_wall_scan
 
 
-# ————— чистый разбор —————
+# ————— the pure parsing —————
 
 def test_clean_page_is_not_a_wall():
-    """Обычная страница — не стена: пустой вердикт, действие none."""
+    """An ordinary page is not a wall: an empty verdict, action none."""
     assert web_wall_scan('<form><input name="email"></form>') == {
         'wall': '', 'action': 'none', 'wait': None, 'evidence': []}
 
 
 def test_rate_limit_by_status_and_header():
-    """429 + Retry-After: ждать столько, сколько сказал сайт, улики по обеим находкам."""
-    v = web_wall_scan(' глушка с капчей g-recaptcha ', status=429,
+    """429 + Retry-After: wait as much as the site said, evidence for both findings."""
+    v = web_wall_scan(' plug with a captcha g-recaptcha ', status=429,
                       headers={'Retry-After': '120'})
     assert v['wall'] == 'limit' and v['action'] == 'wait' and v['wait'] == 120
     assert v['evidence'] == ['status 429', 'Retry-After=120']
 
 
 def test_rate_limit_words_win_over_captcha_html():
-    """Страница-глушка лимита полна слов про капчу — сначала лимит, не капча."""
+    """The limit's plug-page is full of words about a captcha — first the limit, not the captcha."""
     v = web_wall_scan('too many requests, g-recaptcha', status='200')
-    assert v['wall'] == 'limit' and v['evidence'] == ['rate-limit словами']
-    assert v['wait'] is None                          # сайт окно не назначил
+    assert v['wall'] == 'limit' and v['evidence'] == ['rate-limit in words']
+    assert v['wait'] is None                          # the site appointed no window
 
 
 def test_cf_challenge_by_header_without_html():
-    """Cloudflare умеет прилететь без challenge-страницы — заголовок решает."""
+    """Cloudflare knows how to fly in without a challenge page — the header decides."""
     v = web_wall_scan('', headers={'CF-Mitigated': 'Challenge'})
     assert v['wall'] == 'challenge' and v['action'] == 'human'
 
 
 def test_kinds_and_their_actions():
-    """Каждая стена названа своим маркером; замок антибрутфорса — сменой выхода."""
+    """Each wall is named by its own marker; the antibrute-force lock — by changing the exit.
+    The identity sample stays Ukrainian: it is data, the Ukrainian branch of the marker."""
     assert web_wall_scan('Just a moment...')['wall'] == 'challenge'
     assert web_wall_scan('<div class="g-recaptcha"></div>')['wall'] == 'captcha'
     assert web_wall_scan('верифікація особи: РНОКПП')['wall'] == 'identity'
@@ -50,34 +51,36 @@ def test_kinds_and_their_actions():
 
 
 def test_challenge_outranks_captcha_inside_it():
-    """Форма тонет внутри challenge-страницы с виджетом: вердикт — challenge."""
+    """The form drowns inside a challenge page with a widget: the verdict is challenge."""
     v = web_wall_scan('challenges.cloudflare.com ... <div class="g-recaptcha">')
     assert v['wall'] == 'challenge'
 
 
 def test_phone_needs_both_field_and_the_ask():
-    """Телефон — только пара: `type="tel"` в доставке магазина — не стена."""
+    """The phone — only the pair: `type="tel"` in a shop's delivery is not a wall.
+    The first sample stays Russian: it is data, the Russian branch of the confirmation word."""
     assert web_wall_scan('<input type="tel"> введите код подтверждения')['wall'] == 'phone'
-    assert web_wall_scan('<input type="tel"> адрес доставки')['wall'] == ''
+    assert web_wall_scan('<input type="tel"> delivery address')['wall'] == ''
 
 
 def test_blocked_statuses():
-    """451 блокирует без слов; 403 — только с текстом блока; 403 'пусто' — не блок."""
+    """451 blocks without words; 403 — only with blocking text; 403 "empty" is not a block.
+    The blocking sample stays Russian: it is data, the Russian branch of the marker."""
     assert web_wall_scan('', status=451)['wall'] == 'blocked'
     assert web_wall_scan('аккаунт заблокирован', status=403)['wall'] == 'blocked'
-    assert web_wall_scan('просто доступ закрыт', status=403)['wall'] == ''
+    assert web_wall_scan('just access closed', status=403)['wall'] == ''
 
 
 def test_status_is_a_string_too():
-    """Коды приезжают и строкой — вердикт не должен от этого съезжать."""
+    """The codes arrive as a string too — the verdict must not drift because of it."""
     assert web_wall_scan('', status='429')['wall'] == 'limit'
     assert web_wall_scan('too many requests', status='429')['evidence'] == ['status 429']
 
 
-# ————— качалка (подменённая) —————
+# ————— the downloader (substituted) —————
 
 def test_probe_adds_status_and_final_url(monkeypatch):
-    """`web_wall_probe` — вердикт скана плюс фактические код и адрес ответа."""
+    """`web_wall_probe` — the scan's verdict plus the actual code and address of the answer."""
     class _Resp:
         status_code, url = 403, 'https://site.test/challenge.html'
         text = 'Just a moment'
