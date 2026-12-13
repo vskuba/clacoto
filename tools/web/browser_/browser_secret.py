@@ -1,76 +1,76 @@
-"""Шифрование значений, которые опасно держать в базе открытым текстом.
+"""Encrypting values that are dangerous to keep in the database in plain text.
 
-**Почему шифрование, а не хэш.** Хэш — односторонняя функция, из него исходное
-значение не достаётся в принципе; он отвечает на вопрос «это то же самое значение?»
-(так проверяют пароль при входе), но не на вопрос «какое значение там было». Пароль от
-чужого сайта нужен нам целиком: его подставляют в поле формы и показывают человеку в
-кабинете. Значит нужно обратимое преобразование — шифрование с ключом.
+**Why encryption, not a hash.** A hash is a one-way function, the original value
+cannot be extracted from it at all; it answers "is this the same value?"
+(that is how a login password is checked), but not "what was the value there". We need the
+password of someone else's site in full: it is substituted into a form field and shown to a person in the
+cabinet. So a reversible transformation is needed — encryption with a key.
 
-**От чего защищает.** Ключ живёт в окружении (`.env`), а не в базе, и вместе с ней не
-уезжает. Дамп базы, файл бэкапа, открытая веб-консоль СУБД, SQL-инъекция, украденный
-том с данными — всё это отдаёт нападающему шифротекст, из которого без ключа ничего не
-следует. Именно этот случай здесь и закрывается: полные бэкапы базы снимаются
-регулярно, и без шифрования пароль от чужого сайта лёг бы в каждый из них открытым
-текстом.
+**What it protects from.** The key lives in the environment (`.env`), not in the database, and does not
+travel with it. A database dump, a backup file, an open DB web console, an SQL injection, a stolen
+data volume — all of these hand the attacker ciphertext from which, without the key, nothing
+follows. This is exactly the case closed here: full database backups are taken
+regularly, and without encryption the password of someone else's site would lie in every one of them in plain
+text.
 
-**От чего не защищает, и это важно понимать.** Приложение обязано уметь расшифровывать
-— иначе значение не подставить в форму. Значит любой, кто получил и код на сервере, и
-`.env`, получает и значения. Точно так же шифрование ничего не даёт против того, у
-кого есть доступ к самому кабинету: там значение показывается сырым, за тем его и
-хранят. Шифрование разделяет две разные вещи — «добрался до базы» и «добрался до
-приложения», — и делает первое бесполезным без второго.
+**What it does not protect from, and it matters to understand this.** The application must be able to decrypt
+— otherwise the value cannot be substituted into a form. So anyone who got both the code on the server and
+`.env` also gets the values. Likewise encryption gives nothing against someone who
+has access to the cabinet itself: there the value is shown raw, and that is why it is
+stored that way. Encryption separates two different things — "reached the database" and "reached the
+application" — and makes the first useless without the second.
 
-**Формат.** `enc:v1:<шифротекст>`. Префикс нужен, чтобы отличать зашифрованное от
-обычного: в одной колонке лежат и открытые значения (адрес стенда, логин, номер
-версии), и закрытые. Без метки пришлось бы гадать по виду строки. Номер версии —
-чтобы смена алгоритма не потребовала гадать, чем зашифрована старая запись.
+**Format.** `enc:v1:<ciphertext>`. The prefix is needed to tell encrypted from
+plain: one column holds both plain values (a stand's address, a login, a version
+number) and closed ones. Without a marker one would have to guess by the string's look. The version number —
+so that an algorithm change does not require guessing what an old record was encrypted with.
 
-Fernet (AES-128-CBC + HMAC-SHA256) взят из `cryptography`: он проверяет подпись при
-расшифровке и не даёт молча получить мусор из подменённой строки. Свой велосипед на
-AES здесь был бы ровно тем местом, где ошибаются.
+Fernet (AES-128-CBC + HMAC-SHA256) is taken from `cryptography`: it verifies the signature on
+decrypt and does not let you silently get junk out of a substituted string. A homemade
+bicycle with AES here would be exactly the place where people make mistakes.
 """
 
 import os
 
 from logging_.logging_ import logger_info
 
-# Переменная окружения с ключом. Ключ — 32 байта в base64, как их выдаёт
-# `Fernet.generate_key()`; в репозитории его нет и быть не может, в `.env.dist`
-# лежит пустое значение с пояснением, на прод он едет секретом CI.
+# The environment variable holding the key. The key is 32 bytes in base64, as
+# `Fernet.generate_key()` issues them; the repository has none and cannot, `.env.dist`
+# holds an empty value with an explanation, to production it travels as a CI secret.
 BROWSER_SECRET_ENV_KEY = 'BROWSER_SECRET_KEY'
 
-# Метка зашифрованного значения. Версия в префиксе: сменится алгоритм — сменится
-# `v2`, и старые записи останутся читаемыми, пока их не перепишут.
+# The marker of an encrypted value. A version in the prefix: if the algorithm changes — it
+# becomes `v2`, and old records stay readable until they are rewritten.
 BROWSER_SECRET_PREFIX = 'enc:v1:'
 
-# Что показываем вместо значения, если ключа нет или он не тот. Молча отдать пустую
-# строку нельзя: человек решил бы, что переменная не заполнена, и завёл бы её заново
-# поверх целой записи.
-BROWSER_SECRET_UNREADABLE = '<не расшифровать: проверьте BROWSER_SECRET_KEY>'
+# What we show instead of the value if there is no key or it is the wrong one. Silently handing out an empty
+# string is not on: a person would decide the variable is unfilled and create it anew
+# over an intact record.
+BROWSER_SECRET_UNREADABLE = '<cannot decrypt: check BROWSER_SECRET_KEY>'
 
 
 def browser_secret_ready() -> bool:
-    """Есть ли рабочий ключ. По нему страница решает, можно ли заводить секреты."""
+    """Whether there is a working key. By it the page decides whether secrets can be created."""
     return _fernet() is not None
 
 
 def browser_secret_is_encrypted(value: str) -> bool:
-    """Значение уже зашифровано — по метке, а не по виду строки."""
+    """The value is already encrypted — by the marker, not by the string's look."""
     return str(value or '').startswith(BROWSER_SECRET_PREFIX)
 
 
 def browser_secret_encrypt(value: str) -> str:
     """
-    Зашифровать значение. Returns: `enc:v1:<шифротекст>`.
+    Encrypt a value. Returns: `enc:v1:<ciphertext>`.
 
     Raises:
-        RuntimeError: ключа нет. Именно исключение, а не тихое сохранение открытым
-            текстом: человек пометил значение секретным и вправе считать, что оно
-            секретным и легло. Молчаливая подмена поведения здесь — худший исход из
-            возможных, потому что обнаружится она при утечке.
+        RuntimeError: no key. Exactly an exception, not a silent save in plain
+            text: a person marked the value secret and is entitled to consider it
+            secret and stored so. A silent substitution of behavior here is the worst outcome
+            possible, because it would be discovered at a leak.
 
-    Уже зашифрованное не шифруем повторно: правка соседнего поля строки не должна
-    наматывать слои — расшифровать такое смог бы только столько же раз подряд.
+    We do not encrypt an already encrypted value again: editing a neighbor field of the string must not
+    wind up layers — such a thing could be decrypted only the same number of times in a row.
     """
     value = str(value or '')
     if browser_secret_is_encrypted(value):
@@ -79,22 +79,22 @@ def browser_secret_encrypt(value: str) -> str:
     fernet = _fernet()
     if fernet is None:
         raise RuntimeError(
-            f'{BROWSER_SECRET_ENV_KEY} не задан — секретное значение сохранять некуда')
+            f'{BROWSER_SECRET_ENV_KEY} is unset — there is nowhere to store a secret value')
 
     return BROWSER_SECRET_PREFIX + fernet.encrypt(value.encode()).decode()
 
 
 def browser_secret_decrypt(value: str) -> str:
     """
-    Расшифровать значение. Не помечено меткой — вернуть как есть.
+    Decrypt a value. Not marked with the label — return as is.
 
-    Не помечено — значит лежало открытым: обычная переменная либо запись, заведённая
-    до появления шифрования. Такое возвращаем без изменений, иначе страница перестала
-    бы показывать всё, что было заведено раньше.
+    Not marked — means it lay plain: an ordinary variable or a record created
+    before encryption appeared. Such a thing we return unchanged, otherwise the page would
+    stop showing everything created earlier.
 
-    Сбой расшифровки не роняет запрос: испорченная или чужая строка — это одна
-    переменная, а список рисуется целиком. Вместо значения уходит `BROWSER_SECRET_
-    UNREADABLE`, и человек видит, что запись есть, но ключ к ней не подходит.
+    A decrypt failure does not crash the request: a broken or foreign string is one
+    variable, and the list is drawn whole. Instead of the value goes `BROWSER_SECRET_
+    UNREADABLE`, and a person sees that the record exists but the key does not fit it.
     """
     value = str(value or '')
     if not browser_secret_is_encrypted(value):
@@ -107,21 +107,21 @@ def browser_secret_decrypt(value: str) -> str:
     try:
         return fernet.decrypt(value[len(BROWSER_SECRET_PREFIX):].encode()).decode()
     except Exception as error:
-        logger_info(f'browser_secret: значение не расшифровано: {type(error).__name__}: {error}')
+        logger_info(f'browser_secret: value not decrypted: {type(error).__name__}: {error}')
 
         return BROWSER_SECRET_UNREADABLE
 
 
 def _fernet():
     """
-    Шифровальщик по ключу из окружения, либо `None`, если ключа нет или он негоден.
+    The cipher by the key from the environment, or `None` if there is no key or it is unfit.
 
-    Не кэшируем: `Fernet` дёшев в создании, а кэш пережил бы правку `.env` и заставлял
-    бы перезапускать процесс ради смены ключа. Читаем окружение каждый раз, чтобы
-    ключ, доставленный деплоем, подхватился рестартом контейнера и только им.
+    We do not cache: `Fernet` is cheap to create, and a cache would outlive a `.env` edit and
+    force restarting the process just to change the key. We read the environment every time so that
+    the key delivered by deploy is picked up by a container restart and only by it.
 
-    Импорт внутри функции: библиотека нужна лишь тем, кто работает с секретами, а
-    модуль читают и в тестах схемы, где её присутствие не обязано быть условием.
+    The import is inside the function: the library is needed only by those who work with secrets, and
+    the module is also read in schema tests, where its presence must not be a condition.
     """
     key = str(os.getenv(BROWSER_SECRET_ENV_KEY) or '').strip()
     if not key:
@@ -132,7 +132,7 @@ def _fernet():
 
         return Fernet(key.encode())
     except Exception as error:
-        logger_info(f'browser_secret: ключ {BROWSER_SECRET_ENV_KEY} не годится: '
+        logger_info(f'browser_secret: key {BROWSER_SECRET_ENV_KEY} is unfit: '
                     f'{type(error).__name__}: {error}')
 
         return None
