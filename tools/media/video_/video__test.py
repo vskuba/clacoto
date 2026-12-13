@@ -1,10 +1,10 @@
-"""Тесты `video_`: нарезка кадров, геометрия кропов, дубли поворотов, выдача — офлайн.
+"""Tests for `video_`: frame cutting, crop geometry, turn duplicates, output — offline.
 
-ffmpeg/ffprobe подставлены (`subprocess.run`, `shutil.which`), модель YuNet — файл в
-`tmp_path`, детектор — двойник: проверяется своя логика (тайминги кадров, строка
-фильтра, отсечение дублей, сортировка по качеству, paths/лист, разбор CLI), а не
-живое видео. Реальным cv2 рисуем только синтетические кадры и считаем кропы — CPU,
-без диска кроме `tmp_path`.
+ffmpeg/ffprobe are faked (`subprocess.run`, `shutil.which`), the YuNet model is a
+file in `tmp_path`, the detector is a double: what is checked is our own logic
+(frame timings, the filter line, duplicate cutting, sorting by quality,
+paths/sheet, CLI parsing), not live video. Real cv2 only draws synthetic frames
+and computes crops — CPU, no disk but `tmp_path`.
 """
 import subprocess
 from pathlib import Path
@@ -19,10 +19,10 @@ from video_.video_ import (_drop_same_turns, _face_crop, _iou, _yunet_faces,
                            video_duration, video_faces, video_frames, video_main)
 
 
-# ————— ffprobe: длительность —————
+# ————— ffprobe: duration —————
 
 def test_duration_parses_probe_seconds(monkeypatch):
-    """Секунды из stdout ffprobe; запрос строится по файлу."""
+    """Seconds from ffprobe stdout; the request is built from the file."""
     seen = {}
 
     def run(cmd, **kw):
@@ -35,17 +35,17 @@ def test_duration_parses_probe_seconds(monkeypatch):
 
 
 def test_duration_unreadable_is_zero(monkeypatch):
-    """Пустой вывод и `N/A` — ffmpeg файл не видит: 0.0, а не исключение."""
+    """Empty output and `N/A` — ffmpeg does not see the file: 0.0, not an exception."""
     for stdout in ('', 'N/A'):
         monkeypatch.setattr(video.subprocess, 'run',
                             lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout=stdout, stderr=''))
         assert video_duration('broken.mp4') == 0.0, stdout
 
 
-# ————— ffmpeg: нарезка кадров —————
+# ————— ffmpeg: cutting frames —————
 
 def _fake_ffmpeg(monkeypatch, files, rc=0):
-    """Двойник ffmpeg: пишет файлы по шаблону `f_%04d.jpg` из аргументов команды."""
+    """An ffmpeg double: writes files by the `f_%04d.jpg` pattern from the command arguments."""
     calls = []
 
     def run(cmd, **kw):
@@ -64,7 +64,7 @@ def _touch(p):
 
 
 def test_frames_without_ffmpeg_returns_empty(monkeypatch):
-    """Нет бинарника ffmpeg — пустой список, ничего не запускаем."""
+    """No ffmpeg binary — an empty list, we launch nothing."""
     monkeypatch.setattr(video.shutil, 'which', lambda name: None)
     monkeypatch.setattr(video.subprocess, 'run',
                         lambda *a, **k: pytest.fail('ffmpeg called but absent'))
@@ -72,7 +72,7 @@ def test_frames_without_ffmpeg_returns_empty(monkeypatch):
 
 
 def test_frames_ffmpeg_error_returns_empty(monkeypatch, tmp_path):
-    """ffmpeg вернул ненулевой код — кадров нет, пустой список."""
+    """ffmpeg returned a nonzero code — no frames, an empty list."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     _fake_ffmpeg(monkeypatch, [_touch], rc=1)
@@ -80,7 +80,7 @@ def test_frames_ffmpeg_error_returns_empty(monkeypatch, tmp_path):
 
 
 def test_frames_sec_maps_frame_number_to_time(monkeypatch, tmp_path):
-    """Кадр N лежит на секунде (N-1)·every; список отсортирован по имени (он же по времени)."""
+    """Frame N lies at second (N-1)·every; the list is sorted by name (time too)."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     _fake_ffmpeg(monkeypatch, [_touch, _touch, _touch])
@@ -91,7 +91,7 @@ def test_frames_sec_maps_frame_number_to_time(monkeypatch, tmp_path):
 
 
 def test_frames_every_builds_fps_filter(monkeypatch, tmp_path):
-    """Шаг нарезки живёт в фильтре `fps=1/every`: 0.5 c → 2 кадра/с, 4 c → 0.25."""
+    """The cutting step lives in the `fps=1/every` filter: 0.5 s → 2 frames/s, 4 s → 0.25."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     for every, fps in ((0.5, 'fps=2.0'), (4.0, 'fps=0.25')):
@@ -101,7 +101,7 @@ def test_frames_every_builds_fps_filter(monkeypatch, tmp_path):
 
 
 def test_frames_width_scales_render(monkeypatch, tmp_path):
-    """`width` добавляет `scale=W:-1`, без него фильтр чище."""
+    """`width` adds `scale=W:-1`, without it the filter is cleaner."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     calls = _fake_ffmpeg(monkeypatch, [_touch])
@@ -112,7 +112,7 @@ def test_frames_width_scales_render(monkeypatch, tmp_path):
 
 
 def test_frames_default_dir_named_after_video(monkeypatch, tmp_path):
-    """Без `out` кадры уходят в `<видео>.frames/` рядом с файлом, каталог создаётся сам."""
+    """Without `out` frames go to `<video>.frames/` next to the file, the directory is made itself."""
     video_file = tmp_path / 'movie.mp4'
     video_file.write_bytes(b'')
     _fake_ffmpeg(monkeypatch, [_touch])
@@ -123,7 +123,7 @@ def test_frames_default_dir_named_after_video(monkeypatch, tmp_path):
 
 
 def test_frames_stale_renders_removed(monkeypatch, tmp_path):
-    """Прошлый нарез не смешивается с новым: старые `f_*.jpg` стираются до запуска."""
+    """The past cut does not mix with the new one: old `f_*.jpg` are erased before the launch."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     out = tmp_path / 'f'
@@ -135,18 +135,18 @@ def test_frames_stale_renders_removed(monkeypatch, tmp_path):
     assert len(got) == 2 and 'f_9999' not in repr(got)
 
 
-# ————— геометрия: IoU и кропы —————
+# ————— geometry: IoU and crops —————
 
 def test_iou_identical_disjoint_and_partial():
-    """Одинаковые боксы — 1, непересекающиеся — 0, половина наложения — треть."""
+    """Identical boxes — 1, non-overlapping — 0, half coverage — a third."""
     assert _iou((10, 10, 50), (10, 10, 50)) == 1.0
-    assert _iou((0, 0, 10), (10, 0, 10)) == 0.0        # касание краями — не пересечение
+    assert _iou((0, 0, 10), (10, 0, 10)) == 0.0        # edges touching — not an overlap
     assert _iou((0, 0, 10), (100, 100, 10)) == 0.0
     assert _iou((0, 0, 10), (5, 0, 10)) == pytest.approx(50 / 150)
 
 
 def test_iou_degenerate_boxes_no_crash():
-    """Нулевая сторона бокса — 0.0, а не деление на ноль."""
+    """A zero box side — 0.0, not a division by zero."""
     assert _iou((0, 0, 0), (0, 0, 0)) == 0.0
     assert _iou((0, 0, 0), (5, 5, 10)) == 0.0
 
@@ -156,64 +156,64 @@ def _found(sec, box, score):
 
 
 def test_same_turn_dup_keeps_higher_score():
-    """Тот же поворот в соседнем кадре — остаётся только кадр с лучшим качеством."""
+    """The same turn in a neighboring frame — only the best-quality frame stays."""
     a, b = _found(0.0, (10, 10, 90), 50), _found(2.0, (10, 10, 90), 80)
     assert _drop_same_turns([a, b]) == [b]
 
 
 def test_same_turn_lower_duplicate_after_best_dropped():
-    """Худший дубль после лучшего — тише воды: лучший не подменяется."""
+    """A worse duplicate after the best — quiet: the best is not replaced."""
     a, b = _found(0.0, (10, 10, 90), 80), _found(2.0, (10, 10, 90), 50)
     assert _drop_same_turns([a, b]) == [a]
 
 
 def test_same_turn_equal_score_keeps_first():
-    """Равный score — без замены: остаётся первый (строгое сравнение)."""
+    """An equal score — no swap: the first stays (strict comparison)."""
     a, b = _found(0.0, (10, 10, 90), 70), _found(2.0, (10, 10, 90), 70)
     assert _drop_same_turns([a, b]) == [a]
 
 
 def test_other_turn_or_far_frame_kept_whole():
-    """Другой поворот (IoU низкий) или далёкий кадр — не дубль, оба остаются."""
+    """Another turn (low IoU) or a far frame — not a duplicate, both stay."""
     near_turn = _found(0.0, (0, 0, 100), 50)
     other_place = _found(2.0, (60, 0, 100), 50)       # IoU = 4000/16000 < 0.6
-    far_same_place = _found(4.0, (0, 0, 100), 50)     # за окном 2.5 с
+    far_same_place = _found(4.0, (0, 0, 100), 50)     # past the 2.5 s window
     kept = _drop_same_turns([near_turn, other_place, far_same_place])
     assert kept == [near_turn, other_place, far_same_place]
 
 
 def _textured(size=200):
-    """Кадр с фактурой (косые полосы): фильтр Лапласа даёт ненулевую резкость."""
+    """A frame with texture (slanted stripes): the Laplacian filter gives nonzero sharpness."""
     g = (np.indices((size, size)).sum(axis=0) * 3 % 200).astype('uint8')
     return np.dstack([g] * 3)
 
 
 def test_crop_centered_square_shifted_up():
-    """Кроп — квадрат вокруг лица, центр сдвинут вверх на 10% стороны (лоб+подбородок)."""
+    """The crop is a square around the face, the center shifted up by 10% of the side (forehead+chin)."""
     img = _textured()
     crop, sharp = _face_crop(cv2, img, (100, 100, 20, 20), 44)
-    # cx=110, cy=int(110-4.4)=105 ⇒ окно y 83..127, x 88..132
+    # cx=110, cy=int(110-4.4)=105 ⇒ the window y 83..127, x 88..132
     assert crop is not None and crop.shape == (44, 44, 3)
     assert np.array_equal(crop, img[83:127, 88:132])
     assert sharp > 0
 
 
 def test_crop_clipped_at_frame_edge(monkeypatch, tmp_path):
-    """Лицо у угла кадра — то, что есть, без отказа: кроп срезан по краю."""
+    """A face at the frame corner — what there is, no refusal: the crop is cut at the edge."""
     img = _textured()
     crop, sharp = _face_crop(cv2, img, (0, 0, 20, 20), 44)
-    # cx=10, cy=5 ⇒ y 0..27, x 0..32 — квадрат не вышел, но обрезан
+    # cx=10, cy=5 ⇒ y 0..27, x 0..32 — the square stayed in, but trimmed
     assert crop is not None and crop.shape == (27, 32, 3)
 
 
 def test_crop_outside_frame_is_none():
-    """За кадром или заноза уже 16 px — None и нулевая резкость."""
+    """Past the frame or the sliver is under 16 px — None and zero sharpness."""
     img = _textured()
     assert _face_crop(cv2, img, (5000, 5000, 20, 20), 44) == (None, 0.0)
-    assert _face_crop(cv2, img, (197, 197, 20, 20), 44) == (None, 0.0)  # полоса 15 px
+    assert _face_crop(cv2, img, (197, 197, 20, 20), 44) == (None, 0.0)  # a 15 px sliver
 
 
-# ————— детектор YuNet: модель и разбор строк —————
+# ————— the YuNet detector: the model and parsing rows —————
 
 class _FakeDet:
     def __init__(self, rows):
@@ -228,7 +228,7 @@ class _FakeDet:
 
 
 class _FakeCv2:
-    """Только фабрика детектора; остальной cv2 в `_yunet_faces` не зовётся."""
+    """Only the detector factory; the rest of cv2 is not called in `_yunet_faces`."""
 
     def __init__(self, rows):
         self.dets = []
@@ -248,25 +248,25 @@ def _model_at(monkeypatch, tmp_path, name='yunet2023.onnx', exists=True):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b'onnx')
     monkeypatch.setattr(video, 'YUNET_PATH', p)
-    # прежний домашний кэш — в несуществующий tmp: тесты не должны видеть модель
-    # живой машины там, где ждут закачку в кэш слоя
-    monkeypatch.setattr(video, 'YUNET_PATH_OLD', tmp_path / 'нет-прежнего-кэша' / 'm.onnx')
+    # the old home cache — into a nonexistent tmp: tests must not see the
+    # live machine's model where a layer-cache download is expected
+    monkeypatch.setattr(video, 'YUNET_PATH_OLD', tmp_path / 'no-old-cache' / 'm.onnx')
     return p
 
 
 def test_yunet_reuses_cached_model(monkeypatch, tmp_path):
-    """Модель на диске — скачивания нет, строки детектора возвращаются как есть."""
+    """The model on disk — no download, detector rows come back as they are."""
     p = _model_at(monkeypatch, tmp_path)
     monkeypatch.setattr(video.urllib.request, 'urlretrieve',
                         lambda *a, **k: pytest.fail('model re-downloaded'))
     cv2f = _FakeCv2([[1.0, 2.0, 30.0, 30.0, 0.9]])
     rows = _yunet_faces(cv2f, _textured(60))
     assert rows == [[1.0, 2.0, 30.0, 30.0, 0.9]]
-    assert cv2f.dets[0].sizes == [(60, 60)]  # размер кадра передан детектору
+    assert cv2f.dets[0].sizes == [(60, 60)]  # the frame size is passed to the detector
 
 
 def test_yunet_downloads_model_when_absent(monkeypatch, tmp_path):
-    """Модели нет — один качаем в каталог кэша моделей (здесь — в tmp), каталог создаём."""
+    """No model — we download once into the model cache directory (here — into tmp), creating it."""
     got = {}
     p = _model_at(monkeypatch, tmp_path, name='fresh.onnx', exists=False)
 
@@ -280,7 +280,7 @@ def test_yunet_downloads_model_when_absent(monkeypatch, tmp_path):
 
 
 def test_yunet_falls_back_to_old_cache(monkeypatch, tmp_path):
-    """Модель уже скачана в прежнем домашнем кэше — качаем мимо: детектор смотрит в неё."""
+    """The model is already downloaded into the old home cache — we bypass downloading: the detector reads it."""
     monkeypatch.setattr(video, 'YUNET_PATH', tmp_path / 'cache' / 'yunet2023.onnx')
     old = tmp_path / 'old-cache' / 'yunet2023.onnx'
     old.parent.mkdir(parents=True, exist_ok=True)
@@ -294,10 +294,10 @@ def test_yunet_falls_back_to_old_cache(monkeypatch, tmp_path):
 
 
 def test_yunet_model_dirs_from_home(tmp_path, monkeypatch):
-    """Кэш модели — `~/.cache/clacoto/models`, прежний домашний кэш — только чтение."""
+    """The model cache is `~/.cache/clacoto/models`, the old home cache — read only."""
     import importlib
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.setenv('USERPROFILE', str(tmp_path))     # Path.home() на случай windows-хоста
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))     # Path.home() in case of a windows host
     try:
         fresh = importlib.reload(video)
         assert fresh.YUNET_PATH == tmp_path / '.cache' / 'clacoto' / 'models' / 'yunet2023.onnx'
@@ -308,16 +308,16 @@ def test_yunet_model_dirs_from_home(tmp_path, monkeypatch):
 
 
 def test_yunet_no_faces_is_empty(monkeypatch, tmp_path):
-    """Детектор вернул None вместо строк — пустой список, а не TypeError."""
+    """The detector returned None instead of rows — an empty list, not TypeError."""
     _model_at(monkeypatch, tmp_path)
     monkeypatch.setattr(video.urllib.request, 'urlretrieve', lambda *a: pytest.fail('download'))
     assert _yunet_faces(_FakeCv2(None), _textured(60)) == []
 
 
-# ————— video_faces: весь путь на синтетике —————
+# ————— video_faces: the whole path on synthetics —————
 
 def _img(patches=(), shape=(360, 640)):
-    """Кадр-заготовка: линейный градиент + опциональные шахматные пятна (лицо «в фокусе»)."""
+    """A frame blank: a linear gradient + optional checker patches (a face "in focus")."""
     h, w = shape
     yy = np.tile(np.linspace(0, 255, h).astype('uint8')[:, None], (1, w))
     img = np.dstack([yy[..., None]] * 3).copy()
@@ -328,7 +328,7 @@ def _img(patches=(), shape=(360, 640)):
 
 
 def _faces_env(monkeypatch, tmp_path, patches_per_frame, rows_per_frame):
-    """Видео-подделка: кадры пишет двойник ffmpeg, лица возвращает двойник YuNet'а."""
+    """A video fake: frames are written by the ffmpeg double, faces come from the YuNet double."""
     video_file = tmp_path / 'v.mp4'
     video_file.write_bytes(b'')
     frames = [_img(p) for p in patches_per_frame]
@@ -341,7 +341,7 @@ def _faces_env(monkeypatch, tmp_path, patches_per_frame, rows_per_frame):
 
 
 def test_faces_dedupes_and_ranks_best(monkeypatch, tmp_path):
-    """Поворот-дубль из соседнего кадра схлопнут в лучший, сортировка по качеству, лист у первой."""
+    """A duplicate turn from a neighbor frame collapses into the best, sorted by quality, the sheet on the first."""
     out = tmp_path / 'faces'
     vfile = _faces_env(
         monkeypatch, tmp_path,
@@ -350,7 +350,7 @@ def test_faces_dedupes_and_ranks_best(monkeypatch, tmp_path):
                         [(400, 90, 70, 70, 0.9)], [(300, 200, 20, 20, 0.9)]])
     rows = video_faces(vfile, str(out), 2.0)
 
-    # кадр 1 — тот же бокс, но размыто: дубль, остаётся резкий кадр 0; мелкое лицо (20 px) — мимо
+    # frame 1 — the same box but blurred: a duplicate, the sharp frame 0 stays; a small face (20 px) — out
     assert {r['sec'] for r in rows} == {0.0, 4.0}
     assert all(r['score'] > 0 for r in rows)
     assert [r['score'] for r in rows] == sorted([r['score'] for r in rows], reverse=True)
@@ -362,7 +362,7 @@ def test_faces_dedupes_and_ranks_best(monkeypatch, tmp_path):
 
 
 def test_faces_top_limits_crops(monkeypatch, tmp_path):
-    """`top` — потолок числа кропов; лишние лица в лист не попадают."""
+    """`top` — the ceiling of crop count; extra faces do not reach the sheet."""
     out = tmp_path / 'faces'
     vfile = _faces_env(
         monkeypatch, tmp_path,
@@ -375,7 +375,7 @@ def test_faces_top_limits_crops(monkeypatch, tmp_path):
 
 
 def test_faces_none_found_no_sheet(monkeypatch, tmp_path):
-    """Ни одного лица — пустой список и никаких листов."""
+    """Not a single face — an empty list and no sheets at all."""
     out = tmp_path / 'faces'
     vfile = _faces_env(monkeypatch, tmp_path,
                        patches_per_frame=[[], []], rows_per_frame=[None, None])
@@ -384,7 +384,7 @@ def test_faces_none_found_no_sheet(monkeypatch, tmp_path):
 
 
 def test_faces_default_dir_next_to_video(monkeypatch, tmp_path):
-    """Без `out` кропы и лист живут в `<видео>.faces/` рядом с видео."""
+    """Without `out` crops and the sheet live in `<video>.faces/` next to the video."""
     vfile = _faces_env(monkeypatch, tmp_path,
                        patches_per_frame=[[(100, 100, 60)]],
                        rows_per_frame=[[(100, 100, 60, 60, 0.9)]])
@@ -395,7 +395,7 @@ def test_faces_default_dir_next_to_video(monkeypatch, tmp_path):
 
 
 def test_faces_min_side_cuts_small_faces(monkeypatch, tmp_path):
-    """`min_side` отсекает и пристойные было лица: 80 px требует — 60/70 px мимо."""
+    """`min_side` cuts off even decent-looking faces: 80 px asked — 60/70 px are out."""
     out = tmp_path / 'faces'
     vfile = _faces_env(
         monkeypatch, tmp_path,
@@ -429,7 +429,7 @@ def test_cli_frames_maps_flags_and_lists_rows(monkeypatch, capsys):
 def test_cli_frames_without_frames_says_so(monkeypatch, capsys):
     monkeypatch.setattr(video, 'video_frames', lambda *a: [])
     video_main(['frames', 'v.mp4'])
-    assert capsys.readouterr().out.strip() == 'кадров нет'
+    assert capsys.readouterr().out.strip() == 'no frames'
 
 
 def test_cli_faces_prints_rows_and_sheet_once(monkeypatch, capsys):
@@ -439,18 +439,18 @@ def test_cli_faces_prints_rows_and_sheet_once(monkeypatch, capsys):
     video_main(['faces', 'v.mp4', '--top', '2', '--min', '50'])
     out = capsys.readouterr().out
     assert 'score    940  c0.jpg' in out and 'score    500  c1.jpg' in out
-    assert out.count('лист:') == 1 and 'лист: sheet.jpg' in out
+    assert out.count('sheet:') == 1 and 'sheet: sheet.jpg' in out
 
 
 def test_cli_faces_no_faces(monkeypatch, capsys):
     monkeypatch.setattr(video, 'video_faces', lambda *a: [])
     video_main(['faces', 'v.mp4'])
     out = capsys.readouterr().out
-    assert out.strip() == 'лиц не найдено' and 'лист:' not in out
+    assert out.strip() == 'no faces found' and 'sheet:' not in out
 
 
 def test_cli_defaults_passed_through(monkeypatch):
-    """Дефолты argparse — те же, что у функций: every 2.0, top 12, min 40."""
+    """The argparse defaults are the functions' own: every 2.0, top 12, min 40."""
     seen = {}
 
     def record(key):
