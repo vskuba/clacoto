@@ -1,41 +1,41 @@
-"""Читаемый текст страницы: то, что видит человек, — в том виде, в каком его поймёт LLM.
+"""Readable page text: what a person sees — in the form an LLM will understand.
 
-Три способа отдать страницу модели, и два из них плохи. **HTML** — это сотни
-килобайт разметки, из которых значимы полтора десятка строк; в запрос он не влезает,
-а влезет — половина внимания модели уйдёт на классы и `<div>`. **Снимок дерева
-доступности** (`browser_snapshot`) отвечает на другой вопрос: там роли, подписи и
-селекторы, то есть «за что тут можно нажать», а не «что здесь написано» — по нему не
-прочитать ни письмо, ни объявление, ни статью.
+Three ways to hand a page to the model, and two of them are bad. **HTML** is hundreds
+of kilobytes of markup of which a dozen and a half lines matter; it does not fit into a request,
+and if it fits — half of the model's attention goes to classes and `<div>`s. **The accessibility
+tree snapshot** (`browser_snapshot`) answers a different question: it has roles, labels and
+selectors, i.e. "what can be clicked here", not "what is written here" — by it you cannot
+read a letter, an announcement, or an article.
 
-Отсюда третий: **видимый текст с сохранённой структурой.** Заголовки остаются
-заголовками (`##`), пункты списка — пунктами (`- `), поля формы показывают своё
-значение. Невидимое выброшено: `display: none`, `aria-hidden`, скрипты и стили. Это
-дешевле HTML в десятки раз и читается моделью без пояснений — то же, что она видит в
-обычном сообщении.
+Hence the third: **visible text with structure kept.** Headings stay headings
+(`##`), list items — items (`- `), form fields show their value. The invisible is thrown
+out: `display: none`, `aria-hidden`, scripts and styles. This is
+cheaper than HTML by tens of times and the model reads it without explanations — the same thing it sees in
+an ordinary message.
 
-⚠ **Скрытое выброшено намеренно, и это не мелочь.** Страница держит в разметке
-шаблоны будущих сообщений, заготовки модальных окон и меню, которых на экране нет.
-Попади они в текст, модель отвечала бы на то, чего человек не видел.
+⚠ **The hidden is thrown out on purpose, and it is no trifle.** A page keeps in its markup
+templates of future messages, modal-window blanks, and menus that are not on screen.
+Let them into the text, and the model would answer to what a person never saw.
 """
 
 from logging_.logging_ import logger_info
 
-# Сколько знаков текста отдаём. Двадцать тысяч — это ~5 тысяч токенов: столько
-# страница стоит в запросе к модели, и больше в разумный запрос не влезает. Обрезка
-# идёт сверху вниз, и текст остаётся осмысленным: начало страницы почти всегда
-# важнее её подвала.
+# How many text characters we hand out. Twenty thousand is ~5 thousand tokens: that is
+# what a page costs in a model request, and more does not fit into a reasonable request. The cut
+# goes top to bottom, and the text stays meaningful: the page's beginning is almost always
+# more important than its footer.
 BROWSER_READ_TEXT_LIMIT = 20000
 
-# Сколько ссылок отдаём. Ссылки нужны, чтобы модель могла сказать «иди сюда»; в
-# подвале их бывают сотни, и ценность у них падает с первого десятка.
+# How many links we hand out. Links are needed so the model can say "go here"; a footer
+# can hold hundreds of them, and their value falls off after the first dozen.
 BROWSER_READ_LINK_LIMIT = 200
 
 BROWSER_READ_LINK_TEXT_LIMIT = 120
 
-# Разбор идёт **внутри страницы**, а не над её HTML в Python: видимость элемента
-# знает только браузер (`getComputedStyle`), и в разметке её нет ни в каком виде.
-# Обход вручную, а не `innerText`, ради структуры: `innerText` отдаёт плоскую
-# простыню, в которой заголовок неотличим от абзаца, а поле формы — от подписи.
+# The parse runs **inside the page**, not over its HTML in Python: only the browser
+# knows an element's visibility (`getComputedStyle`), and the markup has it in no form.
+# A manual walk, not `innerText`, for the sake of structure: `innerText` hands out a flat
+# sheet in which a heading is indistinguishable from a paragraph, and a form field from a label.
 BROWSER_READ_JS = """
 ([selector, limit, wantLinks, linkLimit, linkTextLimit]) => {
   const root = document.querySelector(selector) || document.body;
@@ -70,21 +70,21 @@ BROWSER_READ_JS = """
     return style.display === 'none' || style.visibility === 'hidden';
   };
 
-  // Поле формы показывает своё значение: без него страница профиля выглядит
-  // набором подписей без ответов, а именно ответы и спрашивают.
+  // A form field shows its value: without it a profile page looks like
+  // a set of labels with no answers, and the answers are exactly what gets asked.
   const fieldText = (el) => {
     const tag = el.tagName.toLowerCase();
     const type = (el.getAttribute('type') || '').toLowerCase();
     const label = (el.getAttribute('placeholder') || el.getAttribute('aria-label')
                    || el.getAttribute('name') || type || tag).trim();
     if (type === 'checkbox' || type === 'radio') {
-      return '[' + label + ': ' + (el.checked ? 'да' : 'нет') + ']';
+      return '[' + label + ': ' + (el.checked ? 'yes' : 'no') + ']';
     }
-    // Пароль не показываем даже здесь: текст страницы уезжает в запрос к модели и
-    // в журнал, а введённое в поле пароля туда попасть не должно ни разу.
+    // We do not show a password even here: the page text leaves into a model request and
+    // into the journal, and what was typed into a password field must never get there.
     if (type === 'password') return '[' + label + ': ***]';
     const value = el.value == null ? '' : String(el.value).slice(0, 200);
-    return '[' + label + (value ? ': ' + value : ': пусто') + ']';
+    return '[' + label + (value ? ': ' + value : ': empty') + ']';
   };
 
   const walk = (node) => {
@@ -142,33 +142,33 @@ BROWSER_READ_JS = """
 async def browser_read_page(page, selector: str = 'body', links: bool = False,
                             limit: int = BROWSER_READ_TEXT_LIMIT) -> dict:
     """
-    Видимый текст страницы (или её части) с сохранённой структурой.
+    The page's visible text (or of its part) with structure kept.
 
-    Ищут словами: прочитать страницу; прочитать содержимое страницы; что
-    написано на странице; видимый текст страницы без разметки.
+    Search: read the page; read the page contents; what is
+    written on the page; the page's visible text without markup.
 
     Args:
-        page: страница Playwright.
-        selector: корень чтения. `body` — вся страница; `main`, `.chat` — её часть,
-            и это главный способ сократить текст осмысленно, а не обрезкой по счёту
-            знаков: подвал сайта модели не нужен ни в каком объёме.
-        links: собрать заодно ссылки — «куда с этой страницы можно уйти».
-        limit: предел на знаки текста.
+        page: a Playwright page.
+        selector: the reading root. `body` — the whole page; `main`, `.chat` — its part,
+            and this is the main way to cut the text meaningfully, not by a character-count
+            chop: the model needs the site footer in no volume.
+        links: gather links along the way — "where one can go from this page".
+        limit: a cap on text characters.
 
     Returns:
         dict: `title`, `url`, `text`, `chars`, `truncated`, `links`.
 
-    ⚠ **Сбой чтения — пустой текст, а не исключение.** Страница может уйти на
-    другую прямо во время обхода (`Execution context was destroyed`), и ронять из-за
-    этого весь ответ незачем: причина уезжает в `error`, а вызывающий решает,
-    повторять ли.
+    ⚠ **A read failure — empty text, not an exception.** The page may go to
+    another one right during the walk (`Execution context was destroyed`), and dropping the whole
+    answer because of it is pointless: the reason leaves into `error`, and the caller
+    decides whether to retry.
     """
     try:
         result = await page.evaluate(BROWSER_READ_JS,
                                      [selector or 'body', int(limit), bool(links),
                                       BROWSER_READ_LINK_LIMIT, BROWSER_READ_LINK_TEXT_LIMIT])
     except Exception as e:
-        logger_info(f'[browser] текст страницы не прочитался: {str(e).splitlines()[0]}')
+        logger_info(f'[browser] page text did not read: {str(e).splitlines()[0]}')
         return {'title': '', 'url': _url(page), 'text': '', 'chars': 0,
                 'truncated': False, 'links': [], 'error': str(e).splitlines()[0][:200]}
 
@@ -187,25 +187,25 @@ async def browser_read_page(page, selector: str = 'body', links: bool = False,
 
 def browser_read_squeeze(text: str) -> str:
     """
-    Приводит собранный текст к читаемому виду: пустые строки, отступы, повторы.
+    Brings the assembled text to a readable look: empty lines, indents, repeats.
 
-    Обход даёт много пустоты: каждая `div`-обёртка просит перевод строки, и на
-    типичной вёрстке их по десятку на абзац. Отдельно выбрасываются **подряд идущие
-    одинаковые строки** — так выглядит меню, отрисованное дважды (для широкого
-    экрана и для узкого), и модель, увидев его дважды, честно решает, что на
-    странице два меню.
+    The walk gives much emptiness: every `div` wrapper asks for a newline, and on a
+    typical layout there are a dozen of them per paragraph. Separately thrown out are **consecutive
+    identical lines** — that is how a menu drawn twice (for a wide
+    screen and for a narrow one) looks, and a model seeing it twice honestly
+    decides the page has two menus.
     """
     lines = []
     for raw in str(text or '').split('\n'):
         line = ' '.join(raw.split())
         if not line:
-            # Пустые строки не копим: одна разделяет абзацы, десять ничего не
-            # добавляют, а места в запросе к модели стоят столько же.
+            # We do not hoard empty lines: one separates paragraphs, ten add
+            # nothing, and they cost the same room in a model request.
             if lines and lines[-1] != '':
                 lines.append('')
             continue
-        # Одинокий маркер пункта остаётся от списка, у которого текст в дочернем
-        # блоке: строка «- » ниже своего же содержимого сбивает с толку.
+        # A lonely bullet marker is left by a list whose text is in a child
+        # block: a "- " line below its own content confuses.
         if line == '-':
             continue
         if lines and lines[-1] == line:
@@ -216,8 +216,8 @@ def browser_read_squeeze(text: str) -> str:
 
 
 def _url(page) -> str:
-    """Адрес страницы. Свойство, а не запрос в браузер: занятая своим JavaScript
-    страница не должна задерживать ответ."""
+    """The page address. A property, not a request into the browser: a page busy
+    with its own JavaScript must not delay the answer."""
     try:
         return page.url
     except Exception:
@@ -225,8 +225,8 @@ def _url(page) -> str:
 
 
 async def _title(page) -> str:
-    """Заголовок страницы. В отличие от адреса это вызов в страницу, поэтому и
-    неудача здесь обычное дело: пустая строка честнее исключения."""
+    """The page title. Unlike the address this is a call into the page, so a
+    failure here is ordinary: an empty string is fairer than an exception."""
     try:
         return await page.title()
     except Exception:
