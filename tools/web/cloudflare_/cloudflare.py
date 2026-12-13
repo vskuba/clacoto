@@ -1,51 +1,53 @@
-"""Cloudflare Turnstile: виджет на живой странице — найти, нажать, дождаться токен.
+"""Cloudflare Turnstile: the widget on a live page — find, click, wait for the token.
 
-Вызов сидит в чужом iframe и часто ещё и в теневом корне: обычный селектор
-его не видит, а `querySelectorAll('iframe')` по документу отвечает пустотой
-даже тогда, когда человек видит перед собой чекбокс. Модуль закрывает три
-грабли: найти сквозь тень, нажать мышью по центру (доверенное событие), и
-объяснить по сети, почему токен так и не пришёл.
+The challenge lives in a foreign iframe and often also in a shadow root: an
+ordinary selector does not see it, and `querySelectorAll('iframe')` over the
+document answers empty even when a person sees a checkbox right in front of
+them. The module closes three pitfalls: find through the shadow, click with the
+mouse at the center (a trusted event), and explain via the network why the token
+never arrived.
 
-## ⚠ Токен ≠ успех
+## ⚠ Token ≠ success
 
-Поле ответа появляется на странице до прохождения вызова — пустое или
-вчерашнее. Годится только непустой **после клика**; за этим и смотрит
-`cloudflare_token_wait`.
+The response field appears on the page before the challenge passes — empty or
+from yesterday. Only a non-empty one **after the click** counts; that is what
+`cloudflare_token_wait` watches.
 
-## ⚠ Молчание громче ошибки
+## ⚠ Silence is louder than an error
 
-Непройденный вызов не даёт ни исключения, ни кода на странице: спиннер
-сменяется исходным чекбоксом, консоль молчит. Причина видна только в сети —
-её собирает `cloudflare_watch`, а разбирает `cloudflare_challenge_diagnose`.
+A failed challenge gives neither an exception nor a code on the page: the
+spinner turns back into the original checkbox, the console says nothing. The
+reason is visible only in the network — `cloudflare_watch` collects it,
+`cloudflare_challenge_diagnose` parses it.
 
-Страницу и прокси модуль не заводит: ему приносят готовую `page` из
-`browser_` или из своего CLI.
+The module starts no page and no proxy: it is handed a ready `page` from
+`browser_` or from its own CLI.
 """
 import asyncio
 
-# Хост вызова и поле, куда движок вписывает ответ.
+# The challenge host and the field where the engine writes the answer.
 CLOUDFLARE_WIDGET_HOST = 'challenges.cloudflare.com'
 CLOUDFLARE_TOKEN_INPUT = 'input[name*="cf-turnstile-response"]'
 
-# Короткая строка токеном не бывает: меньше этого числа — поле пустое.
+# A short string is never a token: under this count — the field is empty.
 CLOUDFLARE_TOKEN_MIN_LEN = 60
 
-# Разумный предел прохождения: спиннер крутится секунды, минуты — признак
-# того, что раунд пошёл по кругу.
+# A sane completion ceiling: the spinner spins for seconds, minutes mean the
+# round went in circles.
 CLOUDFLARE_TOKEN_TIMEOUT_MS = 60000
 CLOUDFLARE_TOKEN_POLL_MS = 1000
 
-# Признаки состояний внутри iframe. Подписи движок не переводит — смотрим на
-# его английские слова; пустой текст (спиннер, галочка-картинка) так не
-# классифицируется, для него остаются токен и сеть.
+# State marks inside the iframe. The engine does not translate its captions — we
+# look at its English words; empty text (a spinner, a picture checkmark) does not
+# classify, for it there remain the token and the network.
 CLOUDFLARE_STATE_MARKS = (
     ('error', ('error', 'failed')),
     ('ok', ('success', 'verified')),
     ('checkbox', ('verify you are human',)),
 )
 
-# Обход документа с открытыми теневыми корнями: первый iframe вызова и его
-# rect в системе вьюпорта — той же, которой говорит мышь.
+# A document walk with shadow roots open: the first challenge iframe and its
+# rect in viewport coordinates — the same language the mouse speaks.
 CLOUDFLARE_WIDGET_JS = """
 (host) => {
   const find = (root) => {
@@ -68,23 +70,23 @@ CLOUDFLARE_WIDGET_JS = """
 
 
 async def cloudflare_widget_box(page) -> dict | None:
-    """Найти iframe вызова на странице сквозь тень; нет виджета — None.
+    """Find the challenge iframe on the page through the shadow; no widget — None.
 
     Args:
-        page: страница Playwright (async API).
+        page: a Playwright page (async API).
 
-    Возвращает `{'x', 'y', 'w', 'h', 'src'}` — координаты вьюпорта, в центр
-    которых и бьёт `cloudflare_widget_click`.
+    Returns `{'x', 'y', 'w', 'h', 'src'}` — viewport coordinates, and
+    `cloudflare_widget_click` hits their center.
     """
     return await page.evaluate(CLOUDFLARE_WIDGET_JS, CLOUDFLARE_WIDGET_HOST)
 
 
 async def cloudflare_widget_click(page) -> bool:
-    """Кликнуть по центру чекбокса вызова мышью; False — виджета нет.
+    """Click the challenge checkbox center with the mouse; False — no widget.
 
-    Именно `mouse.click`: доверительное событие, которого хочет защита.
-    `.click()` по элементу остаётся синтетическим и на managed-раунде
-    кончается спиннером без токена.
+    Exactly `mouse.click`: the trusted event the protection wants. An element
+    `.click()` stays synthetic and on a managed round ends in a spinner with no
+    token.
     """
     box = await cloudflare_widget_box(page)
     if not box or box['w'] < 2:
@@ -94,13 +96,13 @@ async def cloudflare_widget_click(page) -> bool:
 
 
 async def cloudflare_widget_state(page) -> str:
-    """Состояние видимого виджета словами: 'checkbox' | 'ok' | 'error' | 'pending'.
+    """The visible widget's state in words: 'checkbox' | 'ok' | 'error' | 'pending'.
 
-    Читает текст iframe вызова насквозь через `page.frames`: cross-origin
-    для JS здесь не преграда, Playwright сидит выше той политики. 'pending' —
-    iframe есть, но текст не классифицируется (спиннер, галочка-картинка);
-    пустая строка — iframe не найден. Окончательный ответ всё равно за
-    токеном и сетью.
+    Reads the challenge iframe's text straight through `page.frames`: for JS a
+    cross-origin is a wall here, but Playwright sits above that policy.
+    'pending' — the iframe exists but its text does not classify (a spinner, a
+    picture checkmark); an empty string — no iframe found. The final answer
+    still belongs to the token and the network.
     """
     seen = False
     for frame in page.frames:
@@ -118,7 +120,7 @@ async def cloudflare_widget_state(page) -> str:
 
 
 async def cloudflare_token_read(page) -> str:
-    """Прочитать поле ответа вызова на странице; пусто — поля нет или он пуст."""
+    """Read the challenge's response field on the page; empty — no field or it is empty."""
     return await page.evaluate(
         "(s) => { const i = document.querySelector(s);"
         " return i ? (i.value || '') : ''; }", CLOUDFLARE_TOKEN_INPUT)
@@ -126,10 +128,10 @@ async def cloudflare_token_read(page) -> str:
 
 async def cloudflare_token_wait(page, timeout_ms: int = CLOUDFLARE_TOKEN_TIMEOUT_MS,
                                 poll_ms: int = CLOUDFLARE_TOKEN_POLL_MS) -> str:
-    """Дожидаться непустого токена после клика; сорвался — пустая строка.
+    """Wait for a non-empty token after the click; gave up — an empty string.
 
-    Опрашивает поле, а не событие: успеха как события у вызова нет, есть
-    только момент, когда движок вписывает ответ в форму.
+    Polls the field, not an event: the challenge has no success event, only the
+    moment the engine writes the answer into the form.
     """
     left = timeout_ms / 1000
     while left > 0:
@@ -142,11 +144,11 @@ async def cloudflare_token_wait(page, timeout_ms: int = CLOUDFLARE_TOKEN_TIMEOUT
 
 
 def cloudflare_watch(page) -> dict:
-    """Начать сбор ответов вызова на странице; вернуть состояние со слушателем.
+    """Start collecting the page's challenge responses; return the state with the listener.
 
-    В `state['events']` — строки `{'url', 'status'}` без запросных токенов и
-    тел: их хватает разбору, а протокол вызова — не то, что стоит хранить.
-    Отвязка — `state['stop']()`; без неё слушатель переживёт сессию.
+    `state['events']` holds `{'url', 'status'}` rows without request tokens and
+    bodies: enough for parsing, and the challenge protocol is not worth storing.
+    Detach — `state['stop']()`; without it the listener outlives the session.
     """
     state: dict = {'events': []}
 
@@ -165,36 +167,37 @@ def cloudflare_watch(page) -> dict:
 
 
 def cloudflare_challenge_diagnose(events: list, token: str = '') -> dict:
-    """Объяснить по собранным ответам, почему вызов не дал токена.
+    """Explain, from the collected responses, why the challenge gave no token.
 
     Args:
-        events: строки из `cloudflare_watch(page)['events']`.
-        token: токен со страницы; непустой перекрывает всё — вызов пройден.
+        events: rows from `cloudflare_watch(page)['events']`.
+        token: the token from the page; non-empty overrides everything — the
+            challenge passed.
 
-    Правила выросли из живых прогонов. 401 на `/pat/` без последующего
-    выпуска токена — браузеру нечем платить Private State Token: этого API
-    нет в Chromium без приватных песочниц, и никакие маски отпечатка тут не
-    помогают. Ответы `/fo/` с 4xx — страница вызова отклонена по очкам,
-    вопрос к репутации адреса выхода, не к браузеру. 204 на `/i/` — норма,
-    телеметрия дошла; отдельным правилом не считается.
+    The rules grew out of live runs. A 401 on `/pat/` with no following token
+    issuance — the browser has nothing to pay the Private State Token with: the
+    API is absent from Chromium without private state APIs, and no fingerprint
+    masks help here. `/fo/` answers with 4xx — the challenge page was rejected on
+    score, the question is the exit address's reputation, not the browser's.
+    A 204 on `/i/` is normal, telemetry arrived; not a rule of its own.
     """
     if len(token) >= CLOUDFLARE_TOKEN_MIN_LEN:
-        return {'verdict': 'passed', 'why': 'токен на странице'}
+        return {'verdict': 'passed', 'why': 'token on the page'}
     if not events:
-        return {'verdict': 'silent', 'why': 'ни одного ответа вызова'}
+        return {'verdict': 'silent', 'why': 'not a single challenge response'}
     if any(e['status'] == 401 and '/pat/' in e['url'] for e in events):
         return {'verdict': 'pat-missing',
-                'why': '401 на redemption-вызове: браузеру нечем платить '
-                       'Private State Token — нужен браузер с этим API'}
+                'why': '401 on the redemption call: the browser cannot pay a '
+                       'Private State Token — needs a browser with this API'}
     if any('/fo/' in e['url'] and e['status'] >= 400 for e in events):
         return {'verdict': 'scored',
-                'why': 'страница вызова отклонена: репутация адреса выхода'}
+                'why': 'challenge page rejected: exit address reputation'}
     return {'verdict': 'unknown',
-            'why': f'{len(events)} ответов без известного признака'}
+            'why': f'{len(events)} responses with no known sign'}
 
 
 def _cli() -> None:
-    """Разовый замер виджета: открыть адрес, найти, нажать, дождаться, объяснить."""
+    """A one-off widget measurement: open the address, find, click, wait, explain."""
     import argparse
     import json
 
@@ -202,7 +205,7 @@ def _cli() -> None:
     parser.add_argument('url')
     parser.add_argument('--proxy', default='')
     parser.add_argument('--timeout', type=int, default=60,
-                        help='секунд ждать токен после клика')
+                        help='seconds to wait for the token after the click')
     args = parser.parse_args()
 
     async def run():
