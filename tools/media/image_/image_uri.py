@@ -1,59 +1,60 @@
-"""Картинка как строка `data:` — туда и обратно, одним местом на весь слой.
+"""An image as a `data:` string — both ways, in one place for the whole layer.
 
-Браузерный контейнер отдаёт кадры строками `data:image/jpeg;base64,…`: по
-HTTP байты не положишь, а картинку вернуть надо. Каждый, кто с ними работает,
-писал собственные две строки на кодирование и разбор — и они разошлись.
+The browser container hands frames out as `data:image/jpeg;base64,…` strings:
+bytes cannot go over HTTP yet an image must be returned. Everyone working with
+them wrote their own two lines for encode and parse — and they drifted apart.
 
 ```python
 from image_.image_uri import image_uri_make, image_uri_bytes
 
-uri = image_uri_make(shot)             # байты → 'data:image/jpeg;base64,…'
-raw = image_uri_bytes(uri)             # и обратно; не разобралось — b''
+uri = image_uri_make(shot)             # bytes → 'data:image/jpeg;base64,…'
+raw = image_uri_bytes(uri)             # and back; unparsable — b''
 ```
 
-## ⚠⚠ Разбор прощает строку без заголовка
+## ⚠⚠ Parsing forgives a header-less string
 
-Та же картинка приходит и как `data:image/jpeg;base64,…`, и голым base64 —
-зависит от версии контейнера. Берётся хвост после запятой: в первом случае
-это тело, во втором запятой нет вовсе и хвост равен всей строке.
+The same image arrives both as `data:image/jpeg;base64,…` and as bare base64 —
+it depends on the container version. The tail after the comma is taken: in the
+first case that is the body, in the second there is no comma at all and the
+tail equals the whole string.
 
-## ⚠ Пустые байты вместо исключения
+## ⚠ Empty bytes instead of an exception
 
-Кадр — свидетельство о работе, а не сама работа. Битая строка не должна
-ронять прогон, ради которого кадр и снимался: зовущий получает `b''` и сам
-решает, беда это или просто нечего показать.
+A frame is a receipt of the work, not the work itself. A broken string must
+not take down the run the frame was shot for: the caller gets `b''` and decides
+itself whether that is trouble or just nothing to show.
 """
 
 import base64
 
-# Заголовок строки `data:` для JPEG — им отдают кадры и контейнер, и панель.
+# The `data:` header for JPEG — both the container and the panel serve frames with it.
 #
-# ⚠ Тип зашит, а не угадывается: кадры в слое всегда JPEG (`browser_capture`,
-# `browser_thumb`, плёнка прогона). Понадобится другой — это параметр, а не
-# разбор содержимого.
+# ⚠ The type is hard-wired, not guessed: frames in the layer are always JPEG
+# (`browser_capture`, `browser_thumb`, the run's film). Another one would be a
+# parameter, not content sniffing.
 IMAGE_URI_JPEG = 'data:image/jpeg;base64,'
 
 
 def image_uri_make(raw: bytes, head: str = IMAGE_URI_JPEG) -> str:
-    """Байты картинки строкой `data:`; пустые байты — пустая строка.
+    """The image bytes as a `data:` string; empty bytes give an empty string.
 
     Args:
-        raw: содержимое картинки.
-        head: заголовок строки; по умолчанию JPEG.
+        raw: the image content.
+        head: the string header; JPEG by default.
 
-    ⚠ Пустые байты дают пустую строку, а не заголовок без тела: `data:…;base64,`
-    браузер покажет сломанной картинкой, и отличить это от «кадра нет» будет
-    нечем.
+    ⚠ Empty bytes give an empty string, not a header without a body: a browser
+    renders `data:…;base64,` as a broken image, and that would be
+    indistinguishable from "no frame".
     """
     return f'{head}{base64.b64encode(raw).decode()}' if raw else ''
 
 
 def image_uri_bytes(uri: str) -> bytes:
-    """Картинка из строки `data:` байтами; не разобралось — пусто.
+    """The image from a `data:` string as bytes; unparsable — empty.
 
-    Принимает и строку с заголовком, и голый base64 (см. шапку модуля).
+    Accepts both a headed string and bare base64 (see the module header).
 
-    ⚠ Не бросает: битый кадр не повод ронять работу, ради которой он снят.
+    ⚠ Does not raise: a broken frame is no reason to drop the work it was shot for.
 
     >>> image_uri_bytes('')
     b''
@@ -64,5 +65,5 @@ def image_uri_bytes(uri: str) -> bytes:
 
     try:
         return base64.b64decode(text.split(',', 1)[-1])
-    except Exception:  # noqa: BLE001 — кадр не стоит прогона
+    except Exception:  # noqa: BLE001 — a frame is not worth the run
         return b''

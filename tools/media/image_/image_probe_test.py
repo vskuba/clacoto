@@ -1,7 +1,7 @@
-"""Тесты `image_probe`: геометрия зон и замер заплатки — офлайн, на сгенерированных кадрах.
+"""Tests for `image_probe`: zone geometry and patch measurement — offline, on generated frames.
 
-Кадры рисуются PIL в tmp_path: плоские тона, чтобы медиана зоны была точным числом,
-а Δ — разницей тонов, а не статистикой живого снимка.
+Frames are drawn with PIL into tmp_path: flat tones so a zone's median is an
+exact number and Δ is a tone difference, not live-shot statistics.
 """
 import pytest
 from PIL import Image
@@ -10,7 +10,7 @@ from image_.image_probe import image_probe_diff, image_probe_zones
 
 
 def _frame(tmp_path, name, color, patch=None, patch_color=None):
-    """Кадр 100x100 заданного тона; опционально заплатка 20,20–80,80 своего цвета."""
+    """A 100x100 frame of a given tone; optionally a 20,20-80,80 patch of its own color."""
     img = Image.new('RGB', (100, 100), color)
     if patch:
         for x in range(patch[0], patch[2]):
@@ -26,7 +26,7 @@ GRAY, RED = (200, 200, 200), (255, 0, 0)
 
 
 def test_zones_without_kps_cut_box_by_fixed_ratios():
-    """Без точек: top 30 %, core 30–85 % по высоте и по четверти сбоку, bottom 15 %."""
+    """Without points: top 30%, core 30-85% by height and a quarter at the side, bottom 15%."""
     z = image_probe_zones([0, 0, 100, 200])
     assert z['top'] == (0, 0, 100, 60)
     assert z['core'] == (25, 60, 75, 170)
@@ -34,10 +34,10 @@ def test_zones_without_kps_cut_box_by_fixed_ratios():
 
 
 def test_zones_with_kps_follow_eyes_and_mouth():
-    """С точками: лоб между глаз и рот, овал и тело — по тем же долям маски."""
-    kps = [[10, 40], [30, 40], [20, 60], [12, 90], [28, 90]]   # глаза y=40, рот y=90
+    """With points: the forehead between eyes and mouth, the oval and body — by the mask's same fractions."""
+    kps = [[10, 40], [30, 40], [20, 60], [12, 90], [28, 90]]   # eyes y=40, mouth y=90
     z = image_probe_zones([0, 0, 100, 200], kps, body=0.45)
-    # fh = 90-40 = 50: above_oval до 40-17.5=22, лоб 22..85, щёки 90..160.
+    # fh = 90-40 = 50: above_oval up to 40-17.5=22, forehead 22..85, cheeks 90..160.
     assert z['above_oval'] == (0, 0, 100, 22)
     assert z['forehead'] == (60, 22, 40, 85)
     assert z['cheeks'] == (60, 90, 40, 160)
@@ -46,7 +46,7 @@ def test_zones_with_kps_follow_eyes_and_mouth():
 
 
 def test_identical_frames_are_zero_everywhere(tmp_path):
-    """Тот же файл с двух сторон: ни Δ, ни следа вне бокса, ни шва."""
+    """The same file on both sides: no Δ, no trace outside the box, no seam."""
     a = _frame(tmp_path, 'a.png', GRAY)
     got = image_probe_diff(a, a, BOX)
     assert got['outside'] == 0 and got['seam'] == 0
@@ -55,11 +55,11 @@ def test_identical_frames_are_zero_everywhere(tmp_path):
 
 
 def test_patch_inside_box_shows_rgb_delta_and_clean_outside(tmp_path):
-    """Заплата внутри бокса: медианы зон — новый тон против старого, вне бокса 0."""
+    """A patch inside the box: zone medians — the new tone against the old, 0 outside the box."""
     src = _frame(tmp_path, 'src.png', GRAY)
     comp = _frame(tmp_path, 'comp.png', GRAY, patch=(20, 20, 80, 80), patch_color=RED)
     got = image_probe_diff(comp, src, BOX)
-    # Порядок RGB, не BGR: красный — [255, 0, 0].
+    # RGB order, not BGR: red is [255, 0, 0].
     assert got['zones']['top']['now'] == pytest.approx([255.0, 0.0, 0.0])
     assert got['zones']['top']['was'] == pytest.approx([200.0, 200.0, 200.0])
     assert got['zones']['core']['delta'] == pytest.approx([55.0, -200.0, -200.0])
@@ -67,7 +67,7 @@ def test_patch_inside_box_shows_rgb_delta_and_clean_outside(tmp_path):
 
 
 def test_touch_outside_box_is_caught(tmp_path):
-    """Затронутый столбец вне бокса — outside обязан показать величину задевания."""
+    """A touched column outside the box — outside must show the graze size."""
     src = _frame(tmp_path, 'src.png', GRAY)
     comp = _frame(tmp_path, 'comp.png', GRAY)
     img = Image.open(comp)
@@ -79,14 +79,14 @@ def test_touch_outside_box_is_caught(tmp_path):
 
 
 def test_seam_is_jump_on_top_band_of_box(tmp_path):
-    """Шов: заплатка начинается ровно у границы бокса — скачок 200 на полосе 2 px."""
+    """Seam: the patch starts right at the box border — a 200 jump on a 2 px band."""
     src = _frame(tmp_path, 'src.png', GRAY)
     comp = _frame(tmp_path, 'comp.png', GRAY, patch=(20, 20, 80, 80), patch_color=RED)
     assert image_probe_diff(comp, src, BOX)['seam'] == 200
 
 
 def test_whole_frame_box_never_falls_over_edges(tmp_path):
-    """box=None — весь кадр: верхний срез пуст, seam=0, зоны без точек на месте."""
+    """box=None — the whole frame: the top slice is empty, seam=0, point-less zones are in place."""
     a = _frame(tmp_path, 'a.png', GRAY)
     got = image_probe_diff(a, a)
     assert got['seam'] == 0 and got['outside'] == 0
@@ -94,7 +94,7 @@ def test_whole_frame_box_never_falls_over_edges(tmp_path):
 
 
 def test_unreadable_pair_raises(tmp_path):
-    """Не картинка, а мусор: явная ValueError, а не молчаливый None-кадр."""
+    """Not an image but garbage: an explicit ValueError, not a silent None frame."""
     bad = tmp_path / 'bad.png'
     bad.write_bytes(b'not an image')
     good = _frame(tmp_path, 'good.png', GRAY)

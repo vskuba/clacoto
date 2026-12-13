@@ -1,19 +1,19 @@
 """
-Контактные листы: глазами выбрать, что брать за основу.
+Contact sheets: pick by eye what to take as a base.
 
-Пять раз за вечер лист рисовался heredoc'ом: сетка, номер, время, имя —
-а потом ещё «одно и то же лицо из двадцати кадров рядом». Модуль делает оба
-листа одной строкой: сетка файлов с подписями (№, время mtime, имя) и ряд
-одинаковых кропов по боксу/точкам — выбор глазами становится командой,
-а не сочинением PIL каждый раз.
+Five times an evening the sheet was drawn by heredoc: a grid, number, time,
+name — and then also "the same face from twenty frames side by side". The
+module makes both sheets in one line: a grid of files with captions (№, mtime,
+name) and a row of identical crops by box/points — choosing by eye becomes a
+command, not composing PIL each time.
 """
 import argparse
 from datetime import datetime
 from pathlib import Path
 
-IMAGE_SHEET_THUMB = 300   # сторона превью, px
-IMAGE_SHEET_COLS = 7      # колонок в сетке
-IMAGE_SHEET_BAR = 30      # высота подписи под кадром, px
+IMAGE_SHEET_THUMB = 300   # the preview side, px
+IMAGE_SHEET_COLS = 7      # columns in the grid
+IMAGE_SHEET_BAR = 30      # caption height under the frame, px
 
 
 def _grid(files, out, cols, thumb, label):
@@ -43,21 +43,21 @@ def _grid(files, out, cols, thumb, label):
 
 def image_sheet(files, out, cols=IMAGE_SHEET_COLS, thumb=IMAGE_SHEET_THUMB,
                 label='mtime'):
-    """Сетка кадров по времени mtime; вернуть {'out','n'}.
+    """A grid of frames by mtime; returns {'out','n'}.
 
-    Порядок — по времени, чтобы ветка ночных прогонов читалась слева направо.
-    `label`: 'mtime' | 'name' | '' — что дублировать в подписи под номером.
+    The order is by time so the nightly-run branch reads left to right.
+    `label`: 'mtime' | 'name' | '' — what to duplicate in the caption under the number.
     """
     return _grid(files, out, cols, thumb, label)
 
 
 def image_sheet_crops(files, out, box=None, mode='raw', cols=IMAGE_SHEET_COLS,
                       thumb=IMAGE_SHEET_THUMB):
-    """Одна и та же область с каждого кадра в ряд; вернуть {'out','n'}.
+    """The same region from every frame in a row; returns {'out','n'}.
 
-    Кроит по `box` (абсолютные координаты кадра) или по точке лица
-    (`mode`='face'/'face_hair'/'head_neck` — ai_landmark расширит bbox).
-    Досадливо: кадр меньше кропа не лопается, а режется по фактическим пикселям.
+    Cuts by `box` (absolute frame coordinates) or by a face point
+    (`mode`='face'/'face_hair'/'head_neck` — ai_landmark widens the bbox).
+    Grudgingly: a frame smaller than the crop does not burst, it is cut by its actual pixels.
     """
     import cv2
     import numpy as np
@@ -78,7 +78,7 @@ def image_sheet_crops(files, out, box=None, mode='raw', cols=IMAGE_SHEET_COLS,
                                       max(0, x0):min(img.shape[1], x1)],
                                    cv2.COLOR_BGR2RGB), f))
     from PIL import Image
-    tmp = [Path(out).with_name(f'{f.stem}-кроп.png') for _, f in crops]
+    tmp = [Path(out).with_name(f'{f.stem}-crop.png') for _, f in crops]
     for (c, _), t in zip(crops, tmp):
         Image.fromarray(c).save(t)
     got = _grid(tmp, out, cols, thumb, 'name')
@@ -89,13 +89,13 @@ def image_sheet_crops(files, out, box=None, mode='raw', cols=IMAGE_SHEET_COLS,
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(prog='image_sheet',
-                                 description='контактные листы и нумерованные кропы')
-    ap.add_argument('files', nargs='+', help='файлы или globs')
+                                 description='contact sheets and numbered crops')
+    ap.add_argument('files', nargs='+', help='files or globs')
     ap.add_argument('--out', required=True)
     ap.add_argument('--cols', type=int, default=IMAGE_SHEET_COLS)
     ap.add_argument('--thumb', type=int, default=IMAGE_SHEET_THUMB)
     ap.add_argument('--label', default='mtime')
-    ap.add_argument('--box', default='', help='кроп x0,y0,x1,y1; пусто — весь кадр')
+    ap.add_argument('--box', default='', help='crop x0,y0,x1,y1; empty — the whole frame')
     ap.add_argument('--mode', default='raw')
     ns = ap.parse_args()
     import glob as g

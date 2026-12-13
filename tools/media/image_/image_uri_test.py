@@ -1,4 +1,4 @@
-"""Тесты `image_uri`: туда-обратно, голый base64 без заголовка и битый кадр как пустота."""
+"""Tests for `image_uri`: round trip, bare base64 without a header, a broken frame as emptiness."""
 import base64
 
 from image_.image_uri import IMAGE_URI_JPEG, image_uri_bytes, image_uri_make
@@ -18,7 +18,7 @@ def test_make_custom_head():
 
 
 def test_make_empty_bytes_gives_empty_string_not_broken_uri():
-    """«Кадра нет» обязано отличаться от битой картинки: пустая строка, не заголовок."""
+    """"no frame" must differ from a broken image: an empty string, not a header."""
     assert image_uri_make(b'') == ''
 
 
@@ -27,19 +27,19 @@ def test_roundtrip_through_data_uri():
 
 
 def test_bytes_accepts_bare_base64_without_head():
-    """Контейнер шлёт и голое тело — хвост после запятой равен всей строке."""
+    """The container also sends a bare body — the tail after the comma equals the whole string."""
     assert image_uri_bytes(base64.b64encode(RAW).decode()) == RAW
 
 
 def test_bytes_splits_on_first_comma_only():
-    """Чужой заголовок (png) всё равно разбирается: важен хвост после первой запятой."""
+    """A foreign header (png) still parses: what matters is the tail after the first comma."""
     uri = 'data:image/png;base64,' + base64.b64encode(RAW).decode()
     assert image_uri_bytes(uri) == RAW
 
 
 def test_broken_frame_returns_empty_not_exception():
-    """Кадр не стоит прогона: ни на что не похоже — пусто; None и '' — тоже пусто."""
-    assert image_uri_bytes('a') == b''         # длина вне кратности 4
+    """A frame is not worth the run: nothing recognizable — empty; None and '' — also empty."""
+    assert image_uri_bytes('a') == b''         # length not a multiple of 4
     assert image_uri_bytes(None) == b''
     assert image_uri_bytes('') == b''
 

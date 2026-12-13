@@ -1,4 +1,4 @@
-"""Тесты `image_manifest` — паспорт files: дозапись, обновление по имени, поиск."""
+"""Tests for `image_manifest` — the files passport: appending, updating by name, searching."""
 import hashlib
 import json
 from datetime import datetime
@@ -30,7 +30,7 @@ def test_save_writes_rows_with_sha(tmp_path):
     assert all(r['batch'] == 'b1' for r in rows)
     for r, f in zip(rows, (f1, f2)):
         assert r['sha'] == hashlib.sha256(Path(f).read_bytes()).hexdigest()[:8]
-        datetime.fromisoformat(r['t'])                   # валидная ISO-дата
+        datetime.fromisoformat(r['t'])                   # a valid ISO date
     assert (tmp_path / MANIFEST).read_text().endswith(']\n')
 
 
@@ -40,7 +40,7 @@ def test_save_updates_row_by_name(tmp_path):
     f1b = _file(tmp_path, 'f1.png', b'changed')
     image_manifest_save([f1b], str(tmp_path), batch='b2')
     rows = _rows(tmp_path)
-    assert len(rows) == 1                                # не удвоилась
+    assert len(rows) == 1                                # not doubled
     assert rows[0]['batch'] == 'b2'
     assert rows[0]['sha'] == hashlib.sha256(b'changed').hexdigest()[:8]
 
@@ -85,6 +85,6 @@ def test_find_reads_dict_form(tmp_path):
                                           'sha': 'abcd1234', 'seed': 7}}))
     rows = image_manifest_find(str(tmp_path), sha='abcd')
     assert len(rows) == 1 and rows[0]['seed'] == 7
-    # имя в dict-форме не ключ строки — по имени такие строки не ищутся
+    # a name in dict form is not the line's key — such lines are not found by name
     assert image_manifest_find(man, name='f1.png') == []
-    assert image_manifest_find(man) != []                # путь к файлу тоже принимается
+    assert image_manifest_find(man) != []                # the file path is accepted too
