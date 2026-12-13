@@ -1,19 +1,20 @@
-"""Тесты `mcp_`: чтение, список и удаление конфигураций MCP — в tmp_path, без сети.
+"""Tests for `mcp_`: reading, listing, and deleting MCP configurations in tmp_path, without network.
 
-Каталог настроек берётся из `DATA_DIR`/`MCP_DIR`: подставляем tmp_path, боевой
-`data/mcp` не трогаем. Ошибки чтения проверяем молчаливые — модуль их гасит в
-журнал и отдаёт пустоту, журнал подменяем приёмником.
+The settings directory comes from `DATA_DIR`/`MCP_DIR`: we substitute tmp_path
+and leave the live `data/mcp` untouched. Read errors are checked for silence —
+the module swallows them into the log and returns emptiness; the log is swapped
+for a collector.
 """
 import json
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mcp_` спотыкается
-# о соседний `mcp_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import mcp_` trips over
+# the sibling `mcp_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 from pydantic import ValidationError
@@ -27,7 +28,7 @@ from mcp_.mcp_ import (McpConfig, McpTool, McpToolInputSchema,
 
 @pytest.fixture
 def mcp_dir(tmp_path, monkeypatch):
-    """Каталог настроек — `<tmp>/mcp`: боевой `data/mcp` тестам не виден."""
+    """Settings directory — `<tmp>/mcp`: the live `data/mcp` is invisible to tests."""
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     monkeypatch.setenv('MCP_DIR', 'mcp')
     mcp_dir = tmp_path / 'mcp'
@@ -35,40 +36,40 @@ def mcp_dir(tmp_path, monkeypatch):
     return mcp_dir
 
 
-# ————— список конфигураций —————
+# ————— configuration listing —————
 
 def test_list_gets_json_names_without_extension(mcp_dir):
-    """Имена — файлы `.json` без расширения; мусор и подкаталоги не в счёт."""
+    """Names are `.json` files without the extension; junk and subdirectories don't count."""
     for name in ('phone.json', 'comfy.json', 'notes.txt', 'draft.json.bak', 'cache.jsonx'):
         (mcp_dir / name).write_text('{}', encoding='utf-8')
-    (mcp_dir / 'drafts').mkdir()  # подкаталог — не конфигурация
+    (mcp_dir / 'drafts').mkdir()  # a subdirectory is not a configuration
 
     assert sorted(mcp_config_list_get()) == ['comfy', 'phone']
 
 
 def test_list_empty_when_dir_absent(tmp_path, monkeypatch):
-    """Каталога настроек нет — пустой список, а не FileNotFoundError."""
+    """No settings directory — an empty list, not FileNotFoundError."""
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
-    monkeypatch.setenv('MCP_DIR', 'нет-такого')
+    monkeypatch.setenv('MCP_DIR', 'no-such-dir')
 
     assert mcp_config_list_get() == []
 
 
 def test_filename_is_dir_plus_name_with_json(mcp_dir):
-    """Файл конфига — каталог настроек + имя + `.json` (и всё, путь от него)."""
+    """Config file is settings dir + name + `.json` (and everything below it)."""
     assert mod._mcp_config_filename('phone') == str(mcp_dir / 'phone.json')
 
 
-# ————— чтение конфигурации —————
+# ————— reading a configuration —————
 
 def test_get_reads_and_types_full_config(mcp_dir):
-    """Полный конфиг читается в `McpConfig`; вложенные tools и схемы — типизированы."""
+    """A full config reads into `McpConfig`; nested tools and schemas are typed."""
     (mcp_dir / 'phone.json').write_text(
         '{"title": "Phone", "cmd": "python", "args": ["-m", "mcp_phone"],'
         ' "status": "on", "env": ["PHONE_KEY"], "tools": ['
-        '  {"name": "shot", "description": "снимок экрана",'
+        '  {"name": "shot", "description": "screenshot",'
         '   "inputSchema": {"type": "object",'
-        '                   "properties": {"w": {"type": "integer", "description": "ширина"}},'
+        '                   "properties": {"w": {"type": "integer", "description": "width"}},'
         '                   "required": ["w"], "additionalProperties": true}}]}',
         encoding='utf-8')
 
@@ -90,40 +91,40 @@ def test_get_none_when_file_absent(mcp_dir):
 
 
 def test_get_broken_json_logs_and_returns_none(mcp_dir, monkeypatch):
-    """Битый JSON — `None` и строчка в журнал: файл существует, но сломан."""
+    """Broken JSON gives `None` and a line in the log: the file exists but is broken."""
     logs = []
     monkeypatch.setattr(mod, 'logger_info', lambda msg='', **kw: logs.append(str(msg)))
-    (mcp_dir / 'broken.json').write_text('это не json', encoding='utf-8')
+    (mcp_dir / 'broken.json').write_text('not json at all', encoding='utf-8')
 
     assert mcp_config_get('broken') is None
-    assert any('Ошибка при чтении' in line for line in logs)
+    assert any('Error reading MCP config' in line for line in logs)
 
 
 def test_get_bad_shape_returns_none(mcp_dir, monkeypatch):
-    """Валидный JSON без обязательных полей — тоже `None`, а не наполовину конфиг."""
+    """Valid JSON without the required fields is also `None`, not a half config."""
     monkeypatch.setattr(mod, 'logger_info', lambda msg='', **kw: None)
     (mcp_dir / 'half.json').write_text('{"title": "x"}', encoding='utf-8')
 
     assert mcp_config_get('half') is None
 
 
-# ————— сырые инструменты —————
+# ————— raw tools —————
 
 def test_tools_json_keeps_unknown_fields(mcp_dir):
-    """Сырой отдаёт инструменты как записаны — с полями, которых нет в `McpTool`."""
-    tools = [{'name': 'shot', 'description': 'снимок', 'x-annotations': {'risk': 'low'}}]
+    """Raw returns the tools as recorded — with fields not present in `McpTool`."""
+    tools = [{'name': 'shot', 'description': 'screenshot', 'x-annotations': {'risk': 'low'}}]
     (mcp_dir / 'phone.json').write_text(
         json.dumps({'title': 'Phone', 'cmd': 'python', 'args': [], 'status': 'on',
                     'env': [], 'tools': tools}, ensure_ascii=False), encoding='utf-8')
 
     assert mcp_config_tools_json_get('phone') == tools
-    # тот же файл через разбор: лишнее теряется — для этого у функции и есть пара
+    # the same file through parsing: the extra field is lost — that is why the pair exists
     cfg = mcp_config_get('phone')
     assert not hasattr(cfg.tools[0], 'x-annotations')
 
 
 def test_tools_json_empty_on_any_miss(mcp_dir, monkeypatch):
-    """Нет файла, нет ключа tools, файл битый — всегда пустой список без исключений."""
+    """No file, no tools key, broken file — always an empty list without exceptions."""
     monkeypatch.setattr(mod, 'logger_info', lambda msg='', **kw: None)
     assert mcp_config_tools_json_get('nope') == []
 
@@ -134,7 +135,7 @@ def test_tools_json_empty_on_any_miss(mcp_dir, monkeypatch):
     assert mcp_config_tools_json_get('broken') == []
 
 
-# ————— удаление —————
+# ————— deletion —————
 
 def test_delete_removes_file(mcp_dir):
     (mcp_dir / 'phone.json').write_text('{}', encoding='utf-8')
@@ -145,14 +146,14 @@ def test_delete_removes_file(mcp_dir):
 
 
 def test_delete_missing_is_quiet(mcp_dir):
-    """Удаление несуществующего — `None` без исключения: идемпотентно."""
+    """Deleting something nonexistent is `None` without an exception: idempotent."""
     assert mcp_config_delete('nope') is None
 
 
-# ————— сохранение —————
+# ————— saving —————
 
 def test_save_creates_missing_config_dir(tmp_path, monkeypatch):
-    """Каталога настроек ещё нет — сохранение заводит его вместе с родителем."""
+    """The settings directory does not exist yet — saving creates it together with the parent."""
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     monkeypatch.setenv('MCP_DIR', 'data/mcp')
     monkeypatch.setattr(mod, 'logger_info', lambda msg='', **kw: None)
@@ -163,21 +164,21 @@ def test_save_creates_missing_config_dir(tmp_path, monkeypatch):
 
 
 def test_save_then_read_gives_same_config(mcp_dir, monkeypatch):
-    """Сохранённый конфиг читается обратно — круг save → get обязан замкнуться."""
+    """A saved config reads back — the save → get round must close."""
     monkeypatch.setattr(mod, 'logger_info', lambda msg='', **kw: None)
 
     mcp_config_save('phone', _cfg())
 
     got = mcp_config_get('phone')
-    assert got is not None, 'файл сохранён пустым: asdict не умеет разбирать pydantic-модель'
-    assert got.title == 'Телефон' and got.env == ['PHONE_KEY']
+    assert got is not None, 'file saved empty: asdict cannot parse a pydantic model'
+    assert got.title == 'Phone' and got.env == ['PHONE_KEY']
     assert got.tools[0].name == 'shot'
 
 
-# ————— схемы по умолчанию —————
+# ————— schema defaults —————
 
 def test_schema_defaults_are_per_instance():
-    """default_factory, а не общий словарь: right-свойства одного конфига не лезут в другой."""
+    """default_factory, not a shared dict: right-side properties of one config do not leak into another."""
     first, second = McpTool(name='a', description='d'), McpTool(name='b', description='d')
 
     first.inputSchema.properties['w'] = McpToolInputSchemaProperty()
@@ -189,14 +190,14 @@ def test_schema_defaults_are_per_instance():
 
 
 def test_config_requires_core_fields():
-    """Без title/cmd/args/status/env конфиг не собирается — поля не самопроверяющиеся."""
+    """Without title/cmd/args/status/env the config does not build — the fields are not self-validating."""
     with pytest.raises(ValidationError):
         McpConfig(title='t')
 
 
-# ————— помощники —————
+# ————— helpers —————
 
 def _cfg() -> McpConfig:
-    return McpConfig(title='Телефон', cmd='python', args=['-m', 'mcp_phone'],
+    return McpConfig(title='Phone', cmd='python', args=['-m', 'mcp_phone'],
                      status='on', env=['PHONE_KEY'],
-                     tools=[McpTool(name='shot', description='снимок экрана')])
+                     tools=[McpTool(name='shot', description='screenshot')])

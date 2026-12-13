@@ -41,10 +41,11 @@ class McpConfig(BaseModel):
 
 
 def mcp_config_list_get() -> list[str]:
-    """Имена сохранённых конфигураций MCP-серверов — по файлам каталога настроек.
+    """Names of saved MCP server configurations, from the settings directory files.
 
     Returns:
-        list[str]: имена без расширения `.json`; каталога нет — пустой список.
+        list[str]: names without the `.json` extension; missing directory — an
+        empty list.
     """
     if not os.path.exists(_mcp_config_dir()):
         return []
@@ -53,16 +54,18 @@ def mcp_config_list_get() -> list[str]:
 
 
 def mcp_config_get(name: str) -> McpConfig | None:
-    """Прочитать конфигурацию MCP-сервера: команда запуска, окружение, инструменты.
+    """Read an MCP server configuration: launch command, environment, tools.
 
     Args:
-        name: имя конфигурации, как в `mcp_config_list_get`.
+        name: configuration name, as in `mcp_config_list_get`.
 
     Returns:
-        McpConfig | None: `None` и когда файла нет, и когда он не читается.
+        McpConfig | None: `None` both when the file is missing and when it
+        cannot be read.
 
-    ⚠ Ошибка чтения наружу не поднимается — она уходит в журнал, а возвращается
-    `None`: «нет конфигурации» и «конфигурация сломана» отсюда неразличимы.
+    ⚠ A read error is not raised outward — it goes to the log and `None` is
+    returned: "no configuration" and "broken configuration" are indistinguishable
+    from here.
     """
     filename = _mcp_config_filename(name)
     if not os.path.exists(filename):
@@ -74,24 +77,24 @@ def mcp_config_get(name: str) -> McpConfig | None:
     except Exception as e:
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Ошибка при чтении MCP конфига: {e}."
-            f"Полный стек вызовов:\n{backtrace}"
+            f"❌ Error reading MCP config: {e}."
+            f"Full traceback:\n{backtrace}"
         )
         return None
 
 
 def mcp_config_tools_json_get(name: str) -> list[dict[str, Any]]:
-    """Инструменты MCP-сервера сырым JSON — без разбора в `McpConfig`.
+    """MCP server tools as raw JSON — without parsing into `McpConfig`.
 
-    Нужно там, где схему инструментов отдают модели как есть: разбор в датакласс и
-    обратная сборка потеряли бы поля, которых нет в `McpTool`.
+    Needed where the tool schema is handed to the model as is: parsing into a
+    dataclass and re-assembling would lose fields not present in `McpTool`.
 
     Args:
-        name: имя конфигурации.
+        name: configuration name.
 
     Returns:
-        list[dict]: инструменты как записаны; нет файла, нет ключа или файл битый —
-        пустой список.
+        list[dict]: tools exactly as recorded; missing file, missing key, or a
+        broken file — an empty list.
     """
     filename = _mcp_config_filename(name)
     if not os.path.exists(filename):
@@ -104,16 +107,16 @@ def mcp_config_tools_json_get(name: str) -> list[dict[str, Any]]:
     except Exception as e:
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Ошибка при чтении MCP конфига: {e}."
-            f"Полный стек вызовов:\n{backtrace}"
+            f"❌ Error reading MCP config: {e}."
+            f"Full traceback:\n{backtrace}"
         )
         return []
 
 
 def mcp_config_save(name: str, config: McpConfig):
     """
-    Сохраняет список конфигураций MCP серверов в JSON файл.
-    Принимает список словарей.
+    Saves the list of MCP server configurations to a JSON file.
+    Accepts a list of dictionaries.
     """
     filename = _mcp_config_filename(name)
 
@@ -121,33 +124,34 @@ def mcp_config_save(name: str, config: McpConfig):
     file_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        # разбор — до открытия файла: 'w' уже стёр бы прежний конфиг, а
-        # asdict умеет только датаклассы, `McpConfig` же — pydantic-модель
+        # Parse before opening the file: 'w' would already erase the previous
+        # config, and asdict only handles dataclasses while `McpConfig` is a
+        # pydantic model.
         if isinstance(config, BaseModel):
             dict_data = config.model_dump(mode='json')
         else:
             dict_data = asdict(config)
         json_string = json.dumps(dict_data, indent=4, ensure_ascii=False)
-        logger_info(f"💾 Сохраняем MCP конфиг: {json_string}")
+        logger_info(f"💾 Saving MCP config: {json_string}")
         with open(filename, 'w', encoding='utf-8') as f:
             json.dump(dict_data, f, ensure_ascii=False, indent=2)
-        logger_info(f"Конфигурация MCP успешно сохранена в {filename}")
+        logger_info(f"MCP configuration saved successfully to {filename}")
     except Exception as e:
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Ошибка при сохранении MCP конфига: {e}."
-            f"Полный стек вызовов:\n{backtrace}"
+            f"❌ Error saving MCP config: {e}."
+            f"Full traceback:\n{backtrace}"
         )
 
 
 def mcp_config_delete(name: str):
-    """Удалить файл конфигурации MCP-сервера.
+    """Delete an MCP server configuration file.
 
     Args:
-        name: имя конфигурации.
+        name: configuration name.
 
     Returns:
-        Всегда `None` — и когда файл удалён, и когда его не было.
+        Always `None` — both when the file was deleted and when it did not exist.
     """
     filename = _mcp_config_filename(name)
     file_path = Path(filename)
