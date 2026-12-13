@@ -1,13 +1,13 @@
-"""Хранилище сценариев и их прогон со стороны проекта: найти, сохранить, выполнить.
+"""The scenarios' storage and their run from the project's side: find, save, execute.
 
-Контейнер (`browser_scenario_run`) сценариев не хранит и в журнал не пишет — он
-отвечает трассой тому, кто попросил. Хранением, журналом и меткой состояния
-занимается этот модуль: второй потребитель базы дал бы контейнеру связность там,
-где он её специально не имеет — упавшая база не должна ронять живые сессии.
+The container (`browser_scenario_run`) does not store scenarios and does not write the journal — it
+answers with a trace to whoever asked. Storing, the journal, and the status
+label are this module's work: a second consumer of the database would have given the container coupling where
+it deliberately has none — a fallen database must not drop live sessions.
 
-Здесь же — слои значений при прогоне: переменные сайта снизу, значения самого
-сценария поверх, переданное на запуск — всего. Побеждает более частное; пустые
-переданные значения не стирают сохранённых.
+Here too are the value layers on a run: the site's variables below, the scenario's own
+values on top, what was passed at launch above all. The more specific wins; empty
+passed values do not erase the saved ones.
 """
 
 import json
@@ -28,13 +28,13 @@ from logging_.logging_ import logger_info
 from mysql_.mysql_ import mysql_get_db_async
 from project_.project_ import project_root
 
-# Сколько жить найденному сценариванию в памяти процесса: исполнитель зовёт его на
-# каждую карточку, а правка сценария — редкость. После сохранения кэш всё равно
-# выбрасывается сразу, TTL — лишь страховка для правки, сделанной мимо модуля.
+# How long a found scenario lives in the process's memory: the executor calls it for
+# every card, and a scenario edit is a rarity. After a save the cache is thrown
+# out right away anyway, the TTL is only insurance for an edit made past the module.
 BROWSER_SCENARIO_CACHE_TTL_SEC = 600.0
 
-# Найденные сценарии: имя → (строка, момент нахождения). Имя уникально в таблице,
-# потому и ключа хватает одного.
+# Found scenarios: name → (row, moment of finding). The name is unique in the table,
+# which is why one key suffices.
 _CACHE: dict[str, tuple] = {}
 
 
@@ -44,28 +44,28 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
                                 pace_min_ms: int | None = None,
                                 pace_max_ms: int | None = None,
                                 device: str = 'any') -> int:
-    """Завести или переписать сценарий; возвращает его номер.
+    """To start over or rewrite a scenario; returns its number.
 
-    Шаги проходят проверку схемой контейнера здесь, при сохранении: ошибку лучше
-    увидеть сейчас, а не в первом прогоне. Секретов в `variables` нет — значения
-    по умолчанию едут в журнал открытыми; секреты живут у сайта
+    The steps pass the container's schema check here, on saving: an error is better
+    seen now, not in the first run. There are no secrets in `variables` — the values
+    by default travel into the journal open; secrets live at the site
     (`browser_site_variable`).
 
-    `pace_min_ms`/`pace_max_ms` — темп: пауза перед каждым шагом, случайная в
-    этих пределах (`browser_scenario_pace`). `None` — оставить как есть у
-    существующего и взять умолчание слоя у нового.
+    `pace_min_ms`/`pace_max_ms` — the pace: a pause before each step, random within
+    these bounds (`browser_scenario_pace`). `None` — to leave as the existing
+    one has it and take the layer's default for a new one.
 
-    `device` — под какую вёрстку писаны шаги (`BROWSER_SCENARIO_DEVICES`).
-    ⚠ Прогоном оно не управляет: контейнер выполнит что дали, каким угодно
-    окном. Поле отвечает на вопрос «кому этот сценарий давать», и спрашивает
-    его тот, кто выбирает сценарий под работу.
+    `device` — for which layout the steps are written (`BROWSER_SCENARIO_DEVICES`).
+    ⚠ It does not steer the run: the container will execute what it is given, in whatever
+    window. The field answers the question "whom to give this scenario to", and asks
+    it the one who picks the scenario for the job.
 
-    ⚠ Перевёрнутые пределы выпрямляются молча: это опечатка в форме, а не
-    повод не дать человеку сохранить сценарий.
+    ⚠ Inverted bounds are straightened silently: that is a typo in a form, not
+    a reason not to let a person save a scenario.
 
     Raises:
-        ValueError: шаги не прошли схему, имя занято другим сценарием или статусу
-            такой не положен.
+        ValueError: the steps did not pass the schema, the name is taken by another scenario, or the status
+            is not owed to it.
     """
     scenario = _scenario_check(name, goal, steps, device)
     pace = _pace_values(pace_min_ms, pace_max_ms)
@@ -73,7 +73,7 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
         if scenario_id:
             await db.execute('SELECT id FROM browser_scenario WHERE id = %s', (int(scenario_id),))
             if not await db.fetchone():
-                raise KeyError('сценарий не найден')
+                raise KeyError('scenario not found')
             await db.execute(
                 'UPDATE browser_scenario'
                 '   SET site_id = %s, name = %s, goal = %s, start_url = %s,'
@@ -92,7 +92,7 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
         await db.execute(
             'SELECT 1 FROM browser_scenario WHERE name = %s LIMIT 1', (name,))
         if await db.fetchone():
-            raise ValueError(f'сценарий с именем «{name}» уже есть')
+            raise ValueError(f'a scenario named "{name}" already exists')
         await db.execute(
             'INSERT INTO browser_scenario (site_id, name, goal, start_url, steps,'
             '  variables, status, pace_min_ms, pace_max_ms, device) '
@@ -107,10 +107,10 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
 
 
 async def browser_scenario_list(site_id: int = 0) -> list:
-    """Сценарии сайта, свежие сверху; пустой сайт — все.
+    """The site's scenarios, fresh ones on top; an empty site — all.
 
-    Шаги и значения возвращаются разобранными: страница правит их как массив и
-    словарь, а не как JSON-строку, и исполнитель читает их же.
+    The steps and values come back parsed: the page edits them as an array and
+    a dict, not as a JSON string, and the executor reads the same.
     """
     where, params = ('WHERE site_id = %s', [int(site_id)]) if site_id else ('', [])
 
@@ -132,11 +132,11 @@ async def browser_scenario_list(site_id: int = 0) -> list:
 
 
 async def browser_scenario_get(scenario_id: int) -> dict:
-    """Сценарий целиком — шаги и имена переменных, которые он ждёт.
+    """The scenario whole — the steps and the variable names it expects.
 
     Raises:
-        KeyError: сценария с таким номером нет — иначе правка несуществующего
-            молча ничего бы не делала.
+        KeyError: there is no scenario with such number — otherwise editing a nonexistent
+            one would silently do nothing.
     """
     async with mysql_get_db_async() as db:
         await db.execute('SELECT * FROM browser_scenario WHERE id = %s', (int(scenario_id),))
@@ -146,14 +146,14 @@ async def browser_scenario_get(scenario_id: int) -> dict:
 
 
 async def browser_scenario_find(site_id: int, name: str) -> dict:
-    """Сценарий сайта по имени — то, чем карточка связана с обработкой.
+    """The site's scenario by name — the thing a card is tied to the handling by.
 
-    Именем, а не номером: карточка помнит имя, как помнит адрес площадки, — и по
-    нему же сценарий зовут из задач и расписания. Чужой сайт — всё равно что
-    нет такого: сценарий принадлежит своему сайту.
+    By name, not by number: a card remembers the name, as it remembers the site's address — and by
+    it the scenario is called too from tasks and schedule. A foreign site — same as
+    there being no such: a scenario belongs to its own site.
 
     Raises:
-        KeyError: сценария с таким именем нет.
+        KeyError: there is no scenario with such name.
     """
     key = str(name or '')
     hit = _CACHE.get(key)
@@ -165,15 +165,15 @@ async def browser_scenario_find(site_id: int, name: str) -> dict:
 
     row = dict(hit[0]) if hit[0] else {}
     if not row:
-        raise KeyError('сценарий не найден')
+        raise KeyError('scenario not found')
     if int(row.get('site_id') or 0) != int(site_id):
-        raise KeyError(f'сценарий «{name}» принадлежит другому сайту')
+        raise KeyError(f'the scenario "{name}" belongs to another site')
 
     return _scenario_loaded(row)
 
 
 def browser_scenario_forget(name: str = '') -> None:
-    """Забыть кэш найденных сценариев: весь — без имени, один — по имени."""
+    """To forget the cache of found scenarios: the whole — without a name, one — by name."""
     if name:
         _CACHE.pop(str(name), None)
     else:
@@ -181,7 +181,7 @@ def browser_scenario_forget(name: str = '') -> None:
 
 
 async def browser_scenario_remove(scenario_id: int) -> None:
-    """Удалить сценарий вместе с его журналом (каскадом по внешнему ключу)."""
+    """To delete a scenario together with its journal (cascade by the foreign key)."""
     async with mysql_get_db_async() as db:
         await db.execute('SELECT name FROM browser_scenario WHERE id = %s', (int(scenario_id),))
         row = await db.fetchone()
@@ -193,29 +193,29 @@ async def browser_scenario_remove(scenario_id: int) -> None:
 async def browser_scenario_runs(scenario_id: int = 0, limit: int = 50,
                                 offset: int = 0, site_id: int = 0,
                                 with_film: bool = False) -> list:
-    """Журнал прогонов, свежие сверху: статус, шаг, ошибка, трасса, плёнка.
+    """The journal of runs, fresh ones on top: status, step, error, trace, film.
 
     Args:
-        scenario_id: чьи прогоны; ноль — всех сценариев.
-        limit, offset: окно выборки.
-        site_id: только сценарии этой площадки; ноль — любой.
-        with_film: только прогоны с плёнкой — то есть работы целиком.
+        scenario_id: whose runs; zero — of all scenarios.
+        limit, offset: the sampling window.
+        site_id: only this site's scenarios; zero — any.
+        with_film: only the runs with a film — that is, works whole.
 
-    ⚠⚠ `with_film` отбирает В ЗАПРОСЕ, и это не оптимизация. Длинный сценарий
-    гоняют по шагу за поход, и в журнал ложится запись на КАЖДЫЙ шаг:
-    семьдесят одна на карточку заказа. Зовущий, который брал «limit × 8»
-    последних записей и фильтровал их у себя, видел работы только за
-    последние полчаса — всё остальное вытеснялось отрезками. Живой замер: 97
-    записей за двадцать минут, из них с плёнкой три.
+    ⚠⚠ `with_film` selects IN THE QUERY, and that is no optimization. A long scenario
+    is run a step per trip, and a record for EVERY step lands in the journal:
+    seventy-one per an order's card. A caller that took the last "limit × 8"
+    records and filtered them at its own end, saw works only for
+    the last half hour — everything else was pushed out by the segments. A live measurement: 97
+    records in twenty minutes, of them three with a film.
 
-    ⚠⚠ Трасса и собранное приходят целиком, и на длинном сценарии это десятки
-    килобайт на строку. Списком их читают редко (историю смотрят плёнкой), но
-    отдельного «лёгкого» запроса здесь нет намеренно: две выборки за одним
-    столом расходятся составом полей, и потребитель однажды получит не то,
-    что ждал.
+    ⚠⚠ The trace and the collected come whole, and on a long scenario that is tens
+    of kilobytes per row. They are rarely read as a list (the history is viewed by film), but
+    there is deliberately no separate "light" query here: two samples over one
+    table diverge in field makeup, and a consumer would one day get not what
+    it waited for.
 
-    ⚠ Прогоны ВСЕХ сценариев (`scenario_id = 0`) нужны истории: человек
-    смотрит, что происходило на площадке, а не перебирает сценарии по одному.
+    ⚠ The runs of ALL scenarios (`scenario_id = 0`) are needed for the history: a person
+    looks at what was happening on the site, not going over scenarios one by one.
     """
     where, args = [], []
     if scenario_id:
@@ -242,30 +242,30 @@ async def browser_scenario_runs(scenario_id: int = 0, limit: int = 50,
     return [dict(row) for row in rows]
 
 
-# Где лежат плёнки прогонов.
+# Where the runs' films lie.
 #
-# ⚠⚠ В каталоге данных проекта, а не рядом с кодом: это данные, их не кладут в
-# репозиторий и чистят отдельно. Имя файла — номер прогона: он уникален по
-# построению, и двух плёнок с одним именем не бывает даже при одновременных
-# прогонах.
+# ⚠⚠ In the project's data catalog, not next to the code: these are data, they are not put
+# into the repository and are cleaned separately. The file name — the run's number: it is unique by
+# construction, and there are no two films with one name even during concurrent
+# runs.
 BROWSER_SCENARIO_FILM_DIR = 'data/browser/film'
 
-# Какой формы бывает имя плёнки. ⚠ Имя задаём мы (номер прогона), и всё, что
-# на него не похоже, — отказ: по строке из базы потом отдают файл, и чужая
-# форма здесь стоила бы чужого файла.
+# What a film's name shape can be. ⚠ We set the name (the run's number), and anything not
+# resembling it is a refusal: a string from the database later hands out a file, and a foreign
+# shape here would have cost someone else's file.
 BROWSER_SCENARIO_FILM_OK = re.compile(r'^\d+\.gif$')
 
-# Как подписан кадр плёнки. ⚠ Шаблоном, а не склейкой по месту: подпись
-# попадает в картинку, и менять её формулировку приходится в одном месте, а
-# не искать по коду, где собралась строка.
-BROWSER_SCENARIO_FILM_LABEL = 'Шаг {no}'
+# How a film's frame is signed. ⚠ By a template, not a gluing in place: the signature
+# lands in the picture, and its wording has to be changed in one place, not
+# hunted through the code for where a string got assembled.
+BROWSER_SCENARIO_FILM_LABEL = 'Step {no}'
 
 
 async def browser_scenario_film_path(run_id: int) -> str:
-    """Файл плёнки прогона; её нет — пустая строка.
+    """The run's film file; no film — an empty string.
 
-    ⚠ Путь собирается ЗДЕСЬ, а не хранится в базе целиком: в базе лежит имя
-    (`<номер>.gif`), и перенос каталога не требует переписывать журнал.
+    ⚠ The path is assembled HERE, not stored whole in the database: the database keeps the name
+    (`<number>.gif`), and moving the catalog does not require rewriting the journal.
     """
     async with mysql_get_db_async() as db:
         await db.execute('SELECT `film` FROM `browser_scenario_run`'
@@ -282,85 +282,85 @@ async def browser_scenario_film_path(run_id: int) -> str:
 
 
 async def browser_scenario_history_clear(site_id: int = 0) -> dict:
-    """Убрать прогоны с плёнками: записи журнала и сами файлы GIF.
+    """To remove runs with films: the journal records and the GIF files themselves.
 
     Args:
-        site_id: чьи прогоны чистим; `0` — все, какие есть.
+        site_id: whose runs we clean; `0` — all there are.
 
     Returns:
-        `{'runs': сколько записей убрано, 'films': сколько файлов удалено}`.
+        `{'runs': how many records were removed, 'films': how many files deleted}`.
 
-    ⚠⚠ Чистятся ТОЛЬКО прогоны с плёнкой — ровно то, что показывает история.
-    Остальные записи журнала это отрезки: длинный сценарий гоняют по шагу за
-    поход, и на одну карточку их семьдесят одна. Замер на живой базе: 2926
-    записей, из них с плёнкой 11. Человек, нажавший «очистить историю»,
-    убирает то, что видит, а не шесть сотен строк, о которых не знает:
-    трасса шагов нужна разбору отказов и живёт своей жизнью.
+    ⚠⚠ Only the runs WITH a film get cleaned — exactly what the history shows.
+    The rest of the journal records are segments: a long scenario is run a step per
+    trip, and there are seventy-one per one card. A measurement on a live database: 2926
+    records, 11 of them with a film. A person who pressed "clear the history"
+    removes what they see, not six hundred lines they do not know about:
+    the steps' trace is needed for parsing refusals and lives its own life.
 
-    ⚠⚠ Файл удаляется ПЕРЕД записью, а не после. Обратный порядок на отказе
-    базы оставил бы сироту: запись есть, файла нет, и история показывала бы
-    битую картинку. Сирота наоборот (файл без записи) безвреден — на него
-    никто не сошлётся.
+    ⚠⚠ The file is deleted BEFORE the record, not after. The reverse order on a database
+    failure would have left an orphan: the record is there, no file, and the history would show
+    a broken picture. The orphan the other way (a file without a record) is harmless — nobody
+    will refer to it.
 
-    ⚠ Имя файла проверяется тем же `BROWSER_SCENARIO_FILM_OK`, что и при
-    отдаче: в базе лежит строка, а мы по ней удаляем файл, и чужая форма
-    здесь стоила бы чужого файла.
+    ⚠ The file name is checked by the same `BROWSER_SCENARIO_FILM_OK` as when
+    handing out: the database keeps a string, and we delete a file by it, and a foreign
+    shape here would have cost someone else's file.
     """
     rows = await _history_rows(site_id)
     films = _history_films_drop(rows)
     await _history_runs_drop([row['id'] for row in rows])
 
-    logger_info(f'[browser] история очищена: прогонов {len(rows)}, '
-                f'плёнок {films}')
+    logger_info(f'[browser] history cleaned: runs {len(rows)}, '
+                f'films {films}')
 
     return {'runs': len(rows), 'films': films}
 
 
 async def browser_scenario_film_save(run_id: int, frames: list,
                                      steps: list | None = None) -> dict:
-    """Склеить кадры в плёнку прогона и записать её к нему.
+    """To glue the frames into a run's film and write it next to the run.
 
     Args:
-        run_id: прогон, которому плёнка принадлежит. Он же имя файла: номер
-            уникален по построению, и двух плёнок с одним именем не бывает.
-        frames: кадры строками `data:`, как их отдаёт контейнер.
-        steps: номер шага на каждый кадр, тем же порядком (`frame_steps` из
-            ответа прогона). Пусто — кадры подпишутся своим порядком.
+        run_id: the run the film belongs to. It is also the file name: the number
+            is unique by construction, and there are no two films with one name.
+        frames: frames as `data:` strings, as the container hands them out.
+        steps: the step number per each frame, the same order (`frame_steps` from
+            the run's answer). Empty — the frames will be signed by their own order.
 
     Returns:
-        `{'film', 'frames'}`; плёнки не вышло — нули.
+        `{'film', 'frames'}`; no film came out — zeros.
 
-    ⚠⚠ Зовёт её ТОТ, КТО ВЕДЁТ СЦЕНАРИЙ ЦЕЛИКОМ. Сам прогон этого сделать не
-    может: его гоняют и пошагово — отрезками по одному шагу, чтобы
-    рассказывать о каждом, — и для хранилища каждый такой вызов отдельный
-    прогон. Собранная там плёнка состояла бы из одного кадра, а их было бы
-    семьдесят одна на карточку. Поймано живьём.
+    ⚠⚠ It is called by THE ONE WHO LEADS THE SCENARIO WHOLE. The run itself cannot
+    do this: it is also run stepwise — in segments of one step, in order
+    to tell about each one — and for the storage each such call is a separate
+    run. A film assembled there would consist of one frame, and there would
+    be seventy-one of them per card. Caught live.
 
-    ⚠ Отказ не роняет работу и не правит статус прогона: плёнка —
-    свидетельство о нём, а не он сам.
+    ⚠ A refusal does not drop the work and does not edit the run's status: the film is
+    a witness of it, not it itself.
     """
     return await _film_save(int(run_id), frames or [], steps or [])
 
 
 async def browser_scenario_total(run_id: int, total_ms: int) -> None:
-    """Отметить, сколько шла РАБОТА ЦЕЛИКОМ, частью которой был этот прогон.
+    """To mark how long the WORK WHOLE ran, of which this run was a part.
 
     Args:
-        run_id: прогон, на котором работа кончилась, — к нему же вешают плёнку.
-        total_ms: длительность всей работы в миллисекундах.
+        run_id: the run the work ended on — the film is hung onto it too.
+        total_ms: the whole work's duration in milliseconds.
 
-    ⚠⚠ Зовёт тот, кто ведёт сценарий ОТРЕЗКАМИ. Длинный сценарий гоняют по
-    шагу за поход, чтобы рассказывать о каждом, и для хранилища каждый поход —
-    отдельный прогон. Своё `duration_ms` у них честное, но крошечное: замер на
-    живой карточке дал 357 мс при работе в минуту. Связи «эти семьдесят
-    записей — одна работа» в базе нет, она есть только у ведущего, — поэтому
-    итог приносит он.
+    ⚠⚠ It is called by the one who leads the scenario IN SEGMENTS. A long scenario is run
+    a step per trip, in order to tell about each one, and for the storage every trip is
+    a separate run. Their own `duration_ms` is honest, but tiny: a measurement on
+    a live card gave 357 ms for a minute-long work. The tie "these seventy
+    records — one work" is not in the database, it exists only at the leader's — so he
+    brings the total.
 
-    ⚠ `duration_ms` при этом НЕ трогается: по нему ищут медленный шаг, и
-    переписанный суммой он показал бы виновником невиновного.
+    ⚠ `duration_ms` is NOT touched meanwhile: slow steps are searched by it, and
+    a sum-rewritten one would show the innocent as guilty.
 
-    ⚠ Прогону, пущенному целиком, звать это незачем: работа и есть он сам.
-    Показ берёт `total_ms`, а при нуле — `duration_ms`.
+    ⚠ A run launched whole has no reason to call this: the work is it itself.
+    The display takes `total_ms`, and on zero — `duration_ms`.
     """
     if not run_id or int(total_ms) <= 0:
         return
@@ -376,33 +376,33 @@ async def browser_scenario_execute(scenario: dict, session_id: str = '', variabl
                                    proxy: str = '', user_agent: str = '',
                                    extra_headers: dict | None = None,
                                    film: bool = False, base: str = '') -> dict:
-    """Один прогон сохранённого сценария: отдать контейнеру, записать журнал, поправить метку.
+    """One run of a saved scenario: hand it to the container, write the journal, fix the label.
 
-    Возвращает ответ контейнера как есть: код запроса тут ни при чём, упавший на
-    третьем шаге сценарий — это `status: "error"` с трассой, а не ошибка HTTP.
+    Returns the container's answer as is: the request code is beside the point here, a scenario
+    that fell on the third step is `status: "error"` with a trace, not an HTTP error.
 
-    ⚠ `proxy` действует только на **временную** вкладку (`session_id` пуст): у
-    готовой сессии выход задан при открытии, и менять его на ходу Playwright не
-    умеет. Строкой, а не номером: у контейнера базы нет, разворачивает реестр тот,
-    кто его ведёт.
+    ⚠ `proxy` acts only on a **temporary** tab (`session_id` empty): a ready
+    session's egress is set on opening, and changing it on the fly Playwright cannot.
+    A string, not a number: the container has no database, the one who leads
+    it unfolds the registry.
 
-    Секреты — отдельной сумкой не формальности: контейнер замазывает их в трассе и
-    в текстах ошибок, а `variables` попадают в журнал как есть. Пароль, положенный
-    не в ту сумку, уехал бы в журнал открытым текстом — то самое, от чего его и шифруют.
+    The secrets — a separate bag not for form's sake: the container masks them in the trace and
+    in the error texts, and `variables` land in the journal as is. A password put
+    not into that bag would have left into the journal in plain text — the very thing it is encrypted against.
 
-    ⚠ `scenario` — строка из `browser_scenario_get()` или `browser_scenario_find()`:
-    с разобранными шагами и значениями, как их отдаёт хранилище.
+    ⚠ `scenario` — a string from `browser_scenario_get()` or `browser_scenario_find()`:
+    with parsed steps and values, as the storage hands them out.
 
-    ⚠⚠ `film` — сложить ли кадры прогона плёнкой к нему же. Умолчание
-    `False`, и это не осторожность ради осторожности: сценарий заказа гоняют
-    **отрезками** по одному этапу, и для хранилища каждый отрезок — отдельный
-    прогон. Плёнка вышла бы из одного кадра, а записей — семьдесят одна на
-    карточку. Тот, кто ведёт сценарий целиком, копит кадры сам и кладёт их
-    одной плёнкой (`browser_scenario_film_save`).
+    ⚠⚠ `film` — whether to fold the run's frames into a film next to it. The default is
+    `False`, and that is not caution for caution's sake: an order's scenario is run
+    **in segments** one stage at a time, and for the storage each segment is a separate
+    run. The film would have come out of one frame, and the records — seventy-one per
+    card. The one who leads the scenario whole collects frames himself and lays them
+    as one film (`browser_scenario_film_save`).
 
-    ⚠ Разовому прогону (страница «Сценарии», сбор данных) ставить `True`
-    стоит: история без плёнки отвечает «сценарий отработал», но не «что он при
-    этом видел», — а смотрят её ровно за вторым.
+    ⚠ For a one-off run (the "Scenarios" page, a data collect) setting `True`
+    is worth it: a history without a film answers "the scenario ran", but not "what it
+    saw meanwhile" — and they look at it exactly for the latter.
     """
     row = scenario
     scenario_model = BrowserScenario(name=row['name'], goal=row.get('goal', ''),
@@ -416,25 +416,25 @@ async def browser_scenario_execute(scenario: dict, session_id: str = '', variabl
         {
             'scenario': scenario_model.model_dump(),
             'session_id': session_id,
-            # Три слоя, от общего к частному: переменные сайта, свои значения
-            # сценария, переданные на запуск. Побеждает более частое.
+            # Three layers, from general to specific: the site's variables, the scenario's own
+            # values, what was passed at launch. The more specific wins.
             'variables': {**site_plain, **_variables_default(row), **_filled(variables)},
             'secrets': {**site_secret, **_filled(secrets)},
             'keep_session': keep_session,
             'proxy': proxy,
-            # Кем представляется вкладка. ⚠ Берутся **вместе**: строка без
-            # согласованных заголовков хуже честного умолчания (`useragent_`).
+            # Who the tab represents itself as. ⚠ Taken **together**: a string without
+            # coordinated headers is worse than an honest default (`useragent_`).
             'user_agent': user_agent,
             'extra_headers': extra_headers or None,
         }, timeout=BROWSER_UPSTREAM_SCENARIO_TIMEOUT, base=base)
 
-    # ⚠⚠ Номер прогона уходит в ответ, и это не формальность: по нему
-    # зовущий кладёт плёнку (`browser_scenario_film_save`). Сам прогон её не
-    # собирает — его гоняют и пошагово, отрезками по одному шагу, и плёнка
-    # вышла бы из одного кадра, а записей — семьдесят одна на карточку.
+    # ⚠⚠ The run's number goes into the answer, and that is no formality: by it
+    # the caller lays the film (`browser_scenario_film_save`). The run itself does not
+    # assemble it — it is also run stepwise, in segments of one step, and the film
+    # would have come out of one frame, and the records — seventy-one per card.
     result['run_id'] = await _run_save(int(row['id']), result)
 
-    # Сломанный сценарий помечается сразу: по метке видно, что чинить, без чтения журнала.
+    # A broken scenario is marked right away: by the label it is seen what to fix, without reading the journal
     status = 'broken' if result.get('status') == 'error' else 'active'
     if row.get('status') != status:
         async with mysql_get_db_async() as db:
@@ -442,9 +442,9 @@ async def browser_scenario_execute(scenario: dict, session_id: str = '', variabl
                              (status, int(row['id'])))
         browser_scenario_forget(row['name'])
 
-    # ⚠ Плёнка кладётся ПОСЛЕ записи прогона: её имя — его номер, и без
-    # записанного прогона класть её некуда. Отказ здесь молчит: плёнка —
-    # свидетельство о работе, а не сама работа.
+    # ⚠ The film is laid AFTER the run's record: its name is the run's number, and without
+    # a recorded run there is nowhere to lay it. A refusal here stays silent: the film is
+    # a witness of the work, not the work itself.
     if film and result.get('frames'):
         await _film_save(int(result['run_id']), result['frames'],
                          result.get('frame_steps') or [])
@@ -453,10 +453,10 @@ async def browser_scenario_execute(scenario: dict, session_id: str = '', variabl
 
 
 async def _history_rows(site_id: int) -> list:
-    """Прогоны с плёнками — те самые, что показывает история.
+    """The runs with films — the very ones the history shows.
 
-    ⚠ Площадка у СЦЕНАРИЯ, а не у прогона: прогон знает только свой сценарий,
-    и без присоединения чистка по площадке забрала бы чужое.
+    ⚠ The site belongs to the SCENARIO, not to the run: the run knows only its own scenario,
+    and without a join a cleaning by site would have taken someone else's.
     """
     where = ["r.`film` <> ''"]
     args: list = []
@@ -474,10 +474,10 @@ async def _history_rows(site_id: int) -> list:
 
 
 def _history_films_drop(rows: list) -> int:
-    """Удалить файлы плёнок; вернуть, сколько удалось.
+    """To delete the films' files; return how many made it.
 
-    ⚠ Отказ одного файла не останавливает остальные: права могли съехать на
-    одном из сотни, и бросать из-за него значит не вычистить ничего.
+    ⚠ One file's refusal does not stop the rest: the rights could have slid on
+    one of a hundred, and to drop because of it means to clean nothing.
     """
     root = pathlib.Path(project_root()) / BROWSER_SCENARIO_FILM_DIR
     gone = 0
@@ -491,13 +491,13 @@ def _history_films_drop(rows: list) -> int:
         except FileNotFoundError:
             pass
         except OSError as fault:
-            logger_info(f'[browser] плёнка {name} не удалилась: {fault}')
+            logger_info(f'[browser] film {name} did not delete: {fault}')
 
     return gone
 
 
 async def _history_runs_drop(ids: list) -> None:
-    """Убрать записи прогонов одним запросом; пустой список — ничего."""
+    """To remove the run records by one query; an empty list — nothing."""
     if not ids:
         return
 
@@ -508,17 +508,17 @@ async def _history_runs_drop(ids: list) -> None:
 
 
 def _pace_values(low, high) -> tuple:
-    """Пределы темпа к записи: `(низ, верх)`, оба в границах колонки.
+    """The pace bounds for the record: `(low, high)`, both within the column's bounds.
 
-    ⚠ `None` у обоих — умолчания слоя: так заводится новый сценарий, и ноль
-    здесь был бы хуже — он значит «без пауз», то есть нечеловеческий ритм по
-    умолчанию.
+    ⚠ `None` on both — the layer's defaults: that is how a new scenario is started, and zero
+    here would be worse — it means "no pauses", that is a non-human rhythm by
+    default.
 
-    ⚠ Перевёрнутые границы выпрямляются: опечатка в форме не повод не дать
-    сохранить.
+    ⚠ Inverted bounds are straightened: a typo in a form is not a reason not to let
+    saving happen.
 
-    ⚠ Потолок — 60 000 мс: столько же, сколько у колонки `SMALLINT UNSIGNED`
-    (65 535). Больше минуты между шагами — это уже не ритм, а остановка.
+    ⚠ The ceiling — 60 000 ms: as much as the `SMALLINT UNSIGNED` column has
+    (65 535). More than a minute between steps — that is no longer a rhythm, but a stop.
     """
     if low is None and high is None:
         return BROWSER_SCENARIO_PACE_MIN_MS, BROWSER_SCENARIO_PACE_MAX_MS
@@ -531,18 +531,18 @@ def _pace_values(low, high) -> tuple:
 
 def _scenario_check(name: str, goal: str, steps: list,
                     device: str = 'any') -> BrowserScenario:
-    """Проверяет шаги схемой контейнера: ошибку лучше увидеть при сохранении."""
+    """Checks the steps by the container's schema: an error is better seen on saving."""
     try:
         return BrowserScenario(name=name, goal=goal, steps=steps,
                                device=device or 'any')
     except Exception as e:
-        raise ValueError(f'сценарий не проходит проверку: {e}')
+        raise ValueError(f'the scenario fails the schema check: {e}')
 
 
 def _scenario_loaded(row: dict | None) -> dict:
-    """Строка базы → сценарий с разобранными JSON-столбцами и списком подстановок."""
+    """A database row into a scenario with parsed JSON columns and a list of substitutions."""
     if not row:
-        raise KeyError('сценарий не найден')
+        raise KeyError('scenario not found')
     row['id'] = int(row['id'])
     row['steps'] = _json_load(row.get('steps'), [])
     row['variables'] = _json_load(row.get('variables'), {})
@@ -556,24 +556,24 @@ def _scenario_loaded(row: dict | None) -> dict:
 
 
 def _variables_default(row: dict) -> dict:
-    """Значения по умолчанию из базы, приведённые к строкам."""
+    """The defaults from the database, cast to strings."""
     values = _json_load(row.get('variables'), {})
 
     return {str(k): str(v) for k, v in values.items()} if isinstance(values, dict) else {}
 
 
 def _filled(values: dict | None) -> dict:
-    """Переданные значения без пустых: пустое не должно стирать значение сайта.
+    """The passed values without empty ones: an empty one must not erase the site's value.
 
-    Пустая строка не бывает осмысленным паролем: приходит она от незаполненного
-    поля, а не от намерения. Настоящее отсутствие переменной ловится проверкой
-    контейнера (`browser_scenario_variables_missing`), а не здесь.
+    An empty string cannot be a meaningful password: it comes from an unfilled
+    field, not from an intention. A real absence of a variable is caught by the container's
+    check (`browser_scenario_variables_missing`), not here.
     """
     return {name: value for name, value in (values or {}).items() if str(value or '') != ''}
 
 
 def _json_load(value, default):
-    """JSON-столбец приезжает то структурой, то строкой — зависит от драйвера."""
+    """A JSON column arrives sometimes as a structure, sometimes as a string — depends on the driver."""
     if isinstance(value, str):
         try:
             return json.loads(value)
@@ -584,26 +584,26 @@ def _json_load(value, default):
 
 
 async def _film_save(run_id: int, frames: list, steps: list | None = None) -> dict:
-    """Склеить кадры прогона в GIF и записать его имя к прогону.
+    """To glue the run's frames into a GIF and write its name onto the run.
 
     Args:
-        run_id: номер прогона — он же имя файла.
-        frames: кадры строками `data:`, как их отдал контейнер.
+        run_id: the run's number — also the file name.
+        frames: frames as `data:` strings, as the container gave them.
 
     Returns:
-        `{'film', 'frames'}`; плёнки не вышло — нули.
+        `{'film', 'frames'}`; no film came out — zeros.
 
-    ⚠⚠ Склеивает ЭТА сторона, а не контейнер. У контейнера нет ни базы, ни
-    каталога данных проекта: он отдаёт кадры и забывает о них. Здесь же есть
-    и номер прогона, под которым плёнка ляжет.
+    ⚠⚠ It is glued by THIS side, not the container. The container has neither a database nor
+    the project's data catalog: it hands out frames and forgets them. Here there are
+    both the run's number, under which the film will land.
 
-    ⚠ Отказ не роняет прогон и не правит его статус: плёнка — свидетельство о
-    работе, а не сама работа. Сценарий, прошедший успешно, не должен
-    становиться неудачным из-за несобравшегося GIF.
+    ⚠ A refusal does not drop the run and does not edit its status: the film is a witness of
+    the work, not the work itself. A scenario that passed successfully must not
+    become a failure because of an unassembled GIF.
     """
-    # ⚠ Битый кадр выбрасывается ВМЕСТЕ со своей подписью: иначе подписи
-    # съезжают, и кадр седьмого шага подписан четвёртым — хуже, чем без
-    # подписи вовсе.
+    # ⚠ A broken frame is thrown out TOGETHER with its own signature: otherwise the
+    # signatures slide, and the frame of the seventh step is signed by the fourth — worse than
+    # no signature at all.
     pairs = [(image_uri_bytes(one), _film_label(steps, at))
              for at, one in enumerate(frames or [])]
     pairs = [one for one in pairs if one[0]]
@@ -616,8 +616,8 @@ async def _film_save(run_id: int, frames: list, steps: list | None = None) -> di
     try:
         got = image_film_gif(shots, str(whole),
                              labels=[label for _, label in pairs])
-    except Exception as fault:  # noqa: BLE001 — плёнка не стоит прогона
-        logger_info(f'[browser] плёнка прогона {run_id} не собралась: {fault}')
+    except Exception as fault:  # noqa: BLE001 — the film is not worth the run
+        logger_info(f'[browser] the run {run_id} film did not assemble: {fault}')
 
         return {'film': '', 'frames': 0}
 
@@ -633,11 +633,11 @@ async def _film_save(run_id: int, frames: list, steps: list | None = None) -> di
 
 
 def _film_label(steps, at: int) -> str:
-    """Подпись кадра: «шаг N», если номер шага известен, иначе пусто.
+    """A frame's signature: "step N", if the step number is known, otherwise empty.
 
-    ⚠ Пусто — не беда: плёнка подпишет кадр его порядком («кадр 3»). Номер
-    шага знает только тот, кто снимал, и приходит он отдельным списком —
-    кадры снимаются не на каждом шаге, и порядок кадра шагу не равен.
+    ⚠ Empty is no trouble: the film will sign the frame by its order ("frame 3"). The
+    step number knows only the one who shot it, and it comes as a separate list —
+    the frames are not shot on every step, and the frame's order does not equal the step's.
     """
     no = steps[at] if steps and at < len(steps) else 0
 
@@ -645,13 +645,13 @@ def _film_label(steps, at: int) -> str:
 
 
 async def _run_save(scenario_id: int, result: dict) -> int:
-    """Кладёт трассу в журнал одной строкой; возвращает номер записи.
+    """Lays the trace into the journal as one line; returns the record's number.
 
-    Секретов в ней нет — контейнер маскирует их до ответа.
+    There are no secrets in it — the container masks them before the answer.
 
-    ⚠ Номер нужен плёнке: она ложится файлом с этим именем (`_film_save`), и
-    придумывать ей второй ключ значило бы заводить способ разойтись с
-    журналом.
+    ⚠ The number is needed by the film: it lies as a file with this name (`_film_save`), and
+    inventing a second key for it would mean starting up a way to diverge from
+    the journal.
     """
     async with mysql_get_db_async() as db:
         await db.execute(

@@ -1,9 +1,9 @@
-"""Тесты хранилища сценариев `browser_scenario_store` — офлайн, базы нет.
+"""The scenarios' storage tests `browser_scenario_store` — offline, no database.
 
-MySQL подменён фиктивной асинхронной связью, которая запоминает запросы и отвечает
-заранее заданными строками: проверяется текст запроса, порядок параметров, слои
-значений при прогоне и работа с файлами плёнок в `tmp_path`. Живая база не нужна:
-вся логика — в разборе ответов и сборке запросов.
+MySQL is substituted by a fictitious async connection that remembers the queries and answers
+with preset rows: the query's text is checked, the parameters' order, the value
+layers on a run, and the work with the films' files in `tmp_path`. A live database is not needed:
+all the logic is in parsing answers and assembling queries.
 """
 import asyncio
 import json
@@ -14,10 +14,10 @@ import browser_.scenario.browser_scenario_store as store
 
 
 class _Db:
-    """Фиктивная асинхронная база: пишет запросы, отвечает строками по порядку.
+    """A fictitious async database: it writes queries, answers with rows in order.
 
-    `answers` — список ответов на каждый `execute`; `fetchone` берёт первую строку
-    последнего ответа, `fetchall` — все. Один объект можно открывать несколько раз.
+    `answers` — a list of answers per each `execute`; `fetchone` takes the first row
+    of the last answer, `fetchall` — all. One object can be opened several times.
     """
 
     def __init__(self, answers=(), lastrowid=7):
@@ -59,62 +59,62 @@ def _call(coro):
     return asyncio.run(coro)
 
 
-# ————— темп: пределы пауз —————
+# ————— pace: the pauses' bounds —————
 
 def test_pace_defaults_when_both_sides_unset():
-    """Ни пределов не задано — умолчания слоя, а не нули: ноль значит «без пауз»."""
+    """No bounds set — the layer's defaults, not zeros: zero means "no pauses"."""
     assert store._pace_values(None, None) == (store.BROWSER_SCENARIO_PACE_MIN_MS,
                                               store.BROWSER_SCENARIO_PACE_MAX_MS)
 
 
 def test_pace_reversed_bounds_are_fixed_silently():
-    """Перевёрнутые пределы — опечатка в форме: их выпрямляют, а не отказывают."""
+    """Inverted bounds — a typo in a form: they are straightened, not refused."""
     assert store._pace_values(900, 300) == (300, 900)
 
 
 def test_pace_is_clamped_into_the_column():
-    """Записи, каких бы чисел ни принесли, укладываются в границы колонки."""
+    """Records, whatever numbers they brought, fit within the column's bounds."""
     assert store._pace_values(-5, 10) == (0, 10)
     assert store._pace_values(70000, 80000) == (60000, 60000)
     assert store._pace_values(None, 500) == (0, 500)
 
 
-# ————— слои значений —————
+# ————— the value layers —————
 
 def test_empty_passed_value_does_not_erase_a_saved_one():
-    """Пустое переданное значение — незаполненное поле формы, а не намерение стереть."""
-    assert store._filled({'a': 'явное', 'b': '', 'c': None, 'd': ' x '}) == {
-        'a': 'явное', 'd': ' x '}
+    """An empty passed value — an unfilled form field, not an intention to erase."""
+    assert store._filled({'a': 'explicit', 'b': '', 'c': None, 'd': ' x '}) == {
+        'a': 'explicit', 'd': ' x '}
 
 
 def test_scenario_defaults_come_out_as_strings():
-    """Значения по умолчанию из JSON — строками: контейнер подставляет в текст."""
+    """The default values from JSON — as strings: the container substitutes into text."""
     assert store._variables_default({'variables': '{"a": 1, "b": null}'}) == {'a': '1', 'b': 'None'}
-    assert store._variables_default({'variables': 'мусор'}) == {}
+    assert store._variables_default({'variables': 'junk'}) == {}
     assert store._variables_default({'variables': '[1, 2]'}) == {}
 
 
 def test_json_column_arrives_either_way():
-    """JSON-столбец бывает то строкой, то структурой — разбор принимает оба вида."""
+    """A JSON column is sometimes a string, sometimes a structure — the parsing accepts both kinds."""
     assert store._json_load('[1, 2]', []) == [1, 2]
     assert store._json_load({'a': 1}, {}) == {'a': 1}
     assert store._json_load(None, []) == []
-    assert store._json_load('не json', {'fallback': 1}) == {'fallback': 1}
+    assert store._json_load('not json', {'fallback': 1}) == {'fallback': 1}
 
 
-# ————— проверка и разбор сценария —————
+# ————— the scenario's check and parsing —————
 
 def test_save_rejects_a_scenario_failing_the_schema():
-    """Схему контейнера проходят только правильные шаги: ошибку видно при сохранении."""
-    with pytest.raises(ValueError, match='не проходит проверку'):
-        store._scenario_check('имя', '', [{'action': 'телепорт'}])
-    with pytest.raises(ValueError, match='не проходит проверку'):
-        store._scenario_check('имя', '', [{'action': 'goto', 'url': 'x'}], device='tv')
+    """Only right steps pass the container's schema: the error is seen on saving."""
+    with pytest.raises(ValueError, match='fails the schema'):
+        store._scenario_check('name', '', [{'action': 'teleport'}])
+    with pytest.raises(ValueError, match='fails the schema'):
+        store._scenario_check('name', '', [{'action': 'goto', 'url': 'x'}], device='tv')
 
 
 def test_loaded_row_is_parsed_with_variables_listed():
-    """Разобранная строка: номер числом, шаги и значения — структурами, подстановки — списком."""
-    row = {'id': '12', 'name': 'поиск', 'goal': '',
+    """A parsed row: the number as a number, steps and values as structures, substitutions as a list."""
+    row = {'id': '12', 'name': 'search', 'goal': '',
            'steps': '[{"action": "fill", "selector": ".u", "value": "{{login}}"}]',
            'variables': '{"login": "ivan"}'}
     got = store._scenario_loaded(row)
@@ -124,8 +124,8 @@ def test_loaded_row_is_parsed_with_variables_listed():
 
 
 def test_loaded_row_with_broken_steps_is_not_a_crash():
-    """Битые шаги в строке — пустой список подстановок, а не падение карточки."""
-    got = store._scenario_loaded({'id': 1, 'name': 'x', 'steps': 'не json'})
+    """Broken steps in a row — an empty substitutions list, not a dropped card."""
+    got = store._scenario_loaded({'id': 1, 'name': 'x', 'steps': 'not json'})
     assert got['steps'] == [] and got['variables_used'] == []
 
 
@@ -134,71 +134,71 @@ def test_loaded_absent_row_is_not_found():
         store._scenario_loaded(None)
 
 
-# ————— поиск по имени и кэш —————
+# ————— search by name and the cache —————
 
-def _scenario_row(name='поиск', site_id=5):
+def _scenario_row(name='search', site_id=5):
     return {'id': '12', 'name': name, 'site_id': site_id, 'goal': '',
             'steps': '[{"action": "goto", "url": "https://x"}]', 'variables': '{}',
             'status': 'active'}
 
 
 def test_found_scenario_is_cached_and_second_ask_skips_the_base(monkeypatch):
-    """Карточка зовёт сценарий на каждый чих: второй поход за тем же именем — без базы."""
+    """A card calls the scenario at every sneeze: the second trip for the same name — without the database."""
     db = _wire(monkeypatch, _Db([[ _scenario_row() ]]))
-    first = _call(store.browser_scenario_find(5, 'поиск'))
-    second = _call(store.browser_scenario_find(5, 'поиск'))
+    first = _call(store.browser_scenario_find(5, 'search'))
+    second = _call(store.browser_scenario_find(5, 'search'))
 
     assert first['id'] == 12 and second['id'] == 12
-    assert len(db.queries) == 1, 'второй раз сходил в базу'
+    assert len(db.queries) == 1, 'it went to the database a second time'
 
 
 def test_cache_expires_and_the_base_is_asked_again(monkeypatch):
-    """TTL истёк — строку перечитывают: правка мимо модуля не зависнет в памяти."""
-    db = _wire(monkeypatch, _Db([[{'id': 1, 'name': 'поиск', 'site_id': 5, 'steps': '[]'}],
-                                [{'id': 1, 'name': 'поиск', 'site_id': 5, 'steps': '[]'}]]))
-    _call(store.browser_scenario_find(5, 'поиск'))
+    """TTL expired — the row is reread: an edit past the module will not hang in memory."""
+    db = _wire(monkeypatch, _Db([[{'id': 1, 'name': 'search', 'site_id': 5, 'steps': '[]'}],
+                                [{'id': 1, 'name': 'search', 'site_id': 5, 'steps': '[]'}]]))
+    _call(store.browser_scenario_find(5, 'search'))
     monkeypatch.setattr(store, 'BROWSER_SCENARIO_CACHE_TTL_SEC', 0.0)
-    _call(store.browser_scenario_find(5, 'поиск'))
+    _call(store.browser_scenario_find(5, 'search'))
 
     assert len(db.queries) == 2
 
 
 def test_scenario_of_another_site_is_as_absent(monkeypatch):
-    """Чужой сайт — всё равно что нет такого: карточка не должна чужим сценарием заговорить."""
-    _wire(monkeypatch, _Db([[{'id': 1, 'name': 'чужой', 'site_id': 9, 'steps': '[]'}]]))
-    with pytest.raises(KeyError, match='другому сайту'):
-        _call(store.browser_scenario_find(5, 'чужой'))
+    """A foreign site — same as no such: a card must not speak with a foreign scenario."""
+    _wire(monkeypatch, _Db([[{'id': 1, 'name': 'foreign', 'site_id': 9, 'steps': '[]'}]]))
+    with pytest.raises(KeyError, match='another site'):
+        _call(store.browser_scenario_find(5, 'foreign'))
 
 
 def test_missing_name_raises_and_negative_result_is_cached(monkeypatch):
-    """Нет сценария — KeyError; повторный поиск в пределах TTL базу не дёргает."""
+    """No scenario — KeyError; a repeated search within TTL does not jerk the database."""
     db = _wire(monkeypatch, _Db([[]]))
     with pytest.raises(KeyError):
-        _call(store.browser_scenario_find(5, 'пусто'))
+        _call(store.browser_scenario_find(5, 'empty'))
     with pytest.raises(KeyError):
-        _call(store.browser_scenario_find(5, 'пусто'))
+        _call(store.browser_scenario_find(5, 'empty'))
 
     assert len(db.queries) == 1
 
 
 def test_forget_drops_one_name_or_the_whole_cache(monkeypatch):
-    db = _wire(monkeypatch, _Db([[{'id': 1, 'name': 'а', 'site_id': 5, 'steps': '[]'}],
-                                 [{'id': 2, 'name': 'б', 'site_id': 5, 'steps': '[]'}],
-                                 [{'id': 1, 'name': 'а', 'site_id': 5, 'steps': '[]'}]]))
-    _call(store.browser_scenario_find(5, 'а'))
-    _call(store.browser_scenario_find(5, 'б'))
-    store.browser_scenario_forget('а')
-    _call(store.browser_scenario_find(5, 'а'))
-    _call(store.browser_scenario_find(5, 'б'))
+    db = _wire(monkeypatch, _Db([[{'id': 1, 'name': 'a', 'site_id': 5, 'steps': '[]'}],
+                                 [{'id': 2, 'name': 'b', 'site_id': 5, 'steps': '[]'}],
+                                 [{'id': 1, 'name': 'a', 'site_id': 5, 'steps': '[]'}]]))
+    _call(store.browser_scenario_find(5, 'a'))
+    _call(store.browser_scenario_find(5, 'b'))
+    store.browser_scenario_forget('a')
+    _call(store.browser_scenario_find(5, 'a'))
+    _call(store.browser_scenario_find(5, 'b'))
 
-    assert len(db.queries) == 3, '«б» перечитали, хотя не просили'
+    assert len(db.queries) == 3, '"b" was reread although nobody asked'
 
 
-# ————— сохранение —————
+# ————— saving —————
 
 def test_save_new_scenario_checks_the_name_and_inserts(monkeypatch):
     db = _wire(monkeypatch, _Db([[], []], lastrowid=7))
-    got = _call(store.browser_scenario_save('новое', [{'action': 'goto', 'url': 'https://x'}]))
+    got = _call(store.browser_scenario_save('new', [{'action': 'goto', 'url': 'https://x'}]))
 
     assert got == 7
     assert 'INSERT INTO browser_scenario' in db.queries[1][0]
@@ -207,32 +207,32 @@ def test_save_new_scenario_checks_the_name_and_inserts(monkeypatch):
 
 def test_save_refuses_to_steal_an_existing_name(monkeypatch):
     db = _wire(monkeypatch, _Db([[{'1': 1}]]))
-    with pytest.raises(ValueError, match='уже есть'):
-        _call(store.browser_scenario_save('занято', [{'action': 'goto', 'url': 'x'}]))
-    assert len(db.queries) == 1, 'после занятого имени писать нельзя'
+    with pytest.raises(ValueError, match='already exists'):
+        _call(store.browser_scenario_save('taken', [{'action': 'goto', 'url': 'x'}]))
+    assert len(db.queries) == 1, 'after a taken name one must not write'
 
 
 def test_save_update_requires_the_row_and_forgets_the_name(monkeypatch):
     db = _wire(monkeypatch, _Db([[{'id': 5}]]))
-    store._CACHE['правим'] = ({'x': 1}, 0.0)
-    got = _call(store.browser_scenario_save('правим', [{'action': 'goto', 'url': 'x'}],
+    store._CACHE['edited'] = ({'x': 1}, 0.0)
+    got = _call(store.browser_scenario_save('edited', [{'action': 'goto', 'url': 'x'}],
                                            scenario_id=5))
 
     assert got == 5 and 'UPDATE browser_scenario' in db.queries[1][0]
-    assert 'правим' not in store._CACHE
+    assert 'edited' not in store._CACHE
 
 
 def test_save_update_of_absent_scenario_is_not_found(monkeypatch):
     _wire(monkeypatch, _Db([[]]))
     with pytest.raises(KeyError):
-        _call(store.browser_scenario_save('нет', [{'action': 'goto', 'url': 'x'}],
+        _call(store.browser_scenario_save('none', [{'action': 'goto', 'url': 'x'}],
                                          scenario_id=99))
 
 
 def test_list_returns_parsed_columns(monkeypatch):
-    db = _wire(monkeypatch, _Db([[{'id': 2, 'name': 'б', 'steps': '[{"action":"goto","url":"x"}]',
-                                   'variables': 'битый'},
-                                  {'id': 1, 'name': 'а', 'steps': None, 'variables': None}]]))
+    db = _wire(monkeypatch, _Db([[{'id': 2, 'name': 'b', 'steps': '[{"action":"goto","url":"x"}]',
+                                   'variables': 'broken'},
+                                  {'id': 1, 'name': 'a', 'steps': None, 'variables': None}]]))
     got = _call(store.browser_scenario_list(site_id=3))
 
     assert 'WHERE site_id = %s' in db.queries[0][0] and db.queries[0][1] == (3,)
@@ -241,7 +241,7 @@ def test_list_returns_parsed_columns(monkeypatch):
 
 
 def test_runs_filters_are_built_into_the_query(monkeypatch):
-    """Фильтры журнала — в запросе, параметры — в том же порядке, свежие сверху."""
+    """The journal's filters — in the query, the parameters — in the same order, fresh ones on top."""
     db = _wire(monkeypatch, _Db([[{'id': 9}]]))
     got = _call(store.browser_scenario_runs(scenario_id=3, limit=10, offset=20,
                                            site_id=2, with_film=True))
@@ -259,17 +259,17 @@ def test_runs_without_filters_has_no_where_at_all(monkeypatch):
     assert 'WHERE' not in db.queries[0][0] and db.queries[0][1] == (0, 50)
 
 
-# ————— плёнка —————
+# ————— the film —————
 
 def test_film_label_names_the_step_it_answers_for():
-    """Подпись кадра — номер шага, а не порядки кадров: третий кадр — обычно седьмой шаг."""
-    assert store._film_label([1, 3, 7], 1) == 'Шаг 3'
+    """A frame's signature — the step's number, not the frames' order: the third frame is usually the seventh step."""
+    assert store._film_label([1, 3, 7], 1) == 'Step 3'
     assert store._film_label([], 0) == ''
     assert store._film_label([1], 5) == ''
 
 
 def test_film_path_accepts_only_our_own_name_shape(monkeypatch, tmp_path):
-    """По строке из базы отдают файл: имя не нашей формы — пустой путь, чужой файл цел."""
+    """By a string from the database they hand out a file: a name of not our shape — an empty path, a foreign file whole."""
     monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
     films = tmp_path / store.BROWSER_SCENARIO_FILM_DIR
     films.mkdir(parents=True)
@@ -282,14 +282,14 @@ def test_film_path_accepts_only_our_own_name_shape(monkeypatch, tmp_path):
     assert _call(store.browser_scenario_film_path(2)) == ''
 
     _wire(monkeypatch, _Db([[{'film': '43.gif'}]]))
-    assert _call(store.browser_scenario_film_path(3)) == '', 'нет файла — нет плёнки'
+    assert _call(store.browser_scenario_film_path(3)) == '', 'no file — no film'
 
     _wire(monkeypatch, _Db([[]]))
     assert _call(store.browser_scenario_film_path(4)) == ''
 
 
 def test_film_save_glues_valid_frames_and_marks_the_run(monkeypatch, tmp_path):
-    """Кадры склеиваются, имя файла — номер прогона, подпись — номер шага, журнал помечен."""
+    """The frames are glued, the file name — the run's number, the signature — the step's number, the journal marked."""
     monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
     monkeypatch.setattr(store, 'image_uri_bytes',
                         lambda one: b'\x00shot' if one == 'good' else b'')
@@ -306,12 +306,12 @@ def test_film_save_glues_valid_frames_and_marks_the_run(monkeypatch, tmp_path):
     got = _call(store.browser_scenario_film_save(42, ['good', 'good'], steps=[3, 7]))
 
     assert got == {'film': '42.gif', 'frames': 2}
-    assert seen['out'].endswith('42.gif') and seen['labels'] == ['Шаг 3', 'Шаг 7']
+    assert seen['out'].endswith('42.gif') and seen['labels'] == ['Step 3', 'Step 7']
     assert db.queries[0][1] == ('42.gif', 2, 42)
 
 
 def test_film_save_needs_two_valid_frames_and_drops_broken_with_its_label(monkeypatch):
-    """Один годный кадр — плёнки нет; битый кадр снят вместе со своей подписью."""
+    """One fit frame — no film; a broken frame is taken together with its own signature."""
     monkeypatch.setattr(store, 'image_uri_bytes',
                         lambda one: b'\x00shot' if one == 'good' else b'')
     called = []
@@ -324,10 +324,10 @@ def test_film_save_needs_two_valid_frames_and_drops_broken_with_its_label(monkey
 
 
 def test_film_failure_never_breaks_the_run_record(monkeypatch):
-    """GIF не собрался (нет PIL, кривой кадр) — нули вместо отказа: плёнка не сама работа."""
+    """The GIF did not assemble (no PIL, a crooked frame) — zeros instead of a refusal: the film is not the work itself."""
 
     def boom(*a, **kw):
-        raise RuntimeError('нет PIL')
+        raise RuntimeError('no PIL')
 
     monkeypatch.setattr(store, 'image_uri_bytes', lambda one: b'\x00')
     monkeypatch.setattr(store, 'image_film_gif', boom)
@@ -335,18 +335,18 @@ def test_film_failure_never_breaks_the_run_record(monkeypatch):
 
     assert _call(store._film_save(5, ['a', 'b'])) == {'film': '', 'frames': 0}
 
-    monkeypatch.setattr(store, 'image_film_gif', lambda *a, **kw: {'error': 'нет PIL'})
+    monkeypatch.setattr(store, 'image_film_gif', lambda *a, **kw: {'error': 'no PIL'})
     assert _call(store._film_save(5, ['a', 'b'])) == {'film': '', 'frames': 0}
     assert db.queries == []
 
 
-# ————— журнал и история —————
+# ————— the journal and the history —————
 
 def test_run_save_stores_the_trace_and_returns_the_row_number(monkeypatch):
-    """Номер строки нужен плёнке как имя; сессия — в границах колонки, статус — наш."""
+    """The row's number is needed by the film as a name; the session — within the column's bounds, the status — ours."""
     db = _wire(monkeypatch, _Db([[], [{'id': 4}]], lastrowid=4))
     got = _call(store._run_save(3, {
-        'session_id': 'S' * 50, 'status': 'всё', 'step_no': 2, 'error': 'нет x',
+        'session_id': 'S' * 50, 'status': 'all', 'step_no': 2, 'error': 'no x',
         'steps': [{'index': 1}], 'extract': {'a': 1}, 'duration_ms': 900}))
 
     params = db.queries[0][1]
@@ -357,7 +357,7 @@ def test_run_save_stores_the_trace_and_returns_the_row_number(monkeypatch):
 
 
 def test_total_only_ever_grows_and_asks_the_base_once(monkeypatch):
-    """Итог работы ставится положительный и по делу; при нуле запроса нет."""
+    """The work's total is set positive and to the point; on zero there is no query."""
     db = _wire(monkeypatch, _Db())
     _call(store.browser_scenario_total(0, 5000))
     _call(store.browser_scenario_total(9, 0))
@@ -368,19 +368,19 @@ def test_total_only_ever_grows_and_asks_the_base_once(monkeypatch):
 
 
 def test_history_clear_removes_files_before_the_rows(monkeypatch, tmp_path):
-    """История — это прогоны с плёнкой: файлы уходят раньше записей, форма имени — та же."""
+    """The history is the runs with a film: the files leave before the records, the name's shape — the same."""
     monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
     films = tmp_path / store.BROWSER_SCENARIO_FILM_DIR
     films.mkdir(parents=True)
     (films / '7.gif').write_bytes(b'gif')
 
     db = _wire(monkeypatch, _Db([[{'id': 7, 'film': '7.gif'},
-                                 {'id': 8, 'film': 'совершенно секретно.gif'},
+                                 {'id': 8, 'film': 'top secret.gif'},
                                  {'id': 9, 'film': '9.gif'}],
                                 []]))
     got = _call(store.browser_scenario_history_clear(site_id=4))
 
-    assert got == {'runs': 3, 'films': 1}, 'файл 9 не нашёлся, чужое имя не тронуто'
+    assert got == {'runs': 3, 'films': 1}, 'file 9 was not found, a foreign name untouched'
     assert not (films / '7.gif').exists()
     assert 'DELETE FROM `browser_scenario_run`' in db.queries[1][0]
     assert db.queries[1][1] == (7, 8, 9)
@@ -390,21 +390,21 @@ def test_history_clear_without_films_touches_nothing(monkeypatch, tmp_path):
     monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
     db = _wire(monkeypatch, _Db([[]]))
     assert _call(store.browser_scenario_history_clear()) == {'runs': 0, 'films': 0}
-    assert len(db.queries) == 1, 'DELETE по пустому списку — лишний запрос'
+    assert len(db.queries) == 1, 'a DELETE over an empty list — an extra query'
 
 
-# ————— прогон с сохранением —————
+# ————— a run with saving —————
 
 def _saved_row(**kw):
-    row = {'id': 5, 'name': 'заказ', 'goal': '', 'site_id': 3, 'status': 'active',
+    row = {'id': 5, 'name': 'order', 'goal': '', 'site_id': 3, 'status': 'active',
            'steps': '[{"action": "goto", "url": "https://x"}]',
-           'variables': '{"a": "сц", "c": "сц"}'}
+           'variables': '{"a": "sc", "c": "sc"}'}
     row.update(kw)
 
     return row
 
 
-def _execute(monkeypatch, db=None, result=None, site=({'a': 'сайт', 'b': 'сайт'}, {'p': 'секрет'}),
+def _execute(monkeypatch, db=None, result=None, site=({'a': 'site', 'b': 'site'}, {'p': 'secret'}),
              **kw):
     sent = {}
 
@@ -425,32 +425,32 @@ def _execute(monkeypatch, db=None, result=None, site=({'a': 'сайт', 'b': 'с
 
 
 def test_execute_merges_variables_from_three_layers(monkeypatch):
-    """Слои — от общего к частному: сайт, значения сценария, переданное; пустое не стирает."""
-    sent, got, db = _execute(monkeypatch, variables={'a': 'старт', 'c': '', 'd': None})
+    """The layers — from general to specific: the site, the scenario's values, the passed; empty does not erase."""
+    sent, got, db = _execute(monkeypatch, variables={'a': 'start', 'c': '', 'd': None})
 
     assert sent['method'] == 'POST' and sent['path'] == '/browser/scenario/run'
-    assert sent['body']['variables'] == {'a': 'старт', 'b': 'сайт', 'c': 'сц'}
-    assert sent['body']['secrets'] == {'p': 'секрет'}
-    assert sent['body']['scenario']['name'] == 'заказ'
+    assert sent['body']['variables'] == {'a': 'start', 'b': 'site', 'c': 'sc'}
+    assert sent['body']['secrets'] == {'p': 'secret'}
+    assert sent['body']['scenario']['name'] == 'order'
     assert got['run_id'] == 9 and db.queries[0][1][1] == 'S' * 32
 
 
 def test_execute_marks_a_failing_scenario_broken_and_forgets_it(monkeypatch):
-    """Шаг встал — сценарий помечен сломанным сразу: метку видно без чтения журнала."""
-    store._CACHE['заказ'] = ({'x': 1}, 0.0)
+    """A step stood — the scenario is marked broken right away: the label is seen without reading the journal."""
+    store._CACHE['order'] = ({'x': 1}, 0.0)
     sent, got, db = _execute(
         monkeypatch, db=_Db([[], [{'id': 9}], []]),
-        result={'status': 'error', 'step_no': 3, 'error': 'нет x',
+        result={'status': 'error', 'step_no': 3, 'error': 'no x',
                 'steps': [], 'extract': {}, 'session_id': '', 'duration_ms': 5})
 
     assert got['status'] == 'error' and got['run_id'] == 9
     assert db.queries[2][0].startswith('UPDATE browser_scenario SET status')
     assert db.queries[2][1] == ('broken', 5)
-    assert 'заказ' not in store._CACHE
+    assert 'order' not in store._CACHE
 
 
 def test_execute_glues_film_only_for_whole_runs(monkeypatch, tmp_path):
-    """Плёнка кладётся после записи прогона и только когда кадры принесли целиком."""
+    """The film is laid after the run's record and only when the frames came whole."""
     monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
     monkeypatch.setattr(store, 'image_uri_bytes', lambda one: b'\x00')
     monkeypatch.setattr(store, 'image_film_gif', lambda *a, **kw: {'frames': 2})
@@ -470,4 +470,4 @@ def test_execute_glues_film_only_for_whole_runs(monkeypatch, tmp_path):
 
     film_update = [q for q in db.queries if 'SET `film`' in q[0]]
     assert film_update and film_update[0][1] == ('9.gif', 2, 9), \
-        'кадры прогона целиком обязаны лечь в плёнку'
+        'the run frames whole must land in the film'
