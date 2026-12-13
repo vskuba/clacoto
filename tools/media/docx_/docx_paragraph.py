@@ -1,15 +1,16 @@
 """
-Абзац и прогони готового .docx: свойства — в порядке схемы, текст — сквозь прогони.
+The paragraph and the runs of a finished .docx: properties in schema order, text across runs.
 
-Оформление в Word-абзаце живёт в двух местах: `w:pPr` (сам абзац) и `w:rPr` (каждый
-прогон). Порядок детей в обоих задан схемой, и правка наивным minidom об этом не знает:
-добавленный «куда попало» `w:jc` открывает файл отказом. Поэтому здесь любая правка
-кончается пересборкой детей по `PPR_ORDER`/`RPR_ORDER`, а не ручным `appendChild`.
+Formatting in a Word paragraph lives in two places: `w:pPr` (the paragraph itself) and
+`w:rPr` (each run). The order of children in both is fixed by the schema, and an edit
+with naive minidom does not know it: a `w:jc` added "anywhere" opens the file with an
+error. Hence here every edit ends with rebuilding children per `PPR_ORDER`/`RPR_ORDER`,
+not a manual `appendChild`.
 
-Вторая засада — текст, нарезанный на прогони: слово «температура» после spell-check
-может лежать в трёх `w:t`, и обычная строковая замена по абзацу его не видит.
-`docx_paragraph_replace` собирает текст абзаца в одну строку, а правку возвращает в первый
-прогон — оформление остаётся там, где было.
+The second trap is text sliced into runs: after a spell-check the word "temperature"
+can lie in three `w:t`, and a plain string replace over the paragraph does not see it.
+`docx_paragraph_replace` collects the paragraph text into one line and returns the edit
+into the first run — formatting stays where it was.
 
 ```python
 from docx_.docx_ import docx_load, docx_save, docx_text, docx_body_blocks
@@ -27,12 +28,12 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from docx_.docx_ import docx_children, docx_children_sort, docx_element
 
 DOCX_DEFAULT_FONT = 'Times New Roman'
-# Порядок детей w:pPr (CT_PPr): правка, не уложившаяся в него, — «файл повреждён» в Word.
+# The order of w:pPr children (CT_PPr): an edit that misses it is "file corrupted" in Word.
 PPR_ORDER = ['w:pStyle', 'w:keepNext', 'w:keepLines', 'w:pageBreakBefore', 'w:framePr',
              'w:widowControl', 'w:numPr', 'w:suppressLineNumbers', 'w:pBdr', 'w:shd', 'w:tabs',
              'w:suppressAutoHyphens', 'w:kinsoku', 'w:wordWrap', 'w:overflowPunct', 'w:topLinePunct',
@@ -40,7 +41,7 @@ PPR_ORDER = ['w:pStyle', 'w:keepNext', 'w:keepLines', 'w:pageBreakBefore', 'w:fr
              'w:spacing', 'w:ind', 'w:contextualSpacing', 'w:mirrorIndents', 'w:suppressOverlap',
              'w:jc', 'w:textDirection', 'w:textAlignment', 'w:textboxTightWrap', 'w:outlineLvl',
              'w:divId', 'w:cnfStyle', 'w:rPr', 'w:sectPr', 'w:pPrChange']
-# Порядок детей w:rPr (CT_RPr) — тот же фокус на уровне прогона.
+# The order of w:rPr children (CT_RPr) — the same trick at the run level.
 RPR_ORDER = ['w:rStyle', 'w:rFonts', 'w:b', 'w:bCs', 'w:i', 'w:iCs', 'w:caps', 'w:smallCaps',
              'w:strike', 'w:dstrike', 'w:outline', 'w:shadow', 'w:emboss', 'w:imprint', 'w:noProof',
              'w:snapToGrid', 'w:vanish', 'w:webHidden', 'w:color', 'w:spacing', 'w:w', 'w:kern',
@@ -50,26 +51,26 @@ RPR_ORDER = ['w:rStyle', 'w:rFonts', 'w:b', 'w:bCs', 'w:i', 'w:iCs', 'w:caps', '
 
 
 def docx_paragraph_set(p, **props) -> list:
-    """Поставить или снять свойства абзаца, пересобрав `pPr` по порядку схемы.
+    """Set or clear paragraph properties, rebuilding `pPr` in schema order.
 
-    Ключ — имя элемента без `w:`, значение — XML-строка узла либо None (снять):
+    The key is the element name without `w:`, the value — an XML string of the node or None (clear):
 
         docx_paragraph_set(p, spacing='<w:spacing w:line="360" w:lineRule="auto"/>',
                      ind='<w:ind w:firstLine="709"/>', jc='<w:jc w:val="both"/>', numPr=None)
 
     Args:
-        p: элемент `w:p`.
-        **props: что поставить; неизвестный ключ всё равно уедет в конец `pPr`.
+        p: the `w:p` element.
+        **props: what to set; an unknown key still moves to the end of `pPr`.
 
     Returns:
-        Имена свойств, которые не поставились (сейчас одно — `pageBreakBefore`).
+        The names of properties that did not set (now one — `pageBreakBefore`).
 
-    ⚠ Свойства кладутся по `PPR_ORDER`: Word на перепутанном порядке (`w:jc` раньше
-    `w:ind`) открывает документ сообщением о повреждении, LibreOffice при этом молчит —
-    проверяют именно Word.
-    ⚠ `pageBreakBefore` на первом абзаце после разрыва секции не ставится и возвращается
-    в списке отказа: секция уже начала новую страницу, и Word добавляет пустую, которой
-    LibreOffice не показывает.
+    ⚠ Properties are placed per `PPR_ORDER`: on a mixed order (`w:jc` before `w:ind`)
+    Word opens the document with a corruption message, LibreOffice stays silent —
+    it is Word that is checked.
+    ⚠ `pageBreakBefore` on the first paragraph after a section break is not set and is
+    returned in the refusal list: the section already started a new page, and Word adds
+    an empty one LibreOffice does not show.
     """
     dom = p.ownerDocument
     pr = _para_ppr(p)
@@ -88,20 +89,20 @@ def docx_paragraph_set(p, **props) -> list:
 
 
 def docx_paragraph_runs(p, bold=None, italic=None, caps=False) -> int:
-    """Оформить все прогони абзаца разом — заголовок, полужирный, капслок — и уложить `rPr` по схеме.
+    """Format all runs of a paragraph at once — heading, bold, caps — and lay `rPr` per schema.
 
     Args:
-        bold, italic: True — включить, False — снять, None — не трогать.
-        caps: поднять буквы самого текста, а не тегом `w:caps`.
+        bold, italic: True — turn on, False — clear, None — leave alone.
+        caps: raise the letters of the text itself, not with the `w:caps` tag.
 
     Returns:
-        Сколько прогонов получили правку.
+        How many runs got the edit.
 
-    ⚠ `caps` поднимает буквы в тексте, а не рисует их атрибутом: `w:caps` Word и
-    LibreOffice разводят по-разному, и из-за одной строки вёрстка расходится на
-    полстраницы — а сверять номера страниц приходится именно по рендеру.
-    ⚠ Прогони берутся со вложенностями (гиперссылка, сноска); `w:rPr` самого абзаца —
-    знак конца строки — не трогается.
+    ⚠ `caps` raises the letters in the text, it does not draw them by an attribute:
+    Word and LibreOffice render `w:caps` differently, and one line can throw the layout
+    by half a page — and page numbers are checked exactly by the render.
+    ⚠ Runs are taken with nestings (hyperlink, footnote); the paragraph's own `w:rPr` —
+    the end-of-line mark — is left alone.
     """
     touched = 0
     for run in p.getElementsByTagName('w:r'):
@@ -123,25 +124,25 @@ def docx_paragraph_runs(p, bold=None, italic=None, caps=False) -> int:
 
 
 def docx_paragraph_replace(p, old: str, new: str) -> int:
-    """Заменить текст в абзаце, даже когда он нарезан на прогони: оформление держится на первом.
+    """Replace text in a paragraph even when it is sliced into runs: formatting holds on the first.
 
-    Ищут словами: «поправить формулировку в готовом docx не трогая оформление».
-    Возвращает число замен — сверяют с ожидаемым, молча промахнувшаяся замена хуже
-    падения.
+    Search: "fix wording in a finished docx without touching formatting".
+    Returns the number of replacements — compare with the expected one; a replacement
+    that missed in silence is worse than a crash.
 
     Args:
-        p: элемент `w:p`.
-        old: что ищется по склеенному тексту абзаца (регистр важен).
-        new: чем заменяется; разметка не разбирается.
+        p: the `w:p` element.
+        old: what is searched in the glued paragraph text (case matters).
+        new: what replaces it; markup is not parsed.
 
-    ⚠ Замена ложится в прогон, где начался `old`, и доедает хвосты у следующих: если
-    фрагмент стоял на границе форматирований, средний прогон остаётся без своей части
-    текста, но со своим `rPr` для остатка.
-    ⚠ Пробелы сохраняются: всем затронутым `w:t` подставляется `xml:space="preserve"`,
-    иначе Word съест ведущие и хвостовые пробелы при следующем открытии.
+    ⚠ The replacement lands in the run where `old` began and eats the tails of the
+    next ones: if the fragment stood on a formatting border, the middle run keeps its
+    `rPr` but loses its part of the text.
+    ⚠ Spaces are kept: every touched `w:t` gets `xml:space="preserve"`, otherwise Word
+    eats the leading and trailing spaces at the next open.
     """
     if not old:
-        raise ValueError('пустой old — замена зашла бы в бесконечный цикл')
+        raise ValueError('empty old — the replacement would loop forever')
     nodes = [t.firstChild for t in p.getElementsByTagName('w:t') if t.firstChild is not None]
     done, pos = 0, 0
     while nodes:
@@ -158,17 +159,17 @@ def docx_paragraph_replace(p, old: str, new: str) -> int:
 
 def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
                   align: str | None = None, font: str = DOCX_DEFAULT_FONT):
-    """Собрать абзац с нуля в документ dom — вставить новый текст в чужую работу.
+    """Build a paragraph from scratch in the document dom — insert new text into a foreign paper.
 
     Args:
-        text: содержимое; спецсимволы экранируются, разметка не разбирается.
-        bold: полужирный.
-        size_pt: кегль в пунктах (14 пт — это `w:sz val=28`, половинами пункта).
-        align: 'left' | 'center' | 'right' | 'both'; None — как в стиле.
-        font: гарнитура в ascii/hAnsi/cs.
+        text: the content; special chars are escaped, markup is not parsed.
+        bold: boldface.
+        size_pt: the size in points (14 pt is `w:sz val=28`, half points).
+        align: 'left' | 'center' | 'right' | 'both'; None — as in the style.
+        font: the typeface into ascii/hAnsi/cs.
 
-    ⚠ Элемент живёт в `dom`, но в дерево не вставлен — куда ставить, решает
-    `docx_paragraph_insert_after` или `insertBefore`.
+    ⚠ The element lives in `dom` but is not inserted into the tree —
+    `docx_paragraph_insert_after` or `insertBefore` decides where to put it.
     """
     rpr = (f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>'
            f'{"<w:b/><w:bCs/>" if bold else ""}<w:sz w:val="{round(size_pt * 2)}"/>'
@@ -179,7 +180,7 @@ def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
 
 
 def docx_paragraph_insert_after(anchor, nodes: list) -> list:
-    """Вставить блоки сразу за якорем, сохранив порядок списка (полезно после заголовка)."""
+    """Insert blocks right after the anchor, keeping the list order (handy after a heading)."""
     ref = anchor.nextSibling
     for node in nodes:
         anchor.parentNode.insertBefore(node, ref)
@@ -187,7 +188,7 @@ def docx_paragraph_insert_after(anchor, nodes: list) -> list:
 
 
 def _para_ppr(p):
-    """w:pPr абзаца, создаётся первым ребёнком — иначе схема его не признаёт."""
+    """The paragraph's w:pPr, created as the first child — otherwise the schema will not admit it."""
     found = docx_children(p, 'w:pPr')
     if found:
         return found[0]
@@ -197,7 +198,7 @@ def _para_ppr(p):
 
 
 def _run_rpr(run):
-    """w:rPr прогона, создаётся первым ребёнком — после него идут w:t и прочее содержимое."""
+    """The run's w:rPr, created as the first child — after it go w:t and the rest of the content."""
     found = docx_children(run, 'w:rPr')
     if found:
         return found[0]
@@ -207,7 +208,7 @@ def _run_rpr(run):
 
 
 def _after_section_break(p) -> bool:
-    """Стоит абзац сразу за разрывом секции: предыдущий абзац содержит w:sectPr."""
+    """Whether the paragraph stands right after a section break: the previous paragraph holds w:sectPr."""
     prev = p.previousSibling
     while prev is not None and prev.nodeType != prev.ELEMENT_NODE:
         prev = prev.previousSibling
@@ -215,7 +216,7 @@ def _after_section_break(p) -> bool:
 
 
 def _splice(nodes, start: int, end: int, new: str) -> None:
-    """Врезать `new` в склейку текстовых узлов на месте [start, end): начало — в первый узел."""
+    """Cut `new` into the splice of text nodes at [start, end): the beginning goes into the first node."""
     pos, hit = 0, False
     for node in nodes:
         text = node.data
@@ -229,5 +230,5 @@ def _splice(nodes, start: int, end: int, new: str) -> None:
 
 
 def _esc(text: str) -> str:
-    """Экранировать &, < и > в тексте, который вставляется XML-строкой фрагмента."""
+    """Escape &, < and > in the text inserted as the XML string of a fragment."""
     return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
