@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Вход прежнего имени — однострочная подставка на новый project_/bin/cct_setup:
-# пути хуков в `settings.json` ещё не мигрировавших проектов продолжают работать.
-# Механика — Clacoto: project_/project_setup.py (через `project_.project_tools setup`).
+# The entry of the old name — a one-line stand-in for the new project_/bin/cct_setup:
+# the hook paths in `settings.json` of not-yet-migrated projects keep working.
+# The mechanics are Clacoto's: project_/project_setup.py (through `project_.project_tools setup`).
 set -euo pipefail
 exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cct_setup" "$@"

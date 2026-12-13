@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Развернуть инструменты проекта и показать готовность: cct_setup [flags…]
-# Работает с голого проекта: сразу после `git submodule add … Clacoto`, когда
-# .clacoto/bin/cct в проекте ещё нет — PYTHONPATH этот скрипт строит сам.
-# Флаги проходит setup-у: --force-bin, --claude-hooks[=project|user], --with-rerank,
+# Unpack the tools of the project and show readiness: cct_setup [flags…]
+# Works on a bare project: right after `git submodule add … Clacoto`, when
+# .clacoto/bin/cct is not in the project yet — this script builds PYTHONPATH itself.
+# The flags go to setup: --force-bin, --claude-hooks[=project|user], --with-rerank,
 # --no-venv, --json.
-# Механика — Clacoto: project_/project_setup.py (через `project_.project_tools setup`).
-# Интерпретатор: CLACOTO_PYTHON (или прежний PROJECT_AI_PYTHON), .venv проекта,
-# .venv слоя, python3; своего venv нет — setup заведёт .venv проекта и поставит
-# requirements-tools.txt сам (--no-venv выключает).
+# The mechanics are Clacoto's: project_/project_setup.py (through `project_.project_tools setup`).
+# The interpreter: CLACOTO_PYTHON (or the old PROJECT_AI_PYTHON), the .venv of the project,
+# the .venv of the layer, python3; with no venv of its own setup creates the project .venv and
+# installs requirements-tools.txt itself (--no-venv turns it off).
 set -euo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"    # каталог clacoto
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"    # the clacoto directory
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
-if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then        # submodule слоя: корень выше
+if [ -z "$ROOT" ] || [ "$ROOT" = "$HERE" ]; then        # the submodule of the layer: the root is above
     case "$HERE" in
         */.clacoto/core) ROOT="$(cd "$HERE/../.." && pwd)" ;;
         *)               ROOT="$(cd "$HERE/.." && pwd)" ;;
