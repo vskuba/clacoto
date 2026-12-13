@@ -1,7 +1,7 @@
-"""Тесты миниатюры сессии — офлайн: вместо Chromium — подмена CDP-сессии.
+"""Session-thumbnail tests — offline: instead of Chromium a substituted CDP session.
 
-Проверяется кэш по выдержке, кнопка «обнови», поведение при зависшей и закрытой
-странице, обрезка многострочной ошибки и сам запрос кадра (окно целиком, scale).
+What gets checked is the cache by hold, the "refresh" button, behavior with a hung and a closed
+page, the cutting of a multiline error, and the frame request itself (whole window, scale).
 """
 import asyncio
 
@@ -45,7 +45,7 @@ class _Page:
 
 
 class _Clock:
-    """Монотонные часы с ручным ходом: выдержку проверяем без реальных 30 секунд."""
+    """A monotonic clock with a manual step: we check the hold without real 30 seconds."""
 
     def __init__(self, start=1000.0):
         self.now = start
@@ -56,7 +56,7 @@ class _Clock:
 
 @pytest.fixture
 def cache(monkeypatch):
-    """Чистое кэшовое хранилище и ручные часы на время теста."""
+    """A clean cache store and manual clock for the test's duration."""
     monkeypatch.setattr(thumb, '_thumbs', {})
     clock = _Clock()
     monkeypatch.setattr(thumb.time, 'monotonic', clock.monotonic)
@@ -75,7 +75,7 @@ def _shots(log):
 def test_unknown_session_raises_key_error(monkeypatch, cache):
     _session(monkeypatch, _Page([]), 's1')
     with pytest.raises(KeyError):
-        asyncio.run(thumb.browser_thumb_get('нет-такой'))
+        asyncio.run(thumb.browser_thumb_get('no-such'))
 
 
 def test_first_call_captures_second_is_cache_hit(monkeypatch, cache):
@@ -88,7 +88,7 @@ def test_first_call_captures_second_is_cache_hit(monkeypatch, cache):
     assert first['thumb'] == 'data:image/jpeg;base64,QUJDRA==' and first['cached'] is False
     assert second['cached'] is True
     assert second['thumb'] == first['thumb']
-    assert len(_shots(log)) == 1, 'полный рендер не должен повторяться в пределах выдержки'
+    assert len(_shots(log)) == 1, 'a full render must not repeat within the hold'
 
 
 def test_fresh_bypasses_the_cache(monkeypatch, cache):
@@ -117,12 +117,12 @@ def test_closed_page_reports_without_cdp(monkeypatch, cache):
     _session(monkeypatch, _Page(log, closed=True))
 
     result = asyncio.run(thumb.browser_thumb_get('s1'))
-    assert result == {'thumb': '', 'cached': False, 'error': 'страница закрыта'}
+    assert result == {'thumb': '', 'cached': False, 'error': 'page is closed'}
     assert log == []
 
 
 def test_failed_capture_keeps_previous_frame(monkeypatch, cache):
-    """Зависшая страница не роняет карточку: прежний кадр остаётся, ошибка — строкой."""
+    """A hung page does not drop the card: the previous frame stays, the error — one line."""
     log = []
     page = _Page(log)
     _session(monkeypatch, page)
@@ -131,16 +131,16 @@ def test_failed_capture_keeps_previous_frame(monkeypatch, cache):
     page.fail = 'Timeout 5000ms exceeded'
     result = asyncio.run(thumb.browser_thumb_get('s1', fresh=True))
 
-    assert result['error'] == 'Timeout 5000ms exceeded'   # многострочный хвост отрезан
+    assert result['error'] == 'Timeout 5000ms exceeded'   # the multiline tail cut off
     assert result['thumb'].startswith('data:image/jpeg;base64,')
     assert result['cached'] is True
 
     again = asyncio.run(thumb.browser_thumb_get('s1'))
-    assert again['cached'] is True, 'неудача не должна затирать прежний кадр'
+    assert again['cached'] is True, 'a failure must not overwrite the previous frame'
 
 
 def test_frame_request_captures_whole_window_scaled(monkeypatch, cache):
-    """Кадр — всё окно, уменьшенный scale'ом, а не вырезанный угол."""
+    """The frame — the whole window, scaled down, not a cropped corner."""
     log = []
     _session(monkeypatch, _Page(log))
     asyncio.run(thumb.browser_thumb_get('s1'))
@@ -160,7 +160,7 @@ def test_cdp_session_is_detached(monkeypatch, cache):
     _session(monkeypatch, _Page(log))
     asyncio.run(thumb.browser_thumb_get('s1'))
 
-    assert ('detach', None, None) in log, 'cdp-сессия заводится на один кадр и закрывается'
+    assert ('detach', None, None) in log, 'the cdp session starts for one frame and closes'
 
 
 def test_forget_drops_cached_frame(monkeypatch, cache):
@@ -169,13 +169,13 @@ def test_forget_drops_cached_frame(monkeypatch, cache):
     asyncio.run(thumb.browser_thumb_get('s1'))
 
     thumb.browser_thumb_forget('s1')
-    thumb.browser_thumb_forget('нет-такой')      # несуществующая — молча
+    thumb.browser_thumb_forget('no-such')      # a nonexistent one — silently
 
     asyncio.run(thumb.browser_thumb_get('s1'))
     assert len(_shots(log)) == 2
 
 
 def test_short_takes_first_line_type_or_cap():
-    assert thumb._short(RuntimeError('первая\nвторая')) == 'первая'
+    assert thumb._short(RuntimeError('first\nsecond')) == 'first'
     assert thumb._short(RuntimeError('')) == 'RuntimeError'
     assert len(thumb._short(RuntimeError('x' * 500))) == 200
