@@ -1,51 +1,51 @@
 """
-Сверка ветки с мастером перед выкладкой: что поедет — коммиты, файлы, риски.
+Branch check against master before shipping: what will go — commits, files, risks.
 
-`git push` в мастер — это не «отправил тексты», это **запуск выкладки**: CI по
-триггеру несёт HEAD на сервер, `bluegreen.sh` переключает слот. Смотреть при
-этом в `git log --oneline` — видеть только первую половину правки: коммиты
-рассказывают намерение, а на сервере решают файлы. Между коммитом и продом
-рождаются три вещи, которые меняют не только код:
+`git push` to master is not "sent the texts", it is **launching the ship**: CI on
+the trigger carries HEAD to the server, `bluegreen.sh` switches the slot. Looking at
+`git log --oneline` then means seeing only the first half of the change: commits
+tell the intent, but on the server files decide. Between the commit and prod
+three things are born that change more than the code:
 
-    миграции   — применятся к живой базе в момент выкладки;
-    сабмодули  — уедет указатель, и чужой репозиторий обязан быть на origin
-                 раньше, иначе `submodule update` на сервере не найдёт коммит;
-    сборка     — docker-compose, Dockerfile, requirements: пересоберется образ.
+    migrations — will apply to the live database at ship time;
+    submodules — the pointer goes, and the foreign repository must be on origin
+                 earlier, otherwise `submodule update` on the server will not find the commit;
+    build      — docker-compose, Dockerfile, requirements: the image will be rebuilt.
 
-Модуль отвечает одним взглядом: коммиты `base..HEAD`, diffstat от merge-base
-(три точки: общая история не считается чужой правкой) и список флагов из этих
-трёх. Та же пара — база и ветка — что у `commit_pr_view`, и тот же разбор
-аргументов: ветка по умолчанию текущая, база — первая найденная.
+The module answers at a glance: commits `base..HEAD`, diffstat from merge-base
+(three dots: shared history does not count as a foreign change) and a flag list from those
+three. The same pair — base and branch — as `commit_pr_view`, and the same argument
+parsing: branch defaults to current, base — the first found.
 
-    python -m commit_.commit_diff_master                # здесь против мастера
-    python -m commit_.commit_diff_master feature/task_42 --diff   # и патч
+    python -m commit_.commit_diff_master                # here against master
+    python -m commit_.commit_diff_master feature/task_42 --diff   # and the patch
 """
 import argparse
 import re
 import subprocess
 
-# Базы в порядке доверия — те же, что у `commit_pr_view`: своя ветка обязана
-# сравниваться с общей, а не с тем, что первый попадётся.
+# Bases in trust order — the same as `commit_pr_view`: own branch must
+# be compared with the shared one, not with whatever comes first.
 _COMMIT_DIFF_MASTER_BASES = ('origin/master', 'master', 'origin/main', 'main')
 
-# Пути, чья правка меняет не только текст программы: флаг получает метку и
-# причину — чего ждать на выкладке.
+# Paths whose change alters more than the program text: the flag gets a label and
+# a reason — what to expect at ship time.
 _COMMIT_DIFF_MASTER_FLAGS = {
-    'миграции': (r'migrations/', 'применятся к живой базе в момент выкладки'),
-    'сборка': (r'(docker-compose.*\.yml|Dockerfile|requirements.*\.txt|docker/)',
-               'образ пересоберется'),
-    'CI': (r'\.github/workflows/', 'сама выкладка меняется — проверь порядок шагов'),
+    'migrations': (r'migrations/', 'will apply to the live database at ship time'),
+    'build': (r'(docker-compose.*\.yml|Dockerfile|requirements.*\.txt|docker/)',
+               'the image will be rebuilt'),
+    'CI': (r'\.github/workflows/', 'the ship itself changes — check the step order'),
 }
 
 
 def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dict:
-    """Что поедет на выкладку: коммиты, файлы, риски.
+    """What will go to the ship: commits, files, risks.
 
     Args:
-        branch: ветка; пусто — текущая.
-        base: база; пусто — первая найденная из `origin/master`, `master`,
+        branch: branch; empty — current.
+        base: base; empty — the first found from `origin/master`, `master`,
               `origin/main`, `main`.
-        root: каталог репозитория.
+        root: repository directory.
 
     Returns:
         {'branch', 'base', 'merge_base', 'head', 'ahead', 'behind', 'link',
@@ -54,14 +54,14 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
          'totals': {'files', 'added', 'removed'},
          'flags': [{'kind', 'why', 'paths'}]}
 
-    ⚠ `behind` — это то, что в базе уехало вперёд: перед push ветку стоит
-    обновить, иначе diff показывает не то, что реально победит при слиянии.
+    ⚠ `behind` is what moved ahead in the base: before push the branch should
+    be updated, otherwise the diff shows not what will actually win at merge.
     """
     branch = (branch or _git('rev-parse', '--abbrev-ref', 'HEAD', root)).strip()
     base = (base or next((one for one in _COMMIT_DIFF_MASTER_BASES
                           if _exists(one, root)), '')).strip()
     if not base:
-        raise RuntimeError('не найдена база для сравнения — назови её прямо')
+        raise RuntimeError('no base found for comparison — name it directly')
 
     head = _git('rev-parse', branch, root).strip()
     merge_base = _git('merge-base', base, head, root).strip()
@@ -73,7 +73,7 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
                 _git('log', '--format=%h\x1f%s', f'{merge_base}..{head}',
                      root).splitlines())]
 
-    # Три точки: сравнение от merge-base — общая история в правку не входит.
+    # Three dots: comparison from merge-base — shared history does not enter the change.
     names = _git('diff', '--raw', '--no-renames', f'{merge_base}...{head}',
                  root).splitlines()
     numbers = {}
@@ -85,8 +85,8 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
 
     files = []
     for line in names:
-        # Формат raw — `:режим режим sha sha<TAB>статус<TAB>путь`: табы и
-        # делят строку, путь последний, статус предпоследний.
+        # Raw format — `:mode mode sha sha<TAB>status<TAB>path`: tabs split
+        # the line, path last, status second to last.
         parts = line.split('\t')
         modes, path = parts[0], parts[-1]
         added, removed = numbers.get(path, ('0', '0'))
@@ -103,8 +103,8 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
             flags.append({'kind': kind, 'why': why, 'paths': hit})
     sub = [f['path'] for f in files if f['submodule']]
     if sub:
-        flags.append({'kind': 'сабмодули', 'why': 'указатель обязан быть '
-                      'запушен в свой репозиторий ДО этой выкладки',
+        flags.append({'kind': 'submodules', 'why': 'the pointer must be '
+                      'pushed to its own repository BEFORE this ship',
                       'paths': sub})
 
     return {'branch': branch, 'base': base, 'merge_base': merge_base[:7],
@@ -119,12 +119,12 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
 
 def commit_diff_master_link(merge_base: str, head: str,
                             root: str = '.') -> str:
-    """Ссылка на сравнение в web-интерфейсе: тот же diff, но глазами человека.
+    """Comparison link in the web interface: the same diff, but for human eyes.
 
-    ⚠ Пара обязательна: base и head должны быть **на сервере** — до push
-    незапушенного head там нет и GitHub ответит 404. Для ещё не отправленного
-    срез годен только локальный `--diff`; ссылка становится живой вместе
-    с push.
+    ⚠ The pair is mandatory: base and head must be **on the server** — before push
+    the unpushed head is not there and GitHub will answer 404. For a not yet sent
+    slice only the local `--diff` is valid; the link becomes alive together
+    with the push.
     """
     url = _git('remote', 'get-url', 'origin', root).strip()
     if url.startswith('git@'):
@@ -135,9 +135,9 @@ def commit_diff_master_link(merge_base: str, head: str,
     if not found:
         return ''
     host, repo = found.groups()
-    # GitLab-подобные несут compare под `/-/`, GitHub — прямо.
-    # Ссылка — по коротким sha: имя базы с косой чертой (`origin/master`)
-    # в path GitHub читает двусмысленно, номера коммитов — всегда верно.
+    # GitLab-like carry compare under `/-/`, GitHub — directly.
+    # The link — by short shas: a base name with a slash (`origin/master`)
+    # in the path GitHub reads ambiguously, commit numbers — always right.
     tail = f"{merge_base}...{head}"
     return f"https://{host}/{repo}{'' if 'github' in host else '/-'}" \
            f"/compare/{tail}"
@@ -145,25 +145,25 @@ def commit_diff_master_link(merge_base: str, head: str,
 
 def commit_diff_master_report(view: dict, patch: bool = False,
                               root: str = '.') -> str:
-    """Исход словами: коммиты, файлы, итоги, флаги; с `patch` — и весь дифф."""
-    lines = [f"`{view['branch']}` против `{view['base']}` "
-             f"(база {view['merge_base']}): впереди {view['ahead']}, "
-             f"позади {view['behind']}"]
+    """Outcome in words: commits, files, totals, flags; with `patch` — the whole diff too."""
+    lines = [f"`{view['branch']}` against `{view['base']}` "
+             f"(base {view['merge_base']}): ahead {view['ahead']}, "
+             f"behind {view['behind']}"]
     if view.get('link'):
-        lines.append('смотреть глазами: ' + view['link'])
+        lines.append('view in browser: ' + view['link'])
     if view['behind']:
-        lines.append('⚠ база ушла вперёд — обнови ветку, иначе сверяешь не то')
+        lines.append('⚠ base moved ahead — update the branch, otherwise you are checking the wrong thing')
 
     for one in view['commits']:
         lines.append(f"  {one['sha']}  {one['subject'][:72]}")
 
-    lines.append(f"  всего: {view['totals']['files']} файлов, "
+    lines.append(f"  total: {view['totals']['files']} files, "
                  f"+{view['totals']['added']} −{view['totals']['removed']}")
     for f in view['files']:
         if f['binary']:
-            lines.append(f"    {f['path']}  бинарный")
+            lines.append(f"    {f['path']}  binary")
         elif f['submodule']:
-            lines.append(f"    {f['path']} (сабмодуль)")
+            lines.append(f"    {f['path']} (submodule)")
         else:
             lines.append(f"    {f['path']}  +{f['added']} −{f['removed']}")
 
@@ -178,13 +178,13 @@ def commit_diff_master_report(view: dict, patch: bool = False,
 
 
 def _exists(ref: str, root: str) -> bool:
-    """Есть ли такая ссылка в этом репозитории вовсе."""
+    """Whether such a ref exists in this repository at all."""
     return _run(['git', '-C', root, 'rev-parse', '--verify', '--quiet', ref],
                 code=True) == 0
 
 
 def _matches(pattern: str, path: str) -> bool:
-    """Флаг по пути: регулярка без флагов, сбой regex — не совпадение."""
+    """Flag by path: regex without flags, a broken regex — not a match."""
     try:
         return re.search(pattern, path) is not None
     except re.error:
@@ -192,13 +192,13 @@ def _matches(pattern: str, path: str) -> bool:
 
 
 def _git(*args) -> str:
-    """git, чей вывод нужен; последним аргументом — каталог репо."""
+    """git whose output is needed; the last argument is the repo directory."""
     *git_args, root = args
     return _run(['git', '-C', root, *git_args])
 
 
 def _run(argv, code: bool = False):
-    """Команда; `code` — только код возврата, иначе stdout."""
+    """Command; `code` — return code only, otherwise stdout."""
     got = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     if code:
         return got.returncode
@@ -209,11 +209,11 @@ def _run(argv, code: bool = False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Сверка ветки с мастером перед выкладкой: коммиты, файлы, риски.')
-    ap.add_argument('branch', nargs='?', default='', help='ветка; пусто — текущая')
-    ap.add_argument('--base', default='', help='база; пусто — первая найденная')
-    ap.add_argument('--root', default='.', help='каталог репозитория')
-    ap.add_argument('--diff', action='store_true', help='дописать полный патч')
+        description='Branch check against master before shipping: commits, files, risks.')
+    ap.add_argument('branch', nargs='?', default='', help='branch; empty — current')
+    ap.add_argument('--base', default='', help='base; empty — the first found')
+    ap.add_argument('--root', default='.', help='repository directory')
+    ap.add_argument('--diff', action='store_true', help='append the full patch')
     args = ap.parse_args()
 
     try:
@@ -221,4 +221,4 @@ if __name__ == '__main__':
         print(commit_diff_master_report(view, args.diff, args.root))
         raise SystemExit(1 if view['flags'] or view['behind'] else 0)
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

@@ -1,4 +1,4 @@
-"""commit_pr_env: разбор lock-конфликтов синка и поиск маркеров — на локальных репозиториях, без gh."""
+"""commit_pr_env: sync lock-conflict resolution and marker search — on local repositories, without gh."""
 import json
 import subprocess
 from pathlib import Path
@@ -25,7 +25,7 @@ def _lock(hash_: str, extra: str = '') -> str:
 
 @pytest.fixture
 def repo(tmp_path):
-    """origin с master и dev, разошедшимися в composer.lock; рабочая копия — клон."""
+    """origin with master and dev diverged in composer.lock; the working copy is a clone."""
     origin, work = tmp_path / 'origin.git', tmp_path / 'work'
     _run(tmp_path, 'git', 'init', '-q', '--bare', '-b', 'master', str(origin))
     _run(tmp_path, 'git', 'clone', '-q', str(origin), str(work))
@@ -66,7 +66,7 @@ def test_manifest_differs_refuses(repo):
     _commit(repo, {'composer.json': '{"require": {"a": "^1", "b": "^2"}}\n'}, 'dev manifest')
     _run(repo, 'git', 'push', '-q', 'origin', 'dev')
     _run(repo, 'git', 'checkout', '-q', 'master')
-    with pytest.raises(RuntimeError, match='пересобрать'):
+    with pytest.raises(RuntimeError, match='rebuilt'):
         commit_pr_env_sync(str(repo), 'master', 'dev', dry=True)
 
 

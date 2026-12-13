@@ -1,7 +1,7 @@
-"""Тесты `commit_pr`: куда уехали коммиты ветки — офлайн.
+"""Tests for `commit_pr`: where the branch commits went — offline.
 
-git водит по локальному репозиторию в tmp_path, `gh` подменён: `subprocess.run`
-перехватывается по argv[0], JSON ответов hand-made; сети тест не трогает.
+git walks a local repository in tmp_path, `gh` is stubbed: `subprocess.run`
+is intercepted by argv[0], answer JSON is hand-made; the test touches no network.
 """
 import json
 import subprocess
@@ -30,23 +30,23 @@ def _commit(work, name: str, msg: str) -> str:
 
 @pytest.fixture
 def repo(tmp_path):
-    """origin + клон: `master` с базой, `dev` с двумя коммитами; обе ветки запушены."""
+    """origin + clone: `master` with the base, `dev` with two commits; both branches pushed."""
     origin, work = tmp_path / 'origin.git', tmp_path / 'work'
     _git(tmp_path, 'init', '-q', '--bare', '-b', 'master', str(origin))
     _git(tmp_path, 'clone', '-q', str(origin), str(work))
     _git(work, 'config', 'user.email', 't@t')
     _git(work, 'config', 'user.name', 't')
-    _commit(work, 'base.txt', 'init: база')
+    _commit(work, 'base.txt', 'init: base')
     _git(work, 'push', '-q', 'origin', 'master')
     _git(work, 'checkout', '-qb', 'dev')
-    sha1 = _commit(work, 'a.txt', 'dev_: первая правка модуля')
-    sha2 = _commit(work, 'b.txt', 'dev_: вторая правка тоже')
+    sha1 = _commit(work, 'a.txt', 'dev_: first module fix')
+    sha2 = _commit(work, 'b.txt', 'dev_: second fix too')
     _git(work, 'push', '-qu', 'origin', 'dev')
     return {'work': work, 'sha1': sha1, 'sha2': sha2}
 
 
 def _gh(monkeypatch, prs=None, fail=False, junk=False):
-    """Подмена gh: git-команды уходят по-настоящему, gh отвечает заготовкой."""
+    """gh stub: git commands go for real, gh answers with a prepared response."""
     def run(argv, **kw):
         if argv[0] == 'gh':
             if fail:
@@ -59,106 +59,106 @@ def _gh(monkeypatch, prs=None, fail=False, junk=False):
 
 
 def _pr(number=7, state='OPEN', head='', branch='dev', merged=None):
-    return {'number': number, 'title': 'Ветка dev', 'state': state,
+    return {'number': number, 'title': 'Branch dev', 'state': state,
             'headRefName': branch, 'headRefOid': head, 'mergedAt': merged}
 
 
 def test_commits_in_open_pr(repo, monkeypatch):
-    """Открытый PR с головой dev покрывает оба коммита; осиротевших нет."""
+    """An open PR with the dev head covers both commits; no orphans."""
     _gh(monkeypatch, [_pr(head=repo['sha2'])])
     view = m.commit_pr_view(base='master', root=str(repo['work']))
     assert view['branch'] == 'dev'
-    assert [c['where'] for c in view['commits']] == ['в открытом PR #7'] * 2
+    assert [c['where'] for c in view['commits']] == ['in open PR #7'] * 2
     assert view['orphan'] is False
 
 
 def test_merged_head_covers_old_commit_only(repo, monkeypatch):
-    """PR слился на первом коммите: второй после его головы — осиротел."""
+    """The PR merged at the first commit: the second after its head is orphaned."""
     _gh(monkeypatch, [_pr(state='MERGED', head=repo['sha1'],
                           merged='2026-01-02T03:04:05Z')])
     view = m.commit_pr_view(base='master', root=str(repo['work']))
     where = {c['sha']: c['where'] for c in view['commits']}
     assert where[_git(repo['work'], 'rev-parse', '--short', repo['sha1'])] == \
-        'в слитом PR #7, база ещё не подтянута'
-    assert 'ОСИРОТЕЛ' in where[_git(repo['work'], 'rev-parse', '--short', repo['sha2'])]
+        'in merged PR #7, base not pulled yet'
+    assert 'ORPHANED' in where[_git(repo['work'], 'rev-parse', '--short', repo['sha2'])]
     assert view['orphan'] is True
 
 
 def test_open_pr_wins_over_merged_cover(repo, monkeypatch):
-    """Коммит накрыт и старым слитым, и открытым PR — показывается открытый."""
+    """A commit covered by both an old merged and an open PR — the open one is shown."""
     _gh(monkeypatch, [_pr(7, 'MERGED', repo['sha1'], merged='2026-01-02T03:04:05Z'),
                       _pr(9, 'OPEN', repo['sha2'])])
     view = m.commit_pr_view(base='master', root=str(repo['work']))
-    assert [c['where'] for c in view['commits']] == ['в открытом PR #9'] * 2
+    assert [c['where'] for c in view['commits']] == ['in open PR #9'] * 2
 
 
 def test_prs_of_other_branch_are_ignored(repo, monkeypatch):
-    """PR чужой ветки не в счёт: свои коммиты без своего PR — осиротели."""
+    """A foreign branch PR does not count: own commits without own PR are orphaned."""
     _gh(monkeypatch, [_pr(head=repo['sha2'], branch='other')])
     view = m.commit_pr_view(base='master', root=str(repo['work']))
     assert view['prs'] == [] and view['orphan'] is True
 
 
 def test_pr_without_head_oid_covers_nothing(repo, monkeypatch):
-    """Пустая голова PR — сверить нечем: коммит не покрыт, а не «входит»."""
+    """Empty PR head — nothing to check against: the commit is uncovered, not "contained"."""
     _gh(monkeypatch, [_pr(head='')])
     view = m.commit_pr_view(base='master', root=str(repo['work']))
     assert view['orphan'] is True
 
 
 def test_gh_absent_means_all_orphan(repo, monkeypatch):
-    """gh недоступен — не падение, а честное «ни в одном PR» на все коммиты."""
+    """gh unavailable — not a crash but an honest "in no PR" for all commits."""
     _gh(monkeypatch, fail=True)
     view = m.commit_pr_view(base='master', root=str(repo['work']))
     assert view['orphan'] is True and len(view['commits']) == 2
 
 
 def test_gh_answer_not_json_raises(repo, monkeypatch):
-    """Ответ gh не JSON — RuntimeError с хвостом ответа, а не тихий пустой список."""
+    """gh answer not JSON — RuntimeError with the answer tail, not a silent empty list."""
     _gh(monkeypatch, junk=True)
-    with pytest.raises(RuntimeError, match='не JSON'):
+    with pytest.raises(RuntimeError, match='not JSON'):
         m.commit_pr_view(base='master', root=str(repo['work']))
 
 
 def test_default_base_is_origin_master(repo, monkeypatch):
-    """База по умолчанию — первая найденная, `origin/master`."""
+    """Default base — the first found, `origin/master`."""
     _gh(monkeypatch, [])
     view = m.commit_pr_view(root=str(repo['work']))
     assert view['base'] == 'origin/master' and view['branch'] == 'dev'
 
 
 def test_format_words(repo):
-    """Исход словами: счётчики, строка PR с датой закрытия, предупреждение про сирот."""
+    """Outcome in words: counters, a PR line with closing date, an orphan warning."""
     view = {'branch': 'dev', 'base': 'origin/master',
-            'commits': [{'sha': 'aaa1111', 'subject': 'dev_: правка',
-                         'where': 'в открытом PR #7'}],
+            'commits': [{'sha': 'aaa1111', 'subject': 'dev_: fix',
+                         'where': 'in open PR #7'}],
             'prs': [_pr(merged='2026-01-02T03:04:05Z')], 'orphan': True}
     text = m.commit_pr_format(view)
-    assert 'не доехало коммитов 1' in text and 'PR ветки: 1' in text
-    assert '  aaa1111  в открытом PR #7: dev_: правка' in text
-    assert '· PR #7 «Ветка dev» — open, закрыт 2026-01-02' in text
-    assert '⚠ часть коммитов не доедет' in text
-    assert 'PR ветки: нет' in m.commit_pr_format({**view, 'prs': [], 'orphan': False})
+    assert 'commits not arrived 1' in text and 'branch PRs: 1' in text
+    assert '  aaa1111  in open PR #7: dev_: fix' in text
+    assert '· PR #7 «Branch dev» — open, closed 2026-01-02' in text
+    assert '⚠ some commits will go nowhere' in text
+    assert 'branch PRs: none' in m.commit_pr_format({**view, 'prs': [], 'orphan': False})
 
 
 def test_create_without_orphans_raises():
-    """Осиротевших нет — заводить нечего, RuntimeError прямо."""
+    """No orphans — nothing to open, RuntimeError right away."""
     view = {'branch': 'dev', 'base': 'origin/master',
-            'commits': [{'sha': 'a', 'subject': 's', 'where': 'в открытом PR #1'}]}
-    with pytest.raises(RuntimeError, match='нечего везти'):
+            'commits': [{'sha': 'a', 'subject': 's', 'where': 'in open PR #1'}]}
+    with pytest.raises(RuntimeError, match='nothing to carry'):
         m.commit_pr_create(view, root='.')
 
 
 def _orphans():
     return {'branch': 'dev', 'base': 'origin/master',
-            'commits': [{'sha': 'new1111', 'subject': 'dev_: новая',
-                         'where': 'ни в одном PR ветки — ОСИРОТЕЛ'},
-                        {'sha': 'old2222', 'subject': 'dev_: старая',
-                         'where': 'ни в одном PR ветки — ОСИРОТЕЛ'}]}
+            'commits': [{'sha': 'new1111', 'subject': 'dev_: new',
+                         'where': 'in no PR of the branch — ORPHANED'},
+                        {'sha': 'old2222', 'subject': 'dev_: old',
+                         'where': 'in no PR of the branch — ORPHANED'}]}
 
 
 def test_create_builds_pr_from_orphans(monkeypatch):
-    """Второй PR: тело — список осиротевших с телами их сообщений, base без origin/."""
+    """Second PR: body — the orphan list with their message bodies, base without origin/."""
     calls = []
 
     def run(argv, root='', code=False, allow_fail=False):
@@ -166,9 +166,9 @@ def test_create_builds_pr_from_orphans(monkeypatch):
         if argv[0] == 'gh':
             return 'https://github.com/o/r/pull/9\n'
         if '--format=%s' in argv:
-            return 'dev_: старая правка\n'
+            return 'dev_: old fix\n'
         if '--format=%b' in argv:
-            return 'почему: база ушла\n'
+            return 'why: base moved on\n'
         return ''
     monkeypatch.setattr(m, '_run', run)
 
@@ -178,20 +178,20 @@ def test_create_builds_pr_from_orphans(monkeypatch):
     assert gh[gh.index('--head') + 1] == 'dev'
     assert gh[gh.index('--base') + 1] == 'master'
     body = gh[gh.index('--body') + 1]
-    assert '- new1111: dev_: новая' in body and '  почему: база ушла' in body
+    assert '- new1111: dev_: new' in body and '  why: base moved on' in body
 
 
 def test_create_title_is_clean_subject(monkeypatch):
-    """Заголовок PR — subject без хвостового перевода строки."""
+    """PR title — the subject without the trailing line break."""
     calls = []
 
     def run(argv, root='', code=False, allow_fail=False):
         calls.append(list(argv))
         if argv[0] == 'gh':
             return 'https://github.com/o/r/pull/9\n'
-        return 'dev_: старая правка\n' if '--format=%s' in argv else ''
+        return 'dev_: old fix\n' if '--format=%s' in argv else ''
     monkeypatch.setattr(m, '_run', run)
 
     m.commit_pr_create(_orphans(), root='.')
     gh = next(c for c in calls if c[0] == 'gh')
-    assert gh[gh.index('--title') + 1] == 'dev_: старая правка'
+    assert gh[gh.index('--title') + 1] == 'dev_: old fix'

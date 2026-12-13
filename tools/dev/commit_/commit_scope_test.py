@@ -1,7 +1,7 @@
-"""Тесты `commit_scope`: кто ещё в дереве и что уедет в коммит без дока.
+"""Tests for `commit_scope`: who else is in the tree and what goes into the commit without a doc.
 
-Только живой git в tmp_path: porcelain и cached-diff даёт сам git, модуль их разбирает
-и решает по ним. Сети и чужих каталогов тест не трогает.
+Only live git in tmp_path: porcelain and cached-diff are given by git itself, the module parses
+and decides by them. The test touches no network or foreign directories.
 """
 import subprocess
 
@@ -18,8 +18,8 @@ def _git(cwd, *argv):
 
 @pytest.fixture
 def repo(tmp_path):
-    """Дерево после общей истории: изменён a/one.py, стеджен rename c/, кинуты b/new.py
-    и top.txt изменён — параллельная смена видна целиком."""
+    """Tree after shared history: a/one.py changed, c/ rename staged, b/new.py dropped
+    and top.txt changed — the parallel shift is visible whole."""
     work = tmp_path / 'work'
     _git(tmp_path, 'init', '-q', '-b', 'master', str(work))
     _git(work, 'config', 'user.email', 't@t')
@@ -32,7 +32,7 @@ def repo(tmp_path):
     _git(work, 'commit', '-qm', 'init')
     with (work / 'a/one.py').open('a') as f:
         f.write('chuzhoe\n')
-    (work / 'b/new.py').write_text('новое\n')
+    (work / 'b/new.py').write_text('new\n')
     _git(work, 'mv', 'c/old.py', 'c/new.py')
     with (work / 'top.txt').open('a') as f:
         f.write('svoe\n')
@@ -40,8 +40,8 @@ def repo(tmp_path):
 
 
 def test_changes_show_status_area_and_last_touch(repo):
-    """Porcelain разобран: статус, путь у rename — новый, площадь — верхний слой,
-    `last` — кто и чем трогал файл последний раз; порядок — по площадям."""
+    """Porcelain parsed: status, rename path — the new one, area — the top layer,
+    `last` — who and what touched the file last; order — by areas."""
     got = m.commit_scope_changes(str(repo))
     assert [c['file'] for c in got] == ['a/one.py', 'b/new.py', 'c/new.py', 'top.txt']
     by = {c['file']: c for c in got}
@@ -50,12 +50,12 @@ def test_changes_show_status_area_and_last_touch(repo):
     assert by['a/one.py']['last'] == 't: init'
     assert by['b/new.py']['status'] == '??' and by['b/new.py']['last'] == ''
     assert by['c/new.py']['status'] == 'R'
-    assert by['c/new.py']['last'] == ''          # у нового пути истории ещё нет
-    assert by['top.txt']['area'] == 'top.txt'    # файл верхнего уровня — сам себе площадь
+    assert by['c/new.py']['last'] == ''          # a new path has no history yet
+    assert by['top.txt']['area'] == 'top.txt'    # a top-level file is its own area
 
 
 def test_changes_clean_tree_is_empty(tmp_path):
-    """Чистое дерево — пустой список, ни одной строки выдумки."""
+    """Clean tree — empty list, not a single invented line."""
     work = tmp_path / 'clean'
     _git(tmp_path, 'init', '-q', '-b', 'master', str(work))
     _git(work, 'config', 'user.email', 't@t')
@@ -68,8 +68,8 @@ def test_changes_clean_tree_is_empty(tmp_path):
 
 @pytest.fixture
 def staged(tmp_path):
-    """Репозиторий со стедженной партией: два модуля в src/, корневой py вне src,
-    док notes.md упоминает только один модуль; src/module_three.py — не стеджен."""
+    """Repository with a staged batch: two modules in src/, a root py outside src,
+    the doc notes.md mentions only one module; src/module_three.py is not staged."""
     work = tmp_path / 'work'
     _git(tmp_path, 'init', '-q', '-b', 'master', str(work))
     _git(work, 'config', 'user.email', 't@t')
@@ -82,28 +82,28 @@ def staged(tmp_path):
                  'root_mod.py'):
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_text('code\n')
-    (work / 'docs/notes.md').write_text('Изменён module_one: сверка Areas.\n')
+    (work / 'docs/notes.md').write_text('Changed module_one: Areas check.\n')
     _git(work, 'add', 'src/module_one.py', 'src/module_two.py', 'root_mod.py',
          'docs/notes.md')
     return work
 
 
 def test_guard_flags_staged_module_without_doc(staged):
-    """Дыра — стедженный src-модуль, чьего имени нет ни в одном стедженном .md;
-    всё остальное (упомянутый, вне src, не стедженный) — не дыра."""
+    """A hole — a staged src module whose name is in no staged .md;
+    everything else (mentioned, outside src, not staged) — not a hole."""
     assert m.commit_scope_guard(str(staged)) == \
         [{'module': 'module_two', 'docs_touched': False}]
 
 
 def test_guard_silent_when_doc_covers_all(staged):
-    """Строка про второй модуль появилась в доке — дыр нет."""
-    (staged / 'docs/notes.md').write_text('Изменён module_one и module_two.\n')
+    """A line about the second module appeared in the doc — no holes."""
+    (staged / 'docs/notes.md').write_text('Changed module_one and module_two.\n')
     _git(staged, 'add', 'docs/notes.md')
     assert m.commit_scope_guard(str(staged)) == []
 
 
 def test_guard_clean_repo_is_empty(tmp_path):
-    """Ничего не стеджено — и дыр нет."""
+    """Nothing staged — and no holes."""
     work = tmp_path / 'clean'
     _git(tmp_path, 'init', '-q', '-b', 'master', str(work))
     _git(work, 'config', 'user.email', 't@t')

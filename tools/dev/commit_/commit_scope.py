@@ -1,14 +1,14 @@
 """
-Стаджинг своих путей в дереве, где работают несколько: свои файлы, чужие строки.
+Staging own paths in a tree where several work: own files, foreign lines.
 
-В рабочем дереве правит параллельная смена — чужие изменения соседствуют со
-своими в одном `git status`. Брать всё звёздочкой — утащить чужое в свой коммит;
-брать по памяти — утащить половинкой. Плюс правило проекта: правка модуля едет
-одним изменением со строкой дока — удобно забыть докстринг-строку в `.claude/docs`.
+A parallel shift edits the working tree — foreign changes sit next to
+own ones in one `git status`. Taking everything with a star — drag foreign into own commit;
+taking from memory — drag a half. Plus the project rule: a module change goes
+as one change with a doc line — easy to forget the docstring line in `.claude/docs`.
 
-Инструмент отвечает на два вопроса: что изменено по подсистемам (с последней
-правкой файла — чтобы видеть чужое) и какие из стаженных модулей уходят в коммит
-без своей строки в доках. Имена файлов берёт из git, ничего про проект не знает.
+The tool answers two questions: what is changed by subsystems (with the last
+file edit — to see the foreign) and which staged modules go into the commit
+without their own line in the docs. File names come from git, it knows nothing about the project.
 """
 import argparse
 import subprocess
@@ -19,15 +19,15 @@ from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
 
 
 def commit_scope_changes(root='.') -> list[dict]:
-    """Изменённое в дереве по подсистемам: файл, статус, последняя правка.
+    """What is changed in the tree by subsystems: file, status, last edit.
 
     Args:
-        root: корень git-дерева.
+        root: git tree root.
 
     Returns:
-        [{'file', 'status', 'area', 'last'}, ...]: `area` — верхний слой пути
-        (подсистема), `last` — последняя правка файла (`краткое имя: subject`),
-        по ней видно чужое: своя правка здесь та, что ещё не в истории.
+        [{'file', 'status', 'area', 'last'}, ...]: `area` — the top layer of the path
+        (subsystem), `last` — the last file edit (`short name: subject`),
+        by it the foreign is visible: own edit here is the one not yet in history.
     """
     base = Path(root).resolve()
     done = subprocess.run(['git', 'status', '--porcelain'], cwd=str(base),
@@ -43,15 +43,15 @@ def commit_scope_changes(root='.') -> list[dict]:
 
 
 def commit_scope_guard(root='.') -> list[dict]:
-    """Стаженные модули без своей строки в стаженных же доках — дыра в изменении.
+    """Staged modules without their own line in the also staged docs — a hole in the change.
 
     Args:
-        root: корень git-дерева.
+        root: git tree root.
 
     Returns:
-        [{'module', 'docs_touched'}]: изменённые `.py` в каталоге инструментов
-        (`.clacoto/`, у немигрированных — `src/`), чьё имя не
-        встретилось ни в одном стаженном `.md` — док не едет в этом коммите.
+        [{'module', 'docs_touched'}]: changed `.py` in the tools directory
+        (`.clacoto/`, for non-migrated — `src/`), whose name was not
+        found in any staged `.md` — the doc does not go in this commit.
     """
     base = Path(root).resolve()
     staged = subprocess.run(['git', 'diff', '--cached', '--name-only'],
@@ -65,17 +65,17 @@ def commit_scope_guard(root='.') -> list[dict]:
 
 
 def _staged_code(rel: Path) -> bool:
-    """Путь ведёт к модулю каталога инструментов: под `.clacoto/` артефакты — не код."""
+    """The path leads to a module of the tools directory: under `.clacoto/` artifacts are not code."""
     if rel.parts[0] == PROJECT_LEGACY_TOOLS_DIR:
         return len(rel.parts) > 1
     return (rel.parts[0] in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) and len(rel.parts) > 2
             and rel.parts[1] not in CLACOTO_ARTIFACT_DIRS)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _last(base: Path, where: str) -> str:
-    """Последний коммит, трогавший файл: `имя: subject` — чужое видно сразу."""
+    """The last commit that touched the file: `name: subject` — the foreign is visible at once."""
     done = subprocess.run(['git', 'log', '-1', '--format=%an: %s', '--', where],
                           cwd=str(base), capture_output=True, text=True, timeout=10)
     return (done.stdout or '').strip()[:120]
@@ -89,7 +89,7 @@ def _diff_cached(base: Path, where: str) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Что изменено по подсистемам и что ушло бы в коммит без дока.')
+        description='What is changed by subsystems and what would go into the commit without a doc.')
     ap.add_argument('--root', default='.')
     ns = ap.parse_args()
     last = ''
@@ -100,4 +100,4 @@ if __name__ == '__main__':
         print(f'  [{c["status"]}] {c["file"]}  ← {c["last"]}')
     holes = commit_scope_guard(ns.root)
     for h in holes:
-        print(f'  без строки дока в этом изменении: {h["module"]}')
+        print(f'  without a doc line in this change: {h["module"]}')

@@ -1,21 +1,21 @@
 """
-Статус-чеки коммита: живой ли CI-прогон этого кода и где он сейчас.
+Commit status checks: whether the CI run of this code is alive and where it is now.
 
-Дешёвый оракул для момента «запушил — чем ответили». Дорогой путь — API самой CI
-(`circleci_`, Jenkins-логи, …): авторизация, uuid, цепочки вызовов. Дешёвый —
-GitHub, которому CI сам докладывает по ходу: `gh api
-repos/<org>/<repo>/commits/<sha>/status` и `/check-runs`. Отвечает на три
-вопроса без единого знания о том, что за CI за ними:
+A cheap oracle for the "pushed — what answered" moment. The expensive path is the CI API itself
+(`circleci_`, Jenkins logs, …): authorization, uuid, call chains. The cheap one —
+GitHub, which CI itself reports to along the way: `gh api
+repos/<org>/<repo>/commits/<sha>/status` and `/check-runs`. Answers three
+questions without a single knowledge of what CI is behind them:
 
-* идёт ли прогон вообще (pending — CI может вообще не поднять push: фильтры
-  веток, setup-стадия, очередь);
-* какой чек чем кончил (`build-dev failure` — уже адрес, куда идти);
-* свежий ли это прогон: сверка sha с головой ветки (`git ls-remote`).
+* whether a run is going at all (pending — CI may not pick up the push at all: branch
+  filters, setup stage, queue);
+* which check ended how (`build-dev failure` — already an address to go to);
+* whether the run is fresh: sha check against the branch head (`git ls-remote`).
 
-⚠ Статус-чек — чужое заявление, а не факт: свойство «галка стоит», а не
-«деплой живой». За фактом — `deploy_.deploy_wait`, за разбором CI — `circleci_`.
-⚠ Два источника, и у старого API (`status`) нет `check-runs` от приложений
-типа setup-пайплайнов: читают **оба**, один без другого враньём кончается.
+⚠ A status check is a foreign statement, not a fact: the property "the tick is set", not
+"the deploy is alive". For the fact — `deploy_.deploy_wait`, for CI analysis — `circleci_`.
+⚠ Two sources, and the old API (`status`) lacks `check-runs` from applications
+like setup pipelines: **both** are read, one without the other ends in a lie.
 """
 import argparse
 import json
@@ -26,7 +26,7 @@ def _gh(path: str) -> dict:
     try:
         out = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True)
     except FileNotFoundError:
-        raise RuntimeError('gh не установлен')
+        raise RuntimeError('gh not installed')
     except subprocess.CalledProcessError as err:
         raise RuntimeError(f'gh api {path}: {err.stderr.strip()[:200]}')
     return json.loads(out.stdout)
@@ -38,21 +38,21 @@ def _repo_path(repo_dir: str = '.') -> str:
     for sep in ('github.com:', 'github.com/'):
         if sep in url:
             return '/' + url.split(sep, 1)[1].removesuffix('.git').strip('/')
-    raise RuntimeError(f'в remote нет github.com: {url}')
+    raise RuntimeError(f'no github.com in remote: {url}')
 
 
 def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
-    """Все статус-чеки и check-runs коммита.
+    """All status checks and check-runs of a commit.
 
     Args:
-        sha: полный или коротких хеш — GitHub примет.
-        repo: `org/repo`; пусто — из git-remote `repo_dir`.
-        repo_dir: каталог клона для взятия remote.
+        sha: full or short hash — GitHub will accept.
+        repo: `org/repo`; empty — from the git-remote of `repo_dir`.
+        repo_dir: clone directory to take the remote from.
 
     Returns:
-        `{'sha', 'state' (overall статуса), 'checks': {context: {'state',
-        'target_url'}}, 'branch_head' (голова ветки с этим коммитом или '')}`;
-        `state` — `pending`, если CI ещё не доложил (не путай с «завалили»).
+        `{'sha', 'state' (overall status), 'checks': {context: {'state',
+        'target_url'}}, 'branch_head' (head of the branch with this commit or '')}`;
+        `state` — `pending` if CI has not reported yet (do not confuse with "failed").
     """
     repo = repo or _repo_path(repo_dir).lstrip('/')
     st = _gh(f'repos/{repo}/commits/{sha}/status')
@@ -67,31 +67,31 @@ def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
                 'target_url': c.get('html_url', ''),
             }
     except RuntimeError:
-        pass  # check-runs нет у древних enterprise — одного статуса хватает
+        pass  # ancient enterprise has no check-runs — one status is enough
     return {'sha': st.get('sha', sha), 'state': st.get('state', 'pending'),
             'checks': checks, 'branch_head': ''}
 
 
 def commit_status_is_head(sha: str, branch: str, repo_dir: str = '.') -> bool:
-    """Лежит ли коммит на голове ветки (на всякий случай через ls-remote, без gh)."""
+    """Whether the commit lies at the branch head (just in case via ls-remote, without gh)."""
     try:
         head = subprocess.run(['git', '-C', repo_dir, 'ls-remote', 'origin', f'refs/heads/{branch}'],
                               capture_output=True, text=True, check=True).stdout.split()
     except subprocess.CalledProcessError:
-        raise RuntimeError(f'ls-remote {branch} не удался')
+        raise RuntimeError(f'ls-remote {branch} failed')
     return bool(head) and head[0].startswith(sha)
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(description='Статус-чеки коммита.')
+    ap = argparse.ArgumentParser(description='Commit status checks.')
     ap.add_argument('sha', nargs='?', default='HEAD')
     ap.add_argument('--repo', default='')
-    ap.add_argument('--branch', default='', help='сверить с головой ветки')
+    ap.add_argument('--branch', default='', help='check against the branch head')
     a = ap.parse_args(argv)
     sha = subprocess.run(['git', 'rev-parse', a.sha], capture_output=True,
                          text=True, check=True).stdout.strip() if a.sha == 'HEAD' else a.sha
     got = commit_status_checks(sha, repo=a.repo)
-    fresh = f" (голова {a.branch}: {'да' if commit_status_is_head(sha, a.branch) else 'НЕТ — прогон чужой'})" if a.branch else ''
+    fresh = f" (head of {a.branch}: {'yes' if commit_status_is_head(sha, a.branch) else 'NO — foreign run'})" if a.branch else ''
     print(f"{got['sha'][:7]}: {got['state']}{fresh}")
     for ctx, c in sorted(got['checks'].items()):
         print(f"  {ctx}: {c['state']}")
