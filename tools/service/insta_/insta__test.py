@@ -1,9 +1,9 @@
-"""Тесты `insta_`: разбор карточки профиля из дампа, счётчики за стеной, осмотр и загрузка — офлайн.
+"""Tests for `insta_`: profile card parsing from the dump, counters behind the wall, look and download — offline.
 
-Сети нет: страница подставляется через `_page`, а `web_insta_posts`/`web_insta_download` —
-через monkeypatch. Проверяется настоящее решение модуля: какие поля берутся из дампа,
-окно вокруг счётчиков, значения по умолчанию на login-стенке, нарезка медиа по `limit`
-и построение URL crawler-запроса в `_page`.
+No network: the page comes through `_page`, and the two web_insta calls through
+monkeypatch. Real module decisions are checked: which fields come from the dump,
+the window around the counters, defaults at a login wall, media slicing by
+`limit`, and the crawler URL building in `_page`.
 """
 import asyncio
 import json
@@ -22,10 +22,10 @@ from web_.web_insta import WEB_INSTA_UA
 INSTA_FILE = str(Path(insta_mod.__file__).resolve())
 
 
-# ————— карточка профиля —————
+# ————— the profile card —————
 
 def test_profile_reads_card_fields_from_dump(monkeypatch):
-    """Все поля карточки из поларис-дампа: имя, био, счётчики числами, приватность."""
+    """All card fields from the polaris dump: name, bio, counters as numbers, privacy."""
     monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html(following=377)))
     card = asyncio.run(insta_mod.insta_profile('https://www.instagram.com/nasa/'))
     assert card == {'username': 'nasa', 'full_name': 'NASA', 'biography': 'Space',
@@ -34,7 +34,7 @@ def test_profile_reads_card_fields_from_dump(monkeypatch):
 
 
 def test_profile_unescapes_full_name_and_biography(monkeypatch):
-    """Экраны дампа (`\u2014`, `\n`, `\"`) доезжают в карточку раскодированными, а не слэшами."""
+    """Dump escapes (`\u2014`, `\n`, `\"`) reach the card decoded, not as slashes."""
     html = ('{"username":"nasa","full_name":"NASA \\u0026 Space\\\"X","biography":"Sticks \\u2014 '
             'launches\\nand landings","follower_count":42,"following_count":7,'
             '"is_private":false,"pk":"777000111"}')
@@ -45,7 +45,7 @@ def test_profile_unescapes_full_name_and_biography(monkeypatch):
 
 
 def test_profile_ignores_usernames_far_from_counters(monkeypatch):
-    """Окно ±3000 вокруг follower_count: `username` первого поста в дамп карточку не подменяет."""
+    """A ±3000 window around follower_count: the first post's username cannot swap the card."""
     decoy = '"username":"early_author","full_name":"First Post Author",'
     html = decoy + 'x' * 4200 + _dump_html()
     monkeypatch.setattr(insta_mod, '_page', _stub_page(html))
@@ -55,7 +55,7 @@ def test_profile_ignores_usernames_far_from_counters(monkeypatch):
 
 
 def test_profile_without_counters_falls_back_to_whole_page(monkeypatch):
-    """Счётчиков в дампе нет — окно равно всей странице: username и is_private всё равно находятся."""
+    """No counters in the dump — the window is the whole page: username and is_private still found."""
     html = '"pk":"555000111","username":"nasa","full_name":"NASA","is_private":true'
     monkeypatch.setattr(insta_mod, '_page', _stub_page(html))
     card = asyncio.run(insta_mod.insta_profile('nasa'))
@@ -65,7 +65,7 @@ def test_profile_without_counters_falls_back_to_whole_page(monkeypatch):
 
 
 def test_profile_login_wall_gives_empty_card(monkeypatch):
-    """Страница-заглушка без дампа: пустые строки и нули, а не выдумка и не KeyError."""
+    """A stub page without the dump: empty strings and zeros, not invention and no KeyError."""
     html = '<html><title>Login • Instagram</title><body>Log in to see photos</body></html>'
     monkeypatch.setattr(insta_mod, '_page', _stub_page(html))
     card = asyncio.run(insta_mod.insta_profile('nasa'))
@@ -74,31 +74,31 @@ def test_profile_login_wall_gives_empty_card(monkeypatch):
 
 
 def test_profile_is_private_only_true_is_true(monkeypatch):
-    """`is_private` — булев флаг из строки дампа: `false` обязан читаться как False, а не как непустая строка."""
+    """`is_private` is a bool flag from the dump string: `false` must read as False, not as a non-empty string."""
     monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html(private=True)))
     assert asyncio.run(insta_mod.insta_profile('nasa'))['is_private'] is True
 
 
-# ————— счётчики за стеной —————
+# ————— counters behind the wall —————
 
 def test_followers_returns_count_not_list(monkeypatch):
-    """Подписчики анониму — только число: `users` пуст, `wall` поднят, username из карточки."""
+    """Anonymous followers — a number only: `users` empty, `wall` raised, username from the card."""
     monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html()))
     res = asyncio.run(insta_mod.insta_followers('nasa'))
     assert res == {'username': 'nasa', 'count': 83_000_000, 'users': [], 'wall': True}
 
 
 def test_following_returns_count_not_list(monkeypatch):
-    """Подписки профиля — та же стена: счётчик following_count, имён нет."""
+    """The profile's following — the same wall: the following_count counter, no names."""
     monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html(following=377)))
     res = asyncio.run(insta_mod.insta_following('nasa'))
     assert res == {'username': 'nasa', 'count': 377, 'users': [], 'wall': True}
 
 
-# ————— осмотр и загрузка —————
+# ————— look and download —————
 
 def test_look_reports_total_and_trims_media_by_limit(monkeypatch):
-    """`insta_look`: total — по всему списку, `limit` режет только переносимую часть; limit=0 — все."""
+    """`insta_look`: total covers the whole list, `limit` cuts only the carried part; limit=0 — all."""
     media = [{'pk': str(i), 'taken_at': i, 'url': f'u{i}', 'w': 1, 'h': 1} for i in range(5)]
     monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html()))
     monkeypatch.setattr(insta_mod, 'web_insta_posts', _stub_posts(media))
@@ -110,7 +110,7 @@ def test_look_reports_total_and_trims_media_by_limit(monkeypatch):
 
 
 def test_pull_downloads_sliced_media_into_out(monkeypatch):
-    """`insta_pull`: в загрузку уходит нарезанный `limit` список, каталог и возврат — как у web_insta."""
+    """`insta_pull`: the download gets the `limit`-sliced list; the directory and return match web_insta."""
     media = [{'pk': str(i), 'taken_at': i, 'url': f'u{i}', 'w': 1, 'h': 1} for i in range(3)]
     seen = {}
     monkeypatch.setattr(insta_mod, 'web_insta_posts', _stub_posts(media))
@@ -119,13 +119,13 @@ def test_pull_downloads_sliced_media_into_out(monkeypatch):
     assert seen['media'] == media[:2] and seen['out'] == '/tmp/dest'
     assert got == [{'file': 'a.jpg', 'pk': '1'}]
     asyncio.run(insta_mod.insta_pull('nasa', '/tmp/dest'))
-    assert seen['media'] == media   # limit=0 — ничего не отрезано
+    assert seen['media'] == media   # limit=0 — nothing was cut
 
 
-# ————— страница глазами краулера —————
+# ————— the page through crawler eyes —————
 
 def test_page_builds_crawler_url_and_ua_for_bare_username(monkeypatch):
-    """`@имя` превращается в адрес профиля, запрос идёт под Googlebot, без прокси — proxy=None."""
+    """`@name` becomes a profile URL, the request goes as Googlebot, no proxy — proxy=None."""
     fake, calls = _fake_httpx(_dump_html())
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     html = asyncio.run(insta_mod._page('nasa/', ''))
@@ -136,7 +136,7 @@ def test_page_builds_crawler_url_and_ua_for_bare_username(monkeypatch):
 
 
 def test_page_keeps_full_url_and_forwards_proxy(monkeypatch):
-    """Полная ссылка не переделывается, socks-прокси доезжает до клиента."""
+    """A full link is not rewritten; the socks proxy reaches the client."""
     fake, calls = _fake_httpx('<html/>')
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     asyncio.run(insta_mod._page('https://www.instagram.com/nasa/', proxy='socks5://127.0.0.1:1080'))
@@ -145,7 +145,7 @@ def test_page_keeps_full_url_and_forwards_proxy(monkeypatch):
 
 
 def test_page_raises_on_http_error(monkeypatch):
-    """404/6xx от Instagram — наружу HTTPStatusError, а не текст заглушки."""
+    """404/6xx from Instagram raises HTTPStatusError outward, not stub text."""
     fake, _ = _fake_httpx('<html/>', status=404)
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     with pytest.raises(httpx.HTTPStatusError):
@@ -153,7 +153,7 @@ def test_page_raises_on_http_error(monkeypatch):
 
 
 def test_profile_propagates_http_error(monkeypatch):
-    """Стена по HTTP не превращается в пустую карточку: ошибка видна вызывающему."""
+    """An HTTP wall does not turn into an empty card: the caller sees the error."""
     fake, _ = _fake_httpx('<html/>', status=429)
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     with pytest.raises(httpx.HTTPStatusError):
@@ -163,7 +163,7 @@ def test_profile_propagates_http_error(monkeypatch):
 # ————— CLI —————
 
 def test_cli_profile_prints_card_json(monkeypatch, capsys):
-    """`--what profile` — карточка целиком в stdout одним JSON, без похода за медиа."""
+    """`--what profile` — the whole card to stdout as one JSON, without fetching media."""
     fake, _ = _fake_httpx(_dump_html())
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     monkeypatch.setattr(sys, 'argv', ['insta_', 'nasa', '--what', 'profile'])
@@ -173,7 +173,7 @@ def test_cli_profile_prints_card_json(monkeypatch, capsys):
 
 
 def test_cli_followers_prints_wall_count(monkeypatch, capsys):
-    """`--what followers` — счётчик со стеной, тот же контракт, что у функции."""
+    """`--what followers` — the counter with the wall, the same contract as the function."""
     fake, _ = _fake_httpx(_dump_html())
     monkeypatch.setitem(sys.modules, 'httpx', fake)
     monkeypatch.setattr(sys, 'argv', ['insta_', 'nasa', '--what', 'followers'])
@@ -183,7 +183,7 @@ def test_cli_followers_prints_wall_count(monkeypatch, capsys):
 
 
 def test_cli_out_reports_downloaded_and_errors(monkeypatch, capsys, tmp_path):
-    """`--out … --limit 2` — пополам с отсечкой: в счётчик идут удачные и ошибочные строки манифеста."""
+    """`--out … --limit 2` — halved by the cut: the tally counts good and failing manifest rows."""
     media = [{'pk': str(i), 'taken_at': i, 'url': f'u{i}', 'w': 1, 'h': 1} for i in range(3)]
     seen = {}
     monkeypatch.setattr(web_insta_mod, 'web_insta_posts', _stub_posts(media))
@@ -192,15 +192,15 @@ def test_cli_out_reports_downloaded_and_errors(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(sys, 'argv', ['insta_', 'nasa', '--out', str(tmp_path), '--limit', '2'])
     runpy.run_path(INSTA_FILE, run_name='__main__')
     out = capsys.readouterr().out
-    assert 'скачано: 1, ошибок: 1' in out
+    assert 'downloaded: 1, errors: 1' in out
     assert seen['media'] == media[:2] and seen['out'] == str(tmp_path)
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 def _dump_html(username='nasa', full_name='NASA', biography='Space', followers=83_000_000,
                following=0, private=False, pk='1234567890'):
-    """Кусок поларис-дампа страницы профиля: поля карточки рядом с follower_count."""
+    """A slice of the profile-page polaris dump: card fields next to follower_count."""
     return ('{"props":{"x":['
             f'"pk":"{pk}","username":"{username}","full_name":"{full_name}",'
             f'"biography":"{biography}",'
@@ -210,21 +210,21 @@ def _dump_html(username='nasa', full_name='NASA', biography='Space', followers=8
 
 
 def _stub_page(html):
-    """Страница-подделка вместо `_page`: дамп отдаётся без сети, url не смотрим."""
+    """A fake page instead of `_page`: the dump is served without network, url ignored."""
     async def page(url, proxy=''):
         return html
     return page
 
 
 def _stub_posts(media):
-    """`web_insta_posts`-подделка: тот же список медиа на любой профиль."""
+    """A `web_insta_posts` fake: the same media list for any profile."""
     async def posts(url):
         return list(media)
     return posts
 
 
 def _stub_download(seen, extra_err=False):
-    """`web_insta_download`-подделка: помнит, что и куда качали; сеть и диск не трогает."""
+    """A `web_insta_download` fake: remembers what and where was downloaded; no network or disk."""
     async def download(media, out, concurrency=6):
         seen['media'], seen['out'] = media, out
         rows = [{'file': 'a.jpg', 'pk': '1'}]
@@ -235,7 +235,7 @@ def _stub_download(seen, extra_err=False):
 
 
 def _fake_httpx(text='', status=200):
-    """Модуль-подделка httpx: одна страница на любой запрос, всё движение — в список calls."""
+    """A fake httpx module: one page for any request, all traffic lands in the calls list."""
     calls = []
 
     class _Resp:
