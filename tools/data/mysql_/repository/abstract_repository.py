@@ -95,7 +95,7 @@ class AbstractRepository(ABC):
             await db.execute(sql, values)
             result = await db.fetchone()
 
-            # Корректно извлекаем число в зависимости от формата ответа (dict или tuple)
+            # Extract the number correctly depending on the answer format (dict or tuple)
             if not result:
                 return 0
             if isinstance(result, dict):
@@ -104,23 +104,23 @@ class AbstractRepository(ABC):
 
     async def add(self, data: dict) -> int:
         """
-        Создает новую запись в таблице.
-        :param data: Словарь {'столбец': 'значение'}
-        :return: ID созданной записи
+        Creates a new record in the table.
+        :param data: a dict {'column': 'value'}
+        :return: the ID of the created record
         """
         if not data:
-            raise ValueError("Данные для создания записи пусты")
+            raise ValueError("Data for creating a record are empty")
 
-        # 1. Формируем список столбцов: "`col1`, `col2`"
+        # 1. Build the column list: "`col1`, `col2`"
         columns = ", ".join([f"`{k}`" for k in data.keys()])
 
-        # 2. Формируем заглушки: "%s, %s"
+        # 2. Build the placeholders: "%s, %s"
         placeholders = ", ".join(["%s"] * len(data))
 
-        # 3. Собираем итоговый SQL
+        # 3. Assemble the final SQL
         sql = f"INSERT INTO `{self.table_name}` ({columns}) VALUES ({placeholders})"
 
-        # 4. Получаем кортеж значений
+        # 4. Take the tuple of values
         values = tuple(data.values())
 
         async with mysql_get_db_async() as db:
@@ -129,23 +129,23 @@ class AbstractRepository(ABC):
 
     async def add_many(self, data: list[dict]) -> int:
         """
-        Массовая вставка данных в таблицу.
-        :param data: Список словарей [{}, {}, ...]
-        :return: Количество вставленных строк
+        Bulk insert of data into the table.
+        :param data: a list of dicts [{}, {}, ...]
+        :return: the number of inserted rows
         """
         if not data:
             return 0
 
-        # 1. Берем ключи из первого словаря (считаем, что структура у всех одинаковая)
+        # 1. Take the keys from the first dict (assume all share the same structure)
         keys = data[0].keys()
         columns = ", ".join([f"`{k}`" for k in keys])
         placeholders = ", ".join(["%s"] * len(keys))
 
-        # 2. Формируем список кортежей значений для всех записей
-        # Важно сохранить порядок полей как в переменной columns
+        # 2. Build the list of value tuples for all records
+        # It matters to keep the field order as in the columns variable
         values = [tuple(item[k] for k in keys) for item in data]
 
-        # 3. Собираем SQL
+        # 3. Assemble the SQL
         sql = f"INSERT INTO `{self.table_name}` ({columns}) VALUES ({placeholders})"
 
         async with mysql_get_db_async() as db:
@@ -154,7 +154,7 @@ class AbstractRepository(ABC):
 
     async def delete(self, id: int) -> bool:
         """
-        Удаляет запись по ID.
+        Deletes a record by ID.
         """
         sql = f"DELETE FROM `{self.table_name}` WHERE id = %s"
         async with mysql_get_db_async() as db:
@@ -163,12 +163,12 @@ class AbstractRepository(ABC):
 
     async def delete_by(self, criteria: dict):
         """
-        Удаляет записи по заданным критериям.
-        :param criteria: Словарь {'столбец': 'значение'}
-        :return: Количество удаленных строк
+        Deletes records by the given criteria.
+        :param criteria: a dict {'column': 'value'}
+        :return: the number of deleted rows
         """
         if not criteria:
-            raise ValueError("Критерии для удаления не могут быть пустыми")
+            raise ValueError("Deletion criteria cannot be empty")
 
         clause = " AND ".join([f"`{k}` = %s" for k in criteria.keys()])
         values = tuple(criteria.values())
@@ -180,15 +180,15 @@ class AbstractRepository(ABC):
 
     async def update(self, id: int, data: dict) -> bool:
         """
-        Обновляет запись по ID.
-        :param id: ID записи
-        :param data: Словарь с обновляемыми данными
-        :return: True если запись обновлена
+        Updates a record by ID.
+        :param id: the record ID
+        :param data: a dict with the data to update
+        :return: True if the record was updated
         """
         if not data:
             return False
 
-        # Формируем строку SET: `col1` = %s, `col2` = %s
+        # Build the SET clause: `col1` = %s, `col2` = %s
         set_clause = ", ".join([f"`{k}` = %s" for k in data.keys()])
         values = tuple(data.values()) + (id,)
         sql = f"UPDATE `{self.table_name}` SET {set_clause} WHERE id = %s"
@@ -199,7 +199,7 @@ class AbstractRepository(ABC):
 
     async def empty(self):
         """
-        Полностью очищает таблицу без проверки критериев.
+        Empties the table completely, without checking criteria.
         """
         sql = f"DELETE FROM `{self.table_name}`"
         async with mysql_get_db_async() as db:

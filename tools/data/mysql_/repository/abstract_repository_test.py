@@ -1,20 +1,20 @@
-"""`abstract_repository_test`: репозиторий-база — сборка SQL и решения офлайн.
+"""`abstract_repository_test`: the base repository — SQL assembly and decisions offline.
 
-Стратегия: база подставлена двойниками (`mysql_get_db_async`/`mysql_get_db`), а
-проверяем своё — как режутся `WHERE`/`SET`/`ORDER BY`, в каком порядке едут
-значения, что возвращают пустые и ошибочные ветки (`ValueError`, `False`, `0`).
-Живого MySQL нет: ни соединений, ни сети.
+Strategy: the database is stood in for by doubles (`mysql_get_db_async`/`mysql_get_db`),
+and we check our own part — how `WHERE`/`SET`/`ORDER BY` are cut, in what order the
+values travel, what the empty and error branches return (`ValueError`, `False`, `0`).
+There is no live MySQL: neither connections nor network.
 """
 import asyncio
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла; разворачиваем пути так же,
-# как делают сами модули слоя — корень репозитория первым.
+# pytest slips the directory of this file into sys.path; we unfold the paths the same
+# way the layer modules do — the repository root first.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
@@ -27,11 +27,11 @@ class _UsersRepo(AbstractRepository):
         return 'users'
 
 
-# ————— имя таблицы —————
+# ————— the table name —————
 
 
 def test_table_name_comes_from_subclass(monkeypatch):
-    """Конструктор зовёт `table_name_get` наследника — дальше весь SQL идёт с этим именем."""
+    """The constructor calls the heir's `table_name_get` — further on all SQL goes with that name."""
     repo = _UsersRepo()
     assert repo.table_name == 'users'
 
@@ -63,7 +63,7 @@ def test_find_one_by_joins_criteria_in_dict_order(monkeypatch):
     assert got == {'id': 3}
     sql, values = db.calls[0]
     assert sql == 'SELECT * FROM `users` WHERE `email` = %s AND `active` = %s LIMIT 1'
-    assert values == ('a@b.c', 1)  # порядок значений — порядок ключей словаря
+    assert values == ('a@b.c', 1)  # the value order is the dict key order
 
 
 def test_find_one_by_order_by_goes_before_limit(monkeypatch):
@@ -142,10 +142,10 @@ def test_find_by_non_async_with_criteria(monkeypatch):
 
 
 @pytest.mark.parametrize('row,expected', [
-    ({'cnt': 7}, 7),      # DictCursor — штатная форма ответа
-    ((7,), 7),            # кортежный курсор — та же цифра первым полем
-    (None, 0),            # пустой ответ — ноль, а не падение на индексе
-    ({}, 0),              # словарь без ключа — тоже ноль
+    ({'cnt': 7}, 7),      # DictCursor — the standard answer shape
+    ((7,), 7),            # a tuple cursor — the same number as the first field
+    (None, 0),            # an empty answer — zero, not a crash on an index
+    ({}, 0),              # a dict without the key — zero too
 ])
 def test_count_by_extracts_number_from_either_shape(monkeypatch, row, expected):
     db = _AsyncDB(one=row)
@@ -170,7 +170,7 @@ def test_add_rejects_empty_data_without_touching_db(monkeypatch):
     db = _AsyncDB()
     _wire_async(monkeypatch, db)
 
-    with pytest.raises(ValueError, match='пусты'):
+    with pytest.raises(ValueError, match='are empty'):
         asyncio.run(_UsersRepo().add({}))
 
     assert db.calls == []
@@ -202,13 +202,13 @@ def test_add_many_orders_values_by_first_row_keys(monkeypatch):
 
     got = asyncio.run(_UsersRepo().add_many([
         {'a': 1, 'b': 2},
-        {'b': 20, 'a': 10},  # переставленный порядок ключей не сдвигает колонки
+        {'b': 20, 'a': 10},  # a shuffled key order does not shift the columns
     ]))
 
     assert got == 2
     sql, rows = db.calls[0]
     assert sql == 'INSERT INTO `users` (`a`, `b`) VALUES (%s, %s)'
-    assert rows == [(1, 2), (10, 20)]  # вторая строка разложена по ключам первой
+    assert rows == [(1, 2), (10, 20)]  # the second row is laid out by the keys of the first
 
 
 # ————— delete / delete_by / update / empty —————
@@ -228,7 +228,7 @@ def test_delete_reports_whether_row_gone(monkeypatch):
 def test_delete_by_requires_criteria_and_returns_rowcount(monkeypatch):
     db = _AsyncDB()
     _wire_async(monkeypatch, db)
-    with pytest.raises(ValueError, match='не могут быть пустыми'):
+    with pytest.raises(ValueError, match='cannot be empty'):
         asyncio.run(_UsersRepo().delete_by({}))
     assert db.calls == []
 
@@ -254,7 +254,7 @@ def test_update_appends_id_after_set_values(monkeypatch):
     assert asyncio.run(_UsersRepo().update(7, {'name': 'bob', 'age': 4})) is True
     sql, values = db.calls[0]
     assert sql == 'UPDATE `users` SET `name` = %s, `age` = %s WHERE id = %s'
-    assert values == ('bob', 4, 7)  # id — последним, иначе `WHERE` подменяется значением
+    assert values == ('bob', 4, 7)  # id goes last, otherwise a value slips into `WHERE`
 
     db0 = _AsyncDB(rowcount=0)
     _wire_async(monkeypatch, db0)
@@ -269,11 +269,11 @@ def test_empty_truncates_by_delete_and_returns_rowcount(monkeypatch):
     assert db.calls == [('DELETE FROM `users`', None)]
 
 
-# ————— двойники базы —————
+# ————— database doubles —————
 
 
 class _AsyncDB:
-    """Двойник `MySQLConnectionManager`: пишет запросы в `calls`, отдаёт заготовки."""
+    """A double of `MySQLConnectionManager`: writes queries into `calls`, hands out stubs."""
 
     def __init__(self, one=None, many=None, rowcount=0, lastrowid=0):
         self.calls = []
@@ -321,7 +321,7 @@ class _SyncCursor:
 
 
 class _SyncConn:
-    """Двойник `pymysql.Connection`: курсор с записью запросов, как в `*_non_async`."""
+    """A double of `pymysql.Connection`: a cursor that records queries, as in `*_non_async`."""
 
     def __init__(self, one=None, many=None):
         self.cursor_obj = _SyncCursor([], one=one, many=many)
