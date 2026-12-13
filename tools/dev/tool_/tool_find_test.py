@@ -1,9 +1,9 @@
-"""Тесты `tool_find` на корнях проекта: метки, строка запуска, ранг, карта (без сети).
+"""Tests of `tool_find` on project roots: marks, run line, rank, map (no network).
 
-Фикстуры — временные деревья: `proj/src/` (проектный корень, чьи подкаталоги —
-namespace-ы) и `pym/` (поддельный общий слой). Настоящий clacoto в этих тестах
-не сканируется, кроме контрактного вызова из CLI и нескольких замеров на живом
-репозитории: они держат те формулировки, из-за которых поиск правился.
+The fixtures are temporary trees: `proj/src/` (a project root whose subdirectories are namespaces)
+and `pym/` (a fake shared layer). The real clacoto is not scanned in these tests, except the contract
+call from the CLI and a few measurements on the live repository: they hold the wordings the search
+was fixed for.
 """
 import re
 import subprocess
@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.fixture
 def project(tmp_path):
-    """Проектный корень `proj/src` с namespace-ами `ci_` и `db_` и `bin/cai` рядом."""
+    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/cai` beside it."""
     base = tmp_path / 'proj'
     _write(base / 'src/ci_/acme_ci_which.py', '''
         def acme_ci_which(repo):
@@ -35,13 +35,13 @@ def project(tmp_path):
             """Разовый запрос к базе."""
     ''')
     _write(base / 'bin/cai', '#!/bin/sh\n')
-    (base / '.git').mkdir()  # git toplevel: по нему авто-поиск находит `src` сам
+    (base / '.git').mkdir()  # git toplevel: the auto-search finds `src` by it itself
     return base / 'src'
 
 
 @pytest.fixture
 def layer(tmp_path):
-    """Поддельный общий слой `shared/pym` с одним namespace."""
+    """A fake shared layer `shared/pym` with one namespace."""
     base = tmp_path / 'shared' / 'pym'
     _write(base / 'ns_/ns_thing.py', '''
         def ns_thing(x):
@@ -52,13 +52,13 @@ def layer(tmp_path):
 
 @pytest.fixture(autouse=True)
 def _no_env_roots(monkeypatch):
-    """Переменная окружения чужой машины не должна подмешивать свои корни в тесты."""
+    """A foreign machine's environment variable must not mix its roots into the tests."""
     monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
 
 
 @pytest.fixture(autouse=True)
 def _no_cwd_project(tmp_path, monkeypatch):
-    """Авто-корень смотрит в cwd: тесты не подбирают git toplevel, откуда их запустили."""
+    """The auto-root looks into cwd: the tests do not pick up the git toplevel they were launched from."""
     monkeypatch.chdir(tmp_path)
 
 
@@ -68,8 +68,8 @@ def _write(path, body):
 
 
 def test_project_hit_found_with_tag_and_run(project, layer):
-    """Находка своего корня помечена корнем; вход упразднён, `bin/cai` — не примета
-    перехода: модуль зовётся как обычный пакет."""
+    """An own-root hit is marked with the root; the entry is abolished, `bin/cai` is not a migration
+    sign: the module is called as an ordinary package."""
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
     assert hit['root'] == 'proj/src'
@@ -77,7 +77,7 @@ def test_project_hit_found_with_tag_and_run(project, layer):
 
 
 def test_run_line_is_python3_m_without_bin_cai(project, layer):
-    """Без `bin/cai` рядом с корнем модуль зовут как обычный пакет."""
+    """Without `bin/cai` beside the root the module is called as an ordinary package."""
     (project.parent / 'bin/cai').unlink()
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
@@ -85,7 +85,7 @@ def test_run_line_is_python3_m_without_bin_cai(project, layer):
 
 
 def test_run_line_names_any_single_bin_script(project, layer):
-    """Одинокий скрипт в `bin` точкой входа не считается: строка — `python3 -m`."""
+    """A lone script in `bin` is not considered an entry point: the line is `python3 -m`."""
     (project.parent / 'bin/cai').unlink()
     _write(project.parent / 'bin/proj', '#!/bin/sh\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
@@ -94,7 +94,7 @@ def test_run_line_names_any_single_bin_script(project, layer):
 
 
 def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
-    """Полумигрированный проект: `.clacoto/bin/cct` — примета перехода, зовём `cct`."""
+    """A half-migrated project: `.clacoto/bin/cct` is a migration sign, we call `cct`."""
     _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / '.clacoto/bin/cct',
            '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
@@ -104,7 +104,7 @@ def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
 
 
 def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
-    """Скрипты в `bin` без узнаваемых имён входа ничего не меняют: `python3 -m`."""
+    """Scripts in `bin` without recognizable entry names change nothing: `python3 -m`."""
     _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
@@ -113,14 +113,14 @@ def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
 
 
 def test_run_line_of_layer_submodule_uses_project_entry(tmp_path):
-    """Submodule-раскладка: слой под `.clacoto/core` — строка запуска ведёт от `cct`."""
+    """A submodule layout: the layer under `.clacoto/core` — the run line leads from `cct`."""
     mods = tmp_path / 'proj/.clacoto/core'
     _write(mods / 'tool_/tool_x.py', 'def tool_x():\n    """Открыть портал."""\n')
     assert tf_module._bin_runner(mods) == 'cct'
 
 
 def test_run_line_prefers_the_common_entry_name(project, layer):
-    """`bin/project_ai` — примета перехода: строка запуска уже общая, `cct`."""
+    """`bin/project_ai` is a migration sign: the run line is already common, `cct`."""
     (project.parent / 'bin/cai').unlink()
     _write(project.parent / 'bin/project_ai',
            '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
@@ -131,27 +131,27 @@ def test_run_line_prefers_the_common_entry_name(project, layer):
 
 
 def test_runner_argument_beats_bin_folder(project, layer):
-    """Поисковый класс назвал точку входа — берут её, до `bin` дела нет."""
+    """The search class named an entry point — it is taken, `bin` is none of its business."""
     assert tf_module._run(project, 'ci_/acme_ci_which.py', runner='cct') == \
         'cct ci_.acme_ci_which'
 
 
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
-    """`TOOL_FIND_ROOTS` читается самой функцией: хукам правок не нужно."""
+    """`TOOL_FIND_ROOTS` is read by the function itself: the hooks need no edits."""
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))
     hits = tool_find('какой репозиторий', root=layer)
     assert any(h['name'] == 'acme_ci_which' for h in hits)
 
 
 def test_same_root_from_cli_and_env_counted_once(project, layer, monkeypatch):
-    """Один путь из `--root` и из переменной — один корень, а не дубль описи."""
+    """One path from `--root` and from the variable — one root, not an inventory duplicate."""
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))
     chart = tool_find_map(root=layer, roots=[project])
     assert [part['tag'] for part in chart['roots']].count('proj/src') == 1
 
 
 def test_tie_prefers_project_root(tmp_path):
-    """При равном весе находка проектного корня идёт выше такой же из общего слоя."""
+    """At equal weight a project-root hit goes above the same one from the shared layer."""
     same = '''
         def db_query(sql):
             """Разовый запрос к базе."""
@@ -168,7 +168,7 @@ def test_tie_prefers_project_root(tmp_path):
 
 
 def test_missing_and_empty_roots_warn_once_not_raise(tmp_path, layer, capsys):
-    """Нет корня или он пуст — одна строка предупреждения, выдача из остального цела."""
+    """No root or it is empty — one warning line, the output from the rest is intact."""
     empty = tmp_path / 'empty'
     empty.mkdir()
     hits = tool_find('полезного', root=layer, roots=[tmp_path / 'ghost', empty])
@@ -180,11 +180,11 @@ def test_missing_and_empty_roots_warn_once_not_raise(tmp_path, layer, capsys):
 
 
 def test_declaration_only_root_is_quiet(tmp_path, layer, capsys):
-    """Корень с одним объявлением поиска — молчание: core-only проекту не о чем предупреждать.
+    """A root with a single search declaration — silence: a core-only project has nothing to warn about.
 
-    `.clacoto/tools` заведён переносом ради `clacoto_/clacoto_find.py`; тем в проекте
-    ещё нет. Пустой корень без объявлений — по-прежнему ошибка раскладки, ему
-    предупреждение сохраняется (он в `test_missing_and_empty_roots_warn_once_not_raise`).
+    `.clacoto/tools` was set up by the migration for `clacoto_/clacoto_find.py`; there are no topics
+    in the project yet. An empty root without declarations is still a layout error, its warning is
+    kept (it is in `test_missing_and_empty_roots_warn_once_not_raise`).
     """
     declared = tmp_path / 'declared'
     empty = tmp_path / 'empty'
@@ -194,13 +194,13 @@ def test_declaration_only_root_is_quiet(tmp_path, layer, capsys):
     hits = tool_find('полезного', root=layer, roots=[declared, empty])
 
     err = capsys.readouterr().err
-    assert str(declared) not in err          # объявленный корень — не «пустой»
-    assert str(empty) in err and 'Roots skipped' in err   # а настоящий пустой — по-прежнему
+    assert str(declared) not in err          # a declared root is not "empty"
+    assert str(empty) in err and 'Roots skipped' in err   # but a truly empty one — still
     assert any(h['name'] == 'ns_thing' for h in hits)
 
 
 def test_map_lists_namespaces_per_root(project, layer):
-    """`--map` раскладывает namespace-ы по корням, а не сваливает в одну кучу."""
+    """`--map` lays the namespaces out by root, not dumped into one heap."""
     chart = tool_find_map(root=layer, roots=[project])
     by_tag = {part['tag']: part['namespaces'] for part in chart['roots']}
     assert by_tag['proj/src'] == [('ci_', 1, 0), ('db_', 1, 0)]
@@ -208,7 +208,7 @@ def test_map_lists_namespaces_per_root(project, layer):
 
 
 def test_without_roots_records_keep_old_shape(layer):
-    """Без дополнительных корней записи ровно прежние: ни `root`, ни `run`."""
+    """Without extra roots the records are exactly the former ones: neither `root` nor `run`."""
     hits = tool_find('полезного', root=layer)
     assert hits
     assert all('root' not in h and 'run' not in h for h in hits)
@@ -217,7 +217,7 @@ def test_without_roots_records_keep_old_shape(layer):
 
 
 def test_contract_cli_from_project_dir(project, tmp_path):
-    """Контракт: `cd <project> && PYTHONPATH=src:clacoto python3 -m tool_.tool_find --root src`."""
+    """Contract: `cd <project> && PYTHONPATH=src:clacoto python3 -m tool_.tool_find --root src`."""
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find', '--root', 'src', 'какой репозиторий'],
         cwd=project.parent, env={'PYTHONPATH': f'src:{REPO}', 'TOOL_USAGE_OFF': '1'},
@@ -229,9 +229,9 @@ def test_contract_cli_from_project_dir(project, tmp_path):
     assert 'python3 -m ci_.acme_ci_which' in proc.stdout
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='нет /dev/zero')
+@pytest.mark.skipif(sys.platform == 'win32', reason='no /dev/zero')
 def test_device_symlink_in_root_is_not_read(project, layer):
-    """Ссылка на устройство внутри корня не выкачивает память: опись читает обычные файлы."""
+    """A device symlink inside the root does not pump out memory: the inventory reads ordinary files."""
     (project / 'ghost_').mkdir()
     (project / 'ghost_/zero.py').symlink_to('/dev/zero')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
@@ -239,17 +239,17 @@ def test_device_symlink_in_root_is_not_read(project, layer):
 
 
 def test_roots_single_string_is_not_split(project, layer):
-    """Один корень, переданный строкой, — путь, а не список букв пути."""
+    """One root passed as a string is a path, not a list of the path's letters."""
     hits = tool_find('какой репозиторий', root=layer, roots=str(project))
     assert any(h['name'] == 'acme_ci_which' for h in hits)
 
 
 def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
-    """Namespace с именем, которое есть и в общем слое (`deploy_`), не тонет в дубле.
+    """A namespace with a name that also exists in the shared layer (`deploy_`) does not sink in the duplicate.
 
-    Так индексировался корень проекта в проверке со стороны `bin/cai`: `ci_` пропадал,
-    когда корень терялся до обхода (строка `roots` перебиралась посимвольно). Проверка
-    держит и это: путь `where` в двух корнях одинаков — но в выдаче обе копии.
+    This is how the project root was indexed in the check from the `bin/cai` side: `ci_` disappeared
+    when the root was lost before the walk (the `roots` string was iterated character by character).
+    The check holds this too: the `where` path is the same in both roots — but both copies are in the output.
     """
     same = '''
         def deploy_query(sql):
@@ -257,7 +257,7 @@ def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
     '''
     project = tmp_path / 'proj/src'
     layer = tmp_path / 'shared/pym'
-    _write(project / 'deploy_/deploy_query.py', same)  # имя namespace есть и в clacoto
+    _write(project / 'deploy_/deploy_query.py', same)  # the namespace name also exists in clacoto
     _write(layer / 'deploy_/deploy_query.py', same)
 
     hits = tool_find('разовый запрос к базе', root=layer, roots=[project])
@@ -271,11 +271,11 @@ def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
     assert len([h for h in hits if h['name'] == 'deploy_query']) == 2
 
 
-# ————— доводка лексического совпадения: фразы, окончания, синонимы, тесты —————
+# ————— lexical-match tuning: phrases, endings, synonyms, tests —————
 
 
 def test_search_phrase_line_outranks_plain_mention(tmp_path):
-    """Строка «Ищут словами: …» весит больше, чем то же слово просто в описании."""
+    """The «Ищут словами: …» line weighs more than the same word just in the description."""
     layer = tmp_path / 'pym'
     _write(layer / 'aa_/aa_grinder.py', '''
         def aa_grinder(doc):
@@ -294,17 +294,17 @@ def test_search_phrase_line_outranks_plain_mention(tmp_path):
 
 
 def test_stemming_matches_forms_without_common_index():
-    """Падеж и лицо — то же слово: после снятия окончания корни равны."""
+    """Case and person are the same word: after stripping the ending the roots are equal."""
     from tool_.tool_find import _kinship, _stem
 
     assert _stem('подключиться') == 'подключи'
     assert _kinship('вкладку', 'вкладки') == 1.0
     assert _kinship('зависшую', 'зависшая') == 1.0
-    assert _kinship('закрыть', 'закрывается') >= 0.85  # чередование корней — начало общее
+    assert _kinship('закрыть', 'закрывается') >= 0.85  # root alternation — the start is common
 
 
 def test_synonym_group_links_words_without_common_root(tmp_path):
-    """«Зависшую» находит «не отвечают»: между ними нет ни одного общего корня."""
+    """«Зависшую» finds «не отвечают»: there is not a single common root between them."""
     layer = tmp_path / 'pym'
     _write(layer / 'cz_/cz_check.py', '''
         def cz_check(page):
@@ -317,7 +317,7 @@ def test_synonym_group_links_words_without_common_root(tmp_path):
 
 
 def test_test_function_stays_out_and_lends_no_weight(tmp_path):
-    """Тест из выдачи убран, и модуль его словами не находится: только своим докстрингом."""
+    """The test is removed from the output, and the module is not found by its words: only by its own docstring."""
     layer = tmp_path / 'pym'
     _write(layer / 'qz_/qz_do.py', '''
         def qz_do(page):
@@ -332,14 +332,14 @@ def test_test_function_stays_out_and_lends_no_weight(tmp_path):
     names = [h['name'] for h in hits]
     assert not [h for h in hits if h['name'].startswith('test_')
                 or h['where'].endswith('_test.py')]
-    assert 'qz_do' not in names  # слова теста модулю не передаются (замер §6.1)
+    assert 'qz_do' not in names  # the test's words are not passed to the module (measurement §6.1)
 
     shown = tool_find('зависшая вкладка закрывается', root=layer, tests=True)
     assert 'test_qz_do_closes_stuck' in [h['name'] for h in shown]
 
 
 def test_pytest_named_test_file_stays_out(tmp_path):
-    """Файл `test_*.py` — тест при любом имени функции: ни в выдаче, ни в весах."""
+    """A `test_*.py` file is a test under any function name: neither in the output nor in the weights."""
     layer = tmp_path / 'pym'
     _write(layer / 'qz_/qz_do.py', '''
         def qz_do(page):
@@ -357,11 +357,11 @@ def test_pytest_named_test_file_stays_out(tmp_path):
     assert 'answers_are_keyed_by_targets' in [h['name'] for h in shown]
 
 
-# ————— живые формулировки на настоящем репозитории: из-за них и правился поиск —————
+# ————— live wordings on the real repository: the search was fixed for them —————
 
 
 def test_stuck_tab_query_leads_to_the_real_closer():
-    """«Закрыть зависшую вкладку браузера» ведёт к функции, а не к тесту про неё."""
+    """«Закрыть зависшую вкладку браузера» leads to the function, not the test about it."""
     hits = tool_find('закрыть зависшую вкладку браузера')
 
     assert 'browser_cdp_unstick' in [h['name'] for h in hits[:3]]
@@ -370,12 +370,12 @@ def test_stuck_tab_query_leads_to_the_real_closer():
 
 
 def test_cdp_connect_query_covers_unstick_and_meet():
-    """«Подключиться к Chrome по CDP и прочитать страницу» — про браузер, не про adb.
+    """«Подключиться к Chrome по CDP и прочитать страницу» is about the browser, not adb.
 
-    В тройке обе части запроса: подключение по CDP — `browser_cdp_unstick`, чтение
-    страницы — `browser_tab_open`/`browser_tab_read`, которые и подключаются к живому
-    Chrome по порту, и читают страницу. `browser_cdp_unresponsive` — диагностика
-    связи, не чтение: он сразу за тройкой (а в шаге цепочки «подключение» — в «ещё»).
+    Both parts of the query are in the top three: the CDP connection — `browser_cdp_unstick`, reading
+    the page — `browser_tab_open`/`browser_tab_read`, which both connect to a live Chrome by port and
+    read the page. `browser_cdp_unresponsive` is connection diagnostics, not reading: it is right after
+    the top three (and in a chain step «подключение» is in «ещё»).
     """
     hits = tool_find('подключиться к Chrome по CDP и прочитать страницу')
     top = [h['name'] for h in hits[:3]]
@@ -388,24 +388,24 @@ def test_cdp_connect_query_covers_unstick_and_meet():
 
 
 def test_meet_query_leads_with_join():
-    """«Войти в Google Meet и включить субтитры» — первым идёт сам вход."""
+    """«Войти в Google Meet и включить субтитры» — the join itself goes first."""
     hits = tool_find('войти в Google Meet и включить субтитры')
     assert hits[0]['name'] == 'browser_meet_join'
 
 
 def test_whisper_query_stays_honest_about_a_missing_tool():
-    """Whisper-распознавания в слое нет: запрос не должен уверенно (≥90%) находить чужое; микрофон без распознавания в тройку не попадает."""
+    """There is no Whisper recognition in the layer: the query must not confidently (≥90%) find a foreign thing; a microphone without recognition does not enter the top three."""
     hits = tool_find('распознавание речи whisper')
 
     assert not hits or hits[0]['coverage'] < 0.9
     assert 'microphone_create_microphone' not in [h['name'] for h in hits[:3]]
 
 
-# ————— авто-корень, заголовок, вес в скобках, ё, служебные точки (ретро 1201) —————
+# ————— auto-root, header, weight in parentheses, ё, utility dots (retro 1201) —————
 
 
 def test_auto_root_from_cwd_when_no_roots_given(layer, tmp_path, monkeypatch):
-    """Ни `--root`, ни переменной: поиск сам берёт `src` git toplevel-а от cwd."""
+    """Neither `--root` nor the variable: the search itself takes the git toplevel's `src` from cwd."""
     proj = tmp_path / 'auto'
     _write(proj / 'src/dash_/dash_login.py', '''
         def dash_login(env):
@@ -418,11 +418,11 @@ def test_auto_root_from_cwd_when_no_roots_given(layer, tmp_path, monkeypatch):
     hit = next(h for h in hits if h['name'] == 'dash_login')
     assert hit['root'] == 'auto/src'
     assert hit['run'] == 'python3 -m dash_.dash_login'
-    assert hits[0] is hit  # свой корень виден без наводящих аргументов, а не где-нибудь
+    assert hits[0] is hit  # its own root is visible without guiding arguments, not somewhere
 
 
 def test_given_or_env_roots_switch_off_autodiscovery(project, layer, tmp_path, monkeypatch):
-    """Раз корни переданы — cwd своего проекта не подмешивается: порядок решает человек."""
+    """Once roots are passed — its own project's cwd is not mixed in: the person decides the order."""
     proj = tmp_path / 'auto'
     _write(proj / 'src/dash_/dash_login.py', '''
         def dash_login(env):
@@ -440,25 +440,25 @@ def test_given_or_env_roots_switch_off_autodiscovery(project, layer, tmp_path, m
 
 
 def test_autodiscovery_quiet_without_git_or_namespaces(layer, tmp_path, monkeypatch, capsys):
-    """Каталог без git или без `src` с namespace-ами — молчание, не предупреждение."""
+    """A directory without git or without a `src` with namespaces — silence, not a warning."""
     plain = tmp_path / 'plain'
     (plain / '.git').mkdir(parents=True)
-    (plain / 'src' / 'tools').mkdir(parents=True)  # `src` есть, namespace-ов в нём нет
+    (plain / 'src' / 'tools').mkdir(parents=True)  # `src` exists, there are no namespaces in it
     monkeypatch.chdir(plain)
     assert all('root' not in h for h in tool_find('полезного', root=layer))
 
     (tmp_path / 'nogit').mkdir()
     monkeypatch.chdir(tmp_path / 'nogit')
     hits = tool_find('полезного', root=layer)
-    assert hits and all('root' not in h for h in hits)  # один общий слой, выдача как раньше
+    assert hits and all('root' not in h for h in hits)  # one shared layer, the output as before
     assert 'Roots skipped' not in capsys.readouterr().err
 
 
 def test_dot_dir_copies_are_not_indexed(layer):
-    """Копия модуля под `.claude/worktrees` в выдаче не дублирует оригинал.
+    """A module copy under `.claude/worktrees` does not duplicate the original in the output.
 
-    Чужие выкладки той же библиотеки (рабочие деревья git) — не инструменты:
-    обход срезает любую папку с точки, дублей `claude_/…` из них не набирается.
+    Foreign deployments of the same library (git worktrees) are not tools: the walk cuts off any
+    dot-folder, no `claude_/…` duplicates accumulate from them.
     """
     _write(layer / 'ns_/.claude/worktrees/br_/ns_/ns_thing.py', '''
         def ns_thing(x):
@@ -472,10 +472,10 @@ def test_dot_dir_copies_are_not_indexed(layer):
 
 
 def test_cli_from_project_without_root_prints_roots_and_weights(project):
-    """Контракт ретро-лога: из проекта без `--root` виден свой `src`, корни — в заголовке.
+    """The retro-log contract: from a project without `--root` its own `src` is visible, the roots are in the header.
 
-    Числа в скобках — `weight`, он же ключ порядка: обязан идти по убыванию, иначе
-    «67% третьей после 64%» читается как сломанная сортировка.
+    The numbers in parentheses are `weight`, also the order key: it must go descending, otherwise
+    «67% third after 64%» reads as broken sorting.
     """
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find', 'какой репозиторий CI'],
@@ -492,7 +492,7 @@ def test_cli_from_project_without_root_prints_roots_and_weights(project):
 
 
 def test_weight_orders_the_hits(layer, tmp_path):
-    """Порядок выдачи — по убыванию `weight`, того же числа, что печатает CLI."""
+    """The output order is by descending `weight`, the same number the CLI prints."""
     _write(layer / 'ns2_/ns2_echo.py', '''
         def ns2_echo(x):
             """Кивает вскользь.
@@ -506,51 +506,51 @@ def test_weight_orders_the_hits(layer, tmp_path):
 
 
 def test_yo_folds_to_ye_in_query_and_inventory(layer):
-    """`отчета` находит `отчёт`: клавиша `ё` не условие поиска — ни в корпусе, ни в запросе.
+    """`отчета` finds `отчёт`: the `ё` key is not a search condition — neither in the corpus nor in the query.
 
-    Слово запроса без записи в ru→en карте — перевод не подменяет исходные токены, и
-    точность совпадения проверяет само сложение `ё`→`е` на обеих сторонах.
+    A query word without an entry in the ru→en map — the translation does not substitute the original
+    tokens, and the match precision is checked by the `ё`→`е` folding itself on both sides.
     """
     _write(layer / 'ns2_/ns2_report.py', '''
         def ns2_report(x):
             """Чертёж линии."""
     ''')
-    hits = tool_find('чертёж', root=layer)   # ё в запросе — сложение ждёт и в корпусе
+    hits = tool_find('чертёж', root=layer)   # ё in the query — the folding awaits it in the corpus too
     hit = next(h for h in hits if h['name'] == 'ns2_report')
     assert hit['coverage'] == 1.0
 
 
 def test_rare_word_outweighs_the_frequent_one(layer):
-    """Редкое слово запроса — признак, частое — фон: вклад совпадения весится редкостью.
+    """A rare query word is a signal, a frequent one is background: the match contribution is weighed by rarity.
 
-    Слова без записи в ru→en карте — перевод не подменяет токены запроса, и редкость
-    решает порядок сама: «схема» одна на опись, «таблица» — шесть.
+    Words without an entry in the ru→en map — the translation does not substitute the query tokens, and
+    rarity decides the order itself: «схема» is one per inventory, «таблица» — six.
     """
-    for n in range(1, 7):                                  # «таблица» — частое: шесть записей
+    for n in range(1, 7):                                  # «таблица» is frequent: six records
         _write(layer / f'q_/q{n}_tab.py', f'''
             def q{n}_tab(x):
                 """Таблица значений в чате."""
         ''')
     _write(layer / 'z_/z_schem.py', '''
         def z_schem(x):
-            """Схема потока данных."""                           # «схема» — одна запись на опись
+            """Схема потока данных."""                           # «схема» — one record per inventory
     ''')
 
     hits = tool_find('таблица схема', root=layer)
-    assert hits[0]['name'] == 'z_schem'                 # редкое слово вынесло схему наверх
+    assert hits[0]['name'] == 'z_schem'                 # the rare word lifted the schema to the top
 
 
 def test_word_rarity_is_one_for_all_its_forms(layer):
-    """Редкость — у слова запроса, а не у формы: записи, подошедшие одному слову
-    разными формами, не расталкиваются частотой этих форм — порядок равных где-то
-    решает алфавит, а не то, какая падежная форма где чаще встретилась."""
+    """Rarity belongs to the query word, not the form: records that matched one word by different forms
+    are not pushed apart by those forms' frequency — the order of equals is decided somewhere by the
+    alphabet, not by which case form occurred more often where."""
     _write(layer / 'a_/a_form.py', '''
         def a_form(x):
-            """Картинка в файл."""                       # форма «картинка» — одна запись
+            """Картинка в файл."""                       # the form «картинка» — one record
     ''')
     _write(layer / 'b_/b_form.py', '''
         def b_form(x):
-            """Картинкой в чат."""                       # форма «картинкой» — частая
+            """Картинкой в чат."""                       # the form «картинкой» — frequent
     ''')
     for n in range(1, 6):
         _write(layer / f'z_/z{n}_form.py', f'''
@@ -561,12 +561,12 @@ def test_word_rarity_is_one_for_all_its_forms(layer):
     hits = tool_find('картинка', root=layer)
     a = next(h for h in hits if h['name'] == 'a_form')
     b = next(h for h in hits if h['name'] == 'b_form')
-    assert a['score'] == pytest.approx(b['score'])     # множитель один на оба совпадения
-    assert hits.index(a) < hits.index(b)               # и равные не переставляет df форм
+    assert a['score'] == pytest.approx(b['score'])     # one multiplier for both matches
+    assert hits.index(a) < hits.index(b)               # and the forms' df does not rearrange equals
 
 
 def test_pronoun_is_not_a_search_word(layer):
-    """Местоимение — не слово: по одному «они» опись молчит, и в запросе оно веса не даёт."""
+    """A pronoun is not a word: by «они» alone the inventory is silent, and in the query it gives no weight."""
     _write(layer / 'a_/a_cache.py', '''
         def a_cache(x):
             """Они, они, они — просто кэш."""
@@ -576,28 +576,28 @@ def test_pronoun_is_not_a_search_word(layer):
             """Просто кэш."""
     ''')
 
-    assert tool_find('они', root=layer) == []          # одно местоимение — пустая рука
+    assert tool_find('они', root=layer) == []          # one pronoun — an empty hand
     hits = tool_find('кэш они', root=layer)
     a = next(h for h in hits if h['name'] == 'a_cache')
     b = next(h for h in hits if h['name'] == 'b_cache')
-    assert a['score'] == pytest.approx(b['score'])     # «они» в докстринге не тянет вверх
+    assert a['score'] == pytest.approx(b['score'])     # «они» in the docstring does not pull up
 
 
 def test_cli_multi_step_answers_chain(monkeypatch, capsys):
-    """Общий CLI — тот же закон, что у проектного входа: многошаговый запрос — цепочка, не мешок слов."""
+    """The common CLI follows the same law as the project entry: a multi-step query is a chain, not a bag of words."""
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')],
                                      'консоль': [_rec('browser_open', 'browser_/browser_open.py', 4.0)]})
 
     tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
 
     out = capsys.readouterr().out
-    assert calls == ['разовый запрос к базе', 'открыть консоль']  # не единым запросом
+    assert calls == ['разовый запрос к базе', 'открыть консоль']  # not as a single query
     assert 'Chain of 2 steps' in out and '→ db_query' in out and '→ browser_open' in out
-    assert '--flat' in out  # про плоский список сказано под цепочкой
+    assert '--flat' in out  # the flat list is mentioned under the chain
 
 
 def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
-    """`--flat` — старое поведение на том же запросе: цепочка не строится, ищется весь запрос."""
+    """`--flat` is the old behavior on the same query: the chain is not built, the whole query is searched."""
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')]})
 
     tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль', '--flat'])
@@ -608,7 +608,7 @@ def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
 
 
 def _cli_layer(monkeypatch, by_word):
-    """Подменный CLI-слой: выдача по слову запроса; `main` и цепочка вызывают только её."""
+    """A substituted CLI layer: output by a query word; `main` and the chain call only it."""
     calls: list[str] = []
 
     def fake(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
@@ -621,45 +621,45 @@ def _cli_layer(monkeypatch, by_word):
     monkeypatch.setattr(tf_module, 'tool_find', fake)
     monkeypatch.setattr(tf_module, '_roots', lambda extra=None, root=None:
                         ([{'base': 'pym', 'tag': 'pym', 'default': True, 'records': []}], []))
-    # Связанность областей — тесты `tool_find_steps`; здесь проверяется вход, а не выбор.
+    # Area affinity is `tool_find_steps`'s tests; here the entry is checked, not the pick.
     monkeypatch.setattr(steps_module, 'tool_find_affinity',
                         lambda roots=None, journal=None: {'pairs': {}})
-    # Смысловой добор — заглушкой: этим тестам нужен вход и выдача, а не модель;
-    # свои проверки обеих веток добора подменяют его сами и считают вызовы.
+    # The semantic top-up is stubbed: these tests need the entry and output, not the model;
+    # the checks of both top-up branches substitute it themselves and count the calls.
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits', lambda *a, **k: [])
     monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: [])
     return calls
 
 
 def _rec(name, where, weight=5.0):
-    """Запись находки общего слоя — та форма, что отдаёт `tool_find()`."""
+    """A shared-layer hit record — the form `tool_find()` returns."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
 
 
 def test_card_shows_top_three_and_counts_the_rest():
-    """Карточка — верхние три строкой каждой, остальные честным счётчиком со ссылкой на `--all`."""
+    """The card — the top three, one line each, the rest an honest counter with a reference to `--all`."""
     found = [_rec(f'cap_{n}', f'cap_/cap_{n}.py', weight=10.0 - n) for n in range(7)]
 
     lines = tool_find_card(found).splitlines()
 
-    assert len(lines) == 4                                   # три находки + счётчик
+    assert len(lines) == 4                                   # three hits + the counter
     assert lines[0].startswith('  🔧 cap_/cap_0.py:cap_0')
-    assert 'Tool cap_0' in lines[0]                     # причиной — первая строка докстринга
+    assert 'Tool cap_0' in lines[0]                     # the reason is the docstring's first line
     assert lines[3] == '  4 more — `--all`'
-    assert all('cap_4' not in line for line in lines)        # нижние не показываются
+    assert all('cap_4' not in line for line in lines)        # the lower ones are not shown
 
 
 def test_card_of_short_list_has_no_counter():
-    """Находок не больше трёх — счётчика нет: врать про «ещё» нечем."""
+    """No more than three hits — no counter: there is nothing to lie about «ещё» with."""
     lines = tool_find_card([_rec('one', 'o_/one.py'), _rec('two', 't_/two.py')])
 
     assert 'more' not in lines and len(lines.splitlines()) == 2
 
 
 def test_card_keeps_kind_and_mark_marks():
-    """Карточка — та же шапка, что у списка: 🔧/📄, `[CLI]`, корень и ⚠ зависимостей на месте."""
+    """The card has the same header as the list: 🔧/📄, `[CLI]`, the root and the ⚠ of dependencies in place."""
     func = _rec('pdf_pages', 'pdf_/pdf_.py')
     func.update(cli=True, root='proj/src', missing=('pypdf',))
     topic = {'kind': 'topic', 'where': 'docs/pdf_.md', 'name': '', 'summary': 'About pdf',
@@ -672,7 +672,7 @@ def test_card_keeps_kind_and_mark_marks():
 
 
 def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
-    """Обычный вызов — карточка со счётчиком, `--all` — прежний список; журнал — по всему списку."""
+    """An ordinary call — a card with a counter, `--all` — the former list; the journal — over the whole list."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                              for n in range(5)]})
@@ -689,29 +689,29 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
     assert 'ещё' not in out and '🔧 k_/k_4.py:k_4' in out
 
 
-# ————— ленивый смысловой добор —————
+# ————— the lazy semantic top-up —————
 
 
 def test_semantic_needed_weighs_the_gate():
-    """Порог добора: зван, когда находок меньше карточки или ответ слаб; форс — всегда."""
+    """The top-up threshold: called when there are fewer hits than a card or the answer is weak; force — always."""
     strong = [_rec(f'g_{n}', f'g_/g_{n}.py') for n in range(3)]
-    assert not tool_find_semantic_needed(strong)              # карточка полна и уверена — бережём модель
-    assert tool_find_semantic_needed(strong[:2])              # полупустая карточка — добор добирает
+    assert not tool_find_semantic_needed(strong)              # the card is full and confident — we spare the model
+    assert tool_find_semantic_needed(strong[:2])              # a half-empty card — the top-up tops up
     shy = [dict(hit, coverage=0.2, weight=1.0) for hit in strong]
-    assert tool_find_semantic_needed(shy)                     # уверенности нет — добор позван
-    assert tool_find_semantic_needed(strong, forced=True)     # явный зов не спорит с порогом
-    assert tool_find_semantic_needed([], forced=True)         # и на пустой выдаче тоже
+    assert tool_find_semantic_needed(shy)                     # there is no confidence — the top-up is called
+    assert tool_find_semantic_needed(strong, forced=True)     # an explicit call does not argue with the threshold
+    assert tool_find_semantic_needed([], forced=True)         # and on an empty output too
 
 
 def test_semantic_needed_treats_local_hits_as_covered():
-    """У местной находки покрытия нет — оно считается полным: добор не позван по умолчанию."""
+    """A local hit has no coverage — it is counted as full: the top-up is not called by default."""
     local = [{k: v for k, v in _rec(f'l_{n}', f'l_/l_{n}.py').items() if k != 'coverage'}
              for n in range(3)]
     assert not tool_find_semantic_needed(local)
 
 
 def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
-    """Сильная карточка: добор не позван вовсе — вместо блока одна строка подсказки."""
+    """A strong card: the top-up is not called at all — instead of a block, one hint line."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                       for n in range(5)]})
@@ -726,7 +726,7 @@ def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
 
 
 def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
-    """`--sem` и `--all` зовут добор даже на сильную карточку; подсказка тогда не к месту."""
+    """`--sem` and `--all` call the top-up even on a strong card; the hint is then out of place."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                       for n in range(5)]})
@@ -746,7 +746,7 @@ def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
 
 
 def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
-    """Две находки — карточка полупуста: добор позван сам, подсказка не печатается."""
+    """Two hits — the card is half-empty: the top-up is called by itself, the hint is not printed."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     _cli_layer(monkeypatch, {'кэш': [_rec('k_0', 'k_/k_0.py'), _rec('k_1', 'k_/k_1.py')]})
     asked = []
@@ -760,7 +760,7 @@ def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
 
 
 def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
-    """Смысл выключен env-ом: ни добора, ни подсказки про него — выдача как до всякого смысла."""
+    """Meaning is switched off by env: neither the top-up nor a hint about it — the output as before any meaning."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
@@ -775,8 +775,8 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     assert asked == [] and 'by meaning' not in out
 
 def test_map_namespaces_collapse_floors(tmp_path):
-    """Карта сворачивает этажи: `tools/<тема>/pkg/`, `hooks/<pkg>/`, `scripts/<pkg>/`
-    (и прежний `harness/pkg/`) показаны как `<pkg>`."""
+    """The map collapses floors: `tools/<topic>/pkg/`, `hooks/<pkg>/`, `scripts/<pkg>/`
+    (and the former `harness/pkg/`) are shown as `<pkg>`."""
     base = tmp_path / 'core'
     _write(base / 'tools/web/browser_/browser_tab.py', """
         \"\"\"Вкладки.\"\"\"
@@ -810,8 +810,8 @@ def test_map_namespaces_collapse_floors(tmp_path):
 
 
 def test_equal_weights_keep_floorless_word_order(tmp_path):
-    """Равные веса разрешаются путём без этажей: `browser_` прежде `pager_`,
-    кто бы из них на каком этаже ни лежал."""
+    """Equal weights are resolved by the floorless path: `browser_` before `pager_`,
+    whichever floor either of them lies on."""
     base = tmp_path / 'core'
     _write(base / 'tools/web/browser_/browser_tab.py', """
         \"\"\"Вкладки.\"\"\"
