@@ -1,40 +1,40 @@
 """
-Точки лица как данные: пять опорных, коробка, эллипс — одним вызовом.
+Face points as data: five reference ones, box, ellipse — in one call.
 
-Пять точек детектора (глаза, нос, рот) в этих вечерах трижды выковыривались
-из insightface одноразовыми скриптами и переносились числами в heredoc'и.
-Модуль спрашивает лицо у кадра один раз и отдаёт данные: `kps`/`bbox` для
-замеров и маски, эллипс по ним же — без копирования внутренней геометрии
-ai_face_paste в каждый скрипт.
+The detector's five points (eyes, nose, mouth) were picked out of insightface three times
+in these evenings by one-off scripts and carried as numbers into heredocs.
+The module asks the frame for the face once and gives the data: `kps`/`bbox` for
+measurements and the mask, an ellipse by the same — without copying the inner geometry
+of ai_face_paste into every script.
 
-Модель та же, что на ферме (antelopev2 через ai_face._face_app): точки
-замеров и точки генерации — одни и те же глаза.
+The model is the same as on the farm (antelopev2 via ai_face._face_app): the points
+of measurements and the points of generation are the same eyes.
 """
 import argparse
 import json
 
-AI_LANDMARK_DET = (320, 320)   # детальная детекция: на 640 крупные лица дробятся
-# Лоб выше плотных точек: верхняя граница 106-точечной сетки идёт по бровям,
-# волосяной покров модель не размечает. Доля высоты лица (брови→подбородок),
-# на которую овал доращивается вверх.
+AI_LANDMARK_DET = (320, 320)   # detailed detection: at 640 large faces fragment
+# Forehead above the dense points: the upper boundary of the 106-point grid runs along the eyebrows,
+# the model does not mark hair. The fraction of face height (eyebrows→chin)
+# by which the oval is grown upward.
 AI_LANDMARK_FOREHEAD = 0.45
 
 
 def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
-    """{'kps','bbox'} самого лица кадра; с `anchor` — ближайшего к якорю.
+    """{'kps','bbox'} of the frame's own face; with `anchor` — the nearest to the anchor.
 
-    Ключи — те же имена, что читают ai_face_paste/ai_look_fit: kps — пять
-    точек [[x,y]×5] в абсолютных координатах кадра, bbox — коробка лица.
+    The keys are the same names ai_face_paste/ai_look_fit read: kps — five
+    points [[x,y]×5] in absolute frame coordinates, bbox — the face box.
     """
     from ai.ai_face import _face_app
     import cv2
     cv2, app = _face_app('antelopev2', tuple(det_size))
     img = cv2.imread(str(path))
     if img is None:
-        raise ValueError(f'не прочитан кадр: {path}')
+        raise ValueError(f'frame not read: {path}')
     faces = app.get(img)
     if not faces:
-        raise ValueError(f'лицо не найдено: {path}')
+        raise ValueError(f'face not found: {path}')
     if anchor:
         from ai.ai_face import _anchor_embedding
         emb = _anchor_embedding(anchor, cv2, app)
@@ -48,34 +48,34 @@ def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
 
 
 def ai_landmark_dense(path, anchor='', det_size=AI_LANDMARK_DET):
-    """{'kps','bbox','points','contour','pose'} — 106 точек лица и его контур.
+    """{'kps','bbox','points','contour','pose'} — 106 face points and its contour.
 
-    Пять точек говорят только, где глаза и рот: из них овал приходится
-    угадывать долями, и он режет лицо по скулам либо тащит фон (замер раунда:
-    эллипс по kps 0.305 против прямоугольника 0.689 — оба неверны, просто
-    по-разному). У antelopev2 в паке лежит 2d106det, и лицо умеет обвести себя
-    само: `points` — 106 точек, `contour` — выпуклая оболочка по ним,
-    доращённая вверх на лоб (сетка кончается на бровях), `pose` — углы головы
-    (yaw/pitch/roll) от самой модели, без счёта по kps.
+    Five points say only where the eyes and mouth are: from them the oval has to be
+    guessed by fractions, and it cuts the face at the cheekbones or drags background (round measurement:
+    ellipse by kps 0.305 against rectangle 0.689 — both wrong, just
+    differently). antelopev2's pack contains 2d106det, and the face can outline itself:
+    `points` — 106 points, `contour` — their convex hull,
+    grown upward for the forehead (the grid ends at the eyebrows), `pose` — head angles
+    (yaw/pitch/roll) from the model itself, without computing by kps.
 
-    Контур — многоугольник абсолютных координат кадра: он же идёт в маску
-    вшивки (`ai_face_mask`), поэтому замер и склейка кроют одну область.
+    The contour is a polygon of absolute frame coordinates: it also goes into the stitching
+    mask (`ai_face_mask`), so measurement and stitching cover one area.
     """
     import numpy as np
     from ai.ai_face import _face_app, _anchor_embedding
     cv2, app = _face_app('antelopev2', tuple(det_size))
     img = cv2.imread(str(path))
     if img is None:
-        raise ValueError(f'не прочитан кадр: {path}')
+        raise ValueError(f'frame not read: {path}')
     faces = app.get(img)
     if not faces:
-        raise ValueError(f'лицо не найдено: {path}')
+        raise ValueError(f'face not found: {path}')
     emb = _anchor_embedding(anchor, cv2, app) if anchor else None
     f = (max(faces, key=lambda x: float(x.normed_embedding @ emb)) if emb is not None
          else max(faces, key=lambda x: (x.bbox[2] - x.bbox[0]) * (x.bbox[3] - x.bbox[1])))
     pts = np.asarray(f.get('landmark_2d_106'), 'float32')
     if pts is None or not len(pts):
-        raise ValueError(f'в паке нет 2d106det — плотных точек не будет: {path}')
+        raise ValueError(f'no 2d106det in the pack — there will be no dense points: {path}')
     return {'kps': [[round(float(a), 1), round(float(b), 1)] for a, b in f.kps],
             'bbox': [int(v) for v in f.bbox],
             'points': [[round(float(a), 1), round(float(b), 1)] for a, b in pts],
@@ -84,86 +84,86 @@ def ai_landmark_dense(path, anchor='', det_size=AI_LANDMARK_DET):
 
 
 def ai_landmark_pose(kps, bbox):
-    """Ракурс по пяти точкам: (наклон°, поворот, подъём).
+    """Pose by five points: (tilt°, turn, lift).
 
-    Наклон — угол линии глаз; поворот — насколько нос ушёл от середины глаз (в
-    профиль линия сжимается, нос ползёт к краю); подъём — где линия глаз стоит в
-    коробке лица. Те же три числа, по которым `ai_look_anchor` подбирает патч
-    под ракурс кадра, и по которым оценка датасета считает покрытие углов.
+    Tilt — the eye line angle; turn — how far the nose moved from the eye middle (in
+    profile the line compresses, the nose crawls to the edge); lift — where the eye line stands in
+    the face box. The same three numbers by which `ai_look_anchor` picks a patch
+    for the frame pose, and by which the dataset score counts angle coverage.
 
-    ⚠⚠ **Поворот меряется ПОПЕРЁК ОСИ ЛИЦА, а не по экрану.** Прежняя
-    редакция брала сдвиг носа по экранной горизонтали и делила на экранную же
-    ШИРИНУ линии глаз — и обе величины ломались от наклона головы. Склонённая
-    набок голова при нулевом повороте давала `yaw` до 4.9: линия глаз встаёт
-    почти вертикально, её ширина вырождается в ноль, а нос уходит вбок просто
-    потому, что лицо повёрнуто в плоскости кадра.
+    ⚠⚠ **Turn is measured ACROSS THE FACE AXIS, not by the screen.** The previous
+    edition took the nose shift along the screen horizontal and divided by the screen
+    WIDTH of the eye line — and both quantities broke from head tilt. A head tilted
+    sideways at zero turn gave `yaw` up to 4.9: the eye line stands
+    almost vertical, its width degenerates to zero, and the nose moves aside simply
+    because the face is turned in the frame plane.
 
-    Цена была взыскана: 45% снимков восьми персон меняли класс ракурса,
-    среди кадров с наклоном от 12° — 72%, и фронтальный портрет с головой на
-    плече числился глубоким профилем. На этом стоял отбор материалов по
-    сторонам и скидка порогу «профилю −15%».
+    The price was exacted: 45% of eight persons' shots changed pose class,
+    among frames with tilt from 12° — 72%, and a frontal portrait with the head on
+    the shoulder counted as a deep profile. On this stood material selection by
+    sides and the "profile −15%" threshold discount.
 
-    Правка — снятие слагаемого, равного нулю при нулевом наклоне: при наклоне
-    до 3° расхождение со старой формулой не выше 0.034, то есть пороги
-    зовущих (0.15 и 0.45) сохраняют прежний смысл. Заодно исчезает и само
-    «вырождение в профиле»: потолок |поворота| падает с 4.93 до 1.34.
+    The fix is removing a term equal to zero at zero tilt: at tilt
+    up to 3° the divergence from the old formula is no higher than 0.034, that is, the callers'
+    thresholds (0.15 and 0.45) keep their former meaning. Along the way the very
+    "degeneration into profile" disappears: the |turn| ceiling falls from 4.93 to 1.34.
     """
     import math
     (lx, ly), (rx, ry) = kps[0][:2], kps[1][:2]
     angle = math.atan2(float(ry - ly), float(rx - lx))
     ex, ey = (lx + rx) / 2, (ly + ry) / 2
-    # поперёк оси лица — проекция сдвига носа на саму линию глаз; длина линии
-    # берётся настоящая (гипотенуза), а не её тень на горизонтали
+    # across the face axis — the projection of the nose shift onto the eye line itself; the line length
+    # is taken real (the hypotenuse), not its shadow on the horizontal
     across = (float(kps[2][0]) - ex) * math.cos(angle) + (float(kps[2][1]) - ey) * math.sin(angle)
     yaw = across / max(1.0, math.hypot(float(rx - lx), float(ry - ly)))
     pitch = (float(ly + ry) / 2 - float(bbox[1])) / max(1.0, float(bbox[3] - bbox[1]))
     return round(math.degrees(angle), 1), round(yaw, 3), round(pitch, 3)
 
 
-# Зоны лица в его СОБСТВЕННОЙ системе координат: начало — середина глаз, ось x
-# вдоль линии глаз в сторону видимой половины, ось y перпендикулярно вниз, к
-# рту. Числа: (x в долях межглазного расстояния, y в долях «глаза→рот», радиус
-# окна в долях межглазного). Долями, а не пикселями, — чтобы зона не зависела
-# ни от размера лица, ни от наклона головы.
-# ⚠ Подбородка здесь НЕТ намеренно. Вертикальная мерка — «глаза→рот», а она
-# сжимается, когда голова поднята: на селфи с задранным подбородком замер даёт
-# 0.96 межглазного против 1.13 у прямого кадра, и зона уезжает на челюсть.
-# Ниже рта пяти точек нет, подпереть догадку нечем — проверено рисованием на
-# двух лицах. Честнее четыре зоны, чем пять, из которых одна врёт.
+# Face zones in its OWN coordinate system: origin — the eye middle, x axis
+# along the eye line toward the visible half, y axis perpendicular down, toward
+# the mouth. Numbers: (x in fractions of the interocular distance, y in fractions of "eyes→mouth", window
+# radius in fractions of interocular). In fractions, not pixels — so the zone depends
+# neither on face size nor on head tilt.
+# ⚠ The chin is deliberately ABSENT here. The vertical measure is "eyes→mouth", and it
+# compresses when the head is raised: on a selfie with a lifted chin the measurement gives
+# 0.96 interocular against 1.13 for a straight frame, and the zone drifts onto the jaw.
+# Below the mouth there are no five points, nothing to prop the guess — checked by drawing on
+# two faces. Four zones are more honest than five, one of which lies.
 AI_LANDMARK_ZONES = {
-    'cheek': (0.45, 0.55, 0.22),        # чистая кожа: ни бровей, ни губ, ни ноздри
+    'cheek': (0.45, 0.55, 0.22),        # clean skin: neither eyebrows, nor lips, nor nostril
     'forehead': (0.00, -0.75, 0.26),
-    'nasolabial': (0.28, 0.72, 0.13),   # складка от крыла носа к углу рта
-    'eye_corner': (1.00, 0.10, 0.15),   # «гусиные лапки» СНАРУЖИ от глаза
+    'nasolabial': (0.28, 0.72, 0.13),   # the fold from the nose wing to the mouth corner
+    'eye_corner': (1.00, 0.10, 0.15),   # "crow's feet" OUTSIDE the eye
 }
 
 
 def ai_landmark_zones(kps, bbox=None):
-    """Окна анатомических зон лица: щека, лоб, носогубка, угол глаза.
+    """Windows of anatomical face zones: cheek, forehead, nasolabial, eye corner.
 
-    Отвечает на вопрос «где на этом лице мерить кожу» — и отвечает так, чтобы
-    ответ пережил наклон головы. Возвращает `{зона: [x0, y0, x1, y1]}` в
-    абсолютных координатах кадра; ключи — `AI_LANDMARK_ZONES`.
+    Answers "where on this face to measure skin" — and answers so that
+    the answer survives head tilt. Returns `{zone: [x0, y0, x1, y1]}` in
+    absolute frame coordinates; keys — `AI_LANDMARK_ZONES`.
 
-    Чистая геометрия по пяти точкам: зовущий, у которого `kps` уже есть
-    (`ai_face_centroid`, `ai_landmark`, `ai_face_crop`), вторым проходом
-    детектора не платит. `bbox` не нужен для счёта и принимается только ради
-    единообразия с `ai_landmark_pose`/`ai_landmark_ellipse`.
+    Pure geometry by five points: a caller who already has `kps`
+    (`ai_face_centroid`, `ai_landmark`, `ai_face_crop`) does not pay for a second
+    detector pass. `bbox` is not needed for the computation and is accepted only for
+    uniformity with `ai_landmark_pose`/`ai_landmark_ellipse`.
 
-    ⚠⚠ **Доли от КОРОБКИ лица для этого не годятся, хотя так и тянет.**
-    Коробка осей не поворачивает, и на наклонённой голове точка «0.25 ширины,
-    0.62 высоты» уезжает с щеки на глаз — в замер фактуры идут ресницы, в
-    эталон цвета белок. Перекос выходит систематическим, а не шумом: селфи
-    почти всегда с наклоном, а генерации почти всегда прямые, и сравнивается
-    ресница с щекой. Здесь оси строятся по линии глаз, поэтому наклон зона
-    отслеживает сама.
+    ⚠⚠ **Fractions of the face BOX are unfit for this, though tempting.**
+    The box does not rotate its axes, and on a tilted head the point "0.25 width,
+    0.62 height" drifts from cheek to eye — eyelashes go into the texture measurement,
+    the white of the eye into the colour reference. The skew comes out systematic, not noise: selfies
+    almost always have tilt, generations almost always straight, and an eyelash
+    is compared with a cheek. Here the axes are built by the eye line, so the zone tracks
+    the tilt itself.
 
-    ⚠ Сторона берётся ВИДИМАЯ — та, чей глаз дальше от носа. В профиль дальняя
-    щека уходит за край лица, и окно на ней поймало бы фон.
+    ⚠ The side taken is the VISIBLE one — whose eye is farther from the nose. In profile the far
+    cheek goes beyond the face edge, and a window on it would catch background.
 
-    ⚠ Пять точек в глубоком профиле сближаются, и межглазное расстояние там
-    вырождается — окна получаются мелкие и ненадёжные. Признак: `yaw` из
-    `ai_landmark_pose` больше 0.45.
+    ⚠ Five points in a deep profile converge, and the interocular distance there
+    degenerates — the windows come out small and unreliable. Sign: `yaw` from
+    `ai_landmark_pose` greater than 0.45.
     """
     (lx, ly), (rx, ry) = [float(v) for v in kps[0][:2]], [float(v) for v in kps[1][:2]]
     nx, ny = (float(v) for v in kps[2][:2])
@@ -171,10 +171,10 @@ def ai_landmark_zones(kps, bbox=None):
     ex, ey = (lx + rx) / 2, (ly + ry) / 2
     mx, my = (lm[0] + rm[0]) / 2, (lm[1] + rm[1]) / 2
     span = max(1.0, ((rx - lx) ** 2 + (ry - ly) ** 2) ** 0.5)
-    # ось x — вдоль линии глаз, НОСОМ НАРУЖУ: к тому глазу, что дальше от носа
+    # x axis — along the eye line, NOSE OUTWARD: toward the eye farther from the nose
     sign = 1.0 if abs(lx - nx) >= abs(rx - nx) else -1.0
     ux, uy = sign * (lx - rx) / span, sign * (ly - ry) / span
-    # ось y — перпендикуляр к ней, развёрнутый в сторону рта
+    # y axis — perpendicular to it, turned toward the mouth
     px, py = -uy, ux
     if px * (mx - ex) + py * (my - ey) < 0:
         px, py = uy, -ux
@@ -190,12 +190,12 @@ def ai_landmark_zones(kps, bbox=None):
 
 
 def ai_landmark_ellipse(bbox, kps, mode='face'):
-    """Коробка эллипса по kps: тот же овал, что режет mask в ai_face_paste.
+    """Ellipse box by kps: the same oval the mask cuts in ai_face_paste.
 
-    Геометрия скрыта внутри ai_face_paste; здесь она тем же числом наружу —
-    листы и замеры кроют ровно ту же область, что потом вшивается. `mode`:
-    'face' — овал по точкам (скулы-подбородок-лоб), 'face_hair'/'head_neck'
-    — расширить по AI_FACE_MODES (волосы/шея внутри).
+    The geometry is hidden inside ai_face_paste; here it is out by the same number —
+    sheets and measurements cover exactly the area later stitched. `mode`:
+    'face' — oval by points (cheekbones-chin-forehead), 'face_hair'/'head_neck'
+    — widen by AI_FACE_MODES (hair/neck inside).
     """
     from ai.ai_face import AI_FACE_MODES
     k = [(float(a), float(b)) for a, b in kps]
@@ -213,14 +213,14 @@ def ai_landmark_ellipse(bbox, kps, mode='face'):
 
 
 def _landmark_contour(pts):
-    """Выпуклая оболочка 106 точек, доращённая вверх на лоб; список [x,y].
+    """Convex hull of 106 points, grown upward for the forehead; a list of [x,y].
 
-    Семантика индексов у 2d106 не обещана и меняется между пакетами, поэтому
-    контур берётся оболочкой по ВСЕМ точкам: внешние точки сетки и есть овал
-    лица, какой бы ни был порядок. Сетка кончается на бровях — верхние точки
-    оболочки поднимаются на AI_LANDMARK_FOREHEAD высоты лица, тем сильнее, чем
-    выше точка стоит (подбородок остаётся на месте): получается овал со лбом,
-    а не коробка с волосами.
+    The index semantics of 2d106 are not promised and change between packs, so
+    the contour is taken as the hull over ALL points: the outer points of the grid are the face
+    oval, whatever the order. The grid ends at the eyebrows — the upper points
+    of the hull are raised by AI_LANDMARK_FOREHEAD of face height, the more the
+    higher the point stands (the chin stays in place): an oval with a forehead results,
+    not a box with hair.
     """
     import cv2
     import numpy as np
@@ -230,7 +230,7 @@ def _landmark_contour(pts):
     up = (bottom - top) * AI_LANDMARK_FOREHEAD
     out = []
     for x, y in hull:
-        # доля подъёма: 0 на середине лица и ниже, 1 у самой верхней точки
+        # raise fraction: 0 at the face middle and below, 1 at the very top point
         k = max(0.0, (mid - float(y)) / max(1.0, mid - top))
         out.append([round(float(x), 1), round(float(y) - up * k, 1)])
     return out
@@ -238,12 +238,12 @@ def _landmark_contour(pts):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(prog='ai_landmark',
-                                 description='точки/коробка/эллипс лица кадра')
+                                 description='frame face points/box/ellipse')
     ap.add_argument('path')
     ap.add_argument('--anchor', default='')
     ap.add_argument('--det', default='320,320')
     ap.add_argument('--dense', action='store_true',
-                    help='106 точек, контур лица и углы головы')
+                    help='106 points, face contour and head angles')
     ns = ap.parse_args()
     dx, dy = (int(v) for v in ns.det.split(','))
     fn = ai_landmark_dense if ns.dense else ai_landmark

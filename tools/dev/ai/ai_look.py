@@ -1,60 +1,60 @@
 """
-Замеры кадра для самоуверенной заплатки: кожа, волосы, свет, резкость, лишнее.
+Frame measurements for a self-confident patch: skin, hair, light, sharpness, extras.
 
-Лицо натянули — претензии к кадру принимаются по цифрам, не глазами: кожа не
-та, волосы не того цвета, плечо обрезано, лицо мыльное. Чтобы править самим,
-у кадра сначала спрашиваем (probe): какой тон кожи у оригинала, какой цвет и
-доля волос в выкройке, какой свет, какая резкость. Промпт графа собирается из
-замеров (prompt) — модель рисует то, что на кадре есть, а не что ей показалось.
-Заплатку после генерации подтягиваем к замерам: цвет (fit), резкость (sharpen).
-Целостность composite после вшивки — это integrity: вне выкройки кадр обязан
-быть байт-в-байт оригинал, а скачок на шве — по перу, не по плечу.
+The face was stretched — complaints about the frame are accepted by numbers, not eyes: skin not
+the same, hair not the colour, shoulder cut, face soapy. To fix it ourselves,
+we first ask the frame (probe): what skin tone the original has, what colour and
+hair fraction in the pattern, what light, what sharpness. The graph prompt is assembled from
+the measurements (prompt) — the model draws what is in the frame, not what it fancied.
+After generation the patch is pulled to the measurements: colour (fit), sharpness (sharpen).
+Composite integrity after stitching is integrity: outside the pattern the frame must
+be byte-for-byte the original, and a seam jump — by the feather, not by the shoulder.
 
-Тяжёлый стек (cv2/numpy/PIL, vision-модель) — лениво внутри функций.
+The heavy stack (cv2/numpy/PIL, vision model) — lazily inside functions.
 """
 
-# Ближайший тон подбирается по этим эталонам — имена уходят в промпт графа.
+# The nearest tone is picked by these references — the names go into the graph prompt.
 AI_LOOK_HAIR_COLORS = {
     'black': (24, 22, 24), 'dark brown': (62, 42, 34), 'brown': (112, 76, 54),
     'light brown': (152, 112, 76), 'blond': (206, 172, 124),
     'red': (156, 68, 46), 'auburn': (122, 58, 44), 'grey': (148, 144, 140),
 }
-AI_LOOK_HAIR_COVER = 0.2   # доля пикселей полосы, похожих на волосы, — говорить про причёску
-# Что не должно быть у лица-якоря: пальцы у подбородка лезут в заплатку вместе
-# с лицом — якорь берут без них.
-AI_LOOK_ANCHOR_HANDS = ('рук', 'пал', 'ногот')
-# Масштабы рассогласования ракурса: наклон ° / поворот (смещ. носа) / подъём (глаза в коробке).
+AI_LOOK_HAIR_COVER = 0.2   # fraction of strip pixels resembling hair — to speak of the hairdo
+# What the anchor face must not have: fingers at the chin climb into the patch together
+# with the face — the anchor is taken without them.
+AI_LOOK_ANCHOR_HANDS = ('hand', 'finger', 'nail')
+# Pose mismatch scales: tilt ° / turn (nose shift) / lift (eyes in the box).
 AI_LOOK_POSE = (30.0, 0.5, 0.5)
-# Гибридный ранг якоря: доля косинуса к лицу кадра / к центроиду датасета
-# (один косинус к исходнику выбирает бракованную заплатку на асимметрии кадра).
+# Hybrid anchor rank: cosine fraction to the frame face / to the dataset centroid
+# (a single cosine to the source picks a defective patch on frame asymmetry).
 AI_LOOK_RANK = (0.7, 0.3)
-# Коридор множителя канальной аффины: на плоской заплатке std_gen≈0 не рушит шум.
-# Низ 0.68, а не 0.8: на текстурно-плотной заплатке фактический std_s/std_gen
-# 0.47–0.60 (ядро лица плотнее полосы тела), клип 0.8 душил подачу и оставлял
-# чужую структуру кожи (замер 2026-09-15: 0.711 против 0.695).
+# Channel affine multiplier corridor: on a flat patch std_gen≈0 does not wreck noise.
+# Low 0.68, not 0.8: on a texture-dense patch the actual std_s/std_gen
+# is 0.47–0.60 (the face core is denser than the body strip), clip 0.8 choked the supply and left
+# foreign skin structure (measurement 2026-09-15: 0.711 against 0.695).
 AI_LOOK_FIT_CLIP = (0.68, 1.25)
-# Сглаживание карты веса подгонки: доля большей стороны заплатки (сигма).
+# Fit weight map smoothing: fraction of the patch's larger side (sigma).
 AI_LOOK_FIT_BLUR = 0.02
 
 
 def ai_look_probe(photo, box):
-    """Снять замеры с выкройки оригинала: кожа, волосы, свет, резкость.
+    """Take measurements from the original pattern: skin, hair, light, sharpness.
 
-    `photo` — файл, `box` — выкройка [x0,y0,x1,y1] из ai_face_crop. Кожа —
-    тон ядра (центр выкройки: нос/щёки), но не по всем пикселям, а по
-    межквартильному диапазону яркости (25–75%): тень, блик с носа и помада
-    в истинный тон подкожного слоя не входят; волосы — тот же диапазон по
-    пикселям полосы над бровями, не похожих на кожу (мало таких — hair=None,
-    причёску в промпт не тащим), свет — мода яркости выкройки, резкость —
-    дисперсия Лапласиана серой выкройки (эталон, до которого потом доводим
-    заплатку).
+    `photo` — a file, `box` — the pattern [x0,y0,x1,y1] from ai_face_crop. Skin —
+    the core tone (pattern centre: nose/cheeks), but not over all pixels, rather over
+    the interquartile brightness range (25–75%): shadow, nose highlight and lipstick
+    do not enter the true subcutaneous tone; hair — the same range over
+    strip pixels above the eyebrows not resembling skin (few such — hair=None,
+    we do not drag the hairdo into the prompt), light — the pattern brightness mode, sharpness —
+    the Laplacian variance of the grey pattern (the reference to which the patch
+    is later brought).
     """
     import cv2
     import numpy as np
     x0, y0, x1, y1 = (int(v) for v in box)
     img = cv2.imread(str(photo))
     if img is None:
-        raise ValueError(f'не прочитан кадр: {photo}')
+        raise ValueError(f'frame not read: {photo}')
     crop = img[y0:y1, x0:x1]
     h, w = crop.shape[:2]
     core = _look_core(crop[int(h * 0.3):int(h * 0.85),
@@ -76,10 +76,10 @@ def ai_look_probe(photo, box):
 
 
 def ai_look_prompt(probe):
-    """Собрать промпт из замеров: причёска, свет — какими они на кадре есть.
+    """Assemble a prompt from measurements: hairdo, light — as they are in the frame.
 
-    Триггер персоны кладёт зовущий сверху; здесь — только дополняющий хвост,
-    целиком из цифр probe. Молчит, когда мерить нечего.
+    The person trigger is put by the caller on top; here — only the supplementing tail,
+    entirely from probe numbers. Silent when there is nothing to measure.
     """
     bits = ['face close-up']
     if probe.get('hair'):
@@ -94,47 +94,47 @@ def ai_look_prompt(probe):
 
 
 def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
-    """Подтянуть цвет заплатки к замерам оригинала; {'before','after','moved'}.
+    """Pull the patch colour to the original measurements; {'before','after','moved'}.
 
-    Комящая заплатка помнит цвет датасета: кожа светлее, каналы растянуты не
-    так (синий тонет). Канальная аффина New=(Gen−mean_gen)·std_src/std_gen+
-    mean_src по тому же межквартильному ядру, что и probe: и сдвиг, и масштаб
-    канала; множитель запутан клипом [AI_LOOK_FIT_CLIP] — на плоской заплатке
-    std_gen≈0 не должен разгонять шум. Без probe['skin_std'] — сдвиг, без
-    масштаба (обратная совместимость). `region` (x0,y0,x1,y1) — где мерить
-    каналы патча (например, полоса кожи тела под лицом); без него — центральное
-    ядро кадра.
+    A clumping patch remembers the dataset colour: skin lighter, channels stretched not
+    the same way (blue sinks). Channel affine New=(Gen−mean_gen)·std_src/std_gen+
+    mean_src over the same interquartile core as probe: both shift and channel
+    scale; the multiplier is fenced by clip [AI_LOOK_FIT_CLIP] — on a flat patch
+    std_gen≈0 must not accelerate noise. Without probe['skin_std'] — shift, without
+    scale (backward compatibility). `region` (x0,y0,x1,y1) — where to measure
+    the patch channels (e.g. the body skin strip under the face); without it — the central
+    core of the frame.
 
-    `full` — сколько ОСТАВШЕГОСЯ рассогласования доправить сверх гейта: 0 —
-    как было (только избыток), 1 — полный сдвиг к цели. Гейт бережёт сходство,
-    но оставляет лицо теплее соседней кожи (замер 3095684: минус 26 по синему
-    против настоящей кожи рядом), а на кадре, где лицо и тело в одном свете,
-    это видно глазом раньше цифры.
+    `full` — how much of the REMAINING mismatch to correct beyond the gate: 0 —
+    as before (excess only), 1 — full shift to the target. The gate guards similarity,
+    but leaves the face warmer than the neighbouring skin (measurement 3095684: minus 26 in blue
+    against the real skin nearby), and on a frame where face and body are in one light,
+    this is visible to the eye before the number.
 
-    Правится ИЗБЫТОК рассогласования, а не весь он: coef = max(D−d_lo, 0)/D,
-    где D = |mu_s − mu_g| — величина сдвига, d_lo = разброс ядра (тень и блик
-    лица — тоже лицо). Пока D ≤ d_lo свет гена уже в тоне цели и аффине почти
-    молчит (лора второго прохода кладёт свет сама; замер 2026-09-15: полный
-    сдвиг тянул готовое лицо к полосе тела — 0.695 против 0.711 с гейтом).
+    The EXCESS of mismatch is corrected, not all of it: coef = max(D−d_lo, 0)/D,
+    where D = |mu_s − mu_g| — the shift magnitude, d_lo = the core spread (face shadow and highlight
+    are face too). While D ≤ d_lo the gene light is already in the target tone and the affine almost
+    stays silent (the second-pass lora lays the light itself; measurement 2026-09-15: full
+    shift pulled the finished face toward the body strip — 0.695 against 0.711 with the gate).
 
-    `weighted` — взвешивать ли правку по «лицевости». Карта нужна ровно тогда,
-    когда цель взята с ДРУГОЙ ткани (кожа тела под лицом): она бережёт волосы и
-    фон, попавшие в заплатку. Если же цель — кожа самого лица, взвешивать нечего,
-    а карта режет лицо на «близкие к среднему» и «далёкие» пиксели и красит его
-    пятнами: тени, губы и глаза далеки от среднего по построению (замер
-    2026-09-16, кадр 1306a4ca — жёлто-зелёные кляксы при верном сдвиге).
+    `weighted` — whether to weight the correction by "faceness". The map is needed exactly when
+    the target is taken from OTHER tissue (body skin under the face): it guards hair and
+    background that got into the patch. If the target is the face's own skin, there is nothing to weight,
+    and the map cuts the face into "close to mean" and "far" pixels and paints it
+    in spots: shadows, lips and eyes are far from the mean by construction (measurement
+    2026-09-16, frame 1306a4ca — yellow-green blotches with a correct shift).
 
-    Аффина применяется к пикселю ПРОПОРЦИОНАЛЬНО его «лицевости», а не ковром:
-    w = клип((D − |x − mu_g|)/(D − d_lo)). Ковёр был причиной «синих квадратов»
-    (замер 2026-09-14: фон вне бокса [221,215,212] против сдвинутого внутри
-    [214,221,250] — шаг B+38 по периметру). Делимость на 0 при D≈0: сдвигать
-    нечего, вес не нужен.
+    The affine is applied to a pixel PROPORTIONALLY to its "faceness", not as a carpet:
+    w = clip((D − |x − mu_g|)/(D − d_lo)). The carpet was the cause of "blue squares"
+    (measurement 2026-09-14: background outside the box [221,215,212] against shifted inside
+    [214,221,250] — a B+38 step along the perimeter). Divisibility by 0 at D≈0: nothing
+    to shift, no weight needed.
     """
     import cv2
     import numpy as np
     img = cv2.imread(str(patch))
     if img is None:
-        raise ValueError(f'не прочитана заплатка: {patch}')
+        raise ValueError(f'patch not read: {patch}')
     h, w = img.shape[:2]
     sub = (img[int(region[1]):int(region[3]), int(region[0]):int(region[2])]
            if region else
@@ -155,33 +155,33 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
     D = float(np.linalg.norm(shift))
     d_lo = float(np.linalg.norm(sd_g))
     x = f - mu_g
-    # Правится только ИЗБЫТОК рассогласования сверх естественного разброса ядра.
-    # Когда ген уже стоит в свете (D ≤ d_lo — лицо гена в тоне цели), полный сдвиг
-    # тянул готовое лицо к полосе тела и портил якорный косинус (замер 2026-09-15:
-    # D≈82 при d_lo≈72 — гейт 0.711 против 0.695 полного сдвига; лора второго
-    # прохода кладёт свет сама, аффине дорабатывает то, что осталось).
+    # Only the EXCESS of mismatch beyond the natural core spread is corrected.
+    # When the gene already stands in the light (D ≤ d_lo — the gene face in the target tone), a full shift
+    # pulled the finished face toward the body strip and spoiled the anchor cosine (measurement 2026-09-15:
+    # D≈82 at d_lo≈72 — gate 0.711 against 0.695 of full shift; the second-pass
+    # lora lays the light itself, the affine finishes what remains).
     coef = max(D - d_lo, 0.0) / max(D, 1e-9)
     coef = coef + (1.0 - coef) * max(0.0, min(1.0, full))
     if weighted and D > d_lo:
-        # вес пикселя: 1 на лице (d ≤ d_lo), 0 на волосах и фоне.
-        # ⚠⚠ Полоса перехода — НЕ уже собственного разброса ядра. Прежде она
-        # была D − d_lo, и при D чуть больше d_lo карта вырождалась в ступеньку
-        # 0/1: на кадре nova №4810 (D 30.5, d_lo 30.2, полоса 0.3) правку
-        # получили 10% пикселей лица, 89% — никакой, и лицо легло жёлтыми
-        # островами исходного тона среди исправленной кожи. Прошлая правка
-        # (D ≤ d_lo → равномерно) закрывала только соседний случай.
-        # Сглаживание — чтобы и широкая карта не рвала кожу по пикселям.
+        # pixel weight: 1 on the face (d ≤ d_lo), 0 on hair and background.
+        # ⚠⚠ The transition strip is NOT narrower than the core's own spread. Before it
+        # was D − d_lo, and at D slightly above d_lo the map degenerated into a 0/1 step:
+        # on frame nova №4810 (D 30.5, d_lo 30.2, strip 0.3) the correction
+        # reached 10% of face pixels, 89% — none, and the face lay in yellow
+        # islands of the original tone among corrected skin. The previous fix
+        # (D ≤ d_lo → uniform) covered only the neighbouring case.
+        # Smoothing — so a wide map does not tear the skin by pixels either.
         ramp = max(D - d_lo, d_lo, 1.0)
         blur = max(1.0, AI_LOOK_FIT_BLUR * max(h, w))
         d = np.linalg.norm(x, axis=2)
         w = np.clip((d_lo + ramp - d) / ramp, 0, 1)
         w = cv2.GaussianBlur(w, (0, 0), blur)[..., None]
     else:
-        # Сдвиг меньше собственного разброса ядра: «далёких от лица» пикселей
-        # просто нет, и карта веса вырождается в резкие пятна 0/1 по признаку
-        # «пиксель почти точно равен среднему». Именно так лицо покрывалось
-        # жёлто-зелёными кляксами при D≈2 и d_lo≈40 (замер 2026-09-16, кадр
-        # 1306a4ca). Правим тогда равномерно — сдвигать всё равно почти нечего.
+        # Shift smaller than the core's own spread: there are simply no "far from face" pixels,
+        # and the weight map degenerates into sharp 0/1 spots by the sign
+        # "pixel almost exactly equals the mean". That is how the face was covered
+        # with yellow-green blotches at D≈2 and d_lo≈40 (measurement 2026-09-16, frame
+        # 1306a4ca). Then we correct uniformly — there is almost nothing to shift anyway.
         w = 1.0
     img = np.clip(f + (x * (coef * (ratio - 1)) + shift * coef) * w,
                   0, 255).astype('uint8')
@@ -195,19 +195,19 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
 
 
 def ai_look_sharpen(patch, out, sharp):
-    """Довести резкость заплатки до замеров оригинала; {'sharp','want','applied'}.
+    """Bring the patch sharpness to the original measurements; {'sharp','want','applied'}.
 
-    Пиксели генератора мягче пикселей фото: заплатка, разогнанная до 512 и
-    сжатая обратно, теряет контраст граней. Дисперсия Лапласиана заплатки ниже
-    `sharp` (из probe) — unsharp маской, одной итерацией с фиксированной силой,
-    пока не дотянули; резче оригинала не делаем — исходник не точим.
+    Generator pixels are softer than photo pixels: a patch accelerated to 512 and
+    compressed back loses edge contrast. The patch Laplacian variance below
+    `sharp` (from probe) — unsharp by mask, one iteration with fixed strength,
+    until pulled up; we do not make it sharper than the original — the source is not sharpened.
     """
     import cv2
     import numpy as np
     from pathlib import Path
     img = cv2.imread(str(patch))
     if img is None:
-        raise ValueError(f'не прочитана заплатка: {patch}')
+        raise ValueError(f'patch not read: {patch}')
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     now = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     applied = now < sharp * 0.95
@@ -224,19 +224,19 @@ def ai_look_sharpen(patch, out, sharp):
 
 
 def ai_look_integrity(composite, source, box):
-    """Целостность composite: вне выкройки — байт-в-байт, на шве — по перу.
+    """Composite integrity: outside the pattern — byte for byte, at the seam — by the feather.
 
-    Плечо «обрезано» означает: граница выкройки перерисовала то, что должно
-    быть нетронутым, и скачок шва видно глазом. Инструмент отвечает цифрами:
-    max вне бокса (должен быть 0 — вне бокса оригинал не тронут) и скачок на
-    самой границе (перо его сглаживает, большой — бокс резал тело).
+    A "cut" shoulder means: the pattern boundary repainted what must
+    be untouched, and the seam jump is visible to the eye. The tool answers with numbers:
+    max outside the box (must be 0 — outside the box the original is untouched) and the jump at
+    the boundary itself (the feather smooths it, a big one — the box cut the body).
     """
     import cv2
     import numpy as np
     comp = cv2.imread(str(composite))
     src = cv2.imread(str(source))
     if comp is None or src is None:
-        raise ValueError('не прочитана пара кадров для integrity')
+        raise ValueError('frame pair not read for integrity')
     x0, y0, x1, y1 = (int(v) for v in box)
     d = np.abs(comp.astype('int16') - src.astype('int16'))
     outside = 0
@@ -254,11 +254,11 @@ def ai_look_integrity(composite, source, box):
 
 
 def ai_look_parts(path, box):
-    """Человеческим глазом не видно, а vision скажет: что в кадре, кроме лица.
+    """Not visible to the human eye, but vision will say: what is in the frame besides the face.
 
-    Пальцы у подбородка, лямка, чужая рука — прямоугольник выкройки всегда
-    задевает что-то ниже лица; список этих вещей решает зовущему (сузить
-    выкройку, смириться с перерисовкой), а не спорить с глазами.
+    Fingers at the chin, a strap, a foreign hand — the pattern rectangle always
+    touches something below the face; the list of these things decides for the caller (narrow
+    the pattern, accept the repainting), not argue with the eyes.
     """
     from pathlib import Path
     from PIL import Image
@@ -271,34 +271,34 @@ def ai_look_parts(path, box):
     im.save(buf, 'JPEG')
     ans = ai_vision_describe_wait(
         buf.getvalue(),
-        'Что на кадре есть, кроме лица: перечисли части тела и одежду одним '
-        'словом каждое, списком через запятую; если ничего нет — ответь «ничего».')
+        'What is in the frame besides the face: list body parts and clothing, one '
+        'word each, as a comma-separated list; if there is nothing — answer "nothing".')
     return [w.strip(' .') for w in ans.lower().replace('\n', ',').split(',')
-            if w.strip(' .') and w.strip(' .') != 'ничего']
+            if w.strip(' .') and w.strip(' .') != 'nothing']
 
 
 def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
                    cache=''):
-    """Выбрать патч лица персоны под конкретный source-кадр: ЕЁ лицо и в ракурсе кадра.
+    """Pick a person face patch for a concrete source frame: HER face and in the frame pose.
 
-    Ранг гибрид (AI_LOOK_RANK): доля к косинусу против лица самого кадра —
-    патч нужен ближайший к нему; доля к центроиду всех патчей (датасет может
-    быть не про одно лицо) — один косинус к кадру выбрал бы смазанный/грязный
-    патч там, где у исходника асимметрия. Ещё множители: похожесть ракурса
-    (_look_pose) и цветность (чб ниже). Из лидеров ранга спрашиваем
-    ai_look_parts: якорь — первый без рук (AI_LOOK_ANCHOR_HANDS); везде руки —
-    берём ранг выше всех как есть.
+    The rank is hybrid (AI_LOOK_RANK): the fraction to the cosine against the frame's own face —
+    the patch must be nearest to it; the fraction to the centroid of all patches (the dataset may
+    be not about one face) — a single cosine to the frame would pick a blurred/dirty
+    patch where the source has asymmetry. More multipliers: pose similarity
+    (_look_pose) and chromaticity (bw lower). From the rank leaders we ask
+    ai_look_parts: the anchor — the first without hands (AI_LOOK_ANCHOR_HANDS); hands everywhere —
+    we take the highest rank as is.
 
-    `cache` — файл с замерами пачки (эмбединг, точки, коробка, цветность на
-    файл). Замеры патча от кадра не зависят, а детекция двух сотен патчей на CPU
-    идёт минутами — и платил их КАЖДЫЙ прогон swap, хотя пачка не менялась.
-    Новые файлы дописываются в кэш, пропавшие просто не читаются.
+    `cache` — a file with batch measurements (embedding, points, box, chromaticity per
+    file). Patch measurements do not depend on the frame, and detection of two hundred patches on CPU
+    takes minutes — and EVERY swap run paid them, though the batch did not change.
+    New files are appended to the cache, vanished ones simply not read.
     """
     import numpy as np
     from pathlib import Path
     from ai.ai_face import AI_FACE_MODEL, _face_app
-    # пять точек отдаёт сам детектор: 2d106, 3d68 и пол-возраст здесь лишние,
-    # а на пачке в две сотни патчей их прогон и есть всё время ранжирования
+    # the detector itself gives five points: 2d106, 3d68 and gender-age are extra here,
+    # and on a batch of two hundred patches their run is all the ranking time
     cv2, app = _face_app(AI_FACE_MODEL, tuple(det_size),
                         modules=('detection', 'recognition'))
     big = lambda fs: max(fs, key=lambda x: (x.bbox[2] - x.bbox[0]) *
@@ -327,7 +327,7 @@ def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
             known[p.name], fresh = got, True
         found.append((p, got))
     if not found:
-        raise ValueError('ни на одном патче не нашлось лица')
+        raise ValueError('no face found on any patch')
     if cache and fresh:
         Path(cache).write_text(json.dumps(known, ensure_ascii=False) + '\n')
     center = np.mean([np.asarray(g['emb'], 'float32') for _, g in found], axis=0)
@@ -342,9 +342,9 @@ def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
             for p, g in found]
     cand.sort(key=lambda c: c[0], reverse=True)
     if not parts:
-        # без vision: ранг решает всё. Руки у подбородка отсеять нечем, зато
-        # прогон не требует ключа провайдера — годится, когда якорь проверяют
-        # глазами или берут из уже отобранного каталога.
+        # without vision: the rank decides everything. Hands at the chin cannot be filtered, but
+        # the run does not require a provider key — fit when the anchor is checked
+        # by eye or taken from an already selected catalogue.
         rank, p, box = cand[0]
         return {'face': str(p), 'rank': rank, 'box': box, 'parts': []}
     best = None
@@ -358,7 +358,7 @@ def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
 
 
 def _look_color_name(rgb):
-    """Имя тона волос — ближайший эталон AI_LOOK_HAIR_COLORS."""
+    """Hair tone name — the nearest AI_LOOK_HAIR_COLORS reference."""
     best, best_d = 'brown', 1e9
     for name, ref in AI_LOOK_HAIR_COLORS.items():
         d = sum((a - b) ** 2 for a, b in zip(rgb, ref))
@@ -368,22 +368,22 @@ def _look_color_name(rgb):
 
 
 def _look_pose(kps, box):
-    """Ракурс лица: та же формула, что у `ai_landmark_pose` — и она там одна."""
+    """Face pose: the same formula as `ai_landmark_pose` — and it is the only one there."""
     from ai.ai_landmark import ai_landmark_pose
     return ai_landmark_pose(kps, box)
 
 
 def _look_pose_dist(a, b):
-    """Рассогласование ракурсов: слагаемые нормированы по AI_LOOK_POSE."""
+    """Pose mismatch: terms normalized by AI_LOOK_POSE."""
     return min(1.0, abs(a[0] - b[0]) / AI_LOOK_POSE[0] +
                abs(a[1] - b[1]) / AI_LOOK_POSE[1] +
                abs(a[2] - b[2]) / AI_LOOK_POSE[2])
 
 
 def _look_core(px):
-    """Пиксели в межквартильном диапазоне яркости (25–75%): тень, блик и помада
-    в истинный тон не входят; тот же фильтр — у probe и у ai_look_fit, чтобы
-    аффина сверялась с одним и тем же ядром."""
+    """Pixels in the interquartile brightness range (25–75%): shadow, highlight and lipstick
+    do not enter the true tone; the same filter — in probe and ai_look_fit, so
+    the affine is checked against one and the same core."""
     import numpy as np
     if len(px) < 8:
         return px
