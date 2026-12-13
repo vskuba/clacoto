@@ -30,13 +30,13 @@ import sys
 
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/tool_typo.py`). Тогда первым в путях
-# лежит каталог файла, и соседний namespace (`file_`) не находится вовсе.
+# The file is also run by path (`python3 clacoto/tool_/tool_typo.py`). Then the file's
+# directory lies first in the paths, and the neighbouring namespace (`file_`) is not found at all.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* along the path itself
 
 from file_.file_walk import file_walk
 
@@ -45,54 +45,54 @@ TOOL_TYPO_ROOT = Path(__file__).resolve().parents[3]
 TOOL_TYPO_CYRILLIC = re.compile(r'[а-яёА-ЯЁ]')
 TOOL_TYPO_LATIN = re.compile(r'[a-zA-Z]')
 
-# Методы словаря, у которых первый довод — ключ: `row.get('ссылка')`.
+# Dictionary methods whose first argument is a key: `row.get('ссылка')`.
 #
-# ⚠ `get` сюда входит, и это даёт редкую ложь: `client.get('/путь')` у HTTP-клиента
-# — не ключ. Цена принята: кириллический путь в URL куда реже кириллического ключа,
-# а различить их статически нечем — тип принимающего неизвестен.
+# ⚠ `get` is in here, and that gives a rare false hit: `client.get('/путь')` of an HTTP
+# client is not a key. The price is accepted: a Cyrillic path in a URL is far rarer than a
+# Cyrillic key, and there is no way to tell them apart statically — the receiver's type is unknown.
 TOOL_TYPO_KEY_CALLS = ('get', 'pop', 'setdefault')
 
-# Пометка «ключ чужой, переименовать нельзя» и причина за ней.
+# The mark "the key is foreign, it must not be renamed" and the reason after it.
 #
-# ⚠⚠ Причина обязательна (`.+` непустая): пометка без слов находкой **остаётся**.
-# `# cyrillic-key:` без объяснения — это «замолчи», а не «вот владелец имени», и
-# через полгода её не отличить от забытой.
+# ⚠⚠ The reason is required (`.+` non-empty): a mark without words **stays** a finding.
+# `# cyrillic-key:` without an explanation is "shut up", not "here is the name's owner",
+# and in half a year it is indistinguishable from a forgotten one.
 TOOL_TYPO_KEY_ALLOW = re.compile(r'#\s*cyrillic-key:\s*(?P<why>.*)$')
 TOOL_TYPO_LETTERS = re.compile(r'[^a-zA-Zа-яёА-ЯЁ]+')
-# Иероглифика и полноширинные знаки: в кириллической прозе им места нет —
-# это след вставки из чужого источника (машинный перевод, азиатская докс),
-# глазами на кириллическом фоне они слипаются в «ещё один квадратик».
-# Каны, хани, хангыль, CJK-пунктуация и полноширинная ASCII-форма.
+# Hieroglyphs and full-width signs: they have no place in Cyrillic prose —
+# it is a trace of an insert from a foreign source (machine translation, Asian docs),
+# to the eye on a Cyrillic background they blend into "yet another little square".
+# Kanas, hanzi, hangul, CJK punctuation and the full-width ASCII form.
 TOOL_TYPO_CJK = re.compile('[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf'
                            '\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff'
                            '\uff01-\uff5e]')
-# Повтор подряд — след правки. Промежуток между словами: пробелы и не более
-# одного перевода строки; **пустой строки между повторами быть не может** —
-# заголовок и первое слово абзаца под одним словом это норма документа
-# («…когда есть сюита» / «Сюита проверяет»), а не слипшаяся правка.
+# A repetition in a row is a trace of an edit. The gap between the words: spaces and no
+# more than one newline; **there must be no blank line between the repeats** — a heading
+# and the paragraph's first word under one word is a document norm
+# («…когда есть сюита» / «Сюита проверяет»), not a glued edit.
 TOOL_TYPO_DOUBLED = re.compile(r'\b([а-яё]{3,})[ \t]*(?:\n[ \t]*)?\1\b', re.IGNORECASE)
 TOOL_TYPO_FENCE = re.compile(r'```.*?```', re.DOTALL)
 TOOL_TYPO_INLINE = re.compile(r'`[^`\n]*`')
 TOOL_TYPO_URL = re.compile(r'https?://\S+')
 
-# JS-семейство: той же прозы в плагинах не меньше, чем в докстрингах.
+# The JS family: the plugins carry no less of the same prose than the docstrings.
 TOOL_TYPO_JS = ('.js', '.mjs', '.cjs')
 
-# HTML: видимый текст страницы — проза (карты, отчёты); скрипты и стили — код,
-# вырезаются до разбора, переводы строк на их месте сохраняют нумерацию строк.
+# HTML: the page's visible text is prose (maps, reports); scripts and styles are code,
+# cut out before the parsing, newlines in their place keep the line numbering.
 TOOL_TYPO_HTML = ('.html', '.htm')
 TOOL_TYPO_HTML_HIDE = re.compile(r'<(script|style)\b.*?</\1\s*>', re.I | re.S)
 TOOL_TYPO_HTML_TAG = re.compile(r'<[^>]*>')
 
-# Блок `/* ... */` целиком, лениво: жадный дочитал бы до конца файла.
+# The `/* ... */` block whole, lazily: a greedy one would read to the end of the file.
 TOOL_TYPO_JS_BLOCK = re.compile(r'/\*.*?\*/', re.DOTALL)
 
-# Строковый комментарий: `//` не вплотную после двоеточия — иначе это коса
-# адреса, а адрес до нас выбросит уже `_clean`.
+# A line comment: `//` not right after a colon — otherwise it is the address's
+# slash, and the address is already thrown out before us by `_clean`.
 TOOL_TYPO_JS_LINE = re.compile(r'(?<!:)//')
 
-# Английское слово с русским окончанием — приём этого репозитория, а не ошибка:
-# «JOINы», «switchать». Ошибка выглядит иначе — слипшимися словами или подменой буквы.
+# An English word with a Russian ending is a device of this repository, not an error:
+# «JOINы», «switchать». An error looks different — glued words or a swapped letter.
 TOOL_TYPO_JARGON = re.compile(
     r'^[A-Za-z]{3,}(ы|ов|ам|ами|ах|а|у|е|ать|ают|ает|ал|ила|ится|ов)$')
 
@@ -206,10 +206,10 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
         lines = src.split('\n')
         where = path.relative_to(base).as_posix()
         for node in ast.walk(tree):
-            # ⚠ Строка находки у ключа — строка **самого ключа**, а не словаря:
-            # иначе у словаря на тридцать ключей все находки пришлись бы на одну
-            # строку, и чинить их было бы не по чему. Поэтому `names` несёт
-            # четвёркой ещё и номер строки, и строку владельца для пометки.
+            # ⚠ A key's finding line is the line of **the key itself**, not the dictionary's:
+            # otherwise a dictionary of thirty keys would have all findings on one line,
+            # and there would be nothing to fix them by. So `names` carries in the
+            # four-tuple also the line number and the owner's line for the mark.
             own = getattr(node, 'lineno', 1)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 names = [(node.name, 'function name — Latin only by the rule',
@@ -240,7 +240,7 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
             else:
                 continue
             for name, tip, line, owns in names:
-                # Один символ — буква алфавита в таблице перевода, не имя (см. ⚠).
+                # One character is an alphabet letter in a transliteration table, not a name (see ⚠).
                 if len(name) < 2 or not TOOL_TYPO_CYRILLIC.search(name):
                     continue
 
@@ -357,9 +357,9 @@ def _prose(base: Path) -> list[tuple]:
 
         for number, line in enumerate(source.splitlines(), 1):
             mark = line.find('#')
-            # Решётка внутри строкового литерала — не комментарий; грубая, но
-            # достаточная проверка: чётное число кавычек слева означает, что
-            # литерал к этому месту уже закрылся.
+            # A hash inside a string literal is not a comment; a rough but sufficient
+            # check: an even number of quotes to the left means the literal has
+            # already closed by this place.
             if mark >= 0 and line[:mark].count('"') % 2 == 0:
                 out.append((where, number, _clean(line[mark + 1:])))
 
@@ -379,8 +379,8 @@ def _prose(base: Path) -> list[tuple]:
         except (UnicodeDecodeError, OSError):
             continue
         where = path.relative_to(base).as_posix()
-        # на месте вырезанных скриптов — пустые строки: номера строк остаются
-        # настоящими, а текст js не притворяется прозой (его rules у js_check).
+        # in place of the cut scripts — blank lines: the line numbers stay real,
+        # and the js text does not pretend to be prose (its rules live in js_check).
         text = TOOL_TYPO_HTML_HIDE.sub(lambda m: '\n' * m.group().count('\n'), text)
         for number, line in enumerate(text.splitlines(), 1):
             line = html.unescape(TOOL_TYPO_HTML_TAG.sub(' ', line))
@@ -412,8 +412,8 @@ def _js_prose(where: str, source: str) -> list[tuple]:
     out = []
     for match in TOOL_TYPO_JS_BLOCK.finditer(source):
         start = source.count('\n', 0, match.start()) + 1
-        # JSDoc-строки живут со «звёздочной» канавкой — снимаем её построчно,
-        # и номер ставим настоящий, а не начало всего блока.
+        # JSDoc lines live with a "star" gutter — we strip it line by line,
+        # and set the real number, not the start of the whole block.
         for offset, row in enumerate(match.group()[2:-2].splitlines()):
             row = row.strip().lstrip('*').strip()
             if row:
