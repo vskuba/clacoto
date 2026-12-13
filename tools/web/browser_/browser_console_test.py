@@ -1,8 +1,8 @@
-"""Тесты журнала страницы: отбор сообщений, лимиты, подписи места — офлайн.
+"""Tests for the page journal: message picking, limits, location stamps — offline.
 
-Страница Playwright подставная: слушатели — обычные функции, сообщения — поддельные
-объекты. Проверяются правила журнала: что попадает в строку, что вытесняется, как
-фильтруют и как снимают слушателей.
+The Playwright page is a stand-in: listeners are plain functions, messages are fake
+objects. What is tested are the journal's rules: what gets into a row, what gets evicted, how
+filtering works and how listeners are removed.
 """
 import pytest
 
@@ -19,7 +19,7 @@ class _Message:
     @property
     def location(self):
         if self.raises:
-            raise RuntimeError('нет доступа')
+            raise RuntimeError('no access')
         return self._loc
 
 
@@ -49,9 +49,9 @@ class _Page:
 
     def remove_listener(self, event, handler):
         if self.detach_raises:
-            raise RuntimeError('страница мертва')
+            raise RuntimeError('page is dead')
         if handler not in self.handlers.get(event, []):
-            raise RuntimeError('слушателя нет')
+            raise RuntimeError('no such listener')
         self.handlers[event].remove(handler)
         self.removed.append(event)
 
@@ -68,7 +68,7 @@ def _events(state):
     return sorted(h[1] for h in state['handlers'])
 
 
-# ————— подписка —————
+# ————— subscription —————
 
 def test_start_subscribes_three_streams():
     state = con.browser_console_start(_Page())
@@ -77,39 +77,39 @@ def test_start_subscribes_three_streams():
 
 
 def test_two_states_on_one_target_do_not_share_rows():
-    """Две подписки на один прогон — журналы у каждого свой."""
+    """Two subscriptions on one run — each journal is its own."""
     page = _Page()
     first = con.browser_console_start(page)
     second = con.browser_console_start(page)
 
-    _fire_console(page, text='общее')
+    _fire_console(page, text='shared')
 
-    assert [r['text'] for r in first['rows']] == ['общее']
-    assert [r['text'] for r in second['rows']] == ['общее']
+    assert [r['text'] for r in first['rows']] == ['shared']
+    assert [r['text'] for r in second['rows']] == ['shared']
     assert first['rows'] is not second['rows']
 
 
-# ————— что попадает в журнал —————
+# ————— what gets into the journal —————
 
 def test_console_row_shape_and_location():
     page = _Page()
     state = con.browser_console_start(page)
 
-    _fire_console(page, 'warning', 'осторожно', {'url': 'http://a/app.js', 'lineNumber': 12})
+    _fire_console(page, 'warning', 'careful', {'url': 'http://a/app.js', 'lineNumber': 12})
 
     row = state['rows'][0]
-    assert row['kind'] == 'warning' and row['text'] == 'осторожно'
+    assert row['kind'] == 'warning' and row['text'] == 'careful'
     assert row['where'] == 'http://a/app.js:12'
     assert set(row) == {'kind', 'text', 'where', 'at'}
 
 
 def test_debug_and_trace_are_dropped():
-    """`debug`/`trace` печатают в цикле — они вытеснили бы всё полезное."""
+    """`debug`/`trace` print in a loop — they would crowd out everything useful."""
     page = _Page()
     state = con.browser_console_start(page)
 
     for type_ in ('debug', 'trace'):
-        _fire_console(page, type_, 'шум')
+        _fire_console(page, type_, 'noise')
 
     assert state['rows'] == []
 
@@ -118,7 +118,7 @@ def test_message_without_location_is_norm():
     page = _Page()
     state = con.browser_console_start(page)
 
-    _fire_console(page, 'log', 'из встроенного скрипта', {})
+    _fire_console(page, 'log', 'from an init script', {})
 
     assert state['rows'][0]['where'] == ''
 
@@ -159,21 +159,21 @@ def test_text_is_cut_to_module_limit():
     page = _Page()
     state = con.browser_console_start(page)
 
-    _fire_console(page, 'log', 'д' * (con.BROWSER_CONSOLE_TEXT_LIMIT + 500))
+    _fire_console(page, 'log', 'x' * (con.BROWSER_CONSOLE_TEXT_LIMIT + 500))
 
     assert len(state['rows'][0]['text']) == con.BROWSER_CONSOLE_TEXT_LIMIT
 
 
-# ————— лимит и фильтр состояния —————
+# ————— limit and state filter —————
 
 def test_overflow_drops_oldest_and_counts():
     page = _Page()
     state = con.browser_console_start(page, limit=2)
 
     for i in range(4):
-        _fire_console(page, 'log', f'строка {i}')
+        _fire_console(page, 'log', f'row {i}')
 
-    assert [r['text'] for r in state['rows']] == ['строка 2', 'строка 3']
+    assert [r['text'] for r in state['rows']] == ['row 2', 'row 3']
     assert state['dropped'] == 2
 
 
@@ -181,13 +181,13 @@ def test_state_filter_drops_unwanted_text():
     page = _Page()
     state = con.browser_console_start(page, text_filter='TypeError')
 
-    _fire_console(page, 'log', 'обычная жизнь')
+    _fire_console(page, 'log', 'normal life')
     _fire_console(page, 'log', 'Uncaught TypeError: boom')
 
     assert [r['text'] for r in state['rows']] == ['Uncaught TypeError: boom']
 
 
-# ————— выдача —————
+# ————— output —————
 
 def test_rows_filters_text_and_kinds():
     state = {'rows': [{'kind': 'error', 'text': 'TypeError boom', 'where': '', 'at': '1'},
@@ -226,11 +226,11 @@ def test_stop_detaches_every_handler():
 
     assert sorted(page.removed) == ['console', 'pageerror', 'requestfailed']
     assert con.browser_console_info(state)['live'] is False
-    assert state['rows'] == [], 'снятие слушателей записи не трогает'
+    assert state['rows'] == [], 'detaching listeners leaves records alone'
 
 
 def test_stop_survives_undeletachable_handler():
-    """Мёртвый слушатель не отдаётся — остановка всё равно должна пройти."""
+    """A dead listener won't detach — the stop must still go through."""
     page = _Page(detach_raises=True)
     state = con.browser_console_start(page)
 
@@ -239,7 +239,7 @@ def test_stop_survives_undeletachable_handler():
     assert con.browser_console_info(state)['live'] is False
 
 
-# ————— сессионный режим —————
+# ————— session mode —————
 
 class _Context:
     def __init__(self):
@@ -286,8 +286,8 @@ def test_session_popups_get_listeners_once(pool_targets):
     assert sorted(popup.handlers) == ['console', 'pageerror', 'requestfailed']
     assert len(state['handlers']) == 3 + 1 + 3
 
-    popup.fire('console', _Message('log', 'из окна'))
-    assert state['rows'][-1]['text'] == 'из окна'
+    popup.fire('console', _Message('log', 'from popup'))
+    assert state['rows'][-1]['text'] == 'from popup'
 
 
 def test_session_stop_returns_rows_and_detaches_all(pool_targets):
@@ -305,14 +305,14 @@ def test_session_stop_returns_rows_and_detaches_all(pool_targets):
 
 
 def test_session_start_replaces_previous_journal(pool_targets):
-    """Второй старт не удваивает слушателей: журнал окна не должен расти вдвое."""
+    """A second start doesn't double the listeners: the window's journal must not grow twofold."""
     entry = _session([_Page()])
     con.browser_console_session_start(entry)
     state2 = con.browser_console_session_start(entry)
 
-    entry['_pages'][0].fire('console', _Message('log', 'раз'))
+    entry['_pages'][0].fire('console', _Message('log', 'one'))
 
-    assert [r['text'] for r in state2['rows']] == ['раз']
+    assert [r['text'] for r in state2['rows']] == ['one']
     assert len(entry['_pages'][0].handlers['console']) == 1
 
 
@@ -320,7 +320,7 @@ def test_session_stop_without_start_is_empty():
     assert con.browser_console_session_stop({}) == []
 
 
-# ————— подпись места —————
+# ————— the location stamp —————
 
 @pytest.mark.parametrize('location, expected', [
     ({'url': 'http://a/x.js', 'lineNumber': 3}, 'http://a/x.js:3'),
