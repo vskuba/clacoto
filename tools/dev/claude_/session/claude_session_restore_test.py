@@ -1,8 +1,8 @@
-"""Тесты подъёма сессий после обрыва: снимок вкладок, окно «была открыта», подъём и возврат вкладок.
+"""Tests of raising sessions after a break: the snapshot of tabs, the window "was open", raising and giving tabs back.
 
-tmux, IDE, живые цели и список сессий подменены; файлы снимка и отметки — во временном
-каталоге; время стоит. Проверяются решения (кого считать открытым на момент обрыва, кого
-поднимать, куда вешать вкладку) и собираемая команда, а не работа tmux.
+tmux, the IDE, the living goals and the session list are replaced; the snapshot files and the marks live
+in a temporary directory; time stands still. The decisions are checked (whom to count as open at the
+moment of the break, whom to raise, where to hang a tab) and the command being assembled, not the work of tmux.
 """
 import json
 import os
@@ -13,14 +13,14 @@ import pytest
 
 import claude_.session.claude_session_restore as restore
 
-# Часы теста: стоят на месте, но в пределах реального «сейчас» — отметки файлов tmux-запуска
-# сравниваются с ними без поправки на то, сколько тест уже идёт.
+# The clocks of the test: they stand still but stay within the real "now" — the marks of the tmux launch
+# files are compared with them without a correction for how long the test has already been running.
 NOW = time.time()
 
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Файлы — в временном каталоге, окружение (tmux, IDE, цели, названия) — заглушки."""
+    """The files live in a temporary directory, the environment (tmux, IDE, goals, names) is stubbed out."""
     monkeypatch.setattr(restore, 'CLAUDE_SESSION_RESTORE_FILE', str(tmp_path / 'snapshot.json'))
     monkeypatch.setattr(restore, 'CLAUDE_SESSION_RESTORE_STAMP', str(tmp_path / 'restore.stamp'))
     monkeypatch.setattr(restore, 'time', _Clock())
@@ -29,14 +29,14 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(restore, 'claude_session_name_get', lambda *keys: '')
     monkeypatch.setattr(restore, 'jetbrains_tab_attach', lambda cwd, session, strict_only=False: '')
     monkeypatch.setattr(restore, 'tmux_clients', lambda: [])
-    monkeypatch.setattr(restore, 'tmux_session_new', lambda name, cwd, command: pytest.fail('tmux звать нельзя'))
+    monkeypatch.setattr(restore, 'tmux_session_new', lambda name, cwd, command: pytest.fail('calling tmux is not allowed'))
     return tmp_path
 
 
-# ————— снимок открытых вкладок —————
+# ————— the snapshot of open tabs —————
 
 def test_only_visible_human_sessions_are_snapshotted():
-    """Скрытые копии, фоновые и вложенные запуски во вкладки не возвращают — в снимок не идут."""
+    """Hidden copies, background and nested launches are not brought back into tabs — they do not enter the snapshot."""
     restore.claude_session_restore_snapshot([
         _row(sessionId='sess-tab', pane='main:0.1'),
         _row(sessionId='sess-hidden', pane='main:0.2', visible=False),
@@ -49,21 +49,21 @@ def test_only_visible_human_sessions_are_snapshotted():
 
 def test_snapshot_remembers_where_the_session_lived():
     restore.claude_session_restore_snapshot([_row(sessionId='sess-a', cwd='/w/cai/', host='PyCharm',
-                                                  pane='main:0.1', title='Разбор отчёта')])
+                                                  pane='main:0.1', title='Reading the report')])
     item = _snapshot()['sess-a']
     assert item['cwd'] == '/w/cai/' and item['project'] == 'cai'
-    assert item['title'] == 'Разбор отчёта' and item['host'] == 'PyCharm' and item['seen'] == NOW
+    assert item['title'] == 'Reading the report' and item['host'] == 'PyCharm' and item['seen'] == NOW
 
 
 def test_visible_without_pane_but_with_ide_host_is_snapshotted():
-    """Вкладка IDE вне tmux: панели нет, но `host` есть — сессию есть чему возвращать."""
+    """An IDE tab outside tmux: there is no pane, but `host` is there — there is something to return the session to."""
     restore.claude_session_restore_snapshot([_row(sessionId='sess-ide', pane='', host='PhpStorm')])
     assert _snapshot()['sess-ide']['host'] == 'PhpStorm'
 
 
 def test_snapshot_refreshes_seen_and_keeps_the_rest():
-    _write_snapshot({'sess-old': {'cwd': '/w/a', 'title': 'Старая', 'project': 'a', 'host': '', 'seen': NOW - 60},
-                     'sess-live': {'cwd': '/w/b', 'title': 'Живая', 'project': 'b', 'host': '', 'seen': NOW - 60}})
+    _write_snapshot({'sess-old': {'cwd': '/w/a', 'title': 'Old', 'project': 'a', 'host': '', 'seen': NOW - 60},
+                     'sess-live': {'cwd': '/w/b', 'title': 'Living', 'project': 'b', 'host': '', 'seen': NOW - 60}})
     restore.claude_session_restore_snapshot([_row(sessionId='sess-live', pane='main:0.1')])
     snapshot = _snapshot()
     assert set(snapshot) == {'sess-old', 'sess-live'}
@@ -71,7 +71,7 @@ def test_snapshot_refreshes_seen_and_keeps_the_rest():
 
 
 def test_never_opened_for_a_week_drops_out_of_snapshot():
-    """Просроченная отметка — сессия уже не «на момент обрыва»: из снимка долой."""
+    """An expired mark — the session is no longer "at the moment of the break": out of the snapshot."""
     _write_snapshot({'sess-dead': {'cwd': '/w/a', 'title': '', 'project': 'a', 'host': '',
                                    'seen': NOW - restore.CLAUDE_SESSION_RESTORE_KEEP - 1}})
     restore.claude_session_restore_snapshot([_row(sessionId='sess-live', pane='main:0.1')])
@@ -79,12 +79,12 @@ def test_never_opened_for_a_week_drops_out_of_snapshot():
 
 
 def test_snapshot_of_broken_file_starts_clean_and_still_saves():
-    _write_snapshot('это не json')
+    _write_snapshot('not json')
     restore.claude_session_restore_snapshot([_row(sessionId='sess-a', pane='main:0.1')])
     assert set(_snapshot()) == {'sess-a'}
 
 
-# ————— окно «была открыта на момент обрыва» —————
+# ————— the window "was open at the moment of the break" —————
 
 def test_pending_skips_sessions_alive_now():
     _write_snapshot(_entries(['sess-alive', 'sess-dead']))
@@ -93,7 +93,7 @@ def test_pending_skips_sessions_alive_now():
 
 
 def test_pending_needs_a_folder_that_exists(tmp_path):
-    """Поднимать то, чего на диске нет, нельзя: удалённую папку пропускаем."""
+    """Raising what is not on disk is not allowed: a deleted folder is skipped."""
     snapshot = _entries(['sess-here'])
     snapshot['sess-gone'] = {'cwd': str(tmp_path / 'deleted'), 'title': 'gone', 'project': 'gone',
                              'host': '', 'seen': NOW}
@@ -102,7 +102,7 @@ def test_pending_needs_a_folder_that_exists(tmp_path):
 
 
 def test_pending_skips_session_alive_in_a_hidden_window():
-    """Живую сессию, которую просто не показывают, повторно не поднимают — её вкладку возвращает `attach`."""
+    """A living session that is simply not shown is not raised again — `attach` returns its tab."""
     _write_snapshot(_entries(['sess-up']))
 
     assert restore.claude_session_restore_pending(
@@ -115,7 +115,7 @@ def test_pending_sorted_by_project_then_title():
 
 
 def test_session_closed_long_before_crash_is_not_raised():
-    """Закрытая руками (✖) сессия выпадает: её отметка стареет дальше окна."""
+    """A session closed by hand (✖) drops out: its mark ages beyond the window."""
     snapshot = _entries(['sess-late'])
     snapshot['sess-closed'] = {'cwd': str(_mkproj('closed')), 'title': 'closed', 'project': 'closed',
                                'host': '', 'seen': NOW - restore.CLAUDE_SESSION_RESTORE_WINDOW - 60}
@@ -124,8 +124,8 @@ def test_session_closed_long_before_crash_is_not_raised():
 
 
 def test_tab_opened_after_start_does_not_shift_the_window():
-    """Вкладка, открытая уже после старта IDE, свежее всех — от неё окно отсчитывать нельзя,
-    иначе старый набор выпал бы. Окно считается от самой свежей отметки среди УШЕДШИХ."""
+    """A tab opened after the IDE start is the freshest of all — the window must not count from it,
+    otherwise the old set would drop out. The window counts from the freshest mark among those GONE."""
     snapshot = _entries(['sess-old'], offset_of=lambda sid: restore.CLAUDE_SESSION_RESTORE_WINDOW - 10)
     snapshot['sess-new'] = {'cwd': str(_mkproj('new')), 'title': 'new', 'project': 'new',
                             'host': '', 'seen': NOW + 3600}
@@ -136,15 +136,15 @@ def test_tab_opened_after_start_does_not_shift_the_window():
 
 
 def test_snapshot_with_only_visible_sessions_raises_nothing():
-    """Все отмеченные сессии живы и на виду — «на момент обрыва» никого нет."""
+    """All the marked sessions are alive and in sight — there is nobody "at the moment of the break"."""
     _write_snapshot(_entries(['sess-a']))
     assert restore.claude_session_restore_pending([_row(sessionId='sess-a')]) == []
 
 
-# ————— подъём —————
+# ————— raising —————
 
 def test_run_restores_each_pending_session_in_its_own_tmux(tmp_path, monkeypatch):
-    """Первый запуск после обрыва: каждой сессии — своя сессия tmux в своей папке."""
+    """The first launch after a break: every session gets its own tmux session in its own folder."""
     calls = _tmux(monkeypatch)
     _write_snapshot(_entries(['sess-a']))
 
@@ -156,7 +156,7 @@ def test_run_restores_each_pending_session_in_its_own_tmux(tmp_path, monkeypatch
 
 
 def test_run_resume_command_quotes_id_and_goes_after_double_dash(monkeypatch):
-    """Флаги самого claude — после `--`: claude-shell разбирает свои и `--resume` не знает."""
+    """The flags of claude itself go after `--`: claude-shell parses its own and does not know `--resume`."""
     calls = _tmux(monkeypatch)
     _write_snapshot({'sess/odd id': {'cwd': str(_mkproj('a')), 'title': 'a', 'project': 'a',
                                      'host': '', 'seen': NOW}})
@@ -177,10 +177,10 @@ def test_run_numbering_follows_the_sorted_order(monkeypatch):
 
 
 def test_run_wakes_running_goals_but_not_paused_ones(monkeypatch):
-    """Цель человека на паузе (`g =`) не будится сама; идущая — получает `g +` первым сообщением."""
+    """A goal of a human on a pause (`g =`) does not wake itself; a running one gets `g +` as its first message."""
     calls = _tmux(monkeypatch)
     monkeypatch.setattr(restore, 'claude_session_goal_get',
-                        lambda *keys: {'held_at': NOW - 10} if keys and 'held' in str(keys[0]) else {'goal': 'доделать'})
+                        lambda *keys: {'held_at': NOW - 10} if keys and 'held' in str(keys[0]) else {'goal': 'finish it'})
     _write_snapshot(_entries(['sess-held', 'sess-run']))
 
     restore.claude_session_restore_run()
@@ -191,10 +191,10 @@ def test_run_wakes_running_goals_but_not_paused_ones(monkeypatch):
 
 def test_run_prefers_the_named_title_over_the_snapshot_one(monkeypatch):
     _tmux(monkeypatch)
-    monkeypatch.setattr(restore, 'claude_session_name_get', lambda *keys: 'Своё название')
-    _write_snapshot(_entries(['sess-a'], title_of=lambda sid: 'Заголовок Claude'))
+    monkeypatch.setattr(restore, 'claude_session_name_get', lambda *keys: 'Own name')
+    _write_snapshot(_entries(['sess-a'], title_of=lambda sid: 'Claude header'))
 
-    assert restore.claude_session_restore_run()[0]['title'] == 'Своё название'
+    assert restore.claude_session_restore_run()[0]['title'] == 'Own name'
 
 
 def test_run_uses_the_ide_of_the_project_only_when_it_is_open(monkeypatch):
@@ -214,7 +214,7 @@ def test_run_skips_session_whose_tmux_refused_to_start(monkeypatch):
 
 
 def test_run_does_nothing_when_other_sessions_are_alive(monkeypatch):
-    """Не первый запуск — подъёма нет, только возврат вкладок живым."""
+    """Not the first launch — no raising, only giving the tabs back to the living."""
     monkeypatch.setattr(restore, 'claude_session_live_list',
                         lambda: [_row(sessionId='sess-x', pane='main:0.1'), _row(sessionId='sess-y', pane='main:0.2')])
     calls = _tmux(monkeypatch)
@@ -224,7 +224,7 @@ def test_run_does_nothing_when_other_sessions_are_alive(monkeypatch):
 
 
 def test_run_happens_once_per_crash(monkeypatch):
-    """Второй терминал, открытый следом, не поднимает те же сессии снова: держим отметку."""
+    """A second terminal opened right after does not raise the same sessions again: the mark is held."""
     calls = _tmux(monkeypatch)
     _write_snapshot(_entries(['sess-a']))
 
@@ -246,7 +246,7 @@ def test_force_raises_sessions_past_the_cooldown(monkeypatch):
     assert len(restore.claude_session_restore_run(force=True)) == 1
 
 
-# ————— возврат вкладок живым —————
+# ————— giving the tabs back to the living —————
 
 def test_attach_opens_tab_for_hidden_session_of_the_crash_set(monkeypatch):
     monkeypatch.setattr(restore, 'claude_session_live_list',
@@ -258,7 +258,7 @@ def test_attach_opens_tab_for_hidden_session_of_the_crash_set(monkeypatch):
     _write_snapshot(_entries(['sess-a']))
 
     assert restore.claude_session_restore_attach() == [{'tmux': 'cc-restore-1', 'project': 'a', 'tab': 'PyCharm'}]
-    assert tabs == [(str(_mkproj('a')), 'cc-restore-1', True)]      # своя IDE, а не первая живая
+    assert tabs == [(str(_mkproj('a')), 'cc-restore-1', True)]      # its own IDE, not the first living one
 
 
 def test_attach_skips_session_another_terminal_already_shows(monkeypatch):
@@ -272,7 +272,7 @@ def test_attach_skips_session_another_terminal_already_shows(monkeypatch):
 
 
 def test_attach_opens_one_tab_per_tmux_session(monkeypatch):
-    """Вкладка — на сессию tmux целиком: несколько окон-сессий в ней показывает одна вкладка."""
+    """A tab covers a whole tmux session: several window-sessions inside it are shown by one tab."""
     monkeypatch.setattr(restore, 'claude_session_live_list', lambda: [
         _row(sessionId='sess-a', pane='cc-restore-1:0.1', visible=False, hidden=True),
         _row(sessionId='sess-b', pane='cc-restore-1:0.2', visible=False, hidden=True)])
@@ -286,7 +286,7 @@ def test_attach_opens_one_tab_per_tmux_session(monkeypatch):
 
 
 def test_attach_leaves_session_without_ide_project_for_next_start(monkeypatch):
-    """IDE с этим проектом ещё не открыта (`strict_only`) — сессия ждёт следующего старта."""
+    """No IDE with this project is open yet (`strict_only`) — the session waits for the next start."""
     monkeypatch.setattr(restore, 'claude_session_live_list',
                         lambda: [_row(sessionId='sess-a', pane='cc-restore-1:0.1', visible=False, hidden=True)])
     calls = []
@@ -307,7 +307,7 @@ def test_attach_ignores_sessions_outside_the_crash_set(monkeypatch):
 
 
 def test_attach_does_not_touch_session_already_on_screen(monkeypatch):
-    """Сессию с вкладки — ту, что и так на экране, — в набор «на момент обрыва» не берут."""
+    """A session from a tab — the one already on screen — does not enter the set "at the moment of the break"."""
     monkeypatch.setattr(restore, 'claude_session_live_list', lambda: [
         _row(sessionId='sess-shown', pane='main:0.1'),
         _row(sessionId='sess-hidden', pane='cc-restore-1:0.1', visible=False, hidden=True)])
@@ -321,7 +321,7 @@ def test_attach_does_not_touch_session_already_on_screen(monkeypatch):
 
 
 def test_attach_ignores_nested_launch_of_a_snapshotted_session(monkeypatch):
-    """Запуск внутри другой сессии (`nested`) — не спрятанная копия: своей вкладки он не просит."""
+    """A launch inside another session (`nested`) is not a hidden copy: it asks for no tab of its own."""
     monkeypatch.setattr(restore, 'claude_session_live_list',
                         lambda: [_row(sessionId='sess-a', pane='main:0.0', visible=False, hidden=False)])
     calls = _tabs(monkeypatch)
@@ -338,10 +338,10 @@ def test_attach_ignores_session_that_lives_without_tmux(monkeypatch):
     assert restore.claude_session_restore_attach() == [] and calls == []
 
 
-# ————— вспомогательное —————
+# ————— the helpers —————
 
 class _Clock:
-    # Время теста стоит: окна и отметки сравниваются без погрешности на скорость прогона.
+    # Time of the test stands still: windows and marks compare without an error from the run speed.
 
     def time(self):
         return NOW
@@ -355,21 +355,21 @@ def _row(**over) -> dict:
 
 
 def _mkproj(short: str) -> Path:
-    """Папка проекта во временном каталоге: `pending` требует, чтобы она существовала."""
+    """The project folder in a temporary directory: `pending` requires it to exist."""
     path = _root() / 'projects' / short
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def _entries(session_ids, offset_of=lambda sid: 0, title_of=lambda sid: sid.replace('sess-', '')) -> dict:
-    """Снимок по списку id: у каждой сессии — своя существующая папка, отметка свежая."""
+    """A snapshot from a list of ids: every session gets its own existing folder and a fresh mark."""
     return {sid: {'cwd': str(_mkproj(sid.replace('sess-', ''))), 'title': title_of(sid),
                   'project': sid.replace('sess-', ''), 'host': '', 'seen': NOW - offset_of(sid)}
             for sid in session_ids}
 
 
 def _tabs(monkeypatch) -> list:
-    """Заглушка IDE: вкладка открывается, вызовы (сессия tmux, `strict_only`) записываются."""
+    """An IDE stub: a tab opens, the calls (the tmux session, `strict_only`) are recorded."""
     calls = []
 
     def attach(cwd, session, strict_only=False):
@@ -381,7 +381,7 @@ def _tabs(monkeypatch) -> list:
 
 
 def _tmux(monkeypatch) -> list:
-    """Заглушка tmux: поднять сессию можно, вызовы записываются."""
+    """A tmux stub: a session may be raised, the calls are recorded."""
     calls = []
     monkeypatch.setattr(restore, 'tmux_session_new',
                         lambda name, cwd, command: calls.append((name, cwd, command)) or True)

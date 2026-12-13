@@ -1,7 +1,7 @@
-"""Тесты сводки по транскрипту: счёт токенов с весами, дочитывание, заголовки, фоновые команды, круги.
+"""Tests of the transcript summary: the token count with weights, reading on, titles, background commands, rounds.
 
-Транскрипт — файл во временном каталоге, который тест пишет сам; поиск транскрипта и кэш
-сводки подменены. Живого `~/.claude`, tmux и Claude Code тест не видит.
+The transcript is a file in a temporary directory that the test writes itself; finding the transcript and the
+summary cache are replaced. The test sees no live `~/.claude`, tmux or Claude Code.
 """
 import json
 import os
@@ -15,15 +15,15 @@ import claude_.session.claude_session_tokens as tokens
 
 WEIGHTS = tokens.CLAUDE_SESSION_TOKENS_WEIGHTS
 
-NOW = time.time() // 600 * 600 + 300  # середина 10-минутной корзины: окно NOW+60 не перескакивает границу
+NOW = time.time() // 600 * 600 + 300  # the middle of a 10-minute basket: the window NOW+60 does not cross the border
 SID = 'sess-1'
 
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    """Транскрипт и кэш сводки — файлы временного каталога; обход `~/.claude` не нужен.
+    """The transcript and the summary cache are files of a temporary directory; no walk of `~/.claude` is needed.
 
-    Точек расширения нет: веса — база прайса, без надстроек чужих харнесов.
+    There are no extension points: the weights are the price base, without add-ons of foreign harnesses.
     """
     path = tmp_path / 'transcript.jsonl'
     path.write_text('', encoding='utf-8')
@@ -33,10 +33,10 @@ def sandbox(tmp_path, monkeypatch):
     return path
 
 
-# ————— счёт токенов —————
+# ————— the token count —————
 
 def test_in_and_out_split_with_cache_write_on_input_side():
-    """«Вход» — вход без кэша + запись в кэш; «выход» — что модель написала."""
+    """"Input" is the input without the cache plus the write into the cache; "output" is what the model wrote."""
     _transcript(_reply(input_tokens=100, cache_write=200, cache_read=1000, output=10))
 
     summary = _summary()
@@ -45,7 +45,7 @@ def test_in_and_out_split_with_cache_write_on_input_side():
 
 
 def test_cache_read_tokens_never_enter_the_input_side():
-    """Чтение кэша повторяет весь контекст на каждом шаге — в сводке его нет."""
+    """Cache reading repeats the whole context at every step — the summary does not hold it."""
     _transcript(_reply(input_tokens=10, cache_write=0, cache_read=9_000_000, output=1))
     assert _summary()['tokens_in'] == 10
 
@@ -53,7 +53,7 @@ def test_cache_read_tokens_never_enter_the_input_side():
 @pytest.mark.parametrize('field, weight', [('input_tokens', 'input'), ('cache_write', 'cache_write'),
                                            ('output', 'output'), ('cache_read', 'cache_read')])
 def test_every_token_kind_carries_its_price_weight(field, weight):
-    """Взвешенная цена — прайс пополам: путаница в полях видна сразу на каждом виде токенов."""
+    """The weighted price is the price list halved: a mix-up in the fields shows at once on every kind of token."""
     usage = {'input_tokens': 0, 'cache_write': 0, 'output': 0, 'cache_read': 0}
     usage[field] = 1000
     _transcript(_reply(**usage))
@@ -68,8 +68,8 @@ def test_units_sum_all_kinds_of_one_reply():
 
 
 def test_reply_written_as_several_lines_with_same_id_counted_once():
-    """Один ответ — несколько строк в транскрипте (по блоку содержимого) с одним `id`: без
-    отбора по `id` счёт выходит в разы больше."""
+    """One answer is several lines in the transcript (per content block) with a single `id`: without picking
+    by `id` the count comes out several times too big."""
     reply = _reply(input_tokens=50, cache_write=0, cache_read=700, output=5, mid='msg-1')
     _transcript(reply, reply, reply)
     summary = _summary()
@@ -84,18 +84,18 @@ def test_different_replies_sum_up():
 
 
 def test_entry_without_usage_changes_nothing():
-    _transcript({'type': 'user', 'timestamp': _iso(NOW), 'message': {'role': 'user', 'content': 'привет'}})
+    _transcript({'type': 'user', 'timestamp': _iso(NOW), 'message': {'role': 'user', 'content': 'hello'}})
     summary = _summary()
     assert summary['tokens_in'] == 0 and summary['tokens_out'] == 0 and summary['units'] == 0
 
 
 def test_broken_line_is_skipped_and_the_rest_counted():
     path = _transcript(_reply(input_tokens=30, output=3))
-    path.write_text('{битый json\n' + path.read_text(encoding='utf-8'), encoding='utf-8')
+    path.write_text('{broken json\n' + path.read_text(encoding='utf-8'), encoding='utf-8')
     assert _summary()['tokens_in'] == 30
 
 
-# ————— дочитывание —————
+# ————— reading on —————
 
 def test_second_call_adds_only_lines_written_since_the_first():
     _transcript(_reply(mid='msg-1', input_tokens=50, output=5))
@@ -114,7 +114,7 @@ def test_rescan_of_unchanged_transcript_changes_nothing():
 
 
 def test_last_incomplete_line_waits_for_the_rest():
-    """Строку дописывают — половину счёта не делаем, дочитываем в следующий раз."""
+    """A line is being appended — no half count is made, it is read on the next time."""
     path = _transcript(_reply(mid='msg-1', input_tokens=50, output=5))
     assert _summary()['tokens_in'] == 50
     half = json.dumps(_reply(mid='msg-2', input_tokens=400, output=40), ensure_ascii=False)[:20]
@@ -164,42 +164,42 @@ def test_several_sessions_counted_separately(tmp_path, monkeypatch):
     assert result['sess-a']['tokens_in'] == 10 and result['sess-b']['tokens_in'] == 20
 
 
-# ————— заголовок —————
+# ————— the title —————
 
 def test_ai_title_is_taken_from_the_last_record():
-    _transcript({'type': 'ai-title', 'aiTitle': 'Первая половина'}, {'type': 'ai-title', 'aiTitle': 'Разбор отчёта'},
+    _transcript({'type': 'ai-title', 'aiTitle': 'The first half'}, {'type': 'ai-title', 'aiTitle': 'Reading the report'},
                 _reply(input_tokens=5, output=1))
-    assert _summary()['title'] == 'Разбор отчёта'
+    assert _summary()['title'] == 'Reading the report'
 
 
 def test_custom_title_set_by_human_beats_the_ai_one():
-    _transcript({'type': 'ai-title', 'aiTitle': 'Придумал Claude'},
-                {'type': 'custom-title', 'customTitle': 'Своё название'},
+    _transcript({'type': 'ai-title', 'aiTitle': 'Invented by Claude'},
+                {'type': 'custom-title', 'customTitle': 'Own name'},
                 _reply(input_tokens=5, output=1))
-    assert _summary()['title'] == 'Своё название'
+    assert _summary()['title'] == 'Own name'
 
 
 def test_custom_title_arrives_under_either_field_name():
-    _transcript({'type': 'custom-title', 'title': 'Своё название'})
-    assert _summary()['title'] == 'Своё название'
+    _transcript({'type': 'custom-title', 'title': 'Own name'})
+    assert _summary()['title'] == 'Own name'
 
 
 def test_title_written_after_the_count_is_still_read_on_next_pass():
     _transcript(_reply(input_tokens=5, output=1))
     assert _summary()['title'] == ''
-    _transcript({'type': 'ai-title', 'aiTitle': 'Дочитанный заголовок'}, mode='a')
-    assert _summary()['title'] == 'Дочитанный заголовок'
+    _transcript({'type': 'ai-title', 'aiTitle': 'A title read on'}, mode='a')
+    assert _summary()['title'] == 'A title read on'
 
 
-# ————— фоновые команды —————
+# ————— background commands —————
 
 def test_background_command_shows_up_when_the_task_number_arrives():
-    _transcript(_bash_background('tool-1', description='Собрать логи за ночь', command='collect-logs --night'))
+    _transcript(_bash_background('tool-1', description='Collect the logs of the night', command='collect-logs --night'))
     assert _summary()['shells'] == {}
     _transcript(_bash_result('tool-1', number='7'), mode='a')
 
     shells = _summary()['shells']
-    assert list(shells) == ['7'] and shells['7']['desc'] == 'Собрать логи за ночь'
+    assert list(shells) == ['7'] and shells['7']['desc'] == 'Collect the logs of the night'
     assert shells['7']['at'] == pytest.approx(_stamp(NOW), abs=2)
 
 
@@ -216,14 +216,14 @@ def test_long_command_is_cut_to_a_label_length():
 
 
 def test_finished_command_leaves_the_list_by_its_number():
-    _transcript(_bash_background('tool-1', description='Гнать датасет'), _bash_result('tool-1', number='7'),
+    _transcript(_bash_background('tool-1', description='Run the dataset'), _bash_result('tool-1', number='7'),
                 _notification('7'))
     assert _summary()['shells'] == {}
 
 
 def test_notification_is_idempotent_and_only_removes_its_own_number():
-    _transcript(_bash_background('tool-1', description='Первая'), _bash_result('tool-1', number='7'),
-                _bash_background('tool-2', description='Вторая'), _bash_result('tool-2', number='8'),
+    _transcript(_bash_background('tool-1', description='The first'), _bash_result('tool-1', number='7'),
+                _bash_background('tool-2', description='The second'), _bash_result('tool-2', number='8'),
                 _notification('7'), _notification('7'))
     assert list(_summary()['shells']) == ['8']
 
@@ -244,7 +244,7 @@ def test_foreground_command_is_not_a_shell():
 
 
 def test_pending_calls_do_not_pile_up_without_answers():
-    _transcript(*[_bash_background(f'tool-{number}', description=f'Команда {number}')
+    _transcript(*[_bash_background(f'tool-{number}', description=f'Command {number}')
                   for number in range(tokens.CLAUDE_SESSION_TOKENS_PENDING + 5)])
 
     _summary()
@@ -252,7 +252,7 @@ def test_pending_calls_do_not_pile_up_without_answers():
     assert len(_cache_state()['pending']) == tokens.CLAUDE_SESSION_TOKENS_PENDING
 
 
-# ————— следующий круг цели —————
+# ————— the next round of the goal —————
 
 def test_wakeup_is_the_last_schedule_wakeup_plus_clamped_delay():
     _transcript({'type': 'assistant', 'timestamp': _iso(NOW),
@@ -289,7 +289,7 @@ def test_wakeup_survives_the_next_read():
     assert _summary()['wakeup'] == first
 
 
-# ————— корзины и окно подписки —————
+# ————— the baskets and the subscription window —————
 
 def test_price_lands_in_ten_minute_buckets_of_its_timestamp():
     _transcript(_reply(mid='msg-old', input_tokens=100, at=NOW - 1800),
@@ -308,7 +308,7 @@ def test_in_and_out_have_their_own_bucket_tables():
 
 
 def test_two_replies_inside_one_bucket_are_summed():
-    """Корзина — на кошелёк, а не на ответ: второй ответ за те же десять минут её пополняет."""
+    """A basket is per wallet, not per answer: a second answer within the same ten minutes tops it up."""
     base = int(_bucket_at(NOW - 120))
     _transcript(_reply(mid='msg-1', input_tokens=40, at=base + 10),
                 _reply(mid='msg-2', input_tokens=25, at=base + 30))
@@ -324,13 +324,13 @@ def test_since_sums_only_buckets_inside_the_window():
 
 
 def test_since_takes_the_whole_bucket_it_starts_in():
-    """Окно начинается в середине корзины — корзина считается целиком: иначе процент врал бы."""
+    """The window starts in the middle of a basket — the basket counts in full: otherwise the percentage would lie."""
     edge = int(NOW - NOW % tokens.CLAUDE_SESSION_TOKENS_BUCKET)
     assert tokens.claude_session_tokens_since({str(edge): 9.0, str(edge - 600): 4.0}, edge + 300) == pytest.approx(9.0)
 
 
 def test_buckets_older_than_the_keep_window_are_dropped():
-    """Корзины старше полсуток из сводки долой: окно подписки — 5 ч, дальше процент врал бы."""
+    """Baskets older than half a day go out of the summary: the subscription window is 5 h, beyond it the percentage would lie."""
     stale = str(_bucket_at(NOW - tokens.CLAUDE_SESSION_TOKENS_KEEP - 600))
     _seed_cache({'path': str(_transcript_path()), 'offset': 0, 'tin': 10, 'tout': 1, 'units': 10.0,
                  'buckets': {stale: 99.0}, 'buckets_in': {stale: 99}, 'buckets_out': {stale: 1},
@@ -344,10 +344,10 @@ def test_buckets_older_than_the_keep_window_are_dropped():
     assert summary['tokens_in'] == 15 and summary['units'] == pytest.approx(15)
 
 
-# ————— пересчёт после обновления формата состояния —————
+# ————— recount after the state format was updated —————
 
 def test_cache_written_before_the_split_counts_is_recounted_not_doubled():
-    """Старая запись без раздельных корзин — состояние старше правки: считаем заново, а не удваиваем."""
+    """An old entry without separate baskets — the state is older than the edit: it counts anew, not doubled."""
     _seed_cache({'path': str(_transcript_path()), 'offset': _transcript_path().stat().st_size,
                  'tin': 999, 'tout': 99, 'units': 999.0, 'buckets': {}, 'ids_tail': [], 'ai': '', 'custom': '',
                  'shells': {}, 'pending': {}, 'wakeup': {'at': 0, 'stop': False, 'delay': 0}})
@@ -366,14 +366,14 @@ def test_wakeup_record_without_delay_is_from_before_the_loop_frequency():
 
 
 def test_broken_cache_file_is_treated_as_empty():
-    _cache_path().write_text('не json', encoding='utf-8')
+    _cache_path().write_text('not json', encoding='utf-8')
     _transcript(_reply(input_tokens=50, output=5))
     assert _summary()['tokens_in'] == 50
 
 
 def test_ids_tail_forgets_old_ids_after_the_window_of_memory(monkeypatch):
-    """Хвост id кольцевой: ответ, вытесненный из памяти, считается снова — иначе хвост длинного
-    ответа, пришедший в следующий проход, удваивал бы счёт навсегда."""
+    """The tail of ids is circular: an answer pushed out of memory counts again — otherwise the tail of a long
+    answer arriving on the next pass would double the count forever."""
     monkeypatch.setattr(tokens, 'CLAUDE_SESSION_TOKENS_IDS', 2)
     reply = _reply(mid='msg-old', input_tokens=10, output=1)
     _transcript(reply, _reply(mid='msg-a', input_tokens=1), _reply(mid='msg-b', input_tokens=1))
@@ -382,18 +382,18 @@ def test_ids_tail_forgets_old_ids_after_the_window_of_memory(monkeypatch):
     assert _summary()['tokens_in'] == 22
 
 
-# ————— вспомогательное —————
+# ————— the helpers —————
 
 def _reply(mid='msg-1', input_tokens=0, cache_write=0, cache_read=0, output=0, at=NOW) -> dict:
-    """Строка ответа модели с `usage` — как её пишет транскрипт."""
+    """A line of a model answer with `usage` — the way the transcript writes it."""
     return {'type': 'assistant', 'timestamp': _iso(at),
-            'message': {'id': mid, 'content': [{'type': 'text', 'text': 'готово'}],
+            'message': {'id': mid, 'content': [{'type': 'text', 'text': 'done'}],
                         'usage': {'input_tokens': input_tokens, 'cache_creation_input_tokens': cache_write,
                                   'cache_read_input_tokens': cache_read, 'output_tokens': output}}}
 
 
 def _bash_background(tool_id, description='', command='collect', at=NOW) -> dict:
-    """Вызов Bash фоном — описание есть, номера задачи ещё нет."""
+    """A Bash call in the background — there is a description, the task number is not there yet."""
     return {'type': 'assistant', 'timestamp': _iso(at),
             'message': {'id': f'msg-{tool_id}', 'content': [{'type': 'tool_use', 'id': tool_id, 'name': 'Bash',
                                                              'input': {'command': command, 'description': description,
@@ -401,7 +401,7 @@ def _bash_background(tool_id, description='', command='collect', at=NOW) -> dict
 
 
 def _bash_result(tool_id, number, at=NOW) -> dict:
-    """Ответ на фоновый вызов — с номером задачи: команда пошла."""
+    """The answer to a background call — with the task number: the command started."""
     return {'type': 'user', 'timestamp': _iso(at),
             'message': {'content': [{'type': 'tool_result', 'tool_use_id': tool_id,
                                      'content': 'Background command started'}]},
@@ -409,7 +409,7 @@ def _bash_result(tool_id, number, at=NOW) -> dict:
 
 
 def _notification(number, at=NOW) -> dict:
-    """Уведомление о конце фоновой задачи — приходит дважды, снятие повторное безвредно."""
+    """The notification of a background task ending — it arrives twice, removing it twice is harmless."""
     return {'type': 'user', 'timestamp': _iso(at),
             'message': {'content': [{'type': 'text',
                                      'text': f'<task-notification>\n<task-id>{number}</task-id>\n'
@@ -449,7 +449,7 @@ def _cache_path() -> Path:
 
 
 def _seed_cache(state: dict) -> None:
-    """Запись состояния сводки руками — как её оставила прошлая версия модуля."""
+    """Writing the summary state entry by hand — the way a previous version of the module left it."""
     _cache_path().parent.mkdir(parents=True, exist_ok=True)
     _cache_path().write_text(json.dumps({SID: state}), encoding='utf-8')
 

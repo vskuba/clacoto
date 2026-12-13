@@ -1,35 +1,35 @@
-"""«Ready»: сессия отработала, пока на неё не смотрели, — результат ждёт человека.
+"""Ready: a session finished its work while nobody was looking at it — the result waits for a human.
 
-Сессия была «работает» (или с фоновой командой, или ждала ответа), закончила и стала
-«ждёт», а человек с тех пор на неё не переходил — таблица пишет «Ready» зелёным, пока
-не посмотрят. Посмотрели — это:
-- клик по сессии в таблице (`claude_session_switch_to`);
-- промпт человека в ней (хук `claude_hook_session_name`);
-- её панель tmux на экране: активная панель активного окна в сессии tmux с клиентом.
+The session was "working" (with a background command, or waiting for an answer), finished and became
+"waiting", and a human has not switched to it since — the table writes "Ready" in green until somebody looks.
+Looking means:
+- a click on the session in the table (`claude_session_switch_to`);
+- a prompt of a human in it (the hook `claude_hook_session_name`);
+- its tmux pane on the screen: the active pane of the active window in a tmux session that has a client.
 
-⚠ Вкладку IDE не в tmux «на экране» не распознать: такая сессия остаётся «Ready», пока
-по ней не кликнут или не напишут в неё. Своё окно статусная строка «Ready» не пишет.
+⚠ An IDE tab outside tmux cannot be recognized as "on the screen": such a session stays "Ready" until
+somebody clicks it or writes into it. The status line does not write "Ready" into its own window.
 
-Ключ — `sessionId`, у окна в фоновую сессию — и `job`; ещё `pid:<номер>`: после
-`/resume` хуки получают id нового разговора, а таблица — прежний.
+The key is a `sessionId`, for a window looking into a background session also a `job`; plus `pid:<number>`:
+after `/resume` the hooks get the id of a new conversation, the table keeps the former one.
 """
 import json
 import os
 import time
 
-# Состояние: {ключ: {worked: когда последний раз работала, seen: когда смотрели}}.
+# The state: {key: {worked: when it last worked, seen: when they looked}}.
 CLAUDE_SESSION_READY_FILE = '~/.cache/claude-session-ready.json'
 
-# Статусы «работает»: после них «ждёт» без взгляда человека — «Ready».
+# The "working" statuses: after them a "waiting" without a look of a human is "Ready".
 CLAUDE_SESSION_READY_WORK = ('busy', 'shell', 'waiting')
 
 
 def claude_session_ready_mark(rows: list, shown: set) -> None:
-    """Отметить работу и взгляды по строкам таблицы и поставить им `ready`.
+    """Mark the work and the looks by the rows of the table and set `ready` on them.
 
     Args:
-        rows: строки `claude_session_live_list` (нужны `sessionId`, `pid`, `status`, `pane`).
-        shown: цели tmux (`session:window.pane`), которые сейчас на экране.
+        rows: the rows of `claude_session_live_list` (`sessionId`, `pid`, `status`, `pane` are needed).
+        shown: the tmux targets (`session:window.pane`) that are on the screen right now.
     """
     state = _claude_session_ready_read()
     now = time.time()
@@ -48,7 +48,7 @@ def claude_session_ready_mark(rows: list, shown: set) -> None:
 
 
 def claude_session_ready_seen(session_id: str = '', pid: int = 0) -> None:
-    """Человек посмотрел на сессию (кликнул, написал) — «Ready» снимается."""
+    """A human looked at the session (clicked, wrote) — the "Ready" mark comes off."""
     state = _claude_session_ready_read()
     for key in _claude_session_ready_keys(session_id, pid):
         state.setdefault(key, {})['seen'] = time.time()

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Шаблон упразднённого входа проекта — сверка: по нему migrate отличает правленый
-# руками вход от шаблонного и молча сносит только шаблонный. Не раскладывается.
-# Тело (кроме строки PYTHONPATH и комментариев) не меняется: по нему сверка.
-# Было: вход `.clacoto/bin/` (упразднён — работает `cct` из плагина). — короткое имя в корнях инструментов.
-# Полное `ns_.module` — как есть, тем же именем зовутся и модули Clacoto.
-# `list` — все инструменты, `find "<что нужно>"` — поиск словами (свои первыми),
-# `usage` — статистика запусков. Механика — Clacoto: project_.project_tools.py.
-# Интерпретатор: CLACOTO_PYTHON (или прежний PROJECT_AI_PYTHON), иначе .venv проекта,
-# иначе python3.
+# Template of the retired project entry point — for comparison: by it migrate tells an
+# entry point edited by hand from the template one and silently removes only the template one.
+# Not laid out.
+# The body (except the PYTHONPATH line and the comments) never changes: it is what is compared.
+# Was: entry point `.clacoto/bin/` (retired — `cct` from the plugin works). — a short name in the tool roots.
+# A full `ns_.module` — as is, Clacoto modules are called by the same name.
+# `list` — every tool, `find "<what you need>"` — search by words (ours first),
+# `usage` — run statistics. The mechanics are Clacoto's: project_.project_tools.py.
+# Interpreter: CLACOTO_PYTHON (or the previous PROJECT_AI_PYTHON), else the project's .venv,
+# else python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"

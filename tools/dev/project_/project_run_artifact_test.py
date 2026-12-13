@@ -1,7 +1,7 @@
-"""`project_run_artifact_test`: файл прогона не перезаписывается, права 0600/0700, имя по среде.
+"""`project_run_artifact_test`: the run file is never overwritten, the rights are 0600/0700, the name follows the environment.
 
-Каталоги — временные; для каталога по умолчанию подменяется HOME и имя проекта, так что
-проверка не зависит от машины. Значения в payload выдуманные.
+The directories are temporary; for the default directory HOME and the project name are substituted,
+so the check does not depend on the machine. The values in payload are invented.
 """
 import json
 import stat
@@ -43,7 +43,7 @@ def test_save_sanitizes_cmd(tmp_path):
 
 
 def test_save_exhausted_names_raises(tmp_path, monkeypatch):
-    """uuid фиксирован — все попытки целиются в одно имя, каталог «занят»."""
+    """The uuid is fixed — every attempt aims at one name, the directory is "taken"."""
     import project_.project_run_artifact as mod
 
     class Fixed:
@@ -52,7 +52,7 @@ def test_save_exhausted_names_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.uuid, 'uuid4', lambda: Fixed())
     monkeypatch.setattr(mod, 'PROJECT_RUN_TRIES', 1)
     project_run_save({}, cmd='run', runs_dir=str(tmp_path))
-    with pytest.raises(RuntimeError):  # единственная попытка снова целится в занятое имя
+    with pytest.raises(RuntimeError):  # a single attempt aims at the taken name again
         project_run_save({}, cmd='run', runs_dir=str(tmp_path))
 
 

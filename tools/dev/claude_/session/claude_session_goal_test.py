@@ -1,7 +1,7 @@
-"""`claude_session_goal`: цель сессии, круг (`round`), записи, тревога, `done`, `ask`, `seen`.
+"""`claude_session_goal`: the goal of a session, a round (`round`), entries, an alert, `done`, `ask`, `seen`.
 
-Файлы целей, записей и снимков окон — во временном каталоге; настоящий `~/.cache` не трогается.
-Окно подписки подменяется снимком (`_claude_session_goal_limits` либо файлом в каталоге снимков).
+The files of goals, entries and window snapshots live in a temporary directory; the real `~/.cache` is untouched.
+The subscription window is replaced by a snapshot (`_claude_session_goal_limits` or a file in the snapshots directory).
 """
 import json
 import sys
@@ -11,7 +11,7 @@ from pathlib import Path
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* out on the path itself
 
 import pytest
 
@@ -43,18 +43,18 @@ def _notes(session_id=SID):
     return path.read_text(encoding='utf-8') if path.exists() else ''
 
 
-# ---------- постановка и снятие ----------
+# ---------- setting and removing ----------
 
 def test_set_and_get_by_both_keys():
-    goal.claude_session_goal_set('чинить', SID, pid=42, kind='goal')
-    assert goal.claude_session_goal_get(SID)['goal'] == 'чинить'
+    goal.claude_session_goal_set('fix it', SID, pid=42, kind='goal')
+    assert goal.claude_session_goal_get(SID)['goal'] == 'fix it'
     assert goal.claude_session_goal_get('pid:42')['kind'] == 'goal'
     assert goal.claude_session_goal_get('other') == {}
     assert goal.claude_session_goal_get('', None) == {}
 
 
 def test_default_kind_is_loop():
-    goal.claude_session_goal_set('следить', SID)
+    goal.claude_session_goal_set('watch', SID)
     assert goal.claude_session_goal_get(SID)['kind'] == 'loop'
 
 
@@ -120,18 +120,18 @@ def test_round_pause_sleep_and_mark(monkeypatch):
     verdict = goal.claude_session_goal_round(SID)
     assert verdict['state'] == 'pause'
     assert 3600 < verdict['sleep'] <= 3700
-    assert '5 ч' in verdict['reason'] and '95%' in verdict['reason']
+    assert '5 h' in verdict['reason'] and '95%' in verdict['reason']
     item = goal.claude_session_goal_get(SID)
     assert item['paused_until'] > time.time()
     assert item['paused_why'] == verdict['reason']
-    # Goal с паузой не снимается.
+    # A Goal with a pause is not removed.
     assert item['goal'] == 'x'
 
 
 def test_round_week_checked_before_five_hours(monkeypatch):
     _limits(monkeypatch, five=99, seven=99)
     goal.claude_session_goal_set('x', SID)
-    assert 'неделя' in goal.claude_session_goal_round(SID)['reason']
+    assert 'week' in goal.claude_session_goal_round(SID)['reason']
 
 
 def test_round_go_clears_pause_mark(monkeypatch):
@@ -153,14 +153,14 @@ def test_round_expired_window_is_ignored(monkeypatch):
 
 def test_round_wait_when_asking():
     goal.claude_session_goal_set('x', SID, kind='goal')
-    goal.claude_session_goal_ask(SID, 'какой вариант?')
+    goal.claude_session_goal_ask(SID, 'which option?')
     verdict = goal.claude_session_goal_round(SID)
     assert verdict['state'] == 'wait' and verdict['sleep'] == 3600
 
 
 def test_round_stop_when_done():
     goal.claude_session_goal_set('x', SID, kind='goal')
-    goal.claude_session_goal_done(SID, 'готово')
+    goal.claude_session_goal_done(SID, 'done')
     assert goal.claude_session_goal_round(SID)['state'] == 'stop'
 
 
@@ -191,7 +191,7 @@ def test_snapshot_latest_of_same_account(sandbox):
 
     snap('old.json', SID, now - 500, 10)
     snap('new.json', 'neighbour', now, 90)
-    # Чужой аккаунт (недельный сброс на дни дальше) в счёт не идёт.
+    # A foreign account (its weekly reset days further) does not count.
     (rate / 'alien.json').write_text(json.dumps({
         'session_id': 'alien', 'at': now + 5,
         'rate_limits': {'five_hour': {'used_percentage': 1, 'resets_at': now + 1000},
@@ -206,25 +206,25 @@ def test_limits_empty_without_snapshots():
 # ---------- note / alert ----------
 
 def test_note_without_goal_is_false():
-    assert goal.claude_session_goal_note(SID, 'итог') is False
+    assert goal.claude_session_goal_note(SID, 'the result') is False
     assert _notes() == ''
 
 
 def test_note_records_last_and_file():
     goal.claude_session_goal_set('x', SID, pid=5)
-    assert goal.claude_session_goal_note(SID, 'круг 1') is True
+    assert goal.claude_session_goal_note(SID, 'round 1') is True
     for key in (SID, 'pid:5'):
         item = goal.claude_session_goal_get(key)
-        assert item['last'] == 'круг 1' and item['last_at'] > 0
+        assert item['last'] == 'round 1' and item['last_at'] > 0
         assert 'alert' not in item
-    assert 'круг 1' in _notes() and '⚠' not in _notes()
-    goal.claude_session_goal_note(SID, 'круг 2')
+    assert 'round 1' in _notes() and '⚠' not in _notes()
+    goal.claude_session_goal_note(SID, 'round 2')
     assert _notes().count('\n') == 2
 
 
 def test_note_truncates_last_not_file():
     goal.claude_session_goal_set('x', SID)
-    text = 'я' * (goal.CLAUDE_SESSION_GOAL_LAST + 50)
+    text = 'y' * (goal.CLAUDE_SESSION_GOAL_LAST + 50)
     goal.claude_session_goal_note(SID, text, alert=True)
     item = goal.claude_session_goal_get(SID)
     assert len(item['last']) == len(item['alert']) == goal.CLAUDE_SESSION_GOAL_LAST
@@ -233,15 +233,15 @@ def test_note_truncates_last_not_file():
 
 def test_note_alert_marks():
     goal.claude_session_goal_set('x', SID)
-    goal.claude_session_goal_note(SID, 'ошибка в логе', alert=True)
+    goal.claude_session_goal_note(SID, 'an error in the log', alert=True)
     item = goal.claude_session_goal_get(SID)
-    assert item['alert'] == 'ошибка в логе' and item['alert_at'] > 0
-    assert '⚠ ошибка в логе' in _notes()
+    assert item['alert'] == 'an error in the log' and item['alert_at'] > 0
+    assert '⚠ an error in the log' in _notes()
 
 
 def test_note_finds_goal_by_sid_field_after_resume():
     goal.claude_session_goal_set('x', 'old-sid', pid=9)
-    # ключ `pid:9` хранит `sid: old-sid` — запись находится и по нему
+    # the key `pid:9` holds `sid: old-sid` — the entry is found by it too
     assert goal.claude_session_goal_note('old-sid', 'ok') is True
 
 
@@ -253,12 +253,12 @@ def test_done_without_goal():
 
 def test_done_marks_and_notes():
     goal.claude_session_goal_set('x', SID, pid=3, kind='goal')
-    assert goal.claude_session_goal_done(SID, 'тесты зелёные') is True
+    assert goal.claude_session_goal_done(SID, 'the tests are green') is True
     for key in (SID, 'pid:3'):
         item = goal.claude_session_goal_get(key)
         assert item['done_at'] > 0
-        assert item['last'] == 'Достигнута: тесты зелёные'
-    assert 'Достигнута: тесты зелёные' in _notes()
+        assert item['last'] == 'Reached: the tests are green'
+    assert 'Reached: the tests are green' in _notes()
 
 
 # ---------- ask / seen ----------
@@ -269,16 +269,16 @@ def test_ask_without_goal():
 
 def test_ask_marks_and_notes():
     goal.claude_session_goal_set('x', SID, kind='goal')
-    assert goal.claude_session_goal_ask(SID, 'что делать?') is True
+    assert goal.claude_session_goal_ask(SID, 'what to do?') is True
     item = goal.claude_session_goal_get(SID)
-    assert item['asking'] == 'что делать?' and item['asking_at'] > 0
-    assert '❓ что делать?' in _notes()
+    assert item['asking'] == 'what to do?' and item['asking_at'] > 0
+    assert '❓ what to do?' in _notes()
 
 
 def test_seen_clears_alert_and_question():
     goal.claude_session_goal_set('x', SID, pid=8, kind='goal')
-    goal.claude_session_goal_note(SID, 'событие', alert=True)
-    goal.claude_session_goal_ask(SID, 'вопрос')
+    goal.claude_session_goal_note(SID, 'an event', alert=True)
+    goal.claude_session_goal_ask(SID, 'a question')
     goal.claude_session_goal_seen(SID)
     for key in (SID, 'pid:8'):
         item = goal.claude_session_goal_get(key)
@@ -289,9 +289,9 @@ def test_seen_clears_alert_and_question():
 
 def test_seen_by_pid_only():
     goal.claude_session_goal_set('x', SID, pid=8)
-    goal.claude_session_goal_note(SID, 'событие', alert=True)
+    goal.claude_session_goal_note(SID, 'an event', alert=True)
     goal.claude_session_goal_seen('', 8)
-    # Снимается запись ключа процесса; запись по sessionId — отдельная, её снимает seen(sessionId).
+    # The entry of the process key is lifted; the entry by sessionId is a separate one, seen(sessionId) lifts it.
     assert 'alert' not in goal.claude_session_goal_get('pid:8')
     assert 'alert' in goal.claude_session_goal_get(SID)
 
@@ -315,17 +315,17 @@ def test_seen_other_session_untouched():
     assert goal.claude_session_goal_get('two')['alert'] == 'e2'
 
 
-# ---------- текст круга ----------
+# ---------- the text of a round ----------
 
 def test_loop_text_kinds():
-    text_goal = goal.claude_session_goal_loop('цель', SID, 'goal')
-    text_loop = goal.claude_session_goal_loop('цель', SID)
+    text_goal = goal.claude_session_goal_loop('a goal', SID, 'goal')
+    text_loop = goal.claude_session_goal_loop('a goal', SID)
     assert f'done {SID}' in text_goal and f'round {SID}' in text_goal
     assert 'done' not in text_loop.split('One round:')[0]
     assert 'never ends' in text_loop
 
 
-# ---------- командная строка ----------
+# ---------- the command line ----------
 
 def _cli(monkeypatch, capsys, *args):
     import runpy
@@ -341,24 +341,24 @@ def _cli(monkeypatch, capsys, *args):
 
 
 def test_cli_flow(monkeypatch, capsys, sandbox):
-    # CLI запускается как свежий модуль — подставляем пути через уже изменённый файл констант.
+    # The CLI starts as a fresh module — the paths are substituted through the already edited constants file.
     import claude_.session.claude_session_goal as fresh_src  # noqa: F401
-    goal.claude_session_goal_set('цель', SID, kind='goal')
+    goal.claude_session_goal_set('a goal', SID, kind='goal')
 
-    # Свежий __main__ перечитает константы: направим их на tmp через HOME (и каталог снимков тоже).
+    # A fresh __main__ re-reads the constants: point them at tmp through HOME (the snapshots directory too).
     monkeypatch.setenv('HOME', str(sandbox / 'home'))
     (sandbox / 'home' / '.cache').mkdir(parents=True)
     (sandbox / 'home' / '.cache' / 'claude-session-goals.json').write_text(
         (sandbox / 'goals.json').read_text(encoding='utf-8'), encoding='utf-8')
 
-    assert _cli(monkeypatch, capsys, 'get', SID) == (0, 'цель')
-    # GO и за ним свежие правила круга — их читает /loop на каждом круге.
+    assert _cli(monkeypatch, capsys, 'get', SID) == (0, 'a goal')
+    # GO and after it the fresh rules of a round — /loop reads them at every round.
     code, out = _cli(monkeypatch, capsys, 'round', SID)
     assert out.splitlines()[0] == 'GO' and 'Each step' in out
-    assert _cli(monkeypatch, capsys, 'note', SID, '--alert', 'жар')[0] == 0
-    assert _cli(monkeypatch, capsys, 'ask', SID, 'как', 'быть')[0] == 0
+    assert _cli(monkeypatch, capsys, 'note', SID, '--alert', 'heat')[0] == 0
+    assert _cli(monkeypatch, capsys, 'ask', SID, 'how', 'to be')[0] == 0
     assert _cli(monkeypatch, capsys, 'round', SID)[1] == 'WAIT'
-    assert _cli(monkeypatch, capsys, 'done', SID, 'всё')[0] == 0
+    assert _cli(monkeypatch, capsys, 'done', SID, 'all done')[0] == 0
     assert _cli(monkeypatch, capsys, 'round', SID)[1] == 'STOP'
     assert _cli(monkeypatch, capsys, 'note', 'nobody', 'x')[0] == 1
     assert _cli(monkeypatch, capsys, 'bogus', SID)[0] == 2

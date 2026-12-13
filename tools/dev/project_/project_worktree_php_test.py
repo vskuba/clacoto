@@ -1,4 +1,4 @@
-"""`project_worktree_php_test`: docker смонтирован подставкой, git-копия настоящая."""
+"""`project_worktree_php_test`: docker is mounted as a stand-in, the git copy is real."""
 import json
 import os
 import subprocess
@@ -12,7 +12,7 @@ def _git(cwd, *args):
 
 def _commit(cwd, *paths):
     _git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A', *paths)
-    _git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'правка')
+    _git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'edit')
 
 
 def _write(way, text):
@@ -21,7 +21,7 @@ def _write(way, text):
 
 
 def _repo(tmp_path):
-    """Основная выкладка: master с a.php/c.php и gitignored `vendor/`, `.env`, `bin/phpunit`."""
+    """The main checkout: master with a.php/c.php and gitignored `vendor/`, `.env`, `bin/phpunit`."""
     repo = tmp_path / 'app'
     _write(repo / '.gitignore', "/vendor\n/.env\n/behat.yml\n/bin/.phpunit\n")
     _write(repo / 'a.php', "<?php\n// base\n")
@@ -35,7 +35,7 @@ def _repo(tmp_path):
     _write(repo / '.env', "SECRET=never-in-argv\n")
     _write(repo / 'behat.yml', "default:\n    suites: ~\n")
     _git(repo, 'init', '-q', '-b', 'master')
-    _git(repo, 'remote', 'add', 'origin', str(tmp_path / 'origin.git'))   # link пустеет, базы — local
+    _git(repo, 'remote', 'add', 'origin', str(tmp_path / 'origin.git'))   # the link empties, the bases are local
     _commit(repo)
     return repo
 
@@ -63,10 +63,10 @@ def _config(repo):
 
 
 def _fake_docker(monkeypatch, config, outputs=()):
-    """Вся `docker` — подставка (вызовы в `calls`, тексты env-файлов в `envs`); `git` — настоящий.
+    """All of `docker` is a stand-in (the calls in `calls`, the env file texts in `envs`); `git` is real.
 
-    У записанных compose-вызовов хвост `--cwd <каталог>` — чем compose-проект,
-    а не только что он вернул: имя образа и сети растут именно оттуда.
+    The recorded compose calls carry a `--cwd <directory>` tail — what the compose project is,
+    not only what it returned: the image name and the networks grow from there.
     """
     calls, envs, real = [], [], subprocess.run
 
@@ -81,7 +81,7 @@ def _fake_docker(monkeypatch, config, outputs=()):
             envs.append(open(argv[argv.index('--env-file') + 1], encoding='utf-8').read())
         if argv[1:2] == ['compose']:
             return subprocess.CompletedProcess(argv, 0, json.dumps(config), '')
-        if ':/sweep' in ' '.join(argv):                    # уборка артефактов
+        if ':/sweep' in ' '.join(argv):                    # the artifact sweep
             return subprocess.CompletedProcess(argv, 0, '', '')
         text, rc = outputs.pop(0) if outputs else ('', 0)
         return subprocess.CompletedProcess(argv, rc, text, '')
@@ -96,7 +96,7 @@ def test_service_pick_prefers_code_mount(tmp_path, monkeypatch):
     calls, _ = _fake_docker(monkeypatch, _config(repo), [('OK (3 tests, 5 assertions)\n', 0)])
     result = php.project_worktree_php_test(str(repo), str(tree), 'phpunit')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
-    assert 'shop-php-fpm' in run                       # build-only образ: имя проекта + сервис
+    assert 'shop-php-fpm' in run                       # a build-only image: the project name + the service
     assert run[run.index('--network') + 1] == 'shop_net'
     assert result['ok'] and result['passed'] == 3
 
@@ -107,15 +107,15 @@ def test_mounts_filter_and_env_not_in_argv(tmp_path, monkeypatch):
     calls, envs = _fake_docker(monkeypatch, _config(repo), [('OK (1 tests, 1 assertions)\n', 0)])
     php.project_worktree_php_test(str(repo), str(tree), 'phpunit', filt='AcmePay')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
-    assert f'{tree}:/usr/src/app' in run                             # код — из копии
-    assert f'{repo}/vendor:/usr/src/app/vendor:ro' in run            # gitignored-каталог — из основной ro
-    assert any(one.endswith(':/php-stage:ro') for one in run)        # gitignored-файлы — staging'ом
+    assert f'{tree}:/usr/src/app' in run                             # the code comes from the copy
+    assert f'{repo}/vendor:/usr/src/app/vendor:ro' in run            # the gitignored directory comes ro from the main one
+    assert any(one.endswith(':/php-stage:ro') for one in run)        # the gitignored files come as staging
     assert any(one.startswith('cp -f /php-stage/.env') for one in run)
-    assert f'{repo}/.env' not in ' '.join(run)                      # bind-файлом внутрь копии — нельзя
+    assert f'{repo}/.env' not in ' '.join(run)                      # not as a bind file inside the copy
     assert '--env-file' in run and 'DATABASE_PASSWORD=secret' in envs[0]
-    assert not any('secret' in part for part in run)                 # секреты не в командной строке
+    assert not any('secret' in part for part in run)                 # secrets do not go in the command line
     assert run[run.index('--filter') + 1] == 'AcmePay'
-    assert 'bin/phpunit' in run                                      # bin из основной, если в копии нет
+    assert 'bin/phpunit' in run                                      # the bin from the main checkout if the copy lacks it
 
 
 def test_phpunit_digest_failures_and_sweep(tmp_path, monkeypatch):
@@ -149,12 +149,12 @@ def test_phpcs_delta_against_base(tmp_path, monkeypatch):
     calls, _ = _fake_docker(monkeypatch, _config(repo), [(now, 1), (base, 1)])
     result = php.project_worktree_php_test(str(repo), str(tree), 'phpcs')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a) and '/php-base' not in ' '.join(a))
-    assert {'a.php', 'b.php', 'd.php'} <= set(run[-3:])              # гоним по изменённым
+    assert {'a.php', 'b.php', 'd.php'} <= set(run[-3:])              # we run over the changed ones
     assert '--standard=ruleset.xml' in run
     back = [a for a in calls if a[:2] == ['docker', 'run'] and '/php-base/c.php' in ' '.join(a)]
-    assert back and '/php-base/a.php' in back[0]                     # переименованный — по старому пути в базе
-    assert result['failed'] == 1                                     # ошибок, не предупреждений
-    assert 'находок 2' in result['digest'] and 'дельта против базы +1 (было 1)' in result['digest']
+    assert back and '/php-base/a.php' in back[0]                     # a renamed file by its old path in the base
+    assert result['failed'] == 1                                     # errors, not warnings
+    assert '2 findings' in result['digest'] and 'delta against the base +1 (was 1)' in result['digest']
 
 
 def test_phpcs_skips_when_nothing_changed(tmp_path, monkeypatch):
@@ -162,8 +162,8 @@ def test_phpcs_skips_when_nothing_changed(tmp_path, monkeypatch):
     tree = _worktree(repo, tmp_path)
     calls, _ = _fake_docker(monkeypatch, _config(repo))
     result = php.project_worktree_php_test(str(repo), str(tree), 'phpcs')
-    assert result['ok'] and result['code'] == 0 and 'гнать нечего' in result['digest']
-    assert [a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a)] == []   # прогона не было
+    assert result['ok'] and result['code'] == 0 and 'nothing to run' in result['digest']
+    assert [a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a)] == []   # there was no run
 
 
 def test_behat_name_path_and_digest(tmp_path, monkeypatch):
@@ -176,19 +176,19 @@ def test_behat_name_path_and_digest(tmp_path, monkeypatch):
                                            filt='Wallet', path='behat/features/acmepay')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
     assert run[-1] == 'behat/features/acmepay'
-    assert run[run.index('--name', run.index('--name') + 1) + 1] == 'Wallet'   # второй — behat'овский
+    assert run[run.index('--name', run.index('--name') + 1) + 1] == 'Wallet'   # the second one is behat's
     assert result['failed'] == 1 and result['failures'] == ['behat/features/acmepay/w.feature:12']
-    assert 'behat: 2 сценариев (1 passed, 1 failed)' in result['digest']
+    assert 'behat: 2 scenarios (1 passed, 1 failed)' in result['digest']
 
 
 def test_empty_config_file_is_restaged(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
-    _write(tree / 'behat.yml', '')                                 # «точка монтирования» прошлого прогона
+    _write(tree / 'behat.yml', '')                                 # the "mount point" of a past run
     calls, _ = _fake_docker(monkeypatch, _config(repo), [('2 scenarios (2 passed)\n', 0)])
     php.project_worktree_php_test(str(repo), str(tree), 'behat')
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
-    assert any('cp -f /php-stage/behat.yml' in one for one in run)   # пустой файл — не «файл есть»
+    assert any('cp -f /php-stage/behat.yml' in one for one in run)   # an empty file is not "the file exists"
 
 
 def test_without_php_service_is_error(tmp_path, monkeypatch):
@@ -199,24 +199,24 @@ def test_without_php_service_is_error(tmp_path, monkeypatch):
     _fake_docker(monkeypatch, config)
     try:
         php.project_worktree_php_test(str(repo), str(tree), 'phpunit')
-        assert False, 'молча не проходит'
+        assert False, 'it does not pass silently'
     except ValueError as err:
         assert 'nginx' in str(err)
 
 
 def test_positional_copy_runs_against_main_checkout(tmp_path, monkeypatch):
-    """`test <копия> --suite …` без `--worktree`: compose-проект, образ и vendor — от основной выкладки."""
+    """`test <copy> --suite …` without `--worktree`: the compose project, the image and vendor come from the main checkout."""
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
     calls, envs = _fake_docker(monkeypatch, _config(repo), [('OK (4 tests, 20 assertions)\n', 0)])
     result = php.project_worktree_php_test(str(tree), '', 'phpunit', 'PaymentRedirectUriFactory')
     config = next(a for a in calls if a[:2] == ['docker', 'compose'])
-    assert config[-2:] == ['--cwd', str(repo)]          # не папка копии: оттуда имя `<копия>-php-fpm`
+    assert config[-2:] == ['--cwd', str(repo)]          # not the copy folder: that is where `<copy>-php-fpm` comes from
     run = next(a for a in calls if a[:2] == ['docker', 'run'] and ':/sweep' not in ' '.join(a))
-    assert 'shop-php-fpm' in run                       # образ основной картинки
-    assert f'{tree}:/usr/src/app' in run               # код — из копии
+    assert 'shop-php-fpm' in run                       # the image of the main image
+    assert f'{tree}:/usr/src/app' in run               # the code comes from the copy
     assert f'{repo}/vendor:/usr/src/app/vendor:ro' in run
-    assert 'APP_ENV=test' in envs[0]                   # тестовая база, как в проверенной вручную команде
+    assert 'APP_ENV=test' in envs[0]                   # the test database, as in the manually verified command
     assert result['passed'] == 4 and 'OK' in result['digest'] and result['ok']
 
 
@@ -237,7 +237,7 @@ def test_phpunit_filter_without_tests_is_not_unparsed(tmp_path, monkeypatch):
     tree = _worktree(repo, tmp_path)
     _fake_docker(monkeypatch, _config(repo), [('No tests executed!\n', 17)])
     result = php.project_worktree_php_test(str(repo), str(tree), 'phpunit', 'PaymentRedirectUriFactory')
-    assert 'ни один тест' in result['digest'] and 'не разобран' not in result['digest']
+    assert 'no test matched the filter' in result['digest'] and 'not parsed' not in result['digest']
     assert not result['ok'] and result['code'] == 17
 
 
@@ -245,10 +245,10 @@ def test_php_up_raises_stack_of_main(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
     calls, _ = _fake_docker(monkeypatch, _config(repo))
-    note = php.project_worktree_php_up(str(tree))      # позиционная копия: стек — основной выкладки
+    note = php.project_worktree_php_up(str(tree))      # a positional copy: the stack is the main checkout's
     up = next(a for a in calls if a[:2] == ['docker', 'compose'] and 'up' in a)
     assert '-d' in up and up[-2:] == ['--cwd', str(repo)]
-    assert 'поднят' in note
+    assert 'is raised' in note
 
 
 def test_php_up_without_php_service_is_error(tmp_path, monkeypatch):
@@ -259,6 +259,6 @@ def test_php_up_without_php_service_is_error(tmp_path, monkeypatch):
     _fake_docker(monkeypatch, config)
     try:
         php.project_worktree_php_up(str(tree))
-        assert False, 'молча не проходит'
+        assert False, 'it does not pass silently'
     except ValueError as err:
         assert 'nginx' in str(err)

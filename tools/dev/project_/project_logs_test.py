@@ -1,7 +1,7 @@
-"""`project_logs_test`: разбор curl, поиск по файлу, делегирование opensearch, загрузка объявления.
+"""`project_logs_test`: parsing curl, the file search, the opensearch delegation, loading the declaration.
 
-Сети нет: `opensearch_hits` подменяется, cookie — из `.env` вымышленного магазина в
-tmp-корне, файлы логов — с выдуманными строками.
+There is no network: `opensearch_hits` is substituted, the cookie comes from the `.env` of an
+imaginary shop in the tmp root, the log files hold imaginary lines.
 """
 import json
 from datetime import datetime, timedelta
@@ -45,7 +45,7 @@ def test_curl_cookie_escaped_quotes():
     assert got['cookies'] == {'token': "'q u'"}
 
 
-# ------------------------------------------------------------------- файл
+# ------------------------------------------------------------------- a file
 
 @pytest.fixture
 def logfile(tmp_path):
@@ -55,10 +55,10 @@ def logfile(tmp_path):
     now_s = now.strftime('%Y-%m-%d %H:%M:%S')
     path = tmp_path / 'app-stage.log'
     path.write_text(
-        f'{old} orders ERROR старый\n'
-        f'{recent} orders ERROR свежий\n'
+        f'{old} orders ERROR stale\n'
+        f'{recent} orders ERROR fresh\n'
         f'{now_s} payments WARN paid\n'
-        'строка без времени ERROR\n', encoding='utf-8')
+        'a line without a timestamp ERROR\n', encoding='utf-8')
     return tmp_path, path
 
 
@@ -66,8 +66,8 @@ def test_file_search_query_window_and_tail(logfile):
     tmp, path = logfile
     src = LogSource(kind='file', env='stage', path=str(tmp / 'app-{env}.log'))
     hits = project_logs_search('error', 'stage', since='1h', limit=2, sources=[src])
-    assert [h['_source']['line'] for h in hits][-1].endswith('без времени ERROR')
-    assert all('старый' not in h['_source']['line'] for h in hits)
+    assert [h['_source']['line'] for h in hits][-1].endswith('a timestamp ERROR')
+    assert all('stale' not in h['_source']['line'] for h in hits)
     assert hits[0]['index'] == str(path)
 
 
@@ -81,7 +81,7 @@ def test_file_search_service_filter(logfile):
 
 def test_file_search_missing_file(tmp_path):
     src = LogSource(env='dev', path=str(tmp_path / 'nope-{env}.log'))
-    with pytest.raises(ValueError, match='файла логов нет'):
+    with pytest.raises(ValueError, match='there is no log file'):
         project_logs_search('x', 'dev', sources=[src])
 
 
@@ -89,7 +89,7 @@ def test_pick_and_missing_env(tmp_path):
     (tmp_path / 'app-stage.log').write_text('', encoding='utf-8')
     src = LogSource(env='stage', path=str(tmp_path / 'app-{env}.log'))
     assert project_logs_search('all', 'stage', since='', sources=[src]) == []
-    with pytest.raises(ValueError, match='источника логов среды'):
+    with pytest.raises(ValueError, match='there is no log source for the environment'):
         project_logs_search('x', 'prod', sources=[src])
 
 
@@ -131,11 +131,11 @@ def test_os_url_from_registry_and_default_config(os_capture):
     src = LogSource(kind='opensearch', env='prod', index_template='shop-{env}-*')
     project_logs_search('all', 'prod', sources=[src], env_reg=ENV, root='/')
     call = os_capture[0]
-    assert call['env'] is None                     # конфиг по умолчанию бэкенда
-    assert call['index'] == 'shop-prod-*'          # {env} у прода — без префикса
+    assert call['env'] is None                     # the default config of the backend
+    assert call['index'] == 'shop-prod-*'          # {env} for prod — no prefix
 
 
-# ------------------------------------------------------ объявление и CLI
+# ------------------------------------------------------ the declaration and CLI
 
 @pytest.fixture
 def project(tmp_path):
@@ -166,7 +166,7 @@ def test_cli_finds_and_returns_zero(project, capsys):
 
 
 def test_cli_without_hits_is_one(project, capsys):
-    assert _main(['ничего-нет', '--env', 'stage', '--root', str(project)]) == 1
+    assert _main(['nothing-there', '--env', 'stage', '--root', str(project)]) == 1
 
 
 def test_cli_json_mode(project, capsys):

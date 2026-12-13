@@ -1,24 +1,24 @@
 """
-Отчёт о сделанной задаче: spec JSON → проверка → markdown + PDF → публикация, наружу только по --yes.
+A report on a finished task: a JSON spec → a check → markdown + PDF → publication, outward only with --yes.
 
-«Собери отчёт по задаче» — раньше это был скрипт на каждый проект: картинки складывались
-в одну папку, текст писался в comment.txt, публикация жила в том же файле и выстреливала
-в живую задачу одним неверным флагом. Здесь механика общая, а адрес — проектная
-объявленная: `ReportSpec` (шаги, картинки, стрелки на них) проверяется
-`project_report_check` до первого наружного действия, рендерится в markdown и PDF
-(печать — общий `pdf_.pdf_report`), а куда публиковать — решает `ReportPublisher`,
-который проект объявляет сам в `.clacoto/clacoto_/clacoto_report.py`
-(`clacoto_report_publisher()`; правила по видам отчёта — `clacoto_report_rules()`).
+"Build the task report" used to be one script per project: pictures went into a single folder, the
+text was written to comment.txt, and publication lived in the same file and fired at a live task
+on a single wrong flag. Here the mechanics is shared while the address is a project declaration:
+`ReportSpec` (steps, pictures, arrows on them) is checked by `project_report_check` before the
+first outward action, rendered into markdown and PDF (printing — the shared `pdf_.pdf_report`), and
+where to publish is decided by `ReportPublisher`, which the project declares itself in
+`.clacoto/clacoto_/clacoto_report.py` (`clacoto_report_publisher()`; rules by report kind —
+`clacoto_report_rules()`).
 
     cct project_.project_report check spec.json
     cct project_.project_report render spec.json --out out/ --formats md,pdf
     cct project_.project_report publish spec.json --out out/ --yes
 
-Слоя для Jira/Confluence тут нет намеренно: у каждого проекта своя площадка и свои
-обязательные шаги; в слое живёт только переносимый `ReportFolderPublisher` — копия
-в локальный каталог (для обкатки и для «опубликуй в папку»). Spec при сохранении
-не перезаписывается никогда (тот же O_EXCL, что у следов прогонов), публикация —
-только по явному `--yes`: наружу отчёт уходит один раз и читателям виден навсегда.
+There is deliberately no Jira/Confluence layer: every project has its own platform and its own
+mandatory steps; the layer only carries the portable `ReportFolderPublisher` — a copy into a local
+directory (for a rehearsal and for "publish into a folder"). A spec is never overwritten on save
+(the same O_EXCL as the run traces), publication happens only on an explicit `--yes`: the report
+goes outward once and stays visible to its readers forever.
 """
 import argparse
 import json
@@ -35,24 +35,24 @@ from project_.project_run_artifact import project_run_save
 from project_.project_tools import (PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_NS, project_tools_declaration,
                                 project_tools_load)
 
-# Функции объявления проекта в `.clacoto/clacoto_/clacoto_report.py`.
+# The project declaration functions in `.clacoto/clacoto_/clacoto_report.py`.
 PROJECT_REPORT_PUBLISH_FN = 'clacoto_report_publisher'
 PROJECT_REPORT_RULES_FN = 'clacoto_report_rules'
 
 
-# ---------------------------------------------------------------------- модель
+# ---------------------------------------------------------------------- model
 
 @dataclass
 class ReportStep:
-    """Один шаг отчёта: заголовок, текст, кадры и стрелки на них.
+    """One report step: a heading, text, shots and arrows on them.
 
     Args:
-        title: заголовок шага; по нему правила вида отчёта спрашивают обязательные.
-        text: что на шаге сделано; пуст с пустым `shots` — отчёт не пройдёт проверку.
-        shots: пути к картинкам (относительно файла spec или абсолютные).
-        arrows: [{'shot': путь из `shots`, 'box': [x, y, w, h], 'label': подпись}] —
-            при рендере рамка со стрелкой рисуются `image_.image_arrow` на копии кадра.
-        highlights: короткие подписи-акценты, печатаются списком под текстом.
+        title: the step heading; the report kind rules ask for the mandatory ones by it.
+        text: what the step did; empty together with an empty `shots` — the report fails the check.
+        shots: paths to the pictures (relative to the spec file or absolute).
+        arrows: [{'shot': a path from `shots`, 'box': [x, y, w, h], 'label': a caption}] —
+            at render time the frame with the arrow is drawn by `image_.image_arrow` on a copy of the shot.
+        highlights: short accent captions, printed as a list under the text.
     """
     title: str = ''
     text: str = ''
@@ -63,17 +63,17 @@ class ReportStep:
 
 @dataclass
 class ReportSpec:
-    """Отчёт: задача, автор, вид, шаги. JSON-форма — те же ключи, лишние — в `extra`.
+    """A report: the task, the author, the kind, the steps. The JSON form — the same keys, extras go to `extra`.
 
     Args:
-        title: заголовок отчёта.
-        task: идентификатор задачи — непрозрачная строка, слой её не разбирает.
-        author: кто отчёт пишет.
-        kind: вид отчёта (`feature`, `bugfix`, …); правила по видам объявляет проект.
-        steps: список `ReportStep`.
-        extra: ключи JSON, которые слой не знает, — доезжают до файла как есть.
-        base: каталог spec-файла (в JSON не пишется); по нему разрешаются относительные
-            пути кадров, рендер из каталога публикации их не теряет.
+        title: the report heading.
+        task: the task identifier — an opaque string, the layer does not parse it.
+        author: who writes the report.
+        kind: the report kind (`feature`, `bugfix`, …); the project declares the rules by kind.
+        steps: a list of `ReportStep`.
+        extra: JSON keys the layer does not know — they reach the file as they are.
+        base: the directory of the spec file (not written into JSON); relative shot paths are
+            resolved against it, a render from the publication directory does not lose them.
     """
     title: str = ''
     task: str = ''
@@ -84,7 +84,7 @@ class ReportSpec:
     base: str = ''
 
     def to_dict(self) -> dict:
-        """JSON-форма spec'а: dict с ключами `title`, `task`, `author`, `kind`, `steps`."""
+        """The JSON form of the spec: a dict with the keys `title`, `task`, `author`, `kind`, `steps`."""
         got = {'title': self.title, 'task': self.task, 'author': self.author,
                'kind': self.kind,
                'steps': [{'title': s.title, 'text': s.text, 'shots': list(s.shots),
@@ -99,16 +99,16 @@ _STEP_KEYS = ('title', 'text', 'shots', 'arrows', 'highlights')
 
 def project_report_load(path: str) -> ReportSpec:
     """
-    Прочитать spec отчёта из JSON-файла; относительные кадры привязать к его каталогу.
+    Read the report spec from a JSON file; tie relative shots to its directory.
 
     Args:
-        path: путь к spec.json.
+        path: the path to spec.json.
 
     Returns:
-        ReportSpec: шаги — `ReportStep`, незнакомые ключи — в `extra`.
+        ReportSpec: the steps are `ReportStep`, unknown keys go to `extra`.
 
     Raises:
-        ValueError: файл не читается или это не JSON-объект.
+        ValueError: the file does not read or is not a JSON object.
     """
     file = Path(path)
     try:
@@ -116,11 +116,11 @@ def project_report_load(path: str) -> ReportSpec:
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f'spec {path}: {exc}') from None
     if not isinstance(raw, dict):
-        raise ValueError(f'spec {path}: ожидается JSON-объект')
+        raise ValueError(f'spec {path}: a JSON object is expected')
     steps = []
     for one in raw.get('steps') or []:
         if not isinstance(one, dict):
-            raise ValueError(f'spec {path}: шаг отчёта обязан быть объектом')
+            raise ValueError(f'spec {path}: a report step must be an object')
         steps.append(ReportStep(**{k: one.get(k) or [] if k in ('shots', 'arrows', 'highlights')
                                    else one.get(k, '') for k in _STEP_KEYS}))
     known = {'title', 'task', 'author', 'kind', 'steps'}
@@ -132,17 +132,17 @@ def project_report_load(path: str) -> ReportSpec:
 
 def project_report_save(spec, path: str) -> Path:
     """
-    Сохранить spec отчёта JSON-ом, не перезаписывая существующий файл (O_EXCL).
+    Save the report spec as JSON without overwriting an existing file (O_EXCL).
 
     Args:
-        spec: `ReportSpec` или dict в JSON-форме.
-        path: куда писать; каталог создаётся.
+        spec: a `ReportSpec` or a dict in the JSON form.
+        path: where to write; the directory is created.
 
     Returns:
-        Path: созданный файл.
+        Path: the created file.
 
     Raises:
-        FileExistsError: файл уже есть — правки чужого spec'а затираются молча.
+        FileExistsError: the file already exists — someone else's spec edits would be erased silently.
     """
     raw = spec.to_dict() if isinstance(spec, ReportSpec) else dict(spec)
     target = Path(path)
@@ -151,82 +151,82 @@ def project_report_save(spec, path: str) -> Path:
     try:
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
-        raise FileExistsError(f'{target} уже есть: spec не затирает чужие правки') from None
+        raise FileExistsError(f'{target} already exists: a spec does not overwrite foreign edits') from None
     with os.fdopen(fd, 'w') as handle:
         handle.write(text)
     return target
 
 
-# --------------------------------------------------------------------- проверка
+# --------------------------------------------------------------------- the check
 
 def project_report_check(spec, rules=None) -> list[str]:
     """
-    Проверить отчёт до публикации: пустые шаги, пропавшие кадры, обязательные по виду.
+    Check the report before publication: empty steps, missing shots, the mandatory ones by kind.
 
     Args:
-        spec: `ReportSpec` (пути кадров разрешаются относительно `spec.base`).
-        rules: {kind: [заголовки обязательных шагов]} — из `clacoto_report_rules()`;
-            вида нет в словаре — требований нет.
+        spec: a `ReportSpec` (shot paths resolve against `spec.base`).
+        rules: {kind: [headings of mandatory steps]} — from `clacoto_report_rules()`;
+            a kind missing from the dict — no requirements.
 
     Returns:
-        list[str]: проблемные строки; пусто — отчёт можно публиковать.
+        list[str]: the problem lines; empty — the report may be published.
     """
     problems = []
     if not spec.title.strip():
-        problems.append('пустой заголовок отчёта')
+        problems.append('the report heading is empty')
     if not str(spec.task).strip():
-        problems.append('не названа задача (`task`)')
+        problems.append('the task is not named (`task`)')
     if not spec.author.strip():
-        problems.append('не назван автор (`author`)')
+        problems.append('the author is not named (`author`)')
     if not spec.steps:
-        problems.append('в отчёте нет ни одного шага')
+        problems.append('the report has no steps at all')
     seen = {}
     for number, step in enumerate(spec.steps, 1):
         if not step.title.strip():
-            problems.append(f'шаг {number}: пустой заголовок')
+            problems.append(f'step {number}: the heading is empty')
         if not step.text.strip() and not step.shots:
-            problems.append(f'шаг {number} ({step.title or "без имени"}): ни текста, ни кадров')
+            problems.append(f'step {number} ({step.title or "unnamed"}): neither text nor shots')
         shot_names = set()
         for shot in step.shots:
             file = _project_report_path(spec, shot)
             if not file.is_file():
-                problems.append(f'шаг {number}: кадр не найден: {shot}')
+                problems.append(f'step {number}: the shot was not found: {shot}')
             name = Path(str(shot)).name
             if name in shot_names or seen.setdefault(name, number) != number:
-                problems.append(f'шаг {number}: имя кадра {name} занято другим кадром')
+                problems.append(f'step {number}: the shot name {name} is taken by another shot')
             shot_names.add(name)
         for arrow in step.arrows:
             if str(arrow.get('shot', '')) not in [str(s) for s in step.shots]:
-                problems.append(f'шаг {number}: стрелка ссылается на кадр {arrow.get("shot")!r}, '
-                                f'которого шаг не показывает')
+                problems.append(f'step {number}: the arrow points at the shot {arrow.get("shot")!r}, '
+                                f'which the step does not show')
             elif not arrow.get('box'):
-                problems.append(f'шаг {number}: у стрелки нет box [x, y, w, h]')
+                problems.append(f'step {number}: the arrow has no box [x, y, w, h]')
     required = (rules or {}).get(spec.kind) or []
     titles = {step.title.strip().casefold() for step in spec.steps}
     for want in required:
         if str(want).strip().casefold() not in titles:
-            problems.append(f'шаг «{want}» обязателен для вида отчёта {spec.kind!r}, в отчёте его нет')
+            problems.append(f'the step "{want}" is mandatory for the report kind {spec.kind!r} and the report lacks it')
     return problems
 
 
-# ----------------------------------------------------------------------- рендер
+# ----------------------------------------------------------------------- the render
 
 def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
     """
-    Собрать файлы отчёта: кадры (со стрелками) — в подкаталог shots/, markdown, PDF — печать `pdf_report`.
+    Assemble the report files: the shots (with arrows) into the shots/ subdirectory, markdown, and a PDF printed by `pdf_report`.
 
     Args:
         spec: `ReportSpec`.
-        out_dir: каталог публикации; пересоздаётся идемпотентно (свои артефакты
-            перезаписываются, spec остаётся нетронутым).
-        formats: что печатать; `'pdf'` идёт `pdf_.pdf_report.pdf_report_build`
-            (нужен chrome), `'md'` — только markdown.
+        out_dir: the publication directory; recreated idempotently (its own artifacts are
+            overwritten, the spec stays untouched).
+        formats: what to print; `'pdf'` goes through `pdf_.pdf_report.pdf_report_build`
+            (chrome is needed), `'md'` — markdown only.
 
     Returns:
-        dict: {'dir', 'md', 'pdf', 'shots': [пути]} — `pdf` пуст, когда формата нет.
+        dict: {'dir', 'md', 'pdf', 'shots': [paths]} — `pdf` is empty when the format is absent.
 
     Raises:
-        ValueError: кадр не найден на диске (рендер не рисует отчёт по несуществующим файлам).
+        ValueError: a shot is not found on disk (a render does not draw a report over files that do not exist).
     """
     out = Path(out_dir)
     shots_dir = out / 'shots'
@@ -236,7 +236,7 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
         for shot in step.shots:
             source = _project_report_path(spec, shot)
             if not source.is_file():
-                raise ValueError(f'кадр не найден: {shot}')
+                raise ValueError(f'the shot was not found: {shot}')
             target = shots_dir / source.name
             if str(shot) not in copied:
                 shutil.copy2(source, target)
@@ -246,7 +246,7 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
                 from image_.image_arrow import image_arrows
                 for m in marks:
                     if not m.get('box'):
-                        raise ValueError(f'у стрелки на кадр {shot!r} нет box [x, y, w, h]')
+                        raise ValueError(f'the arrow on the shot {shot!r} has no box [x, y, w, h]')
                 image_arrows(str(copied[str(shot)]),
                              [{'box': list(m['box']), 'label': m.get('label', '')} for m in marks])
                 rendered_shots.add(str(shot))
@@ -258,7 +258,7 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
     if 'pdf' in formats:
         from pdf_.pdf_ import pdf_chrome
         if pdf_chrome() is None:
-            print('⚠ chrome для печати не найден — pdf не собран, markdown готов',
+            print('⚠ chrome for printing was not found — no pdf assembled, markdown is ready',
                   file=sys.stderr)
         else:
             from pdf_.pdf_report import pdf_report_build, pdf_report_summary
@@ -269,7 +269,7 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
 
 
 def _project_report_md(spec, copied: dict) -> str:
-    """markdown отчёта: шапка, нумерованные шаги, кадры фигурами, акценты списком."""
+    """The markdown of a report: a header, numbered steps, shots as figures, accents as a list."""
     lines = [f'# {spec.title}', '',
              f'Task: `{spec.task}` · Author: {spec.author} · Kind: {spec.kind}', '']
     for number, step in enumerate(spec.steps, 1):
@@ -284,27 +284,27 @@ def _project_report_md(spec, copied: dict) -> str:
 
 
 def _project_report_path(spec, shot: str) -> Path:
-    """Путь кадра: абсолют как есть, относительный — от каталога spec'а."""
+    """The path of a shot: an absolute one as it is, a relative one from the spec directory."""
     file = Path(str(shot))
     return file if file.is_absolute() else Path(spec.base or '.') / file
 
 
-# ------------------------------------------------------------------ публикация
+# ------------------------------------------------------------------ publication
 
 class ReportPublisher(ABC):
-    """Куда уходит отчёт: проект объявляет своего издателя в `clacoto_report_publisher()`."""
+    """Where the report goes: the project declares its publisher in `clacoto_report_publisher()`."""
 
     @abstractmethod
     def publish(self, spec, rendered: dict) -> str:
-        """Опубликовать собранный отчёт; вернуть url, по которому он теперь виден."""
+        """Publish the assembled report; return the url where it is now visible."""
 
 
 class ReportFolderPublisher(ReportPublisher):
-    """Локальная папка как площадка: копия собранных файлов, url — `file://…/report.md`.
+    """A local folder as the platform: a copy of the assembled files, the url is `file://…/report.md`.
 
-    Нужен для обкатки флоу без внешней площадки и для проектов, где «публикация» —
-    это скинуть отчёт в расшаренный каталог. Каталог цели не перезаписывается:
-    занято имя — к имени добавляется суффикс.
+    It is needed to rehearse the flow without an external platform and for projects where
+    "publication" means dropping the report into a shared directory. The target directory is not
+    overwritten: a taken name gets a suffix.
     """
 
     def __init__(self, folder: str):
@@ -323,19 +323,19 @@ class ReportFolderPublisher(ReportPublisher):
             except FileExistsError:
                 continue
         else:
-            raise RuntimeError(f'в {self.folder} пять имён подряд заняты')
+            raise RuntimeError(f'in {self.folder} five names in a row are taken')
         return (dest / 'report.md').as_uri()
 
 
 def project_report_publisher(root: str = '.'):
     """
-    Издатель отчётов проекта из `.clacoto/clacoto_/clacoto_report.py`; нет — None.
+    The report publisher of the project from `.clacoto/clacoto_/clacoto_report.py`; none — None.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        ReportPublisher либо None — проект не объявил `clacoto_report_publisher()`.
+        ReportPublisher or None — the project has not declared `clacoto_report_publisher()`.
     """
     module = _project_report_module(root)
     factory = getattr(module, PROJECT_REPORT_PUBLISH_FN, None) if module else None
@@ -344,13 +344,13 @@ def project_report_publisher(root: str = '.'):
 
 def project_report_rules(root: str = '.') -> dict:
     """
-    Обязательные шаги по видам отчёта: {kind: [заголовки]} из файла объявления проекта.
+    The mandatory steps by report kind: {kind: [headings]} from the project declaration file.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        dict: пуст, если проект правил не объявил (`clacoto_report_rules()`).
+        dict: empty if the project has not declared any rules (`clacoto_report_rules()`).
     """
     module = _project_report_module(root)
     fn = getattr(module, PROJECT_REPORT_RULES_FN, None) if module else None
@@ -358,7 +358,7 @@ def project_report_rules(root: str = '.') -> dict:
 
 
 def _project_report_module(root: str):
-    """Модуль объявления отчётов; нет файла — None, битый файл уже назван в stderr."""
+    """The report declaration module; no file — None, a broken file is already named in stderr."""
     return project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_REPORT_FILE),
                               f'{PROJECT_TOOLS_NS}clacoto_report')
 
@@ -368,23 +368,23 @@ def _project_report_module(root: str):
 def _main(argv=None) -> int:
     """CLI: python3 -m project_.project_report check|render|publish <spec.json> [--yes]."""
     parser = argparse.ArgumentParser(
-        prog='project_report', description='Отчёт о задаче: проверка, рендер, публикация')
+        prog='project_report', description='A report on a task: check, render, publication')
     sub = parser.add_subparsers(dest='cmd', required=True)
-    for cmd, help_text in (('check', 'проверить spec до публикации'),
-                           ('render', 'собрать md/pdf из spec'),
-                           ('publish', 'опубликовать собранный отчёт (нужен --yes)')):
+    for cmd, help_text in (('check', 'check the spec before publication'),
+                           ('render', 'assemble md/pdf from the spec'),
+                           ('publish', 'publish the assembled report (--yes is needed)')):
         sp = sub.add_parser(cmd, help=help_text)
-        sp.add_argument('spec', help='spec.json отчёта')
+        sp.add_argument('spec', help='the report spec.json')
         if cmd != 'check':
-            sp.add_argument('--out', default='', help='каталог артефактов; по умолчанию <spec>-out')
+            sp.add_argument('--out', default='', help='the artifact directory; <spec>-out by default')
         if cmd != 'check':
-            sp.add_argument('--formats', default='md,pdf', help='что печатать (md,pdf)')
+            sp.add_argument('--formats', default='md,pdf', help='what to print (md,pdf)')
         if cmd == 'publish':
-            sp.add_argument('--yes', action='store_true', help='подтверждение наружу')
-            sp.add_argument('--folder', default='', help='публикация в локальную папку '
-                                                         '(когда проект не объявил издателя)')
+            sp.add_argument('--yes', action='store_true', help='the confirmation to go outward')
+            sp.add_argument('--folder', default='', help='publication into a local folder '
+                                                         '(when the project has not declared a publisher)')
         if cmd != 'check':
-            sp.add_argument('--root', default='.', help='корень проекта')
+            sp.add_argument('--root', default='.', help='the project root')
     ns = parser.parse_args(argv)
 
     try:
@@ -398,11 +398,11 @@ def _main(argv=None) -> int:
         if problems:
             print('\n'.join(f'❌ {p}' for p in problems))
             return 1
-        print('✅ проблем нет')
+        print('✅ no problems')
         return 0
     out_dir = getattr(ns, 'out', '') or str(Path(ns.spec).resolve()) + '-out'
     if problems:
-        print('публикация отказана: исправь, покажет `check`:\n' +
+        print('publication refused: fix it, `check` will show it:\n' +
               '\n'.join(f'  ❌ {p}' for p in problems), file=sys.stderr)
         return 1
     try:
@@ -411,27 +411,27 @@ def _main(argv=None) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
-    print(f'отчёт собран: {rendered["dir"]}')
+    print(f'the report is assembled: {rendered["dir"]}')
     if rendered['pdf']:
         print(rendered['pdf_summary'])
     if ns.cmd == 'render':
         return 0 if rendered.get('pdf_ok', True) else 1
     if not rendered.get('pdf_ok', True):
-        print('не публикую: проверка PDF нашла проблемы — поправь и собери заново', file=sys.stderr)
+        print('not publishing: the PDF check found problems — fix it and assemble again', file=sys.stderr)
         return 1
     if not ns.yes:
-        print('не публикую: наружу отчёт уходит только по --yes', file=sys.stderr)
+        print('not publishing: the report goes outward only with --yes', file=sys.stderr)
         return 2
     publisher = ReportFolderPublisher(ns.folder) if ns.folder else \
         project_report_publisher(getattr(ns, 'root', '.'))
     if publisher is None:
-        print(f'издателя нет: объявь {PROJECT_TOOLS_NS}/clacoto_report.py::'
-              f'{PROJECT_REPORT_PUBLISH_FN}() или укажи --folder', file=sys.stderr)
+        print(f'there is no publisher: declare {PROJECT_TOOLS_NS}/clacoto_report.py::'
+              f'{PROJECT_REPORT_PUBLISH_FN}() or point at --folder', file=sys.stderr)
         return 2
     url = publisher.publish(spec, rendered)
     project_run_save({'task': spec.task, 'kind': spec.kind, 'url': url,
                       'rendered': rendered['dir']}, cmd='report-publish')
-    print(f'опубликовано: {url}')
+    print(f'published: {url}')
     return 0
 
 

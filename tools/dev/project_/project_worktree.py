@@ -1,30 +1,30 @@
 """
-Панель задачи над worktree: поднять, дождаться здоровья, снять — и ссылки целы.
+The task panel over a worktree: raise it, wait for health, take it down — and the links stay intact.
 
-Выкладка задачи временная: контейнер монтирует её каталог вместо репозитория,
-и пока в каталоге нет ссылок на хостовые пути (`.env`, `.venv`, общий слой),
-контейнер видит пустой `/app` и падает на `Could not import module`, что про
-исчезнувший worktree не говорит ничего. Ссылки и переменную каталога подставляли
-руками, сеть compose создавали новую — и ловили «all predefined address pools
-have been fully subnetted» на машине, где мостовых сетей уже под тридцать.
+The task checkout is temporary: the container mounts its directory instead of the repository, and
+while the directory has no links to host paths (`.env`, `.venv`, the shared layer), the container
+sees an empty `/app` and dies with `Could not import module`, which says nothing about a vanished
+worktree. The links and the directory variable were substituted by hand, a new compose network was
+created — and the machine, which already has nearly thirty bridge networks, answered with "all
+predefined address pools have been fully subnetted".
 
-Здесь круг целиком: проверить ссылки, поднять сервис от корня **основной**
-выкладки (compose помнит проект от своего каталога — сеть берётся готовая),
-передать переменной путь каталога задачи, дождаться `/health`, вернуть base url
-для сюит. На выходе — снять сервис, пока каталог не удалён.
+Here the whole circle is: check the links, raise the service from the root of the **main**
+checkout (compose remembers the project by its directory — the network is taken ready-made), pass
+the task directory path through a variable, wait for `/health`, return the base url for the suites.
+On the way out — take the service down before the directory is deleted.
 
-Второй путь — `project_worktree_test`: **одноразовый** сервер на свою копию и прогон
-тестов против него. Сервис задачи один на машину (QA конвейера), а параллельных
-копий бывает несколько (раздача задач субагентам с `--worktree`) — им нужен каждому свой.
+The second path is `project_worktree_test`: a **one-off** server for one's own copy and a test run
+against it. There is one task service per machine (the QA pipeline), while there may be several
+parallel copies (tasks handed to subagents with `--worktree`) — each of them needs its own.
 
-Третий — PHP-проектам, где постоянного сервиса задачи нет: сюита (`phpunit`,
-`behat`, `phpcs`, `psalm`) прогоняется php-fpm-контейнером над копией, а не
-основной выкладкой, куда та по привычке `compose exec` смонтирована. Механика —
+The third is for PHP projects, which have no permanent task service: the suite (`phpunit`,
+`behat`, `phpcs`, `psalm`) is run by a php-fpm container over the copy, not over the main checkout
+where `compose exec` habitually mounts it. The mechanics —
 `project_worktree_php.py`.
 
 ```bash
-python3 -m project_.project_worktree test tests/test_x.py --worktree <копия>
-python3 -m project_.project_worktree test <репо> --worktree <копия> --suite phpunit --filter AcmePay
+python3 -m project_.project_worktree test tests/test_x.py --worktree <copy>
+python3 -m project_.project_worktree test <repo> --worktree <copy> --suite phpunit --filter AcmePay
 ```
 """
 import argparse
@@ -43,19 +43,19 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and tools/* on the path itself
 
 from http_.http_pool import http_pool_client
 from project_.project_ import project_git
 from project_.project_worktree_php import project_worktree_php_test, project_worktree_php_up
 
-# Что обязано быть ссылкой в каталоге задачи: compose монтирует каталог задачи
-# целиком, а симлинки из основной выкладки в него не едут — без них `.env`
-# пустой, интерпретатор не тот, общий слой не виден.
+# What must be a link in the task directory: compose mounts the task directory
+# wholesale, and symlinks from the main checkout do not travel into it — without them `.env`
+# is empty, the interpreter is the wrong one, the shared layer is invisible.
 PROJECT_WORKTREE_LINKS = ('.env', '.env.local', '.venv', 'clacoto', 'py_modules')
 
-# Имя переменной, из которой compose берёт каталог задачи. Другой проект зовёт
-# своей — поэтому именем можно поделиться, а не держать зашитым.
+# The name of the variable compose takes the task directory from. Another project calls it by its
+# own name — which is why the name is shareable rather than hard-coded.
 PROJECT_WORKTREE_DIR_VAR = 'PROJECT_TASK_WORKTREE_DIR'
 
 
@@ -63,36 +63,36 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
                               dir_var: str = PROJECT_WORKTREE_DIR_VAR,
                               links: tuple = PROJECT_WORKTREE_LINKS,
                               timeout: float = 120) -> str:
-    """Поднять сервер задачи над каталогом задачи и вернуть его base url.
+    """Raise the task server over the task directory and return its base url.
 
-    Сервис ищется в compose-проекте **основной** выкладки (её корень — общий
-    `.git` каталога задачи, не место модуля; оттого сеть берётся готовая, а не
-    заводится новая), поднимается с каталогом задачи в `dir_var`, ждёт `/health`
-    и отдаёт адрес со своего опубликованного порта — тем же путём сюиты берут
-    `BASE_URL`. PHP-проектам (composer.json, в compose есть php-сервис, а сервиса
-    задачи нет) путь другой: постоянного сервера там не существует — поднимается
-    стек основной выкладки, а сюиту крутит одноразовый контейнер
+    The service is looked for in the compose project of the **main** checkout (its root is the
+    shared `.git` of the task directory, not the place of the module; that is why the network is
+    taken ready-made instead of a new one being created), it is raised with the task directory in
+    `dir_var`, waits for `/health` and gives out the address of its published port — the same way
+    the suites take `BASE_URL`. PHP projects (composer.json, a php service in compose, no task
+    service) take another path: a permanent server does not exist there — the stack of the main
+    checkout is raised, and a one-off container runs the suite
     (`project_worktree_php_up`).
 
     Args:
-        worktree: каталог задачи; пусто — текущий (обычно его и снимают).
-        service: подстрока имени compose-сервиса задачи.
-        dir_var: имя переменной окружения, из которой compose берёт каталог.
-        links: чего не хватает в каталоге задачи из корня основной выкладки.
-        timeout: секунд на подъём и здоровье.
+        worktree: the task directory; empty — the current one (usually it is the one taken down).
+        service: a substring of the task compose service name.
+        dir_var: the name of the environment variable compose takes the directory from.
+        links: what the task directory lacks from the main checkout root.
+        timeout: seconds for the raise and for health.
 
     Returns:
-        base url поднятой панели задачи — для `BASE_URL` сюит.
+        the base url of the raised task panel — for the `BASE_URL` of the suites.
 
-    ⚠⚠ Каталог задачи временный: сервис переживает свой каталог и при следующем
-    старте монтирует точку заново. Сняли каталог — снимайте сервис
-    `project_worktree_down()`, а не бросайте контейнер над пустым `/app`.
+    ⚠⚠ The task directory is temporary: the service outlives its directory and mounts the point
+    again on the next start. Removed the directory — take the service down with
+    `project_worktree_down()` instead of leaving a container over an empty `/app`.
     """
     wt = Path(worktree or Path.cwd()).resolve()
     root = _main_of(wt)
     if (root / 'composer.json').is_file() and service not in _compose_services(root):
-        # PHP/Symfony-проект: сервиса задачи (python-умолчания) в его compose нет —
-        # ссылки-симлинки копии тоже не нужны, сюита сама всё смонтирует.
+        # A PHP/Symfony project: its compose has no task service (the python default) —
+        # the copy symlink links are not needed either, the suite mounts everything itself.
         return project_worktree_php_up(str(root))
     _ensure_links(wt, root, links)
 
@@ -107,7 +107,7 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
 
 
 def project_worktree_down(service: str = 'uvicorn_task') -> str:
-    """Снять сервис задачи: контейнер больше не висит над удалённым каталогом."""
+    """Take the task service down: the container no longer hangs over a deleted directory."""
     root = _main_of(Path.cwd())
     row = _found(_ps(root), service)
     name = _name(row) if row else service
@@ -115,33 +115,33 @@ def project_worktree_down(service: str = 'uvicorn_task') -> str:
         subprocess.run(['docker', 'compose', *cmd], cwd=str(root),
                        check=True, capture_output=True, text=True, timeout=60)
 
-    return f'сервис {name} снят'
+    return f'the service {name} is down'
 
 
 def project_worktree_test(targets: list, worktree: str = '', service: str = 'uvicorn_task',
                           pytest_args: list = None, timeout: float = 120,
                           test_timeout: float = 1800) -> dict:
-    """Прогнать тесты на коде своей копии репо: свой одноразовый сервер, сюита против него, уборка.
+    """Run the tests on the code of one's own copy of the repo: a one-off server of one's own, the suite against it, cleanup.
 
-    Сервер — контейнер того же образа, что `service` в compose основной выкладки, с той
-    же сетью, переменными и командой, но с копией вместо `/app`, на свободном порту
-    петли и со своим именем: параллельные копии не мешают ни друг другу, ни общему
-    серверу задачи. Сюита идёт с хоста интерпретатором основной выкладки
-    (`.venv`), `BASE_URL` — на этот сервер; контейнер снимается в любом исходе.
+    The server is a container of the same image as `service` in the main checkout compose, with the
+    same network, variables and command, but with the copy instead of `/app`, on a free loopback
+    port and under its own name: parallel copies disturb neither each other nor the common task
+    server. The suite runs from the host with the main checkout interpreter (`.venv`), `BASE_URL`
+    points at this server; the container is taken down whatever the outcome.
 
     Args:
-        targets: что гонять — файлы/каталоги тестов относительно копии.
-        worktree: каталог копии; пусто — текущий.
-        service: compose-сервис, чьё описание берётся за образец.
-        pytest_args: добавочные флаги pytest (`['-k', 'x']`).
-        timeout: секунд на подъём сервера; test_timeout — на саму сюиту.
+        targets: what to run — test files/directories relative to the copy.
+        worktree: the copy directory; empty — the current one.
+        service: the compose service whose description is taken as the pattern.
+        pytest_args: extra pytest flags (`['-k', 'x']`).
+        timeout: seconds for raising the server; test_timeout for the suite itself.
 
     Returns:
-        `{code, output, base}` — код возврата pytest (0 — зелено), хвост вывода, адрес.
+        `{code, output, base}` — the pytest exit code (0 — green), the tail of output, the address.
 
-    ⚠ База общая с основным стендом: тесты, как и всегда, заводят и чистят свои
-    данные сами. ⚠ Секреты `.env` идут в контейнер файлом 600, не аргументами
-    `docker run`: командная строка видна в `ps`.
+    ⚠ The database is shared with the main stand: the tests, as always, create and clean their
+    data themselves. ⚠ The `.env` secrets go into the container as a 600 file, not as `docker run`
+    arguments: a command line is visible in `ps`.
     """
     wt = Path(worktree or Path.cwd()).resolve()
     root = _main_of(wt)
@@ -156,7 +156,7 @@ def project_worktree_test(targets: list, worktree: str = '', service: str = 'uvi
         except (TimeoutError, ValueError) as error:
             logs = subprocess.run(['docker', 'logs', '--tail', '25', name], capture_output=True,
                                   text=True, timeout=20)
-            raise TimeoutError(f'{error}\nжурнал контейнера:\n{(logs.stdout + logs.stderr)[-3000:]}') from error
+            raise TimeoutError(f'{error}\nthe container journal:\n{(logs.stdout + logs.stderr)[-3000:]}') from error
         env = {**os.environ, 'BASE_URL': base}
         shim = tempfile.mkdtemp(prefix='worktree-shim-')
         env['PYTHONPATH'] = _host_pythonpath(spec, root, shared, shim, env.get('PYTHONPATH', ''))
@@ -172,24 +172,23 @@ def project_worktree_test(targets: list, worktree: str = '', service: str = 'uvi
             shutil.rmtree(shim, ignore_errors=True)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _service_spec(root: Path, service: str, worktree: Path) -> tuple:
-    """Описание сервиса из `docker compose config` основной выкладки и имя его сети."""
+    """The service description from `docker compose config` of the main checkout and the name of its network."""
     env = {**os.environ, PROJECT_WORKTREE_DIR_VAR: str(worktree)}
     done = subprocess.run(['docker', 'compose', '--profile', '*', 'config', '--format', 'json'],
                           cwd=str(root), env=env, capture_output=True, text=True, timeout=60)
     config = json.loads(done.stdout or '{}')
     spec = (config.get('services') or {}).get(service)
     if not spec:
-        raise ValueError(f'сервиса {service!r} нет в compose основной выкладки {root}')
+        raise ValueError(f'there is no service {service!r} in the compose of the main checkout {root}')
     if not spec.get('image') and spec.get('build'):
-        # ⚠ Сервис, описанный только `build:`: `config --format json` не
-        # подставляет **умолчное имя его образа**, а `docker run` его хочет —
-        # KeyError на ровном месте. Compose даёт такому образу имя
-        # `<проект>-<сервис>`, где проект — `name:` из файла или каталог;
-        # берём то же правило. Образ обязан быть собран (`compose build`),
-        # иначе `docker run` скажет это словами.
+        # ⚠ A service described only by `build:`: `config --format json` does not fill in **the
+        # default name of its image**, while `docker run` wants it — a KeyError out of nowhere.
+        # Compose names such an image `<project>-<service>`, where the project is the `name:` from
+        # the file or the directory; we take the same rule. The image must be built
+        # (`compose build`), otherwise `docker run` says so in words.
         spec['image'] = f"{config.get('name') or root.name.lower()}-{service}"
     nets = list((spec.get('networks') or {}).keys())
     network = ((config.get('networks') or {}).get(nets[0]) or {}).get('name') if nets else None
@@ -197,10 +196,11 @@ def _service_spec(root: Path, service: str, worktree: Path) -> tuple:
 
 
 def _empty_submodules(worktree: Path, root: Path) -> list:
-    """Подмодули (`.gitmodules`), пустые в копии — `git worktree add` их не заводит, — но живые в основной.
+    """Submodules (`.gitmodules`) that are empty in the copy — `git worktree add` does not create them — but alive in the main checkout.
 
-    ⚠ Не ссылкой в копии: git увидит подмену каталога, копия станет «грязной» — её не
-    снимет уборка и унесёт в коммит `land`. Подаются монтированием и `PYTHONPATH`.
+    ⚠ Not as a link in the copy: git would see a substituted directory, the copy turns "dirty" —
+    the cleanup would not remove it and `land` would carry it into a commit. They are supplied by
+    mounting and by `PYTHONPATH`.
     """
     names = project_git(root, 'config', '--file', '.gitmodules', '--get-regexp', r'\.path$') or ''
     paths = [line.split(maxsplit=1)[1] for line in names.splitlines() if ' ' in line]
@@ -213,16 +213,16 @@ def _empty_submodules(worktree: Path, root: Path) -> list:
 
 
 def _host_pythonpath(spec: dict, root: Path, shared: list, shim: str, inherited: str) -> str:
-    """`PYTHONPATH` сюиты на хосте — та же раскладка, что у приложения в контейнере.
+    """The suite `PYTHONPATH` on the host — the same layout the application has inside the container.
 
-    Подмодули, пустые в копии, подкладываются ссылками во временную папку `shim`: пакет
-    (`dashboard.src…`) находится через неё, а копия не трогается. Записи `PYTHONPATH`
-    контейнера вида `/app/<подмодуль>` (`/app/clacoto`) — каталог основной выкладки.
-    ⚠ Не корень подмодуля целиком: у `dashboard` внутри свой `src`, и он перекрыл бы
-    `src` проекта — `No module named 'src.ai'`.
+    Submodules that are empty in the copy are laid in through links into a temporary `shim`
+    folder: the package (`dashboard.src…`) is found through it, and the copy stays untouched. The
+    container `PYTHONPATH` entries of the form `/app/<submodule>` (`/app/clacoto`) are directories
+    of the main checkout. ⚠ Not the whole submodule root: `dashboard` has its own `src` inside and
+    it would shadow the project `src` — `No module named 'src.ai'`.
     """
     for one in shared:
-        link = os.path.join(shim, one)               # вложенный путь (`.clacoto/core`) — с родителями
+        link = os.path.join(shim, one)               # a nested path (`.clacoto/core`) — with its parents
         os.makedirs(os.path.dirname(link), exist_ok=True)
         os.symlink(root / one, link)
     rows = [shim]
@@ -234,7 +234,7 @@ def _host_pythonpath(spec: dict, root: Path, shared: list, shim: str, inherited:
 
 
 def _container_pythonpath(spec: dict) -> str:
-    """`PYTHONPATH` приложения: из описания сервиса, а нет там — из самого образа."""
+    """The application `PYTHONPATH`: from the service description, and if it is not there — from the image itself."""
     value = (spec.get('environment') or {}).get('PYTHONPATH')
     if value:
         return str(value)
@@ -248,10 +248,10 @@ def _container_pythonpath(spec: dict) -> str:
 
 
 def _give_back(name: str, shared: list) -> None:
-    """Вернуть хозяину копии то, что контейнер (root) в ней создал: журналы `data/log` и пр.
+    """Hand back to the owner of the copy what the container (root) created there: the `data/log` journals and the rest.
 
-    ⚠ Иначе `git worktree remove` падает на «Permission denied», и уборка копий встаёт.
-    Подмодули основной выкладки, смонтированные в `/app`, не трогаются.
+    ⚠ Otherwise `git worktree remove` fails with "Permission denied" and the copy cleanup stops.
+    The main checkout submodules mounted into `/app` are not touched.
     """
     skip = ' '.join(f"-path /app/{one} -prune -o" for one in shared)
     script = f"find /app -xdev {skip} -user 0 -print0 | xargs -0 -r chown {os.getuid()}:{os.getgid()}"
@@ -259,7 +259,7 @@ def _give_back(name: str, shared: list) -> None:
 
 
 def _run_container(name: str, spec: dict, network: str, worktree: Path, shared: list = ()) -> None:
-    """`docker run -d` по описанию сервиса: копия в `/app`, порт петли — свободный."""
+    """`docker run -d` from the service description: the copy at `/app`, a free loopback port."""
     cmd = ['docker', 'run', '-d', '--name', name, '-p', '127.0.0.1::8000']
     if network:
         cmd += ['--network', network]
@@ -285,20 +285,20 @@ def _run_container(name: str, spec: dict, network: str, worktree: Path, shared: 
 
 
 def _published(name: str) -> str:
-    """Адрес контейнера на петле по его опубликованному порту 8000."""
+    """The loopback address of the container by its published port 8000."""
     done = subprocess.run(['docker', 'port', name, '8000/tcp'], capture_output=True, text=True, timeout=20)
     line = (done.stdout or '').splitlines()[0] if done.stdout else ''
     if not line:
-        raise ValueError(f'контейнер {name} без опубликованного порта')
+        raise ValueError(f'the container {name} has no published port')
     return f'http://127.0.0.1:{line.rsplit(":", 1)[-1]}'
 
 
 def _main_of(checkout: Path) -> Path:
-    """Корень основной выкладки для этого checkout — родитель общего `.git`.
+    """The main checkout root for this checkout — the parent of the shared `.git`.
 
-    ⚠ Не `project_main_root()`: тот берёт корень от места **модуля**, а здесь
-    нужен корень **переданной выкладки** — git отвечает на `--git-common-dir` из
-    самой копии, откуда бы ни был загружен этот модуль.
+    ⚠ Not `project_main_root()`: that one takes the root from the place of the **module**, while
+    here the root of the **checkout passed in** is needed — git answers `--git-common-dir` from the
+    copy itself, wherever this module was loaded from.
     """
     common = project_git(checkout, 'rev-parse', '--git-common-dir')
     if not common:
@@ -310,7 +310,7 @@ def _main_of(checkout: Path) -> Path:
 
 
 def _ensure_links(worktree: Path, root: Path, links: tuple) -> None:
-    """Чего нет в каталоге задачи из основной выкладки — то её симлинк на хост."""
+    """Whatever the task directory lacks from the main checkout becomes its symlink to the host."""
     for one in links:
         here, there = worktree / one, root / one
         if here.is_symlink() or here.exists() or not there.exists():
@@ -319,7 +319,7 @@ def _ensure_links(worktree: Path, root: Path, links: tuple) -> None:
 
 
 def _ps(root: Path) -> list:
-    """Строки `docker compose ps --format json` из корня основной выкладки."""
+    """The lines of `docker compose ps --format json` from the main checkout root."""
     done = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],
                           cwd=str(root), capture_output=True, text=True,
                           timeout=20)
@@ -333,14 +333,14 @@ def _ps(root: Path) -> list:
 
 
 def _compose_services(root: Path) -> list:
-    """Имена сервисов compose-проекта из корня `root`; нет compose — пустой список."""
+    """The service names of the compose project from the `root` directory; no compose — an empty list."""
     done = subprocess.run(['docker', 'compose', 'config', '--services'],
                           cwd=str(root), capture_output=True, text=True, timeout=60)
     return (done.stdout or '').split()
 
 
 def _found(rows: list, service: str) -> dict:
-    """Поднятая строка ps по подстроке имени сервиса; пусто — сервис не поднят."""
+    """The raised ps line by a substring of the service name; empty — the service is not raised."""
     for row in rows:
         if service in _name(row):
             return row
@@ -348,31 +348,31 @@ def _found(rows: list, service: str) -> dict:
 
 
 def _name(row: dict) -> str:
-    """Имя сервиса из строки ps: `Service`, а в старых форматах — из `Names`."""
+    """The service name from a ps line: `Service`, and in older formats — from `Names`."""
     if row.get('Service'):
         return row['Service']
     return (row.get('Names') or [''])[0].lstrip('/')
 
 
 def _base(row: dict) -> str:
-    """http-адрес панели из её строки ps: первый опубликованный порт.
+    """The http address of the panel from its ps line: the first published port.
 
-    ⚠ `Ports` в этом формате — строка `'0.0.0.0:8013->8000/tcp, ...'`, а не
-    список: обходить её по буквам — не найти в букве `->` и потерять порт.
+    ⚠ `Ports` in this format is the string `'0.0.0.0:8013->8000/tcp, ...'`, not a list: walking it
+    character by character finds nothing in the `->` and loses the port.
     """
     ports = row.get('Ports') or ''
     for part in (ports if isinstance(ports, str) else ','.join(ports)).split(','):
         if '->' in part:
             return f'http://127.0.0.1:{part.split("->")[0].rsplit(":", 1)[-1]}'
-    raise ValueError(f'панель {_name(row)!r} без опубликованного порта в ps')
+    raise ValueError(f'the panel {_name(row)!r} has no published port in ps')
 
 
 async def _alive(base: str, timeout: float) -> str:
-    """Ждать ответа `/health`: любой ответ — признак живого приложения.
+    """Wait for a `/health` answer: any answer is a sign of a live application.
 
-    ⚠ Панель задачи под сторожем и на `/health` отвечает **401**: ждать 2xx,
-    как `uvicorn_dev_health`, — не дождаться никогда. Здесь же connection
-    refused — настоящий мёртвый знак, а любой HTTP-ответ — живой.
+    ⚠ The task panel runs under a guardian and answers **401** on `/health`: waiting for 2xx the
+    way `uvicorn_dev_health` does means never waiting it out. Here connection refused is the true
+    sign of death, while any HTTP answer means alive.
     """
     deadline = asyncio.get_running_loop().time() + timeout
     last = ''
@@ -380,44 +380,44 @@ async def _alive(base: str, timeout: float) -> str:
         try:
             async with http_pool_client(timeout=3) as c:
                 await c.get(f'{base}/health')
-            return base                      # любой HTTP-ответ — панель жива
+            return base                      # any HTTP answer means the panel is alive
         except Exception as err:
             last = str(err) or type(err).__name__
         if asyncio.get_running_loop().time() >= deadline:
-            raise TimeoutError(f'панель {base} не подала признаков жизни за '
-                               f'{timeout:g} с: {last}')
+            raise TimeoutError(f'the panel {base} gave no sign of life within '
+                               f'{timeout:g} s: {last}')
         await asyncio.sleep(0.5)
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Панель задачи над worktree: поднять и дождаться '
-                    'здоровья, снять.')
+        description='The task panel over a worktree: raise it and wait for '
+                    'health, take it down.')
     ap.add_argument('command', choices=['up', 'down', 'test'],
-                    help='up — поднять над каталогом и вернуть base url '
-                         '(PHP-проекту — стек основной выкладки); '
-                         'down — снять сервис; test — свой сервер и тесты на нём')
-    ap.add_argument('targets', nargs='*', help='test: файлы или каталоги тестов; '
-                    'up: каталог задачи (как и --worktree)')
-    ap.add_argument('-k', default='', help='test: фильтр pytest -k')
-    ap.add_argument('--worktree', default='', help='каталог задачи; пусто — '
-                    'текущий')
+                    help='up — raise it over the directory and return the base url '
+                         '(for a PHP project — the stack of the main checkout); '
+                         'down — take the service down; test — own server and tests on it')
+    ap.add_argument('targets', nargs='*', help='test: test files or directories; '
+                    'up: the task directory (like --worktree too)')
+    ap.add_argument('-k', default='', help='test: the pytest -k filter')
+    ap.add_argument('--worktree', default='', help='the task directory; empty — '
+                    'the current one')
     ap.add_argument('--service', default='uvicorn_task',
-                    help='подстрока имени compose-сервиса')
+                    help='a substring of the compose service name')
     ap.add_argument('--suite', choices=['phpunit', 'behat', 'phpcs', 'psalm'], default='',
-                    help='test: PHP-сюита над копией вместо сервера с pytest; '
-                         'позиционный аргумент — основная выкладка репо')
+                    help='test: a PHP suite over the copy instead of a server with pytest; '
+                         'the positional argument is the main checkout of the repo')
     ap.add_argument('--filter', default='', help='test --suite: phpunit --filter / behat --name')
-    ap.add_argument('--path', default='', help='test --suite: путь фич/сюиты (behat, phpunit)')
+    ap.add_argument('--path', default='', help='test --suite: the feature/suite path (behat, phpunit)')
     ap.add_argument('--timeout', type=float, default=None,
-                    help='секунды (120 для сервера, 3600 для PHP-сюиты)')
+                    help='seconds (120 for the server, 3600 for a PHP suite)')
     ns = ap.parse_args()
     try:
         if ns.command == 'test' and ns.suite:
             result = project_worktree_php_test(*(ns.targets or [''])[:1], ns.worktree, ns.suite,
                                                ns.filter, ns.path, ns.timeout or 3600)
             print(result['digest'])
-            print(f'журнал: {result["log"]}')
+            print(f'journal: {result["log"]}')
             raise SystemExit(result['code'])
         if ns.command == 'test':
             result = project_worktree_test(ns.targets or ['tests'], ns.worktree, ns.service,
@@ -432,4 +432,4 @@ if __name__ == '__main__':
         else:
             print(project_worktree_down(ns.service))
     except (RuntimeError, TimeoutError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

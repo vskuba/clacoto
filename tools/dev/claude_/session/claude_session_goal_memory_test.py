@@ -1,7 +1,7 @@
-"""Тесты памяти целей: ключ сущности, запись и слияние похожих, поиск по смыслу, словам и ключу.
+"""Tests of the goal memory: the key of an entity, recording and merging similar ones, a search by meaning, words and key.
 
-Модель подменена: вектор — мешок слов по словарю ниже, так тест не зависит от весов и
-окружения fastembed. Файл базы — во временном каталоге.
+The model is replaced: the vector is a bag of words from the dictionary below, so the test does not
+depend on the weights and on the fastembed environment. The database file lives in a temporary directory.
 """
 import numpy
 import pytest

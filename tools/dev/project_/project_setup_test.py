@@ -1,10 +1,10 @@
-"""`project_setup_test`: чеклист готовности `setup` — scaffold, drift bin, ключи, хуки, JSON.
+"""`project_setup_test`: the readiness checklist of `setup` — scaffold, bin drift, keys, hooks, JSON.
 
-Проект подменный, как в `project_tools_test`: временный корень с `.clacoto/` и symlink
-`clacoto` на этот репозиторий; bash-вход проверяется отдельным subprocess-ом на
-настоящем git-submodule (file://) — только там `project_/bin/cct_setup` видит корень
-проекта так, как видит его голый проект. Журнал запусков выключен: проверки не должны
-печатать поиски в домашний каталог машины.
+The project is a stand-in, as in `project_tools_test`: a temporary root with `.clacoto/` and a
+symlink `clacoto` to this repository; the bash entry point is checked by a separate subprocess on
+a real git-submodule (file://) — only there does `project_/bin/cct_setup` see the project root the
+way a bare project sees it. The run journal is off: checks must not print searches into the
+machine's home directory.
 """
 import json
 import os
@@ -27,10 +27,10 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(autouse=True)
 def _off_journal(tmp_path, monkeypatch):
-    """Журнал выключен, домашний каталог — подменный: чужой `~/.claude` не зелёнит чеклист.
+    """The journal is off and the home directory is a stand-in: someone else's `~/.claude` does not green the checklist.
 
-    Фоновые `CLACOTO_NAME`/`CLACOTO_PYTHON` стёрты: чеклист и выбор интерпретатора
-    обязаны давать один результат на любой машине, а не на машине запуска.
+    The ambient `CLACOTO_NAME`/`CLACOTO_PYTHON` are wiped: the checklist and the interpreter
+    choice must give one result on any machine, not on the machine that runs the test.
     """
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
@@ -40,12 +40,12 @@ def _off_journal(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _venv_stub(monkeypatch):
-    """venv — подменный: установка окружения живёт в `project_venv_test`, здесь — всё прочее.
+    """The venv is a stand-in: installing the environment lives in `project_venv_test`, everything else is here.
 
-    Без стенда setup заводил бы в каждом временном корне настоящий `.venv` и ставил бы
-    requirements-tools (минуты на тест), а успешно созданному venv перезапускал бы себя
-    через `os.execve` — процесс pytest этого не переживает. Охрана перезапуска стоит
-    заранее, `project_venv_ensure` — заглушка: state 'ok', отказа нет.
+    Without the stand, setup would build a real `.venv` in every temporary root and install
+    requirements-tools (minutes per test), and on a successfully created venv it would restart
+    itself through `os.execve` — a pytest process does not survive that. The restart guard is set
+    in advance, `project_venv_ensure` is a stub: state 'ok', no refusal.
     """
     monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
     monkeypatch.setattr(project_setup, 'project_venv_ensure',
@@ -55,7 +55,7 @@ def _venv_stub(monkeypatch):
 
 
 def _project(tmp_path, name='acme'):
-    """Голый корень проекта: пустой git-репозиторий с symlink `clacoto` на репозиторий."""
+    """A bare project root: an empty git repository with a symlink `clacoto` to the repository."""
     root = tmp_path / name
     (root / '.clacoto').mkdir(parents=True)
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
@@ -64,7 +64,7 @@ def _project(tmp_path, name='acme'):
 
 
 def _run(root, argv=()):
-    """Setup из процесса теста: код возврата и напечатанный чеклист."""
+    """Setup from the test process: the exit code and the checklist it printed."""
     old = list(sys.path)
     sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
     try:
@@ -74,7 +74,7 @@ def _run(root, argv=()):
 
 
 def _capture(root, argv=()):
-    """`_run` с перехватом stdout: текст чеклиста вместе с кодом возврата."""
+    """`_run` with stdout captured: the checklist text together with the exit code."""
     from contextlib import redirect_stdout
     import io
     out = io.StringIO()
@@ -84,7 +84,7 @@ def _capture(root, argv=()):
 
 
 def _rows(root, argv=()):
-    """Проверки чеклиста этим корнем — списком строк `project_doctor_run`."""
+    """The checklist of checks on this root — the list of `project_doctor_run` lines."""
     old = list(sys.path)
     sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
     try:
@@ -100,11 +100,11 @@ def _rows_by_group(rows, group):
 def test_setup_on_bare_project_builds_and_reports(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root)
-    assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # scaffold развёрнут и показан
-    assert '✅ cct' in text and '✅ поиск словами' in text
-    # обязательные хуки ещё не зарегистрированы — есть что чинить, rc ненулевой:
-    assert code == 1 and '❌ хук: застава' in text
-    # вход в проект кладёт symlink в HOME, самого `.clacoto/bin/` больше нет:
+    assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # the scaffold is deployed and shown
+    assert '✅ cct' in text and '✅ search by words' in text
+    # the required hooks are not registered yet — there is something to fix, rc is non-zero:
+    assert code == 1 and '❌ hook: the "search first" gate' in text
+    # the entry point goes into HOME as a symlink, `.clacoto/bin/` itself is gone:
     assert (Path(os.environ['HOME']) / '.local' / 'bin' / 'cct').is_symlink()
     assert not (root / '.clacoto' / 'bin').exists()
 
@@ -113,9 +113,9 @@ def test_setup_is_idempotent(tmp_path):
     root = _project(tmp_path)
     _capture(root)
     code, text = _capture(root)
-    assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_FIND_FILE}') == 1   # второе — только '='
-    assert (root / '.clacoto' / 'tools' / 'hello_' / 'hello_world.py').is_file()   # своё на месте
-    assert code == 1                                                    # хуки всё ещё ждём
+    assert '+ ' not in text and text.count(f'= {PROJECT_TOOLS_FIND_FILE}') == 1   # the second time only '='
+    assert (root / '.clacoto' / 'tools' / 'hello_' / 'hello_world.py').is_file()   # our own is in place
+    assert code == 1                                                    # the hooks are still pending
 
 
 def test_cct_link_drift_fails_and_force_bin_fixes_it(tmp_path):
@@ -128,10 +128,10 @@ def test_cct_link_drift_fails_and_force_bin_fixes_it(tmp_path):
     link.unlink()
     link.symlink_to(other)
     rows = {row['name']: row for row in _rows(root)}
-    assert rows['cct']['ok'] is False and 'другой' in rows['cct']['detail']
+    assert rows['cct']['ok'] is False and 'different' in rows['cct']['detail']
     code, text = _capture(root, ['--force-bin'])
     assert link.resolve() == (REPO / 'bin' / 'cct').resolve() and '✅ cct' in text
-    # починка коснулась только symlink: example проекта не перетёрт
+    # the fix touched only the symlink: the project's example was not overwritten
     assert (root / '.env.example').is_file()
 
 
@@ -150,38 +150,38 @@ def test_missing_keys_report_names_only(tmp_path, monkeypatch):
     code, text = _capture(root)
     assert code == 1
     assert 'ACME_DEV_MYSQL_PASSWORD' in text and 'ACME_STAGE_MYSQL_USER' in text
-    keys_row = next(row for row in _rows(root) if row['group'] == 'ключи')
+    keys_row = next(row for row in _rows(root) if row['group'] == 'keys')
     assert keys_row['ok'] is False
-    # значений в выводе нет: имена — и всё
+    # the output has no values: names only
     assert 'secre' not in text.lower() and 'MYSQL_PASSWORD=' not in text
     _write(root / '.env.local', 'ACME_DEV_MYSQL_USER=u\nACME_DEV_MYSQL_PASSWORD=p\n'
                                 'ACME_STAGE_MYSQL_USER=u\nACME_STAGE_MYSQL_PASSWORD=p\n')
     rows = {row['name']: row for row in _rows(root)}
-    assert rows['ключи окружения']['ok'] is True
-    # права шире 0600 — заметка есть, падения нет
+    assert rows['environment keys']['ok'] is True
+    # a mode wider than 0600 — there is a note, no failure
     (root / '.env.local').chmod(0o644)
     rows = {row['name']: row for row in _rows(root)}
-    assert rows['ключи окружения']['ok'] is True and '0600' in rows['ключи окружения']['detail']
+    assert rows['environment keys']['ok'] is True and '0600' in rows['environment keys']['detail']
 
 
 def test_optional_declarations_are_not_failures(tmp_path):
     root = _project(tmp_path)
-    _capture(root)                                  # scaffold развёрнут — примеры на месте
+    _capture(root)                                  # the scaffold is deployed — the examples are in place
     rows = {row['name']: row for row in _rows(root)}
     declared = [name for name, row in rows.items()
-                if name.startswith('объявление:') and row['ok'] is None]
-    assert len(declared) == 7                       # всё, кроме обязательного find
-    assert rows['объявление: поисковый класс']['ok'] is True
+                if name.startswith('declaration:') and row['ok'] is None]
+    assert len(declared) == 7                       # everything but the required find
+    assert rows['declaration: the search class']['ok'] is True
     skipped = [row for row in rows.values()
                if row['group'] == 'claude code' and row['ok'] is None]
-    assert skipped and all('необязательно' in row['detail'] for row in skipped)
+    assert skipped and all('optional' in row['detail'] for row in skipped)
 
 
 def test_rerank_is_optional_by_default(tmp_path, monkeypatch):
     root = _project(tmp_path)
-    monkeypatch.setitem(sys.modules, 'ai.ai_llm_rerank', None)   # как на машине без httpx
+    monkeypatch.setitem(sys.modules, 'ai.ai_llm_rerank', None)   # as on a machine without httpx
     rows = {row['name']: row for row in _rows(root)}
-    row = rows['реранкер поиска']
+    row = rows['the search reranker']
     assert row['ok'] is None and 'pip install' in row['hint']
 
 
@@ -193,7 +193,7 @@ def test_json_shape(tmp_path):
     assert any(item['file'] == PROJECT_TOOLS_FIND_FILE for item in payload['init'])
     assert not any(item['file'].endswith('/bin/cct') for item in payload['init'])
     checks = {(row['group'], row['name']): row for row in payload['checks']}
-    assert ('ключи', 'ключи окружения') in checks
+    assert ('keys', 'environment keys') in checks
     assert all(row['ok'] in (True, False, None) for row in payload['checks'])
 
 
@@ -211,13 +211,13 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert data['env'] == {'MINE': '1', 'CLAUDE_SESSION_GOAL_PYPATH': str(REPO)}
     foreign = [entry for group in data['hooks']['PreToolUse'] if group['matcher'] == 'Bash'
                for entry in group['hooks'] if '/foreign/x.py' in entry['command']]
-    assert foreign, 'чужой хук обязан пережить мерж'
-    # групповые хуки — одной командой диспетчера на группу, дублей нет
+    assert foreign, 'a foreign hook must survive the merge'
+    # grouped hooks — one dispatcher command per group, no duplicates
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
         ['post-bash', 'pre-bash', 'pre-write']
     assert _glob_commands(data, 'claude_hook_gate_deploy.py') == []
-    # вне групп — по-прежнему отдельной командой; goal-хук теперь дважды: на промпт
-    # и страховкой после AskUserQuestion (там он только гасит тревогу, оттого timeout)
+    # outside groups — still a separate command; the goal hook now appears twice: on the prompt
+    # and as insurance after AskUserQuestion (there it only damps the alarm, hence the timeout)
     goal = [entry for event in ('UserPromptSubmit', 'PostToolUse')
             for group in data['hooks'].get(event, [])
             for entry in group['hooks'] if 'claude_hook_session_goal.py' in entry['command']]
@@ -226,15 +226,15 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert report['backup'] and Path(report['backup']).is_file()
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')
-    assert settings.read_bytes() == before            # второй проход — ни байта
+    assert settings.read_bytes() == before            # the second pass — not a byte
     assert again['added'] == [] and again['backup'] == ''
     rows = _rows(root)
     assert all(row['ok'] is True for row in rows if row['group'] == 'claude code'
-               and row['name'].startswith('хук:'))
+               and row['name'].startswith('hook:'))
 
 
 def test_claude_hooks_grants_read_only_permissions(tmp_path):
-    """Setup с хуками выдаёт агенту право на `find`/`list` без спроса — и только на них."""
+    """Setup with hooks grants the agent the right to `find`/`list` without asking — and to nothing else."""
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
 
@@ -246,15 +246,15 @@ def test_claude_hooks_grants_read_only_permissions(tmp_path):
     assert not [cmd for cmd in data['permissions']['allow']
                 if not cmd.startswith(('Bash(cct find',
                                        'Bash(cct list'))], \
-        'права шире чтения — запуск инструментов решает человек'
+        'rights wider than reading — running tools is decided by a person'
 
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')
-    assert again['permissions'] == [] and settings.read_bytes() == before   # ни дубля, ни байта
+    assert again['permissions'] == [] and settings.read_bytes() == before   # no duplicate, not a byte
 
 
 def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
-    """Человек сам вписал часть прав — setup дописывает недостающее, чужое стоит."""
+    """A person wrote some rights in by hand — setup appends what is missing, the foreign stays."""
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, '''
@@ -274,7 +274,7 @@ def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
 
 
 def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
-    """Свои прежние раздельные команды застав setup заменяет командой диспетчера, чужие — нет."""
+    """Setup replaces its own former separate gate commands with the dispatcher command, not foreign ones."""
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, f'''
@@ -300,30 +300,30 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
         ['post-bash', 'pre-bash', 'pre-write']
     for gone in ('claude_hook_gate_find_first.py', 'claude_hook_gate_tool_exists_check.py',
                  'claude_hook_gate_deploy.py', 'claude_hook_recipe_show.py', 'claude_hook_tool_usage.py'):
-        assert _glob_commands(data, gone) == [], gone          # свои выметены, группа — под диспетчером
-    assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # чужое стоит
+        assert _glob_commands(data, gone) == [], gone          # ours are swept, the group is under the dispatcher
+    assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # the foreign one stands
     assert report['backup'] and Path(report['backup']).is_file()
 
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')
-    assert settings.read_bytes() == before                    # второй проход — ни байта
+    assert settings.read_bytes() == before                    # the second pass — not a byte
 
     rows = _rows(root)
     grouped = [row for row in rows if row['group'] == 'claude code'
-               and ('сначала поиск' in row['name'] or 'deploy' in row['name']
-                    or 'рецептов' in row['name'] or 'tool_usage' in row['name'])]
+               and ('search first' in row['name'] or 'deploy' in row['name']
+                    or 'recipe hint' in row['name'] or 'tool_usage' in row['name'])]
     assert grouped and all(row['ok'] is True for row in grouped), \
-        'доктор обязан видеть групповые хуки зарегистрированными'
+        'the doctor must see the grouped hooks as registered'
 
 
 def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root, ['--claude-hooks'])
     assert (root / '.claude' / 'settings.local.json').is_file()
-    assert '✅ хук' in text
-    # обязательное закрыто, опциональное осталось ➖ — но и факультативные дописаны тоже
+    assert '✅ hook' in text
+    # the required part is closed, the optional stayed ➖ — but the optional ones were appended too
     code, text = _capture(root)
-    assert not any(line.startswith('❌ хук') for line in text.splitlines())
+    assert not any(line.startswith('❌ hook') for line in text.splitlines())
 
 
 def test_broken_settings_json_is_not_touched(tmp_path):
@@ -337,7 +337,7 @@ def test_broken_settings_json_is_not_touched(tmp_path):
     err = io.StringIO()
     with redirect_stderr(err):
         _capture(root, ['--claude-hooks'])
-    assert 'не записаны' in err.getvalue()   # предупреждение в stderr, чеклист живой
+    assert 'hooks are not written' in err.getvalue()   # the warning in stderr, the checklist is alive
     assert (root / '.claude' / 'settings.local.json').read_text() == '{oops'
 
 
@@ -346,21 +346,21 @@ def test_hooks_user_target_registers_home_file(tmp_path, monkeypatch):
     root = _project(tmp_path)
     code, text = _capture(root, ['--claude-hooks=user'])
     assert (tmp_path / 'home' / '.claude' / 'settings.json').is_file()
-    assert 'в пользовательском settings.json' in text
+    assert 'in the user settings.json' in text
 
 
 def test_search_probe_finds_the_example(tmp_path):
     root = _project(tmp_path)
     _capture(root)
     rows = {row['name']: row for row in _rows(root)}
-    row = rows['поиск словами']
-    assert row['ok'] is True and 'Поздороваться' in row['detail']
+    row = rows['search by words']
+    assert row['ok'] is True and 'Greet' in row['detail']
 
 
 def test_entry_from_bare_submodule_project(tmp_path):
-    """Голой выкладке хватает одной команды: superproject + git-submodule (file://) + bash."""
+    """A bare checkout needs one command: superproject + git-submodule (file://) + bash."""
     if shutil.which('git') is None:
-        pytest.skip('нет git')
+        pytest.skip('no git')
     root = tmp_path / 'shop'
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
@@ -369,29 +369,29 @@ def test_entry_from_bare_submodule_project(tmp_path):
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
-    # чекаут submodule — из HEAD репозитория: пока в нём прежний setup-скрипт,
-    # связка «старый скрипт + новая папка» не обещана — сценаря не бывает.
+    # the submodule checkout comes from the repository HEAD: while it holds the former setup
+    # script, the pair "old script + new folder" is not promised — the scenario does not happen.
     setup = next((one for one in
                   (root / 'clacoto' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup',
                    root / 'clacoto' / 'project_' / 'bin' / 'cct_setup') if one.is_file()),
                  root / 'clacoto' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup')
     if not setup.is_file():
-        pytest.skip('в HEAD ещё нет cct_setup — заработает после коммита переименования')
+        pytest.skip('HEAD has no cct_setup yet — it works after the rename commit')
     done = subprocess.run([str(setup)], cwd=root, env=env,
                           capture_output=True, text=True, timeout=120)
-    # scaffold — как в HEAD submodule-слоя: имя первого файла раскладки не называем
+    # the scaffold is as in the submodule layer HEAD: the first layout file is not named
     assert '+ .clacoto' in done.stdout, done.stdout + done.stderr
-    assert 'итог:' in done.stdout
-    # тот же чеклист из-под bash-входа плагина: проект узнаётся по папке `.clacoto/`
-    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'поздороваться'], cwd=root,
+    assert 'summary:' in done.stdout
+    # the same checklist under the plugin bash entry: the project is recognised by the `.clacoto/` folder
+    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'greet'], cwd=root,
                            env=env, capture_output=True, text=True, timeout=120)
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
 def test_entry_from_bare_nested_submodule(tmp_path):
-    """Свежая раскладка: submodule в `.clacoto/core` — setup из него разворачивает корень проекта."""
+    """The new layout: a submodule in `.clacoto/core` — setup from it deploys the project root."""
     if shutil.which('git') is None:
-        pytest.skip('нет git')
+        pytest.skip('no git')
     root = tmp_path / 'shop'
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
@@ -405,22 +405,22 @@ def test_entry_from_bare_nested_submodule(tmp_path):
                    root / '.clacoto' / 'core' / 'project_' / 'bin' / 'cct_setup') if one.is_file()),
                  root / '.clacoto' / 'core' / 'tools' / 'dev' / 'project_' / 'bin' / 'cct_setup')
     if not setup.is_file():
-        pytest.skip('в HEAD ещё нет раскладки .clacoto/core')
+        pytest.skip('HEAD has no .clacoto/core layout yet')
     done = subprocess.run([str(setup)], cwd=root, env=env,
                           capture_output=True, text=True, timeout=120)
     assert '+ .clacoto' in done.stdout, done.stdout + done.stderr
-    assert '«shop»' in done.stdout, done.stdout          # корень — проект, а не .clacoto
+    assert '"shop"' in done.stdout, done.stdout          # the root is the project, not .clacoto
     assert not (root / '.clacoto' / '.clacoto').exists()
-    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'поздороваться'], cwd=root,
+    check = subprocess.run([str(REPO / 'bin' / 'cct'), 'find', 'greet'], cwd=root,
                            env=env, capture_output=True, text=True, timeout=120)
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
-# ------------------------------------------------------------------ интерпретатор и --root
+# ------------------------------------------------------------- the interpreter and --root
 
 
 def _fake_interpreter(tmp_path, body):
-    """Фиктивный интерпретатор для проб: шелл-скрипт, реагирующий на аргументы как надо тесту."""
+    """A fake interpreter for the probes: a shell script that reacts to arguments the way the test needs."""
     script = tmp_path / 'fake_python'
     script.write_text(f'#!/bin/sh\n{body}\n', encoding='utf-8')
     script.chmod(0o755)
@@ -428,7 +428,7 @@ def _fake_interpreter(tmp_path, body):
 
 
 def test_interpreter_probe_passes_dependency_names(tmp_path):
-    """Проба передаёт интерпретатору список зависимостей: падающий скрипт отдаёт аргументы отчётом."""
+    """The probe passes the interpreter a list of dependencies: a failing script reports its arguments."""
     fake = _fake_interpreter(tmp_path, 'echo "$*"\nexit 1')
     ok, detail = _project_setup_interpreter_probe(fake, REPO)
     assert not ok
@@ -436,31 +436,31 @@ def test_interpreter_probe_passes_dependency_names(tmp_path):
 
 
 def test_interpreter_probe_accepts_a_working_interpreter(tmp_path):
-    """Интерпретатор, вышедший с нулём, — проба принята: зависимости импортируются."""
+    """An interpreter that exited with zero — the probe passed: the dependencies import."""
     fake = _fake_interpreter(tmp_path, 'exit 0')
     ok, detail = _project_setup_interpreter_probe(fake, REPO)
     assert ok and detail == ''
 
 
 def test_interpreter_probe_missing_interpreter_is_a_report(tmp_path):
-    """Несуществующий интерпретатор — провал пробы с описанием, а не падение всего setup."""
+    """A nonexistent interpreter — the probe fails with a description, not the whole setup crashing."""
     ok, detail = _project_setup_interpreter_probe(str(tmp_path / 'net-takogo'), REPO)
-    assert not ok and 'проба не запустилась' in detail
+    assert not ok and 'the probe did not start' in detail
 
 
 def test_interpreter_check_names_the_fix(tmp_path, monkeypatch):
-    """Недостающая зависимость — ❌ с именем модуля и командой починки, а не голый трейсбек."""
+    """A missing dependency — ❌ with the module name and the fix command, not a bare traceback."""
     root = _project(tmp_path)
     monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
                         lambda py, root: (False, "PIL: No module named 'PIL'"))
     ok, detail = _project_setup_interpreter(root)
     assert not ok
     assert 'PIL' in detail and 'pip install' in detail and 'requirements-tools.txt' in detail
-    assert 'setup без --no-venv' in detail      # сказано и про автосамок, а не только про руки
+    assert 'setup without --no-venv' in detail      # it says about the automatic way, not only by hand
 
 
 def test_interpreter_check_ok_names_the_source(tmp_path, monkeypatch):
-    """Рабочий интерпретатор — ✅ с источником: без .venv в проекте это системный python3."""
+    """A working interpreter — ✅ with its source: without a project .venv it is system python3."""
     root = _project(tmp_path)
     monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
                         lambda py, root: (True, ''))
@@ -469,7 +469,7 @@ def test_interpreter_check_ok_names_the_source(tmp_path, monkeypatch):
 
 
 def test_interpreter_check_env_python_wins(tmp_path, monkeypatch):
-    """Исполнимый CLACOTO_PYTHON выбирается поверх .venv и python3 — с точным источником."""
+    """An executable CLACOTO_PYTHON is chosen over .venv and python3 — with the exact source."""
     root = _project(tmp_path)
     monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
     monkeypatch.setattr(project_setup, '_project_setup_interpreter_probe',
@@ -479,7 +479,7 @@ def test_interpreter_check_env_python_wins(tmp_path, monkeypatch):
 
 
 def test_interpreter_check_user_option_python_wins_over_env(tmp_path, monkeypatch):
-    """Ответ userConfig `python` важнее устаревшего CLACOTO_PYTHON."""
+    """The userConfig `python` answer outranks a stale CLACOTO_PYTHON."""
     root = _project(tmp_path)
     option_py = tmp_path / 'option-python'
     option_py.write_text('#!/bin/sh\n', encoding='utf-8')
@@ -493,21 +493,21 @@ def test_interpreter_check_user_option_python_wins_over_env(tmp_path, monkeypatc
 
 
 def test_interpreter_check_unexecutable_env_python_is_an_error(tmp_path, monkeypatch):
-    """CLACOTO_PYTHON задан, но не исполняется — явный ❌, без тихого отката на python3."""
+    """CLACOTO_PYTHON is set but not executable — an explicit ❌, no silent fallback to python3."""
     root = _project(tmp_path)
     monkeypatch.setenv('CLACOTO_PYTHON', str(tmp_path / 'net-takogo'))
     ok, detail = _project_setup_interpreter(root)
-    assert not ok and 'не исполняется' in detail
+    assert not ok and 'not executable' in detail
 
 
 def test_interpreter_probe_real_interpreter():
-    """Собственный интерпретатор теста проходит пробу: зависимости слоя импортируются из него."""
+    """The test's own interpreter passes the probe: the layer dependencies import from it."""
     ok, detail = _project_setup_interpreter_probe(sys.executable, REPO)
     assert ok, detail
 
 
 def test_setup_root_flag_after_command(tmp_path, monkeypatch):
-    """`setup --root X` — X корень проекта: флаг принимается и после подкоманды."""
+    """`setup --root X` — X is the project root: the flag is accepted after the subcommand too."""
     seen = []
     monkeypatch.setattr(project_setup, 'project_setup_run',
                         lambda root, **kw: seen.append(root) or 0)
@@ -524,7 +524,7 @@ def _write(file, text):
 
 
 def _glob_commands(data, needle):
-    """Все команды хуков настроек, содержащие подстроку (для проверок мержа)."""
+    """Every settings hook command containing a substring (for the merge checks)."""
     out = []
     for groups in (data.get('hooks') or {}).values():
         for group in groups:
@@ -534,11 +534,11 @@ def _glob_commands(data, needle):
     return out
 
 
-# ----------------------------------------------------- интерпретатор в хуках: refresh
+# -------------------------------------------------- the interpreter in hooks: refresh
 
 
 def _stale_settings(root, python='/usr/bin/python3'):
-    """Своя регистрация встаревшую: групповой хук, зовущий чужой интерпретатор."""
+    """Our own registration gone stale: a grouped hook calling a foreign interpreter."""
     import shlex
     settings = root / '.claude' / 'settings.local.json'
     settings.parent.mkdir(parents=True, exist_ok=True)
@@ -555,56 +555,56 @@ def _dispatch_pre_write_cmds(data):
 
 
 def test_stale_hook_entry_is_rewritten_not_duplicated(tmp_path):
-    """Перезапуск setup меняет интерпретатор в своей записи, не заводя вторую такую же."""
+    """Rerunning setup changes the interpreter in its own entry without creating a second one."""
     root = _project(tmp_path)
     settings = _stale_settings(root)
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
     cmds = _dispatch_pre_write_cmds(data)
-    assert len(cmds) == 1, 'обновление не плодит дублей'
-    assert cmds[0].split()[0] == sys.executable                    # интерпретатор — рабочий
+    assert len(cmds) == 1, 'the update breeds no duplicates'
+    assert cmds[0].split()[0] == sys.executable                    # the interpreter is a working one
     assert report['updated']
-    assert report['added'], 'остальные обязательные хуки дописаны как обычно'
+    assert report['added'], 'the other required hooks were appended as usual'
 
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')
-    assert settings.read_bytes() == before                      # третий проход — ни байта
+    assert settings.read_bytes() == before                      # the third pass — not a byte
     assert again['updated'] == 0 and again['backup'] == ''
 
 
 def test_hook_check_spots_stale_interpreter(tmp_path):
-    """Зарегистрирован — не значит жив: doctor красит хук с устаревшим интерпретатором в жёлтый."""
+    """Registered is not alive: doctor paints a hook with a stale interpreter yellow."""
     root = _project(tmp_path)
     _stale_settings(root)
     rows = [row for row in _rows(root) if row['group'] == 'claude code'
-            and row['name'].startswith('хук:') and row['ok'] is not False]
-    assert any('устарел' in row['detail'] for row in rows)
+            and row['name'].startswith('hook:') and row['ok'] is not False]
+    assert any('stale' in row['detail'] for row in rows)
 
 
 def test_setup_json_carries_venv_report(tmp_path):
     root = _project(tmp_path)
-    _capture(root)                                            # раскладка: settings ещё нет
+    _capture(root)                                            # the layout: settings is not there yet
     code, text = _capture(root, ['--json'])
     data = json.loads(text)
     assert set(data) >= {'ok', 'root', 'init', 'venv', 'hooks', 'checks'}
-    assert data['venv']['state'] == 'ok'                        # стенд fixtures-а
+    assert data['venv']['state'] == 'ok'                        # the fixtures stand
 
 
 def test_venv_failure_is_a_red_line_but_files_stay(tmp_path, monkeypatch):
-    """Отказ установки — красная строка и rc≠0, а разложенные файлы остаются разложенными."""
+    """A refused install — a red line and rc≠0, while the deployed files stay deployed."""
     root = _project(tmp_path)
     monkeypatch.setattr(project_setup, 'project_venv_ensure',
                         lambda root='.', no_venv=False, say=None:
-                        {'state': 'failed', 'python': '', 'lines': ['  pip не прошёл'],
-                         'error': 'зависимости в .venv не встали: сеть — починка вручную',
+                        {'state': 'failed', 'python': '', 'lines': ['  pip did not pass'],
+                         'error': 'the dependencies did not install into .venv: the network — fix by hand',
                          'reboot': False})
     code, text = _capture(root)
-    assert code == 1 and '❌ зависимости в .venv не встали' in text
-    assert (root / PROJECT_TOOLS_FIND_FILE).is_file()         # файлы к этому моменту на месте
+    assert code == 1 and '❌ the dependencies did not install into .venv' in text
+    assert (root / PROJECT_TOOLS_FIND_FILE).is_file()         # by then the files are in place
 
 
 def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
-    """Свежесозданный venv — перезапуск тем же процессом с охраной; повторный запрет охраны."""
+    """A freshly created venv — a restart of the same process under a guard; the guard refuses a second time."""
     seen = {}
 
     def fake_execve(path, argv, env):
@@ -613,7 +613,7 @@ def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
 
     def created(root='.', no_venv=False, say=None):
         return {'state': 'created', 'python': sys.executable,
-                'lines': ['+ .venv нет — создаю'], 'error': '', 'reboot': True}
+                'lines': ['+ no .venv — creating one'], 'error': '', 'reboot': True}
 
     root = _project(tmp_path)
     monkeypatch.setattr(project_setup, 'project_venv_ensure', created)
@@ -625,20 +625,20 @@ def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
     assert seen['path'] == sys.executable
     assert seen['argv'][1:3] == ['-m', 'project_.project_setup']
     assert seen['argv'][-2:] == ['--root', str(root.resolve())]
-    assert seen['env'][project_setup.PROJECT_SETUP_REBOOT_ENV] == '1'      # второй раз не прыгнет
+    assert seen['env'][project_setup.PROJECT_SETUP_REBOOT_ENV] == '1'      # it does not jump a second time
     assert str(project_setup.PROJECT_SETUP_MODULES_DIR) in seen['env']['PYTHONPATH']
 
-    # охрана уже в окружении ( fixtures / пережитый reboot ) — execve не зовётся вообще
+    # the guard is already in the environment (a fixture / a survived reboot) — execve is never called
     seen.clear()
     monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
     monkeypatch.setattr(project_setup.os, 'execve',
-                        lambda *a, **k: pytest.fail('под охраной перезапуск не нужен'))
+                        lambda *a, **k: pytest.fail('under the guard no restart is needed'))
     code = _run(root, [])
-    assert code == 1                                          # дошёл до чеклиста своим ходом
+    assert code == 1                                          # it reached the checklist on its own
 
 
 def _enable_plugin():
-    """Плагин clacoto включён в пользовательских настройках (подменной home)."""
+    """The clacoto plugin is enabled in the user settings (a stand-in home)."""
     user = Path(os.environ['HOME']) / '.claude'
     user.mkdir(parents=True, exist_ok=True)
     (user / 'settings.json').write_text(
@@ -646,10 +646,10 @@ def _enable_plugin():
 
 
 def test_claude_hooks_skip_when_plugin_enabled(tmp_path):
-    """Включённый плагин приносит хуки собой — setup не трогает settings.json совсем.
+    """An enabled plugin brings the hooks with it — setup leaves settings.json completely alone.
 
-    Копия хука в плагине с записью в настройках не дедуплицируется: дописанные рядом
-    строки значили бы двойной зов каждой заставы.
+    A hook copy in the plugin alongside an entry in the settings is not deduplicated: appended
+    lines next to it would mean calling every gate twice.
     """
     root = _project(tmp_path)
     _enable_plugin()
@@ -660,10 +660,10 @@ def test_claude_hooks_skip_when_plugin_enabled(tmp_path):
 
 
 def test_hook_state_marks_plugin_registration(tmp_path):
-    """Чеклист хуков: с включённым плагином всё «из плагина clacoto», без него — пусто."""
+    """The hook checklist: with the plugin enabled everything is "from the clacoto plugin", without it — empty."""
     root = _project(tmp_path)
     checks = project_setup._project_setup_hook_checks(root)
-    assert all(ok is False or ok is None for ok, _ in (c.run() for c in checks))  # без плагина — не зарегистрирован
+    assert all(ok is False or ok is None for ok, _ in (c.run() for c in checks))  # without the plugin — not registered
     _enable_plugin()
     checks = project_setup._project_setup_hook_checks(root)
-    assert all(c.run()[0] is True and 'плагина clacoto' in c.run()[1] for c in checks)
+    assert all(c.run()[0] is True and 'clacoto plugin' in c.run()[1] for c in checks)

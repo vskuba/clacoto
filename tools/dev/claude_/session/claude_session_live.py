@@ -1,17 +1,17 @@
-"""Запущенные сессии Claude Code на этой машине: имя, работает или ждёт, токены, панель tmux.
+"""The Claude Code sessions running on this machine: name, working or waiting, tokens, tmux pane.
 
-Источник — файлы `~/.claude/sessions/<pid>.json`, которые каждая сессия держит сама:
-`name`, `status` (`busy` — модель отвечает, `waiting` — стоит и ждёт ввода человека:
-вопрос или разрешение, причина — в `waitingFor`; `shell` — ход окончен, но идёт фоновая
-команда, `idle` — ждёт следующего сообщения), `kind` (`interactive` или фоновая `bg`), `sessionId`, `cwd`. Токены —
-`claude_session_tokens`, панель — `tmux_pane_of_pid`.
+The source is the files `~/.claude/sessions/<pid>.json` that each session keeps itself: `name`,
+`status` (`busy` — the model is answering, `waiting` — it stands and waits for a human input: a
+question or a permission, the reason is in `waitingFor`; `shell` — the turn is over but a background
+command is running, `idle` — waiting for the next message), `kind` (`interactive` or a background
+`bg`), `sessionId`, `cwd`. The tokens come from `claude_session_tokens`, the pane from `tmux_pane_of_pid`.
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_live    # таблица в терминал
+PYTHONPATH=. python3 -m claude_.session.claude_session_live    # the table to the terminal
 ```
 
-⚠ Файл сессии переживает её процесс (убитая сессия файл не стирает): живость — по
-`/proc/<pid>`, а не по наличию файла.
+⚠ The session file outlives its process (a killed session does not erase the file): aliveness is
+judged by `/proc/<pid>`, not by the presence of the file.
 """
 import glob
 import json
@@ -31,61 +31,61 @@ from proc_.proc_ps import proc_ps_ancestors
 from tmux_.tmux_ import tmux_clients, tmux_pane_label, tmux_pane_of_pid, tmux_panes
 from tool_.tool_usage_session import tool_usage_session_counts
 
-# Где сессии держат свои файлы.
+# Where the sessions keep their files.
 CLAUDE_SESSION_LIVE_DIR = '~/.claude/sessions'
 
-# Сбросы недельного окна ближе этого — один аккаунт (Anthropic сдвигает сброс на час-другой).
-# ⚠ Суточный допуск склеил два аккаунта со сбросами в 9 ч друг от друга (окна 48% и 96%).
+# Weekly window resets closer than this are one account (Anthropic shifts a reset by an hour or two).
+# ⚠ A daily tolerance glued two accounts with resets 9 h apart (windows of 48% and 96%).
 CLAUDE_SESSION_LIVE_ACCOUNT_DRIFT = CLAUDE_SESSION_RATE_DRIFT
 
-# Панель снимает «Ready», только если её терминал трогали (клавиши, мышь) за эти секунды.
+# The pane clears "Ready" only if its terminal was touched (keys, mouse) within these seconds.
 CLAUDE_SESSION_LIVE_SEEN_ACTIVE = 20
 
-# Порядок статусов в списке: ждёт ответа, работает, фоновая команда, ждёт сообщения.
+# The order of statuses in the list: waits for an answer, working, a background command, waits for a message.
 CLAUDE_SESSION_LIVE_ORDER = ('waiting', 'busy', 'shell', 'idle')
-# Колонка фоновых субагентов: сколько секунд ждать ответ расширения (зовёт внешний
-# сервис, если он у расширения есть).
-# Таблицу обрывает `timeout 8` статусной строки, а у запросов к сервису свои 10 с каждый:
-# медленный хост останавливал всю таблицу (и с ней новое название `t …`). Не успел —
-# берётся прошлый удачный ответ из кэша.
+# The column of background subagents: how many seconds to wait for the extension answer (it calls an
+# external service, if the extension has one). The table is cut off by the status line `timeout 8`, while
+# service requests carry their own 10 s each: a slow host stopped the whole table (and with it the new
+# name `t …`). Too late — the past successful answer is taken from the cache.
 CLAUDE_SESSION_LIVE_AGENTS_WAIT = 3.0
-# Ключ фона, чей хозяин неизвестен: `card:<работа>` — строка «ничей» внизу таблицы.
+# The key of background work whose owner is unknown: `card:<work>` — a "no owner" line at the table bottom.
 CLAUDE_SESSION_LIVE_NO_OWNER = 'card:'
 CLAUDE_SESSION_LIVE_AGENTS_CACHE = '~/.cache/claude-session-agents.json'
-# Прошлый ответ старше этого — уже не правда: колонка пустеет.
+# A past answer older than this is no longer the truth: the column empties.
 CLAUDE_SESSION_LIVE_AGENTS_STALE = 120
 
 
 def claude_session_live_list() -> list:
-    """Живые сессии Claude Code: работающие, затем с фоновой командой, затем ждущие; свежие сверху.
+    """The live Claude Code sessions: working ones, then those with a background command, then waiting; fresh on top.
 
     Returns:
         `[{sessionId, pid, name, title, status, kind, cwd, updated, tokens_in, tokens_out, window_in, window_out, window_pct, agents, shells, goal, question, job, pane, visible}]`;
-        `shells` — описания идущих фоновых команд сессии (`claude_session_tokens`);
-        `title` — своё название (`t …`, `claude_session_name`), иначе как в шапке вкладки: у сессии в tmux — заголовок её панели (его ставит
-        сам Claude Code), иначе — из транскрипта; пусто — заголовка ещё нет.
-        ⚠ Заголовок панели верен и после `/resume` внутри сессии: файл сессии хранит прежний
-        `sessionId`, и транскрипт по нему — пустой новый, без заголовка;
-        `window_pct` — сколько процентов 5-часового окна подписки обошлась сессия (как
-        процент экономии субагентов: взвешенные токены / цена 1% окна её аккаунта);
-        `None` — калибровки ещё нет;
-        `agents` — фоновые субагенты (расширение харнеса), работающие сейчас по
-        заданиям этой сессии: `[{motor, name, question, queued}]` (номер и подпись —
-        как в строке над таблицей; `question` — субагент стоит и ждёт ответа
-        человека); расширение не ответило — пусто у всех;
-        `question` — сессия стоит и ждёт ввода (`status: waiting`): причина из
-        `waitingFor` («input needed»); нет — пусто;
-        `job` — окно смотрит в фоновую сессию (`/resume` фоновой изнутри сессии): её
-        `sessionId`; строка окна тогда несёт название, состояние, токены и субагентов
-        фоновой (`_claude_session_live_viewers`); нет — пусто;
-        `ready` — отработала, пока на неё не смотрели (`claude_session_ready`);
-        `account` — аккаунт подписки (метка по сбросу недельного окна; у окна в фоновую —
-        аккаунт фоновой): у разных аккаунтов разные окна, их доли не складываются;
-        `host` — где сессия видна: «PyCharm», «PhpStorm», … (`claude_session_host`);
-        `pane` — цель tmux (`session:window.pane`) или пусто, если сессия не в tmux;
-        `visible` — у сессии есть терминал на экране: не фоновая (`bg` терминала не имеет),
-        не в отсоединённом tmux (процесс жив, но смотреть его неоткуда) и не вложенный
-        запуск (`_claude_session_live_nested`).
+        `shells` — the descriptions of the background commands of the session that are running (`claude_session_tokens`);
+        `title` — its own name (`t …`, `claude_session_name`), otherwise as in the tab header: for a session in
+        tmux — the title of its pane (Claude Code sets it itself), otherwise — from the transcript; empty —
+        there is no title yet. ⚠ The pane title stays true also after `/resume` inside a session: the session
+        file keeps the old `sessionId`, and its transcript is a new empty one, without a title;
+        `window_pct` — how many percent of the 5-hour subscription window the session cost (like the
+        percentage of subagent savings: weighted tokens / the price of 1% of the window of its account);
+        `None` — there is no calibration yet;
+        `agents` — the background subagents (the harness extension) working now on the tasks of this
+        session: `[{motor, name, question, queued}]` (the number and the caption are as in the line over the
+        table; `question` — the subagent stands and waits for a human answer); the extension did not answer —
+        empty for everyone;
+        `question` — the session stands and waits for input (`status: waiting`): the reason comes from
+        `waitingFor` ("input needed"); none — empty;
+        `job` — the window looks into a background session (`/resume` of a background one from inside a
+        session): its `sessionId`; the line of the window then carries the name, state, tokens and subagents
+        of the background one (`_claude_session_live_viewers`); none — empty;
+        `ready` — it worked while nobody was looking at it (`claude_session_ready`);
+        `account` — the subscription account (a marker by the reset of the weekly window; for a window into a
+        background one — the account of the background session): different accounts have different windows,
+        their shares are not summed up;
+        `host` — where the session is visible: "PyCharm", "PhpStorm", … (`claude_session_host`);
+        `pane` — the tmux target (`session:window.pane`) or empty if the session is not in tmux;
+        `visible` — the session has a terminal on screen: not a background one (`bg` has no terminal), not in
+        a detached tmux (the process is alive but there is nowhere to look at it) and not a nested launch
+        (`_claude_session_live_nested`).
     """
     rows = []
     for path in glob.glob(os.path.join(os.path.expanduser(CLAUDE_SESSION_LIVE_DIR), '*.json')):
@@ -101,9 +101,9 @@ def claude_session_live_list() -> list:
         rows.append({'sessionId': data['sessionId'], 'pid': pid,
                      'name': data.get('name') or data['sessionId'][:8], 'status': status,
                      'kind': data.get('kind') or '', 'entrypoint': data.get('entrypoint') or '',
-                     # ⚠ Вопрос виден только здесь: в транскрипт строку вопроса Claude Code
-                     # дописывает вместе с ответом, пока она висит — её в файле нет.
-                     'question': (data.get('waitingFor') or 'вопрос') if status == 'waiting' else '',
+                     # ⚠ The question is visible only here: Claude Code appends the question line to the
+                     # transcript together with the answer, while it hangs — the file has none of it.
+                     'question': (data.get('waitingFor') or 'question') if status == 'waiting' else '',
                      'cwd': data.get('cwd') or '',
                      'updated': data.get('statusUpdatedAt') or data.get('updatedAt') or 0})
     panes = tmux_panes()
@@ -117,18 +117,18 @@ def claude_session_live_list() -> list:
         row['tokens_in'] = digest.get(row['sessionId'], {}).get('tokens_in', 0)
         row['tokens_out'] = digest.get(row['sessionId'], {}).get('tokens_out', 0)
         row['agents'] = agents.get(row['sessionId'], [])
-        # Запуски и поиски инструментов проекта из этой сессии — журнал `tool_usage`.
+        # The runs and finds of the project tools from this session — the `tool_usage` journal.
         row['tools'] = tools.get(row['sessionId']) or {}
-        # Следующий круг цели — по последнему ScheduleWakeup в транскрипте (`{at, stop}`).
+        # The next round of the goal comes from the last ScheduleWakeup in the transcript (`{at, stop}`).
         row['wakeup'] = digest.get(row['sessionId'], {}).get('wakeup') or {}
-        # Идущие фоновые команды — только начатые этим процессом: номер без уведомления о конце
-        # остаётся в транскрипте и после перезапуска Claude Code (`/resume`).
+        # The running background commands — only those started by this process: a number without an end
+        # notification stays in the transcript even after a restart of Claude Code (`/resume`).
         born = _claude_session_live_born(row['pid'])
         row['shells'] = [item['desc'] for item in sorted(digest.get(row['sessionId'], {}).get('shells', {}).values(),
                                                          key=lambda item: item.get('at', 0))
                          if item.get('at', 0) >= born]
         row['window_pct'] = _claude_session_live_pct(row['sessionId'], digest.get(row['sessionId'], {}))
-        # Вход/выход в текущем 5-часовом окне — рядом с «всего за сессию».
+        # The input/output in the current 5-hour window — next to "the total for the session".
         start = _claude_session_live_window_start(row['sessionId'])
         found = digest.get(row['sessionId'], {})
         row['window_in'] = int(claude_session_tokens_since(found.get('buckets_in'), start)) if start else 0
@@ -138,27 +138,27 @@ def claude_session_live_list() -> list:
                         or digest.get(row['sessionId'], {}).get('title', ''))
         nested = _claude_session_live_nested(row, pids)
         row['visible'] = (row['kind'] != 'bg' and (not row['pane'] or row['pane'] in attached) and not nested)
-        # Скрыта — жива в tmux, но ни одна вкладка её не показывает (вкладку закрыли, IDE
-        # перезапустили): клик по ней в таблице выводит её своей вкладкой.
+        # Hidden — alive in tmux, but no tab shows it (the tab was closed, the IDE restarted): a click on
+        # it in the table puts it on screen with its own tab.
         row['hidden'] = bool(row['kind'] != 'bg' and row['pane'] and row['pane'] not in attached and not nested)
         tmux_session = row['pane'].split(':', 1)[0] if row['pane'] else ''
         row['host'] = claude_session_host(row['pid'], tmux_session, clients) if row['visible'] else ''
     _claude_session_live_viewers(rows)
     _claude_session_live_accounts(rows)
     for row in rows:
-        # Своё название (`t …` в сессии) — сильнее заголовка, что дал Claude Code.
+        # Its own name (`t …` in the session) outweighs the title that Claude Code gave.
         custom = claude_session_name_get(row['sessionId'], f"pid:{row['pid']}", row['job'])
         row['title'] = custom or row['title']
-        # Цель сессии (`g …`): `{goal, at}` или `{}`; ключи — как у названия, и
-        # читаем здесь, после `_claude_session_live_viewers`: у окна, смотрящего
-        # в фоновую, своей цели нет — наружу выходит цель фоновой.
+        # The goal of the session (`g …`): `{goal, at}` or `{}`; the keys are as for the name, and it is
+        # read here, after `_claude_session_live_viewers`: a window looking into a background one has no
+        # goal of its own — the goal of the background session is what shows.
         row['goal'] = claude_session_goal_get(row['sessionId'], f"pid:{row['pid']}", row['job'])
-        # Шапка вкладки терминала — тоже своим названием: её собирает tmux из опции панели.
+        # The header of the terminal tab carries the own name too: tmux builds it from the pane option.
         label = next((pane['label'] for pane in panes if pane['target'] == row['pane']), '') if row['pane'] else ''
         if row['pane'] and label != custom:
             tmux_pane_label(row['pane'], custom)
-    # «На экране» для Ready — только панель, чей терминал трогали недавно: подключённый
-    # клиент ещё не значит, что человек смотрит туда, а не в браузер или Mini App.
+    # "On screen" for Ready is only a pane whose terminal was touched recently: an attached client does
+    # not yet mean a human is looking there rather than into a browser or the Mini App.
     fresh = time.time() - CLAUDE_SESSION_LIVE_SEEN_ACTIVE
     touched = {client['session'] for client in clients if client['activity'] >= fresh}
     claude_session_ready_mark(rows, {pane['target'] for pane in panes
@@ -169,21 +169,21 @@ def claude_session_live_list() -> list:
 
 
 def claude_session_live_orphans(rows: list) -> list:
-    """Сессии, которых не видно в таблице, но которые живы или работают: скрытые (в tmux без
-    вкладки) и хозяева фоновых субагентов, закрытые или скрытые. Иначе после перезапуска IDE
-    их не находили и открывали те же беседы заново `/resume` — выходили двойники.
+    """The sessions invisible in the table yet alive or working: hidden ones (in tmux without a tab) and
+    the owners of background subagents that are closed or hidden. Otherwise, after an IDE restart they
+    were not found and the same conversations were opened again through `/resume` — twins appeared.
 
     Args:
-        rows: `claude_session_live_list()` целиком — по нему видно, жив ли хозяин.
+        rows: `claude_session_live_list()` as a whole — it shows whether the owner is alive.
 
     Returns:
-        `[{owner, pid, copies, title, project, state, agents}]`: `state` — «скрыта» (процесс
-        жив, но вкладки нет) или «закрыта»; `pid` — процесс скрытой копии, по нему клик
-        выводит именно её (у двойника тот же `sessionId`, что у видимой); `copies` — сколько
-        скрытых копий у беседы (окна в одну фоновую — тоже копии). `project` — проект хозяина
-        (по его транскрипту). ⚠ Не папка карточки субагента: она — его рабочая
-        (`scratchpad/…/t4`, копия репо). Скрытая без заголовка (пустая, ни одного
-        сообщения) — не строка: таких копятся десятки.
+        `[{owner, pid, copies, title, project, state, agents}]`: `state` is "hidden" (the process is alive
+        but there is no tab) or "closed"; `pid` — the process of the hidden copy, by it a click puts exactly
+        that one on screen (a twin has the same `sessionId` as the visible one); `copies` — how many hidden
+        copies the conversation has (windows into one background session are copies too). `project` — the
+        project of the owner (by its transcript). ⚠ Not the folder of the subagent card: that is its working
+        copy (`scratchpad/…/t4`, a repo copy). A hidden one without a title (empty, not a single message)
+        is not a line: dozens of those pile up.
     """
     shown = {row['sessionId'] for row in rows if row['visible']} | {row['job'] for row in rows if row['visible']}
     alive = {row['sessionId']: row for row in rows}
@@ -195,7 +195,7 @@ def claude_session_live_orphans(rows: list) -> list:
         if key in orphans:
             orphans[key]['copies'] += 1
             continue
-        orphans[key] = {'owner': key, 'pid': row['pid'], 'copies': 1, 'agents': [], 'state': 'скрыта',
+        orphans[key] = {'owner': key, 'pid': row['pid'], 'copies': 1, 'agents': [], 'state': 'hidden',
                         'project': os.path.basename(row['cwd'].rstrip('/')), 'title': row['title']}
     for owner, agents in _claude_session_live_agents().items():
         if owner in shown:
@@ -204,18 +204,18 @@ def claude_session_live_orphans(rows: list) -> list:
             orphans[owner]['agents'] = agents
             continue
         if owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER):
-            # Фон без известного хозяина: подпись — его задача, проекта нет.
-            orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents, 'state': 'ничей',
+            # Background work without a known owner: the caption is its task, there is no project.
+            orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents, 'state': 'no owner',
                               'project': '—', 'title': agents[0].get('name') or owner[len(CLAUDE_SESSION_LIVE_NO_OWNER):]}
             continue
         cwd = alive[owner]['cwd'] if owner in alive else claude_session_transcript_cwd(owner)
         orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents,
-                          'state': 'скрыта' if owner in alive else 'закрыта',
+                          'state': 'hidden' if owner in alive else 'closed',
                           'project': os.path.basename(cwd.rstrip('/')), 'title': ''}
     titles = claude_session_tokens([{'sessionId': owner, 'cwd': ''} for owner, item in orphans.items()
                                     if not item['title'] and not owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER)])
-    # Название — то же, что было в строке хозяина: своё (`t …`) сильнее заголовка транскрипта,
-    # иначе скрытая сессия внизу выходила под другим именем и казалась новой.
+    # The name is the one the owner line had: the own name (`t …`) outweighs the transcript title,
+    # otherwise a hidden session at the bottom came out under another name and looked new.
     for owner, item in orphans.items():
         item['title'] = (item['title'] or (alive[owner]['title'] if owner in alive else claude_session_name_get(owner))
                          or titles.get(owner, {}).get('title', ''))
@@ -223,10 +223,10 @@ def claude_session_live_orphans(rows: list) -> list:
 
 
 def claude_session_live_find(session_id: str) -> dict:
-    """Живая сессия по `sessionId` (или его началу), с заголовком; нет — пустой словарь.
+    """The live session by `sessionId` (or its beginning), with a title; none — an empty dict.
 
-    ⚠ Одну беседу бывает открывают двумя процессами (`/resume` уже открытой в другом окне).
-    Берётся копия, видная на экране: невидимая уводила под себя чужую вкладку.
+    ⚠ A conversation is sometimes opened by two processes (`/resume` of one already open in another
+    window). The copy visible on screen is taken: an invisible one pulled a foreign tab under itself.
     """
     rows = [row for row in claude_session_live_list() if session_id and row['sessionId'].startswith(session_id)]
     rows.sort(key=lambda row: not row['visible'])
@@ -234,10 +234,10 @@ def claude_session_live_find(session_id: str) -> dict:
 
 
 def _claude_session_live_pct(session_id: str, digest: dict):
-    # Калибровка — по аккаунту самой сессии (снимок её `rate_limits`): на машине бывают
-    # сессии разных аккаунтов, и цена процента у них своя. Кэш калибровки — 5 минут.
-    # ⚠ Только расход в **текущем** 5-часовом окне (с `resets_at` − 5 ч, по корзинам сводки):
-    # за всю жизнь долгая сессия набирала сотни процентов — цену многих окон и аккаунтов.
+    # The calibration comes from the account of the session itself (its `rate_limits` snapshot): a machine
+    # hosts sessions of different accounts, and the price of a percent differs. The calibration cache is 5 minutes.
+    # ⚠ Only the spend in the **current** 5-hour window (from `resets_at` − 5 h, by the summary baskets):
+    # over its whole life a long session gathered hundreds of percent — the price of many windows and accounts.
     per_pct = (claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'calibrate',
                                            session_id, default={}) or {}).get('five_hour') or {}
     per_pct = per_pct.get('per_pct')
@@ -249,8 +249,8 @@ def _claude_session_live_pct(session_id: str, digest: dict):
 
 
 def _claude_session_live_window_start(session_id: str) -> float:
-    # Начало текущего 5-часового окна — из снимка `rate_limits`, который статусная строка
-    # кладёт на сессию; своего снимка нет — свежайший (окно у аккаунта общее).
+    # The start of the current 5-hour window comes from the `rate_limits` snapshot the status line puts on
+    # the session; with no snapshot of its own — the freshest one (the window is shared by the account).
     snapshots = []
     for path in glob.glob(os.path.join(os.path.expanduser(CLAUDE_SESSION_RATE_DIR), '*.json')):
         try:
@@ -258,8 +258,8 @@ def _claude_session_live_window_start(session_id: str) -> float:
                 snapshots.append(json.load(handle))
         except (OSError, ValueError):
             continue
-    # ⚠ Снимок с истёкшим окном (`resets_at` в прошлом, сессия давно не ходила к Claude) —
-    # не в счёт: начало того окна давно прошло, расход «с него» — цена многих окон.
+    # ⚠ A snapshot with an expired window (`resets_at` in the past, the session has not visited Claude for
+    # a long time) does not count: that window started long ago, a spend "from it" is the price of many windows.
     def resets_of(row):
         value = float((((row.get('rate_limits') or {}).get('five_hour') or {}).get('resets_at')) or 0)
         return value if value > time.time() else 0.0
@@ -273,8 +273,8 @@ _CLAUDE_SESSION_LIVE_AGENTS = {}
 
 
 def _claude_session_live_agents() -> dict:
-    # Фоновые субагенты с потолком по времени: опрос расширения — в фоновой нити, которую
-    # выход процесса не ждёт. Один опрос на прогон: список и «скрытые» зовут его оба.
+    # The background subagents with a time ceiling: the extension poll runs in a background thread that
+    # the exit of the process does not wait for. One poll per run: both the list and the "hidden" ones call it.
     if 'value' in _CLAUDE_SESSION_LIVE_AGENTS:
         return _CLAUDE_SESSION_LIVE_AGENTS['value']
     result = {}
@@ -304,9 +304,9 @@ def _claude_session_live_agents() -> dict:
 
 
 def _claude_session_live_agents_fetch():
-    # Фоновые субагенты — у расширения харнеса (`agents_working`, см. docs/claude_plugin_ext.md).
-    # Хост расширения лёг — ответ None (не «субагентов нет»): тогда берётся кэш, таблица
-    # из-за него не ломается. Расширений нет — колонка пустая, это норма.
+    # The background subagents belong to the harness extension (`agents_working`, see docs/claude_plugin_ext.md).
+    # If the extension host is down the answer is None (not "there are no subagents"): the cache is taken
+    # then, the table does not break because of it. No extensions — the column is empty, which is normal.
     results = claude_plugin_ext.claude_plugin_ext_call(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agents_working')
     if not results:
         return {}
@@ -320,19 +320,19 @@ def _claude_session_live_agents_fetch():
 
 
 def _claude_session_live_pane_title(pane: str, panes: list) -> str:
-    # Заголовок панели без значков Claude Code в начале (✳, крутилка) и служебного
-    # «Claude Code» — его ставит свежая сессия, пока своего заголовка нет.
+    # The pane title without the Claude Code glyphs at the start (✳, a spinner) and the service "Claude
+    # Code" — a fresh session sets it while it has no title of its own.
     title = next((row['title'] for row in panes if row['target'] == pane), '') if pane else ''
     title = title.lstrip(' ✳·✻✽✶✢*⠁⠂⠄⡀⢀⠠⠐⠈◐◑◒◓').strip()
     return '' if title in ('Claude Code', 'claude') else title
 
 
 def _claude_session_live_viewers(rows: list) -> None:
-    # Окно, смотрящее в фоновую сессию: Claude Code в нём держит свою пустую сессию, а
-    # работу ведёт фоновая (скрыта — терминала у неё нет), и статусную строку окну рисует
-    # она. Окно подключено к управляющему процессу фоновых сессий, а в какую именно оно
-    # смотрит, по сокету не видно — связь по заголовку: шапку панели окна и заголовок
-    # фоновой ставит сам Claude Code. Строка окна берёт данные фоновой.
+    # A window looking into a background session: Claude Code keeps its own empty session there, while the
+    # work is carried by the background one (hidden — it has no terminal), and it draws the status line of
+    # the window. The window is attached to the managing process of background sessions, and which exact one
+    # it looks into is invisible through the socket — the link goes by the title: Claude Code itself sets
+    # the pane header of the window and the title of the background one. The line of the window takes the data of the background session.
     jobs = {row['title']: row for row in rows if row['kind'] == 'bg' and row['title']}
     for row in rows:
         row.setdefault('job', '')
@@ -346,18 +346,19 @@ def _claude_session_live_viewers(rows: list) -> None:
 
 
 def _claude_session_live_nested(row: dict, pids: set) -> bool:
-    # Вложенный запуск — не сессия человека: Agent SDK (`entrypoint: sdk-py` — ревьюер
-    # заставы и т. п.) или процесс-потомок другой живой сессии. Иначе его панель находится
-    # по предкам — панель хозяина, и с ней заголовок: в таблице выходил двойник.
+    # A nested launch is not a session of a human: the Agent SDK (`entrypoint: sdk-py` — a gate reviewer
+    # and the like) or a process descended from another live session. Otherwise its pane is found through
+    # ancestors — the pane of the owner, and the title with it: a twin appeared in the table.
     if row['entrypoint'].startswith('sdk'):
         return True
     return any(ancestor in pids for ancestor in proc_ps_ancestors(row['pid']))
 
 
 def _claude_session_live_accounts(rows: list) -> None:
-    # Аккаунт — по сбросу недельного окна в снимке `rate_limits` сессии (у окна в фоновую —
-    # фоновой). Anthropic сдвигает сброс у того же аккаунта на час-другой: близкие значения
-    # (`CLAUDE_SESSION_LIVE_ACCOUNT_DRIFT`) — один аккаунт, метка — наименьшее из них.
+    # The account comes from the weekly window reset in the `rate_limits` snapshot of the session (for a
+    # window into a background one — of the background session). Anthropic shifts the reset of the same
+    # account by an hour or two: close values (`CLAUDE_SESSION_LIVE_ACCOUNT_DRIFT`) are one account, the
+    # marker is the smallest of them.
     resets = {}
     for row in rows:
         resets[row['sessionId']] = _claude_session_live_reset(row['job'] or row['sessionId'])
@@ -385,8 +386,8 @@ if __name__ == '__main__':
 
 
 def _claude_session_live_born(pid: int) -> float:
-    # Время старта процесса (эпоха): поле 22 `/proc/<pid>/stat` в тиках от загрузки машины.
-    # Не прочиталось — 0: фоновые команды тогда не отсекаются.
+    # The start time of the process (an epoch): field 22 of `/proc/<pid>/stat` in ticks since boot.
+    # If it cannot be read — 0: then the background commands are not filtered out.
     try:
         with open(f'/proc/{pid}/stat', encoding='utf-8') as handle:
             ticks = int(handle.read().rsplit(')', 1)[1].split()[19])

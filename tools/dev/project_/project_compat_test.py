@@ -1,12 +1,11 @@
-"""`project_compat_test`: переименование ничего не прячет и не требует трогать потребителей.
+"""`project_compat_test`: the rename hides nothing and asks no edit of the consumers.
 
-Три сюжета. Новый `.clacoto/` обязан быть виден всем читателям: walk, поиск, опись
-инструментов, статистика, застава «вместо этого», `pytest .clacoto` и карта кода —
- точечная папка для обходов невидима по умолчанию, и это ловушка переименования.
-Прежняя раскладка (`project_ai/`, `src/`, `py_modules/`) обязана работать как есть:
-живые проекты мигрируют потом, по одному. Имена-алиасы (env, переменные, вход)
-разрешаются в обе стороны. `.clacoto` при этом git не игнорит: спрятать от git —
- значит потерять инструменты.
+Three plots. The new `.clacoto/` must be visible to every reader: the walk, the search, the tool
+inventory, the statistics, the "instead of this" gate, `pytest .clacoto` and the code map — a dot
+folder is invisible to walks by default, and that is the trap of a rename. The old layout
+(`project_ai/`, `src/`, `py_modules/`) must work as it is: live projects migrate later, one by one.
+The alias names (env, variables, the entry) resolve in both directions. And git does not ignore
+`.clacoto`: hiding it from git means losing the tools.
 """
 import os
 import subprocess
@@ -26,22 +25,22 @@ REPO = Path(__file__).resolve().parents[3]
 TEMPLATE_ENTRY = (REPO / 'tools' / 'dev' / 'project_' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
 
 HELLO = '''
-"""Поздороваться с человеком и выбрать язык по имени — пример инструмента."""
+"""Greet a person and pick the language by their name — a sample tool."""
 import sys
 
 
 def hello_world_greet(name):
-    """По-русски — кириллическое имя, по-английски — остальное."""
-    return f'Привет, {name}!'
+    """Russian for a Cyrillic name, English for everything else."""
+    return f'Hello, {name}!'
 
 
 if __name__ == '__main__':
-    print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
+    print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'world'))
 '''
 
 
 def _hello(root, tools_dir):
-    """Модуль-пример под выбранным каталогом инструментов."""
+    """The sample module under the chosen tool directory."""
     pkg = root / tools_dir / 'hello_'
     pkg.mkdir(parents=True)
     (pkg / '__init__.py').write_text('', encoding='utf-8')
@@ -50,7 +49,7 @@ def _hello(root, tools_dir):
 
 
 def _entry(root, rel):
-    """Шаблонный вход по указанному пути: у корневых `bin/` глубина на уровень меньше."""
+    """The template entry by the given path: a root `bin/` is one level shallower."""
     text = TEMPLATE_ENTRY
     if rel.count('/') == 1:
         text = text.replace('/../..', '/..')
@@ -71,7 +70,7 @@ def _run(file, cwd, argv=(), env_extra=None):
 
 
 class TestDotFolderIsVisible:
-    """`.clacoto/` для читателя кода — не тёмная дыра."""
+    """`.clacoto/` is not a dark hole for a reader of code."""
 
     def test_walk_keeps_dot_clacoto_and_skips_the_rest(self, tmp_path):
         root = _hello(tmp_path, CLACOTO_DIR)
@@ -84,13 +83,13 @@ class TestDotFolderIsVisible:
 
         assert '.clacoto' in FILE_WALK_DOT_KEEP
         assert 'hello_world.py' in got and 'a.py' in got
-        assert 'hidden.py' not in got                     # остальные точки — по-прежнему тень
+        assert 'hidden.py' not in got                     # the other dots are still a shadow
 
     def test_find_and_list_see_new_layout(self, tmp_path):
         root = _hello(tmp_path / 'acme', CLACOTO_DIR)
 
         assert 'hello_world' in project_tools_list_text(root)
-        hits = project_tools_find_local('поздороваться', root=root)
+        hits = project_tools_find_local('greet', root=root)
         assert any('hello_world' in str(h.get('name', '')) for h in hits), hits
 
     def test_journal_usage_counts_new_entry(self, tmp_path):
@@ -99,7 +98,7 @@ class TestDotFolderIsVisible:
         _entry(root, CLACOTO_ENTRY)
 
         done = _run(root / CLACOTO_ENTRY, root, ['hello_world'])
-        assert done.returncode == 0 and 'Привет' in done.stdout
+        assert done.returncode == 0 and 'Hello' in done.stdout
 
     def test_pytest_collects_dot_clacoto_when_named(self, tmp_path):
         (tmp_path / CLACOTO_DIR).mkdir()
@@ -127,7 +126,7 @@ class TestDotFolderIsVisible:
 
         monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
         monkeypatch.setattr(gate, 'tool_instead', fake)
-        code = 'def grab():\n    """Снимает страницу через playwright."""\n'
+        code = 'def grab():\n    """Grabs a page through playwright."""\n'
         for path in ('clacoto/tool_/x.py', 'py_modules/tool_/x.py',
                      str(tmp_path / 'checkout/py_modules/tool_/x.py')):
             assert gate.claude_hook_gate_tool_exists_check(path, code,
@@ -148,7 +147,7 @@ class TestDotFolderIsVisible:
 
 
 class TestOldLayoutRunsUntouched:
-    """Потребитель прежней раскладки — без единой правки."""
+    """A consumer of the old layout — without a single edit."""
 
     def test_project_ai_layout_works(self, tmp_path):
         root = _hello(tmp_path / 'cons', CLACOTO_LEGACY_DIR)
@@ -156,7 +155,7 @@ class TestOldLayoutRunsUntouched:
         entry = _entry(root, CLACOTO_LEGACY_ENTRY)
 
         done = _run(entry, root, ['hello_world'])
-        assert done.returncode == 0 and 'Привет' in done.stdout, done.stdout + done.stderr
+        assert done.returncode == 0 and 'Hello' in done.stdout, done.stdout + done.stderr
         assert 'hello_world' in project_tools_list_text(root)
 
     def test_root_entry_works(self, tmp_path):
@@ -165,7 +164,7 @@ class TestOldLayoutRunsUntouched:
         (root / PROJECT_LEGACY_SUBMODULE_DIR).symlink_to(REPO)
 
         done = _run(entry, root, ['hello_world'])
-        assert done.returncode == 0 and 'Привет' in done.stdout, done.stdout + done.stderr
+        assert done.returncode == 0 and 'Hello' in done.stdout, done.stdout + done.stderr
 
     def test_layer_python_path_via_env(self, tmp_path):
         root = _hello(tmp_path / 'cons', CLACOTO_LEGACY_DIR)
@@ -187,7 +186,7 @@ class TestOldLayoutRunsUntouched:
 
 
 class TestNamesResolve:
-    """Имена-алиасы: env и константы читаются в обе стороны."""
+    """The alias names: env and constants are read in both directions."""
 
     def test_env_twin_old_still_heard(self, monkeypatch):
         monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
@@ -204,7 +203,7 @@ class TestNamesResolve:
     def test_constants_are_new_values(self):
         from project_ import project_ as pj
 
-        assert pj.PROJECT_AI_DIR == CLACOTO_DIR                       # алиас прежнего имени
+        assert pj.PROJECT_AI_DIR == CLACOTO_DIR                       # the alias of the old name
         assert pj.PROJECT_AI_ENTRY == CLACOTO_ENTRY
         assert (CLACOTO_DIR, CLACOTO_LEGACY_DIR) == ('.clacoto', 'project_ai')
 
@@ -231,7 +230,7 @@ class TestGitNeverHidesTools:
 
 
 def test_find_cmd_from_plugin_cache(monkeypatch, tmp_path):
-    """Слой из кэша плагина: подсказка — голый `cct`, путь `<версия>` человеку не выполнить."""
+    """The layer from the plugin cache: the hint is a bare `cct`, a path with `<version>` no person can run."""
     from project_ import project_
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(project_, 'CLACOTO_MODULES_DIR',

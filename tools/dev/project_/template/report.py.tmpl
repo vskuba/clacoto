@@ -1,10 +1,10 @@
 """
-Публикация отчётов о задачах: куда уходит собранный отчёт и какие шаги обязательны по виду. Пример закомментирован: раскомментируй и подставь свои имена.
+Publishing task reports: where the assembled report goes and which steps each kind requires. The example is commented out: uncomment it and put in your own names.
 
-Механика (`project_report_*`) общая, адрес — твой: издатель — подкласс
-`ReportPublisher`, его возвращает `clacoto_report_publisher()`; правила по видам
-отчёта — dict из `clacoto_report_rules()`. Наружу отчёт уходит только по `--yes`,
-площадку Layer не угадывает.
+The mechanics (`project_report_*`) are shared, the address is yours: the publisher is a
+`ReportPublisher` subclass returned by `clacoto_report_publisher()`; the rules per report kind
+are a dict from `clacoto_report_rules()`. The report goes outward only with `--yes` — the Layer
+platform is never guessed.
 
     cct project_.project_report publish spec.json --yes
 """
@@ -12,10 +12,10 @@
 #
 #
 # class ShopPublisher(ReportPublisher):
-#     """Отчёт заводится комментарием к задаче; url — ссылка на комментарий."""
+#     """The report becomes a comment on the task; the url is a link to the comment."""
 #
 #     def publish(self, spec, rendered) -> str:
-#         # attach: rendered['shots'], тело — rendered['md']
+#         # attach: rendered['shots'], the body — rendered['md']
 #         return f"https://issues.shop.example/browse/{spec.task}"
 #
 #
@@ -24,7 +24,7 @@
 #
 #
 # def clacoto_report_rules():
-#     return {                                        # kind → обязательные заголовки шагов
+#     return {                                        # kind → the step headings required
 #         'bugfix': ('Repro', 'Fix', 'Verification'),
 #         'feature': ('Verification',),
 #     }

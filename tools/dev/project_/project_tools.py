@@ -1,48 +1,54 @@
 """
-Диспетчер инструментов проекта: `cct` над своими `.clacoto/tools/<ns>_/`
-и общим слоем Clacoto.
+The project's tool dispatcher: `cct` over its own `.clacoto/tools/<ns>_/`
+and the shared Clacoto layer.
 
-Проект, подключивший clacoto подмодулем, получает вторую половину инструментов — свои
-модули в `.clacoto/tools/`. Запускать их голым `python -m` значит каждый раз вспоминать
-`PYTHONPATH`, а поиск без своих корней видит только слой. Здесь механика одной точки
-входа: `cct` кладёт в PATH плагин (вне плагина — ссылка `~/.local/bin/cct`), а этот
-модуль зовётся с `--root` найденного проекта. Входа в самом проекте больше нет —
-файл `.clacoto/bin/cct` остался лишь приметой немигрированной раскладки, его сносит
-`migrate`. У проектов, не перенёсших раскладку, инструменты ещё в унаследованных
-каталогах (`.clacoto/`, `project_ai/`, `src/`): корни и строки запуска
-включают их вторыми (напоминание о переносе печатает `setup`).
+A project that attached clacoto as a submodule gets the second half of the tools —
+its own modules in `.clacoto/tools/`. Running them with bare `python -m` means
+recalling `PYTHONPATH` every time, and a search without its own roots sees only the
+layer. Here is the mechanics of a single entry point: `cct` comes from the plugin on
+PATH (outside the plugin — a `~/.local/bin/cct` symlink), and this module is called
+with the `--root` of the project that was found. The project itself no longer has an
+entry point — the file `.clacoto/bin/cct` survives only as a marker of a
+non-migrated layout, and `migrate` removes it. In projects that have not moved their
+layout, tools still sit in inherited directories (`.clacoto/`, `project_ai/`,
+`src/`): roots and run lines include them secondly (`setup` prints the reminder
+about the move).
 
-* `list` — все инструменты `.clacoto/tools` с первой строкой докстринга и точной строкой
-  запуска;
-* `find "<что нужно>"` — поиск словами: класс из
-  `.clacoto/tools/clacoto_/clacoto_find.py`, если он в проекте есть, иначе дефолтный — по
-  корням `.clacoto/tools` (плюс унаследованные) плюс общий слой;
-* `usage` — сводка журнала `tool_usage` по этому проекту (что запускают, что не находится);
-* запуск инструмента — коротким именем (`<файл>` → `.clacoto/tools/*/<файл>.py`, затем
-  `<файл>_.py`, дефис равен подчёркиванию) или полным `ns_.module` (полное работает и для
-  Clacoto); у неизвестного имени сначала спрашивается хук `clacoto_resolve` из
-  `.clacoto/tools/clacoto_/clacoto_resolve.py` (переименованные инструменты), и лишь
-  потом — `did you mean` по близким именам вместо python-трейсбака;
-* `init` — scaffold раскладки с нуля (шаблоны в `project_/template/`):
-  `tools/clacoto_/` с поисковым классом, пример инструмента с тестом,
-  `.env.example`, секция `CLAUDE.md`, `conftest.py` для `pytest`. Точку входа не
-  создаёт — её даёт плагин. Идемпотентен: существующее не перезаписывает.
-* `migrate` — перенос унаследованной раскладки в `.clacoto/tools/`: `git mv` плюс
-  правки `conftest.py`, корня поиска и текстов, снос упразднённого входа, переезд
-  тестов тем; по умолчанию только показывает план.
+* `list` — every `.clacoto/tools` tool with its first docstring line and the exact
+  run line;
+* `find "<what you need>"` — search by words: the class from
+  `.clacoto/tools/clacoto_/clacoto_find.py` when the project has one, otherwise the
+  default one — over the `.clacoto/tools` roots (plus the inherited ones) plus the
+  shared layer;
+* `usage` — a summary of the `tool_usage` journal for this project (what is run,
+  what is not found);
+* running a tool — by a short name (`<file>` → `.clacoto/tools/*/<file>.py`, then
+  `<file>_.py`, a hyphen equals an underscore) or by the full `ns_.module` (the full
+  form works for Clacoto too); for an unknown name the `clacoto_resolve` hook from
+  `.clacoto/tools/clacoto_/clacoto_resolve.py` is asked first (renamed tools), and
+  only then — `did you mean` over close names instead of a python traceback;
+* `init` — scaffold the layout from scratch (templates in `project_/template/`):
+  `tools/clacoto_/` with the search class, one example tool with a test,
+  `.env.example`, the `CLAUDE.md` section, `conftest.py` for `pytest`. It creates no
+  entry point — the plugin provides it. Idempotent: existing files are not
+  overwritten.
+* `migrate` — move a legacy layout into `.clacoto/tools/`: `git mv` plus edits of
+  `conftest.py`, the search root and of texts, removal of the retired entry point,
+  and the move of topic tests; by default it only shows the plan.
 
-Имя проекта — в журнал (`project=`) и в подписи: `CLACOTO_NAME` из окружения, причём
-после слоёв `config/config.py`, так что достаточно вписать его в `.env` проекта; по
-умолчанию — имя каталога корня.
+The project name goes into the journal (`project=`) and into labels:
+`CLACOTO_NAME` from the environment, read after the `config/config.py` layers, so
+writing it into the project's `.env` is enough; by default — the root folder's name.
 
-Каждый запуск пишется в журнал `tool_usage` (`run` с `rc`, секундами и номером сессии) —
-точка входа не обязана быть python-скриптом ради статистики: журнал ведёт этот модуль, а
-хук Bash (`claude_hook_tool_usage`) такие команды пропускает, чтобы не считать дважды.
+Every run is written to the `tool_usage` journal (`run` with `rc`, seconds and
+session id) — an entry point need not be a python script for the sake of statistics:
+this module keeps the journal, and the Bash hook (`claude_hook_tool_usage`) skips
+such commands so that nothing is counted twice.
 
-    cct find "разовый запрос к базе"
-    cct <короткое-имя> [args…]                # вход — `cct` плагина
+    cct find "one-off database query"
+    cct <short-name> [args…]                  # the entry point is the plugin's `cct`
     python3 -m project_.project_tools init [--root .]
-    python3 -m project_.project_tools --root <корень> <команда|модуль> [args…]
+    python3 -m project_.project_tools --root <root> <command|module> [args…]
 """
 import argparse
 import ast
@@ -56,17 +62,17 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-# Файл запускают и путём (`python3 .clacoto/core/tools/dev/project_/project_tools.py`).
-# Тогда первым
-# в путях лежит каталог файла, и `import project_` находит не пакет, а соседний модуль.
+# The file is also run by path (`python3 .clacoto/core/tools/dev/project_/project_tools.py`).
+# Then the file's own directory comes first on the path, and `import project_` finds
+# a neighbouring module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and tools/* out on the path itself
 
-# Имя каталога инструментов берётся единственно откуда — из константы слоя; здесь же
-# список подпапок-артефактов, каталог своих инструментов и унаследованные корни.
+# The tools directory name comes from exactly one place — a layer constant; the
+# artifact subfolders, the project's own tools folder and the inherited roots are here too.
 from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
@@ -77,59 +83,63 @@ from project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                clacoto_tool_dirs, project_entry_shown,
                                project_layout_legacy_notice)
 
-# Упразднённый вход проекта — адрес приметы перехода: его снимают `init`-обход
-# немигрированных проектов и `migrate` (`git rm`). Строки запуска так называют
-# `cct` из плагина: одно имя во всех проектах (`project_entry_shown`).
+# The project's retired entry point — the path of a migration marker: the `init` walk
+# of non-migrated projects and `migrate` (`git rm`) take it off. Run lines call the
+# plugin's `cct` this way: one name in every project (`project_entry_shown`).
 PROJECT_TOOLS_ENTRY = CLACOTO_ENTRY
-# Инфраструктура проекта в общем именном пространстве: поисковый класс и хук переименований
-# живут в `src/clacoto_/` и ищутся там; у неперенёсших раскладку — тем же хвостом под
-# прежними корнями (`.clacoto/`, `project_ai/`, `src/` — см. `project_tools_declaration`).
+# Project infrastructure in the shared namespace: the search class and the rename hook
+# live in `src/clacoto_/` and are looked for there; in layouts that were not moved —
+# the same tail under the former roots (`.clacoto/`, `project_ai/`, `src/` — see
+# `project_tools_declaration`).
 PROJECT_TOOLS_NS = 'clacoto_'
 PROJECT_TOOLS_FIND_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_find.py'
 PROJECT_TOOLS_RESOLVE_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_resolve.py'
-# Файлы объявлений doctor, logs, report и release: те же фиксированные пути, что у find/resolve.
+# Declaration files for doctor, logs, report and release: the same fixed paths as find/resolve.
 PROJECT_TOOLS_DOCTOR_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_doctor.py'
 PROJECT_TOOLS_LOGS_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_logs.py'
 PROJECT_TOOLS_REPORT_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_report.py'
 PROJECT_TOOLS_RELEASE_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_release.py'
 PROJECT_TOOLS_ENV_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_env.py'
 PROJECT_TOOLS_SERVICES_FILE = f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/clacoto_services.py'
-# Имя проекта для журнала и подписей; `_PYTHON` — только в шаблоне bin и `.env.example`.
+# The project name for the journal and for labels; `_PYTHON` — only in the bin and `.env.example` templates.
 PROJECT_TOOLS_NAME_ENV = 'CLACOTO_NAME'
-# Ширина колонки имён — та же таблица, что печатает база проектного поиска.
+# Width of the name column — the same table the project search backend prints.
 PROJECT_TOOLS_WIDTH = 20
-# Обвязка пакета — не инструмент; тесты живут рядом с модулем и в список не просятся.
+# Package plumbing is not a tool; tests live next to the module and are not asked into the list.
 PROJECT_TOOLS_SKIP = ('__init__',)
 PROJECT_TOOLS_SUFFIX_SKIP = ('_test',)
-# Слово в имени модуля весит больше слова в описи; короче трёх букв — шум, не слово.
-# Фраза «Ищут словами» весит выше заголовка — это намерение словами автора, — но одной
-# её фразы мало: сильной находка становится от двух совпавших слов или заголовка впридачу.
+# A word in a module name weighs more than a word in the summary; shorter than three
+# letters is noise, not a word. The "Search:" phrase weighs above the title — it is the
+# author's intent in words — but that phrase alone is not enough: a hit turns strong
+# from two matching words or a matching title on top.
 PROJECT_TOOLS_FIND_WEIGHT = {'name': 3.0, 'summary': 1.0, 'search': 1.5}
 PROJECT_TOOLS_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 PROJECT_TOOLS_FIND_MIN = 3
-PROJECT_TOOLS_FIND_STEM = 5      # общее начало-кусик, с которого слова считаются роднёй —
-                                 # то же, что `TOOL_FIND_MIN_STEM` у слоя: при трёх «стр»
-                                 # роднит стрелку со страницей, при четырёх «разо» —
-                                 # разобраться с разовым
-PROJECT_TOOLS_SUGGEST = 6        # потолок подсказок «did you mean»
+# The English spelling of the layer's search line (the shared pattern matches the Russian one).
+PROJECT_TOOLS_SEARCH_LINE = re.compile(r'^\s*Search:\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
+PROJECT_TOOLS_FIND_STEM = 5      # shared prefix length from which words count as kin —
+                                 # the same as `TOOL_FIND_MIN_STEM` in the layer: three
+                                 # letters ("sear") kinship search with searching, four —
+                                 # resolve with resolution
+PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
 
 
 def project_tools_declaration(root, rel: str) -> Path:
-    """Файл объявления проекта по каноническому пути: где он лежит на деле.
+    """The project's declaration file for a canonical path: where it actually lies.
 
-    Константы `PROJECT_TOOLS_*_FILE` задают свежий путь (`tools/clacoto_/` внутри
-    `.clacoto/`); у проекта, который ещё не перенёс раскладку, тот же файл лежит
-    прямо в `.clacoto/` или под унаследованным корнем — и под прежним именем
-    namespace-а. Возвращается тот вариант, что есть на диске (при нескольких —
-    свежайший); отсутствующий файл опционален, грузчик на него не обижается.
+    The `PROJECT_TOOLS_*_FILE` constants give the fresh path (`tools/clacoto_/` inside
+    `.clacoto/`); in a project that has not moved its layout yet, the same file lies
+    directly in `.clacoto/` or under an inherited root — and under the namespace's
+    former name. The variant that exists on disk is returned (of several — the
+    freshest); a missing file is optional, the loader takes it in good part.
 
     Args:
-        root: корень проекта; если он указывает внутрь `.clacoto/` — объявления
-            ищутся и в корне проекта над ним (см. `_project_tools_roots`).
-        rel: канонический путь объявления (`clacoto_/clacoto_find.py` в `.clacoto/tools/`).
+        root: the project root; if it points inside `.clacoto/`, declarations are also
+            looked for at the project root above it (see `_project_tools_roots`).
+        rel: the canonical declaration path (`clacoto_/clacoto_find.py` in `.clacoto/tools/`).
 
     Returns:
-        Path: путь от корня — существующий, если хотя бы один вариант есть.
+        Path: a path from the root — an existing one if any variant exists.
     """
     for base in _project_tools_roots(root):
         for stem in _project_tools_stems(rel):
@@ -143,23 +153,24 @@ def project_tools_declaration(root, rel: str) -> Path:
 
 
 def _project_tools_roots(root) -> list:
-    """Корни, где искать объявления: данный плюс корень проекта над ним.
+    """Roots to look for declarations in: the given one plus the project root above it.
 
-    Проекты выводят путь к себе из `__file__` инструментов (`Path(mod.__file__).parents[2]`);
-    с переездом инструментов на этаж глубже такой корень указывает внутрь `.clacoto/tools/`.
-    Объявления лежат и там, но грузчик ждёт корень проекта — выше последнего `.clacoto/`.
+    Projects derive their path from the tools' `__file__` (`Path(mod.__file__).parents[2]`);
+    once tools moved a floor deeper, such a root points inside `.clacoto/tools/`.
+    Declarations do lie there too, but the loader expects the project root — above the
+    last `.clacoto/`.
     """
     probe = Path(root)
     parts = probe.parts
     name = CLACOTO_DIR.strip('/')
-    if name in parts:  # только внутрь `.clacoto/`: чужие деревья вверх по дереву не трогаем
+    if name in parts:  # only into `.clacoto/`: foreign trees up the tree are left alone
         cut = len(parts) - 1 - parts[::-1].index(name)
         return [probe, Path(*parts[:cut])]
     return [probe]
 
 
 def _project_tools_stems(rel: str) -> list:
-    """Хвосты пути объявления без корневого имени: с чем перебирать корни-кандидаты."""
+    """Declaration path tails without the root name: what to pair candidate roots with."""
     for prefix in (f'{CLACOTO_TOOLS_DIR}/', f'{CLACOTO_DIR}/', f'{CLACOTO_LEGACY_DIR}/',
                    f'{PROJECT_LEGACY_TOOLS_DIR}/'):
         if rel.startswith(prefix):
@@ -168,39 +179,42 @@ def _project_tools_stems(rel: str) -> list:
 
 
 def project_tools_legacy_notice(root) -> str:
-    """Строка напоминания об устаревшей раскладке; пусто — переносить нечего.
+    """A reminder line about a stale layout; empty — nothing to move.
 
-    Механика — в `project_.project_.project_layout_legacy_notice`, здесь только шаг
-    короче для setup и доктора: проект живёт и по-старому, но строку он обязан
-    увидеть ровно один раз на запуск.
+    The mechanics live in `project_.project_.project_layout_legacy_notice`; here it is
+    only a shorter step for setup and the doctor: a project also lives the old way, but
+    it must see the line exactly once per run.
     """
     return project_layout_legacy_notice(root)
 
 
 def project_tools_index(root) -> list[dict]:
-    """Записи про каждый `.py` в `.clacoto/tools/*/` — без импортов, одним `ast`; корень или сам каталог.
+    """Records for every `.py` in `.clacoto/tools/*/` — no imports, one `ast`; a root or the folder itself.
 
-    Опись строится на лету, поэтому не устаревает: добавленный модуль появляется в `list`
-    и в поиске в тот же день. Ни отсутствие ключа, ни несовместимая зависимость, ни
-    синтаксическая ошибка соседа обход не ломают — прочесть модуль здесь значит прочесть
-    файл. Кэшируется по корню на процесс: поиск дёргает индекс на каждый шаг цепочки.
+    The inventory is built on the fly, so it never goes stale: a module added today
+    shows up in `list` and in search the same day. Neither a missing key, nor an
+    incompatible dependency, nor a neighbour's syntax error breaks the walk — reading
+    a module here means reading the file. Cached per root per process: search touches
+    the index at every step of the chain.
 
     Args:
-        root: корень проекта (обходятся его каталоги инструментов — `.clacoto/tools/`
-            и, пока проект не мигрировал, прежние) или сам каталог
-            инструментов — опись строится об один и тот же обход, проекту нечем
-            перекрывать себе обход. Подпапки-артефакты (`CLACOTO_ARTIFACT_DIRS`)
-            в обход не входят: это выход слоя, а не инструменты.
+        root: the project root (its tool directories are walked — `.clacoto/tools/`
+            and, until the project migrated, the former ones) or the tools directory
+            itself — the inventory is built over one and the same walk, a project has
+            nothing to override its own walk with. Artifact subfolders
+            (`CLACOTO_ARTIFACT_DIRS`) are not part of the walk: they are layer output,
+            not tools.
 
     Returns:
         list[dict]: `package`, `name`, `module` (`db_.db_query`), `path`, `summary`
-        (первая строка докстринга модуля), `search` (фразы из строк «Ищут словами: ...»
-        того же докстринга), `runnable` (верхнеуровневая стража
-        `__main__` — без неё `python -m` модуль не исполнить), `broken` (файл не
-        разобрался). Порядок — по `module`.
+        (the module docstring's first line), `search` (phrases from the docstring's
+        "Search: ..." lines), `runnable` (the top-level `__main__` guard — without it
+        `python -m` cannot run the module), `broken` (the file did not parse). Order —
+        by `module`.
 
-    ⚠ `broken` — не «модуль плохой», а «файл не разобран»: синтаксис или кодировка.
-    Такой модуль помечается прямо в `list`, чтобы молча не исчезнуть из ответа.
+    ⚠ `broken` does not mean "the module is bad" but "the file did not parse":
+    syntax or encoding. Such a module is marked right in `list` so it does not vanish
+    from the answer in silence.
     """
     root = Path(root)
     dirs = clacoto_tool_dirs(root) or [root]
@@ -208,20 +222,20 @@ def project_tools_index(root) -> list[dict]:
     for src in dirs:
         for record in _project_tools_scan(
                 str(src.resolve()), src.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)):
-            records.setdefault(record['module'], record)   # .clacoto перекрывает унаследованный
+            records.setdefault(record['module'], record)   # .clacoto overrides the inherited one
     return list(records.values())
 
 
 @lru_cache(maxsize=None)
 def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
-    """Обход одного каталога инструментов один раз за процесс; наружу — список, кэш не пачкается правками."""
+    """Walk one tools directory once per process; outward a list, so the cache is not dirty from edits."""
     from tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
 
     from clacoto_path import clacoto_path_layer_dirs
     records = []
     for file in sorted(f for pkg in clacoto_path_layer_dirs(Path(src)) for f in pkg.glob('*.py')):
         if skip_artifacts and file.parent.name in CLACOTO_ARTIFACT_DIRS:
-            continue                                     # выход слоя, а не инструмент
+            continue                                     # layer output, not a tool
         if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
             continue
         record = {'package': file.parent.name, 'name': file.stem,
@@ -238,10 +252,13 @@ def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
             if line.strip():
                 record['summary'] = line.strip()
                 break
-        # Фразы «Ищут словами:» — те же, что индексирует общий слой у функций; у модуля
-        # их докстринг общего слоя не видит вовсе, и без них модуль ищется только
-        # заголовком.
-        rows = [m.group(1) for line in doc.splitlines() if (m := TOOL_CATALOG_SEARCH_ROW.match(line))]
+        # The "Search:" phrases are the same kind the shared layer indexes for
+        # functions; a layer docstring never sees a module's docstring at all, and
+        # without them a module is searched by its title only. The shared pattern knows
+        # the layer's Russian phrase; the English spelling must index the same way, so
+        # both match here.
+        rows = [m.group(1) for line in doc.splitlines()
+                if (m := TOOL_CATALOG_SEARCH_ROW.match(line) or PROJECT_TOOLS_SEARCH_LINE.match(line))]
         if rows:
             record['search'] = '; '.join(rows)
         record['runnable'] = _project_tools_main_guard(tree)
@@ -250,45 +267,47 @@ def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
 
 
 def project_tools_project(root='.') -> str:
-    """Имя проекта для журнала и подписей: `CLACOTO_NAME`, иначе — имя каталога корня.
+    """The project name for the journal and labels: `CLACOTO_NAME`, else the root folder's name.
 
-    Порядок важен: имя читается из окружения **после** слоёв `config/config.py`, который
-    при импорте грузит `.env` и `.env.local` проекта, — вписать имя в `.env` достаточно,
-    задавать его в bin-скрипте негде и незачем. Тот же ярлык пишет `project=` в журнал
-    запусков и поисков, по нему же `usage` фильтрует своё.
+    The order matters: the name is read from the environment **after** the
+    `config/config.py` layers, which load the project's `.env` and `.env.local` at
+    import — writing the name into `.env` is enough, there is nowhere to set it in a
+    bin script and no reason to. The same label writes `project=` into the journal of
+    runs and searches, and `usage` filters its own by it.
     """
     name = ''
     try:
-        from config.config import config_get  # импорт и есть слой: .env + .env.local
+        from config.config import config_get  # the import is the layer itself: .env + .env.local
         name = str(config_get(PROJECT_TOOLS_NAME_ENV) or config_get('PROJECT_AI_NAME')
-                    or '')                          # прежняя подпись `.env` — тоже имя
-    except Exception:  # noqa: BLE001 — нет слоя config (или dotenv) — голое окружение
+                    or '')                          # the former `.env` label — a name too
+    except Exception:  # noqa: BLE001 — no config layer (or dotenv) — bare environment
         name = clacoto_env_value(PROJECT_TOOLS_NAME_ENV)
     return name.strip() or Path(root).resolve().name
 
 
 def project_tools_tools(root) -> list[dict]:
-    """Запускаемые модули проекта — то, что показывает `list` и ищет `find`."""
+    """The project's runnable modules — what `list` shows and `find` searches."""
     return [r for r in project_tools_index(root) if r['runnable'] and not r['broken']]
 
 
 def project_tools_list_text(root) -> str:
-    """Список инструментов проекта: по пакету — заголовок, по модулю — опись и строка запуска.
+    """The project's tool list: a heading per package, a summary and a run line per module.
 
-    Совпадающие стебли в двух пакетах редки, но строка запуска тогда берётся полная
-    (`pkg.mod`) — чтобы напечатанное и запускаемое были одним и тем же. Пустой докстринг
-    не скрывается: такой модуль помечен — его не найдёт `find`, и лечится одной строкой.
+    Equal stems in two packages are rare, but then the run line takes the full form
+    (`pkg.mod`) — so that what is printed and what is runnable are the same thing. An
+    empty docstring is not hidden: such a module is marked — `find` will not locate it,
+    and one line fixes it.
 
     Args:
-        root: корень проекта.
+        root: the project root.
     """
     records = [r for r in project_tools_index(root) if r['runnable'] or r['broken']]
     stems: dict = {}
     for record in records:
         stems[record['name']] = stems.get(record['name'], 0) + 1
 
-    lines = [f'инструменты проекта ({len(records)}); поиск словами — '
-             f'{project_entry_shown()} find "<что нужно>"', '']
+    lines = [f'project tools ({len(records)}); search by words — '
+             f'{project_entry_shown()} find "<what you need>"', '']
     package = None
     for record in sorted(records, key=lambda r: (r['package'], r['name'])):
         if record['package'] != package:
@@ -296,35 +315,36 @@ def project_tools_list_text(root) -> str:
             lines.append(f'{package}/')
         if record['broken']:
             lines.append(f'  {record["name"]:<{PROJECT_TOOLS_WIDTH}} '
-                         '⚠ файл не разбирается (синтаксис/кодировка) — запуска не будет')
+                         '⚠ file does not parse (syntax/encoding) — it will not run')
             continue
         run = record['module'] if stems[record['name']] > 1 else record['name']
-        summary = record['summary'] or '⚠ докстринг пуст — скажи в строку, о чём модуль'
+        summary = record['summary'] or '⚠ docstring is empty — say in one line what the module is about'
         lines.append(f'  {record["name"]:<{PROJECT_TOOLS_WIDTH}} {summary}')
-        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} запуск: {project_entry_shown()} {run} [args…]')
+        lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} run: {project_entry_shown()} {run} [args…]')
     return '\n'.join(lines)
 
 
 def project_tools_find_local(query: str, root=None, records=None, limit: int = 0) -> list[dict]:
-    """Свои находки по докстрингам модулей — то, чего общий слой не индексирует.
+    """Our own hits over module docstrings — what the shared layer does not index.
 
-    Общий слой ранжирует докстринги **функций**, а намерение модуля живёт в докстринге
-    **модуля** (первая строка, та же, что в `list`, и строки «Ищут словами: ...» под
-    ней). Чтобы такой модуль не терялся в
-    удачной выдаче, его ранжируют здесь; база решает, какие находки сильны и сколько
-    встанут первыми. Родство лексическое: то же слово, общее начало, вхождение —
-    морфологию заменяет только основной путь, `tool_find`.
+    The shared layer ranks **function** docstrings, while a module's intent lives in
+    the **module** docstring (its first line, the same one `list` shows, plus the
+    "Search: ..." lines under it). So that such a module does not get lost in a lucky
+    answer, it is ranked here; the backend decides which hits are strong and how many
+    go first. Kinship is lexical: the same word, a shared prefix, containment — only
+    the main path, `tool_find`, substitutes for morphology.
 
     Args:
-        query: что нужно сделать, обычными словами.
-        root: корень проекта; опись берётся из каталогов его инструментов.
-        records: готовая опись (`project_tools_index`); пусто — опись `root`.
-        limit: сколько кандидатов вернуть; 0 — потолок общего слоя.
+        query: what needs doing, in plain words.
+        root: the project root; the inventory comes from its tool directories.
+        records: a ready inventory (`project_tools_index`); empty — the inventory of `root`.
+        limit: how many candidates to return; 0 — the shared layer's ceiling.
 
     Returns:
-        list[dict]: записи описи с полем `score`, лучшие первыми; без совпадений — пусто.
-        Имена полей те, что ждёт база: `name`, `summary`, `module` — по нему база узнаёт
-        модуль, уже показанный общим слоем.
+        list[dict]: inventory records with a `score` field, the best first; no matches
+        — empty. Field names are the ones the backend expects: `name`, `summary`,
+        `module` — by the latter the backend recognizes a module the shared layer has
+        already shown.
     """
     from tool_.tool_find import TOOL_FIND_LIMIT, TOOL_FIND_STOP
 
@@ -349,9 +369,9 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
         if score:
             item = dict(record)
             item['score'] = round(score, 2)
-            # Покрытие — как у общего слоя: качеством слов, а не их числом. Без него
-            # модуль, подобранный одним общим словом, выглядел бы закрытым целиком,
-            # и цепочка на мягких разделителях склеивалась бы в один шаг.
+            # Coverage — like the shared layer's: by word quality, not by their count.
+            # Without it a module matched by one common word would look fully covered,
+            # and a chain on soft separators would glue into a single step.
             item['coverage'] = round(sum(best.values()) / len(tokens), 2) if tokens else 0.0
             out.append(item)
 
@@ -360,26 +380,28 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
 
 
 def project_tools_resolve(name: str, root='.', records=None) -> dict:
-    """Что делает точка входа с именем запуска: короткое → `pkg.mod`, неизвестное → подсказки.
+    """What the entry point does with a run name: short → `pkg.mod`, unknown → hints.
 
     Args:
-        name: как позвали модуль — короткое (`db_query`), полное (`db_.db_query`) или
-            через дефис (`db-query` — то же, что подчёркивание).
-        root: корень проекта; короткое ищется файлом в каталогах его инструментов
-            (`.clacoto/*/` и унаследованный `src/*/`), полное — файлом там же или в
-            `clacoto/` проекта, а не найдясь файлом — импортируемостью.
-        records: готовая опись (`project_tools_index` любого корня); с ней файлов не
-            трогается вовсе — короткое ищется по записям, полное дополняется проверкой
-            импортируемости (слоевые модули в проектную опись не входят).
+        name: how the module was called — short (`db_query`), full (`db_.db_query`) or
+            hyphenated (`db-query` — the same as an underscore).
+        root: the project root; a short name is looked for as a file in its tool
+            directories (`.clacoto/*/` and the inherited `src/*/`), a full one as a
+            file there or in the project's `clacoto/`, and if no file matches — by
+            importability.
+        records: a ready inventory (`project_tools_index` of any root); with it no
+            files are touched at all — a short name is searched among records, a full
+            one is completed by an importability check (layer modules are not part of
+            the project inventory).
 
     Returns:
-        dict: `module` — дот-имя (пусто, если такого нет), `known` — заведомо ли оно,
-        `suggest` — близкие имена для неизвестного: короткие и полные имена своих
-        инструментов плюс полные имена clacoto (опечатка в слоевом имени тоже
-        подсказывается).
+        dict: `module` — the dot-name (empty if there is no such), `known` — whether
+        it is known for sure, `suggest` — close names for an unknown one: short and
+        full names of the project's own tools plus full clacoto names (a typo in a
+        layer name is suggested too).
 
-    Хук `clacoto_resolve` здесь ни при чём: он печатает сам и спрашивается диспетчером
-    перед подсказкой, а не всяким, кто зовёт резолвер.
+    The `clacoto_resolve` hook has nothing to do with this: it prints on its own and is
+    asked by the dispatcher before the hint, not by everyone who calls the resolver.
     """
     flat = name.replace('-', '_')
 
@@ -405,11 +427,11 @@ def project_tools_resolve(name: str, root='.', records=None) -> dict:
 
 def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
                           records=None) -> list[str]:
-    """Близкие имена: на что похожа опечатка в запуске (`difflib` по живой описи).
+    """Close names: what a typo in a run looks like (`difflib` over the live inventory).
 
-    Без `records` корпус — опись каталогов инструментов проекта плюс полные и короткие
-    имена слоя (опечатка в слоевом имени, полном и коротком, тоже подсказывается); с
-    `records` — только переданная опись, файлов не касается никто.
+    Without `records` the corpus is the inventory of the project's tool directories
+    plus the layer's full and short names (a typo in a layer name, full or short, is
+    suggested too); with `records` — only the inventory passed in, nobody touches files.
     """
     pool = set()
     for record in project_tools_index(root) if records is None else records:
@@ -421,24 +443,24 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
         for file in sorted(f for pkg in layer_dirs for f in pkg.glob('*.py')):
             if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
                 pool.add(f'{file.parent.name}.{file.stem}')
-                pool.add(file.stem)              # короткое имя слоя тоже подсказывается
+                pool.add(file.stem)              # a short layer name is suggested too
     return difflib.get_close_matches(name.replace('-', '_'), sorted(pool), n=n, cutoff=0.6)
 
 
 def project_tools_run(module: str, argv: list, project: str) -> int:
-    """Выполнить модуль и записать запуск в журнал: `rc`, секунды, номер сессии — в `tool_usage`.
+    """Run a module and log the run: `rc`, seconds, session id — into `tool_usage`.
 
-    Падение отличается от отказа (`tool_run`: необработанное исключение — 70), а в журнал
-    идёт и то и другое; аргументы не пишутся никогда — в них бывают ключи. Запись молчит
-    при сбое и при `TOOL_USAGE_OFF=1` — журнал не должен ломать запуск.
+    A crash differs from a refusal (`tool_run`: an unhandled exception — 70), and the
+    journal takes both; arguments are never written — they can hold keys. The entry
+    stays silent on a failure and with `TOOL_USAGE_OFF=1` — the journal must not break a run.
 
     Args:
-        module: дот-имя (`hello_.hello_world`).
-        argv: аргументы модуля.
-        project: имя проекта (`project_tools_project`) — по нему `usage` фильтрует журнал.
+        module: the dot-name (`hello_.hello_world`).
+        argv: the module's arguments.
+        project: the project name (`project_tools_project`) — `usage` filters the journal by it.
 
     Returns:
-        int: код возврата модуля; он же — код возврата точки входа.
+        int: the module's return code; the same is the entry point's return code.
     """
     from tool_.tool_run import tool_run
     from tool_.tool_usage import tool_usage_log
@@ -451,20 +473,20 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
 
 def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         top: int = 10, path: str = '') -> str:
-    """Сводка журнала по проекту: что запускают, что не находится и почему.
+    """The journal summary for a project: what is run, what is not found, and why.
 
-    Без `--probe` нетронутые инструменты делятся на «показывались» и «не показывались»;
-    с `--probe` каждому ещё задаётся вопрос его собственным описанием — не найденный по
-    нему помечается `unfindable`: дефект описи, а не редкость. Проба гоняет поиск по
-    каждому инструменту, это секунды на каждый.
+    Without `--probe` untouched tools split into "was shown" and "was never shown";
+    with `--probe` each one is also asked a question of its own description — one not
+    found by it is marked `unfindable`: an inventory defect, not rarity. The probe runs
+    search once per tool, which is seconds each.
 
     Args:
-        project: имя проекта (`project_tools_project`) — по нему фильтр журнала.
-        root: корень проекта — из него опись инструментов для пробы и «нетронутых».
-        days: окно в днях; 0 — всё время.
-        probe: проверить находимость каждого инструмента по его описанию.
-        top: сколько самых частых показать.
-        path: свой файл журнала; пусто — общий (`TOOL_USAGE_FILE` или `~/.cache`).
+        project: the project name (`project_tools_project`) — the journal filter's key.
+        root: the project root — the source of the tool inventory for the probe and for "untouched".
+        days: the window in days; 0 — all time.
+        probe: check whether each tool is findable by its own description.
+        top: how many of the most frequent to show.
+        path: a custom journal file; empty — the shared one (`TOOL_USAGE_FILE` or `~/.cache`).
     """
     from tool_.tool_usage import (tool_usage_format, tool_usage_load, tool_usage_probe,
                                   tool_usage_stats)
@@ -473,22 +495,22 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     ranks = tool_usage_probe(inventory, project_tools_find_class(root).search) if probe else None
     events = tool_usage_load(path, days, project)
     if not events and not probe:
-        return (f'журнал пуст: запусков и поисков ещё не было (пишется с вызова '
-                f'{project_entry_shown()}; искать — {project_entry_shown()} find "<что нужно>")')
+        return (f'the journal is empty: no runs or searches yet (it is written from a '
+                f'{project_entry_shown()} call; search — {project_entry_shown()} find "<what you need>")')
     return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory))
 
 
 def project_tools_load(file, name: str):
-    """Модуль проекта по пути: фиксированное имя не должно осесть в `sys.modules` из чужого корня.
+    """A project module by path: a fixed name must not settle in `sys.modules` from a foreign root.
 
-    Файла нет — None без шума (файл опционален). Ошибка при исполнении — тоже None, но
-    на stderr: сломанный хук, поисковый файл или реестр не должны выглядеть как «проект
-    их не завёл».
+    No file — None without noise (the file is optional). An error while executing — also
+    None, but on stderr: a broken hook, search file or registry must not look like "the
+    project did not create them".
 
     Args:
-        file: путь к файлу (`.clacoto/clacoto_/clacoto_find.py` — путь от корня проекта).
-        name: дот-имя для spec (`clacoto_...`); под ним модуль осядет в системном
-            кэше — поэтому грузящий обязан давать уникальное имя, а не полагаться на путь.
+        file: the path to the file (`.clacoto/clacoto_/clacoto_find.py` — a path from the project root).
+        name: the dot-name for the spec (`clacoto_...`); the module settles in the system
+            cache under it — so the loader must give a unique name, not rely on the path.
     """
     file = Path(file)
     if not file.is_file():
@@ -499,24 +521,24 @@ def project_tools_load(file, name: str):
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)
-    except Exception as exc:  # noqa: BLE001 — чужой код: ронять диспетчер нельзя
-        # Хвост пути: и `.clacoto/clacoto_/файл.py`, и `.clacoto/tools/clacoto_/файл.py`
-        # видны целиком, а префикс машины — не подсказка.
+    except Exception as exc:  # noqa: BLE001 — foreign code: the dispatcher must not fall
+        # The path tail: both `.clacoto/clacoto_/file.py` and `.clacoto/tools/clacoto_/file.py`
+        # are visible in full, and a machine prefix is no hint.
         print(f'⚠ {"/".join(file.parts[-4:])}: {exc}', file=sys.stderr)
         return None
     return module
 
 
 def project_tools_find_class(root='.'):
-    """Класс поиска проекта: наследник `ToolFindProject` из `.clacoto/clacoto_/clacoto_find.py` или дефолтный.
+    """The project's search class: a `ToolFindProject` descendant from `.clacoto/clacoto_/clacoto_find.py`, or the default one.
 
-    Файл грузится по пути, а не импортируется по имени: имя фиксировано и одинаково во
-    всех проектах, и кэш `sys.modules` не должен подставить класс из чужого корня (у
-    немигрированных проектов файл ещё под `src/` — ищется оба корня). Классом
-    считается заданный в самом файле (импортированные имена не в счёт) и строящийся без
-    аргументов — так его собирает `tool_find_project_main`. Битый или отсутствующий файл —
-    не ошибка: поиск идёт дефолтным классом по корням инструментов плюс общий слой,
-    человек получает рабочий `find`, а не трейсбака.
+    The file is loaded by path, not imported by name: the name is fixed and identical in
+    every project, and the `sys.modules` cache must not substitute a class from a foreign
+    root (non-migrated projects still have the file under `src/` — both roots are searched).
+    A class counts as one defined in the file itself (imported names do not count) and
+    constructible without arguments — that is how `tool_find_project_main` builds it. A
+    broken or missing file is not an error: search proceeds with the default class over the
+    tool roots plus the shared layer, so a person gets a working `find`, not a traceback.
     """
     from tool_.tool_find_project import ToolFindProject
 
@@ -531,29 +553,29 @@ def project_tools_find_class(root='.'):
 
 
 def _project_tools_default_find_cls() -> type:
-    """Дефолтный класс поиска — `ToolFindProject` по корням инструментов плюс общий слой (раз за процесс).
+    """The default search class — `ToolFindProject` over the tool roots plus the shared layer (once per process).
 
-    Держится отдельно от тела модуля затем, чтобы импорт базы (а с ней описи слоя) не
-    случался при каждом `cct list` или запуске: `find` и `usage` —
-    единственные команды, которым база нужна. Имя входа — общее, `cct find`,
-    поэтому переопределять `entry()` нечем.
+    Kept apart from the module body so that importing the backend (and with it the layer
+    inventory) does not happen on every `cct list` or run: `find` and `usage` are the only
+    commands that need the backend. The entry name is the shared one, `cct find`, so there
+    is nothing to override `entry()` for.
     """
     global _PROJECT_TOOLS_FIND_CLS
     if _PROJECT_TOOLS_FIND_CLS is None:
         from tool_.tool_find_project import ToolFindProject
 
         class ProjectToolsFind(ToolFindProject):
-            """Поиск словами проекта без своего поискового файла: корни инструментов плюс общий слой."""
+            """A project's word search without its own search file: the tool roots plus the shared layer."""
 
             def __init__(self, root='.'):
                 self._root = Path(root)
 
             def roots(self) -> list:
-                """Инструменты проекта — `.clacoto/` и унаследованный `src/`; их подкаталоги и есть namespace-ы описи."""
+                """The project's tools — `.clacoto/` and the inherited `src/`; their subdirectories are the inventory's namespaces."""
                 return clacoto_tool_dirs(self._root)
 
             def local(self, query: str, limit: int) -> list[dict]:
-                """Находки по докстрингам модулей — то, чего общий слой не индексирует."""
+                """Hits over module docstrings — what the shared layer does not index."""
                 return project_tools_find_local(query, root=self._root, limit=limit)
 
         _PROJECT_TOOLS_FIND_CLS = ProjectToolsFind
@@ -565,9 +587,9 @@ _PROJECT_TOOLS_FIND_CLS: type | None = None
 
 # ---------------------------------------------------------------------- scaffold
 
-# Файлы scaffold: путь относительно корня → шаблон из `project_/template/`; `None` — пустая
-# обвязка пакета. Пути фиксированы: инфраструктура одинакова во всех проектах. Точки
-# входа в проекте нет — `cct` кладёт в PATH плагин (он сам находит проект по `core/`).
+# Scaffold files: a path relative to the root → a template from `project_/template/`; `None` — an
+# empty package plumbing file. The paths are fixed: the infrastructure is the same in every
+# project. The project has no entry point — the plugin puts `cct` in PATH (it finds the project by `core/`).
 PROJECT_TOOLS_SCAFFOLD = {
     PROJECT_TOOLS_FIND_FILE: 'find.py.tmpl',
     f'{CLACOTO_TOOLS_DIR}/{PROJECT_TOOLS_NS}/__init__.py': None,
@@ -583,22 +605,24 @@ PROJECT_TOOLS_SCAFFOLD = {
     '.env.example': 'env.example.tmpl',
     'conftest.py': 'conftest.py.tmpl',
 }
-# Что дописывается в `.gitignore`: локальные ключи, личные рецепты, своя venv, кэш pytest
-# и локальные настройки Claude Code (в них абсолютные пути этой машины) в git не идут.
+# What is appended to `.gitignore`: local keys, personal recipes, the project's venv, the pytest
+# cache and the local Claude Code settings (they hold this machine's absolute paths) stay out of git.
 PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv', '__pycache__/',
                            '.claude/settings.local.json')
-# Маркер секции в `CLAUDE.md` — по нему сверяется идемпотентность правки, а не по имени файла.
+# The marker of the section in `CLAUDE.md` — idempotence of the edit is checked by it, not by file name.
+# ⚠ The heading of an old section, kept in the project's language: it is data matched in the
+# CLAUDE.md files written before markers existed.
 PROJECT_TOOLS_CLAUDE_MARK = '## Инструменты: сначала поиск'
-# Границы секции: между ними — текст слоя, вне их — текст проекта; по ним секция и
-# заменяется целиком (старые секции без маркеров находятся по заголовку).
+# The section's borders: between them the layer's text, outside them the project's; the section is
+# replaced whole by them (old sections without markers are found by the heading).
 PROJECT_TOOLS_CLAUDE_BEGIN = '<!-- clacoto:begin -->'
 PROJECT_TOOLS_CLAUDE_END = '<!-- clacoto:end -->'
-# Строка glue: один namespace — два дома (`.clacoto/tools/<ns>/` и слой `<ns>/`).
+# The glue line: one namespace, two homes (`.clacoto/tools/<ns>/` and the layer's `<ns>/`).
 PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)"
 
 
 def _project_tools_core_ignore(root) -> str:
-    """`.clacoto/.gitignore`: одноразовые отчёты `report/` — вне коммитов проекта; идемпотентно."""
+    """`.clacoto/.gitignore`: one-off `report/` reports stay out of the project's commits; idempotent."""
     file = root / CLACOTO_DIR / '.gitignore'
     have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
     if 'report/' in have:
@@ -609,34 +633,33 @@ def _project_tools_core_ignore(root) -> str:
 
 
 def project_tools_init(root='.') -> list[tuple]:
-    """Развернуть инструменты проекта: поиск, пример, конфиги — не трогая своё.
+    """Unfold the project tools: search, an example, the configs — leaving our own files alone.
 
-    Имя не нужно: всё разложенное ищется по общим путям (`.clacoto/tools/clacoto_/`),
-    а имя проекта для журнала берётся из `CLACOTO_NAME`
-    или из каталога корня. Идемпотентен: существующий файл остаётся как есть (`skipped`)
-    — проект мог править его руками; так же ведёт себя и файл, который у немигрированного
-    проекта лежит под унаследованным каталогом — новый шаблон на него не накладывается.
-    Правятся только дописываемые: `.gitignore` получает недостающие строки, а секция
-    `CLAUDE.md` — слой целиком: между маркерами `clacoto:begin`/`clacoto:end`
-    живёт текст слоя, и устаревшая секция (в том числе старая, без маркеров)
-    заменяется, вне маркеров файл остаётся байт в байт.
+    No name is needed: everything laid out is found by shared paths (`.clacoto/tools/clacoto_/`),
+    and the project name for the journal comes from `CLACOTO_NAME` or from the root directory.
+    Idempotent: an existing file stays as it is (`skipped`) — the project may have edited it by
+    hand; a file of a non-migrated project that lies under an inherited directory behaves the
+    same — a new template is not layered over it. Only appendable files are edited: `.gitignore`
+    gets the missing lines, and the `CLAUDE.md` section gets the layer verbatim: the layer's text
+    lives between the `clacoto:begin`/`clacoto:end` markers, and a stale section (including an old
+    one without markers) is replaced; outside the markers the file stays byte for byte.
 
     Args:
-        root: корень проекта; по умолчанию текущий каталог.
+        root: the project root; by default the current directory.
 
     Returns:
-        list[tuple]: `(путь относительно корня, 'created' | 'appended' | 'skipped')`
-        по каждому затронутому файлу, в порядке касания.
+        list[tuple]: `(path relative to the root, 'created' | 'appended' | 'skipped')`
+        for every file touched, in the order of touching.
     """
     root = Path(root).resolve()
-    root.mkdir(parents=True, exist_ok=True)     # корня мог ещё не быть — `init` с нуля
+    root.mkdir(parents=True, exist_ok=True)     # the root may not exist yet — `init` from scratch
     report = []
 
     for rel, template in PROJECT_TOOLS_SCAFFOLD.items():
         file = root / rel
         if (file.exists() or (template or rel.startswith(f'{CLACOTO_TOOLS_DIR}/'))
                 and _project_tools_declaration_legacy(root, rel)):
-            # своё (в том числе под прежними каталогами) не трогаем: второй копии не нужно
+            # our own (including under former directories) is left alone: a second copy is not needed
             report.append((rel, 'skipped'))
             continue
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -647,8 +670,8 @@ def project_tools_init(root='.') -> list[tuple]:
             file.write_text('', encoding='utf-8')
         report.append((rel, 'created'))
 
-    # `.env.example` уже принадлежит проекту (Laravel: он в .gitignore, там свои секреты) —
-    # не правим и не конкурируем с ним: пример ключей слоя кладём в .clacoto/.env.example.
+    # `.env.example` already belongs to the project (Laravel: it is in .gitignore, with its own
+    # secrets) — we neither edit it nor compete with it: the layer's key example goes to .clacoto/.env.example.
     if (root / '.env.example').is_file():
         rel = f'{CLACOTO_DIR}/.env.example'
         report.append((rel, _project_tools_write_template(root, rel, 'env.example.tmpl')))
@@ -665,38 +688,38 @@ def project_tools_init(root='.') -> list[tuple]:
                         encoding='utf-8')
         report.append((rel, 'appended' if have else 'created'))
 
-    action = _project_tools_core_ignore(root)    # отчёты — вне коммитов, молча
+    action = _project_tools_core_ignore(root)    # reports stay out of commits, in silence
     if action != 'skipped':
         report.append((f'{CLACOTO_DIR}/.gitignore', action))
 
     report.append(('CLAUDE.md', project_tools_claude_update(root)))
 
-    # Совпавшие namespace-ы: один пакет в проекте и в слое — это glue, а не тихая война PYTHONPATH.
+    # Matching namespaces: one package in the project and in the layer is glue, not a silent PYTHONPATH war.
     for dir in sorted(d for src in clacoto_tool_dirs(root) for d in src.glob('*')
                       if d.is_dir() and d.name.endswith('_')):
         rel, action = project_tools_init_namespace(root, dir.name)
-        if action != 'skipped':           # в отчёте — только реально тронутые файлы
+        if action != 'skipped':           # the report holds only files really touched
             report.append((rel, action))
 
     return report
 
 
 def project_tools_claude_update(root='.', append: bool = True) -> str:
-    """Секция инструментов в `CLAUDE.md`: дописать, заменить устаревшую или не трогать.
+    """The tools section in `CLAUDE.md`: append it, replace a stale one, or leave it alone.
 
-    Текст слоя живёт между маркерами `clacoto:begin`/`clacoto:end`; вне их —
-    текст проекта, он остаётся байт в байт. Секция без маркеров (её писали до
-    появления маркеров) находится по заголовку `## Инструменты: сначала поиск`
-    и до следующего `## ` или конца файла — и тоже заменяется целиком.
+    The layer's text lives between the `clacoto:begin`/`clacoto:end` markers; outside them is
+    the project's text, which stays byte for byte. A section without markers (written before the
+    markers existed) is found by its heading (`PROJECT_TOOLS_CLAUDE_MARK`) and runs to the next
+    `## ` or to the end of the file — and it too is replaced whole.
 
     Args:
-        root: корень проекта.
-        append: дописывать ли секцию туда, где её никогда не было (`init` — да;
-            `migrate` — нет: вписать полстраницы в чужой `CLAUDE.md` без просьбы
-            — тот самый сюрприз, которого владелец просил не повторять).
+        root: the project root.
+        append: whether to append the section where it never was (`init` — yes; `migrate` — no:
+            writing half a page into a foreign `CLAUDE.md` unasked is exactly the surprise the
+            owner asked not to repeat).
 
     Returns:
-        str: 'created' | 'replaced' | 'appended' | 'skipped' — что сделано с файлом.
+        str: 'created' | 'replaced' | 'appended' | 'skipped' — what was done to the file.
     """
     root = Path(root).resolve()
     file = root / 'CLAUDE.md'
@@ -711,7 +734,7 @@ def project_tools_claude_update(root='.', append: bool = True) -> str:
                         encoding='utf-8')
         return 'replaced'
 
-    if PROJECT_TOOLS_CLAUDE_MARK in have:                  # старый формат: от заголовка до `## `
+    if PROJECT_TOOLS_CLAUDE_MARK in have:                  # the old format: from the heading to `## `
         start = have.index(PROJECT_TOOLS_CLAUDE_MARK)
         nxt = have.find('\n## ', start)
         head = have[:start].rstrip('\n')
@@ -721,20 +744,20 @@ def project_tools_claude_update(root='.', append: bool = True) -> str:
         return 'replaced'
 
     if not append and have:
-        return 'skipped'       # секции не было — migrate в чужой текст её не впишет
+        return 'skipped'       # there was no section — migrate will not write one into foreign text
     chunk = body + '\n'
     file.write_text((have.rstrip('\n') + '\n\n' + chunk) if have else chunk, encoding='utf-8')
     return 'created' if not have else 'appended'
 
 
 def project_tools_claude_state(root='.') -> tuple:
-    """Секция инструментов в `CLAUDE.md`: (есть ли, актуальна ли) — для доктора и setup-а.
+    """The tools section in `CLAUDE.md`: (whether present, whether current) — for the doctor and setup.
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        tuple: (bool, bool) — (секция найдена, совпадает с шаблоном слоя).
+        tuple: (bool, bool) — (the section was found, it matches the layer's template).
     """
     file = Path(root).resolve() / 'CLAUDE.md'
     have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
@@ -743,44 +766,45 @@ def project_tools_claude_state(root='.') -> tuple:
         start, end = have.index(PROJECT_TOOLS_CLAUDE_BEGIN), have.index(PROJECT_TOOLS_CLAUDE_END)
         return True, end >= start and have[start:end + len(PROJECT_TOOLS_CLAUDE_END)] == body
     found = PROJECT_TOOLS_CLAUDE_MARK in have
-    return found, found and body in have                   # старый текст не равен шаблону
+    return found, found and body in have                   # stale text differs from the template
 
 
 def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
-    """Сшить один namespace проекта и слоя: `pkgutil.extend_path` в `<корень инструментов>/<ns>/__init__.py`.
+    """Stitch one namespace of the project and of the layer: `pkgutil.extend_path` in `<tools root>/<ns>/__init__.py`.
 
-    Когда в проекте есть `.clacoto/tools/<ns>/` (у немигрированных — `.clacoto/<ns>/` или
-    `src/<ns>/`), а в clacoto — `<ns>/` с тем же именем, импорт `ns_.что_угодно` берёт пакет у
-    победителя `PYTHONPATH`: проект не видит модулей слоя, слой — проектных. Одна строка
-    `extend_path` делает пакет двухдомным, и обе половины остаются импортными. Касается
-    только коллизии: без одинакового имени в слое править нечего.
+    When a project has `.clacoto/tools/<ns>/` (in non-migrated ones — `.clacoto/<ns>/` or
+    `src/<ns>/`) and clacoto has a `<ns>/` with the same name, `import ns_.anything` takes
+    the package from the `PYTHONPATH` winner: the project does not see the layer's modules,
+    the layer does not see the project's. One `extend_path` line makes the package
+    two-homed and both halves stay importable. It applies to a collision only: without an
+    identical name in the layer there is nothing to edit.
 
     Args:
-        root: корень проекта.
-        ns: имя пакета (`db_`); права — как у `init`: своё не перезаписывается.
+        root: the project root.
+        ns: the package name (`db_`); the rights are `init`'s: our own is not overwritten.
 
     Returns:
-        tuple: `(путь относительно корня, 'created' | 'appended' | 'skipped')`;
-        `skipped` — ни коллизии, ни правки не нужно (glue уже в файле).
+        tuple: `(path relative to the root, 'created' | 'appended' | 'skipped')`;
+        `skipped` — no collision and no edit needed (the glue is already in the file).
     """
     from clacoto_path import clacoto_path_layer_dirs
     root = Path(root).resolve()
     layer = Path(__file__).resolve().parents[3]
     if not any(d.name == ns for d in clacoto_path_layer_dirs(layer)):
-        return (f'{CLACOTO_DIR}/{ns}/__init__.py', 'skipped')   # коллизии нет — править нечего
+        return (f'{CLACOTO_DIR}/{ns}/__init__.py', 'skipped')   # no collision — nothing to edit
     for src in clacoto_tool_dirs(root):
         file = src / ns
         if not file.is_dir():
             continue
-        rel = str(file.relative_to(root)) + '/__init__.py'   # правка-то в файле обвязки
+        rel = str(file.relative_to(root)) + '/__init__.py'   # the edit belongs to the plumbing file
         init = file / '__init__.py'
         have = init.read_text(encoding='utf-8', errors='replace') if init.is_file() else ''
         if PROJECT_TOOLS_NS_GLUE in have:
-            return (rel, 'skipped')                       # glue уже на месте
+            return (rel, 'skipped')                       # the glue is already in place
         if have.strip():
             init.write_text(have.rstrip('\n') + f'\n\n{PROJECT_TOOLS_NS_GLUE}\n', encoding='utf-8')
-            return (rel, 'appended')                      # чужой код не трогаем, только дописка
-        init.write_text(f'# Тот же пакет, что в clacoto: модули живут в обоих каталогах.\n'
+            return (rel, 'appended')                      # foreign code is left alone, an append only
+        init.write_text(f'# The same package as in clacoto: modules live in both directories.\n'
                         f'{PROJECT_TOOLS_NS_GLUE}\n', encoding='utf-8')
         return (rel, 'created')
     return (f'{CLACOTO_DIR}/{ns}/__init__.py', 'skipped')
@@ -789,11 +813,12 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
 # -------------------------------------------------------------------- internals
 
 def _project_tools_declaration_legacy(root, rel: str):
-    """Файл scaffold вне `src/`: там же, где лежал бы до переезда вглубь; нет — None.
+    """A scaffold file outside `src/`: in the place it lay before moving deeper; none — None.
 
-    Прежних мест три — прямо в `.clacoto/`, папка-прежник `project_ai/` и вовсе старый
-    корневой `src/`; везде файл мог лежать и под прежним именем namespace-а
-    (`project_ai_`) — имена-прежники перебираются тем же списком, что и в
+    There are three former places — directly in `.clacoto/`, the predecessor folder
+    `project_ai/`, and the old root `src/` at all; everywhere the file could also lie under
+    the namespace's former name (`project_ai_`) — predecessor names are enumerated by the
+    same list as in
     `project_tools_declaration`.
     """
     for stem in _project_tools_stems(rel):
@@ -806,14 +831,14 @@ def _project_tools_declaration_legacy(root, rel: str):
 
 
 def _project_tools_tails(tail: str) -> tuple:
-    """Имя файла объявления во всех раскладках: нынешнее, потом прежние (`project_ai_`)."""
+    """The declaration file name across all layouts: the current one, then the former ones (`project_ai_`)."""
     old = tail.replace(f'{PROJECT_TOOLS_NS}', 'project_ai_')
     mixed = old.replace('project_ai_/', f'{PROJECT_TOOLS_NS}/')
     return (tail, mixed, old) if old != tail else (tail,)
 
 
 def _project_tools_split(argv: list) -> tuple:
-    """Начало командной строки: `--root` (оба вида, `--флаг значение` и `=`) до команды."""
+    """The command-line head: `--root` (both forms, `--flag value` and `=`) before the command."""
     root, i = '.', 0
     while i < len(argv) and str(argv[i]).startswith('-') and argv[i] != '-':
         key, eq, value = str(argv[i]).partition('=')
@@ -821,7 +846,7 @@ def _project_tools_split(argv: list) -> tuple:
             break
         if not eq:
             if i + 1 >= len(argv):
-                raise SystemExit(f'{key}: нужно значение')
+                raise SystemExit(f'{key}: a value is required')
             value = argv[i + 1]
             i += 1
         root = value
@@ -831,12 +856,12 @@ def _project_tools_split(argv: list) -> tuple:
 
 
 def _project_tools_renamed(name: str, root) -> str:
-    """Куда переехал инструмент по хуку `clacoto_resolve(name)` проекта; '' — хук молчит.
+    """Where a tool moved according to the project's `clacoto_resolve(name)` hook; '' — the hook is silent.
 
-    Файл `.clacoto/clacoto_/clacoto_resolve.py` опционален (scaffold его не создаёт).
-    Хук спрашивается, только когда имя не разрешилось locally, — перед подсказкой
-    «did you mean». Заметку о переименовании печатает сам хук: диспетчер не знает, что
-    именно проект хочет сказать человеку.
+    The file `.clacoto/clacoto_/clacoto_resolve.py` is optional (scaffold does not create
+    it). The hook is asked only when the name did not resolve locally — before the "did you
+    mean" hint. The note about the rename is printed by the hook itself: the dispatcher does
+    not know what exactly the project wants to tell a person.
     """
     module = project_tools_load(project_tools_declaration(root, PROJECT_TOOLS_RESOLVE_FILE),
                                 f'{PROJECT_TOOLS_NS}clacoto_resolve')
@@ -846,46 +871,47 @@ def _project_tools_renamed(name: str, root) -> str:
         return ''
     try:
         return str(hook(name) or '')
-    except Exception as exc:  # noqa: BLE001 — сломанный хук не отменяет подсказки
+    except Exception as exc:  # noqa: BLE001 — a broken hook does not cancel the hint
         print(f'⚠ clacoto_resolve: {exc}', file=sys.stderr)
         return ''
 
 
 def project_tools_init_text(report: list) -> str:
-    """Отчёт scaffold-а текстом: `+` создан, `~` дописан, `=` пропущен — по строке на файл."""
+    """The scaffold report as text: `+` created, `~` appended, `=` skipped — one line per file."""
     marks = {'created': '+', 'appended': '~', 'replaced': '~', 'skipped': '='}
     return '\n'.join(f'{marks[action]} {rel}' for rel, action in report)
 
 
 def _project_tools_init_cmd(root: Path, rest: list) -> int:
-    """`init [--root .]`: свои флаги не спорят с флагами диспетчера; имени нет — оно общее."""
+    """`init [--root .]`: its own flags do not argue with the dispatcher's; no name given — the shared one."""
     ap = argparse.ArgumentParser(
         prog='project_tools init',
-        description='Поднять инструменты проекта: поисковый класс, пример, конфиги. '
-                    'Идемпотентно: существующее не перезаписывается.')
+        description='Bring up the project tools: the search class, an example, the configs. '
+                    'Idempotent: existing files are not overwritten.')
     ap.add_argument('--root', default=str(root))
     ns = ap.parse_args(rest)
     print(project_tools_init_text(project_tools_init(ns.root)))
-    print('готово: cct list; проверка — cct hello_world && pytest .', file=sys.stderr)
+    print('done: cct list; check with — cct hello_world && pytest .', file=sys.stderr)
     return 0
 
 
 def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True,
                                from_src: bool = False, compat_link: bool = False) -> list[tuple]:
-    """План переноса: `[(часть, дело, показ, аргумент)]`; пусто — переносить нечего.
+    """The move plan: `[(part, job, shown, argument)]`; empty — nothing to move.
 
-    Части независимы и по умолчанию включены обе. `core` — переезд папки submodule
-    (`py_modules/` или `clacoto/`) в `.clacoto/core/`: `git mv`, `.gitmodules`,
-    ссылки на папку в текстах, пути хуков и контейнерные `/app/…`; compat-симлинк
-    прежней папки снимается, с `compat_link` оставляют `clacoto` на новое место. `layout` — переезд раскладки проекта: папки инструментов (`project_ai/`, темы под
-    `.clacoto/`, промежуточный `.clacoto/src/`) складываются в `.clacoto/tools/`,
-    упразднённые входы (`bin/project_ai`, `.clacoto/bin/cct`) сносятся — работает
-    `cct` из плагина, — имена namespace-ов, символов и ключей окружения правятся
-    текстом, тесты тем переезжают из `tests/<тема>_/` рядом с модулями; `src/`
-    переезжает только с `from_src` — у проектов, где `src/` это обычный код,
-    а не инструменты. Дела `mv`, `rm`, `binrm`, `testmv`, `edit`, `rewrite`,
-    `claude`, `link` выполняет перенос; `suggest` — предложение, которое перенос
-    не делает; `check` — то, что за человека не додумывается.
+    The parts are independent and both are on by default. `core` — the move of the
+    submodule folder (`py_modules/` or `clacoto/`) into `.clacoto/core/`: `git mv`,
+    `.gitmodules`, references to the folder in texts, hook paths and container `/app/…`;
+    the former folder's compat symlink is removed, with `compat_link` a `clacoto` symlink
+    to the new place stays. `layout` — the move of the project layout: tool folders
+    (`project_ai/`, topics under `.clacoto/`, the intermediate `.clacoto/src/`) are folded
+    into `.clacoto/tools/`, the retired entry points (`bin/project_ai`,
+    `.clacoto/bin/cct`) are removed — the plugin's `cct` works — namespace, symbol and
+    environment-key names are edited as text, topic tests move from `tests/<topic>_/` next
+    to their modules; `src/` moves only with `from_src` — for projects where `src/` is
+    ordinary code rather than tools. The jobs `mv`, `rm`, `binrm`, `testmv`, `edit`,
+    `rewrite`, `claude`, `link` are performed by the move; `suggest` is a proposal the move
+    does not perform; `check` is what nobody figures out for a person.
     """
     root = Path(root)
     plan: list[tuple] = []
@@ -899,17 +925,17 @@ def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True
 def project_tools_migrate(root, apply: bool = False, submodule: bool | None = None,
                           layout: bool | None = None, from_src: bool = False,
                           compat_link: bool = False) -> tuple[str, int]:
-    """Выполнить перенос (или показать план — по умолчанию): `(текст, rc)`; 1 — есть что править руками.
+    """Perform the move (or show the plan — by default): `(text, rc)`; 1 — something needs a manual edit.
 
-    Части независимы: `submodule=False` пропускает submodule-часть, `layout=False` —
-    раскладочную; оба `None` — включены. `apply=False` — dry-run: чужие файлы не
-    двигаются, но диффы правок печатаются и там, и там. Безопасность: ничего не
-    стейджится из уже грязного, merge/rebase и стейдженный индекс — отказ, коммита
-    перенос сам не делает и печатает готовую команду коммита по своим путям.
+    The parts are independent: `submodule=False` skips the submodule part, `layout=False`
+    the layout one; both `None` — both are on. `apply=False` is a dry run: foreign files
+    are not moved, but edit diffs are printed either way. Safety: nothing is staged from an
+    already dirty tree, a merge/rebase or a staged index is a refusal, the move makes no
+    commit itself and prints a ready commit command over its own paths.
     """
     root = Path(root)
-    # Снимок шаблонов до первого шага apply: в core-only проекте модуль исполняется
-    # из переносимого `clacoto/`, и после `git mv` его `template/` уже не на месте.
+    # A snapshot of the templates before the first apply step: in a core-only project the
+    # module runs from the movable `clacoto/`, and after `git mv` its `template/` is gone.
     _MIGRATE_TEMPLATES.clear()
     for name in ('bin.sh.tmpl', 'find.py.tmpl', 'claude_section.md.tmpl'):
         file = _project_tools_template(name)
@@ -923,11 +949,11 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         layout = False
     plan = project_tools_migrate_plan(root, bool(submodule), bool(layout), from_src, compat_link)
     if not plan:
-        return (f'{CLACOTO_DIR}/ и {CLACOTO_SUBMODULE_HOME}/ на месте, унаследованной раскладки нет'
-                ' — переносить нечего', 0)
+        return (f'{CLACOTO_DIR}/ and {CLACOTO_SUBMODULE_HOME}/ are in place, no inherited layout'
+                ' — nothing to move', 0)
     docker = _project_migrate_docker_warning(root) if submodule else []
     if not apply:
-        lines = ['план (повтори с --apply):']
+        lines = ['plan (repeat with --apply):']
         lines += [f'  [{part}] {what}' for part, _, what, _ in plan]
         lines += _project_migrate_rewrite_diffs(root, plan)
         lines += docker
@@ -936,7 +962,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
     refusals, warnings = _project_migrate_guard(root, plan)
     warnings += docker
     if refusals:
-        return '\n'.join(['✗ перенос не начат:'] + [f'  {r}' for r in refusals]), 1
+        return '\n'.join(['✗ the move did not start:'] + [f'  {r}' for r in refusals]), 1
     state = _project_migrate_state(root)
     lines, rc, touched, untracked_edits, inits = [], 0, [], [], []
 
@@ -944,10 +970,10 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         if kind == 'mv':
             move = _project_tools_migrate_move(root, *arg)
             if move == 1:
-                lines.append(f'✗ {what}: не вышло')
+                lines.append(f'✗ {what}: failed')
                 rc = 1
             else:
-                lines.append(f'+ {what}' + (' — перемещением без git' if move == -1 else ''))
+                lines.append(f'+ {what}' + (' — by a move without git' if move == -1 else ''))
                 touched.append(arg[1])
                 inits += [arg[1]] if part == 'core' and (root / '.gitmodules').is_file() else []
         elif kind == 'rm':
@@ -956,7 +982,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             touched.append(arg)
         elif kind == 'binrm':
             if any(rel.startswith(f'{CLACOTO_DIR}/bin/') for rel in state['dirty']):
-                lines.append(f'✗ {arg}/ был изменён — перенос его не трогает, снеси сам')
+                lines.append(f'✗ {arg}/ was modified — the move leaves it alone, remove it yourself')
                 rc = 1
             else:
                 _project_tools_migrate_bin_rm(root, str(root))
@@ -965,16 +991,16 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         elif kind == 'testmv':
             move = _project_tools_migrate_move(root, *arg)
             if move == 1:
-                lines.append(f'✗ {what}: не вышло')
+                lines.append(f'✗ {what}: failed')
                 rc = 1
             else:
-                lines.append(f'+ {what}' + (' — перемещением без git' if move == -1 else ''))
+                lines.append(f'+ {what}' + (' — by a move without git' if move == -1 else ''))
                 touched.append(arg[1])
         elif kind == 'suggest':
             lines.append(f'… {what}')
         elif kind == 'tools':
             created = _project_migrate_core_tools(root)
-            lines.append('~ ' + (', '.join(created) if created else 'вход и поиск уже на месте'))
+            lines.append('~ ' + (', '.join(created) if created else 'the entry point and search are already in place'))
             for rel in created:
                 if rel not in state['dirty']:
                     _project_migrate_stage(root, rel)
@@ -987,7 +1013,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                 if text is None:
                     continue
                 (root / rel).write_bytes(text.encode('utf-8'))
-                diffs += file_diffs[:24] + ([f'      … и ещё в {rel}'] if len(file_diffs) > 24 else [])
+                diffs += file_diffs[:24] + ([f'      … and more in {rel}'] if len(file_diffs) > 24 else [])
                 changed.append(rel)
                 if rel in state['dirty']:
                     skipped_dirty.append(rel)
@@ -995,10 +1021,10 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                     _project_migrate_stage(root, rel)
                 if _project_migrate_untracked(rel):
                     untracked_edits.append(rel)
-            lines.append(f'~ {what}: правок в файлах — {len(changed)}')
+            lines.append(f'~ {what}: files edited — {len(changed)}')
             lines += diffs
             for rel in skipped_dirty:
-                lines.append(f'~ {rel}: файл был изменён — переписан, но НЕ стейджен')
+                lines.append(f'~ {rel}: the file was modified — rewritten but NOT staged')
             touched += [r for r in changed if r not in untracked_edits]
         elif kind == 'link':
             lines.append(f'+ {_project_migrate_compat_link(root)}')
@@ -1006,7 +1032,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             for name in arg:
                 if (root / name).is_symlink():
                     (root / name).unlink()
-                    lines.append(f'- compat-симлинк {name} снят')
+                    lines.append(f'- compat symlink {name} removed')
         elif kind == 'relink':
             for rel, target in arg:
                 (root / rel).unlink()
@@ -1020,14 +1046,14 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
             lines.append(f'+ {link}')
         elif kind == 'claude':
             action = project_tools_claude_update(root, append=False)
-            lines.append(f'~ CLAUDE.md: секция инструментов — слой целиком ({action})')
+            lines.append(f'~ CLAUDE.md: the tools section — the layer verbatim ({action})')
             if action != 'skipped':
                 if 'CLAUDE.md' not in state['dirty']:
                     _project_migrate_stage(root, 'CLAUDE.md')
                 touched.append('CLAUDE.md')
         elif kind == 'conftestsrc':
             action = _project_migrate_conftest_src(root)
-            lines.append(f'~ conftest.py: путь к {CLACOTO_TOOLS_DIR} — {action}')
+            lines.append(f'~ conftest.py: the path to {CLACOTO_TOOLS_DIR} — {action}')
             if action != 'skipped':
                 if 'conftest.py' not in state['dirty']:
                     _project_migrate_stage(root, 'conftest.py')
@@ -1035,7 +1061,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         elif kind == 'pytestpath':
             changed = _project_migrate_pytest_path(root)
             lines.append('~ pytest-ini: pythonpath — ' + (', '.join(changed) if changed
-                                                          else 'трогать нечего'))
+                                                          else 'nothing to touch'))
             for rel in changed:
                 if rel not in state['dirty']:
                     _project_migrate_stage(root, rel)
@@ -1043,15 +1069,15 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
         elif kind == 'testpaths':
             changed = _project_migrate_pytest_testpaths(root)
             lines.append('~ pytest-ini: testpaths — ' + (', '.join(changed) if changed
-                                                         else 'трогать нечего'))
+                                                         else 'nothing to touch'))
             for rel in changed:
                 if rel not in state['dirty']:
                     _project_migrate_stage(root, rel)
                 touched.append(rel)
         elif kind == 'rootsfix':
             fixed, warns = _project_migrate_roots_fix(root)
-            lines.append(f'~ {CLACOTO_TOOLS_DIR}: корень проекта в перенесённых .py — '
-                         f'правленых файлов {len(fixed)}')
+            lines.append(f'~ {CLACOTO_TOOLS_DIR}: the project root in the moved .py files — '
+                         f'{len(fixed)} files edited')
             if fixed:
                 for rel in fixed:
                     if rel not in state['dirty']:
@@ -1094,72 +1120,73 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
 
     if inits:
         import subprocess
-    for rel in inits:            # имя в .gitmodules сменилось: без init submodule «не подключён»
+    for rel in inits:            # the name in .gitmodules changed: without init the submodule is "not registered"
         subprocess.run(['git', 'submodule', '--quiet', 'init', '--', rel], cwd=str(root),
                        capture_output=True)
     if untracked_edits:
-        lines.append('~ правки вне git (коммиту не подлежат): '
+        lines.append('~ edits outside git (not for the commit): '
                      + ', '.join(sorted(set(untracked_edits))))
-    bin_dir = root / 'bin'        # опустевший от входа bin/ проекту не нужен
+    bin_dir = root / 'bin'        # a bin/ emptied of the entry point is of no use to a project
     if bin_dir.is_dir() and not any(bin_dir.iterdir()):
         bin_dir.rmdir()
     lines += warnings
-    touched = [p for p in touched if p not in state['dirty']]   # чужие правки в коммит не уносим
+    touched = [p for p in touched if p not in state['dirty']]   # foreign edits are not carried into the commit
     touched = _project_migrate_touched_real(root, touched)
     if touched:
-        lines.append('коммит — только перенесённое (перенос сам не коммитит):')
-        lines.append('  git commit -m "Clacoto: перенос раскладки" -- '
+        lines.append('the commit — only what moved (the move commits nothing itself):')
+        lines.append('  git commit -m "Clacoto: layout move" -- '
                      + ' '.join(shlex.quote(p) for p in dict.fromkeys(touched)))
     return '\n'.join(lines), rc
 
 
-# Правила переписывания текста: применяются построчно — потому и в dry-run, и в
-# применённом переносе печатаются ровно те строки, которые меняются.
+# Text rewrite rules: applied line by line — which is why both a dry run and an applied
+# move print exactly the lines that change.
 _PROJECT_MIGRATE_SUB_RULES = [
     (re.compile(r'\bpy_modules(?=[./])'), 'clacoto'),               # py_modules/..., url .../py_modules.git
     (re.compile(r'(?<=PYTHONPATH=)py_modules\b'), 'clacoto'),
-    (re.compile(r'(?<=/)py_modules(?=\.git)?$'), 'clacoto'),        # url-строки .gitmodules
+    (re.compile(r'(?<=/)py_modules(?=\.git)?$'), 'clacoto'),        # the url lines of .gitmodules
     (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),
     (re.compile(r'(?<=["\'`(=:/ \t])py_modules(?=["\'`\s)/,;:]|$)'), 'clacoto'),
 ]
-# Правила переезда папки слоя в контейнер раскладки: сама папка, `/app/` внутри
-# контейнера, `PYTHONPATH`, `.gitmodules` и пути в текстах. Идемпотентны: `.clacoto`
-# и `./.clacoto/core` ни под одно правило не попадают. ⚠ Голое `clacoto` — ещё и имя
-# библиотеки, и метка секции CLAUDE.md (`clacoto:begin`): в обычном тексте его не трогаем,
-# папкой оно считается только в пути, в кавычках кода и аргументом команды.
+# Rules for moving the layer folder into the layout container: the folder itself, `/app/`
+# inside the container, `PYTHONPATH`, `.gitmodules` and paths in texts. Idempotent:
+# `.clacoto` and `./.clacoto/core` match no rule. ⚠ A bare `clacoto` is also the library
+# name and a CLAUDE.md section label (`clacoto:begin`): in ordinary text it is left
+# alone, it counts as a folder only inside a path, in code quotes, and as a command argument.
 _PROJECT_MIGRATE_CORE_RULES = [
     (re.compile(r'(?m)(^[\t ]*path\s*=\s*)clacoto$'), r'\1.clacoto/core'),      # .gitmodules, path
-    (re.compile(r'(?m)(\[submodule ")clacoto(")\]', re.M), r'\1.clacoto/core\2]'),  # .gitmodules, имя
+    (re.compile(r'(?m)(\[submodule ")clacoto(")\]', re.M), r'\1.clacoto/core\2]'),  # .gitmodules, the name
     (re.compile(r'(?<=PYTHONPATH=)clacoto\b'), '.clacoto/core'),
-    (re.compile(r'(?<=\./)clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),        # ./clacoto в скриптах
-    (re.compile(r'(?<![\w.-])clacoto/'), '.clacoto/core/'),                       # пути, включая /app/…
-    (re.compile(r'(?<=/)clacoto(?=["\'`\s),;:]|$)'), '.clacoto/core'),              # хвост пути: /app/clacoto
-    (re.compile(r'(?<=["\'])clacoto(?=["\'])'), '.clacoto/core'),                   # ROOT / 'clacoto' в коде
+    (re.compile(r'(?<=\./)clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),        # ./clacoto in scripts
+    (re.compile(r'(?<![\w.-])clacoto/'), '.clacoto/core/'),                       # paths, including /app/…
+    (re.compile(r'(?<=/)clacoto(?=["\'`\s),;:]|$)'), '.clacoto/core'),              # path tail: /app/clacoto
+    (re.compile(r'(?<=["\'])clacoto(?=["\'])'), '.clacoto/core'),                   # ROOT / 'clacoto' in code
     (re.compile(r'((?:\s-C|\badd|\bcd|\bls|\bCOPY|\bADD|--init|--remote|\s--)\s+)clacoto(?=["\'`\s);&|]|$)'),
-     r'\1.clacoto/core'),                                                           # аргумент команды
+     r'\1.clacoto/core'),                                                           # a command argument
     (re.compile(r'(?<=\.:)clacoto(?=[\s"\':]|$)'), '.clacoto/core'),                   # PYTHONPATH=.:clacoto
     (re.compile(r'^(pythonpath\s*=(?:.*\s)?)clacoto(?=\s|$)'), r'\1.clacoto/core'),     # pytest.ini
-    (re.compile(r'^([ \t]*)clacoto([ \t]*)$'), r'\1.clacoto/core\2'),              # строка .dockerignore
+    (re.compile(r'^([ \t]*)clacoto([ \t]*)$'), r'\1.clacoto/core\2'),              # a .dockerignore line
 ]
 
-# Упразднённый вход, вызванный абсолютным путём: `…/.clacoto/bin/cct …` — путь с любым
-# префиксом до `.clacoto`; скобки, кавычки, пробел, url-двоеточие и знак присваивания
-# префиксом не считаются: url-и и `ИМЯ=путь` правка оставляет как есть.
+# A retired entry point called by absolute path: `…/.clacoto/bin/cct …` — a path with any
+# prefix before `.clacoto`; brackets, quotes, a space, a url colon and an assignment sign
+# are not a prefix: urls and `NAME=path` are left as they are.
 _PROJECT_MIGRATE_CCT_ENTRY = re.compile(r'(?<![\w.:/=-])(?:[^\s"\'`()<>|;&=:]+/)\.clacoto/bin/cct\b')
 
 
 def _project_migrate_layout_rules(root) -> list:
-    """Правила раскладки под этот корень: общие плюс вызовы упразднённого входа путём."""
+    """Layout rules for this root: the general ones plus by-path calls of the retired entry point."""
     return _project_migrate_cct_entry_rules(root) + _PROJECT_MIGRATE_LAYOUT_RULES
 
 
 def _project_migrate_cct_entry_rules(root) -> list:
-    """Абсолютные вызовы упразднённого входа, привязанные к переносимому корню.
+    """Absolute calls of the retired entry point, bound to the portable root.
 
-    `<корень>/.clacoto/bin/cct …` → `cd <корень> && cct …` — строка остаётся исполнимой;
-    любой другой `<путь>/.clacoto/bin/cct …` → просто `cct …` (вход кладёт в PATH плагин,
-    путь в нём — шум), и такие строки видны в диффе dry-run. Относительную форму
-    (`.clacoto/bin/cct` без пути перед точкой) правило не трогает — она ниже общим правилом.
+    `<root>/.clacoto/bin/cct …` → `cd <root> && cct …` — the line stays runnable;
+    any other `<path>/.clacoto/bin/cct …` → plain `cct …` (the plugin puts the entry point
+    in PATH, a path in front of it is noise), and such lines show in the dry-run diff. The
+    relative form (`.clacoto/bin/cct` with no path before the dot) the rule leaves alone —
+    a general rule below handles it.
     """
     base = str(Path(root)).rstrip('/')
 
@@ -1171,15 +1198,15 @@ def _project_migrate_cct_entry_rules(root) -> list:
 
 
 _PROJECT_MIGRATE_LAYOUT_RULES = [
-    (re.compile(r'(?<![\w./-])\.clacoto/bin/cct\b'), 'cct'),    # упразднённый вход: команды — просто `cct`
+    (re.compile(r'(?<![\w./-])\.clacoto/bin/cct\b'), 'cct'),    # the retired entry point: commands are plain `cct`
     (re.compile(r"(\.clacoto['\"]\s*/\s*)['\"]src['\"]"), r"\1'tools'"),
-                                             # обвязка путей: ROOT / '.clacoto' / 'src' → 'tools'
+                                             # path plumbing: ROOT / '.clacoto' / 'src' → 'tools'
     (re.compile(r'(?<![\w.-])' + re.escape(CLACOTO_SRC_LEGACY_DIR) + r'(?![\w-])'), CLACOTO_TOOLS_DIR),
     (re.compile(r'\bproject_ai/bin/project_ai\b'), 'cct'),
-    (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),             # раньше правила project_ai_: иначе вышло бы clacoto_setup
+    (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),             # an earlier project_ai_ rule: otherwise it would become clacoto_setup
     (re.compile(r'\bproject_ai:(begin|end)\b'), r'clacoto:\1'),
-    (re.compile(r'\bproject_ai_'), 'clacoto_'),                     # namespace-ы и символы
-    (re.compile(r'\bPROJECT_AI_(?=[A-Z])'), 'CLACOTO_'),            # ключи окружения и константы
+    (re.compile(r'\bproject_ai_'), 'clacoto_'),                     # namespaces and symbols
+    (re.compile(r'\bPROJECT_AI_(?=[A-Z])'), 'CLACOTO_'),            # environment keys and constants
     (re.compile(r'\bProjectAi'), 'Clacoto'),
     (re.compile(r'\bproject_ai(?=[./])'), '.clacoto'),
     (re.compile(r'(?<=["\'`(=:/ \t])project_ai(?=["\'`\s)/,;:]|$)'), '.clacoto'),
@@ -1187,64 +1214,64 @@ _PROJECT_MIGRATE_LAYOUT_RULES = [
 
 
 def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
-    """Переезд папки слоя в `.clacoto/core/` — из прежнего места: из `py_modules/`
-    одним шагом (переписка прежних правил плюс новая), из `clacoto/` — только новой.
-    Compat-симлинк прежней папки — след переноса: без `--compat-link` он снимается,
-    с ним `clacoto` остаётся указывать на новое место.
+    """The move of the layer folder into `.clacoto/core/` — from its former place: out of `py_modules/`
+    in one step (the old rules' rewrite plus the new one), out of `clacoto/` — with the new one only.
+    The former folder's compat symlink is a trace of the move: without `--compat-link` it is removed,
+    with it `clacoto` keeps pointing to the new place.
     """
     plan: list[tuple] = []
     home = CLACOTO_SUBMODULE_HOME
     moved = (root / home).is_dir() and not (root / home).is_symlink()
     src = next((name for name in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
                 if (root / name).is_dir() and not (root / name).is_symlink()), '')
-    dead = {src} if src else set()              # после mv symlink на переехавшую папку мёртв
+    dead = {src} if src else set()              # after mv a symlink to the moved folder is dead
     links = [name for name in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
              if (root / name).is_symlink() and name not in dead]
     rules = (_PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
              if src == PROJECT_LEGACY_SUBMODULE_DIR else _PROJECT_MIGRATE_CORE_RULES)
     if not src and not links and not _project_migrate_inner_links(root) \
             and not _project_migrate_any_hit(root, rules):
-        return []                             # и папок старых нет, и в текстах нечего править
+        return []                             # neither old folders nor anything to edit in the texts
     if src and moved:
-        plan.append(('core', 'check', f'{home}/ соседствует с {src}/ — сними лишнее и повтори', ''))
+        plan.append(('core', 'check', f'{home}/ stands next to {src}/ — remove the extra one and retry', ''))
         return plan
     if src:
         plan.append(('core', 'mv', f'git mv {src} {home}', (src, home)))
     if src and not any((root / one).is_file() for one in
                        (PROJECT_TOOLS_FIND_FILE, PROJECT_TOOLS_RESOLVE_FILE, CLACOTO_ENTRY,
                         PROJECT_LEGACY_ENTRY, f'{CLACOTO_LEGACY_DIR}/bin/project_ai')):
-        plan.append(('core', 'tools', f'{PROJECT_TOOLS_FIND_FILE} — его у проекта ещё не было, '
-                                      'заводится по шаблону; вход не нужен — `cct` даёт плагин', ''))
+        plan.append(('core', 'tools', f'{PROJECT_TOOLS_FIND_FILE} — the project did not have it yet, '
+                                      'it is created from the template; no entry point is needed — the plugin gives `cct`', ''))
     if links and not compat_link:
-        plan.append(('core', 'unlink', 'compat-симлинк прежней папки: ' + ', '.join(links), links))
+        plan.append(('core', 'unlink', 'the compat symlink of the former folder: ' + ', '.join(links), links))
     inner = _project_migrate_inner_links(root)
     if inner and not compat_link and (src or moved):
-        plan.append(('core', 'relink', 'ссылки внутри проекта — на новое место слоя: '
+        plan.append(('core', 'relink', 'the symlinks inside the project — to the layer\'s new place: '
                      + ', '.join(rel for rel, _ in inner), inner))
     if src or (moved and _project_migrate_any_hit(root, rules)):
-        how = ('ссылки на папку слоя в текстах проекта: py_modules → .clacoto/core'
+        how = ('references to the layer folder in the project texts: py_modules → .clacoto/core'
                if src == PROJECT_LEGACY_SUBMODULE_DIR else
-               'ссылки на папку слоя в текстах проекта: clacoto → .clacoto/core')
+               'references to the layer folder in the project texts: clacoto → .clacoto/core')
         plan.append(('core', 'rewrite', how,
                      'subcore' if src == PROJECT_LEGACY_SUBMODULE_DIR else 'core'))
     if compat_link and (src or moved):
-        plan.append(('core', 'linkhome', f'compat-симлинк {CLACOTO_SUBMODULE_DIR} -> {home} '
-                                         '(не в git, в .git/info/exclude)', ''))
+        plan.append(('core', 'linkhome', f'compat symlink {CLACOTO_SUBMODULE_DIR} -> {home} '
+                                         '(not in git, in .git/info/exclude)', ''))
     if src and 'report/' not in ((root / CLACOTO_DIR / '.gitignore').read_text(
             encoding='utf-8', errors='replace')
             if (root / CLACOTO_DIR / '.gitignore').is_file() else ''):
-        plan.append(('core', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — отчёты не в git', ''))
+        plan.append(('core', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — reports stay out of git', ''))
     if src and (root / '.venv').is_dir():
-        plan.append(('core', 'note', 'внутренности .venv (shebang-и, activate) могли хранить '
-                                     'старый путь — если что-то в venv падает, пересоздай его', ''))
+        plan.append(('core', 'note', 'the insides of .venv (shebangs, activate) may have kept '
+                                     'the old path — if something in the venv fails, recreate it', ''))
     return plan
 
 
 def _project_migrate_inner_links(root) -> list[tuple]:
-    """Симлинки проекта, идущие через прежнюю папку слоя: `[(путь, новая цель)]`.
+    """The project's symlinks that run through the former layer folder: `[(path, new target)]`.
 
-    Например `.claude/docs-common -> ../py_modules/docs`: со снятой папкой он умирает.
-    Корневые compat-симлинки — отдельный шаг, внутрь слоя и `.venv` не заходим.
+    For example `.claude/docs-common -> ../py_modules/docs`: once the folder is removed it dies.
+    The root compat symlinks are a separate step; we do not go inside the layer or `.venv`.
     """
     old, out = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR), []
     skip = {'.git', '.venv', 'node_modules', 'worktrees', '__pycache__', 'core', *old}
@@ -1266,7 +1293,7 @@ def _project_migrate_inner_links(root) -> list[tuple]:
 
 
 def _project_migrate_tracked(root, rel: str) -> list[str]:
-    """Путь, если он в git (иначе пусто): неотслеживаемое в индекс не кладём."""
+    """The path if git tracks it (otherwise empty): untracked files are not put in the index."""
     import subprocess
 
     return subprocess.run(['git', '-C', str(root), 'ls-files', '--', rel],
@@ -1274,29 +1301,28 @@ def _project_migrate_tracked(root, rel: str) -> list[str]:
 
 
 def _project_migrate_touched_real(root, paths: list) -> list:
-    """Из путей, тронутых переносом, — те, где git правда видит изменение.
+    """Of the paths the move touched — those where git really sees a change.
 
-    Шаг мог пройти впустую (правило сработало, а текст остался прежним) — в команду
-    коммита такой файл идти не должен. Каталог считается изменённым, если git
-    показывает что-то внутри него.
+    A step may have run in vain (the rule fired but the text stayed the same) — such a file
+    must not go into the commit command. A directory counts as changed if git shows anything inside it.
     """
     import subprocess
 
     names = list(dict.fromkeys(paths))
     git_status = ''
-    for i in range(0, len(names), 40):          # pathspec'ами, порциями — не раздувать команду
+    for i in range(0, len(names), 40):          # as pathspecs, in portions — not to bloat the command
         shown = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '--']
                                + names[i:i + 40], capture_output=True, text=True).stdout
         git_status += shown
-    entries = [ln[3:].split(' -> ')[-1].strip('"')          # XY + пробел, дальше путь (`R old -> new`)
+    entries = [ln[3:].split(' -> ')[-1].strip('"')          # XY + a space, then the path (`R old -> new`)
                for ln in git_status.splitlines() if ln.strip()]
     return [p for p in names
             if any(e == p or e.startswith(p + '/') or p.startswith(e + '/') for e in entries)]
 
 
 def _project_migrate_any_hit(root, rules) -> bool:
-    """Есть ли в текстах проекта строка, которую правила меняют: по ней решают,
-    нужен ли rewrite-шаг уже переехавшему проекту (иначе план никогда не пустеет)."""
+    """Whether some line of the project texts is one the rules change: by it they decide whether a
+    rewrite step is needed for a project that already moved (otherwise the plan never empties)."""
     for rel in _project_migrate_texts(root):
         _text, diffs = _project_migrate_rewritten(root / rel, rules, root)
         if diffs:
@@ -1312,8 +1338,8 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
             and not (root / PROJECT_LEGACY_ENTRY).is_file() \
             and not (root / CLACOTO_LEGACY_ENTRY).is_file() \
             and not clacoto_src_leftovers(root):
-        # без переездов остаётся ревизия имён в текстах да этажно-конфтестные шаги:
-        # проект уже на `.clacoto/core`, но адреса ещё плоские либо pytest ждёт обвязки
+        # without moves what remains is the name revision in the texts plus the floor/conftest steps:
+        # the project is already on `.clacoto/core`, but the addresses are still flat or pytest awaits plumbing
         floor = _project_migrate_floor_rules(root)
         if not any(_project_migrate_file_hits(root / r, _project_migrate_layout_rules(root))
                    for r in _project_migrate_texts(root)) \
@@ -1323,11 +1349,11 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
                 and not (_project_tools_pytest_needs_layer(root)
                          and not _project_tools_conftest_layer_has(root)):
             return []
-    moved: list[tuple] = []          # куда переезжают папки: проекция путей для остальных шагов
+    moved: list[tuple] = []          # where the folders move: the path projection for the other steps
     if old_dir.is_dir():
         if fresh.exists():
-            plan.append(('layout', 'check', f'{CLACOTO_DIR}/ соседствует с {CLACOTO_LEGACY_DIR}/ — '
-                                            f'сольй {CLACOTO_LEGACY_DIR}/ в {CLACOTO_DIR}/ и снеси его',
+            plan.append(('layout', 'check', f'{CLACOTO_DIR}/ stands next to {CLACOTO_LEGACY_DIR}/ — '
+                                            f'merge {CLACOTO_LEGACY_DIR}/ into {CLACOTO_DIR}/ and remove it',
                          ''))
         else:
             plan.append(('layout', 'mv', f'git mv {CLACOTO_LEGACY_DIR} {CLACOTO_DIR}',
@@ -1335,8 +1361,8 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
             moved.append((CLACOTO_LEGACY_DIR, CLACOTO_DIR))
     if from_src and src_dir.is_dir() and not old_dir.is_dir():
         if fresh.exists():
-            plan.append(('layout', 'check', f'{CLACOTO_DIR}/ соседствует с {PROJECT_LEGACY_TOOLS_DIR}/ — '
-                                            'сольй руками и повтори', ''))
+            plan.append(('layout', 'check', f'{CLACOTO_DIR}/ stands next to {PROJECT_LEGACY_TOOLS_DIR}/ — '
+                                            'merge by hand and retry', ''))
         else:
             plan.append(('layout', 'mv', f'git mv {PROJECT_LEGACY_TOOLS_DIR} {CLACOTO_DIR}',
                          (PROJECT_LEGACY_TOOLS_DIR, CLACOTO_DIR)))
@@ -1346,17 +1372,17 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
             rel_src = f'{PROJECT_LEGACY_TOOLS_DIR}/{entry.name}'
             rel_dst = f'{CLACOTO_DIR}/{entry.name}'
             if (root / rel_dst).exists():
-                plan.append(('layout', 'check', f'{rel_src}: во что складывать — {rel_dst} уже есть', ''))
+                plan.append(('layout', 'check', f'{rel_src}: the place to fold into — {rel_dst} already exists', ''))
             else:
                 plan.append(('layout', 'mv', f'git mv {rel_src} {rel_dst}', (rel_src, rel_dst)))
                 moved.append((rel_src, rel_dst))
-    # Переезд тем внутрь `src/`: и то, что лежит в `.clacoto/` сверх раскладки, и то,
-    # что принесут папочные переезды выше, — вторым шагом после `git mv` папок.
+    # The move of topics into `src/`: both what lies in `.clacoto/` beyond the layout and what the
+    # folder moves above will bring in — as a second step after the folders' `git mv`.
     src_moves = _project_migrate_src_moves(root, moved)
     for rel_src, rel_dst in src_moves:
         if (root / rel_dst).exists():
-            plan.append(('layout', 'check', f'{rel_dst} уже есть, а {rel_src} — туда же: '
-                                           'сольй вручную и повтори', ''))
+            plan.append(('layout', 'check', f'{rel_dst} already exists and {rel_src} belongs there too: '
+                                           'merge by hand and retry', ''))
             continue
         plan.append(('layout', 'mv', f'git mv {rel_src} {rel_dst}', (rel_src, rel_dst)))
         moved.append((rel_src, rel_dst))
@@ -1364,64 +1390,64 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
         ignore = root / CLACOTO_DIR / '.gitignore'
         if 'report/' not in (ignore.read_text(encoding='utf-8', errors='replace')
                              if ignore.is_file() else ''):
-            plan.append(('layout', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — отчёты не в git', ''))
+            plan.append(('layout', 'ignore', f'{CLACOTO_DIR}/.gitignore: report/ — reports stay out of git', ''))
     for rel_now, rel_new in _project_migrate_renames(root, moved):
         plan.append(('layout', 'mv', f'git mv {rel_now} {rel_new}', (rel_now, rel_new)))
-    bin_dir = root / CLACOTO_DIR / 'bin'          # упразднённый вход проекта — `git rm -r`
+    bin_dir = root / CLACOTO_DIR / 'bin'          # the retired project entry point — `git rm -r`
     bin_rm = False
     if bin_dir.is_dir():
         extra = sorted(n for n in os.listdir(bin_dir) if n not in ('cct', '__pycache__'))
         if extra or _project_migrate_entry_kind(root) == 'edited':
-            plan.append(('layout', 'check', f'{CLACOTO_DIR}/bin/ — вход упразднён, но там '
-                                 + ('`cct` правился руками' if not extra else
-                                    'не только `cct`') + (f': {", ".join(extra)}' if extra else '')
-                                 + ' — снеси сам: работает `cct` из плагина, а пути из его '
-                                   'PYTHONPATH разложи по `.env` или обвязке', ''))
+            plan.append(('layout', 'check', f'{CLACOTO_DIR}/bin/ — the entry point is retired, but there '
+                                 + ('`cct` was edited by hand' if not extra else
+                                    'not only `cct`') + (f': {", ".join(extra)}' if extra else '')
+                                 + ' — remove it yourself: the plugin\'s `cct` works, and spread its '
+                                   'PYTHONPATH paths over `.env` or the plumbing', ''))
         else:
-            plan.append(('layout', 'binrm', f'git rm -r {CLACOTO_DIR}/bin — вход упразднён, '
-                                           'работает `cct` из плагина', f'{CLACOTO_DIR}/bin'))
+            plan.append(('layout', 'binrm', f'git rm -r {CLACOTO_DIR}/bin — the entry point is retired, '
+                                           'the plugin\'s `cct` works', f'{CLACOTO_DIR}/bin'))
             bin_rm = True
     for rel in (f'{CLACOTO_LEGACY_DIR}/bin/project_ai', PROJECT_LEGACY_ENTRY):
         if (root / rel).is_file():
             rel = _project_migrate_proj(rel, moved)
             if bin_rm and rel.startswith(f'{CLACOTO_DIR}/bin/'):
-                break                             # его унесёт binrm тем же `git rm -r`
+                break                             # binrm carries it away with the same `git rm -r`
             if _project_migrate_entry_kind(root, rel) == 'edited':
-                plan.append(('layout', 'check', f'{rel} правился руками — снеси сам: работает '
-                                               '`cct` из плагина, а пути из его PYTHONPATH '
-                                               'разложи по `.env` или обвязке', ''))
+                plan.append(('layout', 'check', f'{rel} was edited by hand — remove it yourself: the '
+                                               'plugin\'s `cct` works, and spread its PYTHONPATH paths '
+                                               'over `.env` or the plumbing', ''))
             else:
-                plan.append(('layout', 'rm', f'git rm {rel} — вход упразднён, работает `cct` '
-                                            'из плагина', rel))
+                plan.append(('layout', 'rm', f'git rm {rel} — the entry point is retired, the plugin\'s '
+                                            '`cct` works', rel))
             break
     if any(_project_migrate_file_hits(root / r, _project_migrate_layout_rules(root))
            for r in _project_migrate_texts(root)):
-        plan.append(('layout', 'rewrite', 'имена и пути прежней раскладки в текстах проекта', 'layout'))
+        plan.append(('layout', 'rewrite', 'former-layout names and paths in the project texts', 'layout'))
     src_names = {rel_src.rsplit('/', 1)[-1] for rel_src, _ in src_moves}
     src_rules = _project_migrate_src_topic_rules(src_names)
     if src_rules and any(_project_migrate_file_hits(root / r, src_rules)
                          for r in _project_migrate_texts(root)):
-        plan.append(('layout', 'rewrite', f'пути к темам проекта: {CLACOTO_DIR}/<тема> → '
-                                          f'{CLACOTO_TOOLS_DIR}/<тема>', ('src', src_names)))
+        plan.append(('layout', 'rewrite', f'paths to project topics: {CLACOTO_DIR}/<topic> → '
+                                          f'{CLACOTO_TOOLS_DIR}/<topic>', ('src', src_names)))
     for file, rel, old, _ in _project_tools_migrate_edits(root):
         if file.is_file() and old in file.read_text(encoding='utf-8', errors='replace'):
-            plan.append(('layout', 'edit', f'{rel}: путь к инструментам станет {CLACOTO_DIR}', rel))
+            plan.append(('layout', 'edit', f'{rel}: the tools path becomes {CLACOTO_DIR}', rel))
     if src_moves and _project_migrate_conftest_src_pending(root):
         plan.append(('layout', 'conftestsrc',
-                     f'conftest.py: {CLACOTO_TOOLS_DIR} — в список путей', ''))
+                     f'conftest.py: {CLACOTO_TOOLS_DIR} — into the path list', ''))
     floor = _project_migrate_floor_rules(root)
     if floor and any(_project_migrate_file_hits(root / r, floor)
                      for r in _project_migrate_texts(root)):
-        plan.append(('layout', 'rewrite', 'адреса этажей раскладки в текстах проекта', 'floor'))
+        plan.append(('layout', 'rewrite', 'the layout floor addresses in the project texts', 'floor'))
     if _project_tools_pytest_needs_layer(root) and not _project_tools_conftest_layer_has(root):
         plan.append(('layout', 'conftest',
-                     'conftest.py: import clacoto_path — pytest видит этажи слоя', ''))
+                     'conftest.py: import clacoto_path — pytest sees the layer floors', ''))
     if src_moves and _project_migrate_pytest_path_pending(root):
         plan.append(('layout', 'pytestpath',
-                     f'pytest-ini: {CLACOTO_DIR} в pythonpath станет {CLACOTO_TOOLS_DIR}', ''))
+                     f'pytest-ini: {CLACOTO_DIR} in pythonpath becomes {CLACOTO_TOOLS_DIR}', ''))
     if src_moves:
         plan.append(('layout', 'rootsfix',
-                     f'{CLACOTO_TOOLS_DIR} глубже на уровень — вычисление корня в перенесённых .py',
+                     f'{CLACOTO_TOOLS_DIR} is one level deeper — root computation in the moved .py files',
                      ''))
     tests_moves, tests_notes = _project_migrate_test_moves(root, moved)
     tests_names = {rel_src.split('/')[1] for rel_src, _ in tests_moves}
@@ -1435,16 +1461,16 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
         rules = tests_rules(tests_names)
         if any(_project_migrate_file_hits(root / r, rules)
                for r in _project_migrate_texts(root)):
-            plan.append(('layout', 'rewrite', 'пути к тестам тем: tests/<тема> → '
-                                              f'{CLACOTO_TOOLS_DIR}/<тема>', ('tests', tests_names)))
+            plan.append(('layout', 'rewrite', 'paths to topic tests: tests/<topic> → '
+                                              f'{CLACOTO_TOOLS_DIR}/<topic>', ('tests', tests_names)))
     tools_tests = bool(tests_moves) or _project_migrate_tests_reach_tools(root, moved)
     if _project_migrate_pytest_testpaths_pending(root, tools_tests):
         plan.append(('layout', 'testpaths',
-                     f'pytest-ini: testpaths — {CLACOTO_TOOLS_DIR} в список сбора тестов', ''))
+                     f'pytest-ini: testpaths — {CLACOTO_TOOLS_DIR} into the test collection list', ''))
     if not any(k == 'check' for _, k, _, _ in plan):
         have, fresh = project_tools_claude_state(root)
-        if have and not fresh:                 # секция есть — освежить пути; не было — не вписывать
-            plan.append(('layout', 'claude', 'CLAUDE.md: секция инструментов — по новому шаблону', ''))
+        if have and not fresh:                 # the section exists — refresh its paths; absent — do not add it
+            plan.append(('layout', 'claude', 'CLAUDE.md: the tools section — per the new template', ''))
     return plan
 
 
@@ -1452,21 +1478,21 @@ _PYTEST_INI_FILES = ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
 
 
 def _project_migrate_src_kept(name: str) -> bool:
-    """Имя из `.clacoto/`, которое в `tools/` не переезжает: папки раскладки и dot-файлы.
+    """A `.clacoto/` name that does not move into `tools/`: layout folders and dot files.
 
-    `bin` здесь не держим нарочно: вход упразднён, его сносит `binrm`, а не переезд.
+    `bin` is deliberately absent here: the entry point is retired, `binrm` removes it, not the move.
     """
     return name in {CLACOTO_CORE_NAME, CLACOTO_TOOLS_NAME,
                     *CLACOTO_ARTIFACT_DIRS} or name.startswith('.')
 
 
 def _project_migrate_src_moves(root, moved: list[tuple]) -> list[tuple]:
-    """Кто после папочных переездов встанет прямо в `.clacoto/` и обязан уехать в `src/`.
+    """Who lands directly in `.clacoto/` after the folder moves and must leave for `src/`.
 
-    Это дети `.clacoto/` сверх раскладки (темы, файлы) плюс дети папок, которые план
-    уже переносит целиком (`project_ai/`, `src/`): для них переезд — второй шаг после
-    папочного `git mv`. Имена, оставленные раскладкой (`bin`, `core`, `src`, отчёты,
-    dot-файлы), не переезжают никогда.
+    These are the children of `.clacoto/` beyond the layout (topics, files) plus the children of
+    folders the plan already moves whole (`project_ai/`, `src/`): for them the move is a second step
+    after the folder `git mv`. Names the layout keeps (`bin`, `core`, `src`, reports, dot files)
+    never move.
     """
     names = set(clacoto_src_leftovers(root))
     for src, dst in moved:
@@ -1480,10 +1506,10 @@ def _project_migrate_src_moves(root, moved: list[tuple]) -> list[tuple]:
                      if not _project_migrate_src_kept(n))
     except OSError:
         pass
-    names.discard('bin')                          # вход: его сносит binrm, не переезд
+    names.discard('bin')                          # the entry point: binrm removes it, not the move
     moves = sorted((f'{CLACOTO_DIR}/{n}', f'{CLACOTO_TOOLS_DIR}/{n}')
                    for n in names if n != 'src')
-    if 'src' in names:                            # промежуточная раскладка: дети src — в tools
+    if 'src' in names:                            # the intermediate layout: src's children go to tools
         try:
             kids = [n for n in os.listdir(root / CLACOTO_SRC_LEGACY_DIR)
                     if not n.startswith('.')]
@@ -1494,16 +1520,16 @@ def _project_migrate_src_moves(root, moved: list[tuple]) -> list[tuple]:
 
 
 def _project_migrate_src_topic_rules(names) -> list:
-    """Правила путей к темам: `.clacoto/<тема>` → `.clacoto/tools/<тема>` — по именам переезда.
+    """Topic path rules: `.clacoto/<topic>` → `.clacoto/tools/<topic>` — over the move's names.
 
-    `core`, `tools`, `report` и dot-файлы в списке не оказываются (имена берутся из
-    переездов), а `.clacoto/tools/…` под правило не попадает: там после `.clacoto/`
-    стоит `tools`, а не тема, — переписка идемпотентна сама по себе.
+    `core`, `tools`, `report` and dot files never end up in the list (the names come from the
+    moves), and `.clacoto/tools/…` matches no rule: after `.clacoto/` there stands `tools`, not a
+    topic — the rewrite is idempotent on its own.
 
-    Следом — ссылка на голый корень: `КОР / '.clacoto'` в конце выражения (тесты и
-    обвязка, сверяющие список корней) после переезда тем смотрит в пустую папку;
-    `Path('.clacoto')` и `os.path.join(…, '.clacoto')` под правило не попадают —
-    там нет оператора склейки, а `'.clacoto',` в кортеже правит conftestsrc-шаг.
+    Next comes a bare-root reference: `ROOT / '.clacoto'` at the end of an expression (tests and
+    plumbing that compare the list of roots) looks into an empty folder after topics move;
+    `Path('.clacoto')` and `os.path.join(…, '.clacoto')` match no rule — they have no join
+    operator, and `'.clacoto',` inside a tuple is edited by the conftestsrc step.
     """
     root_ref = (re.compile(r'([\w)\]])[ ]*/[ ]*([\'"])' + re.escape(CLACOTO_DIR)
                            + r'\2[ ]*([\]\)])'),
@@ -1513,22 +1539,22 @@ def _project_migrate_src_topic_rules(names) -> list:
 
 
 def tests_rules(names) -> list:
-    """Правила путей к тестам тем: `tests/<тема>` → `.clacoto/tools/<тема>` — по именам переезда."""
+    """Topic test path rules: `tests/<topic>` → `.clacoto/tools/<topic>` — over the move's names."""
     return [(re.compile(r'(?<![\w./-])' + re.escape(f'tests/{n}') + r'(?![\w-])'),
              f'{CLACOTO_TOOLS_DIR}/{n}') for n in sorted(names)]
 
 
 def _project_migrate_test_moves(root, moved: list[tuple]) -> tuple[list, list]:
-    """Переезд тестов тем: `tests/<тема>_/` → `.clacoto/tools/<тема>_/`, где это безопасно.
+    """The move of topic tests: `tests/<topic>_/` → `.clacoto/tools/<topic>_/`, where it is safe.
 
-    Безопасно — это когда тема лежит (или переедет сюда же) в `tools/`, в папке тестов
-    нет наполненного `conftest.py` — его фикстуры с переездом потерялись бы для чужих
-    тестов, — и на месте нет коллизии имён. Переезжают только файлы тестов, переименованные
-    под `<модуль>_test.py`; прочее (обвязку, фикстуры) перенос не трогает и перечисляет.
-    Пустые и мёртвые папки — предложение (`suggest`): тесты перенос не сносит никогда.
+    Safe means: the topic lies (or will move here) in `tools/`, the test folder holds no filled
+    `conftest.py` — its fixtures would be lost for other tests on the move — and there is no name
+    collision in place. Only test files, renamed to `<module>_test.py`, move; everything else
+    (plumbing, fixtures) the move leaves alone and lists. Empty and dead folders are a proposal
+    (`suggest`): the move never removes tests.
 
     Returns:
-        tuple: ([(откуда, куда)], [строк-предложений и перечислений]).
+        tuple: ([(from, to)], [proposal and listing lines]).
     """
     tests_dir = root / 'tests'
     if not tests_dir.is_dir():
@@ -1545,23 +1571,23 @@ def _project_migrate_test_moves(root, moved: list[tuple]) -> tuple[list, list]:
         tracked = [r for r in _project_migrate_tracked(root, f'tests/{ns}')
                    if r.endswith('.py') and '__pycache__' not in r]
         if not tracked:
-            notes.append(f'tests/{ns}/ — под тестами ничего не числится (пусто или только кэш): '
-                         'снеси, если не нужна')
+            notes.append(f'tests/{ns}/ — nothing is listed under the tests (empty or cache only): '
+                         'remove it if you do not need it')
             continue
         tests = [r for r in tracked if r.endswith('_test.py') or '/test_' in r]
         if not tests:
-            notes.append(f'tests/{ns}/ — тестовых файлов нет, только {", ".join(tracked)}: '
-                         'проверь, не мёртвая ли папка')
+            notes.append(f'tests/{ns}/ — no test files, only {", ".join(tracked)}: '
+                         'check whether the folder is dead')
             continue
         if ns not in topics:
-            notes.append(f'tests/{ns}/ — инструментов темы в {CLACOTO_TOOLS_DIR}/ нет, '
-                         'тесты остаются: ' + ', '.join(tests))
+            notes.append(f'tests/{ns}/ — the topic has no tools in {CLACOTO_TOOLS_DIR}/, '
+                         'the tests stay: ' + ', '.join(tests))
             continue
         conftest = topic_dir / 'conftest.py'
         if conftest.is_file() and conftest.read_text(encoding='utf-8',
                                                      errors='replace').strip():
-            notes.append(f'tests/{ns}/conftest.py с содержимым — тесты не переезжают '
-                         f'(фикстуры потеряются): {", ".join(tests)}')
+            notes.append(f'tests/{ns}/conftest.py with content — the tests do not move '
+                         f'(the fixtures would be lost): {", ".join(tests)}')
             continue
         blockers = [rel for rel in tracked if rel not in tests
                     and rel.split('/')[-1] not in ('conftest.py', '__init__.py')]
@@ -1570,17 +1596,17 @@ def _project_migrate_test_moves(root, moved: list[tuple]) -> tuple[list, list]:
             dst_name = name if name.endswith('_test.py') else name[5:-3] + '_test.py'
             dst = f'{CLACOTO_TOOLS_DIR}/{ns}/{dst_name}'
             if (root / dst).exists():
-                blockers.append(f'{rel} — на месте уже лежит {dst}')
+                blockers.append(f'{rel} — {dst} already lies in place')
                 continue
             moves.append((rel, dst))
         if blockers:
-            notes.append(f'tests/{ns}/ — не переезжает: ' + '; '.join(blockers))
+            notes.append(f'tests/{ns}/ — does not move: ' + '; '.join(blockers))
             moves = [m for m in moves if m[0].rsplit('/', 1)[0] != f'tests/{ns}']
     return moves, notes
 
 
 def _project_migrate_step_rules(root, arg) -> list:
-    """Набор правил rewrite-шага: по метке набора, по этажности либо по именам перенесённых тем."""
+    """The rule set of a rewrite step: by set label, by floor, or by the names of moved topics."""
     if arg == 'floor':
         return _project_migrate_floor_rules(root)
     if isinstance(arg, tuple) and arg and arg[0] == 'src':
@@ -1591,13 +1617,13 @@ def _project_migrate_step_rules(root, arg) -> list:
 
 
 def _project_migrate_entry_kind(root, rel: str = CLACOTO_ENTRY) -> str:
-    """Вход проекта — шаблонный или правленый руками: сносим только шаблонный молча.
+    """The project's entry point — templated or hand-edited: only a templated one is removed in silence.
 
-    Отличить правку PYTHONPATH (её перенос обновит сам) от своей строки в остальном
-    теле нельзя иначе как сравнением с шаблоном: совпадает весь код, кроме строк
-    `PYTHONPATH`, — файл шаблонный (комментарии и пустые строки расходятся от версии
-    к версии и в счёт не идут); иначе проект правил вход под себя, и молча затирать
-    его перенос не будет.
+    Apart from comparing with the template there is no way to tell a PYTHONPATH edit (the move
+    refreshes it itself) from a line of its own in the rest of the body: if all the code matches
+    except the `PYTHONPATH` lines, the file is templated (comments and blank lines drift between
+    versions and do not count); otherwise the project shaped the entry point to itself, and the
+    move will not overwrite it in silence.
     """
     file = root / rel
     if not file.is_file():
@@ -1607,7 +1633,7 @@ def _project_migrate_entry_kind(root, rel: str = CLACOTO_ENTRY) -> str:
     except (OSError, UnicodeDecodeError):
         return 'edited'
 
-    def code(text):                       # исполняемые строки; PYTHONPATH и расчёт ROOT — версионные
+    def code(text):                       # runnable lines; PYTHONPATH and the ROOT computation are versioned
         return [one for one in text.split('\n')
                 if one.strip() and not one.lstrip().startswith('#')
                 and 'PYTHONPATH' not in one and 'BASH_SOURCE' not in one]
@@ -1617,13 +1643,14 @@ def _project_migrate_entry_kind(root, rel: str = CLACOTO_ENTRY) -> str:
 
 
 def _project_migrate_core_tools(root) -> list:
-    """core-only проект после переезда папки слоя: `tools/clacoto_/` с поиском.
+    """A core-only project after the layer folder move: `tools/clacoto_/` with search.
 
-    Того же требует владелец: перенос слоя в `.clacoto/core/` заводит в проекте
-    declaration поиска — иначе перенесённый слой остаётся нечем искать. Точки входа
-    не заводим: `cct` кладёт в PATH плагин. Заводим ровно declaration с обвязкой
-    пакета — не трогая пример `hello_`, `.env` и секцию `CLAUDE.md`: их проекта нет,
-    а навязывать их перенос не вправе. Существующий файл остаётся как есть.
+    The owner asks for the same: moving the layer into `.clacoto/core/` creates the search
+    declaration in the project — otherwise there is nothing to search the moved layer with.
+    No entry point is created: the plugin puts `cct` in PATH. Exactly the declaration with the
+    package plumbing is created — leaving the `hello_` example, `.env` and the `CLAUDE.md`
+    section alone: the project does not have them, and the move has no right to impose them.
+    An existing file stays as it is.
     """
     created = []
     for rel, template in ((PROJECT_TOOLS_FIND_FILE, 'find.py.tmpl'),
@@ -1640,10 +1667,10 @@ def _project_migrate_core_tools(root) -> list:
 
 
 def _project_migrate_pytest_path_pending(root) -> bool:
-    """В pytest-ini `pythonpath` голым токеном зовёт `.clacoto`: после переезда тем туда нечего.
+    """In the pytest ini `pythonpath` names `.clacoto` as a bare token: after the move the topics have nothing there.
 
-    Голым — значит прежняя раскладка (темы лежали в `.clacoto/`); `.clacoto/core` и
-    `.clacoto/tools` под вид не попадают: после них токену мешает `/`.
+    Bare means the former layout (the topics lay in `.clacoto/`); `.clacoto/core` and
+    `.clacoto/tools` do not match: a `/` after them gets in the token's way.
     """
     for name in _PYTEST_INI_FILES:
         file = Path(root) / name
@@ -1655,10 +1682,10 @@ def _project_migrate_pytest_path_pending(root) -> bool:
 
 
 def _project_migrate_pytest_path(root) -> list:
-    """Заменить в строке `pythonpath` голый `.clacoto` на каталог инструментов; правленые файлы.
+    """Replace a bare `.clacoto` in the `pythonpath` line with the tools directory; the edited files.
 
-    Правится только токен каталога инструментов: остальные адреса строки — чужие,
-    их перенос не трогает. Идемпотентно: `.clacoto/tools` вида уже не даёт.
+    Only the tools-directory token is edited: the line's other addresses are foreign, the move
+    leaves them alone. Idempotent: `.clacoto/tools` no longer matches the pattern.
     """
     changed = []
     for name in _PYTEST_INI_FILES:
@@ -1678,15 +1705,15 @@ def _project_migrate_pytest_path(root) -> list:
     return changed
 
 
-# Секция, где у каждого конфига живёт настройка pytest: в ini-файлах — `[pytest]`
-# (`[tool:pytest]` в setup.cfg), в pyproject — `[tool.pytest.ini_options]`.
+# The section where each config keeps its pytest setting: `[pytest]` in ini files
+# (`[tool:pytest]` in setup.cfg), `[tool.pytest.ini_options]` in pyproject.
 _PYTEST_INI_SECTIONS = {'pytest.ini': '[pytest]', 'tox.ini': '[pytest]',
                         'setup.cfg': '[tool:pytest]',
                         'pyproject.toml': '[tool.pytest.ini_options]'}
 
 
 def _project_migrate_has_tests(path: Path) -> bool:
-    """Есть ли в каталоге тестовый файл (эталон слою — `*_test.py` / `test_*.py`)."""
+    """Whether the directory holds a test file (the layer's standard — `*_test.py` / `test_*.py`)."""
     if not path.is_dir():
         return False
     return any(f.suffix == '.py' and (f.stem.endswith('_test') or f.stem.startswith('test_'))
@@ -1694,9 +1721,9 @@ def _project_migrate_has_tests(path: Path) -> bool:
 
 
 def _project_migrate_tests_reach_tools(root, moved: list[tuple]) -> bool:
-    """Доедет ли тестовый файл до каталога инструментов: план ещё не выполнен, путь
-    проецируем в координаты после переездов — тема в `src/` с тестом рядом это тест
-    в `tools`, даже когда сама папка переезжает в два прыжка."""
+    """Whether a test file reaches the tools directory: the plan is not applied yet, the path is
+    projected into the coordinates after the moves — a topic in `src/` with a test beside it is a
+    test in `tools`, even when the folder itself moves in two hops."""
     for src, _dst in moved:
         base = root / src
         if not base.is_dir() or src.startswith(f'{CLACOTO_TOOLS_DIR}/'):
@@ -1711,10 +1738,10 @@ def _project_migrate_tests_reach_tools(root, moved: list[tuple]) -> bool:
 
 
 def _project_migrate_testpaths_span(text: str, section: str, toml: bool):
-    """`(номера строк начала и конца, токены)` ключа `testpaths` в секции; None — ключа нет.
+    """`(line numbers of the start and the end, tokens)` of the `testpaths` key in the section; None — no such key.
 
-    Значение может занять несколько строк: в ini — отступ-продолжение, в toml —
-    массив, закрытый не на первой строке. Токены — как их видит pytest.
+    The value may span several lines: in ini an indented continuation, in toml an array closed
+    not on the first line. The tokens are as pytest sees them.
     """
     lines = text.splitlines(keepends=True)
     in_section = False
@@ -1744,13 +1771,13 @@ def _project_migrate_testpaths_span(text: str, section: str, toml: bool):
 
 
 def _project_migrate_testpaths_fix(root, tokens: list, tools_tests: bool | None = None) -> list:
-    """Токены testpaths по-новому; пустой список — правки нет.
+    """The testpaths tokens anew; an empty list means no edit.
 
-    `tools` дописываем, когда в нём есть тесты (`tools_tests` — ответ на тот же
-    вопрос до переезда, когда тесты ещё лежат по прежним адресам); токены прежних
-    раскладок (`.clacoto`, `.clacoto/src`, `project_ai`, `src`) меняем на каталог
-    инструментов — темы оттуда переехали; `tests` держим, пока в нём ещё есть тесты.
-    Прочие токены — чужие, их перенос не трогает. Идемпотентно: вида с `tools` не даёт.
+    We append `tools` when it holds tests (`tools_tests` — the same question answered before the
+    move, while the tests still lay at the former addresses); the tokens of the former layouts
+    (`.clacoto`, `.clacoto/src`, `project_ai`, `src`) become the tools directory — the topics
+    moved out of there; `tests` is kept while it still has tests. The other tokens are foreign,
+    the move leaves them alone. Idempotent: a form with `tools` does not match.
     """
     if CLACOTO_TOOLS_DIR in [t.strip('/').replace('\\', '/') for t in tokens]:
         return []
@@ -1773,10 +1800,10 @@ def _project_migrate_testpaths_fix(root, tokens: list, tools_tests: bool | None 
 
 
 def _project_migrate_pytest_testpaths_pending(root, tools_tests: bool = False) -> bool:
-    """Есть ли конфиг pytest с `testpaths`, куда после переезда стоит добавить каталог тем.
+    """Whether there is a pytest config with `testpaths` where the topics directory is worth adding after the move.
 
-    `tools_tests` — будут ли после переезда тесты в каталоге инструментов: dry-run
-    спрашивает план (темы с тестами ещё на прежних адресах), apply проверяет сам.
+    `tools_tests` — whether the tools directory will hold tests after the move: a dry run asks
+    the plan (the topics with tests are still at the former addresses), apply checks on its own.
     """
     for name in _PYTEST_INI_FILES:
         file = Path(root) / name
@@ -1791,10 +1818,10 @@ def _project_migrate_pytest_testpaths_pending(root, tools_tests: bool = False) -
 
 
 def _project_migrate_pytest_testpaths(root) -> list:
-    """Дописать `testpaths` конфигов pytest: темы с тестами переехали в каталог инструментов.
+    """Append to the pytest configs' `testpaths`: the topics with tests moved into the tools directory.
 
-    Конфига нет или `testpaths` в нём нет — pytest и так ходит от корня, правки не нужно.
-    Возвращает изменённые файлы.
+    No config or no `testpaths` in it — pytest walks from the root anyway, no edit is needed.
+    Returns the changed files.
     """
     changed = []
     for name in _PYTEST_INI_FILES:
@@ -1816,7 +1843,7 @@ def _project_migrate_pytest_testpaths(root) -> list:
         lines[start:end + 1] = [f'{indent}testpaths = {value}\n']
         new = ''.join(lines)
         if not text.endswith('\n'):
-            new = new.rstrip('\n')              # файл без перевода в конце — таким и остаётся
+            new = new.rstrip('\n')              # a file with no trailing newline stays that way
         if new != text:
             file.write_text(new, encoding='utf-8')
             changed.append(name)
@@ -1825,30 +1852,30 @@ def _project_migrate_pytest_testpaths(root) -> list:
 
 CONFTEST_SRC_RX = re.compile(r"(?<!str\()\b\w+\s*/\s*(['\"])" + re.escape(CLACOTO_DIR)
                              + r"\1(?=[ \t]*(?:[,\]\)]))")
-# Элемент списка путей — то, за чем после кавычки идёт `,`, `]` или `)`. Присваивание
-# (`TOOLS = ROOT / '.clacoto'`) под вид не подводят намеренно: дописка превратила бы
-# его в кортеж; одинокий путь в конце строки — не список, его правка не касается.
+# An element of a path list is what follows a quote with `,`, `]` or `)`. An assignment
+# (`TOOLS = ROOT / '.clacoto'`) is deliberately kept out of the pattern: appending would turn
+# it into a tuple; a lone path at the end of a line is not a list, the edit does not touch it.
 
 
 def _project_migrate_conftest_src_pending(root) -> bool:
-    """В conftest `.clacoto` стоит элементом списка путей, а `src` рядом нет: переезд требует добавить."""
+    """In the conftest `.clacoto` stands as an element of a path list and `src` is not beside it: the move requires adding it."""
     conftest = Path(root) / 'conftest.py'
     if not conftest.is_file():
         return False
     text = conftest.read_text(encoding='utf-8', errors='replace')
     if re.search(r"\.clacoto['\"]\s*/\s*['\"](?:tools|src)['\"]", text):
-        return False                    # путь к инструментам уже есть (или его правит rewrite)
+        return False                    # the tools path is already there (or rewrite edits it)
     return bool(CONFTEST_SRC_RX.search(text)
                 or re.search(r"\b\w+\s*/\s*['\"]src['\"]", text))
-                # from_src: `ROOT / 'src'` правит шаг edit, а tools доложим мы — ему вслед
+                # from_src: the edit step fixes `ROOT / 'src'`, and we add tools right after it
 
 
 def _project_migrate_conftest_src(root) -> str:
-    """Доложить в conftest каталог `tools` сразу после `.clacoto`, сохранив порядок старшинства.
+    """Add the `tools` directory to the conftest right after `.clacoto`, keeping the precedence order.
 
-    Цикл вставляет через `insert(0)`: в начале `sys.path` окажется элемент, идущий в
-    списке позже. `tools` встаёт после `.clacoto` — значит в пути он перед хвостов
-    прежней раскладки, тот же порядок старшинства, что задаёт `clacoto_tool_dirs`.
+    The loop inserts with `insert(0)`: the element that comes later in the list ends up at the
+    head of `sys.path`. `tools` goes after `.clacoto` — so in the path it precedes the tail of
+    the former layout, the same precedence that `clacoto_tool_dirs` defines.
     """
     conftest = Path(root) / 'conftest.py'
     text = conftest.read_text(encoding='utf-8', errors='replace')
@@ -1857,26 +1884,26 @@ def _project_migrate_conftest_src(root) -> str:
     if new == text:
         return 'skipped'
     conftest.write_text(new, encoding='utf-8')
-    return 'дописан'
+    return 'appended'
 
 
-# Простая форма вычисления корня: от `Path(__file__)` — цепочка `.resolve()`/`.parent`
-# и (опционально) `.parents[N]`. `.parent`^p это parents[p-1], `.parent`^p `.parents[n]`
-# — parents[p+n]; уровень, лежащий выше своего каталога, перенос добирает ссылкой.
+# The simple form of computing the root: from `Path(__file__)` — a chain of `.resolve()`/`.parent`
+# and (optionally) `.parents[N]`. `.parent`^p is parents[p-1], `.parent`^p `.parents[n]`
+# is parents[p+n]; a level lying above its own directory, the move makes up with one more hop.
 ROOTS_SAFE_RX = re.compile(r'Path\(__file__\)((?:\.resolve\(\)|\.parent(?!s))*)'
                            r'(?:\.parents\[(\d+)\])?')
 
 
 def _project_migrate_roots_fix(root) -> tuple:
-    """Перенесённые .py стали глубже на уровень: правка вычисления корня проекта в них.
+    """The moved .py files got one level deeper: an edit to how they compute the project root.
 
-    `parents[N]` и цепочки `.parent`, которые до переезда дотягивались до `.clacoto/`
-    или корня, теперь недобирают ссылку — добавляем её, сохраняя прежний референт.
-    Формы посложнее (`os.path.dirname`, `parents` у вычисленного пути) правкой не
-    трогаем: показываем их file:line — пусть человек проверит.
+    `parents[N]` and `.parent` chains that reached `.clacoto/` or the root before the move now
+    come up one hop short — we add it, keeping the former referent. More complex forms
+    (`os.path.dirname`, `parents` of a computed path) are left alone: we show them as file:line —
+    let a person check them.
 
     Returns:
-        tuple: (список правленых путей, предупреждения `файл:строка — …`).
+        tuple: (the list of edited paths, warnings `file:line — …`).
     """
     changed, warns = [], []
     for rel in _project_migrate_texts(root):
@@ -1890,7 +1917,7 @@ def _project_migrate_roots_fix(root) -> tuple:
         lines = text.split('\n')
         touched = False
 
-        def bump(m):                       # уровень выше своего каталога — сдвинуть на ссылку
+        def bump(m):                       # one level above its directory — shift by one hop
             chain, n = m.group(1), m.group(2)
             depth = chain.count('.parent') + int(n or 0)
             if n is not None:
@@ -1908,7 +1935,7 @@ def _project_migrate_roots_fix(root) -> tuple:
             if ('os.path' in line or 'dirname' in line
                     or '.parents[' in line and not any(m.group(2)
                                                       for m in ROOTS_SAFE_RX.finditer(line))):
-                warns.append(f'{rel}:{i + 1} — корень вычислен не простой формой, проверь')
+                warns.append(f'{rel}:{i + 1} — the root is computed by no simple form, check it')
         if touched:
             file.write_text('\n'.join(lines), encoding='utf-8')
             changed.append(rel)
@@ -1916,7 +1943,7 @@ def _project_migrate_roots_fix(root) -> tuple:
 
 
 def _project_tools_pytest_needs_layer(root) -> bool:
-    """В pytest-ini проекта `pythonpath` упоминает `.clacoto/core`: тесты идут режимом c."""
+    """The project's pytest ini mentions `.clacoto/core` in `pythonpath`: the tests run in mode c."""
     for name in _PYTEST_INI_FILES:
         file = Path(root) / name
         if file.is_file() and re.search(r'(?m)^\s*pythonpath\b[^\n]*\.clacoto/core',
@@ -1926,7 +1953,7 @@ def _project_tools_pytest_needs_layer(root) -> bool:
 
 
 def _project_tools_conftest_layer_has(root) -> bool:
-    """В корневом conftest строка `import clacoto_path` уже есть — второй раз не надо."""
+    """The root conftest already has the `import clacoto_path` line — no need for a second one."""
     conftest = Path(root) / 'conftest.py'
     if not conftest.is_file():
         return False
@@ -1935,28 +1962,28 @@ def _project_tools_conftest_layer_has(root) -> bool:
 
 
 def _project_tools_conftest_layer(root) -> str:
-    """Поставить в корневой conftest `import clacoto_path`: нет файла — создать, нет строки — вписать.
+    """Put `import clacoto_path` in the root conftest: no file — create it, no line — add it.
 
-    Строка встаёт после последней строки с `sys.path` (обвязка пути обязана случиться
-    до раскладки: `clacoto_path` вставляет этажи за записью корня, а корень в пути уже
-    лежит — его кладёт pytest `pythonpath`); когда `sys.path` в файле нет — после
-    заголовочных импортов. Идемпотентна: готовый файл не меняется вовсе.
+    The line goes after the last line with `sys.path` (the path plumbing must happen before the
+    layout: `clacoto_path` inserts the floors after the root entry, and the root already lies in
+    the path — pytest's `pythonpath` puts it there); when the file has no `sys.path` — after the
+    header imports. Idempotent: a finished file does not change at all.
     """
     conftest = Path(root) / 'conftest.py'
     line = ('import clacoto_path  # noqa: E402,F401  '
-            '— сам раскладывает этажи слоя по sys.path')
+            '— lays the layer floors out over sys.path itself')
     if not conftest.is_file():
-        conftest.write_text('"""Пути слоя для тестов: `pythonpath` в ini кладёт корень, '
-                            'этажи раскладывает этот импорт."""\n' + line + '\n',
+        conftest.write_text('"""Layer paths for tests: `pythonpath` in the ini adds the root, '
+                            'this import lays out the floors."""\n' + line + '\n',
                             encoding='utf-8')
-        return 'создан'
+        return 'created'
     text = conftest.read_text(encoding='utf-8', errors='replace')
     if _project_tools_conftest_layer_has(root):
         return 'skipped'
     lines = text.split('\n')
     index = max((i for i, one in enumerate(lines)
                  if 'sys.path' in one and not one.lstrip().startswith('#')), default=-1)
-    if index < 0:                               # sys.path-строк нет — после заголовочных импортов
+    if index < 0:                               # no sys.path lines — after the header imports
         block = -1
         in_doc = False
         for i, one in enumerate(lines):
@@ -1978,32 +2005,33 @@ def _project_tools_conftest_layer(root) -> str:
         index = block
     lines.insert(index + 1, '\n' + line)
     conftest.write_text('\n'.join(lines), encoding='utf-8')
-    return 'дописан'
+    return 'appended'
 
 
 def _project_migrate_floor_map(root) -> dict:
-    """Как адреса пакетов слоя меняются с плоской раскладки на этажную — по реальному layout.
+    """How the layer package addresses change from a flat to a floored layout — per the real layout.
 
-    Ключ — имя пакета по-старому, значение — новый путь от корня слоя. Список строится
-    списком каталогов `.clacoto/core/` (этажом плагинов и темами), а не списком из головы:
-    новая тема — папка, а не правка этого файла. Пакета нет на новом месте, или старый
-    плоский каталог ещё стоит в слое (submodule не обновлён) — имени в списке нет:
-    переписывать на несуществующий адрес нельзя. `harness_skills` — исключение: отдельной
-    папкой её в новом слое нет уже никогда, она переехала в `skills` на корень слоя.
+    The key is the package's old name, the value the new path from the layer root. The list is
+    built by listing the `.clacoto/core/` directories (the plugin floor and the topics), not from
+    memory: a new topic is a folder, not an edit to this file. If the package is absent at the new
+    place, or the old flat directory still stands in the layer (the submodule is not updated) —
+    the name is not in the list: rewriting to a nonexistent address is not allowed.
+    `harness_skills` is an exception: as a separate folder it never exists again in the new layer,
+    it moved into `skills` at the layer root.
     """
     core = Path(root) / CLACOTO_SUBMODULE_HOME
     if not core.is_dir():
         return {}
     mapping = {}
-    # Пакеты новой раскладки: `claude_` переехал целиком — заставы в `hooks/claude_hook`,
-    # запускатель в `scripts/claude_plugin`, сессии остались `claude_` (темы `tools/`).
-    # Правила с `/` внутри имени конкретнее общих, потому идут первыми (см. сортировку
-    # в `_project_migrate_floor_rules`).
+    # Packages of the new layout: `claude_` moved whole — the gates into `hooks/claude_hook`,
+    # the launcher into `scripts/claude_plugin`, the sessions stayed in `claude_` (topics `tools/`).
+    # Rules with `/` inside the name are more specific than the general ones, so they come first
+    # (see the sorting in `_project_migrate_floor_rules`).
     for old_name, new_path in (('claude_/hook', 'hooks/claude_hook'),
                                ('claude_/plugin', 'scripts/claude_plugin'),
                                ('claude_/claude_ext', 'scripts/claude_plugin/claude_plugin_ext')):
-        # адрес на месте: каталог пакета либо хотя бы его этаж-родитель;
-        # переписывать на несуществующий адрес нельзя
+        # the address exists: the package directory or at least its parent floor;
+        # rewriting to a nonexistent address is not allowed
         if (core / new_path).is_dir() or (core / new_path).parent.is_dir():
             mapping.setdefault(old_name, new_path)
     for entry in _project_migrate_dirs(core / 'hooks'):
@@ -2017,7 +2045,7 @@ def _project_migrate_floor_map(root) -> dict:
             mapping.setdefault(pkg, f'tools/{topic}/{pkg}')
     if (core / 'skills').is_dir():
         mapping.setdefault('harness_skills', 'skills')
-    # Этажи плагинов этого слоя: `plugins/<имя>/harness/<пакет>` — мигрируют вместе со слоем.
+    # The plugin floors of this layer: `plugins/<name>/harness/<package>` — they migrate with the layer.
     for plugin in _project_migrate_dirs(core / 'plugins'):
         for pkg in _project_migrate_dirs((core / 'plugins') / plugin / 'harness'):
             mapping.setdefault(pkg, f'plugins/{plugin}/harness/{pkg}')
@@ -2026,7 +2054,7 @@ def _project_migrate_floor_map(root) -> dict:
 
 
 def _project_migrate_dirs(base) -> list[str]:
-    """Неслужебные подкаталоги каталога (имена): без скрытых и без `__pycache__`."""
+    """The non-utility subdirectories of a directory (names): no hidden ones, no `__pycache__`."""
     try:
         with os.scandir(base) as it:
             return sorted(e.name for e in it
@@ -2036,11 +2064,11 @@ def _project_migrate_dirs(base) -> list[str]:
 
 
 def _project_migrate_floor_rules(root) -> list:
-    """Правила этажей для текстов проекта: `.clacoto/core/<пакет>` → `.clacoto/core/<этаж>/<пакет>`."""
-    # Конкретные правила (с `/` в имени) — раньше общих: иначе короткое `claude_`
-    # съест префикс у `claude_/hook` раньше, чем сработает длинное.
-    # Правило с `/` внутри имени ловит и файл на новом месте (`claude_/claude_ext.py`),
-    # поэтому перед ним допустима точка; общее имя с точкой не сливается.
+    """Floor rules for the project texts: `.clacoto/core/<package>` → `.clacoto/core/<floor>/<package>`."""
+    # The specific rules (with `/` in the name) come before the general ones: otherwise the short
+    # `claude_` would eat the prefix of `claude_/hook` before the long one gets a turn.
+    # A rule with `/` inside the name also catches a file at the new place (`claude_/claude_ext.py`),
+    # so a dot is allowed before it; a general name does not merge with a dot.
     return [(re.compile(r'(?<=\.clacoto/core/)' + re.escape(name)
                         + (r'(?![\w-])' if '/' in name else r'(?![\w.-])')), target)
             for name, target in sorted(_project_migrate_floor_map(root).items(),
@@ -2048,7 +2076,7 @@ def _project_migrate_floor_rules(root) -> list:
 
 
 def _project_migrate_sub_paths(root) -> list[str]:
-    """Пути submodule из `.gitmodules`: их внутренности перенос не трогает."""
+    """The submodule paths from `.gitmodules`: the move leaves their insides alone."""
     file = root / '.gitmodules'
     if not file.is_file():
         return []
@@ -2057,12 +2085,12 @@ def _project_migrate_sub_paths(root) -> list[str]:
 
 
 def _project_migrate_proj(rel: str, moved: list[tuple]) -> str:
-    """Как будет называться путь после уже запланированных переездов папок.
+    """What a path will be called after the folder moves already in the plan.
 
-    Переезды бывают в несколько прыжков (`project_ai/` → `.clacoto/` → `.clacoto/src/`
+    Moves happen in several hops (`project_ai/` → `.clacoto/` → `.clacoto/src/`)
     → `.clacoto/tools/`),
-    поэтому проекция применяется, пока путь меняется: каждый шаг уносит его глубже,
-    цикла не выходит.
+    therefore the projection is applied while the path keeps changing: each step takes it deeper,
+    so the loop does not run away.
     """
     for _ in range(len(moved) + 1):
         for src, dst in sorted(moved, key=lambda p: -len(p[0])):
@@ -2075,10 +2103,10 @@ def _project_migrate_proj(rel: str, moved: list[tuple]) -> str:
 
 
 def _project_migrate_renames(root, moved: list[tuple]) -> list[tuple]:
-    """Каталоги `project_ai_/` и файлы `project_ai_*.py` в папках инструментов: (станет откуда, станет куда).
+    """`project_ai_/` directories and `project_ai_*.py` files in tool folders: (becomes from, becomes to).
 
-    План строится до переездов папок, поэтому пути проекцируются в координаты
-    после них: apply двигает папку первым, эти переезды идут по уже новым адресам.
+    The plan is built before the folder moves, so paths are projected into the coordinates after
+    them: apply moves the folder first, these moves go over addresses that are already new.
     """
     dirs, files = [], []
     subs = _project_migrate_sub_paths(root)
@@ -2090,7 +2118,7 @@ def _project_migrate_renames(root, moved: list[tuple]) -> list[tuple]:
             if dir.is_dir():
                 rel = str(dir.relative_to(root))
                 if any(rel == sp or rel.startswith(sp + '/') for sp in subs):
-                    continue                      # внутренности submodule — не наши
+                    continue                      # a submodule's insides are not ours
                 dirs.append((rel, rel[:len(rel) - len('project_ai_')] + PROJECT_TOOLS_NS))
         for file in sorted(base_dir.rglob('project_ai_*.py')):
             if file.is_dir():
@@ -2098,7 +2126,7 @@ def _project_migrate_renames(root, moved: list[tuple]) -> list[tuple]:
             rel = str(file.relative_to(root))
             if any(rel.startswith(sp + '/') for sp in subs):
                 continue
-            for src, dst in dirs:                     # переезд каталога важнее правки имени файла
+            for src, dst in dirs:                     # a directory move outranks a file rename
                 if rel.startswith(src + '/'):
                     rel = dst + '/' + rel[len(src) + 1:]
             name = rel.rsplit('/', 1)[-1]
@@ -2112,59 +2140,59 @@ def _project_migrate_renames(root, moved: list[tuple]) -> list[tuple]:
 
 
 def _project_migrate_guard(root, plan) -> tuple[list, list]:
-    """Отказы и предупреждения перед применением: merge/rebase, стейдженный индекс, чистота submodule."""
+    """Refusals and warnings before applying: merge/rebase, a staged index, submodule cleanliness."""
     import subprocess
 
     refusals, warnings = [], []
     top = subprocess.run(['git', '-C', str(root), 'rev-parse', '--absolute-git-dir'],
                          capture_output=True, text=True)
     if top.returncode != 0:
-        warnings.append('это не git-дерево: перенос пойдёт перемещением без git — коммить руками')
+        warnings.append('this is not a git tree: the move will go by moving without git — commit by hand')
         return refusals, warnings
     gitdir = Path(top.stdout.strip())
-    for marker, name in (('MERGE_HEAD', 'слияние'), ('rebase-merge', 'перебаза'),
-                         ('rebase-apply', 'перебаза'), ('CHERRY_PICK_HEAD', 'cherry-pick')):
+    for marker, name in (('MERGE_HEAD', 'a merge'), ('rebase-merge', 'a rebase'),
+                         ('rebase-apply', 'a rebase'), ('CHERRY_PICK_HEAD', 'a cherry-pick')):
         if (gitdir / marker).exists():
-            refusals.append(f'в репозитории идёт {name} ({marker}) — заверши или отмени её и повтори')
+            refusals.append(f'the repository is in {name} ({marker}) — finish or abort it and retry')
     staged = subprocess.run(['git', '-C', str(root), 'diff', '--cached', '--quiet'],
                             capture_output=True)
     if staged.returncode == 1:
-        refusals.append('в индексе уже есть стейдженные правки — сделай коммит или '
-                        '`git restore --staged` и повтори')
+        refusals.append('the index already holds staged edits — commit them or run '
+                        '`git restore --staged`, then retry')
     worktrees = subprocess.run(['git', '-C', str(root), 'worktree', 'list', '--porcelain'],
                                capture_output=True, text=True).stdout.splitlines()
     paths = [line[len('worktree '):] for line in worktrees if line.startswith('worktree ')]
     if len(paths) > 1:
-        warnings.append('у репозитория связанные worktree — в них папки переедут только после '
-                        'обновления линии: ' + ', '.join(paths))
+        warnings.append('the repository has linked worktrees — the folders move there only after '
+                        'the branch is updated: ' + ', '.join(paths))
     for _, kind, _, arg in plan:
         if kind == 'mv' and isinstance(arg, tuple) and arg[0] in (PROJECT_LEGACY_SUBMODULE_DIR,
                                                                   CLACOTO_SUBMODULE_DIR):
-            refusals += _project_migrate_submodule_guard(root / arg[0])   # перенос трогает gitlink
+            refusals += _project_migrate_submodule_guard(root / arg[0])   # the move touches the gitlink
     return refusals, warnings
 
 
 def _project_migrate_submodule_guard(sub) -> list[str]:
-    """Внутренности submodule должны быть чистыми и отправленными: перенос трогает gitlink."""
+    """The submodule's insides must be clean and pushed: the move touches the gitlink."""
     import subprocess
 
     refusals = []
     if not (sub / '.git').exists():
-        return [f'{sub.name}/ не похож на git-checkout — переноси submodule руками']
+        return [f'{sub.name}/ does not look like a git checkout — move the submodule by hand']
     dirty = subprocess.run(['git', '-C', str(sub), 'status', '--porcelain'],
                            capture_output=True, text=True).stdout.strip()
     if dirty:
-        refusals.append(f'в {sub.name}/ есть незакоммиченные правки — коммить их в слое '
-                        'и обнови указатель, потом переноси')
+        refusals.append(f'{sub.name}/ has uncommitted edits — commit them in the layer '
+                        'and update the pointer, then move')
     unpushed = subprocess.run(['git', '-C', str(sub), 'log', '--oneline', 'HEAD',
                                '--not', '--remotes'], capture_output=True, text=True)
     if unpushed.returncode == 0 and unpushed.stdout.strip():
-        refusals.append(f'в {sub.name}/ есть коммиты, не отправленные в remote — сначала push слоя')
+        refusals.append(f'{sub.name}/ has commits not pushed to the remote — push the layer first')
     return refusals
 
 
 def _project_migrate_state(root) -> dict:
-    """Что уже грязно до переноса: грязное не стейджится, но честно переписывается."""
+    """What is already dirty before the move: dirty files are not staged but are rewritten honestly."""
     import subprocess
 
     proc = subprocess.run(['git', '-C', str(root), 'status', '--porcelain=v1', '-z'],
@@ -2178,14 +2206,14 @@ def _project_migrate_state(root) -> dict:
 
 
 def _project_migrate_stage(root, rel: str) -> None:
-    """Стейдж своего файла переноса; файл был грязным — решение принимает вызывающий."""
+    """Stage the move's own file; if the file was dirty, the caller decides."""
     import subprocess
 
     subprocess.run(['git', '-C', str(root), 'add', '--', rel], capture_output=True)
 
 
 def _project_migrate_texts(root) -> list[str]:
-    """Тексты переноса: tracked минус папки слоя; + незатрекаемый settings.local. Ключи — никогда."""
+    """The texts of the move: tracked minus the layer's folders; plus the untracked settings.local. Keys — never."""
     import subprocess
 
     proc = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], capture_output=True, text=True)
@@ -2197,47 +2225,47 @@ def _project_migrate_texts(root) -> list[str]:
                 and not ({'.git', '.venv', 'node_modules', '__pycache__'} & set(p.parts))]
     keep = [r for r in rels
             if r.split('/', 1)[0] not in (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
-            and not r.startswith(f'{CLACOTO_SUBMODULE_HOME}/')   # внутри слоя — его правки, не наши
-            and not r.startswith(f'{CLACOTO_DIR}/bin/')   # вход: он на снос, fallback-и править нельзя
-            and not r.startswith('bin/')                  # прежний вход — тем более
-            and not re.search(r'(?:^|/)migrations?/.*\.sql$', r)]   # применённую миграцию не правят
+            and not r.startswith(f'{CLACOTO_SUBMODULE_HOME}/')   # inside the layer — its edits, not ours
+            and not r.startswith(f'{CLACOTO_DIR}/bin/')   # the entry point: it is up for removal, fallbacks must not be edited
+            and not r.startswith('bin/')                  # the former entry point — all the more so
+            and not re.search(r'(?:^|/)migrations?/.*\.sql$', r)]   # an applied migration is not edited
     extra = '.claude/settings.local.json'
     if (root / extra).is_file() and extra not in keep:
         keep.append(extra)
-    # ключи не трогаем и не печатаем; симлинк может вести за пределы проекта
+    # keys are neither touched nor printed; a symlink may lead outside the project
     return [r for r in dict.fromkeys(keep)
             if not r.split('/')[-1].startswith('.env.local') and not (root / r).is_symlink()]
 
 
 def _project_migrate_untracked(rel: str) -> bool:
-    """Правки, которые в git не попадут в принципе: локальные настройки."""
+    """Edits that cannot reach git at all: local settings."""
     return rel == '.claude/settings.local.json'
 
 
 def _project_migrate_foreign(line: str, at: int, root: str) -> bool:
-    """Имя в позиции `at` — хвост чужого пути (`~/…`, `/srv/…` вне проекта): это другая папка.
+    """A name at the `at` position is the tail of a foreign path (`~/…`, `/srv/…` outside the project): that is another folder.
 
-    Две поправки: `/app/…` — путь слоя **внутри контейнера** этого же проекта, править
-    надо; `clacoto` в github/gitlab-ссылке — имя репозитория, а не папка проекта: его
-    правкой переписывался бы url чужого (и своего) git-бара.
+    Two corrections: `/app/…` is the layer's path **inside the container** of this same project, it
+    must be edited; `clacoto` in a github/gitlab link is a repository name, not a project folder:
+    editing it would rewrite the url of someone else's (or one's own) git server.
     """
     head = re.search(r'[^\s"\'`()\[\]<>=:,;|]*$', line[:at]).group(0)
     if line[at:at + 7] == 'clacoto' and re.search(r'(?:github|gitlab|bitbucket)\.com[/:]', line[:at]):
-        return True                             # имя репозитория в url — не папка раскладки
+        return True                             # a repository name in a url is not a layout folder
     if head == '/app' or head.startswith('/app/'):
-        return False                            # внутренность контейнера этого проекта
+        return False                            # the inside of this project's container
     if not head.startswith(('~', '/', '$HOME')) or head in ('~', '/'):
         return False
-    if line[:at - len(head)].endswith('>'):             # «<корень>/…» — место проекта
+    if line[:at - len(head)].endswith('>'):             # "<root>/…" — the project's place
         return False
     return not head.startswith(root.rstrip('/') + '/') and not line[:at].endswith('://' + head.lstrip('/')) \
         and not re.search(r'https?:' + re.escape(head) + '$', line[:at])
 
 
 def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[str]]:
-    """Переписанный текст файла и дифф построчно; бинарь и чужая кодировка — (None, [])."""
+    """The file's rewritten text and a line-by-line diff; a binary or a foreign encoding — (None, [])."""
     try:
-        text = file.read_bytes().decode('utf-8')       # байтами: CRLF остаётся CRLF
+        text = file.read_bytes().decode('utf-8')       # by bytes: CRLF stays CRLF
     except (OSError, UnicodeDecodeError):
         return None, []
     if '\0' in text:
@@ -2247,7 +2275,7 @@ def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[s
         new = line
         for rx, rep in rules:
             if callable(rep):
-                # правило с корнем в замыкании: чужие пути оно разбирает само
+                # a rule with the root in a closure: it sorts foreign paths out itself
                 new = rx.sub(rep, new)
                 continue
             new = rx.sub(lambda m, rep=rep: m.group(0)
@@ -2261,16 +2289,16 @@ def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[s
 
 
 def _project_migrate_file_hits(file, rules) -> list[str]:
-    """Строки файла, которые правила переписали бы (для плана; сам файл не трогает)."""
+    """The file's lines the rules would rewrite (for the plan; the file itself is untouched)."""
     text, diffs = _project_migrate_rewritten(Path(file), rules)
     return diffs if text is not None else []
 
 
 def _project_migrate_rules(arg: str, root=None) -> list:
-    """Набор правил по метке шага: прежняя переписка, новая, обе подряд, раскладка.
+    """The rule set by step label: the old rewrite, the new one, both in a row, the layout.
 
-    `root` — корень переноса: у раскладки правила с абсолютными вызовами упразднённого
-    входа; без корня набор остаётся общим (тесты правил, план без проекта).
+    `root` is the move's root: the layout has rules with absolute calls of the retired entry
+    point; without a root the set stays general (rule tests, a plan without a project).
     """
     if arg == 'sub':
         return _PROJECT_MIGRATE_SUB_RULES
@@ -2279,13 +2307,13 @@ def _project_migrate_rules(arg: str, root=None) -> list:
     if arg == 'subcore':
         return _PROJECT_MIGRATE_SUB_RULES + _PROJECT_MIGRATE_CORE_RULES
     if arg == 'floor':
-        raise ValueError('правила этажей зависят от раскладки — их считает вызывающий')
+        raise ValueError('floor rules depend on the layout — the caller computes them')
     return _project_migrate_layout_rules(root) if root else _PROJECT_MIGRATE_LAYOUT_RULES
 
 
 def _project_migrate_docker_warning(root) -> list[str]:
-    """Запущенные контейнеры, у которых PYTHONPATH или монтирования смотрят на прежнюю
-    папку слоя: после переноса они увидят пустоту — предупреждаем, если docker под рукой."""
+    """Running containers whose PYTHONPATH or mounts point at the former layer folder: after the
+    move they will see emptiness — we warn if docker is at hand."""
     import shutil
     import subprocess
 
@@ -2309,38 +2337,38 @@ def _project_migrate_docker_warning(root) -> list[str]:
                     if any(m in line for m in marks)})
     if not names:
         return []
-    return ['⚠ запущенные контейнеры держат PYTHONPATH/монтирования на прежней папке слоя — '
-            'перезапусти их после переноса: ' + ', '.join(names)]
+    return ['⚠ running containers keep PYTHONPATH/mounts on the former layer folder — '
+            'restart them after the move: ' + ', '.join(names)]
 
 
 def _project_migrate_rewrite_diffs(root, plan) -> list[str]:
-    """Для dry-run: какие строки текстов поменяют rewrite-шаги плана."""
+    """For a dry run: which text lines the plan's rewrite steps would change."""
     out = []
     for part, kind, what, arg in plan:
         if kind != 'rewrite':
             continue
         rules = _project_migrate_step_rules(root, arg)
-        out.append(f'    строки, которые поменяет «{what}»:')
+        out.append(f'    the lines “{what}” would change:')
         for rel in _project_migrate_texts(root):
             _text, diffs = _project_migrate_rewritten(root / rel, rules, root)
             if diffs:
-                out += diffs[:16] + (['      … и ещё'] if len(diffs) > 16 else [])
+                out += diffs[:16] + (['      … and more'] if len(diffs) > 16 else [])
     return out
 
 
 def _project_migrate_compat_link(root, old: str = PROJECT_LEGACY_SUBMODULE_DIR,
                                  new: str = CLACOTO_SUBMODULE_DIR) -> str:
-    """Симлинк прежней папки на новую, живущий вне git; в `.git/info/exclude` — чтобы не мозолил."""
+    """A symlink from the former folder to the new one, living outside git; in `.git/info/exclude` so it does not nag."""
     link = root / old
     if link.is_symlink():
-        return f'{old} -> уже на месте' if link.readlink() == Path(new) \
-            else f'{old} — симлинк не туда, поправь руками'
+        return f'{old} -> already in place' if link.readlink() == Path(new) \
+            else f'{old} — the symlink points the wrong way, fix it by hand'
     if link.exists():
-        return f'{old}/ занято — compat-симлинк не поставлен, снеси и повтори'
+        return f'{old}/ is taken — the compat symlink was not placed, remove it and retry'
     link.symlink_to(new)
     exclude = root / '.git' / 'info' / 'exclude'
     gitdir = root / '.git'
-    if gitdir.is_file():                       # linked worktree: .git — указатель
+    if gitdir.is_file():                       # a linked worktree: .git is a pointer
         raw = gitdir.read_text(encoding='utf-8').strip()
         if raw.startswith('gitdir:'):
             exclude = Path(raw[len('gitdir:'):].strip()) / 'info' / 'exclude'
@@ -2349,26 +2377,26 @@ def _project_migrate_compat_link(root, old: str = PROJECT_LEGACY_SUBMODULE_DIR,
     if old not in have.split('\n'):
         exclude.write_text((have.rstrip('\n') + '\n' if have else '') + f'{old}\n',
                            encoding='utf-8')
-    return f'{old} -> {new} (вне git, в .git/info/exclude)'
+    return f'{old} -> {new} (outside git, in .git/info/exclude)'
 
 
 def _project_tools_migrate_cmd(root: Path, rest: list) -> int:
-    """`migrate [--apply] [--submodule] [--layout] [--from-src]` — план по умолчанию, части независимо."""
+    """`migrate [--apply] [--submodule] [--layout] [--from-src]` — the plan by default, the parts independently."""
     ap = argparse.ArgumentParser(
         prog='project_tools migrate',
-        description='Перенести унаследованную раскладку: папку submodule (py_modules/ или '
-                    'clacoto/) в .clacoto/core/, папки инструментов (project_ai/, темы под '
-                    '.clacoto/, с --from-src и src/, промежуточный .clacoto/src/) в '
-                    '.clacoto/tools/, упразднённый вход (bin/project_ai, .clacoto/bin/) '
-                    'снести, имена и пути текстом — правкой. Без --apply показывается '
-                    'только план; без флагов частей — обе части.')
-    ap.add_argument('--apply', action='store_true', help='выполнить план, а не показать его')
-    ap.add_argument('--submodule', action='store_true', help='только переезд папки submodule')
-    ap.add_argument('--layout', action='store_true', help='только переезд раскладки проекта')
+        description='Move the inherited layout: the submodule folder (py_modules/ or '
+                    'clacoto/) into .clacoto/core/, the tool folders (project_ai/, topics under '
+                    '.clacoto/, with --from-src also src/, the intermediate .clacoto/src/) into '
+                    '.clacoto/tools/, the retired entry point (bin/project_ai, .clacoto/bin/) '
+                    'removed, names and paths as text — by an edit. Without --apply only the '
+                    'plan is shown; with no part flags — both parts.')
+    ap.add_argument('--apply', action='store_true', help='carry the plan out instead of showing it')
+    ap.add_argument('--submodule', action='store_true', help='only the move of the submodule folder')
+    ap.add_argument('--layout', action='store_true', help='only the move of the project layout')
     ap.add_argument('--from-src', action='store_true',
-                    help='в раскладке трогать и src/ — только там, где инструменты жили до .clacoto/')
+                    help='touch src/ in the layout too — only where tools lived before .clacoto/')
     ap.add_argument('--compat-link', action='store_true',
-                    help='оставить compat-симлинк clacoto -> .clacoto/core (по умолчанию снимается)')
+                    help='keep the compat symlink clacoto -> .clacoto/core (by default it is removed)')
     ns = ap.parse_args(rest)
     submodule = True if not (ns.submodule or ns.layout) else ns.submodule
     layout = True if not (ns.submodule or ns.layout) else ns.layout
@@ -2379,7 +2407,7 @@ def _project_tools_migrate_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_migrate_edits(root):
-    """Точечные правки путей к инструментам: conftest и `roots()` поискового класса."""
+    """Targeted edits of the tool paths: conftest and the search class's `roots()`."""
     conftest = root / 'conftest.py'
     find_file = project_tools_declaration(root, PROJECT_TOOLS_FIND_FILE)
     return [
@@ -2391,10 +2419,10 @@ def _project_tools_migrate_edits(root):
 
 
 def _project_tools_migrate_find_import(file) -> None:
-    """Дописать в поисковый класс импорт корней, которые правкой получил `roots()`.
+    """Append to the search class the imports of the roots the edit made `roots()` return.
 
-    Свой импорт (проект мог дописать его сам) правка не дублирует: имя функции
-    ищется до `def roots`, а не по всему файлу.
+    An import of its own (the project may have added it) is not duplicated: the function name
+    is searched before `def roots`, not across the whole file.
     """
     text = file.read_text(encoding='utf-8')
     if 'clacoto_tool_dirs' in text.split('def roots')[0]:
@@ -2406,17 +2434,17 @@ def _project_tools_migrate_find_import(file) -> None:
 
 
 def _project_tools_migrate_move(root, src_rel: str, dst_rel: str) -> int:
-    """`git mv src_rel dst_rel`; не git-рабочее дерево — перенос без git. 0 — git, -1 — без git, 1 — отказ.
+    """`git mv src_rel dst_rel`; outside a git working tree — a move without git. 0 — git, -1 — without git, 1 — refusal.
 
-    Исчезнувшего источника нет в плане только когда шаг уже сделан — возврат 0
-    делает повтор переноса пустым (идемпотентность), а не ошибкой.
+    A vanished source is absent from the plan only when the step is already done — returning 0
+    makes a repeated move empty (idempotence), not an error.
     """
     import subprocess
 
     src, dst = root / src_rel, root / dst_rel
     if not src.exists():
-        return 0                                    # шаг уже сделан — перенос идемпотентен
-    if dst.parent != src.parent:                    # вход: приёмник глубже — каталог нужен заранее
+        return 0                                    # the step is already done — the move is idempotent
+    if dst.parent != src.parent:                    # the entry point: the receiver is deeper — the directory is needed in advance
         dst.parent.mkdir(parents=True, exist_ok=True)
     try:
         proc = subprocess.run(['git', '-C', str(root), 'mv', src_rel, dst_rel],
@@ -2434,7 +2462,7 @@ def _project_tools_migrate_move(root, src_rel: str, dst_rel: str) -> int:
 
 
 def _project_tools_migrate_bin_rm(root, cwd: str) -> None:
-    """Снести упразднённый вход целиком: `git rm -r` по папке, не-отслеживаемые остатки — следом."""
+    """Remove the retired entry point whole: `git rm -r` over the folder, untracked leftovers next."""
     import shutil
     import subprocess
 
@@ -2446,13 +2474,13 @@ def _project_tools_migrate_bin_rm(root, cwd: str) -> None:
         pass
     if bin_dir.is_dir():
         shutil.rmtree(bin_dir, ignore_errors=True)
-    entry_dir = root / 'bin'                       # опустевший от прежнего входа корень — вон
+    entry_dir = root / 'bin'                       # the root emptied by the former entry point — out
     if entry_dir.is_dir() and not any(entry_dir.iterdir()):
         entry_dir.rmdir()
 
 
 def _project_tools_migrate_rm(file, cwd: str) -> None:
-    """Снести файл через git, а не git — просто снести; упорство — не повод ронять перенос."""
+    """Remove a file through git, or plainly outside git; stubbornness is no reason to fail the move."""
     import subprocess
 
     try:
@@ -2467,23 +2495,23 @@ def _project_tools_migrate_rm(file, cwd: str) -> None:
 
 
 def _project_tools_setup_cmd(root: Path, rest: list) -> int:
-    """`setup`: scaffold плюс чеклист готовности; механика — `project_.project_setup`."""
+    """`setup`: the scaffold plus a readiness checklist; the mechanics live in `project_.project_setup`."""
     try:
         from project_.project_setup import project_setup_main
-    except ImportError as exc:  # без dotenv machinery доктора не поднимется — сказать, а не трусбак
+    except ImportError as exc:  # without dotenv the doctor will not start — say so, do not dump a traceback
         req = Path(__file__).resolve().parents[3] / 'requirements-tools.txt'
-        print(f'для setup не хватает зависимости ({exc}): '
+        print(f'setup is missing a dependency ({exc}): '
               f'{sys.executable} -m pip install -r {req}', file=sys.stderr)
         return 1
     return project_setup_main(root, rest)
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file ФАЙЛ]` — флаги поверх `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
-                                 description='Статистика запусков и поисков этого проекта.')
+                                 description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
-    ap.add_argument('--probe', action='store_true', help='проверить находимость по описанию')
+    ap.add_argument('--probe', action='store_true', help='check findability by the description')
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--file', default='')
     ns = ap.parse_args(rest)
@@ -2492,27 +2520,27 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
 
 
 def _project_tools_template(name: str) -> Path:
-    """Файл шаблона из `project_/template/`."""
+    """The template file from `project_/template/`."""
     return Path(__file__).resolve().parent / 'template' / name
 
 
-# Снимок шаблонов на старт migrate: в core-only проекте модуль исполняется из
-# переносимого `clacoto/`, и после `git mv` путь `__file__`/template — уже пустой.
+# A snapshot of the templates taken when migrate starts: in a core-only project the module runs
+# from the `clacoto/` being moved, and after `git mv` the `__file__`/template path is already empty.
 _MIGRATE_TEMPLATES: dict = {}
 
 
 def _project_tools_template_bytes(name: str) -> bytes:
-    """Содержимое шаблона: из снимка старта migrate, если дерево модуля уже перенесено."""
+    """The template's content: from the snapshot taken at migrate's start if the module tree already moved."""
     if name in _MIGRATE_TEMPLATES:
         return _MIGRATE_TEMPLATES[name]
     return _project_tools_template(name).read_bytes()
 
 
 def _project_tools_claude_body() -> str:
-    """Секция инструментов для `CLAUDE.md`: шаблон, где адреса раскладки подставлены из конфига.
+    """The tools section for `CLAUDE.md`: a template whose layout addresses come from the config.
 
-    Метки шаблона — `{tools}` и `{core}`: имена папок берутся из `layout.json`, и
-    секция не стареет, когда раскладка настроена иначе эталонной.
+    The template's placeholders are `{tools}` and `{core}`: the folder names come from
+    `layout.json`, so the section does not age when the layout is configured otherwise than the standard.
     """
     return (_project_tools_template_bytes('claude_section.md.tmpl').decode('utf-8')
             .rstrip('\n')
@@ -2520,7 +2548,7 @@ def _project_tools_claude_body() -> str:
 
 
 def _project_tools_write_template(root, rel: str, name: str) -> str:
-    """Разложить один файл из шаблона, если его ещё нет; вернуть действие для отчёта init."""
+    """Lay out one file from the template if it does not exist yet; return the action for the init report."""
     file = Path(root) / rel
     if file.exists():
         return 'skipped'
@@ -2530,14 +2558,14 @@ def _project_tools_write_template(root, rel: str, name: str) -> str:
 
 
 def _project_tools_appended(rel: str, missing: list) -> list:
-    """Строки дописки: секция `CLAUDE.md` берётся из шаблона, `.gitignore` — просто имена."""
+    """The appended lines: the `CLAUDE.md` section comes from the template, `.gitignore` — plain names."""
     if rel == 'CLAUDE.md':
         return [_project_tools_claude_body()]
     return list(missing)
 
 
 def _project_tools_main_guard(tree: ast.Module) -> bool:
-    """Есть ли в модуле верхнеуровневая стража `if __name__ == '__main__':` (пуск через `runpy`)."""
+    """Whether the module has a top-level guard `if __name__ == '__main__':` (a run through `runpy`)."""
     for node in tree.body:
         test = node.test if isinstance(node, ast.If) else None
         if (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
@@ -2549,18 +2577,18 @@ def _project_tools_main_guard(tree: ast.Module) -> bool:
 
 
 def _project_tools_tokens(text: str, stop: frozenset) -> list[str]:
-    """Слова запроса для местных находок: нижний регистр, не короче `PROJECT_TOOLS_FIND_MIN`.
+    """The query words for local hits: lowercase, no shorter than `PROJECT_TOOLS_FIND_MIN`.
 
-    ⚠ Список связок взят у общего слоя: ранжировщик местный, а корпус тот же — слово,
-    которым описывают намерение («что», «для»), не значит ни в докстринге модуля, ни в
-    докстринге функции.
+    ⚠ The stop-word list is taken from the shared layer: the ranker is local but the corpus is
+    the same — a word people use to state intent ("what", "for") means nothing either in a
+    module docstring or in a function docstring.
     """
     return [word for word in PROJECT_TOOLS_FIND_SPLIT.split(text.lower())
             if len(word) >= PROJECT_TOOLS_FIND_MIN and word not in stop]
 
 
 def _project_tools_kin(want: str, token: str) -> float:
-    """Родство слова запроса со словом индекса: то же — 1.0, общее начало — 0.9, вхождение — 0.5."""
+    """How close a query word is to an index word: identical — 1.0, a common prefix — 0.9, containment — 0.5."""
     if want == token:
         return 1.0
     stem = min(len(want), len(token))
@@ -2569,18 +2597,18 @@ def _project_tools_kin(want: str, token: str) -> float:
         common += 1
     if common >= PROJECT_TOOLS_FIND_STEM:
         return 0.9
-    # вхождение ловит форму слова, а не предлог против слова: короткое слово внутри
-    # длинного — совпадение по букве, а не по смыслу, потому и порог по длине
+    # containment catches an inflected form, not a preposition against a word: a short word inside
+    # a long one is a letter match, not a sense match, hence the length threshold
     if min(len(want), len(token)) >= PROJECT_TOOLS_FIND_MIN and (want in token or token in want):
         return 0.5
     return 0.0
 
 
 def _project_tools_short(flat: str, root) -> str:
-    """Короткое имя — `pkg.mod` по файлу `/*/flat.py` в каталогах инструментов, затем `flat_.py`; затем каталог слоя.
+    """A short name — `pkg.mod` by the `/*/flat.py` file in the tool directories, then `flat_.py`; then the layer directory.
 
-    Слой ищется последним: своё имя проекта всегда сильнее однофамильца в `clacoto`;
-    внутри проекта порядок корней задаёт `clacoto_tool_dirs`.
+    The layer is searched last: the project's own name always outweighs a namesake in `clacoto`;
+    inside the project `clacoto_tool_dirs` sets the order of the roots.
     """
     from clacoto_path import clacoto_path_layer_dirs
     for base in (*clacoto_tool_dirs(root), _project_tools_layer(root)):
@@ -2590,19 +2618,19 @@ def _project_tools_short(flat: str, root) -> str:
                     if file.stem in PROJECT_TOOLS_SKIP:
                         continue
                     if base.name == CLACOTO_DIR and pkg.name in CLACOTO_ARTIFACT_DIRS:
-                        continue                               # выход слоя, а не инструмент
+                        continue                               # a layer exit, not a tool
                     return f'{file.parent.name}.{file.stem}'
     return ''
 
 
 def _project_tools_layer(root) -> Path:
-    """Каталог слоя для коротких имён: `clacoto` проекта, иначе слой, где живёт этот модуль."""
+    """The layer directory for short names: the project's `clacoto`, otherwise the layer where this module lives."""
     local = Path(root) / 'clacoto'
     return local if local.is_dir() else Path(__file__).resolve().parents[3]
 
 
 def _project_tools_short_records(flat: str, records) -> str:
-    """То же по описи, что `_project_tools_short` по файлам: `flat`, затем `flat_`."""
+    """The same over the inventory as `_project_tools_short` over files: `flat`, then `flat_`."""
     for wanted in (flat, f'{flat}_'):
         for record in records:
             if record['name'] == wanted and record['package'] not in PROJECT_TOOLS_SKIP:
@@ -2611,7 +2639,7 @@ def _project_tools_short_records(flat: str, records) -> str:
 
 
 def _project_tools_file(flat: str, root) -> str:
-    """Файл полного имени `pkg.mod`: в каталогах инструментов или в `clacoto/` проекта; пусто — нет."""
+    """The file of a full name `pkg.mod`: in the tool directories or in the project's `clacoto/`; empty — none."""
     parts = flat.replace('.', '/')
     for base in (*clacoto_tool_dirs(root), Path(root) / 'clacoto'):
         if (base / f'{parts}.py').is_file() or (base / parts / '__init__.py').is_file():
@@ -2620,7 +2648,7 @@ def _project_tools_file(flat: str, root) -> str:
 
 
 def _project_tools_spec(module: str):
-    """Модуль по полному имени: spec или None (импортируемость из PYTHONPATH точки входа)."""
+    """A module by its full name: a spec or None (importability from the entry point's PYTHONPATH)."""
     try:
         return importlib.util.find_spec(module)
     except (ImportError, ValueError, ModuleNotFoundError):
@@ -2628,17 +2656,17 @@ def _project_tools_spec(module: str):
 
 
 def project_tools_main(argv=None) -> int:
-    """CLI-диспетчер: `--root` (его кладёт bin-скрипт), затем команда или имя модуля.
+    """The CLI dispatcher: `--root` (the bin script adds it), then a command or a module name.
 
-    Имя проекта диспетчер вычисляет сам (`project_tools_project`) и кладёт в окружение:
-    поисковый класс и запускаемые модулы видели ту же подпись журнала, что и диспетчер.
+    The dispatcher computes the project name itself (`project_tools_project`) and puts it in the
+    environment: the search class and the runnable modules see the same journal signature as the dispatcher.
 
     Args:
-        argv: аргументы после имени модуля; пусто — `sys.argv[1:]`.
+        argv: the arguments after the module name; empty — `sys.argv[1:]`.
 
     Returns:
-        int: 0 — успех, 2 — имя не нашлось или команда без аргументов; коды запускаемого
-        модуля проходят как есть (поиск отвечает своим `SystemExit` из разбора аргументов).
+        int: 0 — success, 2 — the name was not found or a command without arguments; the codes of
+        a runnable module pass through as they are (search answers with its own `SystemExit` from argument parsing).
     """
     argv = list(sys.argv[1:] if argv is None else argv)
     root, command, rest = _project_tools_split(argv)
@@ -2647,8 +2675,8 @@ def project_tools_main(argv=None) -> int:
     os.environ[PROJECT_TOOLS_NAME_ENV] = project
 
     if command in ('-h', '--help', 'help'):
-        print(f'usage: {project_entry_shown()} <модуль> [args…]  |  list  |  '
-              f'find "<что нужно>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
+        print(f'usage: {project_entry_shown()} <module> [args…]  |  list  |  '
+              f'find "<what you need>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
         return 0
     if command == 'init':
         return _project_tools_init_cmd(root, rest)
@@ -2657,8 +2685,8 @@ def project_tools_main(argv=None) -> int:
     if command == 'migrate':
         return _project_tools_migrate_cmd(root, rest)
     if not command:
-        print(f'usage: {project_entry_shown()} <модуль> [args…]   (список — list, '
-              'поиск — find "<что нужно>", статистика — usage)', file=sys.stderr)
+        print(f'usage: {project_entry_shown()} <module> [args…]   (a list — list, '
+              'a search — find "<what you need>", statistics — usage)', file=sys.stderr)
         return 2
     if command == 'list':
         print(project_tools_list_text(root))
@@ -2675,10 +2703,10 @@ def project_tools_main(argv=None) -> int:
         target = project_tools_resolve(renamed, root)['module'] if renamed else ''
         if target:
             return project_tools_run(target, rest, project)
-        suggest = ', '.join(got['suggest']) or 'ничего близкого'
+        suggest = ', '.join(got['suggest']) or 'nothing close'
         print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
-        print(f'  поиск словами: {project_entry_shown()} find "{command}"   '
-              f'полный список: {project_entry_shown()} list', file=sys.stderr)
+        print(f'  a word search: {project_entry_shown()} find "{command}"   '
+              f'the full list: {project_entry_shown()} list', file=sys.stderr)
         return 2
     return project_tools_run(got['module'], rest, project)
 

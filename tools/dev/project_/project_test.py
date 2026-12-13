@@ -1,15 +1,14 @@
 """
-Сюита проекта одной строкой: тот же интерпретатор, что у панели, и весь вывод.
+The project suite in one line: the same interpreter as the panel has, and the whole output.
 
-Гонять сюиту руками (`cd`, `pytest -k`, `.venv` не тот, интерпретатор не тот)
-значит ловить провалы «не там запустил»: pytest без PYTHONPATH общего слоя
-ломается на первом же импорте, системная python'а не знает про venv проекта.
-Между тем прогон сюиты — это ровно `project_run_python(module='pytest', ...)`:
-тот же интерпретатор, что поднимает панель, корень проекта, PYTHONPATH с
-общим слоем.
+Running the suite by hand (`cd`, `pytest -k`, the wrong `.venv`, the wrong interpreter) means
+catching "ran it in the wrong place" failures: pytest without the PYTHONPATH of the shared layer
+breaks on its first import, the system python does not know about the project venv. Meanwhile the
+suite run is exactly `project_run_python(module='pytest', ...)`: the same interpreter that raises
+the panel, the project root, PYTHONPATH carrying the shared layer.
 
-Здесь только то, чего не хватает прогону: выбор цели, фильтрация `-k`/`-m`,
-соблюдение кода возврата. Всё остальное делает `project_run`.
+Only what the run lacks lives here: choosing the target, the `-k`/`-m` filters, honoring the return
+code. `project_run` does everything else.
 """
 import argparse
 import re
@@ -18,31 +17,31 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 from project_.project_ import project_git, project_root
 from project_.project_run import project_run_python
 
-# Примета метки в файле сюиты: берут и из `pytest.mark.<имя>`, и из модульного
-# `pytestmark = pytest.mark.<имя>` — форма одна. `parametrize` — не метка запуска,
-# а способ раскладки теста: в отчёте о группах прохода он только шумит.
+# The sign of a marker in a suite file: it is taken both from `pytest.mark.<name>` and from the
+# module-level `pytestmark = pytest.mark.<name>` — one form. `parametrize` is not a run marker but
+# a way of laying a test out: in the report about run groups it is only noise.
 PROJECT_TEST_MARK = re.compile(r'pytest\.mark\.(\w+)')
 PROJECT_TEST_NOT_MARK = ('parametrize',)
 
 
 def project_test(target: str = 'tests/', k: str = '', marker: str = '',
                  extra: list | None = None, timeout: float = 300) -> int:
-    """Прогнать сюиту (или её кусок) и вернуть код возврата.
+    """Run the suite (or a piece of it) and return the return code.
 
     Args:
-        target: путь или узел pytest (`tests/test_photo_search.py::test_x`).
-        k: фильтр `-k` (подстрока имён тестов).
-        marker: фильтр `-m` (например `slow`).
-        extra: прочие аргументы pytest (`['-x', '-v']`).
-        timeout: секунды; 0 — без ограничения.
+        target: a path or a pytest node (`tests/test_photo_search.py::test_x`).
+        k: the `-k` filter (a substring of test names).
+        marker: the `-m` filter (`slow`, for instance).
+        extra: the other pytest arguments (`['-x', '-v']`).
+        timeout: seconds; 0 — no limit.
 
     Returns:
-        Код возврата pytest (0 — всё зелёное, 124 — timeout).
+        The return code of pytest (0 — everything green, 124 — a timeout).
     """
     argv = [target]
     if k:
@@ -55,27 +54,26 @@ def project_test(target: str = 'tests/', k: str = '', marker: str = '',
 
 def project_test_scope(modules: tuple = (), root: str = '',
                        test_dirs: tuple = ()) -> list[dict]:
-    """Какие сюиты идут под изменённые модули: тесты, что зовут эти имена.
+    """Which suites go with the changed modules: the tests that name them.
 
-    Выбор цели был единственной частью круга, что жила в доке и в памяти:
-    «тронул модуль — бегай его группы» каждый раз читалось заново. Здесь тот же
-    выбор становится строкой кода: модуль — ищем тесты, что импортируют его или
-    подменяют его имена; метки (`llm`, `chat`) вытаскиваем из самих файлов,
-    роль решает, что из них запускать руками.
+    Choosing the target was the only part of the loop that lived in docs and in memory: "touched a
+    module — run its groups" was re-read every time. Here the same choice becomes a line of code:
+    for a module we look for the tests that import it or substitute its names; the markers (`llm`,
+    `chat`) are pulled out of the files themselves, and the role decides which of them to run by hand.
 
     Args:
-        modules: изменённые пути; пусто — берём `git diff HEAD` целиком.
-        root: корень проекта; пусто — от места модуля.
-        test_dirs: где искать тесты; пусто — все верхние каталоги с тестовым
-            началом (`tests/`, `tests_llm/`, ...) — их знает pytest, не мы.
+        modules: the changed paths; empty — `git diff HEAD` is taken whole.
+        root: the project root; empty — from where the module lies.
+        test_dirs: where to look for tests; empty — every top directory with a test prefix
+            (`tests/`, `tests_llm/`, ...) — pytest knows those, not us.
 
     Returns:
-        list[dict]: `{module, tests, markers}` — модуль, найденные файлы сюит
-        (пути от корня) и метки этих файлов. Пусто — под правку тестов нет.
+        list[dict]: `{module, tests, markers}` — the module, the found suite files (paths from the
+        root) and the markers of those files. Empty — the edit has no tests for it.
 
-    ⚠ Тест считается затронутым по слову имени в файле — тот же текстовый круг,
-    что у `code_dead`: подмена строкой (`monkeypatch.setattr`) здесь живой тест,
-    а не шум; решения о запуске `llm`/`llm_live` остаются за человеком.
+    ⚠ A test counts as touched by the word of the name in the file — the same textual loop as in
+    `code_dead`: a string substitution (`monkeypatch.setattr`) is a live test here, not noise; the
+    decisions about running `llm`/`llm_live` stay with a person.
     """
     base = Path(root or project_root()).resolve()
     if not modules:
@@ -87,10 +85,10 @@ def project_test_scope(modules: tuple = (), root: str = '',
 
     out = []
     for one in modules:
-        # Имя модуля — последнее слово пути: `src/dating/answer.py` зовут в
-        # тестах словом `answer` (import, setattr), и этим же словом их ищем.
+        # The module name is the last word of the path: `src/dating/answer.py` is called in tests by
+        # the word `answer` (import, setattr), and by that same word we look for them.
         token = Path(one).stem if Path(one).suffix else Path(one).name
-        if token.startswith('test_'):         # изменён сам тест — он и есть цель
+        if token.startswith('test_'):         # the test itself changed — it is the target
             out.append({'module': one, 'tests': [one],
                         'markers': _markers(base / one)})
             continue
@@ -108,10 +106,10 @@ def project_test_scope(modules: tuple = (), root: str = '',
     return out
 
 
-# ── детали реализации ──
+# ── the implementation details ──
 
 def _markers(path: Path) -> set:
-    """Метки запуска сюиты файла: `pytest.mark.<имя>` и `pytestmark`."""
+    """The run markers of a suite file: `pytest.mark.<name>` and `pytestmark`."""
     try:
         return {one for one in PROJECT_TEST_MARK.findall(
             path.read_text(encoding='utf-8', errors='replace'))
@@ -122,15 +120,15 @@ def _markers(path: Path) -> set:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Сюита проекта: тот же интерпретатор, что у панели.')
+        description='The project suite: the same interpreter as the panel has.')
     ap.add_argument('target', nargs='?', default='',
-                    help='путь или узел pytest')
-    ap.add_argument('--k', default='', help='фильтр -k')
-    ap.add_argument('--m', default='', help='фильтр -m (маркер)')
+                    help='a path or a pytest node')
+    ap.add_argument('--k', default='', help='the -k filter')
+    ap.add_argument('--m', default='', help='the -m filter (a marker)')
     ap.add_argument('--scope', action='store_true',
-                    help='не гонять: показать сюиты под изменённые модули '
-                         '(пусто — весь дифф HEAD)')
-    ap.add_argument('extra', nargs='*', default=[], help='прочие аргументы pytest')
+                    help='do not run: show the suites for the changed modules '
+                         '(empty — the whole HEAD diff)')
+    ap.add_argument('extra', nargs='*', default=[], help='the other pytest arguments')
     ns = ap.parse_args()
     if ns.scope:
         found = project_test_scope((ns.target,) + tuple(ns.extra)
@@ -140,6 +138,6 @@ if __name__ == '__main__':
             for t in entry['tests']:
                 print(f'   {t}')
             if entry['markers']:
-                print(f"   метки: {', '.join(entry['markers'])}")
+                print(f"   markers: {', '.join(entry['markers'])}")
         raise SystemExit(0)
     raise SystemExit(project_test(ns.target or 'tests/', ns.k, ns.m, ns.extra))

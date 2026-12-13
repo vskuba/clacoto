@@ -1,10 +1,10 @@
-"""`project_probe_ssh_test`: `ssh_x` подставлен — проверяется скрипт, упаковка кода и хвост ошибки.
+"""`project_probe_ssh_test`: `ssh_x` is substituted — the script, the packing of the code and the error tail are what is checked.
 
-Сам ssh/docker на чужой машине здесь не нужны: важны решения модуля — код едет
-значением `CLACOTO_CODE` (в скрипте его нет), тело с `await` оборачивается тем же
-правилом, что у `project_probe`, имя контейнера в скрипте экранировано, код с `$`
-на начале не разбирается как ссылка окружения, а чужий код возврата — `RuntimeError`
-с хвостом stderr.
+No ssh/docker on a foreign machine is needed here: what matters are the decisions of the module —
+the code travels as the value of `CLACOTO_CODE` (it is absent from the script), a body with `await`
+wraps by the same rule as `project_probe`, the container name is escaped in the script, code
+starting with `$` is not parsed as an environment reference, and a foreign return code raises
+`RuntimeError` with a stderr tail.
 """
 import pytest
 
@@ -12,7 +12,7 @@ import project_.project_probe_ssh as mod
 
 
 def _ssh(monkeypatch, rc=0, out='ok\n', err=''):
-    """`ssh_x` — двойник с записью вызовов; возврат — список (target, script, args)."""
+    """`ssh_x` is a double that records the calls; the return value is the list (target, script, args)."""
     seen = []
 
     def ssh_x(target, script, *, container='', args=None, **kw):
@@ -23,7 +23,7 @@ def _ssh(monkeypatch, rc=0, out='ok\n', err=''):
     return seen
 
 
-# ————— упаковка и доставка кода —————
+# ————— packing and delivering the code —————
 
 def test_plain_code_delivered_as_value_not_in_script(tmp_path, monkeypatch):
     seen = _ssh(monkeypatch)
@@ -32,9 +32,9 @@ def test_plain_code_delivered_as_value_not_in_script(tmp_path, monkeypatch):
     assert answer == 'ok\n' and target == 'host'
     assert args == {'CLACOTO_CODE': 'print(1)'}
     joined = '\n'.join(script)
-    assert 'print(1)' not in joined                           # код — только значением
+    assert 'print(1)' not in joined                           # the code travels only as a value
     assert 'printf %s "$CLACOTO_CODE" > "$TMP"' in joined
-    assert 'rm -f "$TMP"' in joined and 'exit $rc' in joined  # временный файл убран
+    assert 'rm -f "$TMP"' in joined and 'exit $rc' in joined  # the temporary file is removed
 
 
 def test_await_body_is_wrapped_in_coroutine(tmp_path, monkeypatch):
@@ -46,7 +46,7 @@ def test_await_body_is_wrapped_in_coroutine(tmp_path, monkeypatch):
 
 
 def test_code_dollar_on_start_is_not_an_environment_reference():
-    assert mod._dollar('$HOME/x') == '\n$HOME/x'              # перевод строки python безразличен
+    assert mod._dollar('$HOME/x') == '\n$HOME/x'              # python does not care about a leading newline
     assert mod._dollar('print(1)') == 'print(1)'
 
 
@@ -55,30 +55,30 @@ def test_wrap_leaves_plain_code_alone():
     assert mod._wrap('') == ''
 
 
-# ————— скрипт поиска контейнера —————
+# ————— the script that looks the container up —————
 
 def test_container_name_is_quoted_in_the_script(tmp_path, monkeypatch):
     seen = _ssh(monkeypatch)
     mod.project_probe_ssh('print(1)', 'host', container='evil;rm -rf /')
     joined = '\n'.join(seen[0][1])
-    assert "'evil;rm -rf /'" in joined                        # shlex, а не вставка в оболочку
-    assert 'grep -m1 --' in joined                            # и по подстроке среди поднятых
+    assert "'evil;rm -rf /'" in joined                        # shlex, not an insertion into the shell
+    assert 'grep -m1 --' in joined                            # and by a substring among the raised ones
 
 
 def test_lookup_falls_from_exact_name_to_substring(tmp_path, monkeypatch):
     seen = _ssh(monkeypatch)
     mod.project_probe_ssh('print(1)', 'host', container='uvicorn')
     joined = '\n'.join(seen[0][1])
-    assert 'docker inspect -f "{{.Name}}" uvicorn' in joined  # точное имя — сначала
-    assert 'docker ps --format "{{.Names}}"' in joined        # нет его — подстрока
-    assert 'exit 3' in joined                                 # ни там ни там — слово в stderr
+    assert 'docker inspect -f "{{.Name}}" uvicorn' in joined  # the exact name first
+    assert 'docker ps --format "{{.Names}}"' in joined        # absent — a substring then
+    assert 'exit 3' in joined                                 # neither here nor there — a word to stderr
 
 
-# ————— чужий код возврата —————
+# ————— a foreign return code —————
 
 def test_nonzero_remote_code_raises_with_stderr_tail(tmp_path, monkeypatch):
-    _ssh(monkeypatch, rc=3, err='контейнер не поднят')
-    with pytest.raises(RuntimeError, match='прод ответил 3'):
+    _ssh(monkeypatch, rc=3, err='the container is not raised')
+    with pytest.raises(RuntimeError, match='prod answered 3'):
         mod.project_probe_ssh('print(1)', 'host')
 
 
@@ -90,6 +90,6 @@ def test_stderr_tail_is_capped_at_500_chars(tmp_path, monkeypatch):
 
 
 def test_error_falls_back_to_output_when_stderr_empty(tmp_path, monkeypatch):
-    _ssh(monkeypatch, rc=7, out='что-то на stdout', err='')
-    with pytest.raises(RuntimeError, match='что-то на stdout'):
+    _ssh(monkeypatch, rc=7, out='something on stdout', err='')
+    with pytest.raises(RuntimeError, match='something on stdout'):
         mod.project_probe_ssh('print(1)', 'host')

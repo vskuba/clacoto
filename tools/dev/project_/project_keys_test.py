@@ -1,9 +1,8 @@
-"""`project_keys_test`: корень ключей из worktree, чтение `.env`+`.env.local`, ошибка по имени ключа.
+"""`project_keys_test`: the key root from a worktree, reading `.env`+`.env.local`, the error by key name.
 
-Проект подменный: git-репозиторий во временном каталоге с linked worktree — так
-`project_keys_root` проверяется на настоящей выкладке, а не на догадке. Значения ключей
-в проверках только выдуманные; проверка, что текст ошибки значения не печатает, — часть
-контракта.
+The project is a stand-in: a git repository in a temporary directory with a linked worktree — so
+`project_keys_root` is checked on a real checkout, not on a guess. The key values in the checks are
+invented only; the check that the error text does not print values is part of the contract.
 """
 import subprocess
 from pathlib import Path
@@ -19,7 +18,7 @@ def _git(cwd, *args):
 
 
 def _checkout(tmp_path):
-    """Репозиторий с одним коммитом и `.env` в рабочей копии."""
+    """A repository with one commit and `.env` in the working copy."""
     (tmp_path / 'pyproject.toml').write_text('[project]\nname="x"\n', encoding='utf-8')
     (tmp_path / '.env').write_text('SHOP_PROD_MYSQL_USER=root\n', encoding='utf-8')
     _git(tmp_path, 'init', '-q', '-b', 'main')

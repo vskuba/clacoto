@@ -1,38 +1,36 @@
 """
-Распря указателя `clacoto`: что принесёт bump и как слить линии без потерь.
+The quarrel of the `clacoto` pointer: what a bump brings and how to merge the lines without loss.
 
-`clacoto` живёт двумя чекаутами одного репозитория: самостоятельный (где
-правят общий слой) и submodule `<корень>/clacoto` (где его читает панель).
-Линии расходятся молча: gitlink указывает на старый кончик, пока человек не
-вспомнил про указатель, а правка уехала в другой чекаут. Симптом — панель
-крутится без свежей правки и молчит; проверить без инструмента нельзя, потому
-что «чего не хватает» у detached HEAD не спрашивают.
+`clacoto` lives as two checkouts of one repository: a standalone one (where the shared layer is
+edited) and the submodule `<root>/clacoto` (where the panel reads it). The lines diverge in
+silence: the gitlink points at an old tip until a person remembers the pointer, while the edit
+went to the other checkout. The symptom — the panel runs without the fresh edit and says nothing;
+you cannot check it without a tool, because a detached HEAD is never asked "what is missing".
 
-Здесь два вопроса, на которые модуль отвечает словами, и один танец делает сам:
+Here are two questions the module answers in words, and one dance it performs itself:
 
-* **что сейчас**: gitlink (что зафиксировано проектом), кончик чекаута, их родство
-  (кто кому предок — `merge-base --is-ancestor`), долетел ли кончик до origin
-  (`pushed`) — вслепую сдвинутый на незапушенное указатель валит выкладку на
-  `upload-pack: not our ref`, — несохранённая правка в чекауте (`dirty`), отставание
-  от бара origin (`behind`) и чем именно отличается файл;
-* **что принесёт bump**: список файлов между gitlink и целью; если кончик чекаута
-  не предок цели, bump без слияния **украдёт** строку чекаута — модуль это
-  говорит до, а не после;
-* **слить и встать**: `project_submodule_bump` fetch'ит цель из второго чекаута
-  (`--from`), вливает неслитое линией через временную ветку, как это делают
-  руками, и оставляет кончик на объединении.
+* **what is now**: the gitlink (what the project has pinned), the checkout tip, their kinship
+  (who is whose ancestor — `merge-base --is-ancestor`), whether the tip reached origin
+  (`pushed`) — a pointer moved blindly to something unpushed drops the deployment with
+  `upload-pack: not our ref` —, unsaved edits in the checkout (`dirty`), the lag behind its origin
+  branch (`behind`) and which files differ exactly;
+* **what a bump brings**: the file list between the gitlink and the target; if the checkout tip is
+  not an ancestor of the target, a bump without a merge **steals** the checkout's line — the
+  module says it before, not after;
+* **merge and land**: `project_submodule_bump` fetches the target from the second checkout
+  (`--from`), merges the unmerged line into it through a temporary branch the way people do by
+  hand, and leaves the tip at the union.
 
-Коммит указателя остаётся человеком: модуль называет sha, а `git add .clacoto/core`
-и сообщение — дело того, кто коммитит.
+Committing the pointer stays with a person: the module names the sha, `git add .clacoto/core`
+and the message are the committer's business.
 
-От 05.12.2026 модуль сперва отвечает и на вопрос **против какого проекта** он
-работает: проект берётся из cwd (или из `--project`), а не из того чекаута, где
-лежит файл модуля. PYTHONPATH на самостоятельный чекаут уводил команду в него:
-`state` молча отвечал `gitlink: ""`, а `bump` переставлял самостоятельный
-чекаут на отсоединённый HEAD, оставляя его без ветки. Теперь без проекта с
-указателем команда отказывается словами, а `bump` не трогает чекаут, стоящий
-на ветке; в ответе обеих команд — проект и чекаут, которые использованы
-(подробности — `docs/project_submodule.md`, §4).
+Since 05.12.2026 the module first answers **which project** it works against: the project comes
+from cwd (or from `--project`), not from the checkout where the module file lies. A PYTHONPATH at
+the standalone checkout pulled the command there: `state` silently answered `gitlink: ""`, and
+`bump` moved the standalone checkout to a detached HEAD, leaving it without a branch. Now,
+without a project that has the pointer, the command refuses in words, and `bump` does not touch a
+checkout standing on a branch; the answer of both commands names the project and the checkout used
+(details — `docs/project_submodule.md`, §4).
 """
 import argparse
 import json
@@ -40,65 +38,63 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Порядок строк тут значим: модуль запускают и прямым путём
-# (`python .clacoto/core/tools/dev/project_/project_submodule.py`), а тогда в `sys.path`
-# лежит его каталог, а не корень слоя, — импорт соседа обязан идти ПОСЛЕ
-# починки пути, иначе `project_` не пакет и ModuleNotFoundError.
+# The order of these lines matters: the module is also run by a direct path
+# (`python .clacoto/core/tools/dev/project_/project_submodule.py`), and then `sys.path` holds its
+# own directory, not the layer root — the neighbour import must come AFTER the path is
+# repaired, otherwise `project_` is not a package and ModuleNotFoundError.
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and tools/* on the path itself
 
 from project_.project_ import project_git, project_layer_up
 
-# Имя submodule одинаково во всех проектах: указатель лежит в корне репозитория
-# по этому пути; по нему и ищем gitlink и чекаут.
-PROJECT_SUBMODULE_DIR = '.clacoto/core'                # папка слоя: свежая раскладка
-PROJECT_SUBMODULE_DIRS = ('.clacoto/core', 'clacoto', 'py_modules')  # свежая, каноническая, прежняя
+# The submodule name is the same in every project: the pointer sits in the repository root at
+# this path; it is what we search the gitlink and the checkout by.
+PROJECT_SUBMODULE_DIR = '.clacoto/core'                # the layer folder: the current layout
+PROJECT_SUBMODULE_DIRS = ('.clacoto/core', 'clacoto', 'py_modules')  # current, canonical, former
 
 
 def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
-    """Что сейчас: gitlink, чекаут, родство линий, долетел ли push, чем отличаются.
+    """What is now: the gitlink, the checkout, the kinship of lines, whether push landed, what differs.
 
-    Ищут словами: проверить подмодуль clacoto в проекте; сошёлся ли gitlink
-    с линией; долетел ли push до origin; чем подмодуль отличается от указателя;
-    к какому проекту относится команда.
+    Search: check the clacoto submodule in a project; whether the gitlink matches
+    the line; whether push reached origin; how the submodule differs from the pointer;
+    which project the command belongs to.
 
-    Работает **против проекта**, а не против чекаута, откуда его запустили:
-    проект — из cwd или из `project`, чекаут — `<проекта>/clacoto`. Над
-    самостоятельным чекаутем проекта нет — команда отказывается словами, а не
-    отвечает пустым gitlink: молчаливый пустой ответ и был симптомом чужого
-    таргета (05.12.2026, `_target`).
+    It works **against a project**, not against the checkout it was started from: the project
+    comes from cwd or from `project`, the checkout is `<project>/clacoto`. Above a standalone
+    checkout there is no project — the command refuses in words instead of answering with an
+    empty gitlink: that silent empty answer was the symptom of a foreign target
+    (05.12.2026, `_target`).
 
     Args:
-        fetch: взглянуть на origin свежим взглядом (`fetch -q`, тихий); сеть
-            могла не доехать — тогда вердикт по последним привезённым линиям.
-        project: каталог проекта, чей указатель спрашиваем; по умолчанию —
-            проект из cwd, а если его там нет — тот, внутри которого живёт
-            сам модуль (когда он submodule-чекаут).
+        fetch: look at origin with fresh eyes (`fetch -q`, quiet); the network may have failed —
+            then the verdict follows the last lines fetched.
+        project: the directory of the project whose pointer we ask about; by default the project
+            from cwd, and if it is not there — the one the module itself lives inside (when it is
+            a submodule checkout).
 
     Returns:
-        {'project': корень проекта, 'layer': путь чекаута Clacoto,
-         'gitlink': sha из дерева проекта,
-         'checkout': HEAD чекаута, 'synced': равны, 'ancestor': gitlink предок
-         чекаута (без слияния bump ничего не украдёт), 'pushed': кончик
-         чекаута нашёлся на барах origin (False — push не долетел, и указатель
-         на такой sha валит выкладку в `upload-pack: not our ref`), 'remote':
-         имя бара, где кончик нашёлся ('' — нигде), 'dirty': правка в рабочем
-         дереве чекаута, которой нет ни в линии, ни в указателе — выкладка её
-         не увидит, 'behind': на сколько коммитов кончик отстал от своего бара
-         origin, 'files': `diff --stat gitlink..checkout` — что приедет в панель
-         при bump}
+        {'project': the project root, 'layer': the path of the Clacoto checkout,
+         'gitlink': the sha from the project tree,
+         'checkout': the HEAD of the checkout, 'synced': whether they are equal, 'ancestor': the
+         gitlink is an ancestor of the checkout (a bump then steals nothing without a merge),
+         'pushed': the checkout tip was found on the origin branches (False — push did not land,
+         and a pointer to such an sha drops the deployment with `upload-pack: not our ref`),
+         'remote': the name of the branch where the tip was found ('' — nowhere), 'dirty': an edit
+         in the checkout working tree that is on no line and in no pointer — the deployment will
+         not see it, 'behind': how many commits the tip lags behind its origin branch, 'files':
+         `diff --stat gitlink..checkout` — what a bump brings to the panel}
 
     Raises:
-        ValueError: проект не найден или его `clacoto` не submodule-чекаут
-            (сообщение называет чекаут и показывает, как звать команду).
+        ValueError: the project was not found, or its `clacoto` is not a submodule checkout
+            (the message names the checkout and shows how to call the command).
 
-    ⚠⚠ **`synced` отвечает про указатель, а не про диск**, и этого мало: линий
-    здесь **три**, а не две. Третья — рабочее дерево чекаута. Правка слоя,
-    лежащая в нём несохранённой, в выкладку не попадёт вовсе (подмодуль тянется
-    по gitlink), а `gitlink == checkout` при этом честно скажет «сошлось».
-    Поэтому смотреть надо на `dirty` и `behind` вместе с `synced`; живой случай
-    — в докстринге `_dirty`.
+    ⚠⚠ **`synced` answers about the pointer, not about the disk**, and that is not enough: there
+    are **three** lines here, not two. The third is the checkout working tree. An edit of the
+    layer lying there unsaved never reaches the deployment (the submodule is fetched by gitlink),
+    while `gitlink == checkout` honestly says "in sync". So look at `dirty` and `behind` together
+    with `synced`; the live case is in the `_dirty` docstring.
     """
     root, sub = _target(project)
     gitlink = _gitlink(root)
@@ -118,79 +114,77 @@ def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
 
 def project_submodule_bump(line: str = 'master', from_repo: str = '',
                            project: str = '') -> dict:
-    """Встать на кончик линии, влив в него неслитое; вернуть, на что встали.
+    """Land on the tip of a line, merging the unmerged into it; return what we landed on.
 
-    Танец целиком: `--from` (второй чекаут) — fetch цели оттуда; если HEAD
-    чекаута не предок цели, HEAD вливается в `<line>` слиянием и итог —
-    объединение обеих линий. Указатель проекта после этого правят руками
-    (`git add .clacoto/core`), модуль лишь называет sha.
+    The whole dance: `--from` (the second checkout) — fetch the target from there; if the
+    checkout HEAD is not an ancestor of the target, HEAD is merged into `<line>` and the result is
+    the union of both lines. The project pointer is edited by hand afterwards
+    (`git add .clacoto/core`), the module only names the sha.
 
-    Ищут словами: обновить подмодуль clacoto; подтянуть коммит clacoto
-    в проект; bump submodule; сдвинуть указатель clacoto на свежий коммит;
-    обновить submodule во всех проектах.
+    Search: update the clacoto submodule; pull a clacoto commit
+    into a project; bump submodule; move the clacoto pointer to a fresh commit;
+    update the submodule in every project.
 
     Args:
-        line: цель — имя ветки или sha; с `from_repo` — та же ветка **в том**
-            чекауте (её же имя fetch заберёт оттуда).
+        line: the target — a branch name or an sha; with `from_repo` — the same branch **in that**
+            checkout (fetch takes it by its own name).
 
-            ⚠⚠ Без `from_repo` имя разрешается в **самом подмодуле**, а локальные
-            ветки там устаревшие по природе: подмодуль живёт отсоединённым, и
-            `master` остаётся там, где его оставил `clone`. Такой bump вернёт
-            прежний sha с честным `merged: true` — цель была предком кончика, —
-            и это выглядит как ложь инструмента. Целиться в `origin/<ветка>`
-            после `fetch` либо звать с `from_repo`. Подробности и мера —
+            ⚠⚠ Without `from_repo` the name resolves in **the submodule itself**, and local
+            branches there are stale by nature: the submodule lives detached, and `master` stays
+            where `clone` left it. Such a bump returns the old sha with an honest `merged: true`
+            — the target was an ancestor of the tip — and it reads like the tool lying. Aim at
+            `origin/<branch>` after `fetch`, or call with `from_repo`. Details and the measure —
             `docs/project_submodule.md`, §3.
-        from_repo: путь второго чекаута, откуда взять линию (самостоятельный
-            чекаут для проекта и наоборот).
-        project: каталог проекта, чьим указателем двигают; по умолчанию — проект
-            из cwd, а если его там нет — тот, внутри которого живёт сам модуль
-            (когда он submodule-чекаут).
+        from_repo: the path of the second checkout to take the line from (the standalone
+            checkout for a project, and the other way round).
+        project: the directory of the project whose pointer is moved; by default the project from
+            cwd, and if it is not there — the one the module itself lives inside (when it is a
+            submodule checkout).
 
     Returns:
-        {'project': корень проекта, 'layer': путь чекаута Clacoto,
-         'sha': итоговый кончик, 'merged': было ли слияние,
-         'files': diff --stat старый gitlink..новый sha, пусто — линия полная}
+        {'project': the project root, 'layer': the path of the Clacoto checkout,
+         'sha': the resulting tip, 'merged': whether there was a merge,
+         'files': diff --stat old gitlink..new sha, empty — the line is complete}
 
     Raises:
-        ValueError: цель не читается (нет такой ветки/sha нигде из названных),
-            либо линии разошлись **содержанием** и слияние упёрлось в конфликт,
-            либо проект не найден, либо resolved-чекаут **стоит на ветке** —
-            bump переставляет чекаут на коммит, отсоединяя HEAD, и отказывает
-            до любого движения, а не оставляет чекаут без ветки.
+        ValueError: the target does not read (no such branch/sha anywhere among the named ones),
+            or the lines diverged **in content** and the merge ran into a conflict, or the project
+            was not found, or the resolved checkout **stands on a branch** — a bump moves a
+            checkout onto a commit, detaching HEAD, so it refuses before any movement instead of
+            leaving a checkout without a branch.
 
-    ⚠⚠ **Конфликт слияния разрешает человек, и чекаут при этом не трогается.**
-    Автоматически слить можно только то, что не спорит; спорное — это две
-    осмысленные правки одного места, и выбрать между ними может лишь тот, кто
-    знает, зачем они сделаны. Прежде конфликт ронял модуль исключением
-    `CalledProcessError` **посреди слияния**: чекаут оставался с конфликтом в
-    дереве, на чужом коммите и с висящей веткой `_psm-tmp`, а человек видел
-    `Command '[...]' returned non-zero exit status 128` и не знал ни что
-    случилось, ни где теперь его линия. Измерено на живом расхождении
+    ⚠⚠ **A person resolves a merge conflict, and the checkout is untouched by it.**
+    Only what does not argue can be merged automatically; what argues is two meaningful edits of
+    one place, and only someone who knows why they were made can choose between them. Before, a
+    conflict dropped the module with a `CalledProcessError` **in the middle of the merge**: the
+    checkout stayed with a conflict in the tree, on someone else's commit and with a dangling
+    `_psm-tmp` branch, and a person saw `Command '[...]' returned non-zero exit status 128` and
+    knew neither what happened nor where their line now is. Measured on a live divergence
     DatingAi ↔ RhapsodyAi 01.10.2026.
 
-    ⚠⚠ **Чекаут на ветке — не цель bump'а, и с 05.12.2026 он его не двигает.**
-    Живой случай: команду вызвали из каталога проекта, а PYTHONPATH указывал на
-    самостоятельный чекаут слоя; bump переставил **его** на отсоединённый HEAD,
-    чекаут остался без ветки, и вливать в него пришлось бы руками. Теперь
-    чекаут, привязанный к ветке, — отказ; bump двигает только отсоединённые
-    submodule-чекауты, где ветки и так нет (`docs/project_submodule.md`, §4).
+    ⚠⚠ **A checkout on a branch is not a bump target, and since 05.12.2026 a bump does not move it.**
+    The live case: the command was called from the project directory while PYTHONPATH pointed at
+    the standalone checkout of the layer; the bump moved **that one** to a detached HEAD, the
+    checkout was left without a branch, and merging into it would have to be done by hand. Now a
+    checkout tied to a branch means a refusal; a bump moves only detached submodule checkouts,
+    which have no branch anyway (`docs/project_submodule.md`, §4).
     """
     root, sub = _target(project)
     branch = project_git(sub, 'symbolic-ref', '-q', '--short', 'HEAD')
     if branch:
         raise ValueError(
-            f'чекаут {sub} стоит на ветке {branch!r}, а bump переставляет '
-            f'чекаут на коммит, отсоединяя HEAD — ветки после него не '
-            f'останется. Двигать линию здесь надо руками, слиянием: cd {sub} && '
-            f'git merge {line}. Если нужен submodule-чекаут проекта — покажите '
-            f'проект: cd <каталог проекта> && PYTHONPATH=.clacoto/core '
-            f'python3 -m project_.project_submodule bump --project <каталог '
-            f'проекта>')
+            f'the checkout {sub} stands on the branch {branch!r}, while a bump moves a '
+            f'checkout onto a commit, detaching HEAD — no branch would survive it. The line '
+            f'here is moved by hand, with a merge: cd {sub} && '
+            f'git merge {line}. If you need the project submodule checkout — name the '
+            f'project: cd <the project directory> && PYTHONPATH=.clacoto/core '
+            f'python3 -m project_.project_submodule bump --project <the project '
+            f'directory>')
     head = project_git(sub, 'rev-parse', 'HEAD')
-    gitlink = _gitlink(root)          # старый указатель — для `files` в ответе
+    gitlink = _gitlink(root)          # the old pointer — for `files` in the answer
     target = line
     if from_repo:
-        # та же линия в двух чекаутах живёт по-разному: свежее там, где правят
+        # the same line lives differently in two checkouts: the fresh side is where people edit
         other = _layer_of(Path(from_repo))
         here = project_git(sub, 'rev-parse', '--verify', line)
         there = project_git(other, 'rev-parse', '--verify', line)
@@ -198,26 +192,26 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             _run(sub, 'fetch', '-q', str(other), line)
             target = 'FETCH_HEAD'
     if not project_git(sub, 'rev-parse', '--verify', target):
-        raise ValueError(f'цель {line!r} не читается в {sub.name}: ни ветка, ни sha')
+        raise ValueError(f'the target {line!r} does not read in {sub.name}: neither a branch nor an sha')
     sha = project_git(sub, 'rev-parse', target)
 
     merged = bool(sha) and bool(head) and not _run_ok(
         sub, 'merge-base', '--is-ancestor', head, sha)
     if merged:
-        # линия чекаута не предок цели — вливаем её в цель временной веткой,
-        # как это делают руками: цель победит, но не потеряет чужое.
+        # the checkout line is not an ancestor of the target — merge it into the target with a
+        # temporary branch, the way people do by hand: the target wins but loses nothing foreign.
         #
-        # ⚠ Весь танец — под откат: любой шаг может не удаться (конфликт,
-        # грязное дерево), и бросить человека посреди слияния нельзя.
-        _run_ok(sub, 'branch', '-q', '-D', '_psm-tmp')   # хвост прошлой неудачи
+        # ⚠ The whole dance runs under a rollback: any step may fail (a conflict, a dirty tree),
+        # and leaving a person in the middle of a merge is not an option.
+        _run_ok(sub, 'branch', '-q', '-D', '_psm-tmp')   # the tail of a past failure
         _run(sub, 'branch', '-q', '_psm-tmp', head)
         _run(sub, 'checkout', '-q', sha)
 
         if not _run_ok(sub, 'merge', '-q', '--no-edit', '_psm-tmp'):
-            # ⚠ Возврат ровно туда, где человек стоял: прерванное слияние
-            # отменяем, чекаут ставим обратно на его линию, временную ветку
-            # убираем. Оставь мы хоть что-то — следующий заход упал бы на
-            # занятом имени ветки, и причина выглядела бы совсем иной.
+            # ⚠ A return exactly to where the person stood: the interrupted merge is aborted, the
+            # checkout goes back onto its line, the temporary branch is removed. Leave anything
+            # and the next attempt fails on a branch name already taken, with a cause that looks
+            # entirely different.
             why = _merge_why(sub, line)
             _run_ok(sub, 'merge', '--abort')
             _run_ok(sub, 'checkout', '-q', '--force', head)
@@ -235,49 +229,46 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             if gitlink else []}
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _dirty(sub: Path) -> list:
-    """Правка в рабочем дереве чекаута: путями, как их называет `status`.
+    """An edit in the checkout working tree: by paths, the way `status` names them.
 
-    ⚠⚠ **Третья линия, которой модуль не видел вовсе до 27.10.2026, и цена
-    слепоты измерена.** Правка общего слоя лежала в рабочем дереве подмодуля
-    несохранённой; gitlink и кончик при этом совпадали, и `state` отвечал
-    `synced: true`, `files: []` — то есть «всё в порядке». Коммит проекта,
-    который этой правкой пользовался, уехал на прод один; выкладка тянет
-    подмодуль **по gitlink** и про диск не знает. Девять кругов DatingAi падали
-    там `TypeError: unexpected keyword argument 'every'` каждым тиком десять
-    часов — входящие письма не забирались, — а инструмент, заведённый ровно
-    против расхождения линий, молчал.
+    ⚠⚠ **The third line the module did not see at all before 27.10.2026, and the price of the
+    blindness is measured.** An edit of the shared layer lay unsaved in the submodule working
+    tree; the gitlink and the tip matched, and `state` answered `synced: true`, `files: []` — that
+    is, "all right". The project commit that used this edit went to production alone; a deployment
+    pulls the submodule **by gitlink** and knows nothing about the disk. Nine DatingAi rounds fell
+    there with `TypeError: unexpected keyword argument 'every'` every tick for ten hours — inbound
+    mail was not picked up — while the tool started exactly against diverging lines stayed silent.
 
-    ⚠ Неотслеживаемые файлы считаются тоже: новый файл слоя, не попавший в
-    коммит, не доедет до выкладки ровно так же, как несохранённая правка.
+    ⚠ Untracked files count too: a new layer file that missed the commit never reaches the
+    deployment exactly like an unsaved edit does.
 
-    ⚠ Пустой ответ при незапущенном git неотличим от чистого дерева — как и
-    везде в модуле (`project_git`). Цена ошибки здесь невелика: `pushed` и
-    `synced` спрашивают тот же git и ответят тем же молчанием.
+    ⚠ An empty answer when git did not run is indistinguishable from a clean tree — as everywhere
+    in the module (`project_git`). The price is small here: `pushed` and `synced` ask the same git
+    and answer with the same silence.
 
-    ⚠⚠ Путь берётся **разбором по пробелу, а не срезом с третьего знака**.
-    У `--porcelain` метка ровно двузначная (` M `, `?? `), но `project_git`
-    отдаёт ответ `strip`-нутым — и у **первой** строки ведущий пробел метки
-    `' M'` уже съеден. Срез по месту отрезал тогда первую букву пути
-    (`roject_/project_submodule.py`), и выглядело это опечаткой в имени файла,
-    а не сдвигом на знак.
+    ⚠⚠ The path comes from **splitting on a space, not from a slice starting at the third
+    character**. With `--porcelain` the mark is exactly two characters (` M `, `?? `), but
+    `project_git` returns its answer `strip`ped — and the **first** line has already lost the
+    leading space of the `' M'` mark. A positional slice then cut the first letter of the path
+    (`roject_/project_submodule.py`), which looked like a typo in a file name rather than a shift
+    by one character.
     """
     return [row.strip().split(maxsplit=1)[-1] for row in
             project_git(sub, 'status', '--porcelain').splitlines() if row.strip()]
 
 
 def _behind(sub: Path, remote: str, sha: str) -> int:
-    """На сколько коммитов кончик чекаута отстал от своего бара origin.
+    """How many commits the checkout tip lags behind its own origin branch.
 
-    ⚠ Отставание — **не поломка**: указатель держат на проверенной строке
-    осознанно, и подмодуль живёт отсоединённым по природе. Но вопрос «а слой
-    уже уехал?» задаётся всякий раз, когда правки не видно, и отвечать на него
-    вторым походом в git человеку незачем.
+    ⚠ Lagging is **not a breakage**: a pointer is kept on a verified line on purpose, and the
+    submodule lives detached by nature. But the question "has the layer already left?" is asked
+    every time an edit is missing, and a person has no reason to answer it with a second trip to git.
 
-    ⚠ Кончик не долетел до origin (`remote` пуст) — считать не от чего: отвечаем
-    нулём, а про незапушенное говорит `pushed`.
+    ⚠ The tip never reached origin (`remote` is empty) — there is nothing to count against: we
+    answer zero, and `pushed` is what says about the unpushed part.
     """
     if not remote or not sha:
         return 0
@@ -288,21 +279,21 @@ def _behind(sub: Path, remote: str, sha: str) -> int:
 
 
 def _on_origin(sub: Path, sha: str, fetch: bool) -> str:
-    """Имя бара origin, который содержит кончик; '' — не содержит нигде.
+    """The name of the origin branch that contains the tip; '' — no branch contains it.
 
-    ⚠ Вердикт нужен словами: push #1 при сборке phone молча умер на
-    `Failed to connect to github.com port 443 after 134386 ms`, указатель
-    сдвинули вслепую — и выкладка упала в `upload-pack: not our ref`.
-    Молчаливый fetch тут же за молчанием: сеть не доехала — вердикт по
-    последним привезённым линиям, а не отказ отвечать.
+    ⚠ The verdict is needed in words: push #1 during the phone build died silently on
+    `Failed to connect to github.com port 443 after 134386 ms`, the pointer was moved blindly —
+    and the deployment fell with `upload-pack: not our ref`. The quiet fetch sits here for the
+    same silence: the network failed — the verdict follows the last fetched lines, not a refusal
+    to answer.
     """
     if not sha:
         return ''
     if fetch:
         _run_ok(sub, 'fetch', '-q', 'origin')
     for line in project_git(sub, 'branch', '-r', '--contains', sha).splitlines():
-        # «remotes/origin/master», без звёздочек текущей ветки; `origin/HEAD ->`
-        # — символка, не отдельный бар
+        # "remotes/origin/master", without the asterisk of the current branch; `origin/HEAD ->`
+        # is a symlink, not a separate branch
         ref = line.strip().removeprefix('remotes/').lstrip('*+ ').strip()
         if ref and '->' not in ref:
             return ref
@@ -310,107 +301,106 @@ def _on_origin(sub: Path, sha: str, fetch: bool) -> str:
 
 
 def _target(project: str) -> tuple[Path, Path]:
-    """(корень проекта, чекаут Clacoto) — против какого проекта идёт команда.
+    """(the project root, the Clacoto checkout) — which project the command works against.
 
-    ⚠⚠ **Чекаут с файлом модуля — худший кандидат на таргет, а был единственным.**
-    05.12.2026 команду запустили из каталога проекта с PYTHONPATH на
-    самостоятельный чекаут слоя — и она отработала по тому чекауту, где лежит
-    файл модуля: `state` молча ответил `gitlink: ""` (надо мной указателя нет),
-    `bump` переставил самостоятельный чекаут на отсоединённый HEAD — чекаут
-    остался без ветки, и `land` адаптера харнеса отказался в него сливаться. Порядок
-    поиска: названный `--project` → проект из cwd, если у него есть submodule
-    clacoto → проект над тем submodule-чекаутом, в котором мы стоим (или в
-    котором живёт файл модуля). Ничего не нашлось — отказ словами, а не тихая
-    работа не там.
+    ⚠⚠ **The checkout holding the module file is the worst candidate for a target, and it was the only one.**
+    On 05.12.2026 the command was started from the project directory with PYTHONPATH at the
+    standalone checkout of the layer — and it worked on the checkout where the module file lies:
+    `state` silently answered `gitlink: ""` (there is no pointer above it), `bump` moved the
+    standalone checkout to a detached HEAD — the checkout was left without a branch, and `land` of
+    the harness adapter refused to merge into it. The search order: the named `--project` → the
+    project from cwd if it has a clacoto submodule → the project above the submodule checkout we
+    stand in (or the one where the module file lives). Nothing found — a refusal in words, not
+    quiet work in the wrong place.
 
-    ⚠ Проект из cwd берётся **первым** и при живом файле модуля в другом
-    месте: панель и человек стоят в проекте, к нему и указатель; PYTHONPATH
-    решает, чей код запущен, а не с чем работают.
+    ⚠ The project from cwd is taken **first** even when the module file lives elsewhere: the panel
+    and the person stand in the project, and its pointer is the one; PYTHONPATH decides whose code
+    runs, not what is worked on.
     """
     if project:
         root = _git_root(Path(project))
         if not root:
-            raise ValueError(f'{project} — не git-репозиторий: --project должен '
-                             f'указывать на каталог проекта')
+            raise ValueError(f'{project} is not a git repository: --project must '
+                             f'point at a project directory')
         sub = _sub_of(root)
         if sub is None:
-            raise ValueError(f'{root} — проект без submodule clacoto '
-                             f'(в его дереве нет указателя): укажите проект, '
-                             f'где указатель есть')
+            raise ValueError(f'{root} is a project without a clacoto submodule '
+                             f'(its tree has no pointer): name a project '
+                             f'that has one')
         return root, sub
     cwd_root = _git_root(Path.cwd())
     sub = _sub_of(cwd_root) if cwd_root else None
     if sub is not None:
         return cwd_root, sub
-    # корень чекаута, где лежит модуль, — git-ом, а не этажём раскладки: так же
-    # считается и для старой плоской выкладки, и для новой (`tools/dev/project_/`)
+    # the root of the checkout where the module lies — by git, not by the layout floor: it counts
+    # the same for the old flat checkout and for the new one (`tools/dev/project_/`)
     here = (_git_root(Path(__file__).resolve().parent)
             or Path(__file__).resolve().parents[project_layer_up(__file__)])
-    # ни cwd, ни модуль не указывают на проект прямо: можем стоять **внутри**
-    # submodule-чекаута — тогда проект над ним, своим или чужим
+    # neither cwd nor the module points at a project directly: we may stand **inside** a
+    # submodule checkout — then the project is above it, ours or someone else's
     for guess in (cwd_root, here):
         super_ = project_git(guess, 'rev-parse',
                              '--show-superproject-working-tree') if guess else ''
         if super_ and (sub := _sub_of(Path(super_))) is not None:
             return Path(super_), sub
     raise ValueError(
-        f'не пойму, против какого проекта идёт команда: над чекаутем {here} '
-        f'проекта с указателем clacoto нет, и cwd — не такой проект; сам '
-        f'этот чекаут — самостоятельный, не submodule. Здесь линию правят '
-        f'напрямую, а не указатель. Покажите проект: cd <каталог проекта> && '
+        f'cannot tell which project the command works against: above the checkout {here} '
+        f'there is no project with a clacoto pointer, and cwd is not such a project either; this '
+        f'checkout itself is standalone, not a submodule. Here the line is edited '
+        f'directly, not the pointer. Name the project: cd <the project directory> && '
         f'PYTHONPATH=.clacoto/core python3 -m project_.project_submodule '
-        f'state|bump … либо --project <каталог проекта>')
+        f'state|bump … or --project <the project directory>')
 
 
 def _git_root(where: Path) -> Path | None:
-    """Корень репозитория, им включающего `where`; None — не репозиторий."""
+    """The root of the repository that includes `where`; None — not a repository."""
     top = project_git(where, 'rev-parse', '--show-toplevel')
     return Path(top) if top else None
 
 
 def _sub_of(root: Path) -> Path | None:
-    """Чекаут `<root>/clacoto`, если проект держит его submodule'ом.
+    """The checkout `<root>/clacoto`, if the project keeps it as a submodule.
 
-    ⚠ Submodule — это gitlink в дереве HEAD проекта: обычная папка с чужим
-    репозиторием внутри указателя не имеет и bump'у не адресат. Gitlink без
-    чекаута на диске — неинициализированный submodule: работать не с чем,
-    молча спускаться на чужой таргет тут хуже, чем назвать команду init.
+    ⚠ A submodule is a gitlink in the project HEAD tree: a plain folder with a foreign repository
+    inside has no pointer and is no addressee for a bump. A gitlink without a checkout on disk is
+    an uninitialized submodule: there is nothing to work with, and silently falling back to a
+    foreign target is worse than naming the init command.
     """
     if not _gitlink(root):
         return None
     sub = next((root / name for name in PROJECT_SUBMODULE_DIRS if (root / name).is_dir()),
-               root / PROJECT_SUBMODULE_DIR)               # у немигрированных — py_modules
+               root / PROJECT_SUBMODULE_DIR)               # unmigrated ones have py_modules
     if not (sub / '.git').exists():
-        raise ValueError(f'в проекте {root} указатель clacoto есть, а '
-                         f'чекаута нет — инициализировать: git -C {root} '
+        raise ValueError(f'project {root} has a clacoto pointer but no '
+                         f'checkout — initialize it: git -C {root} '
                          f'submodule update --init Clacoto')
     return sub
 
 
 def _gitlink(root: Path) -> str:
-    """sha указателя clacoto из дерева HEAD проекта; '' — указателя нет."""
-    for name in PROJECT_SUBMODULE_DIRS:                  # папка слоя — новая или прежняя
+    """The sha of the clacoto pointer from the project HEAD tree; '' — there is no pointer."""
+    for name in PROJECT_SUBMODULE_DIRS:                  # the layer folder — new or former
         parts = project_git(root, 'ls-tree', 'HEAD', name).split()
-        # «160000 commit <sha>\t<путь>»: полем больше — и это не gitlink
+        # "160000 commit <sha>\t<path>": one field more and this is not a gitlink
         if len(parts) == 4 and parts[1] == 'commit':
             return parts[2]
     return ''
 
 
 def _layer_of(where: Path) -> Path:
-    """Чекаут общего слоя по пути, который назвал человек.
+    """The shared layer checkout by the path a person named.
 
-    ⚠⚠ **Называют обычно корень проекта**, а не сам слой: «возьми линию из
-    DatingAi» — естественная формулировка, и путь к `…/DatingAi/clacoto`
-    человек держать в голове не обязан. Берём подпапку, если она есть.
+    ⚠⚠ **People usually name the project root**, not the layer itself: "take the line from
+    DatingAi" is the natural wording, and a person need not keep the path to `…/DatingAi/clacoto`
+    in their head. We take the subfolder if it exists.
 
-    Без этого `fetch` тянул линию **самого проекта**: приезжала чужая история,
-    `merge-base --is-ancestor` отвечал «не предок» даже у совпавших линий, а
-    слияние упиралось в `refusing to merge unrelated histories`. Снаружи это
-    выглядело как «линии разошлись» там, где они одинаковы.
+    Without this, `fetch` pulled the **project's own** line: foreign history arrived,
+    `merge-base --is-ancestor` answered "not an ancestor" even for matching lines, and the merge
+    ran into `refusing to merge unrelated histories`. From the outside it looked like "the lines
+    diverged" where they are identical.
     """
     here = where.resolve()
-    for name in PROJECT_SUBMODULE_DIRS:                # любая раскладка: своя, каноническая или прежняя
+    for name in PROJECT_SUBMODULE_DIRS:                # any layout: ours, canonical or former
         inner = here / name
         if (inner / '.git').exists():
             return inner
@@ -418,33 +408,31 @@ def _layer_of(where: Path) -> Path:
 
 
 def _merge_why(sub: Path, line: str) -> str:
-    """Отказ слияния словами: какие файлы спорят и что с этим делать.
+    """A merge refusal in words: which files argue and what to do about it.
 
-    Голый `CalledProcessError` человеку не говорит ничего — ни что слияние
-    вообще было, ни где теперь его линия. Называем спорные файлы и путь
-    руками: выбирать между двумя осмысленными правками одного места модуль
-    не вправе.
+    A bare `CalledProcessError` tells a person nothing — neither that a merge happened at all, nor
+    where their line now is. We name the conflicting files and the way by hand: the module has no
+    right to choose between two meaningful edits of one place.
     """
     files = [row.split('\t')[-1] for row in
              project_git(sub, 'diff', '--name-only', '--diff-filter=U').splitlines()
              if row.strip()]
 
-    # ⚠ Спорящих файлов нет — значит слияние не началось вовсе, и причина
-    # другая: чаще всего привезли линию **не того репозитория** (`--from`
-    # указывает на проект, у которого свой `clacoto`). Говорить про
-    # «разошлись содержанием» тут значило бы послать человека разбирать
-    # конфликт, которого нет.
+    # ⚠ No conflicting files means the merge never started, and the cause is different: most often
+    # the line fetched came from **the wrong repository** (`--from` points at a project that has
+    # its own `clacoto`). Talking about "diverged in content" here would send a person to resolve a
+    # conflict that does not exist.
     if not files:
-        return (f'слить не вышло, и спорящих файлов нет — похоже, привезена '
-                f'линия другого репозитория. Чекаут возвращён на прежнюю линию. '
-                f'Проверить: cd {sub} && git merge {line}')
+        return (f'the merge failed and there are no conflicting files — most likely a line from '
+                f'another repository was fetched. The checkout is back on its former line. '
+                f'Check: cd {sub} && git merge {line}')
 
     shown = ', '.join(files[:6]) + (' …' if len(files) > 6 else '')
 
-    return (f'линии разошлись содержанием, слить само не вышло — спорят: '
-            f'{shown}. Чекаут возвращён на прежнюю линию, ничего не потеряно. '
-            f'Разрешать руками: cd {sub} && git merge {line} — и выбрать, '
-            f'чья правка верна')
+    return (f'the lines diverged in content, the merge itself failed — they argue over: '
+            f'{shown}. The checkout is back on its former line, nothing is lost. '
+            f'Resolve by hand: cd {sub} && git merge {line} — and choose '
+            f'which edit is right')
 
 
 def _run_ok(cwd: Path, *args: str) -> bool:
@@ -456,25 +444,25 @@ def _run_ok(cwd: Path, *args: str) -> bool:
 
 
 def _run(cwd: Path, *args: str) -> None:
-    """Команда git, обязанная удаться: чужой текст наружу как есть."""
+    """A git command that must succeed: foreign text goes out as it is."""
     subprocess.run(['git', *args], cwd=str(cwd), check=True, capture_output=True,
                    text=True, timeout=20)
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Указатель Clacoto: state — что и как расходится, '
-                    'bump — встать на линию, влив неслитое.')
+        description='The Clacoto pointer: state — what diverges and how, '
+                    'bump — land on a line, merging what is unmerged.')
     ap.add_argument('command', choices=['state', 'bump'])
-    ap.add_argument('--line', default='master', help='цель: ветка или sha')
+    ap.add_argument('--line', default='master', help='the target: a branch or an sha')
     ap.add_argument('--from', dest='from_repo', default='',
-                    help='путь второго чекаута, откуда взять линию')
+                    help='the path of the second checkout to take the line from')
     ap.add_argument('--project', default='',
-                    help='каталог проекта, чей указатель спрашивают; по '
-                         'умолчанию — проект из cwd, а без него — submodule- '
-                         'чекаут самого модуля')
+                    help='the directory of the project whose pointer is asked about; by '
+                         'default the project from cwd, and without it — the submodule '
+                         'checkout of the module itself')
     ap.add_argument('--no-fetch', action='store_true',
-                    help='state: вердикт про push по уже привезённым барам, без сети')
+                    help='state: the push verdict from the branches already fetched, without the network')
     ns = ap.parse_args()
     try:
         out = (project_submodule_state(fetch=not ns.no_fetch, project=ns.project)
@@ -482,4 +470,4 @@ if __name__ == '__main__':
                else project_submodule_bump(ns.line, ns.from_repo, ns.project))
         print(json.dumps(out, ensure_ascii=False, indent=1))
     except (ValueError, subprocess.CalledProcessError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

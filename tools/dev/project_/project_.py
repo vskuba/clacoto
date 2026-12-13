@@ -1,28 +1,30 @@
 """
-Где корень проекта, чем в нём запускают Python и с каким окружением.
+Where the project root is, which Python runs in it, and with what environment.
 
-Модуль отвечает на три вопроса, которые каждый разовый скрипт выясняет заново — и
-ошибается на них одинаково.
+The module answers three questions every one-off script works out again from
+scratch — and gets wrong in the same way.
 
-**Где корень.** Обход вверх от рабочего каталога границы репозитория не знает и
-находит чужой `.env` в домашнем каталоге — та же беда, что увела `config` на счёт
-от себя (см. его шапку). Корень берётся от места самого модуля:
-`<корень>/.clacoto/core/tools/dev/project_/` (в прежней раскладке — без этажей),
-и это верно, откуда бы процесс ни запустили.
+**Where the root is.** Walking up from the working directory knows nothing about
+repository boundaries and finds someone else's `.env` in the home directory — the
+same trouble that led `config` to count on its own (see its header). The root is
+taken from the module's own location: `<root>/.clacoto/core/tools/dev/project_/`
+(the previous layout had no floors), and that holds however the process was
+started.
 
-**Чем запускать.** Системный `python3` зависимостей проекта не видит — они в
-`.venv`. Отсюда `ModuleNotFoundError` на первой же строке импорта, хотя пакет
-установлен.
+**What to run it with.** The system `python3` does not see the project's
+dependencies — they live in `.venv`. Hence `ModuleNotFoundError` on the very
+first import line, even though the package is installed.
 
-**С каким `PYTHONPATH`.** Корень **и** `clacoto`, оба сразу: приложение
-получает их из compose, тесты — из `pyproject.toml`, а разовый скрипт не получает
-ниоткуда, и `from mysql_.mysql_ import …` падает. Порядок тот же, что в бою, —
-модули грузятся под теми же именами, а не вторыми копиями (`clacoto.md`, §2).
+**With which `PYTHONPATH`.** The root **and** `clacoto`, both at once: the
+application gets them from compose, tests get them from `pyproject.toml`, and a
+one-off script gets them from nowhere, so `from mysql_.mysql_ import …` fails.
+The order matches production — modules load under the same names, not as second
+copies (`clacoto.md`, §2).
 
-**Про выкладки.** Роль работает в `<корень>/.claude/worktrees/<ветка>` — это
-отдельный рабочий каталог того же репозитория. Для Python он самостоятельный
-корень: свой `clacoto`, симлинки на `.env` и `.venv`. А всё, что адресуется
-*репозиторием*, а не каталогом, должно смотреть на основную выкладку —
+**About checkouts.** A role works in `<root>/.claude/worktrees/<branch>` — a
+separate working directory of the same repository. For Python it is a standalone
+root: its own `clacoto`, symlinks to `.env` and `.venv`. But everything addressed
+by *repository* rather than by directory must look at the main checkout —
 `project_main_root`.
 """
 import argparse
@@ -31,10 +33,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Имена папок раскладки задаёт конфиг слоя `config/layout.json` (единственная
-# строка на весь слой). Читатель — сосед по пакету (`project_/project_layout.py`); нет
-# его (плоская выкладка, корень слоя не на пути) — те же значения по умолчанию,
-# вписанные ниже: раскладка от этого не меняется, меняется только место, где её подкрутить.
+# Layout folder names come from the layer config `config/layout.json` (a single
+# line for the whole layer). The reader is a package neighbour
+# (`project_/project_layout.py`); without it (flat checkout, layer root not on the
+# path) the same defaults written below apply: the layout does not change, only the
+# place where you tune it.
 try:
     from project_.project_layout import project_layout
 except ImportError:
@@ -43,57 +46,62 @@ except ImportError:
 _LAYOUT = (project_layout() if project_layout else
            {'dir': '.clacoto', 'core': 'core', 'tools': 'tools', 'report': 'report'})
 
-# Потолок на один вопрос к git. Секунды: `rev-parse` отвечает мгновенно, а
-# git в каталоге на сетевой шаре или с битым индексом висит — и вешает точку
-# входа, которая всего лишь спросила, где корень.
+# Ceiling for a single git question. Seconds: `rev-parse` answers instantly, but
+# git in a directory on a network share or with a broken index hangs — and hangs
+# the entry point that only asked where the root is.
 PROJECT_GIT_TIMEOUT = 10.0
 
-# Корневая папка проекта для всего, чем правит общий слой (Clacoto): в ней submodule
-# слоя (`<dir>/core/`), свои инструменты проекта (`<dir>/tools/<ns>_/`) и артефакты
-# слоя — отчёты, скрипты, данные, которые слой создаёт для проекта. Точка входа в
-# проекте не живёт: `cct` кладёт в PATH плагин и сам находит проект по `core/`.
-# Имя задаёт конфиг (`dir`); у немигрированных проектов инструменты ещё лежат прямо в
-# `.clacoto/` (переберёт `clacoto_tool_dirs`), а до того — в `src/` и `project_ai/`
-# (см. `PROJECT_LEGACY_TOOLS_DIR`). Не таблицы и не прочий код проекта.
+# The project's root folder for everything the shared layer (Clacoto) owns: the
+# layer's submodule (`<dir>/core/`), the project's own tools
+# (`<dir>/tools/<ns>_/`), and the layer's artifacts — reports, scripts and data
+# the layer produces for the project. The entry point does not live in the
+# project: `cct` puts the plugin on PATH and finds the project via `core/` itself.
+# The name comes from the config (`dir`); in non-migrated projects tools still sit
+# directly in `.clacoto/` (enumerated by `clacoto_tool_dirs`), and before that — in
+# `src/` and `project_ai/` (see `PROJECT_LEGACY_TOOLS_DIR`). Not tables or other
+# project code.
 CLACOTO_DIR = _LAYOUT['dir']
 
-# Подпапка инструментов проекта внутри `.clacoto/`: `<dir>/tools/<тема>_/`. У проекта,
-# не перенёсшего раскладку, темы лежат прямо в `.clacoto/` — их видит
-# `clacoto_tool_dirs` следом за свежим корнем и переносит `project_.project_tools migrate`.
+# The project's tools subfolder inside `.clacoto/`: `<dir>/tools/<topic>_/`. In a
+# project that has not migrated the layout, topics sit directly in `.clacoto/` —
+# `clacoto_tool_dirs` sees them right after the fresh root, and
+# `project_.project_tools migrate` moves them.
 CLACOTO_TOOLS_NAME = _LAYOUT['tools']
 CLACOTO_TOOLS_DIR = f'{CLACOTO_DIR}/{CLACOTO_TOOLS_NAME}'
 
-# Прежняя папка инструментов промежуточной раскладки (`src` внутри `.clacoto/`): её
-# читают обходы там, где проект не успел перенестись снова, и переносит `migrate`.
+# The intermediate layout's legacy tools folder (`src` inside `.clacoto/`): walks
+# read it where a project has not moved again yet, and `migrate` relocates it.
 CLACOTO_SRC_LEGACY_NAME = 'src'
 CLACOTO_SRC_LEGACY_DIR = f'{CLACOTO_DIR}/{CLACOTO_SRC_LEGACY_NAME}'
 
-# Папка-прежник инструментов проекта — где `.clacoto/` жила до переименования. Живая
-# там, где проект ещё не мигрировал: слой читает её вторым повсюду и переносит
-# `project_.project_tools migrate --layout`.
+# The tools folder's previous home — where `.clacoto/` lived before the rename.
+# Live wherever the project has not migrated yet: the layer reads it second
+# everywhere, and `project_.project_tools migrate --layout` moves it.
 CLACOTO_LEGACY_DIR = 'project_ai'
 
-# Подпапки `.clacoto/`, которые слой создаёт под свои артефакты: они не namespace-ы
-# инструментов и не должны попадать в опись, поиск и заставы — их перечисляет конфиг
-# (`report`).
+# Subfolders of `.clacoto/` that the layer creates for its artifacts: they are not
+# tool namespaces and must not reach the inventory, search or gates — the config
+# enumerates them (`report`).
 CLACOTO_ARTIFACT_DIRS = (_LAYOUT['report'],)
 
-# Устаревший корень инструментов проекта — то, чем `.clacoto/` был до переезда.
-# Живой там, где проект ещё не мигрировал: корни поиска и точка входа включают его
-# последним, а `cct_setup` напоминает о переносе одной строкой.
+# The legacy project tools root — what `.clacoto/` was before the move. Live
+# wherever the project has not migrated yet: search roots and the entry point
+# include it last, and `cct_setup` reminds about the move in one line.
 PROJECT_LEGACY_TOOLS_DIR = 'src'
 
-# Каталог слоя внутри проекта: submodule теперь `clacoto/`, прежде был `py_modules/` —
-# имя берём от места этого модуля, а не из константы: оно верно и в checkout самого
-# Clacoto, и в submodule под любым из двух имён.
+# The layer's directory inside the project: the submodule is `clacoto/` now, and
+# used to be `py_modules/` — the name comes from this module's location, not from a
+# constant: it is correct both in Clacoto's own checkout and in a submodule under
+# either name.
 CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[3]
 
-# Имя папки submodule у потребителя: свежая раскладка прячет слой в контейнере —
-# `.clacoto/core/`, рядом с проектными инструментами; канонической была `clacoto/`
-# в корне, прежней — `py_modules/`. Все три ищет поиск и переставляет
-# `migrate --submodule`; порядок обхода — этот же: свежая первой.
-# Имя папки слоя при свежей раскладке (`core` внутри `.clacoto/`, из конфига): по нему
-# (плюс признак checkout внутри) слой отсекают обходы проектных инструментов.
+# The layer folder's name on the consumer side: the fresh layout hides the layer in
+# a container — `.clacoto/core/`, next to the project's tools; `clacoto/` at the
+# root was canonical, `py_modules/` before it. Search looks for all three and
+# `migrate --submodule` relocates them; the walk order is this one — fresh first.
+# The layer folder's name under the fresh layout (`core` inside `.clacoto/`, from
+# the config): by it (plus a checkout marker inside) walks of project tools cut the
+# layer off.
 CLACOTO_CORE_NAME = _LAYOUT['core']
 CLACOTO_SUBMODULE_HOME = f'{CLACOTO_DIR}/{CLACOTO_CORE_NAME}'
 CLACOTO_SUBMODULE_DIR = 'clacoto'
@@ -101,31 +109,33 @@ PROJECT_LEGACY_SUBMODULE_DIR = 'py_modules'
 CLACOTO_SUBMODULE_DIRS = (CLACOTO_SUBMODULE_HOME, CLACOTO_SUBMODULE_DIR,
                           PROJECT_LEGACY_SUBMODULE_DIR)
 
-# Упразднённая точка входа проекта: `cct` живёт в плагином `bin/` и сам находит проект,
-# а `.clacoto/bin/` остаётся только приметой перехода — её снимают `migrate` и заставы.
-# Адрес нужен ровно для этого — в текстах команд его быть не должно.
+# The retired project entry point: `cct` lives in the plugin's `bin/` and finds the
+# project itself, so `.clacoto/bin/` remains only as a migration marker — `migrate`
+# and the gates clear it. The path is needed for exactly that — it must not appear
+# in command texts.
 CLACOTO_ENTRY = f'{CLACOTO_DIR}/bin/cct'
 
-# Прежние адреса точки входа: в папке-прежнике и, ещё раньше, в корне `bin/`
-# немигрировавшего проекта; приметы перехода и `migrate` включают их следом.
+# Previous entry-point locations: in the legacy folder and, earlier still, in the
+# `bin/` root of a non-migrated project; they are migration markers too, and
+# `migrate` includes them next.
 CLACOTO_LEGACY_ENTRY = f'{CLACOTO_LEGACY_DIR}/bin/project_ai'
 PROJECT_LEGACY_ENTRY = 'bin/project_ai'
 
-# Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде;
-# значения — нынешние, потому что пути слоя переехали вместе с переименованием.
+# Names from the former branding — kept so project code imports as before; the
+# values are current ones, because the layer's paths moved with the rename.
 PROJECT_AI_DIR = CLACOTO_DIR
 PROJECT_AI_ENTRY = CLACOTO_ENTRY
 PROJECT_AI_ARTIFACT_DIRS = CLACOTO_ARTIFACT_DIRS
 
 
 def project_find_cmd() -> str:
-    """Команда поиска по намерению — та, что можно выполнить прямо здесь.
+    """The intent-search command — one you can run right here.
 
-    ⚠ Голый `python` не обещаем нигде: на части систем его нет вовсе. В проекте
-    и из плагина — `cct find`: бинарь плагина в PATH сам находит проект по
-    `.clacoto/core` и ищет проект вместе со слоем; вне проекта (сам
-    репозиторий Clacoto без плагина) — `PYTHONPATH` и `python3`, который
-    есть везде.
+    ⚠ We promise bare `python` nowhere: some systems don't have it at all. Inside
+    a project and from the plugin — `cct find`: the plugin's binary on PATH finds
+    the project via `.clacoto/core` itself and searches the project together with
+    the layer; outside a project (the Clacoto repository itself without the
+    plugin) — `PYTHONPATH` and `python3`, which exists everywhere.
     """
     if _project_in_plugin() or _project_in_consumer():
         return 'cct find'
@@ -133,13 +143,13 @@ def project_find_cmd() -> str:
 
 
 def project_entry_shown() -> str:
-    """Вход для подсказок и строк запуска: `cct` — одно имя на все проекты."""
+    """The entry point shown in hints and run lines: `cct` — one name for all projects."""
     return 'cct'
 
 
 def project_exec(module: str, *args: str) -> str:
-    """Запуск модуля слоя строкой, выполняемой прямо здесь (тот же выбор, что
-    `project_find_cmd`: вход проекта или `PYTHONPATH=… python3 -m`)."""
+    """A layer module invocation as a string runnable right here (the same choice as
+    `project_find_cmd`: the project entry point or `PYTHONPATH=… python3 -m`)."""
     tail = (' ' + ' '.join(args)) if args else ''
     if _project_in_plugin() or _project_in_consumer():
         return f'cct {module}{tail}'
@@ -147,10 +157,11 @@ def project_exec(module: str, *args: str) -> str:
 
 
 def clacoto_env_value(name: str) -> str:
-    """Значение переменной окружения `CLACOTO_*` с откатом на прежнюю `PROJECT_AI_*`.
+    """Value of a `CLACOTO_*` environment variable, falling back to the former `PROJECT_AI_*`.
 
-    Проекты, что писали `.env` под старым именем, после обновления submodule читают
-    слой как читали: слой сначала смотрит новое имя, потом старое.
+    Projects that wrote `.env` under the old name keep reading the layer the way
+    they used to after a submodule update: the layer checks the new name first,
+    then the old one.
     """
     value = os.environ.get(name)
     if value:
@@ -161,12 +172,13 @@ def clacoto_env_value(name: str) -> str:
 
 
 def project_layer_up(path) -> int:
-    """Сколько этажей вверх от файла модуля слоя до корня слоя — по хвосту пути, без диска.
+    """How many floors up from a layer module file to the layer root — by path tail, drive-free.
 
-    В прежней плоской выкладке модуль лежит `<слой>/<пакет>/файл.py` (один этаж), в
-    нынешней — `<слой>/tools/<тема>/<пакет>/файл.py` (три). Проверки `tools` на своём
-    месте хватает: зовут только для файлов самого слоя, чужие файлы сюда не попадают.
-    Арифметика не трогает диск — работает и для стендовых путей, которых нет на свете.
+    In the previous flat layout the module sits at `<layer>/<package>/file.py` (one
+    floor); in the current one at `<layer>/tools/<topic>/<package>/file.py` (three).
+    Checking that `tools` is in place is enough: only the layer's own files are
+    passed here, foreign files don't reach it. The arithmetic leaves the drive
+    alone — it works for test paths that don't exist either.
     """
     parts = Path(str(path)).resolve().parts
     return 3 if len(parts) >= 4 and parts[-4] == 'tools' else 1
@@ -174,99 +186,103 @@ def project_layer_up(path) -> int:
 
 def project_root() -> Path:
     """
-    Корень проекта, в который подключён Clacoto.
+    The root of the project Clacoto is attached to.
 
-    Считается от места модуля (`__file__`), а не обходом вверх от рабочего
-    каталога: тот уводит в чужой репозиторий. Раскладка подсказывает, сколько
-    папок вверх: у свежей слой спрятан в контейнере —
-    `<корень>/.clacoto/core/tools/dev/project_/project_.py` (на два этажа глубже),
-    у прежних он лежит в корне — `<корень>/.clacoto/core/project_/project_.py` (и так же
-    `<корень>/py_modules/...`). В собственном checkout слой и есть корень.
+    Computed from the module's location (`__file__`), not by walking up from the
+    working directory: that walk leads into someone else's repository. The layout
+    says how many folders up: under the fresh layout the layer is hidden in a
+    container — `<root>/.clacoto/core/tools/dev/project_/project_.py` (two floors
+    deeper); under the old ones it sits at the root —
+    `<root>/.clacoto/core/project_/project_.py` (likewise `<root>/py_modules/...`).
+    In Clacoto's own checkout the layer is the root.
 
     Returns:
-        Абсолютный путь к корню. Для выкладки — корень самой выкладки.
+        Absolute path to the root. For a worktree — the worktree's own root.
     """
     layer = Path(__file__).resolve().parents[project_layer_up(__file__)]
     if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
-        return layer.parent.parent                      # `<корень>/.clacoto/core/`
-    return layer.parent                                 # `<корень>/clacoto/` или checkout
+        return layer.parent.parent                      # `<root>/.clacoto/core/`
+    return layer.parent                                 # `<root>/clacoto/` or a checkout
 
 
 def clacoto_submodule_dirs(root=None) -> list:
     """
-    Папки слоя под данным корнем, которые есть на диске: `.clacoto/core/`, `clacoto/`,
-    `py_modules/` — в этом порядке (свежая раскладка первая).
+    The layer folders under the given root that exist on disk: `.clacoto/core/`,
+    `clacoto/`, `py_modules/` — in that order (fresh layout first).
 
-    Единая точка для тех, кто ищет слой у чужого корня (пробы интерпретатора,
-    статистика запусков, submodule-состояние): порядок задал `CLACOTO_SUBMODULE_DIRS`,
-    новых директорий функция не создаёт.
+    A single place for everyone looking for the layer at someone else's root
+    (interpreter probes, run statistics, submodule state): the order is set by
+    `CLACOTO_SUBMODULE_DIRS`, and the function creates no directories.
 
     Args:
-        root: корень проекта; пусто — `project_root()`.
+        root: the project root; empty — `project_root()`.
 
     Returns:
-        list[Path]: существующие папки; для checkout самого Clacoto — пустой список.
+        list[Path]: existing folders; in Clacoto's own checkout — an empty list.
     """
     base = Path(root) if root else project_root()
     return [d for d in (base / name for name in CLACOTO_SUBMODULE_DIRS) if d.is_dir()]
 
 
 def project_is_layer_dir(path) -> bool:
-    """Каталог `path` — checkout общего слоя, а не проектную папку с инструментами.
+    """Whether `path` is the shared layer's checkout, not a project's tools folder.
 
-    По этому предикату обходы проектных инструментов (`pytest .clacoto`, опись,
-    `find`) отсекают `.clacoto/core/`: слой индексируется один раз — как общий,
-    с своей подписью; иначе тысячи файлов слоя полезли бы в проектную опись.
-    Признак — не только имя `core` (слишком обыденно), а имя на своём месте плюс
-    признаки checkout слоя внутри.
+    Project-tool walks (`pytest .clacoto`, the inventory, `find`) cut
+    `.clacoto/core/` off by this predicate: the layer is indexed once — as the
+    shared one, under its own label; otherwise thousands of layer files would
+    climb into the project inventory. The marker is not just the name `core` (too
+    commonplace) but the name in place plus layer-checkout markers inside.
 
     Args:
-        path: каталог, encounter обхода (обычно `Path` внутри prune-предиката).
+        path: the directory the walk encountered (usually a `Path` inside a prune
+            predicate).
 
     Returns:
-        bool: True — ветку обхода срезать: это слой, его судят в нём самом.
+        bool: True — prune this walk branch: it is the layer, judged in its own place.
     """
     path = Path(path)
     if path.name != CLACOTO_CORE_NAME or path.parent.name != CLACOTO_DIR:
         return False
-    # Признак checkout слоя: прежняя раскладка — пакет в корне, нынешняя — на этаже
-    # `tools/dev/`, а с переездом вернее всего корневой `clacoto_path.py`.
+    # Layer checkout marker: the previous layout had a package at the root, the
+    # current one at the `tools/dev/` floor, and after the move the root
+    # `clacoto_path.py` is the surest sign.
     return any((path / one).exists() for one in
                ('clacoto_path.py', 'project_/project_.py', 'tools/dev/project_/project_.py'))
 
 
 def project_layer_label() -> str:
-    """Папка слоя относительно корня для подсказок: `.clacoto/core`, `clacoto`,
-    `py_modules`; в собственном checkout — имя самой папки.
+    """The layer folder relative to the root, for hints: `.clacoto/core`, `clacoto`,
+    `py_modules`; in Clacoto's own checkout — the folder's own name.
 
-    Голое `CLACOTO_MODULES_DIR.name` в свежей раскладке сказало бы «core» —
-    по такому пути ничего не найти; здесь — путь, который можно вставить в команду.
+    Bare `CLACOTO_MODULES_DIR.name` under the fresh layout would say "core" — a
+    path nothing can be found by; here it is a path you can paste into a command.
     """
     layer, root = CLACOTO_MODULES_DIR, project_root()
     if layer == root:
         return layer.name
     try:
         return str(layer.relative_to(root))
-    except ValueError:                                 # слой вне корня — зовём как есть
+    except ValueError:                                 # layer outside the root — call it as it is
         return layer.name
 
 
 def clacoto_dir(root=None, part: str = '') -> Path:
     """
-    Папка раскладки `.clacoto/` в корне проекта: вход `bin/`, слой `core/`, свои
-    инструменты `src/` и артефакты слоя — отчёты, скрипты и данные, созданные
-    слоем для этого проекта.
+    The `.clacoto/` layout folder at the project root: the `bin/` entry point, the
+    `core/` layer, the project's own `src/` tools, and the layer's artifacts —
+    reports, scripts and data the layer produced for this project.
 
     Args:
-        root: корень проекта; пусто — `project_root()`.
-        part: подпапка или файл внутри `.clacoto/`, например 'report'.
+        root: the project root; empty — `project_root()`.
+        part: a subfolder or file inside `.clacoto/`, e.g. 'report'.
 
     Returns:
-        Path: `<корень>/.clacoto[/part]`; каталог может ещё не существовать.
+        Path: `<root>/.clacoto[/part]`; the folder may not exist yet.
 
-    ⚠ Имя папки — константа `CLACOTO_DIR`: инструменты и артефакты слоя идут
-    сюда, а не в скрытые каталоги и не в корень проекта. Подпапки-артефакты
-    перечислены в `CLACOTO_ARTIFACT_DIRS` — в опись инструментов они не входят.
+    ⚠ The folder name is the constant `CLACOTO_DIR`: the layer's tools and
+    artifacts go here, not into hidden folders and not into the project root.
+    Artifact subfolders are listed in `CLACOTO_ARTIFACT_DIRS` — they are not part
+    of the tool inventory.
     """
     base = Path(root) if root else project_root()
     return base / CLACOTO_DIR / part if part else base / CLACOTO_DIR
@@ -274,21 +290,22 @@ def clacoto_dir(root=None, part: str = '') -> Path:
 
 def clacoto_tool_dirs(root=None) -> list:
     """
-    Каталоги инструментов проекта, существующие на диске: `.clacoto/tools/`,
+    The project's tool directories that exist on disk: `.clacoto/tools/`,
     `.clacoto/src/`, `.clacoto/`, `project_ai/`, `src/`.
 
-    Единая точка для всего слоя, кому нужны namespace-ы проекта: диспетчеру, поиску,
-    описи и заставам. Порядок важен: `.clacoto/tools/` первым — там свежие инструменты;
-    `.clacoto/` следом — у неперенёсшего проект тем внутри проекта его записи
-    перекрывают унаследованные, а перенесённые (`src/` первым) только перекрываются
-    именами, но не теряются. Ни одного из каталогов — пустой список: проекта без
-    инструментов это не ошибка, это библиотека.
+    A single place for everyone in the layer that needs the project's namespaces:
+    the dispatcher, search, the inventory and the gates. The order matters:
+    `.clacoto/tools/` first — the current tools are there; `.clacoto/` next — in a
+    project whose topics were not moved, its entries inside the project override
+    the inherited ones, and moved ones (`src/` first) are only overridden by name
+    but not lost. None of the directories at all — an empty list: a project without
+    tools is not an error, it is a library.
 
     Args:
-        root: корень проекта; пусто — `project_root()`.
+        root: the project root; empty — `project_root()`.
 
     Returns:
-        list[Path]: существующие каталоги; новых директорий эта функция не создаёт.
+        list[Path]: existing directories; this function creates no directories.
     """
     base = Path(root) if root else project_root()
     dirs = [d for d in (base / CLACOTO_TOOLS_DIR,) if d.is_dir()]
@@ -299,31 +316,32 @@ def clacoto_tool_dirs(root=None) -> list:
             continue
         if (name == CLACOTO_SRC_LEGACY_DIR and (base / CLACOTO_TOOLS_DIR).is_dir()
                 and not any(d.glob('*_/'))):
-            continue                                 # перенесённый `src/`: темы уже в `tools/`
+            continue                                 # moved `src/`: topics already in `tools/`
         if (name == CLACOTO_DIR and any((base / one).is_dir()
                                         for one in (CLACOTO_TOOLS_DIR, CLACOTO_SRC_LEGACY_DIR))
                 and not any(d.glob('*_/'))):
-            continue                                 # перенесённый `.clacoto/`: темы уже в `tools/`
+            continue                                 # moved `.clacoto/`: topics already in `tools/`
         if (name == CLACOTO_LEGACY_DIR and (base / CLACOTO_DIR).is_dir()
                 and not any(d.glob('*_/'))):
-            continue                                 # от переехавшей папки остался только старый вход
+            continue                                 # only the old entry point survived the move
         dirs.append(d)
     return dirs
 
 
 def clacoto_src_leftovers(root=None) -> list:
-    """Имена того, что лежит в `.clacoto/` вне раскладки: хвосты ждут переезда в `tools/`.
+    """Names of what sits in `.clacoto/` outside the layout: leftovers await the move to `tools/`.
 
-    Раскладка оставляет в `.clacoto/` только `core/`, `tools/`, папки-артефакты
-    и dot-файлы (`.gitignore`); всё остальное — хвосты прежних раскладок: упразднённый
-    вход в `bin/`, промежуточный `src/`, темы поодиночке; их переносит
-    `project_.project_tools migrate`.
+    The layout leaves only `core/`, `tools/`, artifact folders and dot-files
+    (`.gitignore`) in `.clacoto/`; everything else is a remnant of earlier layouts:
+    the retired `bin/` entry point, the intermediate `src/`, topics one by one —
+    `project_.project_tools migrate` moves them.
 
     Args:
-        root: корень проекта; пусто — `project_root()`.
+        root: the project root; empty — `project_root()`.
 
     Returns:
-        list[str]: имена детей `.clacoto/` по алфавиту; нет папки — пустой список.
+        list[str]: names of `.clacoto/` children, alphabetically; no folder — an
+        empty list.
     """
     base = Path(root) if root else project_root()
     keep = {CLACOTO_CORE_NAME, CLACOTO_TOOLS_NAME, *CLACOTO_ARTIFACT_DIRS}
@@ -334,40 +352,41 @@ def clacoto_src_leftovers(root=None) -> list:
         return []
 
 
-# Имена прежнего брендинга — оставлены, чтобы код проектов импортировался как прежде.
+# Names from the former branding — kept so project code imports as before.
 project_ai_dir = clacoto_dir
 project_ai_tool_dirs = clacoto_tool_dirs
 
 
 def project_layout_legacy_notice(root=None) -> str:
     """
-    Одна строка об устаревшей раскладке — для `setup` и доктора; пусто — проект свеж.
+    One line about a stale layout — for `setup` and the doctor; empty — the project is current.
 
-    Проект живёт и по-старому (`project_ai/` или инструменты в `src/` со входом
-    в `bin/project_ai`), но слой помнит, куда это переехало, и напоминает ровно один
-    раз на запуск — не пилой, а строкой с готовой командой. Есть слой на месте
-    (`.clacoto/core`), но в `.clacoto/` ещё лежат темы вне `tools/` — или прежний
-    вход (`bin/`), или промежуточный `src/`: раскладка наполовину свежая, перенести
-    остальное просит той же строкой.
+    A project lives the old way too (`project_ai/`, or tools in `src/` with the
+    entry point at `bin/project_ai`), but the layer remembers where that moved to
+    and reminds exactly once per run — not with a saw, but with a line carrying a
+    ready command. If the layer is in place (`.clacoto/core`) yet `.clacoto/` still
+    holds topics outside `tools/` — or the previous entry point (`bin/`), or the
+    intermediate `src/`: the layout is half-migrated, and the same line asks to move
+    the rest.
 
     Args:
-        root: корень проекта; пусто — `project_root()`.
+        root: the project root; empty — `project_root()`.
 
     Returns:
-        str: строка `⚠ …` с командой переноса, либо '' — напоминать не о чем.
+        str: a `⚠ …` line with the move command, or '' — nothing to remind about.
     """
     base = Path(root) if root else project_root()
     fresh = (base / CLACOTO_SUBMODULE_HOME).is_dir() or (base / CLACOTO_ENTRY).is_file()
     if fresh:
         if clacoto_src_leftovers(base):
-            return (f'⚠ устаревшая раскладка: {CLACOTO_DIR}/<тема>_/ и прежние папки → '
+            return (f'⚠ stale layout: {CLACOTO_DIR}/<topic>_/ and former folders → '
                     f'{CLACOTO_TOOLS_DIR}/ — project_.project_tools migrate')
-        return ''                                    # слой и темы на местах — проект свеж
+        return ''                                    # layer and topics in place — project is current
     if (base / CLACOTO_LEGACY_ENTRY).is_file() or (base / CLACOTO_LEGACY_DIR).is_dir():
-        return (f'⚠ устаревшая раскладка: {CLACOTO_LEGACY_DIR}/ → {CLACOTO_TOOLS_DIR}/ — '
+        return (f'⚠ stale layout: {CLACOTO_LEGACY_DIR}/ → {CLACOTO_TOOLS_DIR}/ — '
                 'project_.project_tools migrate --layout')
     if (base / PROJECT_LEGACY_TOOLS_DIR).is_dir() or (base / PROJECT_LEGACY_ENTRY).is_file():
-        return (f'⚠ устаревшая раскладка: {PROJECT_LEGACY_TOOLS_DIR}/ и {PROJECT_LEGACY_ENTRY}'
+        return (f'⚠ stale layout: {PROJECT_LEGACY_TOOLS_DIR}/ and {PROJECT_LEGACY_ENTRY}'
                 f' → {CLACOTO_TOOLS_DIR}/ — '
                 'project_.project_tools migrate --layout --from-src')
     return ''
@@ -375,24 +394,25 @@ def project_layout_legacy_notice(root=None) -> str:
 
 def project_main_root(root=None) -> Path:
     """
-    Корень основной выкладки — один и тот же для проекта и всех его worktree.
+    The main checkout's root — the same for the project and all of its worktrees.
 
-    Нужен всему, что помнит проект по каталогу, а не по рабочей копии. Живой
-    пример: docker compose запоминает имя проекта от каталога, где его подняли,
-    поэтому из выкладки `docker compose port <сервис> <порт>` отвечает
-    «service is not running», хотя контейнер работает.
+    Needed by everything that remembers a project by directory rather than by
+    working copy. A live example: docker compose records the project name from the
+    directory it was started in, so from a worktree `docker compose port <service>
+    <port>` answers "service is not running" although the container is running.
 
     Args:
-        root: чужой checkout, для которого ищут основную выкладку (инструментам,
-            нацеленным на соседний проект). Пусто — checkout самого Clacoto.
+        root: someone else's checkout for which the main checkout is sought (tools
+            aimed at a neighbouring project). Empty — Clacoto's own checkout.
 
     Returns:
-        Корень основной выкладки; вне git — тот же `root` (без аргумента —
-        `project_root()`).
+        The main checkout's root; outside git — the same `root` (without an
+        argument — `project_root()`).
     """
     base = Path(root) if root else project_root()
-    # `--git-common-dir` в обычной копии отдаёт относительный `.git`, в выкладке —
-    # абсолютный путь к `.git` основной. И то и другое сводится к «родитель `.git`».
+    # In an ordinary copy `--git-common-dir` returns a relative `.git`; in a
+    # worktree — an absolute path to the main `.git`. Both reduce to "the
+    # parent of `.git`".
     common = project_git(base, 'rev-parse', '--git-common-dir')
     if not common:
         return base
@@ -405,15 +425,15 @@ def project_main_root(root=None) -> Path:
 
 def project_python() -> Path:
     """
-    Интерпретатор проекта: из виртуального окружения, если оно есть.
+    The project's interpreter: from the virtual environment, when it exists.
 
-    Порядок поиска — активное окружение (`VIRTUAL_ENV`), `.venv` и `venv` в корне,
-    `.venv` основной выкладки, и только затем текущий интерпретатор. Последний
-    шаг — честный запасной путь, а не рабочий: зависимостей проекта в нём обычно
-    нет, и импорт упадёт.
+    The search order — the active environment (`VIRTUAL_ENV`), `.venv` and `venv`
+    at the root, the main checkout's `.venv`, and only then the current
+    interpreter. The last step is an honest fallback, not a working one: project
+    dependencies usually are not in it, and an import will fail.
 
     Returns:
-        Путь к исполняемому файлу интерпретатора.
+        Path to the interpreter executable.
     """
     venv = os.environ.get('VIRTUAL_ENV')
     if venv and _executable(Path(venv) / 'bin' / 'python'):
@@ -424,30 +444,31 @@ def project_python() -> Path:
         if _executable(candidate):
             return candidate
 
-    # Основную выкладку спрашиваем последней: она стоит запуска git.
+    # The main checkout is asked last: it costs a git run.
     candidate = project_main_root() / '.venv' / 'bin' / 'python'
     return candidate if _executable(candidate) else Path(sys.executable)
 
 
 def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
-    Окружение дочернего процесса: `PYTHONPATH` с корнем проекта и с `clacoto`.
+    The child process environment: `PYTHONPATH` with the project root and with `clacoto`.
 
-    Унаследованный `PYTHONPATH` не затирается, а дописывается в хвост — свои пути
-    должны побеждать.
+    The inherited `PYTHONPATH` is not wiped but appended at the tail — our own
+    paths must win.
 
     Args:
-        extra: переменные поверх готового окружения; значения приводятся к строке.
-        strip: имена унаследованных переменных, которые дочернему процессу не
-            достаются (с хвостовым `*` — префикс целиком). Без этого чужой шум
-            побеждает проект: `config` читает `.env` без `override`, и то, что
-            уже пришло в `os.environ`, из `.env` уже не вытеснить.
+        extra: variables on top of the finished environment; values are coerced to
+            strings.
+        strip: names of inherited variables the child process does not get (with a
+            trailing `*` — a whole prefix). Without it foreign noise beats the
+            project: `config` reads `.env` without `override`, so whatever already
+            arrived in `os.environ` can no longer be displaced from `.env`.
 
     Returns:
-        Словарь, готовый для `subprocess(env=…)`.
+        A dict ready for `subprocess(env=…)`.
     """
     root = project_root()
-    layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — где мы лежим сами
+    layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — where we lie ourselves
     parts = [str(root)] if str(root) == layer else [str(root), layer]
     inherited = os.environ.get('PYTHONPATH')
     if inherited:
@@ -467,23 +488,23 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
 
 
 def project_git(cwd, *args: str) -> str:
-    """Спросить git одну строку в этом каталоге; не ответил — пустая строка.
+    """Ask git one line in this directory; no answer — empty string.
 
     Args:
-        cwd: каталог, из которого спрашиваем (корень репозитория или чекаут
-            подмодуля — git сам разберётся).
-        *args: аргументы после `git` (`'rev-parse', 'HEAD'`).
+        cwd: the directory to ask from (a repository root or a submodule checkout
+            — git figures it out itself).
+        *args: arguments after `git` (`'rev-parse', 'HEAD'`).
 
     Returns:
-        stdout без хвостовых пробелов; пусто — git не установлен, каталог не
-        репозиторий или команда вернула ненулевой код.
+        stdout without trailing whitespace; empty — git is not installed, the
+        directory is not a repository, or the command returned a non-zero code.
 
-    ⚠ Отказ неотличим от пустого ответа — так задумано: вызывающему здесь
-    нужен факт («вот sha» / «sha нет»), а не разбор причины. Нужна причина —
-    зовите `subprocess` сами.
+    ⚠ A refusal is indistinguishable from an empty answer — by design: the caller
+    here needs a fact ("here is the sha" / "there is no sha"), not an analysis of
+    the cause. Need the cause — call `subprocess` yourself.
 
-    ⚠ Потолок 10 с: `git` в каталоге на сетевой шаре или с битым индексом
-    висит, а корень проекта спрашивают из каждой точки входа.
+    ⚠ A 10 s ceiling: `git` hangs in a directory on a network share or with a
+    broken index, and the project root is asked from every entry point.
     """
     try:
         done = subprocess.run(['git', *args], cwd=str(cwd), capture_output=True,
@@ -493,15 +514,15 @@ def project_git(cwd, *args: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ''
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _project_in_consumer() -> bool:
-    """Слой исполняется из проекта-потребителя: этот checkout — `.clacoto/core` проекта."""
+    """The layer runs from a consumer project: this checkout is the project's `.clacoto/core`."""
     return f'/{CLACOTO_SUBMODULE_HOME}/' in CLACOTO_MODULES_DIR.as_posix() + '/'
 
 
 def _project_in_plugin() -> bool:
-    """Слой исполняется из кэша плагина Claude Code: `cct` в PATH, а относительного пути к слою нет."""
+    """The layer runs from the Claude Code plugin cache: `cct` is on PATH and there is no relative path to the layer."""
     return '/.claude/plugins/' in CLACOTO_MODULES_DIR.as_posix()
 
 
@@ -510,13 +531,13 @@ def _executable(path: Path) -> bool:
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Корень проекта, его интерпретатор и окружение.')
+    parser = argparse.ArgumentParser(description='The project root, its interpreter and environment.')
     parser.add_argument('command', choices=['root', 'main-root', 'python', 'env'],
-                        help='root — корень выкладки; main-root — корень репозитория; '
-                             'python — интерпретатор; env — переменные для дочернего процесса')
+                        help='root — the checkout root; main-root — the repository root; '
+                             'python — the interpreter; env — variables for a child process')
     parser.add_argument('--only', default='',
-                        help='env: только ключи с этими префиксами через запятую '
-                             '(значения из .env, прочитанного конфигом)')
+                        help='env: only keys with these comma-separated prefixes '
+                             '(values from the .env the config read)')
     args = parser.parse_args()
 
     if args.command == 'root':
@@ -526,7 +547,7 @@ if __name__ == '__main__':
     elif args.command == 'python':
         print(project_python())
     elif args.only:
-        from config.config import config_get   # импорт читает .env в os.environ
+        from config.config import config_get   # the import reads .env into os.environ
         for key in sorted(os.environ):
             if any(key.startswith(p.strip()) for p in args.only.split(',')):
                 print(f'{key}={config_get(key)}')

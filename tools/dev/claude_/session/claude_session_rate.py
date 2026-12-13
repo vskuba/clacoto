@@ -1,24 +1,23 @@
-"""Снимок лимитов подписки Anthropic: каталог и признак «тот же аккаунт».
+"""A snapshot of the Anthropic subscription limits: the catalogue and the "same account" sign.
 
-Claude Code при каждом ходе кладёт `rate_limits` в `~/.cache/claude-rate/<sessionId>.json`.
-Окна подписки — у аккаунта, а не у сессии: после `/clear` или на другой машине
-снимок мог оставить прежний аккаунт — брать окна из чужого файла нельзя.
+At every turn Claude Code lays `rate_limits` into `~/.cache/claude-rate/<sessionId>.json`. The subscription
+windows belong to the account, not to a session: after `/clear` or on another machine the snapshot may have
+been left by a former account — the windows must not be taken from a foreign file.
 
-Признак «тот же аккаунт»: сброс семидневного окна у записей одного аккаунта
-сходится с точностью до дрейфа — Anthropic сдвигает недельный сброс у того же
-аккаунта на часы, а расхождение в дни — это уже другой аккаунт. Пустой сброс
-не совпадает ни с чем: это «аккаунт неизвестен», а не сброс.
+The "same account" sign: the reset of the seven-day window of the entries of one account agrees up to a
+drift — Anthropic shifts the weekly reset of the same account by hours, while a gap in days is already
+another account. An empty reset matches nothing: it means "the account is unknown", not a reset.
 """
 import os
 
-# Каталог снимков `rate_limits`, что их пишет статусная строка Claude Code.
+# The catalogue of `rate_limits` snapshots written by the status line of Claude Code.
 CLAUDE_SESSION_RATE_DIR = '~/.cache/claude-rate'
-# Сходство сбросов одного аккаунта, сек: часы дрейфа — ещё он же, дни — уже другой.
+# How close the resets of one account are, sec: hours of drift — still the same one, days — already another.
 CLAUDE_SESSION_RATE_DRIFT = 4 * 3600
 
 
 def claude_session_rate_same(left, right) -> bool:
-    """Один ли это аккаунт подписки по двум значениям `seven_day.resets_at`."""
+    """Whether it is the same subscription account, by two values of `seven_day.resets_at`."""
     a, b = _claude_session_rate_num(left), _claude_session_rate_num(right)
     return bool(a) and bool(b) and abs(a - b) < CLAUDE_SESSION_RATE_DRIFT
 
