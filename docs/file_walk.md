@@ -1,64 +1,64 @@
-# File Walk — обход дерева без служебных веток
+# File Walk — walking the tree without service branches
 
-> Обойти репозиторий за исходниками нужно многим инструментам сразу, и все писали это
-> одинаково: `rglob('*')` со списком служебных папок в фильтре **после** обхода. Фильтр
-> после обхода не экономит ничего — дерево `.venv` перебирается целиком и выбрасывается.
-> `file_walk` обрезает ветку **на входе** в каталог: те же файлы, в сотни раз дешевле.
+> Many tools at once need to walk a repository for sources, and everyone wrote it
+> identically: `rglob('*')` with a list of service folders in a filter **after** the walk.
+> A filter after the walk saves nothing — the `.venv` tree is enumerated entirely and then thrown away.
+> `file_walk` prunes the branch **on entry** into the directory: the same files, hundreds of times cheaper.
 
-## 1. Зачем это отдельная функция
+## 1. Why this is a separate function
 
-Копий было четыре — `tool_catalog`, `tool_typo` (три обхода), `code_impact`, `page_wire`, —
-и каждая несла свой список служебных папок. Расходятся такие списки молча: инструмент,
-не знающий про `.mypy_cache`, однажды начинает читать чужой кеш и сообщать о находках
-в нём.
+There were four copies — `tool_catalog`, `tool_typo` (three walks), `code_impact`, `page_wire` —
+and each carried its own list of service folders. Such lists drift silently: a tool
+unaware of `.mypy_cache` one day starts reading someone else's cache and reporting finds
+in it.
 
-Цифры этого репозитория (204 своих `*.py`, `.venv` на 65 тысяч файлов):
+This repository's numbers (204 of our own `*.py`, `.venv` at 65 thousand files):
 
-| Как искали | Путей перебрано | Время |
+| How they searched | Paths enumerated | Time |
 |------------|-----------------|-------|
-| `rglob('*.py')` + фильтр после | 22 237 | 0.310 с |
-| `rglob('*')` + фильтр после (так искал `code_impact`) | 78 722 | ~0.9 с |
-| `file_walk` с обрезкой веток | 204 | 0.001 с |
+| `rglob('*.py')` + filter after | 22,237 | 0.310 s |
+| `rglob('*')` + filter after (this is how `code_impact` searched) | 78,722 | ~0.9 s |
+| `file_walk` with branch pruning | 204 | 0.001 s |
 
-Отсюда `tool_find` 0.60 → 0.30 с, `tool_typo` 0.81 → 0.52 с, `code_impact` 0.79 → 0.28 с.
-Цифры — с холодным стартом интерпретатора; сам обход быстрее в ~43 раза.
+From this `tool_find` 0.60 → 0.30 s, `tool_typo` 0.81 → 0.52 s, `code_impact` 0.79 → 0.28 s.
+The numbers — with a cold interpreter start; the walk itself is ~43 times faster.
 
-## 2. Как звать
+## 2. How to call
 
 ```python
 from file_.file_walk import file_walk
 
-file_walk('.', ('.py',))                  # исходники репозитория
-file_walk(root, ('.py', '.md'))           # код и проза разом
-file_walk('tools/media/image_/image_.py', ('.py',))   # файл на входе — он же на выходе
+file_walk('.', ('.py',))                  # the repository's sources
+file_walk(root, ('.py', '.md'))           # code and prose at once
+file_walk('tools/media/image_/image_.py', ('.py',))   # a file on input — it on output
 ```
 
 ```bash
-PYTHONPATH=. python3 -m file_.file_walk --suffix .py --count   # что вообще обойдёт инструмент
-PYTHONPATH=. python3 -m file_.file_walk docs --suffix .md      # список файлов
+PYTHONPATH=. python3 -m file_.file_walk --suffix .py --count   # what the tool would walk at all
+PYTHONPATH=. python3 -m file_.file_walk docs --suffix .md      # the file list
 ```
 
-Возвращается **отсортированный** список `Path` — порядок устойчив между запусками, на нём
-можно сравнивать выдачи двух прогонов.
+Returned is a **sorted** list of `Path` — the order is stable between runs, you can
+compare two runs' outputs on it.
 
-## 3. Что пропускается
+## 3. What is skipped
 
 `FILE_WALK_SKIP`: `.venv`, `venv`, `__pycache__`, `.git`, `node_modules`, `.idea`,
 `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `dist`, `build`, `.next`.
 
-Список — часть контракта, а не настройка «на всякий случай»: инструмент, читающий
-`node_modules`, сообщает о находках в чужом коде, и его перестают читать.
+The list is part of the contract, not a "just in case" setting: a tool reading
+`node_modules` reports finds in someone else's code, and people stop reading it.
 
-## Грабли
+## Rakes
 
-1. **Фильтр после обхода не экономит ничего** — `.venv` уже перебран. Экономит только
-   `dirs[:] = [...]` внутри `os.walk`: ветка не открывается вовсе.
-2. **Ветка режется по имени каталога на любом уровне, а не по пути** — `node_modules` не
-   обойдётся ни в корне, ни внутри пакета. Обратная сторона: свой каталог с таким именем
-   тоже не обойдётся. Назовите его иначе, а не расширяйте `skip` исключением.
-3. **Симлинки на каталоги не разворачиваются** (`os.walk` без `followlinks`). Иначе
-   `.claude/docs-common -> ../clacoto/docs` обошёлся бы дважды, и вычитка нашла бы
-   каждую опечатку по два раза.
-4. **Расширение сверяется с точкой** — `('py',)` не найдёт ничего, нужно `('.py',)`.
-   Молчаливый пустой список тут честнее догадки: иначе `--suffix .tar.gz` работал бы
-   через раз.
+1. **A filter after the walk saves nothing** — `.venv` is already enumerated. What saves is only
+   `dirs[:] = [...]` inside `os.walk`: the branch is never opened.
+2. **A branch is cut by directory name at any level, not by path** — `node_modules` will not
+   be walked either at the root or inside a package. The flip side: your own directory with such a name
+   also will not be walked. Name it differently, do not extend `skip` with an exception.
+3. **Symlinks to directories are not expanded** (`os.walk` without `followlinks`). Otherwise
+   `.claude/docs-common -> ../clacoto/docs` would be walked twice, and proofreading would find
+   every typo twice.
+4. **The extension is matched with the dot** — `('py',)` finds nothing, you need `('.py',)`.
+   A silent empty list is more honest here than a guess: otherwise `--suffix .tar.gz` would work
+   every other time.

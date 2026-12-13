@@ -1,28 +1,28 @@
-# Цел ли файл: пустышка, огрызок, подмена головы
+# Is the file intact: stub, stub-length, head swap
 
-> `file_check(файл)` отвечает на второй вопрос — не «файл есть» (`is_file()`), а
-> «файл целый»: непустой ли, магическая голова сходится с расширением, байты и
-> хеш — с ожиданием. Пустышку, принятую за лору, чинит одна строка вместо трёх
-> проверок в каждом исполнителе. Инструмент — `.clacoto/core/file_/file_check.py`,
-> CLI: `python3 -m file_.file_check файл... [--size N] [--sha ХЕШ]`.
+> `file_check(file)` answers the second question — not "the file exists" (`is_file()`) but
+> "the file is intact": non-empty, the magic head matches the extension, the bytes and
+> hash — match the expectation. A stub taken for a lora is fixed by one line instead of three
+> checks in every executor. The tool — `.clacoto/core/file_/file_check.py`,
+> CLI: `python3 -m file_.file_check file... [--size N] [--sha HASH]`.
 
-## 1. Что ловится
+## 1. What is caught
 
-- **пустышка** (0 байт) — огрызок после неудачной закачки;
-- **огрызок поперёк**: у `.safetensors` первые 8 байт — длина JSON-заголовка;
-  файл короче, чем обещает заголовок, — недокачан;
-- **подмена головы**: jpg с головой PNG — контент не тот, что думает система.
+- **a stub** (0 bytes) — a remnant of a failed download;
+- **a cross remnant**: for `.safetensors` the first 8 bytes — the JSON header's length;
+  a file shorter than the header promises — under-downloaded;
+- **a head swap**: a jpg with a PNG head — the content is not what the system thinks.
 
-## 2. Обратный вопрос: что это, если ярлыку не веришь
+## 2. The reverse question: what is this, if you do not trust the label
 
-`file_check` сверяет голову **с ожидаемым расширением**; когда расширения как
-вопрос и есть, работает `file_.file_kind` — та же таблица магий, развёрнутая
-«содержимое → формат»: покажет, что в `.png` лежит JPEG, и предложит верное
-имя. Таблица одна на двоих (`FILE_CHECK_MAGIC`), поэтому расходиться им
-негде. CLI: `python3 -m file_.file_kind файл...`, код возврата — «есть собранное
-расширение».
+`file_check` compares the head **with the expected extension**; when the extension IS
+the question, `file_.file_kind` works — the same magic table, flipped to
+"content → format": it shows that a JPEG lies in a `.png`, and offers the correct
+name. The table is shared by the two (`FILE_CHECK_MAGIC`), so they have nowhere to drift.
+CLI: `python3 -m file_.file_kind file...`, the exit code — "there is an assembled
+extension".
 
-## Грабли
+## Rakes
 
-- `is_file()` отвечает «файл есть», и это не «файл целый»: цепочка «пустышку
-  приняли за лору» жила ровно на этой подмене в трёх местах сразу.
+- `is_file()` answers "the file exists", and that is not "the file is intact": the chain "a stub
+  was taken for a lora" lived exactly on this substitution in three places at once.

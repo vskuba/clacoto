@@ -1,80 +1,80 @@
-# Frontend Rules — серверный рендеринг админки
+# Frontend Rules — server-side rendering of the admin panel
 
-> Страницы собираются шаблонизатором на сервере, JS — обычные файлы без сборки,
-> зависимости лежат локально. Никакого бандлера, никакого CDN.
+> Pages are assembled by a template engine on the server, JS is plain files without a build,
+> dependencies sit locally. No bundler, no CDN.
 
-## 1. Почему без сборки
+## 1. Why without a build
 
-Админка — не продукт, а инструмент. Отсутствие шага сборки означает: правка шаблона
-видна после `F5`, и нет пайплайна, который может сломаться отдельно от приложения.
+The admin panel is not a product but a tool. The absence of a build step means: a template edit
+is visible after `F5`, and there is no pipeline that can break separately from the application.
 
-Практическое следствие, которое надо помнить всегда:
+A practical consequence to always remember:
 
-| Что изменил | Нужен ли рестарт приложения |
+| What changed | Is an app restart needed |
 |-------------|----------------------------|
-| шаблон (`.html`) | нет |
-| статика (`.js`, `.css`) | нет, но нужен сброс кэша браузера |
-| серверный код | **да** |
+| a template (`.html`) | no |
+| statics (`.js`, `.css`) | no, but a browser cache reset is needed |
+| server code | **yes** |
 
-«Поправил, не применилось» — почти всегда забытый рестарт.
+"Fixed it, did not apply" is almost always a forgotten restart.
 
-## 2. Структура страницы
+## 2. Page structure
 
-- **базовый шаблон** с блоками (`title`, `content`, `styles`, `scripts`) — страница
-  наследует его и не дублирует обвязку
-- **роуты HTML** отдельно от роутов JSON (см. `api_rules.md`)
-- страница не содержит бизнес-логики: она грузит данные из API и рисует
+- **a base template** with blocks (`title`, `content`, `styles`, `scripts`) — a page
+  inherits it and does not duplicate the boilerplate
+- **HTML routes** separate from JSON routes (see `api_rules.md`)
+- a page contains no business logic: it loads data from the API and draws it
 
-## 3. Регистрация в меню
+## 3. Registration in the menu
 
-Если навигация строится из карты «URL → раздел», то **страница, которой нет в карте,
-выпадает из меню или попадает не в тот раздел**. Это не автоматика: добавил страницу —
-допиши её в карту. Пункт в чек-листе ниже существует именно из-за этих грабель.
+If navigation is built from a "URL → section" map, then **a page missing from the map
+falls out of the menu or lands in the wrong section**. This is not automation: added a page —
+append it to the map. The checklist item below exists exactly because of these rakes.
 
-## 4. Стили
+## 4. Styles
 
-Общей библиотеки классов может не быть — тогда стили пишутся **в самой странице**, и это
-осознанный выбор, а не недоделка: страницы независимы, правка одной не ломает другие.
-Цена — дублирование.
+There may be no shared class library — then styles are written **in the page itself**, and that is
+a deliberate choice, not a gap: pages are independent, editing one does not break others.
+The price — duplication.
 
-Правила, если библиотеки нет:
+Rules, if there is no library:
 
-- не заводить «почти общий» класс в одной странице, надеясь на переиспользование
-- общими делать только те примитивы, которые реально нужны везде (лейаут, таблица, форма),
-  и тогда — явным общим файлом, а не копированием
-- в проектной документации зафиксировать, какой из двух подходов принят
+- do not start an "almost shared" class in one page hoping for reuse
+- make shared only the primitives really needed everywhere (layout, table, form),
+  and then — as an explicit shared file, not by copying
+- fix in project documentation which of the two approaches is adopted
 
-## 5. Зависимости — локально, без CDN
+## 5. Dependencies — locally, no CDN
 
-Библиотеки складываются в статику репозитория. Причины: работа без интернета, отсутствие
-внешней точки отказа, отсутствие утечки факта посещения админки третьей стороне,
-воспроизводимость версии.
+Libraries are laid into the repository's statics. Reasons: work without internet, no
+external failure point, no leak of the fact of visiting the admin panel to a third party,
+version reproducibility.
 
-## 6. Общие JS-модули
+## 6. Shared JS modules
 
-Повторяющееся поведение (загрузка конфига, форматирование времени, обёртка над fetch,
-тосты, подтверждения) — в общие модули, а не копипастой в каждую страницу.
+Recurring behavior (config loading, time formatting, a fetch wrapper,
+toasts, confirmations) — into shared modules, not copy-pasted into each page.
 
-**Инициализация обязательна.** Типичная ловушка: модуль форматирования времени требует
-явной инициализации (загрузить таймзону), и **без неё молча показывает UTC**. Ошибки нет,
-цифры есть, они неверные. Такие модули документируются с обязательным вызовом
-инициализации, а страница без него считается сломанной.
+**Initialization is mandatory.** A typical trap: a time-formatting module requires
+explicit initialization (load the timezone), and **without it silently shows UTC**. There is no error,
+the digits are there, they are wrong. Such modules are documented with a mandatory
+initialization call, and a page without it counts as broken.
 
-## 7. Чек-лист новой страницы
+## 7. New-page checklist
 
-1. Шаблон наследует базовый; свои стили и скрипты — в соответствующих блоках.
-2. HTML-роут добавлен в модуль страниц с проверкой прав.
-3. **URL добавлен в карту меню** (иначе страницы не будет в навигации).
-4. Данные берутся из существующих API; новые эндпоинты — по `api_rules.md`.
-5. Вызваны инициализации общих модулей (таймзона, конфиг).
-6. Проверено под ограниченной ролью: элементы, требующие прав, скрыты **и** запрещены
-   на сервере (скрыть кнопку — не защита).
+1. The template inherits the base one; its own styles and scripts — in the matching blocks.
+2. The HTML route is added to the pages module with a permission check.
+3. **The URL is added to the menu map** (otherwise the page will not be in navigation).
+4. Data comes from existing APIs; new endpoints — per `api_rules.md`.
+5. The shared modules' initializations were called (timezone, config).
+6. Checked under a limited role: elements requiring permissions are hidden **and** forbidden
+   on the server (hiding a button is not protection).
 
-## Грабли
+## Rakes
 
-1. **Забыт рестарт после правки серверного кода** — «изменения не применились»
-2. **Страница не в карте меню** — недоступна из навигации
-3. **Не вызвана инициализация таймзоны** — время в UTC без единой ошибки в консоли
-4. **Кэш браузера** — старая версия JS, отладка несуществующего бага
-5. **Права проверены только в UI** — endpoint остался открытым
-6. **Библиотека с CDN** — админка не работает без интернета и зависит от чужого хоста
+1. **A restart forgotten after a server-code edit** — "the changes did not apply"
+2. **The page is not in the menu map** — unreachable from navigation
+3. **The timezone initialization was not called** — time in UTC without a single console error
+4. **Browser cache** — an old JS version, debugging a nonexistent bug
+5. **Permissions checked only in the UI** — the endpoint stayed open
+6. **A library from a CDN** — the admin panel does not work without internet and depends on someone else's host

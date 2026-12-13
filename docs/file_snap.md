@@ -1,10 +1,10 @@
-# Снимок таблицы «ключ→значение» и дифф против прошлого захода
+# A "key→value" table snapshot and a diff against the previous visit
 
-> Наблюдение живёт сравнениями: SOA-сериал вчера и сегодня, набор PTR имён,
-> хеши страниц. Держать прошлое в памяти — путать; здесь память — файл: один
-> вызов кладёт снимок, второй снимает и отвечает диффом.
+> Observation lives on comparisons: a SOA serial yesterday and today, a set of PTR names,
+> page hashes. Keeping the past in memory — mixes things up; here memory is a file: one
+> call lays the snapshot down, the second takes it and answers with a diff.
 
-## Как
+## How
 
 ```python
 from file_.file_snap import file_snap_diff, file_snap_save, file_snap_load
@@ -13,17 +13,17 @@ file_snap_save('intel/soa.json', {'tovarioptom': '2026102201'})
 d = file_snap_diff('intel/soa.json', {'tovarioptom': '2026102202'})
 d['changed']   # {'tovarioptom': {'was': '2026102201', 'now': '2026102202'}}
 d['added']; d['removed']; d['same']
-d['first']     # True — прежнего снимка нет (первый заход, не поломка)
+d['first']     # True — no previous snapshot (first visit, not a breakage)
 d['prev_saved_at']
 ```
 
-Таблица плоская (`str → str`); вложенное — `tools/system/setting_/setting_state.py`,
-не сюда. Запись атомарна, прежняя копия — рядом `.bak`.
+The table is flat (`str → str`); nested — `tools/system/setting_/setting_state.py`,
+not here. The write is atomic, the previous copy — next door as `.bak`.
 
 ```bash
 PYTHONPATH=. python3 -m file_.file_snap show  intel/soa.json
 PYTHONPATH=. python3 -m file_.file_snap diff  intel/soa.json --json new.json
 ```
 
-⚠ Пропавший ключ — `removed`, а не «изменился на пусто»: различай их, у
-заметавших следы хостеров сериал не «пропал», а перестал отвечать.
+⚠ A vanished key is `removed`, not "changed to empty": tell them apart — with
+hosters that sweep their traces the serial does not "vanish", it stops answering.
