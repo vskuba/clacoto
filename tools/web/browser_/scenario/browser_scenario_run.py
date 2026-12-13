@@ -1,13 +1,13 @@
-"""Прогон сценария: шаги выполняются здесь, в контейнере, где живут страницы.
+"""Running a scenario: the steps execute here, in the container, where the pages live.
 
-Контейнер сценариев не хранит и в журнал не пишет — он отвечает трассой прогона
-тому, кто попросил. Хранением и журналом занимается вызывающий, у которого уже
-есть база: второй потребитель базы дал бы контейнеру связность там, где он её
-специально не имеет — упавшая база не должна ронять живые сессии.
+The container does not store scenarios and does not write the journal — it answers with the run's trace
+to whoever asked. Storing and the journal are the caller's work, who already
+has a database: a second consumer of the database would have given the container coupling where
+it deliberately has none — a fallen database must not drop live sessions.
 
-Трасса возвращается **всегда**, и на ошибке тоже: без неё ответ «не сработало»
-бесполезен, а с ней видно, на каком шаге и с чем встали — из этого агент
-самопочинки и напишет задачу на переписывание сценария.
+The trace is returned **always**, and on an error too: without it the answer "it did not work"
+is useless, and with it one sees at which step and with what they stalled — from this the
+self-healing agent will write the task for rewriting the scenario.
 """
 
 import time
@@ -40,39 +40,39 @@ from browser_.scenario.browser_scenario_step import browser_scenario_step_apply
 
 router = APIRouter()
 
-# Текст ошибки шага в трассе. Сообщения Playwright многострочные и с «call log»
-# на полсотни строк — в журнале от него пользы нет, причина всегда в первых строках.
+# The step's error text in the trace. Playwright's messages are multiline and with a "call log"
+# of fifty lines — the journal has no use for it, the reason is always in the first lines.
 BROWSER_SCENARIO_RUN_ERROR_LIMIT = 500
 
 
 class BrowserScenarioRunRequest(BaseModel):
-    """Что нужно для прогона: сам сценарий, где его крутить и с какими значениями."""
+    """What is needed for a run: the scenario itself, where to spin it and with what values."""
 
     scenario: BrowserScenario
-    session_id: str = Field('', description='Пусто — завести временную сессию под прогон')
-    variables: dict[str, str] = Field(default_factory=dict, description='Значения; попадают в журнал')
-    secrets: dict[str, str] = Field(default_factory=dict, description='Значения; в журнал не попадают')
-    keep_session: bool = Field(False, description='Не гасить временную сессию после прогона')
-    # Выход наружу для временной вкладки — строкой, а не номером: у контейнера
-    # базы нет, реестр разворачивает тот, кто его ведёт.
+    session_id: str = Field('', description='Empty — start a temporary session for the run')
+    variables: dict[str, str] = Field(default_factory=dict, description='Values; land in the journal')
+    secrets: dict[str, str] = Field(default_factory=dict, description='Values; do NOT land in the journal')
+    keep_session: bool = Field(False, description='Do not snuff the temporary session after the run')
+    # The egress outward for the temporary tab — a string, not a number: the container has
+    # no database, the one who leads the registry unfolds it.
     user_agent: str = Field('', max_length=400,
-                            description='Кем представляется браузер')
+                            description='Whom the browser represents itself as')
     extra_headers: dict | None = Field(
-        None, description='Заголовки, согласованные с user_agent')
+        None, description='Headers coordinated with user_agent')
     proxy: str = Field('', max_length=500,
-                       description='Выход временной вкладки: socks5://user:pass@host:1080')
-    # Чьей закладки прогон: временная вкладка получает метку сайта, и страница
-    # сайта показывает только свои страницы. Сценарий без сайта — 0.
-    site_id: int = Field(0, ge=0, description='Метка сайта-закладки прогона')
+                       description='Egress of the temporary tab: socks5://user:pass@host:1080')
+    # Whose bookmark the run belongs to: the temporary tab gets the site's label, and the site's
+    # page shows only its own pages. A scenario without a site — 0.
+    site_id: int = Field(0, ge=0, description='Site-bookmark label of the run')
 
 
 @router.post('/browser/scenario/run', dependencies=browser_api_auth)
 async def browser_scenario_run_post(data: BrowserScenarioRunRequest):
-    """Прогоняет сценарий и отвечает трассой.
+    """Runs the scenario through and answers with the trace.
 
-    Код ответа — про сам запрос, а не про результат сценария: не тот `session_id`
-    это 404, нехватка переменной — 422, а упавший на третьем шаге сценарий — 200
-    со `status: error`. Иначе журнал прогонов пришлось бы собирать из кодов HTTP.
+    The response code is about the request itself, not about the scenario's result: a wrong `session_id`
+    is 404, a missing variable is 422, and a scenario that fell on the third step is 200
+    with `status: error`. Otherwise the runs' journal would have to be assembled from HTTP codes.
     """
     try:
         return await browser_scenario_run(
@@ -87,7 +87,7 @@ async def browser_scenario_run_post(data: BrowserScenarioRunRequest):
             site_id=data.site_id,
         )
     except KeyError:
-        raise HTTPException(status_code=404, detail='сессия не найдена')
+        raise HTTPException(status_code=404, detail='session not found')
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except RuntimeError as e:
@@ -100,40 +100,40 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
                                user_agent: str = '',
                                extra_headers: dict | None = None,
                                film: bool = True, site_id: int = 0) -> dict:
-    """Выполняет шаги по порядку и возвращает трассу прогона.
+    """Executes the steps in order and returns the run's trace.
 
-    `user_agent` и `extra_headers` — кем представляется временная вкладка.
-    ⚠ У готовой сессии (`session_id` задан) они уже заданы при открытии и здесь
-    не действуют: заголовки контекста Playwright по ходу не меняет.
+    `user_agent` and `extra_headers` — whom the temporary tab represents itself as.
+    ⚠ A ready session (`session_id` given) already has them set on opening and here they
+    do not apply: Playwright does not change a context's headers along the way.
 
-    `proxy` — выход наружу для **временной** вкладки, которую прогон заводит сам
-    (`session_id` пуст). Готовая сессия свой выход уже имеет, и подменять его
-    нельзя: он задан при её открытии.
+    `proxy` — the egress outward for the **temporary** tab the run
+    starts itself (`session_id` empty). A ready session already has its own egress, and substituting it
+    is impossible: it was set when the session opened.
 
-    ⚠ **Без этого сценарий входа ходил бы с общего адреса.** Прогон с пустым
-    `session_id` — обычное дело (отправка, звёздочка, карточка собеседника), и
-    внутри он логинится под учёткой. Сайты, считающие вход по IP, складывали бы
-    все такие входы на один адрес сервера.
+    ⚠ **Without this a login scenario would walk from the shared address.** A run with an empty
+    `session_id` is an ordinary thing (sending, a star, a correspondent's card), and
+    inside it logs in under an account. Sites counting logins by IP would pile
+    all such logins onto one server address.
 
-    `site_id` — метка сайта-закладки, чей это прогон: она ложится на временную
-    вкладку, и страница сайта показывает только свои страницы. Без метки вкладка
-    считается ничейной и попадает лишь в общий список пула.
+    `site_id` — the label of the site-bookmark whose run this is: it is laid onto the temporary
+    tab, and the site's page shows only its own pages. Without a label the tab
+    counts as nobody's and lands only in the pool's common list.
 
-    Первый упавший шаг останавливает прогон: следующие шаги рассчитывают на то,
-    что предыдущий сработал, и продолжать значило бы получить лавину ошибок вместо
-    одной настоящей. Исключение — шаги с `optional`: баннер согласия может и не
-    появиться, и его отсутствие не сбой.
+    The first fallen step stops the run: the following steps count on the previous
+    one having worked, and to continue would mean getting an avalanche of errors instead of
+    one real one. The exception — steps with `optional`: a consent banner may indeed not
+    appear, and its absence is not a breakdown.
 
-    `film` — снимать плёнку прогона: кадр после каждого шага, что-то
-    изменившего на экране. Кадры приходят в `frames` строками `data:` и
-    складываются в GIF (`image_film_gif`) тем, кому он нужен.
+    `film` — whether to shoot the run's film: a frame after each step that changed
+    something on the screen. The frames come in `frames` as `data:` strings and
+    are folded into a GIF (`image_film_gif`) by whoever needs it.
 
-    ⚠⚠ Снимает САМ прогон, а не вызывающий: страница у него под рукой, и кадр
-    стоит один вызов. Снаружи тот же кадр стоил бы похода по HTTP на каждый
-    шаг — сорок походов на сценарий.
+    ⚠⚠ It shoots by the RUN itself, not the caller: the page is at hand for it, and a frame
+    costs one call. From the outside the same frame would cost an HTTP trip per each
+    step — forty trips per scenario.
 
-    ⚠ Одинаковые подряд не копятся: половина шагов ничего на экране не меняет,
-    и плёнка без этой проверки стала бы лентой из сорока похожих кадров.
+    ⚠ Identical ones do not pile in a row: half of the steps change nothing on the screen,
+    and a film without this check would become a strip of forty similar frames.
     """
     variables = variables or {}
     secrets = secrets or {}
@@ -141,41 +141,41 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
 
     missing = browser_scenario_variables_missing(scenario, values)
     if missing:
-        raise ValueError(f'не переданы переменные: {", ".join(missing)}')
+        raise ValueError(f'variables not passed: {", ".join(missing)}')
 
     entry, own_session = await _session_take(session_id, scenario.name, proxy,
                                              user_agent, extra_headers, site_id)
     page = entry['page']
-    # Наблюдатели — состояние **СЕССИИ**, а не одного похода.
+    # The watchers are a state of the SESSION, not of one trip.
     #
-    # ⚠⚠ Раньше оно заводилось здесь, на прогон, и это ломало длинный
-    # сценарий: его гоняют по шагу за поход, и `net_watch` с `net_dump`
-    # попадали в РАЗНЫЕ вызовы. Второй заводил пустое состояние, съём
-    # возвращал ноль записей — подтверждение заказа исчезало, а карточка
-    # уходила в `dry` при живом заказе. Поймано живьём.
+    # ⚠⚠ Earlier it was started here, per run, and that broke a long
+    # scenario: it is run a step per trip, and `net_watch` with `net_dump`
+    # landed in DIFFERENT calls. The second started an empty state, the capture
+    # returned zero records — the order's confirmation vanished, and the card
+    # went into `dry` with a live order. Caught live.
     #
-    # ⚠ Слушатель живёт на странице, а страница живёт в сессии — состояние
-    # обязано жить там же. Снимается оно вместе с сессией
-    # (`browser_pool_session_close`), а не в конце похода: иначе следующий
-    # поход той же работы остался бы без наблюдения.
+    # ⚠ The listener lives on the page, and the page lives in the session — the state
+    # is obliged to live there too. It is taken down together with the session
+    # (`browser_pool_session_close`), not at the trip's end: otherwise the next
+    # trip of the same work would stay without watching.
     #
-    # ⚠ Своя временная сессия (`own_session` без `keep_session`) гасится в
-    # `finally` целиком — с ней уходит и состояние.
+    # ⚠ One's own temporary session (`own_session` without `keep_session`) is snuffed in
+    # `finally` wholly — the state leaves with it.
     #
-    # ⚠ Ключ `scenario_watch`, а не `watch`: под `watch` в сессии уже живёт
-    # наблюдение за DOM (`browser_watch.py`), и общий ключ затёр бы его.
+    # ⚠ The key is `scenario_watch`, not `watch`: under `watch` the session already hosts
+    # the DOM watching (`browser_watch.py`), and a shared key would have overwritten it.
     state = entry.setdefault(
         'scenario_watch', {'net': browser_scenario_net_new(), 'console': None})
     started = time.monotonic()
     steps: list[dict] = []
-    extract: dict = {}   # строка у `extract`, список записей у построчного сбора
+    extract: dict = {}   # a string for `extract`, a list of records for the row-by-row collect
     status = 'ok'
     error = ''
     failed_no = 0
     final_url = ''
     reel: list = []
-    # ⚠ Номера шагов, которым отвечают кадры: кадр снимается не на каждом
-    # шаге, и порядок кадров шагам не равен (см. `_film_take`).
+    # ⚠ The step numbers the frames answer to: a frame is not shot on every
+    # step, and the frames' order does not equal the steps' (see `_film_take`).
     marks: list = []
 
     try:
@@ -183,15 +183,15 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
             record = await _step_run(page, step, index, values, secrets, state)
             steps.append(record)
 
-            # ⚠ Кадр снимается и у упавшего шага: именно он показывает, на чём
-            # сценарий сломался, — а это и есть главный вопрос к плёнке.
+            # ⚠ A frame is shot even for a fallen step: it is exactly the frame that shows what
+            # the scenario broke on — and that is the film's main question.
             if film:
                 await _film_take(page, reel, marks, index)
 
             if record['name'] and record['ok']:
-                # `data` есть только у сбора записей — там записи, а в `value`
-                # лежит их счёт для трассы. У прочих шагов данных нет, и в ход идёт
-                # само значение.
+                # `data` is there only for a records collect — there are the records, and in `value`
+                # lies their count for the trace. Other steps have no data, and the
+                # value itself goes into play.
                 extract[record['name']] = (record['data'] if record['data'] is not None
                                            else record['value'])
 
@@ -201,29 +201,29 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
                 failed_no = index
                 break
 
-        # Адрес снимается до закрытия сессии: у закрытой страницы его уже не спросить,
-        # а «где мы оказались» — половина ответа на вопрос, сработал ли сценарий.
+        # The address is taken before closing the session: a closed page can no longer be asked,
+        # and "where did we end up" is half of the answer whether the scenario worked.
         final_url = page.url
         entry['used_at'] = time.time()
     finally:
-        # ⚠⚠ Наблюдение СНИМАЕТСЯ ТОЛЬКО вместе с сессией. Длинный сценарий
-        # идёт несколькими походами по одной сессии, и снятие здесь обрывало
-        # бы его на первом же: `net_watch` ставят в одном походе, `net_dump`
-        # делают в другом.
+        # ⚠⚠ The watching is REMOVED ONLY together with the session. A long scenario
+        # goes several trips over one session, and removing it here would have
+        # cut it on the very first: `net_watch` is set in one trip, `net_dump`
+        # is done in another.
         if own_session and not keep_session:
             browser_scenario_net_stop(page, state['net'])
             browser_console_stop(state['console'])
             await browser_pool_session_close(entry['session_id'])
 
-    logger_info(f'[browser] сценарий «{scenario.name}»: {status}, шагов {len(steps)} из {len(scenario.steps)}')
+    logger_info(f'[browser] scenario "{scenario.name}": {status}, steps {len(steps)} of {len(scenario.steps)}')
 
     return {
-        # ⚠ Кадры строками `data:`, как и прочие картинки слоя: ответ едет по
-        # HTTP, и байты в JSON не положишь (`browser_capture.py`).
+        # ⚠ Frames as `data:` strings, like the layer's other pictures: the answer travels over
+        # HTTP, and you cannot put bytes into JSON (`browser_capture.py`).
         'frames': [image_uri_make(shot) for shot in reel],
-        # ⚠ Номер шага на каждый кадр, тем же порядком: по ним плёнку
-        # подписывают. Пустой список у прогона без кадров — не отсутствие
-        # данных, а отсутствие кадров.
+        # ⚠ The step number per each frame, the same order: by them the film
+        # is signed. An empty list for a run without frames is not absent
+        # data, but absent frames.
         'frame_steps': list(marks),
         'status': status,
         'session_id': entry['session_id'],
@@ -237,38 +237,38 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
     }
 
 
-# Снимать ли плёнку прогона: кадр после каждого шага, что-то изменившего.
+# Whether to shoot the run's film: a frame after each step that changed something.
 #
-# ⚠⚠ Снимает САМ контейнер, а не вызывающий. Кадр здесь стоит один запрос к
-# странице, которая уже под рукой; у вызывающего он стоил бы похода по HTTP на
-# каждый шаг — сорок походов на сценарий.
+# ⚠⚠ It shoots by the CONTAINER itself, not the caller. A frame here costs one request to
+# the page that is already at hand; for the caller it would have cost an HTTP trip per
+# each step — forty trips per scenario.
 #
-# ⚠ Одинаковые подряд не копятся: половина шагов ничего на экране не меняет
-# (паузы, чтения, вычисления), и без проверки плёнка превращается в ленту из
-# сорока почти одинаковых кадров.
+# ⚠ Identical ones do not pile in a row: half of the steps change nothing on the screen
+# (pauses, readings, computations), and without a check the film turns into a
+# strip of forty nearly identical frames.
 BROWSER_SCENARIO_FILM_MAX = 24
 
 
 async def _film_take(page, film: list, marks: list, step_no: int,
                      quality: int = 55) -> None:
-    """Снять кадр шага в плёнку, если он что-то изменил на странице.
+    """To shoot a step's frame into the film, if the step changed something on the page.
 
-    ⚠⚠ Страница ЦЕЛИКОМ (`full_page`). Вьюпорт показывает только верх: форма
-    видна, а кнопки, итоги и то, что ниже края, — нет. По плёнке разбирают
-    работу, и обрезанный кадр отвечает на половину вопроса.
+    ⚠⚠ The page WHOLE (`full_page`). The viewport shows only the top: the form
+    is visible, but the buttons, the totals, and what is below the edge — are not. They parse the work
+    by the film, and a cut frame answers half of the question.
 
-    ⚠ `captureBeyondViewport` у Playwright снимает длинную страницу БЕЗ
-    прокрутки: сценарий на ней не спотыкается, и кадр после каждого шага
-    безопасен.
+    ⚠ Playwright's `captureBeyondViewport` shoots a long page WITHOUT
+    scrolling: the scenario does not stumble on it, and a frame after each step
+    is safe.
 
-    ⚠⚠ Отказ снимка не роняет прогон и даже не попадает в трассу: плёнка —
-    свидетельство о работе, а не сама работа. Страница могла уйти на другой
-    адрес, закрыться, зависнуть — прогон разберётся с этим сам, своими шагами.
+    ⚠⚠ A shot's refusal does not drop the run and does not even land in the trace: the film is
+    a witness of the work, not the work itself. The page could have left to another
+    address, closed, hung — the run will sort that out itself, with its own steps.
 
-    ⚠ Рядом с кадром кладётся НОМЕР ШАГА, после которого он снят. Кадр
-    снимается только тогда, когда шаг что-то изменил, и порядковый номер
-    кадра шагу не равен: третий кадр — обычно седьмой шаг. Без этой пары
-    подписать плёнку нечем, а подпись и есть то, ради чего её смотрят.
+    ⚠ Next to the frame the STEP NUMBER is laid, after which it was shot. The frame
+    is shot only when the step changed something, and the frame's sequential
+    number does not equal a step: the third frame is usually the seventh step. Without this pair
+    there is nothing to sign the film with, and the signature is the very thing it is watched for.
     """
     if len(film) >= BROWSER_SCENARIO_FILM_MAX:
         return
@@ -276,7 +276,7 @@ async def _film_take(page, film: list, marks: list, step_no: int,
     try:
         shot = await page.screenshot(type='jpeg', quality=quality,
                                      full_page=True, timeout=8000)
-    except Exception:  # noqa: BLE001 — кадр не стоит прогона
+    except Exception:  # noqa: BLE001 — the frame is not worth the run
         return
 
     if shot and not image_film_same(film[-1] if film else b'', shot):
@@ -288,39 +288,39 @@ async def _session_take(session_id: str, name: str, proxy: str = '',
                         user_agent: str = '',
                         extra_headers: dict | None = None,
                         site_id: int = 0) -> tuple[dict, bool]:
-    """Сессия прогона и признак «завели её мы».
+    """The run's session and the "did we start it" flag.
 
-    Свою сессию гасим после прогона, чужую — никогда: сценарий часто крутят на
-    странице, которую человек в этот момент смотрит в живом окне.
+    We snuff our own session after the run, someone else's — never: scenarios are often spun on
+    a page a person is watching at the moment in a live window.
 
-    ⚠ `proxy`, `user_agent` и `extra_headers` действуют только на **свою**
-    вкладку: у готовой сессии выход и отпечаток заданы при открытии, и менять
-    их на ходу Playwright не умеет — это свойства контекста, а не запроса.
+    ⚠ `proxy`, `user_agent` and `extra_headers` act only on a **own**
+    tab: a ready session's egress and print are set on opening, and changing
+    them on the fly Playwright cannot — those are context properties, not request ones.
 
-    ⚠⚠ Параметры отпечатка тело функции использовало, а сигнатура не
-    объявляла: правка была дописана наполовину, и прогон падал
+    ⚠⚠ The print's parameters the function body used, and the signature did not
+    declare them: the edit was appended half-way, and the run fell
     `TypeError: _session_take() takes from 2 to 3 positional arguments but 5
-    were given`. Наружу это выходило пустым ответом контейнера и строкой
-    «Expecting value: line 1 column 1» в карточке — по ней причину не узнать.
+    were given`. Outward this came out as the container's empty answer and a line
+    "Expecting value: line 1 column 1" in the card — by it the reason is unknowable.
     """
     if session_id:
         entry = browser_pool_session_get(session_id)
         if entry is None:
             raise KeyError(session_id)
         if entry['page'].is_closed():
-            raise RuntimeError('страница сессии закрыта')
+            raise RuntimeError('the session page is closed')
         return entry, False
 
     session = await browser_pool_session_open(
-        name=f'сценарий: {name}'[:100], proxy=proxy,
+        name=f'scenario: {name}'[:100], proxy=proxy,
         user_agent=user_agent, extra_headers=extra_headers, site_id=site_id)
     return browser_pool_session_get(session['session_id']), True
 
 
 async def _step_run(page, step: BrowserScenarioStep, index: int, values: dict,
                     secrets: dict, state: dict | None = None) -> dict:
-    """Один шаг с замером и разбором ошибки. Исключения наружу не выпускает:
-    упавший шаг — это строка трассы, а не сбой прогона."""
+    """One step with a measurement and an error parsing. It does not let exceptions outward:
+    a fallen step is a trace line, not a run breakdown."""
     started = time.monotonic()
     value = ''
     ok = True
@@ -332,17 +332,17 @@ async def _step_run(page, step: BrowserScenarioStep, index: int, values: dict,
         ok = bool(step.optional)
         error = browser_scenario_mask(str(e), secrets).strip()[:BROWSER_SCENARIO_RUN_ERROR_LIMIT]
 
-    # Трасса и собранные данные — врозь. Оба поля уезжают в базу, но в разные
-    # колонки (`trace` и `extract`), и список из пятисот записей, положенный в оба,
-    # задвоил бы объём строки журнала. В трассе остаётся счёт записей: по нему видно,
-    # сработал шаг или вернул пусто, а сами записи лежат рядом, в `extract`.
+    # The trace and the collected data — apart. Both fields leave into the database, but into different
+    # columns (`trace` and `extract`), and a list of five hundred records put into both
+    # would have doubled the journal row's volume. In the trace stays the records' count: by it one sees
+    # whether the step worked or returned empty, and the records themselves lie nearby, in `extract`.
     data = value if isinstance(value, list) else None
-    shown = f'записей: {len(value)}' if isinstance(value, list) else value
+    shown = f'records: {len(value)}' if isinstance(value, list) else value
 
     return {
         'index': index,
         'action': step.action,
-        # Цель — до подстановки: в журнале должно остаться `{{password}}`, а не пароль.
+        # The goal — before the substitution: the journal must keep `{{password}}`, not the password.
         'target': browser_scenario_step_target(step),
         'name': step.name,
         'ok': ok,
