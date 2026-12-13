@@ -28,6 +28,7 @@ def sandbox(tmp_path, monkeypatch):
     path = tmp_path / 'transcript.jsonl'
     path.write_text('', encoding='utf-8')
     monkeypatch.setattr(tokens, 'CLAUDE_SESSION_TOKENS_CACHE', str(tmp_path / 'cache.json'))
+    monkeypatch.setattr(tokens, 'CLAUDE_SESSION_TOKENS_SPEED_DIR', str(tmp_path / 'speed'))
     monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': str(path))
     monkeypatch.setattr(tokens.claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix='': [])
     return path
@@ -143,7 +144,7 @@ def test_session_without_transcript_is_zeroes_and_no_title(monkeypatch):
     monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': '')
     summary = _summary()
     assert summary == {'tokens_in': 0, 'tokens_out': 0, 'units': 0.0, 'buckets': {}, 'buckets_in': {},
-                       'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {}}
+                       'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {}, 'speed': 0.0}
 
 
 def test_session_row_without_id_is_skipped():
@@ -335,13 +336,49 @@ def test_buckets_older_than_the_keep_window_are_dropped():
     _seed_cache({'path': str(_transcript_path()), 'offset': 0, 'tin': 10, 'tout': 1, 'units': 10.0,
                  'buckets': {stale: 99.0}, 'buckets_in': {stale: 99}, 'buckets_out': {stale: 1},
                  'ids_tail': [], 'ai': '', 'custom': '', 'shells': {}, 'pending': {},
-                 'wakeup': {'at': 0, 'stop': False, 'delay': 0}})
+                 'wakeup': {'at': 0, 'stop': False, 'delay': 0}, 'speed': {}})
     _transcript(_reply(input_tokens=5))
 
     summary = _summary()
 
     assert stale not in summary['buckets'] and summary['buckets'][_bucket_at(NOW)] == pytest.approx(5)
     assert summary['tokens_in'] == 15 and summary['units'] == pytest.approx(15)
+
+
+# ————— скорость генерации —————
+
+def test_speed_is_output_over_time_from_request_to_the_last_block():
+    """Запрос в NOW, блоки ответа в NOW+2 и NOW+4: 400 токенов за 4 с — 100 ток/с, хвост ответа — тоже время."""
+    _transcript(_request(NOW), _reply(output=400, at=NOW + 2), _reply(output=400, at=NOW + 4))
+    assert _summary()['speed'] == pytest.approx(100)
+
+
+def test_speed_averages_over_all_replies_not_per_reply():
+    """100 токенов за 1 с и 300 за 3 с — 100 ток/с, а не среднее скоростей ответов."""
+    _transcript(_request(NOW), _reply('a', output=100, at=NOW + 1),
+                _request(NOW + 10), _reply('b', output=300, at=NOW + 13))
+    assert _summary()['speed'] == pytest.approx(100)
+
+
+def test_reply_longer_than_the_gap_is_left_out_of_speed():
+    """Ответ через час после запроса — сон машины или обрыв, не скорость модели."""
+    _transcript(_request(NOW - 3600), _reply('a', output=9999, at=NOW),
+                _request(NOW + 10), _reply('b', output=50, at=NOW + 11))
+    assert _summary()['speed'] == pytest.approx(50)
+
+
+def test_speed_survives_reads_and_lands_in_the_session_file(tmp_path):
+    """Замер дочитывается с прошлого места и кладётся числом для статусной строки."""
+    _transcript(_request(NOW), _reply('a', output=100, at=NOW + 1))
+    _summary()
+    _transcript(_request(NOW + 10), _reply('b', output=300, at=NOW + 12), mode='a')
+    assert _summary()['speed'] == pytest.approx(133.3)  # одна цифра после запятой
+    assert (tmp_path / 'speed' / SID).read_text() == '133'
+
+
+def test_session_without_measured_replies_has_zero_speed_and_empty_file(tmp_path):
+    _transcript(_reply(output=10))
+    assert _summary()['speed'] == 0 and (tmp_path / 'speed' / SID).read_text() == ''
 
 
 # ————— пересчёт после обновления формата состояния —————
@@ -392,6 +429,11 @@ def _reply(mid='msg-1', input_tokens=0, cache_write=0, cache_read=0, output=0, a
                                   'cache_read_input_tokens': cache_read, 'output_tokens': output}}}
 
 
+def _request(at) -> dict:
+    """Отправка запроса к модели — строка `api-request`, с неё отсчитывается время ответа."""
+    return {'type': 'api-request', 'sessionId': SID, 'timestamp': _iso(at)}
+
+
 def _bash_background(tool_id, description='', command='collect', at=NOW) -> dict:
     """Вызов Bash фоном — описание есть, номера задачи ещё нет."""
     return {'type': 'assistant', 'timestamp': _iso(at),
@@ -420,7 +462,8 @@ def _transcript(*lines, mode='w'):
     path = _transcript_path()
     with open(path, mode, encoding='utf-8') as handle:
         for line in lines:
-            handle.write(json.dumps(line, ensure_ascii=False) + '\n')
+            # Без пробелов после «:» и «,» — как пишет Claude Code: строка `api-request` узнаётся по началу.
+            handle.write(json.dumps(line, ensure_ascii=False, separators=(',', ':')) + '\n')
     return path
 
 

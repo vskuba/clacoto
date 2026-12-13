@@ -27,6 +27,13 @@
 без интервала): время записи плюс `delaySeconds`, зажатое в [60, 3600], как делает
 Claude Code; `stop` — круги остановлены.
 
+Скорость генерации (`speed`, ток/с) — выход сессии, делённый на время ответов: от отправки
+запроса (строка `api-request`) до последнего
+блока того же `message.id`. В время входит и ожидание первого токена — это средняя скорость,
+какой её видит человек. Ответ дольше `CLAUDE_SESSION_TOKENS_SPEED_GAP` (обрыв, сон машины) не
+считается. Скорость каждой сессии ещё и кладётся числом в `CLAUDE_SESSION_TOKENS_SPEED_DIR/<id>` —
+статусная строка читает её встроенным `read`, без процесса.
+
 ⚠ Транскрипты длинные (десятки МБ), а статусная строка зовёт счёт раз в секунду: файл
 дочитывается с места прошлой остановки, состояние — в `CLAUDE_SESSION_TOKENS_CACHE`.
 """
@@ -52,6 +59,11 @@ CLAUDE_SESSION_TOKENS_CACHE = '~/.cache/claude-session-tokens.json'
 
 # Сколько последних id ответов помнить, чтобы не счесть хвост ответа дважды.
 CLAUDE_SESSION_TOKENS_IDS = 64
+# Ответ дольше стольких секунд в скорость не идёт: обрыв связи, сон машины, повтор запроса.
+CLAUDE_SESSION_TOKENS_SPEED_GAP = 600
+# Скорость сессии числом (ток/с) — файл на сессию, для статусной строки.
+CLAUDE_SESSION_TOKENS_SPEED_DIR = '~/.cache/claude-session-speed'
+
 # Сколько вызовов фоновых команд помнить, пока не пришёл ответ с номером задачи.
 CLAUDE_SESSION_TOKENS_PENDING = 32
 
@@ -63,7 +75,8 @@ def claude_session_tokens(sessions: list) -> dict:
     `buckets`, `buckets_in`, `buckets_out` — цена, вход и выход по 10-минутным корзинам
     (`{начало корзины: число}`, последние 6 ч) — для **текущего** 5-часового окна
     (`claude_session_tokens_since`). `shells` — идущие фоновые команды `{номер: {desc, at}}`;
-    `wakeup` — следующий круг `/loop`: `{at, stop}`.
+    `wakeup` — следующий круг `/loop`: `{at, stop}`; `speed` — средняя скорость генерации, ток/с
+    (0 — ответов с замером ещё нет).
 
     Args:
         sessions: `[{sessionId, cwd}]` — `cwd` нужен, чтобы найти транскрипт без обхода.
@@ -81,7 +94,8 @@ def claude_session_tokens(sessions: list) -> dict:
         path = state.get('path') or claude_session_transcript_path(sid, row.get('cwd') or '')
         if not path:
             result[sid] = {'tokens_in': 0, 'tokens_out': 0, 'units': 0.0, 'buckets': {},
-                           'buckets_in': {}, 'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {}}
+                           'buckets_in': {}, 'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {},
+                           'speed': 0.0}
             continue
         state = _claude_session_tokens_read(path, state)
         cache[sid] = state
@@ -89,7 +103,8 @@ def claude_session_tokens(sessions: list) -> dict:
                        'buckets': state['buckets'], 'buckets_in': state['buckets_in'],
                        'buckets_out': state['buckets_out'],
                        'title': state['custom'] or state['ai'], 'shells': state['shells'],
-                       'wakeup': state['wakeup']}
+                       'wakeup': state['wakeup'], 'speed': _claude_session_tokens_speed(state['speed'])}
+        _claude_session_tokens_speed_save(sid, result[sid]['speed'])
     _claude_session_tokens_save(cache)
     return result
 
@@ -125,28 +140,36 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
     titles = {'ai': state.get('ai') or '', 'custom': state.get('custom') or ''}
     shells, pending = dict(state.get('shells') or {}), dict(state.get('pending') or {})
     wakeup = dict(state.get('wakeup') or {})
+    # Замер скорости: {gen: секунд ответов, out: их выход, start: отправка запроса, mid, last, ok}.
+    speed = dict(state.get('speed') or {})
     try:
         size = os.path.getsize(path)
         # Файл переписан или запись кэша старше раздельного счёта и фоновых команд — заново.
         # Запись `wakeup` без `delay` — старше частоты кругов: тоже заново.
         stale = 'wakeup' not in state or (state['wakeup'] and 'delay' not in state['wakeup'])
-        if size < offset or 'buckets_out' not in state or stale:
+        if size < offset or 'buckets_out' not in state or 'speed' not in state or stale:
             offset, tin, tout, units, seen, titles = 0, 0, 0, 0.0, [], {'ai': '', 'custom': ''}
             buckets, buckets_in, buckets_out = {}, {}, {}
-            shells, pending, wakeup = {}, {}, {}
+            shells, pending, wakeup, speed = {}, {}, {}, {}
         with open(path, 'rb') as handle:
             handle.seek(offset)
             chunk = handle.read()
     except OSError:
         return {'path': path, 'offset': offset, 'tin': tin, 'tout': tout, 'units': units,
                 'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
-                'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup, **titles}
+                'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup,
+                'speed': speed, **titles}
     end = chunk.rfind(b'\n') + 1  # недописанную строку оставить до следующего раза
     weights = _claude_session_tokens_weights()  # расширение зовём раз на дочитывание, не на строку
     for line in chunk[:end].splitlines():
         if b'<task-notification>' in line:
             for number in re.findall(r'<task-id>(\w+)</task-id>', line.decode('utf-8', 'replace')):
                 shells.pop(number, None)
+        # Отправка запроса — начало ответа для замера скорости; строка короткая, без разбора JSON.
+        if line.startswith(b'{"type":"api-request"'):
+            sent = re.search(rb'"timestamp":"([^"]+)"', line)
+            if sent:
+                speed['start'] = _claude_session_tokens_stamp(sent.group(1).decode())
         background = b'run_in_background' in line or b'backgroundTaskId' in line
         waking = b'"ScheduleWakeup"' in line
         if b'"usage"' not in line and b'-title"' not in line and not background and not waking:
@@ -167,6 +190,8 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
             continue
         message = entry.get('message') or {}
         usage, mid = message.get('usage') or {}, message.get('id')
+        if usage and mid and entry.get('type') == 'assistant':
+            _claude_session_tokens_speed_add(speed, mid, entry.get('timestamp'), int(usage.get('output_tokens') or 0))
         if not usage or (mid and mid in seen):
             continue
         if mid:
@@ -186,7 +211,47 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
                                         for table in (buckets, buckets_in, buckets_out))
     return {'path': path, 'offset': offset + end, 'tin': tin, 'tout': tout, 'units': units,
             'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
-            'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup, **titles}
+            'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup,
+            'speed': speed, **titles}
+
+
+def _claude_session_tokens_speed_add(speed: dict, mid: str, stamp, out: int) -> None:
+    # Блок ответа: первый блок `mid` — от отправки запроса, следующие — прирост от прошлого блока.
+    at = _claude_session_tokens_stamp(stamp)
+    if mid == speed.get('mid'):
+        if speed.get('ok') and at > float(speed.get('last') or at):
+            speed['gen'] = float(speed.get('gen') or 0) + at - float(speed['last'])
+        speed['last'] = at
+        return
+    took = at - float(speed.get('start') or 0)
+    speed.update(mid=mid, last=at, ok=0 < took <= CLAUDE_SESSION_TOKENS_SPEED_GAP)
+    if speed['ok']:
+        speed['gen'] = float(speed.get('gen') or 0) + took
+        speed['out'] = int(speed.get('out') or 0) + out
+
+
+def _claude_session_tokens_speed(speed: dict) -> float:
+    gen = float((speed or {}).get('gen') or 0)
+    return round(int(speed.get('out') or 0) / gen, 1) if gen > 0 else 0.0
+
+
+def _claude_session_tokens_speed_save(sid: str, value: float) -> None:
+    # Число ток/с в файл сессии — только при перемене (таблица зовёт счёт раз в ~2 с).
+    folder = os.path.expanduser(CLAUDE_SESSION_TOKENS_SPEED_DIR)
+    path, text = os.path.join(folder, re.sub(r'[^\w-]', '', sid)), str(round(value)) if value else ''
+    try:
+        with open(path, encoding='utf-8') as handle:
+            if handle.read() == text:
+                return
+    except OSError:
+        pass
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(f'{path}.tmp', 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        os.replace(f'{path}.tmp', path)
+    except OSError:
+        pass
 
 
 def _claude_session_tokens_shells(entry: dict, shells: dict, pending: dict) -> None:
