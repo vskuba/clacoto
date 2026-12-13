@@ -1,24 +1,24 @@
-"""Случай E2E: чтение YAML и его разбор в то, что умеет прогон.
+"""E2E case: reading YAML and parsing it into what the run understands.
 
-Случай описывает **одну страницу**: как её зовут человеку, что она стережёт, на
-каких ширинах её смотреть, какие области мерить и что проверить в содержимом.
-Файлы лежат в проекте (`tests_e2e/*.yaml`), а не в слое: селектор живёт в одном
-коммите с шаблоном, который стережёт, — переименовал класс, поправил рядом.
+A case describes **one page**: what it is called for a human, what it guards, at
+which widths to look at it, which areas to measure and what to check in the content.
+Files lie in the project (`tests_e2e/*.yaml`), not in the layer: the selector lives in one
+commit with the template it guards — renamed a class, fixed it nearby.
 
 ```yaml
-name: Трассы — нет ошибок за сегодня
-description: Вкладка «Error». Стережёт, что за текущую дату нет ни одной записи.
+name: Traces — no errors for today
+description: The "Error" tab. Guards that there is not a single record for the current date.
 page: /admin/workflow_trace
 widths: [1440]
 steps:
   - click: '.status-tab[data-status="error"]'
   - wait: 2000
 areas:
-  - name: Лента запусков
+  - name: Run feed
     selector: '#runsList'
     rules: [visible, inside]
 checks:
-  - name: ошибок за сегодня
+  - name: errors for today
     expect: 0
     js: |
       const today = window.fmtTz(new Date().toISOString()).slice(0, 10);
@@ -26,46 +26,46 @@ checks:
         .filter(m => m.textContent.trim().startsWith(today)).length;
 ```
 
-⚠ `areas` и `checks` отвечают на разные вопросы и оба нужны. Область — про
-**вёрстку**: где элемент стоит и цел ли он; проверка — про **содержимое**: что
-страница показывает. Зелёная геометрия у страницы, показывающей вчерашние данные,
-— это зелёный тест на сломанной странице.
+⚠ `areas` and `checks` answer different questions and both are needed. An area is about
+**layout**: where the element stands and whether it is whole; a check is about **content**: what
+the page shows. Green geometry of a page showing yesterday's data
+is a green test on a broken page.
 
-⚠⚠ `js` — тело функции, возвращающее ЧИСЛО, и это ограничение намеренное.
-Вердикт обязан читаться как «ожидали 0, получили 3», а не как «истина/ложь»:
-по булеву ответу нельзя сказать, насколько промах, и отчёт теряет смысл.
+⚠⚠ `js` is a function body returning a NUMBER, and this restriction is deliberate.
+The verdict must read as "expected 0, got 3", not as "true/false":
+from a boolean answer you cannot tell how big the miss is, and the report loses meaning.
 """
 
 import os
 
 import yaml
 
-# Ширины по умолчанию, если случай молчит: узкая мобильная, планшет, широкая.
-# Те же три, что в `frontend_check_rules.md`, § 7 — расходиться им незачем.
+# Default widths if the case is silent: narrow mobile, tablet, wide.
+# The same three as in `frontend_check_rules.md`, § 7 — no reason to diverge.
 TESTS_E2E_CASE_WIDTHS = (360, 768, 1440)
 
-# Высота вьюпорта под ширину. Кадр снимается вьюпортом, а не всей страницей:
-# ниже сгиба страница отвечает прокруткой, и мерить там нечего.
+# Viewport height per width. The frame is taken by viewport, not the whole page:
+# below the fold the page answers with scrolling, and there is nothing to measure there.
 TESTS_E2E_CASE_HEIGHT = {360: 800, 768: 1024, 1440: 900}
 TESTS_E2E_CASE_HEIGHT_DEFAULT = 900
 
-# Сколько ждать шага `wait` по умолчанию и сколько — всего на зонд.
+# How long to wait for a `wait` step by default and how much — total for the probe.
 TESTS_E2E_CASE_WAIT = 1500
 
 
 def tests_e2e_case_load(path: str) -> dict:
-    """Прочитать один случай из YAML-файла.
+    """Read one case from a YAML file.
 
     Args:
-        path: путь к `.yaml`.
+        path: path to the `.yaml`.
 
     Returns:
-        dict: случай с проставленными умолчаниями — `name`, `description`,
+        dict: the case with defaults filled — `name`, `description`,
         `page`, `widths`, `steps`, `areas`, `checks`, `file`.
 
     Raises:
-        ValueError: в случае нет имени или страницы — без них нечего ни
-            запускать, ни показывать на странице результатов.
+        ValueError: the case has no name or page — without them there is nothing
+            to run or to show on the results page.
     """
     with open(path, encoding='utf-8') as fh:
         raw = yaml.safe_load(fh) or {}
@@ -74,16 +74,16 @@ def tests_e2e_case_load(path: str) -> dict:
 
 
 def tests_e2e_case_list(folder: str) -> list:
-    """Все случаи каталога, по имени файла.
+    """All cases of a directory, by file name.
 
     Args:
-        folder: каталог с `*.yaml`.
+        folder: directory with `*.yaml`.
 
     Returns:
-        list: случаи в порядке имён файлов; каталога нет — пустой список.
+        list: cases in file name order; no directory — empty list.
 
-    ⚠ Порядок по имени, а не по времени правки: прогон должен давать один и тот
-    же порядок строк, иначе страница результатов «дрожит» между прогонами.
+    ⚠ Order by name, not by edit time: the run must give the same
+    row order, otherwise the results page "trembles" between runs.
     """
     if not os.path.isdir(folder):
         return []
@@ -96,11 +96,11 @@ def tests_e2e_case_list(folder: str) -> list:
 
 
 def tests_e2e_case_parse(raw: dict, path: str = '') -> dict:
-    """Сырой YAML → случай с умолчаниями; см. `tests_e2e_case_load`."""
+    """Raw YAML → case with defaults; see `tests_e2e_case_load`."""
     name = str(raw.get('name') or '').strip()
     page = str(raw.get('page') or '').strip()
     if not name or not page:
-        raise ValueError(f'случай без имени или страницы: {path or raw}')
+        raise ValueError(f'case without name or page: {path or raw}')
 
     widths = [int(one) for one in (raw.get('widths') or TESTS_E2E_CASE_WIDTHS)]
 
@@ -123,46 +123,46 @@ def tests_e2e_case_parse(raw: dict, path: str = '') -> dict:
 
 
 def tests_e2e_case_peer(raw: dict, name: str, path: str = '') -> dict:
-    """Вторая сторона случая — та же проверка на СОСЕДНЕЙ установке.
+    """The second side of a case — the same check on a NEIGHBOUR installation.
 
     Args:
-        raw: блок `peer` из YAML — своя `page`, `steps`, `areas`, `checks`.
-        name: имя случая; попадает в имя стороны для отчёта.
-        path: файл случая — для текста отказа.
+        raw: the `peer` block from YAML — own `page`, `steps`, `areas`, `checks`.
+        name: case name; goes into the side name for the report.
+        path: case file — for the refusal text.
 
     Returns:
-        dict: случай в том же виде, что и основной, — его гоняет та же
-        `tests_e2e_run_case`, только с адресом и учёткой соседа.
+        dict: the case in the same form as the main one — it is run by the same
+        `tests_e2e_run_case`, only with the neighbour address and account.
 
     Raises:
-        ValueError: у стороны нет страницы.
+        ValueError: the side has no page.
 
-    ## ⚠⚠ Зачем вторая сторона, если можно два случая
+    ## ⚠⚠ Why a second side if two cases are possible
 
-    Затем, что доказательство здесь — **пара кадров**, а не два отдельных
-    снимка. Вопрос «письмо, доставленное там, отмечено доставленным тут»
-    требует видеть обе стороны одного и того же события; разнеси их по двум
-    случаям на двух установках — и они снимутся в разное время, лягут в разные
-    прогоны и в разные таблицы, а сопоставлять их будет человек глазами по
-    двум вкладкам. Это ровно та работа, которую тест должен снимать.
+    Because the proof here is a **pair of frames**, not two separate
+    shots. The question "a letter delivered there is marked delivered here"
+    requires seeing both sides of the same event; spread them over two
+    cases on two installations — and they will be shot at different times, lie in different
+    runs and different tables, and a human will compare them by eye across
+    two tabs. That is exactly the work the test should remove.
 
-    ⚠ Ширины сторона не имеет своих: их задаёт случай. Кадры сторон обязаны
-    быть одной ширины, иначе их неудобно класть рядом.
+    ⚠ The side has no widths of its own: the case sets them. Side frames must
+    be of one width, otherwise they are inconvenient to put side by side.
 
-    ⚠ Адрес и учётка соседа в YAML **не пишутся** — они приходят окружением
-    установки (`E2E_PEER_URL`, `E2E_PEER_USER`, `E2E_PEER_PASSWORD`). Случай
-    один на все установки, а сосед у каждой свой: у разработчика контейнер
-    рядом, на проде публичный адрес.
+    ⚠ The neighbour address and account are **not written** in YAML — they come from the installation
+    environment (`E2E_PEER_URL`, `E2E_PEER_USER`, `E2E_PEER_PASSWORD`). The case
+    is one for all installations, and each has its own neighbour: a developer has a container
+    nearby, prod has a public address.
     """
     page = str((raw or {}).get('page') or '').strip()
     if not page:
-        raise ValueError(f'сторона соседа без страницы: {path or name}')
+        raise ValueError(f'neighbour side without page: {path or name}')
 
     return {
-        # ⚠⚠ Имя у стороны ТО ЖЕ, что у случая, и своего ей не положено.
-        # Страница результатов собирает карточку по имени: дай стороне своё —
-        # и пара разъедется на две карточки, то есть ровно в то, ради отказа
-        # от чего она заведена. Сторону различает `page`, он уже в схеме.
+        # ⚠⚠ The side name is THE SAME as the case's, and it is not allowed its own.
+        # The results page assembles a card by name: give the side its own —
+        # and the pair splits into two cards, that is, exactly into what it was
+        # created to avoid. The side is distinguished by `page`, it is already in the schema.
         'name': name,
         'description': str((raw or {}).get('description') or '').strip(),
         'page': page,
@@ -174,13 +174,13 @@ def tests_e2e_case_peer(raw: dict, name: str, path: str = '') -> dict:
 
 
 def tests_e2e_case_size(width: int) -> tuple:
-    """Вьюпорт под ширину: (ширина, высота)."""
+    """Viewport per width: (width, height)."""
     return int(width), TESTS_E2E_CASE_HEIGHT.get(int(width),
                                                  TESTS_E2E_CASE_HEIGHT_DEFAULT)
 
 
 def _tests_e2e_case_areas(raw: dict) -> list:
-    """Блок `areas` с умолчаниями; общий у случая и у стороны соседа."""
+    """The `areas` block with defaults; shared by the case and the neighbour side."""
     return [{
         'name': str(area.get('name') or area.get('selector') or '—'),
         'selector': str(area.get('selector') or ''),
@@ -189,7 +189,7 @@ def _tests_e2e_case_areas(raw: dict) -> list:
 
 
 def _tests_e2e_case_checks(raw: dict) -> list:
-    """Блок `checks` с умолчаниями; общий у случая и у стороны соседа."""
+    """The `checks` block with defaults; shared by the case and the neighbour side."""
     return [{
         'name': str(check.get('name') or '—'),
         'expect': int(check.get('expect') or 0),

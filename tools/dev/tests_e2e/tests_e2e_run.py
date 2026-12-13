@@ -1,9 +1,9 @@
-"""Прогон случая: страница → кадр, замеры, вердикты. Результат — словарём.
+"""Case run: page → frame, measurements, verdicts. Result — as a dict.
 
-Здесь кончается общее и начинается проектное. Прогон **ничего не знает** ни про
-базу, ни про страницу результатов: он отдаёт словарь на случай × ширину, а куда
-его положить — дело проекта. Поэтому каркас и едет во все проекты целиком, а
-таблица у каждого своя.
+Here the common ends and the project begins. The run **knows nothing** about
+the database or the results page: it gives a dict per case × width, and where
+to put it is the project's business. So the frame goes to all projects whole, and
+each has its own table.
 
 ```python
 for width in case['widths']:
@@ -11,13 +11,13 @@ for width in case['widths']:
     await e2e_row_write(run_uuid, result)
 ```
 
-⚠⚠ Функция **синхронная**, и зовут её из async-кода через `asyncio.to_thread`.
-Внутри три запуска Chrome подряд через `subprocess`, и каждый блокирует поток на
-секунды: позови её прямо из кронджоба — и встанет весь его цикл событий.
+⚠⚠ The function is **synchronous**, and it is called from async code via `asyncio.to_thread`.
+Inside, three Chrome launches in a row via `subprocess`, each blocking the thread for
+seconds: call it straight from a cron job — and its whole event loop stops.
 
-⚠ Страница панели живёт за входом, поэтому прогон идёт не по её адресу, а по
-копии (`uvicorn_mirror`): копия несёт куку входа и проксирует `/api/` на панель.
-Без этого вместо страницы снимался бы экран входа — и кадр выглядел бы честно.
+⚠ The panel page lives behind login, so the run goes not to its address but to
+a copy (`uvicorn_mirror`): the copy carries the login cookie and proxies `/api/` to the panel.
+Without this the login screen would be shot instead of the page — and the frame would look honest.
 """
 
 import os
@@ -34,27 +34,27 @@ from tests_e2e.tests_e2e_shot import tests_e2e_shot_marked
 def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
                        names: tuple = (), chrome: str = '',
                        user: str = '', password: str = '') -> dict:
-    """Прогнать случай в одной ширине.
+    """Run a case at one width.
 
     Args:
-        case: случай (`tests_e2e_case_load`).
-        width: ширина вьюпорта.
-        folder: куда положить кадры.
-        base: адрес панели; пусто — `uvicorn_panel_base()`.
-        names: (имя чистого файла, имя размеченного); пусто — по имени случая.
-        chrome: путь к бинарю браузера.
-        user, password: под кем входить в панель; пусто — `ADMIN_USERNAME`/
-            `ADMIN_PASSWORD`. ⚠ Своей учёткой — у автоматики она отдельная от
-            загрузочного администратора.
+        case: the case (`tests_e2e_case_load`).
+        width: viewport width.
+        folder: where to put frames.
+        base: panel address; empty — `uvicorn_panel_base()`.
+        names: (plain file name, marked file name); empty — by case name.
+        chrome: browser binary path.
+        user, password: under whom to log into the panel; empty — `ADMIN_USERNAME`/
+            `ADMIN_PASSWORD`. ⚠ With its own account — automation has one separate from
+            the bootstrap administrator.
 
     Returns:
         dict: `name`, `description`, `page`, `width`, `status`, `areas`,
         `console`, `shot_path`, `shot_plain_path`, `error`, `duration_ms`.
-        `status` — `ok`, `fail` (нашли дефект) или `error` (прогон не состоялся).
+        `status` — `ok`, `fail` (a defect found) or `error` (the run did not happen).
 
-    ⚠ Исключение наружу не выпускается: сорвавшийся случай — это `error`-строка
-    в отчёте, а не упавший прогон. Иначе один мёртвый случай уносил бы с собой
-    все остальные, и страница результатов осталась бы вчерашней.
+    ⚠ No exception is let out: a broken case is an `error` row
+    in the report, not a fallen run. Otherwise one dead case would take
+    all the rest with it, and the results page would stay yesterday's.
     """
     began = time.time()
     size = tests_e2e_case_size(width)
@@ -66,8 +66,8 @@ def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
             'page': case['page'], 'width': width}
 
     try:
-        # ⚠⚠ Кадр и замер — ОДИН прогон браузера: см. шапку `tests_e2e_probe`.
-        # Разнеси их — и на кадре окажется состояние до шагов случая.
+        # ⚠⚠ Frame and measurement — ONE browser run: see the `tests_e2e_probe` header.
+        # Spread them — and the frame shows the state before the case steps.
         with uvicorn_mirror(case['page'], base=base,
                             user=user, password=password) as url:
             seen = tests_e2e_probe(url, case, size, shot=plain, chrome=chrome)
@@ -92,11 +92,11 @@ def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
 
 
 def tests_e2e_run_verdicts(case: dict, seen: dict) -> list:
-    """Замеры зонда → список областей с вердиктами.
+    """Probe measurements → list of areas with verdicts.
 
-    Проверки содержимого (`checks`) приходят сюда же, отдельной областью без
-    координат: на странице результатов они читаются тем же списком, что и
-    геометрия, — у человека один вопрос «что не сошлось», а не два.
+    Content checks (`checks`) come here too, as a separate area without
+    coordinates: on the results page they read as the same list as
+    geometry — a human has one question "what did not agree", not two.
     """
     viewport = int(seen.get('viewport') or 0)
     out = []
@@ -117,23 +117,23 @@ def tests_e2e_run_verdicts(case: dict, seen: dict) -> list:
         verdicts = [tests_e2e_rule_check_value(check, (seen.get('checks') or {}).get(check['name']))
                     for check in checks]
         out.append({
-            'name': 'Содержимое',
+            'name': 'Content',
             'selector': '',
             'rect': None,
             'rules': verdicts,
             'status': 'ok' if all(one['status'] == 'ok' for one in verdicts) else 'fail',
         })
 
-    # Шаг, который не вышел, — это не провал вёрстки, а непроверенная страница:
-    # не нажалась вкладка — мерили не то, что просили.
+    # A step that failed is not a layout failure but an unchecked page:
+    # the tab was not clicked — measured not what was asked.
     broken = seen.get('steps') or []
     if broken:
         out.append({
-            'name': 'Шаги до замера',
+            'name': 'Steps before measurement',
             'selector': '',
             'rect': None,
-            'rules': [{'name': one.get('step', 'шаг'), 'status': 'fail',
-                       'detail': one.get('error', 'не выполнился')} for one in broken],
+            'rules': [{'name': one.get('step', 'step'), 'status': 'fail',
+                       'detail': one.get('error', 'did not run')} for one in broken],
             'status': 'fail',
         })
 
