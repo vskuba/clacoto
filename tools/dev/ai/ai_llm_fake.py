@@ -1,81 +1,81 @@
-"""Подменный сервис LLM: отвечает то, что заранее велел тест.
+"""Substitute LLM service: answers what the test ordered in advance.
 
-⚠ Лежит **рядом с `ai_think`, а не в `ai/provider/`**: провайдер — это стратегия
-сборки модели для нашего кода, а здесь обратная сторона — сервис, к которому наш
-код обращается. В `provider/` ищут, чем говорить с моделью, а не саму модель.
+⚠ Lies **next to `ai_think`, not in `ai/provider/`**: a provider is a strategy
+for assembling a model for our code, while here is the reverse side — the service our
+code addresses. In `provider/` they look for what to talk to the model with, not the model itself.
 
-Запуск:
+Launch:
 
     python -m ai.ai_llm_fake --port 8099
 
-Адрес кладут в `LLM_FAKE_API_URL`, и модель `fake/...` идёт сюда вместо живой.
+The address is put into `LLM_FAKE_API_URL`, and the model `fake/...` comes here instead of the live one.
 
-## ⚠⚠ Ответы задаёт тест, а не сервис
+## ⚠⚠ Answers are set by the test, not the service
 
-Первая версия пробовала **угадывать** ответ по промпту: разбирала просьбу «верни
-JSON с такими ключами», подставляла заготовки по именам и типам. Это тупик, и он
-проявился сразу: подпрогон фактов ждал `0`, ветка чата — текст, судья — свой
-конверт, и каждый новый шаг workflow требовал править сервис. Подмена, которая
-угадывает, всегда отстаёт от того, что у неё спрашивают.
+The first version tried to **guess** the answer from the prompt: parsed the request "return
+JSON with such keys", substituted blanks by names and types. This is a dead end, and it
+showed at once: the facts sub-run expected `0`, the chat branch — text, the judge — its own
+envelope, and every new workflow step required editing the service. A substitute that
+guesses always lags behind what it is asked.
 
-Теперь сценарий приходит **от теста** — по ответу на каждый шаг, который зовёт
-модель (`llm_to_json`, `return_response_llm`). Прочие шаги сюда не обращаются
-вовсе: инструменты, переходы и подстановка работают по-настоящему, и подменять
-их нечем — они и есть предмет проверки.
+Now the scenario comes **from the test** — per answer for each step that calls
+the model (`llm_to_json`, `return_response_llm`). Other steps do not address here
+at all: tools, transitions and substitution work for real, and there is nothing to substitute
+them with — they are the subject of the check themselves.
 
-    POST /fixtures  {"rules": [{"when": "кусок промпта", "answer": {...}}],
+    POST /fixtures  {"rules": [{"when": "prompt fragment", "answer": {...}}],
                      "default": {...}}
 
-На каждый запрос сервис берёт **первое правило**, чья примета встретилась в
-промпте, и отдаёт его ответ. Не совпало ни одно — `default`.
+On each request the service takes the **first rule** whose sign occurred in the
+prompt, and gives its answer. None matched — `default`.
 
-## ⚠⚠ `once` — правило на один раз
+## ⚠⚠ `once` — a rule for one time
 
     {"when": "\"invite_ok\"", "answer": {"invite_ok": "no"}, "once": true}
 
-Сработав, такое правило снимается, и тот же вопрос во второй раз уходит правилу
-ниже. Этим ставят сценарий «сначала иначе, потом как обычно»: судья бракует
-черновик один раз, а на повторе пропускает.
+Having fired, such a rule is removed, and the same question a second time goes to the rule
+below. This sets the scenario "first differently, then as usual": the judge rejects
+the draft once, and on the repeat lets it through.
 
-⚠ Без `once` такой сценарий не выразить: примета — кусок промпта, а у двух
-проходов одного шага промпт **один и тот же**. Шаг, чей отказ уводит поток назад,
-при вечном «нет» гоняет круг до предела шагов движка — прогон обрывается, и
-проверенной остаётся одна попытка вместо развилки.
+⚠ Without `once` such a scenario cannot be expressed: the sign is a prompt fragment, and two
+passes of one step have **the same** prompt. A step whose refusal leads the flow back,
+with an eternal "no", runs the circle to the engine's step limit — the run breaks, and
+one attempt stays checked instead of the fork.
 
-⚠ Примета — кусок **промпта**, а не имя шага: имени шага в запросе нет вовсе,
-движок его не шлёт. Зато промпт шага уникален, и куска из него довольно, чтобы
-шаг назвать.
+⚠ The sign is a fragment of the **prompt**, not the step name: the step name is absent from the request entirely,
+the engine does not send it. But the step prompt is unique, and a fragment of it is enough
+to name the step.
 
-## ⚠ Журнал вызовов
+## ⚠ Call log
 
-`GET /calls` отдаёт, сколько раз и с какими промптами звали. По нему тест
-проверяет, что шаг вообще спрашивал модель, — и видит настоящий промпт, если
-правило не совпало.
+`GET /calls` gives how many times and with which prompts it was called. By it the test
+checks that the step asked the model at all — and sees the real prompt if
+the rule did not match.
 
-## ⚠⚠ У каждого прогона свой сценарий — заголовком
+## ⚠⚠ Each run has its own scenario — by a header
 
-Сценарий хранится **не один на сервис**, а по ключу из заголовка
-`X-Fake-Session`. Тест кладёт правила с ключом, движок приходит за ответом с тем
-же ключом, и сервис их сводит:
+The scenario is stored **not one per service**, but by the key from the header
+`X-Fake-Session`. The test puts rules with a key, the engine comes for the answer with the
+same key, and the service joins them:
 
-    POST /fixtures          X-Fake-Session: 9f1c…   ← правила этого прогона
-    POST /chat/completions   X-Fake-Session: 9f1c…   ← ответ по ним же
+    POST /fixtures          X-Fake-Session: 9f1c…   ← rules of this run
+    POST /chat/completions   X-Fake-Session: 9f1c…   ← answer by the same
 
-Ключом служит `session_uuid` — тот самый, что тест кладёт в `/chat/ask`, а движок
-несёт до самой модели, включая подпрогоны. Своего заводить не надо: он уже
-уникален и уже идёт насквозь.
+The key is `session_uuid` — the very one the test puts into `/chat/ask`, and the engine
+carries to the model itself, including sub-runs. No need to start an own one: it is already
+unique and already goes through.
 
-⚠⚠ **Вот зачем это.** Пока сценарий был один, два прогона pytest разом затирали
-друг другу правила: второй зеленел на ответах первого либо краснел непонятно. С
-ключом их можно гонять сколько угодно — хоть сотнями, хоть в `xdist`.
+⚠⚠ **This is what it is for.** While the scenario was one, two pytest runs at once overwrote
+each other's rules: the second went green on the first's answers or red unclearly. With
+a key they can be run as many as you like — even by hundreds, even in `xdist`.
 
-⚠ Заголовка нет — работает общая ячейка (ключ пустой). Так ходят проверки живости
-и `curl` руками: ломать их ради разделения незачем.
+⚠ No header — the common cell works (empty key). That is how aliveness checks
+and manual `curl` go: breaking them for the sake of separation is pointless.
 
-## ⚠ Зависимостей нет
+## ⚠ No dependencies
 
-Стандартный `http.server`: сервис поднимается рядом с тестами и в CI, и тянуть
-ради него фреймворк значило бы чинить его установку там, где всё уже работает.
+Standard `http.server`: the service is raised next to the tests and in CI, and pulling
+a framework for it would mean fixing its installation where everything already works.
 """
 import argparse
 import json
@@ -84,61 +84,61 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# Что отвечаем, когда тест не задал ни правил, ни умолчания.
+# What we answer when the test set neither rules nor a default.
 #
-# ⚠ Пустая строка, а не выдуманный текст: сценария нет — значит тест про эти
-# ответы ничего не утверждает, и подсовывать ему правдоподобные слова незачем.
+# ⚠ An empty string, not invented text: no scenario — means the test asserts nothing
+# about these answers, and slipping it plausible words is pointless.
 FAKE_TEXT = ''
 
-# Сколько последних вызовов помним — на каждый прогон. ⚠ Не «все»: сервис живёт
-# между прогонами, и неограниченный список рос бы всю неделю.
+# How many last calls we remember — per run. ⚠ Not "all": the service lives
+# between runs, and an unlimited list would grow all week.
 FAKE_CALLS_MAX = 200
 
-# Заголовок, которым прогон называет себя. ⚠ Имя со своей приставкой: в запросе
-# рядом живут заголовки клиента OpenAI, и `X-Session` среди них не сказал бы, чей он.
+# The header by which the run names itself. ⚠ A name with its own prefix: in the request
+# OpenAI client headers live nearby, and `X-Session` among them would not say whose it is.
 FAKE_SESSION_HEADER = 'X-Fake-Session'
 
-# Сколько прогонов помним разом. ⚠⚠ Предел обязателен: ключ — `session_uuid`,
-# новый на каждый вызов, и без вытеснения сервис за неделю накопил бы десятки
-# тысяч ячеек. Вытесняется самая давняя по последнему обращению.
+# How many runs we remember at once. ⚠⚠ A limit is mandatory: the key is `session_uuid`,
+# new per call, and without eviction the service would accumulate tens of
+# thousands of cells in a week. The oldest by last access is evicted.
 FAKE_SESSIONS_MAX = 256
 
 
 class FakeState:
-    """Сценарии и журналы вызовов — по ячейке на прогон, под замком.
+    """Scenarios and call logs — a cell per run, under a lock.
 
-    ⚠ Замок обязателен: `ThreadingHTTPServer` обслуживает запросы в разных
-    потоках, а движок workflow шлёт их подряд, да ещё и из подпрогонов.
+    ⚠ A lock is mandatory: `ThreadingHTTPServer` serves requests in different
+    threads, and the workflow engine sends them in a row, and from sub-runs too.
 
-    ## ⚠⚠ Ячейка на прогон, а не одна на сервис
+    ## ⚠⚠ A cell per run, not one per service
 
-    Ключ — значение заголовка `X-Fake-Session`, то есть `session_uuid` прогона.
-    Пока сценарий был один, два pytest разом затирали друг другу правила; теперь
-    их можно гонять сколько угодно.
+    The key is the value of the `X-Fake-Session` header, that is, the run's `session_uuid`.
+    While the scenario was one, two pytest runs at once overwrote each other's rules; now
+    they can be run as many as you like.
 
-    ⚠ Ключа нет — работает общая ячейка (пустая строка). Так ходят проверки
-    живости и `curl` руками.
+    ⚠ No key — the common cell works (empty string). That is how aliveness checks
+    and manual `curl` go.
     """
 
     def __init__(self):
         self.lock = threading.Lock()
-        # ключ прогона → {'rules', 'default', 'calls', 'at'}
+        # run key → {'rules', 'default', 'calls', 'at'}
         self.cells: dict = {}
 
     def fixtures_set(self, key: str, rules: list, default=None,
                      forget: bool = True) -> None:
-        """Заменить сценарий этого прогона целиком.
+        """Replace this run's scenario entirely.
 
         Args:
-            key: чей сценарий — ключ из заголовка.
-            rules: правила «примета промпта → ответ».
-            default: чем отвечать, когда не совпало ни одно.
-            forget: забыть ли прежние вызовы.
+            key: whose scenario — the key from the header.
+            rules: "prompt sign → answer" rules.
+            default: what to answer when none matched.
+            forget: whether to forget the previous calls.
 
-        ⚠⚠ **Снятие сценария журнал не чистит**, и это не мелочь: правило,
-        переставшее совпадать, разбирают **после** теста — а фикстура снимает
-        сценарий на выходе. Чисти она заодно и журнал, диагностика пропадала бы
-        ровно в тот момент, когда за ней приходят.
+        ⚠⚠ **Removing the scenario does not clean the log**, and this is no trifle: a rule
+        that stopped matching is examined **after** the test — while the fixture removes
+        the scenario on exit. Clean it the log too, and the diagnostics would disappear
+        exactly at the moment they are come for.
         """
         with self.lock:
             cell = self._cell(key)
@@ -149,17 +149,17 @@ class FakeState:
                 cell['calls'] = []
 
     def answer_for(self, key: str, prompt: str) -> str:
-        """Ответ по первому совпавшему правилу этого прогона; иначе умолчание.
+        """Answer by the first matched rule of this run; otherwise the default.
 
-        ⚠⚠ Правило с `once` срабатывает **один раз** и снимается: тот же вопрос
-        во второй раз уйдёт правилу ниже. Этим ставят сценарий «сначала иначе,
-        потом как обычно».
+        ⚠⚠ A rule with `once` fires **one time** and is removed: the same question
+        a second time goes to the rule below. This sets the scenario "first differently,
+        then as usual".
 
-        Без него такой сценарий не выразить вовсе. Правила сопоставляются с
-        **куском промпта**, а у двух проходов одного шага промпт один и тот же —
-        значит и ответ один и тот же. Шаг, чей отказ уводит поток назад (судья,
-        валидатор, проверка языка), при вечном «нет» гоняет круг до предела шагов
-        движка: прогон обрывается, а проверялась ровно одна попытка.
+        Without it such a scenario cannot be expressed at all. Rules are matched against
+        a **prompt fragment**, and two passes of one step have the same prompt —
+        so the answer is the same too. A step whose refusal leads the flow back (judge,
+        validator, language check), with an eternal "no", runs the circle to the engine's
+        step limit: the run breaks, and exactly one attempt was checked.
         """
         with self.lock:
             cell = self._cell(key)
@@ -170,8 +170,8 @@ class FakeState:
                 mark = str((rule or {}).get('when') or '')
 
                 if mark and mark in prompt:
-                    # ⚠ Снимаем **до** ответа: вернувшись, из-под замка мы уже
-                    # вышли, и снимать стало бы некому.
+                    # ⚠ Remove **before** the answer: having returned, we are already
+                    # out from under the lock, and there would be no one to remove.
                     if (rule or {}).get('once'):
                         del cell['rules'][index]
 
@@ -185,28 +185,28 @@ class FakeState:
             return list(self._cell(key)['calls'])
 
     def _cell(self, key: str) -> dict:
-        """Ячейка прогона; нет — завести и вытеснить самую давнюю.
+        """The run's cell; absent — start one and evict the oldest.
 
-        ⚠ Зовётся **под замком** — своего не берёт.
+        ⚠ Called **under the lock** — takes no own one.
 
-        ⚠⚠ Вытеснение по последнему обращению, а не по заведению: долгий прогон
-        живёт минуты и за это время успевает пропустить мимо себя сотню чужих
-        ключей. Считай мы по заведению, его собственная ячейка исчезла бы
-        посередине, и правила перестали бы совпадать без единой ошибки.
+        ⚠⚠ Eviction by last access, not by creation: a long run
+        lives minutes and in that time manages to let a hundred foreign keys
+        pass by. Count by creation, and its own cell would disappear
+        in the middle, and the rules would stop matching without a single error.
         """
         key = str(key or '')
         cell = self.cells.get(key)
 
         if cell is None:
-            # ⚠ Отметка времени ставится **сразу**: вытеснение ниже сравнивает
-            # ячейки по ней, и заведённая без отметки уронила бы сравнение.
+            # ⚠ The timestamp is set **at once**: the eviction below compares
+            # cells by it, and one started without a mark would drop the comparison.
             cell = {'rules': [], 'default': None, 'calls': [], 'at': time.time()}
             self.cells[key] = cell
 
-            # ⚠ Общая ячейка из отбора исключена, а не прерывает его: окажись она
-            # самой давней, вытеснение останавливалось бы на ней — и предел
-            # перестал бы работать вовсе. Хозяина у неё нет, завести заново её
-            # некому.
+            # ⚠ The common cell is excluded from the selection, not interrupting it: were it
+            # the oldest, eviction would stop on it — and the limit
+            # would stop working entirely. It has no owner, no one to start it
+            # anew.
             while len(self.cells) > FAKE_SESSIONS_MAX:
                 older = [k for k in self.cells if k != '' and k != key]
 
@@ -224,11 +224,11 @@ STATE = FakeState()
 
 
 def _as_text(answer) -> str:
-    """Ответ в том виде, в каком его увидит движок.
+    """The answer in the form the engine will see it.
 
-    ⚠ Словарь и список отдаём **JSON-строкой**: шаг `llm_to_json` просит у модели
-    JSON текстом и разбирает его сам. Тест при этом пишет обычный словарь — так
-    сценарий читается, а не собирается из кавычек.
+    ⚠ A dict and a list are given **as a JSON string**: the `llm_to_json` step asks the model
+    for JSON as text and parses it itself. The test meanwhile writes an ordinary dict — so
+    the scenario reads, not assembled from quotes.
     """
     if answer is None:
         return FAKE_TEXT
@@ -240,10 +240,10 @@ def _as_text(answer) -> str:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Ручки сервиса: ответ модели, загрузка сценария, журнал вызовов."""
+    """Service endpoints: model answer, scenario upload, call log."""
 
-    # ⚠ Тишина в консоли: сервис поднимается рядом с тестами, и строка на каждый
-    # запрос заслонила бы их вывод.
+    # ⚠ Silence in the console: the service is raised next to the tests, and a line per
+    # request would overshadow their output.
     def log_message(self, fmt, *args):
         pass
 
@@ -255,8 +255,8 @@ class _Handler(BaseHTTPRequestHandler):
 
             return
 
-        # ⚠ `/models` спрашивают проверки живости — отвечаем, чтобы подмена
-        # выглядела обычным сервисом и там.
+        # ⚠ `/models` is asked by aliveness checks — we answer so the substitute
+        # looks like an ordinary service there too.
         if path.endswith('/models'):
             self._send({'object': 'list', 'data': [{'id': 'fake', 'object': 'model'}]})
 
@@ -265,7 +265,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send({'status': 'ok'})
 
     def do_DELETE(self):
-        # ⚠ Журнал оставляем: за ним приходят уже после теста.
+        # ⚠ Keep the log: it is come for already after the test.
         STATE.fixtures_set(self._key(), [], None, forget=False)
         self._send({'status': 'ok'})
 
@@ -276,10 +276,10 @@ class _Handler(BaseHTTPRequestHandler):
             STATE.fixtures_set(self._key(), payload.get('rules') or [],
                                payload.get('default'))
             self._send({'status': 'ok', 'rules': len(payload.get('rules') or []),
-                        # ⚠ Ключ возвращаем: по нему тест видит, что сервис его
-                        # **получил**. Потеряйся заголовок по дороге, правила
-                        # легли бы в общую ячейку, а движок искал бы в своей — и
-                        # это была бы тихая беда, а не красное.
+                        # ⚠ Return the key: by it the test sees that the service
+                        # **received** it. Lose the header on the way, and the rules
+                        # would land in the common cell while the engine looked in its own — and
+                        # that would be a quiet trouble, not a red.
                         'session': self._key()})
 
             return
@@ -287,7 +287,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._completion(payload)
 
     def _completion(self, payload: dict) -> None:
-        """Ответ модели на запрос `/chat/completions`."""
+        """Model answer to a `/chat/completions` request."""
         messages = payload.get('messages') or []
         prompt = '\n'.join(str((one or {}).get('content') or '') for one in messages)
         content = STATE.answer_for(self._key(), prompt)
@@ -302,16 +302,16 @@ class _Handler(BaseHTTPRequestHandler):
                 'message': {'role': 'assistant', 'content': content},
                 'finish_reason': 'stop',
             }],
-            # ⚠ Расход нужен: вызывающий пишет его в журнал и в трассу, а `None`
-            # там читался бы как «шаг не ходил к модели».
+            # ⚠ The usage is needed: the caller writes it into the log and the trace, and `None`
+            # there would read as "the step did not go to the model".
             'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
         })
 
     def _key(self) -> str:
-        """Чей это прогон. Пусто — общая ячейка.
+        """Whose run this is. Empty — the common cell.
 
-        ⚠ Заголовки HTTP регистр не различают, и `self.headers` это учитывает: клиент
-        вправе прислать `x-fake-session`, и найдётся он тем же обращением.
+        ⚠ HTTP headers do not distinguish case, and `self.headers` accounts for this: the client
+        has the right to send `x-fake-session`, and it is found by the same access.
         """
         return str(self.headers.get(FAKE_SESSION_HEADER) or '').strip()
 
@@ -335,10 +335,10 @@ class _Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Подменный OpenAI-совместимый сервис: отвечает по сценарию теста.')
+        description='Substitute OpenAI-compatible service: answers by the test scenario.')
     parser.add_argument('--host', default='0.0.0.0')
     parser.add_argument('--port', type=int, default=8099)
     args = parser.parse_args()
 
-    print(f'подменная LLM слушает {args.host}:{args.port}', flush=True)
+    print(f'substitute LLM listening on {args.host}:{args.port}', flush=True)
     ThreadingHTTPServer((args.host, args.port), _Handler).serve_forever()
