@@ -197,15 +197,15 @@ def test_flat_cli_writes_a_flat_record(monkeypatch):
     """The flat entry (`--flat`) leaves the record itself: the kind `flat`, the query, the top of finds, the reranker off."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
-    tf_module.main(['разовый', 'запрос', 'к', 'базе', '--flat'])
+    tf_module.main(['one-off', 'database', 'query', '--flat'])
 
     record, = journal.tool_find_journal_load()
 
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_FLAT
-    assert record['query'] == 'разовый запрос к базе'
+    assert record['query'] == 'one-off database query'
     step, = record['steps']
 
-    assert step['text'] == 'разовый запрос к базе' and step['lexical'] == 'db_query'
+    assert step['text'] == 'one-off database query' and step['lexical'] == 'db_query'
     assert step['reranker'] is None and step['reranker_score'] is None   # the reranker is turned off by the measurement
     assert record['saved_recipe'] is None                                # no recipe found in the project
 
@@ -214,12 +214,12 @@ def test_chain_cli_writes_a_chain_record(monkeypatch):
     """A multi-step query — a chain record: one step per each step, the step order as in the output."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
-    tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
+    tf_module.main(['one-off', 'database', 'query', 'then', 'open', 'the', 'console'])
 
     record, = journal.tool_find_journal_load()
 
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_CHAIN
-    assert [step['text'] for step in record['steps']] == ['разовый запрос к базе', 'открыть консоль']
+    assert [step['text'] for step in record['steps']] == ['one-off database query', 'open the console']
     assert record['steps'][0]['lexical'] == 'db_query'      # the step took the top of its own project
     assert all(step['lexical'] for step in record['steps'])   # every step chose a tool
 
@@ -237,8 +237,8 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
         def entry(self) -> str:
             return 'bin/cai find'
 
-    AcmeFind().main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
-    AcmeFind().main(['разовый', 'запрос', 'к', 'базе', '--flat'])
+    AcmeFind().main(['one-off', 'database', 'query', 'then', 'open', 'the', 'console'])
+    AcmeFind().main(['one-off', 'database', 'query', '--flat'])
 
     kinds = [record['kind'] for record in journal.tool_find_journal_load()]
 
@@ -251,10 +251,14 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
 def _project(base: Path) -> Path:
     """A project directory with `src/` and docstrings for the test queries: the inventory is small, the search is fast."""
     for where, text in (
-            ('src/db_/db_query.py', 'def db_query(sql):\n    """Разовый запрос к базе."""\n'),
+            ('src/db_/db_query.py',
+             'def db_query(sql):\n    """One-off database query.\n\n'
+             '    Search: one-off database query; a single query to the database."""\n'),
             ('src/ci_/acme_ci_which.py',
-             'def acme_ci_which(repo):\n    """Показать, какой CI собирает этот репозиторий."""\n'),
-            ('src/browser_/browser_open.py', 'def browser_open(url):\n    """Открыть страницу в браузере."""\n'),
+             'def acme_ci_which(repo):\n    """Show which CI builds this repository."""\n'),
+            ('src/browser_/browser_open.py',
+             'def browser_open(url):\n    """Open a page in the browser.\n\n'
+             '    Search: open a page; open the console in the browser."""\n'),
             ('bin/cai', '#!/bin/sh\n')):
         path = base / 'proj' / where
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -54,6 +54,19 @@ cdp; devtools; debug; debugging; remote; отладка
 # A phone in a person's words, but in the inventory — a device, device, adb; phone is a frequent name in English inventories
 телефон; устройство; device; android; adb; phone
 
+# To take a shot: the English query word must reach the Russian «снять» of the adb inventory,
+# the same way the ru→en dictionary translates it for a Cyrillic query
+снять; take
+
+# A screen: the English query word meets the Russian «экран» of the device inventory
+экран; screen
+
+# To wake a sleeping screen: «разбудить» in the inventory, wake in the query
+разбудить; wake
+
+# To turn on: «включить» in the inventory, turn in the query («turn on the screen»)
+включить; turn
+
 # PDF named in Russian as it sounds; in the inventory the format is only PDF
 пдф; pdf
 
@@ -94,8 +107,10 @@ cdp; devtools; debug; debugging; remote; отладка
 # To update — pull a dependency version: submodule bump and refresh
 обновить; подтянуть; update; refresh; bump; подмодуль; submodule
 
-# To log in to a site: log in, login, sign in — one action
-залогиниться; войти; log; login; sign; auth
+# To log in to a site: login, sign in — one action. No bare «log»: it stem-matches the log
+# files (project_logs_search) and drags the log search onto a login query; «log in» is carried
+# by the Search line of browser_login_check instead.
+залогиниться; войти; login; sign; auth
 
 # To download and fetch: web_peek and page loaders
 скачать; download; загрузить; get; fetch; fetch

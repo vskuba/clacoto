@@ -40,7 +40,8 @@
 заполнить -> fill
 отправить -> submit send
 отправка -> submit sending
-залогиниться -> login log in
+# «log in» without the bare log: otherwise login stem-matches the log files (project_logs_search)
+залогиниться -> login sign in
 залогинить -> login
 войти -> login sign in
 подключиться -> connect attach

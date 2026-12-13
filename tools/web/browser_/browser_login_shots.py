@@ -120,8 +120,8 @@ async def browser_login_shots(base: str, fields: dict, secrets: dict, pages: lis
         marks: {file name: [(selector, label)]} — arrows onto elements after the shot.
         blur: {file name | '*': [selector]} — blur these regions on the shot (PII).
         crop: {file name | '*': selector} — crop the shot along an element.
-        pii: {file name | '*': {kind: regex}} — extend the standard PII
-            search; pages are always scanned, hits go to `pii-report.md` in `out_dir`.
+        pii: {file name | '*': {kind: regex}} — extend the standard PII search;
+            pages are always scanned, hits go to `pii-report.md` in `out_dir`.
         blur_radius: sigma of the blur gaussian, px.
 
     Raises:

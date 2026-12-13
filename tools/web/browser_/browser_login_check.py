@@ -132,8 +132,8 @@ def browser_login_check(names: list = None, *, force: bool = False, sites: dict 
     """
     Check the logins on sites: cookie expiry and the outcome of visiting a closed page.
 
-    Search: check login on linkedin and upwork; did the login fly off on the
-    sites; check login pages; login cookie lifetime.
+    Search: log in to the sites; check login on linkedin and upwork; did the login fly off
+    on the sites; check login pages; login cookie lifetime.
 
     Args:
         names: which sites from the dict; empty — all of them.

@@ -58,6 +58,8 @@ def mysql_remote_sql(sql: str, target: str, *, container: str = 'mysql',
                      rows: bool = False, write: bool = False) -> dict:
     """Один запрос к базе прод-стека; учётки читаются на том хосте.
 
+    Search: mysql database query; query the prod mysql database; sql against the prod stack.
+
     Args:
         sql: текст запроса; подстановок нет — значения вписываются прямо, это
             разовый взгляд оператора, а не путь приложения.
