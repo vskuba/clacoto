@@ -1,8 +1,8 @@
-"""Тесты `tiktok_`: числа TikTok, oembed-проверка ручек, разбор страниц поиска и профиля — офлайн.
+"""Tests for `tiktok_`: TikTok numbers, oembed handle checks, search and profile page parsing — offline.
 
-Сеть и контейнер-браузер подставные: `urlopen` и `browser_http_*` заменены, а страница профиля
-идёт очередью снимков, где второй заход проходит капчу. На живом TikTok
-модуль из тестов не зовётся. Разбор текста и чисел — настоящий, подставлены только транспорт и страницы.
+Network and container browser are stand-ins: `urlopen` and `browser_http_*` are replaced, and the profile page
+arrives as a queue of snapshots where the second attempt passes the captcha. On live TikTok
+the module is never called from tests. Text and number parsing is the real one; only the transport and pages are faked.
 """
 import json
 import urllib.error
@@ -17,10 +17,10 @@ PROFILE_URL = 'https://www.tiktok.com/@naoami'
 SEARCH_URL = 'https://www.tiktok.com/search/user?q=naoami'
 
 
-# ————— числа с K/M —————
+# ————— K/M numbers —————
 
 def test_num_plain_ints_and_suffixes():
-    """Целиком: целые, запятая-разделитель, K и M в любом регистре, пустое — нуль."""
+    """Whole strings: integers, comma separators, K and M in any case, empty is zero."""
     assert tiktok._num('234') == 234
     assert tiktok._num('1,234') == 1234
     assert tiktok._num('2K') == 2_000
@@ -31,24 +31,24 @@ def test_num_plain_ints_and_suffixes():
 
 
 def test_num_by_pattern_picks_the_counter():
-    """Число по шаблону: счётчик берётся из строки перед словом."""
+    """A number by pattern: the counter comes from the line before the word."""
     assert tiktok._num('x 24 Followers', r'([\d.,KM]+)\s*Followers') == 24
 
 
 def test_num_decimal_with_suffix():
-    """«24.5K» — это 24 500 подписчиков, а не 245 000."""
+    """'24.5K' means 24,500 followers, not 245,000."""
     assert tiktok._num('24.5K') == 24_500
 
 
 def test_num_pattern_miss_returns_zero():
-    """Нет совпадения с шаблоном — счётчика на странице нет, а не страница сломалась."""
+    """No pattern match means the page has no counter, not that the page broke."""
     assert tiktok._num('no digits here', r'([\d.,KM]+)\s*Followers') == 0
 
 
-# ————— tiktok_exists: oembed без браузера —————
+# ————— tiktok_exists: oembed without a browser —————
 
 class _Resp:
-    """Ответ urlopen-подделки: один read и протокол контекст-менеджера."""
+    """A fake urlopen answer: one read and the context-manager protocol."""
 
     def __init__(self, body: bytes):
         self._body = body
@@ -64,7 +64,7 @@ class _Resp:
 
 
 def _urlopen(by_handle):
-    """Подделка urlopen: по ручке — тело ответа или бросаемое исключение."""
+    """The urlopen fake: per handle, a response body or a raised exception."""
     seen = []
 
     def fake(req, timeout=None):
@@ -84,7 +84,7 @@ def _http_error(code):
 
 
 def test_exists_alive_dead_and_nameless(monkeypatch):
-    """200 с author_name — жив, 400 — нет, 200 без имени — тоже нет."""
+    """200 with author_name is alive, 400 is not, 200 without a name is not either."""
     monkeypatch.setattr(urllib.request, 'urlopen', _urlopen({
         'alive': json.dumps({'author_name': 'Alive Person'}).encode(),
         'dead': _http_error(400),
@@ -95,7 +95,7 @@ def test_exists_alive_dead_and_nameless(monkeypatch):
 
 
 def test_exists_says_nothing_when_not_asked(monkeypatch):
-    """461 и таймаут — «не спросили»: таких ручек в ответе нет, отсутствие ≠ неизвестность."""
+    """461 and timeouts are "not asked": such handles are absent from the answer, absence ≠ unknown."""
     monkeypatch.setattr(urllib.request, 'urlopen', _urlopen({
         'rate_limited': _http_error(461),
         'silent': TimeoutError('timeout'),
@@ -104,7 +104,7 @@ def test_exists_says_nothing_when_not_asked(monkeypatch):
 
 
 def test_exists_asks_oembed_with_encoded_url_and_ua(monkeypatch):
-    """Запрос: oembed с полностью закодированным url чужой ручки и браузерным User-Agent."""
+    """The request: oembed with a fully encoded foreign-handle url and a browser User-Agent."""
     fake = _urlopen({'a.b_c': json.dumps({'author_name': 'x'}).encode()})
     monkeypatch.setattr(urllib.request, 'urlopen', fake)
     tiktok.tiktok_exists(['a.b_c'])
@@ -114,10 +114,10 @@ def test_exists_asks_oembed_with_encoded_url_and_ua(monkeypatch):
     assert req.get_header('User-agent') == tiktok.TIKTOK_UA
 
 
-# ————— браузер-подделка —————
+# ————— the browser fake —————
 
 class _Browser:
-    """Браузер-подделка: по url очередь текстов; goto листает, wait читает следующий."""
+    """The browser fake: a text queue per url; goto steps, wait reads the next one."""
 
     def __init__(self, pages, raise_on=None):
         self.pages = {u: list(t) for u, t in pages.items()}
@@ -135,7 +135,7 @@ class _Browser:
     def goto(self, sid, url, *rest):
         self.visited.append(url)
         if self.raise_on == url:
-            raise RuntimeError('навигация упала')
+            raise RuntimeError('navigation fell')
         self.cur = url
 
     def wait(self, sid, contains, **kwargs):
@@ -151,15 +151,15 @@ def _fake_browser(monkeypatch, browser):
 
 
 def _row(alt, name, handle, followers, likes=None):
-    """Строка карточки поиска ровно тем текстом, каким её отдаёт страница."""
+    """A search card row exactly in the text the page serves."""
     tail = f'\n·\n{likes}\nLikes' if likes else '\nFollowing 10'
     return f'![Avatar for {alt}]\n{name}\n{handle}\n{followers}\nFollowers{tail}\n'
 
 
-# ————— tiktok_search: разбор выдачи —————
+# ————— tiktok_search: parsing the feed —————
 
 def test_search_parses_rows_and_dedups_case_insensitively(monkeypatch):
-    """Карточки читаются из текста: счётчики разобраны, повтор ручки в другом регистре — один раз."""
+    """Cards are read from the text: counters parsed, a handle repeated in another case appears once."""
     text = (_row('naoami', 'Nao Ami', '@naoami', '5678', likes='999')
             + _row('bob', 'Bob', '@bob', '2K')
             + _row('NAOAMI', 'Nao Ami', '@NAOAMI', '1'))
@@ -171,13 +171,13 @@ def test_search_parses_rows_and_dedups_case_insensitively(monkeypatch):
 
 
 def test_search_page_without_rows_is_empty_list(monkeypatch):
-    """Ни одной карточки (текста нет вовсе) — пустой список, не падение."""
+    """Not a single card (no text at all) — an empty list, not a crash."""
     _fake_browser(monkeypatch, _Browser({'https://www.tiktok.com/search/user?q=zz': [None]}))
     assert tiktok.tiktok_search('zz') == []
 
 
 def test_search_closes_browser_when_navigation_fails(monkeypatch):
-    """Упавший goto не оставляет висячую сессию: close обязано пройти в finally."""
+    """A fallen goto leaves no dangling session: close must run in finally."""
     br = _Browser({}, raise_on='https://www.tiktok.com/search/user?q=kyiv')
     _fake_browser(monkeypatch, br)
     with pytest.raises(RuntimeError):
@@ -185,10 +185,10 @@ def test_search_closes_browser_when_navigation_fails(monkeypatch):
     assert br.closed is True
 
 
-# ————— tiktok_profile: карточка и обход капчи —————
+# ————— tiktok_profile: the card and the captcha detour —————
 
 def test_profile_reads_names_and_counters(monkeypatch):
-    """Страница профиля: имя и био из ## -заголовков, три счётчика разобраны."""
+    """The profile page: name and bio from ## headings, three counters parsed."""
     page = ('## Nao Ami\n## kyiv photographer\n'
             '1,234 Followers\n987 Following\n45 videos\nlikes here')
     _fake_browser(monkeypatch, _Browser({PROFILE_URL: [page]}))
@@ -198,23 +198,23 @@ def test_profile_reads_names_and_counters(monkeypatch):
 
 
 def test_profile_without_videos_says_zero(monkeypatch):
-    """«has not published» — счётчик роликов нуль, что бы там ни написано рядом."""
+    """'has not published' — the videos counter is zero, whatever else is written nearby."""
     page = '## Ann\n## bio\n321 Followers\n9 Following\nShe has not published any videos yet'
     _fake_browser(monkeypatch, _Browser({PROFILE_URL: [page]}))
     assert tiktok.tiktok_profile('naoami')['videos'] == 0
 
 
 def test_profile_captcha_both_ways_reports_not_found(monkeypatch):
-    """Ни прямо, ни из поиска страница не открылась — found False, сессия погашена."""
+    """The page opened neither directly nor via search — found False, session killed."""
     br = _Browser({PROFILE_URL: ['Slider captcha'], SEARCH_URL: ['']})
     _fake_browser(monkeypatch, br)
     assert tiktok.tiktok_profile('naoami') == {'handle': 'naoami', 'found': False}
-    assert SEARCH_URL in br.visited          # обход через поиск был
+    assert SEARCH_URL in br.visited          # the detour through search happened
     assert br.closed is True
 
 
 def test_profile_after_captcha_bypass_parses_the_unlocked_page(monkeypatch):
-    """Капча пропущена из поиска — карточка обязана быть с REAL -профиля, а не с пустоты до неё."""
+    """Captcha passed from search — the card must come from the REAL profile, not from the emptiness before it."""
     br = _Browser({PROFILE_URL: ['', '## Real Name\n## bio\n42 Followers\n3 Following\n5 videos'],
                    SEARCH_URL: ['Followers']})
     _fake_browser(monkeypatch, br)
@@ -226,25 +226,25 @@ def test_profile_after_captcha_bypass_parses_the_unlocked_page(monkeypatch):
 # ————— CLI —————
 
 def test_main_exists_prints_alive_and_dead(monkeypatch, capsys):
-    """exists: по строке на ручку, «жив»/«нет»."""
+    """exists: one line per handle, "alive"/"missing"."""
     monkeypatch.setattr(tiktok, 'tiktok_exists', lambda hs: {hs[0]: True, hs[1]: False})
     assert tiktok.tiktok_main(['exists', 'one', 'two']) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith('one') and 'жив' in lines[0]
-    assert lines[1].startswith('two') and 'нет' in lines[1]
+    assert lines[0].startswith('one') and 'alive' in lines[0]
+    assert lines[1].startswith('two') and 'missing' in lines[1]
 
 
 def test_main_search_prints_candidates(monkeypatch, capsys):
-    """search: строка кандидата с ручкой, именем и подписчиками."""
+    """search: a candidate line with the handle, name and followers."""
     monkeypatch.setattr(tiktok, 'tiktok_search', lambda *a: [
         {'handle': 'ann', 'name': 'Ann L', 'followers': 5000, 'likes': 0}])
     assert tiktok.tiktok_main(['search', 'kyiv']) == 0
     out = capsys.readouterr().out
-    assert '@ann' in out and 'Ann L' in out and '5000' in out and 'подп.' in out
+    assert '@ann' in out and 'Ann L' in out and '5000' in out and 'followers' in out
 
 
 def test_main_search_forwards_proxy_and_browser(monkeypatch):
-    """Флаги search доходят до модуля в порядке query, proxy, browser."""
+    """The search flags reach the module in the order query, proxy, browser."""
     calls = []
     monkeypatch.setattr(tiktok, 'tiktok_search', lambda *a: calls.append(a) or [])
     tiktok.tiktok_main(['search', 'q', '--proxy', 'http://p:3128', '--browser', 'http://b:8000'])
@@ -252,7 +252,7 @@ def test_main_search_forwards_proxy_and_browser(monkeypatch):
 
 
 def test_main_profile_prints_json_with_unicodes(monkeypatch, capsys):
-    """profile: карточка целиком в JSON, кириллица — живым текстом, не экранированными байтами."""
+    """profile: the whole card in JSON, Cyrillic as live text, not escaped bytes."""
     monkeypatch.setattr(tiktok, 'tiktok_profile',
                         lambda h, p='', b='': {'handle': h, 'found': True, 'bio': 'київ'})
     assert tiktok.tiktok_main(['profile', 'naoami']) == 0
@@ -261,6 +261,6 @@ def test_main_profile_prints_json_with_unicodes(monkeypatch, capsys):
 
 
 def test_main_without_command_exits(monkeypatch):
-    """Ни одной подкоманды — argparse прекращает процесс, а не молча печатает ноль."""
+    """Without a subcommand argparse ends the process instead of silently printing zero."""
     with pytest.raises(SystemExit):
         tiktok.tiktok_main([])
