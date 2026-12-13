@@ -354,7 +354,7 @@ def test_search_probe_finds_the_example(tmp_path):
     _capture(root)
     rows = {row['name']: row for row in _rows(root)}
     row = rows['поиск словами']
-    assert row['ok'] is True and 'Поздороваться' in row['detail']
+    assert row['ok'] is True and 'Greet' in row['detail']
 
 
 def test_entry_from_bare_submodule_project(tmp_path):

@@ -1,10 +1,10 @@
-# Импорты для `pytest .clacoto`: свои инструменты и общий слой без установки.
-# Точку входа даёт плагин (`cct` в PATH); этот файл — для тестов.
-# `collect_ignore`: голый `pytest` в корне не должен собирать чужие тесты из submodule-а
-# слоя — у слоя свои тесты и свой прогон. Новая раскладка: слой в `.clacoto/core`
-# (сама папка `.clacoto` скрыта и pytest в неё не заходит, но `pytest .clacoto`
-# руками — тоже). У немигрированных проектов submodule ещё может лежать как
-# `clacoto` или `py_modules` — они тоже в списке.
+# Imports for `pytest .clacoto`: our own tools and the shared layer, no install needed.
+# The entry point comes from the plugin (`cct` in PATH); this file is for tests.
+# `collect_ignore`: a bare `pytest` in the root must not collect other people's tests from the
+# layer's submodule — the layer has its own tests and its own run. New layout: the layer is in
+# `.clacoto/core` (the `.clacoto` folder itself is hidden and pytest does not walk into it, but
+# a manual `pytest .clacoto` counts too). In un-migrated projects the submodule may still live
+# as `clacoto` or `py_modules` — they are on the list as well.
 import sys
 from pathlib import Path
 
@@ -16,9 +16,9 @@ for _p in (ROOT / '.clacoto' / 'tools', ROOT / '.clacoto' / 'core',
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-# Вставка корня слоя в sys.path ещё не раскладывает его этажи (`hooks/`, `scripts/`, `tools/<тема>/`):
-# корневой `clacoto_path` делает это сам, если слой свежей выкладки уже на пути.
-# Плоской выкладке модуля нет — оттуда и ImportError, это норма.
+# Putting the layer's root on sys.path does not yet lay out its floors (`hooks/`, `scripts/`,
+# `tools/<topic>/`): the root `clacoto_path` does that itself once a fresh-checkout layer is on
+# the path. A flat checkout has no such module — hence the ImportError, which is normal.
 try:
     import clacoto_path  # noqa: F401
 except ImportError:

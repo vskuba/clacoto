@@ -1,22 +1,23 @@
 """
-Логи проекта: где искать среду — индекс, путь, авторизация, фильтр сервиса. Пример закомментирован: раскомментируй и подставь свои имена.
+The project's logs: where to look in an environment — index, path, authorization, service filter. The example is commented out: uncomment it and put in your own names.
 
-Поиск (`project_logs_search`) не гадает, где лежат логи: источник берётся по среде,
-OpenSearch делегирует общему `opensearch_` (cookie — по ключу `<PREFIX>_<ENV>_<поле>`
-из `.env.local`), файл читает сам. Фильтр по сервису — тот же, что в `log_filter`
-реестра сервисов; `kind='command'` — точка расширения, исполнителя объявляешь ты сам.
+The search (`project_logs_search`) does not guess where logs live: the source is taken by
+environment, OpenSearch is delegated to the shared `opensearch_` (the cookie comes from the
+`<PREFIX>_<ENV>_<field>` key in `.env.local`), a file it reads itself. The service filter is the
+same as `log_filter` in the service registry; `kind='command'` is an extension point — you
+declare the executor yourself.
 
     cct project_.project_logs "order AND timeout" --env stage --service orders
 """
 # from project_.project_logs import LogSource
 #
-# SHOP_STAGE_OS = LogSource(                      # индекс Dashboards: opensearch_ сделает всё
+# SHOP_STAGE_OS = LogSource(                      # the Dashboards index: opensearch_ does everything
 #     kind='opensearch', env='stage',
 #     index_template='shop-{env}-logs-*',
-#     auth_key='cookie',                          # SHOP_STAGE_COOKIE в .env.local
-#     service_filter='serviceName:"{name}"',      # тот же log_filter, что в реестре сервисов
+#     auth_key='cookie',                          # SHOP_STAGE_COOKIE in .env.local
+#     service_filter='serviceName:"{name}"',      # the same log_filter as in the service registry
 # )
-# SHOP_FILE = LogSource(                          # файл: читает слой, сети не просит
+# SHOP_FILE = LogSource(                          # a file: the layer reads it, no network needed
 #     kind='file', env='dev',
 #     path='/var/log/shop/{name}-{env}.log',
 #     service_filter='{name}',

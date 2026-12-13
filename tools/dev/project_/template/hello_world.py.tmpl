@@ -1,11 +1,11 @@
 """
-Поздороваться с человеком и выбрать язык по имени — пример инструмента проекта.
+Greet a person and pick the language by their name — a sample project tool.
 
-Первая строка докстринга — то, по чему ищет `cct find "<словами>"`: стоять здесь
-должны те слова, которыми задачу спросили бы. Правила те же, что у общего слоя:
-`.clacoto/core/docs/project_tools.md` и `.clacoto/core/docs/code_rules.md`. Показан и главный
-порядок проекта: своё — тонкая обёртка над готовым из clacoto (`text_cyrillic_has`),
-а не новый код на `re`.
+The first docstring line is what `cct find "<in words>"` searches by: the words to put here are
+the ones someone would ask the task with. The rules are the shared layer's:
+`.clacoto/core/docs/project_tools.md` and `.clacoto/core/docs/code_rules.md`. The project's main
+order is shown too: your own code is a thin wrapper over something ready from clacoto
+(`text_cyrillic_has`), not new code over `re`.
 
 CLI:
 
@@ -18,13 +18,13 @@ from text_.text_cyrillic import text_cyrillic_has
 
 
 def hello_world_greet(name: str) -> str:
-    """Поздороваться с человеком по имени: по-русски — кириллическое, по-английски — остальное."""
+    """Greet a person by name: Russian for a Cyrillic name, English for everything else."""
     return f'Привет, {name}!' if text_cyrillic_has(name) else f'Hello, {name}!'
 
 
 def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog='hello_world', description='Поздороваться с человеком')
-    ap.add_argument('name', nargs='?', default='мир', help='к кому обратиться')
+    ap = argparse.ArgumentParser(prog='hello_world', description='Greet a person')
+    ap.add_argument('name', nargs='?', default='world', help='who to address')
     print(hello_world_greet(ap.parse_args(argv).name))
     return 0
 

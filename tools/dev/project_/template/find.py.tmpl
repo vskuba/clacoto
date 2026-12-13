@@ -1,15 +1,15 @@
 """
-Поиск инструментов проекта словами: `cct find "<что нужно>"` —
-общий слой плюс свои модули.
+Searching the project's tools by words: `cct find "<what you need>"` —
+the shared layer plus our own modules.
 
-Поиск собран на базе `ToolFindProject` общего слоя: корни инструментов этого репозитория
-уходят в `roots`, ранжирование остаётся одним инструментом — `tool_find` вызывается в
-процессе, не подпроцессом. База держит всё остальное: заголовок `Корни поиска:`, откат на
-местный индекс, когда общий слой не позвался, разбор аргументов и `--map` — и имя точки
-входа, общее для всех проектов. В этом файле — только то, что знает про этот репозиторий
-один он: где лежат его инструменты.
+The search is built on the shared layer's `ToolFindProject` base: this repository's tool roots
+go into `roots`, and ranking stays one tool — `tool_find` is called in process, not as a
+subprocess. The base holds everything else: the `Search roots:` heading, the fallback to the
+local index when the shared layer was not reachable, argument parsing and `--map` — and the
+entry point name, shared by all projects. This file holds only what this repository alone
+knows: where its tools live.
 
-    cct find "разовый запрос к базе"
+    cct find "one-off database query"
 """
 from pathlib import Path
 
@@ -21,19 +21,20 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class ClacotoFind(ToolFindProject):
-    """Поиск словами проекта: общий слой clacoto плюс докстринги модулей инструментов."""
+    """The project's search by words: the shared clacoto layer plus tool module docstrings."""
 
     def roots(self) -> list:
-        """Инструменты репозитория — `.clacoto/tools/` (у немигрированных — и прежние каталоги,
-        их перечисляет `clacoto_tool_dirs`); подкаталоги этих корней и есть namespace-ы описи.
+        """The repository's tools — `.clacoto/tools/` (un-migrated ones add the previous
+        directories, `clacoto_tool_dirs` lists them); the subdirectories of these roots are the
+        inventory's namespaces.
         """
         return clacoto_tool_dirs(ROOT)
 
     def local(self, query: str, limit: int) -> list[dict]:
-        """Находки по первой строке докстринга модуля — то, чего общий слой не индексирует.
+        """Hits by the first line of a module docstring — what the shared layer does not index.
 
-        Свои источники находок (реестры проекта, оглавления docs) добавляются сюда:
-        поле за полем, как их ждёт база, — `name`, `summary`, `module`, `score`.
+        Own sources of hits (the project's registries, docs tables of contents) are added here:
+        field by field, the way the base expects them — `name`, `summary`, `module`, `score`.
         """
         return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
 

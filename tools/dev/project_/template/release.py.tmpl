@@ -1,10 +1,10 @@
 """
-Релизный флоу проекта: сервисы, среды, имя ветки, правило тега и смысл шагов deploy/verify. Пример закомментирован: раскомментируй и подставь свои имена.
+The project's release flow: services, environments, the branch name, the tag rule and the meaning of the deploy/verify steps. The example is commented out: uncomment it and put in your own names.
 
-Ступени (`branch → pr → checks → merge → tag → deploy → verify`) и git/GitHub-механика
-общие (`project_release_*`); проект отвечает на два вопроса: как называется ветка
-задачи (`branch_fmt`), когда тег готов (`next_tag`) и что значит «вылить» и
-«убедиться» (`deploy`/`verify`). Прод без `--yes-prod` не выливается никогда.
+The steps (`branch → pr → checks → merge → tag → deploy → verify`) and the git/GitHub mechanics
+are shared (`project_release_*`); the project answers two questions: what the task branch is
+called (`branch_fmt`), when a tag is ready (`next_tag`) and what "deploy" and "verify" mean
+(`deploy`/`verify`). Production is never deployed without `--yes-prod`.
 
     cct project_.project_release run SHOP-1 --until deploy --env stage --apply
 """
@@ -14,18 +14,18 @@
 #
 #
 # class ShopFlow(ReleaseFlow):
-#     """Выкладка фиктивного магазина: deploy — деплой-сервис, verify — healthcheck."""
+#     """The dummy shop's checkout: deploy — the deploy service, verify — a healthcheck."""
 #
 #     def deploy(self, service: str, env: str) -> str:
-#         # свой шаг наружу: например, docker service update по хосту из EnvRegistry
-#         return f'{service}@{env} принято'
+#         # your own step outward: for instance, docker service update on the host from EnvRegistry
+#         return f'{service}@{env} accepted'
 #
 #     def verify(self, service: str, env: str) -> str:
-#         # проверить, что версия в среде выросла; пусто — не проверено
+#         # check that the version in the environment went up; empty — not verified
 #         return ''
 #
 #     def deploy_state(self, service: str, env: str) -> str:
-#         # что уже выложено в среду (тег/версия) — по этому идемпотентный повтор шаг пропустит
+#         # what is already deployed to the environment (tag/version) — an idempotent repeat skips the step by it
 #         return ''
 #
 #
@@ -36,8 +36,8 @@
 #             'pay': {'repo': 'shop-service-pay', 'path': '/srv/shop/pay'},
 #         }),
 #         env_reg=EnvRegistry(envs=('stage', 'prod'), key_prefix='shop'),
-#         base_branch='master',            # база PR
-#         branch_fmt='task/{task}',        # ветка задачи; {task} — ключ задачи
-#         tag_prefix='v',                  # правило версии — next_tag(), по умолчанию semver+patch
-#         default_env='stage',             # deploy требует назвать среду явно (--env)
+#         base_branch='master',            # the PR's base
+#         branch_fmt='task/{task}',        # the task branch; {task} — the task key
+#         tag_prefix='v',                  # the version rule — next_tag(), semver+patch by default
+#         default_env='stage',             # deploy asks to name the environment explicitly (--env)
 #     )

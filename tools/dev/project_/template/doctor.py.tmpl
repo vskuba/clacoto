@@ -1,10 +1,10 @@
 """
-Доктор проекта: жив ли каждый доступ — ключ, хост, база, команда — одной командой. Пример закомментирован: раскомментируй и подставь свои имена.
+The project doctor: whether every access is alive — a key, a host, a database, a command — with one command. The example is commented out: uncomment it and put in your own names.
 
-До релиза доктор отвечает «что дохло» без CI: без этого файла гоняются общие проверки из
-реестра сред (хосты резолвятся, учётка mysql объявлена). Свои проверки — список из
-`DoctorCheck`; объявляющая функция может принять именованный `env` — доктор подставит
-среду из `--env`.
+Before a release the doctor answers "what is dead" without CI: without this file only the shared
+checks from the environment registry run (hosts resolve, the mysql account is declared). Own
+checks are a list of `DoctorCheck`; the declaring function may take a keyword `env` — the doctor
+substitutes the environment from `--env`.
 
     cct project_.project_doctor
     cct project_.project_doctor --env stage --only db
@@ -16,14 +16,14 @@
 # from clacoto_.clacoto_services import SHOP_SERVICES
 #
 # def clacoto_doctor_checks(env=''):
-#     checks = [                                   # проверка без среды: всегда к месту
-#         project_doctor_command('git'),           # есть ли git в PATH
-#         project_doctor_file('конфиг', '~/.config/shop/config.yaml'),
+#     checks = [                                   # a check without an environment: always to the point
+#         project_doctor_command('git'),           # whether git is in PATH
+#         project_doctor_file('config', '~/.config/shop/config.yaml'),
 #     ]
-#     if env:                                      # средные — только с названной средой
+#     if env:                                      # environment ones — only with a named environment
 #         checks += [
-#             project_doctor_host(SHOP_ENV, env, 'api'),        # хост резолвится
-#             project_doctor_key(SHOP_ENV, env, 'api_token'),   # SHOP_STAGE_API_TOKEN в .env
+#             project_doctor_host(SHOP_ENV, env, 'api'),        # the host resolves
+#             project_doctor_key(SHOP_ENV, env, 'api_token'),   # SHOP_STAGE_API_TOKEN in .env
 #             project_doctor_database(SHOP_ENV, SHOP_SERVICES, env=env, service='orders'),
 #         ]
 #     return checks
