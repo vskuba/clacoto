@@ -1,25 +1,25 @@
-# Застава ревизии кода после правки — код нарезан по трём файлам, сверь с правилами
+# The code-review gate after an edit — the code is cut across three files, compare with the rules
 
-> Правила, которые она сторожит, — `docs/code_rules.md`: тот же функционал не живёт в
-> двух файлах, DDD / SOLID / GRASP и имена по правилу префикса, латиница в идентификаторах,
-> приватные ниже публичных, мёртвый код удалён, нет обвязки, пережившей свою причину
-> (overengineering, §4.5), документация актуальна. Пока правка лежит
-> в одном файле, её видно глазами вместе с правкой; на трёх файлах изменение перестаёт
-> читаться как целое — и ровно на этом размере «гляну потом» не наступает никогда.
+> The rules it guards are `docs/code_rules.md`: the same functionality does not live in
+> two files, DDD / SOLID / GRASP and names by the prefix rule, Latin in identifiers,
+> private below public, dead code removed, no wrapper that outlived its cause
+> (overengineering, §4.5), documentation current. While an edit lies
+> in one file, it is visible by eye together with the edit; at three files the change stops
+> reading as a whole — and exactly at this size "I will glance later" never comes.
 
-## 1. Точка `PostToolUse`: правку не отменить
+## 1. The `PostToolUse` point: an edit cannot be cancelled
 
-`PreToolUse` на `Write`/`Edit`/`NotebookEdit` занят заставой
-`claude_hook_gate_tool_exists_check`, поэтому эта стоит **после** записи. Отсюда два правила,
-которых нет у застав отмены:
+`PreToolUse` on `Write`/`Edit`/`NotebookEdit` is taken by the
+`claude_hook_gate_tool_exists_check` gate, therefore this one stands **after** the write. Hence two rules
+that cancellation gates do not have:
 
-* замечание приходит агенту как ответ на **успешный** вызов — в тексте прямо сказано
-  «правку не отменять, она удалась, её надо посмотреть»;
-* зовётся застава на **каждую** правку, десятки раз за сессию; порог и память устроены
-  так, чтобы из десятка вызовов голос прозвучал один раз на партию правок.
+* the remark comes to the agent as an answer to a **successful** call — the text says
+  straight: "do not undo the edit, it succeeded, it must be looked at";
+* the gate is called at **every** edit, dozens of times per session; the threshold and the memory are
+  built so that out of dozens of calls the voice sounds once per batch of edits.
 
-Сорванная правка сюда не приходит вовсе: `Edit`, не нашедший строку, уходит в
-`PostToolUseFailure`. То есть партия считается по состоявшимся записям, а не по попыткам.
+A torn edit does not come here at all: an `Edit` that did not find its line goes into
+`PostToolUseFailure`. So the batch is counted by writes that took place, not by attempts.
 
 ```json
 "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
@@ -28,119 +28,120 @@
     "timeout": 60}]}]
 ```
 
-⚠ Соседство с `claude_hook_gate_tool_exists_check` — не дубль, а два разных вопроса: та
-отменяет **первое** прикосновение к файлу, пока не показано, чем это уже делают; эта
-смотрит на **итог** партии, когда файлы уже написаны. На одном ходе работают обе.
+⚠ The neighborhood with `claude_hook_gate_tool_exists_check` is not a duplicate but two different questions: that one
+cancels the **first** touch of a file, before it is shown what already does this; this one
+looks at the **result** of the batch, when the files are already written. On one turn both work.
 
-## 2. Партия = три файла, о которых ещё не говорили
+## 2. A batch = three files not yet talked about
 
-Счёт идёт по **файлам, а не по нажатиям**: десять правок в одном файле — одна правка
-глазами, три файла — уже изменение. Застава собирает файлы кода от начала транскрипта
-(`claude_hook_tool_calls` поверх хвоста `.jsonl`), плюсует файл текущего вызова — до
-строк транскрипта он ещё не доехал — и вычитает файлы, о которых уже говорила. Не
-набралось трёх — молчит; набралось — спрашивает и дописывает партию в память под id
-сессии, чтобы следующий вызов спрашивал о новых файлах, а не пережёвывал эту.
+The count goes by **files, not by keypresses**: ten edits in one file are one edit
+by eye, three files are already a change. The gate collects code files from the transcript's
+start (`claude_hook_tool_calls` over the `.jsonl` tail), plus the current call's file — it has not
+reached the transcript lines yet — and subtracts the files it already talked about. Not
+three gathered — silent; gathered — it asks and appends the batch to memory under the session
+id, so the next call asks about new files, not chews over this one.
 
     CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN → ~/.cache/claude_hook_gate_code_review_seen.json
-    {сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}        # живёт сутки
+    {session: {'asks': N, 'seen': [batch files], 'at': epoch}}        # lives a day
 
-Три вопроса на сутки (`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`), дальше — тишина. Без вычитания
-застава кричала бы на каждую правку после третьей; с одним лишь счётчиком придирок
-молчала бы до конца суток после первого вопроса.
+Three asks per day (`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`), further — silence. Without subtraction
+the gate would shout at every edit after the third; with only a nitpick counter
+it would be silent until the end of the day after the first ask.
 
-⚠ Транскрипт читается хвостом (`…_ROWS = 800` записей), поэтому **состав партии держится
-в памяти, а не выводится из окна**: в долгой сессии первые файлы вываливаются из хвоста,
-и без `seen` застава пересчитывала бы их заново на каждом вызове.
+⚠ The transcript is read by tail (`…_ROWS = 800` records), therefore **the batch's composition is held
+in memory, not derived from the window**: in a long session the first files fall out of the tail,
+and without `seen` the gate would recount them at every call.
 
-⚠ Файлы, не попавшие в код (`.md`, `.json`, `.html`), в партию не входят намеренно:
-правка текста и правка страницы — не правка функционала, у них свои заставы
-(`claude_hook_gate_tool_exists_check`, `claude_hook_gate_design_review_live`). `.ipynb` — код:
-блокнот правят `NotebookEdit`, и разъезжается он по файлам не лучше модуля.
+⚠ Files that are not code (`.md`, `.json`, `.html`) deliberately do not enter the batch:
+a text edit and a page edit are not a functionality edit, they have their own gates
+(`claude_hook_gate_tool_exists_check`, `claude_hook_gate_design_review_live`). `.ipynb` is code:
+a notebook is edited with `NotebookEdit`, and it drifts across files no better than a module.
 
-## 3. Что застава считает сама
+## 3. What the gate counts itself
 
-Три пункта из восьми имеют машинную формулировку — застава считает их **до** того, как
-открыть рот, и кладёт находки в текст: `tool_typo_cyrillic` (§1.2, кириллица в именах и
-ключах), `code_def_order` (§3, порядок определений) и `code_overengineering` (§4.5,
-обвязка, пережившая свою причину) по `.py`-файлам партии. Цена — один `ast` на файл;
-без них агент тратит круг на то, что уже посчитано.
+Three of eight items have a machine formulation — the gate counts them **before**
+opening its mouth, and puts the finds into the text: `tool_typo_cyrillic` (§1.2, Cyrillic in names and
+keys), `code_def_order` (§3, definition order) and `code_overengineering` (§4.5,
+a wrapper that outlived its cause) over the batch's `.py` files. The price is one `ast` per file;
+without them the agent spends a round on what is already counted.
 
-### ⚠⚠ Пункт 8 (overengineering) смотрит файл целиком, а не правку
+### ⚠⚠ Item 8 (overengineering) looks at the whole file, not the edit
 
-Переусложнённым код делают **правки**, а не первая версия: абстракция пережила две из
-трёх реализаций, опцию больше никто не передаёт, старое имя осталось обёрткой. Поэтому
-`code_overengineering` разбирает **весь** файл партии — агент, зашедший в legacy ради
-одной строки, видит обвязку прошлых правок вокруг неё. Механика ловит только точные
-приметы (`passthrough`, `fixed_param` у приватных, `single_impl`, `class_as_function`);
-«лишний слой», «флаг, который нигде не меняется», fallback для снятого режима — судейская
-часть пункта, словами.
+Code is made overcomplicated by **edits**, not the first version: an abstraction outlived two of
+three implementations, an option nobody passes anymore, an old name stayed as a wrapper. Therefore
+`code_overengineering` parses the **whole** batch file — an agent who came into legacy for
+one line sees the wrapper of past edits around it. The mechanic catches only exact
+signs (`passthrough`, `fixed_param` at privates, `single_impl`, `class_as_function`);
+"an extra layer", "a flag that never changes", a fallback for a removed mode — the judging
+part of the item, in words.
 
-Наследников абстракций инструмент ищет текстом по **корню git-репозитория каждого
-файла**: партия бывает в двух проектах сразу (PHP-сервис и `clacoto`), и общий
-корень двух файлов оказался бы домашним каталогом. Замер на файлах слоя — 0,7 с на три
-файла.
+The tool looks for the abstraction's heirs by text over **each file's git repository root**:
+a batch can be in two projects at once (a PHP service and `clacoto`), and a common
+root of two files would turn out to be the home directory. The measurement on layer files — 0.7 s for three
+files.
 
-PHP-файлы партии разбираются тем же инструментом (nikic/php-parser из vendor проекта) —
-только пункт 8: кириллицу и порядок для PHP механика не считает. JS — «глазами».
+The batch's PHP files are parsed by the same tool (nikic/php-parser from the project's vendor) —
+only item 8: for PHP the mechanic does not count Cyrillic and order. JS — "by eye".
 
-⚠ Кириллицу судит `tool_typo_cyrillic`, а не `code_cyrillic`: первому видно **само
-имя** функции или ключ словаря, второй смотрит имена внутри тела — файл с
-`def ai_лицо()` и латиничным телом прошёл бы мимо.
+⚠ Cyrillic is judged by `tool_typo_cyrillic`, not `code_cyrillic`: the first sees **the name
+itself** of a function or a dictionary key, the second looks at names inside the body — a file with
+`def ai_лицо()` and a Latin body would have passed by.
 
-Находки `.js`, `.php` и прочего не-`.py` деревом не видны — там остаются grep-шаблоны
-§1.2, их застава называет словами.
+Finds in `.js`, `.php` and other non-`.py` are not visible to the tree — there stay the grep templates
+of §1.2, the gate names them in words.
 
-## 4. Чего застава не решает
+## 4. What the gate does not decide
 
-Размазан ли функционал, на месте ли предметная область, жив ли оставленный правкой код,
-не обещает ли док удалённого — застава **не судит**: контекста правки у неё нет, а ложный
-вердикт «размазано» стоит дороже молчания. Она перечисляет файлы и проверки
+Whether functionality is smeared, whether the domain is in place, whether code left by an edit is alive,
+whether the doc does not promise something removed — the gate **does not judge**: it has no edit
+context, and a false
+verdict "smeared" costs more than silence. It lists the files and the checks
 (`code_.code_impact`, `tool_.tool_find`, `code_.code_import`, `code_.code_dead`,
-`commit_.commit_scope`); смотрит тот, кто правил.
+`commit_.commit_scope`); the one who edited looks.
 
-### ⚠⚠ Орфография (пункт 7) названа командой, хотя машинная
+### ⚠⚠ Spelling (item 7) is named as a command although it is mechanical
 
-`dictionary_spell_check_ru` ловит опечатки ровно в том слое, который правят эти же
-вызовы, — в докстрингах и комментариях. Считать его здесь всё равно нельзя, и причин
-две:
+`dictionary_spell_check_ru` catches typos exactly in the layer these same
+calls edit — in docstrings and comments. Counting it here is still impossible, and there are
+two reasons:
 
-1. **Он работает по корпусу, а не по файлу.** Опечатку от термина отличает замена,
-   частотная в репозитории; на одном файле частот нет, и проверка не ошибается, а
-   **молчит**. Звать её «по файлам партии», как `tool_typo_cyrillic`, бессмысленно по
-   устройству.
-2. **Полный прогон — 5,7 с** против долей секунды у `ast`-проверок, а застава
-   срабатывает на каждой партии правок.
+1. **It works over a corpus, not over a file.** A typo is told from a term by a substitution
+   that is frequent in the repository; on one file there are no frequencies, and the check does not err, it
+   **is silent**. Calling it "over the batch's files", like `tool_typo_cyrillic`, is senseless by
+   its build.
+2. **The full run is 5.7 s** against fractions of a second for the `ast` checks, and the gate
+   fires at every batch of edits.
 
-Поэтому пункт стоит в одном ряду с судейскими: команда названа, смотрит тот, кто правил.
-Своё слово ремесла, которого нет в словаре, кладут в `.spell-allow` корня — иначе оно
-будет всплывать находкой у каждого.
+Therefore the item stands in one row with the judging ones: the command is named, the one who edited looks.
+One's own craft word that is not in the dictionary is put into the root's `.spell-allow` — otherwise it
+will pop up as a find for everyone.
 
-## Грабли
+## Rakes
 
-1. **Своя поломка и неразобранный ввод отпускают вызов** (договор — `claude_hook.md`):
-   на `PostToolUse` держать нечего, инструмент уже отработал
-2. **Незаписанная память = повтор вопроса.** Сбой записи глотается (`claude_hook_gate.md`), и
-   в среде с недоступной на запись `~/.cache` застава держит каждую новую партию заново.
-   Место под память ищет `claude_hook_gate_spot`, а после записи застава сверяет счётчик с
-   прошлым: не вырос — выпускает вызов, крик без памяти хуже молчания
-3. **Точка `PostToolUse` зовётся на каждую правку** — порог по файлам, а не по вызовам,
-   иначе голос звучал бы на каждом нажатии
-4. **Клапан на один вызов**: `CLAUDE_GATE_CODE_REVIEW_PASS=1`, без правки конфига
-5. **Правка в `clacoto` без хода указателя submodule рассинхронит живые сессии с
-   сюитой** — застава исполняется по пути из `~/.claude/settings.json`
-6. **Под чужим харнесом партия считается по журналу харнеса**, а не по
-   `transcript_path`: мост отдаёт его пустым (`claude_hook.md`, §5). Без смонтированного
-   моста застава молчит, и выглядит это как «файлов меньше трёх»
+1. **One's own breakage and unparsed input release the call** (the contract is `claude_hook.md`):
+   at `PostToolUse` there is nothing to hold, the tool already ran
+2. **Unwritten memory = a repeated ask.** A writing failure is swallowed (`claude_hook_gate.md`), and
+   in an environment with a write-inaccessible `~/.cache` the gate holds every new batch anew.
+   The place for memory is looked for by `claude_hook_gate_spot`, and after writing the gate compares the counter with
+   the previous one: did not grow — it releases the call, a shout without memory is worse than silence
+3. **The `PostToolUse` point is called at every edit** — the threshold is by files, not by calls,
+   otherwise the voice would sound at every keypress
+4. **The valve is for one call**: `CLAUDE_GATE_CODE_REVIEW_PASS=1`, without a config edit
+5. **An edit in `clacoto` without moving the submodule pointer desynchronizes live sessions with
+   the suite** — the gate executes by the path from `~/.claude/settings.json`
+6. **Under a foreign harness the batch is counted by the harness's journal**, not by
+   `transcript_path`: the bridge gives it empty (`claude_hook.md`, §5). Without a mounted
+   bridge the gate is silent, and it looks like "fewer than three files"
 
-## Чем проверить
+## How to check
 
 ```bash
-# два файла кода в транскрипте + третий в текущем вызове → держит (код 2);
-# убрать один из двух → молчит (код 0)
+# two code files in the transcript + a third in the current call → holds (code 2);
+# remove one of the two → silent (code 0)
 python3 -c "import json, pathlib; pathlib.Path('/tmp/t.jsonl').write_text('\n'.join(
   json.dumps({'message': {'content': [{'type': 'tool_use', 'name': 'Edit',
-    'input': {'file_path': p}}]}}) for p in ('/проект/a.py', '/проект/b.py')))"
-printf '{"tool_name":"Edit","tool_input":{"file_path":"/проект/c.py"},
+    'input': {'file_path': p}}]}}) for p in ('/project/a.py', '/project/b.py')))"
+printf '{"tool_name":"Edit","tool_input":{"file_path":"/project/c.py"},
         "session_id":"s","transcript_path":"/tmp/t.jsonl"}' \
   | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py; echo $?
 ```

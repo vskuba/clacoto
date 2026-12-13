@@ -1,118 +1,118 @@
-# Claude Hook — договор хука Claude Code одним местом на все заставы
+# Claude Hook — the Claude Code hook contract in one place for all gates
 
-> Хук получает на stdin JSON с именем инструмента и его доводами, а отвечает кодом
-> возврата. Договор короткий, но в нём три места, где легко навредить, и все три
-> одинаковы у любой заставы — поэтому они здесь, а не в каждой заставе отдельно.
+> A hook receives JSON on stdin with the tool's name and its arguments, and answers with a return
+> code. The contract is short, but it has three places where it is easy to do harm, and all three
+> are the same for any gate — therefore they are here, and not in every gate separately.
 
-## 1. Как устроен ответ
+## 1. How the answer is built
 
-| Код | Значение |
+| Code | Meaning |
 |-----|----------|
-| `0` | пропускает: вызов идёт, агент ничего не заметил |
-| `2` | отменяет вызов, `stderr` уходит агенту замечанием |
+| `0` | lets through: the call goes, the agent noticed nothing |
+| `2` | cancels the call, `stderr` goes to the agent as a remark |
 
-⚠ Не `1`: единица для хука значит «сам хук сломался», и вызов при ней проходит —
-замечание до агента не дойдёт вовсе.
+⚠ Not `1`: for a hook, one means "the hook itself broke", and the call passes with it —
+the remark would not reach the agent at all.
 
-⚠ На `PostToolUse` двойка **ничего не отменяет** — инструмент уже отработал, и `stderr`
-приходит агенту замечанием к состоявшемуся вызову. Проверяющему это меняет одну формулировку:
-не «не пущу», а «правку не отменять, её надо посмотреть»; так делает
-`claude_hook_gate_code_review`.
+⚠ On `PostToolUse` a two **cancels nothing** — the tool already ran, and `stderr`
+comes to the agent as a remark to the already-made call. For a checker this changes one wording:
+not "I will not let through" but "do not undo the edit, it must be looked at"; that is how
+`claude_hook_gate_code_review` works.
 
-Функция проверки получает разобранный ввод и возвращает **текст замечания**; пустая
-строка значит «пропустить». Ни кодов возврата, ни `stderr`, ни разбора JSON она не
-касается — этим занят этот модуль целиком.
+The check function receives parsed input and returns **the remark's text**; an empty
+line means "let through". It touches neither return codes, nor `stderr`, nor JSON parsing —
+this module occupies itself with all of that.
 
-## 2. Три места, где застава обязана пропускать
+## 2. The three places where a gate is obliged to let through
 
-    сломанный ввод   → пропустить, а не упасть
-    своя ошибка      → пропустить, а не запретить всё
-    не тот инструмент→ выйти мгновенно
+     broken input     → let through, not fall
+     one's own error   → let through, not forbid everything
+     another tool     → exit instantly
 
-Сломанный хук, запрещающий всё, останавливает работу целиком и необъяснимо для
-человека; непроверенная запись — беда меньшая, и её видно. По той же причине ввод,
-который не разобрался, — не «подозрительный вызов», а сломанная труба: пропускается
-молча. Исключение внутри проверки превращается в строку в `stderr` и код `0` —
-текст при этом печатается: молчащая сломанная застава хуже видимой.
+A broken hook that forbids everything stops the work entirely and inexplicably for
+a person; an unchecked write is a lesser trouble, and it is visible. For the same reason input
+that did not parse is not a "suspicious call" but a broken pipe: it is let through
+silently. An exception inside the check turns into a line in `stderr` and code `0` —
+the text is printed meanwhile: a silent broken gate is worse than a visible one.
 
-## 3. Точка `Stop`: инструмента нет, а договор тот же
+## 3. The `Stop` point: there is no tool, and the contract is the same
 
-Застава на закрытии хода приходит без `tool_name` и `tool_input`: отменять нечего,
-под вопросом сам конец хода. Для неё `claude_hook_stop_run(look)`.
+A gate at the turn's closing comes without `tool_name` and `tool_input`: there is nothing
+to cancel, the turn's end itself is in question. For it there is `claude_hook_stop_run(look)`.
 
-⚠ `Stop` зовётся на **каждый** конец хода, а возвращённый ход идёт с той же заставой
-заново — она зовёт саму себя. Ввод несёт `stop_hook_active: true` на возвращённых
-ходах; политику придирок читает застава по своей метке, а не по флагу: флаг значит
-лишь «ход уже возвращали», а предел — сколько раз мы успели спросить.
+⚠ `Stop` is called at **every** end of turn, and a returned turn goes with the same gate
+anew — it calls itself. The input carries `stop_hook_active: true` on returned
+turns; the nitpick policy is read by the gate by its own mark, not by the flag: the flag means
+only "the turn was already returned", while the limit is — how many times we managed to ask.
 
-## 4. Транскрипт — только хвост
+## 4. The transcript — the tail only
 
-Заставе на `Stop` смотреть нечего, кроме транскрипта: `claude_hook_transcript_rows`
-читает последние килобайты `.jsonl` и отдаёт разобранные строки от старых к новым.
-Живые транскрипты наработаны до 154 МБ: прочитанный целиком, один такой встанет на
-десятки секунд на каждом конце хода. Окно меряется **байтами**, а не строками: строка
-с выводом инструмента весит мегабайты. Обрезанную слева строку модуль отбрасывает
-молча — это не поломка файла.
+A gate at `Stop` has nothing to look at except the transcript: `claude_hook_transcript_rows`
+reads the last kilobytes of the `.jsonl` and gives parsed lines from old to new.
+Live transcripts are worked up to 154 MB: read whole, one such would stand for
+tens of seconds at every turn end. The window is measured in **bytes**, not lines: a line
+with a tool's output weighs megabytes. A line cut on the left the module drops
+silently — this is not a file breakage.
 
-Поверх строк — `claude_hook_tool_calls(rows)`: вызовы инструментов из этих записей,
-`{'name', 'input', 'at'}`, в порядке хода. Обход `message.content[]` с отбором `tool_use`
-— единственная работа, которую две заставы (`claude_hook_gate_design_review_live`,
-`claude_hook_gate_code_review`) делали порознь, и третьей разбор добавлять уже незачем.
+Over the lines — `claude_hook_tool_calls(rows)`: the tool calls from these records,
+`{'name', 'input', 'at'}`, in the turn's order. The walk over `message.content[]` picking `tool_use`
+is the only job that two gates (`claude_hook_gate_design_review_live`,
+`claude_hook_gate_code_review`) did separately, and a third has no reason to add the parsing.
 
-⚠ Отметка `at` — строка `timestamp` из записи, а не число: порядок оставляет судить
-заставе, ей известно, что именно она сравнивает (у вёрстки — «правка после кадра»).
+⚠ The `at` mark is the record's `timestamp` string, not a number: the order is left
+for the gate to judge, it knows exactly what it compares (for markup — "an edit after a frame").
 
-## 5. Харнес бывает не один
+## 5. The harness is not always the only one
 
-Заставы пишутся один раз и работают в любом харнесе, который зовёт их теми же командами.
-Разницу между харнесами модуль закрывает собой — застава не знает, где она оказалась:
+Gates are written once and work in any harness that calls them with the same commands.
+The module closes the difference between harnesses itself — a gate does not know where it ended up:
 
-- **имена инструментов**: чужой харнес может писать их строчными (`edit`, `bash`),
-  Claude Code — с заглавной. Сравнение через `claude_hook_is_tool(name, tools)` — без учёта
-  регистра; `claude_hook_wanted` опирается на неё, поэтому `settings.json`-матчер обязан
-  перечислять обе формы (матчер берёт каждое имя целиком, регистра не знает).
-- **журнал**: харнес, чей мост не показывает пути на шве персистентности, отдаёт
-  `transcript_path` пустой строкой, а журнал его сжат. Файл находится по `session_id`;
-  отдаёт его `claude_hook_journal_path(data)` — готовый путь Claude Code или найденный
-  журнал другого харнеса. Где и в каком виде живёт журнал конкретного харнеса — забота
-  его моста: у плагина-надстройки (пример — `clacoto-dsh`) это документация её репозитория.
-- **форма записей**: в чужом журнале вызов может быть записан строкой с `type` и `data`
-  (аргументы — JSON строкой). `claude_hook_tool_calls(rows)` разбирает известные формы,
-  застава видит тот же `{'name', 'input', 'at'}`.
-- **хвост сжатого журнала** читается `zstd -dc | tail -c`: разжимать журнал целиком
-  на каждом вызове — то же расточительство, что читать транскрипт без окна.
-- **вокруг хука файловая система теснее рабочей**: под песочницей домашний каталог
-  процессу хука дан только для чтения, а `/tmp` у каждого вызова свой; по-настоящему
-  пишется только рабочий каталог. Память застав отсюда берётся через `claude_hook_gate_spot` —
-  она ищет записываемое место (`claude_hook_gate.md`, §2).
-- **под мостом ответ заставы может прийти вместо результата правки**: держит застава
-  (`exit 2`) — её stderr становится содержимым инструмента, и настоящая ошибка самого
-  редактирования под ним не видна. Правка, после которой пришёл только текст заставы,
-  обязана быть проверена по файлу.
+- **tool names**: a foreign harness may write them in lowercase (`edit`, `bash`),
+  Claude Code — with a capital. Comparison goes through `claude_hook_is_tool(name, tools)` — case-insensitive;
+  `claude_hook_wanted` relies on it, so the `settings.json` matcher is obliged
+  to list both forms (the matcher takes each name whole, knows no case).
+- **the journal**: a harness whose bridge does not show paths at the persistence seam gives
+  `transcript_path` as an empty string, and its journal is compressed. The file is found by `session_id`;
+  `claude_hook_journal_path(data)` gives it — a ready Claude Code path or a found
+  journal of another harness. Where and in what form the specific harness's journal lives is its bridge's
+  concern: for an add-on plugin (an example is `clacoto-dsh`) this is its repository's documentation.
+- **the form of records**: in a foreign journal a call may be written as a line with `type` and `data`
+  (the arguments as a JSON string). `claude_hook_tool_calls(rows)` parses the known forms,
+  the gate sees the same `{'name', 'input', 'at'}`.
+- **the tail of a compressed journal** is read with `zstd -dc | tail -c`: decompressing the journal whole
+  at every call is the same waste as reading a transcript without a window.
+- **around the hook the file system is tighter than the working one**: under a sandbox the home directory
+  is given to the hook's process read-only, and `/tmp` is own per call; only the working directory
+  truly writes. The gates' memory is taken from there through `claude_hook_gate_spot` —
+  it looks for a writable place (`claude_hook_gate.md`, §2).
+- **under a bridge a gate's answer may come instead of the edit's result**: the gate holds
+  (`exit 2`) — its stderr becomes the tool's content, and the real error of the editing itself
+  under it is not visible. An edit after which only the gate's text came
+  must be verified against the file.
 
-⚠ Журнала нет, `zstd` в машине нет, `session_id` не найден — пустой список, застава
-молчит. Молчание здесь нарочное: сломанная заставка обязана пропускать, а не держать
+⚠ There is no journal, no `zstd` in the machine, `session_id` not found — an empty list, the gate
+is silent. The silence here is deliberate: a broken gate must let through, not hold
 (`docs/claude/hook/claude_hook_gate.md`).
 
-## Грабли
+## Rakes
 
-1. **Клапан заставы — не аргумент, а окружение процесса**: `CLAUDE_GATE_*_PASS`
-   проверяется в момент вызова; выставленный в общей оболочке, он снимает заставу со
-   всего, что в ней запускается
-2. **`limit` ноль или меньше отдаёт пустой список**, а не «все»: отрицательный срез в
-   Python отдал бы весь хвост, и застава разобрала бы мегабайты вместо ничего
-3. **Пустое имя инструмента — не наш случай**: так выглядит неразобранный ввод, и
-   решение о пропуске принимает обвязка, а не проверка
-4. **`session_id` чужого харнеса может быть уже именем каталога**: харнес называет сессию
-   `session-<uuid>` и тем же id подписывает её. Искать каталог по `session-{id}` —
-   получить `session-session-<uuid>` и молчать вместо работы; ищутся обе формы
-5. **Матчер `settings.json` — не Python**: мосты разбивают список по `|` и сравнивают
-   каждое имя целиком, без регистра; строчное `edit` из чужого харнеса не попадёт в
-   группу, пока в списке нет и строчной формы
+1. **A gate's valve is not an argument but a process environment**: `CLAUDE_GATE_*_PASS`
+   is checked at the moment of the call; set in a shared shell, it removes the gate from
+   everything launched in it
+2. **`limit` zero or smaller gives an empty list**, not "all": a negative slice in
+   Python would have given the whole tail, and the gate would have parsed megabytes instead of nothing
+3. **An empty tool name is not our case**: that is how unparsed input looks, and the
+   wrapper, not the check, makes the letting-through decision
+4. **a foreign harness's `session_id` may already be a directory name**: the harness names the session
+   `session-<uuid>` and signs it with the same id. Looking for a directory by `session-{id}` —
+   get `session-session-<uuid>` and be silent instead of working; both forms are looked for
+5. **The `settings.json` matcher is not Python**: bridges split the list by `|` and compare
+   each name whole, without case; a lowercase `edit` from a foreign harness will not get into
+   the group while the list lacks the lowercase form too
 
-## Чем проверить
+## How to check
 
 ```bash
-echo '{}' | python3 .clacoto/core/hooks/claude_hook/claude_hook.py    # живого ввода нет — молчит
-python3 -m pytest hooks/claude_hook/claude_hook_test.py               # договор хука
+echo '{}' | python3 .clacoto/core/hooks/claude_hook/claude_hook.py    # no live input — silent
+python3 -m pytest hooks/claude_hook/claude_hook_test.py               # the hook contract
 ```

@@ -1,39 +1,39 @@
-# Заставы — что стоит на пути агента
+# Gates — what stands in the agent's path
 
-> Застава не просит помнить правило, она встаёт на пути: запись, правка, выкладка, конец
-> хода — и молчит, пока есть на что придираться. Здесь договор, политика и три заставы
-> целиком; проверки, на которые они зовут (`tool_instead`, `deploy_precheck`,
-> `frontend_check_rules`), описаны у своих модулей.
+> A gate does not ask to remember a rule, it stands in the path: a write, an edit, a deploy, the end
+> of a turn — and is silent while there is nothing to nitpick. Here are the contract, the policy and three gates
+> in full; the checks they call (`tool_instead`, `deploy_precheck`,
+> `frontend_check_rules`) are described at their own modules.
 
-| Файл | О чём |
+| File | About |
 |------|-------|
-| `claude_hook.md` | договор хука: stdin JSON, решение кодом возврата, разбор ввода и хвост транскрипта — одним модулем на все заставы |
-| `claude_hook_gate.md` | политика прерывания: клапан, бюджет придирок, память на сутки |
-| `claude_hook_gate_tool_exists_check.md` | застава записи кода: покажи, чем это уже делают, и отмени одну попытку |
-| `claude_hook_gate_deploy.md` | застава выкладки: узнай команду выкладки по тексту и не пусти с находками «стоп» |
-| `claude_hook_gate_code_review.md` | застава после правки: код нарезан по трём файлам — сверь затронутое с `code_rules.md`, правку не отменяя |
+| `claude_hook.md` | the hook contract: stdin JSON, the decision by return code, input parsing and the transcript tail — one module for all gates |
+| `claude_hook_gate.md` | the interruption policy: the valve, the nitpick budget, a day's memory |
+| `claude_hook_gate_tool_exists_check.md` | the code-writing gate: show what already does this, and undo one attempt |
+| `claude_hook_gate_deploy.md` | the deploy gate: learn the deploy command from the text and do not let through with "stop" finds |
+| `claude_hook_gate_code_review.md` | the gate after an edit: the code is cut across three files — compare the touched parts with `code_rules.md`, without undoing the edit |
 
-Отдельно от ядра живут факультативные заставы — за приёмку вёрстки кадром и за разведку
-фоновыми субагентами; их код и страницы — в плагинах-надстройках, зависящих от clacoto
-(пример — `clacoto-dsh` в своём репозитории; механизм — `docs/claude_plugin_ext.md`).
+Separately from the core live optional gates — one for accepting markup by frame and one for scouting
+with background subagents; their code and pages live in add-on plugins depending on clacoto
+(an example is `clacoto-dsh` in its own repository; the mechanism — `docs/claude_plugin_ext.md`).
 
-## Как вешаются
+## How they are hung
 
-Заставы вписаны в `~/.claude/settings.json` — он глобальный, поэтому работают во всех
-проектах сразу. В `command` путь пишется полным, а `python` — **системным**: хук
-запускается вне проекта, и `.venv` конкретного проекта ему недоступен.
+The gates are written into `~/.claude/settings.json` — it is global, so they work in all
+projects at once. In `command` the path is written in full, and `python` — **system
+one**: the hook launches outside the project, and the specific project's `.venv` is unavailable to it.
 
-## Заставы под другим харнесом
+## Gates under another harness
 
-Заставы пишутся один раз и не знают, в каком харнесе оказались: имена инструментов
-сравниваются без учёта регистра, а журнал хода находится по `session_id` — разницу закрывает
-модуль `claude_hook.md`, §5. Если ваш харнес не читает `~/.claude/settings.json`, его
-мост обязан звать те же команды на своих швах перехвата: без моста не работает ни одна
-застава, и молчание выглядит как «придираться не к чему». Матчеры в `settings.json` от
-этого перечисляют имена инструментов в обоих регистрах.
+Gates are written once and do not know which harness they ended up in: tool names
+are compared case-insensitively, and the turn journal is found by `session_id` — the module closes
+the difference, `claude_hook.md`, §5. If your harness does not read `~/.claude/settings.json`, its
+bridge must call the same commands at its own interception seams: without a bridge not a single
+gate works, and the silence looks like "nothing to nitpick". The matchers in `settings.json` therefore
+list the tool names in both cases.
 
-## ⚠⚠ Застава исполняется из той выкачки, чей путь прописан в settings.json
+## ⚠⚠ A gate executes from the checkout whose path is written into settings.json
 
-…а сюита проекта проверяет копию подмодуля на закреплённом коммите. Правка заставы
-без хода указателя значит, что живые сессии уже работают по-новому, а тесты проверяют
-старое: двигайте указатель вместе с правкой.
+…and the project's suite checks the submodule's copy at the pinned commit. Editing a gate
+without moving the pointer means live sessions already work the new way while the tests check
+the old: move the pointer together with the edit.

@@ -1,52 +1,52 @@
-# Застава записи кода — сперва посмотри, нет ли этого в общем слое
+# The code-writing gate — first look whether this is already in the common layer
 
-> Работает хуком Claude Code на `Write`/`Edit`, общим для всех проектов. Видит текст,
-> который собираются записать, ищет в нём приметы ремесла (`tool_instead`) и, если
-> нашла, **один раз отменяет запись**, показав, чем это уже делают.
+> It works as a Claude Code hook on `Write`/`Edit`, shared across all projects. It sees the text
+> that is about to be written, looks for craft signs in it (`tool_instead`) and, if it
+> found any, **cancels the write once**, showing what already does this.
 
-## 1. Зачем застава, когда есть поиск
+## 1. Why a gate when there is search
 
-Поиск по намерению существует давно, стоит первым правилом в `CLAUDE.md` и работает
-полторы секунды. И всё равно за одну сессию поверх готового были написаны пять своих
-обёрток — каждая находилась поиском первой строкой. Правило не сработало не потому,
-что непонятно, а потому, что **звать поиск надо помнить**, а пишущий код в этот
-момент занят другим. Отсюда застава: она не просит помнить, она встаёт на пути.
+Search by intention has existed long, stands as the first rule in `CLAUDE.md` and works
+for a second and a half. Still, in one session five own wrappers were written over ready
+ones — each was found by search as the first line. The rule did not work not because
+it is unclear, but because **calling the search must be remembered**, and the one writing code is busy
+with something else at that moment. Hence the gate: it does not ask to remember, it stands in the path.
 
-## 2. Отменяет один раз, а не держит
+## 2. It cancels once, does not hold
 
-    первая попытка  → отмена + список кандидатов
-    вторая попытка  → пропуск
+     first attempt  → cancel + the list of candidates
+     second attempt → let through
 
-Застава, отменяющая всегда, — это застава, которую снимут: писать-то надо. Её задача —
-не запретить своё, а не дать написать его **не посмотрев**. Посмотрел и решил, что не
-то (половина «не тех» оказывается теми — но не все), — пиши. Память о показанном
-живёт сутки и лежит вне проектов (`~/.cache/claude_hook_gate_tool_exists_check_seen.json`);
-забыть записать придирку внутри самой проверки — значит встать насмерть.
+A gate that always cancels is a gate that will be removed: one does have to write. Its task is
+not to forbid one's own, but not to let it be written **without looking**. Looked and decided it is not
+the one (half of the "not the ones" turn out to be the ones — but not all) — write.
+The memory of what was shown lives a day and lies outside the projects (`~/.cache/claude_hook_gate_tool_exists_check_seen.json`);
+forgetting to write a nitpick inside the check itself — means standing to the death.
 
-## 3. Чего застава не делает
+## 3. What the gate does not do
 
-- **не смотрит на общий слой и на собственный дом** — там приметы перечислены списком
-  примет, и застава отменяла бы собственную починку (проверено дорогой ценой: первая
-  же запись этого файла на новом месте была отменена им самим). Слепота к дому берётся
-  от `__file__`, а не строкой: куда бы заставу ни положили, она обязана быть слепа к себе;
-- **не смотрит на прозу** — `.md`, `.txt`, `.json`, `.html`: примета в тексте
-  документации не значит ничего, а шума даёт столько же;
-- **не решает, дублирование ли это** — `tool_instead` отдаёт **кандидатов**; смотрит
-  человек или агент, застава лишь обеспечивает, что смотрят;
-- **у `Edit` смотрит новый кусок**, а не файл целиком: примета из старого кода
-  отменяла бы правку любой строки в файле, написанном когда-то давно.
+- **does not look at the common layer or at its own home** — there the signs are listed as a sign
+  list, and the gate would cancel its own repair (verified at a dear price: the very
+  first write of this file in the new place was cancelled by itself). Blindness to home is taken
+  from `__file__`, not as a string: wherever the gate is put, it must be blind to itself;
+- **does not look at prose** — `.md`, `.txt`, `.json`, `.html`: a sign in a documentation
+  text means nothing, and gives as much noise;
+- **does not decide whether it is duplication** — `tool_instead` gives **candidates**;
+  a person or an agent looks, the gate only ensures that they do look;
+- **at `Edit` it looks at the new piece**, not the whole file: a sign from old code
+  would cancel an edit of any line in a file written long ago.
 
-## Грабли
+## Rakes
 
-1. **Путь памяти берётся в момент вызова, а не объявления**: привязанный аргументом
-   файл нельзя подменить в тесте, и проверка натыкалась бы на живую память хозяина
-2. **Эпизод закрыт — память вычищается** (`forget` при «примет нет»): вернутся приметы
-   завтра — застава снова отменит один раз, а не промолчит по вчерашней памяти
-3. **Под чужим харнесом отмена тоже работает**: `PreToolUse` с кодом `2` гасит вызов
-   и там, и там; отличается только имя инструмента — `write`/`edit` строчными, их ловит
-   `claude_hook_is_tool`, поиск по репозиторию остаётся тем же
+1. **The memory's path is taken at call time, not declaration**: a file bound as an argument
+   cannot be substituted in a test, and the check would run into the owner's live memory
+2. **An episode closed — the memory is cleaned out** (`forget` at "no signs"): if the signs
+   return tomorrow — the gate will cancel once again, not stay silent by yesterday's memory
+3. **Under a foreign harness cancellation also works**: `PreToolUse` with code `2` quells the call
+   there and there; only the tool name differs — `write`/`edit` lowercase, caught by
+   `claude_hook_is_tool`, the search over the repository stays the same
 
-## Чем проверить
+## How to check
 
 ```bash
 python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
