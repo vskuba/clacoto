@@ -1,11 +1,10 @@
-"""Тесты хранилища рецептов: разбор корня, поля, запись в `.recipe/`, замок и чтение.
+"""Tests of the recipe store: root parsing, fields, writing to `.recipe/`, the lock and reading.
 
-Разбор коренья проверяется на живых git-репозиториях во временных директориях: обычный
-checkout, linked worktree (агентские worktree-и видят тот же корень), checkout
-сабмодля (корень — суперпроект) и директория вне git. Хранение: сохранение создаёт
-папку `.recipe/` с самоигнорирующим `.gitignore` (git status остаётся чистым), дубликат
-`id` отклоняется, последовательные записи сохраняют целостность файла, обход
-`TOOL_RECIPE_DIR` задаёт папку напрямую.
+Root parsing is checked on live git repositories in temporary directories: an ordinary checkout,
+a linked worktree (agent worktrees see the same root), a submodule checkout (the root is the
+superproject) and a directory outside git. Storage: a save creates the `.recipe/` folder with a
+self-ignoring `.gitignore` (git status stays clean), a duplicate `id` is rejected, sequential
+writes keep the file integrity, the `TOOL_RECIPE_DIR` override sets the folder directly.
 """
 import json
 import subprocess
@@ -30,71 +29,71 @@ from tool_.recipe.tool_recipe_store import (
 
 @pytest.fixture(autouse=True)
 def isolated_store(tmp_path, monkeypatch):
-    """Кэш корня — чист, хранение — в обход `TOOL_RECIPE_DIR`: тесты не пишут в живые проекты."""
+    """The root cache is clean, storage is via the `TOOL_RECIPE_DIR` override: the tests do not write into live projects."""
     monkeypatch.setattr(store, '_ROOT_CACHE', None)
     monkeypatch.setenv(TOOL_RECIPE_DIR_ENV, str(tmp_path / '.recipe'))
 
 
 def _recipe(recipe_id: str, fn: str = 'web_/web_shot.py:web_shot_capture') -> dict:
-    """Годный рецепт с одним шагом — общий конструктор тестов записи."""
+    """A fit recipe with one step — the common constructor of the write tests."""
     return {'id': recipe_id, 'task': 'задача', 'phrases': [],
             'steps': [{'text': 'шаг', 'fn': fn}],
             'why': 'hidden_step', 'why_text': 'скрытый шаг', 'added': '2026-12-07'}
 
 
 def test_split_fn_parses_where_and_name():
-    """Ссылка шага разбирается на путь и имя; битая ссылка — None."""
+    """A step reference parses into a path and a name; a broken reference — None."""
     assert tool_recipe_split_fn('web_/web_shot.py:web_shot_capture') == \
         ('web_/web_shot.py', 'web_shot_capture')
     assert tool_recipe_split_fn('tool_find.py:tool_find') == ('tool_find.py', 'tool_find')
     assert tool_recipe_split_fn('без двоеточия') is None
-    assert tool_recipe_split_fn('файл.py:1начало') is None  # имя начинается с цифры
+    assert tool_recipe_split_fn('файл.py:1начало') is None  # the name starts with a digit
 
 
 def test_area_is_first_step_namespace():
-    """Область — namespace-каталог первого шага; корневой файл — имя файла без расширения."""
+    """The area is the first step's namespace directory; a root file — the file name without the extension."""
     assert tool_recipe_area([{'text': 'a', 'fn': 'web_/web_shot.py:fn'}]) == 'web_'
     assert tool_recipe_area([{'text': 'a', 'fn': 'deep/nested/x_/a.py:fn'}]) == 'deep'
     assert tool_recipe_area([{'text': 'a', 'fn': 'tool_find.py:tool_find'}]) == 'tool_find'
-    assert tool_recipe_area([]) == ''       # шагов нет — области нет (save подставит свою)
-    assert tool_recipe_area([{'text': 'a', 'fn': 'битая-ссылка'}]) == ''  # fn не разбирается
+    assert tool_recipe_area([]) == ''       # no steps — no area (save will substitute its own)
+    assert tool_recipe_area([{'text': 'a', 'fn': 'битая-ссылка'}]) == ''  # fn does not parse
 
 
 def test_check_accepts_good_and_lists_problems():
-    """Годный рецепт — пустой список нарушений; битые поля — причина для каждого."""
+    """A fit recipe — an empty list of violations; broken fields — a reason for each."""
     assert tool_recipe_check(_recipe('рецепт-1')) == []
 
     problems = tool_recipe_check({'id': 'плохой и!', 'task': '', 'phrases': 'не список',
                                   'steps': [{'text': 'шаг', 'fn': 'без-двоеточия'}],
                                   'added': 'сегодня'})
-    assert len(problems) >= 4  # id, task, phrases, шаг, added — каждое нарушение названо
-    assert tool_recipe_check('не объект')  # не рецепт — ровно одна проблема
+    assert len(problems) >= 4  # id, task, phrases, step, added — every violation named
+    assert tool_recipe_check('не объект')  # not a recipe — exactly one problem
 
 
 def test_check_requires_why_category_and_text():
-    """`why` — одна из четырёх категорий, `why_text` — непустой текст; без них рецепт не годен."""
+    """`why` is one of four categories, `why_text` a non-empty text; without them the recipe is unfit."""
     base = {key: value for key, value in _recipe('рецепт-1').items() if key != 'added'}
     for why in ('context_choice', 'hidden_step', 'order', 'split'):
         assert tool_recipe_check({**base, 'why': why, 'why_text': 'чем-то полезен'}) == []
     assert tool_recipe_check({**base, 'why': 'потому-то', 'why_text': 'текст'})
     assert tool_recipe_check({key: value for key, value in base.items()
-                              if key != 'why_text'})  # нет why_text — не годен
+                              if key != 'why_text'})  # no why_text — unfit
     assert tool_recipe_check({**base, 'why': 'hidden_step', 'why_text': '   '})
 
 
-# ── запись в папку рецептов ──
+# ── writing to the recipe folder ──
 
 def test_save_creates_folder_with_self_ignoring_gitignore(tmp_path):
-    """Первое сохранение создаёт папку с `.gitignore` из `'*'` — папка не попадает в git сама."""
+    """The first save creates a folder with a `.gitignore` of `'*'` — the folder does not enter git itself."""
     path = tool_recipe_save(_recipe('рецепт-1'))
-    assert path == tmp_path / '.recipe' / 'web_.jsonl'  # область — namespace первого шага
+    assert path == tmp_path / '.recipe' / 'web_.jsonl'  # the area is the first step's namespace
     assert json.loads(path.read_text(encoding='utf-8'))['id'] == 'рецепт-1'
     ignore = (tmp_path / '.recipe' / '.gitignore')
     assert ignore.read_text(encoding='utf-8') == '*\n'
 
 
 def test_save_in_git_repo_leaves_status_clean(tmp_path, monkeypatch):
-    """Сохранение в git-проекте: `.recipe/` в корню, `git status` чист — правки `.gitignore` нет."""
+    """A save in a git project: `.recipe/` at the root, `git status` clean — no `.gitignore` edit."""
     repo = tmp_path / 'repo'
     repo.mkdir()
     _git(repo, 'init', '-q')
@@ -103,12 +102,12 @@ def test_save_in_git_repo_leaves_status_clean(tmp_path, monkeypatch):
 
     path = tool_recipe_save(_recipe('рецепт-1'))
     assert path == repo / TOOL_RECIPE_FOLDER / 'web_.jsonl'
-    assert _git(repo, 'status', '--porcelain') == ''  # папка игнорирует себя сама
-    assert (repo / '.gitignore').exists() is False    # чужой .gitignore не создан
+    assert _git(repo, 'status', '--porcelain') == ''  # the folder ignores itself
+    assert (repo / '.gitignore').exists() is False    # a foreign .gitignore is not created
 
 
 def test_save_rejects_duplicate_id(tmp_path):
-    """Дубликат `id` в файле области — `ValueError` со ссылкой на файл; файл не меняется."""
+    """A duplicate `id` in the area file — a `ValueError` referencing the file; the file does not change."""
     tool_recipe_save(_recipe('дубль'))
     with pytest.raises(ValueError) as exc:
         tool_recipe_save(_recipe('дубль'))
@@ -118,9 +117,9 @@ def test_save_rejects_duplicate_id(tmp_path):
 
 
 def test_save_sequential_keeps_file_integrity(tmp_path):
-    """Замок на файле области: последовательные записи разных сессий читаются все, порядок цел."""
+    """A lock on the area file: sequential writes of different sessions all read, the order intact."""
     first = tool_recipe_save(_recipe('первый'))
-    assert tool_recipe_save(_recipe('второй')) == first  # те же сессии — тот же файл области
+    assert tool_recipe_save(_recipe('второй')) == first  # the same sessions — the same area file
     tool_recipe_save(_recipe('третий'))
     lines = [json.loads(line) for line in first.read_text(encoding='utf-8').splitlines()
              if line.strip()]
@@ -128,7 +127,7 @@ def test_save_sequential_keeps_file_integrity(tmp_path):
 
 
 def test_save_appends_after_file_without_trailing_newline(tmp_path):
-    """Файл, поправленный руками без перевода строки в конце, не склеивает записи."""
+    """A file edited by hand without a trailing newline does not glue records."""
     path = tool_recipe_save(_recipe('a-first'))
     path.write_text(path.read_text(encoding='utf-8').rstrip('\n'), encoding='utf-8')
     tool_recipe_save(_recipe('a-second'))
@@ -138,12 +137,12 @@ def test_save_appends_after_file_without_trailing_newline(tmp_path):
 
 
 def test_save_rejects_unfit_recipe():
-    """Негодный рецепт не доходит до диска: `ValueError` с перечнем нарушений."""
+    """An unfit recipe does not reach the disk: a `ValueError` with the list of violations."""
     with pytest.raises(ValueError):
-        tool_recipe_save({'id': 'плохой и!', 'task': '', 'steps': []})# ── чтение ──
+        tool_recipe_save({'id': 'плохой и!', 'task': '', 'steps': []})# ── reading ──
 
 def test_load_tags_and_skips_bad_lines(tmp_path, capsys):
-    """Битая строка и негодный рецепт — пропуск с `⚠` в stderr; у годных — `_root` и `_area`."""
+    """A broken line and an unfit recipe — skipped with `⚠` in stderr; the fit ones get `_root` and `_area`."""
     (tmp_path / '.recipe').mkdir(parents=True, exist_ok=True)
     (tmp_path / '.recipe' / 'web_.jsonl').write_text(
         json.dumps(_recipe('целый'), ensure_ascii=False) + '\n' +
@@ -154,27 +153,27 @@ def test_load_tags_and_skips_bad_lines(tmp_path, capsys):
     loaded = tool_recipe_load()
     assert [recipe['id'] for recipe in loaded] == ['целый']
     assert loaded[0]['_area'] == 'web_'
-    assert loaded[0]['_root'] == str(tmp_path / '.recipe')  # обход: владелец — сама папка
+    assert loaded[0]['_root'] == str(tmp_path / '.recipe')  # override: the owner is the folder itself
     err = capsys.readouterr().err
-    assert 'web_.jsonl:2' in err and 'потому-то' in err  # названы обе пропущенные строки
+    assert 'web_.jsonl:2' in err and 'потому-то' in err  # both skipped lines are named
 
 
 def test_load_reads_only_the_project_folder(tmp_path):
-    """Старое размещение больше не читается: файлы вне папки рецептов не видны."""
+    """The old placement is no longer read: files outside the recipe folder are not visible."""
     _write(tmp_path / 'proj' / 'tool_' / 'recipe' / 'data' / 'web_.jsonl',
            json.dumps(_recipe('из-старого-корня'), ensure_ascii=False) + '\n')
-    assert tool_recipe_load() == []  # папка рецептов пуста — чужие каталоги не зовутся
+    assert tool_recipe_load() == []  # the recipe folder is empty — foreign directories are not called
 
 
 def test_load_missing_folder_is_empty(tmp_path):
-    """Папки рецептов нет — пустой список без предупреждений: это обычное состояние проекта."""
+    """No recipe folder — an empty list without warnings: this is a project's ordinary state."""
     assert tool_recipe_load() == []
 
 
-# ── разбор корня проекта ──
+# ── parsing the project root ──
 
 def test_root_plain_repo_and_nested_dir(tmp_path, monkeypatch):
-    """В git-репозитории корень — его toplevel; из вложенного каталога — тот же корень."""
+    """In a git repository the root is its toplevel; from a nested directory — the same root."""
     repo = tmp_path / 'repo'
     (repo / 'a' / 'b').mkdir(parents=True)
     _git(repo, 'init', '-q')
@@ -188,7 +187,7 @@ def test_root_plain_repo_and_nested_dir(tmp_path, monkeypatch):
 
 
 def test_root_shared_with_linked_worktree(tmp_path, monkeypatch):
-    """Linked worktree (агентские `<repo>/.claude/worktrees/…`) видит корень основного checkout-а."""
+    """A linked worktree (the agent `<repo>/.claude/worktrees/…`) sees the main checkout's root."""
     repo = tmp_path / 'repo'
     repo.mkdir()
     _git(repo, 'init', '-q')
@@ -198,11 +197,11 @@ def test_root_shared_with_linked_worktree(tmp_path, monkeypatch):
     monkeypatch.delenv(TOOL_RECIPE_DIR_ENV, raising=False)
     monkeypatch.chdir(worktree)
 
-    assert tool_recipe_root() == repo  # не toplevel worktree-я — папка рецептов одна на все сессии
+    assert tool_recipe_root() == repo  # not the worktree's toplevel — one recipe folder for all sessions
 
 
 def test_root_inside_submodule_is_superproject(tmp_path, monkeypatch):
-    """Checkout сабмодля: корень — суперпроект, а не сабмодоль (`clacoto` в проекте)."""
+    """A submodule checkout: the root is the superproject, not the submodule (`clacoto` in a project)."""
     sub_src = tmp_path / 'sub-src'
     sub_src.mkdir()
     _git(sub_src, 'init', '-q')
@@ -219,7 +218,7 @@ def test_root_inside_submodule_is_superproject(tmp_path, monkeypatch):
 
 
 def test_root_worktree_of_submodule_is_superproject(tmp_path, monkeypatch):
-    """Worktree сабмодля — те же общие рецепты: корень всё так же суперпроект."""
+    """A submodule worktree — the same shared recipes: the root is still the superproject."""
     sub_src = tmp_path / 'sub-src'
     sub_src.mkdir()
     _git(sub_src, 'init', '-q')
@@ -238,7 +237,7 @@ def test_root_worktree_of_submodule_is_superproject(tmp_path, monkeypatch):
 
 
 def test_root_outside_git_is_cwd(tmp_path, monkeypatch):
-    """Вне git корень — текущий каталог: рецепты живут и без репозитория."""
+    """Outside git the root is the current directory: recipes live without a repository too."""
     plain = tmp_path / 'plain'
     plain.mkdir()
     monkeypatch.delenv(TOOL_RECIPE_DIR_ENV, raising=False)
@@ -247,7 +246,7 @@ def test_root_outside_git_is_cwd(tmp_path, monkeypatch):
 
 
 def test_root_resolved_once_and_cached(tmp_path, monkeypatch):
-    """Разбор — один на процесс: смена cwd в середине запуска корень не меняет."""
+    """Parsing is once per process: a cwd change mid-run does not change the root."""
     repo_a = tmp_path / 'a'
     repo_b = tmp_path / 'b'
     for repo in (repo_a, repo_b):
@@ -258,19 +257,19 @@ def test_root_resolved_once_and_cached(tmp_path, monkeypatch):
     monkeypatch.chdir(repo_a)
     assert tool_recipe_root() == repo_a
     monkeypatch.chdir(repo_b)
-    assert tool_recipe_root() == repo_a  # кэш процесса
+    assert tool_recipe_root() == repo_a  # the process cache
     monkeypatch.setattr(store, '_ROOT_CACHE', None)
-    assert tool_recipe_root() == repo_b  # новый процесс разобрал бы заново
+    assert tool_recipe_root() == repo_b  # a new process would parse anew
 
 
 def test_dir_env_override_skips_git(tmp_path, monkeypatch):
-    """`TOOL_RECIPE_DIR` — абсолютный путь самой папки: ни git, ни `.recipe` не разбираются."""
+    """`TOOL_RECIPE_DIR` is the absolute path of the folder itself: neither git nor `.recipe` is parsed."""
     monkeypatch.setenv(TOOL_RECIPE_DIR_ENV, str(tmp_path / 'recetas'))
     assert tool_recipe_dir() == tmp_path / 'recetas'
 
 
 def test_dir_without_env_is_folder_under_root(tmp_path, monkeypatch):
-    """Без обхода папка — `<корень проекта>/.recipe/`."""
+    """Without the override the folder is `<project root>/.recipe/`."""
     repo = tmp_path / 'repo'
     repo.mkdir()
     _git(repo, 'init', '-q')
@@ -279,10 +278,10 @@ def test_dir_without_env_is_folder_under_root(tmp_path, monkeypatch):
     assert tool_recipe_dir() == repo / TOOL_RECIPE_FOLDER
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _git(cwd: Path, *args: str) -> str:
-    """Одна команда git с нейтральными настройками; осечка — падение теста со stderr."""
+    """One git command with neutral settings; a misfire — the test fails with stderr."""
     done = subprocess.run(['git', '-c', 'user.email=test@test', '-c', 'user.name=test',
                            '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main',
                            '-c', 'protocol.file.allow=always', *args],
@@ -292,7 +291,7 @@ def _git(cwd: Path, *args: str) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    """Записать файл, создав родителей; отступы трёхстрочника сняты."""
+    """Write a file, creating the parents; the triple-quote indentation is stripped."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(text).lstrip('\n'), encoding='utf-8')

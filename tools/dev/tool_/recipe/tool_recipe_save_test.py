@@ -49,7 +49,7 @@ def test_save_cli_writes_area_file(tree, capsys):
     path = tree / '.recipe' / 'web_.jsonl'
     assert path.exists()
     recipe = json.loads(path.read_text(encoding='utf-8'))
-    assert recipe['id'] == 'сделать-скриншот-страницы'   # слаг из задачи
+    assert recipe['id'] == 'сделать-скриншот-страницы'   # the slug from the task
     assert recipe['task'] == 'сделать скриншот страницы'
     assert recipe['steps'][0]['fn'] == 'web_/web_shot.py:web_shot_capture'
     assert len(recipe['added']) == 10 and recipe['added'][4] == '-'
@@ -137,7 +137,7 @@ def test_save_cli_requires_why(tree):
     """No `--why` — argparse does not let it reach the write: exit with code 2 before any logic."""
     args = [a for a in RECIPE_ARGS if a != '--why']
     args.remove('hidden_step')
-    with pytest.raises(SystemExit) as exc:  # argparse выходит сам, не возвращая код
+    with pytest.raises(SystemExit) as exc:  # argparse exits itself, not returning a code
         tool_recipe_save_main(args + ['--root', str(tree)])
     assert exc.value.code == 2
     assert not (tree / '.recipe').exists()
@@ -152,7 +152,7 @@ def test_save_cli_search_already_finds_refuses(tree, monkeypatch, capsys):
     code = tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)])
     assert code == 1
     assert 'already finds this chain — not saving' in capsys.readouterr().err
-    assert not (tree / '.recipe').exists()  # запись не состоялась
+    assert not (tree / '.recipe').exists()  # the write did not happen
 
 
 def test_save_cli_force_overrides_search_check(tree, monkeypatch):
@@ -164,7 +164,7 @@ def test_save_cli_force_overrides_search_check(tree, monkeypatch):
     code = tool_recipe_save_main(RECIPE_ARGS + ['--force', '--root', str(tree)])
     assert code == 0
     recipe = json.loads((tree / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8'))
-    assert recipe['force'] is True  # запись честна: сохранена вопреки сверке
+    assert recipe['force'] is True  # the record is honest: saved despite the cross-check
 
 
 def test_save_cli_search_miss_saves_without_force(tree, monkeypatch):
@@ -176,7 +176,7 @@ def test_save_cli_search_miss_saves_without_force(tree, monkeypatch):
     code = tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)])
     assert code == 0
     recipe = json.loads((tree / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8'))
-    assert 'force' not in recipe  # без обхода — поля force в записи нет
+    assert 'force' not in recipe  # without the override — no force field in the record
 
 
 # ── implementation details ──
