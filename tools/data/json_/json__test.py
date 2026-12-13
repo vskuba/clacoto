@@ -121,7 +121,7 @@ def test_junk_without_braces_gives_empty_dict():
 def test_unterminated_object_raises_only_when_asked():
     """An object without a closing brace — a quiet `{}`, JSONDecodeError by the flag."""
     assert json_from_string('{"a": 1') == {}
-    with pytest.raises(ValueError):   # JSONDecodeError — потомок ValueError
+    with pytest.raises(ValueError):   # JSONDecodeError subclasses ValueError
         json_from_string('{"a": 1', raise_on_error=True)
 
 
