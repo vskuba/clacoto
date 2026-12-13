@@ -174,7 +174,7 @@ def test_missing_and_empty_roots_warn_once_not_raise(tmp_path, layer, capsys):
     hits = tool_find('полезного', root=layer, roots=[tmp_path / 'ghost', empty])
 
     err = capsys.readouterr().err
-    assert err.count('Корни пропущены') == 1
+    assert err.count('Roots skipped') == 1
     assert 'ghost' in err and str(empty) in err
     assert any(h['name'] == 'ns_thing' for h in hits)
 
@@ -195,7 +195,7 @@ def test_declaration_only_root_is_quiet(tmp_path, layer, capsys):
 
     err = capsys.readouterr().err
     assert str(declared) not in err          # объявленный корень — не «пустой»
-    assert str(empty) in err and 'Корни пропущены' in err   # а настоящий пустой — по-прежнему
+    assert str(empty) in err and 'Roots skipped' in err   # а настоящий пустой — по-прежнему
     assert any(h['name'] == 'ns_thing' for h in hits)
 
 
@@ -451,7 +451,7 @@ def test_autodiscovery_quiet_without_git_or_namespaces(layer, tmp_path, monkeypa
     monkeypatch.chdir(tmp_path / 'nogit')
     hits = tool_find('полезного', root=layer)
     assert hits and all('root' not in h for h in hits)  # один общий слой, выдача как раньше
-    assert 'Корни пропущены' not in capsys.readouterr().err
+    assert 'Roots skipped' not in capsys.readouterr().err
 
 
 def test_dot_dir_copies_are_not_indexed(layer):
@@ -484,10 +484,10 @@ def test_cli_from_project_without_root_prints_roots_and_weights(project):
 
     assert proc.returncode == 0, proc.stderr
     head = proc.stdout.splitlines()[0]
-    assert head.startswith('Корни поиска:') and '[proj/src]' in head
+    assert head.startswith('Search roots:') and '[proj/src]' in head
     assert 'ci_/acme_ci_which.py' in proc.stdout
     assert 'python3 -m ci_.acme_ci_which' in proc.stdout
-    weights = [float(n) for n in re.findall(r'\(вес ([\d.]+)\)', proc.stdout)]
+    weights = [float(n) for n in re.findall(r'\(weight ([\d.]+)\)', proc.stdout)]
     assert weights and weights == sorted(weights, reverse=True)
 
 
@@ -506,30 +506,38 @@ def test_weight_orders_the_hits(layer, tmp_path):
 
 
 def test_yo_folds_to_ye_in_query_and_inventory(layer):
-    """`отчета` находит `отчёт`: клавиша `ё` не условие поиска — ни в корпусе, ни в запросе."""
+    """`отчета` находит `отчёт`: клавиша `ё` не условие поиска — ни в корпусе, ни в запросе.
+
+    Слово запроса без записи в ru→en карте — перевод не подменяет исходные токены, и
+    точность совпадения проверяет само сложение `ё`→`е` на обеих сторонах.
+    """
     _write(layer / 'ns2_/ns2_report.py', '''
         def ns2_report(x):
-            """Снимок отчёта по данным."""
+            """Чертёж линии."""
     ''')
-    hits = tool_find('снимок отчета', root=layer)
+    hits = tool_find('чертёж', root=layer)   # ё в запросе — сложение ждёт и в корпусе
     hit = next(h for h in hits if h['name'] == 'ns2_report')
     assert hit['coverage'] == 1.0
 
 
 def test_rare_word_outweighs_the_frequent_one(layer):
-    """Редкое слово запроса — признак, частое — фон: вклад совпадения весится редкостью."""
-    for n in range(1, 7):                                  # «картинка» — частое: шесть записей
-        _write(layer / f'q_/q{n}_pix.py', f'''
-            def q{n}_pix(x):
-                """Показать картинку в чате."""
+    """Редкое слово запроса — признак, частое — фон: вклад совпадения весится редкостью.
+
+    Слова без записи в ru→en карте — перевод не подменяет токены запроса, и редкость
+    решает порядок сама: «схема» одна на опись, «таблица» — шесть.
+    """
+    for n in range(1, 7):                                  # «таблица» — частое: шесть записей
+        _write(layer / f'q_/q{n}_tab.py', f'''
+            def q{n}_tab(x):
+                """Таблица значений в чате."""
         ''')
-    _write(layer / 'z_/z_grid.py', '''
-        def z_grid(x):
-            """Показать сетку миниатюр."""                    # «сетка» — одна запись на опись
+    _write(layer / 'z_/z_schem.py', '''
+        def z_schem(x):
+            """Схема потока данных."""                           # «схема» — одна запись на опись
     ''')
 
-    hits = tool_find('покажи картинку сеткой', root=layer)
-    assert hits[0]['name'] == 'z_grid'                 # редкое слово вынесло сетку наверх
+    hits = tool_find('таблица схема', root=layer)
+    assert hits[0]['name'] == 'z_schem'                 # редкое слово вынесло схему наверх
 
 
 def test_word_rarity_is_one_for_all_its_forms(layer):
@@ -584,7 +592,7 @@ def test_cli_multi_step_answers_chain(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert calls == ['разовый запрос к базе', 'открыть консоль']  # не единым запросом
-    assert 'Цепочка из 2 шагов' in out and '→ db_query' in out and '→ browser_open' in out
+    assert 'Chain of 2 steps' in out and '→ db_query' in out and '→ browser_open' in out
     assert '--flat' in out  # про плоский список сказано под цепочкой
 
 
@@ -596,7 +604,7 @@ def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert calls == ['разовый запрос к базе потом открыть консоль']
-    assert 'Цепочка' not in out and '🔧 db_/db_query.py:db_query' in out
+    assert 'Chain' not in out and '🔧 db_/db_query.py:db_query' in out
 
 
 def _cli_layer(monkeypatch, by_word):
@@ -625,7 +633,7 @@ def _cli_layer(monkeypatch, by_word):
 
 def _rec(name, where, weight=5.0):
     """Запись находки общего слоя — та форма, что отдаёт `tool_find()`."""
-    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
 
@@ -638,8 +646,8 @@ def test_card_shows_top_three_and_counts_the_rest():
 
     assert len(lines) == 4                                   # три находки + счётчик
     assert lines[0].startswith('  🔧 cap_/cap_0.py:cap_0')
-    assert 'О функции cap_0' in lines[0]                     # причиной — первая строка докстринга
-    assert lines[3] == '  ещё 4 — `--all`'
+    assert 'Tool cap_0' in lines[0]                     # причиной — первая строка докстринга
+    assert lines[3] == '  4 more — `--all`'
     assert all('cap_4' not in line for line in lines)        # нижние не показываются
 
 
@@ -647,19 +655,19 @@ def test_card_of_short_list_has_no_counter():
     """Находок не больше трёх — счётчика нет: врать про «ещё» нечем."""
     lines = tool_find_card([_rec('one', 'o_/one.py'), _rec('two', 't_/two.py')])
 
-    assert 'ещё' not in lines and len(lines.splitlines()) == 2
+    assert 'more' not in lines and len(lines.splitlines()) == 2
 
 
 def test_card_keeps_kind_and_mark_marks():
     """Карточка — та же шапка, что у списка: 🔧/📄, `[CLI]`, корень и ⚠ зависимостей на месте."""
     func = _rec('pdf_pages', 'pdf_/pdf_.py')
     func.update(cli=True, root='proj/src', missing=('pypdf',))
-    topic = {'kind': 'topic', 'where': 'docs/pdf_.md', 'name': '', 'summary': 'Про pdf',
+    topic = {'kind': 'topic', 'where': 'docs/pdf_.md', 'name': '', 'summary': 'About pdf',
              'weight': 2.0, 'score': 2.0, 'coverage': 1.0}
 
     text = tool_find_card([func, topic])
 
-    assert '🔧 pdf_/pdf_.py:pdf_pages  [CLI]  ⚠ нет pypdf  [proj/src]' in text
+    assert '🔧 pdf_/pdf_.py:pdf_pages  [CLI]  ⚠ missing pypdf  [proj/src]' in text
     assert '📄 docs/pdf_.md' in text
 
 
@@ -672,7 +680,7 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
     tf_module.main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
-    assert 'ещё 2 — `--all`' in out and '🔧 k_/k_4.py:k_4' not in out
+    assert '2 more — `--all`' in out and '🔧 k_/k_4.py:k_4' not in out
     assert calls == ['нужен кэш']
 
     tf_module.main(['нужен', 'кэш', '--all'])
@@ -714,7 +722,7 @@ def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
     tf_module.main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
-    assert asked == [] and 'по смыслу — `--sem`' in out
+    assert asked == [] and 'by meaning — `--sem`' in out
 
 
 def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
@@ -729,12 +737,12 @@ def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
     tf_module.main(['нужен', 'кэш', '--sem'])
 
     out = capsys.readouterr().out
-    assert len(asked) == 1 and 'по смыслу' not in out
+    assert len(asked) == 1 and 'by meaning' not in out
 
     tf_module.main(['нужен', 'кэш', '--all'])
 
     out = capsys.readouterr().out
-    assert len(asked) == 2 and 'по смыслу' not in out
+    assert len(asked) == 2 and 'by meaning' not in out
 
 
 def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
@@ -748,7 +756,7 @@ def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
     tf_module.main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
-    assert len(asked) == 1 and 'по смыслу' not in out
+    assert len(asked) == 1 and 'by meaning' not in out
 
 
 def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
@@ -764,7 +772,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     tf_module.main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
-    assert asked == [] and 'по смыслу' not in out
+    assert asked == [] and 'by meaning' not in out
 
 def test_map_namespaces_collapse_floors(tmp_path):
     """Карта сворачивает этажи: `tools/<тема>/pkg/`, `hooks/<pkg>/`, `scripts/<pkg>/`

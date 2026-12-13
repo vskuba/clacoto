@@ -1,43 +1,42 @@
 """
-Проектный поиск инструментов словами: общий `tool_find` плюс то, что видит только проект.
+Project tool search by words: the shared `tool_find` plus what only the project sees.
 
-Решение Хозяина от 2026-12-02: у каждого проекта может быть свой поиск словами
-(`cct find "<что нужно>"`), он обязан включать общий `tool_find`, а не заменять его
-местным ранжировщиком, и все такие поиски наследуют **один** абстрактный базовый класс,
-который лежит здесь.
+Owner decision of 2026-12-02: every project may have its own word search
+(`cct find "<what is needed>"`); it must include the shared `tool_find`, not replace it with a
+local ranker, and all such searches inherit **one** abstract base class, which lives here.
 
-Зачем база. До неё каждый проект собирал механику сам: первый держал свой индекс по
-докстрингам **модулей** и звал общий слой `subprocess`-ом (`python3 -m tool_.tool_find`),
-а второй проект приписал бы к нему третий вариант той же склейки. Здесь общее: делегирование
-`tool_find()` **в процессе** — не через подпроцесс, ранжирование остаётся одним инструментом;
-заголовок `Корни поиска:` с проектными корнями; постановка сильных местных находок поверх
-чужой выдачи; откат на местное ранжирование, когда общий слой не позвался; карта и разбор
-аргументов. От наследника зависят два слова — где лежат его инструменты и как их зовёт
-человек.
+Why the base. Before it every project assembled the mechanics itself: the first kept its own
+index over **module** docstrings and called the shared layer via `subprocess`
+(`python3 -m tool_.tool_find`), and a second project would have added a third variant of the same
+glue. Shared here: the delegation to `tool_find()` **in-process** — not via a subprocess, the
+ranking stays one tool; the "Search roots:" header with the project roots; placing strong local
+findings on top of the shared output; falling back to local ranking when the shared layer does not
+answer; the map and the argument parsing. Two words depend on the heir — where its tools lie and
+how a person calls them.
 
-Почему у выдачи две половины. Общий слой ранжирует по докстрингам **функций**, а намерение
-модуля проекта живёт в докстринге **модуля** (первая строка, та же, что в `cct list`).
-Туда `tool_find` не заглядывает, и поиск, ограниченный одним общим слоем, теряет модуль, о
-котором человек и спрашивает. Поэтому поверх ранжированного списка ставятся свои находки,
-которых в нём нет, — см. `local()`.
+Why the output has two halves. The shared layer ranks by **function** docstrings, while the intent
+of a project module lives in the **module** docstring (the first line, the same one `cct list`
+shows). `tool_find` does not look there, and a search bounded by the shared layer alone loses the
+module the person is asking about. So the local findings missing from the ranked list are placed on
+top — see `local()`.
 
-Многошаговый запрос («…, потом …») база отвечает цепочкой, как `tool_find_steps`: тот же
-закон для всех входов. Свои находки участвуют в шагах на равных с общими: запись местного
-индекса, которой цепочка не умеет читать (`kind`/`where`/`coverage`), база дописывает их на
-лету (`_chain_hit`). Шаг, выбравший функцию общего слоя, которую проект импортирует, база
-переставляет на свою обёртку — инструмент, которым проект и пользуется, — с пометкой
-`wraps:` (`_wrapped`). Плоский список остаётся по флагу `--flat`.
+A multi-step query ("…, then …") the base answers with a chain, like `tool_find_steps`: the same
+law for all entries. Local findings take part in the steps on equal terms with the shared ones: a
+local index record the chain cannot read (`kind`/`where`/`coverage`) is patched on the fly by the
+base (`_chain_hit`). A step that picked a shared-layer function the project imports is moved by the
+base to its wrapper — the tool the project actually uses — with the `wraps:` mark (`_wrapped`). The
+flat list stays with the `--flat` flag.
 
-⚠⚠ Класс написан заранее, до второго наследника: `docs/code_rules.md` §4.2 зовёт
-абстракцию на третьем повторе, а здесь это **база запланированного семейства** — у каждого
-проекта со своими инструментами будет свой поиск словами, наследующий этот класс, и это
-решение Хозяина от 2026-12-02. Первый наследник — поисковый класс проекта автора
-(`.clacoto/clacoto_/clacoto_find.py`), за ним остальные. По той же причине `code_overengineering` показывает у класса `single_impl`: в этом
-репозитории у базы пока лишь тестовая подделка, а живых наследников в чужих репозиториях он
-не видит. Отложить базу до приезда второго значит оставить каждый проект при его половине
-склейки.
+⚠⚠ The class is written ahead of the second heir: `docs/code_rules.md` §4.2 calls for an
+abstraction at the third repeat, and here it is the **base of a planned family** — every project
+with its own tools will have its own word search inheriting this class, and this is the owner
+decision of 2026-12-02. The first heir is the search class of the author's project
+(`.clacoto/clacoto_/clacoto_find.py`), the rest follow. For the same reason `code_overengineering`
+shows `single_impl` on the class: in this repository the base has only a test fake so far, and it
+does not see the live heirs in other repositories. Deferring the base until the second one arrives
+means leaving every project at its own half of the glue.
 
-Подробности и пример подключения — `docs/tool_find.md`, раздел «Проектный поиск».
+Details and a wiring example — `docs/tool_find.md`, the "Project search" section.
 """
 import os
 import sys
@@ -53,10 +52,10 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
 
-# ⚠ Приватные `_roots`/`_roots_line` взяты намеренно: заголовок `Корни поиска:` обязан
-# быть тем же текстом, что печатает CLI общего слоя, а не его вторым вариантом (там же и
-# правила: корень с нулём записей в заголовок не попадает). Печать же берётся публичными
-# `tool_find_text`/`tool_find_map_text` — второй реализации формата здесь нет.
+# ⚠ The private `_roots`/`_roots_line` are taken deliberately: the "Search roots:" header must
+# be the same text the shared layer CLI prints, not a second variant of it (the rules live there
+# too: a root with zero records does not get into the header). Printing is taken from the public
+# `tool_find_text`/`tool_find_map_text` — there is no second format implementation here.
 from project_.project_ import clacoto_env_value
 from tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
@@ -98,138 +97,137 @@ TOOL_FIND_PROJECT_WIDTH = 20
 
 
 class ToolFindProject(ABC):
-    """Поиск инструментов одного проекта: общий слой + свои корни + свои находки.
+    """Tool search of one project: the shared layer + its own roots + its own findings.
 
-    Наследник обязан назвать один метод — `roots()`; по желанию добавляет `local()` (что
-    проект знает такого, чего общий слой не индексирует), `docs()` и `limit`. Имя входа
-    общее для всех проектов (`cct find`), поэтому `entry()` переопределять
-    нечем. Ранжирование, заголовок, склейка, откат, карта и разбор аргументов — здесь,
-    в наследнике их быть не должно.
+    The heir must name one method — `roots()`; optionally it adds `local()` (what the project knows
+    that the shared layer does not index), `docs()` and `limit`. The entry name is the same for all
+    projects (`cct find`), so there is nothing for `entry()` to override. Ranking, the header, the
+    merge, the fallback, the map and the argument parsing live here — the heir must not have them.
 
-    Имена методов без префикса модуля: правило §1 `code_rules.md` держит имена верхнего
-    уровня, а здесь контекст уже назван классом — `ClacotoFind.roots()` из чужого
-    модуля читается лучше, чем `ClacotoFind.clacoto_find_roots()`.
+    Method names without the module prefix: rule §1 of `code_rules.md` keeps top-level names, and
+    here the context is already named by the class — `ClacotoFind.roots()` from a foreign module
+    reads better than `ClacotoFind.clacoto_find_roots()`.
 
-    Быстрое подключение — `tool_find_project_main`, свой `argparse` наследнику не нужен.
+    Quick wiring — `tool_find_project_main`; the heir needs no own `argparse`.
 
-    ⚠ Общий слой зовётся в процессе, опись корней кэшируется `tool_find` на весь запуск.
-    Местный же индекс (`local()`) читается на каждый вызов: долгим индексом проекта стоит
-    поделиться через `functools.lru_cache` у себя.
+    ⚠ The shared layer is called in-process, the root listing is cached by `tool_find` for the whole
+    run. The local index (`local()`) is read on every call: a slow project index is worth sharing
+    via `functools.lru_cache` at home.
     """
 
-    # Сколько кандидатов показывать — он же умолчание для `--limit`.
+    # How many candidates to show — it is also the default for `--limit`.
     limit: int = TOOL_FIND_LIMIT
 
-    # Порог и потолок местной надставки: смысл — у констант модуля.
+    # The threshold and the ceiling of the local insert: the meaning lives in the module constants.
     strong: float = TOOL_FIND_PROJECT_STRONG
     prepend: int = TOOL_FIND_PROJECT_PREPEND
 
-    # Что было в последнем `search()`: запрос и причина молчания общего слоя (пусто —
-    # слой жив). `show()` печатает по списку находок и без этого не знает, каким запросом
-    # мерить слабость и стоит ли объяснять пустую выдачу.
+    # What the last `search()` was: the query and the reason the shared layer was silent (empty —
+    # the layer is alive). `show()` prints by the findings list and without this does not know by
+    # which query to measure weakness or whether to explain an empty output.
     _ask: tuple = ('', None)
 
-    # Лучший рецепт последнего `show()` — для журнала показов: рецепты ищет сам `show()`
-    # и печать, и журнал берут один ответ (второй поиск рецепта стоил бы нового похода к
-    # реранкеру), а `main()` пишет журнал после печати. Пусто — рецептов не было.
+    # The best recipe of the last `show()` — for the shows journal: recipes are searched by `show()`
+    # itself and both the printing and the journal take one answer (a second recipe search would
+    # cost another trip to the reranker), and `main()` writes the journal after printing.
+    # Empty — there were no recipes.
     _saved_recipe: dict | None = None
 
     @abstractmethod
     def roots(self) -> list:
-        """Корни инструментов проекта — каталоги, чьи подкаталоги namespace-ы.
+        """The project tool roots — directories whose subdirectories are namespaces.
 
-        Обычно это `<корень репозитория>/.clacoto`
-        (у немигрированных — `src`). Пути уходят в `tool_find` как `--root`:
-        корень репозитория сюда класть не надо, с ним в опись попадут служебные ветки.
+        Usually `<repository root>/.clacoto` (for the not-migrated — `src`). The paths go into
+        `tool_find` as `--root`: do not put the repository root here, with it the service branches
+        get into the listing.
         """
 
     def entry(self) -> str:
-        """Как человек зовёт этот поиск: `cct find` — имя входа общее во всех
-        проектах. Нужен в подсказке и в `--map`; переопределить стоит лишь проекту,
-        оставшемуся при старом `bin/<имя>`."""
+        """How a person calls this search: `cct find` — the entry name is the same in all
+        projects. Needed in the hint and in `--map`; only a project left on the old `bin/<name>`
+        is worth overriding it."""
         return f'{TOOL_FIND_ENTRY} find'
 
     def docs(self) -> list:
-        """Каталоги документации проекта сверх `roots()`; по умолчанию их нет.
+        """The project documentation directories beyond `roots()`; by default there are none.
 
-        Темы читаются из `<каталог>/docs/readme.md` тем же `tool_catalog`, что и код,
-        поэтому каталог держите лёгким: обход заглянет и под него. Обычно здесь
-        репозиторий с собственной таблицей тем, которой нет ни в `.clacoto`, ни в `clacoto`.
+        Topics are read from `<directory>/docs/readme.md` by the same `tool_catalog` as the code,
+        so keep the directory light: the walk looks under it too. Usually this is a repository with
+        its own topic table that is in neither `.clacoto` nor `clacoto`.
         """
         return []
 
     def local(self, query: str, limit: int) -> list[dict]:
-        """Находки, которых нет в общем слое; по умолчанию их нет — поиск только общий.
+        """Findings missing from the shared layer; by default there are none — the search is shared only.
 
-        Здесь место тому, что `tool_find` не индексирует: первая строка докстринга
-        модуля, реестр модулей проекта. Запись обязана нести `summary` и путь модуля —
-        `where` (относительно корня, как в описи `tool_find`), абсолютный `path` или
-        дот-имя `module` (`ci_.acme_ci_which`), — плюс `name` (для модуля — его файл
-        без `.py`) и `score` местного ранжирования.
+        The place for what `tool_find` does not index: the docstring first line of a module, the
+        project module registry. A record must carry `summary` and the module path — `where`
+        (relative to the root, like in the `tool_find` listing), an absolute `path` or a dot-name
+        `module` (`ci_.acme_ci_which`), — plus `name` (for a module — its file without `.py`) and
+        `score` of the local ranking.
 
-        ⚠ На поверхность попадают только находки с `score >= strong` и не больше
-        `prepend` штук: над общим ответом читают первыми. Запись без `score` считается
-        сильной — её отобрал сам проект, ранжировать её нечем.
+        ⚠ Only findings with `score >= strong` reach the surface and no more than `prepend` of them:
+        they are read first over the shared answer. A record without `score` counts as strong — the
+        project picked it itself, there is nothing to rank it with.
         """
         return []
 
     def shadowed(self) -> list:
-        """Модули общего слоя, которые проект заменил своими; по умолчанию таких нет.
+        """The shared-layer modules the project replaced with its own; by default there are none.
 
-        Дот-имена (`project_.project_db`): их находки из выдачи убираются. Нужно, когда
-        общая основа есть, но у проекта свой инструмент того же назначения и общий у него
-        не заработает (другая схема ключей, свой туннель) — иначе поиск ставит общий выше
-        своего, и агент зовёт неработающий.
+        Dot-names (`project_.project_db`): their findings are removed from the output. Needed when
+        the shared base exists but the project has its own tool of the same purpose and the shared
+        one would not work for it (another key scheme, its own tunnel) — otherwise the search puts
+        the shared one above its own, and the agent calls the one that does not work.
         """
         return []
 
     def search(self, query: str, limit=None) -> list[dict]:
-        """Найти инструментом проекта: общий слой по своим корням, свои находки первыми.
+        """Find with the project tool: the shared layer over its own roots, local findings first.
 
         Args:
-            query: что нужно сделать, обычными словами.
-            limit: сколько кандидатов; пусто — `limit` класса.
+            query: what to do, in ordinary words.
+            limit: how many candidates; empty — the class `limit`.
 
         Returns:
-            list[dict]: находки `tool_find()` по `clacoto` и корням проекта (порядок
-            общий, ранжирование общее), а над ними — не больше `prepend` своих находок,
-            которых в них нет; общего слоя это касается ровно в `limit` штук. Когда общий
-            слой не позвался (нет `clacoto`, упал импорт), возвращаются только свои:
-            поиск не обрывается, а говорит человеку в `stderr` почему.
+            list[dict]: the `tool_find()` findings over `clacoto` and the project roots (the order
+            is shared, the ranking is shared), and above them — no more than `prepend` local findings
+            missing from them; the shared layer is touched exactly in `limit` items. When the shared
+            layer did not answer (no `clacoto`, the import fell), only the local ones are returned:
+            the search does not break, it tells the person in `stderr` why.
         """
         mine, shared, failed = self._halves(query, self._cap(limit))
         self._ask = (query, failed)
 
         self._log(query, mine + shared)
 
-        if failed is not None:  # печать — дело вызывающего: `show()` скажет то же в выдаче
-            print(f'⚠ общий поиск не позвался ({failed}) — ищу только по своим',
+        if failed is not None:  # printing is the caller's business: `show()` says the same in the output
+            print(f'⚠ shared search did not answer ({failed}) — searching only by local index',
                   file=sys.stderr)
 
         return mine + shared
 
     def _chain(self, query: str) -> dict | None:
-        """Цепочка для многошагового запроса: `tool_find_steps` поверх поиска проекта; None, если шаг один.
+        """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.
 
-        Тот же закон, что у общего слоя: `tool_find_steps_split` даёт больше одного шага —
-        запрос многошаговый, и отвечать надо цепочкой, а не мешком слов, где слова одного
-        шага топят другой (`tool_find_steps`). Один шаг — None: выдача остаётся обычным
-        ранжированным списком, байт в байт как была.
+        The same law as the shared layer: `tool_find_steps_split` gives more than one step — the query
+        is multi-step, and the answer must be a chain, not a bag of words where the words of one step
+        drown another (`tool_find_steps`). One step — None: the output stays a plain ranked list,
+        byte for byte as it was.
 
-        Пошаговый поиск — не `search()`, а `_halves` с обёрткой `_chain_hit`: цепочка зовёт
-        поиск несколько раз на шаг (формулировки, проверка частей при мягкой нарезке), а
-        `search()` на каждый вызов пишет запись в журнал — цепочка записала бы один запрос
-        раз десять. Журнал цепочки — по событию на шаг, как делает `tool_find_steps`, его
-        ведёт `main()`.
+        The step-by-step search is not `search()` but `_halves` wrapped with `_chain_hit`: the chain
+        calls the search several times per step (wordings, part checks on a soft cut), and `search()`
+        writes a journal entry per call — the chain would record one query ten times. The chain
+        journal — one event per step, as `tool_find_steps` does; it is kept by `main()`.
 
-        ⚠ Общий слой, который не позвался ни на одном шаге, говорит причину один раз в
-        `stderr`: цепочка, где все шаги закрыты только своим индексом, без этой строки
-        выглядела бы удачным ответом.
+        ⚠ A shared layer that did not answer on any step tells the reason once in `stderr`: a chain
+        where all steps are closed by the local index only would look like a successful answer
+        without this line.
 
-        ⚠ Порядок кандидатов шага — тот же, что у плоской выдачи: поднятые местным
-        индексом проектные записи идут первыми (на тех же словах их выбирает `search()`),
-        прочие — по весу: местный модуль, подобранный одним общим словом, не должен
-        первым голосом обгонять слойную функцию, у которой все слова запроса в докстринге.
+        ⚠ The order of the step candidates — the same as the flat output: the project records raised
+        by the local index go first (on the same words they are picked by `search()`), the others by
+        weight: a local module picked by one common word must not overtake, by its first voice, a
+        layer function that has all the query words in its docstring.
         """
         failed: list[Exception] = []
 
@@ -244,24 +242,24 @@ class ToolFindProject(ABC):
 
         result = tool_find_steps(query, roots=self._roots_all(), search=probe)
         if failed:
-            print(f'⚠ общий поиск не позвался ({failed[0]}) — в цепочке только свои находки',
+            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
                   file=sys.stderr)
         return self._wrapped(result, probe)
 
     def _wrapped(self, result: dict, probe) -> dict:
-        """Выбор шага — обёртка проекта: тот инструмент, которым проект и пользуется.
+        """The step pick — the project wrapper: the tool the project actually uses.
 
-        Если выбор шага — функция общего слоя, которую модуль проекта импортирует
-        (скан импортов — `tool_find_wraps`, тот же обход, что у связанности), и этот
-        модуль рядом в находках, шагом правит он, а обёрнутая функция уходит в пометку
-        `wraps:`. Обёртки в находках нет — шаг дозапрашивается глубже: связь «проект
-        зовёт этот слойный вызов через свою функцию» сильнее совпадения слов, и раз
-        обёртка есть, шагом правит она, а не чужой адрес. В дозапросе обёртки тоже нет
-        — выбор не трогаем: выдать вслепую адрес, о котором в описи не сказано ни слова,
-        честнее уверенной подсказки не про то.
+        If the step pick is a shared-layer function the project module imports (the import scan —
+        `tool_find_wraps`, the same walk as the affinity), and that module is near in the findings,
+        it rules the step, and the wrapped function goes into the `wraps:` mark. If there is no
+        wrapper in the findings — the step is asked deeper: the link "the project calls this layer
+        call through its own function" is stronger than the word match, and if a wrapper exists, it
+        rules the step, not a foreign address. In the deeper ask there is no wrapper either — we do
+        not touch the pick: showing blind an address that the listing says nothing about is more
+        honest than a confident hint about the wrong thing.
 
-        Слабость шага считается до перестановки и здесь не правится: перестановка — выбор
-        формулировки запуска, а не покрытие запроса.
+        The step weakness is computed before the swap and is not fixed here: the swap is a choice of
+        the run wording, not of the query coverage.
         """
         wraps = tool_find_wraps(self._roots_all())
         for step in result['steps']:
@@ -295,28 +293,28 @@ class ToolFindProject(ABC):
         return result
 
     def _chain_text(self, result: dict, query: str = '', sem: bool = False) -> str:
-        """Выдача цепочки: тот же `tool_find_steps_text`, плюс строка корней и упоминание `--flat`.
+        """The chain output: the same `tool_find_steps_text`, plus the roots line and the `--flat` mention.
 
-        Формат шагов — один, общий со слоем (`tool_find_steps_text`, он же дописывает
-        под шагом блок «по смыслу:» — лениво, `sem` — явный зов — и блок рецептов сверху),
-        здесь только шапка корней как в `show()` и подсказка под цепочкой: без неё
-        человек, которому нужен обычный список, не узнает, что он всё ещё есть.
+        The step format is one, shared with the layer (`tool_find_steps_text`; it also appends under
+        the step the "by meaning:" block — lazily, `sem` — an explicit call — and the recipe block
+        on top). Here only the roots header as in `show()` and the hint under the chain: without it
+        a person who needs the plain list would not know it still exists.
         """
         return '\n\n'.join([
             _roots_line(_roots(self._roots_all())[0]),
             tool_find_steps_text(result, roots=self._roots_all(), query=query, sem=sem),
-            f'Одним ранжированным списком — `{self.entry()} --flat`; там слова соседних '
-            'шагов смешивают ранжирование.'])
+            f'As one ranked list — `{self.entry()} --flat`; there the words of neighbouring '
+            'steps mix the ranking.'])
 
     def _chain_merged(self, mine: list[dict], shared: list[dict]) -> list[dict]:
-        """Кандидаты шага в том же порядке, что у плоской выдачи: поднятые — первыми.
+        """The step candidates in the same order as the flat output: the raised ones first.
 
-        Плоская выдача ставит записи проекта, поднятые местным индексом, над общим
-        списком (`_halves`); цепочка обязана держать тот же порядок — на тех же словах
-        шаг должен выбирать то же, что и запрос вне цепочки, а не видеть проектный
-        инструмент только в «ещё». Не поднятными идут общим строем по весу: у местных
-        находок весом служит местный счёт, не слойный, и одним общим словом они не
-        должны теснить функцию, у которой весь запрос в докстринге.
+        The flat output puts the project records raised by the local index above the shared list
+        (`_halves`); the chain must keep the same order — on the same words the step must pick what
+        a query outside the chain picks, not see the project tool only in "more". The not-raised ones
+        go in common rank by weight: for local findings the weight serves the local count, not the
+        layer one, and by one common word they must not crowd out a function that has the whole
+        query in its docstring.
         """
         lifted = [self._chain_hit(hit) for hit in mine if 'kind' in hit]
         rest = ([self._chain_hit(hit) for hit in mine if 'kind' not in hit]
@@ -324,12 +322,11 @@ class ToolFindProject(ABC):
         return lifted + sorted(rest, key=lambda hit: -float(hit.get('weight') or 0.0))
 
     def chain_probe(self):
-        """Пошаговый поиск цепочки без журнала: тот же `_halves`, тот же закон порядка.
+        """The step-by-step chain search without the journal: the same `_halves`, the same order law.
 
-        Нужен, чтобы цепочка искалась по проектному закону и за пределами `main()`:
-        `cct tool_.tool_find_steps` зовёт пробы этим поиском — иначе шагом
-        правил бы чистый общий `tool_find`, и подъём местного индекса не доезжал бы
-        до шага, живя только в плоском списке.
+        Needed so the chain is searched by the project law beyond `main()` too: `cct tool_.tool_find_steps`
+        calls the probes with this search — otherwise a plain shared `tool_find` would rule the
+        steps, and the local index lift would not reach the step, living only in the flat list.
         """
         def probe(text: str, limit: int) -> list[dict]:
             mine, shared, _ = self._halves(text, limit)
@@ -338,17 +335,16 @@ class ToolFindProject(ABC):
         return probe
 
     def _chain_hit(self, hit: dict) -> dict:
-        """Своя находка — записью цепочки; запись общего слоя (`kind` есть) возвращается как есть.
+        """A local finding — as a chain record; a shared-layer record (`kind` present) is returned as is.
 
-        Строку шага и признак слабости цепочка строит по полям `kind`/`where`/`coverage`,
-        которых у записей местного индекса нет: без `kind` формат шага падает, а шаг,
-        закрытый сильным местным модулем, считался бы слабым (в `local()` на поверхность
-        попадают только находки с `score >= strong`). Покрытие — своё, если источник его
-        посчитал (`coverage` в записи есть), иначе полное: выдуманная единица склеивала
-        цепочку на мягких разделителях — целый запрос выглядел закрытым целиком, и части
-        не были бы «не хуже целого».
-        Копия, а не правка на месте: `show()` различает свои и общие по отсутствию `kind`,
-        подменять его в выдаче нельзя.
+        The step line and the weakness mark the chain builds from the `kind`/`where`/`coverage` fields
+        local index records lack: without `kind` the step format falls, and a step closed by a strong
+        local module would count as weak (`local()` lets to the surface only findings with `score >= strong`).
+        The coverage — its own if the source computed it (`coverage` in the record), otherwise full: an
+        invented unit glued the chain on soft separators — a whole query would look closed entirely,
+        and the parts would not be "no worse than the whole".
+        A copy, not an in-place edit: `show()` tells local from shared by the absence of `kind`, it
+        must not be substituted in the output.
         """
         if 'kind' in hit:
             return hit
@@ -358,8 +354,8 @@ class ToolFindProject(ABC):
                   'weight': _score(hit, self.strong)}
         raw = hit.get('path') or hit.get('where') or ''
         if raw and record['where'].endswith('.py'):
-            # та же строка запуска, что печатает плоский список: шаг, выбравший обёртку,
-            # обязан показать, её звать (`_run` сам решает, `bin/…` или `python3 -m …`).
+            # the same run line the flat list prints: a step that picked the wrapper must show how
+            # to call it (`_run` decides itself, `bin/…` or `python3 -m …`).
             for base in self._roots_all():
                 if str(base) and Path(base).resolve() in Path(raw).resolve().parents:
                     record['run'] = _run(Path(base), record['where'], self._runner())
@@ -367,20 +363,20 @@ class ToolFindProject(ABC):
         return record
 
     def _runner(self) -> str:
-        """Чем звать найденный модуль: первое слово `entry()` — имя или путь входа."""
+        """What to call the found module with: the first word of `entry()` — the entry name or path."""
         words = (self.entry() or '').split()
         return words[0] if words else ''
 
     def _log(self, query: str, hits: list[dict]) -> None:
-        """Запись поиска в журнал статистики (`tool_usage`): запрос и верхние находки-модули.
+        """A search record in the statistics journal (`tool_usage`): the query and the top findings-modules.
 
-        Проект журнала — `CLACOTO_NAME` (его пишет диспетчер `project_tools_main`), а
-        без него — имя входа: у старого `bin/cai` подписью оставалось `cai`.
+        The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
+        without it — the entry name: for the old `bin/cai` the label stayed `cai`.
         """
         from tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
                                       tool_usage_key, tool_usage_log)
         keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
-        # Качество — по общему слою: у своих находок `coverage` нет; сильная своя — уже не слабо.
+        # Quality by the shared layer: local findings have no `coverage`; a strong local one is no longer weak.
         best = max((hit.get('coverage', 0.0) for hit in hits if 'kind' in hit), default=0.0)
         own = any('kind' not in hit for hit in hits)
         tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
@@ -389,47 +385,47 @@ class ToolFindProject(ABC):
                        weak=best < TOOL_FIND_WEAK and not own)
 
     def show(self, hits: list[dict], full: bool = True) -> str:
-        """Выдача найденного текстом — тем же форматом, что печатает CLI `tool_find`.
+        """The found output as text — in the same format the `tool_find` CLI prints.
 
-        Свои находки отличаются от записей `tool_find()` отсутствием `kind`: только они
-        и печатаются блоком «местный индекс добавляет первыми», остальное — делегированный
-        список, слово в слово общий формат. Запрос и причину молчания общего слоя строка
-        берёт из последнего `search()`: `show()` видит только список.
+        Local findings differ from `tool_find()` records by the absence of `kind`: only they are
+        printed by the block "the local index adds first", the rest — the delegated list, word for
+        word the shared format. The query and the reason for the shared layer silence the line takes
+        from the last `search()`: `show()` sees only the list.
 
         Args:
-            hits: то, что вернул `search()` (или его часть — выдача строится по списку).
-            full: делегированный список общим текстом целиком; `full=False` — короткая
-                карточка верхних (`tool_find_card`), как печатает CLI без `--all`. Свои
-                находки карточка не трогает: их блок и так по строке на находку.
+            hits: what `search()` returned (or part of it — the output is built by the list).
+            full: the delegated list as the full shared text; `full=False` — a short card of the top
+                ones (`tool_find_card`), as the CLI prints without `--all`. The card does not touch
+                the local findings: their block is one line per finding anyway.
 
         Returns:
-            str: заголовок `Корни поиска: …` (свои корни первыми, общий слой последним),
-            ниже — блок хранимых рецептов (если нашлись, `tool_recipe_show`), ниже —
-            блок своих находок, ниже — ранжированный список `tool_find`. Слабый
-            запрос, как в общем слое, кончается честным предупреждением и картой
-            namespace-ов и тем. По пути запоминает верхний рецепт в `_saved_recipe`.
+            str: the header `Search roots: …` (local roots first, the shared layer last), below —
+            the stored-recipes block (if any were found, `tool_recipe_show`), below — the local
+            findings block, below — the ranked `tool_find` list. A weak query, like in the shared
+            layer, ends with an honest warning and a map of namespaces and topics. On the way it
+            remembers the top recipe in `_saved_recipe`.
         """
         query, failed = self._ask
         mine = [hit for hit in hits if 'kind' not in hit]
         shared = [hit for hit in hits if 'kind' in hit]
         blocks = [_roots_line(_roots(self._roots_all())[0])]
 
-        # Рецепты — над ранжированным списком: корни и свои, и общий слой, чтобы
-        # цепочка проекта находилась раньше цепочки общего слоя при равной мере. Верхняя
-        # находка остаётся в `_saved_recipe` — журнал показов (`main`) берёт её оттуда.
+        # Recipes above the ranked list: roots both local and shared, so the project chain is found
+        # before the shared-layer chain at an equal measure. The top finding stays in `_saved_recipe`
+        # — the shows journal (`main`) takes it from there.
         recipe_block, self._saved_recipe = tool_recipe_show(query, roots=self._roots_all())
         if recipe_block:
             blocks.append(recipe_block)
 
-        if mine or failed is not None:  # о причине молчать нельзя: список выглядит полным
+        if mine or failed is not None:  # the reason must not stay silent: the list looks complete
             blocks.append(_local_block(mine, failed))
         if shared:
             blocks.append(tool_find_text(shared) if full
                           else tool_find_card(shared,
                                               top=min(self.limit, TOOL_FIND_CARD_TOP)))
 
-        # Когда общий слой не позвался, причина уже названа блоком выше, а покрытие
-        # мерить нечем: свои находки ранжированы местным индексом, не `coverage`.
+        # When the shared layer did not answer, the reason is already named by the block above, and
+        # coverage has nothing to measure: local findings are ranked by the local index, not `coverage`.
         if failed is None:
             best = max((hit.get('coverage', 0.0) for hit in shared), default=0.0)
             if best < TOOL_FIND_WEAK:
@@ -440,49 +436,48 @@ class ToolFindProject(ABC):
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> «намерение» [--limit N] [--map] [--flat] [--all] [--sem]` — слова и флаги разбирает база.
+        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem]` — the base parses the words and the flags.
 
-        Точка входа проекта: в `cct find` достаточно
+        The project entry point: `cct find` needs only
         `tool_find_project_main(ClacotoFind)`.
-        Без слов подсказка уходит в `stderr` кодом 2 — так поиск не притворяется удавшимся
-        списком.
+        Without words the hint goes to `stderr` with code 2 — so the search does not pretend to be a
+        successful list.
 
-        Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
-        `tool_find_steps`: каждый шаг ищется своим запросом и слова соседних шагов его
-        не топят. `--flat` — один ранжированный список, как было до цепочек; плоский
-        список показывает короткой карточкой, `--all` — целиком. После
-        выдачи каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — сперва
-        до трёх находок своего дерева проекта, затем до двух слойных, которых слова не
-        показали (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Зовётся
-        блок лениво (`tool_find_semantic_needed`): на уверенной лексике — вместо блока одна
-        строка «по смыслу — `--sem`», а `--sem` (как и `--all`) зовёт добор всегда. Ниже блока —
-        строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
-        `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
-        добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
-        реранкер недоступен. Каждый показанный поиск пишется в журнал
-        `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — оттуда
-        его читает хук `claude_hook_recipe_show`; запись молчит при сбое и при
+        A multi-step query ("…, then …", "…; …") is answered with a chain of steps, like
+        `tool_find_steps`: every step is searched by its own query and the words of neighbouring
+        steps do not drown it. `--flat` — one ranked list, as it was before chains; the flat list
+        shows by a short card, `--all` — in full. After the output of every step (and of the flat
+        one) the "by meaning:" block is appended — first up to three findings of the project tree,
+        then up to two layer ones the words did not show (`tool_find_semantic_block`; disabled by
+        `TOOL_FIND_SEMANTIC=0`). The block is called lazily (`tool_find_semantic_needed`): on a
+        confident lexicon — instead of the block one line "by meaning — `--sem`", and `--sem` (like
+        `--all`) calls the top-up always. Below the block — the reranker line "best (reranker): …"
+        (`tool_find_rerank_text` by the choice of `tool_find_rerank_choice`): which name of the ones
+        already found suits the query best; an addition, it does not reorder the output, disabled by
+        `TOOL_FIND_RERANK=0` or when the reranker is unavailable. Every shown search is written to the
+        journal `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — the hook
+        `claude_hook_recipe_show` reads it from there; the record stays silent on a failure and at
         `TOOL_USAGE_OFF=1`.
         """
         import argparse
 
         ap = argparse.ArgumentParser(
             prog=self.entry(),
-            description='Найти инструмент проекта и общего слоя по намерению, '
-                        'сказанному словами.')
-        ap.add_argument('query', nargs='*', help='что нужно сделать, обычными словами')
+            description='Find a project or shared-layer tool by an intent '
+                        'told in words.')
+        ap.add_argument('query', nargs='*', help='what to do, in ordinary words')
         ap.add_argument('--limit', type=int, default=self.limit,
-                        help='сколько кандидатов показать (в плоском списке)')
+                        help='how many candidates to show (in the flat list)')
         ap.add_argument('--map', action='store_true',
-                        help='не искать, а показать карту namespace-ов и тем')
+                        help='do not search, but show the map of namespaces and topics')
         ap.add_argument('--flat', action='store_true',
-                        help='ответить один ранжированный список, не резать запрос на шаги')
+                        help='answer with one ranked list, without cutting the query into steps')
         ap.add_argument('--all', action='store_true',
-                        help='показать весь список находок, а не короткую карточку '
-                             'верхних (по умолчанию — карточка)')
+                        help='show the whole findings list, not a short card '
+                             'of the top ones (default — a card)')
         ap.add_argument('--sem', action='store_true',
-                        help='звать смысловой добор, даже когда лексика ответила уверенно '
-                             '(по умолчанию добор зовётся только на слабой выдаче)')
+                        help='call the semantic top-up even when the lexicon answered confidently '
+                             '(by default it is called only on a weak output)')
         ns = ap.parse_args(argv)
 
         if ns.map:
@@ -490,8 +485,8 @@ class ToolFindProject(ABC):
             return
 
         if not ns.query:
-            print(f'usage: {self.entry()} "<что нужно>"   '
-                  f'(карта тем — {self.entry()} --map)', file=sys.stderr)
+            print(f'usage: {self.entry()} "<what is needed>"   '
+                  f'(topic map — {self.entry()} --map)', file=sys.stderr)
             raise SystemExit(2)
 
         query = ' '.join(ns.query)
@@ -500,23 +495,23 @@ class ToolFindProject(ABC):
             chain = self._chain(query)
             if chain is not None:
                 print(self._chain_text(chain, query, sem=ns.all or ns.sem))
-                # Журнал — по событию на шаг, как у `tool_find_steps`: единым запросом
-                # цепочка не искалась, а целым запросом в журнале она выглядела бы
-                # неудачным поиском. Двойной записи нет: проб цепочки `_halves` не пишет.
+                # The journal — one event per step, like `tool_find_steps`: the chain was not
+                # searched by one query, and as a whole query it would look like an unsuccessful
+                # search in the journal. No double record: the chain probes `_halves` does not write.
                 for step in chain['steps']:
                     self._log(step['text'], step['found'])
-                tool_find_journal_chain(query, chain)  # печать дополнила цепочку данными для журнала
+                tool_find_journal_chain(query, chain)  # printing completed the chain with data for the journal
                 return
 
         found = self.search(query, limit=ns.limit)
         print(self.show(found, full=ns.all))
 
-        # Смысловой добор — после плоской выдачи, не переранжируя её: свои находки
-        # проекта и общий слой уже в списке, блок дописывает находки эмбеддингов,
-        # которых слова не показали (корни — свои и общий слой, `_roots_all`).
-        # Находки добора — ещё и кандидаты строки реранкера под выдачей. Зовётся лениво
-        # (`tool_find_semantic_needed`): на уверенной лексике кодировщик не греется —
-        # вместо блока одна строка со ссылкой на флаг (`--sem`, как и `--all`).
+        # The semantic top-up — after the flat output, without reranking it: the project local
+        # findings and the shared layer are already in the list, the block appends the embedding
+        # findings the words did not show (roots — local and shared, `_roots_all`). The top-up
+        # findings are also candidates for the reranker line under the output. It is called lazily
+        # (`tool_find_semantic_needed`): on a confident lexicon the encoder does not warm up —
+        # instead of the block one line referring to the flag (`--sem`, like `--all`).
         sem_hits = []
         if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
             sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
@@ -530,11 +525,11 @@ class ToolFindProject(ABC):
             if hint:
                 print(hint)
 
-        # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
-        # лишь какое имя из уже найденных лучше всего подходит запросу; когда реранкер
-        # выключен или молчит, строки нет вовсе (`tool_find_rerank_text` по выбору
-        # `tool_find_rerank_choice`). Тот же выбор уходит в журнал поиска: реранкер зовётся
-        # один раз на запрос, рецепт — тот, что напечатала `show()`.
+        # The reranker line — an addition under the output: it does not touch the lexical order, it
+        # only says which name of the ones already found suits the query best; when the reranker is
+        # off or silent, there is no line at all (`tool_find_rerank_text` by the choice of
+        # `tool_find_rerank_choice`). The same choice goes into the search journal: the reranker is
+        # called once per query, the recipe — the one `show()` printed.
         choice = tool_find_rerank_choice(query, found, sem_hits)
         rerank_line = tool_find_rerank_text(choice)
         if rerank_line:
@@ -543,15 +538,16 @@ class ToolFindProject(ABC):
         tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
-        """Две половины выдачи: свои находки (свои — в смысле «не видимые общим слоем») и общие.
+        """The two halves of the output: local findings (local in the sense "not visible to the shared layer") and shared ones.
 
-        Живой общий слой решает, что показывать первыми: свои находки остаются своими,
-        только пока их нет в его списке. Когда слой не позвался, `shared` пуст, `mine` —
-        весь местный ответ до `cap` (делить его на «сильные» нечего, конкурента нет), а
-        причину говорит вызывающий: `search()` — в `stderr`, `show()` — блоком над выдачей.
+        A live shared layer decides what to show first: the local findings stay local only while they
+        are missing from its list. When the layer did not answer, `shared` is empty, `mine` — the
+        whole local answer up to `cap` (there is nothing to split it into "strong", no competitor),
+        and the reason is told by the caller: `search()` — in `stderr`, `show()` — by a block above
+        the output.
 
-        ⚠ Местный индекс читается и при живом общем слое: только так видно, какие свои
-        модули остались невидимыми.
+        ⚠ The local index is read even with a live shared layer: only that way you see which local
+        modules remain invisible.
         """
         roots = self._roots_all()
 
@@ -590,26 +586,26 @@ class ToolFindProject(ABC):
         return top, [hit for hit in shared if not any(hit is t for t in top)], None
 
     def _roots_all(self) -> list:
-        """Корни поиска: инструменты проекта, потом его документация; общий слой добавит `tool_find`."""
+        """The search roots: the project tools, then its documentation; the shared layer adds `tool_find`."""
         return [*self.roots(), *self.docs()]
 
     def _cap(self, limit) -> int:
-        """Сколько кандидатов искать: переданное `limit` или `limit` класса."""
+        """How many candidates to search: the passed `limit` or the class `limit`."""
         return self.limit if limit is None else limit
 
     def _weak_note(self, query: str, best: float) -> str:
-        """Честное «не нашлось»: вместо выдуманной выдачи — подсказка и карта ниже."""
-        about = f' «{query}»' if query else ''
-        return (f'⚠ Запрос{about} покрыт слабо (качество совпадений {best:.0%}) — '
-                'выдаче выше верить не стоит: слова совпали обрывками, а не целиком.\n'
-                '  Возьмите namespace или тему с карты ниже и спросите ещё раз теми '
-                f'словами, которыми описан модуль; полный список — `{self.entry()} --map`.')
+        """An honest "not found": instead of an invented output — a hint and the map below."""
+        about = f' "{query}"' if query else ''
+        return (f'⚠ Query{about} is weakly covered (match quality {best:.0%}) — '
+                'do not trust the output above: the words matched in pieces, not whole.\n'
+                '  Take a namespace or a topic from the map below and ask again with the '
+                f'words the module is described by; the full list — `{self.entry()} --map`.')
 
 
 def tool_find_project_main(cls: type, argv=None) -> None:
-    """Подключить вход проекта в три строки: собрать класс и разобрать `argv`.
+    """Wire the project entry in three lines: build the class and parse `argv`.
 
-    Проектный файл поиска:
+    The project search file:
 
         class ClacotoFind(ToolFindProject):
             def roots(self): return [Path(__file__).resolve().parents[4] / '.clacoto']
@@ -618,38 +614,38 @@ def tool_find_project_main(cls: type, argv=None) -> None:
         if __name__ == '__main__':
             tool_find_project_main(ClacotoFind)
 
-    Ровно то же делает `cct find`, и то же удобно
-    `python3 -m clacoto_.clacoto_find`: разбор аргументов, выдача и код возврата —
-    в базе, здесь только класс.
+    Exactly the same `cct find` does, and the same is convenient for
+    `python3 -m clacoto_.clacoto_find`: the argument parsing, the output and the exit code —
+    in the base, here only the class.
 
     Args:
-        cls: наследник `ToolFindProject` — класс, не экземпляр.
-        argv: аргументы; пусто — `sys.argv[1:]`, как у `argparse`.
+        cls: a `ToolFindProject` heir — a class, not an instance.
+        argv: the arguments; empty — `sys.argv[1:]`, like `argparse`.
     """
     cls().main(argv)
 
 
 def _score(hit: dict, strong: float) -> float:
-    """Вес своей находки; у записи без поля он взят равным порогу: её отобрал сам проект."""
+    """The weight of a local finding; a record without the field takes the threshold: the project picked it itself."""
     return float(hit.get('score', strong))
 
 
 def _name_words(hit: dict, wrapped: dict) -> bool:
-    """Имя кандидата повторяет слово обёрнутого имени: обёртку зовут так же, что она зовёт."""
+    """The candidate name repeats a word of the wrapped name: the wrapper is called the way it calls."""
     mine = {*str(hit.get('name') or '').split('_')} - {''}
     theirs = {*str(wrapped.get('name') or '').split('_')} - {''}
     return bool(mine & theirs)
 
 
 def _hit_key(hit: dict, roots) -> str:
-    """Путь находки для сравнения: без этажей слоя — `shadowed()` и импорты их не знают."""
+    """The finding path for comparison: without the layer floors — `shadowed()` and the imports do not know them."""
     return TOOL_CATALOG_FLOOR.sub('', _hit_path(hit, roots))
 
 
 def _hit_path(hit: dict, roots) -> str:
-    """Путь модуля находки относительно корня: `where` общего слоя или `path`/`module` своего."""
+    """The module path of the finding relative to the root: `where` of the shared layer or `path`/`module` of its own."""
     raw = str(hit.get('where') or hit.get('path') or '')
-    if not raw and hit.get('module'):  # дот-имя из индекса модулей: `ci_.acme_ci_which`
+    if not raw and hit.get('module'):  # dot-name from the module index: `ci_.acme_ci_which`
         raw = str(hit['module']).replace('.', '/') + '.py'
     if not raw:
         return ''
@@ -668,12 +664,12 @@ def _hit_path(hit: dict, roots) -> str:
 
 
 def _unseen(hits: list[dict], shared: list[dict], roots) -> list[dict]:
-    """Свои находки, которых нет в делегированном выводе; дедупликация по `путь:имя`.
+    """The local findings missing from the delegated output; deduplication by `path:name`.
 
-    Общая находка полнее — за ней вся опись, — поэтому своя запись уходит, если общий
-    слой показал **тот же модуль** (находка про модуль: имя совпадает с файлом или
-    пустое) либо **ту же функцию** (находка про функцию). Иначе местный индекс
-    повторял бы то, что человек уже видит ниже, и называл это своим.
+    A shared finding is fuller — the whole listing is behind it, — so the local record goes away if
+    the shared layer showed **the same module** (a finding about a module: the name matches the file
+    or is empty) or **the same function** (a finding about a function). Otherwise the local index
+    would repeat what the person already sees below, and call it its own.
     """
     pairs = {(_hit_key(hit, roots), hit.get('name', '')) for hit in shared}
     modules = {path for path, _ in pairs}
@@ -690,29 +686,28 @@ def _unseen(hits: list[dict], shared: list[dict], roots) -> list[dict]:
 
 
 def _local_block(hits: list[dict], failed: Exception | None) -> str:
-    """Блок своих находок над общим списком: та же таблица, что у `cct list`.
+    """The local findings block above the shared list: the same table as `cct list`.
 
-    Пустой список с причиной — случай отдельный: мёртвый общий слой и молчаливый местный
-    индекс. Блок остаётся одной строкой причины, чтобы пустая выдача не выглядела удачным
-    ответом.
+    An empty list with a reason — a separate case: a dead shared layer and a silent local index. The
+    block stays one reason line, so an empty output does not look like a successful answer.
     """
     if failed is not None:
-        why = f'⚠ общий поиск не позвался ({failed}) — ниже только местный индекс:'
+        why = f'⚠ shared search did not answer ({failed}) — below only the local index:'
     else:
-        why = '⚠ общий поиск не видит докстрингов модулей — местный индекс добавляет первыми:'
+        why = '⚠ shared search does not see module docstrings — the local index adds first:'
 
     lines = [why]
     lines += [f"  {hit.get('name', ''):<{TOOL_FIND_PROJECT_WIDTH}} "
-              f"{hit.get('summary') or '⚠ докстринг пуст'}" for hit in hits]
+              f"{hit.get('summary') or '⚠ empty docstring'}" for hit in hits]
 
     if not hits and failed is not None:
-        lines.append('  (местный индекс тоже молчит — искать нечем)')
+        lines.append('  (the local index is silent too — nothing to search with)')
 
     return '\n'.join(lines)
 
 
 if __name__ == '__main__':
-    # База одна не запускается: корней у неё нет, они у класса проекта.
-    print('ToolFindProject — база, ищи класс проекта (`tool_find_project_main(ClacotoFind)`); '
-          'поиск без проекта — `python3 -m tool_.tool_find`', file=sys.stderr)
+    # The base alone does not run: it has no roots, they belong to the project class.
+    print('ToolFindProject is a base; look for the project class (`tool_find_project_main(ClacotoFind)`); '
+          'a search without a project — `python3 -m tool_.tool_find`', file=sys.stderr)
     raise SystemExit(2)

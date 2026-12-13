@@ -1,12 +1,12 @@
-"""Тесты `ToolArgumentParser`: автопринятие `_`/`-`-варианта имени, подсказка
-`did you mean` при опечатке, и что пользовательские значения не переписываются."""
+"""Tests of `ToolArgumentParser`: auto-acceptance of `_`/`-` name variants, the `did you mean`
+hint on a typo, and that user values are never rewritten."""
 import pytest
 
 from tool_.tool_cli import ToolArgumentParser, tool_cli_closest
 
 
 def _jira_like() -> ToolArgumentParser:
-    """Копия CLI jira_api: опция до подкоманды, подкоманды с дефисом."""
+    """A copy of the jira_api CLI: an option before the subcommand, subcommands with a dash."""
     p = ToolArgumentParser(prog='jira_api.py')
     p.add_argument('--root', default='.')
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -28,7 +28,7 @@ def test_closest_empty_for_garbage_and_skips_exact():
 
 
 def test_underscore_variant_of_subcommand_is_accepted(capsys):
-    """`issue_text` прогоняется как `issue-text` — без отказа, с пометкой в stderr."""
+    """`issue_text` is run as `issue-text` — without a refusal, with a note in stderr."""
     ns = _jira_like().parse_args(['issue_text', 'ABC-1'])
 
     assert ns.cmd == 'issue-text'
@@ -43,7 +43,7 @@ def test_variant_after_option_before_command_is_accepted():
 
 
 def test_option_value_is_never_rewritten():
-    """Значение опции, совпадающее с вариантом команды после `_`≡`-`, остаётся значением."""
+    """An option value matching a command variant after `_`≡`-` stays a value."""
     p = ToolArgumentParser(prog='x')
     p.add_argument('--dir', default='')
     sub = p.add_subparsers(dest='cmd')
@@ -56,7 +56,7 @@ def test_option_value_is_never_rewritten():
 
 
 def test_positional_choices_variant_is_accepted(capsys):
-    """Так же чинится позиционный `choices` (стиль circleci_api: `job_log` → `job-log`)."""
+    """A positional `choices` is fixed the same way (circleci_api style: `job_log` → `job-log`)."""
     p = ToolArgumentParser(prog='circleci_api.py')
     p.add_argument('cmd', choices=['pipelines', 'job-log'])
 
@@ -67,7 +67,7 @@ def test_positional_choices_variant_is_accepted(capsys):
 
 
 def test_invalid_choice_gets_did_you_mean(capsys):
-    """Опечатка в подкоманде — обычный отказ (код 2) плюс `did you mean: <ближайшее>`."""
+    """A typo in a subcommand — the usual refusal (code 2) plus `did you mean: <closest>`."""
     with pytest.raises(SystemExit) as gone:
         _jira_like().parse_args(['issue_textx', 'ABC'])
 
@@ -78,7 +78,7 @@ def test_invalid_choice_gets_did_you_mean(capsys):
 
 
 def test_garbage_without_close_match_gets_no_hint(capsys):
-    """`x` ни на что не похож — выдумывать подсказку неверно, только обычный отказ."""
+    """`x` looks like nothing — inventing a hint would be wrong, only the usual refusal."""
     with pytest.raises(SystemExit):
         _jira_like().parse_args(['x'])
 
@@ -86,7 +86,7 @@ def test_garbage_without_close_match_gets_no_hint(capsys):
 
 
 def test_ambiguous_variant_not_accepted_but_offered(capsys):
-    """Два кандидата после `_`≡`-` — не автопринятие, а подсказка со обоими."""
+    """Two candidates after `_`≡`-` — not auto-acceptance, but a hint with both."""
     p = ToolArgumentParser(prog='x')
     p.add_argument('cmd', choices=['a-b_c', 'a_b-c'])
 
@@ -98,7 +98,7 @@ def test_ambiguous_variant_not_accepted_but_offered(capsys):
 
 
 def test_unrecognized_flag_of_subparser_gets_hint(capsys):
-    """Лишний флаг внутри подкоманды виден сверху — подсказка идёт по всем опциям."""
+    """A stray flag inside a subcommand is seen from above — the hint covers all options."""
     with pytest.raises(SystemExit):
         _jira_like().parse_args(['issue', 'ABC', '--jsonn'])
 
@@ -106,7 +106,7 @@ def test_unrecognized_flag_of_subparser_gets_hint(capsys):
 
 
 def test_plain_parser_behaviour_unchanged():
-    """Успешный разбор точных имён — без правок argv и постороннего вывода."""
+    """Successful parse of exact names — without argv rewrites and stray output."""
     ns = _jira_like().parse_args(['issue', 'ABC-1', '--json'])
 
     assert (ns.cmd, ns.key, ns.json) == ('issue', 'ABC-1', True)

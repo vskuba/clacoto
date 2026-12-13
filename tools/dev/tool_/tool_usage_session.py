@@ -1,16 +1,16 @@
 """
-Сколько инструментов запустила сессия Claude Code и сколько рецептов ей показали — счёт журнала `tool_usage` по её номеру.
+How many tools a Claude Code session ran and how many recipes it was shown — a count from the `tool_usage` journal by its number.
 
-Номер сессии пишет сам `tool_usage_log`: консоль агента кладёт его в окружение команд
-(Claude Code — `CLAUDE_CODE_SESSION_ID`, консоль субагентов — `DSH_SESSION_ID`), и сверок из сессии
-уносит его в журнал без участия вызывающего. Записи без номера (до этой правки, запуск руками из
-терминала) не считаются ничьими.
+The session number is written by `tool_usage_log` itself: the agent console puts it into the environment of commands
+(Claude Code — `CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`), and records from the session
+carry it into the journal without the caller's involvement. Records without a number (from before this change, manual runs from
+the terminal) count as nobody's.
 
-Служебные модули самого поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) запусками не
-считаются: диагностика и поиск — не работа инструментами, а находка уже учтена в `finds`.
-Правка чистит и старые записи журнала — считается хвост, а не снимок на момент правки.
+Service modules of the search and diagnostics themselves (`TOOL_USAGE_SERVICE_PREFIXES`) do not count as runs:
+diagnostics and search are not work done with tools, and the find itself is already accounted for in `finds`.
+The change also cleans old journal records — the tail counts, not a snapshot at the moment of the change.
 
-    python3 -m tool_.tool_usage_session <sessionId>    # сводка сессии и общая за 7 дней
+    python3 -m tool_.tool_usage_session <sessionId>    # session summary and overall for 7 days
 """
 import json
 import os
@@ -30,18 +30,18 @@ TOOL_USAGE_SESSION_DAYS = 7
 
 def tool_usage_session_counts(path: str = '') -> dict:
     """
-    Инструменты по сессиям Claude Code: сколько запусков и поисков сделала каждая и чего именно.
+    Tools by Claude Code sessions: how many runs and finds each made, and exactly which.
 
-    Запуски пишут точка входа проекта (`cct`, с кодом возврата) и хук Bash
-    (`tool_usage_bash`: `python -m`, импорты в скриптах, консольные скрипты — без кода
-    возврата); поиски — `ToolFindProject.search` и `tool_find`. Ошибка чтения — пустой
-    словарь, не исключение: счёт — подсказка.
+    Runs are written by the project entry point (`cct`, with the return code) and the Bash hook
+    (`tool_usage_bash`: `python -m`, imports in scripts, console scripts — without a return
+    code); finds — by `ToolFindProject.search` and `tool_find`. A read error — an empty
+    dict, not an exception: the count is a hint.
 
     Returns:
         `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
-        'projects': {'<имя-проекта>': {'pkg.mod': N}, …, 'clacoto': {…}}}}` — в `projects` общий
-        слой последним; `recipes` — сколько рецептов показали сессии (записи `kind='recipe'`,
-        по одной на рецепт в ответе поиска; в `runs`/`finds` они не входят).
+        'projects': {'<project-name>': {'pkg.mod': N}, …, 'clacoto': {…}}}}` — in `projects` the shared
+        layer goes last; `recipes` — how many recipes were shown to the sessions (records with `kind='recipe'`,
+        one per recipe in a search response; they do not count in `runs`/`finds`).
     """
     out = {}
     for event in _tool_usage_session_tail(path):
@@ -52,10 +52,10 @@ def tool_usage_session_counts(path: str = '') -> dict:
 
 def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DAYS) -> dict:
     """
-    Общая статистика инструментов за последние дни — все запуски и поиски, с сессией и без.
+    Overall tool statistics for the last days — all runs and finds, with a session and without.
 
-    Тот же хвост журнала, что у `tool_usage_session_counts`: записи старше хвоста не считаются,
-    даже если попадают в `days`. Ошибка чтения — нули, не исключение.
+    The same journal tail as `tool_usage_session_counts`: records older than the tail do not count,
+    even if they fall inside `days`. A read error — zeros, not an exception.
 
     Returns:
         `{'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N}, 'days': days}`.

@@ -1,28 +1,28 @@
 """
-Подсказка «did you mean» для CLI: argparse-подкласс, где опечатка в имени подкоманды
-или аргумента перестаёт быть тупиком.
+A "did you mean" hint for CLIs: an argparse subclass where a typo in a subcommand or argument
+name stops being a dead end.
 
-Argparse на неверное имя отвечает сухо: `invalid choice: 'issue_text' (choose from issue,
-issue-text, …)` или `unrecognized arguments: --slgu`. Из этого текста подсказка `issue-text`
-не следует: список choices глазами не сканируют, и вызывающий перезапускает команду наугад.
-Подкласс чинит это на месте:
+Argparse answers a wrong name dryly: `invalid choice: 'issue_text' (choose from issue,
+issue-text, …)` or `unrecognized arguments: --slgu`. The `issue-text` hint does not follow from
+that text: nobody scans the choices list by eye, and the caller re-runs the command at random.
+The subclass fixes this on the spot:
 
-* однозначный вариант имени, где `_` стоит вместо `-` (или наоборот), принимается сам:
-  `issue_text` прогоняется как `issue-text`, без отказа;
-* если это не однозначный вариант — к обычному сообщению дописывается
-  `did you mean: <ближайшее>` по difflib, где `_` и `-` равны;
-* подкоманды получают то же наследием: argparse подставляет `parser_class=type(self)`
-  в `add_subparsers` сам.
+* an unambiguous name variant where `_` stands for `-` (or the other way round) is accepted as
+  is: `issue_text` is run as `issue-text`, without a refusal;
+* if it is not an unambiguous variant — `did you mean: <closest>` is appended to the usual
+  message via difflib, where `_` and `-` are equal;
+* subcommands get the same by inheritance: argparse substitutes `parser_class=type(self)`
+  into `add_subparsers` itself.
 
     from tool_.tool_cli import ToolArgumentParser
 
-    parser = ToolArgumentParser(description='Jira Cloud: задача, поиск, комментарий.')
+    parser = ToolArgumentParser(description='Jira Cloud: issue, search, comment.')
     sub = parser.add_subparsers(dest='cmd', required=True)
 
-⚠ Автопринятие варианта трогает только позицию, где ожидается подкоманда (или позиционный
-`choices`), и только когда вариант один: пользовательские значения — JQL, текст комментария,
-путь — не переписываются никогда. Значение опции (`--root dev_box`) при сканировании
-пропускается как значение, а не как кандидат.
+⚠ Auto-accepting a variant touches only the position where a subcommand (or a positional
+`choices`) is expected, and only when the variant is one: user values — a JQL, a comment text,
+a path — are never rewritten. An option value (`--root dev_box`) is skipped during the scan as
+a value, not as a candidate.
 """
 import argparse
 import difflib
@@ -37,7 +37,7 @@ _TOOL_CLI_CUTOFF = 0.6
 
 
 def tool_cli_closest(name: str, candidates: list) -> list:
-    """Ближайшие имена к опечатке; `_` и `-` равны, пустой список — если рядом ничего нет."""
+    """Closest names to a typo; `_` and `-` are equal, an empty list — if nothing is close."""
     want = _flat(name)
     scored = []
     for cand in candidates:
@@ -52,7 +52,7 @@ def tool_cli_closest(name: str, candidates: list) -> list:
 
 
 class ToolArgumentParser(argparse.ArgumentParser):
-    """Argparse-парсер с подсказкой `did you mean` и автопринятием `_`/`-`-варианта имени."""
+    """Argparse parser with a `did you mean` hint and auto-acceptance of `_`/`-` name variants."""
 
     def parse_known_args(self, args=None, namespace=None):
         argv = list(sys.argv[1:] if args is None else args)
@@ -67,7 +67,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
     # ── детали реализации ──
 
     def _cli_accept_variants(self, argv: list) -> list:
-        """Первое имя в командной позиции, совпадающее с известным при `_`≡`-`, — исправлено."""
+        """The first name in a command position matching a known one with `_`≡`-` — is fixed."""
         names = self._cli_command_names()
         if not names:
             return argv
@@ -91,14 +91,14 @@ class ToolArgumentParser(argparse.ArgumentParser):
             if hits and len(hits) == 1:
                 repl = next(iter(hits))
                 fixed[i] = repl
-                self._print_message(f"{self.prog}: {tok} → {repl} ('_' и '-' равны)\n",
+                self._print_message(f"{self.prog}: {tok} → {repl} ('_' and '-' are equal)\n",
                                     sys.stderr)
                 break
             i += 1
         return fixed
 
     def _cli_hint(self, message: str) -> str:
-        """Приписка к тексту ошибки: ближайшие имена к опечатке, или '' если рядом ничего."""
+        """Appendix to the error text: closest names to the typo, or '' if nothing is close."""
         m = _TOOL_CLI_CHOICE_RE.search(message)
         if m:
             bad = m.group('value').strip('\'"')
@@ -116,7 +116,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
         return ''
 
     def _cli_command_names(self) -> list:
-        """Имена подкоманд и choices позиционных аргументов этого парсера."""
+        """Subcommand names and positional-argument choices of this parser."""
         names = []
         for action in self._actions:
             if isinstance(action, argparse._SubParsersAction):
@@ -126,7 +126,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
         return names
 
     def _cli_value_names(self) -> list:
-        """Значения choices вообще, включая choices опций — второй пул для подсказки."""
+        """Choices values in general, including option choices — a second pool for the hint."""
         names = []
         for action in self._actions:
             if action.choices:
@@ -134,8 +134,8 @@ class ToolArgumentParser(argparse.ArgumentParser):
         return names
 
     def _cli_option_names(self) -> list:
-        """Строки опций этого парсера и всех подпарсеров: unrecognized лечится и внутри подкоманды.
-        `-h`/`--help` в подсказку не попадают: предлагать их — шум при любой опечатке."""
+        """Option strings of this parser and all sub-parsers: unrecognized is treated inside the
+        subcommand too. `-h`/`--help` do not enter the hint: offering them is noise for any typo."""
         opts = []
         for action in self._actions:
             opts += [s for s in action.option_strings if s not in ('-h', '--help')]
@@ -146,13 +146,13 @@ class ToolArgumentParser(argparse.ArgumentParser):
         return opts
 
     def _cli_option_takes_value(self, option: str) -> bool:
-        """Опция, за которой ровно одно значение (store/cint-type): его пропускать, не сканировать."""
+        """An option followed by exactly one value (store/cint-type): skip it, do not scan it."""
         action = self._option_string_actions.get(option)
         return action is not None and action.nargs in (None, 1, argparse.PARSER)
 
 
 def _flat(name) -> str:
-    """Имя в форме сравнения: `_` и `-` равны."""
+    """Name in comparison form: `_` and `-` are equal."""
     return str(name).replace('_', '-')
 
 

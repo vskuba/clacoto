@@ -1,14 +1,14 @@
 """
-Запустить модуль как `python -m`, но падение отличить от отказа: необработанное исключение — код 70.
+Run a module as `python -m`, but tell a crash apart from a refusal: an unhandled exception — code 70.
 
-Python выходит кодом 1 и на `SystemExit(1)`, и на необработанное исключение, поэтому по коду
-нельзя понять, ответил ли инструмент «нет» (транзакция не найдена, отчёт публиковать нельзя) или
-упал с трейсбеком. Журнал статистики (`tool_usage`) считает их по-разному: отказ — рабочий ответ,
-падение — дефект. Здесь модуль идёт через `runpy` как `__main__`; `SystemExit` проходит как есть
-(любой код), необработанное исключение печатает обычный трейсбек и выходит `TOOL_RUN_CRASH`
-(`EX_SOFTWARE` из `sysexits.h`). Missing-зависимость — не трейсбек, а одна строка с именем
-модуля и командой починки (`pip install -r requirements.txt` слоя); код тот же `TOOL_RUN_CRASH`.
-Ctrl-C — 130, как у шелла.
+Python exits with code 1 both for `SystemExit(1)` and for an unhandled exception, so the code alone
+does not say whether the tool answered "no" (transaction not found, report not publishable) or fell
+with a traceback. The stats journal (`tool_usage`) counts them differently: a refusal is a working
+answer, a crash is a defect. Here the module goes through `runpy` as `__main__`; `SystemExit`
+passes through as is (any code), an unhandled exception prints the usual traceback and exits
+`TOOL_RUN_CRASH` (`EX_SOFTWARE` from `sysexits.h`). A missing dependency is not a traceback but one
+line with the module name and the fix command (`pip install -r requirements.txt` of the layer);
+the code is the same `TOOL_RUN_CRASH`. Ctrl-C — 130, like the shell.
 
     python3 -m tool_.tool_run dashboard_.dashboard_tx <uuid> --env stage
 """
@@ -25,11 +25,11 @@ TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[3] / 'requirements.txt'
 
 def tool_run(module: str, argv: list) -> int:
     """
-    Выполнить модуль как `python3 -m module argv…`; вернуть код выхода, падение — `TOOL_RUN_CRASH`.
+    Run the module as `python3 -m module argv…`; return the exit code, a crash is `TOOL_RUN_CRASH`.
 
     Args:
-        module: дот-имя (`db_.db_query`).
-        argv: аргументы модуля без его имени.
+        module: dot-name (`db_.db_query`).
+        argv: the module's arguments without its name.
     """
     sys.argv = [module, *argv]
     try:
@@ -45,7 +45,7 @@ def tool_run(module: str, argv: list) -> int:
     except KeyboardInterrupt:
         return TOOL_RUN_INTERRUPT
     except ModuleNotFoundError as miss:  # среда без зависимости: одна строка вместо трейсбека
-        print(f'{module}: не найден модуль «{miss.name}» — поставь зависимости: '
+        print(f'{module}: module "{miss.name}" not found — install the dependencies: '
               f'{sys.executable} -m pip install -r {TOOL_RUN_REQUIREMENTS}', file=sys.stderr)
         return TOOL_RUN_CRASH
     except Exception:  # noqa: BLE001 — цель модуля: любое необработанное исключение = падение

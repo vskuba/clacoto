@@ -462,16 +462,16 @@ def test_text_lists_steps_votes_weak_and_move():
     ]}
     text = tool_find_steps_text(result)
 
-    assert 'Цепочка из 3 шагов:' in text
-    assert '→ text_humanize' in text and 'ещё: docs/text_humanize.md' in text
-    assert 'в 2/2 формулировках' in text
-    assert '↺ по связи с соседними шагами' in text
-    assert '⚠ слабо — спросите иначе' in text
-    assert '— не нашлось' in text
+    assert 'Chain of 3 steps:' in text
+    assert '→ text_humanize' in text and 'more: docs/text_humanize.md' in text
+    assert 'in 2/2 wordings' in text
+    assert '↺ by affinity with neighbouring steps' in text
+    assert '⚠ weak — ask differently' in text
+    assert '— nothing found' in text
 
 def test_text_one_step_grammar():
     """Один шаг по-русски — «из 1 шага», не «из 1 шагов»."""
-    assert 'Цепочка из 1 шага:' in tool_find_steps_text(
+    assert 'Chain of 1 step:' in tool_find_steps_text(
         {'steps': [{'text': 'просто шаг', 'found': [], 'weak': True}]})
 
 
@@ -494,7 +494,7 @@ def test_text_skips_semantic_on_strong_steps_and_hints_once(monkeypatch):
     text = steps_module.tool_find_steps_text(
         _steps([_rec(f'a_{n}') for n in range(3)], [_rec(f'b_{n}') for n in range(4)]))
 
-    assert asked == [] and text.count('по смыслу — `--sem`') == 1
+    assert asked == [] and text.count('by meaning — `--sem`') == 1
 
 
 def test_text_calls_semantic_on_weak_step_even_amid_strong(monkeypatch):
@@ -506,7 +506,7 @@ def test_text_calls_semantic_on_weak_step_even_amid_strong(monkeypatch):
     text = steps_module.tool_find_steps_text(
         _steps([_rec(f'a_{n}') for n in range(3)], [_rec('b_only')]))
 
-    assert len(asked) == 1 and 'по смыслу — `--sem`' in text
+    assert len(asked) == 1 and 'by meaning — `--sem`' in text
 
 
 def test_text_sem_flag_calls_completion_on_every_step(monkeypatch):
@@ -518,7 +518,7 @@ def test_text_sem_flag_calls_completion_on_every_step(monkeypatch):
     text = steps_module.tool_find_steps_text(
         _steps([_rec(f'a_{n}') for n in range(3)], [_rec(f'b_{n}') for n in range(4)]), sem=True)
 
-    assert len(asked) == 2 and 'по смыслу' not in text
+    assert len(asked) == 2 and 'by meaning' not in text
 
 
 # ————— журнал `tool_usage` —————
@@ -575,7 +575,7 @@ def test_cli_live_repo_gives_chain_of_steps():
         capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr
-    assert 'Цепочка из' in proc.stdout
+    assert 'Chain of' in proc.stdout
     assert len(re.findall(r'^  \d+\. ', proc.stdout, re.MULTILINE)) >= 2
 
 

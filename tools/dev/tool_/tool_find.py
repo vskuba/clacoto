@@ -1,46 +1,50 @@
 """
-Найти инструмент по намерению: «хочу залогиниться» → чем это здесь делают.
+Find a tool by intent: "I want to log in" → what does the logging-in here.
 
-Функций в общем слое больше четырёх сотен, общего реестра нет, и второй вариант уже
-существующей функции пишется обычно не от лени — оттого, что первую не нашли. Вход сюда
-один: сказать словами, что нужно, и получить короткий список кандидатов с путём и первой
-строкой докстринга.
+The shared layer holds more than four hundred functions and keeps no central registry; a
+second variant of an existing function is usually written not from laziness but because
+the first one was not found. There is one entry point: say in words what you need and get
+a short list of candidates with path and first docstring line.
 
-Поиск **лексический**, без эмбеддингов: опись собирается обходом дерева за пару секунд
-(`tool_catalog`), повтор того же дерева — из дискового кеша с проверкой меток файлов за
-десятые доли секунды (устаревших ответов кеш не отдаёт), а слова запроса сводятся со
-словами описи по общему куску — так «логин» находит «автоперелогин», а «кадр» — «кадры».
-Голую лексику догоняют три доводки: снятие русских окончаний («вкладку» и «вкладки» —
-одно слово), синонимная таблица `tool_find_synonyms.txt` («зависшая» ↔ «не отвечает»,
-«chrome» ↔ `browser`) и строка докстринга «Ищут словами: …» — как задачу формулируют
-живыми словами; она индексируется под самым большим весом. Клавиша `ё` не условие поиска:
-в корпусе и в запросе она сворачивается в `е` — «отчёт» и «отчета» одно слово и без
-окончаний. Когда запрос покрыт слабо и
-доводки не помогли, вместо выдуманной выдачи печатается карта — namespace'ы и темы
-документации, по которым видно, куда идти дальше.
+Search is **lexical**, without embeddings: the inventory is built by walking the tree in a
+couple of seconds (`tool_catalog`), a repeat of the same tree comes from the disk cache
+with file stamps checked in fractions of a second (stale answers are never served), and
+query words are matched against inventory words by a shared fragment — so "login" finds
+"auto-relogin", and "frame" finds "frames". Plain lexis is helped by refinements: Russian
+ending stripping ("вкладку" and "вкладки" are one word), an English suffix stripper
+(snapshots, capturing, captured normalise to a common root), the synonym table
+`tool_find_synonyms.txt` ("hung" ↔ "unresponsive", "chrome" ↔ `browser`) and the docstring
+line "Search: …" (or the Russian legacy "Ищут словами: …") — the task phrased in living
+words; it is indexed under the highest weight. A Cyrillic query is translated to English
+through `tool_find_ru_en.txt` before scoring, so the search runs in English either way;
+the terminal gets one hint line. The `ё` key is not a search condition: in corpus and query
+it folds to `е` — "отчёт" and "отчета" are one word even without endings. When the query
+is weakly covered and the refinements did not help, a map is printed instead of invented
+output — namespaces and documentation topics that show where to look next.
 
-Многошаговый запрос («…, потом …») CLI отвечает цепочкой шагов, как `tool_find_steps`:
-каждый шаг ищется своим запросом, а не одним мешком слов; `--flat` — один ранжированный
-список, как было до цепочек. `tool_find()` из кода остаётся списком: цепочка — свойство
-входа, а не ранжировщика.
+A multi-step query ("…, then …") is answered by the CLI as a chain of steps, like
+`tool_find_steps`: each step is searched by its own query, not by one bag of words;
+`--flat` gives one ranked list, as before chains. `tool_find()` from code stays a list:
+the chain is a property of the entry point, not of the ranker.
 
-Функций из тестовых файлов — `*_test.py` и `test_*.py` — и с именем `test_*` в выдаче
-нет: заголовок теста описывает проверку, а не инструмент. Совпал тест — его вес
-передаётся функциям проверяемого модуля (`--tests` возвращает тесты в выдачу как есть).
+Functions from test files — `*_test.py` and `test_*.py` — and names starting with `test_*`
+are not in the output: a test's title describes a check, not a tool. When a test matches,
+its weight is passed to the functions of the module it checks (`--tests` returns tests in
+the output as they are).
 
-Ищем по нескольким слоям: кроме самого `clacoto` — корни проекта (`--root DIR`
-повторяемо или `TOOL_FIND_ROOTS` через `os.pathsep`). Корень — каталог, чьи подкаталоги
-— namespace-ы (как сам `clacoto`: `ci_/` с файлами `ci_*.py`); опись каждого корня
-собирает тот же `tool_catalog`, отдельного сканера нет. Ни `--root`, ни переменной —
-корень берётся сам: `.clacoto/` (у немигрированных — `src/`) git toplevel-а от
-текущего каталога, если в нём есть каталоги вида `dashboard_/`; обычный вызов из проекта видит свои инструменты без
-наводящих аргументов. Первой строкой печати — перечисление корней, которые реально
-прошли поиск (`Корни поиска: [acme-service-ai/.clacoto], [clacoto]`): слепоту на
-проектный слой видно сразу. Находки помечены меткой корня
-(`[acme-service-ai/.clacoto]`) и строкой запуска (`python3 -m <ns>.<module>`, а при
-точке входа рядом с корнем — `<bin> <module>`). Отсутствие или пустота **заданного** корня —
-не ошибка: он пропускается одной строкой предупреждения; авто-поиск молчит, когда
-git или namespace-ов в нём нет.
+Search spans several layers: besides `clacoto` itself — project roots (`--root DIR`
+repeatable or `TOOL_FIND_ROOTS` via `os.pathsep`). A root is a directory whose
+subdirectories are namespaces (like `clacoto` itself: `ci_/` with `ci_*.py` files); the
+inventory of each root is built by the same `tool_catalog`, there is no separate scanner.
+With neither `--root` nor the variable, the root is found by itself: `.clacoto/` (or
+`src/` for un-migrated projects) of the git toplevel above the current directory, if it
+holds directories like `dashboard_/`; a normal call from a project sees its own tools
+without leading arguments. The first printed line lists the roots actually searched
+(`Search roots: [acme-service-ai/.clacoto], [clacoto]`): blindness to the project layer
+is visible at once. Findings are marked with the root label (`[acme-service-ai/.clacoto]`)
+and the run line (`python3 -m <ns>.<module>`, or `<bin> <module>` when an entry point sits
+next to the root). A missing or empty **given** root is not an error: it is skipped with
+one warning line; auto-search stays silent when git or namespaces are absent.
 """
 import math
 import os
@@ -69,32 +73,43 @@ from tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_s
 from tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 TOOL_FIND_LIMIT = 12
-TOOL_FIND_CARD_TOP = 3          # сколько находок показывает короткая карточка (обычный вызов)
-TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # дополнительные корни, os.pathsep
-# Прошлый вход проекта — адрес приметы: его наличие в папке значит «проект тут»,
-# но зовут уже `cct` из плагина (`project_entry_shown`).
-TOOL_FIND_ENTRY = 'cct'        # имя входа общее: его кладёт в PATH плагин
-TOOL_FIND_MIN_STEM = 5          # общий кусок, с которого слова считаются роднёй
-TOOL_FIND_MIN_ROOT = 4          # корень, остающийся после снятия окончания
-TOOL_FIND_PREFIX = 0.85         # общее начало: «картинка» и «картинке» — одно слово
-TOOL_FIND_FRAGMENT = 0.45       # кусок в середине: «логин» внутри «залогиниться» — может, случайность
-TOOL_FIND_WEAK = 0.5            # качество совпадения, ниже которого выдача признаётся слабой
-TOOL_FIND_WEAK_WEIGHT = 2.5     # вес верхней находки, при котором слабое покрытие уже не повод сомневаться:
-                                # точное совпадение с именем (вес 5.0) при покрытии TOOL_FIND_WEAK — это уже ответ
-TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # находок достаточно, чтобы добор «по смыслу» был добавкой,
-                                               # а не единственным окном: меньше — лексика ответила тонко
-TOOL_FIND_SYNONYM = 0.9         # совпадение словом из синонимной группы — чуть дешевле точного
+TOOL_FIND_CARD_TOP = 3          # how many findings the short card shows (a normal call)
+TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # extra roots, os.pathsep
+# The past project entry — an address marker: its presence in a folder means "a project
+# lives here", but the call is already `cct` from the plugin (`project_entry_shown`).
+TOOL_FIND_ENTRY = 'cct'        # the entry name is shared: the plugin puts it on PATH
+TOOL_FIND_MIN_STEM = 5          # the shared piece from which words count as kin
+TOOL_FIND_MIN_ROOT = 4          # the root left after stripping an ending
+TOOL_FIND_PREFIX = 0.85         # a shared start: "picture" and "picture-DAT" are one word
+TOOL_FIND_FRAGMENT = 0.45       # a piece in the middle: "login" inside "relogin" — maybe chance
+TOOL_FIND_WEAK = 0.5            # match quality below which the output is called weak
+TOOL_FIND_WEAK_WEIGHT = 2.5     # the weight of the top finding at which weak coverage is no longer a reason to doubt:
+                                # an exact name match (weight 5.0) at TOOL_FIND_WEAK coverage is already an answer
+TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # enough findings for the "by meaning" top-up to be an add-on,
+                                               # not the only window: fewer — the lexis answered thinly
+TOOL_FIND_SYNONYM = 0.9         # a match by a synonym-group word — a bit cheaper than exact
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
 
-# Себя инструмент из выдачи убирает: «ищи инструмент искалкой инструментов» — не ответ,
-# а слова примеров из его докстрингов иначе становятся корпусом и ловят чужие запросы.
+# English suffixes stripped before comparing Latin words — the same idea as
+# `TOOL_FIND_ENDINGS` for Russian: snapshots, capturing, captured normalise to a common
+# root; a doubled consonant left by the suffix folds to one (running → run). Order:
+# longest first; the root stays at least `TOOL_FIND_EN_MIN_ROOT` letters.
+TOOL_FIND_EN_ENDINGS = ('ing', 'ed', 'es', 's')
+TOOL_FIND_EN_MIN_ROOT = 3
+
+# The Russian → English map for the Cyrillic fallback (see `tool_find_translate_ru`).
+TOOL_FIND_RU_EN_FILE = Path(__file__).resolve().parent / 'tool_find_ru_en.txt'
+
+# The tool removes itself from the output: "search for the tool-search tool" is not an
+# answer, and the example words from its docstrings would otherwise become corpus and
+# catch other people's queries.
 TOOL_FIND_SELF = 'tool_/tool_find.py'
 
 
 def tool_find_is_self(where: str) -> bool:
-    """Это сам поиск? Путь — нынешний, из проекта-подмодуля или старой плоской раскладки."""
+    """Is this the search itself? The path — the current one, from a project submodule or the old flat layout."""
     return str(where) == TOOL_FIND_SELF or str(where).endswith('/' + TOOL_FIND_SELF)
-# Пакеты, свёрнутые на этажах новой раскладки: `scripts/deploy.py` проекта — не этаж.
+# Packages folded onto the floors of the new layout: a project's `scripts/deploy.py` is not a floor.
 _WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
@@ -103,10 +118,10 @@ TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 # этажи выкладки внутри путей в прозе (тот же рез, что `_where_text` для поля пути)
 TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
-# Русские окончания, снимаемые перед сравнением слов — только те, за которыми
-# корень остаётся не короче `TOOL_FIND_MIN_ROOT`; порядок: от длинных к коротким.
-# Чередования корней («закрыть»/«закрывается») окончаний не боятся — для них
-# синонимная таблица.
+# Russian endings stripped before comparing words — only those after which the root
+# stays no shorter than `TOOL_FIND_MIN_ROOT`; order: longest to shortest. Root
+# alternations ("закрыть"/"закрывается") are not afraid of endings — the synonym
+# table is for those.
 TOOL_FIND_ENDINGS = tuple(sorted((
     'ивать', 'ывать', 'овать', 'евать', 'аться', 'яться',
     'ывали', 'ивали', 'овали', 'ывала', 'ивала', 'овала', 'ывало', 'ивало', 'овало',
@@ -121,73 +136,87 @@ TOOL_FIND_ENDINGS = tuple(sorted((
 ), key=len, reverse=True))
 TOOL_FIND_CYRILLIC = re.compile(r'[а-яё]')
 
-# Слова, которыми описывают намерение, а не предмет: в описи они не значат ничего.
-# Указательные и личные местоимения — те же связки: «в какой таблице они спрятали»
-# ищет таблицу, а не «они»; журнал показывает, что местоимением ловится мусор.
+# Words that describe intent, not the subject: in the inventory they mean nothing.
+# Demonstrative and personal pronouns are the same links: "which table did they hide
+# it in" searches for a table, not for "they"; the journal shows that pronouns catch junk.
 TOOL_FIND_STOP = frozenset((
     'как', 'что', 'чем', 'где', 'для', 'это', 'или', 'без', 'над', 'под', 'при',
-    'хочу', 'нужно', 'надо', 'мне', 'сделать', 'получить', 'py', 'the', 'and',
+    'хочу', 'нужно', 'надо', 'мне', 'сделать', 'получить',
     'они', 'этот', 'эта', 'эти', 'эту', 'этого', 'этом', 'этой', 'этим',
     'них', 'нее', 'неё', 'него',
+    # English function words: they describe intent, not the subject.
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'these', 'those',
+    'are', 'was', 'were', 'has', 'have', 'had', 'can', 'will', 'would',
+    'should', 'could', 'about', 'into', 'over', 'under', 'between', 'their',
+    'there', 'here', 'them', 'they', 'its', 'you', 'your', 'but', 'not',
+    'all', 'any', 'some', 'more', 'most', 'other', 'also', 'just', 'only',
+    'very', 'same', 'such', 'now', 'how', 'why', 'who', 'what', 'when',
+    'where', 'which', 'while', 'because', 'before', 'after', 'during',
+    'against', 'does', 'done', 'been', 'being', 'py',
 ))
 
-# Потолок множителя редкости (см. `_idf`): редкое слово — признак, частое — фон;
-# выше потолка вклад не растёт, чтобы единственная опечатка в описи не перевешивала имя.
+# The ceiling of the rarity multiplier (see `_idf`): a rare word is a mark, a common one
+# is background; above the ceiling the contribution stops growing, so a single typo in
+# the inventory cannot outweigh a name.
 TOOL_FIND_RARE = 1.5
 
-_ROOTS_SCAN: dict[str, list[dict]] = {}  # опись корня один раз за процесс — см. `_scan`
+_ROOTS_SCAN: dict[str, list[dict]] = {}  # a root's inventory once per process — see `_scan`
 
 
 def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
               roots=None, tests: bool = False) -> list[dict]:
-    """Найти инструмент по намерению, сказанному словами.
+    """Find a tool by intent told in words.
 
     Args:
-        query: что нужно сделать — «снять экран телефона», «залогиниться в панель».
-        limit: сколько кандидатов вернуть.
-        root: корень clacoto; пусто — тот, где лежит этот файл.
-        roots: дополнительные корни проекта (каталоги, чьи подкаталоги — namespace-ы);
-            читаются и из `TOOL_FIND_ROOTS`, параметр их дополняет, а не заменяет.
-            Ни здесь, ни в переменной — авто-поиск: `.clacoto/` (у немигрированных —
-            `src/`) git toplevel-а от cwd, если в нём есть каталоги вида `dashboard_/`.
-        tests: держать ли в выдаче функции из тестовых файлов (`*_test.py`, `test_*.py`)
-            и с именем `test_*`; по умолчанию нет — их вес вместо этого передаётся
-            функциям проверяемого модуля.
+        query: what needs to be done — "take a phone screenshot", "log in to the panel".
+            A Cyrillic query is translated to English through `tool_find_ru_en.txt`
+            before scoring, so the search runs in English either way.
+        limit: how many candidates to return.
+        root: the clacoto root; empty — the one where this file lives.
+        roots: extra project roots (directories whose subdirectories are namespaces);
+            also read from `TOOL_FIND_ROOTS`, the parameter complements them, it does
+            not replace them. With neither — auto-search: `.clacoto/` (or `src/` for
+            un-migrated projects) of the git toplevel above cwd, if it holds directories
+            like `dashboard_/`.
+        tests: whether to keep functions from test files (`*_test.py`, `test_*.py`) and
+            names starting with `test_*` in the output; by default no — their weight is
+            passed instead to the functions of the module they check.
 
     Returns:
-        list[dict]: записи описи (см. `tool_catalog`) с добавленными `score`,
-        `coverage` и `weight` = `score × coverage` — он и есть ключ порядка, его
-        печатает CLI. Пусто — не нашлось ничего.
-        При нескольких корнях у записи появляется `root` (метка корня), а у функций
-        чужого корня — `run` (строка запуска); при одном общем слое записей нет —
-        выдача ровно как без этой возможности.
+        list[dict]: inventory records (see `tool_catalog`) with added `score`,
+        `coverage` and `weight` = `score × coverage` — that is the ordering key, the CLI
+        prints it. Empty — nothing was found. With several roots a record gets `root`
+        (the root label) and functions of a foreign root get `run` (a run line); with a
+        single shared layer there are no such records — the output is exactly as without
+        this feature.
 
-    ⚠ `coverage` важнее `score` и считается **по качеству**, а не по числу слов:
-    точное совпадение или та же словоформа после снятия окончания дают 1.0, общее
-    начало — `TOOL_FIND_PREFIX`, кусок в середине слова — всего `TOOL_FIND_FRAGMENT`.
-    Слово-синоним из таблицы засчитывается в покрытие с множителем
-    `TOOL_FIND_SYNONYM` — предупреждение о слабом покрытии остаётся честным и с
-    доводкой. Поэтому запрос, совпавший одним обрывком, честно проваливается ниже
-    `TOOL_FIND_WEAK`, и CLI печатает карту вместо выдуманной выдачи.
+    ⚠ `coverage` matters more than `score` and is counted **by quality**, not by the number
+    of words: an exact match or the same wordform after stripping the ending gives 1.0, a
+    shared start — `TOOL_FIND_PREFIX`, a piece in the middle of a word — only
+    `TOOL_FIND_FRAGMENT`. A synonym word from the table counts toward coverage with the
+    multiplier `TOOL_FIND_SYNONYM` — the weak-coverage warning stays honest even with the
+    refinement. So a query that matched by a single fragment honestly falls below
+    `TOOL_FIND_WEAK`, and the CLI prints a map instead of invented output.
 
-    ⚠ Совпадение лексическое с доводкой: окончания снимаются, слова группы из
-    `tool_find_synonyms.txt` зовутся на помощь, когда точное родство не вышло.
-    Синоним, которого нет в таблице («залогиниться» и «вошедший клиент»), встретит
-    только карта.
+    ⚠ The match is lexical with a refinement: endings are stripped, words of a group from
+    `tool_find_synonyms.txt` are called to help when exact kinship did not come out. A
+    synonym that is not in the table ("log in" and "signed-in client") will be met by the
+    map only.
 
-    ⚠ Вклад совпадения весится по редкости слова запроса в описи (`_idf`): частое
-    слово — фон, редкое — признак; множитель один для всех, кто подошёл этому слову.
+    ⚠ The contribution of a match is weighted by the rarity of the query word in the
+    inventory (`_idf`): a common word is background, a rare one is a mark; the multiplier
+    is one for everyone who matched this word.
 
-    ⚠ Оценивание общее для всех корней: при равном весе находка проектного корня
-    идёт выше находки общего слоя — порядком roots (сначала проектные, слой последний).
-    У записи проектного корня есть метка `project`: перебор цепочки шагов
-    (`tool_find_steps`) даёт такой находке надбавку — иначе связанность соседнего
-    шага брала бы шаг у проектного инструмента, у которого своей связанности нет.
+    ⚠ Scoring is shared across all roots: at equal weight a project-root finding goes above
+    a shared-layer finding — in roots order (project roots first, the layer last). A record
+    of a project root has the `project` mark: the step-chain walk (`tool_find_steps`) gives
+    such a finding a bonus — otherwise the connectedness of a neighbouring step would take
+    the step away from a project tool that has no connectedness of its own.
     """
     bases, skipped = _roots(roots, root)
     _warn_roots(skipped)
 
-    wanted = _tokens(query)
+    wanted = _tokens(tool_find_translate_ru(query)) or _tokens(query)
     if not wanted:
         return []
 
@@ -295,17 +324,18 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
 
 def tool_find_weak(found: list[dict]) -> bool:
-    """Выдачу считать слабой: лучшее покрытие ниже `TOOL_FIND_WEAK` и ни одна находка не весит достаточно.
+    """Call the output weak: best coverage below `TOOL_FIND_WEAK` and no finding weighs enough.
 
-    ⚠ Одно слабое покрытие ещё не приговор: семейные совпадения (несколько функций одной темы,
-    каждая покрывает часть слов запроса) дают покрытие ниже порога, но вес верхней находки при
-    этом не хуже точного совпадения с именем функции на слабом покрытии
-    (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — такая выдача уже ответ, и карта
-    вместо неё только шумит. Порог держится выше, чтобы «хочу залогиниться» (вес 1.6) осталось слабым.
+    ⚠ A single weak coverage is not yet a verdict: family matches (several functions of one
+    topic, each covering part of the query words) give coverage below the threshold, but the
+    weight of the top finding is no worse than an exact name match at weak coverage
+    (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — such output is already an answer,
+    and a map instead of it only adds noise. The threshold is kept high so that "I want to log
+    in" (weight 1.6) stays weak.
 
-    Находки местного индекса (`coverage` нет) считаются с полным покрытием — то же
-    правило, что у `_chain_hit` в проектном входе: их на поверхность выносит порог
-    `strong` местного ранжировщика.
+    Findings of the local index (no `coverage`) count as full coverage — the same rule as
+    `_chain_hit` in the project entry: the `strong` threshold of the local ranker carries them
+    to the surface.
     """
     best = max((f.get('coverage', 1.0) for f in found), default=0.0)
     top = max((f.get('weight', 0.0) for f in found), default=0.0)
@@ -313,31 +343,31 @@ def tool_find_weak(found: list[dict]) -> bool:
 
 
 def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
-    """Звать ли смысловой добор к этой выдаче: лексика ответила слабо или его назвали явно.
+    """Call the semantic top-up for this output: the lexis answered weakly or it was asked for.
 
-    Ленивость стоит двух секунд: индекс и ONNX-кодировщик поднимаются на процесс, и звать
-    их при уверенном лексическом ответе — платить за добавку, которая ничего не добавит.
-    Добор нужен, когда лексика ответила тонко: находок меньше, чем заполняется карточка
-    (`TOOL_FIND_SEMANTIC_HITS`), или ответ слабый (`tool_find_weak`). Флаг `--sem`
-    (как и `--all`) зовёт добор всегда — человек попросил полную выдачу.
+    Laziness saves two seconds: the index and the ONNX encoder come up per process, and
+    calling them on a confident lexical answer means paying for an add-on that adds nothing.
+    The top-up is needed when the lexis answered thinly: fewer findings than the card fills
+    (`TOOL_FIND_SEMANTIC_HITS`), or the answer is weak (`tool_find_weak`). The `--sem` flag
+    (like `--all`) calls the top-up always — the human asked for the full output.
     """
     return bool(forced) or len(found) < TOOL_FIND_SEMANTIC_HITS or tool_find_weak(found)
 
 
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
-    """Карта библиотеки — куда идти, когда поиск словами не помог.
+    """The library map — where to go when word search did not help.
 
     Args:
-        root: корень clacoto; пусто — тот, где лежит этот файл.
-        roots: дополнительные корни проекта; читаются и из `TOOL_FIND_ROOTS`.
-        warn: печатать ли строку пропущенных корней (гасят, когда предупреждение
-            уже показал предшествующий вызов того же запуска).
+        root: the clacoto root; empty — the one where this file lives.
+        roots: extra project roots; also read from `TOOL_FIND_ROOTS`.
+        warn: whether to print the line about skipped roots (muted when the warning was
+            already shown by a preceding call of the same run).
 
     Returns:
-        dict: `roots` — список `{tag, namespaces}` по каждому найденному корню, где
-        `namespaces` — `(namespace, сколько функций, сколько с CLI)` по убыванию
-        размера; `namespaces` — то же для первого корня (совместимость);
-        `topics` — список `(тема, о чём она)` из индекса документации.
+        dict: `roots` — a list of `{tag, namespaces}` per found root, where
+        `namespaces` is `(namespace, how many functions, how many from the CLI)` in
+        decreasing size; `namespaces` — the same for the first root (compatibility);
+        `topics` — a list of `(topic, what it is about)` from the docs index.
     """
     bases, skipped = _roots(roots, root)
     if warn:
@@ -354,52 +384,53 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CLI: `cct find «намерение»` в проекте (или `python3 -m
-    tool_.tool_find` в выкачке слоя) `[--limit N] [--root DIR] [--map] [--tests]
-    [--flat] [--all] [--sem]`.
+    """CLI: `cct find "intent"` in a project (or `python3 -m tool_.tool_find` in a
+    layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem]`.
 
-    Многошаговый запрос («…, потом …», «…; …») отвечает цепочкой шагов, как
-    `tool_find_steps`: каждый шаг ищется своим запросом, слова соседних шагов его не
-    топят. `--flat` — один ранжированный список, как было до цепочек. Плоский список
-    показывает короткой карточкой — верхние `TOOL_FIND_CARD_TOP` находок по строке да
-    счётчик остальных; `--all` — прежний список целиком. После выдачи
-    каждого шага (и плоской выдачи) дописывается блок «по смыслу:» — до трёх находок
-    эмбеддингов, которых слова не показали, а в проектном поиске — до трёх своих и двух
-    слойных (`tool_find_semantic_block`; выключается `TOOL_FIND_SEMANTIC=0`). Зовётся блок
-    лениво (`tool_find_semantic_needed`): на уверенной лексике — вместо блока одна строка
-    «по смыслу — `--sem`», а `--sem` (как и `--all`) зовёт добор всегда. Ниже блока —
-    строка реранкера «лучшее (реранкер): …» (`tool_find_rerank_text` по выбору
-    `tool_find_rerank_choice`): какое имя из уже найденных лучше всего подходит запросу;
-    добавка, порядок выдачи не переставляет, выключается `TOOL_FIND_RERANK=0` или когда
-    реранкер недоступен. Каждый показанный поиск пишется в журнал
-    `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — оттуда его
-    читает хук `claude_hook_recipe_show` и показывает человеку новые записи; запись молчит
-    при сбое и при `TOOL_USAGE_OFF=1`.
+    A multi-step query ("…, then …", "…; …") is answered as a chain of steps, like
+    `tool_find_steps`: each step is searched by its own query, the words of neighbouring
+    steps do not drown it. `--flat` gives one ranked list, as before chains. The flat list
+    shows a short card — the top `TOOL_FIND_CARD_TOP` findings by line plus a counter of
+    the rest; `--all` — the old full list. After the output of each step (and of the flat
+    output) a "by meaning:" block is appended — up to three embedding findings the words
+    did not show, and in project search — up to three of its own and two layer ones
+    (`tool_find_semantic_block`; disabled by `TOOL_FIND_SEMANTIC=0`). The block is called
+    lazily (`tool_find_semantic_needed`): on confident lexis — one line "by meaning —
+    `--sem`" instead of the block, and `--sem` (like `--all`) always calls the top-up.
+    Below the block — the reranker line "best (reranker): …" (`tool_find_rerank_text` on
+    the choice of `tool_find_rerank_choice`): which of the already-found names fits the
+    query best; an add-on, it does not reshuffle the output order, disabled by
+    `TOOL_FIND_RERANK=0` or when the reranker is unavailable. Every shown search is
+    written to the journal `~/.cache/claude_recipe_show/recipes.jsonl`
+    (`tool_/tool_find_journal.py`) — the hook `claude_hook_recipe_show` reads new entries
+    from there and shows them to the human; the write is silent on failure and under
+    `TOOL_USAGE_OFF=1`.
     """
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Найти инструмент по намерению, сказанному словами: общий слой '
-                    'Clacoto и корни инструментов проекта.')
-    ap.add_argument('query', nargs='*', help='что нужно сделать, обычными словами')
+        description='Find a tool by intent told in words: the shared Clacoto layer '
+                    'and the project tool roots.')
+    ap.add_argument('query', nargs='*', help='what to do, in ordinary words')
     ap.add_argument('--limit', type=int, default=TOOL_FIND_LIMIT,
-                    help='сколько кандидатов показать (в плоском списке)')
+                    help='how many candidates to show (in the flat list)')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
-                    help='каталог проекта, чьи подкаталоги — namespace-ы (`.clacoto`); '
-                         'повторяемо; ещё корни читаются из TOOL_FIND_ROOTS')
+                    help='a project directory whose subdirectories are namespaces '
+                         '(`.clacoto`); repeatable; more roots are read from TOOL_FIND_ROOTS')
     ap.add_argument('--map', action='store_true',
-                    help='не искать, а показать карту namespace по каждому корню и тем')
+                    help='do not search, but show the namespace map per root and the topics')
     ap.add_argument('--tests', action='store_true',
-                    help='держать в выдаче функции из `*_test.py` и `test_*`,'
-                         ' по умолчанию их нет, а вес их находки уходит функциям модуля')
+                    help='keep functions from `*_test.py` and `test_*` in the output; '
+                         'by default they are not there, and the weight of their finding '
+                         'goes to the functions of the module')
     ap.add_argument('--flat', action='store_true',
-                    help='ответить один ранжированный список, не резать запрос на шаги')
+                    help='answer one ranked list, do not cut the query into steps')
     ap.add_argument('--all', action='store_true',
-                    help='показать весь список находок, а не короткую карточку '
-                         'верхних (по умолчанию — карточка)')
+                    help='show the full list of findings, not the short card '
+                         'of the top ones (by default — the card)')
     ap.add_argument('--sem', action='store_true',
-                    help='звать смысловой добор, даже когда лексика ответила уверенно '
-                         '(по умолчанию добор зовётся только на слабой выдаче)')
+                    help='call the semantic top-up even when the lexis answered '
+                         'confidently (by default the top-up is called only on weak output)')
     ns = ap.parse_args(argv)
 
     if ns.map or not ns.query:
@@ -408,6 +439,10 @@ def main(argv: list[str] | None = None) -> None:
 
     query = ' '.join(ns.query)
     print(_roots_line(_roots(ns.root)[0]))  # что реально ищем — слепоту видно сразу
+    if TOOL_FIND_CYRILLIC.search(query):
+        # кириллица допустима как вход — но подсказка учит спрашивать по-английски
+        print(f'translated query: {tool_find_translate_ru(query)}; '
+              'for best results ask in English')
 
     if not ns.flat:
         chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem)
@@ -471,16 +506,16 @@ def main(argv: list[str] | None = None) -> None:
     tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved)
 
     if tool_find_weak(found):
-        print(f'\n⚠ Запрос «{query}» покрыт слабо'
-              f' (качество совпадений {best:.0%}) — выдаче выше верить не стоит:'
-              ' слова совпали обрывками, а не целиком.')
-        print('  Возьмите namespace или тему с карты ниже и спросите ещё раз'
-              ' теми словами, которыми описан модуль.\n')
+        print(f'\n⚠ Query "{query}" is weakly covered'
+              f' (match quality {best:.0%}) — do not trust the output above:'
+              ' the words matched by fragments, not whole.')
+        print('  Take a namespace or topic from the map below and ask again'
+              ' using the words the module is described with.\n')
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
 def _log(query: str, found: list[dict]) -> None:
-    """Прямой поиск — в журнал статистики `tool_usage` (проект `tool_find`); запись не бросает."""
+    """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
     from tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
     best = max((f.get('coverage', 0.0) for f in found), default=0.0)
@@ -489,17 +524,18 @@ def _log(query: str, found: list[dict]) -> None:
 
 
 def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
-    """Выдача цепочкой для многошагового запроса; None, если шаг один — тогда плоский список.
+    """A chain output for a multi-step query; None if the step is one — then the flat list.
 
-    Тот же закон, что у проектного входа (`tool_find_project`), — чтобы агент, зовущий
-    просто `tool_find`, не получал мешок слов там, где один шаг тонит другой. Журнал —
-    по событию на шаг: единым запросом цепочка не искалась, а единой записью выглядела
-    бы неудачным поиском. Цепочка пишется и в журнал показов (`tool_find_journal_chain`)
-    одним запросом: хук показывает человеку всю цепочку сразу, по шагам её никто не читал.
-    `sem` — явный зов смыслового добора на каждом шаге (`--sem`, как `--all`).
+    The same law as the project entry (`tool_find_project`) — so that an agent calling
+    just `tool_find` does not get a bag of words where one step drowns another. The
+    journal — one event per step: the chain was not searched as one query, and one entry
+    would look like an unsuccessful search. The chain is also written to the shows journal
+    (`tool_find_journal_chain`) as one query: the hook shows the human the whole chain at
+    once, nobody read it step by step. `sem` — an explicit call of the semantic top-up on
+    every step (`--sem`, like `--all`).
 
-    ⚠ Импорт внутри функции: `tool_find_steps` импортирует `tool_find` на верхнем
-    уровне, встречный импорт на верхнем уровне был бы циклом.
+    ⚠ Import inside the function: `tool_find_steps` imports `tool_find` at the top level,
+    a counter import at the top level would be a cycle.
     """
     from tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
 
@@ -513,34 +549,34 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
     for step in result['steps']:
         _log(step['text'], step['found'])
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
-        'Одним ранжированным списком — `--flat`; там слова соседних шагов '
-        'смешивают ранжирование.')
+        'One ranked list — `--flat`; there the words of neighbouring steps '
+        'mix the ranking.')
     tool_find_journal_chain(query, result)  # печать дополнила `result` выбором реранкера и рецептом
     return answer
 
 
 def tool_find_text(found: list[dict]) -> str:
-    """Выдача одним ранжированным списком — тем же текстом, которым её печатает CLI.
+    """The output as one ranked list — the same text the CLI prints it with.
 
     Args:
-        found: находки `tool_find()`; пустой список — пустая строка.
+        found: findings of `tool_find()`; an empty list — an empty string.
 
     Returns:
-        str: блок без ведущей пустой строки: попадание, при необходимости строка
-        запуска и опись. Текст, а не печать, потому что проектный поиск
-        (`tool_find_project`) ставит поверх делегированного вывода свои находки и
-        отдаёт выдачу целиком — печатающую половину общего слоя он повторяет, а не
-        переписывает.
+        str: a block without a leading empty line: the match, the run line when needed,
+        and the inventory. Text, not printing, because the project search
+        (`tool_find_project`) puts its own findings on top of the delegated output and
+        hands the whole output over — it repeats the printing half of the shared layer
+        rather than rewriting it.
 
-    ⚠ Функции и темы намеренно в одном списке: раздел ломает порядок, и тема,
-    покрывшая запрос на 95%, оказывается ниже функций с 33%.
+    ⚠ Functions and topics are deliberately in one list: a split breaks the order, and a
+    topic that covered the query 95% ends up below functions with 33%.
     """
     lines = []
 
     for item in found:
-        lines.append(f"  {_head(item)}  (вес {item['weight']:.1f})")
+        lines.append(f"  {_head(item)}  (weight {item['weight']:.1f})")
         if item.get('run'):
-            lines.append(f"      запуск: {item['run']}")
+            lines.append(f"      run: {item['run']}")
         if item['summary']:
             lines.append(f"      {item['summary']}")
 
@@ -548,46 +584,47 @@ def tool_find_text(found: list[dict]) -> str:
 
 
 def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
-    """Короткая карточка выдачи: верхние `top` находок по строке, остальные — одной строкой.
+    """A short card of the output: the top `top` findings by line, the rest — one line.
 
-    Полный список из двенадцати блоков человек (и агент вместе с ним) читает как
-    опись, а не как ответ: верхние три находки отделены от остального весом
-    порядков, а нижние лишь размазывают взгляд. Карточка оставляет верх — по
-    строке на находку, где причиной зовёт первая строка докстринга, — и честный
-    счётчик остальных: «ещё N — `--all`». Кто хочет список целиком, зовёт `--all`.
+    A full list of twelve blocks is read by a human (and an agent along with them) as an
+    inventory, not as an answer: the top three findings are set apart from the rest by
+    the weight of the orders, and the bottom ones only smear the eye. The card keeps the
+    top — one line per finding, where the reason calls the first docstring line — and an
+    honest counter of the rest: "N more — `--all`". Whoever wants the full list calls
+    `--all`.
 
     Args:
-        found: находки `tool_find()`.
-        top: сколько находок показать строками; остальное — счётчиком.
+        found: findings of `tool_find()`.
+        top: how many findings to show as lines; the rest — as a counter.
 
     Returns:
-        str: карточка блоком без ведущей пустой строки.
+        str: the card as a block without a leading empty line.
     """
     lines = []
 
     for item in found[:top]:
-        line = f"  {_head(item)}  (вес {item['weight']:.1f})"
-        if item.get('run'):                      # чужой корень без строки запуска — не подсказка
+        line = f"  {_head(item)}  (weight {item['weight']:.1f})"
+        if item.get('run'):                      # a foreign root without a run line — not a hint
             line += f"  ({item['run']})"
         line += f" — {item['summary']}" if item['summary'] else ''
         lines.append(line)
 
     rest = len(found) - len(lines)
     if rest > 0:
-        lines.append(f'  ещё {rest} — `--all`')
+        lines.append(f'  {rest} more — `--all`')
 
     return '\n'.join(lines)
 
 
 def _head(item: dict) -> str:
-    """Шапка находки одним словом: вид, путь, `[CLI]`, корень и ⚠ зависимостей."""
+    """The finding header in one word: kind, path, `[CLI]`, root and ⚠ dependencies."""
     if item['kind'] == 'func':
         head = f"🔧 {item['where']}:{item['name']}"
         head += tool_catalog_cli_mark(item)
         if item.get('missing'):
-            # модуль зовёт библиотеку, которой в этом окружении нет: код есть,
-            # заработает после `pip install` — честнее сказать сразу, чем в traceback
-            head += f"  ⚠ нет {', '.join(item['missing'])}"
+            # the module calls a library this environment lacks: the code is there,
+            # it works after `pip install` — honest to say it at once, not in a traceback
+            head += f"  ⚠ missing {', '.join(item['missing'])}"
     else:
         head = f"📄 {item['where']}"
 
@@ -595,14 +632,14 @@ def _head(item: dict) -> str:
 
 
 def tool_find_map_text(chart: dict) -> str:
-    """Карта тем же текстом, что печатает CLI: namespace по каждому корню и темы."""
+    """The map as the same text the CLI prints: namespace per root and the topics."""
     parts = chart.get('roots') or [{'tag': '', 'namespaces': chart.get('namespaces', [])}]
     multi = len(parts) > 1
 
     lines = []
 
     for part in parts:
-        title = '📦 NAMESPACE (функций / из них исполняет CLI)'
+        title = '📦 NAMESPACE (functions / of them the CLI runs)'
         lines.append(f'{title} — [{part["tag"]}]' if multi else title)
         for space, total, cli in part['namespaces']:
             lines.append(f'  {space:<22} {total:>3} / {cli}')
@@ -610,9 +647,9 @@ def tool_find_map_text(chart: dict) -> str:
             lines.append('')
 
     if not multi:
-        lines.append('')  # пустая строка перед темами — раньше её носил префикс '\n'
+        lines.append('')  # an empty line before the topics — once the prefix '\n' carried it
 
-    lines.append('📄 ТЕМЫ')
+    lines.append('📄 TOPICS')
     for name, about in chart['topics']:
         lines.append(f'  {name:<22} {about[:96]}')
 
@@ -620,12 +657,12 @@ def tool_find_map_text(chart: dict) -> str:
 
 
 def _declaration_only_root(base: Path) -> bool:
-    """Корень с одними проектными объявлениями: тем проекта в нём нет и быть не обещано.
+    """A root with only project declarations: the project has no topics there and none is promised.
 
-    Core-only проект после переноса слоя: `.clacoto/tools` заведён под объявление
-    поиска, реальных `*_`-тем в нём пока не появилось, — индексируемого содержимого
-    нет, но это не ошибка раскладки. Пустой или призрачный корень предупреждения
-    не теряет: без объявлений он и остаётся пустым.
+    A core-only project after the layer move: `.clacoto/tools` is set up for the search
+    declaration, real `*_` topics have not appeared there yet — there is no indexable
+    content, but it is not a layout error. An empty or ghost root does not lose the
+    warning: without declarations it stays empty.
     """
     try:
         kids = [p for p in base.iterdir() if p.is_dir() and p.name.endswith('_')]
@@ -635,21 +672,21 @@ def _declaration_only_root(base: Path) -> bool:
 
 
 def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
-    """Корни поиска: проектные вперёд, общий слой последним.
+    """Search roots: project ones first, the shared layer last.
 
-    Корень — каталог, чьи подкаталоги — namespace-ы (как сам `clacoto`: пакет
-    `ci_/` с файлами `ci_*.py`); опись берётся тем же `tool_catalog`, отдельного
-    сканера для проекта нет. Повторяющиеся пути считаются один раз. Несуществующий
-    или пустой **проектный** корень — не ошибка: он уходит в `skipped`; пустой общий
-    слой молча даёт пустую выдачу, как и раньше.
+    A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the
+    `ci_/` package with `ci_*.py` files); the inventory is taken by the same `tool_catalog`,
+    there is no separate scanner for the project. Duplicate paths count once. A missing or
+    empty **project** root is not an error: it goes into `skipped`; an empty shared layer
+    silently gives an empty output, as before.
 
     Args:
-        extra: корни из `--root`; к ним добавляются пути из `TOOL_FIND_ROOTS`.
-        root: общий слой; пусто — тот, где лежит `tool_catalog`.
+        extra: roots from `--root`; the paths from `TOOL_FIND_ROOTS` are added to them.
+        root: the shared layer; empty — the one where `tool_catalog` lives.
 
     Returns:
-        (bases, skipped): bases — `{base, tag, default, records}` в порядке
-        ранжирования; skipped — пути пропущенных **заданных** проектных корней.
+        (bases, skipped): bases — `{base, tag, default, records}` in ranking order;
+        skipped — the paths of the skipped **given** project roots.
     """
     default = Path(root) if root else TOOL_CATALOG_ROOT
     if isinstance(extra, (str, Path)):  # один корень строкой не должен разбиться посимвольно
@@ -692,10 +729,11 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
 
 
 def _scan(base: Path) -> list[dict]:
-    """Опись корня один раз за процесс: заголовок и поиск зовут `_roots` вдвоём.
+    """A root's inventory once per process: the header and the search both call `_roots`.
 
-    Кэш живёт до конца запуска — для CLI это секунды экономии без потери свежести
-    (файлы за один запуск не меняются). Выдача копирует записи, кэш не пачкается.
+    The cache lives until the end of the run — for the CLI it is seconds of saving without
+    losing freshness (files do not change within one run). The output copies records, the
+    cache is not dirtied.
     """
     if not base.is_dir():
         return []
@@ -705,12 +743,12 @@ def _scan(base: Path) -> list[dict]:
 
 
 def _auto_roots() -> list[Path]:
-    """Корень проекта сам, из cwd: `.clacoto/` (у немигрированных — `src/`) git toplevel-а, полный namespace-ов.
+    """The project root by itself, from cwd: `.clacoto/` (or `src/` for un-migrated) of the git toplevel, full of namespaces.
 
-    Глобальная инструкция зовёт поиск из каталога проекта без `--root`; без этого
-    авто-корня проектные инструменты (`.clacoto/provider_/…`) остаются невидимыми, и
-    агент пишет своё поверх готового. Нет git, нет корней или в них нет `*_` — не
-    предупреждение, а молчание: cwd бывает любым каталогом.
+    The global instruction calls the search from the project directory without `--root`;
+    without this auto-root the project tools (`.clacoto/provider_/…`) stay invisible, and
+    the agent writes its own over the ready-made. No git, no roots, or no `*_` in them —
+    not a warning, but silence: cwd can be any directory.
     """
     top = _git_toplevel(Path.cwd())
     if top is None:
@@ -719,7 +757,7 @@ def _auto_roots() -> list[Path]:
 
 
 def _git_toplevel(start: Path) -> Path | None:
-    """Ближайший предок с `.git` — то же, что `git rev-parse --show-toplevel`."""
+    """The nearest ancestor with `.git` — the same as `git rev-parse --show-toplevel`."""
     for base in (start, *start.parents):
         if (base / '.git').exists():
             return base
@@ -727,7 +765,7 @@ def _git_toplevel(start: Path) -> Path | None:
 
 
 def _has_namespaces(base: Path) -> bool:
-    """Каталог инструментов — корень, если под ним есть каталоги вида `dashboard_/`."""
+    """A tool directory — a root if it holds directories like `dashboard_/` under it."""
     if not base.is_dir():
         return False
     return any(p.is_dir() and len(p.name) > 1 and p.name.endswith('_')
@@ -735,12 +773,12 @@ def _has_namespaces(base: Path) -> bool:
 
 
 def _roots_line(bases: list[dict]) -> str:
-    """Заголовок выдачи: какие корни реально прошли поиск, в порядке ранжирования."""
-    return 'Корни поиска: ' + ', '.join(f"[{base['tag']}]" for base in bases)
+    """The output header: which roots really went through the search, in ranking order."""
+    return 'Search roots: ' + ', '.join(f"[{base['tag']}]" for base in bases)
 
 
 def _tag(base: Path) -> str:
-    """Короткая метка корня для выдачи: `acme-service-ai/.clacoto/tools`, `clacoto`."""
+    """The short root label for the output: `acme-service-ai/.clacoto/tools`, `clacoto`."""
     base = Path(base).resolve()
     if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
         return base.name                                    # checkout слоя: коротко, по имени
@@ -751,10 +789,11 @@ def _tag(base: Path) -> str:
 
 
 def _run(base: Path, where: str, runner: str = '') -> str:
-    """Как запустить найденный модуль: `<bin> <module>` или `python3 -m <ns>.<module>`.
+    """How to launch the found module: `<bin> <module>` or `python3 -m <ns>.<module>`.
 
-    `runner` — точка входа проекта (первое слово `entry()` поискового класса); без неё
-    ищем сами: над корнем есть проект — `cct` из плагина, нет — `python3 -m`.
+    `runner` is the project entry (the first word of the search class's `entry()`); without
+    it we look ourselves: there is a project above the root — `cct` from the plugin, there is
+    not — `python3 -m`.
     """
     from clacoto_path import clacoto_path_module_name
     module = clacoto_path_module_name(where) if where.endswith('.py') else where
@@ -763,13 +802,14 @@ def _run(base: Path, where: str, runner: str = '') -> str:
 
 
 def _bin_runner(base: Path) -> str:
-    """Чем звать инструменты проекта: `cct` из плагина — если вверх от корня инструментов
-    встречается проект (папка `.clacoto/` раскладки либо прежний вход как примета
-    перехода). Вне проекта — пустая строка: вызывающий остаётся на `python3 -m`.
+    """What to call the project tools with: `cct` from the plugin — if going up from the tool
+    root meets a project (a `.clacoto/` folder of the layout or the old entry as the mark
+    of the transition). Outside a project — an empty string: the caller stays on `python3 -m`.
 
-    Вход в проекте упразднён: `cct` кладёт в PATH плагин и сам находит проект с
-    этого места, поэтому строка запуска одинакова во всех проектах и не зависит от
-    того, лежат инструменты в `tools/`, в прежних папках или в самом проекте слой.
+    The entry inside the project is retired: `cct` puts the plugin on PATH and finds the
+    project from this spot itself, so the run line is the same in all projects and does not
+    depend on whether the tools lie in `tools/`, in the old folders, or the layer is inside
+    the project itself.
     """
     for d in [Path(base)] + list(Path(base).resolve().parents):
         if (d / CLACOTO_DIR).is_dir() or _bin_executable(d / CLACOTO_ENTRY) \
@@ -782,7 +822,7 @@ def _bin_runner(base: Path) -> str:
 
 
 def _bin_executable(path: Path) -> bool:
-    """Файл есть и он запускаемый (бит `x` или shebang) — кандидат на строку запуска."""
+    """The file exists and it is runnable (the `x` bit or a shebang) — a candidate for the run line."""
     try:
         return path.is_file() and (os.access(path, os.X_OK) or path.open('rb').read(2) == b'#!')
     except OSError:
@@ -790,7 +830,7 @@ def _bin_executable(path: Path) -> bool:
 
 
 def _namespaces(records: list[dict]) -> list[tuple]:
-    """Namespace-ы описи: `(имя, функций, из них с CLI)` по убыванию размера."""
+    """The namespaces of the inventory: `(name, functions, of them with a CLI)` in decreasing size."""
     counts: dict[str, list] = {}
     for record in records:
         if record['kind'] != 'func':
@@ -805,19 +845,19 @@ def _namespaces(records: list[dict]) -> list[tuple]:
 
 
 def _warn_roots(skipped: list[str]) -> None:
-    """Одна строка про пропущенные корни: отсутствие корня — не ошибка запуска."""
+    """One line about the skipped roots: a missing root is not a launch error."""
     if skipped:
-        print(f'⚠ Корни пропущены (нет или пусты): {", ".join(skipped)}', file=sys.stderr)
+        print(f'⚠ Roots skipped (missing or empty): {", ".join(skipped)}', file=sys.stderr)
 
 
 def _where_text(where: str) -> str:
-    """Искать путь по пакету и файлу, этажи архива — не слова.
+    """Search the path by package and file, the archive floors are not words.
 
-    `tools/<тема>/`, этажи `hooks/` и `scripts/` (плюс прежние `harness/`, `plugin/`) и
-    этаж плагина — служебные этажи
-    выкладки: слова `tools`, `web`, `harness` есть у каждого второго пути, частоту слов (`_idf`) они размывают —
-    редкое слово запроса, зацепившее через подстроку это общее, теряет вес.
-    Срезаем этажи, остаётся прежний вид пути: `<пакет>/<файл>`.
+    `tools/<topic>/`, the `hooks/` and `scripts/` floors (plus the old `harness/`, `plugin/`) and
+    the plugin floor are service floors of the layout: the words `tools`, `web`, `harness` are in
+    every second path, they blur the word frequency (`_idf`) —
+    a rare query word that caught this common one by substring loses weight.
+    We cut the floors, the path keeps its old shape: `<package>/<file>`.
     """
     parts = str(where).split('/')
     if parts and parts[0] == 'tools' and len(parts) > 2:
@@ -834,10 +874,10 @@ def _where_text(where: str) -> str:
 
 
 def _tokens(text: str) -> list[str]:
-    """Слова строки: нижний регистр, `ё`→`е`, без коротких и без слов-пустышек.
+    """Words of a string: lower case, `ё`→`е`, without short words and without filler words.
 
-    Клавиша `ё` — редкая, половина запросов приходит с `е`; в корпусе то же:
-    «отчёт» и «отчета» — одно слово, а не две разные основы.
+    The `ё` key is rare, half of the queries come with `е`; the corpus is the same:
+    "отчёт" and "отчета" are one word, not two different stems.
     """
     return [word for word in TOOL_FIND_SPLIT.split(text.lower().replace('ё', 'е'))
             if len(word) >= 3 and word not in TOOL_FIND_STOP]
@@ -845,14 +885,22 @@ def _tokens(text: str) -> list[str]:
 
 @lru_cache(maxsize=None)
 def _stem(word: str) -> str:
-    """Корень русского слова: снято самое длинное из частых окончаний.
+    """The root of a word: the longest of the common endings is stripped.
 
-    Снимает только то окончание, после которого остаётся не короче
-    `TOOL_FIND_MIN_ROOT`: «вкладку» и «вкладки» сводятся к «вкладк», а «год»
-    остаётся «год» — нечего снимать. Латиницу не трогает: там формы редкие,
-    для них таблица синонимов.
+    Russian: strips only the ending after which at least `TOOL_FIND_MIN_ROOT` remains:
+    "вкладку" and "вкладки" reduce to "вкладк", and "год" stays "год" — nothing to strip.
+    Latin: the endings of `TOOL_FIND_EN_ENDINGS` are stripped when at least
+    `TOOL_FIND_EN_MIN_ROOT` letters remain, and a doubled final consonant folds to one
+    (running → run, stopped → stop); a short word stays as it is — the synonym table is
+    for those.
     """
     if not TOOL_FIND_CYRILLIC.search(word):
+        for ending in TOOL_FIND_EN_ENDINGS:
+            if word.endswith(ending) and len(word) - len(ending) >= TOOL_FIND_EN_MIN_ROOT:
+                root = word[:-len(ending)]
+                if len(root) >= 2 and root[-1] == root[-2] and root[-1] not in 'aeiou':
+                    root = root[:-1]                    # running → run, stopped → stop
+                return root
         return word
 
     for ending in TOOL_FIND_ENDINGS:
@@ -864,11 +912,11 @@ def _stem(word: str) -> str:
 
 @lru_cache(maxsize=None)
 def _synonym_groups() -> tuple[tuple[str, ...], ...]:
-    """Группы синонимов из `tool_find_synonyms.txt`; нет файла — пустая доводка.
+    """Synonym groups from `tool_find_synonyms.txt`; no file — an empty refinement.
 
-    Каждая строка — группа слов через `;`; слова разбираются тем же `_tokens`,
-    так что пробелы и регистр в таблице не важны. Пустые строки и строки с `#`
-    пропускаются.
+    Each line is a group of words via `;`; the words are broken down by the same `_tokens`,
+    so spaces and case in the table do not matter. Empty lines and lines with `#` are
+    skipped.
     """
     try:
         lines = TOOL_FIND_SYNONYMS_FILE.read_text(encoding='utf-8').splitlines()
@@ -888,11 +936,110 @@ def _synonym_groups() -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
-def _expand(word: str) -> list[str]:
-    """Другие слова группы данного слова: своя форма, перевод, предметное прозвище.
+@lru_cache(maxsize=None)
+def _ru_en_map() -> dict[str, str]:
+    """The Russian → English word map from `tool_find_ru_en.txt`; no file — an empty map.
 
-    Слово принадлежит группе, если равно или после снятия окончания равно её
-    слову — так «зависшую» тянет за собой «отвечает», а `chrome` — `browser`.
+    Each line is `russian -> english words` with `#` comments; the words are broken down by
+    the same `_tokens`, so the `ё` key folds to `е` on both sides. Each entry is also stored
+    under its stem (`_stem`), so an inflected query word is found without an exact match.
+    Broken lines are silently skipped — the map is an aid, not a contract.
+    """
+    try:
+        lines = TOOL_FIND_RU_EN_FILE.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return {}
+
+    pairs: dict[str, str] = {}
+    for line in lines:
+        line = line.split('#', 1)[0].strip()
+        if '->' not in line:
+            continue
+        left, right = line.split('->', 1)
+        words = _tokens(right.strip())
+        if not words:
+            continue
+        for key in {left.strip(), _stem(left.strip())}:
+            key = key.replace('ё', 'е')                  # ё-folding on the store side too
+            if key and key not in pairs:
+                pairs[key] = ' '.join(words)
+
+    return pairs
+
+
+def tool_find_translate_ru(query: str) -> str:
+    """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
+
+    Latin words pass through as they are; each Cyrillic word is looked up in the map in the
+    order: the word as it is → its stem (`_stem`) → the longest prefix key of length ≥ 4
+    (so an inflected "снимком" is found by the "снимок" entry). Words without a map entry
+    stay as they are — the search still runs on them. A query without Cyrillic or an empty
+    one is returned unchanged.
+    """
+    if not TOOL_FIND_CYRILLIC.search(query):
+        return query
+
+    pairs = _ru_en_map()
+    if not pairs:
+        return query
+
+    out: list[str] = []
+    for raw in query.replace('.,;:!?()[]{}«»"\'…', ' ').split():
+        word = raw.strip('-–—').lower().replace('ё', 'е')
+        if not word:
+            continue
+        if not TOOL_FIND_CYRILLIC.search(word):
+            out.append(word)                             # Latin passes through
+            continue
+        hit = pairs.get(word) or pairs.get(_stem(word))
+        if hit is None:
+            for length in range(len(word), 3, -1):       # longest prefix key, len ≥ 4
+                hit = pairs.get(word[:length])
+                if hit is not None:
+                    break
+        out.extend(hit.split() if hit else [word])
+
+    return ' '.join(dict.fromkeys(out)) if out else query
+
+
+def tool_find_cyrillic_lines(paths) -> list[str]:
+    """Cyrillic in docstrings, comments and strings of the given `.py` files — for the translation guard.
+
+    Returns one line per hit `path:line: text` (stripped, truncated to 120 characters).
+    Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
+    silently — the guard is a hint, not a gate.
+    """
+    import tokenize
+
+    hits: list[str] = []
+    for path in paths:
+        path = Path(path)
+        if path.suffix != '.py':
+            continue
+        try:
+            with open(path, 'rb') as handle:
+                tokens = list(tokenize.tokenize(handle.readline))
+        except (OSError, tokenize.TokenError, SyntaxError, ValueError):
+            continue
+
+        seen: set[int] = set()
+        for token in tokens:
+            if token.type not in (tokenize.STRING, tokenize.COMMENT):
+                continue
+            if token.start[0] in seen or not TOOL_FIND_CYRILLIC.search(token.string):
+                continue
+            seen.add(token.start[0])
+            text = token.string.strip().replace('\n', ' ')[:120]
+            hits.append(f'{path}:{token.start[0]}: {text}')
+
+    return hits
+
+
+def _expand(word: str) -> list[str]:
+    """Other words of the group of the given word: its own form, a translation, a subject nickname.
+
+    A word belongs to a group if it equals it or equals it after stripping the ending —
+    so "зависшую" drags "отвечает" along, and `chrome` drags `browser`.
     """
     stem = _stem(word)
     out = []
@@ -905,7 +1052,7 @@ def _expand(word: str) -> list[str]:
 
 
 def _is_test(record: dict) -> bool:
-    """Тестовая ли запись: файл `*_test.py` или `test_*.py`, либо имя `test_*`."""
+    """Is this a test record: a `*_test.py` or `test_*.py` file, or a `test_*` name."""
     file = record['where'].rsplit('/', 1)[-1]
     return (file.endswith('_test.py') or (file.startswith('test_') and file.endswith('.py'))
             or (record['kind'] == 'func' and record['name'].startswith('test_')))
@@ -913,18 +1060,19 @@ def _is_test(record: dict) -> bool:
 
 def _drop_tests(records: list[dict], score: dict[int, float],
                 covered: dict[int, dict]) -> None:
-    """Убрать тесты из выдачи — без следа в весе проверяемого модуля.
+    """Remove tests from the output — without a trace in the weight of the checked module.
 
-    Тест отвечает на вопрос «проверено ли», а не «чем это делают»; его заголовок
-    («закрывается только зависшая») описывает проверку тем же языком, каким
-    человек описывает задачу, — и лезет в выдачу впереди самой функции.
+    A test answers the question "is it checked", not "what does it do with"; its title
+    ("only the hung one closes") describes the check in the same language a human uses to
+    describe the task — and climbs into the output ahead of the function itself.
 
-    ⚠ Вес теста функциям модуля не передаётся — намеренно. До 2026-12-06 модуль
-    получал половину веса лучшего своего теста; замер цепочек (§6.1) показал, что
-    это только портит: слова проверки («порядок снимка — порядок на странице»,
-    «capture» в имени теста, «ssh» в тесте `mysql_remote`) поднимали не тот модуль,
-    и с подмешиванием верных было 8 из 19, без него 9 из 19. Модуль находится словами
-    своего докстринга; не находится — правят докстринг, а не тесты.
+    ⚠ The test's weight is not passed to the module's functions — on purpose. Until
+    2026-12-06 the module got half the weight of its best test; the chain measurement (§6.1)
+    showed that this only spoils things: the check words ("the order of the snapshot is the
+    order on the page", "capture" in a test name, "ssh" in the `mysql_remote` test) lifted
+    the wrong module, and with the mixed-in correct ones there were 8 of 19, without it
+    9 of 19. The module is found by the words of its docstring; if it is not found — the
+    docstring is edited, not the tests.
     """
     for index in [i for i in score if _is_test(records[i])]:
         del score[index]
@@ -932,15 +1080,15 @@ def _drop_tests(records: list[dict], score: dict[int, float],
 
 
 def _idf(df: int, total: int) -> float:
-    """Редкость слова запроса: 1 при df ≈ √N, редкое — до `TOOL_FIND_RARE`,
-    слово-паразит, которое есть почти в каждой описи, — вплотную к нулю.
+    """The rarity of a query word: 1 at df ≈ √N, a rare one — up to `TOOL_FIND_RARE`,
+    a parasite word that is in almost every inventory — close to zero.
 
-    `df` — суммарная частота слова: сколько записей описи упомянули его любой своей
-    формой или синонимом. Множитель накладывается на все совпадения одного слова
-    запроса разом: он меряет редкость слова, а не удачу формы. Без этого «картинка»
-    из полусотни описий и «сетка» из трёх засчитывались одинаково: на «pdf одной
-    картинкой, страницы сеткой» многословный сосед набирал вес частым словом
-    и обгонял редкое попадание в самый верный ответ.
+    `df` is the total frequency of the word: how many inventory records mentioned it in any
+    of their forms or a synonym. The multiplier is laid on all matches of one query word at
+    once: it measures the rarity of the word, not the luck of the form. Without this "picture"
+    from fifty inventories and "grid" from three counted the same: on "pdf with one picture,
+    pages as a grid" the verbose neighbour gathered weight with a common word and overtook a
+    rare hit on the most correct answer.
     """
     if total <= 3:
         return 1.0
@@ -948,17 +1096,16 @@ def _idf(df: int, total: int) -> float:
 
 
 def _kinship(want: str, token: str, stem_token: str = '') -> float:
-    """Родство двух слов: та же словоформа, одно начало или лишь общий кусок.
+    """The kinship of two words: the same wordform, one start, or only a shared piece.
 
-    Различать два последних обязательно. Общее начало — почти всегда то же слово в
-    другой форме («картинка» и «картинке»). Кусок в середине — часто совпадение
-    без смысла: «логин» сидит внутри «залогиниться» по делу, а внутри «каталогинг»
-    уже случайно, и цена у такой находки должна быть низкой.
+    Telling the last two apart is a must. A shared start is almost always the same word in
+    another form ("picture" and "picture-DAT"). A piece in the middle is often a meaningless
+    coincidence: "login" sits inside "relogin" on purpose, but inside "cataloging" already by
+    chance, and such a finding should carry a low price.
 
-    Сравнение идёт дважды: по слова в том виде, как они стоят, и по снятым
-    окончаниям. Равные корни — то же слово в другом падеже или лице, цена 1.0;
-    начало и кусок меряются и так, и так — «закрыть» и «закрывается» сходятся
-    через общий корень «закрыв».
+    The comparison runs twice: on the words as they stand, and on the endings stripped.
+    Equal roots — the same word in another case or person, price 1.0; the start and the piece
+    are measured both ways — "close" and "closes" meet through the common root "clos".
     """
     if want == token:
         return 1.0

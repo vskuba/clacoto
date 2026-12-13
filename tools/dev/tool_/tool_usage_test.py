@@ -28,7 +28,7 @@ def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
 
 
 def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
-    """Номер сессии несёт та консоль, из которой звали: Claude Code, консоль субагентов или payload хука."""
+    """The session number is carried by the console that made the call: Claude Code, subagent consoles or the hook payload."""
     from tool_.tool_usage import TOOL_USAGE_SESSION_ENV, tool_usage_session_id
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     for name in TOOL_USAGE_SESSION_ENV:
@@ -97,8 +97,8 @@ def test_probe_ranks_by_own_summary_and_empty_summary_is_unfindable():
 def test_format_mentions_causes_and_rate():
     ev = [{'t': 1, 'kind': 'find', 'query': 'q', 'hits': ['a_.a_x']}, {'t': 2, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0}]
     text = tool_usage_format(tool_usage_stats(ev, INV, {'a_.a_x': 1, 'b_.b_y': 0, 'c_.c_z': 1, 'd_.d_w': 1}), total_tools=4)
-    assert 'закончились запуском найденного 1 (100%)' in text and 'из 4' in text
-    assert 'не находятся даже по своему описанию' in text and 'b_.b_y' in text
+    assert 'ended with a run of a found one 1 (100%)' in text and 'of 4' in text
+    assert 'not findable even by their own description' in text and 'b_.b_y' in text
 
 
 def test_find_project_search_writes_find_event(tmp_path, monkeypatch):
@@ -183,7 +183,7 @@ def test_crash_and_signal_are_failures_rc_one_two_are_declines():
     got = tool_usage_stats(ev)
     assert got['failed'] == [('x', 2)] and got['declined'] == [('y', 2)]
     text = tool_usage_format(got)
-    assert 'Падают (трейсбек' in text and 'Отвечают «нет»' in text
+    assert 'Crash (traceback' in text and 'Answer "no"' in text
 
 
 def test_weak_finds_counted_and_listed_once():
@@ -193,7 +193,7 @@ def test_weak_finds_counted_and_listed_once():
     got = tool_usage_stats(ev)
     assert got['finds']['weak'] == 2 and got['weak'] == ['факс', 'факс']
     text = tool_usage_format(got)
-    assert 'слабых 2' in text and text.count('«факс»') == 2  # раз в «слабых», раз в «без исхода»
+    assert 'weak 2' in text and text.count('"факс"') == 2  # раз в «weak», раз в «Queries without an outcome»
 
 
 def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):

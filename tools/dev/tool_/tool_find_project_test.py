@@ -191,8 +191,8 @@ def test_fallback_to_local_index_when_shared_search_raises(project, monkeypatch,
     hits = _Finder([project], [weak]).search('какой репозиторий')
 
     assert [hit['name'] for hit in hits] == ['acme_ci_which']  # делить на слабых нечего
-    assert 'общий поиск не позвался' in capsys.readouterr().err
-    assert 'местный индекс' in _Finder([project], [weak]).show(hits)
+    assert 'shared search did not answer' in capsys.readouterr().err
+    assert 'local index' in _Finder([project], [weak]).show(hits)
 
 
 def test_show_explains_fallback_even_when_local_index_silent(project, monkeypatch, capsys):
@@ -205,8 +205,8 @@ def test_show_explains_fallback_even_when_local_index_silent(project, monkeypatc
 
     text = finder.show(finder.search('какой репозиторий'))
 
-    assert 'общий поиск не позвался' in text
-    assert 'искать нечем' in text
+    assert 'shared search did not answer' in text
+    assert 'nothing to search with' in text
     capsys.readouterr()  # причина живёт в выдаче, stderr здесь ни при чём
 
 
@@ -235,7 +235,7 @@ def test_show_holds_shared_hits_as_shared_search_prints_them(project, monkeypatc
     text = finder.show(finder.search('разовый запрос к базе'))
 
     assert tool_find_text(shared) in text
-    assert 'О функции db_query' in text
+    assert 'Tool db_query' in text
 
 
 def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsys):
@@ -246,7 +246,7 @@ def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsy
 
     out = capsys.readouterr().out
     assert 'db_/db_query.py:db_query' in out
-    assert 'Корни поиска:' in out
+    assert 'Search roots:' in out
     assert calls['query'] == 'разовый запрос' and calls['limit'] == 2
 
 
@@ -260,7 +260,7 @@ def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, 
     _Finder([project]).main(['разовый', 'запрос'])
 
     out = capsys.readouterr().out
-    assert asked == [] and 'по смыслу — `--sem`' in out
+    assert asked == [] and 'by meaning — `--sem`' in out
 
 
 def test_cli_flat_sem_flag_forces_semantic(project, monkeypatch, capsys):
@@ -273,7 +273,7 @@ def test_cli_flat_sem_flag_forces_semantic(project, monkeypatch, capsys):
     _Finder([project]).main(['разовый', 'запрос', '--sem'])
 
     out = capsys.readouterr().out
-    assert len(asked) == 1 and 'по смыслу' not in out
+    assert len(asked) == 1 and 'by meaning' not in out
 
 
 def test_cli_chain_sem_flag_reaches_steps(project, monkeypatch, capsys):
@@ -289,7 +289,7 @@ def test_cli_chain_sem_flag_reaches_steps(project, monkeypatch, capsys):
                              '--sem'])
 
     out = capsys.readouterr().out
-    assert 'Цепочка из 2 шагов' in out and len(asked) == 2 and 'по смыслу' not in out
+    assert 'Chain of 2 steps' in out and len(asked) == 2 and 'by meaning' not in out
 
 
 def test_cli_without_words_is_usage_with_code_two(capsys):
@@ -312,7 +312,7 @@ def test_cli_map_shows_namespaces_of_project_and_shared_layers(project, monkeypa
     _Finder([project]).main(['--map'])
 
     out = capsys.readouterr().out
-    assert '📦 NAMESPACE' in out and '[proj/src]' in out and '📄 ТЕМЫ' in out
+    assert '📦 NAMESPACE' in out and '[proj/src]' in out and '📄 TOPICS' in out
 
 
 def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, capsys):
@@ -334,10 +334,10 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
 
     out = capsys.readouterr().out
     assert calls == ['разовый запрос к базе', 'какой CI собирает']  # не единым запросом
-    assert 'Цепочка из 2 шагов' in out and 'Корни поиска:' in out
+    assert 'Chain of 2 steps' in out and 'Search roots:' in out
     assert '→ db_query' in out                            # шаг 1 — общий слой, своим запросом
     assert '→ acme_ci_which' in out                    # шаг 2 — своим модулем, не «не нашлось»
-    assert '⚠ слабо' not in out                     # сильная своя находка шага не слабый
+    assert '⚠ weak' not in out                     # сильная своя находка шага не слабый
     assert '`bin/proj find --flat`' in out           # про плоский список сказано под цепочкой
 
 
@@ -376,7 +376,7 @@ def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
     finder.main(['разовый', 'запрос', 'к', 'базе', '--flat'])
     flat = capsys.readouterr().out
 
-    assert plain == flat and 'Цепочка' not in plain
+    assert plain == flat and 'Chain' not in plain
     finds = [e for e in events if e['kind'] == 'find']  # блок рецепта пишет свои события — отсеиваем
     assert [e['query'] for e in finds] == ['разовый запрос к базе'] * 2  # без проб цепочки
 
@@ -391,7 +391,7 @@ def test_cli_flat_flag_keeps_list_for_multi_step_query(project, monkeypatch, cap
                              'собирает', '--flat'])
 
     out = capsys.readouterr().out
-    assert 'Цепочка' not in out and 'Корни поиска:' in out
+    assert 'Chain' not in out and 'Search roots:' in out
     assert calls == ['разовый запрос к базе потом какой CI собирает']  # один раз, целиком
 
 
@@ -421,13 +421,13 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert '→ logs_count' in out                                   # шаг закрыт обёрткой
     assert 'wraps: opensearch_/opensearch_.py:opensearch_count' in out
-    assert 'запуск: bin/cai logs_.logs_count' in out              # чем звать, а не только имя
+    assert 'run: bin/cai logs_.logs_count' in out              # чем звать, а не только имя
     assert '→ circleci_api_pipelines' in out                      # без обёртки — как было
     assert out.count('wraps:') == 1
 
     _Finder([project]).main(['посчитать', 'ошибки', 'в', 'логах', 'потом', 'найти', 'файлы',
                              'билда', '--flat'])
-    assert 'Цепочка' not in capsys.readouterr().out               # плоский путь обёрток не знает
+    assert 'Chain' not in capsys.readouterr().out               # плоский путь обёрток не знает
 
 
 def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
@@ -496,7 +496,7 @@ def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert '→ dash_rollout' in out                                  # обёртка нашлась в глубине
     assert 'wraps: logs_/logs_rollout.py:logs_rollout' in out
-    assert 'запуск: bin/cai dash_.dash_rollout' in out
+    assert 'run: bin/cai dash_.dash_rollout' in out
 
 
 def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsys):
@@ -547,7 +547,7 @@ def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, ca
     tool_find_project_main(AcmeFind, ['какой репозиторий'])
 
     out = capsys.readouterr().out
-    assert 'Корни поиска:' in out and 'acme_ci_which' in out
+    assert 'Search roots:' in out and 'acme_ci_which' in out
     assert calls['roots'] == [str(project)]
 
 
@@ -608,7 +608,7 @@ def _write(path, body):
 
 def _shared(name, where, weight=3.0):
     """Находка общего слоя — полная запись, какую выдаёт `tool_find()` (`kind` обязателен)."""
-    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
 
@@ -703,13 +703,13 @@ def test_show_card_flag_matches_shared_cli(project, monkeypatch):
 
     card = finder.show(finder.search('разовый запрос к базе'), full=False)
 
-    assert 'ещё 2 — `--all`' in card
+    assert '2 more — `--all`' in card
     for hit in shared[:3]:
         assert f"🔧 {hit['where']}:{hit['name']}" in card
     assert f"🔧 {shared[4]['where']}" not in card
 
     whole = finder.show(finder.search('разовый запрос к базе'))          # по умолчанию — как было
 
-    assert 'ещё' not in whole
+    assert 'more' not in whole
     assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
     assert tool_find_text(shared) in whole

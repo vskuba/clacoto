@@ -57,18 +57,22 @@ TOOL_CATALOG_TOPICS = 'docs/readme.md'
 # Строка таблицы «Состав» в индексе документации: | `имя.md` | описание |
 TOOL_CATALOG_TOPIC_ROW = re.compile(r'^\|\s*`([\w./-]+\.md)`\s*\|\s*(.+?)\s*\|\s*$')
 
-# Строка докстринга «Ищут словами: а; б; в» — как человек формулирует задачу.
+# Строка докстринга «Search: a, b, c» — как человек формулирует задачу; прежний
+# русский маркер «Ищут словами: а; б; в» принят наравне на переходный период.
 # В выдаче строка не показывается: она индексируется `tool_find` под большим весом.
-TOOL_CATALOG_SEARCH_ROW = re.compile(r'^\s*Ищут словами:\s*(.+?)\s*\.?\s*$')
+TOOL_CATALOG_SEARCH_ROW = re.compile(
+    r'^\s*(?:Ищут словами|Search):\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
 
-# Строка, **похожая** на поисковую, но поиск её не увидит: «Ищут словам:»,
-# «Ищут словами -», «ищут словами:». Строгий шаблон выше ловит только верную
-# строку; этот — «около»: по нему находки считает `tool_catalog_search_typos`.
-# Чтобы проза («ищут дольше всего:», «Ищутся поломки…») не стала находкой, после
-# глагола обязано стоять либо «слов» (в любом падеже и регистре), либо знак
-# препинания сразу: «Ищут:», «Ищутся —».
+# Строка, **похожая** на поисковую, но поиск её не увидит: «Search words —»,
+# «Searching a page:», «Ищут словам:», «Ищут словами -». Строгий шаблон выше ловит
+# только верную строку; этот — «около»: по нему находки считает
+# `tool_catalog_search_typos`. Чтобы проза («Search results: 404», «ищут дольше
+# всего:») не стала находкой, после слова обязано стоять либо «слов»/«words»/
+# «phrases»/«terms» (в любом падеже и регистре), либо знак препинания сразу.
 TOOL_CATALOG_SEARCH_NEAR = re.compile(
-    r'^[ \t]*ищ[еуы][мт]?(?:ся)?[ \t]*(?:[:;]|[-–—]|\bслов)', re.IGNORECASE)
+    r'^[ \t]*(?:ищ[еуы][мт]?(?:ся)?'
+    r'|search(?:es|ing)?(?:[ \t]+(?:words?|phrases?|term[s]?)?)?)'
+    r'[ \t]*(?:[:;]|[-–—]|\bслов)', re.IGNORECASE)
 
 # Подкоманд, показываемых у находки, чьё имя не совпало ни с одной: дальше — «+N».
 TOOL_CATALOG_SUBS_SHOWN = 6
@@ -282,34 +286,34 @@ def tool_catalog_cli_mark(record: dict) -> str:
 
 
 def tool_catalog_search_typos(root=None) -> list[dict]:
-    """Опечатки в строках «Ищут словами:»: строка похожа на маркер, но не индексируется.
+    """Typos in the search lines: the line looks like a marker but is not indexed.
 
-    Проверяет докстринги под корнем: строка начинается как маркер — с глагола
-    («ищут», «ищется» — любой регистр) и дальше либо «слов…» в любом падеже, либо
-    знак препинания сразу, — но под `TOOL_CATALOG_SEARCH_ROW` не попадает:
-    набрано «Ищут словом:», «Ищут словами -» или со строчной буквы. Ранжировщик
-    такую строку индексирует как прозу, и инструмент перестаёт находиться своими
-    же словами — молча, без единой ошибки в коде.
+    Checks the docstrings under the root: a line starts like a marker — with the verb
+    («ищут», «ищется» — any case) or «search» — and then either «слов…» in any case,
+    «words»/«phrases»/«terms», or punctuation right away, — but does not match
+    `TOOL_CATALOG_SEARCH_ROW`: typed «Ищут словом:», «Search words —» or with a stray
+    word in between. The ranker indexes such a line as prose, and the tool stops being
+    found by its own words — silently, without a single error in the code.
 
-    Ищут словами: опечатка в строке «Ищут словами»; поисковая строка не находит
-    инструмент; проверить докстринги проекта на строки поиска
+    Search: a typo in the «Search:» line; the search line does not find the tool; check
+    the project docstrings for search lines
 
     Args:
-        root: корень репозитория — clacoto или каталог инструментов проекта
-            (`.clacoto`, у немигрированных — `src`); пусто — тот,
-            где лежит этот файл.
+        root: the repository root — clacoto or the project tool directory
+            (`.clacoto`, for un-migrated ones — `src`); empty — the one
+            where this file lives.
 
     Returns:
-        list[dict]: находки с полями `where` (путь от корня), `line` (номер
-        строки в файле), `text` (сама строка) и `hint`.
+        list[dict]: findings with the fields `where` (path from the root), `line` (the
+        line number in the file), `text` (the line itself) and `hint`.
 
-    ⚠ Проза, начинающаяся с «ищут» как с обычного слова («ищут дольше всего:»,
-    «Ищутся поломки разбора»), находкой **не считается**: после глагола должен
-    идти корень «слов» или знак препинания сразу. Строка-маркер с верным
-    написанием не находится никогда — за верность отвечает `TOOL_CATALOG_SEARCH_ROW`.
+    ⚠ Prose that starts with «search» as an ordinary word («search results: 404»,
+    «ищут дольше всего:») is **not** a finding: after the word there must come the root
+    «слов»/«words»/«phrases»/«terms» or punctuation right away. A marker line with the
+    correct spelling is never flagged — `TOOL_CATALOG_SEARCH_ROW` guards the correctness.
 
-    ⚠ Смотрит только докстринги и только синтаксическим деревом: файл, который
-    `ast.parse` не смог, проходит мимо, а строка в комментарии — не маркер.
+    ⚠ Looks only at docstrings and only through the syntax tree: a file that
+    `ast.parse` could not, passes by, and a line in a comment is not a marker.
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
     out = []
@@ -344,7 +348,8 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
                         and not TOOL_CATALOG_SEARCH_ROW.match(line)):
                     out.append({'where': where, 'line': number,
                                 'text': line.strip()[:100],
-                                'hint': 'исправь на «Ищут словами: фразы; через точку с запятой»'})
+                                'hint': 'fix to "Search: phrases, comma-separated" '
+                                        '(the legacy "Ищут словами: фразы; через точку с запятой" also works)'})
 
     return out
 
@@ -695,12 +700,15 @@ def _main() -> int:
 
 
 def _search(doc: str) -> str:
-    """Фразы из строк «Ищут словами: а; б; в» — как человек формулирует задачу.
+    """Phrases from the «Search: a, b, c» line (or the legacy «Ищут словами: а; б; в»).
 
-    Строка может стоять в любой части докстринга и продолжаться следующими
-    строками до пустой — так фразы не распишешь в `Args` и не собьёшь переносом.
-    В `summary` не попадает, потому что `summary` берёт первую строку. Пусто —
-    такой строки в докстринге нет.
+    The line may stand anywhere in the docstring and continue on the following
+    lines up to a blank one — so the phrases are not spread into `Args` and not broken
+    by a line wrap. It does not land in `summary`, because `summary` takes the first
+    line. Empty — the docstring has no such line.
+
+    Commas and semicolons both separate the phrases; they are normalized to `; ` so
+    the field reads the same whichever marker the docstring uses.
     """
     lines = doc.splitlines()
     for number, line in enumerate(lines):
@@ -708,11 +716,11 @@ def _search(doc: str) -> str:
         if not found:
             continue
 
-        phrases = [found.group(1)]
+        phrases = [found.group(1).replace(',', ';')]
         for tail in lines[number + 1:]:
             if not tail.strip() or tail.rstrip().endswith(':'):
                 break
-            phrases.append(tail.strip())
+            phrases.append(tail.strip().replace(',', ';'))
 
         return '; '.join(phrases).rstrip('.')
 

@@ -1,25 +1,25 @@
 """
-Статистика инструментов: что и как часто запускают, чем кончается поиск, и почему инструмента не видно.
+Tool statistics: what gets run and how often, how searches end, and why a tool stays invisible.
 
-Два вопроса, на которые раньше было нечем ответить: какие инструменты зовут чаще всех и какие не
-зовут никогда; и — если не зовут — **почему**. Причин три, и лечатся они по-разному:
+Two questions that had no way to be answered before: which tools are called most and which are never
+called; and — if never called — **why**. There are three reasons, and they are treated differently:
 
-* `unfindable` — поиск не отдаёт инструмент даже по его собственному описанию: дефект в описи или
-  докстринге, чинить код;
-* `shown_not_run` — поиск его показывал, но никто не запустил: описание вводит в заблуждение
-  либо инструмент не нужен;
-* `never_surfaced` — ни запусков, ни показов: просто редкая задача.
+* `unfindable` — search does not return the tool even by its own description: a defect in the listing or
+  docstring, fix the code;
+* `shown_not_run` — search showed it, but nobody ran it: the description misleads
+  or the tool is not needed;
+* `never_surfaced` — no runs, no shows: just a rare task.
 
-Журнал — дописываемый JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE` меняет
-путь, `TOOL_USAGE_OFF=1` выключает). Пишутся только имена модулей, коды возврата, секунды и слова
-поискового запроса; **аргументы запусков не пишутся** — в них бывают ключи. Запись не бросает:
-журнал не должен ломать инструмент. Проект поиска вешает запись в `ToolFindProject.search`, запуск —
-точка входа проекта (`cct`). Каждый сверок помечен номером сессии: его консоль (Claude Code —
-`CLAUDE_CODE_SESSION_ID`, консоль субагентов — `DSH_SESSION_ID`) кладёт в окружение команд.
+The journal is an append-only JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE` changes
+the path, `TOOL_USAGE_OFF=1` turns it off). Only module names, return codes, seconds and the words of
+the search query are written; **run arguments are not written** — they can hold keys. A write never throws:
+the journal must not break the tool. The search project hangs a record in `ToolFindProject.search`, a run —
+the project entry point (`cct`). Every record is marked with a session number: the agent console (Claude Code —
+`CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`) puts it into the command environment.
 
-    python3 -m tool_.tool_usage --days 30 --project <имя-проекта>   # сводка из журнала
-    python3 -m tool_.tool_usage --project tool_find               # поиски прямым `tool_find`
-    python3 -m tool_.tool_usage --probe-catalog                   # находимость функций общего слоя
+    python3 -m tool_.tool_usage --days 30 --project <project-name>   # summary from the journal
+    python3 -m tool_.tool_usage --project tool_find                  # finds by direct `tool_find`
+    python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
 """
 import argparse
 import json
@@ -56,7 +56,7 @@ TOOL_USAGE_SERVICE_PREFIXES = ('tool_.tool_usage', 'tool_.tool_find', 'tool_.too
 
 
 def tool_usage_session_id() -> str:
-    """Номер сессии из окружения команд; пусто — запуск не из консоли агента (ручной терминал)."""
+    """Session number from the command environment; empty — the run is not from an agent console (manual terminal)."""
     for name in TOOL_USAGE_SESSION_ENV:
         value = str(os.environ.get(name) or '').strip()
         if value:
@@ -65,7 +65,7 @@ def tool_usage_session_id() -> str:
 
 
 def tool_usage_key(hit: dict) -> str:
-    """Ключ инструмента из находки поиска: `package.module`; пусто — находка не про модуль."""
+    """Tool key from a search hit: `package.module`; empty — the hit is not about a module."""
     if hit.get('module'):
         from clacoto_path import clacoto_path_module_alias
         return clacoto_path_module_alias(hit['module'])   # прежние имена — к нынешним ключам
@@ -77,25 +77,25 @@ def tool_usage_key(hit: dict) -> str:
 
 
 def tool_usage_func_key(hit: dict) -> str:
-    """Ключ функции из находки: `package.module:function`; пусто — находка не про функцию модуля."""
+    """Function key from a hit: `package.module:function`; empty — the hit is not about a module function."""
     module = tool_usage_key(hit)
     return f'{module}:{hit.get("name")}' if module and hit.get('name') else ''
 
 
 def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> dict:
     """
-    Проба находимости функций общего слоя: каждую публичную функцию ищут первой строкой её докстринга.
+    Findability probe of shared-layer functions: each public function is searched by the first line of its docstring.
 
-    Тесты, приватные функции, функции без описания, `main` и сам `tool_find` (он исключает себя
-    из выдачи намеренно) не участвуют. Ранг 0 у низкоуровневой функции за фасадом —
-    обычно правильная выдача, а не дефект: смотри, кто стоит сверху. Около 0.15 с на функцию —
-    полторы тысячи функций это минуты; запросы пробы в журнал не пишутся.
+    Tests, private functions, functions without a description, `main` and `tool_find` itself (it excludes itself
+    from the output on purpose) do not take part. Rank 0 for a low-level function behind a facade —
+    usually a correct output, not a defect: look at who stands above. About 0.15 s per function —
+    fifteen hundred functions is minutes; probe queries are not written to the journal.
 
     Args:
-        root: корень описи; пусто — сам `clacoto`.
+        root: listing root; empty — `clacoto` itself.
 
     Returns:
-        `{'package.module:function': ранг | 0}`.
+        `{'package.module:function': rank | 0}`.
     """
     from tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
     from tool_.tool_find import tool_find, tool_find_is_self
@@ -113,23 +113,23 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
 
 def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     """
-    Дописать событие в журнал; никогда не бросает.
+    Append an event to the journal; never throws.
 
     Args:
-        kind: `find` (поиск: `query`, `hits`, `n`, `best` — лучшее покрытие слов запроса, `weak` —
-            ниже порога доверия поиска), `run` (запуск: `name`, `rc`, `sec`) или `recipe`
-            (показанный сессии рецепт: `recipe`, `root`; по одной записи на рецепт — их считает
-            колонка «℞», в статистику запусков и поисков они не входят). Событи `find` и `run`
-            пишется ещё поле `cwd` — рабочая папка, из которой записано: по ней статистика
-            причисляет событие к проекту, когда метка `project` недостоверна (старые записи
-            без `cwd` остаются как есть).
-        project: чей журнал (имя проекта — `CLACOTO_NAME` или имя корня); по нему
-            статистика фильтрует.
-        path: файл журнала; пусто — `TOOL_USAGE_FILE` из окружения или умолчание.
+        kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words, `weak` —
+            below the search's trust threshold), `run` (run: `name`, `rc`, `sec`) or `recipe`
+            (a recipe shown to the session: `recipe`, `root`; one record per recipe — the "℞"
+            column counts them, they do not enter run or find statistics). `find` and `run` events
+            also get a `cwd` field — the working directory the record was written from: by it the stats
+            assign the event to a project when the `project` label is unreliable (old records
+            without `cwd` stay as they are).
+        project: whose journal (project name — `CLACOTO_NAME` or the root name); by it
+            the statistics filters.
+        path: journal file; empty — `TOOL_USAGE_FILE` from the environment or the default.
 
     Returns:
-        True — записано; False — выключено (`TOOL_USAGE_OFF`, либо идёт pytest без явного пути)
-        или записать не вышло.
+        True — written; False — turned off (`TOOL_USAGE_OFF`, or pytest runs without an explicit path)
+        or the write failed.
     """
     if os.environ.get('TOOL_USAGE_OFF') == '1':
         return False
@@ -158,7 +158,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
 
 
 def tool_usage_load(path: str = '', days: int = 0, project: str = '') -> list:
-    """События журнала по порядку; битые строки пропускаются, `days`/`project` — фильтры."""
+    """Journal events in order; broken lines are skipped, `days`/`project` are filters."""
     target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
     if not target.is_file():
         return []
@@ -177,18 +177,18 @@ def tool_usage_load(path: str = '', days: int = 0, project: str = '') -> list:
 
 def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMIT, key=None) -> dict:
     """
-    Находится ли каждый инструмент по собственному описанию: дефект поиска, а не редкость.
+    Is every tool findable by its own description: a search defect, not a rarity.
 
     Args:
-        inventory: `[{'module': 'pkg.mod', 'summary': '…'}]` — что проект умеет.
-        search: `search(query, limit) -> [hit]` — поиск проекта (`ToolFindProject.search`).
-        limit: сколько верхних находок считается «нашёлся».
-        key: находка → ключ, сравниваемый с `module` описи; пусто — `tool_usage_key` (модуль).
-            Для пробы по функциям — `tool_usage_func_key`.
+        inventory: `[{'module': 'pkg.mod', 'summary': '…'}]` — what the project can do.
+        search: `search(query, limit) -> [hit]` — the project's search (`ToolFindProject.search`).
+        limit: how many top hits count as "found".
+        key: hit → key compared with the listing `module`; empty — `tool_usage_key` (module).
+            For a function-level probe — `tool_usage_func_key`.
 
     Returns:
-        `{module: ранг (с 1) | 0}` — 0: в верхних `limit` его нет. Инструмент без описания
-        получает 0: искать его нечем, и это тоже дефект.
+        `{module: rank (from 1) | 0}` — 0: it is not in the top `limit`. A tool without a description
+        gets 0: there is nothing to search it by, and that is also a defect.
     """
     ranks, was = {}, os.environ.get('TOOL_USAGE_OFF')
     os.environ['TOOL_USAGE_OFF'] = '1'  # запросы пробы — не поиски людей: в журнал не идут
@@ -209,27 +209,27 @@ def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMI
 
 
 def _tool_usage_unique(keys) -> list:
-    """Ключи без повторов и пустых, порядок первых вхождений: у модуля бывает несколько функций-находок."""
+    """Keys without repeats and empties, in first-occurrence order: a module can have several function hits."""
     return list(dict.fromkeys(key for key in keys if key))
 
 
 def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | None = None,
                      window_min: int = TOOL_USAGE_WINDOW_MIN) -> dict:
     """
-    Свести журнал: частоты запусков, исход поисков, диагноз каждому нетронутому инструменту.
+    Summarize the journal: run frequencies, search outcomes, a diagnosis for each untouched tool.
 
     Args:
-        events: события `tool_usage_load`.
-        inventory: `[{'module', 'summary'}]` — все инструменты проекта; без него «нетронутых» нет.
-        probe: результат `tool_usage_probe`; без него `unfindable` не определяется.
+        events: `tool_usage_load` events.
+        inventory: `[{'module', 'summary'}]` — all project tools; without it there are no "untouched".
+        probe: `tool_usage_probe` result; without it `unfindable` is not determined.
 
     Returns:
-        `{'finds': {'total','zero','weak','followed'}, 'runs': [(модуль, число)],
-        'failed': [(модуль, число)] — падения (rc вне 0/1/2), 'declined': [(модуль, число)] — рабочие
-        отказы (rc 1/2), 'shown': {модуль: число}, 'idle': {диагноз: [модули]}, 'misses': [запрос, …],
-        'weak': [запрос, …] — под запрос инструмента нет или он плохо описан}` —
-        `followed`: после поиска в окне запущен один из его верхних результатов; `misses` — запросы
-        без находок или без последующего запуска (материал для правки описаний).
+        `{'finds': {'total','zero','weak','followed'}, 'runs': [(module, count)],
+        'failed': [(module, count)] — crashes (rc outside 0/1/2), 'declined': [(module, count)] — working
+        refusals (rc 1/2), 'shown': {module: count}, 'idle': {diagnosis: [modules]}, 'misses': [query, …],
+        'weak': [query, …] — for a query there is no tool or it is badly described}` —
+        `followed`: after a search, within the window, one of its top results was run; `misses` — queries
+        without hits or without a follow-up run (material for description edits).
     """
     runs, failed, declined, shown = Counter(), Counter(), Counter(), Counter()
     finds = {'total': 0, 'zero': 0, 'weak': 0, 'followed': 0}
@@ -275,54 +275,54 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
 
 
 def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0) -> str:
-    """Сводка словами: самые частые, нетронутые по причинам, исход поисков, запросы без исхода."""
+    """Summary in words: most frequent, untouched by reasons, search outcome, queries without an outcome."""
     finds, lines = stats['finds'], []
     rate = f'{100 * finds["followed"] // finds["total"]}%' if finds['total'] else '—'
-    lines.append(f'Поиск: {finds["total"]} запросов, слабых {finds.get("weak", 0)} (инструмента нет или он '
-                 f'плохо описан), закончились запуском найденного {finds["followed"]} ({rate})')
-    lines.append(f'Запусков: {sum(n for _, n in stats["runs"])}, разных инструментов {len(stats["runs"])}'
-                 + (f' из {total_tools}' if total_tools else ''))
-    lines += ['', f'Чаще всего ({top}):'] + [f'  {n:>5}  {name}' for name, n in stats['runs'][:top]]
+    lines.append(f'Search: {finds["total"]} queries, weak {finds.get("weak", 0)} (no tool or it is '
+                 f'badly described), ended with a run of a found one {finds["followed"]} ({rate})')
+    lines.append(f'Runs: {sum(n for _, n in stats["runs"])}, distinct tools {len(stats["runs"])}'
+                 + (f' of {total_tools}' if total_tools else ''))
+    lines += ['', f'Most often ({top}):'] + [f'  {n:>5}  {name}' for name, n in stats['runs'][:top]]
     if stats['failed']:
-        lines += ['', 'Падают (трейсбек или сигнал — дефект):'] + [f'  {n:>5}  {name}' for name, n in stats['failed'][:top]]
+        lines += ['', 'Crash (traceback or signal — a defect):'] + [f'  {n:>5}  {name}' for name, n in stats['failed'][:top]]
     if stats.get('declined'):
-        lines += ['', 'Отвечают «нет» (rc 1/2 — рабочий отказ, не сбой):'] + [
+        lines += ['', 'Answer "no" (rc 1/2 — a working refusal, not a failure):'] + [
             f'  {n:>5}  {name}' for name, n in stats['declined'][:top]]
-    notes = {'unfindable': 'не находятся даже по своему описанию — чинить опись/докстринг',
-             'shown_not_run': 'поиск показывал, никто не запустил — описание или ненужность',
-             'never_surfaced': 'ни запусков, ни показов — редкая задача'}
+    notes = {'unfindable': 'not findable even by their own description — fix the listing/docstring',
+             'shown_not_run': 'search showed them, nobody ran them — description or unneeded',
+             'never_surfaced': 'no runs, no shows — a rare task'}
     for key, text in notes.items():
         names = stats['idle'][key]
         if names:
             lines += ['', f'{len(names)} {text}:'] + [f'  {name}' for name in names]
     if stats.get('weak'):
-        lines += ['', 'Слабые запросы — инструмента нет или описание не теми словами:'] + [
-            f'  «{q}»' for q in list(dict.fromkeys(stats['weak']))[-10:]]
+        lines += ['', 'Weak queries — no tool or the description uses the wrong words:'] + [
+            f'  "{q}"' for q in list(dict.fromkeys(stats['weak']))[-10:]]
     if stats['misses']:
-        lines += ['', 'Запросы без исхода (последние):'] + [
-            f'  «{q}»' for q in list(dict.fromkeys(stats['misses']))[-10:]]
+        lines += ['', 'Queries without an outcome (latest):'] + [
+            f'  "{q}"' for q in list(dict.fromkeys(stats['misses']))[-10:]]
     return '\n'.join(lines)
 
 
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='tool_usage', description=__doc__.split('\n')[1])
-    ap.add_argument('--days', type=int, default=0, help='за сколько дней; 0 — за всё время')
-    ap.add_argument('--project', default='', help='чей журнал (имя проекта)')
+    ap.add_argument('--days', type=int, default=0, help='how many days back; 0 — all time')
+    ap.add_argument('--project', default='', help='whose journal (project name)')
     ap.add_argument('--file', default='')
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--probe-catalog', action='store_true',
-                    help='проба находимости всех функций общего слоя (минуты)')
+                    help='findability probe of all shared-layer functions (minutes)')
     a = ap.parse_args(argv)
     if a.probe_catalog:
         ranks = tool_usage_catalog_probe()
         lost = sorted(name for name, rank in ranks.items() if rank == 0)
         spread = Counter(ranks.values())
-        print(f'функций: {len(ranks)}; первыми: {spread[1]}; в верхних {TOOL_USAGE_PROBE_LIMIT}: '
-              f'{len(ranks) - len(lost)}; не находятся по своему описанию: {len(lost)}')
+        print(f'functions: {len(ranks)}; first: {spread[1]}; in top {TOOL_USAGE_PROBE_LIMIT}: '
+              f'{len(ranks) - len(lost)}; not findable by their own description: {len(lost)}')
         print('\n'.join(f'  {name}' for name in lost))
         return 1 if lost else 0
     events = tool_usage_load(a.file, a.days, a.project)
-    print(tool_usage_format(tool_usage_stats(events), a.top) if events else 'журнал пуст')
+    print(tool_usage_format(tool_usage_stats(events), a.top) if events else 'journal is empty')
     return 0
 
 

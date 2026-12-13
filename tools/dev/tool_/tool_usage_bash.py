@@ -1,23 +1,23 @@
 """
-Запуски инструментов, увиденные в команде Bash агента, — в журнал статистики (`tool_usage`).
+Tool runs seen in the agent's Bash command — into the stats journal (`tool_usage`).
 
-Сами пишут в журнал только две точки: bin-скрипт проекта, запускающий инструменты с кодом
-возврата (общее имя `cct`), и поиск (`ToolFindProject.search`). Всё остальное шло мимо: модуль общего слоя
-через `python -m`, импорт в скрипте (`python - <<EOF … from web_.web_shot import …`),
-консольный скрипт из venv. 02.12 так из статистики выпали `web_shot`, `code_import`
-и `mysql_query` за целую задачу — а статистика нужна по **всем** инструментам.
+Only two points write to the journal themselves: the project's bin-script that runs tools with a
+return code (the common name `cct`), and the search (`ToolFindProject.search`). Everything else went unnoticed: a shared-layer
+module via `python -m`, an import in a script (`python - <<EOF … from web_.web_shot import …`),
+a console script from a venv. On 02.12 `web_shot`, `code_import`
+and `mysql_query` dropped out of the stats this way for a whole task — and the stats are needed for **all** tools.
 
-Агент зовёт всё через Bash, поэтому сборщик один — хук `PostToolUse` на Bash
-(`claude_/hook/claude_hook_tool_usage.py`): разбирает текст команды и пишет `run` на каждый
-найденный инструмент. Инструментом считается только модуль, файл которого лежит в корне
-`clacoto` или в `.clacoto/` проекта (у немигрированных — в `src/`; каталог хука и `cd`
-в команде), — стандартная
-библиотека и сторонние пакеты (`json`, `pytest`, `PIL`) отсеиваются сами, без списков.
+The agent calls everything through Bash, so the collector is one — the `PostToolUse` hook on Bash
+(`claude_/hook/claude_hook_tool_usage.py`): it parses the command text and writes a `run` for each
+found tool. A module counts as a tool only if its file lies in the `clacoto` root
+or in the project's `.clacoto/` (in un-migrated ones — in `src/`; the hook's own directory and the `cd`
+in the command), — the standard
+library and third-party packages (`json`, `pytest`, `PIL`) filter themselves out, without lists.
 
-⚠ Код возврата хуку не виден (мост не отдаёт `PostToolUseFailure`), поэтому `rc` у таких
-событий нет — для статистики это «запускали», а не «прошёл». Точный `rc` пишет bin-скрипт
-проекта; его команды и поиск хук пропускает, чтобы не считать дважды.
-⚠ Аргументы команды в журнал не попадают — только имя модуля, функции и проект.
+⚠ The hook does not see the return code (the bridge does not pass `PostToolUseFailure`), so such
+events have no `rc` — for the stats this is "was run", not "passed". The exact `rc` is written by the project's bin-script;
+its commands and the search are skipped by the hook so as not to count twice.
+⚠ Command arguments do not enter the journal — only the module name, function and project.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
         | python3 hooks/claude_hook/claude_hook_tool_usage.py
@@ -55,12 +55,12 @@ _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
 
 def tool_usage_bash_runs(command: str, roots: list) -> list:
     """
-    Инструменты, которые запускает команда Bash, — без повторов.
+    The tools a Bash command runs — without duplicates.
 
     Args:
-        command: текст команды целиком (с heredoc).
-        roots: корни, где искать модули (корень общего слоя, каталоги проектов); каталоги
-            из `cd` в самой команде добавляются сами.
+        command: the whole command text (with heredoc).
+        roots: the roots where modules are searched (the shared-layer root, project directories); directories
+            from `cd` in the command itself are added on their own.
 
     Returns:
         [{'name': 'web_.web_shot', 'project': 'clacoto', 'via': 'cli'|'import'|'script',
@@ -106,14 +106,14 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
 
 def tool_usage_bash_log(data: dict, path: str = '') -> int:
     """
-    Записать в журнал запуски из ввода хука `PostToolUse` на Bash.
+    Write runs from a `PostToolUse` hook input on Bash into the journal.
 
     Args:
-        data: ввод хука (`tool_input.command`, `cwd`, `session_id`).
-        path: файл журнала; пусто — как у `tool_usage_log`.
+        data: the hook input (`tool_input.command`, `cwd`, `session_id`).
+        path: the journal file; empty — as in `tool_usage_log`.
 
     Returns:
-        Сколько событий записано.
+        How many events were written.
     """
     command = str(((data.get('tool_input') or {}).get('command')) or '')
     if not command:
@@ -129,11 +129,11 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
 
 
 def _tool_usage_bash_code(command: str) -> list:
-    """Строки команды без тел heredoc, которые не исполняет Python.
+    """Command lines without heredoc bodies that Python does not execute.
 
-    ⚠ `cat > t.py <<'EOF' … from code_.code_import import … EOF` — запись файла, а не запуск:
-    02.12 так в счёт попал «запуск» пакета из теста, который только писали на диск. Тело
-    heredoc остаётся, только если строку с `<<` читает `python`.
+    ⚠ `cat > t.py <<'EOF' … from code_.code_import import … EOF` — writing a file, not a run:
+    on 02.12 a "run" of a package from a test that was only being written to disk counted this way. The
+    heredoc body stays only if the line with `<<` is read by `python`.
     """
     out, until, keep = [], '', True
     for line in command.splitlines():
@@ -151,7 +151,7 @@ def _tool_usage_bash_code(command: str) -> list:
 
 
 def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
-    """Строка зовёт вход, который пишет журнал сам: диспетчер namespace-ов проекта."""
+    """The line calls an entry that writes the journal itself: the project's namespace dispatcher."""
     for name in _BIN_CALL.findall(line):
         if any(_tool_usage_bash_dispatches(where / 'bin' / name)
                for root, _ in bases for where in (root, root.parent)):
@@ -171,7 +171,7 @@ def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
 
 
 def _tool_usage_bash_dispatches(path: Path) -> bool:
-    """Файл зовёт инструменты общего слоя или пишет журнал — значит, сам и считает."""
+    """The file calls shared-layer tools or writes the journal — so it counts itself."""
     try:
         head = path.read_bytes()[:TOOL_USAGE_BASH_SCRIPT_HEAD]
     except OSError:
@@ -180,8 +180,8 @@ def _tool_usage_bash_dispatches(path: Path) -> bool:
 
 
 def _tool_usage_bash_bases(roots: list, cds: list) -> list:
-    """Каталоги модулей: (каталог, проект) — корень, `.clacoto/` (у немигрированных —
-    `project_ai/` и `src/`) и слой `clacoto/` (у немигрированных — `py_modules/`)."""
+    """Module directories: (directory, project) — the root, `.clacoto/` (in un-migrated —
+    `project_ai/` and `src/`) and the `clacoto/` layer (in un-migrated — `py_modules/`)."""
     bases = []
     for root in [Path(root) for root in roots] + [Path(cd).expanduser() for cd in cds]:
         if not root.is_absolute() or not root.is_dir():
@@ -204,12 +204,12 @@ def _tool_usage_bash_bases(roots: list, cds: list) -> list:
 
 
 def tool_usage_bash_owner(root: Path) -> str:
-    """Имя проекта по каталогу; копия репозитория (`<проект>/.claude/worktrees/<имя>`) — её проекта.
+    """Project name by directory; a repository copy (`<project>/.claude/worktrees/<name>`) — of its project.
 
-    Иначе каждая копия становилась в статистике своим «проектом»: `retro-integration`,
-    `retro-5-doctor-…` вместо одного имени проекта (03.12).
+    Otherwise every copy would become its own "project" in the stats: `retro-integration`,
+    `retro-5-doctor-…` instead of one project name (03.12).
 
-    Ищут словами: чей проект у worktree; запуск из копии репозитория в статистике.
+    Search: which project a worktree belongs to; a run from a repository copy in stats.
     """
     parts = Path(root).parts
     for index in range(len(parts) - 2, 0, -1):
@@ -219,7 +219,7 @@ def tool_usage_bash_owner(root: Path) -> str:
 
 
 def _tool_usage_bash_project(module: str, bases: list) -> str:
-    """Проект, в котором лежит модуль; пусто — не наш (stdlib, сторонний пакет)."""
+    """The project where the module lies; empty — not ours (stdlib, third-party package)."""
     parts = module.split('.')
     if len(parts) < 2:
         return ''                              # инструменты слоя и проектов живут в пакетах `x_.x_y`
@@ -231,7 +231,7 @@ def _tool_usage_bash_project(module: str, bases: list) -> str:
 
 
 def _tool_usage_bash_names(names: str) -> list:
-    """Имена из `from m import a, b as c` — без псевдонимов и звёздочки."""
+    """Names from `from m import a, b as c` — without aliases and the star."""
     out = []
     for item in names.split(','):
         name = item.strip().split(' as ')[0].strip().strip('()')
@@ -241,7 +241,7 @@ def _tool_usage_bash_names(names: str) -> list:
 
 
 def _tool_usage_bash_script(word: str) -> str:
-    """Консольный скрипт на Python из чьего-то venv: проект — каталог над `.venv`; иначе пусто."""
+    """A Python console script from someone's venv: the project — the directory above `.venv`; otherwise empty."""
     if '/' in word or word in ('cd', 'python', 'python3', 'bash', 'sh'):
         return ''
     found = shutil.which(word)

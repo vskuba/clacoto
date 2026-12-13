@@ -1,28 +1,27 @@
 """
-Опечатки в тексте репозитория, которые видно без словаря: склейки, подмены букв, повторы.
+Typos in repository text that are visible without a dictionary: glued words, swapped letters, repeats.
 
-Русского словаря в системе нет, и **без словаря орфографию не проверить** — попытка
-обойтись частотностью корпуса провалилась наглядно: у флективного языка законные формы
-похожи друг на друга сильнее, чем опечатка на верное слово («сериалу»/«сериал» — 0.92,
-«пояснем»/«пояснение» — 0.75). Эвристика по близости ранжирует ровно наоборот, поэтому
-её здесь нет.
+There is no Russian dictionary on the system, and **spelling cannot be checked without one** —
+a frequency-only attempt failed visibly: in a flexive language legal forms resemble each other
+more than a typo resembles the right word («сериалу»/«сериал» — 0.92, «пояснем»/«пояснение» —
+0.75). A closeness heuristic would rank exactly backwards, so there is none here.
 
-Осталось то, что ловится **надёжно и без словаря**: следы неудачной правки. Две буквы из
-разных алфавитов в одном слове (`косинуc` с латинской `c` — глазами не видно), слипшиеся
-при вставке слова (`вcwd`, `иTokenizer`), слово, повторённое дважды. Это не орфография, а
-механика, и она не гадает.
+What remains is what gets caught **reliably and without a dictionary**: traces of an unclean
+edit. Two letters from different alphabets in one word (`косинуc` with a Latin `c` — invisible
+to the eye), words glued together at an insertion (`вcwd`, `иTokenizer`), a word repeated twice.
+This is not spelling, it is mechanics, and it does not guess.
 
-С тех пор как плагины и веб-оболочки переехали на `.js`/`.mjs`, той же прозы
-в них стало не меньше, чем в докстрингах, — комментарий «плагин хоста: домен
-живёт в storages» пишется по-русски и в `.mjs`. Синтаксического дерева JS у
-stdlib нет, поэтому комментарии вырезаются эвристикой: блок `/* */` целиком,
-строка `//` — если слева кавычки сведены и нет признака адреса.
+Since plugins and web shells moved to `.js`/`.mjs`, they carry no less prose in comments than
+docstrings carry in Python — a comment «плагин хоста: домен живёт в storages» is written in
+Russian in `.mjs` too. The stdlib has no JS syntax tree, so comments are cut heuristically:
+a `/* */` block whole, a `//` line — when the quotes to the left are balanced and there is no
+address sign.
 
-Настоящая вычитка — дело человека или языковой модели: `--prose` отдаёт всю прозу
-репозитория одним потоком, готовым к отправке (например, `| gx10 "найди опечатки"`).
+Real proofreading is a human or language-model job: `--prose` gives the whole repository prose
+as one stream, ready to send (for example, `| gx10 "find the typos"`).
 
-Отдельный режим `--cyrillic` — уже не проза, а код: дерево `*.py`, и в нём имена
-функций и ключи словарей на кириллице, чего правило (`code_rules.md` §1.2) не терпит.
+The separate `--cyrillic` mode is no longer prose but code: the `*.py` tree, where function
+names and dict keys in Cyrillic are what the rule (`code_rules.md` §1.2) does not tolerate.
 """
 import ast
 import html
@@ -99,25 +98,25 @@ TOOL_TYPO_JARGON = re.compile(
 
 
 def tool_typo(root=None) -> list[dict]:
-    """Проверить текст на опечатки: склейки, подмены букв, повторы слов, иероглифы.
+    """Check text for typos: glued words, swapped letters, doubled words, CJK glyphs.
 
-    Смотрит докстринги и комментарии `*.py`, комментарии `*.js`/`*.mjs`/`*.cjs`,
-    текст `*.md` и видимый текст `*.html`; код в обратных кавычках, блоки-заборы,
-    адреса, а в страницах — скрипты и стили вырезаются, там своя орфография.
+    Looks at docstrings and comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`,
+    text of `*.md`, and the visible text of `*.html`; code in backticks, fenced
+    blocks and URLs are cut out — and in pages, scripts and styles too.
 
     Args:
-        root: корень репозитория; пусто — тот, где лежит этот файл.
+        root: repository root; empty — the one this file lives in.
 
     Returns:
-        list[dict]: находки с полями `kind` (`mixed`, `doubled` или `cjk`),
+        list[dict]: findings with fields `kind` (`mixed`, `doubled` or `cjk`),
         `word`, `hint`, `where`, `line`.
 
-    ⚠ Орфографию **не проверяет** и проверить не может: словаря нет. Чистый вывод
-    означает «механических следов правки нет», а не «текст без ошибок» — за
-    смыслом и согласованием идут к `--prose` и живому читателю.
+    ⚠ Spelling is **not checked** and cannot be: there is no dictionary. Clean output
+    means «no mechanical edit traces», not «text without errors» — for meaning and
+    agreement go to `--prose` and a live reader.
 
-    ⚠ Английское слово с русским окончанием (`JOINы`, `switchать`) — приём этого
-    репозитория, из выдачи оно отфильтровано.
+    ⚠ An English word with a Russian ending (`JOINы`, `switchать`) is a device of
+    this repository; it is filtered out of the output.
     """
     base = Path(root) if root else TOOL_TYPO_ROOT
     prose = _prose(base)
@@ -125,19 +124,19 @@ def tool_typo(root=None) -> list[dict]:
 
 
 def tool_typo_prose(root=None) -> str:
-    """Вся проза репозитория одним потоком — на вычитку опечаток человеком или моделью.
+    """All repository prose as one stream — for a human or model to proofread.
 
-    Каждая строка помечена адресом `файл:строка`, чтобы найденное было чем
-    исправлять.
+    Every line carries its address `file:line`, so a finding has something to be
+    fixed against.
 
     Args:
-        root: корень репозитория; пусто — тот, где лежит этот файл.
+        root: repository root; empty — the one this file lives in.
 
     Returns:
-        str: строки вида `путь:номер\tтекст`.
+        str: lines of the form `path:number\ttext`.
 
-    ⚠ Объём — сотни килобайт: в промпт целиком не влезет, режьте на части
-    (`split`, `head`) либо сужайте корнем.
+    ⚠ The volume is hundreds of kilobytes: it will not fit a prompt whole — cut it
+    into parts (`split`, `head`) or narrow the root.
     """
     base = Path(root) if root else TOOL_TYPO_ROOT
     lines = []
@@ -149,51 +148,51 @@ def tool_typo_prose(root=None) -> str:
 
 
 def tool_typo_cyrillic(root=None) -> list[dict]:
-    """Имена и ключи на кириллице — код, а не проза; правило `code_rules.md` §1.2.
+    """Names and keys in Cyrillic — code, not prose; the rule of `code_rules.md` §1.2.
 
-    Смотрит `*.py` синтаксическим деревом: имена функций, классов, переменных
-    и параметров, ключи литералов-словарей, строковые ключи в скобках
-    (`словарь['ключ']`) и те же ключи у методов чтения (`row.get('ключ')`,
-    `pop`, `setdefault`). Что не дерево (js, html, sql) деревом не видно — там
-    остаются grep-шаблоны §1.2.
+    Walks `*.py` by syntax tree: function, class, variable and parameter names,
+    dict-literal keys, string keys in brackets (`dict['key']`) and the same keys
+    on reader methods (`row.get('key')`, `pop`, `setdefault`). What is not a tree
+    (js, html, sql) is not seen as a tree — there the grep templates of §1.2 remain.
 
     Args:
-        root: корень репозитория; пусто — тот, где лежит этот файл.
+        root: repository root; empty — the one this file lives in.
 
     Returns:
-        list[dict]: находки с полями `kind` (`cyrillic`), `word`, `where`,
+        list[dict]: findings with fields `kind` (`cyrillic`), `word`, `where`,
         `line`, `hint`.
 
-    ⚠ Ловит и смешанные имена (`test_metadata_строкой`), а не только целиком
-    кирилличные: их набираешь руками с той же раскладки, что и всё вокруг.
+    ⚠ Catches mixed names too (`test_metadata_строкой`), not only fully Cyrillic
+    ones: they get typed by hand on the same keyboard layout as everything around.
 
-    ⚠ **Односимвольный ключ — буква, а не имя**, и он пропускается: таблица
-    транслитерации (`i18n_`) законно ключуется буквами алфавита, и без этого
-    послабления проверка выдавала 97 находок на одном словаре — то есть не
-    выдавала ничего, потому что её переставали читать.
+    ⚠ **A one-character key is a letter, not a name**, and it is skipped: a
+    transliteration table (`i18n_`) keys legitimately by alphabet letters, and
+    without this mercy the check gave 97 findings on one dictionary — that is,
+    it gave nothing, because people stopped reading it.
 
-    ## ⚠⚠ Чужой ключ: пометка с причиной
+    ## ⚠⚠ A foreign key: a mark with a reason
 
-    Имя поля бывает задано **не нами** — шагом `extract` в сценарии, схемой или
-    протоколом на той стороне, — и переименование в одиночку разъехалось бы с ними
-    молча. Такое место помечается в той же строке:
+    A field name may be set **not by us** — by an `extract` step in a scenario, by
+    a schema or a protocol on the other side, — and renaming it alone would drift
+    from them silently. Such a place is marked on the same line:
 
         link = row.get('ссылка')  # cyrillic-key: шаг extract сценария соседа
 
-    У словаря пометка действует на весь словарь, если стоит в строке открывающей
-    скобки или над ней: у таблицы на тридцать ключей причина одна на всех, и
-    повторённая тридцать раз она стала бы шумом.
+    On a dictionary the mark covers the whole dictionary when it stands on the
+    opening-brace line or above it: a table with thirty keys has one reason for
+    all, and repeated thirty times it would become noise.
 
-    ⚠ Причина **обязательна**: пустая пометка остаётся находкой (см.
+    ⚠ The reason is **required**: an empty mark stays a finding (see
     `TOOL_TYPO_KEY_ALLOW`).
 
-    ## ⚠ Чего здесь нет: `in` и `not in`
+    ## ⚠ What is not here: `in` and `not in`
 
-    `'ключ' in row` — тоже чтение ключа, но тем же `in` проверяют **подстроку**
-    (`'отказ' in str(error)`). Для дерева это один и тот же `Compare` со строкой
-    слева, и различить их нечем: тип правого довода статически неизвестен. В этих
-    проектах подстрочных проверок кратно больше, чем ключей, — ловля `in` дала бы
-    проверку, которая ошибается чаще, чем находит, а такую снимают через неделю.
+    `'key' in row` is also a key read, but the same `in` checks a **substring**
+    (`'отказ' in str(error)`). For the tree it is the same `Compare` with a string
+    on the left, and there is nothing to tell them apart: the type of the right
+    argument is statically unknown. In these projects substring checks outnumber
+    keys many times over — catching `in` would give a check that errs more often
+    than it finds, and such get removed within a week.
     """
     base = Path(root) if root else TOOL_TYPO_ROOT
     out = []
@@ -213,30 +212,30 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
             # четвёркой ещё и номер строки, и строку владельца для пометки.
             own = getattr(node, 'lineno', 1)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                names = [(node.name, 'имя функции — по правилу только латиницей',
+                names = [(node.name, 'function name — Latin only by the rule',
                           own, 0)]
             elif isinstance(node, ast.ClassDef):
-                names = [(node.name, 'имя класса — по правилу только латиницей',
+                names = [(node.name, 'class name — Latin only by the rule',
                           own, 0)]
             elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-                names = [(node.id, 'имя переменной — по правилу только латиницей',
+                names = [(node.id, 'variable name — Latin only by the rule',
                           own, 0)]
             elif isinstance(node, ast.arg):
-                names = [(node.arg, 'имя параметра — по правилу только латиницей',
+                names = [(node.arg, 'parameter name — Latin only by the rule',
                           own, 0)]
             elif isinstance(node, ast.Dict):
-                names = [(k.value, 'ключ словаря на кириллице', k.lineno, own)
+                names = [(k.value, 'Cyrillic dict key', k.lineno, own)
                          for k in node.keys
                          if isinstance(k, ast.Constant) and isinstance(k.value, str)]
             elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
                     and isinstance(node.slice.value, str)):
-                names = [(node.slice.value, 'ключ словаря на кириллице',
+                names = [(node.slice.value, 'Cyrillic dict key',
                           node.slice.lineno, 0)]
             elif (isinstance(node, ast.Call)
                     and getattr(node.func, 'attr', '') in TOOL_TYPO_KEY_CALLS
                     and node.args and isinstance(node.args[0], ast.Constant)
                     and isinstance(node.args[0].value, str)):
-                names = [(node.args[0].value, 'ключ словаря на кириллице',
+                names = [(node.args[0].value, 'Cyrillic dict key',
                           node.args[0].lineno, 0)]
             else:
                 continue
@@ -251,34 +250,34 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
 
                 out.append({'kind': 'cyrillic', 'word': name[:60], 'where': where,
                             'line': line,
-                            'hint': ('пометка `cyrillic-key:` без причины — '
-                                     'она не считается') if said else tip})
+                            'hint': ('a `cyrillic-key:` mark without a reason — '
+                                     'it does not count') if said else tip})
     return sorted(out, key=lambda r: (r['where'], r['line'], r['word']))
 
 
 def main() -> int:
     """CLI: `python3 -m tool_.tool_typo [--kind mixed|doubled|cjk] [--prose] [--cyrillic]`.
 
-    Код возврата — число находок (0 — чисто, потолок 125): проверку вешают
-    хуком перед коммитом, а хук читает код, а не глазами вывод. Потолок нужен
-    потому, что код возврата живёт в байте — ровно 256 находок иначе выглядели
-    бы успехом.
+    The exit code is the number of findings (0 — clean, ceiling 125): the check is
+    hung as a hook before commit, and the hook reads the code, not the output with
+    its eyes. The ceiling exists because the exit code lives in a byte — exactly
+    256 findings would otherwise look like success.
     """
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Следы неудачной правки в прозе репозитория: докстринги и '
-                    'комментарии `*.py`, комментарии `*.js`/`*.mjs`/`*.cjs`, '
-                    'текст `*.md` и видимый текст `*.html` — слипшиеся слова, '
-                    'подмена буквы из другого алфавита, повтор слова, иероглифы '
-                    'из чужой вставки. Плюс — кириллица в именах функций и '
-                    'ключах (--cyrillic).')
+        description='Traces of an unclean edit in repository prose: docstrings and '
+                    'comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`, '
+                    'text of `*.md` and visible text of `*.html` — glued words, '
+                    'a letter swapped from another alphabet, a repeated word, CJK '
+                    'glyphs from a foreign insert. Plus — Cyrillic in function '
+                    'names and keys (--cyrillic).')
     ap.add_argument('--kind', default='',
                     choices=['', 'mixed', 'doubled', 'cjk', 'cyrillic'])
     ap.add_argument('--prose', action='store_true',
-                    help='не искать, а выдать всю прозу для вычитки моделью')
+                    help='not search, but print all prose for a model to proofread')
     ap.add_argument('--cyrillic', action='store_true',
-                    help='имена функций и ключи словарей на кириллице в *.py')
+                    help='Cyrillic function names and dict keys in *.py')
     ns = ap.parse_args()
 
     if ns.prose:
@@ -287,21 +286,21 @@ def main() -> int:
 
     if ns.cyrillic or ns.kind == 'cyrillic':
         rows = tool_typo_cyrillic()
-        print(f'🔴 ИМЕНА И КЛЮЧИ НА КИРИЛЛИЦЕ — {len(rows)}' if rows
-              else 'кириллицы в именах и ключах нет')
+        print(f'🔴 NAMES AND KEYS IN CYRILLIC — {len(rows)}' if rows
+              else 'no Cyrillic in names and keys')
         for row in rows:
             print(f"  {row['where']}:{row['line']}  «{row['word']}»  {row['hint']}")
         return min(len(rows), 125)
 
     found = [f for f in tool_typo() if not ns.kind or f['kind'] == ns.kind]
     if not found:
-        print('механических следов правки нет '
-              '(орфографию это не проверяет — см. --prose)')
+        print('no mechanical edit traces '
+              '(spelling is not checked — see --prose)')
         return 0
 
-    titles = {'mixed': '🔤 БУКВЫ ИЗ РАЗНЫХ АЛФАВИТОВ ИЛИ СЛИПШИЕСЯ СЛОВА',
-              'doubled': '👯 СЛОВО ПОВТОРЕНО ДВАЖДЫ',
-              'cjk': '🈴 ИЕРОГЛИФЫ — СЛЕД ВСТАВКИ ИЗ ДРУГОГО ИСТОЧНИКА'}
+    titles = {'mixed': '🔤 LETTERS FROM DIFFERENT ALPHABETS OR GLUED WORDS',
+              'doubled': '👯 WORD REPEATED TWICE',
+              'cjk': '🈴 CJK GLYPHS — A TRACE OF AN INSERT FROM ANOTHER SOURCE'}
 
     for kind, title in titles.items():
         rows = [f for f in found if f['kind'] == kind]
@@ -315,15 +314,15 @@ def main() -> int:
 
 
 def _key_allowed(lines: list, line: int, owns: int):
-    """Пометка `cyrillic-key:` для ключа. `None` — её нет.
+    """The `cyrillic-key:` mark for a key. `None` — there is none.
 
-    Ищется в трёх строках: самого ключа, открывающей скобки словаря (`owns`) и
-    **над** ней. Третья — потому что комментарий перед определением это основной
-    способ комментировать в питоне; у таблицы на тридцать ключей причина одна, и
-    повторённая тридцать раз она превратилась бы в шум.
+    Searched in three lines: the key's own line, the dictionary's opening brace
+    line (`owns`) and **above** it. The third because a comment before the
+    definition is the main way to comment in Python; a table with thirty keys has
+    one reason, and repeated thirty times it would turn into noise.
 
-    ⚠ `owns` равен нулю там, где владельца нет (имя, индекс, вызов): тогда
-    смотрится только строка самого ключа.
+    ⚠ `owns` is zero where there is no owner (a name, an index, a call): then only
+    the key's own line is looked at.
     """
     for at in (line, owns, owns - 1 if owns else 0):
         if 0 < at <= len(lines):
@@ -335,8 +334,8 @@ def _key_allowed(lines: list, line: int, owns: int):
 
 
 def _prose(base: Path) -> list[tuple]:
-    """Проза репозитория: (файл, строка, текст) из докстрингов, комментариев
-    py и js-семейства, текста `*.md` и видимого текста `*.html`."""
+    """Repository prose: (file, line, text) from docstrings, comments of py and the
+    js family, text of `*.md` and visible text of `*.html`."""
     out = []
 
     for path in file_walk(base, ('.py',)):
@@ -399,15 +398,16 @@ def _prose(base: Path) -> list[tuple]:
 
 
 def _js_prose(where: str, source: str) -> list[tuple]:
-    """Комментарии js-семейства: блок `/* */` целиком, строка `//` — с охраной кавычек.
+    """Comments of the js family: a `/* */` block whole, a `//` line — with a quote guard.
 
-    Дерева у stdlib нет, поэтому охрана эвристическая и грубая: левее `//`
-    должно быть чётное число каждой из кавычек (`"`, `'`, `` ` ``) — значит
-    литерал к этому месту закрылся; `//` вплотную после `:` — коса адреса.
+    There is no tree in the stdlib, so the guard is heuristic and rough: to the left
+    of `//` there must be an even number of each quote kind (`"`, `'`, `` ` ``) —
+    that means the literal has closed by this place; `//` right after `:` is an
+    address slash.
 
-    ⚠ Регулярное выражение с заэкранированным слэшем внутри — не комментарий,
-    и эвристика его не отличит: такие строки редки, а пропущенный комментарий
-    дешевле ложного.
+    ⚠ A regular expression with an escaped slash inside is not a comment, and the
+    heuristic will not tell it apart: such lines are rare, and a missed comment is
+    cheaper than a false one.
     """
     out = []
     for match in TOOL_TYPO_JS_BLOCK.finditer(source):
@@ -434,14 +434,14 @@ def _js_prose(where: str, source: str) -> list[tuple]:
 
 
 def _clean(text: str) -> str:
-    """Убрать из текста код: заборы, обратные кавычки и адреса — там своя орфография."""
+    """Cut code out of the text: fences, inline backticks and URLs — they keep their own spelling."""
     text = TOOL_TYPO_FENCE.sub(' ', text)
     text = TOOL_TYPO_INLINE.sub(' ', text)
     return TOOL_TYPO_URL.sub(' ', text)
 
 
 def _mixed(prose: list[tuple]) -> list[dict]:
-    """Слова, где кириллица и латиница стоят рядом: подмена `с`/`c` или склейка."""
+    """Words where Cyrillic and Latin stand side by side: a swapped `с`/`c` or a glue."""
     out = []
     for where, line, text in prose:
         for run in TOOL_TYPO_LETTERS.split(text):
@@ -449,29 +449,29 @@ def _mixed(prose: list[tuple]) -> list[dict]:
                 continue
             if TOOL_TYPO_CYRILLIC.search(run) and TOOL_TYPO_LATIN.search(run):
                 out.append({'kind': 'mixed', 'word': run, 'where': where, 'line': line,
-                            'hint': 'подмена буквы или слипшиеся слова'})
+                            'hint': 'a letter swapped or words glued together'})
     return out
 
 
 def _cjk(prose: list[tuple]) -> list[dict]:
-    """Иероглифы и полноширинные знаки в прозе — след вставки из чужого источника."""
+    """CJK glyphs and full-width signs in prose — a trace of an insert from another source."""
     out = []
     for where, line, text in prose:
         for found in TOOL_TYPO_CJK.finditer(text):
             lo, hi = max(0, found.start() - 8), min(len(text), found.end() + 8)
             out.append({'kind': 'cjk', 'word': text[lo:hi].strip(),
                         'where': where, 'line': line,
-                        'hint': 'иероглиф или полноширинный знак — след вставки'})
+                        'hint': 'a CJK glyph or full-width sign — an insert trace'})
     return out
 
 
 def _doubled(prose: list[tuple]) -> list[dict]:
-    """Слово, повторённое подряд дважды, — след правки, а не оборот речи."""
+    """A word repeated twice in a row — an edit trace, not a turn of phrase."""
     out = []
     for where, line, text in prose:
         for found in TOOL_TYPO_DOUBLED.finditer(text):
             out.append({'kind': 'doubled', 'word': found.group(0), 'where': where,
-                        'line': line, 'hint': 'повтор подряд'})
+                        'line': line, 'hint': 'a word repeated twice'})
     return out
 
 

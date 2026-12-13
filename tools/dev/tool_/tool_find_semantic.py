@@ -1,39 +1,38 @@
-"""Смысловой добор `tool_find` — блок «по смыслу:» поверх лексической выдачи.
+"""Semantic top-up for `tool_find` — the "by meaning:" block over the lexical output.
 
-Лексический поиск сводит слова обрывками, а человек часто называет задачу словами,
-коих в описи нет: «забрать картинку с телефона» не найдёт `adb_capture`, если в его
-докстринге написано «снимок экрана». Блок дописывает после лексической выдачи до
-`TOOL_FIND_SEMANTIC_TOP` находок, которых она не показала: у каждой записи описи —
-первая строка докстринга и каждая фраза «Ищут словами:» — свой вектор-эмбеддинг
-(bge-m3, int8 ONNX, CPU, 1024 измерения), а находка функции выбирается максимумом
-косинусной близости её юнитов к запросу.
+Lexical search reduces words to fragments, and a person often names the task with words the
+listing does not have: "grab a picture from the phone" will not find `adb_capture` if its docstring
+says "screen shot". The block appends after the lexical output up to `TOOL_FIND_SEMANTIC_TOP`
+findings it did not show: every listing record — its docstring first line and every "Search:"
+phrase — has its own embedding vector (bge-m3, int8 ONNX, CPU, 1024 dimensions), and a function's
+finding is chosen by the maximum cosine similarity of its units to the query.
 
-⚠ Блок — добавка, а не переранжирование (решение Хозяина, замер прототипа
-07.12.2026): смешение рангов эмбеддингов с лексическими роняло замер (Clacoto
-23/25, Acme 7/17), а дописанный блок после лексической выдачи оставил оба зелёными
-и поднял видимость верных ответов на dev-множестве с 62% до 72% (Clacoto) и с 76%
-до 94% (Acme).
+⚠ The block is an addition, not a reranking (owner decision, prototype measurement 07.12.2026):
+mixing embedding ranks with lexical ones dropped the measurement (Clacoto 23/25, Acme 7/17), while
+the appended block after the lexical output left both green and raised the visibility of correct
+answers on the dev set from 62% to 72% (Clacoto) and from 76% to 94% (Acme).
 
-Добор зван лениво: индекс и кодировщик стоят процессу около двух секунд, поэтому при
-уверенной лексической выдаче (`tool_find.tool_find_semantic_needed`: находок не меньше
-`TOOL_FIND_SEMANTIC_HITS` и лучшее покрытие не ниже `TOOL_FIND_WEAK`) он не зовётся вовсе
-— вместо блока печатается одна строка «по смыслу — `--sem`». Явно позвать его заставляет
-флаг `--sem` (как и `--all`).
+The top-up is called lazily: the index and the encoder cost the process about two seconds, so with
+a confident lexical output (`tool_find.tool_find_semantic_needed`: no fewer than
+`TOOL_FIND_SEMANTIC_HITS` findings and the best coverage not below `TOOL_FIND_WEAK`) it is not
+called at all — instead of the block one line "by meaning — `--sem`" is printed. An explicit call is
+forced by the `--sem` flag (like `--all`).
 
-Мягко: нет onnxruntime/tokenizers, нет модели в `~/.cache` или сбои кодирования — блок
-молча пропускается (не больше одной отладочной строки в stderr), `tool_find` работает
-как раньше. Отключается `TOOL_FIND_SEMANTIC=0`. Вектора кешируются на диск по хэшу
-текста каждого юнита (`~/.cache/tool_find_semantic/`), поэтому перекодируются только
-изменившиеся докстринги — «застаревшего индекса» нет.
+Gently: no onnxruntime/tokenizers, no model in `~/.cache`, or encoding failures — the block is
+silently skipped (no more than one debug line to stderr), `tool_find` works as before. Disabled with
+`TOOL_FIND_SEMANTIC=0`. Vectors are cached to disk by the hash of each unit's text
+(`~/.cache/tool_find_semantic/`), so only changed docstrings are re-encoded — there is no "stale
+index".
 
-⚠ В проектном поиске индекс берёт своё дерево проекта и общий слой, но не вендоренную
-копию `clacoto` отдельным корнем: 1627 юнитов общего слоя утопили бы десятки своих
-(замер прототипа), и свои инструменты проекта стали бы невидимы. Замер Acme
-(07.12.2026) показал продолжение той же беды: общий слой в ~9 раз больше своего дерева
-(178 своих функций против ~1600 юнитов слоя), и в общем списке близостей все места
-блока занимал слой — добор не добавил ни одного своего инструмента (прирост 0).
-Поэтому в проектном поиске блок собирается половинами: сперва свои находки (до `TOOL_FIND_SEMANTIC_TOP`),
-затем слой (до `TOOL_FIND_SEMANTIC_SHARED`); поиск по одному слою остаётся как был — топ `TOOL_FIND_SEMANTIC_TOP`.
+⚠ In the project search the index takes the project's own tree and the shared layer, but not the
+vendored `clacoto` copy as a separate root: 1627 shared-layer units would drown the dozens of local
+ones (prototype measurement), and the project's own tools would become invisible. The Acme
+measurement (07.12.2026) showed the continuation of the same trouble: the shared layer is ~9 times
+bigger than the local tree (178 local functions against ~1600 layer units), and in the shared
+similarity list the layer took every block place — the top-up added not a single local tool (gain 0).
+So in the project search the block is built in halves: local findings first (up to
+`TOOL_FIND_SEMANTIC_TOP`), then the layer (up to `TOOL_FIND_SEMANTIC_SHARED`); search over a single
+layer stays as it was — top `TOOL_FIND_SEMANTIC_TOP`.
 """
 import hashlib
 import os
@@ -64,48 +63,48 @@ TOOL_FIND_SEMANTIC_FLAG = '--sem'    # явный зов добора: блок 
 
 
 def tool_find_semantic_hint() -> str:
-    """Строка вместо блока, когда добор не звали: лексика ответила уверенно — «по смыслу — `--sem`».
+    """The line instead of the block when the top-up was not called: the lexicon answered confidently — "by meaning — `--sem`".
 
-    Линия печатается только при включённом доборе: при `TOOL_FIND_SEMANTIC=0` ссылаться
-    не на что — флаг ничего не добавит. Решение «звать или нет» принимает вызывающий
-    (`tool_find.tool_find_semantic_needed`), здесь только текст отсылки.
+    The line is printed only when the top-up is enabled: with `TOOL_FIND_SEMANTIC=0` there is
+    nothing to refer to — the flag would add nothing. The "call or not" decision is made by the
+    caller (`tool_find.tool_find_semantic_needed`); here only the referral text.
     """
     if not _semantic_enabled():
         return ''
-    return f'  по смыслу — `{TOOL_FIND_SEMANTIC_FLAG}`'
+    return f'  by meaning — `{TOOL_FIND_SEMANTIC_FLAG}`'
 
 
 def tool_find_semantic_block(query: str, shown=(), roots=None,
                              limit: int = TOOL_FIND_SEMANTIC_TOP) -> str:
-    """Печатемый блок «по смыслу:» — до `limit` находок, которых лексическая выдача не показала.
+    """The printable "by meaning:" block — up to `limit` findings the lexical output did not show.
 
     Args:
-        query: слова запроса — о чём спрашивать смысл; каждый шаг цепочки и плоский
-            запрос отдаёт свои слова, блок печатается после выдачи этого шага.
-        shown: имена функций, уже видимых в лексической выдаче — их блок не повторяет.
-        roots: дополнительные корни проекта (тот же смысл, что `--root` у `tool_find`);
-            общий слой `clacoto` добавляется сам.
-        limit: сколько находок показать в блоке.
+        query: the query words — what to ask the meaning about; every chain step and the flat
+            query give their own words, the block is printed after that step's output.
+        shown: names of functions already visible in the lexical output — the block does not repeat them.
+        roots: extra project roots (the same meaning as `--root` in `tool_find`);
+            the shared `clacoto` layer is added by itself.
+        limit: how many findings to show in the block.
 
     Returns:
-        str: строки блока с шапкой «по смыслу:» — имя, метка корня, косинус и строчка
-        описания; пустая строка, когда добор выключен, недоступен или ничего не нашёл:
-        печатать вызывающий решает сам, что вернуть.
+        str: the block lines with the "by meaning:" header — name, root mark, cosine and a
+        description line; an empty string when the top-up is off, unavailable or found nothing:
+        the caller decides for itself what to print.
     """
     return tool_find_semantic_block_text(
         tool_find_semantic_hits(query, shown=shown, roots=roots, limit=limit))
 
 
 def tool_find_semantic_block_text(hits: list[dict]) -> str:
-    """Печатный блок «по смыслу:» из готовых смысловых находок; пусто — блок не печатать.
+    """The printable "by meaning:" block from ready semantic findings; empty — the block is not printed.
 
-    Тот же формат, что у `tool_find_semantic_block`, но без поиска: вызывающий, которому
-    нужны и находки (кандидаты реранкера, например), печатает блок этим хелпером один раз.
-    Пустой список — пустая строка.
+    The same format as `tool_find_semantic_block`, but without the search: a caller that needs the
+    findings too (reranker candidates, for example) prints the block with this helper once.
+    An empty list — an empty string.
     """
     if not hits:
         return ''
-    lines = ['  по смыслу:']
+    lines = ['  by meaning:']
     for hit in hits:
         line = f"      🔧 {hit['name']}"
         if hit.get('root'):
@@ -119,22 +118,22 @@ def tool_find_semantic_block_text(hits: list[dict]) -> str:
 
 def tool_find_semantic_hits(query: str, shown=(), roots=None,
                             limit: int = TOOL_FIND_SEMANTIC_TOP, encoder=None) -> list[dict]:
-    """Смысловые находки запроса: записи описи с `coverage` — косинусом близости к запросу.
+    """Semantic findings of a query: listing records with `coverage` — the cosine of closeness to the query.
 
     Args:
-        query: слова запроса; пустой запрос — пустая выдача.
-        shown: имена функций, уже показанных лексикой — из смысловых они исключаются.
-        roots: дополнительные корни проекта; общий слой добавляется сам, вендоренная
-            копия `clacoto` отдельным корнем не индексируется.
-        limit: сколько находок вернуть; в проектном поиске — сколько СВОИХ находок идёт
-            первыми, слой дописывается следом (до `TOOL_FIND_SEMANTIC_SHARED`).
-        encoder: callable `(texts) -> список векторов` для тестов — подменяет настоящую
-            модель bge-m3; пусто — настоящий кодировщик (лениво, один на процесс).
+        query: the query words; an empty query — an empty output.
+        shown: names of functions already shown by the lexicon — they are excluded from the semantic ones.
+        roots: extra project roots; the shared layer is added by itself, the vendored
+            `clacoto` copy is not indexed as a separate root.
+        limit: how many findings to return; in the project search — how many LOCAL findings go
+            first, the layer is appended after (up to `TOOL_FIND_SEMANTIC_SHARED`).
+        encoder: callable `(texts) -> list of vectors` for tests — replaces the real
+            bge-m3 model; empty — the real encoder (lazy, one per process).
 
     Returns:
-        list[dict]: записи описи по убыванию близости, у каждой — `coverage` (косинус)
-        и `root` (метка корня); пустой список, когда добор выключен, недоступен или
-        кодирование упало — любой сбой добора не трогает лексический поиск.
+        list[dict]: listing records in decreasing closeness, each with `coverage` (cosine)
+        and `root` (the root mark); an empty list when the top-up is off, unavailable or
+        encoding failed — any top-up failure does not touch the lexical search.
     """
     if not _semantic_enabled() or not (query or '').strip():
         return []
@@ -146,16 +145,16 @@ def tool_find_semantic_hits(query: str, shown=(), roots=None,
 
 
 class ToolFindSemanticIndex:
-    """Индекс описи с векторами: по вектору на юнит описания, максимум близости на функцию.
+    """The listing index with vectors: one vector per description unit, the maximum closeness per function.
 
-    Индекс строится один раз на набор корней и живёт столько, сколько процесс: цепочка
-    и замер задают много вопросов к одной описи. Вектора кешируются на диск по хэшу
-    текста юнита — при пересборке перекодируются только изменившиеся докстринги.
+    The index is built once per root set and lives as long as the process: a chain and a
+    measurement ask many questions of the same listing. Vectors are cached to disk by the hash of
+    the unit text — a rebuild re-encodes only changed docstrings.
 
     Args:
-        roots: корни индекса (проектные и общий слой, уже очищенные от дублей).
-        encoder: callable `(texts) -> список векторов`; пусто — настоящий bge-m3.
-        cache: путь файла векторов; пусто — `TOOL_FIND_SEMANTIC_CACHE`.
+        roots: the index roots (project ones and the shared layer, already free of duplicates).
+        encoder: callable `(texts) -> list of vectors`; empty — the real bge-m3.
+        cache: path of the vectors file; empty — `TOOL_FIND_SEMANTIC_CACHE`.
     """
 
     def __init__(self, roots, encoder=None, cache=None):
@@ -168,13 +167,13 @@ class ToolFindSemanticIndex:
         self._build(roots)
 
     def hits(self, query: str, shown=(), limit: int = TOOL_FIND_SEMANTIC_TOP) -> list[dict]:
-        """Топ-`limit` функций по близости к запросу; имена из `shown` не повторяются.
+        """Top-`limit` functions by closeness to the query; names from `shown` are not repeated.
 
-        Индекс, построенный поверх своего дерева проекта, отдаёт половинами: сперва свои
-        находки (до `limit`, по близости), затем общий слой (до `TOOL_FIND_SEMANTIC_SHARED`):
-        слой многократно больше своего дерева и в общем списке близостей занимает весь
-        блок, из-за чего свои инструменты не попадают в него даже первыми в своём дереве.
-        Индекс одного слоя (плоский `tool_find` без корней) — как был: топ `limit` подряд.
+        An index built over the project's own tree gives halves: local findings first (up to
+        `limit`, by closeness), then the shared layer (up to `TOOL_FIND_SEMANTIC_SHARED`): the
+        layer is many times bigger than the local tree and would take the whole block in the shared
+        similarity list, so the local tools would not get in even as the first ones in their tree.
+        A single-layer index (flat `tool_find` without roots) — as it was: top `limit` straight.
         """
         if not self._units or not (query or '').strip():
             return []
@@ -205,7 +204,7 @@ class ToolFindSemanticIndex:
         return out
 
     def _build(self, roots) -> None:
-        """Описать корни, собрать юниты описания, дорисовать векторы кэша и записать кэш."""
+        """Describe the roots, gather the description units, fill in the cache vectors and save the cache."""
         np = self._np
         # Ленивый импорт: встречный импорт `tool_find` на верхнем уровне был бы циклом.
         from tool_.tool_find import _is_test, tool_find_is_self
@@ -268,14 +267,14 @@ class ToolFindSemanticIndex:
 
     @staticmethod
     def _unit_texts(record: dict) -> list[str]:
-        """Юниты описания записи: первая строка докстринга и каждая фраза «Ищут словами:»."""
+        """The record's description units: the docstring first line and every "Search:" phrase."""
         parts = [record.get('summary') or '']
         parts += [part.strip() for part in (record.get('search') or '').split(';')]
         # пути в прозе — без этажей: вектор описания не должен зависеть от раскладки
         return [TOOL_FIND_SEMANTIC_FLOOR.sub('', part) for part in parts if part]
 
     def _load_cache(self) -> dict:
-        """Хэш → вектор из файла кэша; пусто, когда файла нет или он чужой модели."""
+        """Hash → vector from the cache file; empty when the file is missing or belongs to another model."""
         np = self._np
         try:
             with np.load(self._cache, allow_pickle=False) as data:
@@ -286,7 +285,7 @@ class ToolFindSemanticIndex:
             return {}
 
     def _save_cache(self, pairs: dict) -> None:
-        """Векторы в файл кэша атомарно; ошибка записи — не беда, кэш лишь ускорение."""
+        """Vectors to the cache file atomically; a write error is no trouble — the cache is only an acceleration."""
         np = self._np
         if not pairs:
             return
@@ -302,19 +301,19 @@ class ToolFindSemanticIndex:
 
 
 def _semantic_enabled() -> bool:
-    """Добор включён: `TOOL_FIND_SEMANTIC=0` (или `false`/`no`/`off`) выключает блок."""
+    """The top-up is on: `TOOL_FIND_SEMANTIC=0` (or `false`/`no`/`off`) turns the block off."""
     value = os.environ.get(TOOL_FIND_SEMANTIC_ENV, '1').strip().lower()
     return value not in ('0', 'false', 'no', 'off')
 
 
 def _vendor_root(base) -> bool:
-    """Корень — копия общего слоя (на любой раскладке: `clacoto/`, `py_modules/`,
-    `.clacoto/core/`): не отдельный корень в проектном поиске."""
+    """The root is a copy of the shared layer (in any layout: `clacoto/`, `py_modules/`,
+    `.clacoto/core/`): not a separate root in the project search."""
     return Path(base).name in TOOL_FIND_SEMANTIC_VENDOR or project_is_layer_dir(base)
 
 
 def _semantic_roots(roots) -> list:
-    """Корни индекса: проектные без дублей и минус вендоренная копия слоя, плюс общий слой."""
+    """The index roots: project ones without duplicates and minus the vendored layer copy, plus the shared layer."""
     given = [roots] if isinstance(roots, (str, Path)) else list(roots or [])
     bases: list[Path] = []
     seen: set[str] = set()
@@ -337,7 +336,7 @@ def _semantic_roots(roots) -> list:
 
 
 def _semantic_index(roots, encoder):
-    """Индекс по набору корней; кэш процесса бережёт цепочку и замер от пересборки."""
+    """Index over a root set; the process cache saves a chain and a measurement from a rebuild."""
     bases = tuple(_semantic_roots(roots))
     if encoder is not None:
         return ToolFindSemanticIndex(bases, encoder=encoder)
@@ -349,11 +348,11 @@ def _semantic_index(roots, encoder):
 
 
 def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
-    """Кодировщик bge-m3 (int8 ONNX, CPU): `(texts) -> список нормированных векторов`; ленивый.
+    """The bge-m3 encoder (int8 ONNX, CPU): `(texts) -> list of normalized vectors`; lazy.
 
-    Модель ищется в кэше huggingface (`~/.cache/huggingface/hub`), скачивания нет:
-    нет модели — `FileNotFoundError`, и добор молча пропускается. Партия дополняет
-    последовательности до самой длинной в ней, обрезка — `TOOL_FIND_SEMANTIC_MAXLEN`.
+    The model is looked up in the huggingface cache (`~/.cache/huggingface/hub`), there is no
+    download: no model — `FileNotFoundError`, and the top-up is silently skipped. A batch pads the
+    sequences to the longest in it, the cutoff is `TOOL_FIND_SEMANTIC_MAXLEN`.
     """
     global _SEMANTIC_ENCODER
     if _SEMANTIC_ENCODER is not None:
@@ -367,7 +366,7 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
                      if (snapshot / 'model_quantized.onnx').exists()
                      and (snapshot / 'tokenizer.json').exists())
     if not matches:
-        raise FileNotFoundError(f'нет модели {TOOL_FIND_SEMANTIC_MODEL} в {home}')
+        raise FileNotFoundError(f'model {TOOL_FIND_SEMANTIC_MODEL} not found in {home}')
     root = matches[-1]
 
     options = ort.SessionOptions()
@@ -405,7 +404,7 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
 
 
 def _semantic_np():
-    """numpy лениво: добор не становится жёсткой зависимостью `tool_find`."""
+    """numpy lazily: the top-up does not become a hard dependency of `tool_find`."""
     global _SEMANTIC_NP
     if _SEMANTIC_NP is None:
         import numpy
@@ -420,19 +419,19 @@ _SEMANTIC_WARNED = False         # отладочная строка о проп
 
 
 def _semantic_debug(reason) -> None:
-    """Не больше одной отладочной строки в stderr на процесс: слепоту добора видно, вывод не засоряет."""
+    """No more than one debug line to stderr per process: the top-up blindness is visible, the output is not polluted."""
     global _SEMANTIC_WARNED
     if not _SEMANTIC_WARNED:
         _SEMANTIC_WARNED = True
-        print(f'tool_find: смысловой добор пропущен: {reason}', file=sys.stderr)
+        print(f'tool_find: semantic top-up skipped: {reason}', file=sys.stderr)
 
 
 def _main() -> None:
-    """CLI: `python3 -m tool_.tool_find_semantic «запрос» [--root DIR]` — блок один, для отладки."""
+    """CLI: `python3 -m tool_.tool_find_semantic "query" [--root DIR]` — a single block, for debugging."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Смысловой добор tool_find: блок «по смыслу:» для запроса.')
+        description='Semantic top-up for tool_find: the "by meaning:" block for a query.')
     ap.add_argument('query', nargs='+', help='что нужно сделать, обычными словами')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
                     help='каталог проекта, чьи подкаталоги — namespace-ы; повторяемо')

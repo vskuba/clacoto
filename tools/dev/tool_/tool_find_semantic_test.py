@@ -47,7 +47,7 @@ def test_hint_names_the_flag_only_while_enabled(monkeypatch):
     """Подсказка про добор живёт, пока смысл включен; выключенный смысл не рекламируют.
     Ни одна из веток не прогревает модель: подсказка заглядывает только в env."""
     monkeypatch.delenv(sem.TOOL_FIND_SEMANTIC_ENV, raising=False)
-    assert sem.tool_find_semantic_hint() == f'  по смыслу — `{sem.TOOL_FIND_SEMANTIC_FLAG}`'
+    assert sem.tool_find_semantic_hint() == f'  by meaning — `{sem.TOOL_FIND_SEMANTIC_FLAG}`'
     monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
     assert sem.tool_find_semantic_hint() == ''
 
@@ -76,7 +76,7 @@ def test_block_renders_header_and_hits(monkeypatch, tree):
     monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)  # общий слой — это дерево: тест герметичен
     block = tool_find_semantic_block('скриншот экрана', roots=[tree])
     lines = block.split('\n')
-    assert lines[0] == '  по смыслу:'
+    assert lines[0] == '  by meaning:'
     hit_lines = [line for line in lines if line.startswith('      🔧')]
     assert len(hit_lines) == sem.TOOL_FIND_SEMANTIC_TOP
     assert any('ui_screen_shot' in line for line in hit_lines)
@@ -211,7 +211,7 @@ def test_empty_index_gives_no_hits(tmp_path):
     """Индекс без корней — пустые находки; блок через общий слой при этом не пуст."""
     index = ToolFindSemanticIndex([], encoder=_fake_encoder, cache=tmp_path / 'empty.npz')
     assert index.hits('что угодно') == []
-    assert tool_find_semantic_block('скриншот экрана', roots=[]).startswith('  по смыслу:')
+    assert tool_find_semantic_block('скриншот экрана', roots=[]).startswith('  by meaning:')
 
 
 def test_steps_text_has_block_per_step(monkeypatch, tree):
@@ -230,8 +230,8 @@ def test_steps_text_has_block_per_step(monkeypatch, tree):
     result = steps_module.tool_find_steps('скриншот экрана; потом запрос к базе',
                                           roots=[tree], search=search)
     text = steps_module.tool_find_steps_text(result, roots=[tree])
-    assert 'Цепочка из 2' in text
-    assert text.count('по смыслу:') == 2  # блок под каждым шагом
+    assert 'Chain of 2' in text
+    assert text.count('by meaning:') == 2  # блок под каждым шагом
     assert 'ui_screen_shot' in text  # лексический выбор шага остался в заголовке
 
 

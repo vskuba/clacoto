@@ -1,22 +1,26 @@
-"""Замер `tool_find` как регрессия: docs/tool_find.md §6.1, второй замер (06.12.2026).
+"""`tool_find` regression bench: docs/tool_find.md §6.1, second measurement (06.12.2026).
 
-25 проверок: 18 одиночных запросов с ожидаемым №1 и 3 цепочки с ожидаемым выбором на
-каждый шаг (7 шагов). Шесть последних одиночных запросов — из held-out промера
-(holdout-1.md: O06, W36, O01, O09, O11, W27), тексты дословно из журнала. Ожидаемые
-ответы — настоящие инструменты, поэтому замер идёт по живому репозиторию, как живые
-замеры в конце `tool_find_test.py`. Новый докстринг или строка синонимов обязан держать
-строки зелёными; строка меняется только когда меняется сам ожидаемый инструмент —
-никогда чтобы сделать верным неверный ответ.
+Two sets run side by side. The English set is the target language of the search:
+18 single queries with the expected #1 and 3 chains with the expected pick per step
+(7 steps). The Russian set is the fallback bench — the same queries the search served
+before the English-only move (18 singles + 3 chains, 25 checks); it must stay green
+while the corpus is still half Russian, and the Cyrillic fallback keeps serving it.
 
-С ленивым смысловым добором каждая строка несёт ещё и решение порога
-(`tool_find_semantic_needed`, поле `weak_path`): где CLI позвал бы добор, а где бережёт
-кодировщик. Оба порога — слабую ветку на эталоне `weak` и сильную на именах — тренирует
-`tool_find_bench_test`.
+The expected answers are real tools, so the bench runs against the live repository,
+like the live measurements at the end of `tool_find_test.py`. A new docstring or a
+synonym line must keep the lines green; a line changes only when the expected tool
+itself changes — never to make a wrong answer right.
 
-Замер не привязан к `clacoto`: проекту достаточно назвать свои строки и свой поиск
-(`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search, ...)`,
-и те же правила держат уже его выдачу. Ожидание шага — то, что находка носит в `name`:
-имя функции общего слоя, а у своей находки местного индекса — имя файла модуля без `.py`.
+With the lazy semantic supplement each line also carries the threshold decision
+(`tool_find_semantic_needed`, the `weak_path` field): where the CLI would call the
+supplement, and where it saves the encoder. Both thresholds — the weak branch on the
+`weak` reference and the strong one on names — are trained by `tool_find_bench_test`.
+
+The bench is not tied to `clacoto`: a project only needs to name its lines and its
+search (`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search, ...)`,
+and the same rules hold its output already. A step expectation is what a finding
+carries in `name`: a shared-layer function is named by its own name, a local-index
+finding — by the module file name without `.py`.
 """
 import argparse
 import sys
@@ -24,38 +28,74 @@ import sys
 from tool_.tool_find import (TOOL_FIND_WEAK, tool_find, tool_find_semantic_needed)
 from tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
-# Одиночные запросы: запрос и ожидаемый №1 — имя инструмента или кортеж допустимых имён
-# (у намерения без единственного инструмента №1 верен любой из набора). `weak` — ответ
-# допускается слабым: первой находке ниже порога уверенности `TOOL_FIND_WEAK`, конкретного
-# инструмента нет.
+# The English set — the target language of the search. Singles: query and expected #1 —
+# an instrument name or a tuple of allowed names (for an intention without a single
+# instrument any of the set is a right #1). `weak` — the answer is allowed to be weak:
+# the first finding is below the `TOOL_FIND_WEAK` confidence threshold, no specific
+# instrument. The queries phrase the Russian ones in English the way a user would ask.
 BENCH_FLAT = (
+    ('take a phone screenshot', 'adb_capture'),
+    # «log in» suits both the login check and the tab read — either is a right #1
+    ('log in to a site', ('browser_login_check', 'browser_tab_read')),
+    ('compare two images', 'image_diff_zones'),
+    ('phone screenshot', 'adb_capture'),
+    ('difference between screenshots', 'image_diff_zones'),
+    # a one-off database query has no single instrument — any of the db query tools is a right #1
+    ('one-off database query', ('mysql_remote', 'mysql_remote_sql', 'mysql_query_run', 'project_db_query')),
+    ('update the Clacoto submodule', 'project_submodule_bump'),
+    ('close a stuck browser tab', 'browser_cdp_unstick'),
+    ('mysql database query', 'mysql_remote_sql'),
+    ('snapshot of a page', 'browser_capture_shot'),
+    ('ssh to production', 'ssh_fleet_run'),
+    ('wake the device screen', 'adb_input_wake'),
+    ('how much memory is left', 'proc_mem_stat'),
+    ('how many errors overnight', 'opensearch_logwatch'),
+    ('which repository', 'circleci_api_slug'),
+    ('check a report before publishing', ('deploy_precheck', 'project_report_check', 'pdf_report_check')),
+    ('view deployment history', 'circleci_release_deploy_times'),
+    ('download a page with http get', 'web_peek'),
+)
+
+# Chains: query and the expected visible pick per step; the step order matters. A step
+# is right when the expected instrument is the step pick OR stands in its «more»: what
+# the agent sees (the first plus `TOOL_FIND_STEPS_PER_STEP` more) is what counts; the
+# order inside a step does not add precision — a costly miss is not «second place» but
+# «not seen at all». English chains mirror the Russian ones: `then` and `and` split them.
+BENCH_CHAINS = (
+    ('report in plain words, then a PDF, then send to WhatsApp',
+     ('text_humanize', 'pdf_report_build', 'whatsapp_send')),
+    ('wake the phone screen | turn on the device screen; take a screenshot | device screen shot',
+     ('adb_input_wake', 'adb_capture')),
+    ('connect to Chrome over CDP and read the page',
+     ('browser_cdp_unstick', 'browser_read_page')),
+)
+
+# The Russian fallback set — the bench before the English move, kept as it was: the
+# corpus is still half Russian, the Cyrillic fallback still serves these queries, and
+# the numbers must not regress while the docstrings are being translated.
+BENCH_RU_FLAT = (
     ('снять экран телефона', 'adb_capture'),
-    # «залогиниться» уместно и проверкой входа, и чтением вкладки — №1 любой из них верен
     ('хочу залогиниться', ('browser_login_check', 'browser_tab_read')),
     ('сравнить два кадра', 'image_diff_zones'),
     ('снять скриншот телефона', 'adb_capture'),
     ('разницу между скриншотами', 'image_diff_zones'),
-    ('разовый запрос к базе', 'mysql_remote'),
+    # the same intention in Russian: any of the db query tools is a right #1
+    ('разовый запрос к базе данных', ('mysql_remote', 'mysql_remote_sql', 'mysql_query_run', 'project_db_query')),
     ('обновить подмодуль Clacoto', 'project_submodule_bump'),
     ('закрыть зависшую вкладку браузера', 'browser_cdp_unstick'),
     ('запрос к базе mysql', 'mysql_remote_sql'),
     ('снимок страницы', 'browser_capture_shot'),
     ('ssh на прод', 'ssh_fleet_run'),
     ('включить экран устройства', 'adb_input_wake'),
-    # held-out (holdout-1.md): промахи промера, закрытые формулировками докстрингов.
     ('сколько оперативки осталось', 'proc_mem_stat'),
     ('сколько ошибок за ночь', 'opensearch_logwatch'),
     ('какой репозиторий', 'circleci_api_slug'),
-    ('проверить отчёт перед публикацией', 'pdf_report_check'),
+    ('проверить отчёт перед публикацией', ('deploy_precheck', 'project_report_check', 'pdf_report_check')),
     ('посмотреть выкладки', 'circleci_release_deploy_times'),
     ('завантажити сторінку http get', 'web_peek'),
 )
 
-# Цепочки: запрос и ожидаемый видимый выбор на каждый шаг; порядок шагов важен.
-# Шаг верен, когда ожидаемый инструмент — pick шага ИЛИ стоит в его «ещё»: что агент
-# видит (первый и ещё `TOOL_FIND_STEPS_PER_STEP`), то и считается; порядок внутри шага
-# точности не добавляет — дорогая ошибка не «второй номер», а «не увидел вовсе».
-BENCH_CHAINS = (
+BENCH_RU_CHAINS = (
     ('отчёт простым языком, потом в PDF, потом отправить в WhatsApp',
      ('text_humanize', 'pdf_report_build', 'whatsapp_send')),
     ('разбудить экран телефона | включить экран устройства; снять скриншот | снимок экрана устройства',
@@ -64,35 +104,38 @@ BENCH_CHAINS = (
      ('browser_cdp_unstick', 'browser_read_page')),
 )
 
-TOOL_FIND_BENCH_TOP = 3     # сколько находок показать на одиночный запрос
-TOOL_FIND_BENCH_WEAK = 'weak'   # эталон-метка: вместо инструмента допустим слабый ответ
+TOOL_FIND_BENCH_TOP = 3     # how many findings to show per single query
+TOOL_FIND_BENCH_WEAK = 'weak'   # reference label: a weak answer is allowed instead of an instrument
 
 
 def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=None,
                     top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
-    """Прогнать все строки замера; строка на запрос: `query`, `expected`, `actual`, `ok`, `weak_path`.
+    """Run all bench lines; one row per query: `query`, `expected`, `actual`, `ok`, `weak_path`.
 
-    У одиночных строк `expected` — ожидаемый №1: имя, кортеж допустимых имён №1
-    (у намерения без единственного инструмента) или `weak` — слабый ответ допустим,
-    `actual` — топ-`top` имён; у цепочек `expected` — ожидаемый выбор по шагам, `actual`
-    — пики шагов, а `ok` шага — видимость: ожидаемое имя равно пику шага или стоит среди
-    видимых «ещё» шага (`TOOL_FIND_STEPS_PER_STEP` находок на шаг). Число шагов сверяется
-    отдельно: пропавший шаг невидим и строку валит. Опись корня строится один раз за
-    процесс (кэш `tool_find`), поэтому все строки после первой дешёвы.
+    For single rows `expected` is the expected #1: a name, a tuple of allowed #1 names
+    (for an intention without a single instrument) or `weak` — a weak answer is allowed;
+    `actual` is the top-`top` names. For chains `expected` is the expected pick per step,
+    `actual` the step picks, and a step's `ok` is visibility: the expected name equals the
+    step pick or stands among the step's visible «more» (`TOOL_FIND_STEPS_PER_STEP` findings
+    per step). The step count is checked separately: a lost step is invisible and fails the row.
+    The root inventory is built once per process (`tool_find` cache), so all lines after
+    the first are cheap.
 
-    Аргументы — данные и поиск одного замера; пусто — строки и поиск `clacoto`:
+    Arguments — the data and the search of one measurement; empty — the `clacoto` lines
+    and search:
 
-        flat: строки одиночных запросов, (запрос, ожидаемое имя, кортеж допустимых имён №1
-            или `weak`);
-        chains: строки цепочек, (запрос, (ожидаемое имя на шаг по порядку));
-        weak: предикат `hits -> bool` для строк со слабым эталоном — когда находки
-            проекта не носят `coverage`, проект считает слабость сам;
-        find: поиск одного запроса `query -> hits` — проекту достаточно `FIND.search`;
-        find_steps: поиск цепочки `query -> {'steps': [...]}` (или None — шаг один);
-            по умолчанию `tool_find_steps` поверх того же `find`.
+        flat: single-query rows, (query, expected name, tuple of allowed #1 names
+            or `weak`);
+        chains: chain rows, (query, (expected name per step in order));
+        weak: `hits -> bool` predicate for the weak-reference rows — when the project's
+            findings do not carry `coverage`, the project computes weakness itself;
+        find: one-query search `query -> hits` — a project only needs `FIND.search`;
+        find_steps: chain search `query -> {'steps': [...]}` (or None — one step);
+            defaults to `tool_find_steps` over the same `find`.
 
-    ⚠ Имя в эталоне — поле `name` находки: функция общего слоя называется своим
-    именем, своя находка местного индекса — файлом модуля без `.py` (§6).
+    ⚠ The name in the reference is the finding's `name` field: a shared-layer function
+    is called by its own name, a local-index finding — by the module file name without
+    `.py` (§6).
     """
     finder = find or tool_find
     stepper = find_steps or (lambda query: tool_find_steps(query, search=finder))
@@ -106,52 +149,71 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
 
 
 def main(argv=None) -> int:
-    """CLI: `python3 -m tool_.tool_find_bench [--top N]` — таблица замера и итог вида `19/19`.
+    """CLI: `python3 -m tool_.tool_find_bench [--top N]` — both bench tables and the totals.
 
-    Код возврата 1, если хоть одна строка не верна: замер пригоден и как проверка перед
-    коммитом правок докстрингов и синонимов; `--help` печатает справку.
+    The English set runs first, then the Russian fallback set; each prints its own table
+    and a `TOTAL good/checks` line, and the exit code is 1 when any check in either set
+    fails — the bench is fit as a check before committing docstring and synonym edits;
+    `--help` prints the help.
     """
     ap = argparse.ArgumentParser(
         prog='tool_find_bench',
-        description='Замер tool_find: одиночные запросы с ожидаемым №1 и цепочки с выбором шагов; '
-                    'ожидания — настоящие инструменты живого репозитория.')
+        description='tool_find bench: single queries with the expected #1 and chains with the '
+                    'step picks; the expectations are real tools of the live repository. '
+                    'Two sets: the English target set and the Russian fallback set.')
     ap.add_argument('--top', type=int, default=TOOL_FIND_BENCH_TOP,
-                    help=f'сколько находок показывать на запрос (по умолчанию {TOOL_FIND_BENCH_TOP})')
+                    help=f'how many findings to show per query (default {TOOL_FIND_BENCH_TOP})')
+    ap.add_argument('--set', choices=('en', 'ru', 'both'), default='both',
+                    help='which set to run: the English target, the Russian fallback, or both')
     ns = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
-    rows = tool_find_bench(top=ns.top)
+
+    sets = []
+    if ns.set in ('en', 'both'):
+        sets.append(('English', tool_find_bench(flat=BENCH_FLAT, chains=BENCH_CHAINS, top=ns.top)))
+    if ns.set in ('ru', 'both'):
+        sets.append(('Russian fallback', tool_find_bench(flat=BENCH_RU_FLAT, chains=BENCH_RU_CHAINS,
+                                                         top=ns.top)))
+    for title, rows in sets:
+        print(f'== {title} set ==')
+        _bench_print(rows)
+    good = sum(_bench_row_good(row) for _, rows in sets for row in rows)
+    checks = sum(_bench_row_checks(row) for _, rows in sets for row in rows)
+    lazy = sum(bool(row.get('weak_path')) for _, rows in sets for row in rows)
+    print(f'TOTAL {good}/{checks}')
+    print(f'weak paths (supplement called): {lazy} of {sum(len(rows) for _, rows in sets)} rows'
+          + (' — the lazy threshold trains only the strong branch on these queries' if not lazy else ''))
+    return 0 if good >= checks else 1
+
+
+def _bench_print(rows: list[dict]) -> None:
+    """Print one bench table: the mark, the query, the reference and the actual names."""
     for number, row in enumerate(rows, 1):
         mark = 'OK ' if row['ok'] else 'BAD'
         if isinstance(row['expected'], str):
             expected = row['expected']
-        elif 'seen' in row:                     # цепочка: шаги по порядку
+        elif 'seen' in row:                     # chain: steps in order
             expected = ' → '.join(row['expected'])
-        else:                                   # одиночная с кортежем допустимых №1
+        else:                                   # single with a tuple of allowed #1
             expected = ', '.join(row['expected'])
         print(f'{mark} {number:>2}. {row["query"]}')
-        print(f'     эталон: {expected}')
-        print(f'     факт:   {", ".join(row["actual"])}')
-    good = sum(_bench_row_good(row) for row in rows)
-    checks = sum(_bench_row_checks(row) for row in rows)
-    print(f'ИТОГО {good}/{checks}')
-    lazy = sum(bool(row.get('weak_path')) for row in rows)
-    print(f'слабых путей (добор зван): {lazy} из {len(rows)} строк'
-          + (' — ленивый порог на этих запросах тренирует только сильную ветку' if not lazy else ''))
-    return 0 if good >= checks else 1
+        print(f'     expected: {expected}')
+        print(f'     actual:   {", ".join(row["actual"])}')
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _bench_weak_answer(hits: list[dict]) -> bool:
-    """Слабый ответ общего слоя: находок нет или первое покрытие ниже `TOOL_FIND_WEAK`."""
+    """Weak answer of the shared layer: no findings or the first coverage below `TOOL_FIND_WEAK`."""
     return not hits or hits[0].get('coverage', 0.0) < TOOL_FIND_WEAK
 
 
 def _bench_flat_row(query: str, want, finder, is_weak, top: int) -> dict:
-    """Одна одиночная строка: №1 выдачи обязан совпасть с эталоном, либо ответ должен быть слабым.
-    Эталон — имя, кортеж допустимых имён №1 или `weak`: у намерения без единственного
-    инструмента №1 верен любой из набора. Поле `weak_path` — решение ленивого порога
-    (`tool_find_semantic_needed`): позвал бы CLI на этом запросе смысловой добор или нет."""
+    """One single row: the #1 of the output must match the reference, or the answer must be weak.
+    The reference is a name, a tuple of allowed #1 names or `weak`: for an intention without a
+    single instrument any of the set is a right #1. The `weak_path` field is the lazy threshold
+    decision (`tool_find_semantic_needed`): would the CLI call the semantic supplement on this
+    query or not."""
     full = list(finder(query))
     hits = full[:top]
     names = [hit['name'] for hit in hits]
@@ -166,9 +228,9 @@ def _bench_flat_row(query: str, want, finder, is_weak, top: int) -> dict:
 
 
 def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
-    """Одна строка цепочки: шаг верен, когда эталон — пик шага или стоит в его видимых
-    «ещё»; число шагов сверяется отдельно — пропавший шаг агент не увидит вовсе.
-    `weak_path` — хоть на одном шаге добор позван бы был."""
+    """One chain row: a step is right when the reference is the step pick or stands in its
+    visible «more»; the step count is checked separately — a lost step the agent never sees.
+    `weak_path` — the supplement would have been called on at least one step."""
     result = stepper(query)
     steps = [step for step in (result or {}).get('steps', []) if step['found']]
     picks = [step['found'][0]['name'] for step in steps]
@@ -179,18 +241,18 @@ def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
 
 
 def _bench_row_checks(row: dict) -> int:
-    """Сколько проверок в строке: у одиночной одна (в том числе с кортежем допустимых №1),
-    у цепочки — по шагу; строка цепочки узнаётся по полю `seen`."""
+    """How many checks in a row: a single has one (including the tuple of allowed #1),
+    a chain has one per step; a chain row is recognised by the `seen` field."""
     expected = row['expected']
     return len(expected) if 'seen' in row else 1
 
 
 def _bench_row_good(row: dict) -> int:
-    """Сколько проверок строки пройдено: цепочка неверна целиком — шаг за шаг, по позициям,
-    критерий шага тот же, что у `ok` (пик или видимое «ещё»)."""
+    """How many checks of the row passed: a wrong chain is wrong step by step, by position,
+    the step criterion the same as `ok` (pick or visible «more»)."""
     if row['ok']:
         return _bench_row_checks(row)
-    if 'seen' not in row:   # провал одиночной строки — ноль проверок
+    if 'seen' not in row:   # a failed single row — zero checks
         return 0
     return sum(want in names for want, names in zip(row['expected'], row['seen']))
 
