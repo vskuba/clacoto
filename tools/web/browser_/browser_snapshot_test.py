@@ -1,8 +1,8 @@
-"""Тесты снимка страницы — офлайн: вместо Chromium страница-подмена с готовым деревом.
+"""Page-snapshot tests — offline: instead of Chromium a substitute page with a ready tree.
 
-Проверяется разбор строк дерева (роли, подписи, ссылки), порождение селекторов
-(вычисленный, запасной по роли, стирание неоднозначного), аннотация `[ref=.. sel=..]`
-и коды ответов ручки. Браузер не поднимается.
+What gets checked is the parsing of tree lines (roles, labels, links), the generation of selectors
+(computed, the role fallback, erasing an ambiguous one), the `[ref=.. sel=..]` annotation,
+and the handler's answer codes. The browser is not brought up.
 """
 import asyncio
 
@@ -13,12 +13,12 @@ import browser_.browser_snapshot as snapshot
 
 
 SNAPSHOT = """\
-- page "Заказы" [ref=e1]:
+- page "Orders" [ref=e1]:
   - generic [ref=e4]:
-    - textbox "Имя пользователя" [ref=e2]
-    - button "Сохранить" [ref=e3]
-    - link "Справка" [ref=e5]
-    - text "Итого: 10"
+    - textbox "Username" [ref=e2]
+    - button "Save" [ref=e3]
+    - link "Help" [ref=e5]
+    - text "Total: 10"
 """
 
 
@@ -38,7 +38,7 @@ class _Locator:
     async def element_handle(self, timeout=None):
         ref = self.selector.removeprefix('aria-ref=')
         if ref in self.page.dead_refs:
-            raise RuntimeError('ссылка устарела')
+            raise RuntimeError('link is stale')
         return _Handle(ref)
 
     async def aria_snapshot(self, mode=None, depth=None):
@@ -74,7 +74,7 @@ class _Page:
             raise ConnectionError(self.goto_error)
 
     async def title(self):
-        return 'Заказы'
+        return 'Orders'
 
     async def aria_snapshot(self, mode=None, depth=None):
         if self.snapshot_error:
@@ -96,20 +96,20 @@ async def _noop(*args, **kwargs):
 
 
 def _patch_session(monkeypatch, page, session_id='s9', pool_get=True):
-    """Сессия уже открыта человеком: пул подменён, её никто не заводит и не гасит."""
+    """The session is already opened by a person: the pool is substituted, nobody starts or closes it."""
     entry = {'session_id': session_id, 'page': page}
     if pool_get:
         monkeypatch.setattr(snapshot, 'browser_pool_session_get', lambda sid: entry)
     return entry
 
 
-# ————— разбор строк дерева —————
+# ————— parsing tree lines —————
 
 def test_lines_parse_keeps_document_order_and_roles():
     elements = snapshot._lines_parse(SNAPSHOT, interactive_only=True)
     assert [item['ref'] for item in elements] == ['e2', 'e3', 'e5']
     assert [item['role'] for item in elements] == ['textbox', 'button', 'link']
-    assert elements[0]['name'] == 'Имя пользователя'
+    assert elements[0]['name'] == 'Username'
 
 
 def test_lines_parse_without_filter_keeps_everything_refable():
@@ -128,16 +128,16 @@ def test_lines_parse_respects_element_limit():
         snapshot.BROWSER_SNAPSHOT_ELEMENT_LIMIT
 
 
-# ————— запасной селектор по роли —————
+# ————— the role fallback selector —————
 
 def test_role_selector_quotes_name():
-    assert snapshot._role_selector('button', 'Сохранить') == 'role=button[name="Сохранить"]'
-    assert snapshot._role_selector('button', 'Сказал "привет"') == \
-        'role=button[name="Сказал \\"привет\\""]'
+    assert snapshot._role_selector('button', 'Save') == 'role=button[name="Save"]'
+    assert snapshot._role_selector('button', 'Said "hi"') == \
+        'role=button[name="Said \\"hi\\""]'
 
 
 def test_role_selector_without_name_is_not_offered():
-    """`role=button` без подписи совпадает с половиной страницы — не выдаём вовсе."""
+    """`role=button` without a label matches half the page — we do not issue it at all."""
     assert snapshot._role_selector('button', '') == ''
 
 
@@ -145,11 +145,11 @@ def test_annotate_adds_selector_next_to_ref():
     text = '- button "OK" [ref=e3]\n- link "X" [ref=e5]\n'
     out = snapshot._annotate(text, {'e3': '#save'})
     assert '[ref=e3 sel="#save"]' in out
-    assert '[ref=e5]' in out                      # чужая ссылка не тронута
-    assert snapshot._annotate(text, {}) == text   # пустая карта — текст как был
+    assert '[ref=e5]' in out                      # a foreign link untouched
+    assert snapshot._annotate(text, {}) == text   # an empty map — text as it was
 
 
-# ————— селекторы: отказ страницы не роняет снимок —————
+# ————— selectors: a page failure does not drop the snapshot —————
 
 def test_selectors_compute_empty_refs_without_touching_page():
     page = _Page()
@@ -158,19 +158,19 @@ def test_selectors_compute_empty_refs_without_touching_page():
 
 
 def test_selectors_compute_survives_page_evaluate_failure():
-    """Селекторы не вычислились — снимок всё равно полезен: пустая карта, не исключение."""
+    """Selectors did not compute — the snapshot is still useful: an empty map, not an exception."""
     page = _Page(evaluate_error='Execution context was destroyed')
     assert asyncio.run(snapshot._selectors_compute(page, ['e2'])) == {}
 
 
 def test_selectors_compute_skips_dead_refs():
-    """Устаревшая ссылка (страница ушла) — дескриптора нет, и в страницу он не едет."""
+    """A stale link (the page left) — no descriptor, and it does not travel into the page."""
     page = _Page(dead_refs=['e2'])
     assert asyncio.run(snapshot._selectors_compute(page, ['e2', 'e3'])) == {}
     assert page.evaluate_payloads == [['e3']]
 
 
-# ————— запрос —————
+# ————— the request —————
 
 def test_request_url_must_be_http_or_empty():
     assert snapshot.BrowserSnapshotRequest(url=' https://a.test/x ').url == 'https://a.test/x'
@@ -187,7 +187,7 @@ def test_request_depth_is_bounded():
         snapshot.BrowserSnapshotRequest(depth=21)
 
 
-# ————— сборка снимка целиком —————
+# ————— assembling the snapshot whole —————
 
 def test_take_requires_session_or_url():
     with pytest.raises(ValueError):
@@ -197,7 +197,7 @@ def test_take_requires_session_or_url():
 def test_take_unknown_session_raises_key_error(monkeypatch):
     monkeypatch.setattr(snapshot, 'browser_pool_session_get', lambda sid: None)
     with pytest.raises(KeyError):
-        asyncio.run(snapshot.browser_snapshot_take(session_id='нет'))
+        asyncio.run(snapshot.browser_snapshot_take(session_id='none'))
 
 
 def test_take_session_with_closed_page_raises_runtime_error(monkeypatch):
@@ -207,9 +207,9 @@ def test_take_session_with_closed_page_raises_runtime_error(monkeypatch):
 
 
 def test_take_existing_session_computes_and_falls_back_selectors(monkeypatch):
-    """Один заход за селекторами, запасной по роли, неоднозначный — стёрт."""
+    """One trip for selectors: by role the fallback, the ambiguous one — erased."""
     page = _Page(selectors={'e2': '#username'},
-                 counts={'role=button[name="Сохранить"]': 1, 'role=link[name="Справка"]': 3})
+                 counts={'role=button[name="Save"]': 1, 'role=link[name="Help"]': 3})
     _patch_session(monkeypatch, page)
     closed = []
     monkeypatch.setattr(snapshot, 'browser_pool_session_close',
@@ -218,15 +218,15 @@ def test_take_existing_session_computes_and_falls_back_selectors(monkeypatch):
     result = asyncio.run(snapshot.browser_snapshot_take(session_id='s9'))
 
     by_ref = {item['ref']: item['selector'] for item in result['elements']}
-    assert by_ref == {'e2': '#username',                       # вычислен на странице
-                      'e3': 'role=button[name="Сохранить"]',   # единственная совпала
-                      'e5': ''}                               # три «Справки» — стёрт
-    assert page.evaluate_payloads == [['e2', 'e3', 'e5']]     # один заход, не три
+    assert by_ref == {'e2': '#username',                       # computed on the page
+                      'e3': 'role=button[name="Save"]',        # the single match
+                      'e5': ''}                               # three "Help" — erased
+    assert page.evaluate_payloads == [['e2', 'e3', 'e5']]     # one trip, not three
     assert '[ref=e2 sel="#username"]' in result['snapshot']
     assert result['session_kept'] is True
     assert result['url'] == 'https://shop.test/orders'
     assert result['truncated'] is False
-    assert closed == []                                       # чужую сессию не гасим
+    assert closed == []                                       # someone else's session we do not close
 
 
 def test_take_own_session_opens_navigates_and_closes(monkeypatch):
@@ -251,7 +251,7 @@ def test_take_own_session_opens_navigates_and_closes(monkeypatch):
 
 
 def test_take_own_session_closes_when_page_wont_open(monkeypatch):
-    """Страница не открылась — сессию за собой убираем, ConnectionError наверх."""
+    """The page did not open — we clean the session up ourselves, ConnectionError upward."""
     page = _Page(goto_error='net::ERR_NAME_NOT_RESOLVED')
 
     async def session_open(**kwargs):
@@ -270,9 +270,9 @@ def test_take_own_session_closes_when_page_wont_open(monkeypatch):
 
 
 def test_take_bad_root_selector_is_value_error(monkeypatch):
-    """Строгий режим: корень совпал с несколькими — это 422-причина, ValueError."""
+    """Strict mode: the root matched several — this is a 422 reason, ValueError."""
     _patch_session(monkeypatch, _Page(snapshot_error='Error: strict mode violation: locator("div")'))
-    with pytest.raises(ValueError, match='не подошёл'):
+    with pytest.raises(ValueError, match='did not fit'):
         asyncio.run(snapshot.browser_snapshot_take(session_id='s9', selector='div'))
 
 
@@ -285,13 +285,13 @@ def test_take_text_is_capped_and_marked_truncated(monkeypatch):
     assert len(result['snapshot']) == snapshot.BROWSER_SNAPSHOT_TEXT_LIMIT
 
 
-# ————— коды ручки —————
+# ————— handler codes —————
 
 @pytest.mark.parametrize('error,code', [
     (KeyError('s'), 404),
-    (ValueError('нет url'), 422),
-    (RuntimeError('страница закрыта'), 409),
-    (ConnectionError('хост недоступен'), 502),
+    (ValueError('no url'), 422),
+    (RuntimeError('page is closed'), 409),
+    (ConnectionError('host unavailable'), 502),
 ])
 def test_post_maps_errors_to_status_codes(monkeypatch, error, code):
     async def boom(**kwargs):
