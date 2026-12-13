@@ -1,57 +1,57 @@
-# data_mask — секреты из дампа до того, как дамп уйдёт наружу
+# data_mask — secrets out of the dump before the dump goes outside
 
-> Дамп запроса, лога или сети браузера перед публикацией (тикет, чат, LLM, файл
-> отчёта) прогоняется через маску: номера карт, CVV, токены и пароли режутся по
-> значению, имена ключей остаются — по ним дамп и читают.
+> A request, log or browser-network dump before publication (a ticket, chat, LLM, report
+> file) is passed through a mask: card numbers, CVV, tokens and passwords are cut by
+> value, key names stay — that is how the dump is read.
 
-## 1. Вызовы
+## 1. Calls
 
-| Вызов | Для чего |
+| Call | For what |
 |-------|----------|
-| `data_mask_text(text)` | текст или байты (`curl -v`, лог): PAN, CVV, Bearer/Slack/JWT-токены по шаблону |
-| `data_mask_json(obj)` | разобранный JSON: ключи из `DATA_MASK_SECRET_KEYS` → `***`, строки — через `data_mask_text` |
-| `data_mask_find(text)` | что нашлось и где — значения обрезаны до 10 символов, сами секреты наружу не идут |
-| `data_mask_sweep_text(text, values)` | mask secrets страховка по ЗНАЧЕНИЯМ: в тексте артефакта нет тех самых значений из настроек |
-| `data_mask_sweep(paths, values)` | то же по файлам и деревьям; PDF — по текстовому слою; `{scanned, hits}` |
-| `data_mask_values(source)` | список запрещённых значений из файла (JSON-массив или построчно) |
+| `data_mask_text(text)` | text or bytes (`curl -v`, a log): PAN, CVV, Bearer/Slack/JWT tokens by pattern |
+| `data_mask_json(obj)` | parsed JSON: keys from `DATA_MASK_SECRET_KEYS` → `***`, strings — via `data_mask_text` |
+| `data_mask_find(text)` | what was found and where — values truncated to 10 characters, the secrets themselves do not go out |
+| `data_mask_sweep_text(text, values)` | mask's backstop by VALUES: the artifact text does not contain those very values from settings |
+| `data_mask_sweep(paths, values)` | the same over files and trees; PDF — by its text layer; `{scanned, hits}` |
+| `data_mask_values(source)` | the list of forbidden values from a file (JSON array or line by line) |
 
-Все отдают `(результат, None)` или `(None, 'ошибка')`; исходник не меняется.
-CLI: `python3 -m data_.data_mask find --path дамп.json`, `mask`, и
-`sweep --path артефакты/ --values secrets.txt` — PASS/FAIL, FAIL = код 1.
+All return `(result, None)` or `(None, 'error')`; the source is unchanged.
+CLI: `python3 -m data_.data_mask find --path dump.json`, `mask`, and
+`sweep --path artifacts/ --values secrets.txt` — PASS/FAIL, FAIL = exit code 1.
 
 ```python
 masked, err = data_mask_json(json.loads(row['answer']))
 ```
 
-## 2. Что считается секретом в JSON
+## 2. What counts as a secret in JSON
 
-Ключи `DATA_MASK_SECRET_KEYS`, **без учёта регистра**: карта (`cvv`, `cvc`,
-`cardExpireDate`), заголовки (`authorization`, `x-api-key`, `x-signature`),
+Keys `DATA_MASK_SECRET_KEYS`, **case-insensitive**: card (`cvv`, `cvc`,
+`cardExpireDate`), headers (`authorization`, `x-api-key`, `x-signature`),
 OAuth (`accessToken`/`access_token`, `refreshToken`/`refresh_token`, `id_token`,
-`client_secret`), `password`, `secret`, и короткие имена из конфигов контуров
-(`token`, `api_token`, `encryption_key`, `signature`). Числа и пустые строки не
-трогаются.
+`client_secret`), `password`, `secret`, and short names from environment configs
+(`token`, `api_token`, `encryption_key`, `signature`). Numbers and empty strings are
+not touched.
 
-## 3. Маска по именам слепа к значению — для этого sweep
+## 3. Masking by names is blind to the value — that is what sweep is for
 
-Маскиратор чинит секрет по ИМЕНИ ключа; значение из настроек (ключ подписи,
-`encryption_key`) въедет в артефакт неотмеченным, если автор артефакта вставил
-его под другим именем или прямо в URL. `data_mask_sweep` ищет сами значения:
-`http_card` гоняет `sweep_text` по собранному HTML до записи PNG, `pdf_report`
-— по HTML, тексту PDF и дереву источника. Наружу из отчёта значения уходят
-обрезанными до 10 символов — сам отчёт проверки ничего не выдаёт.
+The masker fixes a secret by the key NAME; a value from settings (a signature key,
+`encryption_key`) enters the artifact unmarked if the artifact's author inserted
+it under a different name or straight into a URL. `data_mask_sweep` looks for the values
+themselves: `http_card` runs `sweep_text` over the assembled HTML before writing the PNG, `pdf_report`
+— over the HTML, the PDF text and the source tree. Out of the report the values go
+truncated to 10 characters — the report itself yields nothing.
 
-## Грабли
+## Rakes
 
-1. **camelCase-ключ из списка не маскировался** — сравнивали `key.lower()` с
-   ключами как есть, и `cardExpireDate` не совпадал никогда. Сравнение теперь по
-   списку в нижнем регистре; новый ключ добавлять в любом регистре.
-2. **Тело ответа токен-эндпоинта — тоже дамп.** Перехват сети браузера
-   (`browser_scenario_net`) пишет ответы целиком, а OAuth-ответ несёт
-   `accessToken`/`refreshToken` голым hex, который шаблоны `data_mask_text` не
-   узнают. Без ключей в списке токены уезжали в отчёт открытым текстом.
-3. **Ключ вне списка не маскируется.** Свой секретный ключ (`merchantSecret`,
-   `privateKey`) — либо в `DATA_MASK_SECRET_KEYS`, либо маскировать перед вызовом;
-   проверять результат глазами перед публикацией.
+1. **a camelCase key from the list was not masked** — they compared `key.lower()` with
+   the keys as-is, and `cardExpireDate` never matched. The comparison now uses
+   the list lowercased; add a new key in any case.
+2. **The token endpoint's response body is also a dump.** The browser network capture
+   (`browser_scenario_net`) writes responses in full, and an OAuth response carries
+   `accessToken`/`refreshToken` as bare hex the `data_mask_text` patterns do not
+   recognize. Without the keys in the list, tokens left into the report in plain text.
+3. **A key outside the list is not masked.** Your own secret key (`merchantSecret`,
+   `privateKey`) — either into `DATA_MASK_SECRET_KEYS`, or mask before the call;
+   inspect the result by eye before publishing.
 
-Тесты — `tools/data/data_/data_mask_test.py`.
+Tests — `tools/data/data_/data_mask_test.py`.

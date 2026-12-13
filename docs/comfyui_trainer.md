@@ -1,77 +1,77 @@
-# Обучение и генерация на ComfyUI-ферме: монолит-база, патчи трейнера, идемпотентный старт
+# Training and generation on the ComfyUI farm: monolith base, trainer patches, idempotent start
 
-> Ферма делает, проект хранит. Кадры персоны гоняет `comfyui_gen` (workflow в
-> API-форме у персоны, маркеры `__PROMPT__`/`__ANCHOR__`/`__SEED__`, вердикт
-> score/pass в манифест), базу под трейнер собирает `comfyui_trainer_base`
-> (одинокий safetensors → diffusers-каталог), жив ли трейнер на ферме отвечает
-> `comfyui_trainer_toolkit_check`, сам трейн гонит `comfyui_trainer_lora`.
-> Ферма для всех — параметр вызова (`farm_ssh`/`farm_container`), модули не
-> знают ни хостов, ни персон.
+> The farm makes, the project stores. A person's frames are run by `comfyui_gen` (the workflow in
+> API form sits with the person, `__PROMPT__`/`__ANCHOR__`/`__SEED__` markers, the score/pass verdict
+> in the manifest), the base for the trainer is assembled by `comfyui_trainer_base`
+> (a single safetensors → a diffusers catalog), whether the trainer is alive on the farm is answered by
+> `comfyui_trainer_toolkit_check`, the training itself is run by `comfyui_trainer_lora`.
+> The farm for everyone — a call parameter (`farm_ssh`/`farm_container`), the modules
+> know neither hosts nor persons.
 
-## 1. База трейнера: монолит → diffusers-папка
+## 1. The trainer's base: monolith → diffusers folder
 
-ai-toolkit читает базу папкой (`transformer/ text_encoder/ vae/ tokenizer*/`),
-а чекпойнты у ComfyUI — одиночными файлами с comfy-именами ключей (слитый
-`qkv`, индексы `block_N` со смещением). Конвертер маппит тела ключей точным
-совпадением с `named_parameters()` пустой модели, разметку имён (qkv-сплиты с
-явными размерами, `block_N→resnets.N-1`, reshape под conv1×1) знает по картам
-в тексте скрипта; разошлось — `SystemExit` с именем ключа, а не молчание.
-Конфиги и токенизаторы качаются с ungated-зеркала (gated-репозиторий требует
-токен, а конфиги нужны до всякого токена).
+ai-toolkit reads the base as a folder (`transformer/ text_encoder/ vae/ tokenizer*/`),
+while ComfyUI's checkpoints are single files with comfy key names (merged
+`qkv`, `block_N` indices with an offset). The converter maps key bodies by exact
+match with `named_parameters()` of an empty model, and the name markup (qkv splits with
+explicit sizes, `block_N→resnets.N-1`, reshape for conv1×1) it knows from maps in
+the script's text; if it diverges — `SystemExit` with the key name, not silence.
+Configs and tokenizers download from an ungated mirror (a gated repository requires
+a token, and configs are needed before any token).
 
-## 2. Энкодеры: конфиг модели — всегда явный
+## 2. Encoders: the model config — always explicit
 
-transformers 5.5 **проглатывает `subfolder`** в `from_pretrained` и строит
-модель из конфига-дефолта: CLIP 512 при 768 у чекпойнта. Признак — трейн
-идёт час и даёт generic-лицо без единой ошибки в логе. Лечится патчем
-`config=CLIPConfig(**json)` в `stable_diffusion_model.py`; слетает при
-пересборке образа тихо — поэтому `comfyui_trainer_toolkit_check` перед
-трейном обязателен.
+transformers 5.5 **swallows `subfolder`** in `from_pretrained` and builds
+the model from the default config: CLIP 512 when the checkpoint has 768. The feature — training
+runs an hour and yields a generic face without a single error in the log. The cure is a
+`config=CLIPConfig(**json)` patch in `stable_diffusion_model.py`; it comes off silently on
+image rebuild — which is why `comfyui_trainer_toolkit_check` before
+training is mandatory.
 
-## 3. Трейнер — гость в контейнере
+## 3. The trainer is a guest in the container
 
-ai-toolkit лежит в контейнере не под git: правки (патч §2, симлинки
-`model.safetensors`) — тоже не под git. Старт идемпотентен: живой трейнер не
-запускают вторым (две копии по ~35 ГиБ на единой памяти GB10 — OOM всей
-ферме), а веса трейнер пишет прямо в `{name}/` — отдельного `weights/` нет.
+ai-toolkit lies in the container not under git: the edits (the §2 patch, the
+`model.safetensors` symlinks) — also not under git. The start is idempotent: a live trainer is not
+started a second time (two copies of ~35 GiB on the GB10's unified memory — OOM for the whole
+farm), and the trainer writes weights straight into `{name}/` — there is no separate `weights/`.
 
-## 4. Прогон и журналы
+## 4. The run and the journals
 
-Workflow несёт верхним ключом `_mem` — аппетит в ГБ; драйвер не пошлёт
-/prompt, если свободно меньше `_mem` + запас. Снимки сходят без EXIF и с
-именами-хэшами (sha256[:32]), seed+1000 при минуте провала решает вызывающий.
-Логи фермы — с `\r` (tqdm) и вперемешку с бинарным мусором: читать
-`errors='replace'`, прогресс — после `tr '\r' '\n'`.
+The workflow carries a top-level `_mem` key — the appetite in GB; the driver will not send
+/prompt if less than `_mem` + headroom is free. The shots arrive without EXIF and with
+hash names (sha256[:32]); seed+1000 on a failed minute is decided by the caller.
+Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
+`errors='replace'`, progress — after `tr '\r' '\n'`.
 
-## Чек-лист перед трейном
+## Checklist before training
 
-- [ ] `comfyui_trainer_toolkit_check` → «трейнер цел» (патч 2/2, симлинки 2/2)
-- [ ] база собрана `comfyui_trainer_base`, каталог совпадает с `--base` трейна
-- [ ] свободная память фермы ≥ `_mem` + запас (единая память — чужой процесс
-      влезает в вашу оценку)
-- [ ] на ферме уже жив трейнер — не поднимать второго
+- [ ] `comfyui_trainer_toolkit_check` → "trainer intact" (patch 2/2, symlinks 2/2)
+- [ ] the base assembled by `comfyui_trainer_base`, the catalog matches training's `--base`
+- [ ] the farm's free memory ≥ `_mem` + headroom (unified memory — someone else's process
+      fits into your estimate)
+- [ ] a trainer is already alive on the farm — do not raise a second one
 
-## Грабли
+## Rakes
 
-1. **`subfolder` молча не работает** (§2) — модель из дефолтного конфига,
-   трейн даёт не-лицо, в логе тишина; проверять до, а не после ночи.
-2. **`weights/` у трейнера нет** — глоб `'**/weights/*.safetensors'` тихо не
-   находит ничего; файл лежит в `{name}/` напрямую.
-3. **Симлинки `model.safetensors`** в text_encoder/{,2} требует сам загрузчик
-   (файл лежит как у diffusers) — без них база не грузится.
-4. **Зеркало без токена**: конфиги/токенизаторы берутся с ungated-копии
-   того же чекпойнта, иначе 401 на первой же загрузке.
-5. **Прогресс с `\r`** — `grep step` по сырому логу видит одну строку;
-   сначала `tr '\r' '\n'`.
-6. **e4m3 → bf16 каст точен** — конвертер веса не портит; искать «потерю
-   качества» в конвертации бессмысленно, дело в энкодерах (§2) или датасете.
+1. **`subfolder` silently does not work** (§2) — the model from the default config,
+   training yields a not-a-face, silence in the log; check before, not after a night.
+2. **the trainer has no `weights/`** — the glob `'**/weights/*.safetensors'` silently finds
+   nothing; the file lies in `{name}/` directly.
+3. **The `model.safetensors` symlinks** in text_encoder/{,2} are required by the loader
+   itself (the file lies as diffusers expects) — without them the base does not load.
+4. **A mirror without a token**: configs/tokenizers are taken from an ungated copy
+   of the same checkpoint, otherwise 401 on the very first download.
+5. **Progress with `\r`** — `grep step` over the raw log sees one line;
+   `tr '\r' '\n'` first.
+6. **the e4m3 → bf16 cast is exact** — the converter does not spoil the weights; looking for
+   "quality loss" in the conversion is pointless, the matter is the encoders (§2) or the dataset.
 
-## Проверка
+## Checking
 
 ```bash
-python3 -m comfyui_.trainer.comfyui_trainer_toolkit --toolkit <каталог> --base <база> \
-       --farm-ssh <хост> --farm-container <контейнер>        # вердикт «трейнер цел»
-python3 -m comfyui_.trainer.comfyui_trainer_base <монолит> <каталог> --farm-ssh … --farm-container …
-python3 -m comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # трейн
-python3 -m comfyui_.comfyui_gen <workflow.json> …                  # кадр персоны
+python3 -m comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
+       --farm-ssh <host> --farm-container <container>        # verdict "trainer intact"
+python3 -m comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
+python3 -m comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
+python3 -m comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
 ```

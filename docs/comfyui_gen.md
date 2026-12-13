@@ -1,164 +1,164 @@
-# comfyui_gen — пачка кадров персоны через ComfyUI-API
+# comfyui_gen — a batch of a person's frames through the ComfyUI API
 
-> Драйвер исполняет чужую графу: workflow API-JSON с маркерами, гейт по памяти до
-> отправки, готовый файл — в проект, на ферме не остаётся ничего лишнего.
+> The driver executes someone else's graph: a workflow API-JSON with markers, a memory gate before
+> sending, the finished file — into the project, nothing extra stays on the farm.
 
-## 1. Контракт
+## 1. Contract
 
-* workflow — API-JSON у персоны; маркеры `__PROMPT__` / `__ANCHOR__` / `__SEED__` /
-  `__DENOISE__` / `__FACE__` / `__DETAIL__` заполняет драйвер; `_mem` верхним ключом —
-  аппетит в ГиБ, обязательный.
-* Гейт: память перед отправкой всегда чистится `comfyui_gen_free` (свободна всегда,
-  цифру ниже держит кэш моделей ComfyUI, а не соседи; нет ручки `/free` — инструмент
-  сам перезапускает контейнер и ждёт живого `system_stats`), и лишь потом свободно
-  `< _mem + COMFYUI_GEN_MEM_MARGIN (0.3)` — отказ, не отправляя. Единая
-  память GB10: задача, влезшая в память только что, валит всю ферму вместе с чужими
-  процессами.
-* `--base` всегда явный: адрес фермы знает вызывающий, модуль хостов не знает.
-* Ферма — производство, проект — склад: с `--farm-ssh/--farm-container` готовый
-  результат (лора train'а, кадры run'а) скачивается в `--out` и стирается на ферме;
-  без них глухо остаётся на ферме.
+* the workflow — API-JSON sitting with the person; the markers `__PROMPT__` / `__ANCHOR__` / `__SEED__` /
+  `__DENOISE__` / `__FACE__` / `__DETAIL__` are filled by the driver; `_mem` as a top-level key —
+  the appetite in GiB, mandatory.
+* The gate: memory is always cleared before sending via `comfyui_gen_free` (free is always
+  there, a lower figure is held only by the ComfyUI model cache, not by neighbors; no `/free` handle — the tool
+  itself restarts the container and waits for a live `system_stats`), and only then, if free
+  `< _mem + COMFYUI_GEN_MEM_MARGIN (0.3)` — refusal, without sending. The GB10's
+  unified memory: a task that just fit into memory brings down the whole farm along with other people's
+  processes.
+* `--base` is always explicit: the caller knows the farm's address, the module knows no hosts.
+* The farm is production, the project is the warehouse: with `--farm-ssh/--farm-container` the finished
+  result (the train's lora, the run's frames) is downloaded into `--out` and erased on the farm;
+  without them it silently stays on the farm.
 
-## 2. Размер кадра против памяти — факты прогонов
+## 2. Frame size against memory — facts of runs
 
-Аппетит обучения — площадь кадра × число латентов батча, не «модель вообще»
-(свободно — после `comfyui_gen_free`, при текущей загрузке соседей):
+The training appetite — the frame's area × the number of latents in the batch, not "the model overall"
+(free — after `comfyui_gen_free`, at the neighbors' current load):
 
-| Задача | Площадь кадра | Свободно на гейте | Исход |
+| Task | Frame area | Free at the gate | Outcome |
 |--------|---------------|-------------------|-------|
-| train flux1-dev-fp8, заплатки @ 768×1024 (0.79 МП/кадр, 0.36 ГБ/кадр) | ~24 кадра | 93.5 | `torch.OutOfMemoryError`, не доехал до SaveLoRA |
-| train тот же @ 384×384 (0.15 МП/кадр) | те же заплатки | 92–94 | 300 шагов доходит до SaveLoRA |
-| run portrait 896×1152 (`_mem: 45`) | один кадр | 47.6 | проходил |
+| train flux1-dev-fp8, patches @ 768×1024 (0.79 MP/frame, 0.36 GB/frame) | ~24 frames | 93.5 | `torch.OutOfMemoryError`, never reached SaveLoRA |
+| train the same @ 384×384 (0.15 MP/frame) | the same patches | 92–94 | 300 steps reach SaveLoRA |
+| run portrait 896×1152 (`_mem: 45`) | one frame | 47.6 | passed |
 
-Flux построен на нативном аспекте (2D RoPE): датасет грузится целиком
-LoadImageTextDataSetFromFolder в подпапку input с именем персоны, каждый кадр
-Vae-энкодится своим, и TrainLoraNode ведёт весь список латентов РАЗНЫХ форм
-(multi-res узла; LatentBatch требовал одинаковый размер и калечил пропорции лиц,
-пока не доезжал до SaveLoRA). Драйвер лишь доводит габариты до кратно 16
-(страйд VAE 8 × патч flux 2) и жался бы пропорционально сверх бюджета площади
-`--budget` — внутри бюджета кадр идёт родным размером (лишняя площадь — чужие
-ГиБ из чужого соседства).
+Flux is built on the native aspect (2D RoPE): the dataset loads whole via
+LoadImageTextDataSetFromFolder into an input subfolder named after the person, each frame
+is Vae-encoded by its own, and TrainLoraNode drives the whole list of latents of DIFFERENT shapes
+(the node's multi-res; LatentBatch required the same size and crippled face proportions
+until it failed to reach SaveLoRA). The driver only rounds the dimensions up to multiples of 16
+(VAE stride 8 × flux patch 2) and would scale down proportionally beyond the area budget
+`--budget` — inside the budget the frame goes at its native size (extra area — someone else's
+GiB from someone else's neighborhood).
 
-## 3. Swap: в граф уходит выкройка, сборку обратно делает диспетчер
+## 3. Swap: the pattern goes into the graph, the assembler reassembles back
 
-В граф узлом `__ANCHOR__` уходит **выкройка лица**, а не целый кадр: целое фото,
-сплющенное в ~512², оставляет лицу ~150 px и резкость 1.6 против 172 у ветки
-(2026-09-15). Рендер идёт **в пропорциях выкройки** (`--render` — длинная сторона,
-кратно 16): flux построен на 2D RoPE и нативном аспекте, а овал, растянутый в
-квадрат и сжатый обратно, возвращается лицом другой формы.
+Into the graph, via the `__ANCHOR__` node, goes **the face pattern**, not the whole frame: a whole photo
+flattened to ~512² leaves the face ~150 px and sharpness 1.6 against 172 of the branch
+(2026-09-15). The render goes **in the pattern's proportions** (`--render` — the long side,
+a multiple of 16): flux is built on 2D RoPE and the native aspect, and an oval stretched into a
+square and squeezed back comes back as a face of a different shape.
 
-Сборка обратно — четыре стадии, и порядок у них жёсткий:
+Reassembly back — four stages, and their order is rigid:
 
-| Стадия | Чем | Почему здесь |
+| Stage | By what | Why here |
 |--------|-----|--------------|
-| 1. в масштаб кадра | Lanczos до размера бокса | зерно, положенное ДО сжатия, сжатием и стирается |
-| 2. тон | `ai_look_fit` до кожи кадра (`--fit`) | лицо обязано совпасть с шеей и плечами |
-| 3. фактура | `image_grain_match` | генератор отдаёт стерильный пиксель: 0.37 сигмы против 2.1 у соседней настоящей кожи (замер 3095684) |
-| 4. вшивка | `ai_mask_face` + `ai_face_paste` | контур 106 точек минус перекрытия; вне маски кадр байт в байт |
+| 1. into the frame's scale | Lanczos to the box size | grain laid down BEFORE compression is erased by compression |
+| 2. tone | `ai_look_fit` to the frame's skin (`--fit`) | the face must match the neck and shoulders |
+| 3. texture | `image_grain_match` | the generator returns a sterile pixel: sigma 0.37 against 2.1 of adjacent real skin (measurement 3095684) |
+| 4. inlay | `ai_mask_face` + `ai_face_paste` | the 106-point contour minus occlusions; outside the mask the frame is byte for byte |
 
-Гейт подгонки тона (`ai_look_fit` правит только избыток сверх разброса ядра)
-бережёт сходство, но оставляет лицо теплее соседней кожи — замер 3095684:
-минус 26 по синему против настоящей кожи рядом. Сколько из остатка доправить,
-решает `--fit` (0 — как было, 1 — полный сдвиг): на кадре, где лицо и тело в
-одном свете, разницу видно глазом раньше, чем цифрой.
+The tone-fit gate (`ai_look_fit` fixes only the excess beyond the core's spread)
+guards likeness but leaves the face warmer than the adjacent skin — measurement 3095684:
+minus 26 in blue against the real skin next to it. How much of the remainder to fix is
+decided by `--fit` (0 — as it was, 1 — full shift): on a frame where face and body are in
+one light, the difference is visible to the eye sooner than to the number.
 
-Цель стадий 2 и 3 — одно и то же окно настоящей кожи рядом с лицом
-(`image_grain_ref`), а не полоса «под подбородком»: под ним бывают волосы, и тогда
-лицо подгоняется под тон ПРИЧЁСКИ (замер 3095684: цель вышла [72,45,28] — это
-волосы, лицо ушло в оранжевую тень). Окно ищется по цветности И яркости: у
-каштановых волос цветность почти как у тёплой кожи, делит их только яркость.
+Stages 2 and 3 aim at the same window of real skin next to the face
+(`image_grain_ref`), not a band "under the chin": hair can be under it, and then
+the face is fitted to the tone of the HAIR (measurement 3095684: the target came out [72,45,28] — that is
+hair, the face went into an orange shadow). The window is searched by chromaticity AND luminance: chestnut
+hair has chromaticity close to warm skin's, only luminance separates them.
 
-Маска — контур по 106 точкам (`ai_landmark_dense`) минус перекрытия
-(`ai_mask_occlusion`). Прежний спор «эллипс по kps или прямоугольник бокса»
-(0.305 против 0.689) был спором двух неверных форм: прямоугольник стирает пряди,
-лежащие поперёк лица, эллипс режет по скулам. Перекрытие от черты лица отличает
-не яркость, а связность: прядь тянется за границу овала, бровь и губы целиком
-внутри.
+The mask — a contour over 106 points (`ai_landmark_dense`) minus occlusions
+(`ai_mask_occlusion`). The old dispute "an ellipse over kps or the box's rectangle"
+(0.305 against 0.689) was a dispute of two wrong shapes: the rectangle erases strands lying
+across the face, the ellipse cuts across the cheekbones. What tells occlusion from a facial
+feature is not brightness but connectivity: a strand stretches beyond the oval's border, an eyebrow and lips lie
+whole inside.
 
-Вердикты — в манифест: `probe`, `gen_score` (граф до склейки) и `score` (после),
-`score_set` (косинус к центроиду пачки, `was`/`now`/`ceiling` — честная шкала:
-−0.14 у чужого лица кадра, 0.78 потолок самих фотографий персоны), `fit`,
-`grain` (было/стало/цель и откуда зерно), `mask` (cover/occluded/fallback),
-`integrity`. Детекция сверки — та же `COMFYUI_GEN_QA_DET` (320): на полном кадре
-детекция крупнее дет_size роняет score в 0 (замер 2026-09-14: 0.0 при det 1024
-против 0.671 при 320). Порог приёмки — параметр `--qa-pass`, а не константа: на
-лице в сотню пикселей общий 0.5 недостижим физически, и прогон пересевался бы
-вслепую.
+The verdicts — into the manifest: `probe`, `gen_score` (the graph before compositing) and `score` (after),
+`score_set` (cosine to the batch centroid, `was`/`now`/`ceiling` — an honest scale:
+−0.14 for a foreign face of the frame, 0.78 is the ceiling of the person's own photos), `fit`,
+`grain` (was/became/target and where the grain came from), `mask` (cover/occluded/fallback),
+`integrity`. The check's detection — the same `COMFYUI_GEN_QA_DET` (320): on the full frame
+a detection larger than det_size drops score to 0 (measurement 2026-09-14: 0.0 at det 1024
+against 0.671 at 320). The acceptance threshold — a `--qa-pass` parameter, not a constant: on
+a hundred-pixel face a general 0.5 is physically unreachable, and a run would be resed
+blindly.
 
-⚠ Ветка через FaceDetailer (граф `swap_pulid.json`, Impact-Pack + Impact-Subpack,
-`bbox/face_yolov8m.pt` в `models/ultralytics/`) осталась рабочей: там крой, маска
-и вшивка живут внутри ноды. Она уместна на крупном лице; на лице в сотню пикселей
-её `guide_size` 1024 просит у лоры, обученной на 512, деталей, которых та не
-видела.
+⚠ The branch through FaceDetailer (graph `swap_pulid.json`, Impact-Pack + Impact-Subpack,
+`bbox/face_yolov8m.pt` in `models/ultralytics/`) remains working: there the crop, the mask
+and the inlay live inside the node. It is appropriate on a large face; on a hundred-pixel face
+its `guide_size` 1024 asks a lora trained on 512 for details it never
+saw.
 
-## 4. Артефакт с фермы: имя не угадать из HTTP
+## 4. The artifact from the farm: the name cannot be guessed from HTTP
 
-SaveLoRA пишет `{prefix-подпапка}/{stem}_{steps}_steps_{NNNNN}_.safetensors`, где
-NNNNN — глобальный счётчик файлов в output-ах, а не seed; у history train-графа
-`outputs: {}` (SaveLoRA — не output-нода), из `/view` имя не узнать. Поэтому забор
-артефакта — `ls`/`cat`/`rm` внутри контейнера фермы по `prefix` узла SaveLoRA, а не
-http. В проект файл уходит под чистым именем `{stem}.safetensors` — счётчик шагов
-в имени актива не нужен.
+SaveLoRA writes `{prefix-subfolder}/{stem}_{steps}_steps_{NNNNN}_.safetensors`, where
+NNNNN is the global file counter in the outputs, not the seed; the train graph's history has
+`outputs: {}` (SaveLoRA is not an output node), from `/view` the name is unknowable. So the artifact
+fetch is `ls`/`cat`/`rm` inside the farm's container by the SaveLoRA node's `prefix`, not
+http. Into the project the file goes under a clean name `{stem}.safetensors` — the step counter
+in an asset's name is not needed.
 
-## 5. Перед каждой отправкой — `comfyui_gen_free` (он же `comfyui_.comfyui_gen free`)
+## 5. Before every send — `comfyui_gen_free` (also `comfyui_.comfyui_gen free`)
 
-1. Выгрузить кэш моделей: `comfyui_gen_free()` шлёт `POST /free {unload_models,
-   free_memory}`; памяти свободна всегда ~93 ГиБ, цифра ниже бывает только от
-   кэша прошлых прогонов. Ждать, пока «само освободится», нечего.
-2. Если у этой ComfyUI ручки `/free` нет или она не ответила — тот же инструмент
-   перезапускает контейнер (`--farm-ssh/--farm-container`) и ждёт `system_stats`=200.
-3. Ручка полезна и сама по себе перед `train`/`run` из чужого окружения: свежий
-   лор по тому же пути без выгрузки кэша не перечитается (LoraLoader ключуется путём).
+1. Evict the model cache: `comfyui_gen_free()` sends `POST /free {unload_models,
+   free_memory}`; free memory is always ~93 GiB, a lower figure only comes from past runs' cache. There is nothing to
+   wait to "free by itself".
+2. If this ComfyUI has no `/free` handle or it did not answer — the same tool
+   restarts the container (`--farm-ssh/--farm-container`) and waits for `system_stats`=200.
+3. The handle is useful by itself before `train`/`run` from a foreign environment: a fresh
+   lora under the same path will not be reloaded without a cache eviction (LoraLoader keys by path).
 
-## 5. Приёмка коллекции: манифест — журнал, а спрос — состояние
+## 5. Accepting a collection: the manifest is a journal, the demand is state
 
-`comfyui_collection_status(каталог персоны)` сшивает `scenes.dataset.json` (что должно)
-с `collection/manifest.json` (что нагенерено) и отвечает одной строкой: сколько сцен
-закрыто, какие провалены с каким лучшим скором (добивать seed+1000), каких кадров нет
-вовсе. Перескоривать ничего не умеет и не должен — вердикт строится на готовых
-`score/pass` из строк; сцене без лица (`face_on=false`) скор не нужен, там закрыта
-любая строка.
+`comfyui_collection_status(person's directory)` stitches `scenes.dataset.json` (what should be)
+with `collection/manifest.json` (what was generated) and answers in one line: how many scenes are
+closed, which are failed with what best score (to finish off with seed+1000), which frames are
+missing entirely. It cannot and must not rescore anything — the verdict is built on ready
+`score/pass` from the rows; a scene without a face (`face_on=false`) needs no score, there any
+row closes it.
 
-## 3.1. Приёмка заплатки: что именно меряется
+## 3.1. Accepting a patch: what exactly is measured
 
-Строка манифеста — не журнал, а бланк приёмки: по ней кадр принимают или
-отклоняют, не открывая. Шесть групп, и они отвечают на разные вопросы.
+A manifest row is not a journal but an acceptance form: by it a frame is accepted or
+rejected without opening it. Six groups, and they answer different questions.
 
-| Поле | Вопрос | Годно, когда |
+| Field | Question | Good when |
 |------|--------|--------------|
-| `integrity.outside` | тронут ли кадр вне маски | **строго 0**. Не порог, а инвариант: любое другое значение — дефект инструмента |
-| `integrity.seam` | видно ли границу | единицы; десятки означают, что маска резала по живому |
-| `score_set` (`was` → `now`, `ceiling`) | **сменилось ли лицо и на чьё** | доля пути `(now − was)/(ceiling − was)`; абсолютного порога нет — у каждой персоны свой потолок |
-| `score` | косинус к выбранному якорю | вторично: несёт ещё и ракурс якоря |
-| `fit.before` → `fit.after` | попал ли тон в кожу кадра | разница по каналам — единицы; десятки по синему читаются как «лицо из другого кадра» |
-| `grain.now` против `grain.want` | не стерильна ли кожа | коридор 0.8–1.25 от эталона |
-| `grain.skin_part`, `grain.from` | по чему равнялись | `skin_part ≥ 0.5` и `from: 'кадр'`; `'гаусс'` значит, что кожи рядом не нашлось |
-| `mask.fallback`, `mask.occluded` | отработали ли перекрытия | `fallback: false`; `occluded = 0` на кадре с чёлкой — порог не сработал |
+| `integrity.outside` | is the frame touched outside the mask | **strictly 0**. Not a threshold but an invariant: any other value is a tool defect |
+| `integrity.seam` | is the border visible | units; tens mean the mask cut through live content |
+| `score_set` (`was` → `now`, `ceiling`) | **did the face change and into whose** | the share of the path `(now − was)/(ceiling − was)`; there is no absolute threshold — each person has their own ceiling |
+| `score` | cosine to the chosen anchor | secondary: it also carries the anchor's camera angle |
+| `fit.before` → `fit.after` | did the tone hit the frame's skin | per-channel difference — units; tens in blue read as "a face from another frame" |
+| `grain.now` against `grain.want` | is the skin sterile | corridor 0.8–1.25 of the reference |
+| `grain.skin_part`, `grain.from` | what was used as the benchmark | `skin_part ≥ 0.5` and `from: 'кадр'`; `'гаусс'` means no skin was found nearby |
+| `mask.fallback`, `mask.occluded` | did the occlusions work | `fallback: false`; `occluded = 0` on a frame with a fringe — the threshold did not fire |
 
-Чего числа не ловят и что смотрят глазами: **мимика и поза** (денуаз меняет их
-вместе с лицом), сохранность прядей поверх лица, отсутствие узора или линии на
-коже (следы плитки зерна), силуэт лица внутри исходного контура.
+What the numbers do not catch and what is looked at by eye: **mimics and pose** (denoise changes them
+along with the face), preservation of strands over the face, absence of a pattern or line on
+the skin (grain-tile traces), the face's silhouette inside the original contour.
 
-## 3.2. Где на лице мерить: зоны от точек, а не доли от коробки
+## 3.2. Where on the face to measure: zones from points, not shares of the box
 
-`ai_landmark_zones(kps)` отдаёт окна четырёх зон — `cheek`, `forehead`,
-`nasolabial`, `eye_corner` — в абсолютных координатах кадра. Чистая геометрия
-по пяти точкам: у кого `kps` уже есть (`ai_face_centroid`, `ai_face_crop`),
-второго прохода детектора не платит.
+`ai_landmark_zones(kps)` returns windows of four zones — `cheek`, `forehead`,
+`nasolabial`, `eye_corner` — in the frame's absolute coordinates. Pure geometry
+over five points: whoever already has `kps` (`ai_face_centroid`, `ai_face_crop`)
+does not pay for a second detector pass.
 
-⚠⚠ **Долями от коробки лица эти окна задавать нельзя, хотя так и тянет.**
-Коробка осей не поворачивает, и на наклонённой голове точка «0.25 ширины, 0.62
-высоты» уезжает с щеки **на глаз**: в замер фактуры идут ресницы, в эталон
-цвета — белок. Ошибка систематическая, а не шум: селфи почти всегда с
-наклоном, генерации почти всегда прямые, и сравнивается ресница с щекой. Так
-полгода жил замер кожи в PersonaAI, и поймалось это только рисованием окна
-поверх лица.
+⚠⚠ **These windows cannot be set as shares of the face's box, tempting as it is.**
+The box does not rotate its axes, and on a tilted head the point "0.25 width, 0.62
+height" leaves the cheek **onto the eye**: eyelashes go into the texture measurement, the
+whites of the eye into the color reference. The error is systematic, not noise: selfies are almost always
+tilted, generations almost always upright, and an eyelash gets compared with a cheek. That is how
+the skin measurement lived for half a year in PersonaAI, and it was caught only by drawing the window
+over the face.
 
-⚠ Подбородка среди зон нет намеренно: вертикальная мерка «глаза→рот» сжимается
-при поднятой голове (0.96 межглазного против 1.13 у прямого кадра), и зона
-уезжает на челюсть. Ниже рта пяти точек нет — подпереть догадку нечем.
+⚠ There is deliberately no chin among the zones: the vertical measure "eyes→mouth" compresses
+when the head is raised (0.96 of the inter-eye against 1.13 of an upright frame), and the zone
+slides onto the jaw. Below the mouth there are no five points — there is nothing to prop the guess with.
 
-**Проверять окно рисованием, а не доверием:**
+**Check a window by drawing it, not by trusting it:**
 
 ```python
 from image_.image_hotspot import image_hotspot_overlay
@@ -166,54 +166,53 @@ image_hotspot_overlay(path, rects=[], boxes=list(zones.values()),
                       labels=list(zones), points=face['kps'], out='check.png')
 ```
 
-`boxes` принимает запись `(x0, y0, x1, y1)` — ту же, что у `crop`,
-`image_grain_measure(box=…)` и самих зон; `points` рисует ориентиры, от
-которых окно построено. Одна картинка отвечает и «на месте ли окно», и
-«почему оно там».
+`boxes` takes the `(x0, y0, x1, y1)` tuple — the same one as in `crop`,
+`image_grain_measure(box=…)` and the zones themselves; `points` draws the landmarks the
+window was built from. One picture answers both "is the window in place" and
+"why it is there".
 
-## 3.3. Смотреть кадр глазами: `ai_face_view`
+## 3.3. Looking at a frame by eye: `ai_face_view`
 
-`ai_face_crop` кроит **без ресайза** — у неё контракт «ровно эти пиксели,
-генератор платит только за них». Для человеческого взгляда нужен обратный
-контракт: один и тот же размер на экране, каким бы ни был исходник, иначе два
-кадра сравниваются не по коже, а по масштабу. Это `ai_face_view(path, out,
-width=900)` → `{'out','box','face_px','scale','small'}`.
+`ai_face_crop` crops **without resizing** — its contract is "exactly these pixels,
+the generator pays only for them". For the human eye the reverse contract is needed: the same size
+on screen whatever the source, otherwise two frames are compared by scale, not by skin. That is
+`ai_face_view(path, out, width=900)` → `{'out','box','face_px','scale','small'}`.
 
-⚠ `face_px` — ширина лица В ИСХОДНИКЕ, а `small: True` значит, что крой
-пришлось РАСТЯНУТЬ. По такой картинке судить о фактуре нельзя: растяжение
-рисует свою.
+⚠ `face_px` is the face's width IN THE SOURCE, and `small: True` means the crop
+had to be ENLARGED. Texture cannot be judged from such a picture: the enlargement
+draws its own.
 
-## Цена прогона: где на самом деле уходит время
+## The cost of a run: where the time actually goes
 
-Замер 2026-09-15 (swap одного кадра 800×1200, рендер 560×768): собственно
-сэмплинг — минуты, но рядом стоят две статьи расхода, которые дороже него.
+Measurement 2026-09-15 (swap of one 800×1200 frame, render 560×768): the sampling
+itself — minutes, but standing next to it are two expense items dearer than it.
 
-| Статья | Было | Чем лечится |
+| Item | Was | Cured by |
 |--------|------|-------------|
-| ранжирование якоря и центроид: детекция по 209 патчам на CPU **каждый прогон** | 8–15 минут | кэши `anchors.json` и `centroid.json` рядом с пачкой (пересчёт только при смене числа файлов) |
-| `FaceAnalysis` поднимает весь пак — детекция, 2d106, 3d68, пол-возраст, эмбединг | ×5 прогонов модели на кадр | `_face_app(..., modules=('detection','recognition'))` там, где нужен только косинус и коробка |
-| выгрузка кэша моделей перед КАЖДОЙ отправкой (`comfyui_gen_free`) | перезагрузка flux (17 ГБ) на каждый прогон | осознанная цена гейта памяти: ферма общая. Для серии прогонов подряд по одному графу — кандидат на пересмотр (проверять `ram_free` до выгрузки) |
+| anchor and centroid ranking: detection over 209 patches on CPU **every run** | 8–15 minutes | the `anchors.json` and `centroid.json` caches next to the batch (recompute only when the file count changes) |
+| `FaceAnalysis` raises the whole pack — detection, 2d106, 3d68, gender-age, embedding | ×5 model runs per frame | `_face_app(..., modules=('detection','recognition'))` where only the cosine and the box are needed |
+| evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory gate: the farm is shared. For a series of runs in a row over one graph — a candidate for revision (check `ram_free` before eviction) |
 
-## Грабли
+## Rakes
 
-1. **Счётчик в имени лоры ≠ seed** — старый артефакт отличается от свежего только
-   имён, молча скачаешь болванку; только ls по stem.
-2. **Лор обновлён, а рестарта не было** — LoraLoader отдаёт кэш по пути, генерится
-   прежним лицом, манифест этого не видит.
-3. **`_mem` без замера** — 768×1024 обучение падало OOM при свободных 93.5: гейт
-   из воздуха не собирают, число берут из фактического прогонов (таблица §2).
-4. **Промежуточное забыли стереть** — ферма забивается png прежних прогонов; скачанное
-   в проект на ферме не живёт.
-5. **Манифест прочитали как состояние** — это журнал по строке на кадр: сколько сцен
-   закрыто и какие добивать, выводит `comfyui_collection_status`, а не ручной разбор строк.
-6. **Саппак/детектор не доустановлены** — в v8 FaceDetailer без ComfyUI-Impact-Subpack
-   не знает `UltralyticsDetectorProvider`, а без `models/ultralytics/bbox/face_yolov8m.pt`
-   провайдер молча пуст — граф swap не стартует вообще.
+1. **The counter in the lora's name ≠ seed** — an old artifact differs from a fresh one only by
+   names, silently download a blank; ls by stem only.
+2. **The lora was updated, but there was no restart** — LoraLoader returns the cache by path, generation
+   runs with the old face, the manifest does not see it.
+3. **`_mem` without a measurement** — 768×1024 training fell OOM at 93.5 free: the gate
+   is not assembled from thin air, the number is taken from actual runs (the table in §2).
+4. **The intermediate was forgotten to be erased** — the farm clogs with pngs of past runs; what was
+   downloaded into the project does not live on the farm.
+5. **The manifest was read as state** — it is a journal, one row per frame: how many scenes are
+   closed and which to finish off is output by `comfyui_collection_status`, not manual row parsing.
+6. **Subpack/detector not installed** — in v8 FaceDetailer without ComfyUI-Impact-Subpack does not
+   know `UltralyticsDetectorProvider`, and without `models/ultralytics/bbox/face_yolov8m.pt`
+   the provider is silently empty — the swap graph does not start at all.
 
-## Проверка
+## Checking
 
 ```bash
-PYTHONPATH=. python3 -m comfyui_.comfyui_gen train --help     # импорт+CLI, тяжёлый стек ленив
-PYTHONPATH=. python3 -m comfyui_.comfyui_collection <каталог персоны>   # вердикт о коллекции
-curl -s <ферма>/system_stats | head -c 200                # ферма жива и что свободно
+PYTHONPATH=. python3 -m comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
+PYTHONPATH=. python3 -m comfyui_.comfyui_collection <person's directory>   # the collection verdict
+curl -s <farm>/system_stats | head -c 200                # the farm is alive and what is free
 ```

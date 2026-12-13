@@ -1,78 +1,79 @@
-# Datetime Rules — время и часовые пояса
+# Datetime Rules — time and time zones
 
-> Одно правило на всё: **любая метка времени, которую видит человек, показывается в
-> часовом поясе из настройки `timezone`.** Человек сверяет её с часами на стене, а не
-> с часами контейнера.
+> One rule covers everything: **any timestamp a human sees is shown in the time zone
+> from the `timezone` setting.** A person checks it against the wall clock, not
+> against the container's clock.
 
-## 1. Три пояса, которые разъезжаются
+## 1. Three zones that drift apart
 
-Контейнеры живут по UTC — и приложение, и база. Пользователь живёт в своём поясе.
-Настройка `timezone` в таблице настроек (`'+3'`, `'UTC-2'`) говорит, в каком именно.
+Containers live by UTC — both the application and the database. The user lives in
+their own zone. The `timezone` setting in the settings table (`'+3'`, `'UTC-2'`) says
+which one exactly.
 
-Отсюда три источника времени, и они не совпадают:
+Hence three sources of time, and they do not agree:
 
-| Источник | Что даёт |
+| Source | What it gives |
 |----------|----------|
-| `datetime.now()` в контейнере | пояс образа — UTC по совпадению настроек, а не по замыслу |
-| `NOW()` / `CURRENT_TIMESTAMP` в базе | пояс базы — тоже UTC |
-| настройка `timezone` | пояс, в котором человек читает |
+| `datetime.now()` in the container | the image's zone — UTC by a coincidence of settings, not by design |
+| `NOW()` / `CURRENT_TIMESTAMP` in the database | the database's zone — also UTC |
+| the `timezone` setting | the zone in which the human reads |
 
-Правило простое: **хранение — в UTC, показ — в поясе настройки.**
+The rule is simple: **store in UTC, display in the setting's zone.**
 
-## 2. Что делать при показе
+## 2. What to do when displaying
 
-Время, прочитанное из базы, перед показом сдвигается. Никаких «и так сойдётся»:
-разница в три часа выглядит как метка из будущего или из прошлого, и человек
-начинает искать несуществующий сбой.
+Time read from the database is shifted before display. No "it will roughly match":
+a three-hour gap looks like a stamp from the future or from the past, and the person
+starts looking for a failure that does not exist.
 
 ```python
 offset = await setting_get('timezone', '+0')
 shown = datetime_offset_apply(row['created_at'], offset)
 ```
 
-**Настройку читать один раз на пачку.** Меток в списке десятки; запрос на каждую —
-запрос на пустом месте. Разовый показ обходится готовым `datetime_local(value)`,
-который смещение возьмёт сам.
+**Read the setting once per batch.** A list holds dozens of stamps; a query per row is
+a query for nothing. A one-off display is covered by the ready `datetime_local(value)`,
+which takes the offset itself.
 
-Наступали дважды. Первый раз — журнал работы агентов показывал шаги на три часа
-раньше, чем они случились, и «47 минут без записей» приходилось пересчитывать
-руками. Второй — страница с чужими метками, где часть значений шла из базы, часть
-из приложения, и они расходились между собой в одной таблице.
+We stepped on it twice. The first time — the agent work journal showed steps three hours
+earlier than they happened, and "47 minutes without entries" had to be recomputed
+by hand. The second — a page with foreign stamps where some values came from the database and some
+from the application, and they disagreed with each other in one table.
 
-## 3. Что делать при сравнении
+## 3. What to do when comparing
 
-Сравнивать можно только величины **из одного источника**. Классическая ловушка:
-метка записана приложением в поясе настройки, а свежесть её проверяют через `NOW()`
-базы. При расхождении поясов запись либо вечно «свежая», либо мгновенно «протухшая»
-— и то, и другое выглядит как случайный сбой, а не как ошибка в поясах.
+You may compare only values **from one source**. The classic trap: the stamp was written
+by the application in the setting's zone, and its freshness is checked through the database's `NOW()`.
+With zones apart, a record is either forever "fresh" or instantly "rotten" —
+and either looks like a random failure, not a zone mistake.
 
 ```python
-# Так: обе стороны из одного источника
+# Like this: both sides from one source
 stale_before = await datetime_now() - timedelta(seconds=60)
 "... WHERE last_seen_at >= %s", (stale_before,)
 
-# Не так: метку писало приложение, порог считает база
+# Not like this: the app wrote the stamp, the database computes the threshold
 "... WHERE last_seen_at >= NOW() - INTERVAL 60 SECOND"
 ```
 
-Это же относится к ручным проверкам: `TIMESTAMPDIFF(SECOND, <метка>, NOW())` над
-колонкой, которую пишет приложение, даст разницу поясов, а не возраст записи.
+The same applies to manual checks: `TIMESTAMPDIFF(SECOND, <stamp>, NOW())` over a
+column the application writes gives the zone difference, not the record's age.
 
-## 4. Колонки, которые читает фронтенд сам
+## 4. Columns the frontend reads on its own
 
-Отдельный случай: значение уходит в браузер, и он переводит его сам —
-`new Date(str + 'Z')`. Такие колонки пишутся **строго в UTC** и на сервере не
-сдвигаются: иначе сдвиг применится дважды.
+A separate case: the value goes to the browser, and the browser converts it itself —
+`new Date(str + 'Z')`. Such columns are written **strictly in UTC** and are not
+shifted on the server: otherwise the shift is applied twice.
 
-Признак у колонки один на всю жизнь. Если её пишут в UTC для фронтенда, значит
-никакой серверный показ её сдвигать не должен, и наоборот. Смешение двух
-соглашений в одной таблице — источник расхождений, которые ловятся глазами и
-никогда автотестами.
+A column has this feature for life. If it is written in UTC for the frontend, then
+no server-side display may shift it, and vice versa. Mixing two conventions
+in one table is a source of discrepancies caught by the eye and
+never by autotests.
 
-## 5. Чек-лист
+## 5. Checklist
 
-- [ ] Новая метка времени: решено, кто её читает — сервер или браузер;
-- [ ] показ человеку идёт через смещение из настройки;
-- [ ] настройка прочитана один раз на список, а не на строку;
-- [ ] сравнение свежести берёт обе стороны из одного источника;
-- [ ] в ручных запросах к базе `NOW()` не сравнивается с меткой приложения.
+- [ ] a new timestamp: decided who reads it — the server or the browser;
+- [ ] display to a human goes through the offset from the setting;
+- [ ] the setting is read once per list, not per row;
+- [ ] the freshness comparison takes both sides from one source;
+- [ ] in manual database queries `NOW()` is not compared with an application stamp.
