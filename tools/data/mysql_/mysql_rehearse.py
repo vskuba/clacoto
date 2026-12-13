@@ -1,42 +1,42 @@
 """
-Миграция на копии боевой базы: прогнать дважды и показать, что вышло.
+A migration on a copy of the live database: run it twice and show what came out.
 
-Миграцию нельзя проверить на своей базе: она отличается от прода данными, а
-ломается миграция как раз на них. Ручной круг выглядит так — `mysqldump` через
-ssh, `DROP DATABASE`, залить, применить, применить **второй раз**, сверить. Минут
-двадцать, и каждый раз забывается какая-нибудь таблица.
+A migration cannot be checked on one's own database: it differs from production in data, and
+a migration breaks exactly on that data. The manual round looks like this — `mysqldump` over
+ssh, `DROP DATABASE`, load, apply, apply **a second time**, compare. Twenty
+minutes, and every time some table gets forgotten.
 
-## Что ловит
+## What it catches
 
-Замерено на живых миграциях, все четыре поломки нашлись здесь, а не на проде:
+Measured on live migrations, all four breakages were found here, not in production:
 
-- `JSON_EXTRACT` падает на пустой `metadata` — у пяти шагов прода она не JSON, и
-  миграция обрывается на середине;
-- `%if talk_history%` не переименовался: замена искала `%talk_history%`, а перед
-  именем стоит `%if `;
-- якорь вставки промахнулся мимо главного шага;
-- у столбцов разное сличение (`utf8mb4_general_ci` против `utf8mb4_0900_ai_ci`),
-  и сравнение с переменной роняет запрос.
+- `JSON_EXTRACT` falls over on an empty `metadata` — for five of production's steps it is not JSON, and
+  the migration aborts midway;
+- `%if talk_history%` did not rename: the substitution looked for `%talk_history%`, but `%if ` stands before
+  the name;
+- the insert anchor missed the main step;
+- the columns have different collations (`utf8mb4_general_ci` vs `utf8mb4_0900_ai_ci`),
+  and comparing with a variable drops the query.
 
-## ⚠ Второй прогон обязателен
+## ⚠ The second run is mandatory
 
-Миграции применяются повторно чаще, чем кажется: восстановление базы, второй
-контур, случайный перезапуск. Неидемпотентная либо падает, либо тихо удваивает
-сделанное — и заметить это на проде уже некому.
+Migrations get applied repeatedly more often than it seems: database recovery, a second
+contour, a random restart. A non-idempotent one either falls over or quietly doubles
+what it did — and on production there is nobody left to notice.
 
-## ⚠ Таблицы выводятся сами
+## ⚠ Tables come out on their own
 
-По названным именам подтягиваются те, на которые они ссылаются внешними ключами:
-без родительских таблиц заливка падает на `Cannot add or update a child row`, а
-без справочников (`*_type`) — на вставке. Так и было: `agent_workflow_step_type`
-забылся, и репетиция упала не на миграции, а на подготовке.
+By the named names it pulls in those they reference by foreign keys:
+without the parent tables the load falls over on `Cannot add or update a child row`, and
+without the reference tables (`*_type`) — on the insert. That is how it was: `agent_workflow_step_type`
+got forgotten, and the rehearsal fell over not on the migration but on the preparation.
 
-## Два вкуса
+## Two flavors
 
-| Вкус | Когда | Что прогоняет |
+| Flavor | When | What it runs |
 |------|-------|---------------|
-| `yoyo` (умолчание) | SQL-миграции поверх среза прода | `--dump` → применить → применить снова, сверить выводы |
-| `doctrine` | PHP-сервис на Doctrine migrations | одноразовая MySQL + console-цепочка up → prev ×N → up, счётчики строк и вердикт идемпотентности — владелец `mysql_rehearse_doctrine` |
+| `yoyo` (default) | SQL migrations over a production slice | `--dump` → apply → apply again, compare outputs |
+| `doctrine` | a PHP service on Doctrine migrations | a disposable MySQL + console chain up → prev ×N → up, row counters and the idempotency verdict — the owner is `mysql_rehearse_doctrine` |
 """
 import argparse
 import re
@@ -48,34 +48,34 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
-# Сколько ждём снятия среза. Дамп нескольких таблиц через ssh идёт секунды, но
-# канал бывает медленным, а обрыв на середине даёт негодную копию.
+# How long we wait for the slice to be taken. A dump of several tables over ssh takes seconds, but
+# the channel can be slow, and a break midway yields a useless copy.
 MYSQL_REHEARSE_DUMP_TIMEOUT = 600
 
-# Сколько ждём саму миграцию. Долгая — обычно признак того, что она перебирает
-# строки поштучно, и это стоит увидеть до прода.
+# How long we wait for the migration itself. A long one is usually a sign
+# it walks rows one by one, and that is worth seeing before production.
 MYSQL_REHEARSE_APPLY_TIMEOUT = 900
 
 
 def mysql_rehearse_tables(tables: list, dump_cmd: str) -> list:
     """
-    Дополнить список таблиц теми, без которых копия не зальётся.
+    Extend the list of tables with those without which the copy will not load.
 
     Args:
-        tables: что назвал человек.
-        dump_cmd: команда, печатающая схему (нужна, чтобы спросить ключи).
+        tables: what the human named.
+        dump_cmd: a command printing the schema (needed to ask about keys).
 
     Returns:
-        Список таблиц, включая родительские по внешним ключам.
+        The list of tables, including parents by foreign keys.
 
-    ⚠ Спрашиваем **у источника**, а не у своей базы: набор таблиц у них может
-    расходиться, и достроить по своей — значит недосчитаться чужих.
+    ⚠ We ask **the source**, not one's own database: their table sets may
+    diverge, and completing by one's own means missing someone else's.
     """
-    # ⚠ Имена таблиц уезжают **в текст запроса**, а не подстановкой: этого не
-    # умеет ни одна база. Поэтому отсекаем всё, что не похоже на имя таблицы —
-    # подстановки здесь нет, а склейка есть.
+    # ⚠ Table names go **into the query text**, not by substitution: no database
+    # can do the latter. Therefore we cut off everything that does not look like a table name —
+    # there is no substitution here, but there is splicing.
     want = [one.strip() for one in tables
             if one.strip() and _name_ok(one.strip())]
     if not want:
@@ -95,37 +95,36 @@ def mysql_rehearse_tables(tables: list, dump_cmd: str) -> list:
 def mysql_rehearse_run(migration: str, dump_cmd: str, apply_cmd: str,
                        reset_cmd: str) -> dict:
     """
-    Прогнать миграцию на свежей копии дважды.
+    Run the migration twice on a fresh copy.
 
     Args:
-        migration: путь к файлу миграции.
-        dump_cmd: команда, печатающая дамп нужных таблиц.
-        apply_cmd: команда, принимающая SQL на вход (в неё уйдёт и дамп, и
-            миграция).
-        reset_cmd: команда, заводящая пустую базу заново.
+        migration: path to the migration file.
+        dump_cmd: a command printing the dump of the needed tables.
+        apply_cmd: a command taking SQL on input (both the dump and the
+            migration go into it).
+        reset_cmd: a command recreating an empty database from scratch.
 
     Returns:
-        `{'clean': вывод первого прогона, 'again': вывод второго,
-          'idempotent': совпали ли они}`.
+PLACEHOLDER_WILL_NOT_MATCH
 
     Raises:
-        RuntimeError: подготовка или прогон не удались.
+        RuntimeError: the preparation or a run failed.
 
-    ⚠ Совпадение выводов — **признак, а не доказательство** идемпотентности:
-    миграция может печатать одно, а делать разное. И обратное тоже неверно:
-    расхождение бывает честным — миграция со строкой «ДО» покажет `0` в первый
-    раз и `5` во второй, хотя данные после обоих прогонов одинаковы.
+    ⚠ Matching outputs are **a sign, not proof** of idempotency:
+    a migration can print the same yet do different things. The reverse is also false:
+    a divergence can be honest — a migration with a «ДО» line will show `0` the first
+    time and `5` the second, although the data after both runs is the same.
 
-    ⚠⚠ Поэтому сравниваются **строки с «ПОСЛЕ»**, а не весь вывод: «ДО» по
-    смыслу обязано меняться, «ПОСЛЕ» — нет. Поймано на первой же живой
-    миграции, где инструмент закричал о беде, которой не было.
+    ⚠⚠ Therefore **the lines with «ПОСЛЕ»** are compared, not the whole output: «ДО»
+    by meaning must change, «ПОСЛЕ» must not. Caught on the very first live
+    migration, where the tool cried about trouble that did not exist.
     """
     text = Path(migration).read_text(encoding='utf-8')
 
     _run(reset_cmd, MYSQL_REHEARSE_DUMP_TIMEOUT)
     dump = _run(dump_cmd.replace('{sql}', ''), MYSQL_REHEARSE_DUMP_TIMEOUT)
     if not dump.strip():
-        raise RuntimeError('дамп пуст: проверьте команду снятия среза')
+        raise RuntimeError('dump is empty: check the command that takes the slice')
     _feed(apply_cmd, dump)
 
     clean = _feed(apply_cmd, text)
@@ -136,30 +135,30 @@ def mysql_rehearse_run(migration: str, dump_cmd: str, apply_cmd: str,
 
 
 def mysql_rehearse_format(result: dict) -> str:
-    """Отчёт о репетиции словами."""
-    mark = 'да' if result.get('idempotent') else '⚠ НЕТ — второй прогон дал иное'
+    """The rehearsal report in words."""
+    mark = 'yes' if result.get('idempotent') else '⚠ NO — the second run gave something else'
 
-    return ('── чистый прогон\n' + (result.get('clean') or '(без вывода)')
-            + '\n\n── повтор\n' + (result.get('again') or '(без вывода)')
-            + f'\n\nидемпотентна: {mark}')
+    return ('── clean run\n' + (result.get('clean') or '(no output)')
+            + '\n\n── repeat\n' + (result.get('again') or '(no output)')
+            + f'\n\nidempotent: {mark}')
 
 
 def _name_ok(name: str) -> bool:
-    """Похоже ли на имя таблицы: буквы, цифры, подчёркивание, точка схемы.
+    """Whether it looks like a table name: letters, digits, underscore, schema dot.
 
-    ⚠ Пропущенная кавычка здесь — не «неаккуратность», а чужой SQL в запросе к
-    боевой схеме. Имя таблицы подстановкой не передашь, поэтому проверка на
-    входе — единственная защита.
+    ⚠ A missing quote here is not "sloppiness" but someone else's SQL in a query against
+    the live schema. A table name cannot be passed by substitution, so the check
+    at the entrance is the only defense.
     """
     return bool(re.fullmatch(r'[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?', str(name)))
 
 
 def _run(command: str, timeout: int) -> str:
-    """Выполнить команду оболочки и вернуть её вывод.
+    """Run a shell command and return its output.
 
-    ⚠ `shell=True` намеренно: сюда приходят команды с `docker exec` и ssh, где
-    кавычки идут в три слоя. Строка берётся из своей же командной строки, чужого
-    ввода здесь нет.
+    ⚠ `shell=True` is deliberate: commands with `docker exec` and ssh arrive here, where
+    quotes run three layers deep. The string comes from one's own command line, there is no
+    foreign input here.
     """
     got = subprocess.run(command, shell=True, capture_output=True,
                          text=True, errors='replace', timeout=timeout)
@@ -170,17 +169,17 @@ def _run(command: str, timeout: int) -> str:
 
 
 def _feed(command: str, payload: str) -> str:
-    """Скормить SQL команде на вход и вернуть её вывод вместе с ошибками.
+    """Feed SQL to a command on input and return its output together with errors.
 
-    ⚠ Ошибку **не бросаем**: отказ миграции — это и есть то, ради чего
-    репетиция; его надо показать человеку, а не спрятать под исключением.
+    ⚠ We **do not raise** an error: a migration failure is exactly what the
+    rehearsal is for; it must be shown to the human, not hidden under an exception.
 
-    ⚠⚠ `errors='replace'`, и это не украшение. Клиент MySQL цитирует в ошибке
-    **кусок данных**, а данные лежат как угодно — `latin1`, обрезанный UTF-8,
-    бинарь. Без этого довода репетиция падала `UnicodeDecodeError` в недрах
-    `subprocess`, не дойдя до вывода: вместо отказа миграции человек получал
-    трассировку питона, в которой ни миграции, ни SQL не упомянуто вовсе.
-    Поймано живьём на `chat_initiative` (байт `0x8d` в выводе клиента).
+    ⚠⚠ `errors='replace'`, and that is no decoration. The MySQL client quotes in the error
+    **a piece of data**, and data lies any which way — `latin1`, truncated UTF-8,
+    binary. Without this argument the rehearsal fell over with `UnicodeDecodeError` deep inside
+    `subprocess`, never reaching the output: instead of a migration failure the human got
+    a python traceback in which neither the migration nor SQL is mentioned at all.
+    Caught live on `chat_initiative` (byte `0x8d` in the client output).
     """
     got = subprocess.run(command, shell=True, input=payload,
                          capture_output=True, text=True, errors='replace',
@@ -190,14 +189,14 @@ def _feed(command: str, payload: str) -> str:
 
 
 def _after(text: str) -> str:
-    """Часть вывода, которая обязана совпасть у обоих прогонов.
+    """The part of the output that must match between the two runs.
 
-    ⚠ Берём **итог**, а не весь вывод: строка «ДО» по смыслу разная — первый
-    прогон видит нетронутую базу, второй уже свою работу. Совпасть обязано
-    «ПОСЛЕ»: если оно разное, миграция вправду сделала что-то дважды.
+    ⚠ We take **the tally**, not the whole output: the «ДО» line differs by meaning — the first
+    run sees an untouched database, the second sees its own work. «ПОСЛЕ» must match: if it
+    differs, the migration really did something twice.
 
-    ⚠ Нет ни одной строки с «ПОСЛЕ» — сравниваем всё: у миграции может не быть
-    проверочных запросов вовсе, и тогда лучше лишняя тревога, чем пропущенная.
+    ⚠ Not a single line with «ПОСЛЕ» — we compare everything: a migration may have no
+    check queries at all, and then extra alarm is better than a missed one.
     """
     lines = [line.rstrip() for line in str(text).splitlines() if line.strip()]
     tail = [line for line in lines
@@ -205,8 +204,8 @@ def _after(text: str) -> str:
     if not tail:
         return '\n'.join(lines)
 
-    # ⚠ Вместе со строкой берём и следующую: в табличном выводе mysql значения
-    # стоят в той же строке, а в вертикальном (`\G`) — под ней.
+    # ⚠ Together with the line we take the next one too: in mysql's tabular output values
+    # stand on the same line, and in the vertical one (`\G`) — under it.
     out = []
     for i, line in enumerate(lines):
         if 'ПОСЛЕ' in line or 'AFTER' in line.upper():
@@ -217,26 +216,26 @@ def _after(text: str) -> str:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Прогнать миграцию на свежей копии дважды (yoyo) или up→prev→up на одноразовой MySQL (doctrine).')
-    parser.add_argument('target', help='yoyo: файл миграции; doctrine: корень репозитория')
+        description='Run the migration twice on a fresh copy (yoyo) or up->prev->up on a disposable MySQL (doctrine).')
+    parser.add_argument('target', help='yoyo: the migration file; doctrine: the repository root')
     parser.add_argument('--flavor', choices=('yoyo', 'doctrine'), default='yoyo',
-                        help='что прогонять (см. «Два вкуса» в докстринге)')
+                        help='what to run (see "Two flavors" in the docstring)')
     parser.add_argument('--dump', default='',
-                        help='команда, печатающая дамп; `{sql}` в ней заменится '
-                             'на служебный запрос при --tables')
+                        help='a command printing the dump; `{sql}` in it will be replaced '
+                             'with the service query when using --tables')
     parser.add_argument('--apply', default='',
-                        help='команда, принимающая SQL на вход')
+                        help='a command taking SQL on input')
     parser.add_argument('--reset', default='',
-                        help='команда, заводящая пустую базу заново')
+                        help='a command recreating an empty database from scratch')
     parser.add_argument('--tables', default='',
-                        help='таблицы через запятую: покажет, каких не хватает '
-                             'по внешним ключам, и ничего не прогонит')
+                        help='tables comma-separated: shows which are missing '
+                             'by foreign keys, and runs nothing')
     parser.add_argument('--worktree', default='',
-                        help='doctrine: копия, чей код крутится; пусто — сам репозиторий')
-    parser.add_argument('--image', default='mysql:8.0', help='doctrine: образ mysql')
-    parser.add_argument('--prev', type=int, default=1, help='doctrine: сколько миграций откатить')
+                        help='doctrine: the copy whose code runs; empty — the repository itself')
+    parser.add_argument('--image', default='mysql:8.0', help='doctrine: the mysql image')
+    parser.add_argument('--prev', type=int, default=1, help='doctrine: how many migrations to roll back')
     parser.add_argument('--sql-check', default='',
-                        help='doctrine: контрольный запрос, сверяемый между фазами')
+                        help='doctrine: a control query compared between phases')
     args = parser.parse_args()
 
     try:
@@ -253,9 +252,9 @@ if __name__ == '__main__':
             raise SystemExit(0)
         for flag in ('--dump', '--apply', '--reset'):
             if not getattr(args, flag[2:].replace('-', '_')):
-                raise RuntimeError(f'{flag} обязателен для вкуса yoyo')
+                raise RuntimeError(f'{flag} is required for the yoyo flavor')
 
         print(mysql_rehearse_format(
             mysql_rehearse_run(args.target, args.dump, args.apply, args.reset)))
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

@@ -1,16 +1,16 @@
-"""`mysql_rehearse_doctrine_test`: docker, mysql-клиент и php-прогон — подставками; git не нужен."""
+"""`mysql_rehearse_doctrine_test`: docker, the mysql client and the php run are stand-ins; git is not needed."""
 import re
 import subprocess
 import tempfile
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
@@ -55,7 +55,7 @@ final class Version20240101000001 extends AbstractMigration
 
 
 def _repo(tmp_path):
-    """Symfony-подобная выкладка: миграции в `src/Migrations` по пути из doctrine_migrations.yaml."""
+    """A Symfony-like layout: migrations in `src/Migrations` by the path from doctrine_migrations.yaml."""
     root = tmp_path / 'app'
     cfg = root / 'config' / 'packages' / 'doctrine_migrations.yaml'
     cfg.parent.mkdir(parents=True)
@@ -71,13 +71,13 @@ def _repo(tmp_path):
 
 
 def _fakes(monkeypatch, state, tmp_path):
-    """Подменяет php-прогон и весь `subprocess`; возвращает (docker-вызовы, php-вызовы, журнал-состояние).
+    """Patches the php run and all of `subprocess`; returns (docker calls, php calls, journal state).
 
-    Подменный `subprocess` не трогает диск, а директорию секретов модуль делает через
-    `tempfile` — переселяем `tempfile` в `tmp_path`, чтобы pytest убрал за собой.
+    The substituted `subprocess` does not touch the disk, and the module makes the secrets directory via
+    `tempfile` — we move `tempfile` into `tmp_path` so that pytest cleans up after itself.
 
-    `state`: `tables` — живые таблицы базы, `ready_after` — сколько polls до готовности,
-    `skew` — второй up даст иные числа, `fail` — фаза падает, `check_fail` — sql-check отказывает.
+    `state`: `tables` — the live tables of the database, `ready_after` — how many polls until ready,
+    `skew` — the second up gives different numbers, `fail` — a phase fails, `check_fail` — the sql-check fails.
     """
     docker_calls, php_calls = [], []
     real = subprocess.run
@@ -117,7 +117,7 @@ def _fakes(monkeypatch, state, tmp_path):
                 return subprocess.CompletedProcess(cmd, 0, 'rehearse\n', '')
             return subprocess.CompletedProcess(cmd, 1, '', 'query was empty')
         if sql.upper().startswith('SELECT COUNT(*) FROM'):
-            if ' WHERE ' in sql.upper():                        # контрольный запрос --sql-check
+            if ' WHERE ' in sql.upper():                        # the control query --sql-check
                 if state.get('check_fail'):
                     return subprocess.CompletedProcess(cmd, 1, '', 'ERROR 1064 syntax')
                 return subprocess.CompletedProcess(cmd, 0,
@@ -140,12 +140,12 @@ def _fakes(monkeypatch, state, tmp_path):
 def test_tables_parsed_from_add_sql(tmp_path):
     root = _repo(tmp_path)
     tables = doc.mysql_rehearse_doctrine_tables([root / 'src' / 'Migrations' / 'Version20240202000002.php'])
-    assert tables == ['bar', 'ghost', 'payment_provider_info']   # без CURRENT_TIMESTAMP и без columns из ON DUPLICATE
+    assert tables == ['bar', 'ghost', 'payment_provider_info']   # without CURRENT_TIMESTAMP and without columns from ON DUPLICATE
 
 
 def test_tables_parse_edge_statements(tmp_path):
     way = tmp_path / 'V.php'
-    way.write_text("""$this->addSql('-- комментарий: ALTER TABLE fake_in_comment');
+    way.write_text("""$this->addSql('-- comment: ALTER TABLE fake_in_comment');
         $this->addSql('RENAME TABLE a TO b');
         $this->addSql('DROP INDEX i ON keep_me');
         $this->addSql('REPLACE INTO replaced (a) VALUES (1)');""", encoding='utf-8')
@@ -165,9 +165,9 @@ def test_full_cycle_counts_and_cleanup(tmp_path, monkeypatch):
     assert down['counts']['payment_provider_info'] == 0 and down['counts']['ghost'] is None
     assert down['delta']['payment_provider_info'] == -2 and up_again['delta']['payment_provider_info'] == 2
     assert [one['check'] for one in result['phases']] == ['2', '0', '2']
-    assert 'идемпотентно up→down→up: да' in result['digest']
+    assert 'idempotent up->down->up: yes' in result['digest']
 
-    # база — своя, приватная сеть — своя; php-прогон видит только её
+    # the database is one's own, the private network is one's own; the php run sees only it
     net = next(one[3] for one in docker_calls if one[:2] == ['docker', 'network'] and one[2] == 'create')
     assert all(one['networks'] == [net] for one in php_calls)
     url = php_calls[0]['env']['DATABASE_URL']
@@ -175,7 +175,7 @@ def test_full_cycle_counts_and_cleanup(tmp_path, monkeypatch):
     ctr = url.split('@')[1].split(':')[0]
     assert any(one[:4] == ['docker', 'rm', '-f', '-v'] and one[4] == ctr for one in docker_calls)
     assert any(one[:3] == ['docker', 'network', 'rm'] and one[3] == net for one in docker_calls)
-    # пароль — только в смонтированном файле: ни в argv, ни в журнале
+    # the password is only in the mounted file: neither in argv nor in the journal
     password = url.split('root:')[1].split('@')[0]
     assert password not in ' '.join(' '.join(one) for one in docker_calls)
     assert password not in open(result['log'], encoding='utf-8').read()
@@ -199,7 +199,7 @@ def test_skew_breaks_idempotence(tmp_path, monkeypatch):
     _fakes(monkeypatch, state, tmp_path)
     result = doc.mysql_rehearse_doctrine_run(str(root))
     assert result['ok'] and not result['idempotent']
-    assert '⚠ нет' in result['digest']
+    assert '⚠ no' in result['digest']
 
 
 def test_failed_phase_still_cleans(tmp_path, monkeypatch):
@@ -217,7 +217,7 @@ def test_ready_wait_polls_until_database_exists(tmp_path, monkeypatch):
     state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'ready_after': 3}
     docker_calls, _ = _fakes(monkeypatch, state, tmp_path)
     result = doc.mysql_rehearse_doctrine_run(str(root))
-    assert result['ok'] and state['polls'] >= 4                  # не поверил временному серверу без базы
+    assert result['ok'] and state['polls'] >= 4                  # did not trust the temporary server without the database
     assert any(one[:2] == ['docker', 'rm'] for one in docker_calls)
 
 
@@ -226,8 +226,8 @@ def test_sql_check_error_is_reported_not_raised(tmp_path, monkeypatch):
     state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'check_fail': True}
     _fakes(monkeypatch, state, tmp_path)
     result = doc.mysql_rehearse_doctrine_run(str(root), sql_check='BROKEN SQL')
-    assert all(str(one['check']).startswith('ошибка') for one in result['phases'])
-    assert result['idempotent']                                  # равные отказы — тоже равенство
+    assert all(str(one['check']).startswith('error') for one in result['phases'])
+    assert result['idempotent']                                  # equal failures are equality too
 
 
 def test_missing_migrations_dir_raises(tmp_path, monkeypatch):
