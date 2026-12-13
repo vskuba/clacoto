@@ -1,9 +1,9 @@
-"""Тесты форензики persistent-профиля — офлайн, профили собраны в tmp_path.
+"""Persistent-profile forensics tests — offline, profiles assembled in tmp_path.
 
-Профили настоящими sqlite-файлами рисует сам тест (Firefox `moz_cookies`, Chromium
-`Cookies`, v10-BLOB у localStorage), поэтому читается реальный код чтения, а не
-заглушка. Единственная подмена — каталог read-only копий: в `/tmp/.clacoto-*` тесты
-не пишут.
+The test itself draws profiles with real sqlite files (Firefox `moz_cookies`, Chromium
+`Cookies`, v10-BLOB for localStorage), so the real reading code is read, not
+a stub. The only substitution is the read-only-copies directory: the tests do not
+write into `/tmp/.clacoto-*`.
 """
 import json
 import os
@@ -25,11 +25,11 @@ from browser_.browser_profile import (
 )
 
 
-# ── сборка профиля ──────────────────────────────────────────────────────────
+# ── assembling the profile ──────────────────────────────────────────────────
 
 
 def _v10(pairs: dict) -> bytes:
-    """localStorage формата v10: `\\x01 ключ \\x00 значение \\x00` + два f64 на запись."""
+    """localStorage in the v10 format: `\\x01 key \\x00 value \\x00` + two f64 per entry."""
     out = b''
     for key, value in pairs.items():
         out += b'\x01' + key.encode('utf-8') + b'\x00' + value.encode('utf-8') + b'\x00' + bytes(16)
@@ -50,22 +50,22 @@ def _run(path: str, statements):
 
 
 def _ls_db(path: str, pairs: dict, blob: bytes = None):
-    """`ls/data.sqlite`: одна запись v10 с BLOB'ом, как его пишет Firefox."""
+    """`ls/data.sqlite`: one v10 entry with a BLOB, the way Firefox writes it."""
     if os.path.isfile(path):
-        os.remove(path)  # файл перерисовывается целиком: в профиле он всегда новый
+        os.remove(path)  # the file is redrawn in full: in a profile it is always new
     _run(path, [('CREATE TABLE data (key TEXT PRIMARY KEY, value BLOB, expirity INTEGER)', None),
                 ('INSERT INTO data VALUES (?, ?, ?)',
                  [('v10', blob if blob is not None else _v10(pairs), 0)])])
 
 
 def _cookie_db(path: str, table: str, host_column: str, rows):
-    """Файл кук: `moz_cookies(host, ...)` у Firefox, `cookies(host_key, ...)` у Chromium."""
+    """The cookie file: `moz_cookies(host, ...)` for Firefox, `cookies(host_key, ...)` for Chromium."""
     _run(path, [(f'CREATE TABLE {table} ({host_column} TEXT, name TEXT, value TEXT)', None),
                 (f'INSERT INTO {table} VALUES (?, ?, ?)', [tuple(r) for r in rows])])
 
 
 def _profile(tmp_path, ls: dict = None, cookies: str = 'none'):
-    """Каталог persistent-профиля: ls — {имя каталога origin'а: {ключ: значение}}."""
+    """The persistent-profile directory: ls — {origin directory name: {key: value}}."""
     root = tmp_path / 'profile'
     root.mkdir(parents=True, exist_ok=True)
 
@@ -92,7 +92,7 @@ def _profile(tmp_path, ls: dict = None, cookies: str = 'none'):
 
 @pytest.fixture
 def copies_in_tmp(monkeypatch, tmp_path):
-    """Read-only копии чужих БД — в tmp_path; общий `/tmp/.clacoto-*` тесты не трогают."""
+    """Read-only copies of foreign DBs go to tmp_path; the shared `/tmp/.clacoto-*` is left alone by tests."""
     real = sqllite3_mod.sqllite3_connect_readonly
     target = str(tmp_path / 'copies')
 
@@ -104,7 +104,7 @@ def copies_in_tmp(monkeypatch, tmp_path):
     return target
 
 
-# ── поиск файла кук ─────────────────────────────────────────────────────────
+# ── finding the cookie file ─────────────────────────────────────────────────
 
 
 def test_cookies_db_prefers_firefox_layout(tmp_path):
@@ -127,32 +127,32 @@ def test_cookies_db_empty_profile_is_empty_string(tmp_path):
 
 
 def test_cookies_db_does_not_invent_a_file(tmp_path):
-    # Каталог с таким именем — не файл: вернуть его нельзя.
+    # A directory by that name is not a file: it must not come back.
     folder = tmp_path / 'profile' / 'cookies.sqlite'
     folder.mkdir(parents=True)
 
     assert browser_profile_cookies_db(str(tmp_path / 'profile')) == ''
 
 
-# ── перечень хранилищ ───────────────────────────────────────────────────────
+# ── listing storages ────────────────────────────────────────────────────────
 
 
 def test_origins_missing_directory_is_error(tmp_path):
-    rows, err = browser_profile_origins(str(tmp_path / 'нет-такого'))
+    rows, err = browser_profile_origins(str(tmp_path / 'no-such'))
 
-    assert rows is None and 'нет каталога профиля' in err
+    assert rows is None and 'no profile directory' in err
 
 
 def test_origins_empty_profile_is_error(tmp_path):
     rows, err = browser_profile_origins(_profile(tmp_path))
 
     assert rows is None
-    assert 'ни storage/default/*/ls/data.sqlite, ни cookies' in err
+    assert 'neither storage/default/*/ls/data.sqlite nor cookies' in err
 
 
 def test_origins_lists_localstorage_and_shared_cookies(tmp_path):
     root = _profile(tmp_path,
-                    ls={'https+++app.slack.com': {'xoxc-t': 'секрет'},
+                    ls={'https+++app.slack.com': {'xoxc-t': 'secret'},
                         'https+++example.com': {'k': 'v'}},
                     cookies='firefox')
 
@@ -183,7 +183,7 @@ def test_origins_ignores_data_sqlite_outside_ls_folder(tmp_path):
 
     rows, err = browser_profile_origins(root)
 
-    assert rows is None and 'ни storage' in err
+    assert rows is None and 'neither storage' in err
 
 
 def test_origins_localstorage_only_profile_has_no_cookie_file(tmp_path):
@@ -198,30 +198,30 @@ def test_origins_localstorage_only_profile_has_no_cookie_file(tmp_path):
 
 
 def test_read_localstorage_reads_v10_blob(tmp_path, copies_in_tmp):
-    db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'токен'}}),
+    db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'token'}}),
                       'storage', 'default', 'https+++example.com', 'ls', 'data.sqlite')
 
     kv, err = browser_profile_read_localstorage(db)
 
-    assert err is None and kv == {'a': '1', 'xoxc-t': 'токен'}
+    assert err is None and kv == {'a': '1', 'xoxc-t': 'token'}
 
 
 def test_read_localstorage_filters_by_prefix(tmp_path, copies_in_tmp):
-    db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'токен'}}),
+    db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'token'}}),
                       'storage', 'default', 'https+++example.com', 'ls', 'data.sqlite')
 
     kv, err = browser_profile_read_localstorage(db, key_prefix='xoxc-')
 
-    assert err is None and kv == {'xoxc-t': 'токен'}
+    assert err is None and kv == {'xoxc-t': 'token'}
 
 
 def test_read_localstorage_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    kv, err = browser_profile_read_localstorage(os.path.join(str(tmp_path), 'нет.sqlite'))
+    kv, err = browser_profile_read_localstorage(os.path.join(str(tmp_path), 'missing.sqlite'))
 
     assert kv is None and 'нет файла БД' in err
 
 
-# ── куки ────────────────────────────────────────────────────────────────────
+# ── cookies ─────────────────────────────────────────────────────────────────
 
 
 def test_read_cookies_firefox_schema_filtered_by_name(tmp_path, copies_in_tmp):
@@ -266,11 +266,11 @@ def test_read_cookies_of_unknown_schema_is_error(tmp_path, copies_in_tmp):
 
     rows, err = browser_profile_read_cookies(db, tmp_dir=copies_in_tmp)
 
-    assert rows is None and 'куки не прочитались' in err
+    assert rows is None and 'cookies did not read' in err
 
 
 def test_read_cookies_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    rows, err = browser_profile_read_cookies(os.path.join(str(tmp_path), 'нет.sqlite'),
+    rows, err = browser_profile_read_cookies(os.path.join(str(tmp_path), 'missing.sqlite'),
                                              tmp_dir=copies_in_tmp)
 
     assert rows is None and 'нет файла БД' in err
@@ -288,7 +288,7 @@ def test_cookie_schema_recognises_both_browsers(tmp_path, copies_in_tmp):
 
 
 def test_cookie_schema_defaults_to_firefox(tmp_path, copies_in_tmp):
-    db = os.path.join(str(tmp_path), 'пусто.sqlite')
+    db = os.path.join(str(tmp_path), 'empty.sqlite')
     _run(db, [('CREATE TABLE empty_table (a TEXT)', None)])
 
     conn, err = sqllite3_mod.sqllite3_connect_readonly(db, copies_in_tmp)
@@ -297,7 +297,7 @@ def test_cookie_schema_defaults_to_firefox(tmp_path, copies_in_tmp):
     conn.close()
 
 
-# ── сырой скан токенов ──────────────────────────────────────────────────────
+# ── raw token scan ──────────────────────────────────────────────────────────
 
 
 def test_extract_finds_token_in_localstorage_and_reports_no_value(tmp_path, copies_in_tmp):
@@ -327,7 +327,7 @@ def test_extract_skips_other_hosts_localstorage(tmp_path, copies_in_tmp):
 
 
 def test_extract_scans_cookies_once_even_for_many_origins(tmp_path, copies_in_tmp):
-    # Файл кук один на весь профиль, а строк origin'ов много — скан не должен дублироваться.
+    # The cookie file is one per profile while origin rows are many — the scan must not duplicate.
     db = os.path.join(str(tmp_path), 'cookies.sqlite')
     _run(db, [('CREATE TABLE moz_cookies (host TEXT, name TEXT, value BLOB)', None),
               ('INSERT INTO moz_cookies VALUES (?, ?, ?)',
@@ -354,12 +354,12 @@ def test_extract_reports_broken_storage_file(tmp_path, copies_in_tmp):
 
 
 def test_extract_without_profile_is_error(tmp_path, copies_in_tmp):
-    rows, err = browser_profile_extract(str(tmp_path / 'нет'))
+    rows, err = browser_profile_extract(str(tmp_path / 'nope'))
 
-    assert rows is None and 'нет каталога профиля' in err
+    assert rows is None and 'no profile directory' in err
 
 
-# ── мост к read-only копии ──────────────────────────────────────────────────
+# ── bridge to the read-only copy ────────────────────────────────────────────
 
 
 def test_copy_readonly_duplicates_the_file(tmp_path, copies_in_tmp):
@@ -373,7 +373,7 @@ def test_copy_readonly_duplicates_the_file(tmp_path, copies_in_tmp):
 
 
 def test_copy_readonly_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    copy, err = browser_profile_copy_readonly(os.path.join(str(tmp_path), 'нет.sqlite'),
+    copy, err = browser_profile_copy_readonly(os.path.join(str(tmp_path), 'missing.sqlite'),
                                               tmp_dir=copies_in_tmp)
 
     assert copy is None and 'нет файла БД' in err
