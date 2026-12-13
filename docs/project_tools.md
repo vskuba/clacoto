@@ -1,162 +1,161 @@
-# Инструменты проекта: `cct` поверх clacoto
+# Project tools: `cct` on top of clacoto
 
-Механика одной точки входа над своими инструментами: как устроены `cct`,
-`.clacoto/tools/<ns>_/` и поисковый класс, как заводить инструмент с нуля и переносить в него скрипты.
+The mechanics of one entry point over your own tools: how `cct`, `.clacoto/tools/<ns>_/`
+and the search class are arranged, how to set up a tool from scratch and move scripts into it.
 
-> Проект-потребитель clacoto живёт в двух слоях: общий — в `.clacoto/core/`, свой — в
-> `.clacoto/tools/` (у немигрированных проектов — ещё в `.clacoto/` и `src/`, см. «Переезд» ниже).
-> Разница между ними для пользователя должна стираться в ноль: одна команда
-> `cct`, один поиск словами, один журнал. Имя входа общее во всех проектах —
-> одинаковое и в селф-хостинге Clacoto, поэтому любая подсказка, написанная в одном
-> проекте, работает в другом. Этот документ — про вторую половину: как устроен
-> диспетчер `project_.project_tools`, что заводит `init`, чем дополняет его `setup`,
-> и по каким правилам живут проектные инструменты. Подключение слоя —
+> A consumer project of clacoto lives in two layers: the common one — in `.clacoto/core/`, its own — in
+> `.clacoto/tools/` (in non-migrated projects — also in `.clacoto/` and `src/`, see "The move" below).
+> The difference between them for the user should wear down to zero: one command
+> `cct`, one word search, one log. The entry name is common across all projects —
+> the same in Clacoto's self-hosting too, so any hint written in one
+> project works in another. This document is about the second half: how
+> the dispatcher `project_.project_tools` is arranged, what `init` sets up, what `setup` complements it
+> with, and by what rules project tools live. Connecting the layer —
 > `docs/getting_started.md`, §1.
 
-## 0. Развернуть одной командой
+## 0. Unpack with one command
 
-Проект — только что подключивший `clacoto` submodule. Одной команды хватает, чтобы
-и файлы завести, и показать, что ещё осталось:
+The project — one that has just connected the `clacoto` submodule. One command is enough to
+both set up the files and show what is still left:
 
 ```bash
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
 .clacoto/core/tools/dev/project_/bin/cct_setup
 ```
 
-Первым делом `setup` заводит окружение: своего `.venv` нет — создаёт его сам и
-ставит в него `.clacoto/core/requirements-tools.txt` (`uv`, если он в PATH, иначе
-`python3 -m venv` + pip) — стартовый `python3` системы для этого достаточен, а
-свой `.venv` или `CLACOTO_PYTHON` setup не трогает никогда (`.venv`-симлинок —
-только докладывает); продолжает работу уже в новом venv. `--no-venv` — только
-диагноз, без установки. Затем `setup` прогоняет `init` (§4) — помечает файлы `+` (создан),
-`~` (дописан/заменён), `=` (не тронут), — а следом печатает чеклист готовности:
-✅ — сделано, ❌ — надо чинить, ➖ — необязательное ещё не сделано. Под каждой не-✅
-строкой указатель `↳` — точная команда или файл. Код возврата: 0, если ❌ нет
-(невезённый `.venv` — тоже ❌, хотя файлы к этому моменту разложены). Чеклист
-смотрит на дело, а не на файлы:
+First off `setup` sets up the environment: no own `.venv` — it creates one itself and
+installs `.clacoto/core/requirements-tools.txt` into it (`uv`, if it is in PATH, otherwise
+`python3 -m venv` + pip) — the starting system `python3` is sufficient for this, and
+an own `.venv` or `CLACOTO_PYTHON` setup never touches (a `.venv` symlink —
+it only reports); it continues the work already in the new venv. `--no-venv` — diagnosis
+only, without installation. Then `setup` runs `init` (§4) — marking files with `+` (created),
+`~` (appended/replaced), `=` (untouched), — and then prints the readiness checklist:
+✅ — done, ❌ — needs fixing, ➖ — an optional thing not done yet. Under each non-✅
+line a pointer `↳` — the exact command or file. The exit code: 0 if there is no ❌
+(a not-brought `.venv` is also ❌, although the files are laid out by that moment). The checklist
+looks at the deed, not at the files:
 
-- `cct` — зовётся из PATH (кладёт плагин; вне плагина — symlink `~/.local/bin/cct`
-  на вход плагина; ушёл или пропал — `--force-bin` заведёт заново, чужой файл
-  не тронет); у немигрированных проектов прежний вход помечен ➖ и ждёт `migrate`;
-- `.clacoto/` в корне проекта — папка раскладки: инструменты в `.clacoto/tools/`, слой
-  в `.clacoto/core/`; артефакты общего слоя — отчёты
-  (`.clacoto/report/`), скрипты, данные, которые слой создаёт для проекта, — при ней.
-  Имена папок — константы `CLACOTO_DIR` и `CLACOTO_TOOLS_NAME`; артефакты — не инструменты,
-  в опись и поиск не попадают.
-  Каталог отчётов статистики переопределяется переменной `TOOL_STATS_REPORTS_DIR`
-  (окружение, `.env.local`, `.env`);
-- какой python реально за ним стоит (`CLACOTO_PYTHON`, `.venv`, `python3`);
-- объявления в `.clacoto/tools/clacoto_/` — что объявлено, что осталось закомментированным примером;
-- поиск — реально зовётся поисковый класс проекта зондовым запросом (roots + число находок);
-- ключи — имена `<PREFIX>_<ENV>_<FIELD>` из реестра сред (§7) плюс ключи логов (§10);
-  сверяются со слоями `.env` / `.env.local`, печатаются только имена, права `.env.local`
-  шире 0600 — отдельная заметка;
-- хуки Claude Code — в проектном `settings.json` или пользовательском (§14);
-- реранкер — по умолчанию ➖, поиск работает и без него.
+- `cct` — callable from PATH (the plugin places it; outside the plugin — a symlink `~/.local/bin/cct`
+  to the plugin's entry; gone or missing — `--force-bin` sets it up anew, it will not touch someone else's file);
+  in non-migrated projects the old entry is marked ➖ and waits for `migrate`;
+- `.clacoto/` in the project root — the layout folder: tools in `.clacoto/tools/`, the layer
+  in `.clacoto/core/`; the common layer's artifacts — reports
+  (`.clacoto/report/`), scripts, data the layer creates for the project — live with it.
+  The folder names are the constants `CLACOTO_DIR` and `CLACOTO_TOOLS_NAME`; artifacts are not tools,
+  they do not get into the inventory and search.
+  The statistics report catalog is overridden by the `TOOL_STATS_REPORTS_DIR` variable
+  (environment, `.env.local`, `.env`);
+- which python really stands behind it (`CLACOTO_PYTHON`, `.venv`, `python3`);
+- the declarations in `.clacoto/tools/clacoto_/` — what is declared, what is left as a commented example;
+- search — the project's search class is really called with a probe query (roots + the number of finds);
+- keys — the `<PREFIX>_<ENV>_<FIELD>` names from the environment registry (§7) plus the log keys (§10);
+  they are compared against the `.env` / `.env.local` layers, only names are printed, `.env.local` rights
+  wider than 0600 — a separate note;
+- the Claude Code hooks — in the project's `settings.json` or the user's (§14);
+- the reranker — ➖ by default, the search works without it too.
 
-Флаги (те же у `python3 -m project_.project_tools setup [--root .]`):
+Flags (the same in `python3 -m project_.project_tools setup [--root .]`):
 
-| Флаг | Зачем |
+| Flag | Why |
 |------|-------|
-| `--claude-hooks[=project\|user]` | дописать недостающие хуки Claude Code (§14) в `.claude/settings.local.json` проекта (не в git: в командах абсолютные пути этой машины), при `=user` — в `~/.claude/settings.json`; команды пишутся интерпретатором проекта (`.venv/bin/python`), свои устаревшие записи перезапуск обновляет, а не дублирует; чужие ключи и хуки сохраняются, файл перед правкой копируется с меткой времени |
-| `--force-bin` | перезаписать `cct`, если он разошёлся с шаблоном слоя |
-| `--with-rerank` | поставить реранкер в выбранный интерпретатор (`requirements-rerank.txt`, только в venv) и сделать его проверку обязательной |
-| `--no-venv` | не создавать `.venv` и ничего не ставить: только чеклист (чего в окружении нет — скажет красная строка) |
-| `--json` | для скриптов: `{ok, root, init, venv, hooks, checks}` вместо текста |
+| `--claude-hooks[=project\|user]` | append the missing Claude Code hooks (§14) to the project's `.claude/settings.local.json` (not in git: the commands carry this machine's absolute paths), with `=user` — to `~/.claude/settings.json`; the commands are written with the project's interpreter (`.venv/bin/python`), your own stale entries are refreshed by a rerun, not duplicated; foreign keys and hooks are preserved, the file is copied with a timestamp before the edit |
+| `--force-bin` | overwrite `cct` if it diverged from the layer's template |
+| `--with-rerank` | install the reranker into the chosen interpreter (`requirements-rerank.txt`, into a venv only) and make its check mandatory |
+| `--no-venv` | do not create `.venv` and install nothing: the checklist only (what the environment lacks — a red line will say) |
+| `--json` | for scripts: `{ok, root, init, venv, hooks, checks}` instead of text |
 
-Идемпотентность — по всему кругу: второй прогон не меняет ни байта и показывает ту же
-картинку. Раскомментировал реестр сред — `setup` тут же назовёт недостающие ключи;
-списал ключи в `.env.local` — тот же прогон станет зелёным. Секция «Инструменты»
-в `CLAUDE.md` — часть раскладки: текст секции устарел — setup заменит его, всё
-остальное в файле останется байт в байт.
+Idempotency — across the whole circle: the second run changes not a byte and shows the same
+picture. Uncommented the environment registry — `setup` will right away name the missing keys;
+entered the keys into `.env.local` — the same run turns green. The "Tools"
+section in `CLAUDE.md` is part of the layout: the section's text is stale — setup will replace it, everything
+else in the file stays byte for byte.
 
-## 0.1. Переезд со старой раскладки (`src/` → `.clacoto/tools/`)
+## 0.1. The move from the old layout (`src/` → `.clacoto/tools/`)
 
-Так было: `bin/project_ai` в корне проекта, инструменты — в `src/` (чуть позже — в
-`.clacoto/`). Стало: и вход, и инструменты — под `.clacoto/`: вход в `bin/`, слой в
-`core/`, свои темы в `src/`; артефакты слоя (`report/`) живут при `.clacoto/` и больше
-не притворяются namespace-ами.
-**Все раскладки работают**: пока в проекте есть прежние корни — темы под `.clacoto/` или
-`src/` со старым входом, — диспетчер, поиск, доктор и хуки читают их все разом
-(свои первыми, наследие — после них), а `setup` и `doctor` печатают одну строку
-напоминания. Перенос — одной командой, по-доброму, через `git mv`:
-
-```bash
-cct project_.project_tools migrate           # только план, ничего не трогает
-python3 -m project_.project_tools migrate --root . --apply          # перенести: git mv src/ и входа
-```
-
-`--apply` переносит прежние корни инструментов в `.clacoto/tools/`, а `bin/project_ai` —
-в `cct` (вход — байт в байт из шаблона слоя), правит пути в `conftest.py`,
-`pytest.ini` и `roots()` поискового класса, поправляет корень у переехавших инструментов,
-вычисленный как `parents[N]` (уровень-то вырос; что не распознано простой формой —
-печатает `файл:строка` на ручную правку), — всё одним коммитом, история файлов
-сохраняется. У core-only проекта (инструментов нет вовсе) заводит `cct` и
-объявление поиска `.clacoto/tools/clacoto_/`. Без `--apply` — план: что и куда
-поедет. Идемпотентно: перенесённое не переносится повторно.
-
-## 1. Два слоя, одна точка входа
-
-`cct` — тонкий bash-скрипт (~10 строк), **байт в байт одинаковый во
-всех проектах**: находит корень рядом с собой, берёт интерпретатор (`CLACOTO_PYTHON`,
-`.venv/bin/python`, `python3`), выставляет `PYTHONPATH` из `.clacoto/tools`, `.clacoto`,
-`.clacoto/core`, `project_ai` и `src` (пока они ещё есть) и прежних `clacoto`, `py_modules`
-и передаёт управление диспетчеру:
+This is how it was: `bin/project_ai` in the project root, the tools — in `src/` (a bit later — in
+`.clacoto/`). Now: both the entry and the tools — under `.clacoto/`: the entry in `bin/`, the layer in
+`core/`, your own topics in `src/`; the layer's artifacts (`report/`) live with `.clacoto/` and no longer
+pretend to be namespaces. **All layouts work**: while the project still has the old roots — topics under `.clacoto/` or
+`src/` with the old entry — the dispatcher, search, doctor and hooks read all of them at once
+(their own first, the legacy after them), and `setup` and `doctor` print one
+reminder line. The move — with one command, kindly, via `git mv`:
 
 ```bash
-cct find "разовый запрос к базе"   # поиск словами: свои первыми, ниже слой
-cct db_query "select 1"            # запуск коротким именем
-cct list                           # все инструменты проекта с описанием
-cct usage                          # журнал: что запускают, что не находится
-python3 -m project_.project_tools init [--root .]         # завести всё это с нуля (§4)
+cct project_.project_tools migrate           # the plan only, touches nothing
+python3 -m project_.project_tools migrate --root . --apply          # move: git mv of src/ and the entry
 ```
 
-Вся механика — в `project_.project_tools.py`: разрешение имён, запуск через
-`tool_.tool_run`, делегирование поиска, журнал. В `bin/` держать логику незачем: там
-только окружение Python, и именно поэтому скрипт не различает проектов — ни имени
-проекта в нём нет, ни подстановок.
+`--apply` moves the old tool roots into `.clacoto/tools/`, and `bin/project_ai` —
+into `cct` (the entry byte for byte from the layer's template), fixes the paths in `conftest.py`,
+`pytest.ini` and the search class's `roots()`, corrects the root of the moved tools computed
+as `parents[N]` (the level grew; whatever is not recognized by the simple form —
+it prints `file:line` for a manual fix), — all in one commit, the files' history
+is preserved. For a core-only project (no tools at all) it sets up `cct` and
+the search declaration `.clacoto/tools/clacoto_/`. Without `--apply` — the plan: what will go where.
+Idempotent: what was moved is not moved again.
 
-## 2. Устройство `.clacoto/tools/`: namespace и префикс
+## 1. Two layers, one entry point
 
-Свои инструменты живут в `.clacoto/tools/<ns>_/` — те же правила, что у Clacoto, только
-масштаб меньше: одна тема — один namespace, один файл — одна тема.
+`cct` — a thin bash script (~10 lines), **byte for byte identical in all
+projects**: it finds the root next to itself, takes the interpreter (`CLACOTO_PYTHON`,
+`.venv/bin/python`, `python3`), sets `PYTHONPATH` from `.clacoto/tools`, `.clacoto`,
+`.clacoto/core`, `project_ai` and `src` (while they still exist) and the old `clacoto`, `py_modules`
+and hands control to the dispatcher:
+
+```bash
+cct find "one-off database query"   # search by words: yours first, the layer below
+cct db_query "select 1"            # launch by a short name
+cct list                           # all project tools with a description
+cct usage                          # the log: what is launched, what is not found
+python3 -m project_.project_tools init [--root .]         # set all this up from scratch (§4)
+```
+
+The whole mechanics is in `project_.project_tools.py`: name resolution, launching through
+`tool_.tool_run`, delegating search, the log. There is no reason to keep logic in `bin/`: there
+is only the Python environment, and that is exactly why the script does not distinguish projects — there is neither
+a project name in it nor substitutions.
+
+## 2. The arrangement of `.clacoto/tools/`: namespace and prefix
+
+Your own tools live in `.clacoto/tools/<ns>_/` — the same rules as Clacoto's, only a smaller
+scale: one topic — one namespace, one file — one topic.
 
 ```
 .clacoto/tools/
-  db_/db_query.py         # разовые запросы к базе проекта
+  db_/db_query.py         # one-off queries to the project's database
   billing_/billing_invoice.py
-  clacoto_/            # инфраструктурное имя: поиск (§6), реестры (§7), проверки и логи (§9–10), отчёт и релиз (§17–18)
+  clacoto_/            # an infrastructure name: search (§6), registries (§7), checks and logs (§9–10), report and release (§17–18)
 ```
 
-Имя функции начинается с namespace файла, имя файла начинается с namespace папки:
-`db_/db_query.py` → `db_query(...)`. Повтор префикса — не формальность: в выдаче поиска,
-в трейсе и в `import` имя существует одно на оба слоя, и по нему видно, чей инструмент.
-Обвязка пакета `__init__.py` — пустая; тесты — `ИМЯ_test.py` рядом с модулем (§3).
-Единственный namespace с фиксированным именем — `clacoto_`: его файлы диспетчер ищет
-по фиксированным путям, а не угадывает по имени проекта.
+The function name starts with the file's namespace, the file name starts with the folder's namespace:
+`db_/db_query.py` → `db_query(...)`. Repeating the prefix is not a formality: in search output,
+in the trace and in `import` the name exists one across both layers, and by it you can tell whose tool it is.
+The package wrapper `__init__.py` is empty; the tests — `NAME_test.py` next to the module (§3).
+The only namespace with a fixed name is `clacoto_`: the dispatcher looks up its files
+by fixed paths, and does not guess them by the project's name.
 
-Совпало имя пакета с clacoto (в проекте `.clacoto/tools/db_/`, в слое `db_/`) — `init` вшивает в
-проектную обвязку строку `pkgutil.extend_path`: обычный пакет с `__init__.py` побеждает
-`PYTHONPATH` целиком, и без этой строки половина модулей — то слой, то проект — просто
-перестают импортироваться. Правка касается только коллизии и только обвязки: `created`
-в пустую обвязку, `appended` — дописка в конец заполненной, чужой код не перезаписывается.
+If a package name coincides with clacoto's (in the project `.clacoto/tools/db_/`, in the layer `db_/`) — `init` stitches into
+the project's wrapper the line `pkgutil.extend_path`: an ordinary package with `__init__.py` wins
+the `PYTHONPATH` entirely, and without this line half of the modules — now the layer, now the project — simply
+stop importing. The edit touches only the collision and only the wrapper: `created`
+into an empty wrapper, `appended` — an addition to the end of a filled one, someone else's code is not overwritten.
 
-## 3. Контракт модуля
+## 3. The module contract
 
-Инструмент — обычный python-модуль; чтобы его нашёл и запустил `cct`, нужны
-три вещи.
+A tool is an ordinary python module; for `cct` to find and launch it, three
+things are needed.
 
-**Докстринг модуля: первая строка — текст поиска.** Её ловит `find`, её показывает
-`list`. Стоять должны те слова, которыми задачу спросили бы: «Разовый SQL-запрос к базе
-проекта с выводом таблицей», а не «Модуль работы с базой». Дальше — `Args`/`Returns` у
-публичных функций, как требует `docs/code_rules.md`.
+**The module docstring: the first line is the search text.** `find` catches it, `list` shows
+it. It should carry the words with which one would ask for the task: "One-off SQL query to the project's
+database with table output", not "A module for working with a database". Further — `Args`/`Returns` on
+the public functions, as `docs/code_rules.md` requires.
 
-**CLI: `argparse` и стража `__main__`.** Диспетчер исполняет модуль через
-`runpy.run_module`, поэтому запускаемым он себя объявляет сам:
+**CLI: `argparse` and the `__main__` guard.** The dispatcher executes the module through
+`runpy.run_module`, so the module declares itself runnable itself:
 
 ```python
 def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog='db_query', description='Разовый запрос к базе')
+    ap = argparse.ArgumentParser(prog='db_query', description='One-off query to the database')
     ap.add_argument('sql')
     ...
     return 0
@@ -166,301 +165,301 @@ if __name__ == '__main__':
     sys.exit(_main())
 ```
 
-Стража обязана быть верхнеуровневой: без неё модуль в `list` помечен незапускаемым и коротким
-именем не зовётся. Код возврата — из `_main`, не из `sys.exit` в середине кода.
+The guard must be top-level: without it the module is marked non-runnable in `list` and is not
+called by a short name. The exit code — from `_main`, not from a `sys.exit` in the middle of the code.
 
-**Тест рядом: `db_query_test.py`.** Импорт `db_.db_query` работает в тестах через
-`conftest.py` из scaffold'а (§4) — `pytest .clacoto/tools` запускается без установки пакета.
+**A test next door: `db_query_test.py`.** The `db_.db_query` import works in tests through
+a `conftest.py` from the scaffold (§4) — `pytest .clacoto/tools` runs without installing a package.
 
-## 4. `init`: завести инструменты с нуля
+## 4. `init`: setting the tools up from scratch
 
 ```bash
 python3 -m project_.project_tools init [--root .]
 ```
 
-Имени у `init` нет — точка входа называется одинаково везде, подставлять нечего.
-В голом проекте вместо него зовут `tools/dev/project_/bin/cct_setup` (§0): он прогоняет `init` и
-дополняет чеклистом готовности.
-Идемпотентен: созданный файл остаётся как есть (в отчёте `=`), дописываются только
-`CLAUDE.md` (секция «Инструменты: сначала поиск») и `.gitignore` (`.env.local`,
-`.recipe/`, `.venv`) — и только если маркера в них ещё нет. Разворачивает:
+`init` has no name — the entry point is called the same everywhere, there is nothing to substitute.
+In a bare project `tools/dev/project_/bin/cct_setup` (§0) is called instead: it runs `init` and
+complements it with the readiness checklist.
+Idempotent: a created file stays as is (`=` in the report), only these get appended:
+`CLAUDE.md` (the "Tools: search first" section) and `.gitignore` (`.env.local`,
+`.recipe/`, `.venv`) — and only if the marker is not there yet. It deploys:
 
-| Файл | Что это |
+| File | What it is |
 |------|---------|
-| `cct` | точка входа (§1), бит исполнения уже проставлен |
-| `.clacoto/tools/clacoto_/__init__.py`, `clacoto_find.py` | поисковый класс проекта (§6) |
-| `.clacoto/tools/clacoto_/clacoto_env.py`, `clacoto_services.py` | реестры сред и сервисов — примеры закомментированы, раскомментируй и подставь свои (§7) |
-| `.clacoto/tools/clacoto_/clacoto_doctor.py`, `clacoto_logs.py` | объявления: проверки доктора и источники логов — примеры закомментированы (§9, §10) |
-| `.clacoto/tools/clacoto_/clacoto_report.py`, `clacoto_release.py` | объявления: издатель и правила отчётов, флоу релиза — примеры закомментированы (§17, §18) |
-| `.clacoto/tools/hello_/hello_world.py` | пример инструмента: докстринг, `_main`, вызов функции слоя |
-| `.clacoto/tools/hello_/hello_world_test.py` | пример теста рядом с модулем |
-| `.env.example` | ключи проекта с комментариями (§7) |
-| `conftest.py` | пути `.clacoto/tools`, `.clacoto` и `.clacoto/core` для `pytest`, слой из collect_ignore |
+| `cct` | the entry point (§1), the executable bit already set |
+| `.clacoto/tools/clacoto_/__init__.py`, `clacoto_find.py` | the project's search class (§6) |
+| `.clacoto/tools/clacoto_/clacoto_env.py`, `clacoto_services.py` | the environment and service registries — examples commented out, uncomment and put your own in (§7) |
+| `.clacoto/tools/clacoto_/clacoto_doctor.py`, `clacoto_logs.py` | declarations: the doctor's checks and log sources — examples commented out (§9, §10) |
+| `.clacoto/tools/clacoto_/clacoto_report.py`, `clacoto_release.py` | declarations: the report publisher and kind rules, the release flow — examples commented out (§17, §18) |
+| `.clacoto/tools/hello_/hello_world.py` | a tool example: a docstring, `_main`, a call of a layer function |
+| `.clacoto/tools/hello_/hello_world_test.py` | a test example next to the module |
+| `.env.example` | the project's keys with comments (§7) |
+| `conftest.py` | the paths `.clacoto/tools`, `.clacoto` and `.clacoto/core` for `pytest`, the layer in collect_ignore |
 
-Шаблоны — `tools/dev/project_/template/*.tmpl` (суффикс затем, чтобы pytest и обходчики не путали
-заготовки с живым кодом). Шаблоны неподстановочные: то же имя входа у всех — и файл один
-на все проекты.
+The templates — `tools/dev/project_/template/*.tmpl` (the suffix so that pytest and walkers do not confuse
+the blanks with live code). The templates carry no substitutions: the same entry name for everyone — and one file
+for all projects.
 
-## 5. Запуск: короткое имя, полное имя, опечатка
+## 5. Launch: a short name, a full name, a typo
 
-Короткое имя диспетчер ищет файлом: `.clacoto/tools/*/<имя>.py`, затем `.clacoto/tools/*/<имя>_.py`
-(у немигрированных — то же в прежних каталогах, все корни за один проход); дефис равен подчёркиванию
-(`hello-world` == `hello_world`). Полное `ns_.module` проходит как есть — им же зовутся и
-модули общего слоя (`cct text_.text_cyrillic "Привет"`).
-Имя, которое не нашлось, — не трейсбак, а подсказка (`difflib` по живой описи каталогов
-инструментов и Clacoto) и код 2; перед подсказкой диспетчер спрашивает хук переименований
-(§6). Тот же механизм, что в `docs/tool_cli.md`.
+The dispatcher looks a short name up by file: `.clacoto/tools/*/<name>.py`, then `.clacoto/tools/*/<name>_.py`
+(in non-migrated ones — the same in the old directories, all roots in one pass); a hyphen equals an underscore
+(`hello-world` == `hello_world`). A full `ns_.module` passes as is — the common layer's
+modules are called by it too (`cct text_.text_cyrillic "Hello"`).
+A name that was not found is not a traceback but a hint (`difflib` over the live inventory of the tool
+directories and Clacoto) and code 2; before the hint the dispatcher asks the rename hook
+(§6). The same mechanism as in `docs/tool_cli.md`.
 
-Совпадают стебли в двух пакетах — короткое имя отказывается угадывать и просит полное;
-`list` в таком случае сразу печатает полные строки запуска.
+If stems match in two packages — the short name refuses to guess and asks for the full one;
+`list` in that case prints the full launch lines right away.
 
-Всё это — публичные функции слоя, проект их не перекрывает: `project_tools_index(root)`
-(опись; принимает и корень проекта, и сам каталог инструментов), `project_tools_find_local(query,
-records=…, limit=…)` и `project_tools_resolve(name, records=…)` работают по готовой описи,
-не касаясь чужих файлов. Копия индексатора или резолвера в проекте не нужна — от проекта в
-поиске остаются только поисковый подкласс (§6) да необязательный хук переименований.
+All this — public layer functions, the project does not override them: `project_tools_index(root)`
+(the inventory; accepts both the project root and the tools directory itself), `project_tools_find_local(query,
+records=…, limit=…)` and `project_tools_resolve(name, records=…)` work over a ready inventory,
+not touching someone else's files. A copy of the indexer or resolver in the project is not needed — from the project in
+the search only the search subclass (§6) and an optional rename hook remain.
 
-## 6. Поиск и переименования: фиксированные файлы `clacoto_`
+## 6. Search and renames: the fixed `clacoto_` files
 
-`cct find` делегирует поисковому классу — наследнику `ToolFindProject`
-(`tools/dev/tool_/tool_find_project.py`), который диспетчер грузит из фиксированного файла
-`.clacoto/tools/clacoto_/clacoto_find.py`. Классу положено отвечать на один вопрос — где
-жить инструментам; имя входа общее, всё остальное держит база:
+`cct find` delegates to the search class — a descendant of `ToolFindProject`
+(`tools/dev/tool_/tool_find_project.py`), which the dispatcher loads from the fixed file
+`.clacoto/tools/clacoto_/clacoto_find.py`. The class is obliged to answer one question — where
+the tools live; the entry name is common, everything else the base holds:
 
 ```python
 class ClacotoFind(ToolFindProject):
-    """Поиск словами проекта: слой clacoto плюс докстринги модулей .clacoto/tools/."""
+    """The project's word search: the clacoto layer plus the module docstrings of .clacoto/tools/."""
 
-    def roots(self) -> list:        # где лежат инструменты: подкаталоги — namespace-ы
-        return clacoto_tool_dirs(ROOT)   # .clacoto/tools (и прежние, пока они есть)
+    def roots(self) -> list:        # where the tools lie: subdirectories are namespaces
+        return clacoto_tool_dirs(ROOT)   # .clacoto/tools (and the old ones, while they exist)
 
-    def local(self, query, limit):  # свои находки поверх (необязательно)
+    def local(self, query, limit):  # your own finds on top (optional)
         return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
 ```
 
-`local` нужен потому, что общий слой ранжирует докстринги **функций**, а намерение
-проектного модуля живёт в докстринге **модуля**; `project_tools_find_local` ранжирует по
-нему (имя весит больше описания, стоп-слова общие со слоем). Сильные находки база ставит
-первыми, свой корень в выдаче всегда раньше общего слоя — «свои первыми» не настраивать
-надо, оно устройство. Свой поисковый файл — единственное место, где проект знает про себя
-в поиске: реестры, оглавления docs, особые веса — правятся там.
+`local` is needed because the common layer ranks the **function** docstrings, while a project
+module's intention lives in the **module** docstring; `project_tools_find_local` ranks by
+it (the name weighs more than the description, the stop words are common with the layer). The base puts
+strong finds first, and your own root in the output is always ahead of the common layer — "yours first" is not
+something to configure, it is the arrangement. Your own search file is the only place where the project knows about itself
+in the search: the registries, docs tables of contents, special weights — they are edited there.
 
-⚠ «Свои первыми» касается находок, а не весов общего слоя: общая основа (`project_db`,
-`project_logs`, `project_report`, `project_release`) может встать выше своего инструмента
-того же назначения. Если у проекта
-свой инструмент, а общий у него не заработает (другая схема ключей, свой туннель, своя
-площадка отчётов), —
-перечислите общий в `shadowed()`: `return ['project_.project_db']`, и его находки из выдачи
-уйдут. Иначе агент первым возьмёт неработающий.
+⚠ "Yours first" concerns the finds, not the common layer's weights: a common base (`project_db`,
+`project_logs`, `project_report`, `project_release`) can stand above your own tool
+of the same purpose. If the project
+has its own tool and the common one will not work for it (a different key scheme, its own tunnel, its own
+report ground), —
+list the common one in `shadowed()`: `return ['project_.project_db']`, and its finds will leave the
+output. Otherwise the agent will take the non-working one first.
 
-Без поискового файла `find` работает дефолтным классом (`roots` = существующие каталоги
-инструментов, `.clacoto/tools` и, пока есть, прежние), те же модульные докстринги — `init` заводит файл не потому, что без него поиск не пашет, а
-потому, что у проекта почти всегда есть что сказать поиску своего.
+Without a search file `find` works with the default class (`roots` = the existing tool
+directories, `.clacoto/tools` and, while they exist, the old ones), the same module docstrings — `init` sets the file up not because the search does not work without it, but
+because a project almost always has something of its own to tell the search.
 
-Второй, необязательный файл — хук переименований `.clacoto/tools/clacoto_/clacoto_resolve.py`
-с функцией
+The second, optional file — the rename hook `.clacoto/tools/clacoto_/clacoto_resolve.py`
+with the function
 
 ```python
 def clacoto_resolve(name: str) -> str | None:
-    """Инструмент переехал: вернуть новое имя (короткое или `ns_.module`) либо None."""
+    """The tool moved: return the new name (a short one or `ns_.module`), or None."""
 ```
 
-Диспетчер зовёт её, когда имя не нашлось, — до подсказки «did you mean»: хук назвал
-новое имя — модуль запускается, и заметку о переименовании печатает сам хук (своим
-`print` в stderr). Нет файла, вернула `None`, бросила — заметка в stderr и обычная
-подсказка; диспетчер не падает. Файл нужен, когда у проекта было имя, под которым модуль
-помнят люди и cron, — переименование не должно выглядеть поломкой.
+The dispatcher calls it when the name was not found — before the "did you mean" hint: the hook named
+the new name — the module launches, and the note about the rename is printed by the hook itself
+(with its own `print` to stderr). No file, returned `None`, raised — a note to stderr and the ordinary
+hint; the dispatcher does not crash. The file is needed when the project had a name under which people and cron
+remember the module — a rename must not look like a breakage.
 
-Ещё шесть фиксированных файлов того же имени — реестры `clacoto_env.py` и
-`clacoto_services.py` (§7), объявления `clacoto_doctor.py` и `clacoto_logs.py`
-(§9, §10), `clacoto_report.py` и `clacoto_release.py` (§17, §18): имена зафиксированы
-той же причиной, что и поисковый, — инструменты слоя подгружают их по пути, не угадывая
-проект.
+Six more fixed files of the same name — the registries `clacoto_env.py` and
+`clacoto_services.py` (§7), the declarations `clacoto_doctor.py` and `clacoto_logs.py`
+(§9, §10), `clacoto_report.py` and `clacoto_release.py` (§17, §18): the names are fixed for
+the same reason as the search one's — the layer's tools load them by path, without guessing
+the project.
 
-## 7. Ключи, среды и сервисы
+## 7. Keys, environments and services
 
-Правило слоя (`docs/env_config_rules.md`, getting_started §7): `.env` коммитится,
-`.env.local` — локальная накладная, в git не попадает; читает всё `config.config_get`.
-Свой набор ключей описан в `.env.example`. Переменные самой точки входа:
+The layer's rule (`docs/env_config_rules.md`, getting_started §7): `.env` is committed,
+`.env.local` — a local overlay, it does not get into git; `config.config_get` reads it all.
+Your own set of keys is described in `.env.example`. The entry point's own variables:
 
-| Переменная | Что делает |
+| Variable | What it does |
 |------------|------------|
-| `CLACOTO_PYTHON` | интерпретатор для `cct` (иначе `.venv/bin/python`, иначе `python3`) |
-| `CLACOTO_NAME` | имя проекта для журнала и подписей (§13); по умолчанию — имя каталога корня |
-| `TOOL_FIND_ROOTS` | дополнительные корни поиска (поверх каталогов инструментов) |
-| `LLM_RERANK_API_URL` | реранкер (§5 getting_started); пусто — только лексика |
-| `TOOL_USAGE_FILE` | свой файл журнала; пусто — `~/.cache/tool_usage/usage.jsonl` |
-| `TOOL_USAGE_OFF` | `1` — гасит журнал целиком |
+| `CLACOTO_PYTHON` | the interpreter for `cct` (otherwise `.venv/bin/python`, otherwise `python3`) |
+| `CLACOTO_NAME` | the project name for the log and signatures (§13); by default — the root directory's name |
+| `TOOL_FIND_ROOTS` | extra search roots (on top of the tool directories) |
+| `LLM_RERANK_API_URL` | the reranker (§5 getting_started); empty — lexics only |
+| `TOOL_USAGE_FILE` | your own log file; empty — `~/.cache/tool_usage/usage.jsonl` |
+| `TOOL_USAGE_OFF` | `1` — puts the whole log out |
 
-Имя проекта читается после слоёв `tools/system/config/config.py` — то есть вписать `CLACOTO_NAME`
-в `.env` достаточно, в bin-скрипте задавать его негде и незачем.
+The project name is read after the `tools/system/config/config.py` layers — so writing `CLACOTO_NAME`
+into `.env` is enough, there is nowhere to set it in the bin script and no need.
 
-Ключи средовых инструментов (базы, поисковика, брокера) именуются по конвенции
-`<PREFIX>_<ENV>_<FIELD>`: `SHOP_STAGE_MYSQL_PASSWORD`, `SHOP_PROD_TOKEN`. Один шаблон
-имени на все среды — опечатка в нём падает словами «ключа нет», а не молчаливым пустым
-значением. Читает их `project_.project_keys` (`project_key('shop', 'stage', 'mysql_user')`)
-из `.env`/`.env.local` **главной выкладки** — из агентской worktree ключи спрашиваются
-там же, где в основном checkout, потому что вторая копия файла протухла бы после первой
-ротации. Ошибка называет ключ и корень, значение не печатается никогда.
+The environment tools' keys (databases, search engines, brokers) are named by the convention
+`<PREFIX>_<ENV>_<FIELD>`: `SHOP_STAGE_MYSQL_PASSWORD`, `SHOP_PROD_TOKEN`. One name
+template for all environments — a typo in it falls with the words "the key is missing", not a silent empty
+value. `project_.project_keys` (`project_key('shop', 'stage', 'mysql_user')`) reads them
+from the **main deployment's** `.env`/`.env.local` — from an agent's worktree the keys are asked in the
+same place as in the main checkout, because a second copy of the file would go stale after the first
+rotation. The error names the key and the root, the value is never printed.
 
-Где сами факты о средах — в `EnvRegistry` из `project_.project_env`: проект объявляет его
-один раз в `.clacoto/tools/clacoto_/clacoto_env.py` (`init` кладёт commented пример), а
-инструменты только спрашивают: `project_env_host` (роль + среда → хост, `scheme=True` —
-с протоколом), `project_env_database` (сервис → база), `project_env_key` (ключ той же
-конвенции, префикс — из реестра), `project_env_check` (вся среда целиком: хосты, базы,
-флаг прода), `project_env_is_prod`. Хост — шаблон с `{env}`: подставляется префикс среды
-(`dev-`, `stage-`, у прода — пусто; правило правится словарём `env_prefix`), `{name}` —
-имя среды целиком (базы вида `orders_{name}`). Неверная среда падает словами «среды нет,
-есть такие-то»: неверная среда опаснее отсутствующей. Флаг `prod_read_only` живёт в
-реестре — инструменты гасят правки на проде по нему, а не сверяя строку с `'prod'`.
+Where the facts about the environments themselves are — in `EnvRegistry` from `project_.project_env`: the project declares it
+once in `.clacoto/tools/clacoto_/clacoto_env.py` (`init` lays a commented example), and the
+tools only ask: `project_env_host` (role + environment → host, `scheme=True` —
+with the protocol), `project_env_database` (service → database), `project_env_key` (a key of the same
+convention, the prefix — from the registry), `project_env_check` (the whole environment: hosts, databases,
+the prod flag), `project_env_is_prod`. A host is a template with `{env}`: the environment's prefix is
+substituted (`dev-`, `stage-`, for prod — empty; the rule is edited by the `env_prefix` dictionary), `{name}` —
+the environment name in full (databases like `orders_{name}`). A wrong environment falls with the words "there is no such environment,
+there are these": a wrong environment is more dangerous than a missing one. The `prod_read_only` flag lives in
+the registry — the tools put edits on prod out by it, not by comparing the string with `'prod'`.
 
-Роль — где сервис живёт в этой среде; сервис — сам по себе, со своим кодом, базой и
-доменом. `ServiceRegistry` из `project_.project_services` описывает каждый сервис раз
-одним каноническим именем и полями (`repo`, `database`, `vhost`, `kind`, `log_filter`),
-объявляется в `.clacoto/tools/clacoto_/clacoto_services.py` (commented пример — от `init`).
-`project_service` разворачивает обратно любое из его имён — `orders`,
-`shop-service-orders`, `orders_db`, `api.shop.example` — в одну запись (префикс
-репозиториев — `repo_prefix`), `project_service_field` берёт одно поле сразу. Так
-`db "orders_db"` и `db "orders"` попадают в одну базу, а не в две разные галочки в
-двух списках.
+A role — where the service lives in this environment; a service — by itself, with its own code, database
+and domain. `ServiceRegistry` from `project_.project_services` describes each service
+once with one canonical name and fields (`repo`, `database`, `vhost`, `kind`, `log_filter`),
+declared in `.clacoto/tools/clacoto_/clacoto_services.py` (a commented example — from `init`).
+`project_service` unfolds any of its names back — `orders`,
+`shop-service-orders`, `orders_db`, `api.shop.example` — into one entry (the repository
+prefix — `repo_prefix`), `project_service_field` takes one field right away. So
+`db "orders_db"` and `db "orders"` land in one database, and not in two different checkmarks in
+two lists.
 
-## 8. Разовые запросы к базе
+## 8. One-off queries to the database
 
-`cct project_.project_db "select…" --env stage --service orders` — адрес
-собирается из двух реестров (§7): хост — роль `db` в среде, база — по сервису (сначала
-реестр сред, где она разная по средам, потом поле сервиса), учётка — из ключей
-`<PREFIX>_<ENV>_MYSQL_USER/PASSWORD`; порт 3306 перебивается `_MYSQL_PORT`, туннель —
-`_WIREGUARD`. Зовут полным именем — короткого не будет: диспетчер ищет файлом только
-в каталогах инструментов (`.clacoto/tools/`, у немигрированных — и в прежних), а этот инструмент живёт в слое.
+`cct project_.project_db "select…" --env stage --service orders` — the address
+is assembled from the two registries (§7): the host — the role `db` in the environment, the database — by the service (first
+the environment registry, where it differs per environment, then the service's field), the account — from the keys
+`<PREFIX>_<ENV>_MYSQL_USER/PASSWORD`; port 3306 is overridden by `_MYSQL_PORT`, the tunnel —
+by `_WIREGUARD`. They call it by the full name — there will be no short one: the dispatcher looks by file only
+in the tool directories (`.clacoto/tools/`, in non-migrated ones — and in the old ones), and this tool lives in the layer.
 
-Коды возврата: 0 — ответ есть, 1 — реестр не пустил (правка на проде не обходится
-никаким `--allow-write`, если реестр просит `prod_read_only`), 2 — среда, сервис или
-ключ названы неверно, 70 — дефект. Правку без `--allow-write` инструмент не делает:
-запрос сверяется `mysql_query_read_only` до выполнения, а не после. `--save` кладёт
-след запроса в runs: sql, среды, размеры — значений строк там нет.
+Exit codes: 0 — there is an answer, 1 — the registry did not let it through (an edit on prod is not bypassed
+by any `--allow-write` if the registry asks for `prod_read_only`), 2 — the environment, service or
+key was named wrongly, 70 — a defect. Without `--allow-write` the tool does not make an edit:
+the query is checked with `mysql_query_read_only` before execution, not after. `--save` lays
+a trace of the query into runs: sql, environments, sizes — the row values are not there.
 
-Тем же модулем можно из кода: `project_db_query(sql, env, service, ...)` — реестры
-подгрузит из `.clacoto/tools/clacoto_` (или `src/...`), а без них — `ValueError` с именем файла: ни адресов,
-ни учёток инструмент не угадывает.
+The same module can be used from code too: `project_db_query(sql, env, service, ...)` — it will
+load the registries from `.clacoto/tools/clacoto_` (or `src/...`), and without them — a `ValueError` with the file name: the tool guesses neither addresses
+nor accounts.
 
-Следы прогонов слой складывает в `~/.cache/<проект>/runs` (`project_run_save`,
-`tools/dev/project_/project_run_artifact.py`): файл на запуск, имя с меткой времени, права 0600
-в каталоге 0700, коллизия имени — суффикс, перезаписи нет никогда. Проектным
-инструментам за готовое — только словарь метаданных; значения секретов туда попадать
-не должны.
+The layer puts the run traces into `~/.cache/<project>/runs` (`project_run_save`,
+`tools/dev/project_/project_run_artifact.py`): a file per launch, a name with a timestamp, rights 0600
+in a 0700 directory, a name collision — a suffix, there is never an overwrite. Project
+tools owe for the ready part — only the metadata dictionary; secret values must not
+get in there.
 
-## 9. Доктор проекта: жив ли каждый доступ
+## 9. The project doctor: is each access alive
 
-Одной командой отвечает «чтодохло прямо сейчас» — ключи, хосты, база, утилиты — без CI
-и до релиза:
+With one command it answers "what died right now" — keys, hosts, the database, utilities — without CI
+and before a release:
 
 ```bash
-cct project_.project_doctor                  # всё, что объявил проект
+cct project_.project_doctor                  # everything the project declared
 cct project_.project_doctor --env stage --only db
 ```
 
-Проект объявляет проверки в `.clacoto/tools/clacoto_/clacoto_doctor.py` функцией
-`clacoto_doctor_checks()` (может принять именованный `env` — доктор подставит `--env`).
-Проверка — `DoctorCheck(name, run, hint, group)`: `run()` без аргументов отвечает
-`(ok, detail)`; исключение становится ❌ с причиной, `hint` печатается только под упавшей
-строкой. Значений ключей в отчёте не появляется — только имена ключей, хосты и причины
-отказа. Для типового — фабрики: `project_doctor_key` (ключ в `.env`), `project_doctor_host`
-(хост резолвится, с `port=` — ещё и принимает коннекты), `project_doctor_database`
-(`select 1` через `project_.project_db`), `project_doctor_command` (команда в PATH),
-`project_doctor_file` (файл на месте).
+The project declares its checks in `.clacoto/tools/clacoto_/clacoto_doctor.py` with the function
+`clacoto_doctor_checks()` (it may accept a named `env` — the doctor will substitute `--env`).
+A check is `DoctorCheck(name, run, hint, group)`: `run()` with no arguments answers
+`(ok, detail)`; an exception becomes an ❌ with a reason, `hint` is printed only under a fallen
+line. The key values never appear in the report — only key names, hosts and failure
+reasons. For the typical ones — factories: `project_doctor_key` (a key in `.env`), `project_doctor_host`
+(the host resolves, with `port=` — also accepts connects), `project_doctor_database`
+(`select 1` through `project_.project_db`), `project_doctor_command` (a command in PATH),
+`project_doctor_file` (a file in place).
 
-Объявленных проверок нет — гоняются общие из реестра сред: хосты каждой роли резолвятся,
-а где есть `databases` — объявлены ключи `mysql_user`/`mysql_password` (§7). Коды возврата:
-0 — всё живое живо, 1 — есть ❌, 2 — нечего проверять (ни объявления, ни реестра сред).
+No declared checks — the common ones from the environment registry run: the hosts of each role resolve,
+and where there are `databases` — the keys `mysql_user`/`mysql_password` are declared (§7). Exit codes:
+0 — everything alive is alive, 1 — there is an ❌, 2 — nothing to check (neither a declaration nor an environment registry).
 
-## 10. Логи: где искать — источник, бэкенд — чужой
+## 10. Logs: where to look — the source, the backend — someone else's
 
 ```bash
 cct project_.project_logs "order AND timeout" --env stage --service orders
 cct project_.project_logs "500" --env prod --since 2h --limit 20 --json
 ```
 
-Где лежат логи среды, проект объявляет один раз в `.clacoto/tools/clacoto_/clacoto_logs.py`
-экземплярами `LogSource`: `kind` — `'file'` (слой читает файл сам) или `'opensearch'`
-(поиск целиком делегирует `opensearch_.opensearch_hits` — своего клиента Dashboards слой
-не заводит). `index_template`/`path` несут шаблоны `{env}` и `{name}` (сервис), `auth_key`
-— поле ключа `<PREFIX>_<ENV>_<поле>` (§7): cookie берётся из `.env.local` и наружу не
-печатается; `service_filter` — тот же `log_filter` из реестра сервисов. Среда не
-объявлена ни в одном источнике — `ValueError` со списком объявленных.
+Where an environment's logs lie, the project declares once in `.clacoto/tools/clacoto_/clacoto_logs.py`
+with `LogSource` instances: `kind` — `'file'` (the layer reads the file itself) or `'opensearch'`
+(the search delegates wholly to `opensearch_.opensearch_hits` — the layer does not set up its own Dashboards
+client). `index_template`/`path` carry the `{env}` and `{name}` (service) templates, `auth_key`
+— a field of the key `<PREFIX>_<ENV>_<field>` (§7): the cookie is taken from `.env.local` and not
+printed outward; `service_filter` — the same `log_filter` from the service registry. The environment is not
+declared in any source — a `ValueError` with the list of declared ones.
 
-Сессию за SSO обновляют без руками: `project_logs_curl_cookie(curl_text)` разбирает
-«F12 → Network → Copy as cURL» на `{url, headers, cookies}` — кавычки `'`, `"`, `$'…'`
-и переносы backslash-ом; jar-файл под `-b` не читается.
+The session behind SSO is refreshed without hands: `project_logs_curl_cookie(curl_text)` parses
+"F12 → Network → Copy as cURL" into `{url, headers, cookies}` — the quotes `'`, `"`, `$'…'`
+and backslash line continuations; a jar file under `-b` is not readable.
 
-`kind='command'` — точка расширения: исполнителя в слое нет, его объявляет сам файл
-объявления проекта.
+`kind='command'` — an extension point: there is no executor in the layer, the project's declaration
+file itself declares one.
 
-## 11. Что куда: clacoto или `.clacoto/tools/`
+## 11. What goes where: clacoto or `.clacoto/tools/`
 
-Привязано к этому проекту (его база, его API, его файлы) — в `.clacoto/tools/`. Универсально и без
-привязки к домену — в clacoto: там это найдёт и этот проект, и следующий. Граница
-решается одним вопросом: «переедет ли функция в другой репозиторий без правок?».
+Tied to this project (its database, its API, its files) — into `.clacoto/tools/`. Universal and without
+a domain tie — into clacoto: there this project will find it, and the next one. The boundary
+is decided by one question: "will the function move to another repository without edits?".
 
-Проектный инструмент зовёт слой обычным импортом — `PYTHONPATH` точки входа для этого
-уже настроен:
+A project tool calls the layer with an ordinary import — the entry point's `PYTHONPATH` for this
+is already configured:
 
 ```python
-from text_.text_cyrillic import text_cyrillic_has   # своего `re` не пишем
+from text_.text_cyrillic import text_cyrillic_has   # we do not write our own `re`
 ```
 
-Обратная зависимость (слой импортирует `.clacoto/tools/`) — ошибка, её не чем выразить, кроме
-случайности `PYTHONPATH`: слой не знает имён проектов.
+The reverse dependency (the layer imports `.clacoto/tools/`) — an error, there is nothing to express it with except
+the `PYTHONPATH` accident: the layer does not know the project names.
 
-## 12. Рецепты: сохранённые цепочки
+## 12. Recipes: saved chains
 
-Цепочку команд, которую прогоняешь второй раз, стоит сохранить в `.recipe/` (getting_started
-§4) — агент подхватывает её раньше, чем собирает заново. Каталог в `.gitignore`: рецепт —
-личная последовательность, а не договор команды; общий рецепт относится в docs.
+A chain of commands you run for the second time is worth saving into `.recipe/` (getting_started
+§4) — the agent picks it up earlier than it assembles a new one. The directory is in `.gitignore`: a recipe is
+a personal sequence, not a team's contract; a common recipe belongs to docs.
 
-## 13. Журнал: `usage`
+## 13. The log: `usage`
 
-Каждый запуск через `cct` пишется в общий журнал `tool_usage`
-(`project=<имя проекта>`, `run` с `rc`, секундами, id сессии), каждый `find` — как `find`
-с находками; аргументы не пишутся никогда. Имя проекта — `CLACOTO_NAME`, а не имя
-входа: вход у всех общий, различать проекты нечему было бы без него. `cct
-usage` сводит журнал по своему проекту: что запускают, что показывалось и не понадобилось,
-`--probe` задаёт каждому инструменту вопрос его описанием и находит «не находит» — дефект
-докстринга (§8 getting_started). Хук `claude_hook_tool_usage` команды `bin/*` пропускает:
-запуск уже записал диспетчер, дважды не считается.
+Every launch through `cct` is written into the common log `tool_usage`
+(`project=<project name>`, a `run` with `rc`, seconds, a session id), every `find` — as a `find`
+with finds; the arguments are never written. The project name — `CLACOTO_NAME`, not the entry's
+name: the entry is common for all, there would be nothing to distinguish projects by without it. `cct
+usage` folds the log by its own project: what is launched, what was shown and not needed,
+`--probe` asks each tool a question with its description and finds "does not find" — a docstring
+defect (§8 getting_started). The hook `claude_hook_tool_usage` skips the `bin/*` commands' launches:
+the launch was already recorded by the dispatcher, it is not counted twice.
 
-## 14. Хуки Claude Code
+## 14. Claude Code hooks
 
-Застава `claude_hook_gate_find_first` требует, чтобы перед написанием функции в стенограмме
-прошёл поиск, и признаёт `cct find` (шаблон `(?:.clacoto/)?bin/[\w.+-]+\s+find`
-имя не знает — признаёт и старый `bin/project_ai find` немигрированных проектов). Хук подсказки рецептов (§10
-getting_started) читает те же строки журнала, что и `usage`, — свой проект в них не
-отдельный мир. Заводятся не руками: `setup --claude-hooks` (§0) дописывает недостающие
-в проектный `settings.json` (`=user` — в пользовательский), существующие записи и чужие
-ключи JSON-файла сохраняет.
+The gate `claude_hook_gate_find_first` requires that a search went through in the transcript
+before writing a function, and recognizes `cct find` (the pattern `(?:.clacoto/)?bin/[\w.+-]+\s+find`
+knows no name — it recognizes the old `bin/project_ai find` of non-migrated projects too). The recipe-hint hook (§10
+getting_started) reads the same log lines as `usage` does — its own project in them is not
+a separate world. They are set up not by hand: `setup --claude-hooks` (§0) appends the missing ones
+to the project's `settings.json` (`=user` — to the user's), preserving the existing entries and the JSON
+file's foreign keys.
 
-## 15. Перенос скрипта в инструмент
+## 15. Moving a script into a tool
 
-Скрипт `scripts/rebuild_cache.py`, который запускают руками, — кандидат в `.clacoto/tools/`:
+A script `scripts/rebuild_cache.py` that is launched by hand is a candidate for `.clacoto/tools/`:
 
-1. перенести тело в `.clacoto/tools/<ns>_<дело>.py`, разбить на публичные функции с `Args`/`Returns`
-   (скриптовая линейность — это `_main`);
-2. первая строка докстринга — формулировка намерения, тем запросом, каким её спросили бы;
-3. argparse-аргументы скрипта — в `_main`, `sys.exit(_main())` в стражу `__main__`;
-4. тест `ИМЯ_test.py` рядом — на чистые функции, без запуска CLI;
-5. `cct list` — что видно, `cct find "<намерение>"` — что
-   находится, `pytest .clacoto/tools` — что работает; старые пути вызова (`python scripts/...`)
-   вычистить из docs и cron тем же коммитом.
+1. move the body into `.clacoto/tools/<ns>_<affair>.py`, split it into public functions with `Args`/`Returns`
+   (a script's linearity is `_main`);
+2. the docstring's first line — an intention wording, by the query with which one would ask it;
+3. the script's argparse arguments — into `_main`, `sys.exit(_main())` in the `__main__` guard;
+4. a test `NAME_test.py` next door — on the pure functions, without launching the CLI;
+5. `cct list` — that it is visible, `cct find "<intention>"` — that it
+   is found, `pytest .clacoto/tools` — that it works; clear the old call paths (`python scripts/...`)
+   from docs and cron in the same commit.
 
-## 16. Новый инструмент за пять шагов
+## 16. A new tool in five steps
 
-- [ ] 1. `cct find "<что нужно>"` — может, готовое уже есть (в `.clacoto/tools` или в слое);
-- [ ] 2. файл `.clacoto/tools/<ns>_<дело>.py`: докстринг первой строкой по-человечески, функции с
-      префиксом namespace, `_main` + стража `__main__`;
-- [ ] 3. тест `.clacoto/tools/<ns>/<ns>_<дело>_test.py` рядом;
-- [ ] 4. `pytest .clacoto/tools` и `cct find "<намерение>"` — увидел поиск — принял;
-- [ ] 5. коммит: инструмент, тест, (если тема новая) строка в проектный CLAUDE.md.
+- [ ] 1. `cct find "<what you need>"` — maybe the ready thing already exists (in `.clacoto/tools` or in the layer);
+- [ ] 2. the file `.clacoto/tools/<ns>_<affair>.py`: a docstring first line in human words, functions with
+      the namespace prefix, `_main` + the `__main__` guard;
+- [ ] 3. a test `.clacoto/tools/<ns>/<ns>_<affair>_test.py` next door;
+- [ ] 4. `pytest .clacoto/tools` and `cct find "<intention>"` — saw the search — accepted;
+- [ ] 5. a commit: the tool, the test, (if the topic is new) a line into the project's CLAUDE.md.
 
-## 17. Отчёт о задаче: spec → проверка → md/PDF → публикация
+## 17. A task report: spec → check → md/PDF → publication
 
 ```bash
 cct project_.project_report check spec.json
@@ -468,21 +467,21 @@ cct project_.project_report render spec.json --out out/ --formats md,pdf
 cct project_.project_report publish spec.json --out out/ --yes
 ```
 
-Форма отчёта — `spec.json`: `title`, `task` (ключ задачи — непрозрачная строка), `author`,
-`kind` и `steps`; в шаге — `title`, `text`, `shots` (кадры, пути относительно spec),
-`arrows` (рамки с подписями на кадрах) и `highlights`. `project_report_save` не затирает
-существующий spec — тот же O_EXCL, что у следов прогонов (§8). `check` перечисляет проблемы
-до первого наружного действия: пустые шаги, пропавшие файлы кадров, дважды занятое имя кадра,
-стрелки на чужие кадры и шаги, обязательные для вида отчёта. `render` кладёт `report.md` и
-`shots/` (стрелки рисуются `image_.image_arrow` на копиях — оригиналы не тронуты), PDF печатает
-общий `pdf_.pdf_report`. `publish` — только по `--yes` (наружу отчёт уходит навсегда), сперва
-обязательный `check`; куда публиковать — `ReportPublisher`, который проект объявляет сам в
-`.clacoto/tools/clacoto_/clacoto_report.py` (`clacoto_report_publisher()`, правила видов —
-`clacoto_report_rules()`): площадка, ключи, формат комментария — проектную площадку слой
-не угадывает. В слое живёт только переносимый `ReportFolderPublisher` (копия в локальную
-папку, `--folder`) — для обкатки. Каждый `publish` оставляет след в runs (§8).
+A report's form — `spec.json`: `title`, `task` (the task key — an opaque string), `author`,
+`kind` and `steps`; in a step — `title`, `text`, `shots` (frames, paths relative to the spec),
+`arrows` (frames with captions on the frames) and `highlights`. `project_report_save` does not overwrite
+an existing spec — the same O_EXCL the run traces have (§8). `check` lists the problems
+before the first outward action: empty steps, missing frame files, a twice-taken frame name,
+arrows onto foreign frames, and the steps mandatory for the report's kind. `render` lays `report.md` and
+`shots/` (the arrows are drawn by `image_.image_arrow` on copies — the originals are untouched), the PDF is printed
+by the common `pdf_.pdf_report`. `publish` — only with `--yes` (a report goes outward forever), first
+the mandatory `check`; where to publish — a `ReportPublisher` the project declares itself in
+`.clacoto/tools/clacoto_/clacoto_report.py` (`clacoto_report_publisher()`, the kind rules —
+`clacoto_report_rules()`): the ground, the keys, the comment format — the layer does not
+guess a project's ground. Only the portable `ReportFolderPublisher` (a copy into a local
+folder, `--folder`) lives in the layer — for practice. Every `publish` leaves a trace in runs (§8).
 
-## 18. Релиз задачи: лестница branch → pr → checks → merge → tag → deploy → verify
+## 18. A task release: the ladder branch → pr → checks → merge → tag → deploy → verify
 
 ```bash
 cct project_.project_release plan SHOP-1
@@ -491,50 +490,50 @@ cct project_.project_release run SHOP-1 --until merge --apply
 cct project_.project_release run SHOP-1 --until deploy --env stage --apply
 ```
 
-Релиз — задача по всем затронутым сервисам: затронутые — те, у кого на origin есть ветка
-с ключом задачи (`branch_fmt`), а пока веток нет — все из `ServiceRegistry` (§7). Ступени
-идут по порядку, ступенью наружу. Git/GitHub-ступени общие (ветки, PR-ы, чеки, теги —
-`commit_`/`circleci_`, завёрнутые в заменяемый `GithubOps`), а смысл `deploy` и `verify`
-знает только проект: он объявляет подкласс `ReleaseFlow` в
-`.clacoto/tools/clacoto_/clacoto_release.py::clacoto_release_flow()` — там же база PR, имя
-ветки, правило тега (`next_tag`, по умолчанию semver + patch) и `deploy_state` для
-идемпотентности. Безопасность — суть: `run` без `--apply` — dry-run, ничего наружу;
-исполнение доходит ровно до `--until` и не дальше; deploy в боевую среду `EnvRegistry` —
-только с `--yes-prod` (флаг флоу `prod_deploy_requires_confirm` по умолчанию True), и охрана
-срабатывает до первого наружного шага, а не на середине лестницы. `status` определяет
-сделанное (ветка на origin, PR влит, чеки зелёные, merge достижим из базы, тег на голове
-базы), повтор эти ступени пропускает. Каждый исполненный шаг оставляет след в runs (§8).
+A release — a task across all the services touched: the touched ones are those having a branch
+with the task key on the origin (`branch_fmt`), and while there are no branches — all from the `ServiceRegistry` (§7). The rungs
+go in order, one rung outward. The Git/GitHub rungs are common (branches, PRs, checks, tags —
+`commit_`/`circleci_`, wrapped into a replaceable `GithubOps`), and only the project knows the meaning
+of `deploy` and `verify`: it declares a `ReleaseFlow` subclass in
+`.clacoto/tools/clacoto_/clacoto_release.py::clacoto_release_flow()` — there also the PR base, the branch
+name, the tag rule (`next_tag`, by default semver + patch) and `deploy_state` for
+idempotency. Safety is the essence: a `run` without `--apply` — a dry-run, nothing outward;
+execution reaches exactly `--until` and not further; a deploy into a live environment by the `EnvRegistry` —
+only with `--yes-prod` (the flow's flag `prod_deploy_requires_confirm` defaults to True), and the guard
+fires before the first outward step, not in the middle of the ladder. `status` determines
+the done part (the branch on the origin, the PR merged, the checks green, the merge reachable from the base, the tag on the base's
+head), a rerun skips these rungs. Every executed step leaves a trace in runs (§8).
 
-## ⚠ Грабли
+## ⚠ Pitfalls
 
-- **Модуль без стражи `__main__` не запускается коротким именем** — в `list` он помечен,
-  но с трибуны это не видно: проверка `cct <имя>` после правки обязательна.
-- **Пустой докстринг модуля не находит поиск** — `list` его покажет, `find` по намерению
-  пройдёт мимо; марка «докстринг пуст» в `list` — ровно про это.
-- **Полное имя с точкой — сначала файл, потом импорт**: `find_spec` исполняет
-  `__init__.py` пакета; если у пакета тяжёлый `__init__`, полное имя платит этим импортом.
-- **`find` без своего поискового файла ранжирует только докстринги функций слоя + модули
-  по умолчанию** — проект с реестрами и docs-оглавлениями теряет их из выдачи молча;
-  заводите класс в тот день, когда проекту есть что сказать.
-- **Долгий переезд — двойная правда**: пока прежние корни не перенесены `migrate`, инструменты
-  ищутся во всех них разом, а одноимённые модули в `.clacoto/tools/` и прежних каталогах — отказ
-  короткого имени («зови полным»); переносите раскладку целиком, а не по файлу.
-- **`init` не перезаписывает никогда** — после правки шаблонов в clacoto существующий
-  проект их не получит: diff шаблонов с руки (`git diff .clacoto/core/tools/dev/project_/template`).
-- **Журнал общий на все проекты**, а вход теперь один на всех: различает проекты только
-  поле `project` (`CLACOTO_NAME` или имя корня). `usage` без своего проекта врёт
-  объёмом чужих запусков — фильтр по имени проекта встроен в `usage` молча.
-- **`{env}` в шаблонах реестра — префикс среды, а не имя**: `'{env}db.shop'` на проде
-  становится `db.shop` (префикс пуст); имена сред, не влезающие в правило `dev-`,
-  правятся `env_prefix`, а базы вида `orders_dev` пишутся через `{name}`.
-- **Одно имя пакета в проекте и в clacoto без glue — тихая война PYTHONPATH**:
-  победитель забирает пакет целиком, и вторая половина молча исчезает из импорта;
-  `init` вшивает `extend_path` (в отчёте `created`/`appended`), но правку своего
-  `__init__.py` после этого стоит ревьюить.
-- **Инструменты слоя зовутся полным именем**: `cct project_.project_db` —
-  короткого `db` не будет, диспетчер ищет файлом только в каталогах инструментов; код 1 у `project_db`
-  — это отказ реестра (правка на проде), а не поломка.
-- **`clacoto_doctor_checks` ищется по имени**: функция, названная иначе (хоть
-  `shop_checks`), не подхватывается — доктор молча уходит на общие проверки из реестра.
-- **`{env}` в `LogSource` — префикс среды** (как в хостах, §7): `shop-{env}-logs-*` на
-  проде станет `shop-logs-*`; продажные индексы с иным именем пишут через `{name}`.
+- **A module without a `__main__` guard does not launch by a short name** — it is marked
+  in `list`, but from the podium this is not visible: the check `cct <name>` after an edit is mandatory.
+- **An empty module docstring the search does not find** — `list` will show it, `find` by an intention
+  will pass by; the "docstring empty" mark in `list` — exactly about this.
+- **A full name with a dot — first the file, then the import**: `find_spec` executes
+  the package's `__init__.py`; if the package has a heavy `__init__`, the full name pays with that import.
+- **`find` without your own search file ranks only the layer's function docstrings + modules
+  by default** — a project with registries and docs tables of contents silently loses them from the output;
+  set the class up the day the project has something to say.
+- **A long move — a double truth**: while the old roots were not moved by `migrate`, the tools
+  are looked up in all of them at once, and same-named modules in `.clacoto/tools/` and the old directories — a refusal
+  of the short name ("call it by the full one"); move the layout whole, not file by file.
+- **`init` never overwrites** — after the templates are edited in clacoto an existing
+  project will not get them: diff the templates by hand (`git diff .clacoto/core/tools/dev/project_/template`).
+- **The log is common across all projects**, and the entry is now one for everyone: only the `project`
+  field distinguishes them (`CLACOTO_NAME` or the root's name). `usage` without its own project lies
+  with the volume of foreign launches — a filter by project name is built into `usage` silently.
+- **`{env}` in the registry templates — the environment's prefix, not its name**: `'{env}db.shop'` on prod
+  becomes `db.shop` (the prefix is empty); environment names not fitting the `dev-` rule
+  are fixed by `env_prefix`, and databases like `orders_dev` are written through `{name}`.
+- **One package name in the project and in clacoto without glue — a quiet PYTHONPATH war**:
+  the winner takes the package entirely, and the second half silently disappears from the import;
+  `init` stitches in `extend_path` (`created`/`appended` in the report), but the edit of your own
+  `__init__.py` after that is worth reviewing.
+- **The layer's tools are called by their full name**: `cct project_.project_db` —
+  there will be no short `db`, the dispatcher looks by file only in the tool directories; code 1 of `project_db`
+  — it is a registry refusal (an edit on prod), not a breakage.
+- **`clacoto_doctor_checks` is looked up by name**: a function named otherwise (say,
+  `shop_checks`) is not picked up — the doctor silently goes to the common checks from the registry.
+- **`{env}` in a `LogSource` — the environment's prefix** (as in the hosts, §7): `shop-{env}-logs-*` on
+  prod will become `shop-logs-*`; prod indexes with another name are written through `{name}`.
