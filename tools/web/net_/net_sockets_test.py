@@ -1,7 +1,7 @@
-"""Тесты «кто держит сокеты»: hex-адреса из /proc, строки ss, цепочки pid к контейнеру — без живой машины.
+"""Tests of "who holds the sockets": hex addresses from /proc, ss lines, pid chains to the container — without a live machine.
 
-`ss`, `docker` и `/proc` подставные: разбираются образцы вывода, решается фильтрация
-состояний, grep и порядок строк.
+`ss`, `docker` and `/proc` are stand-ins: output samples get parsed, the state
+filtering, grep and row order are decided.
 """
 import subprocess
 
@@ -11,21 +11,21 @@ import net_.net_sockets as net_sockets
 from net_.net_sockets import net_sockets_list
 
 
-# ————— адреса из /proc/net/tcp —————
+# ————— addresses from /proc/net/tcp —————
 
 def test_hex_addr_v4_is_byte_reversed():
-    """v4 в /proc лежит little-endian: октеты разворачиваются, порт — hex."""
+    """v4 in /proc lies little-endian: the octets flip, the port is hex."""
     assert net_sockets._hex_addr('0100007F:1F90') == '127.0.0.1:8080'
     assert net_sockets._hex_addr('020011AC:0050') == '172.17.0.2:80'
 
 
 def test_hex_addr_v4_in_v6_collapses_to_plain_v4():
-    """Docker-мост (0:0:0:0:0:ffff:v4) сворачивается в v4 — таблица остаётся читаемой."""
+    """The docker bridge (0:0:0:0:0:ffff:v4) folds into v4 — the table stays readable."""
     assert net_sockets._hex_addr('0000000000000000ffff0000010011ac:1F90') == '172.17.0.1:8080'
 
 
 def test_hex_addr_real_v6_keeps_brackets():
-    """Настоящий v6 — в скобках с нулями по канону; петля — тоже."""
+    """A real v6 — in brackets with zeroes per the canon; the loop too."""
     assert net_sockets._hex_addr('b80d0120000000000000000001000000:0016') == \
         '[2001:0db8:0000:0000:0000:0000:0000:0001]:22'
     assert net_sockets._hex_addr('00000000000000000000000001000000:0050') == \
@@ -33,22 +33,22 @@ def test_hex_addr_real_v6_keeps_brackets():
 
 
 def test_hex_addr_unknown_length_is_honest():
-    """Незнакомая длина — строка как есть: додумывать байты хуже, чем показать исходник."""
+    """An unknown length — the string as is: inventing bytes is worse than showing the source."""
     assert net_sockets._hex_addr('abcd:0050') == 'abcd:80'
 
 
-# ————— разбор строк ss и /proc —————
+# ————— parsing ss and /proc lines —————
 
 SS_OUTPUT = """State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
 ESTAB  0      0      127.0.0.1:8080      127.0.0.1:54322  users:(("python3.12",pid=4242,fd=6))
 LISTEN 0      4096   0.0.0.0:22          0.0.0.0:*
 TIME-WAIT 0 0       [::1]:3000          [::1]:52000      users:(("chrome",pid=7,fd=8))
-унансен-мусор
+unparsed-junk
 """
 
 
 def test_ss_host_skips_header_and_reads_pids(monkeypatch):
-    """Заголовок и мусор мимо шаблона; pid берётся из users:(...), без него — 0."""
+    """The header and junk miss the template; the pid is taken from users:(...), without it — 0."""
     monkeypatch.setattr(net_sockets.subprocess, 'run',
                         lambda *a, **kw: _Done(SS_OUTPUT))
     rows = net_sockets._ss_host()
@@ -58,7 +58,7 @@ def test_ss_host_skips_header_and_reads_pids(monkeypatch):
 
 
 def test_ss_host_names_the_missing_tool(monkeypatch):
-    """`ss` не запустился — RuntimeError со словами про ss, а не молчаливая пустота."""
+    """`ss` did not start — a RuntimeError naming ss, not a silent emptiness."""
     def boom(*a, **kw):
         raise FileNotFoundError('no ss')
 
@@ -68,7 +68,7 @@ def test_ss_host_names_the_missing_tool(monkeypatch):
 
 
 def test_proc_net_skips_header_lines(monkeypatch):
-    """Таблица /proc/net/tcp: заголовок и строки без известного st не становятся связями."""
+    """The /proc/net/tcp table: the header and lines without a known st do not become connections."""
     out = ('  sl  local_address rem_address   st tx_queue rx_queue tr tm->when ...\n'
            '   0: 0100007F:1F90 020011AC:0050 0A 00000000:00000000 00:00000000\n'
            '   1: 020011AC:C001 0A0A0A0A:01BB 01 00000000:00000000 00:00000000\n'
@@ -80,7 +80,7 @@ def test_proc_net_skips_header_lines(monkeypatch):
 
 
 def test_proc_net_docker_absent_is_empty(monkeypatch):
-    """Контейнер испарился между `ps` и `exec` — пусто, без падения об OSError."""
+    """The container evaporated between `ps` and `exec` — empty, without falling over OSError."""
     def boom(*a, **kw):
         raise FileNotFoundError('no docker')
 
@@ -88,34 +88,34 @@ def test_proc_net_docker_absent_is_empty(monkeypatch):
     assert net_sockets._proc_net('web') == []
 
 
-# ————— pid → контейнер —————
+# ————— pid → container —————
 
 def test_pid_container_walks_parents_to_init(monkeypatch):
-    """Свой pid — имя сразу; чужой — цепочка родителей до init того же контейнера."""
+    """Our own pid — the name at once; a foreign one — the parent chain to the same container's init."""
     parents = {4242: 4241, 4241: 500, 500: 1}
     monkeypatch.setattr(net_sockets, '_ppid', lambda pid: parents.get(pid, 0))
     inits = {500: 'web'}
     assert net_sockets._pid_container(4242, inits) == 'web'
-    assert net_sockets._pid_container(999, inits) == ''    # цепочка уходит к init хоста
-    assert net_sockets._pid_container(0, inits) == ''      # pid не виден вовсе
+    assert net_sockets._pid_container(999, inits) == ''    # the chain leads to the host's init
+    assert net_sockets._pid_container(0, inits) == ''      # the pid is not visible at all
 
 
 def test_pid_container_stops_at_sixty_four_generations(monkeypatch):
-    """Бесконечная цепочка (кольцо) не утаскивает в вечность: 64 шага и пусто."""
+    """An endless chain (a ring) must not drag on forever: 64 steps and empty."""
     monkeypatch.setattr(net_sockets, '_ppid', lambda pid: pid + 1)
     assert net_sockets._pid_container(1, {}) == ''
 
 
 def test_container_inits_maps_pid_to_name(monkeypatch):
-    """`docker inspect` — pid'ы init'ов; мусорные строки (не числа) пропускаются."""
-    out = '101 /web\n202 /db\n— — \nне число /skip\n'
+    """`docker inspect` — the init pid's; junk lines (not numbers) are skipped."""
+    out = '101 /web\n202 /db\n— — \nnot a number /skip\n'
     monkeypatch.setattr(net_sockets, '_running', lambda: ['web', 'db'])
     monkeypatch.setattr(net_sockets.subprocess, 'run', lambda *a, **kw: _Done(out))
     assert net_sockets._container_inits() == {101: 'web', 202: 'db'}
 
 
 def test_container_inits_silent_without_docker(monkeypatch):
-    """Нет docker — просто пустая карта: хостовые строки всё равно нужны."""
+    """No docker — just an empty map: the host rows are needed anyway."""
     def boom(*a, **kw):
         raise OSError('no docker')
 
@@ -123,10 +123,10 @@ def test_container_inits_silent_without_docker(monkeypatch):
     assert net_sockets._container_inits() == {}
 
 
-# ————— список целиком: фильтр, grep, порядок —————
+# ————— the list whole: filter, grep, order —————
 
 def test_list_drops_listen_and_time_wait_by_default(monkeypatch):
-    """По умолчанию — живые соединения: LISTEN и TIME-WAIT отсечены, остальные живы."""
+    """By default — live connections: LISTEN and TIME-WAIT cut off, the rest alive."""
     _patch_sources(monkeypatch)
     rows = net_sockets_list()
     states = {r['state'] for r in rows}
@@ -136,23 +136,23 @@ def test_list_drops_listen_and_time_wait_by_default(monkeypatch):
 
 
 def test_list_all_states_keeps_the_whole_table(monkeypatch):
-    """all_states=True — как `ss -a`: и LISTEN, и TIME-WAIT на месте."""
+    """all_states=True — like `ss -a`: both LISTEN and TIME-WAIT in place."""
     _patch_sources(monkeypatch)
     rows = net_sockets_list(all_states=True)
     assert {r['state'] for r in rows} == {'ESTAB', 'LISTEN', 'TIME-WAIT', 'CLOSE-WAIT'}
 
 
 def test_list_grep_filters_across_all_fields(monkeypatch):
-    """grep ищет по любой колонке: порт соседа, имя контейнера, pid."""
+    """grep searches any column: the peer's port, the container name, the pid."""
     _patch_sources(monkeypatch)
     assert all('443' in ' '.join(str(v) for v in r.values())
                for r in net_sockets_list(grep='443'))
-    assert len(net_sockets_list(grep='443')) == 2       # ESTAB к :443 с хоста и из c1
+    assert len(net_sockets_list(grep='443')) == 2       # ESTAB to :443 from the host and from c1
     assert net_sockets_list(grep='c1') == [r for r in net_sockets_list() if r['container'] == 'c1']
 
 
 def test_list_rows_sorted_by_container_state_peer(monkeypatch):
-    """Порядок строк детерминированный: контейнер, затем состояние, затем сосед."""
+    """The row order is deterministic: container, then state, then peer."""
     _patch_sources(monkeypatch)
     rows = net_sockets_list(all_states=True)
     keys = [(r['container'], r['state'], r['peer']) for r in rows]
@@ -160,7 +160,7 @@ def test_list_rows_sorted_by_container_state_peer(monkeypatch):
 
 
 def test_list_host_row_carries_command_of_its_pid(monkeypatch):
-    """Хостовый pid обставляется именем процесса; у чужого (pid 0) — пусто."""
+    """A host pid gets its process name; a foreign one (pid 0) — empty."""
     _patch_sources(monkeypatch)
     rows = net_sockets_list()
     estab = [r for r in rows if r['state'] == 'ESTAB' and not r['container']][0]
@@ -169,7 +169,7 @@ def test_list_host_row_carries_command_of_its_pid(monkeypatch):
     assert listen['command'] == '' and listen['pid'] == 0
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Done:
     def __init__(self, stdout):
@@ -177,7 +177,7 @@ class _Done:
 
 
 def _patch_sources(monkeypatch):
-    """Источники строк — таблицы: хост 4 строки, контейнер c1 — одна ESTAB к :443."""
+    """The row sources are tables: the host 4 rows, container c1 — one ESTAB to :443."""
     monkeypatch.setattr(net_sockets, '_container_inits', lambda: {})
     monkeypatch.setattr(net_sockets, '_ss_host', lambda: [
         ('ESTAB', '127.0.0.1:8080', '93.184.216.34:443', 4242),

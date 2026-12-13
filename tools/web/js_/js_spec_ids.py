@@ -1,15 +1,15 @@
-"""Карта id тест-кейсов в JS-спеках (mocha/wdio/playwright): заголовки, уровни, аномалии.
+"""A map of test-case ids in JS specs (mocha/wdio/playwright): titles, levels, anomalies.
 
-Сьюита пишет id кейса в заголовок `describe`/`it` (`describe('C1411 Check ...')`),
-а живые репозитории болеют одним набором: id на уровне не того вложения, один id
-в двух файлах, кириллическая `С` (U+0421) вместо латинской `C` перед цифрами —
-глазом они идентичны, матчер их не находит. Модуль разбирает спеки статически и
-отдаёт структурированную карту: кто несёт id, где дубль, где подмена буквы, где
-id нет вовсе.
+A suite writes the case id into the `describe`/`it` title (`describe('C1411 Check ...')`),
+and live repositories share one set of ailments: an id at the wrong nesting level, one id
+in two files, a Cyrillic Es (U+0421) in place of the Latin `C` before digits —
+identical to the eye, invisible to the matcher. The module parses specs statically and
+returns a structured map: who carries an id, where a duplicate is, where a letter is
+substituted, where there is no id at all.
 
-Ничего предметного здесь нет: шаблон id, какие вызовы считать уровнями, какой
-уровень обязан нести id — параметры. Обёртка проекта (например, TestRail-слой)
-импортирует функции и передаёт свои значения.
+Nothing domain-specific lives here: the id template, which calls count as levels, which
+level must carry an id — all are parameters. A project wrapper (a TestRail layer, say)
+imports the functions and passes its own values.
 
 ```python
 from js_.js_spec_ids import js_spec_ids_map, js_spec_ids_compare
@@ -19,20 +19,22 @@ report.duplicates            # {'C1411': [CaseEntry, CaseEntry]}
 js_spec_ids_compare(report.ids(), js_spec_ids_expected_read('ids.json'))
 ```
 
-## ⚠ Разбор свой, не `code_cyrillic`
+## ⚠ The parse is our own, not `code_cyrillic`
 
-`code_cyrillic` судит ИМЕНА python через `ast`; здесь предмет — строковые
-литералы внутри JS, `ast` до них не доходит, а `grep` тонет в русских
-комментариях соседних проектов. Поэтому сканер строит маску «код / не код»
-сам (комментарии, строки, шаблоны, регулярки) и ищет вызовы только в коде.
+`code_cyrillic` judges python NAMES through `ast`; here the subject is string
+literals inside JS, `ast` does not reach them, and `grep` drowns in Russian
+comments of neighboring projects. So the scanner builds the "code / not code"
+mask itself (comments, strings, templates, regexes) and searches for calls in
+code only.
 
-## ⚠ Чего разбор НЕ делает
+## ⚠ What the parse does NOT do
 
-* заголовок из переменной (`describe(NAME, ...)`) не раскрывается — только
-  литералы и шаблоны;
-* регулярка внутри `${...}` в шаблоне может сбить маску — в заголовках такое
-  не встречалось, в коде спек это редкость;
-* файл без `describe`/`it` считается не спеком и в «без id» не попадает.
+* a title from a variable (`describe(NAME, ...)`) is not expanded — literals
+  and templates only;
+* a regex inside `${...}` in a template can break the mask — never seen in
+  titles, rare in spec code;
+* a file without `describe`/`it` is not considered a spec and does not land in
+  "without ids".
 """
 import argparse
 import json
@@ -41,23 +43,23 @@ import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 JS_SPEC_IDS_PATTERN = r'\bC\d+\b'
 
-# Какие вызовы считать уровнями: имя → уровень. Играет роль и в `--calls`.
+# Which calls count as levels: name → level. Also plays a role in `--calls`.
 JS_SPEC_IDS_CALLS = {
     'describe': 'describe', 'xdescribe': 'describe', 'context': 'describe',
     'it': 'it', 'xit': 'it', 'fit': 'it', 'test': 'it', 'specify': 'it',
 }
 
-# Суффиксы модификаторов после имени: `it.skip(...)`, `test.describe(...)`.
+# Modifier suffixes after the name: `it.skip(...)`, `test.describe(...)`.
 _JS_SUFFIXES = ('only', 'skip', 'serial', 'parallel', 'step', 'fixme', 'fail',
                 'concise', 'describe')
 
-# Кириллица, ставящаяся вместо латиницы в id перед цифрами. Правая колонка —
-# тот смысл, который имелся в виду; сравнение «как написано / как видно»
-# строится по этой паре.
+# Cyrillic letters typed in place of Latin ones in an id before digits. The right
+# column is the meaning that was intended; the "as written / as seen" comparison
+# is built on this pair.
 JS_SPEC_IDS_LOOKALIKES = {
     '\u0421': 'C', '\u0441': 'c', '\u0410': 'A', '\u0430': 'a',
     '\u0412': 'B', '\u0415': 'E', '\u0435': 'e', '\u041e': 'O', '\u043e': 'o',
@@ -66,7 +68,7 @@ JS_SPEC_IDS_LOOKALIKES = {
     '\u041a': 'K', '\u043a': 'k',
 }
 
-# Файлы-спеки по умолчанию: имена, а не содержимое.
+# Spec files by default: by names, not contents.
 JS_SPEC_IDS_GLOBS = ('*.spec.js', '*.spec.ts', '*.spec.mjs', '*.spec.cjs',
                      '*.test.js', '*.test.ts')
 
@@ -77,7 +79,7 @@ _CALL_RE = re.compile(
 
 @dataclass
 class CaseEntry:
-    """Одно вхождение id: файл, строка заголовка, уровень и как id написан."""
+    """One occurrence of an id: file, title line, level, and how the id is spelled."""
     case_id: str
     raw_id: str
     file: str
@@ -91,7 +93,7 @@ class CaseEntry:
 
 @dataclass
 class CaseMap:
-    """Итог прохода: все вхождения плюс готовые группировки аномалий."""
+    """The result of a pass: all occurrences plus ready groupings of anomalies."""
     entries: list
     files: list
     files_no_id: list
@@ -103,16 +105,16 @@ class CaseMap:
     pattern: str
 
     def ids(self) -> set:
-        """Множество нормализованных id, найденных в спеках."""
+        """The set of normalized ids found in the specs."""
         return {e.case_id for e in self.entries}
 
     def problems(self) -> bool:
-        """Есть ли хоть одна аномалия — по этому CLI выходит кодом 1."""
+        """Is there at least one anomaly — the CLI exits with code 1 on it."""
         return bool(self.duplicates or self.cyrillic or self.level_mismatches
                     or self.files_no_id)
 
     def to_dict(self) -> dict:
-        """Карта plain-dict-ом для `--json` и для обёртки проекта."""
+        """The map as a plain dict for `--json` and for the project wrapper."""
         out = asdict(self)
         out['ids'] = sorted(self.ids())
         return out
@@ -120,13 +122,13 @@ class CaseMap:
 
 def js_spec_ids_titles(text: str, file: str = '',
                        calls: dict = JS_SPEC_IDS_CALLS) -> list:
-    """Разобрать текст JS-спеки: каждый describe/it с уровнем, вложением и строкой.
+    """Parse the text of a JS spec: every describe/it with its level, nesting and line.
 
-    Только литералы-заголовки; вложенность считается по перекрытию диапазонов
-    вызовов, комментарии и строки с телом кода не матчатся.
+    Literal titles only; nesting is counted by overlap of call spans, comments,
+    strings and code bodies do not match.
 
     Returns:
-        Список dict(file, line, level, fn, title, chain) по порядку файла.
+        A list of dict(file, line, level, fn, title, chain) in file order.
     """
     mask = _code_mask(text)
     calls_found = []
@@ -149,7 +151,7 @@ def js_spec_ids_titles(text: str, file: str = '',
 
 
 def js_spec_ids_files(target, globs=JS_SPEC_IDS_GLOBS) -> list:
-    """Найти файлы-спеки в каталоге (или один файл) по именам, без node_modules и .git."""
+    """Find spec files in a directory (or a single file) by names, without node_modules and .git."""
     root = Path(target)
     if root.is_file():
         return [str(root)]
@@ -166,15 +168,15 @@ def js_spec_ids_map(target, pattern: str = JS_SPEC_IDS_PATTERN,
                     calls: dict = JS_SPEC_IDS_CALLS, globs=JS_SPEC_IDS_GLOBS,
                     expected_level: str = 'it',
                     lookalikes=JS_SPEC_IDS_LOOKALIKES) -> CaseMap:
-    """Собрать карту id по спекам: вхождения, дубли, кириллица, уровни, пустые файлы.
+    """Build the id map over specs: occurrences, duplicates, Cyrillic, levels, empty files.
 
     Args:
-        target: каталог со спеками или один файл.
-        pattern: регулярка id, применяется к нормализованному заголовку.
-        calls: имя вызова → уровень ('describe'/'it'); по умолчанию — весь реестр.
-        globs: имена файлов-спеков.
-        expected_level: уровень, обязанный нести id; 'any' — не судить.
-        lookalikes: кириллица → латиница, по которой id «виден» матчеру.
+        target: a directory with specs or a single file.
+        pattern: the id regex, applied to the normalized title.
+        calls: call name → level ('describe'/'it'); the whole registry by default.
+        globs: spec file names.
+        expected_level: the level obliged to carry an id; 'any' — do not judge.
+        lookalikes: Cyrillic → Latin, by which the id becomes "visible" to the matcher.
 
     Returns:
         CaseMap: entries + duplicates, cyrillic, level_mismatches, files_no_id.
@@ -198,13 +200,13 @@ def js_spec_ids_map(target, pattern: str = JS_SPEC_IDS_PATTERN,
                     level=call['level'], title=call['title'], chain=call['chain'],
                     cyrillic=cyr, cyrillic_chars=chars))
         entries.extend(mine)
-        if found and not mine:  # спек с заголовками, но без единого id
+        if found and not mine:  # a spec with titles but not a single id
             no_id.append(path)
     return _report_build(entries, scanned, no_id, pattern, expected_level)
 
 
 def js_spec_ids_compare(found, expected) -> dict:
-    """Сверить найденное с внешним списком id: чего нет на каждой из сторон."""
+    """Reconcile what was found with an external id list: what is missing on each side."""
     found_ids = found.ids() if isinstance(found, CaseMap) else \
         {e.case_id for e in found} if found and isinstance(found[0], CaseEntry) else set(found)
     exp = {str(x) for x in expected}
@@ -212,9 +214,9 @@ def js_spec_ids_compare(found, expected) -> dict:
 
 
 def js_spec_ids_expected_read(path) -> list:
-    """Прочитать ожидаемый список id: JSON (массив, {'ids': …}, массив объектов) или построчно.
+    """Read the expected id list: JSON (an array, {'ids': …}, an array of objects) or line by line.
 
-    В массиве объектов id ищется по ключам case_id/id/test_id.
+    In an array of objects the id is looked up by the case_id/id/test_id keys.
     """
     raw = Path(path).read_text(encoding='utf-8')
     try:
@@ -237,17 +239,17 @@ def js_spec_ids_expected_read(path) -> list:
 
 
 def main(argv=None) -> int:
-    """CLI: python -m js_.js_spec_ids <каталог|файл> [--json] [--pattern …] [--expected-level …].
+    """CLI: python -m js_.js_spec_ids <directory|file> [--json] [--pattern …] [--expected-level …].
 
-    Код возврата 1, если есть хоть одна аномалия (или разница с --against).
+    Exit code 1 if there is at least one anomaly (or a difference from --against).
     """
     ap = argparse.ArgumentParser(prog='python -m js_.js_spec_ids')
-    ap.add_argument('target', help='каталог со спеками или один .spec.js')
-    ap.add_argument('--pattern', default=JS_SPEC_IDS_PATTERN, help='шаблон id')
+    ap.add_argument('target', help='a directory with specs or a single .spec.js')
+    ap.add_argument('--pattern', default=JS_SPEC_IDS_PATTERN, help='the id template')
     ap.add_argument('--globs', default=','.join(JS_SPEC_IDS_GLOBS))
     ap.add_argument('--expected-level', default='it', choices=('it', 'describe', 'any'),
-                    help='какой уровень обязан нести id')
-    ap.add_argument('--against', default='', help='файл списка id для сверки')
+                    help='which level is obliged to carry an id')
+    ap.add_argument('--against', default='', help='an id list file for reconciliation')
     ap.add_argument('--json', action='store_true', dest='as_json')
     ns = ap.parse_args(argv)
     report = js_spec_ids_map(ns.target, pattern=ns.pattern, globs=tuple(ns.globs.split(',')),
@@ -267,30 +269,30 @@ def main(argv=None) -> int:
 
 
 def js_spec_ids_digest(report: CaseMap, diff=None) -> str:
-    """Короткий человекочитаемый итог прохода — несколько строк числами."""
+    """A short human-readable summary of a pass — a few lines with numbers."""
     ids = report.ids()
-    lines = [f"файлов: {len(report.files)}, заголовков с id: {len(report.entries)}, "
-             f"id уникальных: {len(ids)}"]
+    lines = [f"files: {len(report.files)}, titles with id: {len(report.entries)}, "
+             f"unique ids: {len(ids)}"]
     if report.duplicates:
-        lines.append("дубликаты: " + ', '.join(
-            f"{i} ({len(places)} мест)" for i, places in sorted(report.duplicates.items())))
+        lines.append("duplicates: " + ', '.join(
+            f"{i} ({len(places)} places)" for i, places in sorted(report.duplicates.items())))
     if report.cyrillic:
         chars = sorted({ch for e in report.cyrillic for ch in e.cyrillic_chars})
-        lines.append(f"кириллица в id: {len(report.cyrillic)} "
-                     f"(подмены: {' '.join(chars)})")
+        lines.append(f"cyrillic in ids: {len(report.cyrillic)} "
+                     f"(lookalikes: {' '.join(chars)})")
     if report.level_mismatches:
-        lines.append(f"id вне уровня '{report.expected_level}': {len(report.level_mismatches)} "
+        lines.append(f"ids outside level '{report.expected_level}': {len(report.level_mismatches)} "
                      f"({', '.join(sorted(report.level_mismatches)[:5])}"
                      f"{' …' if len(report.level_mismatches) > 5 else ''})")
     if report.files_no_id:
-        lines.append(f"спеков без id: {len(report.files_no_id)}")
+        lines.append(f"specs without ids: {len(report.files_no_id)}")
     if diff is not None:
-        lines.append(f"нет в спеках: {len(diff['only_expected'])}, "
-                     f"нет в списке: {len(diff['only_found'])}")
+        lines.append(f"missing in specs: {len(diff['only_expected'])}, "
+                     f"missing in the list: {len(diff['only_found'])}")
     return '\n'.join(lines)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _call_re(calls):
     names = sorted(calls or JS_SPEC_IDS_CALLS, key=len, reverse=True)
@@ -344,14 +346,14 @@ def _string_end(text: str, i: int, quote: str) -> int:
 
 
 def _code_mask(text: str) -> list:
-    """True — символ в коде; False — в комментарии, строке, шаблоне или регулярке."""
+    """True — the character is in code; False — in a comment, string, template or regex."""
     n = len(text)
     mask = [True] * n
     i, prev = 0, ''
-    tpl = []  # глубина скобок внутри ${…} текущего шаблона
+    tpl = []  # bracket depth inside ${…} of the current template
     while i < n:
         c = text[i]
-        if tpl and tpl[-1] < 0:  # внутри кода ${…} — не трогаем
+        if tpl and tpl[-1] < 0:  # inside the code ${…} — leave it alone
             if c == '{':
                 tpl[-1] -= 1
             elif c == '}':
@@ -394,7 +396,7 @@ def _code_mask(text: str) -> list:
 
 
 def _template_mask(text: str, i: int, mask: list) -> int:
-    """Текст шаблона — не код; содержимое `${…}` снова код (без рекурсии в строки)."""
+    """Template text is not code; the contents of `${…}` is code again (no recursion into strings)."""
     n = len(text)
     j, depth = i + 1, 0
     while j < n:
@@ -447,7 +449,7 @@ def _regex_end(text: str, i: int) -> int:
 
 
 def _call_body(text: str, open_idx: int, mask: list):
-    """Где заканчивается вызов и где его первый строковый аргумент (заголовок)."""
+    """Where the call ends and where its first string argument (the title) is."""
     n = len(text)
     depth = 0
     j = open_idx

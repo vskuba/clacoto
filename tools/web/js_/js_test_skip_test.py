@@ -1,4 +1,4 @@
-"""Тесты поиска пропусков в mocha/wdio: категории, вложенность, обоснования, условия."""
+"""Tests for finding skips in mocha/wdio: categories, nesting, justifications, conditions."""
 import json
 import textwrap
 
@@ -8,7 +8,7 @@ from js_.js_test_skip import js_test_skip_format, js_test_skip_lint, js_test_ski
 
 
 def test_explicit_skip_reported_with_nesting_and_title(tmp_path):
-    """Явный `.skip` найден с адресом, именем теста и путём вложенности по дереву сюит."""
+    """An explicit `.skip` is found with its address, test name and nesting path through the suite tree."""
     found = _scan('''
         describe('Bin management', function () {
           describe('CRUD', function () {
@@ -26,7 +26,7 @@ def test_explicit_skip_reported_with_nesting_and_title(tmp_path):
 
 
 def test_skip_idioms_are_all_seen(tmp_path):
-    """Все идиомы выключения теста: `.skip`, скобочная форма, `x`-алиасы, `this.skip`, `pending`."""
+    """All test switch-off idioms: `.skip`, the bracket form, `x`-aliases, `this.skip`, `pending`."""
     found = _scan('''
         describe.skip('Suite one', function () {
             xit('legacy alias', function () {});
@@ -45,7 +45,7 @@ def test_skip_idioms_are_all_seen(tmp_path):
 
 
 def test_only_is_a_different_action(tmp_path):
-    """Забытая изоляция — отдельная категория, а не пропуск: `.only`, `fit`, `fdescribe`."""
+    """Forgotten isolation is a separate category, not a skip: `.only`, `fit`, `fdescribe`."""
     found = _scan('''
         describe('A', function () {
             it.only('solo', function () {});
@@ -59,13 +59,13 @@ def test_only_is_a_different_action(tmp_path):
 
 
 def test_note_tag_above_or_behind_counts(tmp_path):
-    """Обоснование тегом — строкой выше или в хвосте той же строки; без тега — не обоснование."""
+    """A tagged justification — on the line above or at the tail of the same line; without a tag — not a justification."""
     found = _scan('''
         describe('A', function () {
-            // @note API-123: эндпоинт лежит
+            // @note API-123: the endpoint is down
             it.skip('above', function () {});
-            it.skip('behind', function () {});   // @note см. API-123
-            // просто комментарий, тега нет
+            it.skip('behind', function () {});   // @note see API-123
+            // just a comment, no tag
             it.skip('untagged', function () {});
         });
     ''')
@@ -75,12 +75,12 @@ def test_note_tag_above_or_behind_counts(tmp_path):
 
 
 def test_note_tag_is_configurable(tmp_path):
-    """Тег настраивается, а `require_tag=False` считает обоснованием любой комментарий рядом."""
+    """The tag is configurable, and `require_tag=False` counts any nearby comment as a justification."""
     text = '''
         describe('A', function () {
-            // @todo дождаться релиза
+            // @todo wait for the release
             it.skip('tagged other way', function () {});
-            // обычная заметка
+            // a plain note
             it.skip('no tag', function () {});
         });
     '''
@@ -90,7 +90,7 @@ def test_note_tag_is_configurable(tmp_path):
 
 
 def test_conditional_skips_are_their_own_category():
-    """Выключено условием — категория `conditional`: тернарник по дню недели, `&&` с окружением, `if`-блок."""
+    """Switched off by a condition — category `conditional`: a ternary on the weekday, `&&` with the environment, an `if` block."""
     found = _scan('''
         const session = agent();
         (isItSaturday ? describe : describe.skip)('Check Bin management', function () {
@@ -119,14 +119,14 @@ def test_conditional_skips_are_their_own_category():
 
 
 def test_strings_and_comments_hide_nothing_but_do_hide_themselves():
-    """`.skip` в строке, в комментарии и в регулярке находкой не становится; кавычки и `//` разобраны."""
+    """`.skip` in a string, in a comment, and in a regex never becomes a finding; quotes and `//` are parsed out."""
     found = _scan('''
         describe('A', function () {
-            const label = 'it.skip оставлен до фикса';
+            const label = 'it.skip kept until the fix';
             const re = /it\\.skip/;
-            // it.skip('мёртвый', function () {});
-            /* it.skip('и этот', function () {}); */
-            it('живой', function () { expect(label).to.match(re); });
+            // it.skip('dead', function () {});
+            /* it.skip('and this one', function () {}); */
+            it('live', function () { expect(label).to.match(re); });
         });
     ''')
 
@@ -134,11 +134,11 @@ def test_strings_and_comments_hide_nothing_but_do_hide_themselves():
 
 
 def test_lint_counts_and_violations(tmp_path):
-    """`lint` даёт числа по категориям и список нарушений с указанием правила."""
+    """`lint` gives numbers by category and a list of violations naming the rule."""
     _spec(tmp_path, 'a.spec.js', '''
         describe('A', function () {
             it.skip('no note', function () {});
-            // @note ждём API
+            // @note waiting for the API
             it.skip('noted', function () {});
             it.only('forgotten', function () {});
         });
@@ -152,7 +152,7 @@ def test_lint_counts_and_violations(tmp_path):
 
 
 def test_which_rules_fail_is_configurable(tmp_path):
-    """Набор правил, нарушающих выход, настраивается: `conditional` молчит по умолчанию."""
+    """The set of rules that fail the exit code is configurable: `conditional` stays quiet by default."""
     _spec(tmp_path, 'gated.spec.js', '''
         (isItSaturday ? describe : describe.skip)('Gated', function () {
             it('a', function () {});
@@ -166,7 +166,7 @@ def test_which_rules_fail_is_configurable(tmp_path):
 
 
 def test_service_and_copy_folders_are_not_scanned(tmp_path):
-    """Копии дерева внутри репозитория и служебные каталоги не удваивают числа."""
+    """Tree copies inside the repository and service directories do not double the numbers."""
     _spec(tmp_path / 'specs', 'a.spec.js', "describe.skip('A', function () {});")
     _spec(tmp_path / '.claude' / 'worktrees' / 'copy', 'a.spec.js',
           "describe.skip('A', function () {});")
@@ -176,7 +176,7 @@ def test_service_and_copy_folders_are_not_scanned(tmp_path):
 
 
 def test_single_file_and_json_shape(tmp_path):
-    """Один файл на входе работает, а отчёт сериализуется в JSON без лишних рук."""
+    """A single file on input works, and the report serializes to JSON without extra effort."""
     spec = _spec(tmp_path, 'one.spec.js', "it(`C741217 ${'deposit'}`, function () {});\n"
                                           "it.skip('C741062 deposit', function () {});")
 
@@ -187,36 +187,36 @@ def test_single_file_and_json_shape(tmp_path):
 
 
 def test_format_digest_is_readable_and_names_what_is_missing(tmp_path):
-    """Сводка: числа по категориям, адрес находки и чем она не покрыта."""
+    """The digest: numbers by category, a finding's address, and what it lacks."""
     _spec(tmp_path, 'a.spec.js', "describe('A', function () {\n"
                                 "    it.skip('B', function () {});\n});")
     digest = js_test_skip_format(js_test_skip_lint(tmp_path))
 
-    assert 'skip:         1' in digest and 'без 1' in digest
-    assert 'нарушений:    1' in digest
-    assert 'a.spec.js' in digest and '"B"' in digest and 'без обоснования' in digest
+    assert 'skip:         1' in digest and 'without 1' in digest
+    assert 'violations:   1' in digest
+    assert 'a.spec.js' in digest and '"B"' in digest and 'no note' in digest
 
 
 def test_clean_tree_reports_nothing(tmp_path):
-    """Чистое дерево: находок нет, сводка это говорит прямо, нарушений нет."""
+    """A clean tree: the report says so directly, no violations."""
     _spec(tmp_path, 'ok.spec.js', "describe('A', function () {\n"
                                  "    it('B', function () { expect(1).to.equal(1); });\n});")
     report = js_test_skip_lint(tmp_path)
 
     assert report['findings'] == [] and report['violations'] == []
-    assert 'Пропусков не нашлось.' in js_test_skip_format(report)
+    assert 'No skips found.' in js_test_skip_format(report)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _scan(text, **kwargs):
-    """Находки по тексту spec'а: текст приходит как есть, отступ снимается."""
+    """Findings over a spec's text: the text comes as is, indentation is stripped."""
     return js_test_skip_scan_text(textwrap.dedent(text).lstrip('\n'), path='a.spec.js',
                                   **kwargs)
 
 
 def _spec(where, name, body):
-    """Spec-файл на диске; каталоги создаются по пути."""
+    """A spec file on disk; directories are created along the path."""
     (where).mkdir(parents=True, exist_ok=True)
     path = Path(where) / name
     path.write_text(textwrap.dedent(body), encoding='utf-8')

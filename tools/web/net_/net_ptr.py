@@ -1,24 +1,24 @@
-"""PTR-перепись блоков адресов: реверс-зона хостера как карта машин.
+"""PTR sweep of address blocks: a hoster's reverse zone as a map of machines.
 
-`net_who_dns` смотрит на домен; здесь — наоборот, на адрес: кто на нём
-подписан. Реверс-зона хостера (default-host.net, contaboserver.net и т.п.)
-отдаёт подноменклатуру его машин дешевле CT-лога: переписать квартал
-`2001:db8:0:2d00::/120` или `198.51.100.0/24` — и видно, какие имена живут
-рядом с витринами, сколько адресов держит каждый фронт, где заглушки
-хостинга. Руками это каждый раз одинаковые тридцать строк с
-ThreadPoolExecutor и dig; здесь — одним вызовом через DoH (dns.google, как
-у `net_who`, без dig и сидов).
+`net_who_dns` looks at a domain; here — the other way round, at an address: who is
+signed on it. A hoster's reverse zone (default-host.net, contaboserver.net, etc.)
+gives out its machine nomenclature cheaper than a CT log: sweep the block
+`2001:db8:0:2d00::/120` or `198.51.100.0/24` — and it is visible which names live
+next to the shopfronts, how many addresses each front holds, where the hosting
+stubs are. By hand it is the same thirty lines with a ThreadPoolExecutor and dig
+every time; here — one call through DoH (dns.google, as in `net_who`, without dig
+and seeds).
 
-## Что здесь есть
+## What is here
 
-* `net_ptr_get` — PTR одного адреса (v4/v6);
-* `net_ptr_sweep` — пачкой адреса/CIDR, параллельно, с группировкой имён
-  в пулы: имя → все адреса, у которых этот PTR.
+* `net_ptr_get` — the PTR of one address (v4/v6);
+* `net_ptr_sweep` — a batch of addresses/CIDRs, in parallel, with names grouped
+  into pools: name → all addresses carrying this PTR.
 
-⚠ Соседство адресов в квартале ничего не доказывает: business-N и чужие
-клиенты лежат вперемешку с сетевыми машинами просто потому, что пул общий.
-Перепись — поверхность перечисления, а не вывод о владельце.
-⚠ Пустой PTR у свежего allocation — не «мёртвый адрес», а ещё не подписанный.
+⚠ The neighborhood of addresses in a block proves nothing: business-N and other
+people's clients lie mixed in with the machines simply because the pool is
+shared. The sweep is a surface of enumeration, not a conclusion about an owner.
+⚠ An empty PTR on a fresh allocation is not a "dead address", just not signed yet.
 """
 import ipaddress
 from concurrent.futures import ThreadPoolExecutor
@@ -29,30 +29,31 @@ DOH = 'https://dns.google/resolve'
 
 
 def net_ptr_get(ip: str, *, timeout: float = 8.0) -> str:
-    """Имя по реверсу одного адреса; '' если реверса нет.
+    """The name by the reverse of one address; '' if there is no reverse.
 
     Args:
-        ip: IPv4 или IPv6.
-        timeout: секунд на запрос.
+        ip: IPv4 or IPv6.
+        timeout: seconds per request.
     """
     return _net_ptr_answer(_net_ptr_arpa(ip), timeout)
 
 
 def net_ptr_sweep(targets, *, workers: int = 24, timeout: float = 8.0,
                   cap: int = 4096) -> dict:
-    """Перепись реверсов пачкой адресов/CIDR; имена сгруппированы в пулы.
+    """A sweep of reverses over a batch of addresses/CIDRs; names grouped into pools.
 
     Args:
-        targets: строка или список; элемент — адрес или CIDR
+        targets: a string or a list; an element is an address or a CIDR
             (`198.51.100.0/24`, `2001:db8:0:2d00::/120`).
-        workers: параллельных запросов.
-        timeout: секунд на ответ DoH.
-        cap: потолок адресов с одного CIDR — защита от пальца в /8.
+        workers: parallel requests.
+        timeout: seconds per DoH answer.
+        cap: the ceiling of addresses from one CIDR — protection from a slip of
+            the finger into a /8.
 
     Returns:
         {'ok': bool, 'probed': int, 'named': int,
-         'by_name': {имя PTR: [адреса…]},   # '' = без реверса
-         'map': {адрес: имя|''}}           # порядок = порядок targets
+         'by_name': {PTR name: [addresses…]},   # '' = without a reverse
+         'map': {address: name|''}}           # order = the order of targets
     """
     ips = _net_ptr_expand(targets, cap)
     with ThreadPoolExecutor(workers) as pool:
@@ -69,7 +70,7 @@ def net_ptr_sweep(targets, *, workers: int = 24, timeout: float = 8.0,
 
 
 def _net_ptr_expand(targets, cap: int) -> list:
-    """Адреса и CIDR — в один плоский список без повторов."""
+    """Addresses and CIDRs into one flat list without repeats."""
     if isinstance(targets, str):
         targets = [targets]
     out, seen = [], set()
@@ -91,7 +92,7 @@ def _net_ptr_expand(targets, cap: int) -> list:
 
 
 def _net_ptr_arpa(ip: str) -> str:
-    """Имя arpa для реверса: v4 — октеты назад, v6 — нибблы назад."""
+    """The arpa name for the reverse: v4 — octets backward, v6 — nibbles backward."""
     addr = ipaddress.ip_address(ip)
     if addr.version == 4:
         return '.'.join(str(addr).split('.')[::-1]) + '.in-addr.arpa'
@@ -100,7 +101,7 @@ def _net_ptr_arpa(ip: str) -> str:
 
 
 def _net_ptr_answer(name: str, timeout: float) -> str:
-    """Один PTR через DoH; пустая строка — реверса нет или запрос не удался."""
+    """One PTR via DoH; an empty string — no reverse, or the request failed."""
     try:
         r = httpx.get(DOH, params={'name': name, 'type': 'PTR'}, timeout=timeout)
         answers = r.json().get('Answer') or []
@@ -119,7 +120,7 @@ if __name__ == '__main__':
 
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     _P.add_argument('cmd', choices=('get', 'sweep'))
-    _P.add_argument('targets', nargs='+', help='IP или CIDR')
+    _P.add_argument('targets', nargs='+', help='an IP or a CIDR')
     _P.add_argument('--workers', type=int, default=24)
     _C = _P.parse_args()
     if _C.cmd == 'get':

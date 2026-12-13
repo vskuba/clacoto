@@ -1,24 +1,24 @@
 """
-Раздача каталога HTTP с точной остановкой: подъём, повторный подъём, гашение.
+Serving a directory over HTTP with an exact stop: raising, raising again, putting out.
 
-Браузеру (headless-приёмка, MCP-сессия) `file://` часто закрыт, и относительные
-ссылки оживают только через HTTP. Ручной `python -m http.server &` — лотерея в
-три стороны: процесс сиротеет при гибели шелла, порт остаётся занятым до следующей
-сессии, а `pkill -f http.server` снимает и самого зовущего — шаблон живёт в его
-собственной cmdline (проверено дважды: обёртка bash умирала по SIGTERM раньше
-сервера). Здесь подъём detachment-ом с файлом состояния в `/tmp`, а гашение — по
-держателю порта через `proc_ps`, с проверкой, что на порту **наш** раздат, а не
-чужая служба, которой этот порт достался.
+A browser (headless acceptance, an MCP session) is often closed to `file://`, and
+relative links come alive only over HTTP. A manual `python -m http.server &` is a
+lottery in three directions: the process orphans itself when the shell dies, the port
+stays taken until the next session, and `pkill -f http.server` also takes out the
+caller itself — the template lives in its own cmdline (verified twice: the bash wrapper
+died of SIGTERM before the server). Here the raising goes through detachment with a
+state file in `/tmp`, and the putting out — by the port holder through `proc_ps`, with
+a check that **our** server is on the port, not a foreign service that happened to get it.
 
-## Что здесь есть
+## What is here
 
-* `net_serve_up` — поднять (или заиметь живой) раздат каталога, вернуть URL и pid;
-* `net_serve_down` — погасить ровно тот раздат, что поднимали;
-* `net_serve_status` — жив ли и по какому адресу.
+* `net_serve_up` — raise (or take over the live) server of a directory, return the URL and pid;
+* `net_serve_down` — put out exactly the server you raised;
+* `net_serve_status` — whether it is alive and at what address.
 
-⚠ Раздат — только петлевой адрес (127.0.0.1): наружу каталог не открывается.
-⚠ Для одного процесса-корма есть `web_shot_serve` (контекст-менеджер в нити);
-он живёт, пока жив вызывающий, — для браузера в **другом** процессе не годится.
+⚠ The server is on the loop address only (127.0.0.1): the directory does not open outward.
+⚠ For a single feeding process there is `web_shot_serve` (a context manager in a thread);
+it lives as long as the caller — unusable for a browser in **another** process.
 """
 import argparse
 import hashlib
@@ -33,25 +33,26 @@ import time
 from net_.net_port import net_port_free, net_port_wait
 from proc_.proc_ps import proc_ps_kill
 
-# Файлы состояния раздатчиков: «ключ каталога → {pid, port}» и лог ребёнка.
+# The servers' state files: "directory key → {pid, port}" and the child's log.
 NET_SERVE_STATE = '/tmp/net_serve-%s.json'
 NET_SERVE_LOG = '/tmp/net_serve-%s.log'
 
-# Сколько ждём ребёнка после старта: bind почти мгновенный, минуты не нужно.
+# How long we wait for the child after the start: the bind is nearly instant,
+# minutes are not needed.
 NET_SERVE_BOOT = 10.0
 
-# Подпись в cmdline ребёнка — по ней гашение отличает свой раздат от чужой
-# службы, которой достался тот же порт.
+# The mark in the child's cmdline — by it the shutdown tells our server apart from
+# a foreign service that got the same port.
 NET_SERVE_MARK = 'net_.net_serve'
 
 
 def _net_serve_key(directory: str) -> str:
-    """Ключ состояния по абсолютному пути каталога."""
+    """The state key from the directory's absolute path."""
     return hashlib.sha1(os.path.abspath(directory).encode()).hexdigest()[:12]
 
 
 def _net_serve_state_read(directory: str) -> dict:
-    """Состояние раздатчика каталога; {} если файла нет или он битый."""
+    """The state of the directory's server; {} if the file is absent or broken."""
     try:
         with open(NET_SERVE_STATE % _net_serve_key(directory), encoding='utf-8') as fh:
             state = json.load(fh)
@@ -61,7 +62,7 @@ def _net_serve_state_read(directory: str) -> dict:
 
 
 def _net_serve_alive(pid: int) -> bool:
-    """Жив ли pid (сигнал 0 ничего не посылает, но спрашивает)."""
+    """Whether the pid is alive (signal 0 sends nothing, but asks)."""
     try:
         os.kill(pid, 0)
         return True
@@ -70,40 +71,40 @@ def _net_serve_alive(pid: int) -> bool:
 
 
 def net_serve_up(directory: str, port: int = 0) -> dict:
-    """Поднять HTTP-раздат каталога на 127.0.0.1; повторный вызов возвращает живой.
+    """Raise an HTTP server of the directory on 127.0.0.1; a repeat call returns the live one.
 
-    Ребёнок живёт отдельным процессом (`start_new_session`), переживает гибель
-    шелла и не сиротеет бесследно: pid и порт записаны в файл состояния, гасится
-    `net_serve_down`. Тот же каталог второй раз — тот же раздат, без второго
-    процесса.
+    The child lives as a separate process (`start_new_session`), survives the shell's
+    death and does not orphan itself without a trace: the pid and port are written to
+    the state file, and `net_serve_down` puts it out. The same directory a second time
+    — the same server, without a second process.
 
     Args:
-        directory: что раздавать.
-        port: фиксированный порт; 0 — ядро выдаст свободный (конкуренты за
-            один порт не дерутся).
+        directory: what to serve.
+        port: a fixed port; 0 — the kernel hands out a free one (competitors do not
+            fight over one port).
 
     Returns:
-        {'ok': bool, 'url': 'http://127.0.0.1:порт', 'port': int, 'pid': int,
-         'reused': был ли поднят раньше (bool) или 'ошибка словами'}
+        {'ok': bool, 'url': 'http://127.0.0.1:port', 'port': int, 'pid': int,
+         'reused': whether it was raised before (bool) or 'the error, in words'}
     """
     if not os.path.isdir(directory):
-        return {'ok': False, 'error': f'каталога нет: {directory}'}
+        return {'ok': False, 'error': f'no directory: {directory}'}
     key = _net_serve_key(directory)
     state = _net_serve_state_read(directory)
     if state.get('port') and _net_serve_alive(state.get('pid', -1)) \
             and not net_port_free(state['port']):
         if port and port != state['port']:
             return {'ok': False,
-                    'error': f'каталог уже раздаётся на :{state["port"]}, '
-                             f'просят :{port}; сначала net_serve_down'}
+                    'error': f'the directory is already served on :{state["port"]}, '
+                             f':{port} is asked for; run net_serve_down first'}
         return {'ok': True, 'url': f'http://127.0.0.1:{state["port"]}',
                 'port': state['port'], 'pid': state['pid'], 'reused': True}
     if state.get('port') and not net_port_free(state['port']):
-        return {'ok': False, 'error': f'порт :{state["port"]} занят не нами — '
-                                      'разбирайтесь, состояние снимаю',
+        return {'ok': False, 'error': f'port :{state["port"]} is held by someone else — '
+                                      'sort it out, dropping the state',
                 'state': state}
     if port and not net_port_free(port):
-        return {'ok': False, 'error': f'порт :{port} уже занят'}
+        return {'ok': False, 'error': f'port :{port} already taken'}
     if state:
         try:
             os.unlink(NET_SERVE_STATE % key)
@@ -130,41 +131,41 @@ def net_serve_up(directory: str, port: int = 0) -> dict:
         tail = open(NET_SERVE_LOG % key, 'rb').read()[-300:].decode('utf-8', 'replace')
     except OSError:
         pass
-    return {'ok': False, 'error': f'раздат не поднялся: {tail.strip() or "тишина"}'}
+    return {'ok': False, 'error': f'the server did not come up: {tail.strip() or "silence"}'}
 
 
 def net_serve_down(directory: str = '', port: int = 0) -> dict:
-    """Погасить раздат — по каталогу или порту; чужой порт не трогает.
+    """Put out the server — by directory or port; a foreign port is not touched.
 
-    Мишень — держатели порта (`proc_ps_port_owners`), из которых убиты только
-    те, в ком cmdline помечена `net_.net_serve`: если на порту стоит чужая
-    служба, это ошибка, а не мишень. Файл состояния снимается.
+    The targets are the port's holders (`proc_ps_port_owners`), of which only those
+    whose cmdline carries the `net_.net_serve` mark are killed: if a foreign service
+    stands on the port, that is an error, not a target. The state file is removed.
 
     Args:
-        directory: каталог, чей раздат гасим (по нему ищем состояние).
-        port: номер порта; без него — port из состояния каталога.
+        directory: the directory whose server we put out (its state is what we look for).
+        port: the port number; without it — the port from the directory's state.
 
     Returns:
-        {'ok': bool, 'killed': [pid], 'error': словами (пусто при удаче)}
+        {'ok': bool, 'killed': [pid], 'error': in words (empty on success)}
     """
     if directory and not port:
         port = _net_serve_state_read(directory).get('port', 0)
     if not port:
-        return {'ok': False, 'killed': [], 'error': 'неизвестно, какой порт гасить: '
-                                                    'дай directory или port'}
-    res = proc_ps_kill(port=port)  # сухой прогон: сначала разведка мишеней
+        return {'ok': False, 'killed': [], 'error': 'unknown which port to put out: '
+                                                    'give directory or port'}
+    res = proc_ps_kill(port=port)  # a dry run: first the target reconnaissance
     ours = [t for t in res['targets'] if NET_SERVE_MARK in t['cmdline']]
     if not ours:
         return {'ok': False, 'killed': [],
-                'error': f'на :{port} нет нашего раздата '
-                         f'(чужих процессов не трогаю)'}
+                'error': f'no server of ours on :{port} '
+                         f'(I do not touch foreign processes)'}
     killed = []
     for target in ours:
         try:
             os.kill(target['pid'], 15)
             killed.append(target['pid'])
         except OSError:
-            continue  # мог умереть между разведкой и сигналом
+            continue  # it could die between the recon and the signal
     net_port_wait(port, up=False, timeout=5)
     if directory:
         try:
@@ -172,15 +173,15 @@ def net_serve_down(directory: str = '', port: int = 0) -> dict:
         except OSError:
             pass
     return {'ok': bool(killed), 'killed': killed,
-            'error': '' if killed else 'процесс не умер'}
+            'error': '' if killed else 'the process did not die'}
 
 
 def net_serve_status(directory: str = '', port: int = 0) -> dict:
-    """Жив ли раздат и по какому адресу; только спрашивает, ничего не меняет.
+    """Whether the server is alive and at what address; only asks, changes nothing.
 
     Args:
-        directory: каталог — по нему ищем состояние.
-        port: номер порта вместо состояния каталога.
+        directory: the directory — its state is what we look for.
+        port: the port number instead of the directory's state.
 
     Returns:
         {'ok': bool, 'url': …, 'port': …, 'alive': bool}
@@ -194,7 +195,7 @@ def net_serve_status(directory: str = '', port: int = 0) -> dict:
 
 
 def _net_serve_child(directory: str, port: int, state_path: str) -> None:
-    """Тело ребёнка-раздатчика: bind, запись состояния, serve_forever до SIGTERM."""
+    """The serving child's body: bind, write the state, serve_forever until SIGTERM."""
     class _Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -213,13 +214,13 @@ def _net_serve_child(directory: str, port: int, state_path: str) -> None:
 if __name__ == '__main__':
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     _P.add_argument('cmd', choices=('up', 'down', 'status', 'serve'))
-    _P.add_argument('directory', nargs='?', default='', help='что раздавать')
-    _P.add_argument('--port', type=int, default=0, help='порт; 0 — свободный')
-    _P.add_argument('--state', default='', help='для serve: файл состояния')
+    _P.add_argument('directory', nargs='?', default='', help='what to serve')
+    _P.add_argument('--port', type=int, default=0, help='the port; 0 — a free one')
+    _P.add_argument('--state', default='', help='for serve: the state file')
     _C = _P.parse_args()
     if _C.cmd == 'up':
         if not _C.directory:
-            raise SystemExit('ошибка: для up нужен каталог')
+            raise SystemExit('error: up needs a directory')
         _r = net_serve_up(_C.directory, _C.port)
     elif _C.cmd == 'down':
         _r = net_serve_down(_C.directory, _C.port)
@@ -227,7 +228,7 @@ if __name__ == '__main__':
         _r = net_serve_status(_C.directory, _C.port)
     else:
         if not _C.directory or not _C.state:
-            raise SystemExit('ошибка: для serve нужны каталог и --state')
+            raise SystemExit('error: serve needs a directory and --state')
         try:
             _net_serve_child(_C.directory, _C.port, _C.state)
         except KeyboardInterrupt:

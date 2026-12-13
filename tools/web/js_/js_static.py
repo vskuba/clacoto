@@ -1,31 +1,31 @@
-"""Прогон модуля страницы на node так, как его видит браузер.
+"""Running a page's module on node the way the browser sees it.
 
-Страницы подключают общие модули абсолютным путём — `/static/js/notification.js`.
-Браузеру этого достаточно: раздача панели ищет файл в двух каталогах (своём и
-общем submodule), и путь разрешается в URL.
+Pages include shared modules by an absolute path — `/static/js/notification.js`.
+That is enough for the browser: the panel's serving finds the file in two
+directories (its own and the shared submodule), and the path resolves into a URL.
 
-А node ходит по **файловой системе** и про `/static/` не знает ничего: он берёт
-это за абсолютный путь от корня диска и отвечает `ERR_MODULE_NOT_FOUND`. Тест,
-проверяющий модуль страницы, падает — хотя в браузере модуль работает.
+But node walks the **file system** and knows nothing of `/static/`: it takes the
+path as absolute from the disk root and answers `ERR_MODULE_NOT_FOUND`. A test
+checking a page module fails — even though the module works in the browser.
 
-## ⚠⚠ Почему именно так, а не симлинками и не относительными путями
+## ⚠⚠ Why exactly this way, not symlinks and not relative paths
 
-Три способа, и два плохи:
+Three options, and two are bad:
 
-* **симлинки** общих файлов в каталог проекта — лишняя сущность в git, и на
-  Windows их нет;
-* **относительные пути** (`'../notification.js'`) node понимает, но тогда файл
-  обязан лежать на диске проекта — то есть общего submodule не бывает вовсе.
+* **symlinks** of shared files into the project directory — an extra entity in
+  git, and there are none on Windows;
+* **relative paths** (`'../notification.js'`) node understands, but then the file
+  must lie on the project's disk — meaning a shared submodule never exists.
 
-Остаётся научить node той же карте, что у раздачи: `/static/<путь>` ищется в
-перечисленных каталогах, в том же порядке — свой, потом общий.
+What is left is teaching node the same map the serving has: `/static/<path>` is
+searched in the listed directories, in the same order — own first, then shared.
 
-## ⚠ Хук ставится через `register`, а не `--import`
+## ⚠ The hook is installed via `register`, not `--import`
 
-`--import` исполняет файл в том же потоке, и перехват резолва из него **не
-действует** (проверено: `ERR_MODULE_NOT_FOUND` как без хука). Загрузчик обязан
-регистрироваться через `node:module`.`register` — он уходит в отдельный поток, и
-только тогда его `resolve` вызывается.
+`--import` executes the file in the same thread, and a resolve interception from
+it **does not work** (verified: `ERR_MODULE_NOT_FOUND` as if there were no hook).
+The loader must register through `node:module`.`register` — it moves to a
+separate thread, and only then is its `resolve` called.
 """
 
 import json
@@ -34,16 +34,17 @@ import shutil
 import subprocess
 import tempfile
 
-# Под каким путём страницы подключают статику. ⚠ То же значение, что у раздачи
-# (`panel_/panel_static.py`): разойдись они — тест искал бы не там, где сервер.
+# Under what path pages include statics. ⚠ The same value as the serving's
+# (`panel_/panel_static.py`): if they diverge, the test would look somewhere
+# other than where the server serves.
 JS_STATIC_PREFIX = '/static/'
 
-# Сколько ждём node. Прогон модуля — доли секунды; минута это запас на холодный
-# старт и импорт цепочки.
+# How long we wait for node. Running a module takes fractions of a second; a
+# minute is a margin for a cold start and an import chain.
 JS_STATIC_TIMEOUT = 60.0
 
-# Тело загрузчика. ⚠ Живёт строкой, а не файлом в репозитории: файл пришлось бы
-# искать относительно вызывающего, а он бывает где угодно.
+# The loader's body. ⚠ Lives as a string, not a file in the repository: a file
+# would have to be found relative to the caller, and the caller can be anywhere.
 _LOADER = '''
 import { pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
@@ -69,22 +70,23 @@ export function resolve(spec, ctx, next) {
 
 def js_static_run(script: str, roots, prefix: str = JS_STATIC_PREFIX,
                   timeout: float = JS_STATIC_TIMEOUT) -> subprocess.CompletedProcess:
-    """Выполнить ESM-скрипт на node, разрешая `/static/…` по каталогам раздачи.
+    """Run an ESM script on node, resolving `/static/…` through the serving directories.
 
     Args:
-        script: тело модуля — то же, что ушло бы в `node --input-type=module -e`.
-        roots: каталоги статики **в порядке поиска**: свой проекта, затем общий.
-        prefix: под каким путём подключается статика.
-        timeout: сколько ждём node.
+        script: the module's body — the same that would go to `node --input-type=module -e`.
+        roots: the static directories **in search order**: the project's own, then the shared one.
+        prefix: under what path the statics are included.
+        timeout: how long we wait for node.
 
     Returns:
-        `CompletedProcess` как есть — с `returncode`, `stdout` и `stderr`.
-        ⚠ Отказ **не бросается**: тест сам решает, что значит ненулевой код, и
-        показывает `stderr` человеку — в нём и лежит причина.
+        `CompletedProcess` as is — with `returncode`, `stdout` and `stderr`.
+        ⚠ A failure is **not raised**: the test itself decides what a nonzero
+        code means and shows `stderr` to the person — the reason lies in it.
 
     Raises:
-        FileNotFoundError: нет самого `node`. ⚠ Отдельная ошибка, а не тихий
-            пропуск: «тест не нашёл node» и «модуль сломан» — разные новости.
+        FileNotFoundError: there is no `node` itself. ⚠ A separate error, not a
+            quiet skip: "the test found no node" and "the module is broken" are
+            different news.
 
     ```python
     done = js_static_run("const m = await import('/static/js/x.js');"
@@ -94,7 +96,7 @@ def js_static_run(script: str, roots, prefix: str = JS_STATIC_PREFIX,
     ```
     """
     if not shutil.which('node'):
-        raise FileNotFoundError('node не найден: прогнать модуль страницы нечем')
+        raise FileNotFoundError('node not found: nothing to run a page module with')
 
     wanted = [str(one) for one in roots if one]
 
@@ -105,8 +107,8 @@ def js_static_run(script: str, roots, prefix: str = JS_STATIC_PREFIX,
         with open(loader, 'w', encoding='utf-8') as fh:
             fh.write(_LOADER)
 
-        # ⚠ Отдельный файл-регистратор: хук обязан ставиться через `register`,
-        # а не исполняться сам — см. ⚠ в заголовке модуля.
+        # ⚠ A separate registrar file: the hook must be installed via `register`,
+        # not execute itself — see ⚠ in the module header.
         with open(register, 'w', encoding='utf-8') as fh:
             fh.write("import { register } from 'node:module';\n"
                      "import { pathToFileURL } from 'node:url';\n"

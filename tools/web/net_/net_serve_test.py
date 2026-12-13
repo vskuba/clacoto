@@ -1,7 +1,7 @@
-"""Тесты раздатчика: подъём/повтор/гашение решают файлы состояния и признаки порта — всё в tmp_path.
+"""Tests of the server: raising/repeating/putting-out are decided by state files and port signs — everything in tmp_path.
 
-Реальных процессов и сокетов нет: `Popen`, порт и `proc_ps_kill` подставные, файлы
-состояния переезжают в tmp_path.
+There are no real processes or sockets: `Popen`, the port and `proc_ps_kill` are
+stand-ins, the state files move into tmp_path.
 """
 import json
 import os
@@ -10,10 +10,10 @@ import net_.net_serve as net_serve
 from net_.net_serve import net_serve_down, net_serve_status, net_serve_up
 
 
-# ————— ключ и состояние —————
+# ————— the key and the state —————
 
 def test_key_is_stable_per_directory(tmp_path):
-    """Ключ — 12 hex'ов из sha1 абсолютного пути: один каталог — один ключ."""
+    """The key is 12 hex chars from the sha1 of the absolute path: one directory — one key."""
     d1, d2 = tmp_path / 'a', tmp_path / 'b'
     d1.mkdir(); d2.mkdir()
     key = net_serve._net_serve_key(str(d1))
@@ -23,13 +23,13 @@ def test_key_is_stable_per_directory(tmp_path):
 
 
 def test_state_read_accepts_only_dicts_with_port(tmp_path, monkeypatch):
-    """Битый JSON, список или словарь без порта — состояние отсутствует ({})"""
+    """Broken JSON, a list, or a dict without a port — the state is absent ({})"""
     _to_tmp(monkeypatch, tmp_path)
     path = _state_path(tmp_path, str(tmp_path))
 
     path.write_text('{"pid": 1, "port": 8080}')
     assert net_serve._net_serve_state_read(str(tmp_path)) == {'pid': 1, 'port': 8080}
-    path.write_text('{битый')
+    path.write_text('{broken')
     assert net_serve._net_serve_state_read(str(tmp_path)) == {}
     path.write_text('[1, 2]')
     assert net_serve._net_serve_state_read(str(tmp_path)) == {}
@@ -40,7 +40,7 @@ def test_state_read_accepts_only_dicts_with_port(tmp_path, monkeypatch):
 
 
 def test_alive_asks_the_process_not_the_world(monkeypatch):
-    """Жив — сигнал 0 без ошибки; умер (ProcessLookupError) — False."""
+    """Alive — signal 0 without an error; dead (ProcessLookupError) — False."""
     def kill(pid, sig):
         assert sig == 0
         if pid == 4242:
@@ -55,13 +55,13 @@ def test_alive_asks_the_process_not_the_world(monkeypatch):
 # ————— up —————
 
 def test_up_without_directory_says_so(tmp_path):
-    """Каталога нет — честная ошибка, ничего не поднимается."""
-    res = net_serve_up(str(tmp_path / 'нет-такого'))
-    assert res['ok'] is False and 'каталога нет' in res['error']
+    """No directory — an honest error, nothing gets raised."""
+    res = net_serve_up(str(tmp_path / 'no-such'))
+    assert res['ok'] is False and 'no directory' in res['error']
 
 
 def test_up_reuses_live_server_of_same_directory(tmp_path, monkeypatch):
-    """Тот же каталог при живом раздатчике — reused, без нового процесса."""
+    """The same directory with a live server — reused, without a new process."""
     _to_tmp(monkeypatch, tmp_path)
     _write_state(tmp_path, str(tmp_path), port=8111, pid=4242)
     monkeypatch.setattr(net_serve, '_net_serve_alive', lambda pid: True)
@@ -74,7 +74,7 @@ def test_up_reuses_live_server_of_same_directory(tmp_path, monkeypatch):
 
 
 def test_up_reuse_refuses_other_port(tmp_path, monkeypatch):
-    """Просят другой порт, а каталог уже раздаётся — отказ со ссылкой на down."""
+    """Another port is asked for while the directory is already served — a refusal naming down."""
     _to_tmp(monkeypatch, tmp_path)
     _write_state(tmp_path, str(tmp_path), port=8111, pid=4242)
     monkeypatch.setattr(net_serve, '_net_serve_alive', lambda pid: True)
@@ -85,30 +85,30 @@ def test_up_reuse_refuses_other_port(tmp_path, monkeypatch):
 
 
 def test_up_does_not_touch_foreign_holder_of_state_port(tmp_path, monkeypatch):
-    """Состояние живо портом, но процесса нет — порт отдали чужим: ошибка, не подмена."""
+    """The state is alive by port, but the process is gone — the port went to others: an error, not a substitution."""
     _to_tmp(monkeypatch, tmp_path)
     _write_state(tmp_path, str(tmp_path), port=8111, pid=4242)
     monkeypatch.setattr(net_serve, '_net_serve_alive', lambda pid: False)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: False)
 
     res = net_serve_up(str(tmp_path))
-    assert res['ok'] is False and 'занят не нами' in res['error']
+    assert res['ok'] is False and 'held by someone else' in res['error']
 
 
 def test_up_refuses_busy_requested_port(tmp_path, monkeypatch):
-    """Свежий заход на занятый указанный порт — отказ до всякого Popen."""
+    """A fresh attempt at a taken requested port — a refusal before any Popen."""
     _to_tmp(monkeypatch, tmp_path)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: port != 8123)
     monkeypatch.setattr(net_serve.subprocess, 'Popen', _boom_popen)
 
     res = net_serve_up(str(tmp_path), port=8123)
-    assert res['ok'] is False and 'порт :8123 уже занят' in res['error']
+    assert res['ok'] is False and 'port :8123 already taken' in res['error']
 
 
 def test_up_spawns_detached_child_and_reports_url(tmp_path, monkeypatch):
-    """Подъём: ребёнок отдельной сессией, состояние пишет сам ребёнок — up ждёт порт."""
+    """The raising: the child as a separate session, the child writes the state itself — up waits for the port."""
     _to_tmp(monkeypatch, tmp_path)
-    _write_state(tmp_path, str(tmp_path), port=7777, pid=1)          # мёртвое состояние
+    _write_state(tmp_path, str(tmp_path), port=7777, pid=1)          # a dead state
     monkeypatch.setattr(net_serve, '_net_serve_alive', lambda pid: False)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: True)
     monkeypatch.setattr(net_serve, 'net_port_wait', lambda port, **kw: True)
@@ -117,8 +117,8 @@ def test_up_spawns_detached_child_and_reports_url(tmp_path, monkeypatch):
 
     def popen(args, stdout=None, stderr=None, start_new_session=None):
         seen['args'], seen['session'] = args, start_new_session
-        assert not _state_path(tmp_path, str(tmp_path)).exists(), 'старое состояние не снято'
-        _write_state(tmp_path, str(tmp_path), port=8123, pid=555)     # ребёнок записался
+        assert not _state_path(tmp_path, str(tmp_path)).exists(), 'the old state was not removed'
+        _write_state(tmp_path, str(tmp_path), port=8123, pid=555)     # the child wrote itself in
         return _Proc()
 
     monkeypatch.setattr(net_serve.subprocess, 'Popen', popen)
@@ -131,7 +131,7 @@ def test_up_spawns_detached_child_and_reports_url(tmp_path, monkeypatch):
 
 
 def test_up_reports_child_silence_as_failure(tmp_path, monkeypatch):
-    """Ребёнок сдох, состояния нет, лог пуст — «не поднялся: тишина», а не зависание."""
+    """The child died, no state, the log is empty — "did not come up: silence", not a hang."""
     _to_tmp(monkeypatch, tmp_path)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: True)
 
@@ -142,13 +142,13 @@ def test_up_reports_child_silence_as_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(net_serve.subprocess, 'Popen',
                         lambda args, **kw: Dead())
     res = net_serve_up(str(tmp_path))
-    assert res['ok'] is False and 'не поднялся' in res['error'] and 'тишина' in res['error']
+    assert res['ok'] is False and 'did not come up' in res['error'] and 'silence' in res['error']
 
 
 # ————— down —————
 
 def test_down_kills_only_own_marker_and_clears_state(tmp_path, monkeypatch):
-    """На порту наш раздат — убит SIGTERM'ом, состояние снято; чужих не трогаем."""
+    """Our server is on the port — killed with SIGTERM, the state removed; foreign ones we do not touch."""
     _to_tmp(monkeypatch, tmp_path)
     _write_state(tmp_path, str(tmp_path), port=8111, pid=333)
     killed = _patch_killers(monkeypatch, targets=[
@@ -161,23 +161,23 @@ def test_down_kills_only_own_marker_and_clears_state(tmp_path, monkeypatch):
 
 
 def test_down_leaves_foreign_service_alone(tmp_path, monkeypatch):
-    """На порту только чужая служба — down бессильно и безопасно: ноль сигналов."""
+    """Only a foreign service on the port — down is powerless and safe: zero signals."""
     _to_tmp(monkeypatch, tmp_path)
     killed = _patch_killers(monkeypatch, targets=[{'pid': 444, 'cmdline': 'nginx'}])
 
     res = net_serve_down(port=8111)
-    assert res['ok'] is False and killed == [] and 'нет нашего раздата' in res['error']
+    assert res['ok'] is False and killed == [] and 'no server of ours' in res['error']
 
 
 def test_down_without_directory_and_port_refuses(tmp_path, monkeypatch):
-    """Неизвестно, какой порт гасить — отказ, а не выстрел вслепую."""
+    """Unknown which port to put out — a refusal, not a shot in the dark."""
     _to_tmp(monkeypatch, tmp_path)
     res = net_serve_down()
-    assert res['ok'] is False and 'какой порт' in res['error']
+    assert res['ok'] is False and 'which port' in res['error']
 
 
 def test_down_reports_process_that_did_not_die(tmp_path, monkeypatch):
-    """Процесс не умер от сигнала — ok False со словами «процесс не умер»."""
+    """The process did not die from the signal — ok False with the words "the process did not die"."""
     _to_tmp(monkeypatch, tmp_path)
 
     def kill(pid, sig):
@@ -189,19 +189,19 @@ def test_down_reports_process_that_did_not_die(tmp_path, monkeypatch):
     monkeypatch.setattr(net_serve, 'net_port_wait', lambda port, **kw: True)
 
     res = net_serve_down(port=8111)
-    assert res['ok'] is False and res['killed'] == [] and res['error'] == 'процесс не умер'
+    assert res['ok'] is False and res['killed'] == [] and res['error'] == 'the process did not die'
 
 
 # ————— status —————
 
 def test_status_without_anything_known_is_dead(tmp_path):
-    """Ни каталога, ни порта — мёртв и пусто, без единого вопроса к системе."""
+    """Neither a directory nor a port — dead and empty, without a single question to the system."""
     res = net_serve_status()
     assert res == {'ok': False, 'url': '', 'port': 0, 'alive': False}
 
 
 def test_status_by_directory_reports_port_liveness(tmp_path, monkeypatch):
-    """Статус по каталогу: url и alive из признака порта, ничего не меняется."""
+    """Status by directory: url and alive from the port's sign, nothing changes."""
     _to_tmp(monkeypatch, tmp_path)
     _write_state(tmp_path, str(tmp_path), port=8111, pid=333)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: False)
@@ -213,28 +213,28 @@ def test_status_by_directory_reports_port_liveness(tmp_path, monkeypatch):
 
 
 def test_status_by_port_ignores_state(tmp_path, monkeypatch):
-    """Порт задан прямо — состояние каталога не спрашивается."""
+    """The port is given directly — the directory's state is not asked."""
     _to_tmp(monkeypatch, tmp_path)
     monkeypatch.setattr(net_serve, 'net_port_free', lambda port, **kw: True)
     res = net_serve_status(port=9000)
     assert res == {'ok': True, 'url': 'http://127.0.0.1:9000', 'port': 9000, 'alive': False}
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Proc:
-    """Ребёнок, который жив и молчит (poll — None)."""
+    """A child that is alive and silent (poll — None)."""
 
     def poll(self):
         return None
 
 
 def _boom_popen(*args, **kwargs):
-    raise AssertionError('Popen не должен вызываться в этом сценарии')
+    raise AssertionError('Popen must not be called in this scenario')
 
 
 def _to_tmp(monkeypatch, tmp_path):
-    """Файлы состояния и лога — в tmp_path вместо /tmp."""
+    """The state and log files — into tmp_path instead of /tmp."""
     monkeypatch.setattr(net_serve, 'NET_SERVE_STATE', str(tmp_path / 'net_serve-%s.json'))
     monkeypatch.setattr(net_serve, 'NET_SERVE_LOG', str(tmp_path / 'net_serve-%s.log'))
 
@@ -250,7 +250,7 @@ def _write_state(tmp_path, directory, port, pid):
 
 
 def _patch_killers(monkeypatch, targets):
-    """Сигналы пишутся в список, порты «гасятся» мгновенно."""
+    """Signals are written into a list, ports go "out" instantly."""
     killed = []
 
     def kill(pid, sig):
