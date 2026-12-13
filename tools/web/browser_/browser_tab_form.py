@@ -1,26 +1,26 @@
-"""Формы живого Chrome: прочитать поля открытой вкладки и заполнить их, не уходя со страницы.
+"""Live Chrome forms: read the fields of an open tab and fill them without leaving the page.
 
-Случай, ради которого модуль: человек сам вошёл в Upwork / Toptal / Lemon.io / LinkedIn
-(Chrome с `--remote-debugging-port`, профиль `~/.freelanceai-chrome`), и нужно посмотреть
-или заполнить форму на JS-странице. Обычный `page.goto` сюда не годится: переход сбрасывает
-форму и иногда зовёт повторную проверку входа. Здесь — один target одной вкладки, голый
-CDP по websocket (тот же путь, что `browser_tab_read`), без Playwright.
+The case the module exists for: a person logged into Upwork / Toptal / Lemon.io / LinkedIn
+themselves (Chrome with `--remote-debugging-port`, profile `~/.freelanceai-chrome`), and one needs to look at
+or fill a form on a JS page. An ordinary `page.goto` is no good here: navigating resets
+the form and sometimes calls a re-login check. Here — one target of one tab, bare
+CDP over websocket (the same path as `browser_tab_read`), no Playwright.
 
-Что было задокументировано живой практикой и учито здесь:
+What living practice documented and is accounted for here:
 
-* подписи полей приходилось каждый раз вытаскивать ad-hoc JS — теперь порядок разбора
-  зашит (`<label for>` → обёртка → aria → заголовок рядом → placeholder);
-* отмеченный radio читался из текста страницы неверно: пометка шла раньше подписи, —
-  теперь radio-группа отдаётся ОДНОЙ строкой с явным `(•)` у выбранного;
-* поля с денежной маской игнорируют установку `value` — после несовпадения чтения поле
-  очищают и печатают посимвольно настоящими клавиатурными событиями;
-* combobox с автоподсказками: напечатать текст, дождаться видимого варианта, кликнуть;
-* визуально скрытые radio/checkbox: клик по самому input не действует, действует клик
-  по его `label` — клики идут по label настоящими мышиными событиями;
-* липкие шапки перехватывают клик: перед событием проверяется `elementFromPoint`, при
-  перехвате — запасной клик в JS;
-* «Отправить» не нажимается никогда: денежных полей форма отдаёт список отдельно,
-    отправляет человек.
+* field labels had to be pulled out ad-hoc every time — now the parsing order
+  is baked in (`<label for>` → wrapper → aria → heading nearby → placeholder);
+* a marked radio read wrong from page text: the mark came before the label —
+  now a radio group is handed as ONE line with an explicit `(•)` at the chosen one;
+* fields with a money mask ignore setting `value` — after a read mismatch the field
+  is cleared and typed character by character with real keyboard events;
+* a combobox with autosuggestions: type the text, wait for a visible option, click;
+* visually hidden radio/checkbox: clicking the input itself does nothing, clicking
+  its `label` does — clicks go to the label with real mouse events;
+* sticky headers intercept the click: `elementFromPoint` is checked before the event, and on
+  interception — a fallback click in JS;
+* "Submit" is never pressed: the form hands out money fields as a separate list,
+    a person submits.
 
 ```bash
 PYTHONPATH=.clacoto/core python -m browser_.browser_tab form upwork
@@ -37,9 +37,9 @@ from adb_.adb_ws import adb_ws_open
 from browser_.browser_tab import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
                                   browser_tab_find)
 
-# Разбор формы внутри страницы: Python не видит, что из разметки реально на экране.
-# Каждый найденный контроль получает index; сами элементы остаются в `window.__DSH_TAB_FORM`
-# — по ним дальше бьют точечные вызовы `BROWSER_TAB_FIELD_JS`.
+# The form parse inside the page: Python cannot see what of the markup is really on screen.
+# Each found control gets an index; the elements themselves stay in `window.__DSH_TAB_FORM`
+# — pinpoint calls of `BROWSER_TAB_FIELD_JS` hit them by index further on.
 BROWSER_TAB_FORM_JS = r"""
 ([rootSel]) => {
   const root = document.querySelector(rootSel) || document.body;
@@ -100,8 +100,8 @@ BROWSER_TAB_FORM_JS = r"""
     return clip(el.getAttribute('placeholder'));
   };
 
-  // Подпись варианта radio/checkbox: label, aria, а на кастомных виджетах — текст
-  // рядом с input (там label без for и aria ничего не обещают).
+  // The label of a radio/checkbox option: label, aria, and on custom widgets — text
+  // next to the input (there a label without for and aria promise nothing).
   const choiceLabel = (el) => {
     const l = labelEl(el);
     if (l) return clip(l.textContent, 90);
@@ -130,7 +130,7 @@ BROWSER_TAB_FORM_JS = r"""
     return el.getAttribute('aria-invalid') === 'true' ? '(aria-invalid)' : '';
   };
 
-  // combobox: роль на обёртке, редактируемый input внутри — работать надо с input'ом.
+  // combobox: the role is on the wrapper, the editable input inside — one must work with the input.
   const resolve = (el) => {
     if (el.matches('[role="combobox"]') && !(el.matches('input, textarea') || el.isContentEditable)) {
       return el.querySelector('input, textarea, [contenteditable="true"]') || el;
@@ -177,8 +177,8 @@ BROWSER_TAB_FORM_JS = r"""
       if (!members.some((m) => shown(m) || shown(labelEl(m)))) continue;
       const chosen = members.find((m) => m.checked) || null;
       const rec = base(el, 'input', 'radio-group');
-      // Подпись группы — вопрос («Pizza Size»), а не первый вариант («Small»): legend
-      // fieldset'а или подпись [role=radiogroup]; без них — что нашёл labelOf.
+      // The group's label is the question («Pizza Size»), not the first option («Small»): legend
+      // of the fieldset or the label of [role=radiogroup]; without them — whatever labelOf found.
       const fs = el.closest('fieldset');
       const legend = fs && fs.querySelector('legend');
       const rg = el.closest('[role="radiogroup"]');
@@ -195,8 +195,8 @@ BROWSER_TAB_FORM_JS = r"""
     }
     const tag = el.tagName.toLowerCase();
     const type = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : tag;
-    // Поле не видно — но скрытый radio/checkbox с видимым label остаётся: именно так
-    // устроены кастомные переключатели, и именно их клик по input не берёт.
+    // The field is not visible — but a hidden radio/checkbox with a visible label remains: that is how
+    // custom switches are built, and it is exactly them that a click on the input does not take.
     const switchy = type === 'radio' || type === 'checkbox';
     if (!shown(el) && !(switchy && shown(labelEl(el)))) continue;
     const rec = base(el, tag, type);
@@ -227,8 +227,8 @@ BROWSER_TAB_FORM_JS = r"""
 }
 """
 
-# Точечное действие с полем по индексу из разбора. Элементы берутся из `window.__DSH_TAB_FORM`:
-# повторный обход DOM мог бы разъехаться с index'ами, а ссылка на узел — нет.
+# A pinpoint action on a field by its index from the parse. Elements are taken from `window.__DSH_TAB_FORM`:
+# a repeated DOM walk could drift from the indexes, a reference to a node — not.
 BROWSER_TAB_FIELD_JS = r"""
 ([index, mode, payload]) => {
   const e = (window.__DSH_TAB_FORM || [])[index];
@@ -287,8 +287,8 @@ BROWSER_TAB_FIELD_JS = r"""
   }
 
   if (mode === 'click') {
-    // Цель клика — label, а не input: скрытые radio/checkbox на клик по себе не
-    // реагируют вовсе (так устроены кастомные виджеты).
+    // The click target is the label, not the input: hidden radio/checkbox do not
+    // react to a click on themselves at all (that is how custom widgets are built).
     const inp = (payload.choice != null && e.choiceEls) ? (e.choiceEls[payload.choice] || {}).el : el;
     if (!inp || !document.contains(inp)) return {found: false};
     let tgt = inp;
@@ -304,7 +304,7 @@ BROWSER_TAB_FIELD_JS = r"""
       (inp.labels && Array.prototype.indexOf.call(inp.labels, p) >= 0) ||
       (tgt.labels && Array.prototype.indexOf.call(tgt.labels, inp) >= 0));
     if (covered && r.width > 1 && r.height > 1) return {found: true, real: true, x: x, y: y};
-    tgt.click();  // перехватили (липкая шапка, дубликат) — клик в JS
+    tgt.click();  // intercepted (sticky header, duplicate) — a click in JS
     return {found: true, real: false, x: x, y: y};
   }
 
@@ -341,7 +341,7 @@ BROWSER_TAB_FIELD_JS = r"""
       if (st.display === 'none' || st.visibility === 'hidden') continue;
       const r = o.getBoundingClientRect();
       const area = r.width * r.height;
-      if (area < bestArea) { best = o; bestArea = area; }  // берём самый мелкий — внутренний
+      if (area < bestArea) { best = o; bestArea = area; }  // we take the smallest — the inner one
     }
     if (!best) return {found: true, hit: false};
     best.scrollIntoView({block: 'nearest'});
@@ -369,36 +369,36 @@ BROWSER_TAB_FIELD_JS = r"""
 }
 """
 
-# Знаки денежных полей: подписи и значения, которые стоит перечитать человеку
-# перед отправкой. Слова латиницей намеренно — формы этих сайтов по-английски.
+# Signs of money fields: labels and values worth re-reading by a person
+# before submitting. The Latin words are deliberate — these sites' forms are in English.
 BROWSER_TAB_FORM_MONEY = re.compile(r'[$€]|\b(connects?|rate|bid|price|amount|budget)\b', re.I)
 
-BROWSER_TAB_FORM_COMBOWAIT = 3.0    # секунд на всплывание варианта в autocomplete
+BROWSER_TAB_FORM_COMBOWAIT = 3.0    # seconds for an autocomplete option to surface
 BROWSER_TAB_FORM_POLL = 0.2
 
 
 class _Lost(Exception):
-    """Поле пропало со страницы между разбором и действием — нужен переразбор."""
+    """A field vanished from the page between the parse and the action — a re-parse is needed."""
 
 
 def browser_tab_form(match: str, cdp: str = BROWSER_TAB_CDP, root: str = 'body') -> dict:
     """
-    Прочитать форму открытой вкладки: поля с подписями, значения, radio-группы, кнопки.
+    Read the form of an open tab: fields with labels, values, radio groups, buttons.
 
-    Ищут словами: посмотреть поля формы в открытой вкладке chrome; прочитать форму
-    на странице где я залогинен; какие radio выбраны в форме; найти input'ы формы
-    через cdp; что за поля на странице апворка.
+    Search: look at the form fields in an open chrome tab; read the form
+    on a page where I am logged in; which radios are chosen in the form; find form inputs
+    via cdp; what fields are on the upwork page.
 
-    Один `Runtime.evaluate`: видимость и подписи знает только браузер. Radio одной
-    группы складываются в ОДНУ строку `type='radio-group'` с `choices` — по тексту
-    страницы отмеченный вариант читался неверно (пометка шла раньше подписи).
-    Денежные поля (`BROWSER_TAB_FORM_MONEY` в подписи/значении) возвращаются отдельно
-    в `money_fields`: их сверяет человек, отправка его руками.
+    One `Runtime.evaluate`: only the browser knows visibility and labels. Radios of one
+    group fold into ONE line `type='radio-group'` with `choices` — by page text
+    the marked option read wrong (the mark came before the label).
+    Money fields (`BROWSER_TAB_FORM_MONEY` in the label/value) are returned separately
+    in `money_fields`: a person checks them, submitting is by hand.
 
     Args:
-        match: кусок адреса или заголовка вкладки.
-        cdp: адрес отладочного порта Chrome.
-        root: корень разбора (`main` — без меню и подвала).
+        match: a piece of the tab's address or title.
+        cdp: the address of Chrome's debug port.
+        root: the parse root (`main` — without menus and footer).
 
     Returns:
         dict: `url`, `title`, `fields` [{index, tag, type, name, id, label, value,
@@ -423,33 +423,33 @@ def browser_tab_form(match: str, cdp: str = BROWSER_TAB_CDP, root: str = 'body')
 
 def browser_tab_fill(match: str, values: dict, cdp: str = BROWSER_TAB_CDP) -> list:
     """
-    Заполнить форму в открытой вкладке живого Chrome; «Отправить» не нажимает никогда.
+    Fill a form in an open tab of live Chrome; never presses "Submit".
 
-    Ищут словами: заполнить форму в открытой вкладке chrome; ввести текст в поле
-    формы через cdp; выбрать вариант radio в открытой вкладке; заполнить поле с
-    денежной маской; выбрать значение в combobox с автоподсказками на js-странице;
-    поставить галочку в форме логина.
+    Search: fill a form in an open chrome tab; enter text into a form
+    field via cdp; pick a radio option in an open tab; fill a field with
+    a money mask; pick a value in a combobox with autosuggestions on a js page;
+    tick a checkbox in a login form.
 
-    Ключи `values` — подписи полей (регистронезависимое подстроковое совпадение с
-    label, name, placeholder или aria-label); не нашлось или неоднозначно — `ok=False`
-    со списком кандидатов, угадывать нечем. Стратегия по типу поля: текстовые —
-    focus + выделение + `Input.insertText`, а если чтение не совпало (маски ввода) —
-    очистка и посимвольный набор настоящими клавиатурными событиями, затем Tab;
-    select — установка по тексту/значению варианта с событиями input/change; radio —
-    клик настоящими мышью по label варианта; checkbox — клик, только если состояние
-    отличается; combobox (или значение `{'type': ..., 'pick': ...}`) — напечатать,
-    дождаться видимого варианта (до 3 с), кликнуть, проверить значение или чип.
+    The `values` keys are field labels (case-insensitive substring match against
+    label, name, placeholder or aria-label); not found or ambiguous — `ok=False`
+    with a list of candidates, there is nothing to guess with. The strategy is by field type: text —
+    focus + select-all + `Input.insertText`, and if the read does not match (input masks) —
+    clearing and character-by-character typing with real keyboard events, then Tab;
+    select — setting by option text/value with input/change events; radio —
+    a real mouse click on the option's label; checkbox — a click, only if the state
+    differs; combobox (or a value `{'type': ..., 'pick': ...}`) — type,
+    wait for a visible option (up to 3 s), click, check the value or the chip.
 
-    ⚠ Кнопок не нажимает вовсе: проверка и отправка — человек.
+    ⚠ It presses no buttons at all: checking and submitting are the person's.
 
     Args:
-        match: кусок адреса или заголовка вкладки.
-        values: {подпись: значение}; для comboboxа — {'type': 'печатать', 'pick': 'выбрать'}.
-        cdp: адрес отладочного порта Chrome.
+        match: a piece of the tab's address or title.
+        values: {label: value}; for a combobox — {'type': 'type', 'pick': 'pick'}.
+        cdp: the address of Chrome's debug port.
 
     Returns:
-        list: по одному `{'key', 'label', 'wanted', 'got', 'ok', 'method'}` на поле
-        (плюс `error` и `candidates` при промахе поиска поля).
+        list: one `{'key', 'label', 'wanted', 'got', 'ok', 'method'}` per field
+        (plus `error` and `candidates` when the field search misses).
     """
     tab = browser_tab_find(match, cdp)
     sock = adb_ws_open(tab['ws'], timeout=BROWSER_TAB_TIMEOUT)
@@ -461,35 +461,35 @@ def browser_tab_fill(match: str, values: dict, cdp: str = BROWSER_TAB_CDP) -> li
             try:
                 results.append(_fill_one(sock, cid, fields, key, want))
             except _Lost:
-                # Переразбор: страница перерисовала поле (SPA), ссылки протухли.
+                # Re-parse: the page redrew the field (SPA), the references went stale.
                 fields = _scan(sock, cid)
                 try:
                     results.append(_fill_one(sock, cid, fields, key, want))
                 except _Lost:
                     results.append({'key': key, 'label': '', 'wanted': _display(want),
                                     'got': '', 'ok': False, 'method': '',
-                                    'error': 'поле исчезло со страницы'})
+                                    'error': 'the field vanished from the page'})
         return results
     finally:
         sock.close()
 
 
 def _js(sock, call_id: int, js: str, args: list) -> dict:
-    """JS-функция в странице; значение целиком. Без `found` в ответе поле потеряно."""
+    """A JS function in the page; the value whole. Without `found` in the answer the field is lost."""
     value = _call(sock, call_id, 'Runtime.evaluate', {
         'expression': f'({js})({json.dumps(args)})', 'returnByValue': True})
     return (value.get('result') or {}).get('value') or {}
 
 
 def _scan(sock, cid) -> list:
-    """Разбор формы; заодно наполняет `window.__DSH_TAB_FORM` для точечных действий."""
+    """The form parse; also fills `window.__DSH_TAB_FORM` for pinpoint actions."""
     return _js(sock, next(cid), BROWSER_TAB_FORM_JS, ['body']).get('fields') or []
 
 
 def _field(sock, cid, index: int, mode: str, payload: dict = None) -> dict:
     out = _js(sock, next(cid), BROWSER_TAB_FIELD_JS, [index, mode, payload or {}])
     if not out.get('found'):
-        raise _Lost(f'поле {index} пропало')
+        raise _Lost(f'field {index} vanished')
     return out
 
 
@@ -497,7 +497,7 @@ def _fill_one(sock, cid, fields: list, key: str, want) -> dict:
     res = {'key': key, 'label': '', 'wanted': _display(want), 'got': '', 'ok': False, 'method': ''}
     hits = _match(fields, key)
     if len(hits) != 1:
-        res['error'] = ('неоднозначно: ' if len(hits) > 1 else 'не найдено поля; ')
+        res['error'] = ('ambiguous: ' if len(hits) > 1 else 'no field found; ')
         res['candidates'] = [_name(f) for f in (hits or fields)][:15]
         return res
 
@@ -518,7 +518,7 @@ def _fill_one(sock, cid, fields: list, key: str, want) -> dict:
 
 
 def _match(fields: list, key: str) -> list:
-    """Поля, чьи label/name/ph/aria содержат ключ (регистронезависимо); точное совпадение — в приоритет."""
+    """Fields whose label/name/ph/aria contain the key (case-insensitive); an exact match — first in line."""
     needle = str(key).strip().lower()
     hits = [f for f in fields if any(needle in str(f.get(k) or '').lower()
                                      for k in ('label', 'name', 'ph', 'aria'))]
@@ -533,8 +533,8 @@ def _do_text(sock, cid, index: int, want, res: dict) -> None:
     got = str(_field(sock, cid, index, 'state').get('value') or '')
     res['method'] = 'insertText'
     if got.strip() != str(want).strip():
-        # Маска ввода (деньги, карты): вставленный текст она перевирает, посимвольный
-        # набор с keydown/keyup проходит — браузер видит обычную печать.
+        # An input mask (money, cards) garbles pasted whole text; character
+        # by-character typing with keydown/keyup goes through — the browser sees ordinary typing.
         _field(sock, cid, index, 'clear')
         _type_chars(sock, cid, str(want))
         _blur(sock, cid)
@@ -550,7 +550,7 @@ def _do_select(sock, cid, fld: dict, want, res: dict) -> None:
     res['got'] = out.get('got', '')
     res['ok'] = bool(out.get('ok'))
     if not res['ok']:
-        res['error'] = 'нет такого варианта'
+        res['error'] = 'no such option'
         res['candidates'] = out.get('options') or []
 
 
@@ -560,13 +560,13 @@ def _do_radio(sock, cid, fld: dict, want, res: dict) -> None:
     j = next((i for i, c in enumerate(choices)
               if needle and (needle in c['label'].lower() or c['label'].lower() in needle)), None)
     if j is None:
-        res['error'] = 'нет такого варианта'
+        res['error'] = 'no such option'
         res['candidates'] = [c['label'] for c in choices]
         return
     if choices[j].get('checked'):
         res.update(got=choices[j]['label'], ok=True, method='already')
         return
-    # Клик идёт по label варианта: скрытый input на клик по себе не реагирует.
+    # The click goes to the option's label: a hidden input does not react to a click on itself.
     res['method'] = _click(sock, cid, fld['index'], {'choice': j})
     after = _field(sock, cid, fld['index'], 'state')
     chosen = next((c['label'] for c in after.get('choices') or [] if c['checked']), '')
@@ -578,11 +578,11 @@ def _do_check(sock, cid, fld: dict, want, res: dict) -> None:
     want_checked = _as_bool(want)
     index = fld['index']
     if bool(_field(sock, cid, index, 'state').get('checked')) == want_checked:
-        res.update(got='да' if want_checked else 'нет', ok=True, method='already')
+        res.update(got='yes' if want_checked else 'no', ok=True, method='already')
         return
     res['method'] = _click(sock, cid, index, {})
     after = bool(_field(sock, cid, index, 'state').get('checked'))
-    res.update(got='да' if after else 'нет', ok=after == want_checked, method=res['method'])
+    res.update(got='yes' if after else 'no', ok=after == want_checked, method=res['method'])
 
 
 def _do_combo(sock, cid, fld: dict, want, res: dict) -> None:
@@ -614,8 +614,8 @@ def _do_combo(sock, cid, fld: dict, want, res: dict) -> None:
 
 
 def _click(sock, cid, index: int, payload: dict) -> str:
-    """Клик по полю/варианту: настоящая мышь, а при перехвате (липкая шапка,
-    дубликат поверх) — запасной `element.click()` в JS. Метод — в ответ."""
+    """A click on a field/option: a real mouse, and on interception (sticky header,
+    a duplicate on top) — a fallback `element.click()` in JS. The method — in the answer."""
     out = _field(sock, cid, index, 'click', payload)
     if out.get('real'):
         _mouse(sock, cid, out['x'], out['y'])
@@ -624,8 +624,8 @@ def _click(sock, cid, index: int, payload: dict) -> str:
 
 
 def _mouse(sock, cid, x: float, y: float) -> None:
-    """Настоящая мышь: наведение, нажатие, отпускание — так реагируют обработчики,
-    которым мало программно-посланного события."""
+    """A real mouse: move, press, release — that is how handlers react
+    to which a programmatically sent event is not enough."""
     for p in ({'type': 'mouseMoved', 'x': x, 'y': y},
               {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1},
               {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1}):
@@ -633,8 +633,8 @@ def _mouse(sock, cid, x: float, y: float) -> None:
 
 
 def _type_chars(sock, cid, text: str) -> None:
-    """Посимвольный набор: keyDown/char/keyUp на знак. Маски слушают keydown и
-    печатают по одному знаку — вставка целиком им не по зубам."""
+    """Character-by-character typing: keyDown/char/keyUp per sign. Masks listen to keydown and
+    type one sign at a time — whole pasted text is beyond their teeth."""
     for ch in str(text):
         _call(sock, next(cid), 'Input.dispatchKeyEvent', {'type': 'keyDown', 'key': ch})
         _call(sock, next(cid), 'Input.dispatchKeyEvent', {'type': 'char', 'text': ch})
@@ -642,7 +642,7 @@ def _type_chars(sock, cid, text: str) -> None:
 
 
 def _blur(sock, cid) -> None:
-    """Tab — фокус уходит, поле форматирует себя как при настоящом уходе из него."""
+    """Tab — focus leaves, the field formats itself as on a real departure from it."""
     _call(sock, next(cid), 'Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'Tab', 'code': 'Tab',
                                                       'windowsVirtualKeyCode': 9, 'nativeVirtualKeyCode': 9})
     _call(sock, next(cid), 'Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Tab', 'code': 'Tab',
