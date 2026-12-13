@@ -1,33 +1,34 @@
 """
-Поиск по фото: «где ещё эта картинка в сети» без аккаунтов.
+Reverse image search: "where else is this picture online" without accounts.
 
-Движки реверс-поиска не имеют API для анонимов, но имеют мышеловки для всех:
-каждая ссылка поиска принимает **картинку по URL**, а не только загрузку из
-формы — этим мышеловкой и пользуются. Файл предварительно залетает на
-файлодержатель (`image_sbi_host`, catbox — без входа и ключей), дальше по каждой
-ссылке идёт браузер-контейнер и читает выдачу как страницу.
+Reverse-search engines have no API for anonymous users but have mousetraps for
+everyone: every search link accepts **an image by URL**, not only a form
+upload — which is the mousetrap we use. The file first flies to a file host
+(`image_sbi_host`, catbox — no login, no keys), then a browser container walks
+each link and reads the results as a page.
 
-Что движок умеет ответить анонимно — разное, и инструмент честно это
-различает в `status`:
+What an engine can answer anonymously differs, and the tool honestly tells it
+apart in `status`:
 
-* `bing` — `cbir=sbi&imgurl=`: отдаёт кластеры «похожих» с доменами; по
-  своему лицу находит плохо (общие темы вместо персоны), по товару — годно;
-* `yandex` — `rpt=imageview&url=`: упрямо требует, чтобы адрес картинки
-  открылся без редиректа и с content-type `image/*`; отдаёт «не найдено»
-  честным текстом, не капчей;
-* `lens` — `lens.google.com/uploadbyurl?url=`: самый упрямый по лицам, но
-  с датацентровых адресов и прокси-redcarpet уходит на `/sorry` (капча
-  человека) — это `blocked`, а не «ничего нет»; молча путать их — значит
-  похоронить зацепку.
+* `bing` — `cbir=sbi&imgurl=`: returns clusters of "similar" with domains; it
+  finds one's own face poorly (generic themes instead of the person), goods —
+  decently;
+* `yandex` — `rpt=imageview&url=`: stubbornly demands the image address open
+  without a redirect with content-type `image/*`; answers "not found" with
+  honest text, not a captcha;
+* `lens` — `lens.google.com/uploadbyurl?url=`: the most stubborn on faces, but
+  from datacenter addresses and redcarpet proxies it goes to `/sorry` (a human
+  captcha) — that is `blocked`, not "nothing there"; silently confusing them
+  means burying the lead.
 
-Правило прочтения: пустая выдача и непроход — **разные ответы**. `nothing`
-закрывает направление, `blocked` зовёт сменить адрес выхода (`web_proxy`
-проверит годность тем же путём). Движки, требующие JS-загрузчик формы
-(facecheck и подобные), сюда не зовутся: контейнер не исполняет произвольный
-JS — их направление это не чинит.
+The reading rule: an empty result and a no-go are **different answers**.
+`nothing` closes the direction, `blocked` calls for changing the exit address
+(`web_proxy` checks fitness the same way). Engines that need a JS form loader
+(facecheck and friends) are not invited here: the container runs no arbitrary
+JS — their direction is not fixed by it.
 
-Родственное: `browser_http` (транспорт), `image_body` (паспорт фигуры, когда
-движок глух), `web_probe` (та же страница без браузера).
+Related: `browser_http` (transport), `image_body` (the shape passport when the
+engine is deaf), `web_probe` (the same page without a browser).
 """
 
 import argparse
@@ -41,24 +42,25 @@ from browser_.browser_http import (browser_http_close, browser_http_goto,
 IMAGE_SBI_HOST_URL = 'https://catbox.moe/user/api.php'
 IMAGE_SBI_ENGINES = ('bing', 'yandex', 'lens')
 
-# Что в тексте означает «капча/не пускают», а что — «пусто». Пустой ответ
-# каждого движка своими словами; `Find an image: пусто` — вердикт Яндекса.
+# What in the text means "captcha/not letting through" and what means "empty".
+# Each engine's empty answer in its own words; `Find an image: пусто` is Yandex's
+# verdict — the Russian markers below are matched text, kept as is.
 IMAGE_SBI_BLOCKED = ('/sorry', 'captcha', 'unusual traffic', 'Подтвердите, что запросы')
 IMAGE_SBI_EMPTY = ('no results', 'did not match', 'не найдено', 'ничего не найдено',
              'не удалось найти', 'find an image: пусто')
 
-# Соцсети, чьи ссылки ищем в выдаче: ради них инструмент и заводится.
+# Social networks whose links we hunt in the results: the tool exists for them.
 IMAGE_SBI_SITES = ('facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com',
              'x.com', 'twitter.com', 'ok.ru', 'vk.com')
 
 
 def image_sbi_host(src) -> str:
-    """Файл на файлодержателе, ссылка наружу (или '' — держатель молчит).
+    """The file on a file host, a link outward (or '' — the host is silent).
 
-    Нужна именно ссылка: все анонимные ручки реверс-поиска принимают картинку
-    **по URL**. Загрузка формы в контейнере недоступна —multipart-заговор здесь
-    единственный путь. Кошка (catbox) хранит вечно и без ключа; свой хост
-    предпочтительнее там, где он есть.
+    A link is exactly what is needed: every anonymous reverse-search handle
+    takes the image **by URL**. Form upload is unavailable in the container —
+    a multipart conspiracy is the only way here. The cat (catbox) keeps files
+    forever without a key; your own host is preferable wherever it exists.
     """
     from pathlib import Path
 
@@ -77,16 +79,17 @@ def image_sbi_host(src) -> str:
 
 
 def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '') -> dict:
-    """Картинка в каждый движок: `{движок: {status, note, links}}`.
+    """The picture into each engine: `{engine: {status, note, links}}`.
 
-    `src` — файл (залетит на держатель) или уже ссылка. `status`: `ok` — есть
-    выдача, `nothing` — движок сказал «пусто», `blocked` — капча (менять
-    адрес выхода, не направление), `error` — не спросили. `links` — ссылки
-    соцсетей из выдачи, только они: мусор агрегаторов решению не помогает.
+    `src` — a file (it will fly to the host) or already a link. `status`: `ok`
+    — results present, `nothing` — the engine said "empty", `blocked` — a
+    captcha (change the exit address, not the direction), `error` — never
+    asked. `links` — social-network links from the results, only those:
+    aggregator junk does not help the solution.
     """
     url = src if str(src).startswith('http') else image_sbi_host(src)
     if not url:
-        return {e: {'status': 'error', 'note': 'картинку не удалось выложить',
+        return {e: {'status': 'error', 'note': 'could not upload the image',
                     'links': []} for e in engines}
 
     return {e: _engine(e, url, browser) for e in engines}
@@ -103,7 +106,7 @@ def _engine(engine: str, url: str, browser: str) -> dict:
     try:
         sid = browser_http_open(f'sbi-{engine}-{secrets.token_hex(3)}', '', browser)
     except Exception as e:
-        # контейнер не открылся — это `error` по движку, а не сбой всего image_sbi_search
+        # the container did not open — that is `error` for the engine, not a failure of all of image_sbi_search
         return {'status': 'error', 'note': str(e)[:120], 'links': []}
     try:
         browser_http_goto(sid, addr, 'domcontentloaded', 90000)
@@ -117,36 +120,36 @@ def _engine(engine: str, url: str, browser: str) -> dict:
 
     text = ((page or {}).get('text') or '').lower()
     if not text:
-        return {'status': 'error', 'note': 'страница не прочиталась', 'links': []}
-    # сравнение в lower(): метки вроде «Подтвердите, что запросы» с заглавной —
-    # иначе яндекс-капча никогда не дала бы status blocked
+        return {'status': 'error', 'note': 'the page did not read', 'links': []}
+    # comparing in lower(): markers like «Подтвердите, что запросы» start uppercase —
+    # otherwise the yandex captcha would never have given status blocked
     blocked = next((m for m in IMAGE_SBI_BLOCKED if m.lower() in text), '')
     if blocked:
         return {'status': 'blocked', 'note': blocked, 'links': []}
 
-    # Заголовок-узнавание ('Image appears to contain', название фильма) и есть
-    # ответ: он важнее ссылок, которых у анонимной выдачи почти нет.
+    # The recognition heading ('Image appears to contain', a film title) IS
+    # the answer: it matters more than the links anonymous results almost never have.
     topic = next((l[3:] for l in ((page or {}).get('text') or '').splitlines()
                   if l.startswith('## ') and not l[3:].startswith('Image appears')), '')
     empty = next((m for m in IMAGE_SBI_EMPTY if m in text), '')
     if empty and not (sites or topic):
         return {'status': 'nothing', 'note': empty, 'links': []}
 
-    return {'status': 'ok', 'note': (topic or empty or 'выдача есть')[:100],
+    return {'status': 'ok', 'note': (topic or empty or 'results present')[:100],
             'links': sites}
 
 
 def image_sbi_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description='реверс-поиск по картинке')
-    parser.add_argument('src', help='файл или ссылка на картинку')
+    parser = argparse.ArgumentParser(description='reverse image search')
+    parser.add_argument('src', help='a file or a link to the picture')
     parser.add_argument('--engines', default=','.join(IMAGE_SBI_ENGINES))
-    parser.add_argument('--browser', default='', help='адрес контейнера')
+    parser.add_argument('--browser', default='', help='the container address')
     parser.add_argument('--host-only', action='store_true',
-                        help='только выложить на держатель')
+                        help='only upload to the host')
     args = parser.parse_args(argv)
 
     if args.host_only:
-        print(image_sbi_host(args.src) or 'держатель молчит')
+        print(image_sbi_host(args.src) or 'the host is silent')
         return 0
 
     for eng, r in image_sbi_search(args.src, tuple(args.engines.split(',')),
