@@ -1,39 +1,39 @@
 """
-Хук `PostToolUse` на Bash: новые рецепты поиска — показать человеку в терминал.
+The `PostToolUse` hook on Bash: new search recipes — shown to the human in the terminal.
 
-Человек видит замысел агента не всегда: `cct find` и `tool_find_steps` запускаются в Bash,
-а их выдача в терминал не попадает. Хук не угадывает по выводу — поиск сам пишет журнал
-(`tool_/tool_find_journal.py`): каждый показанный поиск есть строка JSON в
-`~/.cache/claude_recipe_show/recipes.jsonl`. Хук читает журнал своей сессии и показывает то,
-чего ещё не показывал, двигая после показа курсор `~/.cache/claude_recipe_show/cursor-<сессия>`
-(время последнего показанного рецепта). Нет нового — ни одной строки: хук стоит на каждом
-Bash-вызове и молчит, когда показывать нечего.
+The human does not always see the agent's intent: `cct find` and `tool_find_steps` run in Bash,
+and their output does not reach the terminal. The hook does not guess by the output — the search itself writes the journal
+(`tool_/tool_find_journal.py`): every shown search is a JSON line in
+`~/.cache/claude_recipe_show/recipes.jsonl`. The hook reads the journal of its session and shows what
+it has not shown yet, moving after the show the cursor `~/.cache/claude_recipe_show/cursor-<session>`
+(the time of the last shown recipe). Nothing new — not a single line: the hook stands on every
+Bash call and is silent when there is nothing to show.
 
-Хук — показ, не застава:
+The hook is a show, not a gate:
 
-* не блокирует и не меняет результат — код возврата всегда `0`, наружу одно `systemMessage`;
-* не падает — любая своя ошибка кончается молчаливой нулевой строкой;
-* быстрый — несколько строк журнала, без сети, моделей и импорта самого поиска.
+* does not block and does not change the result — the return code is always `0`, outward one `systemMessage`;
+* does not fall — any of its own errors ends in a silent zero line;
+* fast — a few journal lines, without network, models, and importing the search itself.
 
-Вид сообщения (до `RECIPE_SHOW_MAX_RECIPES` рецептов, у каждого до `MESSAGE_MAX_LINES` строк):
+Message shape (up to `RECIPE_SHOW_MAX_RECIPES` recipes, up to `MESSAGE_MAX_LINES` lines each):
 
-    Рецепт: «проверить выкладку на проде, потом посмотреть ошибки в логах»
-    1. «проверить выкладку на проде» → logs_rollout ✓ (0.95)
-    2. «посмотреть ошибки в логах» → logs_count ↺ ✓ → logs_errors ✓ (0.88)
-    📒 найден сохранённый рецепт: … (сходство 0.42)
+    Recipe: "check the rollout on prod, then look at the errors in the logs"
+    1. "check the rollout on prod" → logs_rollout ✓ (0.95)
+    2. "look at the errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (0.88)
+    📒 saved recipe found: … (similarity 0.42)
 
-Плоский поиск — один запрос без шагов, одна строка:
+Flat search — one query without steps, one line:
 
-    Поиск: «снять скриншот страницы» → browser_capture_shot ✓ (0.95)
+    Search: "capture a page screenshot" → browser_capture_shot ✓ (0.95)
 
-Начало — с новой строки (после «PostToolUse:Bash says:»), без значка: эмодзи шрифт терминала
-не рисует. Знаки: `→` оранжевая; окончательный инструмент шага — зелёным, как его `✓`;
-`✓` зелёная — окончательный инструмент шага; реранкер сменил выбор — первый инструмент и его
-`✓` жёлтые, затем `→` и его выбор с зелёной; `(0.95)` — оценка реранкера; реранкер не поверил
-ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента» с лучшей
-оценкой; `↺` — шаг переставлен по связи с соседними; у сохранённого рецепта показан только
-верхний (заголовок и сходство), его шаги — в самом журнале рецептов. Вывод обрезан — что
-разобралось, то и показано. Цвет гасит `CLAUDE_RECIPE_SHOW_COLOR=0`.
+The start — on a new line (after "PostToolUse:Bash says:"), without a badge: the terminal font
+does not draw emojis. Signs: `→` orange; the final tool of the step — green, like its `✓`;
+`✓` green — the final tool of the step; the reranker changed the choice — the first tool and its
+`✓` yellow, then `→` and its choice with green; `(0.95)` — the reranker score; the reranker believed
+none of the candidates — after the first `✓` yellow, `→` and "no suitable tool" with the best
+score; `↺` — the step was reshuffled by connection with neighbors; for a saved recipe only the
+top is shown (title and similarity), its steps — in the recipes journal itself. The output is cut — what
+got parsed, that is shown. The color is dimmed by `CLAUDE_RECIPE_SHOW_COLOR=0`.
 
     echo '{"session_id":"abc","tool_name":"Bash"}' \\
         | python3 hooks/claude_hook/claude_hook_recipe_show.py
@@ -44,48 +44,48 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — свой каталог ниже этажей: claude_hook.py не затеняет пакет
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — its own directory is below the floors: claude_hook.py does not shadow the package
 
 from claude_hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
 from tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402
                                      TOOL_FIND_JOURNAL_KIND_FLAT, tool_find_journal_load)
 from tool_.tool_usage import tool_usage_session_id  # noqa: E402
 
-MESSAGE_MAX_LINES = 15          # человек читает это глазами, не лентой
-RECIPE_SHOW_MAX_RECIPES = 8     # рецепт за раз — строк сообщения много не бывает: дальше счётчик
+MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticker
+RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter
 
-# Цвет показа: рецепт выделен синим среди серых строк хуков. `CLAUDE_RECIPE_SHOW_COLOR=0` —
-# без ANSI (терминал, что печатает коды буквами); в `_text` цвет не попадает.
+# The show color: the recipe is highlighted in blue among the gray hook lines. `CLAUDE_RECIPE_SHOW_COLOR=0` —
+# without ANSI (a terminal that prints codes as letters); in `_text` the color does not get in.
 RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
-RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # стрелка «→»
-RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # галочка первого выбора, сменённого реранкером
-RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # галочка окончательного инструмента шага
+RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # the arrow →
+RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker
+RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
 
-# Метки знаков в тексте сообщения: `_paint` красит их, `_plain` — обычные символы.
+# Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
 _ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
-_TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # имя инструмента — оранжевым
-_TOOL_REJECTED = '\ue006'                               # имя, отвергнутое реранкером, — жёлтым
-_TOOL_FINAL = '\ue007'                                  # окончательный инструмент шага — зелёным
+_TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in orange
+_TOOL_REJECTED = '\ue006'                               # the name rejected by the reranker — in yellow
+_TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
           _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
-HEADER_MAX_CHARS = 110          # заголовок — одна строка терминала
-LABEL_MAX_CHARS = 70            # текст шага в строке сообщения
-RERANK_NONE_TEXT = 'нет подходящего инструмента'       # реранкер не поверил ни одному кандидату
+HEADER_MAX_CHARS = 110          # the header — one terminal line
+LABEL_MAX_CHARS = 70            # the step text in the message line
+RERANK_NONE_TEXT = 'no suitable tool'                  # the reranker believed none of the candidates
 
 
 def claude_hook_recipe_show_text(data: dict) -> str:
-    """Сообщение о новых записях журнала этой сессии; пусто — показывать нечего.
+    """The message about the new journal records of this session; empty — there is nothing to show.
 
     Args:
-        data: разобранный ввод хука — `session_id` (пусто — сессия из окружения, тот же закон,
-            что у журнала записей).
+        data: the parsed hook input — `session_id` (empty — the session from the environment, the same law
+            as for the records journal).
 
     Returns:
-        str: сообщение с раскрашенными знаками, ведущей пустой строки нет; `''` — новых
-        записей нет. Курсор не двигает: `_text` — чистый разбор, за показ отвечает
+        str: the message with colored signs, without a leading empty line; `''` — there are no
+        new records. Does not move the cursor: `_text` is a pure parse, the show is answered by
         `claude_hook_recipe_show_say`.
     """
     shown, total = _new_records(data)
@@ -94,10 +94,10 @@ def claude_hook_recipe_show_text(data: dict) -> str:
 
 
 def claude_hook_recipe_show_say(data: dict) -> int:
-    """Напечатать `systemMessage` о новых записях и двигать курсор; возврат всегда `0`.
+    """Print `systemMessage` about the new records and move the cursor; the return is always `0`.
 
-    Сбои молчаливы: и чтение журнала, и печать, и курсор — показ не имеет права держать ход.
-    Курсор двигается по показанным рецептам: сверх показа остальное ждут следующий вызов.
+    Failures are silent: both the journal read, the print, and the cursor — the show has no right to hold the move.
+    The cursor moves by the shown recipes: beyond the show the rest wait for the next call.
     """
     try:
         session = _session_of(data)
@@ -106,24 +106,24 @@ def claude_hook_recipe_show_say(data: dict) -> int:
         if shown:
             try:
                 print(json.dumps({'systemMessage': '\n' + _paint(_message_text(shown, total))}))
-            except Exception:                               # noqa: BLE001 — локаль хука не наша
+            except Exception:                               # noqa: BLE001 — the hook locale is not ours
                 pass
-            _cursor_advance(session, shown)                 # внутри молчит о любых сбоях
-    except Exception:                                       # noqa: BLE001 — показ не держит ход
+            _cursor_advance(session, shown)                 # inside it is silent about any failures
+    except Exception:                                       # noqa: BLE001 — the show does not hold the move
         pass
 
     return 0
 
 
-# ── детали реализации: ниже публичных (code_rules.md, §3) ──
+# ── implementation details: below the public ones (code_rules.md, §3) ──
 
 def _session_of(data) -> str:
-    """Сессия показа: из ввода хука, иначе из окружения — тот же закон, что у журнала записей."""
+    """The session of the show: from the hook input, otherwise from the environment — the same law as for the records journal."""
     return str((data or {}).get('session_id') or tool_usage_session_id())
 
 
 def _new_records(data) -> tuple:
-    """Новые записи этой сессии: что показываем (не больше `RECIPE_SHOW_MAX_RECIPES`) и сколько их всего."""
+    """The new records of this session: what we show (no more than `RECIPE_SHOW_MAX_RECIPES`) and how many there are in total."""
     session = _session_of(data)
     records = tool_find_journal_load(session=session, since=_cursor_read(session))
 
@@ -131,7 +131,7 @@ def _new_records(data) -> tuple:
 
 
 def _cursor_read(session: str) -> float:
-    """Время последнего показанного рецепта этой сессии; 0.0 — ещё ничего не показывали."""
+    """The time of the last shown recipe of this session; 0.0 — nothing has been shown yet."""
     try:
         return float(_cursor_path(session).read_text(encoding='utf-8').strip() or 0)
     except (OSError, ValueError):
@@ -139,7 +139,7 @@ def _cursor_read(session: str) -> float:
 
 
 def _cursor_advance(session: str, shown: list) -> None:
-    """Курсор на время последнего показанного рецепта: следующий вызов показывает только более новое."""
+    """The cursor at the time of the last shown recipe: the next call shows only newer."""
     latest = max(float(record.get('t') or 0) for record in shown)
 
     try:
@@ -152,27 +152,27 @@ def _cursor_advance(session: str, shown: list) -> None:
 
 def claude_hook_recipe_show_step_parts(step: dict) -> list:
     """
-    Знаки выбора шага как структура «вид → текст»: стрелка, имя инструмента, галочки,
-    оценка и «нет подходящего инструмента». Один источник правды о цепочке: хук красит
-    её в ANSI (`_step_marks`), HTML-отчёт — в CSS-классы, чтобы расцветка не разъехалась.
+    The step choice signs as a "view → text" structure: the arrow, the tool name, the checks,
+    the score, and "no suitable tool". One source of truth about the chain: the hook paints
+    it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
 
     Args:
-        step: шаг журнала показов (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
+        step: the show journal step (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
             `affinity_moved`).
 
     Returns:
-        list: пары `(вид, текст)`; виды: `arrow`, `tool_rejected`, `tool_final`,
-        `check_first`, `check_final`, `plain` (пробелы, оценка, «↺», отказ).
+        list: `(view, text)` pairs; views: `arrow`, `tool_rejected`, `tool_final`,
+        `check_first`, `check_final`, `plain` (spaces, score, "↺", rejection).
 
-    ⚠ Порядок и пробелы частей повторяют строку хука байт в байт после покраски:
-    менять вид — только здесь, иначе терминал и отчёт покажут разное.
+    ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
+    change the view — only here, otherwise the terminal and the report will show different things.
     """
     lexical = str(step.get('lexical') or '')
     chosen = str(step.get('reranker') or '')
     score = _score_of(step, 'reranker_score')
     tail = f' ({score:.2f})' if score is not None else ''
     if not lexical and not chosen:
-        return [('plain', '— не нашлось')]
+        return [('plain', '— nothing found')]
     changed = bool(lexical) and bool(chosen) and chosen != lexical
     parts = [('arrow', '→'), ('plain', ' '),
              ('tool_rejected' if changed else 'tool_final', lexical)]
@@ -188,55 +188,55 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
 
 
 def _cursor_path(session: str):
-    """Файл курсора этой сессии: имя очищено под файловую систему, каталог — как у журнала."""
+    """The cursor file of this session: the name is cleaned for the file system, the directory — as for the journal."""
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
 
     return TOOL_FIND_JOURNAL_DIR / f'cursor-{name}'
 
 
 def _message_text(shown: list, total: int) -> str:
-    """Сообщение: блоки рецептов через пустую строку, сверх показа — счётчик «… ещё N»."""
+    """The message: recipe blocks separated by an empty line, beyond the show — a counter "… N more"."""
     blocks = [_recipe_lines(record) for record in shown]
 
     if total > len(shown):
-        blocks.append([f'… ещё {total - len(shown)}'])
+        blocks.append([f'… {total - len(shown)} more'])
 
     return '\n\n'.join('\n'.join(_cut(block)) for block in blocks if block)
 
 
 def _recipe_lines(record: dict) -> list:
-    """Строки одного рецепта: заголовок и шаг на каждый; плоский поиск — одна строка целиком."""
+    """The lines of one recipe: the header and a step for each; flat search — one line whole."""
     steps = record.get('steps') or []
     query = _short(record.get('query') or '', HEADER_MAX_CHARS)
 
     if str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN) == TOOL_FIND_JOURNAL_KIND_FLAT:
-        return [f'Поиск: «{query}» {_step_marks(steps[0] if steps else {})}']
+        return [f'Search: "{query}" {_step_marks(steps[0] if steps else {})}']
 
-    lines = [f'Рецепт: «{query}»', *_step_lines(steps)]
+    lines = [f'Recipe: "{query}"', *_step_lines(steps)]
     saved = _saved_line(record)
 
     return lines + ([saved] if saved else [])
 
 
 def _step_lines(steps: list) -> list:
-    """Строка на шаг: номер, текст шага и знаки выбора; шагов нет — строк нет."""
+    """A line per step: the number, the step text, and the choice signs; no steps — no lines."""
     lines = []
 
     for n, step in enumerate(steps, 1):
         label = _short(step.get('text') or '', LABEL_MAX_CHARS)
-        lines.append(f'{n}. «{label}» {_step_marks(step)}')
+        lines.append(f'{n}. "{label}" {_step_marks(step)}')
 
     return lines
 
 
 def _step_marks(step: dict) -> str:
-    """Знаки выбора шага: что нашлась лексика, что выбрал реранкер и с какой оценкой.
+    """The step choice signs: what the lexical search found, what the reranker chose, and with what score.
 
-    Лексический выбор — первый, окончательный инструмент зелёным, если реранкер его не сменил;
-    сменил — первый и его `✓` жёлтые, затем `→` и выбор реранкера с зелёной `✓`. Реранкер не
-    поверил ни одному кандидату — после первого `✓` жёлтая, `→` и «нет подходящего инструмента»
-    с лучшей оценкой. `↺` — шаг переставлен по связи с соседними. Ни выбора, ни оценки —
-    «— не нашлось».
+    The lexical choice — the first, the final tool in green, if the reranker did not change it;
+    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The reranker
+    believed none of the candidates — after the first `✓` in yellow, `→` and "no suitable tool"
+    with the best score. `↺` — the step was reshuffled by connection with neighbors. Neither choice nor score —
+    "— nothing found".
     """
     out = []
     for kind, text in claude_hook_recipe_show_step_parts(step):
@@ -256,7 +256,7 @@ def _step_marks(step: dict) -> str:
 
 
 def _saved_line(record: dict) -> str:
-    """Строка найденного сохранённого рецепта: заголовок и сходство; рецепта нет — строки нет."""
+    """The line of the found saved recipe: the title and similarity; no recipe — no line."""
     saved = record.get('saved_recipe') or {}
     title = _short(saved.get('title') or '', HEADER_MAX_CHARS)
 
@@ -265,12 +265,12 @@ def _saved_line(record: dict) -> str:
 
     score = _score_of(saved, 'similarity')
 
-    return (f'📒 найден сохранённый рецепт: {title}'
-            + (f' (сходство {score:.2f})' if score is not None else ''))
+    return (f'📒 saved recipe found: {title}'
+            + (f' (similarity {score:.2f})' if score is not None else ''))
 
 
 def _score_of(record: dict, field: str):
-    """Оценка из поля записи как число (`reranker_score` шага, `similarity` рецепта); нет — None."""
+    """The score from the record field as a number (`reranker_score` of the step, `similarity` of the recipe); none — None."""
     try:
         return float((record or {}).get(field))
     except (TypeError, ValueError):
@@ -278,7 +278,7 @@ def _score_of(record: dict, field: str):
 
 
 def _cut(lines: list) -> list:
-    """Обрезка до `MESSAGE_MAX_LINES` строк: последнее место — «…», хвост уже никто не читает."""
+    """The cut to `MESSAGE_MAX_LINES` lines: the last place is "…", nobody reads the tail anymore."""
     if len(lines) <= MESSAGE_MAX_LINES:
         return lines
 
@@ -286,7 +286,7 @@ def _cut(lines: list) -> list:
 
 
 def _paint(message: str) -> str:
-    """Каждую строку — синим (ANSI сбрасывается в конце строки, чтобы цвет не тёк дальше)."""
+    """Every line — in blue (ANSI is reset at the end of the line, so the color does not flow further)."""
     if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
         return _plain(message)
     for mark, (sign, color) in _MARKS.items():
@@ -297,7 +297,7 @@ def _paint(message: str) -> str:
 
 
 def _plain(message: str) -> str:
-    """Метки знаков — обычными символами, без цвета."""
+    """The sign marks — ordinary characters, without color."""
     for mark, (sign, _color) in _MARKS.items():
         message = message.replace(mark, sign)
     for mark in (_TOOL_REJECTED, _TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
@@ -306,14 +306,14 @@ def _plain(message: str) -> str:
 
 
 def _tool(name: str, rejected: bool = False, final: bool = False) -> str:
-    """Имя инструмента в метках цвета: окончательное — зелёным, отвергнутое реранкером — жёлтым,
-    прочее — оранжевым; `_plain` — как есть."""
+    """The tool name in color marks: the final one — in green, the one rejected by the reranker — in yellow,
+    the rest — in orange; `_plain` — as is."""
     mark = _TOOL_REJECTED if rejected else _TOOL_FINAL if final else _TOOL_OPEN
     return f'{mark}{name}{_TOOL_CLOSE}'
 
 
 def _short(text, limit) -> str:
-    """В одну строку и в меру длины: переносы — пробел, хвост — многоточие."""
+    """Into one line and within the length: line breaks — space, tail — ellipsis."""
     text = ' '.join(str(text).split())
 
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
@@ -324,7 +324,7 @@ if __name__ == '__main__':
         _data = claude_hook_input()
         if claude_hook_wanted(_data, ('Bash', 'bash')):
             sys.exit(claude_hook_recipe_show_say(_data))
-    except Exception:                                       # noqa: BLE001 — хук-показ не роняет ход
+    except Exception:                                       # noqa: BLE001 — the show hook does not drop the move
         pass
 
     sys.exit(0)

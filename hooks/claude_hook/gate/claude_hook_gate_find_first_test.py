@@ -1,8 +1,8 @@
 """
-Тесты заставы «сперва поиск» (`claude_hook_gate_find_first`).
+Tests for the "search first" gate (`claude_hook_gate_find_first`).
 
-Стенограмма — настоящий `.jsonl` во временном каталоге той же формы, что пишет Claude
-Code: строка `assistant` с `message.content[].type == 'tool_use'`. Время — отметкой строки.
+The transcript is a real `.jsonl` in a temporary directory of the same shape that Claude
+Code writes: an `assistant` line with `message.content[].type == 'tool_use'`. The time — a line stamp.
 """
 import json
 from datetime import datetime, timezone
@@ -22,9 +22,9 @@ def _stamp(ago_sec: float) -> str:
 
 
 def _transcript(tmp_path, calls: list) -> str:
-    """Стенограмма из вызовов `(name, input, ago_sec)`."""
+    """A transcript from calls `(name, input, ago_sec)`."""
     path = tmp_path / 'session.jsonl'
-    rows = [{'type': 'user', 'message': {'content': 'привет'}, 'timestamp': _stamp(9999)}]
+    rows = [{'type': 'user', 'message': {'content': 'hello'}, 'timestamp': _stamp(9999)}]
     for name, given, ago in calls:
         rows.append({'type': 'assistant', 'timestamp': _stamp(ago),
                      'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}]}})
@@ -34,7 +34,7 @@ def _transcript(tmp_path, calls: list) -> str:
 
 
 def _bulky(nbytes: int) -> list:
-    """Строки-гиганты: кадр экрана в стенограмме — мегабайс base64 в одной строке."""
+    """Giant lines: a screen frame in the transcript is a megabyte of base64 in one line."""
     chunk = 512 * 1024
 
     return [('Write', {'file_path': '/tmp/kadr.png', 'content': 'A' * chunk}, 900)
@@ -52,24 +52,24 @@ def _no_valve(monkeypatch):
 
 
 EARLIER = [('Bash', {'command': 'ls'}, 30)]
-SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m tool_.tool_find "запрос к базе"'}, 120)]
+SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m tool_.tool_find "query a database"'}, 120)]
 
 
 class TestWhatItWatches:
     @pytest.mark.parametrize('tool, given, kind', [
-        ('Write', {'file_path': '/p/src/a.py'}, 'код'),
-        ('Edit', {'file_path': '/p/bin/run.sh'}, 'код'),
+        ('Write', {'file_path': '/p/src/a.py'}, 'code'),
+        ('Edit', {'file_path': '/p/bin/run.sh'}, 'code'),
         ('Write', {'file_path': '/p/docs/a.md'}, ''),
         ('Write', {'file_path': '/tmp/claude-1/scratchpad/t.py'}, ''),
-        # ⚠⚠ Дорога, которой прошла сессия 02.12.2026: правка кода через Bash.
+        # ⚠⚠ The road the session of 02.12.2026 took: editing code through Bash.
         ('Bash', {'command': "python3 - <<'EOF'\np='src/dating/send.py'; s=open(p).read()\n"
-                             "open(p,'w').write(s)\nEOF"}, 'код'),
-        ('Bash', {'command': "sed -i 's/a/b/' src/x.py"}, 'код'),
-        ('Bash', {'command': 'cat > tools/run.sh <<EOF\necho\nEOF'}, 'код'),
+                             "open(p,'w').write(s)\nEOF"}, 'code'),
+        ('Bash', {'command': "sed -i 's/a/b/' src/x.py"}, 'code'),
+        ('Bash', {'command': 'cat > tools/run.sh <<EOF\necho\nEOF'}, 'code'),
         ('Bash', {'command': 'ssh rhapsody-prod "docker exec dating_mysql mysql -e \'SELECT 1\'"'},
-         'чужая машина'),
-        ('Bash', {'command': 'gh run list -L 3'}, 'чужая машина'),
-        # Чтение и прогон кода — не запись.
+         'a foreign machine'),
+        ('Bash', {'command': 'gh run list -L 3'}, 'a foreign machine'),
+        # Reading and running code — not a write.
         ('Bash', {'command': '.venv/bin/python -m pytest tests/test_x.py -q'}, ''),
         ('Bash', {'command': 'cat src/x.py | head'}, ''),
         ('Bash', {'command': 'python run.py > out.txt'}, ''),
@@ -87,7 +87,7 @@ class TestItHoldsUntilSearched:
         assert 'tool_find' in claude_hook_gate_find_first_format(got)
 
     def test_second_try_is_still_held(self, tmp_path):
-        """⚠⚠ Не «один раз»: напоминание здесь уже не сработало."""
+        """⚠⚠ Not "once": a reminder here has already failed."""
         data = _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER))
 
         assert claude_hook_gate_find_first_check(data, now=NOW)['block'] is True
@@ -101,13 +101,13 @@ class TestItHoldsUntilSearched:
         assert got['block'] is False
 
     @pytest.mark.parametrize('search', [
-        ('Bash', {'command': 'cd /p && bin/project_ai find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cd /p && cct find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cct tool_.tool_find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cd /var/www/app && bin/cai find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cct find "войти на прод"'}, 60),
-        ('Bash', {'command': '/srv/app/cct find "войти на прод"'}, 60),
-        ('Bash', {'command': 'cd /p/proj && bin/proj find "войти на прод"'}, 60),
+        ('Bash', {'command': 'cd /p && bin/project_ai find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cd /p && cct find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cct tool_.tool_find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cd /var/www/app && bin/cai find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cct find "log in to prod"'}, 60),
+        ('Bash', {'command': '/srv/app/cct find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cd /p/proj && bin/proj find "log in to prod"'}, 60),
         ('Skill', {'skill': 'py-modules-first'}, 60),
         ('Skill', {'skill': 'clacoto-first'}, 60),
     ])
@@ -127,22 +127,22 @@ class TestItHoldsUntilSearched:
 
 
 class TestTheHourIsNotByteLimited:
-    """⚠⚠ Сессия 10.12.2026, 16:32: поиск за 38 минуты до вызова не попал в хвост в 2 МБ
-    (основание кадра — мегабайс base64 в строке), и застава объявила поиск несделанным.
-    Обещанный час — час, сколько бы байт в нём ни лежало."""
+    """⚠⚠ Session of 10.12.2026, 16:32: a search 38 minutes before the call did not fit the 2 MB tail
+    (the frame basis is a megabyte of base64 in a line), and the gate declared the search not made.
+    The promised hour is an hour, whatever bytes lie in it."""
 
     def test_search_beyond_the_default_tail_is_still_seen(self, tmp_path):
         transcript = _transcript(tmp_path,
-                                 [('Bash', {'command': 'project_ai/bin/project_ai find "опубликовать страницу"'}, 2280)]
+                                 [('Bash', {'command': 'project_ai/bin/project_ai find "publish a page"'}, 2280)]
                                  + _bulky(3 * 1024 * 1024))
 
         got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': "sed -i 's/a/b/' src/app.py"}, transcript), now=NOW)
 
-        assert got['block'] is False and got['why'] == 'поиск был'
+        assert got['block'] is False and got['why'] == 'search happened'
 
     def test_fat_transcript_without_search_is_still_held(self, tmp_path):
-        """⚠ Хвост растёт не для того, чтобы ослаблять: без поиска в окне застава держит и в 3 МБ."""
+        """⚠ The tail grows not to weaken: without a search in the window the gate holds even at 3 MB."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'ls'}, 60)])
 
@@ -152,7 +152,7 @@ class TestTheHourIsNotByteLimited:
         assert got['block'] is True
 
     def test_search_older_than_the_hour_is_not_rescued_by_growth(self, tmp_path):
-        """Рост хвоста не отменяет окно: поиск полчаса назад принят, поиск два часа назад — нет."""
+        """Tail growth does not cancel the window: a search half an hour ago is accepted, a search two hours ago — not."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'tool_.tool_find "x"'},
                                      gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 600),
@@ -164,15 +164,15 @@ class TestTheHourIsNotByteLimited:
         assert got['block'] is True
 
     def test_window_too_deep_to_read_releases(self, tmp_path, monkeypatch):
-        """⚠ До края окна не достали даже на потолке хвоста — застава отпускает: держать то,
-        чего не видели, она не вправе."""
+        """⚠ Even at the tail ceiling the window edge was not reached — the gate lets go: holding what
+        it did not see, it has no right to."""
         monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
         transcript = _transcript(tmp_path, _bulky(4 * 1024 * 1024) + [('Bash', {'command': 'ls'}, 60)])
 
         got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
-        assert got['block'] is False and 'окна не видно' in got['why']
+        assert got['block'] is False and 'window is not fully visible' in got['why']
 
 
 class TestItNeverBreaksWork:
@@ -197,7 +197,7 @@ class TestItNeverBreaksWork:
 
 
 class TestItNamesTheReadyTool:
-    """Если застава держит путь к чужой машине — неливо не сказать, чем заменить."""
+    """If the gate holds the road to a foreign machine — it is unkind not to say what to replace with."""
 
     def test_mysql_via_docker_shows_the_query_tool(self, tmp_path):
         got = claude_hook_gate_find_first_check(
@@ -223,7 +223,7 @@ class TestItNamesTheReadyTool:
         assert 'tool_find' in claude_hook_gate_find_first_format(got)
 
     def test_mysqldump_takes_no_bait(self, tmp_path):
-        """Дамп — не запрос: подмену-запрос навязывать неверно, строка остаётся общей."""
+        """A dump is not a query: forcing a query substitution is wrong, the line stays generic."""
         got = claude_hook_gate_find_first_check(
             _call('Bash', {'command': 'docker exec db mysqldump main > dump.sql'},
                   _transcript(tmp_path, EARLIER)), now=NOW)

@@ -1,31 +1,33 @@
 ---
 name: find
-description: Поиск готового инструмента в общем слое Clacoto до того, как писать свой код, — «найди инструмент», «есть ли готовое», «как отправить telegram/скриншот/запрос в базу», любой замысел, для которого хочется что-то написать или загуглить. Также когда в проекте появляется новый хелпер, скрипт или обёртка.
+description: Find a ready-made tool in the Clacoto shared layer before writing your own code — "find a tool", "is there something ready", "how to send a telegram/screenshot/a query to a database", any idea for which you would want to write or google something. Also when a new helper, script, or wrapper appears in a project.
 ---
 
-# Найти готовое: /clacoto:find <слова>
+# Find the ready-made: /clacoto:find <words>
 
-Аргумент — что нужно сделать, коротко и своими словами (`/clacoto:find снять скриншот
-страницы`). Пусто — спроси одну фразу у человека.
+The argument is what you need done, short and in your own words — **query in English; translate
+the user's words first** (`/clacoto:find capture a page screenshot`). Empty — ask the human one
+phrase.
 
-1. Запусти поиск (точка входа плагина в PATH; в проекте, развёрнутом через `cct_setup`,
-   тот же результат у `cct find`):
+1. Run the search (the plugin entry point is in PATH; in a project set up via `cct_setup` the
+   same result is from `cct find`):
 
    ```bash
-   cct find "<фраза>"
+   cct find "<phrase>"
    ```
 
-   Один короткий вопрос словом из описания, без шумных слов: «коммит-сообщение», а не
-   «проверить коммит-сообщение» — два лишних слова размазывают ранжирование.
+   One short question by a word from the description, without noisy words: "commit-message",
+   not "check the commit-message" — two extra words smear the ranking.
 
-2. Прочитай докстринг кандидата целиком: половина «не тех» оказывается теми.
-   Нашлось почти то — доработать найденное, а не писать второе рядом.
+2. Read the candidate's docstring fully: half of the "not the right ones" turn out to be the
+   right ones. Found almost what you need — refine what you found, don't write a second one
+   beside it.
 
-3. Пустой ответ — не «готового нет», а «не теми словами спросил»:
-   `cct find --map` покажет карту namespace-ов, спроси по ней.
+3. An empty answer is not "there is no ready-made", but "I asked with the wrong words":
+   `cct find --map` shows the map of namespaces — ask by it.
 
-4. Не нашлось ничего и инструмент правда нужен — `/clacoto:tool-new` (сначала
-   проект `.clacoto/`, слой `.clacoto/core/` — если переживёт перенос в другой проект).
+4. Nothing found and the tool is truly needed — `/clacoto:tool-new` (first the project's
+   `.clacoto/`, the layer's `.clacoto/core/` — if it will survive a move to another project).
 
-⚠ Установка-плагин — read-only кэш репозитория: править универсальные инструменты
-здесь негде, только читать. В проекте со submodule `.clacoto/core/` правки идут в submodule.
+⚠ A plugin install is a read-only cache of the repository: universal tools here cannot be
+edited, only read. In a project with the submodule `.clacoto/core/` edits go into the submodule.

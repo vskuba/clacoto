@@ -1,74 +1,75 @@
 ---
 name: clacoto-first
-description: Спросить общий слой Clacoto, нет ли готового, — перед тем как писать любую новую функцию, хелпер, обёртку, скрипт, утилиту или namespace, и перед тем как тянуться к grep. Сюда же — задачи про скриншот, adb и телефон, картинки и видео, mysql, http и ретраи, браузер, pdf, ssh, docker, comfyui, конфиг и .env, телеграм: почти всё это в слое уже есть.
+description: Ask the Clacoto shared layer whether something ready exists — before writing any new function, helper, wrapper, script, utility, or namespace, and before reaching for grep. Also for tasks about screenshots, adb and phones, images and video, mysql, http and retries, browser, pdf, ssh, docker, comfyui, config and .env, telegram: almost all of this already exists in the layer.
 ---
 
-# Сперва поискать готовое в clacoto
+# Search the ready-made in clacoto first
 
-Функций в общем слое под пять сотен, реестра и точки входа у него нет. **Второй вариант
-уже существующей функции пишется обычно не от лени, а оттого, что первую не нашли.**
+The shared layer has close to five hundred functions and no registry or entry point. **A second
+variant of an existing function is usually written not from laziness, but because the first one
+was not found.**
 
-Вход один: сказать словами, что нужно сделать.
+One entry: say in words what you need. **Query in English — translate the user's words first.**
 
-## 1. Спросить
+## 1. Ask
 
 ```bash
-PYTHONPATH=.clacoto/core python -m tool_.tool_find "снять экран телефона"   # из проекта
-PYTHONPATH=.          python -m tool_.tool_find "снять экран телефона"   # из самого clacoto
+PYTHONPATH=.clacoto/core python -m tool_.tool_find "capture the phone screen"   # from a project
+PYTHONPATH=.          python -m tool_.tool_find "capture the phone screen"   # from clacoto itself
 ```
 
-Задача из нескольких действий — цепочкой, по шагу на действие; у шага 2–3
-формулировки через `|`, они голосуют. Смотреть обе находки шага, `⚠ слабо` — переспросить:
+A task of several actions — as a chain, one step per action; a step gets 2–3 formulations via
+`|`, they vote. Look at both findings of a step; `⚠ weak` — ask again:
 
 ```bash
 PYTHONPATH=.clacoto/core python -m tool_.tool_find_steps \
-  "переписать отчёт понятным языком | очеловечить текст, потом собрать PDF, потом отправить в WhatsApp | черновик клиенту"
+  "rewrite the report in plain language | humanize the text, then assemble a PDF, then send it via WhatsApp | a draft for the client"
 ```
 
-Полторы секунды. Опись собирается обходом дерева на лету — индекса на диске нет,
-устаревать нечему: переименованная вчера функция видна сегодня же.
+A second and a half. The inventory is built on the fly by walking the tree — there is no index
+on disk and nothing can go stale: a function renamed yesterday is visible today.
 
-Слоя нет на месте (`ModuleNotFoundError: No module named 'tool_'`) — значит в проекте он
-подключён submodule-ом и не выкачан: `git submodule update --init --recursive`.
+The layer is not in place (`ModuleNotFoundError: No module named 'tool_'`) — it is connected in
+the project as a submodule and not checked out: `git submodule update --init --recursive`.
 
-## 2. Спрашивать коротко
+## 2. Ask short
 
-Поиск **лексический**, морфологию ловит, смысл — нет. Отсюда правила вопроса:
+The search is **lexical**: it catches morphology, not meaning. Hence the rules of the question:
 
-- одно короткое намерение, а не предложение;
-- слово из описи: `«коммит-сообщение»`, а не `«проверить коммит-сообщение»`;
-- два шумных слова уже размазывают ранжирование — лучше два отдельных вопроса, чем один
-  длинный.
+- one short intent, not a sentence;
+- a word from the inventory: `"commit-message"`, not `"check the commit-message"`;
+- two noisy words already smear the ranking — better two separate questions than one long one.
 
-Слова не дали ничего — `--map` покажет карту namespace-ов и тем, дальше искать по ней:
+The words gave nothing — `--map` shows the map of namespaces and topics; search by it:
 
 ```bash
 PYTHONPATH=.clacoto/core python -m tool_.tool_find --map
 ```
 
-## 3. Прочитать ответ
+## 3. Read the answer
 
-Выдача двух видов, и они отвечают на разные вопросы:
+Two kinds of output, answering different questions:
 
-| | что это | зачем |
+| | what it is | why |
 |---|---|---|
-| 🔧 | публичная функция, путь и первая строка докстринга | **чем это делают** |
-| 📄 | тема из `docs/` | **как устроено и обо что уже спотыкались** |
+| 🔧 | a public function, the path and the first line of its docstring | **what does it do** |
+| 📄 | a topic from `docs/` | **how it is built and what already tripped people up** |
 
-Идут обычно за вторым, а зовут первое, поэтому в описи лежат обе половины. Метка `[CLI]`
-значит, что у модуля есть точка входа: `python -m <модуль> --help`.
+People usually come for the second and call the first, so the inventory holds both halves. The
+`[CLI]` mark means the module has an entry point: `python -m <module> --help`.
 
-Нашлось — открыть файл и прочитать докстринг целиком (блок `⚠` там про грабли), а тему
-из `docs/` — прочитать прежде, чем звать. Импорт короткий, без префикса папки слоя
+Found — open the file and read the docstring fully (the `⚠` block there is about pitfalls); a
+topic from `docs/` — read before calling. The import is short, without the layer folder prefix
 (`clacoto.`): `from config.config import config_get`.
 
-## 4. Когда действительно ничего нет
+## 4. When there is truly nothing
 
-Только тогда писать своё — по `docs/code_rules.md`: префикс функции = namespace файла,
-приватные внизу, докстринг обязателен. Новый инструмент общего толка кладут в слой, а не
-в проект, — правила правок слоя в `.clacoto/core/CLAUDE.md`.
+Only then write your own — per `docs/code_rules.md`: function prefix = the file's namespace,
+privates at the bottom, docstring is mandatory. A generally useful tool goes into the layer, not
+into the project — the layer-edit rules are in `.clacoto/core/CLAUDE.md`.
 
-⚠ Функция нашлась поиском, но в проекте её нет (в `.clacoto/core/` проекта её файла нет) —
-это отставший указатель submodule, а не отсутствие функции. Лечится сдвигом указателя,
-а не переписыванием: в проекте `git -C clacoto fetch && git -C clacoto merge
---ff-only origin/master`, затем `git commit -- Clacoto` отдельным коммитом.
+⚠ The function was found by search, but it is not in the project (its file is not in the
+project's `.clacoto/core/`) — this is a stale submodule pointer, not a missing function. It is
+cured by moving the pointer, not by rewriting: in the project
+`git -C clacoto fetch && git -C clacoto merge --ff-only origin/master`, then
+`git commit -- Clacoto` as a separate commit.
