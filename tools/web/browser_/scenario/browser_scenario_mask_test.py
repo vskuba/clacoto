@@ -1,8 +1,8 @@
-"""Тесты замазывания секретов — офлайн: ни браузера, ни базы, только строки и словари.
+"""Secret masking tests — offline: neither browser nor database, only strings and dicts.
 
-Проверяется не «функция вызвана», а результат в тексте: журнал прогона и тело
-ошибки Playwright идут через этот модуль, и если в них останется хоть кусок
-значения, в базу попадёт пароль. Отсюда и придирчивость к границам маски.
+What gets checked is not "the function was called" but the result in the text: a run's journal and a
+Playwright error body go through this module, and if any piece of a
+value stayed in them, a password would get into the database. Hence the pickiness about the mask's boundaries.
 """
 import pytest
 
@@ -13,11 +13,11 @@ from browser_.scenario.browser_scenario_mask import (BROWSER_SCENARIO_MASK,
 SECRETS = {'login': 'ivan@example.com', 'password': 'hunter2-pass'}
 
 
-# ————— строка —————
+# ————— a string —————
 
 def test_every_secret_value_is_hidden_in_text():
-    """Playwright цитирует введённое в собственных сообщениях — `fill("hunter2-pass")`
-    в тексте таймаута уехал бы в базу как есть."""
+    """Playwright quotes what was typed in its own messages — `fill("hunter2-pass")`
+    in a timeout's text would have left into the database as is."""
     line = browser_scenario_mask('timeout: fill("#pw") with "hunter2-pass" for ivan@example.com',
                                 SECRETS)
 
@@ -26,9 +26,9 @@ def test_every_secret_value_is_hidden_in_text():
 
 
 def test_text_without_secrets_comes_back_unchanged():
-    """Маска не должна пережёвывать то, где прятать нечего: журнал читается по буквам."""
-    line = browser_scenario_mask('selector .btn.buy не найден за 10000 мс', SECRETS)
-    assert line == 'selector .btn.buy не найден за 10000 мс'
+    """The mask must not chew through where there is nothing to hide: the journal reads letter by letter."""
+    line = browser_scenario_mask('selector .btn.buy not found within 10000 ms', SECRETS)
+    assert line == 'selector .btn.buy not found within 10000 ms'
 
 
 @pytest.mark.parametrize('text', ['', None])
@@ -37,59 +37,59 @@ def test_empty_text_returned_as_is(text):
 
 
 def test_secret_shorter_than_limit_is_not_masked():
-    """Затирать каждую «12» вреднее, чем оставить: от такой маски журнал перестаёт
-    читаться. Порог — `BROWSER_SCENARIO_MASK_MIN_LEN`."""
-    assert browser_scenario_mask('код 123 в поле otp', {'otp': '123'}) \
-        == 'код 123 в поле otp'
-    # Ровно порог — уже секрет, граница включительно.
-    assert '4321' not in browser_scenario_mask('код 4321', {'otp': '4321'})
+    """Overwriting every "12" is more harmful than leaving it: such a mask makes the journal
+    unreadable. The threshold — `BROWSER_SCENARIO_MASK_MIN_LEN`."""
+    assert browser_scenario_mask('code 123 in otp field', {'otp': '123'}) \
+        == 'code 123 in otp field'
+    # Exactly the threshold — already a secret, the boundary is inclusive.
+    assert '4321' not in browser_scenario_mask('code 4321', {'otp': '4321'})
 
 
 def test_non_string_secret_value_is_still_masked():
-    """Значение из `.env` приходит и числом — приведение к строке здесь не украшение."""
+    """A value from `.env` comes as a number too — casting to string here is no decoration."""
     assert '90817263' not in browser_scenario_mask('pin=90817263', {'pin': 90817263})
 
 
 def test_each_occurrence_is_masked():
-    """Значение встречается в тексте не один раз (поле, эхо в ошибке, повтор формы)."""
+    """The value occurs in the text not once (a field, an echo in an error, a form repeat)."""
     line = browser_scenario_mask('hunter2-pass hunter2-pass', {'password': 'hunter2-pass'})
     assert line == f'{BROWSER_SCENARIO_MASK} {BROWSER_SCENARIO_MASK}'
 
 
 def test_no_secrets_leaves_text_alone():
-    assert browser_scenario_mask('что-то случилось', {}) == 'что-то случилось'
+    assert browser_scenario_mask('something happened', {}) == 'something happened'
 
 
 def test_secret_containing_another_is_fully_hidden():
-    """Логин «ivan» и пароль «ivan2024» — обычный набор; хвост пароля в журнале —
-    не замазанный секрет. Лечится затиранием по убыванию длины."""
+    """A login "ivan" and a password "ivan2024" — an ordinary set; a password tail in the journal —
+    an unmasked secret. It is cured by overwriting in decreasing length."""
     line = browser_scenario_mask('fill("ivan2024")', {'login': 'ivan', 'password': 'ivan2024'})
 
     assert '2024' not in line, line
 
 
-# ————— дерево собранных записей —————
+# ————— the tree of collected records —————
 
 def test_mask_data_walks_lists_and_dicts_to_the_leaves():
-    """Данные приезжают не строкой: в теле запроса входа лежит пароль, в записи
-    консоли — то, что страница о нём напечатала. Плоское замазывание это бы пропустило."""
+    """Data arrives not as a string: in the login request's body lies a password, in a console record —
+    what the page printed about it. A flat masking would have missed this."""
     data = [{'user': 'ivan@example.com',
-             'form': {'login': 'ivan@example.com', 'note': ['пусто', 'пароль hunter2-pass']}}]
+             'form': {'login': 'ivan@example.com', 'note': ['empty', 'password hunter2-pass']}}]
 
     masked = browser_scenario_mask_data(data, SECRETS)
 
     assert 'hunter2-pass' not in str(masked) and 'ivan@example.com' not in str(masked)
-    assert masked[0]['form']['note'][0] == 'пусто', 'структура дерева не поехала'
+    assert masked[0]['form']['note'][0] == 'empty', "the tree's structure did not slide"
     assert masked[0]['user'].startswith(BROWSER_SCENARIO_MASK)
 
 
 def test_mask_data_on_plain_string_is_the_same_mask():
-    assert browser_scenario_mask_data('пароль hunter2-pass', SECRETS) \
-        == browser_scenario_mask('пароль hunter2-pass', SECRETS)
+    assert browser_scenario_mask_data('password hunter2-pass', SECRETS) \
+        == browser_scenario_mask('password hunter2-pass', SECRETS)
 
 
 def test_mask_data_keeps_non_text_values_and_empty_tree():
-    """Числа, `None` и пустоту маска не превращает в строки: `extract` кладёт и не-текст."""
+    """Numbers, `None` and emptiness the mask does not turn into strings: `extract` puts non-text too."""
     assert browser_scenario_mask_data([None, 7, True, {'a': []}], SECRETS) \
         == [None, 7, True, {'a': []}]
     assert browser_scenario_mask_data([], SECRETS) == []
@@ -97,8 +97,8 @@ def test_mask_data_keeps_non_text_values_and_empty_tree():
 
 
 def test_mask_data_of_net_rows_hides_body_but_keeps_the_row_shape():
-    """Запись перехвата (`net_dump`) — рядок со `body`: форма ряда обязана пережить
-    маску, иначе разбор «чем страница постит» перестанет разбираться."""
+    """A capture record (`net_dump`) — a row with a `body`: the row's shape must survive
+    the mask, otherwise the parsing of "what the page posts" stops making sense."""
     rows = [{'method': 'POST', 'url': 'https://site/login', 'status': 200,
              'body': 'user=ivan@example.com&password=hunter2-pass'}]
 
