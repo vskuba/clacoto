@@ -1,10 +1,10 @@
-"""Тесты `code_pattern_detect`: целостность каталога и детекция паттернов на сниппетах.
+"""Tests for `code_pattern_detect`: catalog integrity and pattern detection on snippets.
 
-Два слоя проверки: каталог `CODE_PATTERN_CATALOG` (57 уникальных id, валидные категории,
-непустые текстовые `desc`, ссылки `dialect_of`) и детекция на маленьких PHP/Python-сниппетах
-во временных файлах. Сниппеты доказывают
-десять паттернов как инстансы и два негатива (именная «фабрика» без методов-создателей и обычный
-fluent-класс — только подсказка, не инстанс). Живой код не читается: примеры — свои сниппеты.
+Two check layers: the `CODE_PATTERN_CATALOG` catalog (57 unique ids, valid categories,
+non-empty text `desc`, `dialect_of` links) and detection on small PHP/Python snippets
+in temporary files. The snippets prove
+ten patterns as instances and two negatives (a named "factory" without creator methods and a plain
+fluent class — only a hint, not an instance). No live code is read: examples are own snippets.
 """
 import tempfile
 from pathlib import Path
@@ -19,7 +19,7 @@ from code_.pattern.code_pattern_detect import code_pattern_detect  # noqa: E402
 
 VALID_CATEGORIES = {'creational', 'structural', 'behavioral', 'architectural'}
 
-# Двадцать три классических GoF — по одному на свою категорию.
+# Twenty-three classic GoF — one per its category.
 GOF_IDS = {
     'factory_method', 'abstract_factory', 'builder', 'singleton', 'prototype',
     'adapter', 'bridge', 'composite', 'decorator', 'facade', 'flyweight', 'proxy',
@@ -27,15 +27,15 @@ GOF_IDS = {
     'observer', 'state', 'strategy', 'template_method', 'visitor',
 }
 
-# Двенадцать самостоятельных архитектурных/фреймворковых паттернов.
+# Twelve standalone architectural/framework patterns.
 STANDALONE_IDS = {
     'repository', 'service_layer', 'data_mapper', 'active_record', 'unit_of_work', 'registry',
     'specification', 'front_controller', 'mvc', 'dependency_injection', 'pipeline_middleware',
     'event_dispatcher',
 }
 
-# Сниппет с десятью паттернами: стратегия+мост, абстрактная фабрика, фабричный метод, репозиторий,
-# цепочка обязанностей, одиночка, прототип, декоратор, наблюдатель — плюс Python-строитель.
+# Snippet with ten patterns: strategy+bridge, abstract factory, factory method, repository,
+# chain of responsibility, singleton, prototype, decorator, observer — plus a Python builder.
 PHP_FIXTURE = '''<?php
 interface ShipmentStrategy { public function cost(float $w): float; }
 class FlatRate implements ShipmentStrategy {
@@ -134,7 +134,7 @@ PY_FIXTURE = '''class QueryBuilder:
 
 
 def _detect(files: dict) -> dict:
-    """Разобрать сниппеты во временном каталоге и вернуть инстансы и подсказки детектора."""
+    """Parse snippets in a temporary directory and return detector instances and hints."""
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in files.items():
             Path(tmp, name).write_text(text, encoding='utf-8')
@@ -144,7 +144,7 @@ def _detect(files: dict) -> dict:
 
 
 def test_catalog_integrity():
-    """Каталог: 57 уникальных id, валидные категории, описания заполнены, dialect_of ведёт на свои же id."""
+    """Catalog: 57 unique ids, valid categories, descriptions filled, dialect_of leads to own ids."""
     ids = {entry['id'] for entry in CODE_PATTERN_CATALOG}
     assert len(ids) == len(CODE_PATTERN_CATALOG) == 57
     for entry in CODE_PATTERN_CATALOG:
@@ -156,18 +156,18 @@ def test_catalog_integrity():
             assert entry['dialect_of'] in ids, entry['id']
 
 
-def test_catalog_desc_is_russian_prose():
-    """Описания каталога — русские фразы про назначение и структуру, без латиницы в прозе."""
+def test_catalog_desc_is_english_prose():
+    """Catalog descriptions — English phrases about purpose and structure, no Cyrillic in the prose."""
     for entry in CODE_PATTERN_CATALOG:
         desc = entry['desc']
-        assert any(char.isalpha() and ord(char) > 0x400 for char in desc), entry['id']
-        assert ':' in desc, f'{entry["id"]}: описание не называет суть паттерна'
+        assert not any(char.isalpha() and ord(char) > 0x400 for char in desc), entry['id']
+        assert ':' in desc, f'{entry["id"]}: the description does not name the pattern essence'
         words = [word for word in desc.replace(',', ' ').replace('.', ' ').split()]
-        assert len(words) >= 8, f'{entry["id"]}: описание короче одной мысли'
+        assert len(words) >= 8, f'{entry["id"]}: the description is shorter than one thought'
 
 
 def test_catalog_gof_and_standalone():
-    """Каталог: 23 GoF и 12 самостоятельных архитектурных паттернов на месте; диалектов 22."""
+    """Catalog: 23 GoF and 12 standalone architectural patterns in place; 22 dialects."""
     ids = {entry['id'] for entry in CODE_PATTERN_CATALOG}
     assert GOF_IDS <= ids
     assert STANDALONE_IDS <= ids
@@ -180,7 +180,7 @@ def test_catalog_gof_and_standalone():
 
 
 def test_detect_required_patterns():
-    """Десять паттернов сниппета — инстансы: имя может быть GoF или его фреймворковым диалектом."""
+    """The ten snippet patterns are instances: the name may be GoF or its framework dialect."""
     found = _detect({'probe.php': PHP_FIXTURE, 'query_builder.py': PY_FIXTURE})
     instances = {item['id'] for item in found['instances']}
     required = {
@@ -196,27 +196,27 @@ def test_detect_required_patterns():
         'prototype': {'prototype', 'prototype_via_clone'},
     }
     for pattern, allowed in required.items():
-        assert instances & allowed, f'паттерн {pattern} не найден, инстансы: {sorted(instances)}'
+        assert instances & allowed, f'pattern {pattern} not found, instances: {sorted(instances)}'
 
 
 def test_detect_instance_shape():
-    """Форма инстанса: id, имена, категория, уверенность, файл и строка, evidence с уровнями."""
+    """Instance shape: id, names, category, confidence, file and line, evidence with levels."""
     found = _detect({'probe.php': PHP_FIXTURE})
-    assert found['instances'], 'ожидались инстансы'
+    assert found['instances'], 'instances expected'
     for item in found['instances']:
         assert item['id'] and item['name_ru'] and item['name_en']
         assert item['category'] in VALID_CATEGORIES
         assert item['confidence'] in {'high', 'medium'}
         assert item['file'] and item['line'] >= 1
-        assert item['classes'], f'у инстанса {item["id"]} нет классов'
-        assert item['evidence'], f'у инстанса {item["id"]} нет доказательств'
+        assert item['classes'], f'instance {item["id"]} has no classes'
+        assert item['evidence'], f'instance {item["id"]} has no evidence'
         for cue in item['evidence']:
             assert cue['level'] in {'strong', 'medium', 'weak'}
             assert cue['text'] and cue['file'] and cue['line'] >= 1
 
 
 def test_detect_negatives_naming_only_and_plain_fluent():
-    """Негативы: именная «фабрика» без методов-создателей и обычный fluent — только подсказка."""
+    """Negatives: a named "factory" without creator methods and a plain fluent — only a hint."""
     found = _detect({'neg.php': '''<?php
 class InvoiceFactory {
     public function total(): float { return 0.0; }
@@ -227,8 +227,8 @@ class AppConfig {
 }
 '''})
     instances = {item['id'] for item in found['instances']}
-    assert 'factory_method' not in instances, 'именная фабрика не должна становиться инстансом'
-    assert 'builder' not in instances, 'обычный fluent не должен становиться строителем'
+    assert 'factory_method' not in instances, 'a named factory must not become an instance'
+    assert 'builder' not in instances, 'a plain fluent must not become a builder'
     hints = {hint['id']: hint['level'] for hint in found['hints']}
     assert hints.get('factory_method') == 'warn'
     assert hints.get('builder') == 'warn'

@@ -1,10 +1,10 @@
-"""Тесты Symfony-диалектов детектора: голосовалки, подписчики, компайл-пассы, сериализаторы,
-конфиг контейнера.
+"""Tests for the detector Symfony dialects: voters, subscribers, compile passes, serializers,
+container config.
 
-Отдельно от базового сниппета: здесь проверяется покрытие диалектов, которые в чистом GoF-коде не
-встречаются — контракт вне дерева (`implements UserProviderInterface`), теги контейнера
-(`findTaggedServiceIds`), конфиг `services.yaml` с ключами `factory:`/`decorates:`. Негативы —
-именной подписчик и «чекер» без структуры: только подсказка, не инстанс. Живой код не читается.
+Separate from the base snippet: here the coverage of dialects is checked that do not occur in pure GoF code —
+a contract outside the tree (`implements UserProviderInterface`), container tags
+(`findTaggedServiceIds`), a `services.yaml` config with `factory:`/`decorates:` keys. Negatives —
+a named subscriber and a "checker" without structure: only a hint, not an instance. No live code is read.
 """
 import tempfile
 from pathlib import Path
@@ -18,9 +18,9 @@ from code_.pattern.code_pattern_detect import code_pattern_detect  # noqa: E402
 
 
 def _detect(files: dict) -> dict:
-    """Разобрать сниппеты во временном дереве (с путями в подкаталоги) и вернуть результат.
+    """Parse snippets in a temporary tree (with paths into subdirectories) and return the result.
 
-    Детекция — внутри временного каталога: конфиг-дискавери ходит по диску вверх от исходников.
+    Detection — inside the temporary directory: config discovery walks the disk up from the sources.
     """
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in files.items():
@@ -37,8 +37,8 @@ def _instances(found: dict) -> set:
 
 
 def test_voters_are_strategy():
-    """Голосовалки: две реализации контракта доступа + держатель — стратегия (в т.ч. по вендорскому
-    контракту, объявленному вне дерева)."""
+    """Voters: two implementations of the access contract + a holder — strategy (including by a vendor
+    contract declared outside the tree)."""
     found = _detect({'voters.php': '''<?php
 interface VoterInterface { public function vote($token, string $attribute, $object): int; }
 class TokenVoter implements VoterInterface {
@@ -69,7 +69,7 @@ class ApiAuthenticator extends AbstractAuthenticator {
 
 
 def test_event_subscriber_is_observer():
-    """Подписчик событий: EventSubscriberInterface + getSubscribedEvents — наблюдатель (диалект)."""
+    """Event subscriber: EventSubscriberInterface + getSubscribedEvents — observer (dialect)."""
     found = _detect({'subscriber.php': '''<?php
 class AuditSubscriber implements EventSubscriberInterface {
     public static function getSubscribedEvents(): array {
@@ -84,7 +84,7 @@ class AuditSubscriber implements EventSubscriberInterface {
 
 
 def test_compiler_pass_is_chain_registry_strategy():
-    """Компайл-пасс: этап конвейера сборки, сервис-локатор по тегу и стратегии по ключу тега."""
+    """Compile pass: a build pipeline stage, service locator by tag and strategies by tag key."""
     found = _detect({'pass.php': '''<?php
 class ProcessorCompilerPass implements CompilerPassInterface {
     public function process(ContainerBuilder $container): void {
@@ -103,7 +103,7 @@ class ProcessorCompilerPass implements CompilerPassInterface {
 
 
 def test_processor_middleware_stack():
-    """Процессоры swarrot: ≥2 звена одного контракта — цепочка; конфигуратор звена — диалект стека."""
+    """Swarrot processors: ≥2 links of one contract — a chain; a link configurator — the stack dialect."""
     found = _detect({'processors.php': '''<?php
 class CheckPaymentStatusProcessor implements ProcessorInterface {
     public function process(Message $message, array $context): void {}
@@ -123,8 +123,8 @@ class TraceRefreshProcessorConfigurator implements ProcessorConfiguratorInterfac
 
 
 def test_serializer_handler_is_adapter_and_observer():
-    """Хендлер сериализатора: пара serialize/deserialize — адаптер контракта, getSubscribingMethods —
-    наблюдатель."""
+    """Serializer handler: a serialize/deserialize pair — a contract adapter, getSubscribingMethods —
+    observer."""
     found = _detect({'handler.php': '''<?php
 class CurrencySerializerHandler implements SubscribingHandlerInterface {
     public static function getSubscribingMethods(): array {
@@ -140,8 +140,8 @@ class CurrencySerializerHandler implements SubscribingHandlerInterface {
 
 
 def test_container_config_factory_and_decorator():
-    """Конфиг контейнера: factory: делает из класса фабрику сервиса, decorates: — из обёртки
-    декоратор; имена файлов — config/services.yaml рядом с src."""
+    """Container config: factory: makes a class a service factory, decorates: makes a wrapper
+    a decorator; file names — config/services.yaml next to src."""
     found = _detect({
         'src/Api/HttpClientFactory.php': '''<?php
 class HttpClientFactory {
@@ -174,7 +174,7 @@ class LoggingDecorator implements ClientInterface {
 
 
 def test_template_method_via_parent_call():
-    """Шаблонный метод без abstract: переопределение с вызовом parent::() сохраняет скелет базы."""
+    """Template method without abstract: an override with a parent::() call keeps the base skeleton."""
     found = _detect({'sync.php': '''<?php
 class BaseCommand {
     public function configure(): void {}
@@ -188,8 +188,8 @@ class SyncCommand extends BaseCommand {
 
 
 def test_symfony_name_heuristics_are_only_hints():
-    """Негативы: подписчик и «чекер» одними именами и конфиг без factory:/decorates: — подсказки,
-    не инстансы."""
+    """Negatives: a subscriber and a "checker" by names alone and a config without factory:/decorates: — hints,
+    not instances."""
     found = _detect({
         'src/names.php': '''<?php
 class ReportSubscriber {
