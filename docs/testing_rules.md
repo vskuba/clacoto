@@ -1,123 +1,121 @@
-# Testing Rules — проверка после реализации
+# Testing Rules — a check after implementation
 
-> Функционал не считается готовым, пока не проверен запуском. Основная сюита —
-> **интеграционная, по HTTP, против поднятого приложения**, под выделенной тестовой учёткой.
+> Functionality is not considered ready until it is verified by a run. The main suite is
+> **integration, over HTTP, against a raised application**, under a dedicated test account.
 
-## 1. Обязательная проверка после реализации
+## 1. A mandatory check after implementation
 
-Минимум, который выполняется **всегда**, до слов «готово»:
+The minimum that is done **always**, before the words "ready":
 
-1. **Синтаксис/импорт** — модуль импортируется, а не только «выглядит правильно».
-2. **Поиск старых ссылок** — `grep` по прежним именам после переименования: строковые
-   вызовы, конфиги, документация, шаблоны. Статический анализ их не видит.
-3. **Изменения схемы** — применены и проверены запросом (см. `database_rules.md`).
-4. **Рабочий вызов** — хотя бы один реальный вызов пути целиком: endpoint, инструмент,
-   задача планировщика. Не «код выглядит верно», а «выполнилось и вернуло ожидаемое».
-5. **Заведомо плохой вход** — пустое, отсутствующее, слишком большое, неверного типа.
+1. **Syntax/import** — the module is imported, and not just "looks right".
+2. **Searching old references** — `grep` over the former names after a rename: string
+   calls, configs, documentation, templates. Static analysis does not see them.
+3. **Schema changes** — applied and verified with a query (see `database_rules.md`).
+4. **A working call** — at least one real call of the whole path: an endpoint, a tool,
+   a scheduler task. Not "the code looks correct", but "it executed and returned what was expected".
+5. **A knowingly bad input** — empty, absent, too big, of a wrong type.
 
-Пункт 4 — самый пропускаемый и самый ценный. Три из четырёх ошибок находятся именно им.
+Point 4 is the most skipped and the most valuable. Three of four errors are found exactly by it.
 
-## 2. Интеграционная сюита
+## 2. The integration suite
 
-Тесты бьют по **работающему приложению по HTTP**, как настоящий клиент. Причина: так
-проверяется вся цепочка — маршрутизация, авторизация, схемы, БД, сериализация. Юнит-тест
-на функцию не поймает забытую проверку прав на роуте.
+The tests hit a **running application over HTTP**, like a real client. The reason: this way
+the whole chain is checked — routing, authorization, schemas, the DB, serialization. A unit test
+on a function will not catch a forgotten permission check on a route.
 
-Требования:
+Requirements:
 
-- **приложение должно быть запущено** — это предусловие сюиты, и оно записано в
-  документации; иначе первый прогон выглядит как массовый провал
-- базовый URL — из окружения, с локальным значением по умолчанию
-- фикстура авторизованной сессии одна, переиспользуется всеми тестами
-- тесты **не зависят от порядка** и подчищают за собой созданные данные
-- асинхронный режим настроен в конфиге сюиты, а не декоратором на каждом тесте
+- **the application must be running** — this is the suite's precondition, and it is written in the
+  documentation; otherwise the first run looks like a mass failure
+- the base URL is from the environment, with a local default value
+- one authorized-session fixture, reused by all tests
+- the tests **do not depend on order** and clean up the data they created
+- the async mode is configured in the suite's config, not with a decorator on each test
 
-### Имя теста
+### A test's name
 
-Имя — **латиницей**, как и любой идентификатор (`code_rules.md`, раздел 1). Кириллица
-ломает отбор `-k`: набирать имя приходится руками, и посреди команды нужна другая
-раскладка. Docstring теста при этом по-русски и объясняет, что именно ловится.
+A name is **in Latin letters**, like any identifier (`code_rules.md`, section 1). Cyrillic
+breaks the `-k` selection: you have to type the name by hand, and mid-command you need another
+layout. The test's docstring, meanwhile, is in Russian and explains what exactly is caught.
 
-Строится имя из префикса проверяемого модуля и английской фразы о сути — тем же
-namespace, что и сама функция:
+A name is built from the checked module's prefix and an English phrase about the essence — in the same
+namespace as the function itself:
 
 ```
 test_task_state_late_round_skips_closed_subtask   # .clacoto/tools/project/task/task_state.py
 test_llm_reasoning_disable_falls_back_to_minimal  # llm.reasoning_disable
 ```
 
-Префикс не украшение: по нему работает `pytest -k "task_state"`, и по упавшему имени
-сразу видно, какой модуль сломался. Транслитерация не годится — `test_nezakrytuyu` не
-читается ни на одном языке, имя нужно переводить словами.
+The prefix is not an ornament: `pytest -k "task_state"` works by it, and by a fallen name
+you immediately see which module broke. Transliteration does not do — `test_nezakrytuyu` is
+not readable in any language, a name must be translated in words.
 
-## 3. Тестовая учётная запись
+## 3. The test account
 
-**Отдельная полноправная учётка, не админская** (см. `auth_rules.md`) — чтобы в логах и
-трейсах было видно, кто именно действовал: человек или сюита.
+**A separate full-fledged account, not an admin one** (see `auth_rules.md`) — so that in logs and
+traces it is visible who exactly acted: a human or the suite.
 
-Цепочка получения credentials:
+The chain of getting credentials:
 
-1. переменные окружения процесса,
-2. если пусто — локальный файл окружения (`.env.local`),
-3. если пусто — тест не «падает молча», а **явно сообщает, что нет credentials**.
+1. the process's environment variables,
+2. if empty — the local environment file (`.env.local`),
+3. if empty — the test does not "fall silently", but **explicitly reports there are no credentials**.
 
-Логин и пароль **никогда не в коде тестов** и не в репозитории.
+A login and a password are **never in the tests' code** and not in the repository.
 
-## 4. Что проверять обязательно
+## 4. What must be checked
 
-| Область | Проверка |
+| Area | Check |
 |---------|----------|
-| Права | вызов под ограниченной ролью → 403, а не 200 |
-| Полевые политики | попытка записать запрещённое поле → поле не изменилось |
-| Валидация | пустые, нулевые, отрицательные, огромные значения |
-| Идемпотентность | повторный вызов не создаёт дубль |
-| Владение | доступ к чужому идентификатору → 404/403 |
-| Формат ошибок | ошибка в общем формате, без трейсбека внутрь ответа |
+| Rights | a call under a limited role → 403, not 200 |
+| Field policies | an attempt to write a forbidden field → the field did not change |
+| Validation | empty, zero, negative, huge values |
+| Idempotency | a repeat call does not create a duplicate |
+| Ownership | access to someone else's identifier → 404/403 |
+| Error format | an error in the common format, without a traceback inside the answer |
 
-«Проверено под админом» — не проверено. Права ломаются именно на ограниченных ролях.
+"Checked under an admin" is not checked. Rights break exactly on limited roles.
 
-## 5. Изоляция от рабочих данных
+## 5. Isolation from working data
 
-1. Тесты не запускаются против рабочей инсталляции. Никогда, «только посмотреть» — тоже.
-2. Тестовая БД — отдельная. Файл со схемой, который сам выбирает базу, **нельзя**
-   применять «в тестовую базу» без снятия этой строки (см. `database_rules.md`).
-3. Ad-hoc проверочные скрипты, открывающие пул соединений, обязаны закрывать его в
-   `finally` — иначе десяток запусков исчерпывает пул рабочего приложения.
-4. Тесты, отправляющие что-то наружу (почта, мессенджеры, платежи), по умолчанию
-   заглушены. Реальная отправка — только по явному флагу.
-5. Тест не зависит от того, что на инсталляции есть чужой прогон. Общая база и уборка
-   созданных тестами данных по признаку (префикс имени, отдельная схема) делают этот
-   сюжет неизбежным: второй прогон сносит строки первого, и тот падает на `404` или
-   пустом ответе там, где правка ни при чём. Лечится изоляцией данных прогона — своим
-   префиксом на файл, собственной схемой, повтором попытки на отсутствующую строку, —
-   а не порядком запусков. Пока зависимость осталась, это незакрытый пробел: он пишется
-   в документации как пробел, заводится отдельной задачей, и зелёный прогон не считается
-   доказанным, пока прогон был единственный. Перед прогоном машинно проверить, что
-   соседа нет: `pgrep -af pytest`.
+1. Tests are not run against a working installation. Never, "just to look" — either.
+2. The test database is a separate one. A schema file that chooses the database itself **cannot** be
+   applied "to the test database" without removing that line (see `database_rules.md`).
+3. Ad-hoc verification scripts that open a connection pool are obliged to close it in
+   `finally` — otherwise a dozen runs exhaust the working application's pool.
+4. Tests that send something outward (mail, messengers, payments) are stubbed by
+   default. A real send — only by an explicit flag.
+5. A test does not depend on there being someone else's run on the installation. A common database and
+   the cleanup of data created by tests by a sign (a name prefix, a separate schema) make this
+   plot inevitable: a second run knocks down the first one's rows, and it falls on a `404` or
+   an empty answer where the edit is nowhere relevant. It is treated by isolating a run's data — your own
+   prefix on a file, a schema of its own, a retry on an absent row —
+   not by the order of runs. While a dependency remains, this is an open gap: it is written
+   in the documentation as a gap, a separate task is started, and a green run is not considered
+   proven while the run was a single one. Before a run, check machine-like that
+   there is no neighbor: `pgrep -af pytest`.
 
-## 5.1 ⚠⚠ Живого HTTP в тестах не бывает
+## 5.1 ⚠⚠ There is no live HTTP in tests
 
-> **В тестах используется только поддельный HTTP-объект.** Настоящий клиент не
-> создаётся и настоящий запрос не уходит — ни к соседнему проекту, ни к чужому
-> сайту, ни куда бы то ни было, кроме своей же установки. Нужен внешний вызов —
-> значит нужна заглушка; заглушки нет — значит тест писать нельзя.
+> **Tests use only a fake HTTP object.** A real client is not created and a real query does not
+> go out — neither to a neighboring project, nor to a foreign site, nor anywhere except your own
+> installation. Need an external call — that means you need a stub; there is no stub — that means the test must not be written.
 
-Причин три, и каждая проверена делом:
+There are three reasons, and each was verified by deed:
 
-* **тест против чужой системы проверяет не нас.** Он краснеет от чужого
-  перезапуска, от занятого пула, от переименованной записи — и молчит про то, ради
-  чего написан;
-* **он пишет в чужую систему.** Прогон занимает вкладку в общем пуле; вход в API
-  чужого сайта — действие под живой учёткой, а частые заходы там считают
-  подозрением и отвечают блокировкой. Блокировка стоит учётки, а не запроса;
-* **важного им не проверить.** Занятый браузер, протухший токен, оборванная связь,
-  «подождите» — ждать этого в нужную секунду нельзя, а с заглушкой это строка.
+* **a test against a foreign system checks not us.** It reddens from a foreign restart, from a busy pool,
+  from a renamed record — and is silent about the very thing it was written for;
+* **it writes into a foreign system.** A run occupies a tab in a common pool; a login into a foreign site's
+  API is an action under a live account, and frequent logins there are counted
+  as suspicion and answered with a block. A block costs an account, not a query;
+* **the important cannot be checked with them.** A busy browser, a stale token, a cut connection,
+  "wait a moment" — you cannot wait for these at the needed second, and with a stub it is one line.
 
-### Сторож обязателен: обещание здесь не работает
+### A watcher is mandatory: a promise here does not work
 
-Заглушку забывают, а **забытая заглушка не видна**: тест зеленеет, просто идёт к
-чужой системе и делает там работу. Поэтому проверяют не глаза, а код —
-`.clacoto/core/http_/http_mock.py`, один сторож на все проекты:
+A stub is forgotten, and a **forgotten stub is not visible**: the test greens, it just goes to
+a foreign system and does work there. So they check not eyes, but code —
+`.clacoto/core/http_/http_mock.py`, one watcher for all projects:
 
 ```python
 from http_.http_mock import http_mock_guard
@@ -128,37 +126,37 @@ def no_outside_http():
         yield
 ```
 
-### ⚠⚠ Две вещи, на которых сторож ловится сам
+### ⚠⚠ Two things the watcher itself gets caught on
 
-**Ставить надо на HTTP, а не на сокет.** Сокетный сторож — первое, что приходит в
-голову, и он **не ловит**: туда ведут разные пути (httpx, вебсокеты, свои
-клиенты), и каждый новый надо вспомнить. Транспорт httpx — одна дверь на все
-клиенты процесса; вебсокеты подменяются отдельно, у них свой стек.
+**Place it on HTTP, not on the socket.** A socket watcher is the first thing that comes to
+mind, and it **does not catch**: different paths lead there (httpx, websockets, your own
+clients), and you have to remember each new one. The httpx transport is one door for all the
+process's clients; websockets are substituted separately, they have their own stack.
 
-**Ставить надо на весь прогон, а не на тест.** Часть работы уходит в фоновые
-задачи, которых тест не ждёт (ручка отвечает сразу, а данные снимает позже). Такая
-задача доживает до следующего теста или до конца прогона — когда сторож, снятый
-вместе со своим тестом, уже не стоит.
+**Place it on the whole run, not on a test.** Part of the work goes into background
+tasks a test does not wait for (an endpoint answers right away, and takes the data down later). Such a
+task lives until the next test or until the run's end — when the watcher, removed together
+with its own test, no longer stands.
 
-⚠ **Это не теория.** В DatingAi сокетный сторож стоял на каждом тесте и был
-зелёным, а сюита **четыре раза за прогон** входила на живой сайт знакомств под
-живыми учётками — и кормила его счётчик неудачных входов, из-за которого сайт
-закрыл проекту адрес целиком. Увидели это, только когда завели журнал внешних
-запросов и прочли его глазами.
+⚠ **This is not theory.** In DatingAi a socket watcher stood on each test and was
+green, while the suite **four times per run** logged into a live dating site under
+live accounts — and fed its failed-login counter, because of which the site
+closed the whole project address. They saw this only when they started a log of external
+queries and read it with their eyes.
 
-### Заглушки включаются всегда, а не по запросу
+### Stubs turn on always, not on request
 
-Фикстуры заглушек — **`autouse`**. Пока их просили по имени, забывший тест шёл к
-живой системе; тестам, которые просят заглушку по имени, достаётся тот же объект.
+The stub fixtures are **`autouse`**. While they were asked for by name, a forgotten test went to
+the live system; tests that ask for a stub by name get the same object.
 
-## 6. Тест, запускающий подпроцесс
+## 6. A test that launches a subprocess
 
-`pythonpath` из `pyproject.toml` действует **только внутри процесса pytest**:
-подпроцесс его не наследует (проверено живьём). Тест, который зовёт
-`python3 -m пакет.модуль`, обязан передать пути поиска сам, иначе локально он
-зелёный, а в свежем окружении падает на `ModuleNotFoundError`. Готовое
-окружение собирает `project_.project_env()` — руками `PYTHONPATH` не склеивать.
-Если `project_` под рукой нет, короткий узор:
+The `pythonpath` from `pyproject.toml` works **only inside the pytest process**:
+a subprocess does not inherit it (verified live). A test that calls
+`python3 -m package.module` is obliged to pass the search paths itself, otherwise locally it is
+green, and in a fresh environment it falls on `ModuleNotFoundError`. The ready environment is
+assembled by `project_.project_env()` — do not glue `PYTHONPATH` by hand.
+If `project_` is not at hand, a short pattern:
 
 ```python
 root = os.path.dirname(os.path.dirname(os.path.abspath(__import__("pdf_").__file__)))
@@ -167,29 +165,29 @@ subprocess.run([sys.executable, "-m", "pdf_.pdf_", "info", path],
                env={**os.environ, "PYTHONPATH": root})
 ```
 
-Корень считается от файла модуля, а не от `cwd`: рабочий каталог запуска никто
-не гарантирует.
+The root is counted from the module's file, not from the `cwd`: nobody guarantees
+the launch's working directory.
 
-## 7. Чек-лист «готово»
+## 7. The "ready" checklist
 
-- [ ] модуль импортируется
-- [ ] `grep` по старым именам — пусто
-- [ ] схема применена, проверена запросом
-- [ ] сценарий выполнен целиком хотя бы раз
-- [ ] проверен плохой вход
-- [ ] проверено под ограниченной ролью
-- [ ] проектная документация обновлена
-- [ ] **если что-то проверить не удалось — это сказано прямо, с указанием, что именно**
+- [ ] the module is imported
+- [ ] `grep` over old names — empty
+- [ ] the schema is applied, verified with a query
+- [ ] the scenario was executed in full at least once
+- [ ] a bad input was checked
+- [ ] checked under a limited role
+- [ ] the project documentation is updated
+- [ ] **if something could not be checked — that is said straight, naming exactly what**
 
-## Грабли
+## Pitfalls
 
-1. **«Код выглядит правильно»** вместо запуска — самая частая причина сломанного релиза
-2. **Забыт `grep` после переименования** — строковые вызовы остались на старом имени
-3. **Приложение не запущено** — сюита выглядит как тотальный провал
-4. **Тесты зависят от порядка** — зелено локально, красно в CI
-5. **Проверено только под админом** — 403 находит пользователь
-6. **Credentials в коде тестов** — секрет в репозитории навсегда
-7. **Пул соединений не закрыт** — рабочее приложение остаётся без соединений
-8. **Подпроцесс теста без PYTHONPATH** — зелёный под pytest, красный в свежем окружении
-9. **Сторож наружу на сокете и на каждом тесте** — не ловит ни вебсокеты, ни фоновые
-   задачи, которые тест не ждёт; зелёная сюита при этом ходит к живым системам (§5.1)
+1. **"The code looks right"** instead of a run — the most frequent reason of a broken release
+2. **`grep` after a rename is forgotten** — string calls stayed on the old name
+3. **The application is not running** — the suite looks like a total failure
+4. **Tests depend on order** — green locally, red in CI
+5. **Checked only under an admin** — a user finds the 403
+6. **Credentials in the tests' code** — a secret in the repository forever
+7. **The connection pool is not closed** — the working application is left without connections
+8. **A test's subprocess without PYTHONPATH** — green under pytest, red in a fresh environment
+9. **The outward watcher on the socket and on each test** — catches neither websockets nor background
+   tasks a test does not wait for; a green suite meanwhile goes to live systems (§5.1)

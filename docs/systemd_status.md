@@ -1,12 +1,12 @@
-# systemd — состояние юнита и журнал без глаз человека
+# systemd — a unit's state and a journal without a human's eyes
 
-> `systemctl status` написан для терминала: человек пробежит глазами, агент
-> утонет в ANSI, переносах и «(+ )»-хвостах. А спрашивается всегда одно и то
-> же: жив ли, включён ли, сколько весит, сколько раз перерождался — и что в
-> журнале по делу. Ответ лежит в `systemctl show` и `journalctl`, и
-> разворачивается в плоский словарь без единой регулярки по тексту статуса.
+> `systemctl status` is written for the terminal: a human will run their eyes over it, an agent
+> will drown in ANSI, line wraps and "(+ )" tails. And the questions are always the same:
+> is it alive, is it enabled, how much does it weigh, how many times was it reborn — and what is in
+> the journal to the point. The answer lies in `systemctl show` and `journalctl`, and
+> unfolds into a flat dictionary without a single regex over the status text.
 
-## 1. Состояние юнита — словами, не глазами
+## 1. A unit's state — in words, not by eye
 
 ```python
 from systemd_.systemd_status import systemd_status_get
@@ -16,21 +16,21 @@ s = systemd_status_get('app.service')
 #  'pid': 314, 'memory': 9338880, 'restarts': 0, 'description': '...', 'error': ''}
 ```
 
-Снимаемый набор — `SYSTEMD_STATUS_PROPS` (`ActiveState`, `SubState`,
+The taken set — `SYSTEMD_STATUS_PROPS` (`ActiveState`, `SubState`,
 `UnitFileState`, `MainPID`, `MemoryCurrent`, `NRestarts`, `Description`);
-`memory` — байты, `restarts` — `NRestarts`: сколько перезапусков этого юнита
-запомнил systemd. `enabled` отвечает на «включён ли автозапуск»,
-отдельно от «жив ли сейчас» — живой-но-выключенный после перезагрузки
-умрёт, и это два разных вопроса.
+`memory` — bytes, `restarts` — `NRestarts`: how many restarts of this unit
+systemd remembered. `enabled` answers "is autostart on", separately
+from "is it alive now" — a live-but-disabled one will die after a reboot,
+and these are two different questions.
 
-Удалённый узел — `host=` в формате `ssh_x`, `user=True` — `--user`-юниты.
+A remote node — `host=` in the `ssh_x` format, `user=True` — `--user` units.
 
 ```bash
 PYTHONPATH=. python3 -m systemd_.systemd_status app.service            # JSON
-PYTHONPATH=. python3 -m systemd_.systemd_status app.service --host узел
+PYTHONPATH=. python3 -m systemd_.systemd_status app.service --host node
 ```
 
-## 2. Журнал: хвост с фильтром, без `grep` по выводам
+## 2. The journal: a tail with a filter, without `grep` over outputs
 
 ```python
 from systemd_.systemd_journal import systemd_journal_tail
@@ -39,54 +39,52 @@ j = systemd_journal_tail('app.service', lines=50, since='-10 min', grep='error')
 # {'code': 0, 'lines': [...], 'error': ''}
 ```
 
-`grep` фильтрует **локально**, регистронезависимо, а выгружается при этом
-`SYSTEMD_JOURNAL_SCAN` (5000) строк — иначе фильтр по 50 строкам найдёт
-то, что попало в окно, и враньё «в журнале чисто» хуже отсутствия ответа.
-`-f` нет сознательно: висящий хвост в агентском инструменте — висящий
-процесс.
+`grep` filters **locally**, case-insensitively, while `SYSTEMD_JOURNAL_SCAN` (5000) lines are
+dumped — otherwise a filter over 50 lines would find what happened to get into the window, and
+the lie "the journal is clean" is worse than no answer.
+There is no `-f` deliberately: a hanging tail in an agent's tool is a hanging
+process.
 
 ```bash
 PYTHONPATH=. python3 -m systemd_.systemd_journal app.service -n 20 --since '1 hour ago' --grep timeout
 ```
 
-### Журнал процесса, когда имени юнита нет
+### A process's journal when there is no unit name
 
-Чужой демон зовут как угодно, а бывает — и заводят руками; зато номер
-процесса, слушающего порт, виден всегда. `pid=` сужает выборку полем `_PID`
-journald, и спросить так можно **вместо** юнита или вместе с ним:
+Someone else's daemon is called anything, and sometimes — is even started by hand; but the number
+of the process listening on a port is always visible. `pid=` narrows the selection by the `_PID`
+field of journald, and you can ask this way **instead of** a unit or together with it:
 
 ```python
-j = systemd_journal_tail(pid=1273249, grep='token=')          # чей это юнит — неважно
-j = systemd_journal_tail('app.service', pid=1273249)          # этот процесс внутри юнита
+j = systemd_journal_tail(pid=1273249, grep='token=')          # whose unit it is — does not matter
+j = systemd_journal_tail('app.service', pid=1273249)          # this process inside the unit
 ```
 
-Без того и другого ответ — `code` = -1 и `error`: пустой список тут читался
-бы как «в журнале чисто», а на деле не сказано, чей журнал нужен.
+Without either, the answer is `code` = -1 and `error`: an empty list here would read
+as "the journal is clean", while in fact it was not said whose journal is needed.
 
-⚠ Номера процессов ядро выдаёт по кругу, а журнал помнит всех: выборка по
-`pid` без `since` приносит и строки прежней жизни того же номера.
+⚠ But the kernel hands out process numbers in a circle, and the journal remembers them all: a selection by
+`pid` without `since` brings lines from the previous life of the same number too.
 
 ```bash
 PYTHONPATH=. python3 -m systemd_.systemd_journal --pid 1273249 -n 5
 ```
 
-## Грабли
+## Pitfalls
 
-1. **Замороженный юнит выглядит живым**: `SIGSTOP` (или `docker pause`
-   сверху) оставляет `active (running)`, порт открытым (accept-queue ядра)
-   и память в `MemoryCurrent`. Признак заморозки — `T` в
-   `/proc/<pid>/stat`, и спрашивать её надо отдельно, этот модуль её не
-   выдаёт.
-2. **`MemoryCurrent` без контрольной группы — огромное число**, а не ноль:
-   выключенный аккаунтинг отдаёт `18446744073709551615`; модуль сворачивает
-   его в `None`, а наивный вызов `systemctl show` суммирует это в отчёт о
-   «петабайтах».
-3. **`--since` понимает относительные времена** (`'-10 min'`, `'1 hour
-   ago'`) — извращаться с `date` не надо, но часовой пояс он берёт
-   локальный: журнал с UTC-машиной и локальное время могут разойтись.
-4. **Журнал без `-u` юнита, живущего под другим пользователем, читается не
-   всяким членом `adm`**: `code 1` с правом «no permissions» — это не
-   «строк нет», и отличать их должен вызывающий, не этот модуль.
-5. **Фильтр `grep` не знает про смысл**: `error` не найдёт `Error:` внутри
-   JSON-строки? — найдёт, подстроку; а вот «уровень error» не найдёт.
-   Тонкая выборка — за пределами подстройки.
+1. **A frozen unit looks alive**: `SIGSTOP` (or `docker pause` from above) leaves
+   `active (running)`, the port open (the kernel's accept-queue) and the memory in `MemoryCurrent`.
+   The sign of freezing — `T` in `/proc/<pid>/stat`, and you must ask it separately; this module does not
+   give it.
+2. **`MemoryCurrent` without a control group is an enormous number**, not zero:
+   switched-off accounting gives `18446744073709551615`; the module folds it into `None`, while a naive
+   call of `systemctl show` sums this into a report about "petabytes".
+3. **`--since` understands relative times** (`'-10 min'`, `'1 hour ago'`) — no need to twist
+   with `date`, but it takes the time zone local: a journal with a UTC machine and local
+   time can drift apart.
+4. **The journal without `-u` of a unit living under another user is not readable by
+   just any member of `adm`**: a `code 1` with a "no permissions" right — that is not
+   "there are no lines", and telling them apart is the caller's business, not this module's.
+5. **The `grep` filter knows nothing about meaning**: does `error` not find `Error:` inside a
+   JSON string? — it will find, it is a substring; but "error level" it will not find.
+   Fine selection is beyond the adjustment's reach.

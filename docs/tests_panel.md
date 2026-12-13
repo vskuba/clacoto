@@ -1,47 +1,47 @@
-# Обвязка сюиты панели (`tools/dev/tests_/`)
+# The panel suite's harness (`tools/dev/tests_/`)
 
-> Сюита ходит по HTTP в **работающую** панель. Всё, что для этого нужно одинаково
-> у всех — вход, клиенты, сторож сети, адрес базы, уборка после теста.
+> The suite walks over HTTP into a **running** panel. Everything needed for this is the same
+> for everyone — a login, clients, a network watcher, the database's address, cleanup after a test.
 
-## 0. ⚠⚠ Почему namespace `tests_`, а не `pytest_`
+## 0. ⚠⚠ Why the namespace is `tests_`, not `pytest_`
 
-Сперва он и звался `pytest_`: модули-то про pytest. Имя оказалось непригодным, и
-по технической причине, а не по вкусу.
+At first it was indeed called `pytest_`: the modules are about pytest. The name turned out unusable, and
+for a technical reason, not taste.
 
-**Pytest считает своим хуком любое имя на `pytest_` в `conftest.py`.** Импортируй
-туда `pytest_db_after` — и pluggy при сборе падает: `unknown hook
-'pytest_db_after'`. Ни один тест не запускается, а обвязка именно туда и
-импортируется.
+**Pytest counts any name starting with `pytest_` in a `conftest.py` as its own hook.** Import
+`pytest_db_after` there — and pluggy falls during collecting: `unknown hook
+'pytest_db_after'`. Not one test launches, and the harness is imported exactly
+there.
 
-Обойти это можно было бы псевдонимами на каждом импорте, но это ловушка для
-каждого следующего проекта: забыл псевдоним — сюита не стартует вовсе.
-`tests_` снимает вопрос целиком.
+One could work around it with aliases on every import, but that is a trap for
+every next project: forgot an alias — the suite does not start at all.
+`tests_` removes the question entirely.
 
-## 0.1 Почему сюита против живого приложения, а не против объекта `app`
+## 0.1 Why the suite is against a live application, not against the `app` object
 
-Половина того, что стоит проверять, живёт не в коде: сессия в куке, срез
-префикса прокси, права на странице, порядок роутов. Тест против `app` их не
-увидит — он проверит функции, а сломается развёртывание.
+Half of what is worth checking does not live in the code: a session in a cookie, the trimming
+of a proxy prefix, rights on a page, the order of routes. A test against `app` will not
+see them — it will check functions, and the deployment will be what breaks.
 
-Отсюда и обвязка: поднять панель, войти, раздать клиентов. Она у всех
-одинаковая, и до переноса лежала в каждом проекте своей копией: замер показал,
-что **91% строк фикстур** одного проекта дословно совпадают с другим, а клиент с
-сессией был скопирован вместе с ⚠-пояснениями.
+Hence the harness: raise the panel, log in, hand out clients. It is the same for
+everyone, and before the move it lay in each project as its own copy: a measurement showed
+that **91% of one project's fixture lines** match another's verbatim, and the client with
+a session was copied together with its ⚠ explanations.
 
-| Файл | Что |
+| File | What |
 |------|-----|
-| `tests_panel.py` | вход, кэш сессий на прогон, клиенты |
-| `tests_net.py` | сторож сети: наружу установки не ходить |
-| `tests_db.py` | адрес базы с хоста, `.env`, уборка после теста |
-| `tests_guard.py` | сторож приёма: исходник без собственных объяснений |
-| `tests_order.py` | отчёт о порядке прогона |
+| `tests_panel.py` | a login, a session cache per run, clients |
+| `tests_net.py` | the network watcher: the installation does not go outward |
+| `tests_db.py` | the database address from the host, `.env`, cleanup after a test |
+| `tests_guard.py` | the acceptance watcher: a source without its own explanations |
+| `tests_order.py` | a report on the run's order |
 
-## 1. Клиенты и вход
+## 1. Clients and login
 
 ```python
 @pytest.fixture
 async def client():
-    """Без входа — им проверяется, что закрытое закрыто."""
+    """Without a login — with it they check that what is closed is closed."""
     async with tests_panel_client() as http:
         yield http
 
@@ -51,67 +51,67 @@ async def auth_client():
         yield http
 ```
 
-⚠⚠ **Клиент свой у каждого теста, а сессия общая на прогон.** Свой клиент нужен:
-у него свой пул соединений, и один на все тесты держал бы его открытым между
-ними. А входить заново незачем — `bcrypt` считает хеш десятки миллисекунд, и на
-сотне тестов это складывается.
+⚠⚠ **Each test has its own client, while the session is common for the run.** An own client is needed:
+it has its own connection pool, and one for all tests would keep it open between
+them. But logging in again is pointless — `bcrypt` computes a hash for tens of milliseconds, and over a
+hundred tests it adds up.
 
-⚠ **Живость куки проверяется, а не предполагается.** Кука живёт час-другой, и
-длинный прогон её переживает. Без проверки сюита падает 401-ми **на последних
-файлах**, и причину ищут в правках, которые к делу не относятся. Проба —
-`/auth/me`; проект, у которого она зовётся иначе, передаёт свою.
+⚠ **A cookie's liveliness is checked, not assumed.** A cookie lives an hour or two, and a
+long run outlives it. Without a check the suite falls with 401s **on the last
+files**, and the reason is looked for in edits irrelevant to the case. The probe is
+`/auth/me`; a project whose probe is called otherwise passes its own.
 
-⚠ `follow_redirects=False` намеренно: панель отвечает отказом переходом на вход,
-и клиент, идущий по нему, превращает 401 в 200 со страницей входа — тест
-зеленеет, ничего не проверив.
+⚠ `follow_redirects=False` is deliberate: the panel answers with a refusal by redirecting to login,
+and a client that follows it turns a 401 into a 200 with a login page — the test
+greens without checking anything.
 
-⚠ Вход не вышел — падаем **сразу**, а не в середине проверки: «оператор не может
-открыть бэкапы» одинаково выглядит и когда права работают, и когда учётки просто
-нет.
+⚠ A login did not come off — we fall **right away**, not in the middle of a check: "the operator cannot
+open backups" looks the same both when rights work and when there simply is
+no account.
 
-## 2. ⚠⚠ Сторож сети: два сторожа, и оба обязательны
+## 2. ⚠⚠ The network watcher: two watchers, and both are mandatory
 
 ```python
 @pytest.fixture(autouse=True)
 def no_outside_calls(monkeypatch, request):
     tests_net_guard(monkeypatch, request.node.name,
-                     ports=(3313,),                       # порт базы наружу
+                     ports=(3313,),                       # the database's port outward
                      pairs=[(h, 8021) for h in TESTS_NET_LOOPBACK],
-                     hint='Внешнее — только через заглушку: `rhapsody_fake.py`.')
+                     hint='External — only through a stub: `rhapsody_fake.py`.')
 ```
 
-| | что видит | чего не видит |
+| | what it sees | what it does not see |
 |---|---|---|
-| сокетный (`tests_net`) | **любое** соединение | ставится на тест и снимается с ним |
-| `tools/web/http_/http_mock.py` | только HTTP, зато **весь прогон** | не-HTTP соединения |
+| the socket one (`tests_net`) | **any** connection | is placed per test and removed with it |
+| `tools/web/http_/http_mock.py` | only HTTP, but the **whole run** | non-HTTP connections |
 
-Сокетный ставится `monkeypatch`'ем на каждый тест, а часть работы уходит в
-**фоновые задачи**, которых тест не ждёт. Задача доживает до следующего теста или
-до конца прогона, когда сторожа уже нет, и спокойно идёт наружу. Поймано
-поимённо: четыре настоящих входа на живой сайт за один прогон сюиты.
+The socket one is placed with `monkeypatch` on each test, and part of the work goes into
+**background tasks** a test does not wait for. A task lives until the next test or
+until the run's end, when the watcher is already gone, and calmly goes outward. It was caught
+by name: four real logins to a live site in one suite run.
 
-⚠⚠ **`ports` и `pairs` — разные разрешения, и слить их нельзя.** «Порт на любом
-хосте» для панели означал бы, что чужая машина на том же номере считается своей;
-«только петля» для базы не сработало бы вовсе — у неё адрес из сети compose.
-Проверено обратным: сторож с одним общим списком пропускал чужой хост на порту
-панели.
+⚠⚠ **`ports` and `pairs` are different permissions, and merging them is impossible.** "A port on any
+host" for the panel would mean a foreign machine on the same number counts as your own;
+"the loopback only" for the database would not work at all — its address is from the compose network.
+Verified in reverse: a watcher with one common list let a foreign host through on the panel's
+port.
 
-## 3. ⚠⚠ База: адрес правится первой строкой `conftest.py`
+## 3. ⚠⚠ The database: the address is edited by the first line of `conftest.py`
 
 ```python
 from tests_.tests_db import tests_db_reachable
-tests_db_reachable('3313')          # до любого импорта из .clacoto/
+tests_db_reachable('3313')          # before any import from .clacoto/
 ```
 
-Имя контейнера с хоста не резолвится, а слой читает адрес **на уровне модуля** —
-то есть при первом же импорте чего угодно из проекта. Поправь позже, и поправишь
-уже прочитанное.
+A container's name does not resolve from the host, and the layer reads the address **at module level** —
+that is, at the very first import of anything from the project. Fix it later, and you will fix
+something already read.
 
-Там же читается `.env` **поверх окружения**: контейнеру конфиг даёт compose, а
-сюите на хосте его не даёт никто. Случайная `MYSQL_DATABASE` в окружении молча
-увела бы тесты не в ту базу.
+There the `.env` is also read **over the environment**: a container gets its config from compose, and
+on the host nobody gives the suite one. A stray `MYSQL_DATABASE` in the environment would silently
+lead the tests into the wrong database.
 
-## 4. ⚠⚠ Уборка после теста: сперва задачи, потом пул
+## 4. ⚠⚠ Cleanup after a test: first the tasks, then the pool
 
 ```python
 @pytest.fixture(autouse=True)
@@ -120,22 +120,22 @@ async def db_pool():
     await tests_db_after()
 ```
 
-Пул привязан к циклу событий, а цикл у каждого теста свой: первый тест, позвавший
-базу, создаёт пул на своём цикле, второй получает соединения от цикла, которого
-уже нет, — и падает «Event loop is closed» на ровном месте.
+The pool is tied to the event loop, and each test has its own loop: the first test that called
+the database creates the pool on its own loop, the second gets connections from a loop that
+no longer exists — and falls on "Event loop is closed" out of nowhere.
 
-А закрыть пул, не погасив фоновые задачи, нельзя: ручки заводят работу намеренно
-и не ждут её — в этом весь смысл. Брошенная задача держит соединение, закрытие
-пула ждёт, пока его вернут, и сюита встаёт намертво **без единого сообщения**.
+And closing the pool without extinguishing the background tasks is impossible: endpoints start work
+deliberately and do not wait for it — that is the whole point. An abandoned task holds a connection, the pool's
+closing waits for it to be returned, and the suite stands dead **without a single message**.
 
-⚠ Ждать после отмены задачи обязательно: отмена доходит до неё только на
-следующем шаге цикла, и без ожидания она жалуется уже после того, как тест
-прошёл, — то есть красит собой следующий.
+⚠ Waiting after a task's cancellation is mandatory: the cancellation reaches it only at
+the loop's next step, and without waiting it complains already after the test
+passed — that is, it reddens the next one with itself.
 
-## 5. Что здесь не живёт
+## 5. What does not live here
 
-Уборка **своих строк** из базы: какие таблицы, по какой примете, что считать
-посевными данными — предметное знание установки, и в слой оно не уезжает
-(`tool_rules.md`, §1). Общее у неё только одно правило, и оно записано словами:
-уборка идёт **и до прогона**, потому что хвост остаётся именно от `Ctrl-C` и
-упавшей фикстуры — то есть ровно тогда, когда «убрать в конце» не срабатывает.
+The cleanup of **your own rows** from the database: which tables, by which sign, what counts as
+seed data — that is installation's subject knowledge, and it does not move into the layer
+(`tool_rules.md`, §1). It has only one common rule, and it is written in words:
+the cleanup goes **also before a run**, because a tail remains exactly from a `Ctrl-C` and
+a fallen fixture — that is, exactly when "clean up at the end" does not fire.
