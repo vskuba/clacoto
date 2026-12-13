@@ -1,79 +1,82 @@
 """
-Блок рецептов для выдачи поиска: заголовок, рецепты, шаги; любой сбой — тихий пропуск.
+The recipe block for the search output: a header, recipes, steps; any failure — a quiet skip.
 
-Рецепты печатаются НАД лексической выдачей `tool_find` и над «по смыслу:»: готовая
-цепочка под задачу дороже списка кандидатов — человек видит сначала ответ, потом
-альтернативы. Блок — надстройка: любое его падение (нет рецептов, упал поиск, нет
-numpy) не должно ронять сам поиск, поэтому все сбои гасятся здесь: одна строка в
-`stderr` за процесс и пустая строка выдачи.
+Recipes are printed ABOVE the lexical output of `tool_find` and above "by meaning:": a ready
+chain for the task is worth more than a list of candidates — a person sees the answer first,
+the alternatives second. The block is an addition: any of its failures (no recipes, the search
+crashed, no numpy) must not sink the search itself, so all failures are swallowed here: one
+line in `stderr` per process and an empty output line.
 
-Вид блока:
+The block looks like:
 
-    рецепты (реранкер):
-      ℞ скриншот-страницы-в-телеграм  (оценка 0.42) — сделать скриншот страницы…
-        1. снять скриншот страницы → web_/web_shot.py:web_shot_capture
-        2. отправить результат боту → telegram_/telegram_ask.py:telegram_ask_send
-        заметка: скриншот — jpeg, бот отвечает текстом
+    recipes (reranker):
+      ℞ page-screenshot-to-telegram  (score 0.42) — take a screenshot of a page…
+        1. capture the page screenshot → web_/web_shot.py:web_shot_capture
+        2. send the result to the bot → telegram_/telegram_ask.py:telegram_ask_send
+        note: the screenshot is jpeg, the bot answers in text
 
-Заголовок честен про порядок: «рецепты (реранкер):», когда порядок дал реранкер, и
-«рецепты (без реранкера):», когда сработал откат на RRF (реранкер выключен или
-недоступен) — человек знает, чем мерен порядок. Мёртвый шаг помечен «⚠ шаг
-устарел» (см. `tool_recipe_live`), рецепт без единого живого шага не прячется.
+The header is honest about the ordering: "recipes (reranker):" when the ordering came from the
+reranker, and "recipes (without a reranker):" when the RRF fallback kicked in (the reranker is
+off or unavailable) — the person knows what the ordering was measured by. A dead step is marked
+"⚠ step is outdated" (see `tool_recipe_live`), a recipe with no live step at all is not hidden.
 
-Знак ℞ у рецепта — тот же, что и в столбце ℞ таблицы сессий: каждый показанный
-рецепт считается в счётчике (`tool_usage_log('recipe', …)`), и сбой счёта блок не
-ломает — рецепты показываются независимо от того, удалась ли запись в журнал.
+The ℞ sign by a recipe is the same as in the ℞ column of the session table: every shown recipe
+is counted (`tool_usage_log('recipe', …)`), and a counting failure does not break the block —
+recipes are shown regardless of whether the journal write succeeded.
 
-Поиск берёт не только текст блока, но и лучшую находку (журнал записывает её как
-«сохранённый рецепт»): `tool_recipe_show` отдаёт `(текст, находка)` одним вызовом —
-повторный поиск рецептов стоил бы второго похода к реранкеру.
+The search takes not only the block text but also the top hit (the journal records it as a
+"saved recipe"): `tool_recipe_show` returns `(text, hit)` in one call — a repeated recipe search
+would cost a second trip to the reranker.
 
-    print(tool_recipe_block('сделать скриншот страницы и отправить в телеграм'))
+    print(tool_recipe_block('take a screenshot of a page and send it to telegram'))
+
+Search: recipe block output; show recipes above search; recipe print format; recipe display.
 """
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/recipe/tool_recipe_block.py`): тогда
-# первым в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also launched by path (`python3 clacoto/tool_/recipe/tool_recipe_block.py`):
+# then the file's own folder is first on the path, and `import tool_` finds the sibling
+# module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path
 
 from tool_.recipe.tool_recipe_search import TOOL_RECIPE_TOP, tool_recipe_enabled, tool_recipe_hits
 
-TOOL_RECIPE_HEADER_RERANK = 'рецепты (реранкер):'      # порядок дал реранкер
-TOOL_RECIPE_HEADER_RRF = 'рецепты (без реранкера):'    # откат на RRF: реранкера нет
-TOOL_RECIPE_DEAD_MARK = '⚠ шаг устарел'                # функция шага уже не существует
+TOOL_RECIPE_HEADER_RERANK = 'recipes (reranker):'         # the ordering came from the reranker
+TOOL_RECIPE_HEADER_RRF = 'recipes (without a reranker):'  # RRF fallback: no reranker
+TOOL_RECIPE_DEAD_MARK = '⚠ step is outdated'              # the step function no longer exists
 
-# Одно предупреждение в stderr за процесс: блок печатается в каждом запуске поиска, а
-# повторять одну и ту же жалобу на каждый рецепт — шум, который никто не читает.
+# One warning in stderr per process: the block prints on every search run, and repeating the
+# same complaint per recipe is noise nobody reads.
 _BLOCK_WARNED = False
 
 
 def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                      encoder=None, rerank=None, use_rerank=None) -> tuple:
-    """Рецепты задачи — и текст блока, и лучшая находка: печать и журнал берут одно и то же.
+    """The recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
 
     Args:
-        query: задача человеческими словами.
-        roots: корни поиска как у `tool_find`; пусто — авто-корни.
-        limit: сколько рецептов показать.
-        encoder: энкодер смыслового списка (в тесты); пусто — общий `bge-m3`.
-        rerank: вызов реранкера (в тесты); пусто — общий.
-        use_rerank: ветвь порядка; пусто — решается на месте (`ai_llm_rerank_enabled`).
+        query: the task in human words.
+        roots: the search roots like `tool_find`; empty — auto-roots.
+        limit: how many recipes to show.
+        encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
+        rerank: the reranker call (in tests); empty — the shared one.
+        use_rerank: the ordering branch; empty — decided on the spot (`ai_llm_rerank_enabled`).
 
     Returns:
-        tuple[str, dict]: `(блок, находка)` — блок для печати (заголовок и рецепты с шагами;
-        при выключателе `TOOL_RECIPE=0`, при пустом списке и при любом сбое — пустая строка,
-        сбой — одна строка в stderr) и верхняя находка `tool_recipe_hits` целиком (её заголовок
-        и сходство уходят в журнал поиска как «сохранённый рецепт»); при том же выключателе,
-        пустом списке и сбое — `None` вместо находки.
+        tuple[str, dict]: `(block, hit)` — the block for printing (the header and the recipes
+        with steps; on the `TOOL_RECIPE=0` switch, on an empty list and on any failure — an empty
+        line, the failure — one line in stderr) and the top hit of `tool_recipe_hits` whole (its
+        header and similarity go into the search journal as a "saved recipe"); on the same switch,
+        empty list and failure — `None` instead of the hit.
 
-    ⚠ Порядок рецептов считает реранкер: повторный вызов за той же выдачей — ещё один поход
-    к сервису. Печать и журнал обязаны брать один и тот же ответ, поэтому поиск зовёт этот
-    вызов один раз и берёт оттуда и текст, и находку.
+    ⚠ The recipe ordering is computed by the reranker: a repeated call for the same output —
+    another trip to the service. Printing and the journal must take the same answer, so the search
+    calls this once and takes both the text and the hit from it.
     """
     if not tool_recipe_enabled():
         return '', None
@@ -91,29 +94,29 @@ def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 
 def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                       encoder=None, rerank=None, use_rerank=None) -> str:
-    """Блок рецептов для печати сверху выдачи; пустая строка — показывать нечего.
+    """The recipe block for printing above the output; an empty line — nothing to show.
 
     Args:
-        query: задача человеческими словами.
-        roots: корни поиска как у `tool_find`; пусто — авто-корни.
-        limit: сколько рецептов показать.
-        encoder: энкодер смыслового списка (в тесты); пусто — общий `bge-m3`.
-        rerank: вызов реранкера (в тесты); пусто — общий.
-        use_rerank: ветвь порядка; пусто — решается на месте (`ai_llm_rerank_enabled`).
+        query: the task in human words.
+        roots: the search roots like `tool_find`; empty — auto-roots.
+        limit: how many recipes to show.
+        encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
+        rerank: the reranker call (in tests); empty — the shared one.
+        use_rerank: the ordering branch; empty — decided on the spot (`ai_llm_rerank_enabled`).
 
     Returns:
-        str: заголовок и рецепты с шагами; при выключателе `TOOL_RECIPE=0`, при
-        пустом списке и при любом сбое — пустая строка (сбой — одна строка в stderr).
-        Текст и находка — `tool_recipe_show`; блок — только его текст.
+        str: the header and the recipes with steps; on the `TOOL_RECIPE=0` switch, on an empty
+        list and on any failure — an empty line (the failure — one line in stderr).
+        The text and the hit — `tool_recipe_show`; the block — only its text.
     """
     return tool_recipe_show(query, roots=roots, limit=limit, encoder=encoder,
                             rerank=rerank, use_rerank=use_rerank)[0]
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _tool_recipe_lines(hits: list[dict]) -> list[str]:
-    """Строки блока: заголовок по ветке порядка, затем каждый рецепт с шагами."""
+    """The block lines: the header by the ordering branch, then each recipe with steps."""
     header = (TOOL_RECIPE_HEADER_RERANK if hits[0].get('via') == 'rerank'
               else TOOL_RECIPE_HEADER_RRF)
     lines = [header]
@@ -129,35 +132,36 @@ def _tool_recipe_lines(hits: list[dict]) -> list[str]:
             lines.append(f"    {number}. {step.get('text', '')} → {step.get('fn', '')}{mark}")
 
         if recipe.get('note'):
-            lines.append(f"    заметка: {recipe['note']}")
-        lines.append('')  # рецепты разделяет пустая строка — даже после последнего: блок легко читать
+            lines.append(f"    note: {recipe['note']}")
+        lines.append('')  # an empty line separates the recipes — even after the last one: the block reads easily
 
     return lines
 
 
 def _tool_recipe_score(recipe: dict) -> str:
-    """Подпись балла: у реранкера — оценка, у RRF — в каких списках кандидат."""
+    """The score caption: for the reranker — a score, for RRF — in which lists the candidate was."""
     if recipe.get('via') == 'rerank':
-        return f"  (оценка {recipe.get('score', 0.0):.2f})"
+        return f"  (score {recipe.get('score', 0.0):.2f})"
     lists = recipe.get('lists') or []
     return f"  ({' + '.join(lists)})" if lists else ''
 
 
 def _tool_recipe_warn(exc: Exception) -> None:
-    """Одна строка о сбое блока за процесс: рецепт — надстройка, поиск не роняет."""
+    """One line about the block failure per process: a recipe is an addition, the search is not sunk."""
     global _BLOCK_WARNED
     if not _BLOCK_WARNED:
         _BLOCK_WARNED = True
-        print(f'⚠ Блок рецептов пропущен: {exc}', file=sys.stderr)
+        print(f'⚠ Recipe block skipped: {exc}', file=sys.stderr)
 
 
 def _tool_recipe_log_shown(hits: list[dict]) -> None:
-    """Счётчик показов: по одной записи на каждый рецепт в выдаче поиска.
+    """The show counter: one record per each recipe in the search output.
 
-    Метка проекта — та же, что `tool_find` сам передаёт своим записям `'find'`:
-    счётчик видит всю семью инструментов в одном месте, столбец ℞ таблицы сессий
-    знает, какие рецепты реально показывались. Два рецепта в блоке — два вызова.
-    Сбой счётчика блок не ломает: журнал — добавка к показу, а не условие его.
+    The project tag — the same one `tool_find` passes to its own records `'find'`:
+    the counter sees the whole tool family in one place, the ℞ column of the session
+    table knows which recipes were really shown. Two recipes in the block — two calls.
+    A counting failure does not break the block: the journal is an addition to the show,
+    not a condition of it.
     """
     try:
         from tool_.tool_usage import tool_usage_log
@@ -165,4 +169,4 @@ def _tool_recipe_log_shown(hits: list[dict]) -> None:
             tool_usage_log('recipe', 'tool_find', recipe=hit.get('id', '?'),
                            root=str(hit.get('_root') or ''))
     except Exception:
-        pass  # счётчик не имеет права уронить блок: молча пропускаем показ без записи
+        pass  # the counter has no right to drop the block: the show is silently skipped without a record

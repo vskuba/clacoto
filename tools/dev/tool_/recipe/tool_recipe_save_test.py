@@ -1,8 +1,8 @@
-"""Тесты CLI сохранения: сборка рецепта, сверка с поиском, запись в папку рецептов.
+"""Recipe save CLI tests: building the recipe, cross-checking with the search, writing to the recipes folder.
 
-Хранилище тестов — обход `TOOL_RECIPE_DIR`: ни один тест не пишет в живые проекты.
-Правила размещения нет — куда бы ни вели функции шагов, рецепт ложится в `.recipe/`
-своего проекта; проверяются коды возврата и текст, который видит сохраняющий.
+The test store is the `TOOL_RECIPE_DIR` bypass: no test writes into live projects.
+There is no placement rule — wherever the step functions live, the recipe lands in the
+`.recipe/` folder of its project; the exit codes and the text the saver sees are checked.
 """
 import json
 
@@ -20,7 +20,7 @@ RECIPE_ARGS = [
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """Проектный корень с живой `web_shot_capture`; папка рецептов — обход `TOOL_RECIPE_DIR`."""
+    """A project root with a live `web_shot_capture`; the recipes folder — the `TOOL_RECIPE_DIR` bypass."""
     _write(tmp_path / 'web_/web_shot.py', '''
         def web_shot_capture(src, out):
             """Снять скриншот страницы."""
@@ -30,21 +30,21 @@ def tree(tmp_path, monkeypatch):
 
 
 def test_slug_splits_on_junk_and_lowercases():
-    """Слаг id: нижний регистр, `ё`→`е`, мусор — одиночное `-`, пустая задача — заглушка."""
+    """The id slug: lowercase, `ё`→`е`, junk — a single `-`, an empty task — a placeholder."""
     assert TOOL_RECIPE_SAVE_SLUG_SPLIT.sub('-',
         'Сделать Скриншот Ё-страницы?!'.lower().replace('ё', 'е')).strip('-') \
         == 'сделать-скриншот-е-страницы'
     from tool_.recipe.tool_recipe_save import _tool_recipe_slug
-    assert _tool_recipe_slug('!!!') == 'рецепт'
+    assert _tool_recipe_slug('!!!') == 'recipe'
 
 
 def test_save_cli_writes_area_file(tree, capsys):
-    """Годные аргументы — запись в `<папка>/<область>.jsonl`, id из задачи, дата сегодня."""
+    """Good arguments — a write into `<folder>/<area>.jsonl`, the id from the task, the date today."""
     code = tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)])
     assert code == 0
     out = capsys.readouterr().out
-    assert 'Сохранено' in out and 'web_.jsonl' in out  # путь и область сказаны вслух
-    assert 'область «web_»' in out                     # почему файл так называется — тоже
+    assert 'Saved' in out and 'web_.jsonl' in out  # the path and the area are said out loud
+    assert 'area "web_"' in out                     # why the file is named so — too
 
     path = tree / '.recipe' / 'web_.jsonl'
     assert path.exists()
@@ -56,7 +56,7 @@ def test_save_cli_writes_area_file(tree, capsys):
 
 
 def test_save_cli_phrases_and_area_file(tree):
-    """`--phrase` собирается списком; файл области — namespace первого шага."""
+    """`--phrase` is collected into a list; the area file — the namespace of the first step."""
     _write(tree / 'telegram_/telegram_ask.py', '''
         def telegram_ask_send(text, chat):
             """Отправить сообщение в телеграм."""
@@ -73,7 +73,7 @@ def test_save_cli_phrases_and_area_file(tree):
 
 
 def test_save_cli_explicit_id_creates_area(tree):
-    """`--id` и `--note` переопределяют автоформу; файл области — по первому шагу."""
+    """`--id` and `--note` override the automatic form; the area file — by the first step."""
     _write(tree / 'a_/a.py', 'def fn(): pass\n')
     code = tool_recipe_save_main([
         '--task', 'завести задачу', '--id', 'мой-рецепт', '--note', 'короткая заметка',
@@ -86,7 +86,7 @@ def test_save_cli_explicit_id_creates_area(tree):
 
 
 def test_save_cli_refuses_step_missing_everywhere(tree, monkeypatch, capsys):
-    """Шага нет ни в одном корне — отказ кодом 2 и внятная строка; файл не пишется."""
+    """The step is in no root — a refusal with code 2 and a clear line; the file is not written."""
     _patch_probe(monkeypatch, [
         {'text': 'шаг', 'variants': ['шаг'],
          'found': [{'where': 'other_/other.py', 'name': 'other_fn'}]},
@@ -96,12 +96,12 @@ def test_save_cli_refuses_step_missing_everywhere(tree, monkeypatch, capsys):
         '--why', 'split', '--why-text', 'текст', '--root', str(tree)])
     assert code == 2
     err = capsys.readouterr().err
-    assert 'Шаг не найден' in err and 'b_/b.py' in err
+    assert 'Step not found' in err and 'b_/b.py' in err
     assert not (tree / '.recipe' / 'b_.jsonl').exists()
 
 
 def test_save_cli_normalizes_src_prefixed_step(tree, capsys):
-    """Путь шага с лишним `src/` правится при сохранении — рецепт ложится живым."""
+    """A step path with a spare `src/` is fixed at save time — the recipe lands alive."""
     src = tree / 'src'
     _write(src / 'web_/web_shot.py', '''
         def web_shot_capture(src, out):
@@ -110,31 +110,31 @@ def test_save_cli_normalizes_src_prefixed_step(tree, capsys):
     code = tool_recipe_save_main(RECIPE_ARGS + ['--step',
         'снять скриншот=src/web_/web_shot.py:web_shot_capture', '--root', str(src)])
     assert code == 0
-    assert 'путь шага поправлен' in capsys.readouterr().err
+    assert 'step path fixed' in capsys.readouterr().err
     recipe = json.loads((tree / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8'))
     assert all(s['fn'].startswith('web_/') for s in recipe['steps'])
 
 
 def test_save_cli_duplicate_id_is_error(tree, capsys):
-    """Второй рецепт с тем же `id` — код 1 со ссылкой на файл; файл остаётся целым."""
+    """A second recipe with the same `id` — code 1 with a reference to the file; the file stays intact."""
     assert tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)]) == 0
     assert tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)]) == 1
-    assert 'уже есть' in capsys.readouterr().err
+    assert 'already exists' in capsys.readouterr().err
     assert len((tree / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8').splitlines()) == 1
 
 
 def test_save_cli_broken_args_are_code_two(tree, capsys):
-    """Пустой `--task` и битый `--step` — аргументы не разобраны, код 2, файл не пишется."""
+    """An empty `--task` and a broken `--step` — the arguments did not parse, code 2, no file is written."""
     assert tool_recipe_save_main(['--task', '   ', '--step', 'шаг=web.py:fn',
                                   '--why', 'order', '--why-text', 'текст']) == 2
     assert tool_recipe_save_main(['--task', 'задача', '--step', 'шаг без ссылки',
                                   '--why', 'order', '--why-text', 'текст']) == 2
-    assert 'пустой' in capsys.readouterr().err
+    assert 'empty' in capsys.readouterr().err
     assert not (tree / '.recipe').exists()
 
 
 def test_save_cli_requires_why(tree):
-    """Нет `--why` — argparse не пропускает к записи: выход с кодом 2 до всякой логики."""
+    """No `--why` — argparse does not let it reach the write: exit with code 2 before any logic."""
     args = [a for a in RECIPE_ARGS if a != '--why']
     args.remove('hidden_step')
     with pytest.raises(SystemExit) as exc:  # argparse выходит сам, не возвращая код
@@ -144,19 +144,19 @@ def test_save_cli_requires_why(tree):
 
 
 def test_save_cli_search_already_finds_refuses(tree, monkeypatch, capsys):
-    """Поиск и так выводит все функции цепочки — отказ с точным текстом, файл не пишется."""
+    """The search already outputs every function of the chain — a refusal with the exact text, no file is written."""
     _patch_probe(monkeypatch, [
         {'text': 'снять скриншот', 'variants': ['снять скриншот'],
          'found': [{'where': 'web_/web_shot.py', 'name': 'web_shot_capture'}]},
     ])
     code = tool_recipe_save_main(RECIPE_ARGS + ['--root', str(tree)])
     assert code == 1
-    assert 'поиск и так находит эту цепочку — не сохраняю' in capsys.readouterr().err
+    assert 'already finds this chain — not saving' in capsys.readouterr().err
     assert not (tree / '.recipe').exists()  # запись не состоялась
 
 
 def test_save_cli_force_overrides_search_check(tree, monkeypatch):
-    """`--force` сохраняет вопреки сверке с поиском; в записи появляется `force: true`."""
+    """`--force` saves despite the cross-check with the search; the record gets `force: true`."""
     _patch_probe(monkeypatch, [
         {'text': 'снять скриншот', 'variants': ['снять скриншот'],
          'found': [{'where': 'web_/web_shot.py', 'name': 'web_shot_capture'}]},
@@ -168,7 +168,7 @@ def test_save_cli_force_overrides_search_check(tree, monkeypatch):
 
 
 def test_save_cli_search_miss_saves_without_force(tree, monkeypatch):
-    """Поиск цепочку не находит (шаг не в топ-3) — рецепт сохраняется без `--force`, поля force нет."""
+    """The search does not find the chain (a step is not in the top-3) — the recipe is saved without `--force`, no force field."""
     _patch_probe(monkeypatch, [
         {'text': 'снять скриншот', 'variants': ['снять скриншот'],
          'found': [{'where': 'browser_/browser_capture.py', 'name': 'browser_capture_shot'}]},
@@ -179,17 +179,17 @@ def test_save_cli_search_miss_saves_without_force(tree, monkeypatch):
     assert 'force' not in recipe  # без обхода — поля force в записи нет
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _patch_probe(monkeypatch, steps):
-    """Подменить сверку с поиском: `tool_find_steps` сразу возвращает заданные шаги."""
+    """Patch the cross-check with the search: `tool_find_steps` returns the given steps right away."""
     import tool_.tool_find_steps as steps_mod
     monkeypatch.setattr(steps_mod, 'tool_find_steps',
                         lambda task, **kwargs: {'steps': steps})
 
 
 def _write(path, text: str) -> None:
-    """Записать файл, создав родителей."""
+    """Write a file, creating the parents."""
     from pathlib import Path
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

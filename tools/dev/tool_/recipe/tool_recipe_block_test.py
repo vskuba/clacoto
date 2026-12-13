@@ -1,10 +1,10 @@
-"""Тесты блока рецептов: точные заголовки, мёртвый шаг, заметка, выключатель, тишина при сбое.
+"""Recipe block tests: exact headers, a dead step, a note, the switch, silence on failure.
 
-Проверяются: заголовок `'рецепты (реранкер):'` и `'рецепты (без реранкера):'` — ровно
-те строки, что обещает спека; значок `℞` у рецепта; пометка `'⚠ шаг устарел'` у мёртвого
-шага; строка заметки; `TOOL_RECIPE=0` — пустая строка; счётчик — по одной записи
-`recipe`/`tool_find` на показанный рецепт (сбой журнала блок не ломает); сбой внутри
-поиска — пустая строка и одно предупреждение в stderr, а не падение вызывающего кода.
+Checked: the header `'recipes (reranker):'` and `'recipes (without a reranker):'` — exactly
+the lines the spec promises; the `℞` sign by the recipe; the mark `'⚠ step is outdated'` by a
+dead step; the note line; `TOOL_RECIPE=0` — an empty line; the counter — one `recipe`/`tool_find`
+record per shown recipe (a journal failure does not break the block); a failure inside the
+search — an empty line and one warning in stderr, not a crash of the calling code.
 """
 import json
 
@@ -17,7 +17,7 @@ import tool_.recipe.tool_recipe_search as search
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """Корень с рецептом из двух шагов в `.recipe/`; каталог и кеш смысла — временные."""
+    """A root with a two-step recipe in `.recipe/`; the catalog and the meaning cache — temporary."""
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
     _write(tmp_path / '.recipe' / 'web_.jsonl', json.dumps({
         'id': 'скриншот-в-телеграм', 'task': 'сделать скриншот и отправить в телеграм',
@@ -33,50 +33,50 @@ def tree(tmp_path, monkeypatch):
 
 
 def _encoder(texts):
-    """Одномерный энкодер: все векторы одинаковы — порядок решает лексика."""
+    """A one-dimensional encoder: all vectors are identical — the ordering is decided by the lexicon."""
     return [[1.0, 0.0] for _ in texts]
 
 
 def test_block_headers_exact(monkeypatch, tree):
-    """Заголовки блоков — точные строки спека: реранкер и откат на RRF."""
+    """The block headers — the exact lines of the spec: the reranker and the RRF fallback."""
     rerank_block = block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder,
                                            rerank=lambda q, texts: [(0, 0.9)], use_rerank=True)
     assert rerank_block.startswith(block.TOOL_RECIPE_HEADER_RERANK)
-    assert block.TOOL_RECIPE_HEADER_RERANK == 'рецепты (реранкер):'
+    assert block.TOOL_RECIPE_HEADER_RERANK == 'recipes (reranker):'
 
     rrf_block = block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder,
                                         use_rerank=False)
     assert rrf_block.startswith(block.TOOL_RECIPE_HEADER_RRF)
-    assert block.TOOL_RECIPE_HEADER_RRF == 'рецепты (без реранкера):'
+    assert block.TOOL_RECIPE_HEADER_RRF == 'recipes (without a reranker):'
 
 
 def test_block_lines_steps_dead_mark_and_note(tree):
-    """Строки блока: рецепт с оценкой, шаги `N. текст → fn`, мёртвый шаг помечен, заметка есть."""
+    """The block lines: a recipe with a score, steps `N. text → fn`, a dead step is marked, a note is present."""
     text = block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder, use_rerank=False)
     lines = text.split('\n')
-    assert any('℞ скриншот-в-телеграм' in line for line in lines)       # рецепт назван значком ℞
+    assert any('℞ скриншот-в-телеграм' in line for line in lines)       # the recipe is named with the ℞ sign
     assert any(line.strip().startswith('1. снять скриншот → web_/web_shot.py:web_shot_capture')
-               for line in lines)                                       # шаг один
-    assert any(block.TOOL_RECIPE_DEAD_MARK in line for line in lines)   # мёртвый шаг помечен
-    assert any('бот получает текст' in line for line in lines)          # заметка на месте
-    assert text.endswith('\n')                                          # после рецепта — пустая строка-разделитель
+               for line in lines)                                       # step one
+    assert any(block.TOOL_RECIPE_DEAD_MARK in line for line in lines)   # the dead step is marked
+    assert any('бот получает текст' in line for line in lines)          # the note is in place
+    assert text.endswith('\n')                                          # after the recipe — an empty separator line
 
 
 def test_kill_switch_silence(monkeypatch, tree):
-    """`TOOL_RECIPE=0` — блок пустая строка: ни заголовка, ни рецепта, ни stderr."""
+    """`TOOL_RECIPE=0` — the block is an empty line: no header, no recipe, no stderr."""
     monkeypatch.setenv(search.TOOL_RECIPE_ENV, '0')
     assert block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder) == ''
 
 
 def test_no_recipes_empty(monkeypatch, tree):
-    """Папки рецептов нет — блок пустая строка, вызывающий код не страдает."""
+    """No recipes folder — the block is an empty line, the calling code is unharmed."""
     import shutil
     shutil.rmtree(tree / '.recipe')
     assert block.tool_recipe_block('что угодно', roots=[tree], encoder=_encoder) == ''
 
 
 def test_usage_counter_logs_each_shown_recipe(monkeypatch, tree):
-    """Каждому показанному рецепту — одна запись счётчика `recipe`/`tool_find`; сбой журнала блок не ломает."""
+    """To each shown recipe — one `recipe`/`tool_find` counter record; a journal failure does not break the block."""
     import tool_.tool_usage as usage
     calls = []
 
@@ -85,19 +85,19 @@ def test_usage_counter_logs_each_shown_recipe(monkeypatch, tree):
     monkeypatch.setattr(usage, 'tool_usage_log', record)
 
     text = block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder)
-    assert text  # рецепт показан — счётчик сработал
+    assert text  # the recipe is shown — the counter fired
     assert calls == [('recipe', 'tool_find',
                       {'recipe': 'скриншот-в-телеграм',
-                       'root': str(tree / '.recipe')})]  # ровно один вызов на рецепт; корень — папка рецептов (обход)
+                       'root': str(tree / '.recipe')})]  # exactly one call per recipe; the root — the recipes folder (bypass)
 
     def boom(*args, **kwargs):
         raise RuntimeError('журнал не пишется')
     monkeypatch.setattr(usage, 'tool_usage_log', boom)
-    assert block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder) == text  # сбой проглочен
+    assert block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder) == text  # the failure is swallowed
 
 
 def test_usage_records_land_in_file(monkeypatch, tree, tmp_path):
-    """Записи счётчика ложатся в `TOOL_USAGE_FILE`: строка `recipe`/`tool_find` на показанный рецепт."""
+    """The counter records land in `TOOL_USAGE_FILE`: a `recipe`/`tool_find` line per shown recipe."""
     import tool_.tool_usage as usage
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'usage.jsonl'))
     block.tool_recipe_block('скриншот', roots=[tree], encoder=_encoder)
@@ -105,14 +105,14 @@ def test_usage_records_land_in_file(monkeypatch, tree, tmp_path):
     lines = [json.loads(line) for line in
              (tmp_path / 'usage.jsonl').read_text(encoding='utf-8').splitlines()]
     recipes = [line for line in lines if line.get('kind') == 'recipe']
-    assert len(recipes) == 1  # рецепт один — запись одна
+    assert len(recipes) == 1  # one recipe — one record
     assert recipes[0]['project'] == 'tool_find' and recipes[0]['recipe'] == 'скриншот-в-телеграм'
     assert recipes[0]['root'] == str(tree / '.recipe')
 
 
 def test_failure_swallowed_with_one_warning(monkeypatch, tree, capsys):
-    """Сбой внутри поиска — блок пуст, в stderr ровно одно предупреждение, исключения нет."""
-    monkeypatch.setattr(block, '_BLOCK_WARNED', False)  # флаг «уже пожаловались» — сброс
+    """A failure inside the search — the block is empty, stderr has exactly one warning, no exception."""
+    monkeypatch.setattr(block, '_BLOCK_WARNED', False)  # the "already complained" flag — reset
 
     def boom(*args, **kwargs):
         raise RuntimeError('поиск рецептов упал')
@@ -120,14 +120,14 @@ def test_failure_swallowed_with_one_warning(monkeypatch, tree, capsys):
 
     assert block.tool_recipe_block('скриншот', roots=[tree]) == ''
     captured = capsys.readouterr()
-    assert captured.err.count('\n') == 1 and captured.err.strip()  # одна строка, не молчание
+    assert captured.err.count('\n') == 1 and captured.err.strip()  # one line, not silence
     assert 'рецепт' in captured.err.lower() or 'recipe' in captured.err.lower()
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _write(path, text: str) -> None:
-    """Записать файл, создав родителей."""
+    """Write a file, creating the parents."""
     from pathlib import Path
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

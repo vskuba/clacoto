@@ -1,50 +1,53 @@
 """
-Живость рецептов: каждая функция шагов всё ещё существует; мёртвый шаг помечен, а не скрыт.
+Recipe liveness: every step function still exists; a dead step is marked, not hidden.
 
-Рецепт — сохранённый ответ на вопрос «чем закрывают такую задачу»; ответ устаревает:
-функцию переименовали, модуль переехал. Молча выбрасывать мёртвый шаг нельзя — человек,
-сохранивший рецепт, должен увидеть, что именно отвалилось. Рецепты живут в `.recipe/`
-проекта, а функции — по всем корням поиска, поэтому каждый шаг сверяется по корням так
-же, как их ищет `tool_find`: файл `where` на месте под каким-то из корней и в нём есть
-функция с таким именем — шаг жив; файл на месте, но не разбирается — верим
-существованию файла (синтаксическая ошибка не должна гасить живость всех шагов); файла
-нигде нет — шаг мёртв.
+A recipe is a saved answer to the question "what covers such a task"; the answer goes stale:
+a function was renamed, a module moved. A dead step cannot be silently dropped — the person
+who saved the recipe must see what exactly fell away. Recipes live in the project's `.recipe/`
+folder, and the functions live across all search roots, so every step is checked against the
+roots the same way `tool_find` searches them: the `where` file is in place under one of the
+roots and it declares a function with that name — the step is alive; the file is in place but
+does not parse — we trust the file's existence (a syntax error must not sink the liveness of
+all steps); the file is nowhere — the step is dead.
 
-Рецепт с одним мёртвым шагом остаётся в выдаче (остальные шаги ещё верны), но шаг
-печатается с пометкой; рецепт, где мёртвы все шаги, всё равно показывается — решение
-«показывать или нет» принимает читатель по пометке, а не поиск молча проглатывает.
+A recipe with one dead step stays in the output (the other steps are still right), but the step
+prints with a mark; a recipe where all steps are dead is still shown — the "show or not" decision
+is made by the reader from the mark, not silently swallowed by the search.
 
-Цена проверки — один AST-разбор файла на каждый показанный рецепт, разбор кэшируется на
-процесс: полный каталог корня не строится — живость показана надстройкой над поиском, а не
-индексом, и не обязана стоить обход всех модулей корня.
+The price of the check — one AST parse of the file per shown recipe, the parse is cached per
+process: the full catalog of the root is not built — liveness is shown as an addition on top of
+the search, not an index, and must not cost a walk over all modules of the root.
 
-     live = tool_recipe_live(recipe, roots=корни_поиска)   # steps с полем dead у каждого шага
+     live = tool_recipe_live(recipe, roots=search_roots)   # steps with a dead field on each step
+
+Search: recipe liveness check; mark dead steps; step function still exists; recipe step alive.
 """
 import ast
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/recipe/tool_recipe_live.py`): тогда
-# первым в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also launched by path (`python3 clacoto/tool_/recipe/tool_recipe_live.py`):
+# then the file's own folder is first on the path, and `import tool_` finds the sibling
+# module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path
 
 from tool_.recipe.tool_recipe_store import tool_recipe_split_fn
 
 
 def tool_recipe_live(recipe: dict, roots=None) -> dict:
-    """Рецепт с пометкой живости: у каждого шага проставлено `dead` — существует ли его функция.
+    """The recipe with a liveness mark: every step gets `dead` — whether its function exists.
 
     Args:
-        recipe: рецепт из хранилища (`tool_recipe_load`).
-        roots: корни поиска, где искать файл шага; пусто — авто-корни и общий слой,
-            те же, что видит `tool_find` без `--root`.
+        recipe: the recipe from the store (`tool_recipe_load`).
+        roots: the search roots where the step file is looked for; empty — the auto-roots and
+            the shared layer, the same ones `tool_find` sees without `--root`.
 
     Returns:
-        dict: копия рецепта с шагами `{text, fn, dead}`; исходный рецепт не меняется.
+        dict: a copy of the recipe with `{text, fn, dead}` steps; the original recipe is unchanged.
     """
     bases = [Path(root) for root in roots] if roots else \
         [base['base'] for base in _tool_recipe_default_roots()]
@@ -57,34 +60,34 @@ def tool_recipe_live(recipe: dict, roots=None) -> dict:
 
 
 def tool_recipe_dead_steps(recipe: dict) -> list[str]:
-    """Ссылки мёртвых шагов рецепта (`path.py:name`); пустой список — рецепт цел.
+    """The dead step references of the recipe (`path.py:name`); an empty list — the recipe is intact.
 
-    Помощь для печати и тестов: одна строка про отвалившиеся шаги короче обхода
-    `steps` у каждого читателя блока.
+    A help for printing and tests: one line about the fallen-away steps is shorter than an
+    `steps` walk for every reader of the block.
     """
     return [step['fn'] for step in recipe.get('steps', []) if step.get('dead')]
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
-# Имена, объявленные в файле (def/class/async def), кэшируются на процесс: рецепт
-# сверяется со всеми своими шагами подряд, а один файл могут звать несколько шагов.
-# `None` — файл не разобрался: живость тогда меряется существованием файла.
+# The names declared in the file (def/class/async def) are cached per process: the recipe is
+# checked against all its steps in a row, and one file can be called by several steps.
+# `None` — the file did not parse: liveness is then measured by the file's existence.
 _LIVE_FILE_NAMES: dict[str, set[str] | None] = {}
 
 
 def _tool_recipe_default_roots() -> list[dict]:
-    """Корни поиска по умолчанию — те же `_roots`, что у `tool_find` без `--root`."""
+    """The default search roots — the same `_roots` that `tool_find` has without `--root`."""
     from tool_.tool_find import _roots
     return _roots()[0]
 
 
 def _tool_recipe_alive(root: Path, where: str, name: str) -> bool:
-    """Жива ли функция шага под корнем: файл на месте и имя объявлено в нём (разбор — с кэшем).
+    """Is the step function alive under the root: the file is in place and the name is declared in it (parse — cached).
 
-    Файла нет — под этим корнем функции точно нет, но она может лежать под другим.
-    Файл есть, но не парсится (синтаксическая ошибка, не-python) — считаем шаг живым
-    по существованию файла: битый файл не должен ронять живость всех рецептов сразу.
+    The file is not there — the function is certainly not under this root, but it may lie under
+    another one. The file is there but does not parse (syntax error, not python) — we count the
+    step alive by the file's existence: a broken file must not sink the liveness of all recipes at once.
     """
     path = root / where
     if not path.is_file():
@@ -94,13 +97,13 @@ def _tool_recipe_alive(root: Path, where: str, name: str) -> bool:
     if key not in _LIVE_FILE_NAMES:
         _LIVE_FILE_NAMES[key] = _tool_recipe_file_names(path)
     names = _LIVE_FILE_NAMES[key]
-    if names is None:  # файл не разобрался — мера есть только существование файла
+    if names is None:  # the file did not parse — the only measure is the file's existence
         return True
     return name in names
 
 
 def _tool_recipe_file_names(path: Path) -> set[str] | None:
-    """Имена, объявленные в файле: `def`, `async def` и `class`; `None` — файл не парсится."""
+    """The names declared in the file: `def`, `async def` and `class`; `None` — the file does not parse."""
     try:
         tree = ast.parse(path.read_text(encoding='utf-8'))
     except (SyntaxError, UnicodeDecodeError, OSError, ValueError):

@@ -1,11 +1,11 @@
-"""Тесты поиска рецептов: лексика, смысл, реранкер с откатом на RRF, выключатель.
+"""Recipe search tests: lexical, semantic, the reranker with an RRF fallback, the switch.
 
-Хранилище — папка `.recipe/` проекта (через обход `TOOL_RECIPE_DIR`): из чужих
-каталогов рецепты не читаются. Кодировщик поддельный (векторы по ключевым словам) и
-реранкер подменяется — тесты проверяют путь реранкера (`via == 'rerank'`), выключенный
-реранкер и `None` от него (оба — откат на RRF, `via == 'rrf'`), порог оценок,
-выключатель `TOOL_RECIPE=0` и быстрый путь пустой папки — без bge-m3, без сети и без
-настоящего реранкера.
+The store is the project's `.recipe/` folder (via the `TOOL_RECIPE_DIR` bypass): recipes are
+not read from foreign catalogs. The encoder is fake (vectors by keywords) and the reranker is
+replaced — the tests check the reranker path (`via == 'rerank'`), a disabled reranker and a
+`None` from it (both — the RRF fallback, `via == 'rrf'`), the score threshold, the
+`TOOL_RECIPE=0` switch and the empty-folder fast path — no bge-m3, no network and no real
+reranker.
 """
 import json
 import shutil
@@ -18,7 +18,7 @@ import tool_.recipe.tool_recipe_search as search
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """Корень с живой цепочкой; рецепты — в папке `.recipe/`; кэш смыслов — временный."""
+    """A root with a live chain; recipes — in the `.recipe/` folder; the meanings cache — temporary."""
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
     _write(tmp_path / 'telegram_/telegram_ask.py', 'def telegram_ask_send(client, text): pass\n')
     _write(tmp_path / '.recipe' / 'web_.jsonl', json.dumps({
@@ -34,13 +34,13 @@ def tree(tmp_path, monkeypatch):
         'why': 'split', 'why_text': 'запрос и выгрузка — два шага'},
         ensure_ascii=False) + '\n')
     monkeypatch.setenv('TOOL_RECIPE_DIR', str(tmp_path / '.recipe'))
-    monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)  # общий слой — фикстура
+    monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)  # the shared layer — the fixture
     monkeypatch.setattr(search, 'TOOL_RECIPE_SEMANTIC_CACHE', tmp_path / 'recipes.npz')
     return tmp_path
 
 
 def _fake_encoder(texts):
-    """Векторы по ключевым словам: скриншот/телеграм — в одну сторону, mysql — в другую."""
+    """Vectors by keywords: screenshot/telegram — one side, mysql — the other."""
     vectors = []
     for text in texts:
         low = text.lower()
@@ -52,56 +52,56 @@ def _fake_encoder(texts):
 
 
 def test_kill_switch(monkeypatch, tree):
-    """`TOOL_RECIPE=0` — поиск выключен: находок нет, блок пустая строка."""
+    """`TOOL_RECIPE=0` — the search is off: no hits, the block is an empty line."""
     monkeypatch.setenv(search.TOOL_RECIPE_ENV, '0')
     assert search.tool_recipe_enabled() is False
     assert search.tool_recipe_hits('скриншот', roots=[tree], encoder=_fake_encoder) == []
 
 
 def test_hits_rerank_path(tree):
-    """Реранкер вернул оценки — `via == 'rerank'`, сортировка по убыванию, порог 0.2 режет."""
-    def rerank(query, texts):  # оценки по содержанию: порядок загрузки файлов не важен
+    """The reranker returned scores — `via == 'rerank'`, sorting by descending, the 0.2 threshold cuts."""
+    def rerank(query, texts):  # scores by content: the file loading order does not matter
         return [(i, 0.9 if 'скриншот' in text else 0.05) for i, text in enumerate(texts)]
 
     hits = search.tool_recipe_hits('скриншот страницы', roots=[tree], encoder=_fake_encoder,
                                    rerank=rerank, use_rerank=True)
     assert hits[0]['id'] == 'скриншот-в-телеграм' and hits[0]['via'] == 'rerank'
     assert hits[0]['score'] == 0.9
-    assert [hit['id'] for hit in hits] == ['скриншот-в-телеграм']  # 0.05 < порога — отсечён
+    assert [hit['id'] for hit in hits] == ['скриншот-в-телеграм']  # 0.05 < the threshold — cut off
 
 
 def test_hits_rerank_disabled_falls_to_rrf(tree):
-    """`use_rerank=False` — fusion RRF: `via == 'rrf'`, положительная оценка, списки приложены."""
+    """`use_rerank=False` — RRF fusion: `via == 'rrf'`, a positive score, the lists are attached."""
     hits = search.tool_recipe_hits('скриншот страницы', roots=[tree], encoder=_fake_encoder,
                                    use_rerank=False)
     assert hits and hits[0]['via'] == 'rrf' and hits[0]['score'] > 0
-    assert set(hits[0]['lists']) == {'лексика', 'смысл'}  # оба списка дали рецепт
+    assert set(hits[0]['lists']) == {'lexical', 'semantic'}  # both lists gave the recipe
 
 
 def test_hits_rerank_none_falls_to_rrf(tree):
-    """Реранкер вернул `None` (выключен или недоступен) — откат на RRF без падения."""
+    """The reranker returned `None` (off or unavailable) — the RRF fallback without a crash."""
     hits = search.tool_recipe_hits('скриншот страницы', roots=[tree], encoder=_fake_encoder,
                                    rerank=lambda q, texts: None, use_rerank=True)
     assert hits and hits[0]['via'] == 'rrf'
 
 
 def test_hits_semantic_encoder_orders(tree):
-    """Поддельный кодировщик Ordering: рецепт под запрос «скриншот и телеграм» выше."""
+    """The fake encoder Ordering: the recipe for the "screenshot and telegram" query ranks higher."""
     hits = search.tool_recipe_hits('снимок экрана телеграм', roots=[tree], encoder=_fake_encoder,
                                    use_rerank=False)
-    assert hits[0]['id'] == 'скриншот-в-телеграм'  # смысл совпал, а не только лексика
+    assert hits[0]['id'] == 'скриншот-в-телеграм'  # the meaning matched, not only the lexicon
 
 
 def test_hits_no_recipes(tree):
-    """Папки рецептов нет вовсе — находок нет, исключения нет: обычное состояние проекта."""
+    """No recipes folder at all — no hits, no exception: the ordinary state of a project."""
     shutil.rmtree(tree / '.recipe')
     assert search.tool_recipe_hits('что угодно', roots=[tree], encoder=_fake_encoder) == []
 
 
 def test_empty_folder_loads_no_model(tree):
-    """Папка рецептов есть, но пуста — поиск возвращает [] сразу: кодировщик не звался."""
+    """The recipes folder exists but is empty — the search returns [] right away: the encoder was never called."""
     shutil.rmtree(tree / '.recipe')
-    (tree / '.recipe').mkdir()  # пустая папка — рецепты ещё не сохранены
+    (tree / '.recipe').mkdir()  # an empty folder — recipes are not saved yet
 
     calls = []
 
@@ -110,11 +110,11 @@ def test_empty_folder_loads_no_model(tree):
         return [[1.0, 0.0] for _ in texts]
 
     assert search.tool_recipe_hits('что угодно', roots=[tree], encoder=counting_encoder) == []
-    assert not calls  # быстрый путь: до смысловой ветки и модели дело не дошло
+    assert not calls  # the fast path: the semantic branch and the model were never reached
 
 
 def test_reads_only_the_project_folder(tree):
-    """Старое размещение не читается: файл вне `.recipe/` в находках не появляется."""
+    """The old placement is not read: a file outside `.recipe/` does not appear in the hits."""
     _write(tree / 'tool_' / 'recipe' / 'data' / 'old_.jsonl', json.dumps({
         'id': 'из-старого-корня', 'task': 'скриншот страницы скриншот страницы', 'phrases': [],
         'steps': [{'text': 'шаг', 'fn': 'web_/web_shot.py:web_shot_capture'}],
@@ -125,16 +125,16 @@ def test_reads_only_the_project_folder(tree):
 
 
 def test_rerank_text_shape():
-    """Текст для реранкера — «Задача: … . Шаги: … (fn); …» — ровно та форма, что в спеке."""
+    """The reranker text — "Task: … . Steps: … (fn); …" — exactly the form from the spec."""
     text = search._rerank_text({'task': 'задача', 'steps': [
         {'text': 'шаг один', 'fn': 'a_/a.py:fn_one'}, {'text': 'шаг два', 'fn': 'b_/b.py:fn_two'}]})
-    assert text == 'Задача: задача. Шаги: шаг один (a_/a.py:fn_one); шаг два (b_/b.py:fn_two).'
+    assert text == 'Task: задача. Steps: шаг один (a_/a.py:fn_one); шаг два (b_/b.py:fn_two).'
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _write(path, text: str) -> None:
-    """Записать файл, создав родителей."""
+    """Write a file, creating the parents."""
     from pathlib import Path
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

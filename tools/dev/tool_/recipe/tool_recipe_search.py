@@ -1,42 +1,46 @@
 """
-Поиск рецептов: лексический и смысловой кандидаты, порядок — реранкером или RRF.
+Recipe search: lexical and semantic candidates, ordered by a reranker or by RRF.
 
-Кандидаты — объединение двух списков (дубликаты по `id` сняты) из личной папки
-`.recipe/` текущего проекта:
+Candidates are the union of two lists (duplicates by `id` removed) from the personal
+`.recipe/` folder of the current project:
 
-* **лексика** — покрытие слов запроса в задаче, формулировках и текстах шагов тем же
-  токенизатором, родством и синонимами, что и `tool_find` (`_tokens`, `_kinship`,
-  `_expand`): рецепт ищет словами, а не эмбеддингами;
-* **смысл** — cosine-близость запроса к задаче+формулировкам рецепта через тот же
-  энкодер `bge-m3` и npz-кэш векторов, что и `tool_find_semantic`; энкодер внедряется
-  аргументом — тесты не тянут ONNX.
+* **lexical** — the coverage of the query words in the task, the phrases and the step
+  texts with the same tokenizer, kinship and synonyms as `tool_find` (`_tokens`,
+  `_kinship`, `_expand`): a recipe is searched by words, not by embeddings;
+* **semantic** — the cosine closeness of the query to the recipe task+phrases through
+  the same `bge-m3` encoder and npz vector cache as `tool_find_semantic`; the encoder
+  is injected as an argument — the tests do not pull in ONNX.
 
-Порядок двух ветвей:
+Ordering of the two branches:
 
-* реранкер включён (`ai_llm_rerank_enabled`) — каждый рецепт ранжируется вызовом
-  `ai_llm_rerank(query, texts)`, текст рецепта — «Задача: …. Шаги: … (fn); …»; ниже
-  порога `TOOL_RECIPE_RERANK_MIN` рецепт не проходит;
-* реранкера нет (выключен, недоступен, упал) — честный откат: RRF-слияние двух
-  списков (`1/(60+ранг)`), в выдачу берутся рецепты, попавшие хотя бы в топ-5 одного
-  из списков; в заголовке блока это видно — «рецепты (без реранкера):».
+* the reranker is on (`ai_llm_rerank_enabled`) — every recipe is ranked by an
+  `ai_llm_rerank(query, texts)` call, the recipe text is "Task: …. Steps: … (fn); …";
+  below the `TOOL_RECIPE_RERANK_MIN` threshold a recipe does not pass;
+* there is no reranker (off, unavailable, crashed) — an honest fallback: the RRF merge
+  of the two lists (`1/(60+rank)`), the output takes the recipes that made at least the
+  top-5 of one of the lists; the block header shows it — "recipes (without a reranker):".
 
-Любой сбой ветви не роняет поиск: лексика работает без numpy, смысл — без энкодера,
-реранкер — без сети; блок рецепта при полном молчании печатается пустым.
+A failure of any branch does not sink the search: the lexical branch works without
+numpy, the semantic one without an encoder, the reranker without a network; the recipe
+block prints empty when everything is silent.
 
-    hits = tool_recipe_hits('сделать скриншот страницы и отправить в телеграм')
+    hits = tool_recipe_hits('take a screenshot of a page and send it to telegram')
+
+Search: recipe search; find a tool chain; recipe ranking; lexical and semantic recipes.
 """
 import hashlib
 import os
 import sys
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/recipe/tool_recipe_search.py`): тогда
-# первым в путях лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also launched by path (`python3 clacoto/tool_/recipe/tool_recipe_search.py`):
+# then the file's own folder is first on the path, and `import tool_` finds the sibling
+# module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path
 
 from tool_.tool_find import _expand, _kinship, _roots, _tokens
 from tool_.recipe.tool_recipe_live import tool_recipe_live
@@ -46,50 +50,54 @@ from tool_.recipe.tool_recipe_store import (
     tool_recipe_load,
 )
 
-TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # выключатель блока рецептов: `TOOL_RECIPE=0` — тишина
-TOOL_RECIPE_TOP = 3                          # рецептов в блоке: сверху — три самых верных
-TOOL_RECIPE_LIST_TOP = 5                     # проход в RRF: рецепт должен быть в топ-5 своего списка
-TOOL_RECIPE_RRF_K = 60                       # константа классического RRF: сглаживает ранги
-TOOL_RECIPE_RERANK_MIN = 0.2                 # оценка реранкера, ниже которой рецепт не проходит
-TOOL_RECIPE_SEMANTIC_MIN = 0.20              # порог cosine смыслового списка (как у «по смыслу»)
-TOOL_RECIPE_SEMANTIC_BATCH = 32              # текстов на один вызов энкодера
+TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # recipe block switch: `TOOL_RECIPE=0` — silence
+TOOL_RECIPE_TOP = 3                          # recipes in the block: the top three most fitting
+TOOL_RECIPE_LIST_TOP = 5                     # RRF pass: a recipe must be in the top-5 of its list
+TOOL_RECIPE_RRF_K = 60                       # classic RRF constant: smooths the ranks
+TOOL_RECIPE_RERANK_MIN = 0.2                 # reranker score below which a recipe does not pass
+TOOL_RECIPE_SEMANTIC_MIN = 0.20              # cosine threshold of the semantic list (like "by meaning")
+TOOL_RECIPE_SEMANTIC_BATCH = 32              # texts per one encoder call
 TOOL_RECIPE_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_recipe' / 'recipes.npz'
 
 
 def tool_recipe_enabled() -> bool:
-    """Показывать ли блок рецептов: `TOOL_RECIPE=0` выключает, всё остальное — включает.
+    """Whether to show the recipe block: `TOOL_RECIPE=0` turns it off, everything else turns it on.
 
-    Выключатель молчит в stderr и в выдаче: рецепт — надстройка над `tool_find`, и
-    у человека, который просит без неё, не должно оставаться следов в выводе.
+    The switch stays silent in stderr and in the output: a recipe is an addition over
+    `tool_find`, and a person who asks without it must leave no traces in the output.
     """
     return os.environ.get(TOOL_RECIPE_ENV, '1').strip() != '0'
 
 
 def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                      encoder=None, rerank=None, use_rerank=None) -> list[dict]:
-    """Рецепты под запрос: список `{…рецепт, score, via, lists}`, лучший первый.
+    """Recipes for a query: a list of `{…recipe, score, via, lists}`, the best first.
 
     Args:
-        query: задача человеческими словами.
-        roots: корни поиска как у `tool_find` — нужны только живости шагов; где лежат
-            рецепты они не решает: читается папка `.recipe/` текущего проекта.
-        limit: сколько рецептов вернуть.
-        encoder: энкодер `(texts) -> vectors` для смыслового списка; пусто — общий `bge-m3`.
-        rerank: вызов реранкера `(query, texts) -> [(index, score)] | None`; пусто — общий.
-        use_rerank: ветвь порядка; пусто — решается `ai_llm_rerank_enabled()` на месте.
+        query: the task in human words.
+        roots: the search roots like `tool_find` — needed only for the step liveness;
+            where the recipes live they do not decide: the `.recipe/` folder of the
+            current project is read.
+        limit: how many recipes to return.
+        encoder: the `(texts) -> vectors` encoder for the semantic list; empty — the
+            shared `bge-m3`.
+        rerank: the reranker call `(query, texts) -> [(index, score)] | None`; empty —
+            the shared one.
+        use_rerank: the ordering branch; empty — decided by `ai_llm_rerank_enabled()`
+            on the spot.
 
     Returns:
-        list[dict]: рецепты с проставленными `_root`/`_area` (от живости — с `dead` у
-        шагов), `score` (оценка реранкера или RRF-балл), `via` (`'rerank'` или `'rrf'`)
-        и `lists` — в каких списках кандидат. Пустой список — рецептов под запрос нет,
-        блок выключен (`TOOL_RECIPE=0`) или в папке `.recipe/` проекта нет ни одного
-        файла: тогда выходим сразу, ничего не читаем и не грузим — пустого случая
-        не касается ни секунды.
+        list[dict]: recipes with `_root`/`_area` filled in (from the liveness — with
+        `dead` on the steps), `score` (the reranker score or the RRF points), `via`
+        (`'rerank'` or `'rrf'`) and `lists` — in which lists the candidate was. An empty
+        list — there are no recipes for the query, the block is off (`TOOL_RECIPE=0`) or
+        the project `.recipe/` folder has no files at all: then we exit right away,
+        reading and loading nothing — the empty case costs not a second.
     """
-    if not tool_recipe_enabled():  # выключатель гасит и поиск, не только печать
+    if not tool_recipe_enabled():  # the switch silences the search too, not just the printing
         return []
     if not _tool_recipe_has_data():
-        return []  # рецептов у проекта нет — выходим сразу: ничего не читаем, модель не грузим
+        return []  # the project has no recipes — exit right away: nothing read, no model loaded
     bases, _ = _roots(roots)
     recipes = [tool_recipe_live(recipe, roots=[base['base'] for base in bases])
                for recipe in tool_recipe_load()]
@@ -106,29 +114,30 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                                         rerank or _tool_recipe_rerank_call(), limit)
         if hits is not None:
             return hits
-        # реранкер выключен сервисом (None) — честный откат на RRF, без молчаливой правки
+        # the reranker is off at the service level (None) — an honest fallback to RRF, no silent fudging
 
     return _tool_recipe_rrf_rank(recipes, lexical, semantic, limit)
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _tool_recipe_has_data() -> bool:
-    """Есть ли хоть один файл рецептов (`*.jsonl`) в папке `.recipe/` текущего проекта.
+    """Whether there is at least one recipe file (`*.jsonl`) in the current project `.recipe/` folder.
 
-    Проверка дешёвая (список одной папки), а выход из пустого случая — до чтения и до
-    энкодера: блок не платит ни секунды там, где показывать нечего.
+    The check is cheap (listing one folder), and the empty-case exit comes before any
+    reading and before the encoder: the block pays not a second where there is nothing
+    to show.
     """
     folder = tool_recipe_dir()
     return folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT))
 
 
 def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:
-    """Лексический список: рецепты, покрытые словами запроса, по убыванию покрытия.
+    """The lexical list: recipes covered by the query words, by descending coverage.
 
-    Покрытие — среднее лучшее родство каждого слова запроса с словами рецепта
-    (те же `_tokens`/`_kinship`/`_expand`, что и у `tool_find`): слово без единого
-    совпадения стоит ноль, рецепт с нулём в список не попадает.
+    Coverage is the mean best kinship of each query word with the recipe words (the
+    same `_tokens`/`_kinship`/`_expand` as `tool_find`): a word without a single match
+    costs zero, a recipe at zero does not make the list.
     """
     wanted = _tokens(query)
     if not wanted:
@@ -142,7 +151,7 @@ def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:
         total = 0.0
         for want in wanted:
             best = max(_kinship(want, token) for token in tokens)
-            if best <= 0.0:  # синоним запроса может покрыть слово лучше самого слова
+            if best <= 0.0:  # a query synonym can cover a word better than the word itself
                 best = max((_kinship(extra, token)
                             for extra in _expand(want) for token in tokens), default=0.0)
             total += best
@@ -152,12 +161,13 @@ def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:
 
 
 def _semantic_rank(query: str, recipes: list[dict], encoder=None) -> list[tuple[dict, float]]:
-    """Смысловой список: близость запроса к задаче+формулировкам рецепта, по убыванию.
+    """The semantic list: closeness of the query to the recipe task+phrases, descending.
 
-    Векторы рецептов берутся из npz-кэша (энкодер дорогой — кэш окупается со второго
-    запуска), вектор запроса считается заново: запрос уникален, кэшировать нечего.
-    Любой сбой (нет numpy, нет энкодера, кэш не читается) — пустой список: RRF живёт
-    и на одной лексике, а блок рецепта не обязан нести эмбеддинги ценой простоя.
+    Recipe vectors come from the npz cache (the encoder is expensive — the cache pays
+    off from the second run), the query vector is computed fresh: the query is unique,
+    nothing to cache. Any failure (no numpy, no encoder, the cache unreadable) — an
+    empty list: RRF lives on the lexical branch alone, and the recipe block does not
+    have to carry embeddings at the price of a stall.
     """
     try:
         import numpy as np
@@ -173,7 +183,7 @@ def _semantic_rank(query: str, recipes: list[dict], encoder=None) -> list[tuple[
 
         query_vector = np.asarray(encode([query])[0], dtype=float)
         norms = np.linalg.norm(vectors, axis=1) * np.linalg.norm(query_vector)
-        norms = np.where(norms == 0, 1.0, norms)  # пустой рецепт — нулевой вектор, не падение
+        norms = np.where(norms == 0, 1.0, norms)  # an empty recipe is a zero vector, not a crash
         sims = (vectors @ query_vector) / norms
         ranked = [(recipe, float(sim)) for recipe, sim in zip(recipes, sims)
                   if sim >= TOOL_RECIPE_SEMANTIC_MIN]
@@ -183,11 +193,11 @@ def _semantic_rank(query: str, recipes: list[dict], encoder=None) -> list[tuple[
 
 
 def _tool_recipe_rerank_rank(query, recipes, lexical, semantic, rerank, limit):
-    """Порядок реранкером: `None` — реранкер недоступен (откат на RRF), иначе список.
+    """Reranker ordering: `None` — the reranker is unavailable (RRF fallback), otherwise the list.
 
-    Текст рецепта для реранкера — задача и шаги одной строкой: реранкер меряет запрос
-    против целого рецепта, а не против отдельной функции, и формулировка «Задача: ….
-    Шаги: …» даёт ему целиком то, что обещает рецепт.
+    The recipe text for the reranker is the task and the steps in one line: the reranker
+    measures the query against the whole recipe, not against a single function, and the
+    "Task: …. Steps: …" wording gives it all that the recipe promises.
     """
     if rerank is None:
         return None
@@ -208,15 +218,15 @@ def _tool_recipe_rerank_rank(query, recipes, lexical, semantic, rerank, limit):
 
 
 def _tool_recipe_rrf_rank(recipes, lexical, semantic, limit):
-    """RRF-слияние списков: балл `1/(60+ранг)` из каждого списка, допуск — топ-5 любого.
+    """RRF list merge: points `1/(60+rank)` from each list, the pass bar is the top-5 of any.
 
-    RRF выбирает рецепт по консенсусу двух мерок, а не по одной: слово и смысл могут
-    расходиться, и рецепт, верный в обоих списках, должен обогнать рецепт, верный
-    только в одном. В выдачу берутся рецепты, попавшие хотя бы в топ-`LIST_TOP` своего
-    списка: хвост lists — шум, который не должен занимать место в блоке.
+    RRF picks a recipe by the consensus of two measures, not by one: words and meaning
+    can diverge, and a recipe right in both lists must beat a recipe right in only one.
+    The output takes the recipes that made at least the top-`LIST_TOP` of their list:
+    the lists tail is noise that must not take space in the block.
     """
     fused: dict[str, dict] = {}
-    for name, ranked in (('лексика', lexical), ('смысл', semantic)):
+    for name, ranked in (('lexical', lexical), ('semantic', semantic)):
         for rank, (recipe, _score) in enumerate(ranked, 1):
             row = fused.setdefault(recipe['id'], {'recipe': recipe, 'score': 0.0,
                                                   'best': {}, 'lists': []})
@@ -237,11 +247,11 @@ def _tool_recipe_rrf_rank(recipes, lexical, semantic, limit):
 
 
 def _semantic_vectors(np, texts: list[str], encode) -> 'np.ndarray | None':
-    """Матрица векторов рецептов: кэш npz по хэшу текста, недостающие — энкодером.
+    """The recipe vector matrix: an npz cache by text hash, the missing ones by the encoder.
 
-    Кэш пишется только когда были новые тексты: рецепт изменился — дописался, не
-    изменился — файл не тронут. Чтение и запись кэша не обязаны успехом: упавшая
-    запись не должна лишать находок, следующий запуск допишет.
+    The cache is written only when there were new texts: a recipe changed — it was
+    appended, unchanged — the file is untouched. Cache reading and writing need not
+    succeed: a failed write must not cost the hits, the next run appends.
     """
     path = TOOL_RECIPE_SEMANTIC_CACHE
     cache: dict[str, 'object'] = {}
@@ -261,7 +271,7 @@ def _semantic_vectors(np, texts: list[str], encode) -> 'np.ndarray | None':
                 for text, vector in zip(batch, encode(batch)):
                     cache[_vector_key(text)] = np.asarray(vector, dtype=float)
         except Exception:
-            pass  # энкодер упал на части — что успели, то и посчитаем; остальное — пустота
+            pass  # the encoder fell over on part — what made it in time counts; the rest is empty
 
     try:
         rows = [cache[_vector_key(text)] for text in texts]
@@ -277,10 +287,11 @@ def _semantic_vectors(np, texts: list[str], encode) -> 'np.ndarray | None':
 
 
 def _semantic_encoder():
-    """Энкодер общего слоя (`bge-m3`) или `None`: рецепт не обязан иметь эмбеддинги.
+    """The shared-layer encoder (`bge-m3`) or `None`: a recipe need not have embeddings.
 
-    Импорт отложен и мягкий: `tool_find_semantic` тянет ONNX и токенизатор, а рецепт
-    работает и без них — лексика и RRF не требуют ничего сверх stdlib.
+    The import is deferred and gentle: `tool_find_semantic` pulls in ONNX and the
+    tokenizer, while a recipe works without them — the lexical branch and RRF need
+    nothing beyond the stdlib.
     """
     try:
         from tool_.tool_find_semantic import _semantic_encoder as shared
@@ -290,10 +301,10 @@ def _semantic_encoder():
 
 
 def _tool_recipe_rerank_available() -> bool:
-    """Включён ли реранкер: тот же вопрос, что и у `ai_llm_rerank_enabled`, но без падения.
+    """Whether the reranker is on: the same question as `ai_llm_rerank_enabled`, but without crashing.
 
-    Ответ `False` при любом сбое импорта — ветка RRF тогда единственная, и это не
-    ошибка: реранкер в recipes — надстройка, а не зависимость.
+    `False` on any import failure — the RRF branch is then the only one, and it is not
+    an error: a reranker in recipes is an addition, not a dependency.
     """
     try:
         from ai.ai_llm_rerank import ai_llm_rerank_enabled
@@ -303,7 +314,7 @@ def _tool_recipe_rerank_available() -> bool:
 
 
 def _tool_recipe_rerank_call():
-    """Вызов реранкера общего слоя или `None`: выключен/недоступен — откат на RRF."""
+    """The shared-layer reranker call or `None`: off/unavailable — the RRF fallback."""
     try:
         from ai.ai_llm_rerank import ai_llm_rerank
         return ai_llm_rerank
@@ -312,7 +323,7 @@ def _tool_recipe_rerank_call():
 
 
 def _lexical_text(recipe: dict) -> str:
-    """Текст рецепта для лексики: задача, формулировки, тексты шагов и их функции."""
+    """The recipe text for the lexical branch: task, phrases, step texts and their functions."""
     parts = [recipe.get('task', ''), *recipe.get('phrases', [])]
     parts += [f"{step.get('text', '')} {step.get('fn', '')}"
               for step in recipe.get('steps', [])]
@@ -320,27 +331,27 @@ def _lexical_text(recipe: dict) -> str:
 
 
 def _semantic_text(recipe: dict) -> str:
-    """Текст рецепта для смысла: задача и формулировки — как их энкодерит `bge-m3`."""
+    """The recipe text for the semantic branch: the task and the phrases — what `bge-m3` encodes."""
     return ' '.join([recipe.get('task', ''), *recipe.get('phrases', [])])
 
 
 def _rerank_text(recipe: dict) -> str:
-    """Текст рецепта для реранкера: задача и шаги одной строкой, функция в скобках."""
+    """The recipe text for the reranker: the task and the steps in one line, the function in brackets."""
     steps = '; '.join(f"{step.get('text', '')} ({step.get('fn', '')})"
                       for step in recipe.get('steps', []))
-    return f"Задача: {recipe.get('task', '')}. Шаги: {steps}."
+    return f"Task: {recipe.get('task', '')}. Steps: {steps}."
 
 
 def _lists_of(recipe: dict, lexical: list, semantic: list) -> list[str]:
-    """В каких списках кандидат: `['лексика', 'смысл']` — для подписи в блоке."""
+    """In which lists the candidate was: `['lexical', 'semantic']` — for the block caption."""
     lists = []
     if any(item[0]['id'] == recipe['id'] for item in lexical):
-        lists.append('лексика')
+        lists.append('lexical')
     if any(item[0]['id'] == recipe['id'] for item in semantic):
-        lists.append('смысл')
+        lists.append('semantic')
     return lists
 
 
 def _vector_key(text: str) -> str:
-    """Ключ кэша векторов: sha1 текста — изменение текста меняет ключ, кэш свеж сам."""
+    """The vector cache key: sha1 of the text — a text change moves the key, the cache stays fresh by itself."""
     return hashlib.sha1(text.encode('utf-8')).hexdigest()

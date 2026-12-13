@@ -1,6 +1,6 @@
-"""Хранимые рецепты поиска инструментов: задача словами → готовая цепочка функций.
+"""Stored recipes of the tool search: a task in words → a ready chain of functions.
 
-Рецепт — личный: живёт в JSONL папки `.recipe/` в корню текущего проекта (папка
-игнорирует сама себя, в git не попадает), ищется до лексической выдачи `tool_find`
-и печатается отдельным блоком сверху.
+A recipe is personal: it lives in a JSONL of the `.recipe/` folder in the root of the current
+project (the folder ignores itself, it never goes into git), is searched before the lexical
+output of `tool_find` and prints as a separate block on top.
 """
