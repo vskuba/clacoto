@@ -1,26 +1,26 @@
-"""Эмуляция Apple Pay в Chromium: нажать кнопку на тестовой странице оплаты без Safari и без телефона.
+"""Apple Pay emulation in Chromium: press the button on a test payment page without Safari and without a phone.
 
-Настоящий Apple Pay живёт только в Safari с картой в Wallet: страница оплаты проверяет
-`window.ApplePaySession` и без него кнопку не рисует. Здесь до скриптов страницы
-подкладывается подставной `ApplePaySession`: кнопка появляется, нажатие проходит весь путь
-(проверка продавца → «палец приложен» → токен → `completePayment`), и видно, что сделает
-страница и сервер. Токен выдуманный, подписи Apple в нём нет.
+Real Apple Pay lives only in Safari with a card in Wallet: the payment page checks
+`window.ApplePaySession` and without it doesn't draw the button. Here a stand-in
+`ApplePaySession` is laid in before the page's scripts: the button appears, the press walks the whole
+path (merchant validation → "finger presented" → token → `completePayment`), and you see what the
+page and the server will do. The token is invented, it carries no Apple signature.
 
     python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap
-    python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --no-pay     # только: есть ли кнопка
+    python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --no-pay     # just: is there a button
     python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --finish Finish
 
-⚠ **Только песочницы.** Хост страницы называют явно (`--host`), на чужом прогон не начнётся.
-Боевой провайдер выдуманный токен отвергнет, а попытку запишет.
+⚠ **Sandboxes only.** The page's host is named explicitly (`--host`); on a foreign one the run won't start.
+A production provider will reject an invented token, but will log the attempt.
 
-⚠ **Это не проверка Apple.** Домен продавца, сертификат и расшифровку токена эмуляция не
-проверяет: песочница, принявшая выдуманный токен, ничего не говорит о живом телефоне.
+⚠ **This is not an Apple check.** The emulation verifies neither the merchant domain, nor the
+certificate, nor the token decryption: a sandbox that accepted an invented token says nothing about a live phone.
 
-⚠ **Кнопка может прятаться в iframe** — тогда ищут её, открыв страницу верхним окном; поиск
-здесь обходит и вложенные кадры.
+⚠ **The button can hide in an iframe** — then you look for it with the page opened as the top window; the search
+here walks nested frames too.
 
-Ищут словами: эмуляция Apple Pay; проверить Apple Pay без Safari; нажать кнопку Apple Pay;
-подменить ApplePaySession; тестовая оплата кошельком.
+Search: Apple Pay emulation; test Apple Pay without Safari; press the Apple Pay button;
+substitute ApplePaySession; test wallet payment.
 """
 import json
 import re
@@ -31,10 +31,10 @@ from urllib.parse import urlsplit
 
 from tool_.tool_cli import ToolArgumentParser
 
-# Кнопка: веб-компонент Apple и класс, которым её рисуют сами страницы оплаты.
+# The button: Apple's web component and the class payment pages themselves draw it with.
 BROWSER_APPLE_PAY_BUTTON = 'apple-pay-button, .apple-pay-btn, .apple-pay-button'
 
-# Чем страница говорит, что деньги приняты; у каждой своё — меняют флагом.
+# How the page says the money was taken; each has its own — change with a flag.
 BROWSER_APPLE_PAY_SUCCESS = r'payment (was )?success|successful|approved|thank you'
 
 BROWSER_APPLE_PAY_TIMEOUT_MS = 60000
@@ -44,11 +44,11 @@ BROWSER_APPLE_PAY_POLL_MS = 500
 BROWSER_APPLE_PAY_VIEWPORT = {'width': 1200, 'height': 900}
 BROWSER_APPLE_PAY_MARK = '[apple-pay]'
 
-# Страницы решают, рисовать ли кнопку, ещё и по имени браузера.
+# Pages also decide whether to draw the button by the browser's name.
 BROWSER_APPLE_PAY_AGENT = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
                            '(KHTML, like Gecko) Version/18.3 Safari/605.1.15')
 
-# В журнал идут шаги, а не содержимое: сессия продавца и токен — чужие секреты.
+# The journal gets steps, not contents: the merchant session and the token are someone else's secrets.
 BROWSER_APPLE_PAY_JS = r"""
 (() => {
   const token = __TOKEN__;
@@ -85,7 +85,7 @@ BROWSER_APPLE_PAY_JS = r"""
 
 
 def browser_apple_pay_token(network: str = 'Visa', last4: str = '1111') -> dict:
-    """Выдуманный токен Apple Pay: форма настоящая, содержимое — нет."""
+    """An invented Apple Pay token: the shape is real, the contents aren't."""
     fake = 'dGVzdA=='
     return {'transactionIdentifier': '0' * 64,
             'paymentMethod': {'displayName': f'{network} {last4}', 'network': network, 'type': 'debit'},
@@ -95,29 +95,29 @@ def browser_apple_pay_token(network: str = 'Visa', last4: str = '1111') -> dict:
 
 
 def browser_apple_pay_script(token: dict | None = None) -> str:
-    """Скрипт для `add_init_script`: подставной `ApplePaySession` с токеном внутри."""
+    """A script for `add_init_script`: a stand-in `ApplePaySession` with the token inside."""
     return (BROWSER_APPLE_PAY_JS.replace('__MARK__', BROWSER_APPLE_PAY_MARK)
             .replace('__TOKEN__', json.dumps(token or browser_apple_pay_token())))
 
 
 def browser_apple_pay_host_check(url: str, hosts) -> str:
-    """Хост страницы, если он назван в `hosts`; иначе ValueError — чужую страницу не трогаем."""
+    """The page's host, if it is named in `hosts`; otherwise ValueError — we don't touch foreign pages."""
     host = (urlsplit(url).hostname or '').lower()
     if not host or host not in {str(h).lower() for h in hosts}:
-        raise ValueError(f'хост «{host}» не назван песочницей (--host): эмуляция Apple Pay '
-                         'не запускается где попало')
+        raise ValueError(f'host "{host}" is not named as a sandbox (--host): Apple Pay '
+                         'emulation does not run just anywhere')
     return host
 
 
 def browser_apple_pay_button(page, selector: str = BROWSER_APPLE_PAY_BUTTON):
-    """Видимая кнопка Apple Pay в любом кадре страницы или None."""
+    """A visible Apple Pay button in any frame of the page, or None."""
     for frame in page.frames:
         try:
             found = frame.locator(selector).filter(visible=True)
             if found.count():
                 return found.last
         except Exception:
-            continue  # кадр ушёл, пока спрашивали
+            continue  # the frame left while we were asking
     return None
 
 
@@ -127,20 +127,20 @@ def browser_apple_pay_run(url: str, hosts, out_dir: str, pay: bool = True, finis
                           button_ms: int = BROWSER_APPLE_PAY_BUTTON_MS,
                           result_ms: int = BROWSER_APPLE_PAY_RESULT_MS) -> dict:
     """
-    Пройти тестовую оплату Apple Pay на странице `url`; кадры — в `out_dir`.
+    Walk a test Apple Pay payment on page `url`; frames go to `out_dir`.
 
     Args:
-        hosts: хосты песочниц, на которых можно (см. `browser_apple_pay_host_check`).
-        pay: False — только посмотреть, есть ли кнопка.
-        finish: текст кнопки возврата в магазин; пусто — не возвращаться (клиент закрыл страницу).
-        success: регулярка «оплачено» по тексту страницы.
+        hosts: sandbox hosts the run is allowed on (see `browser_apple_pay_host_check`).
+        pay: False — just look whether the button exists.
+        finish: text of the back-to-store button; empty — don't go back (the client closed the page).
+        success: a regex for "paid" in the page text.
 
     Returns:
-        `{'button', 'paid', 'finished', 'url', 'events', 'shots'}`; `events` — шаги сессии
-        Apple Pay (`new 100.00 USD`, `begin`, `merchant …`, `complete 0`), `url` — без запроса.
+        `{'button', 'paid', 'finished', 'url', 'events', 'shots'}`; `events` — steps of the
+        Apple Pay session (`new 100.00 USD`, `begin`, `merchant …`, `complete 0`), `url` — without the query.
 
     Raises:
-        ValueError: хост не назван песочницей.
+        ValueError: the host is not named as a sandbox.
     """
     browser_apple_pay_host_check(url, hosts)
     out = Path(out_dir)
@@ -174,10 +174,10 @@ def browser_apple_pay_run(url: str, hosts, out_dir: str, pay: bool = True, finis
     return got
 
 
-# ------------------------------------------------------------------- приватные функции
+# ------------------------------------------------------------------- private functions
 
 def _wait(page, ready, limit_ms: int):
-    """Опрашивать `ready`, пока не ответит чем-то непустым или не кончится срок."""
+    """Poll `ready` until it answers with something non-empty or the term runs out."""
     deadline = time.monotonic() + limit_ms / 1000
     while True:
         value = ready()
@@ -187,7 +187,7 @@ def _wait(page, ready, limit_ms: int):
 
 
 def _text_has(page, pattern: str) -> bool:
-    """Есть ли `pattern` в тексте любого кадра (без учёта регистра)."""
+    """Whether `pattern` is in the text of any frame (case-insensitive)."""
     for frame in page.frames:
         try:
             if re.search(pattern, frame.inner_text('body', timeout=2000), re.IGNORECASE):
@@ -198,7 +198,7 @@ def _text_has(page, pattern: str) -> bool:
 
 
 def _finish(page, text: str) -> bool:
-    """Нажать возврат в магазин и дождаться ухода со страницы."""
+    """Press the back-to-store button and wait for the page to be left."""
     host = urlsplit(page.url).hostname
     for frame in page.frames:
         button = frame.get_by_text(text, exact=True).filter(visible=True)
@@ -215,20 +215,20 @@ def _shot(page, out: Path, name: str, got: dict) -> None:
 
 
 def _main(argv=None) -> int:
-    ap = ToolArgumentParser(description='эмуляция Apple Pay на тестовой странице оплаты')
+    ap = ToolArgumentParser(description='Apple Pay emulation on a test payment page')
     ap.add_argument('url')
     ap.add_argument('--host', action='append', default=[], required=True,
-                    help='хост песочницы, на котором можно; повторимо')
-    ap.add_argument('--out', default='apple_pay', help='каталог кадров')
-    ap.add_argument('--no-pay', action='store_true', help='только проверить, есть ли кнопка')
-    ap.add_argument('--finish', default='', help='текст кнопки возврата в магазин')
-    ap.add_argument('--success', default=BROWSER_APPLE_PAY_SUCCESS, help='регулярка «оплачено»')
+                    help='sandbox host the run may use; repeatable')
+    ap.add_argument('--out', default='apple_pay', help='frame output directory')
+    ap.add_argument('--no-pay', action='store_true', help='only check whether the button exists')
+    ap.add_argument('--finish', default='', help='text of the back-to-store button')
+    ap.add_argument('--success', default=BROWSER_APPLE_PAY_SUCCESS, help='regex for "paid"')
     args = ap.parse_args(argv)
     try:
         got = browser_apple_pay_run(args.url, args.host, args.out, pay=not args.no_pay,
                                     finish=args.finish, success=args.success)
     except ValueError as err:
-        print(f'ошибка: {err}', file=sys.stderr)
+        print(f'error: {err}', file=sys.stderr)
         return 2
     print(json.dumps(got, ensure_ascii=False, indent=2))
     return 0 if got['button'] and (args.no_pay or got['paid']) else 1
