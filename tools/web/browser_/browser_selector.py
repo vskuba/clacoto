@@ -1,31 +1,31 @@
-"""Устойчивый селектор элемента — один алгоритм на три потребителя.
+"""A stable element selector — one algorithm for three consumers.
 
-Селектор для шага сценария считают три разных места: снимок страницы для LLM
-(`browser_snapshot`), запись действий за человеком (`browser_record`) и инспектор
-живого окна (`browser_inspect`). Показать человеку один селектор, записать в
-сценарий другой, а модели предложить третий — верный способ чинить сценарий
-вслепую: падает шаг, написанный одним способом, а глазами смотрят на то, что
-посчитано другим.
+Three different places compute a selector for a scenario step: the page snapshot for an LLM
+(`browser_snapshot`), action recording behind a human (`browser_record`), and the live
+window inspector (`browser_inspect`). Show a person one selector, write another
+into the scenario, and offer the model a third — that is the sure way to make fixing a scenario
+blind: a step written one way fails, and eyes look at what was
+computed another way.
 
-Поэтому алгоритм здесь один, строкой JavaScript, и выполняется он **внутри
-страницы**. В Python его не перенести: проверка «сколько элементов совпало с этим
-селектором» — это `document.querySelectorAll`, и каждый кандидат стоил бы
-отдельного обращения в браузер.
+That is why the algorithm here is one, as a JavaScript string, and it runs **inside the
+page**. It cannot be moved to Python: checking "how many elements matched this
+selector" is `document.querySelectorAll`, and each candidate would cost a
+separate trip into the browser.
 
-Порядок предпочтений — от самого долгоживущего к самому хрупкому: `id`,
-`data-testid`, `name`, `aria-label`, `placeholder`, прочие `data-*`, класс без
-цифр и без классов состояния, и лишь в конце — тег. Селектор с индексом
-(`div:nth-child(3)`) не выдаётся никогда: он ломается от любой вставки выше по
-дереву, а сценарий на нём молча начинает кликать не туда — это хуже честного
-падения.
+The order of preference — from the longest-lived to the most fragile: `id`,
+`data-testid`, `name`, `aria-label`, `placeholder`, other `data-*`, a class without
+digits and without state classes, and only at the end — the tag. A selector with an index
+(`div:nth-child(3)`) is never issued: it breaks from any insertion above in
+the tree, and a scenario on it silently starts clicking the wrong thing — which is worse than an honest
+failure.
 """
 
-# Селектор одного элемента: функция `(el) => 'css'`. Пустая строка — не нашлось
-# ни одного кандидата, совпадающего ровно с одним элементом страницы.
+# A selector of one element: a function `(el) => 'css'`. An empty string — not a single candidate
+# matched exactly one element of the page was found.
 #
-# Строкой, а не файлом рядом: её вставляют внутрь других скриптов подстановкой
-# (`browser_record`, `browser_inspect` собирают из неё свои слушатели), и отдельный
-# файл пришлось бы читать с диска в момент, когда страница уже ждёт скрипт.
+# As a string, not a file alongside: it is inserted inside other scripts by substitution
+# (`browser_record`, `browser_inspect` build their listeners from it), and a separate
+# file would have to be read from disk at the moment the page is already waiting for the script.
 BROWSER_SELECTOR_ONE_JS = """
 (el) => {
   const esc = (v) => (window.CSS && CSS.escape) ? CSS.escape(v) : String(v).replace(/(["\\\\])/g, '\\\\$1');
@@ -47,10 +47,10 @@ BROWSER_SELECTOR_ONE_JS = """
   if (attr('placeholder')) candidates.push(tag + '[placeholder=' + quote(attr('placeholder')) + ']');
   if (tag === 'input' && attr('type')) candidates.push('input[type=' + quote(attr('type')) + ']');
 
-  // Прочие `data-*` — раньше классов: разметка помечает ими смысл
-  // (`data-tab="development"`), и такая пометка переживает правку стилей.
-  // Числовые значения пропущены: `data-id="53"` уникален ровно до тех пор,
-  // пока на странице та же строка данных.
+  // Other `data-*` — before classes: the markup marks meaning with them
+  // (`data-tab="development"`), and such a mark survives a style edit.
+  // Numeric values are skipped: `data-id="53"` is unique exactly until
+  // the same data row is on the page.
   for (const a of Array.from(el.attributes || [])) {
     const n = a.name.toLowerCase();
     if (!n.startsWith('data-') || DATA_KNOWN.includes(n)) continue;
@@ -59,8 +59,8 @@ BROWSER_SELECTOR_ONE_JS = """
     candidates.push(tag + '[' + n + '=' + quote(v) + ']');
   }
 
-  // Классы состояния отброшены: `button.page-tab.active` перестанет совпадать,
-  // как только вкладку переключат, — а элемент останется тем же самым.
+  // State classes are dropped: `button.page-tab.active` will stop matching
+  // as soon as the tab is switched — while the element stays the very same.
   const STATE = ['active', 'selected', 'current', 'open', 'show', 'hidden', 'disabled', 'checked', 'error'];
   const classes = attr('class').split(/\\s+/)
     .filter((c) => c && !/\\d/.test(c) && !STATE.includes(c.toLowerCase()))
@@ -73,9 +73,9 @@ BROWSER_SELECTOR_ONE_JS = """
 }
 """
 
-# Тот же алгоритм пачкой: `(elements) => ['css', …]`. Нужен снимку страницы —
-# сотня отдельных `evaluate` на элемент стоила бы сотни обращений к браузеру
-# вместо одного.
+# The same algorithm in a batch: `(elements) => ['css', …]`. The page snapshot needs it —
+# a hundred separate `evaluate`s per element would cost a hundred trips to the browser
+# instead of one.
 BROWSER_SELECTOR_ALL_JS = (
     '(elements) => { const one = ' + BROWSER_SELECTOR_ONE_JS +
     '; return elements.map((el) => one(el)); }'

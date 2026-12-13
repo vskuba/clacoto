@@ -1,11 +1,11 @@
-"""Тесты устойчивого селектора — офлайн: алгоритм живёт в JavaScript, его и гоняем.
+"""Stable-selector tests — offline: the algorithm lives in JavaScript, that is what we run.
 
-Селектор считает строка `BROWSER_SELECTOR_ONE_JS` внутри страницы, и пересказать её
-на Python — значит проверить свой пересказ. Поэтому тест собирает подставной DOM в
-Node (он есть в системе), подсовывает ему **дословный текст алгоритма из модуля** и
-сверяет выдачу. Подставной `querySelectorAll` понимает только тот синтаксис,
-который алгоритм сам и умеет выдавать: `#id`, `тег[attr="значение"]`, `тег.класс`,
-`тег`.
+The string `BROWSER_SELECTOR_ONE_JS` computes the selector inside a page, and retelling it
+in Python means checking your own retelling. So the test assembles a stand-in DOM in
+Node (the system has one), feeds it **the verbatim algorithm text from the module** and
+checks the output. The stand-in `querySelectorAll` understands only the syntax the
+algorithm itself can issue: `#id`, `tag[attr="value"]`, `tag.class`,
+`tag`.
 """
 import json
 import shutil
@@ -18,7 +18,7 @@ NODE = shutil.which('node')
 
 
 def E(tag, attrs=None, kids=()):
-    """Узел подставного DOM."""
+    """A node of the stand-in DOM."""
     node = {'t': tag, 'a': dict(attrs or {})}
     if kids:
         node['c'] = list(kids)
@@ -26,13 +26,13 @@ def E(tag, attrs=None, kids=()):
 
 
 def W(node):
-    """Помечает элемент, для которого ищут селектор."""
+    """Marks the element a selector is being sought for."""
     node['want'] = True
     return node
 
 
-# Каждый случай — своё дерево: единственность считается по всему документу,
-# поэтому случаи не должны видеть элементы соседей.
+# Each case has its own tree: uniqueness is counted over the whole document,
+# so the cases must not see neighbors' elements.
 CASES = {
     'id_beats_the_familiar_ones': {
         'tree': W(E('DIV', {'id': 'save-btn', 'data-testid': 'order', 'name': 'save',
@@ -115,7 +115,7 @@ class El {
   }
 }
 
-// Снимает экранирование, которое ставят `quote` и `esc`.
+// Undoes the escaping put in by `quote` and `esc`.
 const unesc = (value) => value.replace(/\\(.)/g, '$1');
 
 function parse(selector) {
@@ -136,7 +136,7 @@ function parse(selector) {
       rest = rest.slice(attr[0].length);
       continue;
     }
-    return null;  // синтаксис, которого алгоритм выдавать не должен
+    return null;  // syntax the algorithm must never hand out
   }
   return out;
 }
@@ -194,12 +194,12 @@ console.log(JSON.stringify(out, null, 1));
 def _node():
     node = shutil.which('node')
     if not node:
-        pytest.skip('node нужен, чтобы проверить расчёт селектора')
+        pytest.skip('node is needed to check the selector computation')
     return node
 
 
 def _selectors(tmp_path, cases, script):
-    """Прогнать `script` — дословно текст алгоритма — на подставном DOM по всем случаям."""
+    """Run `script` — the verbatim algorithm text — over the stand-in DOM for all cases."""
     spec = tmp_path / 'cases.json'
     spec.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
     module = tmp_path / 'selector.js'
@@ -293,8 +293,8 @@ def test_falls_back_to_tag_then_admits_defeat(tmp_path):
 
 
 def test_no_generated_selector_uses_a_position(tmp_path):
-    # Индекс по позиции ломается от любой вставки выше по дереву: сценарий молча
-    # начинает кликать не туда, а это хуже честного падения.
+    # An index by position breaks from any insertion above in the tree: the scenario silently
+    # starts clicking the wrong thing, and that is worse than an honest failure.
     for name, selector in _selectors(tmp_path, CASES, BROWSER_SELECTOR_ONE_JS).items():
         assert 'nth-child' not in selector, name
 
@@ -308,8 +308,8 @@ def test_all_js_is_the_same_algorithm_applied_to_a_list(tmp_path):
 
     out = _selectors(tmp_path, cases, BROWSER_SELECTOR_ALL_JS)
 
-    # Обработка пачкой — тот же алгоритм, применённый списком: элемент из пачки
-    # получает тот же селектор, что и поодиночке.
+    # The batch is the same algorithm applied by list: an element from a batch
+    # gets the same selector as alone.
     assert out['batch_of_two_elements'] == ['[data-testid="go"]']
     assert out['two_of_a_kind'] == ['[data-testid="go"]', '#hint']
 
